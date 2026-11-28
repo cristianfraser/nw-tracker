@@ -84,6 +84,7 @@ import { runVendorCatalog325 } from "./migrationHooks/vendorCatalog325.js";
 import { runVendorCatalog331 } from "./migrationHooks/vendorCatalog331.js";
 import { runVendorCatalog335 } from "./migrationHooks/vendorCatalog335.js";
 import { runVendorCatalog363 } from "./migrationHooks/vendorCatalog363.js";
+import { runVendorCatalog386 } from "./migrationHooks/vendorCatalog386.js";
 import { runCcListingIssuer326 } from "./migrationHooks/ccListingIssuer326.js";
 import { runPlantedChargeLines328 } from "./migrationHooks/ccPlantedCharges328.js";
 import { runExpenseAmountCurrency316 } from "./migrationHooks/expenseAmountCurrency316.js";
@@ -455,6 +456,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "383_cartola_month_confirmed_by.sql": runCartolaMonthConfirmedBy383,
   "384_vendor_catalog_spelling_source.sql": runVendorCatalogSpelling384,
   "385_category_rule_origin.sql": runCategoryRuleOrigin385,
+  "386_vendor_catalog_isapre_colmena.sql": runVendorCatalog386,
   "363_vendor_catalog_checking_names.sql": runVendorCatalog363,
 };
 

@@ -135,6 +135,12 @@ describe("vendor catalog", () => {
     expect(seeded.lookup("MUNICIPALIDAD DE MAIPU")).toBe("Permiso de circulación (Maipú)");
   });
 
+  it("seeds the names migration 386 adds: Isapre Colmena on the card and the checking listing", () => {
+    const seeded = loadVendorCatalog();
+    expect(seeded.lookup("PAGO PROVEEDOR COLMENA GOL")).toBe("Isapre Colmena");
+    expect(seeded.lookup("COLMENA GOLDEN CROSS")).toBe("Isapre Colmena");
+  });
+
   it("seeds the names migration 325 adds: store numbers in brackets, Oxxo for OK Market", () => {
     const seeded = loadVendorCatalog();
     expect(seeded.lookup("SB 731")).toBe("Salcobrand (731)");
