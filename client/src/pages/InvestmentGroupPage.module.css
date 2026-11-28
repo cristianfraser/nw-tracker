@@ -1,7 +1,7 @@
 /* The investment group page (InvestmentGroupPage.tsx) on the page grid: the band [valuation
    chart 7 | value map 5] and the strip [composition 7 | día / mes / año 5] between hairlines,
    split by a hairline in the gutter, the children table across the page, the pair [«Valor por
-   posición» 6 | «P/L mensual» 6] under one control row, then [Rentabilidad 5 | Detalle 7],
+   posición» 6 | «P/L mensual» 6] (the shared Período / Rango on the P/L title row), then [Rentabilidad 5 | Detalle 7],
    Movimientos across. One column below 880, in DOM order. */
 
 :global(.page-grid).band {
@@ -29,12 +29,6 @@
 
 .tableTile {
   min-width: 0;
-}
-
-/* The pair's shared Período / Rango row, right-aligned over both charts. */
-.pairControls {
-  display: flex;
-  justify-content: flex-end;
 }
 
 :global(.page-grid).pair {

@@ -434,6 +434,23 @@ export function GroupInfoPage() {
       cashPage ? "groupPage.cashGlance.balanceByAccount" : "groupPage.investmentGlance.positionsChartTitle"
     );
     const positionsLoading = contentLoading || perfDailyLoading;
+    const plShown = !cashPage && !plAbsent;
+    // The pair's shared Período / Rango sits on the P/L title row, or on the positions
+    // chart's beside its % toggle when the P/L chart is not drawn.
+    const pairControls = (
+      <SurfaceControls
+        period={perfPrefs.period}
+        onPeriodChange={perfPrefs.setPeriod}
+        range={perfPrefs.range}
+        onRangeChange={perfPrefs.setRange}
+      />
+    );
+    const positionsControls = plShown ? percentToggle : (
+      <>
+        {percentToggle}
+        {pairControls}
+      </>
+    );
     return (
       <InvestmentGroupPage
         cash={cashPage}
@@ -481,14 +498,6 @@ export function GroupInfoPage() {
             loading={navCtxLoading}
           />
         }
-        pairControls={
-          <SurfaceControls
-            period={perfPrefs.period}
-            onPeriodChange={perfPrefs.setPeriod}
-            range={perfPrefs.range}
-            onRangeChange={perfPrefs.setRange}
-          />
-        }
         positionsChart={
           positionsPercent.percent ? (
             <ProportionalAreaChart
@@ -496,7 +505,7 @@ export function GroupInfoPage() {
               block={positionsProportional}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
-              controls={percentToggle}
+              controls={positionsControls}
               loading={positionsLoading}
               hideLegend
               colorFor={(line) =>
@@ -515,7 +524,7 @@ export function GroupInfoPage() {
               displayUnit={positionsUnit}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
-              controls={percentToggle}
+              controls={positionsControls}
               loading={positionsLoading}
               colorFor={lineColor}
               hideDeposits={cashPage}
@@ -523,10 +532,11 @@ export function GroupInfoPage() {
           )
         }
         plChart={
-          cashPage || plAbsent ? null : (
+          plShown ? (
             <GroupPlCombo
               title={t("accountDetail.positionGlance.plMonthlyTitle")}
               titleAs="h2"
+              controls={pairControls}
               points={perfPoints}
               displayUnit={perfUnit}
               xAxisGranularity={perfGranularity}
@@ -536,7 +546,7 @@ export function GroupInfoPage() {
               hideLegend
               loading={contentLoading || perfDailyLoading}
             />
-          )
+          ) : null
         }
       />
     );

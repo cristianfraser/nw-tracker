@@ -19,7 +19,7 @@ import styles from "./InvestmentGroupPage.module.css";
  * docs/remaining-pages-redesign-plan.md item C), of a group of the cash bucket: a title line
  * (value, day P/L, positions · aportes · total), the band [valuation chart | value map, the sold children under it], the strip
  * [composition of today's value | día / mes / año], the children table (server `group_glance` on
- * the nav context), the pair [«Valor por posición» | «P/L mensual»] under one control row, then
+ * the nav context), the pair [«Valor por posición» | «P/L mensual»] , then
  * Rentabilidad | Detalle, the movements and the export. No card strip, no accounts tree. The
  * charts are the group page's (built by `GroupInfoPage`), the tables `GroupInfoBase`'s. One
  * column below 880, in DOM order.
@@ -40,7 +40,6 @@ export function InvestmentGroupPage({
   exportSlot,
   valuationChart,
   valueMap,
-  pairControls,
   positionsChart,
   plChart,
   colorForRow,
@@ -65,11 +64,10 @@ export function InvestmentGroupPage({
   valuationChart: ReactNode;
   /** The value map (always the map, its own día / mes / año row). */
   valueMap: ReactNode;
-  /** The pair's shared Período / Rango row. */
-  pairControls: ReactNode;
-  /** «Valor por posición» (stacked value, or the share view). */
+  /** «Valor por posición» (stacked value, or the share view); carries the pair's shared
+   *  Período / Rango in its title row when there is no «P/L mensual» beside it. */
   positionsChart: ReactNode;
-  /** «P/L mensual»; null when the loaded bundle says the group has no P/L. Not drawn on a cash page. */
+  /** «P/L mensual», whose title row carries the pair's shared Período / Rango; null when the loaded bundle says the group has no P/L. Not drawn on a cash page. */
   plChart: ReactNode | null;
   /** A child row's dot colour (the charts' colour maps). */
   colorForRow: (row: GroupGlanceRowDto) => string;
@@ -118,7 +116,6 @@ export function InvestmentGroupPage({
             </PageGridTile>
 
             <PageGridTile id="investment-pair" className={cn("page-grid", styles.pair)}>
-              <div className={styles.pairControls}>{pairControls}</div>
               <div className={cn("chart-grid chart-grid--full-line", styles.pairFirst, cash && styles.pairAlone)}>
                 {positionsChart}
               </div>
