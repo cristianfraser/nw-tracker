@@ -136,7 +136,6 @@
     min-height: 12rem;
     contain: size;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   /* Below the band of the main stack and the rail, the dashboard's tiles take the span of its
