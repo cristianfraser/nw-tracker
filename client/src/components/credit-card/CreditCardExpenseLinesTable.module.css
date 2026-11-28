@@ -187,6 +187,83 @@
   }
 }
 
+/* A row that states its direction: the origin icon on the date line, the direction icon under it
+   on the merchant line. Both share the origin cell's two lines. */
+.rowWithDirection {
+  --row-icon: 0.8125rem;
+  grid-template-columns: var(--row-icon) minmax(0, 1fr) auto 1.75rem;
+}
+
+/* The two icons are their cell: no room around either, so the column is one icon wide and the
+   pair as tall as the row's two lines. */
+.rowWithDirection .origin,
+.direction {
+  width: var(--row-icon);
+  height: var(--row-icon);
+}
+
+.rowWithDirection .originIcon {
+  display: grid;
+}
+
+/* Money out has no direction icon: its origin icon sits midway between the row's two lines. */
+.rowWithDirection:not(:has(> .direction)) .origin {
+  align-self: center;
+}
+
+.rowWithDirection .originIcon button {
+  padding: 0;
+}
+
+.rowWithDirection .originIcon svg,
+.direction svg {
+  width: var(--row-icon);
+  height: var(--row-icon);
+}
+
+.rowWithDirection .panel {
+  margin-left: calc(var(--row-icon) + 0.6rem);
+}
+
+.direction {
+  grid-area: origin;
+  align-self: end;
+  display: grid;
+  place-items: center;
+}
+
+/* Colour only says money in; between own accounts stays quiet (money out has no icon). Never the only signal:
+   the shape differs and money in carries «+». */
+.direction_in {
+  color: var(--positive);
+}
+
+/* Cash leaving to pay a card: the text's own colour, neither a gain nor a loss. */
+.direction_out {
+  color: var(--text);
+}
+
+.direction_neutral {
+  color: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+
+/* Money in that is not income (a refund, an annulment): an outlined tag, apart from the category pills. */
+.creditTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--positive) 45%, var(--border));
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--positive) 70%, var(--text));
+  font-size: 0.66rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.amountSign {
+  color: color-mix(in srgb, var(--positive) 75%, var(--text));
+}
+
 .date {
   grid-area: date;
   font-size: var(--font-size-card-meta);
@@ -304,14 +381,138 @@
   font-size: var(--font-size-prose-sm);
 }
 
+/* The note: its label beside a field no wider than a short sentence. */
 .panelNote {
-  max-width: 28rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 20rem;
 }
 
-.panelActions {
+.panelFieldLabel {
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  white-space: nowrap;
+}
+
+/* A tool's form: its labelled field, a reading aid, and its buttons at the end of the line
+   (their own line when the list is narrow). Messages take a line of their own. */
+.toolForm {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  font-size: var(--font-size-prose-sm);
+}
+
+.toolFormField {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.toolFormEnd {
+  display: inline-flex;
   gap: 0.35rem;
+  margin-left: auto;
+}
+
+.toolFormNote {
+  flex-basis: 100%;
+}
+
+/* Something the row waits on the user for (a refund to confirm, a cuota count, a branch): first
+   in the panel, on its own strip. */
+.panelAsk {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+
+/* The row's tools on one line (wrapping when narrow); delete sits apart at the end. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.toolbarEnd {
+  margin-left: auto;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.7rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--card-radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-size-card-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tool svg {
+  flex: none;
+}
+
+.tool:hover:not(:disabled),
+.tool:focus-visible {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tool:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.toolOn {
+  border-color: var(--border);
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.toolDanger {
+  color: color-mix(in srgb, var(--negative) 80%, var(--muted));
+}
+
+.toolDanger:hover:not(:disabled),
+.toolDanger:focus-visible {
+  color: var(--negative);
+}
+
+/* The open tool's controls, under the toolbar. */
+.drawer {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+
+.drawer .panelBigGroup,
+.panelAsk .panelBigGroup {
+  flex-wrap: wrap;
+}
+
+.panelFacts {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  overflow-wrap: anywhere;
 }
 
 .uniqueLabel {

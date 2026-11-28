@@ -1395,12 +1395,29 @@ export type LatestMovementRow = (
     }
 ) & {
   /**
+   * Which way the money went, for the row's direction icon and its unsigned amount: `in` (income, and
+   * spending coming back: a refund, a credit note, an annulment), `out` (a purchase, a debit) or
+   * `neutral` (a card paid with another card, a transfer between own accounts, a deposit into an own
+   * account: nothing left the user's accounts).
+   */
+  direction: LatestMovementDirection;
+  /**
+   * Money out that is no new expense: a card paid from a bank account. The cash left, the purchases
+   * it pays are rows of their own. The row draws an out arrow; any other `out` row draws none.
+   */
+  pays_debt: boolean;
+  /** Money in that is not income: a refund or credit note, or the annulment of a purchase. */
+  credit_kind: LatestMovementCreditKind | null;
+  /**
    * What makes the row the same row for the arrival animation: its flow (`flow:<id>`), which a
    * re-import, a cartola replacing the daily row or a payment conversion keeps; a row with no flow,
    * its own key.
    */
   arrival_key: string;
 };
+
+export type LatestMovementDirection = "in" | "out" | "neutral";
+export type LatestMovementCreditKind = "refund" | "annulment";
 
 /**
  * A card payment, once: the `pago_tarjeta` transfer that paid a card — from a bank account, or from

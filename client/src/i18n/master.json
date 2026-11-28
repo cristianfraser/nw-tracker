@@ -1258,7 +1258,18 @@
       },
       "cardPayment": { "en": "Payment to {{brand}} ·{{last4}} · from {{from}}", "es": "Pago {{brand}} ·{{last4}} · desde {{from}}" },
       "fromCard": { "en": "{{brand}} ·{{last4}}", "es": "{{brand}} ·{{last4}}" },
-      "cardPaymentPill": { "en": "Card payment", "es": "Pago de tarjeta" }
+      "cardPaymentPill": { "en": "Card payment", "es": "Pago de tarjeta" },
+      "direction": {
+        "in": { "en": "Money in", "es": "Entra dinero" },
+        "neutral": { "en": "Between your own accounts", "es": "Entre cuentas propias" },
+        "paysDebt": { "en": "Leaves your account: pays the card", "es": "Sale de tu cuenta: paga la tarjeta" },
+        "refund": { "en": "Refund: money back", "es": "Reembolso: vuelve dinero" },
+        "annulment": { "en": "Annulment: money back", "es": "Anulación: vuelve dinero" }
+      },
+      "creditKind": {
+        "refund": { "en": "Refund", "es": "Reembolso" },
+        "annulment": { "en": "Annulment", "es": "Anulación" }
+      }
     }
   },
   "sidebar": {
@@ -6026,6 +6037,15 @@
         "paidFromAccount": { "en": "Payment from {{account}}", "es": "Pago desde {{account}}" }
       },
       "lineRow": {
+        "tools": {
+          "aria": { "en": "Line actions", "es": "Acciones de la línea" },
+          "group": { "en": "Group", "es": "Grupo" },
+          "cuotas": { "en": "Installments", "es": "Cuotas" },
+          "cuotasLabel": { "en": "Pay in installments", "es": "Pasar a cuotas" },
+          "note": { "en": "Note", "es": "Nota" },
+          "refund": { "en": "Refund of…", "es": "Reembolso de…" },
+          "annul": { "en": "Annul", "es": "Anular" }
+        },
         "refund": {
           "label": { "en": "Refund of", "es": "Reembolso de" },
           "suggestion": { "en": "Refund of this purchase?", "es": "¿Reembolso de esta compra?" },

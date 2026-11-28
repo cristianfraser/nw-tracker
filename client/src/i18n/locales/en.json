@@ -427,7 +427,18 @@
       "showMore": "Show more",
       "cardPayment": "Payment to {{brand}} ·{{last4}} · from {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
-      "cardPaymentPill": "Card payment"
+      "cardPaymentPill": "Card payment",
+      "direction": {
+        "in": "Money in",
+        "neutral": "Between your own accounts",
+        "paysDebt": "Leaves your account: pays the card",
+        "refund": "Refund: money back",
+        "annulment": "Annulment: money back"
+      },
+      "creditKind": {
+        "refund": "Refund",
+        "annulment": "Annulment"
+      }
     }
   },
   "sidebar": {
@@ -1868,6 +1879,15 @@
         "paidFromAccount": "Payment from {{account}}"
       },
       "lineRow": {
+        "tools": {
+          "aria": "Line actions",
+          "group": "Group",
+          "cuotas": "Installments",
+          "cuotasLabel": "Pay in installments",
+          "note": "Note",
+          "refund": "Refund of…",
+          "annul": "Annul"
+        },
         "refund": {
           "label": "Refund of",
           "suggestion": "Refund of this purchase?",

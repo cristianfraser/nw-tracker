@@ -11,6 +11,7 @@ import {
   MoneyAmount,
   expenseListVendorClassName,
   type ExpenseListItem,
+  type ExpenseRowFlow,
 } from "../credit-card/CreditCardExpenseLinesTable";
 import { ExpenseOriginIcon } from "../credit-card/ExpenseOriginIcon";
 import { ExpenseVendorLabel } from "../credit-card/ExpenseVendorLabel";
@@ -29,6 +30,8 @@ function isLatestMovements(v: unknown): v is LatestMovementsResponse {
     Array.isArray(big_groups) &&
     rows.every((r) => {
       if (r == null || typeof r !== "object" || typeof r.on !== "string" || typeof r.arrival_key !== "string") return false;
+      if (r.direction !== "in" && r.direction !== "out" && r.direction !== "neutral") return false;
+      if (typeof r.pays_debt !== "boolean") return false;
       if (r.kind === "expense") {
         return r.line != null && r.line.name != null && typeof r.line.purchase_key === "string" && r.line.amount != null && Number.isFinite(r.line.amount.value) && r.line.converted !== undefined && typeof r.line.value_clp === "number";
       }
@@ -49,7 +52,7 @@ const LATEST_MOVEMENTS = persistedPayload(
 );
 
 /** An income credit drawn in the expense rows' grid: origin, date, its kind as a pill, the payer, the pesos. */
-function IncomeMovementRow({ on, income }: { on: string; income: LatestIncomeMovement }) {
+function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestIncomeMovement; flow: ExpenseRowFlow }) {
   const { t } = useTranslation();
   return (
     <ExpenseListStaticRow
@@ -89,7 +92,8 @@ function IncomeMovementRow({ on, income }: { on: string; income: LatestIncomeMov
           className={expenseListVendorClassName}
         />
       }
-      amount={<MoneyAmount money={income} />}
+      amount={<MoneyAmount money={income} direction={flow.direction} />}
+      flow={flow}
     />
   );
 }
@@ -102,12 +106,14 @@ function IncomeMovementRow({ on, income }: { on: string; income: LatestIncomeMov
 function CardPaymentRow({
   on,
   payment,
+  flow,
   categories,
   bigGroups,
   unit,
 }: {
   on: string;
   payment: LatestCardPayment;
+  flow: ExpenseRowFlow;
   categories: readonly CcExpenseCategoryDto[];
   bigGroups: readonly CcExpenseBigGroupDto[];
   /** The unit the panel's payload was requested in. */
@@ -149,7 +155,8 @@ function CardPaymentRow({
         />
       }
       vendor={<ExpenseVendorLabel source={{ name: { kind: "text", text: name } }} note={null} className={expenseListVendorClassName} />}
-      amount={<MoneyAmount money={payment} />}
+      amount={<MoneyAmount money={payment} direction={flow.direction} />}
+      flow={flow}
       moreAriaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: name })}
       panel={
         payment.lines.length > 0 ? (
@@ -194,9 +201,10 @@ export function LatestMovementsTable() {
   const loadError = query.error;
 
   const items: ExpenseListItem[] = (data?.rows ?? []).map((r) => {
-    if (r.kind === "expense") return { kind: "expense", on: r.on, line: r.line, arrivalKey: r.arrival_key };
+    const flow: ExpenseRowFlow = { direction: r.direction, credit_kind: r.credit_kind, pays_debt: r.pays_debt };
+    if (r.kind === "expense") return { kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key };
     if (r.kind === "income") {
-      return { kind: "custom", key: r.income.key, arrivalKey: r.arrival_key, node: <IncomeMovementRow on={r.on} income={r.income} /> };
+      return { kind: "custom", key: r.income.key, arrivalKey: r.arrival_key, node: <IncomeMovementRow on={r.on} income={r.income} flow={flow} /> };
     }
     return {
       kind: "custom",
@@ -206,6 +214,7 @@ export function LatestMovementsTable() {
         <CardPaymentRow
           on={r.on}
           payment={r.payment}
+          flow={flow}
           categories={data?.categories ?? []}
           bigGroups={data?.big_groups ?? []}
           unit={unit}

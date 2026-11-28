@@ -427,7 +427,18 @@
       "showMore": "Ver más",
       "cardPayment": "Pago {{brand}} ·{{last4}} · desde {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
-      "cardPaymentPill": "Pago de tarjeta"
+      "cardPaymentPill": "Pago de tarjeta",
+      "direction": {
+        "in": "Entra dinero",
+        "neutral": "Entre cuentas propias",
+        "paysDebt": "Sale de tu cuenta: paga la tarjeta",
+        "refund": "Reembolso: vuelve dinero",
+        "annulment": "Anulación: vuelve dinero"
+      },
+      "creditKind": {
+        "refund": "Reembolso",
+        "annulment": "Anulación"
+      }
     }
   },
   "sidebar": {
@@ -1868,6 +1879,15 @@
         "paidFromAccount": "Pago desde {{account}}"
       },
       "lineRow": {
+        "tools": {
+          "aria": "Acciones de la línea",
+          "group": "Grupo",
+          "cuotas": "Cuotas",
+          "cuotasLabel": "Pasar a cuotas",
+          "note": "Nota",
+          "refund": "Reembolso de…",
+          "annul": "Anular"
+        },
         "refund": {
           "label": "Reembolso de",
           "suggestion": "¿Reembolso de esta compra?",

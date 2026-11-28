@@ -19,14 +19,17 @@
  */
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import type {
+  LatestCardPayment,
   LatestIncomeMovement,
+  LatestMovementCreditKind,
+  LatestMovementDirection,
   LatestMovementRow,
   LatestMovementsResponse,
   LineUnitValue,
   Money,
 } from "nw-tracker-contracts/dto/flows";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
-import { lineConvertedForWire } from "./lineMoney.js";
+import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
 import { movementOn } from "./expenseLineDay.js";
 import { toWireExpenseLine } from "./wireExpenseLine.js";
 import { cardPaymentEvidence, latestCardPayment, loadCardPaymentTransfers, type CardPaymentTransfer } from "./latestCardPayments.js";
@@ -47,7 +50,12 @@ import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
 import { checkingMovementShownName, loadDisplayNameContext } from "./expenseDisplayNames.js";
 import { textShownName } from "./expenseShownName.js";
 import { listCcExpenseBigGroups } from "./ccExpenseBigGroups.js";
-import { isInstallmentCuotaZeroLine, listCcExpenseCategories } from "./ccExpenseCategories.js";
+import {
+  CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG,
+  DEPOSITS_CC_EXPENSE_SLUG,
+  isInstallmentCuotaZeroLine,
+  listCcExpenseCategories,
+} from "./ccExpenseCategories.js";
 import { isPreTaxExpenseLine, type FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLines, cachedFlowsIncome, type FlowsOverviewIncome } from "./flowsOverview.js";
 
@@ -63,6 +71,31 @@ export function listedAsLatestMovement(
   if (line.gastos_scope === "split_only") return false;
   if (isInstallmentCuotaZeroLine(line)) return false;
   return true;
+}
+
+/**
+ * Which way an expense line's money went. A payment line on a card (its bank debit, when paired, is
+ * the card payment row) and a line filed as a transfer between own
+ * accounts or as a deposit into one are neither spending nor money back: neutral. Any other line
+ * goes by its sign: a credit is spending coming back (an annulment, else a refund), a charge is out.
+ */
+export function expenseLineDirection(
+  line: FlowCcExpenseLineRow
+): { direction: LatestMovementDirection; credit_kind: LatestMovementCreditKind | null } {
+  if (
+    isPaymentLine(line as never) ||
+    line.category_slug === CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG ||
+    line.category_slug === DEPOSITS_CC_EXPENSE_SLUG
+  ) {
+    return { direction: "neutral", credit_kind: null };
+  }
+  if (lineAmount(line).value < 0) return { direction: "in", credit_kind: line.annulment ? "annulment" : "refund" };
+  return { direction: "out", credit_kind: null };
+}
+
+/** A card paid from a bank account is cash leaving, no new expense; paid with another card, nothing left the user's accounts. */
+export function cardPaymentDirection(from: LatestCardPayment["from"]): { direction: LatestMovementDirection; pays_debt: boolean } {
+  return from.kind === "account" ? { direction: "out", pays_debt: true } : { direction: "neutral", pays_debt: false };
 }
 
 /**
@@ -190,7 +223,14 @@ export function latestMovementRows(
     const own = ownIdx.map((i) => toWireExpenseLine(lines[i]!, unit));
     const payment = latestCardPayment(t, own, unit, ownIdx.map((i) => lines[i]!));
     ranked.push({
-      row: { kind: "card_payment", on: t.occurred_on, payment, arrival_key: payment.key },
+      row: {
+        kind: "card_payment",
+        on: t.occurred_on,
+        payment,
+        ...cardPaymentDirection(payment.from),
+        credit_kind: null,
+        arrival_key: payment.key,
+      },
       // The money left the paying account: its transfer mail names that side.
       ref: { kind: "movement", movementId: t.movement_id, accountId: t.from_account_id },
       tie: t.movement_id * 1000,
@@ -202,7 +242,7 @@ export function latestMovementRows(
     const on = movementOn(line, todayYmd);
     if (on > todayYmd) continue;
     ranked.push({
-      row: { kind: "expense", on, line: toWireExpenseLine(line, unit), arrival_key: `line:${line.source}-${line.statement_line_id}-${line.purchase_key}` },
+      row: { kind: "expense", on, line: toWireExpenseLine(line, unit), ...expenseLineDirection(line), pays_debt: false, arrival_key: `line:${line.source}-${line.statement_line_id}-${line.purchase_key}` },
       ref: { kind: "line", line },
       tie: line.statement_line_id * 1000 + (line.piece_seq ?? 0),
     });
@@ -210,7 +250,7 @@ export function latestMovementRows(
   for (const m of incomeMovements(income, foreignAccountIds, unit, incomeNames)) {
     if (m.on > todayYmd) continue;
     ranked.push({
-      row: { kind: "income", on: m.on, income: m.income, arrival_key: m.income.key },
+      row: { kind: "income", on: m.on, income: m.income, direction: "in", credit_kind: null, pays_debt: false, arrival_key: m.income.key },
       ref: m.accountId != null ? { kind: "movement", movementId: m.id, accountId: m.accountId } : { kind: "none" },
       tie: m.id * 1000,
     });

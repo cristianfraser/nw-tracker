@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import type { FlowsOverviewIncome } from "./flowsOverview.js";
 import type { LatestRowSources } from "./latestMovementOrder.js";
-import { latestMovementRows } from "./latestMovements.js";
+import { cardPaymentDirection, latestMovementRows } from "./latestMovements.js";
 import { movementOn } from "./expenseLineDay.js";
 import { lineMoneyFromBuilderFields } from "./lineMoney.js";
 
@@ -203,6 +203,39 @@ describe("latestMovementRows", () => {
       "cc:5@2026-09-20",
       "checking:40@2026-09-20",
     ]);
+  });
+
+  it("says which way each row's money went", () => {
+    const income: FlowsOverviewIncome = {
+      ...noIncome,
+      lines: [
+        { movement_id: 40, account_id: 2, account_label: "Corriente", received_on: "2026-09-29", amount_clp: 900_000, amount_usd: null, description: "Remuneracion", source: "checking" },
+      ],
+    };
+    const lines = [
+      line({ statement_line_id: 1, purchase_on: "2026-09-01" }),
+      line({ statement_line_id: 2, purchase_on: "2026-09-02", amount_clp: -4_000, card_refund: true, first_seen_on: "2026-09-02" }),
+      line({ statement_line_id: 3, purchase_on: "2026-09-03", amount_clp: -6_000, annulment: { annulled_purchase_id: 9, purchase_date: "2026-09-01" } }),
+      line({ statement_line_id: 4, purchase_on: "2026-09-04", source: "checking", category_slug: "checking_internal_transfer" }),
+      line({ statement_line_id: 5, purchase_on: "2026-09-05", source: "checking", category_slug: "deposits" }),
+      // «No cuenta» says nothing about direction: the line goes by its sign.
+      line({ statement_line_id: 6, purchase_on: "2026-09-06", category_slug: "no_cuenta" }),
+    ];
+    const rows = latestMovementRows(lines, income, known, 10, today, noDollars);
+    expect(rows.map((r) => [ids([r])[0], r.direction, r.credit_kind])).toEqual([
+      ["checking:40@2026-09-29", "in", null],
+      ["cc:6@2026-09-06", "out", null],
+      ["checking:5@2026-09-05", "neutral", null],
+      ["checking:4@2026-09-04", "neutral", null],
+      ["cc:3@2026-09-03", "in", "annulment"],
+      ["cc:2@2026-09-02", "in", "refund"],
+      ["cc:1@2026-09-01", "out", null],
+    ]);
+  });
+
+  it("a card paid from a bank account is cash out that pays debt; paid with another card, neutral", () => {
+    expect(cardPaymentDirection({ kind: "account", account_name: "Cuenta corriente" })).toEqual({ direction: "out", pays_debt: true });
+    expect(cardPaymentDirection({ kind: "card", card_brand: "Prueba", card_last4: "0000" })).toEqual({ direction: "neutral", pays_debt: false });
   });
 
   it("throws on a category the catalog does not know", () => {

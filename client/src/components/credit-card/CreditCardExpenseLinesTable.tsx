@@ -5,11 +5,17 @@ import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
 import { expenseLineRowKey, useCreditCardExpenseLinesSelection } from "./CreditCardExpenseLinesSelection";
-import { formatLineAmount, lineAmountParts, parseNumberInput } from "../../format";
+import { formatLineAmount, formatMoney, lineAmountParts, parseNumberInput } from "../../format";
 import { formatCardBillingPesos } from "../../formatNative";
 import { linePesos, lineValueIn } from "../../lineMoney";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
-import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
+import type {
+  CcExpenseBigGroupDto,
+  CcExpenseCategoryDto,
+  FlowCcExpenseLineRow,
+  LatestMovementCreditKind,
+  LatestMovementDirection,
+} from "../../types";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { loadableClass } from "../ui/Loadable";
 import { Pill } from "../ui/Pill";
@@ -18,7 +24,12 @@ import { expenseLineCategoryTargetId } from "../../ccExpenseLineBuckets";
 import { assignableCcExpenseCategories, ccExpenseCategoryPathLabel } from "../../ccExpenseCategories";
 import { ExpensePurchaseNoteInput } from "./ExpensePurchaseNoteInput";
 import { ExpenseBigGroupPicker } from "./ExpenseBigGroupPicker";
-import { ExpenseOriginIcon } from "./ExpenseOriginIcon";
+import { ExpenseOriginIcon, useExpenseOriginLabel } from "./ExpenseOriginIcon";
+import { CalendarIcon } from "../icons/CalendarIcon";
+import { PencilIcon } from "../icons/PencilIcon";
+import { BanIcon, FolderIcon, SplitIcon, TrashIcon } from "../icons/RowToolIcons";
+import { ArrowUpRightIcon } from "../icons/ArrowUpRightIcon";
+import { ArrowDownLeftIcon, ArrowLeftRightIcon, ReturnArrowIcon } from "../icons/MoneyDirectionIcons";
 import { ExpenseLinePiecesDialog } from "./ExpenseLinePiecesDialog";
 import {
   ExpenseRowMoreButton,
@@ -245,20 +256,80 @@ function useLinesUnit(): string {
 }
 
 /**
+ * Which way a row's money went, as the server states it («Últimos movimientos»). A row drawn with
+ * it shows a direction icon under its origin icon (none for money out) and its amount unsigned («+» on money in); a row
+ * without it keeps its signed amount (lists that add their rows up).
+ */
+export type ExpenseRowFlow = {
+  direction: LatestMovementDirection;
+  credit_kind: LatestMovementCreditKind | null;
+  /** Money out that is no new expense (a card paid from a bank account): the one `out` row with an arrow. */
+  pays_debt: boolean;
+};
+
+/**
+ * The direction icon: money in (a turning-back arrow when it is spending coming back), between own
+ * accounts, or cash leaving to pay a card. A purchase is the list's default and carries none.
+ */
+function MoneyDirectionIcon({ flow }: { flow: ExpenseRowFlow }) {
+  const { t } = useTranslation();
+  if (flow.direction === "out" && !flow.pays_debt) return null;
+  const kind = flow.pays_debt ? "paysDebt" : (flow.credit_kind ?? flow.direction);
+  const Icon = flow.pays_debt
+    ? ArrowUpRightIcon
+    : flow.credit_kind != null
+      ? ReturnArrowIcon
+      : flow.direction === "in"
+        ? ArrowDownLeftIcon
+        : ArrowLeftRightIcon;
+  const label = t(`dashboard.latestMovements.direction.${kind}`);
+  return (
+    <span role="img" aria-label={label} title={label} className={cn(styles.direction, styles[`direction_${flow.direction}`])}>
+      <Icon size={14} />
+    </span>
+  );
+}
+
+/** Money in that is not income, named on the row: a refund or an annulment. */
+function CreditKindTag({ kind }: { kind: LatestMovementCreditKind }) {
+  const { t } = useTranslation();
+  return <span className={styles.creditTag}>{t(`dashboard.latestMovements.creditKind.${kind}`)}</span>;
+}
+
+/**
  * A money amount in its own currency and, when the display unit is another currency, its value in
  * the unit in parentheses («US$13,30 ($13.083)»; «≈» at today's rate). Two spans: in a list narrower
  * than 450 px the row shows only the value in the unit (`.amountOwn` and the parentheses hidden).
  */
 export function MoneyAmount({
   money,
+  direction,
 }: {
   money: { amount: { value: number; currency: string }; converted: FlowCcExpenseLineRow["converted"] };
+  /** The row's stated direction: the amount prints unsigned, with «+» on money in. */
+  direction?: LatestMovementDirection;
 }) {
   const unit = useLinesUnit();
-  const parts = lineAmountParts(money, unit);
-  if (!parts.converted) return <span className={styles.amountOwn}>{parts.own}</span>;
+  const shown =
+    direction == null
+      ? money
+      : {
+          amount: { ...money.amount, value: Math.abs(money.amount.value) },
+          converted: money.converted ? { ...money.converted, value: Math.abs(money.converted.value) } : null,
+        };
+  const parts = lineAmountParts(shown, unit);
+  const sign = direction === "in" ? <span className={styles.amountSign}>+</span> : null;
+  if (!parts.converted) {
+    return (
+      <>
+        {sign}
+        <span className={styles.amountOwn}>{parts.own}</span>
+      </>
+    );
+  }
   return (
     <>
+      {sign}
       <span className={styles.amountOwn}>{parts.own}</span>
       <span className={styles.amountConverted}>
         <span className={styles.amountParen}> (</span>
@@ -275,7 +346,7 @@ export function MoneyAmount({
  * The amount, with a cuota's detail in superscript («3/6 · $270.000»). A plan's full-price row has
  * none: its cuota count is in the ⓘ card.
  */
-function LineAmount({ line }: { line: FlowCcExpenseLineRow }) {
+function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction?: LatestMovementDirection }) {
   let sup: string[] | null = null;
   if (
     line.line_role !== "installment_purchase_total" &&
@@ -291,7 +362,7 @@ function LineAmount({ line }: { line: FlowCcExpenseLineRow }) {
   }
   return (
     <span className={cn("mono", styles.amount)}>
-      <MoneyAmount money={line} />
+      <MoneyAmount money={line} direction={direction} />
       {sup ? (
         <sup className={styles.amountSup}>
           <Joined parts={sup} />
@@ -315,6 +386,43 @@ type RowActions = {
   enableCheckingNotes: boolean;
 };
 
+/**
+ * A tool of the row's panel: an icon and a short label. A tool that opens its controls under the
+ * toolbar says so (`active`: `aria-expanded`); any other acts at once.
+ */
+function ToolButton({
+  icon,
+  label,
+  active,
+  danger = false,
+  disabled,
+  ariaLabel,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  /** Open (true) or closed (false) for a tool with controls of its own; undefined for a plain action. */
+  active?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={cn(styles.tool, active && styles.toolOn, danger && styles.toolDanger)}
+      aria-expanded={active}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
+
 /** Delete for a card-feed / pasted line: confirm, then the server removes it. */
 function DeleteLineButton({ line }: { line: FlowCcExpenseLineRow }) {
   const { t } = useTranslation();
@@ -324,18 +432,17 @@ function DeleteLineButton({ line }: { line: FlowCcExpenseLineRow }) {
   const failure = useActionError();
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
+      <ToolButton
+        icon={<TrashIcon size={14} />}
+        label={t("accountDetail.creditCard.facturacionDeleteLine")}
+        ariaLabel={t("accountDetail.creditCard.facturacionDeleteLineAria")}
+        danger
         disabled={del.isPending}
-        aria-label={t("accountDetail.creditCard.facturacionDeleteLineAria")}
         onClick={() => {
           failure.clear();
           setConfirming(true);
         }}
-      >
-        {t("accountDetail.creditCard.facturacionDeleteLine")}
-      </Button>
+      />
       <ConfirmDialog
         open={confirming}
         title={t("accountDetail.creditCard.facturacionDeleteConfirmTitle")}
@@ -360,7 +467,7 @@ function DeleteLineButton({ line }: { line: FlowCcExpenseLineRow }) {
 }
 
 /** «Anulada por el banco»: the bank dropped this unbilled purchase; the day it did, entered here. */
-function AnnulPurchaseControl({ line }: { line: FlowCcExpenseLineRow }) {
+function AnnulPurchaseControl({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel?: () => void }) {
   const { t } = useTranslation();
   const annul = useAnnulCcPurchaseMutation({ accountId: line.account_id });
   const [day, setDay] = useState(() => chileTodayYmd());
@@ -372,27 +479,38 @@ function AnnulPurchaseControl({ line }: { line: FlowCcExpenseLineRow }) {
     annul.mutate({ lineId: line.statement_line_id, annulledOn: day }, { onError: failure.onError });
   };
   return (
-    <div className={styles.panelBigGroup}>
-      <span className="muted">{t("expenses.creditCard.lineRow.annulled.action")}</span>
-      <Input
-        type="text"
-        inputMode="numeric"
-        value={day}
-        placeholder="YYYY-MM-DD"
-        aria-label={t("expenses.creditCard.lineRow.annulled.dateLabel")}
-        aria-invalid={!valid || undefined}
-        disabled={annul.isPending}
-        onChange={(e) => setDay(e.target.value.trim())}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-        }}
-        style={{ width: "8.5rem" }}
-      />
-      <Button size="sm" disabled={!valid || annul.isPending} onClick={submit}>
-        {t("expenses.creditCard.lineRow.annulled.confirm")}
-      </Button>
-      {!valid ? <span className="error">{t("expenses.creditCard.lineRow.annulled.dateInvalid")}</span> : null}
-      {failure.error ? <span className="error" role="alert">{failure.error}</span> : null}
+    <div className={styles.toolForm}>
+      <label className={styles.toolFormField}>
+        <span className={styles.panelFieldLabel}>{t("expenses.creditCard.lineRow.annulled.action")}</span>
+        <Input
+          type="text"
+          size="sm"
+          inputMode="numeric"
+          className="mono"
+          value={day}
+          placeholder="YYYY-MM-DD"
+          aria-label={t("expenses.creditCard.lineRow.annulled.dateLabel")}
+          aria-invalid={!valid || undefined}
+          disabled={annul.isPending}
+          onChange={(e) => setDay(e.target.value.trim())}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+          style={{ width: "7.5rem" }}
+        />
+      </label>
+      <span className={styles.toolFormEnd}>
+        {onCancel ? (
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            {t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
+          </Button>
+        ) : null}
+        <Button size="sm" disabled={!valid || annul.isPending} onClick={submit}>
+          {t("expenses.creditCard.lineRow.annulled.confirm")}
+        </Button>
+      </span>
+      {!valid ? <span className={cn("error", styles.toolFormNote)}>{t("expenses.creditCard.lineRow.annulled.dateInvalid")}</span> : null}
+      {failure.error ? <span className={cn("error", styles.toolFormNote)} role="alert">{failure.error}</span> : null}
     </div>
   );
 }
@@ -405,17 +523,15 @@ function UndoAnnulmentButton({ line, annulId }: { line: FlowCcExpenseLineRow; an
   const failure = useActionError();
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
+      <ToolButton
+        icon={<ReturnArrowIcon size={14} />}
+        label={t("expenses.creditCard.lineRow.annulled.undo")}
         disabled={undo.isPending}
         onClick={() => {
           failure.clear();
           setConfirming(true);
         }}
-      >
-        {t("expenses.creditCard.lineRow.annulled.undo")}
-      </Button>
+      />
       <ConfirmDialog
         open={confirming}
         title={t("expenses.creditCard.lineRow.annulled.undoConfirmTitle")}
@@ -437,7 +553,7 @@ function UndoAnnulmentButton({ line, annulId }: { line: FlowCcExpenseLineRow; an
 }
 
 /** The installment count, entered right where the row asks for it. */
-function CuotasInline({ line }: { line: FlowCcExpenseLineRow }) {
+function CuotasInline({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel?: () => void }) {
   const { t } = useTranslation();
   const make = useMakeStatementLineInstallmentMutation({ accountId: line.account_id });
   const [value, setValue] = useState("");
@@ -451,26 +567,44 @@ function CuotasInline({ line }: { line: FlowCcExpenseLineRow }) {
     make.mutate({ lineId: line.statement_line_id, cuotas_totales: count }, { onError: failure.onError });
   };
   return (
-    <div className={styles.panelBigGroup}>
-      <Input
-        type="text"
-        inputMode="numeric"
-        value={value}
-        placeholder={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
-        aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
-        aria-invalid={!parsed.ok || undefined}
-        disabled={make.isPending}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-        }}
-        style={{ width: "7rem" }}
-      />
-      <Button size="sm" disabled={!valid || make.isPending} onClick={submit}>
-        {t("accountDetail.creditCard.makeInstallmentDialogConfirm")}
-      </Button>
-      {!parsed.ok ? <span className="error">{parsed.message}</span> : null}
-      {failure.error ? <span className="error" role="alert">{failure.error}</span> : null}
+    <div className={styles.toolForm}>
+      <label className={styles.toolFormField}>
+        <span className={styles.panelFieldLabel}>{t("expenses.creditCard.lineRow.tools.cuotasLabel")}</span>
+        <Input
+          type="text"
+          size="sm"
+          inputMode="numeric"
+          className="mono"
+          value={value}
+          placeholder="N"
+          aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
+          aria-invalid={!parsed.ok || undefined}
+          disabled={make.isPending}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+          style={{ width: "3.5rem", textAlign: "right" }}
+        />
+      </label>
+      {/* What each cuota comes to without interest: a reading aid, the bank's plan decides the figure. */}
+      {valid && count != null ? (
+        <span className="mono muted">
+          {count} × ≈ {formatMoney({ value: Math.abs(line.amount.value) / count, currency: line.amount.currency })}
+        </span>
+      ) : null}
+      <span className={styles.toolFormEnd}>
+        {onCancel ? (
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            {t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
+          </Button>
+        ) : null}
+        <Button size="sm" disabled={!valid || make.isPending} onClick={submit}>
+          {t("accountDetail.creditCard.makeInstallmentDialogConfirm")}
+        </Button>
+      </span>
+      {!parsed.ok ? <span className={cn("error", styles.toolFormNote)}>{parsed.message}</span> : null}
+      {failure.error ? <span className={cn("error", styles.toolFormNote)} role="alert">{failure.error}</span> : null}
     </div>
   );
 }
@@ -497,28 +631,35 @@ function PlanCuotasControls({ line }: { line: FlowCcExpenseLineRow }) {
     update.mutate({ purchaseId, cuotas_totales: count }, { onError });
   };
   return (
-    <div className={styles.panelBigGroup}>
-      <Input
-        type="text"
-        inputMode="numeric"
-        value={value}
-        aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
-        aria-invalid={!parsed.ok || undefined}
-        disabled={busy}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-        }}
-        style={{ width: "7rem" }}
-      />
-      <Button size="sm" disabled={!valid || busy} onClick={submit}>
-        {t("expenses.creditCard.lineRow.planCountSave")}
-      </Button>
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-        {t("expenses.creditCard.lineRow.planRemove")}
-      </Button>
-      {!parsed.ok ? <span className="error">{parsed.message}</span> : null}
-      {failureText && !confirming ? <span className="error" role="alert">{failureText}</span> : null}
+    <div className={styles.toolForm}>
+      <label className={styles.toolFormField}>
+        <span className={styles.panelFieldLabel}>{t("expenses.creditCard.lineRow.tools.cuotas")}</span>
+        <Input
+          type="text"
+          size="sm"
+          inputMode="numeric"
+          className="mono"
+          value={value}
+          aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
+          aria-invalid={!parsed.ok || undefined}
+          disabled={busy}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+          style={{ width: "3.5rem", textAlign: "right" }}
+        />
+      </label>
+      <span className={styles.toolFormEnd}>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+          {t("expenses.creditCard.lineRow.planRemove")}
+        </Button>
+        <Button size="sm" disabled={!valid || busy} onClick={submit}>
+          {t("expenses.creditCard.lineRow.planCountSave")}
+        </Button>
+      </span>
+      {!parsed.ok ? <span className={cn("error", styles.toolFormNote)}>{parsed.message}</span> : null}
+      {failureText && !confirming ? <span className={cn("error", styles.toolFormNote)} role="alert">{failureText}</span> : null}
       <ConfirmDialog
         open={confirming}
         title={t("expenses.creditCard.lineRow.planRemoveConfirmTitle")}
@@ -673,6 +814,7 @@ function ExpenseLineRow({
   expanded,
   onToggleExpanded,
   date,
+  flow,
   hideOrigin = false,
   hideDate = false,
 }: {
@@ -687,6 +829,8 @@ function ExpenseLineRow({
   onToggleExpanded: () => void;
   /** The date the row shows instead of the line's purchase date (a list ordered by another day). */
   date?: string;
+  /** The row's stated direction (direction icon, unsigned amount, refund / annulment tag). */
+  flow?: ExpenseRowFlow;
   /** No origin cell (and so no bulk-select checkbox). */
   hideOrigin?: boolean;
   /** No date cell (a list grouped under day headers). */
@@ -695,6 +839,10 @@ function ExpenseLineRow({
   const { t } = useTranslation();
   const selection = useCreditCardExpenseLinesSelection();
   const linkLabel = useExpenseVendorLinkLabel(ln);
+  const originLabel = useExpenseOriginLabel();
+  // The one tool of the panel whose controls are open under the toolbar.
+  const [openTool, setOpenTool] = useState<"group" | "cuotas" | "refund" | "annul" | null>(null);
+  const toggleTool = (tool: NonNullable<typeof openTool>) => setOpenTool((cur) => (cur === tool ? null : tool));
   // A payslip deduction's category is the deduction's own: no picker, no bulk select, no group.
   const fixedCategory = ln.source === "payslip";
   const canSelect = !hideOrigin && selectable && selection != null && !fixedCategory && !ln.annulment;
@@ -745,6 +893,21 @@ function ExpenseLineRow({
     canLinkRefund ||
     canDelete;
   const merchant = shownNameText(ln.name);
+  // A refund that waits on a confirm, or whose purchase is gone, shows on top; else it is a tool.
+  const refundAsks = canLinkRefund && (ln.refund_suggestion != null || ln.refund_link_broken === true);
+  const refundTool = canLinkRefund && !refundAsks;
+  // A purchase the feed tagged as in cuotas asks for its count on top; any other is a tool.
+  const cuotasTool = (canMakeInstallment && !ln.cuota_purchase_kind) || canEditInstallment;
+  const hasTools =
+    bigGroupInPanel || cuotasTool || canEditPieces || refundTool || canAnnul || canUndoAnnul || canEditManual || canDelete;
+  // Read-only facts, one quiet line: where the line came from, the bank's own text, its piece state.
+  const facts = [
+    originLabel(ln.origin),
+    ...(ln.name_detail?.bank_text ? [ln.name_detail.bank_text] : []),
+    ...(hasPieces
+      ? [ln.piece_seq != null ? t("expenses.creditCard.pieces.pieceBadge") : t("expenses.creditCard.pieces.remainderBadge")]
+      : []),
+  ];
 
   return (
     <div
@@ -752,6 +915,7 @@ function ExpenseLineRow({
       className={cn(
         styles.row,
         hideOrigin && (hideDate ? styles.rowBare : styles.rowNoOrigin),
+        flow && !hideOrigin && styles.rowWithDirection,
         selected && styles.rowSelected,
         canSelect && styles.rowSelectable
       )}
@@ -772,6 +936,7 @@ function ExpenseLineRow({
         ) : null}
       </div>
       )}
+      {flow && !hideOrigin ? <MoneyDirectionIcon flow={flow} /> : null}
       {hideDate ? null : <div className={cn("mono", "muted", styles.date)}>{date ?? lineDate(ln)}</div>}
       <div className={styles.pills}>
         {bigGroupOnRow ? (
@@ -784,7 +949,9 @@ function ExpenseLineRow({
             backgroundColor="#6b7280"
           />
         ) : null}
-        {annulment ? (
+        {flow?.credit_kind ? (
+          <CreditKindTag kind={flow.credit_kind} />
+        ) : annulment ? (
           <Pill size="small" label={t("expenses.creditCard.lineRow.annulled.annulmentBadge")} backgroundColor="#6b7280" />
         ) : null}
         {showCategoryControls && !fixedCategory && !annulment ? (
@@ -795,7 +962,7 @@ function ExpenseLineRow({
       </div>
       <ExpenseVendorLabel source={ln} note={ln.purchase_notes} className={styles.vendor} />
       <div className={styles.amountCell}>
-        <LineAmount line={ln} />
+        <LineAmount line={ln} direction={flow?.direction} />
       </div>
       <div className={styles.more}>
         {hasPanel ? (
@@ -810,70 +977,119 @@ function ExpenseLineRow({
       </div>
       {hasPanel && expanded ? (
         <div className={styles.panel}>
-          {linkLabel ? <ExpenseVendorPanelLink linkLabel={linkLabel} /> : null}
-          {hasPieces || needsAction ? (
-            <div className={styles.panelBadges}>
-              {hasPieces ? (
-                <span className="muted">
-                  {ln.piece_seq != null
-                    ? t("expenses.creditCard.pieces.pieceBadge")
-                    : t("expenses.creditCard.pieces.remainderBadge")}
-                </span>
-              ) : null}
-              {ln.cuota_purchase_kind ? (
-                <>
-                  <Pill
-                    size="small"
-                    label={t("expenses.creditCard.cuotaPurchasePendingBadge")}
-                    backgroundColor="#92400e"
-                  />
-                  <span className="muted">
-                    {t(`expenses.creditCard.cuotaPurchasePendingHint.${ln.cuota_purchase_kind}`)}
-                  </span>
-                  {canMakeInstallment ? <CuotasInline line={ln} /> : null}
-                </>
-              ) : null}
+          {/* What waits on the user comes first. */}
+          {refundAsks ? (
+            <div className={styles.panelAsk}>
+              <RefundLinkControl line={ln} />
             </div>
           ) : null}
-          {canMakeInstallment && !ln.cuota_purchase_kind ? <CuotasInline line={ln} /> : null}
-          {canEditInstallment ? <PlanCuotasControls line={ln} /> : null}
-          {branchChoices ? <BranchChoice choices={branchChoices} /> : null}
-          {bigGroupInPanel ? (
-            <div className={styles.panelBigGroup}>
-              <span className="muted">{t("expenses.creditCard.lineRow.bigGroupLabel")}</span>
-              <ExpenseBigGroupPicker purchaseKey={ln.purchase_key} value={null} groups={bigGroups} />
+          {ln.cuota_purchase_kind ? (
+            <div className={cn(styles.panelAsk, styles.panelBadges)}>
+              <Pill size="small" label={t("expenses.creditCard.cuotaPurchasePendingBadge")} backgroundColor="#92400e" />
+              <span className="muted">{t(`expenses.creditCard.cuotaPurchasePendingHint.${ln.cuota_purchase_kind}`)}</span>
+              {canMakeInstallment ? <CuotasInline line={ln} /> : null}
+            </div>
+          ) : null}
+          {branchChoices ? (
+            <div className={styles.panelAsk}>
+              <BranchChoice choices={branchChoices} />
             </div>
           ) : null}
           {showNoteInput ? (
-            <div className={styles.panelNote}>
+            <label className={styles.panelNote}>
+              <span className={styles.panelFieldLabel}>{t("expenses.creditCard.lineRow.tools.note")}</span>
               <ExpensePurchaseNoteInput
                 accountId={ln.account_id}
                 purchaseKey={ln.purchase_key}
                 statementLineId={noteStatementLineId}
                 value={ln.purchase_notes ?? ""}
               />
-            </div>
+            </label>
           ) : null}
-          {canLinkRefund ? <RefundLinkControl line={ln} /> : null}
-          {canAnnul ? <AnnulPurchaseControl line={ln} /> : null}
-          {canEditPieces || canEditManual || canDelete || canUndoAnnul ? (
-            <div className={styles.panelActions}>
-              {canUndoAnnul && annulled ? <UndoAnnulmentButton line={ln} annulId={annulled.annulled_purchase_id} /> : null}
+          {hasTools ? (
+            <div className={styles.toolbar} role="toolbar" aria-label={t("expenses.creditCard.lineRow.tools.aria")}>
+              {bigGroupInPanel ? (
+                <ToolButton
+                  icon={<FolderIcon size={14} />}
+                  label={t("expenses.creditCard.lineRow.tools.group")}
+                  active={openTool === "group"}
+                  onClick={() => toggleTool("group")}
+                />
+              ) : null}
+              {cuotasTool ? (
+                <ToolButton
+                  icon={<CalendarIcon size={14} />}
+                  label={t("expenses.creditCard.lineRow.tools.cuotas")}
+                  active={openTool === "cuotas"}
+                  onClick={() => toggleTool("cuotas")}
+                />
+              ) : null}
               {canEditPieces ? (
-                <Button variant="ghost" size="sm" onClick={() => actions.onEditPieces(ln)}>
-                  {hasPieces
-                    ? t("expenses.creditCard.pieces.actionEdit")
-                    : t("expenses.creditCard.pieces.action")}
-                </Button>
+                <ToolButton
+                  icon={<SplitIcon size={14} />}
+                  label={hasPieces ? t("expenses.creditCard.pieces.actionEdit") : t("expenses.creditCard.pieces.action")}
+                  onClick={() => actions.onEditPieces(ln)}
+                />
               ) : null}
+              {refundTool ? (
+                <ToolButton
+                  icon={<ReturnArrowIcon size={14} />}
+                  label={t("expenses.creditCard.lineRow.tools.refund")}
+                  active={openTool === "refund"}
+                  onClick={() => toggleTool("refund")}
+                />
+              ) : null}
+              {canAnnul ? (
+                <ToolButton
+                  icon={<BanIcon size={14} />}
+                  label={t("expenses.creditCard.lineRow.tools.annul")}
+                  active={openTool === "annul"}
+                  onClick={() => toggleTool("annul")}
+                />
+              ) : null}
+              {canUndoAnnul && annulled ? <UndoAnnulmentButton line={ln} annulId={annulled.annulled_purchase_id} /> : null}
               {canEditManual ? (
-                <Button variant="ghost" size="sm" onClick={() => actions.onEditManual?.(ln)}>
-                  {t("expenses.creditCard.manualExpense.edit")}
-                </Button>
+                <ToolButton
+                  icon={<PencilIcon size={14} />}
+                  label={t("expenses.creditCard.manualExpense.edit")}
+                  onClick={() => actions.onEditManual?.(ln)}
+                />
               ) : null}
-              {canDelete ? <DeleteLineButton line={ln} /> : null}
+              {canDelete ? (
+                <span className={styles.toolbarEnd}>
+                  <DeleteLineButton line={ln} />
+                </span>
+              ) : null}
             </div>
           ) : null}
+          {/* The open tool's controls, in place under the toolbar. */}
+          {openTool === "group" && bigGroupInPanel ? (
+            <div className={styles.drawer}>
+              <div className={styles.panelBigGroup}>
+                <span className="muted">{t("expenses.creditCard.lineRow.bigGroupLabel")}</span>
+                <ExpenseBigGroupPicker purchaseKey={ln.purchase_key} value={null} groups={bigGroups} />
+              </div>
+            </div>
+          ) : null}
+          {openTool === "cuotas" && cuotasTool ? (
+            <div className={styles.drawer}>
+              {canEditInstallment ? <PlanCuotasControls line={ln} /> : <CuotasInline line={ln} onCancel={() => setOpenTool(null)} />}
+            </div>
+          ) : null}
+          {openTool === "refund" && refundTool ? (
+            <div className={styles.drawer}>
+              <RefundLinkControl line={ln} />
+            </div>
+          ) : null}
+          {openTool === "annul" && canAnnul ? (
+            <div className={styles.drawer}>
+              <AnnulPurchaseControl line={ln} onCancel={() => setOpenTool(null)} />
+            </div>
+          ) : null}
+          {linkLabel ? <ExpenseVendorPanelLink linkLabel={linkLabel} /> : null}
+          <p className={styles.panelFacts}>
+            <Joined parts={facts} />
+          </p>
         </div>
       ) : null}
     </div>
@@ -941,6 +1157,7 @@ export function ExpenseListStaticRow({
   pills,
   vendor,
   amount,
+  flow,
   panel,
   moreAriaLabel,
 }: {
@@ -950,16 +1167,19 @@ export function ExpenseListStaticRow({
   /** The vendor cell: an `ExpenseVendorLabel` with `className={expenseListVendorClassName}`. */
   vendor: ReactNode;
   amount: ReactNode;
+  /** The row's stated direction: its icon under the origin icon (the amount is the caller's node). */
+  flow?: ExpenseRowFlow;
   /** The row's extras, opened by its ⋯ button (none: no button). */
   panel?: ReactNode;
   moreAriaLabel?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <div role="listitem" className={styles.row}>
+    <div role="listitem" className={cn(styles.row, flow && styles.rowWithDirection)}>
       <div className={styles.origin}>
         <span className={styles.originIcon}>{origin}</span>
       </div>
+      {flow ? <MoneyDirectionIcon flow={flow} /> : null}
       <div className={cn("mono", "muted", styles.date)}>{date}</div>
       <div className={styles.pills}>{pills}</div>
       {vendor}
@@ -988,7 +1208,7 @@ export const expenseListVendorClassName = styles.vendor;
  * draws it with `on` as its date, or a row of another kind (`ExpenseListStaticRow`).
  */
 export type ExpenseListItem =
-  | { kind: "expense"; on?: string; line: FlowCcExpenseLineRow; arrivalKey?: string }
+  | { kind: "expense"; on?: string; line: FlowCcExpenseLineRow; flow?: ExpenseRowFlow; arrivalKey?: string }
   | { kind: "custom"; key: string; node: ReactNode; arrivalKey?: string };
 
 /**
@@ -1190,6 +1410,7 @@ export function CreditCardExpenseLinesTable({
               <ExpenseLineRow
                 line={ln}
                 date={item.on ?? dateOf?.(ln)}
+                flow={item.flow}
                 categories={categories}
                 bigGroups={bigGroups}
                 showCategoryControls={showCategoryControls}
