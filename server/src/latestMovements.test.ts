@@ -220,10 +220,21 @@ describe("latestMovementRows", () => {
       line({ statement_line_id: 5, purchase_on: "2026-09-05", source: "checking", category_slug: "deposits" }),
       // «No cuenta» says nothing about direction: the line goes by its sign.
       line({ statement_line_id: 6, purchase_on: "2026-09-06", category_slug: "no_cuenta" }),
+      // A card payment line moves debt, not spending: neutral.
+      line({ statement_line_id: 7, purchase_on: "2026-09-07", amount_clp: -50_000, merchant: "PAGO", first_seen_on: "2026-09-07" }),
+      // A credit the pipeline does not mark as spending coming back (a traspaso de deuda leg): neutral.
+      line({ statement_line_id: 8, purchase_on: "2026-09-08", amount_clp: -7_000, merchant: "VITEST TRASPASO", first_seen_on: "2026-09-08" }),
+      // A nota paired with its purchase is spending coming back, though not `card_refund`.
+      line({ statement_line_id: 9, purchase_on: "2026-09-09", amount_clp: -3_000, nota_credito_role: "matched_nota", first_seen_on: "2026-09-09" }),
+      line({ statement_line_id: 10, purchase_on: "2026-09-10", source: "checking", amount_clp: -2_000, checking_refund: true }),
     ];
-    const rows = latestMovementRows(lines, income, known, 10, today, noDollars);
+    const rows = latestMovementRows(lines, income, known, 20, today, noDollars);
     expect(rows.map((r) => [ids([r])[0], r.direction, r.credit_kind])).toEqual([
       ["checking:40@2026-09-29", "in", null],
+      ["checking:10@2026-09-10", "in", "refund"],
+      ["cc:9@2026-09-09", "in", "refund"],
+      ["cc:8@2026-09-08", "neutral", null],
+      ["cc:7@2026-09-07", "neutral", null],
       ["cc:6@2026-09-06", "out", null],
       ["checking:5@2026-09-05", "neutral", null],
       ["checking:4@2026-09-04", "neutral", null],

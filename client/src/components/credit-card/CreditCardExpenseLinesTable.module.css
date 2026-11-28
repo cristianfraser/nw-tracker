@@ -195,33 +195,42 @@
 }
 
 /* The two icons are their cell: no room around either, so the column is one icon wide and the
-   pair as tall as the row's two lines. */
-.rowWithDirection .origin,
+   pair as tall as the row's two lines. Child combinators: a card payment's panel holds plain rows
+   that keep the default cell. */
+.rowWithDirection > .origin,
 .direction {
   width: var(--row-icon);
   height: var(--row-icon);
 }
 
-.rowWithDirection .originIcon {
+.rowWithDirection > .origin > .originIcon {
   display: grid;
 }
 
 /* Money out has no direction icon: its origin icon sits midway between the row's two lines. */
-.rowWithDirection:not(:has(> .direction)) .origin {
+.rowWithDirection:not(:has(> .direction)) > .origin {
   align-self: center;
 }
 
-.rowWithDirection .originIcon button {
+.rowWithDirection > .origin > .originIcon button {
   padding: 0;
+  position: relative;
 }
 
-.rowWithDirection .originIcon svg,
+/* The 13px button keeps a larger hit area: 6px around it, out of the layout. */
+.rowWithDirection > .origin > .originIcon button::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.rowWithDirection > .origin > .originIcon svg,
 .direction svg {
   width: var(--row-icon);
   height: var(--row-icon);
 }
 
-.rowWithDirection .panel {
+.rowWithDirection > .panel {
   margin-left: calc(var(--row-icon) + 0.6rem);
 }
 

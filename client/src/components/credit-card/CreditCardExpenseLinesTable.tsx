@@ -5,7 +5,7 @@ import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
 import { expenseLineRowKey, useCreditCardExpenseLinesSelection } from "./CreditCardExpenseLinesSelection";
-import { formatLineAmount, formatMoney, lineAmountParts, parseNumberInput } from "../../format";
+import { formatLineAmount, lineAmountParts, parseNumberInput } from "../../format";
 import { formatCardBillingPesos } from "../../formatNative";
 import { linePesos, lineValueIn } from "../../lineMoney";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -587,12 +587,6 @@ function CuotasInline({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel
           style={{ width: "3.5rem", textAlign: "right" }}
         />
       </label>
-      {/* What each cuota comes to without interest: a reading aid, the bank's plan decides the figure. */}
-      {valid && count != null ? (
-        <span className="mono muted">
-          {count} × ≈ {formatMoney({ value: Math.abs(line.amount.value) / count, currency: line.amount.currency })}
-        </span>
-      ) : null}
       <span className={styles.toolFormEnd}>
         {onCancel ? (
           <Button variant="ghost" size="sm" onClick={onCancel}>
@@ -895,7 +889,10 @@ function ExpenseLineRow({
   const merchant = shownNameText(ln.name);
   // A refund that waits on a confirm, or whose purchase is gone, shows on top; else it is a tool.
   const refundAsks = canLinkRefund && (ln.refund_suggestion != null || ln.refund_link_broken === true);
-  const refundTool = canLinkRefund && !refundAsks;
+  // A credit the user already linked shows its link in the panel at once: it waits on nothing, so it
+  // is neither a strip nor a badge, and it needs no tool.
+  const refundLinked = canLinkRefund && !refundAsks && ln.refund_of?.manual === true;
+  const refundTool = canLinkRefund && !refundAsks && !refundLinked;
   // A purchase the feed tagged as in cuotas asks for its count on top; any other is a tool.
   const cuotasTool = (canMakeInstallment && !ln.cuota_purchase_kind) || canEditInstallment;
   const hasTools =
@@ -1086,6 +1083,7 @@ function ExpenseLineRow({
               <AnnulPurchaseControl line={ln} onCancel={() => setOpenTool(null)} />
             </div>
           ) : null}
+          {refundLinked ? <RefundLinkControl line={ln} /> : null}
           {linkLabel ? <ExpenseVendorPanelLink linkLabel={linkLabel} /> : null}
           <p className={styles.panelFacts}>
             <Joined parts={facts} />

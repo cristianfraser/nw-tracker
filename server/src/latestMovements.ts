@@ -74,23 +74,32 @@ export function listedAsLatestMovement(
 }
 
 /**
- * Which way an expense line's money went. A payment line on a card (its bank debit, when paired, is
- * the card payment row) and a line filed as a transfer between own
- * accounts or as a deposit into one are neither spending nor money back: neutral. Any other line
- * goes by its sign: a credit is spending coming back (an annulment, else a refund), a charge is out.
+ * Which way an expense line's money went. A line filed as a transfer between own accounts or as a
+ * deposit into one is neither spending nor money back: neutral. A charge is out. A credit is money
+ * in only when the expense pipeline marks it as spending coming back: the annulment of a purchase
+ * (`annulment`), a card refund (`card_refund`), a checking credit marked as a refund
+ * (`checking_refund`), a nota de crédito paired with its purchase (`matched_nota`) or a credit
+ * whose purchase structured state names (`refund_of`: a prepaid plan's credit note). Any other
+ * credit moves money or debt between the user's own accounts and cards (a payment line on a card,
+ * whose bank debit is the card payment row; an ABONO DE DIVISAS; a traspaso de deuda leg): neutral.
  */
 export function expenseLineDirection(
   line: FlowCcExpenseLineRow
 ): { direction: LatestMovementDirection; credit_kind: LatestMovementCreditKind | null } {
-  if (
-    isPaymentLine(line as never) ||
-    line.category_slug === CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG ||
-    line.category_slug === DEPOSITS_CC_EXPENSE_SLUG
-  ) {
+  if (line.category_slug === CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG || line.category_slug === DEPOSITS_CC_EXPENSE_SLUG) {
     return { direction: "neutral", credit_kind: null };
   }
-  if (lineAmount(line).value < 0) return { direction: "in", credit_kind: line.annulment ? "annulment" : "refund" };
-  return { direction: "out", credit_kind: null };
+  if (lineAmount(line).value >= 0) return { direction: "out", credit_kind: null };
+  if (line.annulment) return { direction: "in", credit_kind: "annulment" };
+  if (
+    line.card_refund === true ||
+    line.checking_refund === true ||
+    line.nota_credito_role === "matched_nota" ||
+    line.refund_of != null
+  ) {
+    return { direction: "in", credit_kind: "refund" };
+  }
+  return { direction: "neutral", credit_kind: null };
 }
 
 /** A card paid from a bank account is cash leaving, no new expense; paid with another card, nothing left the user's accounts. */
