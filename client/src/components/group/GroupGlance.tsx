@@ -519,10 +519,13 @@ function PendingRow({
   total = false,
   cash = false,
   depth = 0,
+  sold = false,
 }: {
   label: string;
   total?: boolean;
   cash?: boolean;
+  /** A row that holds nothing: the loaded table's sold style (shorter, muted). */
+  sold?: boolean;
   /** 0 = a page row; deeper = a member row under an open pending row (indented like `GlanceRow`). */
   depth?: number;
 }) {
@@ -547,7 +550,7 @@ function PendingRow({
   );
   if (cash) {
     return (
-      <div role="row" className={cn(styles.row, total && styles.totalRow, member && styles.memberRow)}>
+      <div role="row" className={cn(styles.row, total && styles.totalRow, member && styles.memberRow, sold && styles.soldRow)}>
         {head}
         <span role="cell" className={cn("mono", styles.num, styles.native)}>
           <span>{BLANK}</span>
@@ -568,7 +571,7 @@ function PendingRow({
   return (
     <div
       role="row"
-      className={cn(styles.row, styles.periodRow, total && styles.totalRow, member && styles.memberRow)}
+      className={cn(styles.row, styles.periodRow, total && styles.totalRow, member && styles.memberRow, sold && styles.soldRow)}
       style={memberStyle}
     >
       {head}
@@ -608,7 +611,13 @@ function PendingRow({
  * A row of the pending table, from the nav tree before the glance is in: its key as the loaded
  * row's (`rowKey`: `g:<slug>` for a group, `a:<id>` for an account), its label and the rows under it.
  */
-export type GlancePendingNode = { key: string; label: string; children: readonly GlancePendingNode[] };
+export type GlancePendingNode = {
+  key: string;
+  label: string;
+  /** Holds nothing (a sold-out row, the liquidated fold): drawn as the loaded table draws it. */
+  sold?: boolean;
+  children: readonly GlancePendingNode[];
+};
 
 /**
  * The pending rows, opened by the loaded table's rule: the viewer's stored choice, else open when
@@ -618,10 +627,10 @@ export type GlancePendingNode = { key: string; label: string; children: readonly
 function pendingRowsOf(
   nodes: readonly GlancePendingNode[],
   openChoices: Record<string, boolean>
-): { path: string; label: string; depth: number }[] {
-  const out: { path: string; label: string; depth: number }[] = [];
+): { path: string; label: string; depth: number; sold: boolean }[] {
+  const out: { path: string; label: string; depth: number; sold: boolean }[] = [];
   const walk = (node: GlancePendingNode, depth: number, path: string) => {
-    out.push({ path, label: node.label, depth });
+    out.push({ path, label: node.label, depth, sold: node.sold === true });
     const hasMembers = depth === 0 && node.children.length > 0;
     const open =
       hasMembers && (openChoices[path] ?? node.children.every((c) => c.key.startsWith("g:")));
@@ -785,7 +794,7 @@ export function GroupGlanceTable({
               {pendingRowGroups(pendingRows).map((group) => (
                 <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
                   {group.map((r) => (
-                    <PendingRow key={r.path} label={r.label} depth={r.depth} cash />
+                    <PendingRow key={r.path} label={r.label} depth={r.depth} sold={r.sold} cash />
                   ))}
                 </div>
               ))}
@@ -850,7 +859,7 @@ export function GroupGlanceTable({
             {pendingRowGroups(pendingRows).map((group) => (
               <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
                 {group.map((r) => (
-                  <PendingRow key={r.path} label={r.label} depth={r.depth} />
+                  <PendingRow key={r.path} label={r.label} depth={r.depth} sold={r.sold} />
                 ))}
               </div>
             ))}

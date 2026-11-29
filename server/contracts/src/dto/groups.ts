@@ -561,6 +561,20 @@ export type FlowsPageResponse = Paginated<FlowsApiRow> & {
   filter_options: FlowsFilterOptions;
 };
 
+/**
+ * One row of a glance page's table as the nav tree states it (`glance_rows`): its key as the
+ * client's table keys it (`a:<id>`, `g:<slug>`, `l:<page slug>` for the liquidated fold,
+ * `c:<slug>` for the linked cards), its label (or i18n key) and, for the fold, how many rows it holds.
+ */
+export interface NavGlanceRowDto {
+  key: string;
+  label: string;
+  label_i18n_key?: string | null;
+  count?: number;
+  /** `false` on a row that holds nothing (a sold-out child, the liquidated fold): drawn as sold. */
+  held?: false;
+}
+
 /** One grouped chart line's metadata, server-emitted on the nav tree (see `chart_buckets`). */
 export interface ChartBucketLineMetaDto {
   data_key: string;
@@ -642,6 +656,13 @@ export interface NavTreeNodeDto {
    * paint). Absent ⇔ the real payload has no grouped blocks for this node.
    */
   chart_buckets?: NavNodeChartBucketsDto;
+  /**
+   * A glance page's table rows in its order (`navGlanceOrder.ts`): held children heaviest first by
+   * yesterday's value, the sold-out ones (folded into one liquidated row on an investment page),
+   * the linked cards' row on a cash group that nets them — so the table's pending rows are the
+   * loaded table's rows, where it will hold them. Present on every glance page node.
+   */
+  glance_rows?: NavGlanceRowDto[];
   children: NavTreeNodeDto[];
 }
 

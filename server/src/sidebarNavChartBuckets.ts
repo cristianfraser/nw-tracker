@@ -3,6 +3,7 @@ import { getAggregationCached } from "./cacheRegistry.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import { chartBucketsDtoForNavNode } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug, getSidebarNavPayload, type NavTreeNodeDto } from "./navTree.js";
+import { glanceOrderYmd, glanceRowsForNode } from "./navGlanceOrder.js";
 
 /**
  * Annotate the sidebar-nav `main` forest with each group node's grouped chart structure
@@ -13,16 +14,22 @@ import { getNavChartGroupNodeBySlug, getSidebarNavPayload, type NavTreeNodeDto }
  * a plan whose buckets are account nodes.
  */
 export function annotateSidebarNavChartBuckets(main: NavTreeNodeDto[]): NavTreeNodeDto[] {
+  const orderYmd = glanceOrderYmd();
   const annotate = (node: NavTreeNodeDto): NavTreeNodeDto => {
     const children = node.children.map(annotate);
     const isGroupPageNode =
       node.account_id == null && node.expense_account_id == null && Boolean(node.route_path?.trim());
     const full = isGroupPageNode ? getNavChartGroupNodeBySlug(node.slug) : null;
     const chartBuckets = full ? chartBucketsDtoForNavNode(full) : null;
+    // A glance page's table rows, for its pending table (navGlanceOrder.ts): from the
+    // chart-inactive-inclusive node, whose sold-out children are rows of the table.
+    const glanceKind = node.cash_glance ? "cash" : node.investment_glance ? "investment" : null;
+    const glanceRows = glanceKind ? glanceRowsForNode(full ?? node, glanceKind, orderYmd) : null;
     return {
       ...node,
       children,
       ...(chartBuckets ? { chart_buckets: chartBuckets } : {}),
+      ...(glanceRows ? { glance_rows: glanceRows } : {}),
     };
   };
 

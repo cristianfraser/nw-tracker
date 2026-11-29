@@ -421,16 +421,30 @@ export function GroupInfoPage() {
     const rowColor = (row: GroupGlanceRowDto) =>
       (row.chart_line_account_id != null ? maps.byAccountId.get(row.chart_line_account_id) : undefined) ??
       chartStrokeFromRgbTriplet(row.color_rgb);
-    // The pending table's rows: the nav tree under the page (keyed as the glance rows are).
-    const pendingTreeOf = (nodes: readonly NavTreeNodeDto[]): GlancePendingNode[] =>
-      nodes
-        .filter((c) => c.expense_account_id == null)
-        .map((c) => ({
-          key: c.account_id != null ? `a:${c.account_id}` : `g:${c.slug}`,
-          label: resolveNavTreeLabel(c),
-          children: pendingTreeOf(c.children),
-        }));
-    const pendingTree = pendingTreeOf(navMatchNode?.children ?? []);
+    // The pending table's rows: the server's `glance_rows` of each level (the loaded table's rows
+    // in its order, sold-out, liquidated and linked-cards rows included, ranked by yesterday's
+    // values), so the rows neither reorder nor appear when the glance lands; a row the sidebar tree
+    // holds takes its label and its own rows from its nav node.
+    const pendingTreeOf = (parent: NavTreeNodeDto): GlancePendingNode[] => {
+      const navChildren = parent.children.filter((c) => c.expense_account_id == null);
+      const keyOf = (c: NavTreeNodeDto) => (c.account_id != null ? `a:${c.account_id}` : `g:${c.slug}`);
+      const fromNav = (c: NavTreeNodeDto): GlancePendingNode => ({
+        key: keyOf(c),
+        label: resolveNavTreeLabel(c),
+        children: pendingTreeOf(c),
+      });
+      if (!parent.glance_rows) return navChildren.map(fromNav);
+      const byKey = new Map(navChildren.map((c) => [keyOf(c), c]));
+      return parent.glance_rows.map((row) => {
+        const node = byKey.get(row.key);
+        if (node) return fromNav(node);
+        const label = row.label_i18n_key
+          ? t(row.label_i18n_key, row.count != null ? { count: row.count } : undefined)
+          : row.label;
+        return { key: row.key, label, sold: row.held === false, children: [] };
+      });
+    };
+    const pendingTree = navMatchNode ? pendingTreeOf(navMatchNode) : [];
     const percentToggle = (
       <span className="surface-controls">
         <span className="surface-controls__set">
