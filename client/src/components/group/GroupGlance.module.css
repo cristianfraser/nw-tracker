@@ -123,12 +123,21 @@
   min-width: 0;
 }
 
-/* An investment group: name | line | hoy | weight | mes | año | total. */
+/* An investment group: name | line | hoy | weight | mes | año | total.
+   The figure columns have floors near their loaded width in pesos (dollars are narrower): while
+   the table loads its cells are blank, and content-sized columns collapsed to their headers, which
+   then moved when the figures landed. A wider figure still widens its column. */
 .table {
+  --col-today: minmax(6.6rem, max-content);
+  --col-period: minmax(5.2rem, max-content);
+  --col-total: minmax(5.6rem, max-content);
+  --col-native: minmax(5.2rem, max-content);
+  --col-value: minmax(6.5rem, max-content);
+  --col-change: minmax(6rem, max-content);
   display: grid;
   grid-template-columns:
-    minmax(7rem, 1.1fr) minmax(4rem, 1fr) max-content minmax(6rem, 0.9fr)
-    max-content max-content max-content;
+    minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-today) minmax(6rem, 0.9fr)
+    var(--col-period) var(--col-period) var(--col-total);
   column-gap: 1.5rem;
   font-size: var(--font-size-ui);
   /* The names' inset from the table's edge, and a member row's indent per depth under its row. */
@@ -139,8 +148,8 @@
 /* A cash group: name | balance line | own-currency balance | value | weight | month | year. */
 .tableCash {
   grid-template-columns:
-    minmax(7rem, 1.1fr) minmax(4rem, 1fr) max-content max-content minmax(6rem, 0.9fr)
-    max-content max-content;
+    minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-native) var(--col-value) minmax(6rem, 0.9fr)
+    var(--col-change) var(--col-change);
 }
 
 .rowGroup {
@@ -464,8 +473,8 @@ a.name:hover {
 @container group-glance (max-width: 60rem) {
   .table {
     grid-template-columns:
-      minmax(7rem, 1.1fr) minmax(4rem, 1fr) max-content minmax(6rem, 0.9fr)
-      max-content max-content;
+      minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-today) minmax(6rem, 0.9fr)
+      var(--col-period) var(--col-total);
   }
 
   .year {
@@ -476,8 +485,8 @@ a.name:hover {
 @container group-glance (max-width: 64rem) {
   .tableCash {
     grid-template-columns:
-      minmax(7rem, 1.1fr) minmax(4rem, 1fr) max-content max-content minmax(6rem, 0.9fr)
-      max-content;
+      minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-native) var(--col-value) minmax(6rem, 0.9fr)
+      var(--col-change);
   }
 
   .tableCash .year {
@@ -499,7 +508,7 @@ a.name:hover {
   }
 
   .table:not(.tableCash) {
-    grid-template-columns: minmax(4.5rem, 1fr) repeat(4, max-content);
+    grid-template-columns: minmax(4.5rem, 1fr) var(--col-today) var(--col-period) var(--col-period) var(--col-total);
     column-gap: 0.75rem;
   }
 
@@ -512,7 +521,7 @@ a.name:hover {
   }
 
   .tableCash {
-    grid-template-columns: minmax(4.5rem, 1fr) max-content max-content;
+    grid-template-columns: minmax(4.5rem, 1fr) var(--col-native) var(--col-value);
     column-gap: 0.75rem;
   }
 
