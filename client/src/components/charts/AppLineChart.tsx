@@ -16,7 +16,7 @@ import { RECHARTS_MONEY_CHART_MARGIN } from "./chartLayout";
 import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughModeFor, roughSeed } from "./roughShapes";
-import { RoughAxisLines, injectRoughShapes, roughAxisSides } from "./roughChartInjection";
+import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
 
 function tailClipKeySet(tailClippedKeys: ReadonlySet<string> | readonly string[] | null | undefined): Set<string> {
   if (tailClippedKeys == null) return new Set();
@@ -84,11 +84,12 @@ export function AppLineChart({
   const clipSet = useMemo(() => tailClipKeySet(tailClippedKeys), [tailClippedKeys]);
   const rough = roughModeFor(useChartStyle());
   const grainFilterId = roughGrainFilterId(useId());
+  const roughShapes = useRoughShapeCache(rough, grainFilterId);
   const mappedChildren = useMemo(() => {
     const clipped = clipSet.size === 0 ? children : injectLineConnectNullsForTailClip(children, clipSet);
     // The hand-drawn chart styles (roughShapes.tsx): every series drawn by rough.js; `plain` never clones.
-    return rough ? injectRoughShapes(clipped, rough, grainFilterId) : clipped;
-  }, [children, clipSet, rough, grainFilterId]);
+    return rough ? injectRoughShapes(clipped, rough, grainFilterId, roughShapes) : clipped;
+  }, [children, clipSet, rough, grainFilterId, roughShapes]);
   const axisSides = useMemo(() => (rough?.extras ? roughAxisSides(children) : []), [children, rough]);
   const { ref, width, height } = useElementSize<HTMLDivElement>();
   const frame = entranceFrameProps(entrance.phase, entranceMs);

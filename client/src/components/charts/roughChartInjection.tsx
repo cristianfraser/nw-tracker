@@ -165,12 +165,54 @@ function dataKeyString(dk: unknown): string {
  * rough grid-line renderers. `grainFilterId` names the chart's {@link RoughChartDefs} filter for a
  * pen with grain.
  */
-export function injectRoughShapes(node: ReactNode, mode: RoughMode, grainFilterId?: string): ReactNode {
+export function injectRoughShapes(
+  node: ReactNode,
+  mode: RoughMode,
+  grainFilterId?: string,
+  shapes: RoughShapeCache = new Map()
+): ReactNode {
   // Each bar series of the chart gets its own hatch angle, spread evenly over the tuned range.
   const barKeys: string[] = [];
   collectBarSeriesKeys(node, barKeys);
   const barAngles = barHatchSlots(barKeys);
-  return injectRoughShapesInner(node, mode, grainFilterId, barAngles);
+  return injectRoughShapesInner(node, mode, grainFilterId, barAngles, shapes);
+}
+
+/**
+ * A chart's rough shape functions, one per series for the chart's life under one pen
+ * (`useRoughShapeCache`). A shape must keep its identity across renders: Recharts recomputes a
+ * series' points or rectangles when its `shape` prop changes, and the new array restarts the
+ * series' animation id, which remounts every bar — restarting the entrance's grow from zero (the
+ * charts blinked at each re-render during and at the end of the entrance).
+ */
+export type RoughShapeCache = Map<string, unknown>;
+
+/** A fresh shape cache per chart and pen (the grain filter id is the chart's own). */
+export function useRoughShapeCache(mode: RoughMode | null, grainFilterId: string): RoughShapeCache {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => new Map(), [mode, grainFilterId]);
+}
+
+const geometryIds = new WeakMap<object, number>();
+let nextGeometryId = 1;
+
+/** A stable id for a bar's geometry function (a consumer's `placedBarShape`). */
+function geometryId(geometry: object | undefined): number {
+  if (geometry == null) return 0;
+  let id = geometryIds.get(geometry);
+  if (id == null) {
+    id = nextGeometryId++;
+    geometryIds.set(geometry, id);
+  }
+  return id;
+}
+
+function cachedShape<T>(shapes: RoughShapeCache, key: string, make: () => T): T {
+  const hit = shapes.get(key) as T | undefined;
+  if (hit !== undefined) return hit;
+  const made = make();
+  shapes.set(key, made);
+  return made;
 }
 
 /** The `dataKey`s of the `<Bar>`s in `node` (recursively), in drawing order, each once. */
@@ -191,7 +233,8 @@ function injectRoughShapesInner(
   node: ReactNode,
   mode: RoughMode,
   grainFilterId: string | undefined,
-  barAngles: ReadonlyMap<string, BarHatchSlot>
+  barAngles: ReadonlyMap<string, BarHatchSlot>,
+  shapes: RoughShapeCache
 ): ReactNode {
   return Children.map(node, (child) => {
     if (!isValidElement(child)) return child;
@@ -204,8 +247,9 @@ function injectRoughShapesInner(
     if (el.type === ReferenceLine) {
       if (!mode.extras || props.shape != null) return child;
       const where = `${String(props.x ?? "")}|${String(props.y ?? "")}|${JSON.stringify(props.segment ?? null)}`;
+      const seed = roughSeed(where, 1000 + mode.seedSalt);
       return cloneElement(el, {
-        shape: roughReferenceLineShape(roughSeed(where, 1000 + mode.seedSalt), mode.multiStrokeExtras),
+        shape: cachedShape(shapes, `ref|${seed}`, () => roughReferenceLineShape(seed, mode.multiStrokeExtras)),
       } as Partial<typeof props>);
     }
     if (el.type === CartesianGrid) {
@@ -220,17 +264,25 @@ function injectRoughShapesInner(
       if (el.type !== Bar && (props.stroke === "transparent" || props.stroke === "none")) return child;
       const seed = roughSeed(dataKeyString(props.dataKey), mode.seedSalt);
       const grain = mode.grain === "filter" ? grainFilterId : undefined;
-      const shape =
+      const hatch = el.type === Bar ? barAngles.get(dataKeyString(props.dataKey)) : undefined;
+      const key =
+        el.type === Line
+          ? `line|${seed}`
+          : el.type === Bar
+            ? `bar|${seed}|${geometryId(geometry)}|${hatch ? `${hatch.index}/${hatch.count}/${hatch.flip}` : ""}`
+            : `area|${seed}`;
+      const shape = cachedShape(shapes, key, () =>
         el.type === Line
           ? roughLineShape(seed, mode, grain)
           : el.type === Bar
-            ? roughBarShape(seed, mode, grain, geometry, barAngles.get(dataKeyString(props.dataKey)))
-            : roughAreaShape(seed, mode, grain);
+            ? roughBarShape(seed, mode, grain, geometry, hatch)
+            : roughAreaShape(seed, mode, grain)
+      );
       return cloneElement(el, { shape, isAnimationActive: false } as Partial<typeof props>);
     }
     const ch = props?.children;
     if (ch != null) {
-      const mapped = injectRoughShapesInner(ch, mode, grainFilterId, barAngles);
+      const mapped = injectRoughShapesInner(ch, mode, grainFilterId, barAngles, shapes);
       if (mapped !== ch) return cloneElement(el, { children: mapped } as { children: ReactNode });
     }
     return child;

@@ -10,7 +10,7 @@ import { useChartEntranceInputs } from "./useChartEntranceInputs";
 import { CHART_ENTRANCE_MS, entranceFrameProps } from "./chartEntrance";
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughGridProps, roughModeFor, roughSeed } from "./roughShapes";
-import { RoughAxisLines, injectRoughShapes, roughAxisSides } from "./roughChartInjection";
+import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
 
 /** Side-by-side bars drawn per category, and what the wrapper needs to space them. */
 export type AppBarGroup = {
@@ -82,10 +82,11 @@ function SizedAppComposedChart({
   const gridProps = grid === false ? null : grid === true ? {} : grid;
   const rough = roughModeFor(useChartStyle());
   const grainFilterId = roughGrainFilterId(useId());
+  const roughShapes = useRoughShapeCache(rough, grainFilterId);
   // The hand-drawn chart styles (roughShapes.tsx): every series drawn by rough.js; `plain` never clones.
   const series = useMemo(
-    () => (rough ? injectRoughShapes(children, rough, grainFilterId) : children),
-    [children, rough, grainFilterId]
+    () => (rough ? injectRoughShapes(children, rough, grainFilterId, roughShapes) : children),
+    [children, rough, grainFilterId, roughShapes]
   );
   const axisSides = useMemo(() => (rough?.extras ? roughAxisSides(children) : []), [children, rough]);
   const chartMargin = margin ?? RECHARTS_MONEY_CHART_MARGIN;
