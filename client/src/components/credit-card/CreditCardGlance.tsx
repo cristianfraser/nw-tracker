@@ -278,23 +278,20 @@ type LabelLines = 0 | 1 | 2;
 /**
  * Which rows a card's block has, read from a glance the session holds so the pending block has the
  * loaded one's height: no amounts, only the sides' currencies (billing first; a second side adds the
- * split line, a thin bar and the sum), the previous facturación's state (its line count) and the
- * labels row's line count.
+ * split line, a thin bar and the sum) and the labels row's line count. The previous facturación's
+ * line needs no guess: the foot is two lines tall whatever it says (CSS).
  */
 type GlanceShape = {
   currencies: string[];
-  previous: "none" | "paid" | "due";
   label_lines: LabelLines;
 };
 
-/** The guess for a card with no glance held this session: two currencies, previous facturación paid. */
-const GUESSED_SHAPE: Omit<GlanceShape, "currencies"> & { sides: number } = { sides: 2, previous: "paid", label_lines: 2 };
+/** The guess for a card with no glance held this session: two currencies. */
+const GUESSED_SHAPE: Omit<GlanceShape, "currencies"> & { sides: number } = { sides: 2, label_lines: 2 };
 
 function shapeOf(glance: CcGlanceDto, labelLines: LabelLines): GlanceShape {
-  const prev = glance.previous;
   return {
     currencies: glance.sides.map((s) => s.currency),
-    previous: prev == null ? "none" : prev.paid ? "paid" : "due",
     label_lines: labelLines,
   };
 }
@@ -303,7 +300,7 @@ function shapeOf(glance: CcGlanceDto, labelLines: LabelLines): GlanceShape {
  * The pending block's shape: a glance react-query still holds for this card (another unit's bundle,
  * this session), else the guess.
  */
-function usePendingShape(accountId: number): { sides: number; previous: GlanceShape["previous"]; label_lines: LabelLines } {
+function usePendingShape(accountId: number): { sides: number; label_lines: LabelLines } {
   const queryClient = useQueryClient();
   const held = queryClient
     .getQueriesData<AccountDetailBundleResponse>({ queryKey: queryKeys.accountDetailAll(String(accountId)) })
@@ -311,7 +308,7 @@ function usePendingShape(accountId: number): { sides: number; previous: GlanceSh
     .find((g): g is CcGlanceDto => g != null);
   if (held) {
     const shape = shapeOf(held, GUESSED_SHAPE.label_lines);
-    return { sides: shape.currencies.length, previous: shape.previous, label_lines: shape.label_lines };
+    return { sides: shape.currencies.length, label_lines: shape.label_lines };
   }
   return GUESSED_SHAPE;
 }
@@ -333,17 +330,7 @@ function PendingGlance({ accountId }: { accountId: number }) {
           {multi ? <div className={`${styles.split} mono`}>{BLANK}</div> : null}
           <div className={styles.quiet}>{BLANK}</div>
         </div>
-        <div className={styles.foot}>
-          {shape.previous === "none" ? null : shape.previous === "paid" ? (
-            BLANK
-          ) : (
-            <>
-              {BLANK}
-              <br />
-              {BLANK}
-            </>
-          )}
-        </div>
+        <div className={styles.foot}>{BLANK}</div>
       </div>
       <div className={styles.cupo}>
         <div className={styles.bracket} />

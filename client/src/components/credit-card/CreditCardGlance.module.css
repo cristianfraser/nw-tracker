@@ -54,8 +54,11 @@
   color: var(--text);
 }
 
+/* Two lines whatever the previous facturación says (none, paid: one line; due: two), so the
+   pending block and every loaded state are one height: two lines of 1.5 plus the padding and the
+   rule (the box is border-box). */
 .foot {
-  min-height: 1.2em;
+  min-height: calc(3em + 15px);
   padding: 7px 14px;
   border-top: 1px solid var(--hairline);
   font-size: 0.72rem;

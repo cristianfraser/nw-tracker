@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { ChartEmptyState } from "./ChartEmptyState";
-import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { loadableClass } from "../ui/Loadable";
 import { Bar, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { useCallback, useId, useMemo, useState } from "react";
@@ -196,10 +195,43 @@ export function StackedExpensesChart({
   const TitleTag = titleAs;
   const labelByDataKey = new Map(series.map((s) => [s.dataKey, s.label]));
 
+  // One header for the pending frame and the chart, so the panel keeps its height when the data lands.
+  const header = (
+    <div
+      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.5rem 1rem" }}
+    >
+      <TitleTag className="chart-panel-title" style={{ margin: 0 }}>
+        {title}
+      </TitleTag>
+      {controls}
+      <div className="chart-controls">
+        <span className="label-inline">{t("expenses.creditCard.chartStyleLabel")}</span>
+        <label className="radio-pill">
+          <input
+            type="radio"
+            name={styleRadioName}
+            checked={chartStyle === "stacked_bar"}
+            onChange={() => setChartStyle("stacked_bar")}
+          />
+          {t("expenses.creditCard.chartStyleStacked")}
+        </label>
+        <label className="radio-pill">
+          <input
+            type="radio"
+            name={styleRadioName}
+            checked={chartStyle === "line"}
+            onChange={() => setChartStyle("line")}
+          />
+          {t("expenses.creditCard.chartStyleLine")}
+        </label>
+      </div>
+    </div>
+  );
+
   if (points.length === 0) {
     return (
       <section className="chart-panel">
-        <ChartPanelTitleRow title={title} titleAs={titleAs} controls={controls} />
+        {header}
         <ChartEmptyState loading={loading} message={emptyMessage} boxStyle={{ height: 280 }} />
       </section>
     );
@@ -207,35 +239,7 @@ export function StackedExpensesChart({
 
   return (
     <section className="chart-panel">
-      <div
-        style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.5rem 1rem" }}
-      >
-        <TitleTag className="chart-panel-title" style={{ margin: 0 }}>
-          {title}
-        </TitleTag>
-        {controls}
-        <div className="chart-controls">
-          <span className="label-inline">{t("expenses.creditCard.chartStyleLabel")}</span>
-          <label className="radio-pill">
-            <input
-              type="radio"
-              name={styleRadioName}
-              checked={chartStyle === "stacked_bar"}
-              onChange={() => setChartStyle("stacked_bar")}
-            />
-            {t("expenses.creditCard.chartStyleStacked")}
-          </label>
-          <label className="radio-pill">
-            <input
-              type="radio"
-              name={styleRadioName}
-              checked={chartStyle === "line"}
-              onChange={() => setChartStyle("line")}
-            />
-            {t("expenses.creditCard.chartStyleLine")}
-          </label>
-        </div>
-      </div>
+      {header}
       <div className={loadableClass(loading, "chart-box line-chart-focus-wrap")} style={{ height: 280 }}>
         <AppComposedChart
           data={chartRows}
