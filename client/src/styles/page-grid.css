@@ -55,7 +55,9 @@
 /* The export button row and similar end-aligned rows. */
 .page-tile--end {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 /* The dashboard's two stacks. Below the big-desktop tier the containers vanish

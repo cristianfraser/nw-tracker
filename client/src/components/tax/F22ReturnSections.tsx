@@ -7,7 +7,7 @@ import { formatCurrencyFine, formatGroupedDecimal, formatPct } from "../../forma
 import { formatF22Pesos, formatTaxDocumentDollars } from "../../formatNative";
 import type { TaxReturnResponse } from "../../types";
 import { TaxCodeList, type TaxCodeRow } from "./TaxCodeList";
-import { TaxFacts, TaxFigures, type TaxFigure } from "./TaxHeader";
+import { TaxFacts, TaxFigures, type TaxFact, type TaxFigure } from "./TaxHeader";
 import { TaxDetailList, TaxSection } from "./TaxSection";
 import { countLabel } from "./taxCount";
 import styles from "./TaxRows.module.css";
@@ -80,7 +80,7 @@ function f22Figures(t: TFunction, data: TaxReturnResponse | undefined): TaxFigur
 
 function f22Facts(t: TFunction, data: TaxReturnResponse) {
   const r = data.residency;
-  const facts: { key: string; label?: string; value: ReactNode }[] = [
+  const facts: TaxFact[] = [
     { key: "base", label: t("taxReturn.facts.baseLabel"), value: t(`taxReturn.facts.base.${data.base}`, { months: data.salary.months }) },
     {
       key: "regime",
@@ -93,6 +93,9 @@ function f22Facts(t: TFunction, data: TaxReturnResponse) {
     { key: "residency", label: t("taxReturn.facts.residencyLabel"), value: t(r.declared ? "taxReturn.facts.declared" : "taxReturn.facts.undeclared") },
   ];
   if (data.provisional) facts.push({ key: "provisional", value: t("taxReturn.facts.provisional", { year: data.income_year }) });
+  if (data.salary.incomplete_months.length > 0) {
+    facts.push({ key: "salaryIncomplete", tone: "bad", value: t("taxReturn.salaryIncomplete", { months: data.salary.incomplete_months.join(", ") }) });
+  }
   return facts;
 }
 
@@ -782,10 +785,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
       <PageGridTile id="tax-result">
         {controls}
         <TaxFigures figures={f22Figures(t, data)} />
-        {data ? <TaxFacts facts={f22Facts(t, data)} /> : null}
-        {data && data.salary.incomplete_months.length > 0 ? (
-          <p className={`${styles.notice} ${styles.bad}`}>{t("taxReturn.salaryIncomplete", { months: data.salary.incomplete_months.join(", ") })}</p>
-        ) : null}
+        <TaxFacts facts={data ? f22Facts(t, data) : null} />
       </PageGridTile>
       <PageGridTile id="f22">
         <TaxCodeList
@@ -815,7 +815,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
         />
       </PageGridTile>
       {/* The sections are server-decided absences; they wait for the response so none shows up for
-          a year that has not loaded. */}
+          a year that has not loaded. The tile is the page's last, so its arrival moves nothing. */}
       {data ? (
         <PageGridTile id="f22-sections" key={data.tax_year}>
           <BasisSection data={data} />

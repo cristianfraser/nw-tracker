@@ -2,8 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "../../i18n";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
-import { ExportToolbarButton } from "../../components/export/ExportModal";
-import { AccountImportSection } from "../../components/account/AccountImportSection";
+import { AccountActions } from "../../components/account/AccountActions";
 import { CheckingLedgerAnchorForm } from "../../components/account/CheckingLedgerAnchorForm";
 import { CheckingStatement } from "../../components/account/CheckingStatement";
 import { GlanceTitleLine } from "../../components/account/PositionGlance";
@@ -44,7 +43,7 @@ export function CheckingAccountDetailPage({ data }: Props) {
         />
       }
       strip={null}
-      toolbar={<ExportToolbarButton exportPath={`/api/accounts/${summary.account_id}/export.xlsx`} />}
+      toolbar={<AccountActions accountId={summary.account_id} movementForm={addMovementsForm} />}
       loading={loading}
     >
       <PageGridTile id="statement">
@@ -57,16 +56,6 @@ export function CheckingAccountDetailPage({ data }: Props) {
           onAdjustOpening={() => setAnchorOpen(true)}
         />
       </PageGridTile>
-
-      {addMovementsForm ? (
-        <PageGridTile id="add-movement">
-          <h2>{t("accountDetail.checking.statement.addMovement")}</h2>
-          {addMovementsForm}
-        </PageGridTile>
-      ) : null}
-
-      {/* Self-gates on the server's import specs (a capability): hidden until they arrive. */}
-      <AccountImportSection accountId={summary.account_id} />
 
       <Modal
         open={anchorOpen}

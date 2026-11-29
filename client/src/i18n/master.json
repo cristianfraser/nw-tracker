@@ -2528,6 +2528,16 @@
     }
   },
   "accountDetail": {
+    "actions": {
+      "addMovement": {
+        "en": "Add movement",
+        "es": "Agregar movimiento"
+      },
+      "import": {
+        "en": "Import",
+        "es": "Importar"
+      }
+    },
     "monthlyDetailTitle": {
       "en": "Monthly detail",
       "es": "Detalle por mes"
@@ -3331,10 +3341,6 @@
         "none": {
           "en": "No movement matches.",
           "es": "Ningún movimiento coincide."
-        },
-        "addMovement": {
-          "en": "Add movement",
-          "es": "Agregar movimiento"
         },
         "type": {
           "deposit": {
@@ -5209,10 +5215,6 @@
         "en": "Linked",
         "es": "Vinculado"
       }
-    },
-    "emptySections": {
-      "en": "No rows: {{list}}.",
-      "es": "Sin filas: {{list}}."
     },
     "rowCount": {
       "en": "{{count}} rows",

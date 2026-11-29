@@ -562,23 +562,24 @@ export function UsTaxReturnSections({
       <PageGridTile id="tax-result" className={loadableClass(loading)}>
         {controls}
         <TaxFigures figures={f1040Figures(t, data)} />
-        {data ? (
-          <TaxFacts
-            facts={[
-              { key: "residency", value: t(`taxReturn.us.residency.${data.residency.kind}`, { from: data.residency.from ?? "", year: data.tax_year }) },
-              ...(data.drafted
-                ? [
-                    { key: "status", label: t("taxReturn.us.facts.filingStatus"), value: t(`taxReturn.us.filingStatus.${data.filing_status}`) },
-                    { key: "stubs", value: countLabel(t, "taxReturn.count.payStubs", "taxReturn.count.payStubsOne", data.stubs) },
-                  ]
-                : []),
-            ]}
-          />
-        ) : null}
-        {data && !data.drafted ? <p className={styles.notice}>{t(`taxReturn.us.notDrafted.${data.not_drafted_reason}`)}</p> : null}
+        <TaxFacts
+          facts={
+            data
+              ? [
+                  { key: "residency", value: t(`taxReturn.us.residency.${data.residency.kind}`, { from: data.residency.from ?? "", year: data.tax_year }) },
+                  ...(data.drafted
+                    ? [
+                        { key: "status", label: t("taxReturn.us.facts.filingStatus"), value: t(`taxReturn.us.filingStatus.${data.filing_status}`) },
+                        { key: "stubs", value: countLabel(t, "taxReturn.count.payStubs", "taxReturn.count.payStubsOne", data.stubs) },
+                      ]
+                    : []),
+                ]
+              : null
+          }
+        />
       </PageGridTile>
-      {!data || data.drafted ? (
-        <PageGridTile id="f1040">
+      {/* Drawn for every year: a year the app does not draft says so where its lines would be. */}
+      <PageGridTile id="f1040">
           <TaxCodeList
             key={data?.tax_year ?? "pending"}
             title={t("taxReturn.us.title", { year: data?.tax_year ?? "" })}
@@ -597,9 +598,10 @@ export function UsTaxReturnSections({
               estimated: "",
             }}
             loading={loading}
+            note={data && !data.drafted ? <p className={styles.notice}>{t(`taxReturn.us.notDrafted.${data.not_drafted_reason}`)}</p> : null}
           />
         </PageGridTile>
-      ) : null}
+      {/* The page's last tile: the sections the year has wait for its response, and moving nothing. */}
       {data ? (
         <PageGridTile id="f1040-sections" key={data.tax_year} className={loadableClass(loading)}>
           <UsNotesSection data={data} />

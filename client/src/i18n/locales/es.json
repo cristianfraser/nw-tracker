@@ -806,6 +806,10 @@
     }
   },
   "accountDetail": {
+    "actions": {
+      "addMovement": "Agregar movimiento",
+      "import": "Importar"
+    },
     "monthlyDetailTitle": "Detalle por mes",
     "yearlyDetailTitle": "Detalle por año",
     "dailyDetailTitle": "Detalle por día",
@@ -1028,7 +1032,6 @@
         "adjust": "ajustar",
         "more": "seguir leyendo",
         "none": "Ningún movimiento coincide.",
-        "addMovement": "Agregar movimiento",
         "type": {
           "deposit": "Depósito",
           "withdrawal": "Retiro",
@@ -1652,7 +1655,6 @@
       "resolved_tax_refund": "Devolución de impuestos",
       "linked": "Vinculado"
     },
-    "emptySections": "Sin filas: {{list}}.",
     "rowCount": "{{count}} filas",
     "rowCountOne": "1 fila",
     "assertedNoCandidate": "sin depósito candidato",

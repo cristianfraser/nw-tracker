@@ -1,10 +1,8 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { FlowsPanel } from "./FlowsPanel";
 import { PageGridTile } from "../layout/PageGridTile";
 
 export function AccountFlowsSection({
-  addMovementsForm,
   accountId,
   unitsKind,
   unitsAsColumn,
@@ -12,8 +10,6 @@ export function AccountFlowsSection({
   title,
   className,
 }: {
-  /** Brokerage manual movement entry, rendered under the Flujos heading. */
-  addMovementsForm?: ReactNode;
   accountId: number;
   unitsKind?: "shares" | "coin" | "contracts";
   /** The account holds units (its position has a unit count): the list shows them as a column. */
@@ -30,7 +26,6 @@ export function AccountFlowsSection({
   return (
     <PageGridTile id="flows" className={className}>
       <h2>{title ?? t("accountDetail.flowsTitle")}</h2>
-      {addMovementsForm}
       <FlowsPanel
         kind="account"
         accountId={accountId}

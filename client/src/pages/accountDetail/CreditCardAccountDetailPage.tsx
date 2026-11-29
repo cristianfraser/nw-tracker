@@ -8,8 +8,7 @@ import { AccountFlowsSection } from "../../components/account/AccountFlowsSectio
 import { CreditCardGlance } from "../../components/credit-card/CreditCardGlance";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
-import { ExportToolbarButton } from "../../components/export/ExportModal";
-import { AccountImportSection } from "../../components/account/AccountImportSection";
+import { AccountActions } from "../../components/account/AccountActions";
 import { CreditCardConfigSection } from "../../components/account/CreditCardConfigSection";
 import { CreditCardDetailSections } from "./CreditCardSections";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
@@ -33,17 +32,26 @@ export function CreditCardAccountDetailPage({ data }: Props) {
     <AccountDetailSharedLayout
       title={ts.name}
       strip={ccLedger.glance === null ? null : <CreditCardGlance accountId={summary.account_id} glance={ccLedger.glance} />}
-      toolbar={<ExportToolbarButton exportPath={`/api/accounts/${summary.account_id}/export.xlsx`} />}
+      toolbar={<AccountActions accountId={summary.account_id} movementForm={null} />}
       loading={data.contentLoading}
     >
-      <AccountImportSection accountId={summary.account_id} />
-
       <CreditCardHistorialSurface ccLedger={ccLedger} scope={ccScope} loading={data.contentLoading} />
 
       <CreditCardDetalleSurface ccLedger={ccLedger} scope={ccScope} loading={data.contentLoading} />
 
       <CreditCardConfigSection accountId={summary.account_id} />
 
+      <CreditCardDetailSections
+        ledger={ccLedger}
+        accountId={summary.account_id}
+        loading={data.contentLoading}
+      />
+
+      <AccountFlowsSection
+        accountId={summary.account_id}
+      />
+
+      {/* Known only from the ledger: last, so its arrival moves nothing above it. */}
       {(ccLedger.associated_card_last4s?.length ?? 0) > 0 ? (
         <PageGridTile id="cc-associated-cards">
           <h2>{t("accountDetail.creditCard.associatedCardsTitle")}</h2>
@@ -56,16 +64,6 @@ export function CreditCardAccountDetailPage({ data }: Props) {
           </ul>
         </PageGridTile>
       ) : null}
-
-      <CreditCardDetailSections
-        ledger={ccLedger}
-        accountId={summary.account_id}
-        loading={data.contentLoading}
-      />
-
-      <AccountFlowsSection
-        accountId={summary.account_id}
-      />
     </AccountDetailSharedLayout>
   );
 }

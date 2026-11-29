@@ -12,6 +12,23 @@ import { clipMonthsThenRollup, timeRangeToDays } from "../timeRange";
 import { rollupFlowsPlChartPointsByYear } from "../flowsPlAggregate";
 import { flowsPlBucketLabel, useTranslation } from "../i18n";
 import { useHeldFlowsPl } from "../queries/hooks";
+import { FLOWS_PL_BUCKET_SERIES } from "../components/flows/flowsPlBuckets";
+import type { FlowsPlBucketBlock } from "../types";
+
+/**
+ * The breakdown's frame before the payload: the server's four buckets (`FLOWS_PL_BUCKETS`, the
+ * chart's series list in the same order) with zero totals and no accounts, so the page does not
+ * grow by four tiles when it lands.
+ */
+const PLACEHOLDER_BUCKETS: FlowsPlBucketBlock[] = FLOWS_PL_BUCKET_SERIES.map((b) => ({
+  slug: b.slug,
+  group_slug: "",
+  label_i18n_key: "",
+  total_month: 0,
+  total_ytd: 0,
+  total_cumulative: 0,
+  accounts: [],
+}));
 
 /** Flows → PL: monthly market P/L of the buckets (brokerage / retiro / efectivo / inmuebles) — the flows overview's P/L. */
 export function FlowsPlPage() {
@@ -101,7 +118,7 @@ export function FlowsPlPage() {
         <h3>
           {t("flows.pl.breakdownTitle")}
         </h3>
-        {(data?.by_bucket ?? []).map((block) => (
+        {(data?.by_bucket ?? PLACEHOLDER_BUCKETS).map((block) => (
           <PageGridTile key={block.slug} id={`pl-${block.slug}`}>
             <h4>
               {flowsPlBucketLabel(block.slug)}

@@ -3,7 +3,7 @@ import { useTranslation } from "../../i18n";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountFlowsSection } from "../../components/account/AccountFlowsSection";
-import { AccountImportSection } from "../../components/account/AccountImportSection";
+import { AccountActions } from "../../components/account/AccountActions";
 import { MortgagePaymentForm } from "../../components/account/MortgagePaymentForm";
 import { DeptoHeader } from "../../components/depto/DeptoHeader";
 import { DeptoPropertyBands } from "../../components/depto/DeptoPropertyGlance";
@@ -52,11 +52,9 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
         />
       }
       strip={null}
+      toolbar={<AccountActions accountId={summary.account_id} movementForm={addMovementsForm} withExport={false} />}
       loading={loading}
     >
-      {/* Self-gates on the server's import specs (a capability): hidden until they arrive. */}
-      <AccountImportSection accountId={summary.account_id} />
-
       {glance === null ? (
         <PageGridTile id="depto-none">
           <p className="muted">{t("accountDetail.depto.noLedger")}</p>
@@ -115,7 +113,6 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
           />
           {flowsOpen ? (
             <AccountFlowsSection
-              addMovementsForm={addMovementsForm}
               accountId={summary.account_id}
               unitsKind={summary.units_kind}
             />

@@ -806,6 +806,10 @@
     }
   },
   "accountDetail": {
+    "actions": {
+      "addMovement": "Add movement",
+      "import": "Import"
+    },
     "monthlyDetailTitle": "Monthly detail",
     "yearlyDetailTitle": "Yearly detail",
     "dailyDetailTitle": "Daily detail",
@@ -1028,7 +1032,6 @@
         "adjust": "adjust",
         "more": "keep reading",
         "none": "No movement matches.",
-        "addMovement": "Add movement",
         "type": {
           "deposit": "Deposit",
           "withdrawal": "Withdrawal",
@@ -1652,7 +1655,6 @@
       "resolved_tax_refund": "Tax refund",
       "linked": "Linked"
     },
-    "emptySections": "No rows: {{list}}.",
     "rowCount": "{{count}} rows",
     "rowCountOne": "1 row",
     "assertedNoCandidate": "no candidate deposit",

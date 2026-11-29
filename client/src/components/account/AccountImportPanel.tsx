@@ -259,7 +259,6 @@ export function AccountImportPanel({
 }: Props) {
   const { t } = useTranslation();
   const importMutation = useAccountImportMutation({ accountId });
-  const [open, setOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -287,85 +286,80 @@ export function AccountImportPanel({
   if (!slots.length) return null;
 
   return (
-    <section className={styles.panel}>
-      <Button variant="ghost" onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"} {t("accountDetail.import.sectionTitle")}
-      </Button>
-      {open && (
-        <div className={styles.body}>
-          {slots.map((slot, idx) => (
-            <div key={idx} className={styles.slot}>
-              <h4 className={styles.slotTitle}>{slot.label}</h4>
-              {slot.hint && <p className="muted">{slot.hint}</p>}
-              {slot.kind === "textarea" && (
-                <>
-                  <Textarea
-                    rows={8}
-                    value={pasteText}
-                    onChange={(e) => setPasteText(e.target.value)}
-                    placeholder={t("accountDetail.import.pastePlaceholder")}
-                  />
-                  <Button
-                    disabled={busy || !pasteText.trim()}
-                    onClick={() => run(() => slot.onSubmit(pasteText))}
-                  >
-                    {busy ? t("accountDetail.import.busy") : slot.submitLabel}
-                  </Button>
-                </>
-              )}
-              {slot.kind === "file" && (
-                <>
-                  <input
-                    key={inputKey}
-                    type="file"
-                    accept={slot.accept}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      setFileMap((m) => ({ ...m, [slot.label]: f }));
-                    }}
-                  />
-                  <Button
-                    disabled={busy || !fileMap[slot.label]}
-                    onClick={() => {
-                      const f = fileMap[slot.label];
-                      if (!f) return;
-                      void run(() => slot.onSubmit(f));
-                    }}
-                  >
-                    {busy ? t("accountDetail.import.busy") : slot.submitLabel}
-                  </Button>
-                </>
-              )}
-              {slot.kind === "multi-file" && (
-                <>
-                  {slot.fields.map((field) => (
-                    <label key={field.name} className={styles.fileLabel}>
-                      {field.label}
-                      <input
-                        key={inputKey}
-                        type="file"
-                        accept={field.accept}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          setFileMap((m) => ({ ...m, [field.name]: f }));
-                        }}
-                      />
-                    </label>
-                  ))}
-                  <Button
-                    disabled={busy || !Object.values(fileMap).some(Boolean)}
-                    onClick={() => run(() => slot.onSubmit(fileMap))}
-                  >
-                    {busy ? t("accountDetail.import.busy") : slot.submitLabel}
-                  </Button>
-                </>
-              )}
-            </div>
-          ))}
-          {result && <ImportResultView data={result} />}
-          {error && <p className="error">{error}</p>}
-        </div>
-      )}
+    <section>
+      <div className={styles.body}>
+        {slots.map((slot, idx) => (
+          <div key={idx} className={styles.slot}>
+            <h4 className={styles.slotTitle}>{slot.label}</h4>
+            {slot.hint && <p className="muted">{slot.hint}</p>}
+            {slot.kind === "textarea" && (
+              <>
+                <Textarea
+                  rows={8}
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  placeholder={t("accountDetail.import.pastePlaceholder")}
+                />
+                <Button
+                  disabled={busy || !pasteText.trim()}
+                  onClick={() => run(() => slot.onSubmit(pasteText))}
+                >
+                  {busy ? t("accountDetail.import.busy") : slot.submitLabel}
+                </Button>
+              </>
+            )}
+            {slot.kind === "file" && (
+              <>
+                <input
+                  key={inputKey}
+                  type="file"
+                  accept={slot.accept}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    setFileMap((m) => ({ ...m, [slot.label]: f }));
+                  }}
+                />
+                <Button
+                  disabled={busy || !fileMap[slot.label]}
+                  onClick={() => {
+                    const f = fileMap[slot.label];
+                    if (!f) return;
+                    void run(() => slot.onSubmit(f));
+                  }}
+                >
+                  {busy ? t("accountDetail.import.busy") : slot.submitLabel}
+                </Button>
+              </>
+            )}
+            {slot.kind === "multi-file" && (
+              <>
+                {slot.fields.map((field) => (
+                  <label key={field.name} className={styles.fileLabel}>
+                    {field.label}
+                    <input
+                      key={inputKey}
+                      type="file"
+                      accept={field.accept}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        setFileMap((m) => ({ ...m, [field.name]: f }));
+                      }}
+                    />
+                  </label>
+                ))}
+                <Button
+                  disabled={busy || !Object.values(fileMap).some(Boolean)}
+                  onClick={() => run(() => slot.onSubmit(fileMap))}
+                >
+                  {busy ? t("accountDetail.import.busy") : slot.submitLabel}
+                </Button>
+              </>
+            )}
+          </div>
+        ))}
+        {result && <ImportResultView data={result} />}
+        {error && <p className="error">{error}</p>}
+      </div>
     </section>
   );
 }

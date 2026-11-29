@@ -45,8 +45,7 @@
   font-weight: 400;
 }
 
-/* The statuses with no rows, on one line; the note under the manual marks. */
-.emptyLine,
+/* The note under the manual marks. */
 .note {
   margin: 0;
   font-size: var(--font-size-prose);

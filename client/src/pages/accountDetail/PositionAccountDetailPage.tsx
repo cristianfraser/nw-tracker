@@ -1,14 +1,13 @@
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { AccountFlowsSection } from "../../components/account/AccountFlowsSection";
-import { AccountImportSection } from "../../components/account/AccountImportSection";
+import { AccountActions } from "../../components/account/AccountActions";
 import { AccountBookLedgerSection } from "../../components/account/AccountBookLedgerSection";
 import {
   PositionGlanceRail,
   PositionGlanceTitle,
   type PositionGlanceShape,
 } from "../../components/account/PositionGlance";
-import { ExportToolbarButton } from "../../components/export/ExportModal";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { PeriodReturnsWithBenchmark } from "../../components/perf/PeriodReturnsTable";
 import { Table } from "../../components/ui/Table";
@@ -89,12 +88,9 @@ export function PositionAccountDetailPage({
         />
       }
       strip={null}
-      toolbar={<ExportToolbarButton exportPath={`/api/accounts/${summary.account_id}/export.xlsx`} />}
+      toolbar={<AccountActions accountId={summary.account_id} movementForm={addMovementsForm} />}
       loading={loading}
     >
-      {/* Self-gates on the server's import specs (a capability): hidden until they arrive. */}
-      <AccountImportSection accountId={summary.account_id} />
-
       {/* The valuation chart beside the rail; on a phone the chart first, then the rail's groups. */}
       <PageGridTile id="position-band" className={cn("page-grid", styles.band)}>
         <div className={cn("chart-grid chart-grid--full-line", styles.bandChart)}>
@@ -146,7 +142,6 @@ export function PositionAccountDetailPage({
       <AccountFlowsSection
         title={t("accountDetail.positionGlance.movementsTitle")}
         className={styles.fullRow}
-        addMovementsForm={addMovementsForm}
         accountId={summary.account_id}
         unitsKind={summary.units_kind}
         unitsAsColumn={holdsUnits}

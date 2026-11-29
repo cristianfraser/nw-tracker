@@ -44,29 +44,28 @@ export function TaxReturnPage() {
           ))}
         </select>
       </label>
-      {usTaxYear != null ? (
-        <div className={styles.returnField}>
-          <span className="muted" id="tax-return-switch">
-            {t("taxReturn.us.tabsLabel")}
+      {/* Drawn for every year, so the header keeps its shape: «Form 1040» only for a year with one. */}
+      <div className={styles.returnField}>
+        <span className="muted" id="tax-return-switch">
+          {t("taxReturn.us.tabsLabel")}
+        </span>
+        <div className={`surface-controls ${styles.returnSwitch}`}>
+          <span className="surface-controls__set" role="group" aria-labelledby="tax-return-switch">
+            {JURISDICTIONS.map((j) => (
+              <button
+                key={j}
+                type="button"
+                className={j === jurisdiction ? "is-on" : undefined}
+                aria-pressed={j === jurisdiction}
+                disabled={loading || (j === "us" && usTaxYear == null)}
+                onClick={() => setJurisdiction(j)}
+              >
+                {t(j === "cl" ? "taxReturn.us.tabChile" : "taxReturn.us.tabUs")}
+              </button>
+            ))}
           </span>
-          <div className={`surface-controls ${styles.returnSwitch}`}>
-            <span className="surface-controls__set" role="group" aria-labelledby="tax-return-switch">
-              {JURISDICTIONS.map((j) => (
-                <button
-                  key={j}
-                  type="button"
-                  className={j === jurisdiction ? "is-on" : undefined}
-                  aria-pressed={j === jurisdiction}
-                  disabled={loading}
-                  onClick={() => setJurisdiction(j)}
-                >
-                  {t(j === "cl" ? "taxReturn.us.tabChile" : "taxReturn.us.tabUs")}
-                </button>
-              ))}
-            </span>
-          </div>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 

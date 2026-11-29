@@ -85,7 +85,8 @@ export function DeptoHeaderView({
       <h1>{title || BLANK}</h1>
       <div className={loadableClass(loading, cn(styles.hero, wideHero && styles.heroWide))}>
         <span className={cn("mono", styles.heroBig)}>{header ? header.hero : BLANK}</span>
-        {header?.sub != null ? <span className={cn("mono", styles.heroSec)}>{header.sub}</span> : null}
+        {/* The hero's second line (its value in the display unit) keeps its place, blank, while loading. */}
+        {header == null || header.sub != null ? <span className={cn("mono", styles.heroSec)}>{header?.sub ?? BLANK}</span> : null}
       </div>
       <div className={cn("mono", styles.strip)}>
         {cells.map((c) => (

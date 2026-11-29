@@ -116,8 +116,8 @@ function movementRow(r: DepositReconciliationRow | DepositRedemptionRow, unit: D
 }
 
 /**
- * One side's status sections, in the server's order: each with rows is a tile (title, count,
- * total, its months); the ones with none are named together on one line once loaded.
+ * One side's status sections, in the server's order: every status is a tile (title, count, total,
+ * its months), an empty one reading zero, so the page keeps one layout from the placeholder on.
  */
 function StatusSections<S extends DepositReconciliationStatus, R extends DepositReconciliationRow | DepositRedemptionRow>({
   idPrefix,
@@ -126,7 +126,6 @@ function StatusSections<S extends DepositReconciliationStatus, R extends Deposit
   rowKey,
   unit,
   loading,
-  placeholder,
 }: {
   idPrefix: string;
   sections: DepositReconciliationSection<S, R>[];
@@ -134,41 +133,29 @@ function StatusSections<S extends DepositReconciliationStatus, R extends Deposit
   rowKey: (row: R, index: number) => string | number;
   unit: DisplayUnit;
   loading: boolean;
-  /** The placeholder frame (nothing to show yet): every status keeps its tile, loading is not absence. */
-  placeholder: boolean;
 }) {
   const { t } = useTranslation();
-  const empty = placeholder ? [] : sections.filter((s) => s.count === 0);
   return (
     <>
-      {sections
-        .filter((s) => placeholder || s.count > 0)
-        .map((s) => (
-          <PageGridTile key={s.status} id={`${idPrefix}-${s.status}`}>
-            <ListHeading
-              as="h4"
-              title={t(titleKeys[s.status])}
-              count={s.count}
-              total={money(s.total, unit)}
-              loading={loading}
-            />
-            <FlowMonthList
-              months={s.months}
-              loading={loading}
-              monthHeading="h5"
-              monthTotal={(m) => money(m.total, unit)}
-              rowKey={rowKey}
-              renderRow={(r) => movementRow(r, unit)}
-            />
-          </PageGridTile>
-        ))}
-      {empty.length > 0 ? (
-        <p className={cn("muted", styles.emptyLine)}>
-          {t("depositsReconciliation.emptySections", {
-            list: empty.map((s) => t(`depositsReconciliation.statusShort.${s.status}`)).join(" · "),
-          })}
-        </p>
-      ) : null}
+      {sections.map((s) => (
+        <PageGridTile key={s.status} id={`${idPrefix}-${s.status}`}>
+          <ListHeading
+            as="h4"
+            title={t(titleKeys[s.status])}
+            count={s.count}
+            total={money(s.total, unit)}
+            loading={loading}
+          />
+          <FlowMonthList
+            months={s.months}
+            loading={loading}
+            monthHeading="h5"
+            monthTotal={(m) => money(m.total, unit)}
+            rowKey={rowKey}
+            renderRow={(r) => movementRow(r, unit)}
+          />
+        </PageGridTile>
+      ))}
     </>
   );
 }
@@ -279,9 +266,6 @@ export function DepositsReconciliationPage() {
   const page = data ?? PLACEHOLDER;
   const unit = data?.unit ?? displayUnit;
   const { manual_assertions: manual } = page;
-  // What the shown payload states; before there is one, every tile shows.
-  const showManual = data ? data.manual_assertions.count > 0 || data.manual_assertions.linked_count > 0 : true;
-  const showByMonth = data ? data.deposits.by_month.length > 0 : true;
 
   return (
     <>
@@ -303,10 +287,10 @@ export function DepositsReconciliationPage() {
           rowKey={(r) => r.movement_id}
           unit={unit}
           loading={loading}
-          placeholder={!data}
         />
-        {showManual ? <ManualAssertions block={manual} unit={unit} loading={loading} /> : null}
-        {showByMonth ? <ByMonth months={page.deposits.by_month} unit={unit} loading={loading} /> : null}
+        {/* Every tile is drawn whatever the payload holds: an empty one reads zero, never vanishes. */}
+        <ManualAssertions block={manual} unit={unit} loading={loading} />
+        <ByMonth months={page.deposits.by_month} unit={unit} loading={loading} />
       </div>
 
       <div className={cn(styles.side, styles.sideEnd)}>
@@ -325,7 +309,6 @@ export function DepositsReconciliationPage() {
           rowKey={(r, idx) => `${r.account_id}-${r.occurred_on}-${idx}`}
           unit={unit}
           loading={loading}
-          placeholder={!data}
         />
       </div>
     </>

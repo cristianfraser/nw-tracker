@@ -16,11 +16,29 @@ import { rollupChartPointsByYear } from "../flowsDisplay";
 import { formatGroupedDecimal, formatMoney } from "../format";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { useTranslation } from "../i18n";
-import { useRealEstateExpenses } from "../queries/hooks";
-import type { RealEstateBillSlot } from "../types";
+import { useRealEstateExpenses, useSidebarNav } from "../queries/hooks";
+import type { NavTreeNodeDto, RealEstateBillSlot, RealEstateExpenseAccountBlock } from "../types";
+import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { Button } from "@crfrsr/ui";
 import { queryLoadError } from "../queries/pageShapeReady";
 import { DEMO_EDITS_LIMITED } from "../demoEdits";
+
+/** The flows tree's real-estate expenses node, whose leaves are the tracked places (`seedNavTree.ts`). */
+const REAL_ESTATE_EXPENSES_NAV_SLUG = "flows_expenses_real_estate";
+
+/**
+ * The tracked places the nav tree lists (the real-estate expenses node's `exp.<slug>` leaves), in
+ * its order — the payload's (`expense_accounts` by sort order, then id): the frame of place tiles
+ * drawn before the payload.
+ */
+function navTrackedPlaces(flows: NavTreeNodeDto | null | undefined): { slug: string; label: string }[] {
+  const find = (n: NavTreeNodeDto): NavTreeNodeDto | null =>
+    n.slug === REAL_ESTATE_EXPENSES_NAV_SLUG ? n : n.children.reduce<NavTreeNodeDto | null>((hit, c) => hit ?? find(c), null);
+  const node = flows ? find(flows) : null;
+  return (node?.children ?? [])
+    .filter((c) => c.expense_account_slug != null)
+    .map((c) => ({ slug: c.expense_account_slug!, label: resolveNavTreeLabel(c) }));
+}
 
 /** Gastos de arriendo / departamento (`/flows/expenses/real_estate`). */
 export function RealEstateExpensesPage() {
@@ -46,6 +64,7 @@ export function RealEstateExpensesPage() {
   const [addPlaceOpen, setAddPlaceOpen] = useState(false);
   const [dfl2PlaceSlug, setDfl2PlaceSlug] = useState<string | null>(null);
   const { data, error: queryError } = useRealEstateExpenses();
+  const { data: nav } = useSidebarNav();
   const error = queryLoadError({ data, error: queryError });
   const err = error instanceof Error ? error.message : error ? t("common.loadFailed") : null;
 
@@ -74,19 +93,19 @@ export function RealEstateExpensesPage() {
     );
   }, [chartScope, granularity, timeRange]);
 
-  const sections = useMemo(() => {
-    if (!data) return [];
+  // Every place is a tile, one with no bills saying so, so the loaded page has the tiles the nav
+  // tree framed before it (a place page: that place alone).
+  const sections = useMemo((): RealEstateExpenseAccountBlock[] => {
+    if (!data) {
+      return navTrackedPlaces(nav?.flows)
+        .filter((p) => !accountSlug || p.slug === accountSlug)
+        .map((p) => ({ account_slug: p.slug, label: p.label, months: [], total: 0, currency: HOME_CURRENCY }));
+    }
     const accounts = places
       .map((p) => data.by_account[p.slug])
-      .filter((a) => a != null && a.months.length > 0);
-    const filtered = accountSlug
-      ? accounts.filter((a) => a.account_slug === accountSlug)
-      : accounts;
-    if (accountSlug && filtered.length === 0 && data.by_account[accountSlug]) {
-      return [data.by_account[accountSlug]!];
-    }
-    return filtered;
-  }, [data, accountSlug, places]);
+      .filter((a): a is RealEstateExpenseAccountBlock => a != null);
+    return accountSlug ? accounts.filter((a) => a.account_slug === accountSlug) : accounts;
+  }, [data, nav, accountSlug, places]);
 
   if (err) {
     return <p className="error">{err}</p>;
@@ -139,7 +158,7 @@ export function RealEstateExpensesPage() {
           ) : null}
         </h3>
         {sections.map((acc) => (
-          <PageGridTile key={acc.account_slug} id={`place-${acc.account_slug}`}>
+          <PageGridTile key={acc.account_slug} id={`place-${acc.account_slug}`} className={loadableClass(loading)}>
             <h4>
               {acc.label}
               <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
