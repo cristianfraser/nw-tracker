@@ -594,7 +594,7 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * neither list.
  */
 export const UNLOGGED_TABLES_270: readonly string[] = [
-  "app_message_failed_steps", "app_messages", "app_notifications", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
+  "app_message_failed_steps", "app_messages", "app_notifications", "flow_contribuciones_marks", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
   "jobs", "late_document_notifications", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "schema_migrations",
   "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "usage_endpoint_hourly", "usage_page_views",
 ];

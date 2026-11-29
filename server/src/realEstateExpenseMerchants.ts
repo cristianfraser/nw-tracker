@@ -27,6 +27,9 @@ export const REAL_ESTATE_LINKABLE_KINDS: readonly RealEstateBillKind[] = [
   "management_fee",
 ];
 
+/** Contribuciones cuotas: due on the last day of April, June, September and November (Tesorería). */
+export const CONTRIBUCIONES_DUE_MONTHS = [4, 6, 9, 11] as const;
+
 /**
  * Generic Chilean utility merchants per kind. Place-specific patterns (the comunidad /
  * edificio names) live on `expense_accounts.comunidad_merchant_patterns` — data, not code.
@@ -37,7 +40,7 @@ const GLOBAL_KIND_PATTERNS: Partial<Record<RealEstateBillKind, readonly string[]
   gas: ["METROGAS"],
   water: ["AGUAS ANDINAS"],
   gastos_comunes: ["GASTOS COMUNES"],
-  contribuciones: ["TGR", "T.G.R."],
+  contribuciones: ["TGR", "T.G.R.", "TESORERIA GENERAL"],
 };
 
 function merchantKeyContainsPattern(merchantKey: string, pattern: string): boolean {
@@ -77,4 +80,18 @@ export function merchantMatchesExpectation(
   if (!normalized) return false;
   const patterns = merchantPatternsForExpectation(comunidadPatterns, kind);
   return patterns.some((p) => merchantKeyContainsPattern(normalized, p));
+}
+
+/**
+ * Whether a merchant names a kind's own merchant: the key holds one of the kind's generic patterns
+ * whole (never the looser either-way containment ranking uses, where a short key would match).
+ * For writes that file a bill from a payment with no bill to compare against.
+ */
+export function merchantNamesKind(kind: RealEstateBillKind, merchantKey: string): boolean {
+  const normalized = normalizeCcExpenseMerchantKey(merchantKey);
+  if (!normalized) return false;
+  return (GLOBAL_KIND_PATTERNS[kind] ?? []).some((p) => {
+    const pattern = normalizeCcExpenseMerchantKey(p);
+    return pattern !== "" && normalized.includes(pattern);
+  });
 }

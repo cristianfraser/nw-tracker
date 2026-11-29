@@ -470,6 +470,8 @@ export type AssignPurchaseToRealEstateOpts = {
   billMonth?: string;
   kwh?: number | null;
   m3?: number | null;
+  /** Written by a pass, not a person: the link is `auto` and the note says so. */
+  automatic?: boolean;
 };
 
 /**
@@ -526,7 +528,8 @@ export function assignPurchasesToRealEstateExpenses(
     }
     assertConsumptionMatchesKind(opts.kind, { kwh: opts.kwh, m3: opts.m3 });
     const noteParts = [line.merchant ?? opts.purchaseKey, line.purchase_on ?? purchaseMonth];
-    return { opts, accountId: account.id, line, billMonth, note: `Asignado desde compra — ${noteParts.join(" · ")}` };
+    const notePrefix = opts.automatic ? "Asignado automáticamente desde compra" : "Asignado desde compra";
+    return { opts, accountId: account.id, line, billMonth, note: `${notePrefix} — ${noteParts.join(" · ")}` };
   });
 
   const insert = db.prepare(
@@ -540,10 +543,11 @@ export function assignPurchasesToRealEstateExpenses(
         insert.run(linePesos(p.line), monthEndUtcYmd(p.billMonth), p.opts.kind, p.note, p.accountId, p.opts.kwh ?? null, p.opts.m3 ?? null)
           .lastInsertRowid
       );
-      insertBillLink(entryId, p.opts.purchaseKey, "manual");
+      const linkSource = p.opts.automatic ? "auto" : "manual";
+      insertBillLink(entryId, p.opts.purchaseKey, linkSource);
       out.push({
         expense_entry_id: entryId,
-        link: { expense_entry_id: entryId, purchase_key: p.opts.purchaseKey, link_source: "manual" },
+        link: { expense_entry_id: entryId, purchase_key: p.opts.purchaseKey, link_source: linkSource },
       });
     }
   })();

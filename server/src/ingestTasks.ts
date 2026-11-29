@@ -19,6 +19,7 @@ import { db } from "./db.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
+import { createContribucionesBillsFromPayments } from "./contribucionesAutoBills.js";
 
 type TaskOptions = { dry_run: boolean; recheck: boolean };
 type TaskOutcome = Omit<IngestTaskResult, "task">;
@@ -157,6 +158,23 @@ function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
   return { ok: true, report: [report, ...(fresh || verdicts.length === 0 ? [] : ["(already judged — nothing new)"])] };
 }
 
+/**
+ * Contribuciones bills from the Tesorería payments (`contribucionesAutoBills.ts`). A payment left
+ * for a person is a notice (the run message lists it), never a failed step; the rest is the log.
+ */
+function contribucionesBills(o: TaskOptions): TaskOutcome {
+  const results = createContribucionesBillsFromPayments({ todayYmd: chileCalendarTodayYmd(), dryRun: o.dry_run });
+  if (results.length === 0) return { ok: true, report: ["No new Tesorería payment."] };
+  const describe = (r: (typeof results)[number]) => `${r.purchase_on ?? r.bill_month} ${r.merchant ?? r.purchase_key} $${r.amount_clp}`;
+  const report = results.map((r) => {
+    if (r.skipped != null) return `  ${describe(r)} [not filed: ${r.skipped}]`;
+    const what = `  ${describe(r)} → ${r.place_slug} cuota ${r.bill_month}`;
+    return o.dry_run ? `${what} [would write the bill]` : `${what} [bill #${r.expense_entry_id} written]`;
+  });
+  const notices = results.filter((r) => r.notice).map((r) => `Contribuciones: ${describe(r)} not filed — ${r.skipped}`);
+  return { ok: true, report, ...(notices.length > 0 ? { notices } : {}) };
+}
+
 /** The card cupo check and the deposit-account balance check: one product summary, one step. */
 function bankSummaryChecks(o: TaskOptions): TaskOutcome {
   const cupo = ccBankCupoCheck(o);
@@ -169,6 +187,7 @@ export const INGEST_TASKS: Readonly<Record<IngestTaskName, (o: TaskOptions) => T
   synthetic_cc_payments_check: syntheticCcPaymentsCheck,
   cc_bank_cupo_check: bankSummaryChecks,
   mortgage_card_match_check: () => checkMortgageCardMatches(),
+  contribuciones_bills: contribucionesBills,
 };
 
 export function runIngestTask(task: IngestTaskName, o: TaskOptions): IngestTaskResult {

@@ -120,16 +120,16 @@ describe("contribucionesUpcomingItems", () => {
   ];
 
   it("prices cuota 2 as cuota 1 and cuota 4 as cuota 3, at the last day of April, June, September, November", () => {
-    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 92_918 }, { spent_on: "2026-06-30", amount: 92_918 }, { spent_on: "2026-09-30", amount: 95_709 }];
+    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 79_010 }, { spent_on: "2026-06-30", amount: 79_010 }, { spent_on: "2026-09-30", amount: 81_234 }];
     const items = contribucionesUpcomingItems(place, paid, "2026-10-01", "2026-12", flatUf);
-    expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([[4, "2026-11-30", 95_709, false]]);
+    expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([[4, "2026-11-30", 81_234, false]]);
   });
 
   it("estimates a new semester from the latest paid cuota, readjusted by the UF between issue days", () => {
-    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 92_918 }, { spent_on: "2026-06-30", amount: 92_918 }];
+    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 79_010 }, { spent_on: "2026-06-30", amount: 79_010 }];
     const uf = (ymd: string) => (ymd < "2026-09-01" ? 40_000 : 41_000);
     const items = contribucionesUpcomingItems(place, paid, "2026-07-01", "2026-12", uf);
-    const est = Math.round(92_918 * (41_000 / 40_000));
+    const est = Math.round(79_010 * (41_000 / 40_000));
     expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([
       [3, "2026-09-30", est, true],
       [4, "2026-11-30", est, true],
@@ -148,16 +148,16 @@ describe("contribucionesUpcomingItems", () => {
   it("reads only bill rows in a due month as cuotas", () => {
     const paid = [
       ...lastYear,
-      { spent_on: "2026-01-31", amount: 2_600 },
-      { spent_on: "2026-04-30", amount: 92_918 },
-      { spent_on: "2026-05-31", amount: 43_525 },
+      { spent_on: "2026-01-31", amount: 1_850 },
+      { spent_on: "2026-04-30", amount: 79_010 },
+      { spent_on: "2026-05-31", amount: 37_415 },
     ];
     const items = contribucionesUpcomingItems(place, paid, "2026-05-10", "2026-06", flatUf);
-    expect(items.map((i) => [i.cuota, i.amount_clp, i.estimated])).toEqual([[2, 92_918, false]]);
+    expect(items.map((i) => [i.cuota, i.amount_clp, i.estimated])).toEqual([[2, 79_010, false]]);
   });
 
   it("refuses two bill rows paying one cuota", () => {
-    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 92_918 }, { spent_on: "2026-04-30", amount: 92_918 }];
+    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 79_010 }, { spent_on: "2026-04-30", amount: 79_010 }];
     expect(() => contribucionesUpcomingItems(place, paid, "2026-05-10", "2026-06", flatUf)).toThrow(/two bill rows pay cuota 1 of 2026/);
   });
 

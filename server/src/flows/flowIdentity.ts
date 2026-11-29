@@ -180,6 +180,8 @@ export function mergeFlowInto(from: number, to: number, prefer: "from" | "to", d
   // bill-move policy, docs/untangle-flow-identity.md); a refusal the survivor already carries stays.
   dbHandle.prepare(`UPDATE flow_links SET flow_id = ? WHERE flow_id = ?`).run(to, from);
   dbHandle.prepare(`UPDATE OR IGNORE flow_link_rejections SET flow_id = ? WHERE flow_id = ?`).run(to, from);
+  // What the contribuciones task did with the payment follows it (a mark the survivor has stays).
+  dbHandle.prepare(`UPDATE OR IGNORE flow_contribuciones_marks SET flow_id = ? WHERE flow_id = ?`).run(to, from);
   // A facturado payment charge (migration 297) follows its purchase; two charges of one record on
   // the two flows are one purchase claimed twice, and the update fails.
   dbHandle.prepare(`UPDATE cc_facturado_payment_charges SET flow_id = ? WHERE flow_id = ?`).run(to, from);

@@ -273,4 +273,19 @@ describe("assignPurchasesToRealEstateExpenses", () => {
     }
     for (const r of out) deleteRealEstateExpenseEntry(r.expense_entry_id);
   });
+
+  it("a bill a pass writes links as auto and says so in its note", () => {
+    ensureFixtureExpenseAccount();
+    const linked = new Set((db.prepare(`SELECT purchase_key FROM ${BILL_LINKS_SQL}`).all() as { purchase_key: string }[]).map((r) => r.purchase_key));
+    const line = loadGastosLinesForRealEstateMatching().find((l) => !linked.has(l.purchase_key))!;
+    const [out] = assignPurchasesToRealEstateExpenses([
+      { purchaseKey: line.purchase_key, accountSlug: FIXTURE_ACCOUNT_SLUG, kind: "contribuciones", automatic: true },
+    ]);
+    expect(out!.link.link_source).toBe("auto");
+    const stored = db.prepare(`SELECT link_source FROM ${BILL_LINKS_SQL} WHERE expense_entry_id = ?`).get(out!.expense_entry_id);
+    expect(stored).toEqual({ link_source: "auto" });
+    const note = (db.prepare(`SELECT note FROM expense_entries WHERE id = ?`).get(out!.expense_entry_id) as { note: string }).note;
+    expect(note.startsWith("Asignado automáticamente desde compra — ")).toBe(true);
+    deleteRealEstateExpenseEntry(out!.expense_entry_id);
+  });
 });

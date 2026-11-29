@@ -31,6 +31,7 @@ import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { utilityBillMonth } from "./utilityBillsApply.js";
 import { linePesos, loadGastosLinesForRealEstateMatching } from "./realEstateExpenseMatching.js";
+import { CONTRIBUCIONES_DUE_MONTHS } from "./realEstateExpenseMerchants.js";
 import { listRecurringPayments } from "./recurringPaymentsStore.js";
 import { projectedUfClp, ufProjector, type UfLookup } from "./ufProjection.js";
 import {
@@ -54,8 +55,7 @@ export type { RecurringEntry, RecurringLine, RecurringOccurrence } from "./recur
 export const UPCOMING_PAYMENTS_HORIZON_MONTHS = 6;
 
 
-/** Contribuciones cuotas: due on the last day of April, June, September and November (Tesorería). */
-export const CONTRIBUCIONES_DUE_MONTHS = [4, 6, 9, 11] as const;
+export { CONTRIBUCIONES_DUE_MONTHS };
 
 export type UpcomingPaymentKind = "card" | "mortgage" | "hoa" | "contribuciones" | "recurring";
 

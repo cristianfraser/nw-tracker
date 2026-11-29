@@ -13,10 +13,18 @@ import { currencyCodeSchema } from "./formats/index.js";
  * synthesized from a receipt has no bank listing by its deadline. `cc_bank_cupo_check`: judge the
  * bank's latest stated cupo against what the app says each card owes. `mortgage_card_match_check`:
  * fail when a recent mortgage cuota has no card line, or a mortgage card line no cuota, past its deadline.
+ * `contribuciones_bills`: write an owned property's contribuciones bill from the Tesorería payment
+ * that pays a cuota (`dry_run` reports only; payments left for a person are `notices`).
  */
 export const INGEST_TASKS_API_PATH = "/api/ingest/tasks";
 
-export const INGEST_TASK_NAMES = ["cc_payment_mirrors", "synthetic_cc_payments_check", "cc_bank_cupo_check", "mortgage_card_match_check"] as const;
+export const INGEST_TASK_NAMES = [
+  "cc_payment_mirrors",
+  "synthetic_cc_payments_check",
+  "cc_bank_cupo_check",
+  "mortgage_card_match_check",
+  "contribuciones_bills",
+] as const;
 export type IngestTaskName = (typeof INGEST_TASK_NAMES)[number];
 
 export const ingestTaskRequestSchema = z
@@ -37,6 +45,8 @@ export const ingestTaskResultSchema = z
     ok: z.boolean(),
     /** What the task did, line by line, as the feeder prints it. */
     report: z.array(z.string()),
+    /** What a person should look at without the step failing: the run message lists it. */
+    notices: z.array(z.string()).optional(),
   })
   .strict();
 

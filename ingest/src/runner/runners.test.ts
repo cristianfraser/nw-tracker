@@ -64,6 +64,7 @@ describe("runNightly", () => {
       "fetch:lider-bci --retry-turnstile",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
       "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
@@ -316,6 +317,7 @@ describe("runHourly", () => {
       "fetch:santander --balance-poll",
       "import:santander-movements",
       "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
       "import:checking-usd-movements",
       "import:cfraser-inbox",
       "server-task cc_bank_cupo_check --recheck",
@@ -363,6 +365,7 @@ describe("runHourly — Lider BCI", () => {
     expect(calls.slice(6)).toEqual([
       "fetch:lider-bci",
       "import:lider-movements",
+      "server-task contribuciones_bills",
       "server-task cc_bank_cupo_check",
       "import:transfer-mails --days=2",
       "import:utility-bills --only-if-new",
@@ -374,6 +377,7 @@ describe("runHourly — Lider BCI", () => {
   it("is quiet when the listing wrote nothing, and judges once when Santander differs too", async () => {
     const quiet = fakeRunner();
     expect((await runHourly(quiet.x, { ...HOURLY, liderFetch: asked })).activity).toBe(false);
+    expect(quiet.calls).not.toContain("server-task contribuciones_bills");
     const both = fakeRunner({ "fetch:santander": { fetch: [], differs: true } });
     await runHourly(both.x, { ...HOURLY, liderFetch: asked, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
     expect(both.calls.filter((c) => c.includes("cc_bank_cupo_check"))).toEqual(["server-task cc_bank_cupo_check --recheck"]);

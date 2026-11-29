@@ -12,6 +12,7 @@
  */
 import { INGEST_TASK_NAMES, type IngestTaskName } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "./serverApi.js";
+import { reportStepResult } from "./stepResult.js";
 
 async function main(): Promise<number> {
   const task = process.argv.slice(2).find((a) => !a.startsWith("--"));
@@ -25,6 +26,11 @@ async function main(): Promise<number> {
       recheck: process.argv.includes("--recheck"),
     });
     for (const line of result.report) (result.ok ? console.log : console.error)(line);
+    // A notice reaches the run message through the step result; the step still passes.
+    if (result.notices && result.notices.length > 0) {
+      for (const n of result.notices) console.log(`NOTICE — ${n}`);
+      reportStepResult({ notices: result.notices });
+    }
     return result.ok ? 0 : 1;
   } catch (err) {
     console.error(`FAILED — ${describeIngestFailure(err)}`);

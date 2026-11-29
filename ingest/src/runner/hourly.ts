@@ -79,6 +79,7 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
       if (listings.includes("card-movements")) {
         await x.step("Santander movements (balance poll)", ingest("import:santander-movements"));
         await x.step("Convert CC payment mirrors (balance poll)", serverTask("cc_payment_mirrors"));
+        await x.step("Contribuciones bills (balance poll)", serverTask("contribuciones_bills"));
       }
       if (listings.includes("checking-usd-movements")) {
         await x.step("Santander USD movements (balance poll)", ingest("import:checking-usd-movements"));
@@ -102,6 +103,8 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
       lider = read.outcome;
       liderInserted = read.inserted;
       liderRead = true;
+      // A Tesorería payment on the BCI card is its contribuciones cuota the hour it is listed.
+      if (read.inserted > 0) await x.step("Contribuciones bills (Lider BCI)", serverTask("contribuciones_bills"));
     }
   }
 
