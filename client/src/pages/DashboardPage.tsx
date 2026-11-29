@@ -29,7 +29,7 @@ import { useTranslation } from "../i18n";
 import { buildGroupPageShellFromNav } from "../placeholders/groupPageShellFromNav";
 import {
   buildPlaceholderDashboardBundle,
-  buildPlaceholderNavStripDash,
+  buildPendingDashboardStripDash,
 } from "../placeholders/dashboardPagePlaceholders";
 import { enrichNavTreeWithAllAccounts, netWorthTreeWithLiabilitiesSubtree } from "../navAccountsTreeEnrich";
 import { DASHBOARD_COLD_STRIP } from "../coldPageShape";
@@ -155,9 +155,10 @@ export function DashboardPage() {
   const ts = resolved.ts;
   const inversionesPerf = resolved.inversionesPerf;
 
-  // No bundle yet: a zero strip from the sidebar nav, in its placeholder phase.
+  // No bundle yet: a zero strip from the sidebar nav, in its placeholder phase, its cards'
+  // breakdown lines framed from the tree's accounts (drawn blank) so the cards keep their height.
   const placeholderStripDash = useMemo(
-    () => (sidebarNav ? buildPlaceholderNavStripDash(sidebarNav) : null),
+    () => (sidebarNav ? buildPendingDashboardStripDash(sidebarNav) : null),
     [sidebarNav]
   );
   // The strip's cards follow the bundle's own decision (`heldUnitPayload.ts`): the bundle on

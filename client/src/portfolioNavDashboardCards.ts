@@ -124,7 +124,19 @@ export type NavChildBreakdownResult = {
 type BreakdownDash = Pick<
   DashboardResponse,
   "accounts" | "liabilities_breakdown" | "dashboard_layout" | "card_metrics_by_slug"
->;
+> & {
+  /** The strip's frame before the bundle (`buildPendingDashboardStripDash`): lines drawn blank. */
+  pending?: boolean;
+};
+
+/**
+ * The cash card's linked-cards line while the bundle is out: one blank line when the cash node
+ * hosts the linked cards (`linked_card_slugs`), as the loaded `linked_balances` does unless the
+ * cards owe nothing.
+ */
+function pendingLinkedBottomLines(navChild: NavTreeNodeDto): CardBreakdownLine[] | undefined {
+  return navChild.linked_card_slugs?.length ? [{ label: "", value: null, depth: 0 }] : undefined;
+}
 
 /** Breakdown lines for a nav child — domain-specific buckets, then nav-tree children. */
 export function breakdownForNavChild(
@@ -135,7 +147,7 @@ export function breakdownForNavChild(
   if (bucket === "cash_eqs" && navChild.slug === "cash_eqs") {
     // The hub lists its buckets like any other card; the linked card explains its CC-netted total.
     const lines = buildNavCardBreakdown(navChild, dash) ?? [];
-    const bottomLines = cashSavingsLinkedBottomLines(dash);
+    const bottomLines = dash.pending ? pendingLinkedBottomLines(navChild) : cashSavingsLinkedBottomLines(dash);
     if (!lines.length && !bottomLines?.length) return null;
     return {
       lines,
@@ -149,7 +161,8 @@ export function breakdownForNavChild(
         dashboardRowsForNavLeaves(dash.accounts, navChild),
         requireNavCardMetrics(dash, navChild).value.members,
         navChild.route_path,
-        dash.accounts
+        dash.accounts,
+        dash.pending === true
       ),
     };
   }

@@ -81,3 +81,7 @@
 .rowStale {
   opacity: 0.38;
 }
+/* A pending line's amount (the strip's frame before its bundle): laid out, not shown. */
+.pendingAmount {
+  visibility: hidden;
+}

@@ -17,7 +17,7 @@ export type PortfolioNavChildDetailCardsProps = {
   dash: Pick<
     DashboardResponse,
     "accounts" | "liabilities_breakdown" | "dashboard_layout" | "card_metrics_by_slug"
-  >;
+  > & { pending?: boolean };
   navChildren: NavTreeNodeDto[];
   /** The payload's unit (every figure of `dash` is in it). */
   unit: DisplayUnit;
@@ -93,6 +93,7 @@ export function PortfolioNavChildDetailCards({
                   lines={br.lines}
                   bottomLines={br.bottomLines}
                   pinBottomToCard={br.pinBottom}
+                  pending={dash.pending === true}
                   unit={unit}
                   animated={false}
                 />

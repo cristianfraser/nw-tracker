@@ -52,7 +52,7 @@ function accountListRowFromNavLeaf(leaf: NavAccountLeaf): AccountListRow {
   };
 }
 
-function syntheticDashboardRow(leaf: NavAccountLeaf): DashboardAccountRow {
+export function syntheticDashboardRow(leaf: NavAccountLeaf): DashboardAccountRow {
   const { node } = leaf;
   const accountId = node.account_id!;
   const category_slug = categorySlugFromNav(node);
@@ -76,6 +76,7 @@ function syntheticDashboardRow(leaf: NavAccountLeaf): DashboardAccountRow {
     valuation_as_of: null,
     chart_inactive: node.chart_inactive,
     exclude_from_group_totals: node.exclude_from_parent_total ? 1 : undefined,
+    loan_account_id: node.loan_account_id ?? null,
   };
 }
 

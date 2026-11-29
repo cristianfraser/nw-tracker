@@ -64,6 +64,8 @@ export type NavTreeNodeDto = {
    * all inactive are kept but marked — the sidebar hides them, group pages keep them for period cards.
    */
   chart_inactive?: boolean;
+  /** A property account leaf: its loan's account id (`loan_of`), the strip's pending real-estate lines. */
+  loan_account_id?: number;
   /**
    * Group nodes: every account id in this node's subtree as the data links it — the omitted
    * chart-inactive leaves included — so card metrics, the accounts table's coverage and the

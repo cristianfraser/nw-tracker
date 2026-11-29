@@ -19,19 +19,25 @@ import {
 import { resolveNavTreeLabel } from "./sidebarNavFromApi";
 import type { DashboardAccountRow, DashboardResponse, NavTreeNodeDto } from "./types";
 
-type BreakdownDash = Pick<DashboardResponse, "accounts" | "card_metrics_by_slug">;
+type BreakdownDash = Pick<DashboardResponse, "accounts" | "card_metrics_by_slug"> & {
+  /** The strip's frame before the bundle: rows from the nav tree, every listed leaf a line. */
+  pending?: boolean;
+};
 
 function accountDetailPath(accountId: number): string {
   return `/account/${accountId}`;
 }
 
-/** Rows a breakdown lists: counted, chart-active, with a balance (visibility, not a figure). */
-function valueRows(rows: DashboardAccountRow[]): DashboardAccountRow[] {
+/**
+ * Rows a breakdown lists: counted, chart-active, with a balance (visibility, not a figure); in a
+ * pending dash every nav leaf, its balance not known yet.
+ */
+function valueRows(rows: DashboardAccountRow[], pending = false): DashboardAccountRow[] {
   return rows.filter(
     (a) =>
       accountCountsTowardGroupTotals(a) &&
       isChartActiveAccount(a) &&
-      hasMaterialDashboardBalance(a)
+      (pending || hasMaterialDashboardBalance(a))
   );
 }
 
@@ -181,7 +187,7 @@ export function buildNavCardBreakdown(
   dash: BreakdownDash
 ): CardBreakdownLine[] | null {
   const scopedRows = rowsUnder(navNode, dash.accounts);
-  const active = valueRows(scopedRows);
+  const active = valueRows(scopedRows, dash.pending === true);
   if (!active.length) return null;
   const rowsById = dashboardAccountRowsById(scopedRows);
 

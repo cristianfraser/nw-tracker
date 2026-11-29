@@ -637,6 +637,8 @@ export interface NavTreeNodeDto {
   group_kind: "bucket" | "reference" | "nav_bucket" | "liability_group";
   /** Long zero tail: listed for chart history; omitted from group tables and strip cards. */
   chart_inactive?: boolean;
+  /** A property account leaf: its loan's account id (`loan_of`), the strip's pending real-estate lines. */
+  loan_account_id?: number;
   /**
    * Group nodes: every account id in the subtree as the server links it, the chart-inactive
    * leaves the tree omits included — card metrics, table coverage and the value map read

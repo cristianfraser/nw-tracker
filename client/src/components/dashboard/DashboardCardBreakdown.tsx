@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { Link } from "react-router-dom";
 import {
   nestCardBreakdownLines,
@@ -10,8 +11,15 @@ import type { DisplayUnit } from "../../queries/keys";
 import { cn } from "../../cn";
 import styles from "./DashboardCardBreakdown.module.css";
 
+/** The strip's frame before its bundle: every line drawn at its height with no text. */
+const BreakdownPendingContext = createContext(false);
+
+const BLANK = "\u00a0";
+
 type Props = {
   lines: CardBreakdownLine[];
+  /** Lines framed from the nav tree before the bundle (`pending` strip dash): drawn blank. */
+  pending?: boolean;
   unit: DisplayUnit;
   animated?: boolean;
   bottomLines?: CardBreakdownLine[];
@@ -67,6 +75,7 @@ function BreakdownNodeRow({
   rowKeyPrefix: string;
   usdFractionDigits: 0 | 1 | 2;
 }) {
+  const pending = useContext(BreakdownPendingContext);
   const isGroup = depth === 0;
   /** One account leaf under a group: show the group total only (same as brokerage “Fondos mutuos”). */
   const soleChild = node.children.length === 1 ? node.children[0]! : null;
@@ -76,7 +85,9 @@ function BreakdownNodeRow({
     Boolean(soleChild.to?.startsWith("/account/"));
   const liClass = isGroup ? styles.group : styles.child;
   const rowStale = node.sync_stale === true;
-  const label = node.to ? (
+  const label = pending ? (
+    <span className={styles.label}>{BLANK}</span>
+  ) : node.to ? (
     <Link to={node.to} className={styles.labelLink}>
       {node.label}
     </Link>
@@ -88,13 +99,26 @@ function BreakdownNodeRow({
     <li className={liClass}>
       <div className={cn(styles.row, rowStale && styles.rowStale)}>
         {label}
-        <BreakdownAmount
-          node={node}
-          unit={unit}
-          animated={animated}
-          muted={!isGroup}
-          usdFractionDigits={usdFractionDigits}
-        />
+        {pending ? (
+          // The real amount element, hidden, so a blank line has a loaded line's height.
+          <span className={styles.pendingAmount} aria-hidden>
+            <BreakdownAmount
+              node={{ ...node, value: 0, to: undefined }}
+              unit={unit}
+              animated={false}
+              muted={!isGroup}
+              usdFractionDigits={usdFractionDigits}
+            />
+          </span>
+        ) : (
+          <BreakdownAmount
+            node={node}
+            unit={unit}
+            animated={animated}
+            muted={!isGroup}
+            usdFractionDigits={usdFractionDigits}
+          />
+        )}
       </div>
       {node.children.length > 0 && !hideOnlyChild ? (
         <ul className={styles.nested}>
@@ -155,13 +179,21 @@ function BreakdownList({
   );
 }
 
-export function DashboardCardBreakdown({
+export function DashboardCardBreakdown({ pending = false, ...props }: Props) {
+  return (
+    <BreakdownPendingContext.Provider value={pending}>
+      <CardBreakdownBody {...props} />
+    </BreakdownPendingContext.Provider>
+  );
+}
+
+function CardBreakdownBody({
   lines,
   unit,
   animated = true,
   bottomLines,
   pinBottomToCard = false,
-}: Props) {
+}: Omit<Props, "pending">) {
   const hasMain = lines.length > 0;
   const hasBottom = (bottomLines?.length ?? 0) > 0;
   if (!hasMain && !hasBottom) return null;

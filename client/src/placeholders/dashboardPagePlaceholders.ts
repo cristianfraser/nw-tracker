@@ -3,6 +3,7 @@ import type { DashboardBundle } from "../queries/fetchers";
 import type { DisplayUnit } from "../queries/keys";
 import { DASHBOARD_NET_WORTH_BUCKET_SLUGS } from "../portfolioDashboardBuckets";
 import type {
+  DashboardAccountRow,
   DashboardChartShape,
   DashboardChartShapeLine,
   DashboardResponse,
@@ -14,6 +15,7 @@ import type {
   ValuationTimeseriesResponse,
 } from "../types";
 import { monthEndYmdsForSkeleton } from "./placeholderMonthRows";
+import { collectNavAccountLeaves, syntheticDashboardRow } from "./groupPageShellFromNav";
 
 const OVERVIEW_LINE_SPECS: DashboardChartShapeLine[] = [
   { dataKey: "real_estate", name: "Inmuebles", name_i18n_key: "dashboard.buckets.real_estate", valueSeriesType: "data" },
@@ -118,7 +120,13 @@ export function buildPlaceholderDashboardDash(unit: DisplayUnit): DashboardRespo
 export type NavStripDash = Pick<
   DashboardResponse,
   "accounts" | "liabilities_breakdown" | "dashboard_layout" | "card_metrics_by_slug"
->;
+> & {
+  /**
+   * The home strip's frame before its bundle (`buildPendingDashboardStripDash`): account rows made
+   * from the nav tree, so each card draws its loaded number of breakdown lines, blank.
+   */
+  pending?: boolean;
+};
 
 function zeroNavCardPeriodMetrics(): NavCardPeriodMetricsDto {
   return { deposits: 0, delta_total: 0, deposits_period: 0, delta_period: 0 };
@@ -191,4 +199,25 @@ export function chartShapeFromLoadedDashboardBundle(
     overview_lines: overview.lines,
     has_perf_sections: Boolean(bundle.inversionesPerf?.points.length),
   };
+}
+
+/**
+ * The home strip before its bundle: the zero strip of `buildPlaceholderNavStripDash` plus a
+ * dashboard row for every account leaf of the nav tree (the net-worth tree and every main root,
+ * where the properties' loans sit), so the cards' breakdowns list the lines the loaded strip
+ * lists — the tree holds exactly the accounts that hold something today, a property names its
+ * loan (`loan_account_id`) and an account leaf its «out of totals» flag — and draw them blank
+ * (`pending`). The cards keep their loaded height; only a nav account at a balance of exactly
+ * zero (listed by the tree, left out by the loaded card) differs.
+ */
+export function buildPendingDashboardStripDash(nav: SidebarNavResponse): NavStripDash {
+  const rows = new Map<number, DashboardAccountRow>();
+  for (const root of [nav.net_worth, ...nav.main]) {
+    if (!root) continue;
+    for (const leaf of collectNavAccountLeaves(root)) {
+      const id = leaf.node.account_id!;
+      if (!rows.has(id)) rows.set(id, syntheticDashboardRow(leaf));
+    }
+  }
+  return { ...buildPlaceholderNavStripDash(nav), accounts: [...rows.values()], pending: true };
 }

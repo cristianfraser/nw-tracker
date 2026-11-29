@@ -1,6 +1,8 @@
 import { dbStateMemo } from "./dbStateMemo.js";
 import { accountChartInactive } from "./accountChartInactive.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
+import { loanAccountIdOfProperty } from "./accountRoles.js";
+import { isPropertyKind } from "./accountRowProfileFields.js";
 import { getAccountColorRgb, resolvePortfolioGroupColorRgb, rgbTripletToCss } from "./chartColorRgb.js";
 import { db } from "./db.js";
 export type { NavTreeNodeDto } from "./navTreeTypes.js";
@@ -103,7 +105,7 @@ function buildNode(
   group: GroupRow,
   itemsByGroup: Map<number, ItemRow[]>,
   groupsById: Map<number, GroupRow>,
-  accountMeta: Map<number, { name: string; color_rgb: string; kind_slug: string | null }>,
+  accountMeta: Map<number, { name: string; color_rgb: string; kind_slug: string | null; exclude_from_totals: boolean }>,
   expenseMeta: Map<number, { label: string; slug: string }>,
   linkedCardSlugsByHost: Map<string, string[]>,
   options: NavTreeBuildOptions = {}
@@ -136,6 +138,8 @@ function buildNode(
       if (!options.includeChartInactiveAccounts && accountChartInactive(item.account_id)) continue;
       const meta = accountMeta.get(item.account_id);
       const color_rgb = meta?.color_rgb ?? getAccountColorRgb(item.account_id);
+      const propertyLoanId =
+        meta?.kind_slug != null && isPropertyKind(meta.kind_slug) ? loanAccountIdOfProperty(item.account_id) : null;
       children.push({
         node_id: `acc.${item.account_id}`,
         slug: `account_${item.account_id}`,
@@ -157,9 +161,13 @@ function buildNode(
         // layout from it before the page's bundle is in (`placeholderCategorySlug`).
         kind_slug: meta?.kind_slug ?? null,
         dashboard_bucket_slug: null,
-        exclude_from_parent_total: false,
+        // The account's own «leave out of its group's totals» flag: the strip's pending card lines
+        // leave it out as the loaded ones do.
+        exclude_from_parent_total: meta?.exclude_from_totals ?? false,
         investment_glance: false,
         cash_glance: false,
+        // A property's loan, so the pending real-estate card frames its valor / hipoteca lines.
+        ...(propertyLoanId != null ? { loan_account_id: propertyLoanId } : {}),
         color_rgb,
         color: rgbTripletToCss(color_rgb),
         children: [],
@@ -256,21 +264,28 @@ function loadMetaMaps(items: ItemRow[]) {
     if (item.expense_account_id != null) expenseIds.add(item.expense_account_id);
   }
 
-  const accountMeta = new Map<number, { name: string; color_rgb: string; kind_slug: string | null }>();
+  const accountMeta = new Map<number, { name: string; color_rgb: string; kind_slug: string | null; exclude_from_totals: boolean }>();
   if (accountIds.size > 0) {
     const ph = [...accountIds].map(() => "?").join(",");
     const rows = db
       .prepare(
-        `SELECT a.id, a.name, a.color_rgb, g.slug AS bucket_slug
+        `SELECT a.id, a.name, a.color_rgb, a.exclude_from_group_totals, g.slug AS bucket_slug
          FROM accounts a LEFT JOIN asset_groups g ON g.id = a.asset_group_id
          WHERE a.id IN (${ph})`
       )
-      .all(...accountIds) as { id: number; name: string; color_rgb: string | null; bucket_slug: string | null }[];
+      .all(...accountIds) as {
+      id: number;
+      name: string;
+      color_rgb: string | null;
+      exclude_from_group_totals: number | null;
+      bucket_slug: string | null;
+    }[];
     for (const r of rows) {
       accountMeta.set(r.id, {
         name: r.name,
         color_rgb: r.color_rgb ?? getAccountColorRgb(r.id),
         kind_slug: r.bucket_slug ? accountBucketKindSlug(r.bucket_slug) : null,
+        exclude_from_totals: r.exclude_from_group_totals === 1,
       });
     }
   }

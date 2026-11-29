@@ -23,7 +23,7 @@ import type { DisplayUnit } from "../../queries/keys";
 type StripDash = Pick<
   DashboardResponse,
   "accounts" | "liabilities_breakdown" | "dashboard_layout" | "card_metrics_by_slug"
->;
+> & { pending?: boolean };
 
 export type PortfolioNavEntityCardsStripProps = {
   dash: StripDash;

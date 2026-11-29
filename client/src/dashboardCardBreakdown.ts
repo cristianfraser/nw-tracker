@@ -173,12 +173,16 @@ export function cardMetricsByPeriodForAccountRow(
 }
 
 /** Breakdown lines / visible position list (counted, chart-active, non-zero balance). */
-function valueRows(accounts: DashboardAccountRow[]): DashboardAccountRow[] {
+/**
+ * Rows a breakdown lists: counted, chart-active, with a balance. `pending` (the strip's frame
+ * before the bundle, rows made from the nav tree): every listed leaf, its balance not known yet.
+ */
+function valueRows(accounts: DashboardAccountRow[], pending = false): DashboardAccountRow[] {
   return accounts.filter(
     (a) =>
       accountCountsTowardGroupTotals(a) &&
       isChartActiveAccount(a) &&
-      hasMaterialDashboardBalance(a)
+      (pending || hasMaterialDashboardBalance(a))
   );
 }
 
@@ -207,9 +211,11 @@ export function buildRealEstateCardBreakdown(
   total: number | null,
   /** The real-estate node's own page (`route_path`): the head line's link without a property row. */
   nodeRoute: string,
-  allAccounts?: DashboardAccountRow[]
+  allAccounts?: DashboardAccountRow[],
+  /** The strip's pending frame (rows from the nav tree, no balances yet). */
+  pending = false
 ): CardBreakdownLine[] {
-  const props = valueRows(accounts.filter((a) => a.group_slug === "real_estate"));
+  const props = valueRows(accounts.filter((a) => a.group_slug === "real_estate"), pending);
   if (props.length === 0) return [];
 
   const lines: CardBreakdownLine[] = [];
