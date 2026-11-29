@@ -182,20 +182,23 @@ export function ExpenseVendorLabel({
   note,
   className,
   inline = false,
+  oneLine = false,
 }: {
   source: ExpenseVendorSource;
   note: string | null | undefined;
   className?: string;
   /** Inside a line of text (the cuotas-por-facturación detail) rather than a block of its own. */
   inline?: boolean;
+  /** One line: the name, note and link label are cut with an ellipsis, ⓘ stays after them. */
+  oneLine?: boolean;
 }) {
   const { t } = useTranslation();
   const info = useExpenseVendorInfo(source);
   const linkLabel = useExpenseVendorLinkLabel(source);
   const trimmedNote = note?.trim() ?? "";
   const Root = inline ? "span" : "div";
-  return (
-    <Root className={cn(styles.vendor, inline && styles.inline, className)}>
+  const text = (
+    <>
       <span className={styles.merchant}>{shownNameText(source.name)}</span>
       {trimmedNote ? (
         <>
@@ -211,6 +214,11 @@ export function ExpenseVendorLabel({
           </span>
         </>
       ) : null}
+    </>
+  );
+  return (
+    <Root className={cn(styles.vendor, inline && styles.inline, oneLine && styles.oneLine, className)}>
+      {oneLine ? <span className={styles.oneLineText}>{text}</span> : text}
       {info.length > 0 ? (
         <HoverPopover
           className={styles.infoTrigger}

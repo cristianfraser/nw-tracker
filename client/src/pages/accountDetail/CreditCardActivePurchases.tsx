@@ -26,10 +26,11 @@ const panel = expenseRowPanelClasses;
 
 /**
  * «Compras activas»: one row per active plan, one rendering at every width (a container query on
- * the list's frame). A row is the date over the vendor (`merchant · note · link ⓘ`); on the right
- * the cuotas info («cuota × paid/total · owed») over the cuota bar, then ⋯; under it the money
- * strip. Wide, info and bar stack at the foot of the row's top part; narrow, the info goes up beside
- * the date and the bar beside the name. Every cuota bar shares one segment width, set by the list's
+ * the list's frame). A row is the text — date, vendor (`merchant · note · link ⓘ`, one line), the
+ * plan's total — and the figures — the cuotas info («cuota × paid/total · owed»), the cuota bar,
+ * the money strip —, with ⋯ centred in a column of its own. Wide, text and figures are two
+ * columns, the figures packed tight and centred; narrow, they are three lines of two aligned
+ * columns (date | info, vendor | bar, total | strip), the info reaching over the vendor's free space. Every cuota bar shares one segment width, set by the list's
  * longest plan (`active_purchases_max_installments`); the money strip's length is the plan's share
  * of the largest plan (`money_bar`). The server states both; this only draws.
  */
@@ -78,8 +79,11 @@ function ActivePurchaseRow({
   return (
     <li className={styles.row}>
       <div className={styles.top}>
-        <div className={cn("mono", styles.date)}>{p.purchase_date ?? "—"}</div>
-        <ExpenseVendorLabel source={source} note={p.purchase_notes} className={styles.vendor} />
+        <div className={styles.text}>
+          <div className={cn("mono", styles.date)}>{p.purchase_date ?? "—"}</div>
+          <ExpenseVendorLabel source={source} note={p.purchase_notes} className={styles.vendor} oneLine />
+          {progress ? <div className={cn("mono", styles.total)}>{formatCardBillingPesos(progress.total)}</div> : null}
+        </div>
         <div className={styles.figures}>
           <div className={cn("mono", styles.caption)}>
             {progress ? (
@@ -102,38 +106,38 @@ function ActivePurchaseRow({
               <CreditCardCuotaProgress progress={progress} />
             </div>
           ) : null}
-          <div className={styles.more}>
-            <ExpenseRowMoreButton
-              expanded={expanded}
-              controls={panelId}
-              ariaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: shownNameText(source.name) })}
-              onClick={() => setExpanded((v) => !v)}
-            />
-          </div>
+          {bar ? (
+            <div className={styles.track}>
+              <div
+                className={styles.money}
+                style={{ width: `${bar.share_of_largest * 100}%` }}
+                role="img"
+                aria-label={t("account.creditCard.cuotaProgress.moneyAria", {
+                  paid: formatCardBillingPesos(progress?.paid ?? 0),
+                  billed: formatCardBillingPesos(progress?.billed ?? 0),
+                  total: formatCardBillingPesos(progress?.total ?? 0),
+                })}
+              >
+                <span className={styles.moneyPaid} style={{ width: `${bar.paid_share * 100}%` }} />
+                {bar.billed_share > 0 ? (
+                  <span
+                    className={styles.moneyBilled}
+                    style={{ left: `${bar.paid_share * 100}%`, width: `${bar.billed_share * 100}%` }}
+                  />
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
+        <div className={styles.more}>
+          <ExpenseRowMoreButton
+            expanded={expanded}
+            controls={panelId}
+            ariaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: shownNameText(source.name) })}
+            onClick={() => setExpanded((v) => !v)}
+          />
         </div>
       </div>
-      {bar ? (
-        <div className={styles.track}>
-          <div
-            className={styles.money}
-            style={{ width: `${bar.share_of_largest * 100}%` }}
-            role="img"
-            aria-label={t("account.creditCard.cuotaProgress.moneyAria", {
-              paid: formatCardBillingPesos(progress?.paid ?? 0),
-              billed: formatCardBillingPesos(progress?.billed ?? 0),
-              total: formatCardBillingPesos(progress?.total ?? 0),
-            })}
-          >
-            <span className={styles.moneyPaid} style={{ width: `${bar.paid_share * 100}%` }} />
-            {bar.billed_share > 0 ? (
-              <span
-                className={styles.moneyBilled}
-                style={{ left: `${bar.paid_share * 100}%`, width: `${bar.billed_share * 100}%` }}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
       {expanded ? <PurchasePanel id={panelId} purchase={p} accountId={accountId} hasLedger={hasLedger} /> : null}
     </li>
   );

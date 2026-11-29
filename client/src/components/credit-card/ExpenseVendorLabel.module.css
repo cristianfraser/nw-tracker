@@ -13,6 +13,13 @@
   color: var(--muted);
 }
 
+/* What follows the name may be set smaller by the list it sits in (--vendor-secondary-font-size). */
+.sep,
+.note,
+.linkLabel {
+  font-size: var(--vendor-secondary-font-size, 1em);
+}
+
 .note {
   color: var(--muted);
   font-style: italic;
@@ -20,6 +27,23 @@
 
 .linkLabel {
   color: var(--muted);
+}
+
+/* One line: the text is cut with an ellipsis; ⓘ keeps its place after it, centred on the line. */
+.oneLine {
+  display: flex;
+  align-items: center;
+}
+
+.oneLineText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oneLine .infoTrigger {
+  flex: none;
 }
 
 .infoTrigger {

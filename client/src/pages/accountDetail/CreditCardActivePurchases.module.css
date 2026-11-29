@@ -1,8 +1,9 @@
-/* «Compras activas»: one row list at every width (container `cc-active-purchases`). Wide, a row's
-   top part is two lines — date | vendor on the left — with the cuotas info stacked on the cuota bar
-   at its foot on the right and ⋯ on the info's line; narrow (< 34rem of the list), the info goes up
-   beside the date and the bar beside the vendor, ⋯ on the bar's line. Under it the money strip ends
-   where the info and the bar end, left of ⋯. */
+/* «Compras activas»: one row list at every width (container `cc-active-purchases`). A row's top
+   part is the text (date, vendor on one line, total) and the figures (info, cuota bar, money
+   strip), with ⋯ centred in its own column. Wide, text and figures are two columns, the figures
+   packed tight; narrow (< 34rem of the list), three lines of two aligned columns — date | info,
+   vendor | bar, total | strip —, the info reaching over the vendor's free space and the vendor's
+   note set smaller. */
 
 .list {
   container: cc-active-purchases / inline-size;
@@ -35,19 +36,33 @@
   border-top: 1px solid var(--border);
 }
 
+/* Wide: two columns — the text, the figures packed tight — and ⋯, all centred on the row. */
 .top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "date   figures"
-    "vendor figures";
-  column-gap: 0.75rem;
-  row-gap: 0.15rem;
+  grid-template-columns: minmax(0, 1fr) auto var(--more-w);
+  grid-template-areas: "text figures more";
+  column-gap: var(--more-gap);
   align-items: center;
 }
 
-.top > * {
+.text {
+  grid-area: text;
+  display: grid;
+  grid-template-areas: "date" "vendor" "total";
+  row-gap: 0.15rem;
   min-width: 0;
+}
+
+.text > * {
+  min-width: 0;
+}
+
+.figures {
+  grid-area: figures;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  row-gap: 4px;
 }
 
 .date {
@@ -60,25 +75,19 @@
   grid-area: vendor;
 }
 
-/* Wide: info over bar (3px apart) at the foot of the top part, ⋯ on the info's line. */
-.figures {
-  grid-area: figures;
-  align-self: end;
-  display: grid;
-  grid-template-columns: auto var(--more-w);
-  grid-template-areas:
-    "caption more"
-    "bar     .";
-  column-gap: var(--more-gap);
-  row-gap: 3px;
-  justify-items: end;
+.total {
+  grid-area: total;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  white-space: nowrap;
 }
 
 .caption {
   grid-area: caption;
+  justify-self: end;
   color: var(--muted);
   font-size: var(--font-size-card-meta);
-  line-height: 1.4;
+  line-height: 1.2;
   text-align: right;
   white-space: nowrap;
 }
@@ -90,27 +99,34 @@
 
 .cuotaSlot {
   grid-area: bar;
+  justify-self: end;
   max-width: var(--cuota-bar-cap);
+  line-height: 0;
 }
 
-/* The ⋯ button is taller than the info's line: its box is the line, the button centred on it. */
 .more {
   grid-area: more;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: calc(var(--font-size-card-meta) * 1.4);
 }
 
-/* The strip ends with the info and the bar, left of ⋯; the largest plan fills its track. */
+/* The largest plan fills the track; the strip ends where the info and the bar end. */
 .track {
+  grid-area: money;
+  justify-self: end;
   display: flex;
   justify-content: flex-end;
-  max-width: var(--money-track-max);
+  width: var(--money-track-max);
+  max-width: 100%;
   height: 3px;
-  margin: 0.4rem calc(var(--more-w) + var(--more-gap)) 0 auto;
   border-radius: 2px;
   background: color-mix(in srgb, var(--surface2) 60%, transparent);
+}
+
+/* Wide, the strip stands a little apart from the cuota bar above it. */
+.cuotaSlot + .track {
+  margin-top: 1px;
 }
 
 .money {
@@ -158,27 +174,29 @@
     --cuota-segment-full: 8px;
     --cuota-bar-h: 5px;
     --money-track-max: 10rem;
+    --vendor-secondary-font-size: var(--font-size-card-meta);
   }
 
+  /* Three lines of two aligned columns; the info reaches over the vendor's free space. */
   .top {
     grid-template-columns: auto minmax(4.5rem, 1fr) minmax(0, max-content) var(--more-w);
     grid-template-areas:
-      "date   caption caption ."
-      "vendor vendor  bar     more";
+      "date   caption caption more"
+      "vendor vendor  bar     more"
+      "total  money   money   more";
+    row-gap: 0.15rem;
   }
 
+  .text,
   .figures {
     display: contents;
   }
 
-  .caption,
-  .cuotaSlot,
-  .more {
-    align-self: center;
-    justify-self: end;
+  .figures > * {
+    min-width: 0;
   }
 
-  .more {
-    height: auto;
+  .cuotaSlot + .track {
+    margin-top: 0;
   }
 }
