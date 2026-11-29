@@ -91,7 +91,8 @@ fi
 echo "Demo market asset: complete through $market_through."
 
 # The link-preview image (client/public/og-image.png) is a screenshot of the dashboard. Say so when
-# the client changed after it was last rendered; never block the release over it.
+# a file the dashboard is drawn from (scripts/og-image-inputs.mjs) changed after it was last
+# rendered; never block the release over it.
 if ((!ROLLBACK)); then
   og=client/public/og-image.png
   og_sha="$(git log -1 --format=%H "$sha" -- "$og" || true)"
@@ -99,11 +100,16 @@ if ((!ROLLBACK)); then
     echo
     echo "Note: $og is not in $short; render it with:"
     echo "  node scripts/render-og-image.mjs --url=https://nw-tracker-demo.onrender.com"
+  elif ! og_inputs="$(node scripts/og-image-inputs.mjs)"; then
+    echo
+    echo "Note: could not list the files $og is drawn from (scripts/og-image-inputs.mjs failed above); check it by hand."
   else
-    ui_changes="$(git rev-list --count "$og_sha..$sha" -- client/src client/index.html ':!client/src/**/*.test.ts' ':!client/src/**/*.test.tsx')"
+    og_files=() # bash 3.2 (macOS): no mapfile
+    while IFS= read -r f; do og_files+=("$f"); done <<<"$og_inputs"
+    ui_changes="$(git rev-list --count "$og_sha..$sha" -- "${og_files[@]}")"
     if ((ui_changes > 0)); then
       echo
-      echo "Note: $og was rendered at $(git rev-parse --short=8 "$og_sha") ($(git log -1 --format=%cs "$og_sha")); $ui_changes client commit(s) since."
+      echo "Note: $og was rendered at $(git rev-parse --short=8 "$og_sha") ($(git log -1 --format=%cs "$og_sha")); $ui_changes commit(s) since changed the dashboard."
       echo "Once this release is live, re-render it against the demo and commit it to main:"
       echo "  node scripts/render-og-image.mjs --url=https://nw-tracker-demo.onrender.com"
     fi
