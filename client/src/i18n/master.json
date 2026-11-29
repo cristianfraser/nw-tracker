@@ -6424,8 +6424,8 @@
           "es": "{{cuota}} × {{paidCount}}/{{total}} · <1>{{owed}}</1>"
         },
         "moneyAria": {
-          "en": "Paid {{paid}} of {{total}}",
-          "es": "Pagado {{paid}} de {{total}}"
+          "en": "Paid {{paid}}, billed {{billed}}, of {{total}}",
+          "es": "Pagado {{paid}}, facturado {{billed}}, de {{total}}"
         },
         "ariaLabel": {
           "en": "Installment progress: {{paid}} of {{total}} paid",

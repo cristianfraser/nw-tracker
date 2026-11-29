@@ -2019,7 +2019,7 @@
       "mortgageSheetEmpty": "No payment rows in the database. Enter a cuota in the app, or let the lender's portal reading post it.",
       "cuotaProgress": {
         "rowCaption": "{{cuota}} × {{paidCount}}/{{total}} · <1>{{owed}}</1>",
-        "moneyAria": "Paid {{paid}} of {{total}}",
+        "moneyAria": "Paid {{paid}}, billed {{billed}}, of {{total}}",
         "ariaLabel": "Installment progress: {{paid}} of {{total}} paid",
         "colCuota": "Installment",
         "colBillingMonth": "Billing cycle",

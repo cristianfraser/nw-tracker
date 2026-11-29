@@ -243,7 +243,9 @@ export interface CcCuotaProgressCuota {
  */
 export interface CcMoneyBar {
   share_of_largest: number;
+  /** Shares of the plan's own total: paid cuotas, then billed (facturado) but unpaid ones. */
   paid_share: number;
+  billed_share: number;
 }
 
 export interface CcCuotaProgress {

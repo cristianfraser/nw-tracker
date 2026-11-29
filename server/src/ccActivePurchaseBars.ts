@@ -5,7 +5,7 @@ type CcMoneyBar = NonNullable<CcInstallmentPurchaseComputed["money_bar"]>;
 /**
  * The «Compras activas» bars, a display shape the server owns (the client only draws):
  * - each plan's money bar: its printed total over the largest active plan's (that plan fills the
- *   bar) and the share of its own total already paid;
+ *   bar), the share of its own total already paid and the share billed (facturado) but unpaid;
  * - the list's largest cuota count, which sets the one segment width every cuota bar shares.
  * A plan with no schedule (`cuota_progress` null) has no money bar and takes no part in the scale.
  */
@@ -34,5 +34,6 @@ function moneyBar(p: CcInstallmentPurchaseComputed, largest: number): CcMoneyBar
   return {
     share_of_largest: progress.total / largest,
     paid_share: progress.paid / progress.total,
+    billed_share: progress.billed / progress.total,
   };
 }

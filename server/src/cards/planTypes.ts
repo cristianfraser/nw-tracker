@@ -71,7 +71,7 @@ export type CcInstallmentPurchaseComputed = CcInstallmentPurchaseRow & {
    * «Compras activas» money bar: the plan's total over the largest active plan's, and the share
    * of its own total paid (`withActivePurchaseBars`; active plans with a schedule only).
    */
-  money_bar?: { share_of_largest: number; paid_share: number } | null;
+  money_bar?: { share_of_largest: number; paid_share: number; billed_share: number } | null;
   /**
    * The plan's note and receipt link as its expense lines carry them (card page only,
    * `withPurchaseExpenseLinks`): the `installment-h:` key the note is written under.

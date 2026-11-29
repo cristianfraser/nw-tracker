@@ -120,10 +120,17 @@ function ActivePurchaseRow({
             role="img"
             aria-label={t("account.creditCard.cuotaProgress.moneyAria", {
               paid: formatCardBillingPesos(progress?.paid ?? 0),
+              billed: formatCardBillingPesos(progress?.billed ?? 0),
               total: formatCardBillingPesos(progress?.total ?? 0),
             })}
           >
             <span className={styles.moneyPaid} style={{ width: `${bar.paid_share * 100}%` }} />
+            {bar.billed_share > 0 ? (
+              <span
+                className={styles.moneyBilled}
+                style={{ left: `${bar.paid_share * 100}%`, width: `${bar.billed_share * 100}%` }}
+              />
+            ) : null}
           </div>
         </div>
       ) : null}

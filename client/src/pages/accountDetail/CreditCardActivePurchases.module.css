@@ -129,6 +129,13 @@
   opacity: 0.85;
 }
 
+/* Billed (facturado) but unpaid: right after the paid part, the cuota bar's amber. */
+.moneyBilled {
+  position: absolute;
+  inset: 0 auto 0 auto;
+  background: var(--cuota-billed);
+}
+
 .panel {
   display: flex;
   flex-direction: column;

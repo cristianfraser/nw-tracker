@@ -2019,7 +2019,7 @@
       "mortgageSheetEmpty": "No hay filas de dividendos en la base. Ingresa una cuota en la app, o deja que la lectura del portal del banco la registre.",
       "cuotaProgress": {
         "rowCaption": "{{cuota}} × {{paidCount}}/{{total}} · <1>{{owed}}</1>",
-        "moneyAria": "Pagado {{paid}} de {{total}}",
+        "moneyAria": "Pagado {{paid}}, facturado {{billed}}, de {{total}}",
         "ariaLabel": "Progreso de cuotas: {{paid}} de {{total}} pagadas",
         "colCuota": "Cuota",
         "colBillingMonth": "Facturación",
