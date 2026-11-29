@@ -2,15 +2,18 @@ import { InputError } from "./inputError.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { db } from "./db.js";
-import { copyFlowFirstSeen, recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
+import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
+import { ensureFlowForKey, flowIdForKey } from "./flows/flowIdentity.js";
+import { WHOLE_FLOW_PIECE } from "./flows/flowKeyedAssignments.js";
+import { expenseKeyParts, resolveExpenseKey } from "./flows/flowKeyResolve.js";
+import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import {
   applyCardLinePlanDetailed,
   cardLineHasPieces,
   type CardLinePiecesDropped,
-  copyLineAssignmentsOntoPlan,
+  foldLineFlowOntoPlan,
+  planExpenseKey,
   planOneShotLinesForInstallmentPurchase,
-  selLineCategory,
-  upsertUniqueCat,
 } from "./ccCrossImportDedupe.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
 import {
@@ -18,7 +21,6 @@ import {
   noteCardLineFinancingLinks,
   withCardLineSession,
 } from "./cards/lineWriteSession.js";
-import { stableInstallmentHPurchaseKeyFromLedgerArgs } from "./ccExpenseCategories.js";
 import { firstCuotaBillingMonth, type CcCuotaPurchaseKind } from "./ccCuotaPurchaseKinds.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -83,16 +85,15 @@ export function createManualCcInstallmentPurchase(
       );
 
     const purchaseId = Number(r.lastInsertRowid);
-    // A plan written by hand or from a feed is a new movement: stamped now. A conversion is the
-    // purchase its line already was: it takes the line's arrival (none when the line had none);
-    // the one-shot lines it supersedes below fold theirs in (`olderArrival`).
+    // A plan written by hand or from a feed is a new movement: stamped now; the line a conversion
+    // names, or the one-shot lines it supersedes below, fold theirs in (`olderArrival`).
     recordPlanFlowFirstSeen(purchaseId);
     if (opts?.sourceLineId != null) {
-      const flowOf = (sql: string, id: number) => (db.prepare(sql).get(id) as { flow_id: number | null } | undefined)?.flow_id ?? null;
-      const lineFlow = flowOf(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`, opts.sourceLineId);
-      const planFlow = flowOf(`SELECT flow_id FROM cc_installment_purchases WHERE id = ?`, purchaseId);
-      if (lineFlow == null || planFlow == null) throw new Error(`line ${opts.sourceLineId} / plan ${purchaseId}: no flow`);
-      copyFlowFirstSeen(lineFlow, planFlow);
+      // A conversion is the purchase its line already was: the line's flow folds into the plan's
+      // (the one fold a superseded line takes, `foldLineFlowOntoPlan`), the line staying on file
+      // under it — its arrival (none when the line had none), category, note, big group and links.
+      // The caller refused a line with pieces.
+      foldLineFlowOntoPlan(accountId, opts.sourceLineId, purchaseId, { lineStays: true });
     }
     // Fuzzy cross-source dedupe (merchant + date + amount tolerance) is only appropriate
     // when the caller has no exact source line — e.g. a hand-entered manual purchase that
@@ -229,8 +230,8 @@ export function convertStatementLineToInstallmentPurchase(
 
   return withCardLineSession(accountId, "convert a line to cuotas", () => {
 
-    // The plan overlays the line (`source_line_id`): the line stays on file, the purchases module
-    // counts the purchase once, as the plan.
+    // The plan overlays the line (`source_line_id`): the line stays on file on the plan's flow, the
+    // purchases module counts the purchase once, as the plan.
     const created = createManualCcInstallmentPurchase(
       accountId,
       {
@@ -242,22 +243,6 @@ export function convertStatementLineToInstallmentPurchase(
       },
       { sourceLineId: lineId }
     );
-    // The plan's expense carries what was filed on the line (its «Único» category, note and big
-    // group, then its per-line category override when the plan has no «Único» row yet), under the
-    // plan's key, written once the plan is on file: the key must name it. The line keeps its own
-    // rows, so deleting the plan leaves it as it was.
-    copyLineAssignmentsOntoPlan(accountId, lineId, created.id);
-    const cat = selLineCategory.get(lineId) as { category_id: number } | undefined;
-    if (cat?.category_id != null) {
-      const purchaseKey = stableInstallmentHPurchaseKeyFromLedgerArgs({
-        accountId,
-        purchaseDateIso,
-        cuotasTotales: cuotas,
-        totalAmountClp: line.amount_clp!,
-        merchant: line.merchant,
-      });
-      upsertUniqueCat.run(accountId, purchaseKey, cat.category_id);
-    }
     // A line the card feed typed as a cuota purchase (count unknown until now) knows when its first
     // cuota bills — the rule the feed import applies to the plans it creates itself: «cuota
     // comercio» at the close after the purchase cycle, «precio contado» at the purchase cycle's own.
@@ -279,17 +264,68 @@ export function convertStatementLineToInstallmentPurchase(
 export function deleteManualCcInstallmentPurchase(accountId: number, purchaseId: number): void {
   const row = db
     .prepare(
-      `SELECT id, source, purchase_date FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
+      `SELECT id, source, purchase_date, total_amount_clp, cuotas_totales, merchant, source_line_id
+       FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
     )
     .get(purchaseId, accountId) as
-    | { id: number; source: string; purchase_date: string | null }
+    | {
+        id: number;
+        source: string;
+        purchase_date: string;
+        total_amount_clp: number;
+        cuotas_totales: number;
+        merchant: string | null;
+        source_line_id: number | null;
+      }
     | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be deleted");
-  // Undo of a conversion too: the line the plan overlaid is live again, its category, note and big
-  // group as they were.
+  // Undo of a conversion too: the line the plan overlaid is live again, on the purchase's flow with
+  // what was filed on it.
   withCardLineSession(accountId, "manual installment plan delete", () => {
+    const planKey = row.source_line_id != null ? planExpenseKey(accountId, row) : null;
     db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ? AND account_id = ?`).run(purchaseId, accountId);
+    if (row.source_line_id != null) handConvertedLineItsKey(row.source_line_id, planKey);
     noteCardLineEvidence(accountId, row.purchase_date ?? null);
   });
+}
+
+/**
+ * The line a deleted conversion overlaid sits on the flow its plan's key named (the conversion
+ * folded it there). With the plan gone that key usually names nothing, so the flow answers to the
+ * line's own key again — otherwise the next write by the line's key would start an empty flow
+ * beside it. When rows still answer to the plan's key (another plan of the same purchase, such as
+ * the statement's, and its cuota lines), they keep the flow and what is filed on it, links
+ * included; the line moves to a flow of its own key with copies of its category, note and big
+ * group, as it was before the conversion.
+ */
+function handConvertedLineItsKey(lineId: number, planKey: string | null): void {
+  if (planKey == null) return;
+  const lineFlow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(lineId) as { flow_id: number | null } | undefined)
+    ?.flow_id;
+  if (lineFlow == null) throw new Error(`card line ${lineId}: no flow`);
+  const planFlowKey = expenseKeyParts(planKey)!.flowKey;
+  const flowKey = (db.prepare(`SELECT legacy_key FROM flows WHERE id = ?`).get(lineFlow) as { legacy_key: string | null }).legacy_key;
+  if (flowKey !== planFlowKey) return;
+  const linePurchaseKey = resolveCcExpensePurchaseKey(lineId);
+  const lineKey = expenseKeyParts(linePurchaseKey)!.flowKey;
+  if (flowIdForKey(lineKey) != null) throw new Error(`card line ${lineId}: another flow already answers to ${lineKey}`);
+  if ((resolveExpenseKey(db, planKey)?.rows.length ?? 0) === 0) {
+    db.prepare(`UPDATE flows SET legacy_key = ? WHERE id = ?`).run(lineKey, lineFlow);
+    return;
+  }
+  // The line's own flow: a copy of the plan flow's identity, answering to the line's key (the line
+  // row is on a flow keyed otherwise, so `ensureFlowForKey` makes one), then the row moves onto it.
+  const own = ensureFlowForKey(linePurchaseKey);
+  db.prepare(`UPDATE cc_statement_lines SET flow_id = ? WHERE id = ?`).run(own, lineId);
+  db.prepare(`UPDATE flow_evidence SET flow_id = ? WHERE source_table = 'cc_statement_lines' AND source_row_id = ?`).run(own, lineId);
+  for (const table of ["flow_categories", "flow_notes", "flow_big_groups"]) {
+    const cols = (db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as { name: string }[]).map((c) => c.name);
+    const select = cols.map((c) => (c === "flow_id" ? "?" : c)).join(", ");
+    db.prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(", ")}) SELECT ${select} FROM ${table} WHERE flow_id = ? AND piece_seq = ?`).run(
+      own,
+      lineFlow,
+      WHOLE_FLOW_PIECE
+    );
+  }
 }

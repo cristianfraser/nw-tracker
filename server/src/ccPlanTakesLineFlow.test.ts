@@ -18,7 +18,7 @@ import { listCcExpenseCategories, resolveCcExpensePurchaseKey } from "./ccExpens
 import { putFlowCategory } from "./flows/flowCategories.js";
 import { setFlowNote } from "./flows/flowNotes.js";
 import { countPurchasesInBigGroup, createCcExpenseBigGroup, deleteCcExpenseBigGroup, setCcExpensePurchaseBigGroup } from "./ccExpenseBigGroups.js";
-import { createManualCcInstallmentPurchase, convertStatementLineToInstallmentPurchase } from "./ccInstallmentManual.js";
+import { createManualCcInstallmentPurchase, convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { listPlansForLineMatching, oneShotLinesSupersededAmong, oneShotLinesSupersededByPlans } from "./cards/purchases.js";
 import { billLinkedToKey, insertBillLink } from "./flows/flowLinks.js";
 import { InputError } from "./inputError.js";
@@ -242,6 +242,55 @@ describe("a one-shot line its cuota plan replaces", () => {
     expect(lines.filter((l) => l.statement_line_id === line)).toEqual([]);
     expect(lines.filter((l) => l.purchase_notes === "the sofa").every((l) => l.installment_purchase_id === plan.id)).toBe(true);
     expect(countPurchasesInBigGroup(bigGroup)).toBe(1);
+  });
+
+  it("a bill linked to a line converted to cuotas stays linked, to the plan, and back to the line when the plan goes", () => {
+    const merchant = `${PREFIX} BOILER SHOP`;
+    const line = listedLine(merchant, "11/05/2026", 66_000, "e2");
+    const entry = Number(
+      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (66000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+    );
+    createdEntries.push(entry);
+    const lineKey = resolveCcExpensePurchaseKey(line);
+    insertBillLink(entry, lineKey, "manual");
+
+    const plan = convertStatementLineToInstallmentPurchase(accountId, line, 3);
+
+    const total = planRows(plan.id).find((r) => r.purchase_key.startsWith("installment-h:"))!;
+    expect(billLinkedToKey(total.purchase_key)).toBe(entry);
+
+    deleteManualCcInstallmentPurchase(accountId, plan.id);
+    expect(billLinkedToKey(lineKey)).toBe(entry);
+  });
+
+  it("undoing a conversion while another plan of the purchase is on file splits the line off, the other plan keeping the flow", () => {
+    const merchant = `${PREFIX} FRIDGE SHOP`;
+    const line = listedLine(merchant, "12/05/2026", 72_000, "e3");
+    fileOnLine(line, categories[0]!.id, "the fridge", null);
+    const entry = Number(
+      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (72000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+    );
+    createdEntries.push(entry);
+    insertBillLink(entry, resolveCcExpensePurchaseKey(line), "manual");
+
+    const plan = convertStatementLineToInstallmentPurchase(accountId, line, 3);
+    const planKey = planRows(plan.id).find((r) => r.purchase_key.startsWith("installment-h:"))!.purchase_key;
+    // The statement's plan of the same purchase: it answers to the same key.
+    db.prepare(
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
+       VALUES (?, 'santander', 'vitest-plan-flow-twin', '2026-05-12', 72000, 3, ?, 'pdf')`
+    ).run(accountId, merchant);
+
+    deleteManualCcInstallmentPurchase(accountId, plan.id);
+
+    expect(billLinkedToKey(planKey)).toBe(entry);
+    const lineFlow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(line) as { flow_id: number }).flow_id;
+    const keyOf = (f: number) => (db.prepare(`SELECT legacy_key FROM flows WHERE id = ?`).get(f) as { legacy_key: string }).legacy_key;
+    expect(keyOf(lineFlow)).not.toBe(keyOf((db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE canonical_row_id = 'vitest-plan-flow-twin'`).get() as { flow_id: number }).flow_id));
+    // The line keeps what was filed on it, on its own flow (the statement's plan stands for the
+    // purchase in the expense lines, so the line is no row of its own there).
+    expect(db.prepare(`SELECT category_id FROM flow_categories WHERE flow_id = ?`).get(lineFlow)).toEqual({ category_id: categories[0]!.id });
+    expect((db.prepare(`SELECT notes FROM flow_notes WHERE flow_id = ?`).get(lineFlow) as { notes: string }).notes).toBe("the fridge");
   });
 });
 

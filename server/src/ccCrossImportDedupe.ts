@@ -225,12 +225,6 @@ const selPlanForKey = db.prepare(
   `SELECT id, flow_id, purchase_date, total_amount_clp, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
 );
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
-const selFlowKeyedRows = db.prepare(
-  `SELECT 1 FROM flow_categories WHERE flow_id = ? UNION ALL SELECT 1 FROM flow_notes WHERE flow_id = ?
-   UNION ALL SELECT 1 FROM flow_big_groups WHERE flow_id = ? LIMIT 1`
-);
-/** Whether a flow holds a category, a note or a big group (rows its key's readers find). */
-const flowHoldsKeyedRows = (flowId: number): boolean => selFlowKeyedRows.get(flowId, flowId, flowId) != null;
 
 /** The expense key a plan's lines carry (its «Total» line and its cuota lines): `installment-h:` with its total. */
 export function planExpenseKey(
@@ -321,8 +315,18 @@ function dropLinePieces(lineFlow: number, lineId: number, planId: number): CardL
  * (keyed by line id, so it would cascade away with the line) becomes the plan's «Único» row when the
  * plan has none — after the fold, so an «Único» row the line carried (which outranks its override)
  * is the one that stays. Call before deleting the line.
+ *
+ * A line converted to cuotas (`lineStays`) folds the same way but stays on file under its plan
+ * (`source_line_id`): the line row moves onto the plan's flow with everything filed on it, so the
+ * purchase is one flow whichever way its plan arrived, and deleting the plan leaves the line with
+ * what was filed on that flow. Its listing evidence stays live (the row is still there).
  */
-export function foldLineFlowOntoPlan(accountId: number, lineId: number, planId: number): CardLinePiecesDropped | null {
+export function foldLineFlowOntoPlan(
+  accountId: number,
+  lineId: number,
+  planId: number,
+  opts?: { lineStays?: boolean }
+): CardLinePiecesDropped | null {
   const planRow = () =>
     selPlanForKey.get(planId, accountId) as
       | { id: number; flow_id: number | null; purchase_date: string; total_amount_clp: number; cuotas_totales: number; merchant: string | null }
@@ -343,8 +347,8 @@ export function foldLineFlowOntoPlan(accountId: number, lineId: number, planId: 
   if (lineFlow !== target) {
     const prefer = compareArrival(flowArrival(lineFlow), flowArrival(target)) < 0 ? "from" : "to";
     mergeFlowInto(lineFlow, target, prefer);
-    // The listing's evidence stays on the plan's flow as history.
-    keepEvidenceAsHistory(db, "cc_statement_lines", lineId);
+    // The listing's evidence stays on the plan's flow as history (a line that stays keeps it live).
+    if (!opts?.lineStays) keepEvidenceAsHistory(db, "cc_statement_lines", lineId);
   }
   const cat = selLineCategory.get(lineId) as { category_id: number } | undefined;
   if (key != null && cat?.category_id != null) upsertUniqueCat.run(accountId, key, cat.category_id);
@@ -393,34 +397,6 @@ export function handOverPlanRecords(accountId: number, keptId: number, siblingId
       throw new Error(`account ${accountId}: plans ${keptId} and ${siblingId} both carry a ${table} record; delete the one that is not the real one first`);
     }
     db.prepare(`UPDATE ${table} SET purchase_id = ? WHERE purchase_id = ?`).run(keptId, siblingId);
-  }
-}
-
-/**
- * A plan converted from a line overlays it (`source_line_id`): the line stays on file with its own
- * flow, so deleting the plan leaves it as it was, and the plan's expense starts from what was filed
- * on the line — its «Único» category, note and big group are copied under the plan's key (rows the
- * plan already has stay). The caller refuses a line with pieces (a plan takes none).
- */
-export function copyLineAssignmentsOntoPlan(accountId: number, lineId: number, planId: number): void {
-  const plan = selPlanForKey.get(planId, accountId) as
-    | { purchase_date: string; total_amount_clp: number; cuotas_totales: number; merchant: string | null }
-    | undefined;
-  if (!plan) throw new Error(`card line ${lineId}: plan ${planId} is not on account ${accountId}`);
-  const lineFlow = (selLineFlow.get(lineId) as { flow_id: number | null } | undefined)?.flow_id;
-  if (lineFlow == null) throw new Error(`card line ${lineId}: no flow`);
-  if (!flowHoldsKeyedRows(lineFlow)) return;
-  const key = planExpenseKey(accountId, plan);
-  if (key == null) throw new Error(`card line ${lineId}: plan ${planId} has no expense key to carry the line's category, note or big group`);
-  const target = ensureFlowForKey(key);
-  for (const table of ["flow_categories", "flow_notes", "flow_big_groups"]) {
-    const cols = (db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as { name: string }[]).map((c) => c.name);
-    const select = cols.map((c) => (c === "flow_id" ? "?" : c)).join(", ");
-    db.prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(", ")}) SELECT ${select} FROM ${table} WHERE flow_id = ? AND piece_seq = ?`).run(
-      target,
-      lineFlow,
-      WHOLE_FLOW_PIECE
-    );
   }
 }
 
