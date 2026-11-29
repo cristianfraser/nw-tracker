@@ -332,11 +332,23 @@ export function hoaUpcomingItems(
 export type ContribucionesPayment = { spent_on: string; amount: number };
 
 /**
+ * The day a cuota's amount is set: the Tesorería issues each semester's bill (cuotas 1–2, then
+ * 3–4) at once, priced on the semester's readjusted avalúo, so both cuotas of a semester share one
+ * amount and one issue day, whatever day each is paid.
+ */
+const CONTRIBUCIONES_ISSUE_MONTH_DAY: Record<number, string> = { 1: "04-01", 2: "04-01", 3: "09-01", 4: "09-01" };
+
+function contribucionesIssueYmd(year: number, cuota: number): string {
+  return `${year}-${CONTRIBUCIONES_ISSUE_MONTH_DAY[cuota]!}`;
+}
+
+/**
  * An owned property's contribuciones: four cuotas a year, due on the last day of April, June,
- * September and November. A year's cuotas are paid in order, so the year's bill rows say how many
- * are paid. Once the first is paid its amount holds for the year's other three; before that, last
- * year's same cuota readjusted by the UF (estimated). Nothing is shown for a property with no
- * contribuciones on record.
+ * September and November. A cuota is paid when a bill row sits in its due month (a bill's month
+ * is the cuota it pays); a bill row in any other month is another payment to the Tesorería, not a
+ * cuota. An unpaid cuota whose semester partner is paid (2 with 1, 4 with 3) costs what the partner
+ * cost; otherwise it is the latest paid cuota readjusted by the UF from that cuota's issue day to
+ * its own (estimated). Nothing is shown for a property with no cuota on record.
  */
 export function contribucionesUpcomingItems(
   place: UpcomingPlace,
@@ -346,31 +358,47 @@ export function contribucionesUpcomingItems(
   ufOn: (ymd: string) => number
 ): UpcomingPaymentItem[] {
   const out: UpcomingPaymentItem[] = [];
-  const byYear = new Map<number, ContribucionesPayment[]>();
-  for (const p of [...payments].sort((a, b) => a.spent_on.localeCompare(b.spent_on))) {
-    const y = Number(p.spent_on.slice(0, 4));
-    byYear.set(y, [...(byYear.get(y) ?? []), p]);
+  /** Paid cuotas by `<year>|<cuota>`, from the bill rows in a due month. */
+  const paidCuotas = new Map<string, { year: number; cuota: number; amount: number }>();
+  for (const p of payments) {
+    const year = Number(p.spent_on.slice(0, 4));
+    const i = (CONTRIBUCIONES_DUE_MONTHS as readonly number[]).indexOf(Number(p.spent_on.slice(5, 7)));
+    if (i < 0) continue;
+    const key = `${year}|${i + 1}`;
+    if (paidCuotas.has(key)) {
+      throw new Error(`contribuciones of ${place.label}: two bill rows pay cuota ${i + 1} of ${year}`);
+    }
+    paidCuotas.set(key, { year, cuota: i + 1, amount: p.amount });
   }
+  /** The latest paid cuota before (year, cuota), to readjust from. */
+  const latestPaidBefore = (year: number, cuota: number) => {
+    let best: { year: number; cuota: number; amount: number } | null = null;
+    for (const c of paidCuotas.values()) {
+      if (c.year > year || (c.year === year && c.cuota >= cuota)) continue;
+      if (!best || c.year > best.year || (c.year === best.year && c.cuota > best.cuota)) best = c;
+    }
+    return best;
+  };
   const thisYear = Number(todayYmd.slice(0, 4));
   const lastYear = Number(horizonEndMonth.slice(0, 4));
   for (let year = thisYear; year <= lastYear; year += 1) {
-    const paid = byYear.get(year) ?? [];
-    const previous = byYear.get(year - 1) ?? [];
     CONTRIBUCIONES_DUE_MONTHS.forEach((month, i) => {
       const cuota = i + 1;
-      if (cuota <= paid.length) return;
+      if (paidCuotas.has(`${year}|${cuota}`)) return;
       const dueMonth = `${year}-${String(month).padStart(2, "0")}`;
       if (dueMonth > horizonEndMonth) return;
       const due = dayInMonth(dueMonth, 31);
+      const partner = cuota % 2 === 0 ? paidCuotas.get(`${year}|${cuota - 1}`) : undefined;
       let amount: number;
       let estimated: boolean;
-      if (paid.length > 0) {
-        amount = paid[0]!.amount;
+      if (partner) {
+        amount = partner.amount;
         estimated = false;
       } else {
-        const base = previous[i] ?? previous[0];
+        const base = latestPaidBefore(year, cuota);
         if (!base) return;
-        amount = Math.round(base.amount * (ufOn(due) / ufOn(base.spent_on)));
+        const from = contribucionesIssueYmd(base.year, base.cuota);
+        amount = Math.round(base.amount * (ufOn(contribucionesIssueYmd(year, cuota)) / ufOn(from)));
         estimated = true;
       }
       out.push(

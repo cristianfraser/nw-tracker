@@ -119,22 +119,46 @@ describe("contribucionesUpcomingItems", () => {
     { spent_on: "2025-11-30", amount: 90_000 },
   ];
 
-  it("holds the year's first paid cuota for the rest, at the last day of April, June, September, November", () => {
+  it("prices cuota 2 as cuota 1 and cuota 4 as cuota 3, at the last day of April, June, September, November", () => {
+    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 92_918 }, { spent_on: "2026-06-30", amount: 92_918 }, { spent_on: "2026-09-30", amount: 95_709 }];
+    const items = contribucionesUpcomingItems(place, paid, "2026-10-01", "2026-12", flatUf);
+    expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([[4, "2026-11-30", 95_709, false]]);
+  });
+
+  it("estimates a new semester from the latest paid cuota, readjusted by the UF between issue days", () => {
     const paid = [...lastYear, { spent_on: "2026-04-30", amount: 92_918 }, { spent_on: "2026-06-30", amount: 92_918 }];
-    const items = contribucionesUpcomingItems(place, paid, "2026-07-01", "2026-12", flatUf);
+    const uf = (ymd: string) => (ymd < "2026-09-01" ? 40_000 : 41_000);
+    const items = contribucionesUpcomingItems(place, paid, "2026-07-01", "2026-12", uf);
+    const est = Math.round(92_918 * (41_000 / 40_000));
     expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([
-      [3, "2026-09-30", 92_918, false],
-      [4, "2026-11-30", 92_918, false],
+      [3, "2026-09-30", est, true],
+      [4, "2026-11-30", est, true],
     ]);
   });
 
-  it("estimates a year with nothing paid from last year's same cuota, readjusted by the UF", () => {
+  it("estimates a year with nothing paid from last year's latest cuota", () => {
     const uf = (ymd: string) => (ymd < "2026-01-01" ? 38_000 : 40_000);
     const items = contribucionesUpcomingItems(place, lastYear, "2026-01-10", "2026-06", uf);
     expect(items.map((i) => [i.due_iso, i.amount_clp, i.estimated, i.overdue])).toEqual([
       ["2026-04-30", Math.round(90_000 * (40_000 / 38_000)), true, false],
       ["2026-06-30", Math.round(90_000 * (40_000 / 38_000)), true, false],
     ]);
+  });
+
+  it("reads only bill rows in a due month as cuotas", () => {
+    const paid = [
+      ...lastYear,
+      { spent_on: "2026-01-31", amount: 2_600 },
+      { spent_on: "2026-04-30", amount: 92_918 },
+      { spent_on: "2026-05-31", amount: 43_525 },
+    ];
+    const items = contribucionesUpcomingItems(place, paid, "2026-05-10", "2026-06", flatUf);
+    expect(items.map((i) => [i.cuota, i.amount_clp, i.estimated])).toEqual([[2, 92_918, false]]);
+  });
+
+  it("refuses two bill rows paying one cuota", () => {
+    const paid = [...lastYear, { spent_on: "2026-04-30", amount: 92_918 }, { spent_on: "2026-04-30", amount: 92_918 }];
+    expect(() => contribucionesUpcomingItems(place, paid, "2026-05-10", "2026-06", flatUf)).toThrow(/two bill rows pay cuota 1 of 2026/);
   });
 
   it("keeps this year's unpaid cuotas past their date, overdue", () => {
