@@ -37,9 +37,12 @@ export function PortfolioNavChildDetailCards({
         c.route_path?.trim() &&
         (c.chart_inactive !== true || navChildCardHasActivity(dash, c))
     );
-    return [...filtered].sort((a, b) => {
-      return compareDashboardCardMainDesc(mainValueForNavChild(dash, a), mainValueForNavChild(dash, b));
-    });
+    // By balance, largest first. Before the bundle (a pending dash, every balance 0) by the nav
+    // tree's `card_order_value` — the same balance at yesterday's close — so the pending cards
+    // sit where the loaded ones will.
+    const rankValue = (c: NavTreeNodeDto) =>
+      dash.pending ? (c.card_order_value ?? null) : mainValueForNavChild(dash, c);
+    return [...filtered].sort((a, b) => compareDashboardCardMainDesc(rankValue(a), rankValue(b)));
   }, [navChildren, dash]);
 
   if (!sorted.length) return null;

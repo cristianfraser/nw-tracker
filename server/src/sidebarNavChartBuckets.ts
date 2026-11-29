@@ -3,7 +3,7 @@ import { getAggregationCached } from "./cacheRegistry.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import { chartBucketsDtoForNavNode } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug, getSidebarNavPayload, type NavTreeNodeDto } from "./navTree.js";
-import { glanceOrderYmd, glanceRowsForNode } from "./navGlanceOrder.js";
+import { cardOrderValue, glanceOrderYmd, glanceRowsForNode } from "./navGlanceOrder.js";
 
 /**
  * Annotate the sidebar-nav `main` forest with each group node's grouped chart structure
@@ -25,15 +25,33 @@ export function annotateSidebarNavChartBuckets(main: NavTreeNodeDto[]): NavTreeN
     // chart-inactive-inclusive node, whose sold-out children are rows of the table.
     const glanceKind = node.cash_glance ? "cash" : node.investment_glance ? "investment" : null;
     const glanceRows = glanceKind ? glanceRowsForNode(full ?? node, glanceKind, orderYmd) : null;
+    const cardValue = isGroupPageNode ? cardOrderValue(node.slug, orderYmd) : null;
     return {
       ...node,
       children,
       ...(chartBuckets ? { chart_buckets: chartBuckets } : {}),
       ...(glanceRows ? { glance_rows: glanceRows } : {}),
+      ...(cardValue != null ? { card_order_value: cardValue } : {}),
     };
   };
 
   return main.map(annotate);
+}
+
+/**
+ * The net-worth tree (the home strip's) with each group node's `card_order_value`, so the
+ * pending strip ranks its detail cards as the loaded one will (navGlanceOrder.ts).
+ */
+export function annotateNetWorthCardOrder(root: NavTreeNodeDto): NavTreeNodeDto {
+  const orderYmd = glanceOrderYmd();
+  const annotate = (node: NavTreeNodeDto): NavTreeNodeDto => {
+    const children = node.children.map(annotate);
+    const isGroupPageNode =
+      node.account_id == null && node.expense_account_id == null && Boolean(node.route_path?.trim());
+    const cardValue = isGroupPageNode ? cardOrderValue(node.slug, orderYmd) : null;
+    return { ...node, children, ...(cardValue != null ? { card_order_value: cardValue } : {}) };
+  };
+  return annotate(root);
 }
 
 /**
@@ -44,6 +62,11 @@ export function annotateSidebarNavChartBuckets(main: NavTreeNodeDto[]): NavTreeN
 export function cachedSidebarNavPayload() {
   return getAggregationCached(CACHE_KEY_SIDEBAR_NAV, () => {
     const built = getSidebarNavPayload();
-    return { ...built, schema_version: DTO_SCHEMA_VERSIONS.sidebar_nav, main: annotateSidebarNavChartBuckets(built.main) };
+    return {
+      ...built,
+      schema_version: DTO_SCHEMA_VERSIONS.sidebar_nav,
+      net_worth: built.net_worth ? annotateNetWorthCardOrder(built.net_worth) : null,
+      main: annotateSidebarNavChartBuckets(built.main),
+    };
   });
 }

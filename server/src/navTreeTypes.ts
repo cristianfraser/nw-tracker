@@ -64,6 +64,11 @@ export type NavTreeNodeDto = {
    * all inactive are kept but marked — the sidebar hides them, group pages keep them for period cards.
    */
   chart_inactive?: boolean;
+  /**
+   * Group nodes: the node's card balance at yesterday's close in pesos (`cardOrderValue`,
+   * navGlanceOrder.ts), the order the pending strip draws its detail cards in. Never shown.
+   */
+  card_order_value?: number;
   /** A property account leaf: its loan's account id (`loan_of`), the strip's pending real-estate lines. */
   loan_account_id?: number;
   /**

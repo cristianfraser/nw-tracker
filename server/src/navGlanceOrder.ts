@@ -1,7 +1,7 @@
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { GROUP_GLANCE_LIQUIDATED_MIN_ROWS } from "./groupGlance.js";
 import { linkedCardsOwedInUnit, nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
-import { nettedGroup } from "./navTreeModel.js";
+import { groupAccountIds, groupSubtreeHoldsNettingNode, nettedGroup } from "./navTreeModel.js";
 import type { NavGlanceRowDto } from "nw-tracker-contracts/dto/groups";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 
@@ -98,4 +98,25 @@ export function glanceRowsForNode(full: NavTreeNodeDto, kind: "investment" | "ca
     rows.push({ key: `c:${cards.slug}`, label: cards.label, label_i18n_key: "liabilities.creditCard" });
   }
   return rows;
+}
+
+/**
+ * A group node's card value at the close of `ymd` in pesos (`card_order_value` on the nav tree):
+ * what the strip's detail cards are ranked by while their bundle is out, so the pending cards sit
+ * where the loaded ones will (`PortfolioNavChildDetailCards` ranks those by today's `value.child`).
+ * The card's balance as the card shows it: the counted accounts of its subtree, net of the linked
+ * cards when the subtree holds the netting node (the cash bucket). Stored values, like
+ * `glance_rows`: the same all day; pesos, since one rate per day converts every card alike.
+ * Null for a node with no group of that slug (a Pasivos node built outside the portfolio tree).
+ */
+export function cardOrderValue(slug: string, ymd: string): number | null {
+  const ids = groupAccountIds(slug, { forTotals: true });
+  if (ids.length === 0) return null;
+  const value = nodeValue(
+    ids.map((account_id) => ({ account_id })),
+    ymd,
+    "clp",
+    { netsLinkedCards: groupSubtreeHoldsNettingNode(slug) }
+  );
+  return value == null ? null : Math.round(value);
 }
