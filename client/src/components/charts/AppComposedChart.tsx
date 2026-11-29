@@ -7,7 +7,7 @@ import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
 import { groupedBarSpacing } from "./groupedBarSpacing";
 import { useElementSize } from "./useElementSize";
 import { useChartEntranceInputs } from "./useChartEntranceInputs";
-import { CHART_ENTRANCE_MS, entranceFrameProps } from "./chartEntrance";
+import { CHART_ENTRANCE_MS, ChartEntranceClockContext, entranceFrameProps } from "./chartEntrance";
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughGridProps, roughModeFor, roughSeed } from "./roughShapes";
 import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
@@ -60,9 +60,11 @@ export function AppComposedChart({ entranceMs = CHART_ENTRANCE_MS, animationKey,
   return (
     <div ref={ref} className={frame.className} style={frame.style}>
       {width > 0 && height > 0 ? (
-        <SizedAppComposedChart {...props} data={data} width={width} height={height}>
-          {children}
-        </SizedAppComposedChart>
+        <ChartEntranceClockContext.Provider value={entrance.startedAt}>
+          <SizedAppComposedChart {...props} data={data} width={width} height={height}>
+            {children}
+          </SizedAppComposedChart>
+        </ChartEntranceClockContext.Provider>
       ) : null}
     </div>
   );

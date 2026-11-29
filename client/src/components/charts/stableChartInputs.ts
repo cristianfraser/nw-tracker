@@ -1,6 +1,6 @@
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Children, Fragment, cloneElement, isValidElement, useRef, type ReactElement, type ReactNode } from "react";
-import { Area, Bar, Line, Scatter, XAxis, YAxis } from "recharts";
+import { Area, Bar, Legend, Line, Scatter, XAxis, YAxis } from "recharts";
 import { useStructuralValue } from "../../useStructuralValue";
 import { CHART_TWEEN_MS, prefersReducedMotion, type EntrancePhase } from "./chartEntrance";
 
@@ -34,6 +34,16 @@ type SeriesProps = {
   onAnimationStart?: () => void;
   onAnimationEnd?: () => void;
 };
+
+/** A `<Legend>`'s props kept across renders: equal objects shared, functions forwarded. */
+type LegendSlot = {
+  props: Record<string, unknown>;
+  fns: Record<string, ((...args: unknown[]) => unknown) | undefined>;
+  forwarders: Record<string, ((...args: unknown[]) => unknown) | undefined>;
+};
+
+/** Legend function props kept as one forwarder each: the content (a component to Recharts) and the formatter. */
+const LEGEND_FORWARDED = new Set(["content", "formatter"]);
 
 /** A series' animation state across renders, and the stable callbacks that keep it. */
 type SeriesSlot = {
@@ -129,6 +139,7 @@ export function useStableChartInputs<D>(
   const stableData = useStructuralValue(data);
   const rows = dataRows(stableData);
   const slots = useRef(new Map<string, AxisSlot>());
+  const legendSlots = useRef(new Map<string, LegendSlot>());
   const shape = useRef<{ key: string | null; until: number }>({ key: null, until: 0 });
   const series = useRef(new Map<string, SeriesSlot>());
   const wasAnimate = useRef(true);
@@ -251,9 +262,37 @@ export function useStableChartInputs<D>(
     return cloneElement(el, next);
   };
 
+  const legendsSeen = { n: 0 };
+  const stabilizeLegend = (el: ReactElement): ReactElement => {
+    const props = el.props as Record<string, unknown>;
+    const id = `legend:${legendsSeen.n++}`;
+    let slot = legendSlots.current.get(id);
+    if (slot == null) {
+      const created: LegendSlot = { props: {}, fns: {}, forwarders: {} };
+      legendSlots.current.set(id, created);
+      slot = created;
+    }
+    const next: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "children") continue;
+      if (typeof v === "function" && LEGEND_FORWARDED.has(k)) {
+        // Recharts renders a function `content` as a component: a new function each render was a
+        // new component type, which remounted the legend (and, re-measured, moved the plot).
+        slot.fns[k] = v as (...args: unknown[]) => unknown;
+        slot.forwarders[k] ??= (...args: unknown[]) => slot.fns[k]!(...args);
+        next[k] = slot.forwarders[k];
+        continue;
+      }
+      next[k] = isShareable(v) && k in slot.props ? replaceEqualDeep(slot.props[k], v) : v;
+    }
+    slot.props = next;
+    return cloneElement(el, next);
+  };
+
   const map = (node: ReactNode): ReactNode =>
     Children.map(node, (child) => {
       if (!isValidElement(child)) return child;
+      if (child.type === Legend) return stabilizeLegend(child);
       if (child.type === XAxis) return stabilizeAxis(child, true);
       if (child.type === YAxis) return stabilizeAxis(child, false);
       if (isSeries(child.type)) return stabilizeSeries(child);

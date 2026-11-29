@@ -196,9 +196,9 @@ export function useRoughShapeCache(mode: RoughMode | null, grainFilterId: string
 const geometryIds = new WeakMap<object, number>();
 let nextGeometryId = 1;
 
-/** A stable id for a bar's geometry function (a consumer's `placedBarShape`). */
+/** A stable id for a function by identity (a bar's geometry, a legend's own content). */
 function geometryId(geometry: object | undefined): number {
-  if (geometry == null) return 0;
+  if (geometry == null || (typeof geometry !== "object" && typeof geometry !== "function")) return 0;
   let id = geometryIds.get(geometry);
   if (id == null) {
     id = nextGeometryId++;
@@ -241,8 +241,15 @@ function injectRoughShapesInner(
     const el = child as SeriesElement;
     const props = el.props;
     if (el.type === Legend) {
+      // Cached like the shapes: Recharts renders a function `content` as a component, so a new
+      // one each render remounted the legend. Keyed by the chart's own content (kept stable by
+      // the wrapper's inputs) and the bar series' hatch slots.
       const legendContent = (props as { content?: unknown }).content;
-      return cloneElement(el, { content: roughLegendContent(legendContent, barAngles) } as Partial<typeof props>);
+      const slots = [...barAngles].map(([k, h]) => `${k}:${h.index}/${h.count}/${h.flip}`).join(",");
+      const key = `legend|${geometryId(legendContent as object | undefined)}|${slots}`;
+      return cloneElement(el, {
+        content: cachedShape(shapes, key, () => roughLegendContent(legendContent, barAngles)),
+      } as Partial<typeof props>);
     }
     if (el.type === ReferenceLine) {
       if (!mode.extras || props.shape != null) return child;

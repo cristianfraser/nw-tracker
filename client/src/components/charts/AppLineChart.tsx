@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Line, LineChart } from "recharts";
 import { useElementSize } from "./useElementSize";
-import { CHART_ENTRANCE_MS, entranceFrameProps } from "./chartEntrance";
+import { CHART_ENTRANCE_MS, ChartEntranceClockContext, entranceFrameProps } from "./chartEntrance";
 import { useChartEntranceInputs } from "./useChartEntranceInputs";
 import { RECHARTS_MONEY_CHART_MARGIN } from "./chartLayout";
 import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
@@ -96,6 +96,7 @@ export function AppLineChart({
   return (
     <div ref={ref} className={frame.className} style={frame.style}>
       {width > 0 && height > 0 ? (
+        <ChartEntranceClockContext.Provider value={entrance.startedAt}>
         <LineChart width={width} height={height} data={data} margin={margin ?? RECHARTS_MONEY_CHART_MARGIN} {...rest}>
           {tooltip ? appTooltipElement(tooltip) : null}
           {rough ? <RoughChartDefs mode={rough} grainFilterId={grainFilterId} /> : null}
@@ -103,6 +104,7 @@ export function AppLineChart({
           {entrance.afterEntranceShown ? afterEntrance : null}
           {axisSides.length ? <RoughAxisLines sides={axisSides} seed={roughSeed("axis", rough?.seedSalt)} multiStroke={rough?.multiStrokeExtras ?? true} /> : null}
         </LineChart>
+        </ChartEntranceClockContext.Provider>
       ) : null}
     </div>
   );

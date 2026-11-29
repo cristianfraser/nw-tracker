@@ -29,6 +29,22 @@ export const AFTER_ENTRANCE_FRACTION = 0.8;
 export const ChartEntranceGateContext = createContext(true);
 
 /**
+ * When the chart's entrance started (`performance.now()`; null before it runs), for a series
+ * element mounted mid-entrance to join it where it is: a hand-drawn bar remounted by Recharts
+ * (any recomputation of its rectangles gives the bar series a new animation id) starts its CSS
+ * grow with a negative delay instead of from zero.
+ */
+export const ChartEntranceClockContext = createContext<number | null>(null);
+
+/**
+ * The `animation-delay` (ms, ≤ 0) for an element mounting now inside a running entrance: the
+ * time the entrance has already played, so its animation lines up with its siblings'.
+ */
+export function entranceJoinDelayMs(startedAt: number | null, now: number): number {
+  return startedAt == null ? 0 : -Math.max(0, now - startedAt);
+}
+
+/**
  * `pending`: series hidden, waiting for real values and an open gate; `running`: the entrance
  * plays; `done`: drawn (and from then on a change of shape tweens).
  */
@@ -59,12 +75,16 @@ export function entranceShouldStart(phase: EntrancePhase, hasValues: boolean, ga
 export function useChartEntrance(
   hasValues: boolean,
   ms: number
-): { phase: EntrancePhase; afterEntranceShown: boolean } {
+): { phase: EntrancePhase; afterEntranceShown: boolean; startedAt: number | null } {
   const gateOpen = useContext(ChartEntranceGateContext);
   const [phase, setPhase] = useState<EntrancePhase>(() => initialEntrancePhase(prefersReducedMotion()));
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [afterShown, setAfterShown] = useState(phase === "done");
   useEffect(() => {
-    if (entranceShouldStart(phase, hasValues, gateOpen)) setPhase("running");
+    if (!entranceShouldStart(phase, hasValues, gateOpen)) return;
+    // One render: the bars remounted as the entrance starts already read when it started.
+    setStartedAt(performance.now());
+    setPhase("running");
   }, [phase, hasValues, gateOpen]);
   useEffect(() => {
     if (phase !== "running") return;
@@ -75,7 +95,7 @@ export function useChartEntrance(
       window.clearTimeout(done);
     };
   }, [phase, ms]);
-  return { phase, afterEntranceShown: afterShown || phase === "done" };
+  return { phase, afterEntranceShown: afterShown || phase === "done", startedAt: phase === "running" ? startedAt : null };
 }
 
 /** The class and CSS variable a wrapper puts on its frame for the entrance (`charts.css`). */

@@ -1,4 +1,5 @@
 import {
+  useContext,
   useId,
   useMemo,
   useState,
@@ -10,6 +11,7 @@ import { RoughGenerator } from "roughjs/bin/generator";
 import type { Options } from "roughjs/bin/core";
 import type { Point } from "roughjs/bin/geometry";
 import type { ChartStyle } from "../../chartStylePreference";
+import { ChartEntranceClockContext, entranceJoinDelayMs } from "./chartEntrance";
 import { useChartStyle } from "./chartStyle";
 import { HATCH_TUNING } from "./hatchTuning";
 
@@ -1852,6 +1854,11 @@ function RoughBarShapeImpl(props: RoughBarProps) {
   const sw = strokeWidthNumber(strokeWidth, REFERENCE_SERIES_WIDTH);
   const barSeed = seed + (typeof index === "number" ? index * 7919 : 0);
   const fillClipId = `nw-barclip-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const entranceStartedAt = useContext(ChartEntranceClockContext);
+  // A bar mounted mid-entrance (Recharts remounts the bars whenever it recomputes their
+  // rectangles) joins the grow where its siblings are, fixed at mount: a delay changed on a
+  // running animation would jump it.
+  const [joinDelayMs] = useState(() => entranceJoinDelayMs(entranceStartedAt, performance.now()));
   const sketch = useMemo(() => {
     if (!(rw > 0.5 && rh > 0.5) || !Number.isFinite(rx) || !Number.isFinite(ry)) return null;
     const fi = Math.min(fillInset ?? 0, rw / 3, rh / 3);
@@ -1940,7 +1947,10 @@ function RoughBarShapeImpl(props: RoughBarProps) {
       : typeof value === "number"
         ? value >= 0
         : true;
-  const baseline: CSSProperties = { transformOrigin: `${rx}px ${grows ? ry + rh : ry}px` };
+  const baseline: CSSProperties = {
+    transformOrigin: `${rx}px ${grows ? ry + rh : ry}px`,
+    ...(joinDelayMs < 0 ? { animationDelay: `${joinDelayMs}ms` } : null),
+  };
   return (
     <g
       className={`nw-rough nw-rough--bar ${c.className ?? ""}`.trim()}

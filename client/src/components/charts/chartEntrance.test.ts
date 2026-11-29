@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entranceFrameProps, entranceShouldStart, initialEntrancePhase } from "./chartEntrance";
+import { entranceFrameProps, entranceJoinDelayMs, entranceShouldStart, initialEntrancePhase } from "./chartEntrance";
 
 describe("chart entrance", () => {
   it("starts drawn with reduced motion, else waits", () => {
@@ -22,5 +22,12 @@ describe("chart entrance", () => {
     expect(entranceFrameProps("running", 3000).className).toContain("chart-entrance--running");
     expect(entranceFrameProps("running", 3000).style["--chart-entrance-ms"]).toBe("3000ms");
     expect(entranceFrameProps("done", 400).className).toBe("app-chart-frame");
+  });
+
+  it("joins a running entrance where it is", () => {
+    // A bar remounted 250 ms into the entrance starts its grow 250 ms in.
+    expect(entranceJoinDelayMs(1000, 1250)).toBe(-250);
+    expect(entranceJoinDelayMs(null, 1250)).toBe(0);
+    expect(entranceJoinDelayMs(1000, 990)).toBe(-0);
   });
 });
