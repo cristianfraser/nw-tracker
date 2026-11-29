@@ -777,6 +777,10 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
     flagged: r.flagged,
     sourcesAgree: r.sources_agree,
     estimated: r.estimated,
+    note:
+      r.not_declared.length > 0
+        ? t("taxReturn.list.notDeclared", { reasons: r.not_declared.map((x) => t(`taxReturn.residency.reason.${x}`)).join("; ") })
+        : null,
     strong: r.section === "subtotal" || r.section === "result",
     faint: r.section === "memo" || r.section === "payment",
   }));
@@ -801,6 +805,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
             concept: t("taxReturn.table.concept"),
             filed: t("taxReturn.table.filed"),
             informed: t("taxReturn.table.informed"),
+            informedShort: t("taxReturn.table.informedShort"),
             draft: t("taxReturn.table.draft"),
             difference: t("taxReturn.table.difference"),
             estimated: t("taxReturn.estimatedTitle"),

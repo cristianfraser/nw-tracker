@@ -16,6 +16,7 @@ import type { F22WindowBlocks, F22YearContext } from "./blocks.js";
 import { cryptoTaxGainsForYear } from "./crypto.js";
 import { nonresidentPart } from "./nonresident.js";
 import { residentPart, type F22ResidentInput } from "./resident.js";
+import { informedCode169Parts, informedCodes } from "./sources.js";
 import { f22TaxOnUsWindow, f22Year } from "./year.js";
 import type { F22DividendLine } from "./types.js";
 
@@ -224,27 +225,50 @@ function nrContext(): F22YearContext {
   };
 }
 
+describe("informedCodes: line-17 losses (169) from two DJs", () => {
+  const dj = (fields: Record<number, [string, string][]>) =>
+    new Map(Object.entries(fields).map(([code, rows]) => [Number(code), rows.map(([field, value]) => ({ field, value }))]));
+  const funds: [string, string][] = [["A: Ventas / Mayor Valor", "80.000"], ["B: Ventas / Menor Valor", "30.000"]];
+  const negativeInterest: [string, string][] = [["B: Intereses / Positivo", "100.000"], ["C: Intereses / Negativo", "120.000"]];
+
+  it("adds the fund managers' Menor Valor and a negative real interest into 169, and keeps them apart by DJ", () => {
+    const both = dj({ 1894: funds, 1890: negativeInterest });
+    expect(informedCodes(both, YEAR)).toMatchObject({ 155: 80_000, 169: 50_000 });
+    expect(informedCodes(both, YEAR)[152]).toBeUndefined();
+    expect(informedCode169Parts(both)).toEqual({ funds: 30_000, bankInterest: 20_000 });
+  });
+
+  it("puts a positive real interest in 152 and reports no bank loss", () => {
+    const positive = dj({ 1890: [["B: Intereses / Positivo", "120.000"], ["C: Intereses / Negativo", "100.000"]] });
+    expect(informedCodes(positive, YEAR)).toEqual({ 152: 20_000 });
+    expect(informedCode169Parts(positive)).toEqual({ funds: null, bankInterest: null });
+  });
+});
+
+/** No line-17 loss informed (`informedCode169Parts`). */
+const NO_169 = { funds: null, bankInterest: null };
+
 describe("nonresidentPart", () => {
   it("taxes the window's rent under línea 72: 1849 → 955 → 158 → 32 → 34 at 35 %", () => {
     const blocks = emptyBlocks();
     blocks.rentals = { ...blocks.rentals, taxableRentClp: 3_000_000, propertyTaxPaidClp: 120_000 };
-    const p = nonresidentPart(nrContext(), blocks, {}, UTA, true);
+    const p = nonresidentPart(nrContext(), blocks, {}, NO_169, UTA, true);
     expect(p.taxComputed).toBe(true);
     // 34 = round(35 % × 3.000.000) = 1.050.000; no IGC codes.
     expect(p.codes).toMatchObject({ 1849: 3_000_000, 955: 3_000_000, 158: 3_000_000, 32: 3_000_000, 34: 1_050_000 });
     for (const c of [157, 170, 304]) expect(p.codes[c]).toBeUndefined();
     // The contribuciones credit is a resident's (no IGC to credit against).
-    expect(p.excluded).toEqual([{ kind: "property_tax_credit", reason: "no_igc", clp: 120_000, count: 1, window: WHOLE }]);
+    expect(p.excluded).toEqual([{ kind: "property_tax_credit", reason: "no_igc", clp: 120_000, count: 1, window: WHOLE, codes: [] }]);
   });
 
   it("computes art. 107 sales alone (no rent: 32 and 34 are 0) and nothing without either", () => {
     const blocks = emptyBlocks();
     blocks.art107 = { ...blocks.art107, codes: { 1809: 400_000, 1813: 0, 1814: 400_000, 1815: 0, 1816: 400_000, 1829: 400_000, 1830: 40_000 } };
-    const p = nonresidentPart(nrContext(), blocks, {}, UTA, true);
+    const p = nonresidentPart(nrContext(), blocks, {}, NO_169, UTA, true);
     expect(p.taxComputed).toBe(true);
     expect(p.codes).toMatchObject({ 1830: 40_000, 158: 0, 32: 0, 34: 0 });
 
-    const none = nonresidentPart(nrContext(), emptyBlocks(), {}, UTA, true);
+    const none = nonresidentPart(nrContext(), emptyBlocks(), {}, NO_169, UTA, true);
     expect(none.taxComputed).toBe(false);
     expect(none.codes).toEqual(emptyBlocks().art107.codes);
     expect(none.excluded).toEqual([]);
@@ -258,33 +282,44 @@ describe("nonresidentPart", () => {
     blocks.foreignShares = { ...blocks.foreignShares, disposals: [sale, sale], totalClp: { usd_31dic: -12_345.4, clp_ipc: 0 } };
     blocks.crypto = { ...blocks.crypto, sales: [{} as never], gainDecemberClp: 555_555.5 };
     const informed = { 152: 10_000, 751: 2_000_000, 765: 300_000, 155: 80_000, 169: 30_000, 105: 7_000 };
-    const whole = nonresidentPart(nrContext(), blocks, informed, UTA, true);
+    // 169 here is all the fund managers' (DJ 1894).
+    const informed169 = { funds: 30_000, bankInterest: null };
+    const whole = nonresidentPart(nrContext(), blocks, informed, informed169, UTA, true);
     expect(whole.excluded).toEqual([
-      { kind: "foreign_dividends", reason: "nonresident", clp: 900_000, count: 2, window: WHOLE },
-      { kind: "foreign_shares", reason: "nonresident", clp: -12_345, count: 2, window: WHOLE },
-      { kind: "crypto", reason: "treaty_art13_8", clp: 555_556, count: 1, window: WHOLE },
-      // DJ 1894: 155 − 169 = 50.000.
-      { kind: "fund_redemptions", reason: "fund_unico_withheld", clp: 50_000, count: 0, window: WHOLE },
-      { kind: "fund_distributions", reason: "fund_unico_withheld", clp: 7_000, count: 0, window: WHOLE },
-      { kind: "chile_interest", reason: "withheld_at_source", clp: 10_000, count: 0, window: WHOLE },
-      { kind: "mortgage_interest", reason: "no_igc", clp: 2_000_000, count: 0, window: WHOLE },
-      { kind: "apv", reason: "no_igc", clp: 300_000, count: 0, window: WHOLE },
+      { kind: "foreign_dividends", reason: "nonresident", clp: 900_000, count: 2, window: WHOLE, codes: [] },
+      { kind: "foreign_shares", reason: "nonresident", clp: -12_345, count: 2, window: WHOLE, codes: [] },
+      { kind: "crypto", reason: "treaty_art13_8", clp: 555_556, count: 1, window: WHOLE, codes: [] },
+      // DJ 1894: 155 − 169 = 50.000. Each yearly DJ figure names the code rows it is informed under.
+      { kind: "fund_redemptions", reason: "fund_unico_withheld", clp: 50_000, count: 0, window: WHOLE, codes: [155, 169] },
+      { kind: "fund_distributions", reason: "fund_unico_withheld", clp: 7_000, count: 0, window: WHOLE, codes: [105] },
+      { kind: "chile_interest", reason: "withheld_at_source", clp: 10_000, count: 0, window: WHOLE, codes: [152] },
+      { kind: "mortgage_interest", reason: "no_igc", clp: 2_000_000, count: 0, window: WHOLE, codes: [751] },
+      { kind: "apv", reason: "no_igc", clp: 300_000, count: 0, window: WHOLE, codes: [765] },
     ]);
     // A part of the year ignores the yearly DJs (the ledger of 2086 has none of these).
-    const part = nonresidentPart(nrContext(), { ...blocks, window: { fromYmd: `${YEAR}-07-01`, throughYmd: `${YEAR}-12-31` } }, informed, UTA, false);
+    const part = nonresidentPart(nrContext(), { ...blocks, window: { fromYmd: `${YEAR}-07-01`, throughYmd: `${YEAR}-12-31` } }, informed, informed169, UTA, false);
     expect(part.excluded.map((x) => x.kind)).toEqual(["foreign_dividends", "foreign_shares", "crypto"]);
+  });
+
+  it("lists a line-17 loss under each DJ that reports it: the funds' and the bank's, both on row 169", () => {
+    const informed = { 155: 80_000, 169: 50_000 };
+    const whole = nonresidentPart(nrContext(), emptyBlocks(), informed, { funds: 30_000, bankInterest: 20_000 }, UTA, true);
+    expect(whole.excluded).toEqual([
+      { kind: "fund_redemptions", reason: "fund_unico_withheld", clp: 50_000, count: 0, window: WHOLE, codes: [155, 169] },
+      { kind: "chile_interest", reason: "withheld_at_source", clp: -20_000, count: 0, window: WHOLE, codes: [169] },
+    ]);
   });
 
   it("refuses a Chilean salary, a boleta or an informed salary (art. 60 inc. 2 is not modelled)", () => {
     const salary = emptyBlocks();
     salary.salary = { ...salary.salary, months: 2 };
-    expect(() => nonresidentPart(nrContext(), salary, {}, UTA, true)).toThrow(/2 Chilean salary payslip\(s\).*art\. 60 inc\. 2/);
+    expect(() => nonresidentPart(nrContext(), salary, {}, NO_169, UTA, true)).toThrow(/2 Chilean salary payslip\(s\).*art\. 60 inc\. 2/);
     const fees = emptyBlocks();
     fees.feeReceipts = { receipts: 1, grossClp: 100_000, retentionClp: 13_750 };
-    expect(() => nonresidentPart(nrContext(), fees, {}, UTA, true)).toThrow(/1 boleta\(s\) de honorarios/);
-    expect(() => nonresidentPart(nrContext(), emptyBlocks(), { 162: 1 }, UTA, true)).toThrow(/DJ 1887/);
+    expect(() => nonresidentPart(nrContext(), fees, {}, NO_169, UTA, true)).toThrow(/1 boleta\(s\) de honorarios/);
+    expect(() => nonresidentPart(nrContext(), emptyBlocks(), { 162: 1 }, NO_169, UTA, true)).toThrow(/DJ 1887/);
     // Over part of a year the yearly DJ is the resident part's.
-    expect(() => nonresidentPart(nrContext(), emptyBlocks(), { 1098: 1 }, UTA, false)).not.toThrow();
+    expect(() => nonresidentPart(nrContext(), emptyBlocks(), { 1098: 1 }, NO_169, UTA, false)).not.toThrow();
   });
 });
 

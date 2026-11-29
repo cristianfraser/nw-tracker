@@ -10,7 +10,7 @@ import { portfolioStartYmd } from "../portfolioStart.js";
 import { ART107_INR_FROM } from "./art107.js";
 import { buildF22Draft } from "./draft.js";
 import { PAYMENT_SECTION_CODES } from "./resident.js";
-import type { F22OffsetBalance } from "./types.js";
+import type { F22ExcludedReason, F22OffsetBalance } from "./types.js";
 import type { TaxResidencyPeriod } from "../taxResidency.js";
 
 export type F22RowSection =
@@ -36,7 +36,7 @@ export type F22PayloadRow = {
   draft: number | null;
   /** Both filed and draft present and different (never the payment section, which the draft leaves to the SII). */
   changed: boolean;
-  /** Draft less filed for a `changed` code; null otherwise. */
+  /** Draft less filed whenever both state the code (0 when they agree); null when either is missing, and in the payment section. */
   difference: number | null;
   /** Informed by a third party and ≠ filed. */
   informed_mismatch: boolean;
@@ -48,6 +48,8 @@ export type F22PayloadRow = {
   sources_agree: boolean;
   /** The draft's value is the app's estimate of a code a third party reports later. */
   estimated: boolean;
+  /** Why a non-resident year does not declare the code a third party informed (the excluded items' reasons; empty otherwise). */
+  not_declared: F22ExcludedReason[];
 };
 
 /** Display order of the codes this taxpayer's return uses; any other stored code is appended as `other`. */
@@ -141,12 +143,28 @@ export function f22RowComparison(
   const informedDiffers = informed != null && beside != null && informed !== beside;
   return {
     changed,
-    difference: changed ? draft - filed : null,
+    difference: section !== "payment" && filed != null && draft != null ? draft - filed : null,
     informed_mismatch: informed != null && filed != null && informed !== filed,
     informed_differs: informedDiffers,
     flagged: changed || informedDiffers,
     sources_agree: stated.every((v) => v === stated[0]),
   };
+}
+
+/**
+ * The reasons a non-resident year leaves out each code a third party informed (the excluded items'
+ * `codes`), in the items' order: what a code row says under its concept.
+ */
+export function f22NotDeclaredByCode(excluded: readonly { reason: F22ExcludedReason; codes: readonly number[] }[]): Map<number, F22ExcludedReason[]> {
+  const out = new Map<number, F22ExcludedReason[]>();
+  for (const x of excluded) {
+    for (const c of x.codes) {
+      const reasons = out.get(c) ?? [];
+      if (!reasons.includes(x.reason)) reasons.push(x.reason);
+      out.set(c, reasons);
+    }
+  }
+  return out;
 }
 
 /**
@@ -209,6 +227,7 @@ export function buildF22Payload(taxYear: number) {
     ...PAYMENT_SECTION_CODES.filter((c) => all.has(c)),
     ...[...all].filter((c) => !layout.has(c)).sort((a, b) => a - b),
   ];
+  const notDeclared = f22NotDeclaredByCode(d.excluded);
   const rows: F22PayloadRow[] = codes.map((code) => {
     const filed = d.filed?.[code] ?? null;
     const informed = d.informed[code] ?? null;
@@ -223,6 +242,8 @@ export function buildF22Payload(taxYear: number) {
       draft,
       ...f22RowComparison(section, filed, informed, draft),
       estimated: d.estimatedCodes.includes(code),
+      // A code the filed form states is declared there, whatever the draft leaves out.
+      not_declared: filed == null ? (notDeclared.get(code) ?? []) : [],
     };
   });
   // The income tax determined: the IGC (304) plus, for a non-resident or a departure year, the Impuesto Adicional (34).

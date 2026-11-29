@@ -2377,7 +2377,8 @@
       "viewLabel": "List view",
       "viewAll": "All",
       "viewFlagged": "Differences ({{count}})",
-      "noneFlagged": "No difference: every source agrees."
+      "noneFlagged": "No difference: every source agrees.",
+      "notDeclared": "Not declared: {{reasons}}"
     },
     "groups": {
       "income": "Income",
@@ -2820,6 +2821,7 @@
       "concept": "Concept",
       "filed": "Filed",
       "informed": "Informed by third parties",
+      "informedShort": "3rd parties",
       "draft": "Draft",
       "difference": "Difference"
     },
@@ -2872,7 +2874,7 @@
       "1816": "Taxable base or loss under art. 107",
       "1829": "Art. 107 base (line 66)",
       "1830": "10% single tax on the art. 107 base (line 66)",
-      "1849": "Rent determined by contract (art. 20 N°1 b))",
+      "1849": "Rent determined by contract (art. 20 N°1 b)",
       "1869": "Of which: funds and shares (art. 17 N°8)",
       "1878": "Art. 57 income within the limits",
       "1901": "Income taxed under IDPC, art. 20 N°5 (exchange result on dollars; line 58 d)"

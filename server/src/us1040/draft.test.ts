@@ -354,7 +354,7 @@ describe("the 1040 draft", () => {
     const p = buildF1040Payload(2025, TODAY);
     const row = (line: string) => p.rows.find((r) => r.line === line)!;
     expect(row("16")).toMatchObject({ filed: d.lines["16"]! - 200, draft: d.lines["16"], changed: true, difference: 200, group: "tax" });
-    expect(row("1a")).toMatchObject({ changed: false, difference: null, group: "income" });
+    expect(row("1a")).toMatchObject({ changed: false, difference: 0, group: "income" });
     expect(row("25a")).toMatchObject({ group: "payments" });
     expect(p.tax_difference).toBe(200);
     expect(p.changed_lines).toBe(p.rows.filter((r) => r.changed).length);

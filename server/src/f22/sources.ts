@@ -126,6 +126,29 @@ export function informedDj1922Codes(fields: readonly InformedDjField[]): Record<
   };
 }
 
+/**
+ * Real interest on deposits (DJ 1890): the positive less the negative the banks report (AT2025:
+ * 303.967 − 131.957); null without the DJ. A net negative (inflation above the nominal rate) is a
+ * line-17 loss (169), never a negative 152.
+ */
+function informedRealInterest(dj: Map<number, InformedDjField[]>): number | null {
+  const f1890 = dj.get(1890);
+  return f1890 ? informedDjAmount(f1890, "Positivo", "B") - informedDjAmount(f1890, "Negativo", "C") : null;
+}
+
+/**
+ * Code 169 (line-17 losses) by the DJ that reports it: the fund managers' «Menor Valor» (DJ 1894)
+ * and a negative real interest on deposits (DJ 1890). Null where that DJ reports none (a zero says
+ * nothing the form needs, as in {@link informedCodes}).
+ */
+export function informedCode169Parts(dj: Map<number, InformedDjField[]>): { funds: number | null; bankInterest: number | null } {
+  const f1894 = dj.get(1894);
+  const funds = f1894 ? informedDjAmount(f1894, "Menor Valor") : 0;
+  const realInterest = informedRealInterest(dj);
+  const bankInterest = realInterest != null && realInterest < 0 ? -realInterest : 0;
+  return { funds: funds === 0 ? null : funds, bankInterest: bankInterest === 0 ? null : bankInterest };
+}
+
 /** F22 codes the SII prefills from third parties' DJs (the ones this taxpayer receives). */
 export function informedCodes(dj: Map<number, InformedDjField[]>, incomeYear: number): Record<number, number> {
   const out: Record<number, number> = {};
@@ -135,18 +158,11 @@ export function informedCodes(dj: Map<number, InformedDjField[]>, incomeYear: nu
     out[162] = informedDjAmount(f1887, "Impuesto Unico Retenido");
   }
   const f1894 = dj.get(1894);
-  if (f1894) {
-    out[155] = informedDjAmount(f1894, "Mayor Valor");
-    out[169] = informedDjAmount(f1894, "Menor Valor");
-  }
-  const f1890 = dj.get(1890);
-  // Real interest on deposits: the positive less the negative the banks report (AT2025: 303.967 − 131.957).
-  // A net negative (inflation above the nominal rate) is a line-17 loss (169), never a negative 152.
-  if (f1890) {
-    const realInterest = informedDjAmount(f1890, "Positivo", "B") - informedDjAmount(f1890, "Negativo", "C");
-    if (realInterest >= 0) out[152] = realInterest;
-    else out[169] = (out[169] ?? 0) - realInterest;
-  }
+  if (f1894) out[155] = informedDjAmount(f1894, "Mayor Valor");
+  const realInterest = informedRealInterest(dj);
+  if (realInterest != null && realInterest >= 0) out[152] = realInterest;
+  const losses = informedCode169Parts(dj);
+  if (losses.funds != null || losses.bankInterest != null) out[169] = (losses.funds ?? 0) + (losses.bankInterest ?? 0);
   // APV régimen B deposited directly: an employee deducts it in code 765 (line «Ahorro previsional,
   // según art. 42 bis inc. 1° LIR»), the UF deposited during the year at the UF of 31 December, at
   // most 600 UF (F22 line 23 instructions). Only alongside a DJ 1887 (an employee's year).

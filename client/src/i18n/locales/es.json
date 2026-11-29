@@ -2377,7 +2377,8 @@
       "viewLabel": "Vista de la lista",
       "viewAll": "Todos",
       "viewFlagged": "Diferencias ({{count}})",
-      "noneFlagged": "Sin diferencias: todas las fuentes coinciden."
+      "noneFlagged": "Sin diferencias: todas las fuentes coinciden.",
+      "notDeclared": "No se declara: {{reasons}}"
     },
     "groups": {
       "income": "Rentas",
@@ -2820,6 +2821,7 @@
       "concept": "Concepto",
       "filed": "Presentado",
       "informed": "Informado por terceros",
+      "informedShort": "Terceros",
       "draft": "Borrador",
       "difference": "Diferencia"
     },
@@ -2872,7 +2874,7 @@
       "1816": "Base imponible o pérdida art. 107",
       "1829": "Base art. 107 (línea 66)",
       "1830": "Impuesto único 10% sobre la base art. 107 (línea 66)",
-      "1849": "Arriendos determinados según contrato (art. 20 N°1 b))",
+      "1849": "Arriendos determinados según contrato (art. 20 N°1 b)",
       "1869": "De ello: fondos mutuos, de inversión y acciones (art. 17 N°8)",
       "1878": "Rentas art. 57 dentro de los límites",
       "1901": "Rentas afectas al IDPC, art. 20 N°5 (diferencia de cambio en dólares; línea 58 d)"

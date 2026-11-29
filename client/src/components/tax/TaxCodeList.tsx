@@ -14,7 +14,7 @@ export type TaxCodeRow = {
   filed: number | null;
   informed: number | null;
   draft: number | null;
-  /** Draft less filed where the draft changes the filed value. */
+  /** Draft less filed wherever both state the row (0 when they agree): red only on a changed row. */
   difference: number | null;
   changed: boolean;
   /** The third-party figure is unlike the filed one (or the draft's, with no filed form). */
@@ -24,6 +24,8 @@ export type TaxCodeRow = {
   /** Every source that states the row states the same value. */
   sourcesAgree: boolean;
   estimated: boolean;
+  /** A line under the concept (why a non-resident year leaves out a code a third party informed). */
+  note?: string | null;
   strong: boolean;
   faint: boolean;
 };
@@ -56,7 +58,8 @@ export function TaxCodeList({
   withInformed: boolean;
   money: (n: number) => string;
   groupLabel: (group: string) => string;
-  labels: { code: string; concept: string; filed: string; informed: string; draft: string; difference: string; estimated: string };
+  /** `informedShort` heads the third-party column, with `informed` as its tooltip; the legend and the wrapped rows name it in full. */
+  labels: { code: string; concept: string; filed: string; informed: string; informedShort?: string; draft: string; difference: string; estimated: string };
   loading?: boolean;
   note?: ReactNode;
 }) {
@@ -111,8 +114,8 @@ export function TaxCodeList({
               {labels.filed}
             </span>
             {withInformed ? (
-              <span className={styles.num}>
-                {labels.informed}
+              <span className={styles.num} title={labels.informedShort != null ? labels.informed : undefined}>
+                {labels.informedShort ?? labels.informed}
               </span>
             ) : null}
             <span className={styles.num}>
@@ -156,6 +159,7 @@ export function TaxCodeList({
                   </span>
                   <span className={styles.name}>
                     {r.concept}
+                    {r.note ? <span className={styles.conceptNote}>{r.note}</span> : null}
                   </span>
                   {/* Wrapped only: the row's one value and which sources state it. */}
                   <span className={cn(styles.num, styles.one, r.changed && styles.bad)} title={r.estimated ? labels.estimated : undefined}>
@@ -180,7 +184,7 @@ export function TaxCodeList({
                       {approx}
                       {cell(r.draft)}
                     </span>
-                    <span className={cn(styles.num, styles.bad, r.difference == null && styles.empty)}>
+                    <span className={cn(styles.num, r.changed ? styles.bad : styles.sameDifference, r.difference == null && styles.empty)}>
                       {r.difference != null ? (
                         <>
                           <span className={styles.label}>{labels.difference}</span>

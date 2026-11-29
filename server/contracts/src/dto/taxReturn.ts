@@ -21,7 +21,7 @@ export type TaxReturnRow = {
   informed: number | null;
   draft: number | null;
   changed: boolean;
-  /** Draft less filed for a `changed` code; null otherwise. */
+  /** Draft less filed whenever both state the code (0 when they agree); null when either is missing, and in the payment section. */
   difference: number | null;
   informed_mismatch: boolean;
   /** The third-party figure is unlike the value it stands beside: the filed one, or the draft's in a year with no filed form. */
@@ -31,6 +31,8 @@ export type TaxReturnRow = {
   /** Every source that states the code (filed, informed, draft) states the same value. */
   sources_agree: boolean;
   estimated: boolean;
+  /** Why a non-resident year does not declare the code a third party informed (empty otherwise). */
+  not_declared: TaxReturnExcludedReason[];
 };
 
 export type TaxReturnCryptoSale = {
@@ -437,7 +439,7 @@ export type UsTaxReturnRow = {
   draft: number;
   /** Filed and draft both present and different. */
   changed: boolean;
-  /** Draft less filed for a `changed` line; null otherwise. */
+  /** Draft less filed whenever a filed return states the line (0 when they agree); null without one. */
   difference: number | null;
 };
 

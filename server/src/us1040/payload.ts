@@ -163,7 +163,7 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
       filed,
       draft,
       changed,
-      difference: changed ? draft - filed : null,
+      difference: filed != null ? draft - filed : null,
     };
   });
   const s = d.dualStatusStatement;

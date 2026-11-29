@@ -117,6 +117,12 @@
   color: var(--muted);
 }
 
+/* A difference of 0 (filed and draft agree): the wide column prints it; a wrapped line, which
+   names only what differs, leaves it out. */
+.sameDifference {
+  color: var(--muted);
+}
+
 /* ---- shared row pieces ---- */
 .frame {
   container: tax-rows / inline-size;
@@ -165,6 +171,14 @@
 .name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A line under a code's concept: why a non-resident year leaves out what a third party informed. */
+.conceptNote {
+  display: block;
+  font-size: var(--font-size-prose-sm);
+  font-weight: 400;
+  color: var(--muted);
 }
 
 /* A figure's name: read by a screen reader while the header row names the column, shown inline
@@ -490,7 +504,8 @@
     font-size: var(--font-size-prose-sm);
   }
 
-  .differs > .values > .empty {
+  .differs > .values > .empty,
+  .differs > .values > .sameDifference {
     display: none;
   }
 

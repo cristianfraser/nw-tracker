@@ -7621,6 +7621,10 @@
       "noneFlagged": {
         "en": "No difference: every source agrees.",
         "es": "Sin diferencias: todas las fuentes coinciden."
+      },
+      "notDeclared": {
+        "en": "Not declared: {{reasons}}",
+        "es": "No se declara: {{reasons}}"
       }
     },
     "groups": {
@@ -8829,6 +8833,10 @@
         "en": "Informed by third parties",
         "es": "Informado por terceros"
       },
+      "informedShort": {
+        "en": "3rd parties",
+        "es": "Terceros"
+      },
       "draft": {
         "en": "Draft",
         "es": "Borrador"
@@ -8864,8 +8872,8 @@
         "es": "Retenciones por rentas declaradas en códigos 955, 32, 951 y 1829 (línea 95)"
       },
       "1849": {
-        "en": "Rent determined by contract (art. 20 N°1 b))",
-        "es": "Arriendos determinados según contrato (art. 20 N°1 b))"
+        "en": "Rent determined by contract (art. 20 N°1 b)",
+        "es": "Arriendos determinados según contrato (art. 20 N°1 b)"
       },
       "955": {
         "en": "Effective income without full accounting (line 5)",

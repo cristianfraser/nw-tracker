@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { art107DistributionsForYear, art107GainsForYear } from "./art107.js";
 import { db } from "../db.js";
 import { buildF22Draft } from "./draft.js";
-import { buildF22Payload, f22RowComparison } from "./payload.js";
+import { buildF22Payload, f22NotDeclaredByCode, f22RowComparison } from "./payload.js";
 import { foreignShareGainsForYear } from "./foreignShares.js";
 import { loadOfficialIpcLookup, officialIpcVariationPctBetween } from "../siiOfficialIpc.js";
 
@@ -171,14 +171,28 @@ describe("art. 107 fund on the F22 draft", () => {
   });
 });
 
+describe("f22NotDeclaredByCode", () => {
+  it("gives each informed code the reasons of the items it is informed under, once each", () => {
+    expect(
+      f22NotDeclaredByCode([
+        { reason: "nonresident", codes: [] },
+        { reason: "fund_unico_withheld", codes: [155, 169] },
+        { reason: "withheld_at_source", codes: [169] },
+        { reason: "no_igc", codes: [751] },
+        { reason: "no_igc", codes: [765] },
+      ])
+    ).toEqual(new Map([[155, ["fund_unico_withheld"]], [169, ["fund_unico_withheld", "withheld_at_source"]], [751, ["no_igc"]], [765, ["no_igc"]]]));
+  });
+});
+
 describe("f22RowComparison", () => {
   it("marks a draft unlike the filed value, with its difference", () => {
     expect(f22RowComparison("income", 100, null, 130)).toEqual({ changed: true, difference: 30, informed_mismatch: false, informed_differs: false, flagged: true, sources_agree: false });
-    expect(f22RowComparison("income", 100, 100, 100)).toEqual({ changed: false, difference: null, informed_mismatch: false, informed_differs: false, flagged: false, sources_agree: true });
+    expect(f22RowComparison("income", 100, 100, 100)).toEqual({ changed: false, difference: 0, informed_mismatch: false, informed_differs: false, flagged: false, sources_agree: true });
   });
 
   it("marks a third-party figure unlike the filed one without calling the code changed", () => {
-    expect(f22RowComparison("memo", 100, 250, 100)).toEqual({ changed: false, difference: null, informed_mismatch: true, informed_differs: true, flagged: true, sources_agree: false });
+    expect(f22RowComparison("memo", 100, 250, 100)).toEqual({ changed: false, difference: 0, informed_mismatch: true, informed_differs: true, flagged: true, sources_agree: false });
   });
 
   it("never marks the payment section, which the draft leaves to the SII", () => {
@@ -186,7 +200,7 @@ describe("f22RowComparison", () => {
   });
 
   it("reads a code only one source states as agreeing", () => {
-    expect(f22RowComparison("income", null, null, 130)).toMatchObject({ changed: false, sources_agree: true });
+    expect(f22RowComparison("income", null, null, 130)).toMatchObject({ changed: false, difference: null, sources_agree: true });
     expect(f22RowComparison("memo", null, 80, null)).toMatchObject({ informed_mismatch: false, flagged: false, sources_agree: true });
   });
 

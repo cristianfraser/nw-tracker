@@ -113,6 +113,8 @@ export type F22ExcludedItem = {
   /** Lines, sales, stubs… behind the amount (0 for a yearly DJ figure). */
   count: number;
   window: DateWindow;
+  /** The F22 codes a third party informed it under (a yearly DJ figure); empty for a ledger figure, which no code row shows. */
+  codes: number[];
 };
 
 /** The non-resident part of a year: the Impuesto Adicional on the Chilean-source items of its window. */

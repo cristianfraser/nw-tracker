@@ -20,6 +20,8 @@ export function nonresidentPart(
   ctx: F22YearContext,
   blocks: F22WindowBlocks,
   informed: Record<number, number>,
+  /** Code 169 by the DJ that reports it (`informedCode169Parts`): each loss is excluded under its own item. */
+  informed169: { funds: number | null; bankInterest: number | null },
   utaClp: number,
   whole: boolean
 ): F22NonresidentPart {
@@ -47,9 +49,11 @@ export function nonresidentPart(
   const taxed = taxComputed ? computeF22Tax(codes, utaClp, taxYear, {}, "nonresident") : codes;
 
   const excluded: F22ExcludedItem[] = [];
-  const add = (kind: F22ExcludedKind, reason: F22ExcludedReason, clp: number, count: number) => {
-    if (clp !== 0 || count > 0) excluded.push({ kind, reason, clp: Math.round(clp), count, window });
+  const add = (kind: F22ExcludedKind, reason: F22ExcludedReason, clp: number, count: number, codes: number[] = []) => {
+    if (clp !== 0 || count > 0) excluded.push({ kind, reason, clp: Math.round(clp), count, window, codes });
   };
+  /** The codes a third party informed, of those listed (a yearly DJ figure's rows on the form). */
+  const informedOf = (...codes: number[]) => codes.filter((c) => informed[c] != null);
   if (blocks.foreignSalary.stubs.length > 0) add("us_salary", "nonresident", blocks.foreignSalary.grossClp, blocks.foreignSalary.stubs.length);
   if (blocks.dividends.length > 0) add("foreign_dividends", "nonresident", dividendsNetAllClp(blocks.dividends, ctx.yearEndObservado), blocks.dividends.length);
   if (blocks.foreignInterest.lines.length > 0) add("foreign_interest", "nonresident", blocks.foreignInterest.clp, blocks.foreignInterest.lines.length);
@@ -66,21 +70,29 @@ export function nonresidentPart(
   if (blocks.crypto.sales.length > 0) add("crypto", "treaty_art13_8", blocks.crypto.gainDecemberClp, blocks.crypto.sales.length);
   // A Chilean fund's redemptions: the lender-style DJ 1894 of a whole non-resident year, else the ledger's estimate.
   const funds = fundRedemptionGainsForYear(incomeYear, window);
-  if (whole && (informed[155] != null || (informed[169] != null && informed[1890] == null))) {
-    add("fund_redemptions", "fund_unico_withheld", (informed[155] ?? 0) - (informed[169] ?? 0), 0);
+  if (whole && (informed[155] != null || informed169.funds != null)) {
+    add("fund_redemptions", "fund_unico_withheld", (informed[155] ?? 0) - (informed169.funds ?? 0), 0, [
+      ...informedOf(155),
+      ...(informed169.funds != null ? [169] : []),
+    ]);
   } else if (funds.redemptionsClp > 0) {
     add("fund_redemptions", "fund_unico_withheld", funds.gainClp - funds.lossClp, 1);
   }
   const distributionsClp = Math.round(blocks.art107Distributions.reduce((s, x) => s + x.amountClp, 0));
-  if (whole && informed[105] != null) add("fund_distributions", "fund_unico_withheld", informed[105], 0);
+  if (whole && informed[105] != null) add("fund_distributions", "fund_unico_withheld", informed[105], 0, [105]);
   else if (blocks.art107Distributions.length > 0) add("fund_distributions", "fund_unico_withheld", distributionsClp, blocks.art107Distributions.length);
-  if (whole && informed[152] != null) add("chile_interest", "withheld_at_source", informed[152], 0);
-  if (whole && informed[751] != null) add("mortgage_interest", "no_igc", informed[751], 0);
+  if (whole && (informed[152] != null || informed169.bankInterest != null)) {
+    add("chile_interest", "withheld_at_source", (informed[152] ?? 0) - (informed169.bankInterest ?? 0), 0, [
+      ...informedOf(152),
+      ...(informed169.bankInterest != null ? [169] : []),
+    ]);
+  }
+  if (whole && informed[751] != null) add("mortgage_interest", "no_igc", informed[751], 0, [751]);
   else {
     const interest = mortgageInterestForYear(incomeYear, undefined, window);
     if (interest > 0) add("mortgage_interest", "no_igc", interest, 1);
   }
-  if (whole && informed[765] != null) add("apv", "no_igc", informed[765], 0);
+  if (whole && informed[765] != null) add("apv", "no_igc", informed[765], 0, [765]);
   if (blocks.rentals.propertyTaxPaidClp > 0) add("property_tax_credit", "no_igc", blocks.rentals.propertyTaxPaidClp, 1);
   return { window, rentals: blocks.rentals, art107: blocks.art107, codes: taxed, excluded, taxComputed };
 }

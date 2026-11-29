@@ -15,7 +15,7 @@ import { loadWindowBlocks, type F22WindowBlocks, type F22YearContext } from "./b
 import { assertFiledReproduces } from "./chain.js";
 import type { F22UsTaxReader } from "./foreignIncome.js";
 import { nonresidentPart } from "./nonresident.js";
-import { informedCodes, latestUta, loadFiled, loadInformed, utaDecember } from "./sources.js";
+import { informedCode169Parts, informedCodes, latestUta, loadFiled, loadInformed, utaDecember } from "./sources.js";
 import type { F22Codes, F22DraftOptions, F22NonresidentPart, F22Regime, F22Residency } from "./types.js";
 import type { ForeignFxRoute } from "./foreignFx.js";
 
@@ -93,7 +93,7 @@ export function f22Year(taxYear: number, todayYmd: string, options: F22DraftOpti
 export function f22NonresidentPartOf(y: F22Year): { blocks: F22WindowBlocks; part: F22NonresidentPart } | null {
   if (!y.nonresidentWindow) return null;
   const blocks = loadWindowBlocks(y.ctx, y.nonresidentWindow, true);
-  return { blocks, part: nonresidentPart(y.ctx, blocks, y.informed, y.utaClp, y.regime === "nonresident") };
+  return { blocks, part: nonresidentPart(y.ctx, blocks, y.informed, informedCode169Parts(y.dj), y.utaClp, y.regime === "nonresident") };
 }
 
 /**

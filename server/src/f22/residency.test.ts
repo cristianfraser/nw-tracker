@@ -4,6 +4,7 @@ import { db } from "../db.js";
 import { checkingAccountId } from "../checkingCartolaImport.js";
 import { computeF22Tax } from "./chain.js";
 import { buildF22Draft } from "./draft.js";
+import { f22NotDeclaredByCode } from "./payload.js";
 import { f22Code305, f22IdentityViolations } from "./identities.js";
 import { deleteCheckingIncomeMovementOverride, upsertCheckingIncomeMovementOverride } from "../flowsCheckingIncomeOverrides.js";
 import { createRealEstatePlace } from "../flowsRealEstateExpenses.js";
@@ -97,6 +98,7 @@ describe("the F22 under a declared residency", () => {
     db.prepare(`DELETE FROM payroll_work_earnings WHERE source_pdf LIKE '${PREFIX}%'`).run();
     db.prepare(`DELETE FROM fx_daily_bcentral WHERE date LIKE ? OR date LIKE ? OR date LIKE ?`).run(`${SPLIT_YEAR - 1}-%`, `${SPLIT_YEAR}-%`, `${NR_YEAR}-%`);
     db.prepare(`DELETE FROM tax_residency_periods`).run();
+    db.prepare(`DELETE FROM sii_informed_dj WHERE source_file = ?`).run(`${PREFIX}dj`);
   };
 
   beforeAll(() => {
@@ -113,6 +115,14 @@ describe("the F22 under a declared residency", () => {
       [`${NR_YEAR}-03-05`, 1_500_000, "vitest_res_tower"],
       [`${NR_YEAR}-03-06`, 400_000, "vitest_res_dfl2"],
     ];
+    // What third parties inform: the lender's interest in both years, and in the non-resident year a
+    // negative real interest on deposits (a line-17 loss, 169) the bank reports.
+    const dj = db.prepare(`INSERT INTO sii_informed_dj (tax_year, dj_code, field, value, source_file) VALUES (?, ?, ?, ?, ?)`);
+    for (const year of [SPLIT_YEAR, NR_YEAR]) {
+      dj.run(year + 1, 1898, "A: Monto Actualizado de los Intereses Pagados ($) en Dividendo", "3.000.000", `${PREFIX}dj`);
+    }
+    dj.run(NR_YEAR + 1, 1890, "B: Intereses / Positivo", "100.000", `${PREFIX}dj`);
+    dj.run(NR_YEAR + 1, 1890, "C: Intereses / Negativo", "250.000", `${PREFIX}dj`);
     rents.forEach(([day, amount, place], i) => {
       const id = insertCredit(day, amount, 994_200 + i);
       movements.push(id);
@@ -179,6 +189,24 @@ describe("the F22 under a declared residency", () => {
     expect(d.draft[305]).toBe(f22Code305(d.draft));
     expect(f22IdentityViolations(new Map(Object.entries(d.draft).map(([k, v]) => [Number(k), v])), "draft")).toEqual([]);
     expect(d.residency.assumption).not.toBeNull();
+  });
+
+  it("marks the code rows a third party informed that a non-resident year leaves out, each with its reason", () => {
+    const d = buildF22Draft(NR_YEAR + 1, `${NR_YEAR}-12-15`, { foreignFx: { load: noUsd } });
+    expect(d.excluded.find((x) => x.kind === "mortgage_interest")).toMatchObject({ reason: "no_igc", clp: 3_000_000, codes: [751] });
+    // The bank's negative real interest is its own item, never a fund redemption.
+    expect(d.excluded.find((x) => x.kind === "chile_interest")).toMatchObject({ reason: "withheld_at_source", clp: -150_000, codes: [169] });
+    expect(d.excluded.find((x) => x.kind === "fund_redemptions")).toBeUndefined();
+    expect(d.excluded.find((x) => x.kind === "us_salary")?.codes).toEqual([]);
+
+    // The rows: the third party's figure, no draft, and the reason under the concept.
+    expect(d.informed).toMatchObject({ 751: 3_000_000, 169: 150_000 });
+    expect(d.draft[751]).toBeUndefined();
+    expect(d.draft[169]).toBeUndefined();
+    expect(f22NotDeclaredByCode(d.excluded)).toEqual(new Map([[169, ["withheld_at_source"]], [751, ["no_igc"]]]));
+    // The departure year's resident part declares what the DJs report: no item names a code row.
+    const split = buildF22Draft(SPLIT_YEAR + 1, `${SPLIT_YEAR}-12-15`, { foreignFx: { load: noUsd } });
+    expect(split.excluded.flatMap((x) => x.codes)).toEqual([]);
   });
 
   it("keeps a year before the declaration as it always was", () => {
