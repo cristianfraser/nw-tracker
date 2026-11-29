@@ -71,12 +71,12 @@ try {
   }
   /* The text sits over the screenshot's left edge: a halo in the background colour keeps it legible. */
   .text { z-index: 1; text-shadow: 0 1px 2px #0c0f14, 0 0 12px #0c0f14, 0 0 28px #0c0f14; }
-  .tag, .mark { text-shadow: none; box-shadow: 0 4px 18px rgba(12,15,20,0.9); }
+  .tag { text-shadow: none; box-shadow: 0 4px 18px rgba(12,15,20,0.9); }
   .text { position: absolute; left: 48px; top: 50%; transform: translateY(-50%); width: 518px;
     padding: 28px 24px; border-radius: 18px; background: rgba(12,15,20,0.82); backdrop-filter: blur(2px);
     display: flex; flex-direction: column; justify-content: center; gap: 22px; }
-  .brand { display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 600; }
-  .mark { width: 40px; height: 40px; border-radius: 9px; background: #000; border: 1px solid #2a3544; }
+  /* No mark beside the name until the app has a real icon (the favicon is a plain square). */
+  .brand { font-size: 30px; font-weight: 600; }
   h1 { font-size: 54px; line-height: 1.06; font-weight: 700; letter-spacing: -0.02em; }
   h1 em { font-style: normal; color: #3d9cf9; }
   p { font-size: 22px; line-height: 1.4; color: #8b98a8; }
@@ -90,7 +90,7 @@ try {
 </style></head>
 <body>
   <div class="text">
-    <div class="brand"><span class="mark"></span>NW Tracker</div>
+    <div class="brand">NW Tracker</div>
     <h1>Every account, <em>valued every day</em></h1>
     <p>An automated net-worth and expense tracker, connected to banks, cards, brokers and pension funds.</p>
     <span class="tag">Live demo · fictional data</span>
