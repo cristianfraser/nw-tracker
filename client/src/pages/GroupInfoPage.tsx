@@ -38,6 +38,7 @@ import { rollupTimeseriesBlockYearEnd } from "../dashboardTimeseriesYearly";
 import { useSurfacePercentMode } from "../surfaceDisplayPrefs";
 import type { GroupGlanceRowDto, NavTreeNodeDto, TimeseriesAccountLine, TimeseriesBlock } from "../types";
 import type { GlancePendingNode } from "../components/group/GroupGlance";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 /**
  * A net-worth group's page (`/inversiones/*`, `/cash_eqs/*`): the basket page for a group declared
  * a basket, else the glance page ({@link InvestmentGroupPage}) — for a group at or under
@@ -278,6 +279,15 @@ export function GroupInfoPage() {
 
   if (navSettled && (!navMatchNode || !portfolioGroup)) {
     return <GroupNotFound />;
+  }
+  // The nav tree decides which page this is (an investment, cash or basket glance); until it is in
+  // (the boot waits for it, so a slow server) the page draws its blank title, never a guessed layout.
+  if (!navMatchNode) {
+    return (
+      <main>
+        <PageTitleRow title="" />
+      </main>
+    );
   }
 
   if (err) {

@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { api } from "../api";
 import {
@@ -268,13 +268,34 @@ export function useGroupPageShell(opts: {
   });
 }
 
-export function useSidebarNav() {
-  return useQuery({
+function sidebarNavOptions() {
+  return {
     queryKey: queryKeys.sidebarNav(),
     queryFn: () => api.sidebarNav(),
     staleTime: 60_000,
     refetchOnMount: true,
+  };
+}
+
+export function useSidebarNav() {
+  return useQuery(sidebarNavOptions());
+}
+
+/**
+ * The nav tree decides every page's shape (which glance page a group opens, which page an account
+ * opens, the real-estate and mortgage layouts, the sidebar): the boot waits up to `maxWaitMs` for
+ * it before the first render (`main.tsx`; `index.html` preloads it), so a page first paints its
+ * own layout. A slower tree leaves the pages to draw their blank title until it lands.
+ */
+export async function waitForSidebarNav(queryClient: QueryClient, maxWaitMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, maxWaitMs);
   });
+  // A failed fetch is the page's to show (the query keeps its error); the boot just renders.
+  const fetched = queryClient.prefetchQuery(sidebarNavOptions()).catch(() => undefined);
+  await Promise.race([fetched, timeout]);
+  clearTimeout(timer);
 }
 
 export function usePanelNetWorthTree() {

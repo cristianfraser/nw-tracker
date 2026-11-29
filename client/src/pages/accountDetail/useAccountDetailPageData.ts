@@ -35,6 +35,12 @@ export type AccountDetailPageData = {
    * `placeholderCategorySlug`).
    */
   contentLoading: boolean;
+  /**
+   * Which page the account opens is known: from its bundle, its nav node or its row in the nav
+   * snapshot. False only before any of them is in (the boot waits for the nav tree, so a slow
+   * server): the page then draws its blank title, never a guessed page.
+   */
+  kindKnown: boolean;
   err: string | null;
   summary: NonNullable<DetailBundle["summary"]>;
   ts: NonNullable<DetailBundle["ts"]>;
@@ -195,6 +201,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
   return {
     id,
     contentLoading: err != null ? false : contentLoading,
+    kindKnown: detail?.summary != null || navSelfEarly != null || placeholderDashRow != null,
     err,
     summary,
     ts,

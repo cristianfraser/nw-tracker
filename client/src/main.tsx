@@ -14,26 +14,32 @@ import "@crfrsr/ui/styles.css";
 import "./index.css";
 import { AppErrorBoundary } from "./components/ui/AppErrorBoundary";
 import { queryClient } from "./queryClient";
+import { waitForSidebarNav } from "./queries/hooks";
 import { nwTrackerTheme } from "./theme";
 import { installVersionConsoleHelper } from "./version";
 
 installVersionConsoleHelper();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AppErrorBoundary>
-      <ThemeProvider theme={nwTrackerTheme} skipBodyFontFamily>
-        <QueryClientProvider client={queryClient}>
-          <BrowserRouter
-            future={{
-              v7_startTransition: true,
-              v7_relativeSplatPath: true,
-            }}
-          >
-            <App />
-          </BrowserRouter>
-        </QueryClientProvider>
-      </ThemeProvider>
-    </AppErrorBoundary>
-  </StrictMode>
-);
+/** Longest the first render waits for the nav tree (`waitForSidebarNav`). */
+const BOOT_NAV_WAIT_MS = 500;
+
+void waitForSidebarNav(queryClient, BOOT_NAV_WAIT_MS).then(() => {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <AppErrorBoundary>
+        <ThemeProvider theme={nwTrackerTheme} skipBodyFontFamily>
+          <QueryClientProvider client={queryClient}>
+            <BrowserRouter
+              future={{
+                v7_startTransition: true,
+                v7_relativeSplatPath: true,
+              }}
+            >
+              <App />
+            </BrowserRouter>
+          </QueryClientProvider>
+        </ThemeProvider>
+      </AppErrorBoundary>
+    </StrictMode>
+  );
+});

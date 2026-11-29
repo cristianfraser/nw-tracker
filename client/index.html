@@ -48,16 +48,26 @@
       })();
     </script>
     <script>
-      // The dashboard's first calls start now, while the app's JavaScript downloads, instead of
-      // after it runs: the sidebar tree, the page bundle in the stored unit (CLP for a first
-      // visit) and — with no chart preference stored — the net-worth chart's default daily series
-      // (Diario, 3y = 1096 days), on the routes that open the dashboard (`/`, `/dashboard`). The
-      // URLs and credentials match what api.ts then requests, so the browser hands it these.
+      // The first calls start now, while the app's JavaScript downloads, instead of after it runs:
+      // on every route the sidebar tree (the boot waits for it before the first render, so a page
+      // first paints its own layout: main.tsx); on the routes that open the dashboard (`/`,
+      // `/dashboard`) also the page bundle in the stored unit (CLP for a first visit) and — with no
+      // chart preference stored — the net-worth chart's default daily series (Diario, 3y = 1096
+      // days). The URLs and credentials match what api.ts then requests, so the browser hands it these.
       (function () {
         var path = location.pathname.replace(/\/+$/, "") || "/";
-        if (path !== "/" && path !== "/dashboard") return;
         var base = "%VITE_API_URL%";
         if (base.charAt(0) === "%") base = "";
+        var preload = function (url) {
+          var link = document.createElement("link");
+          link.rel = "preload";
+          link.as = "fetch";
+          link.href = url;
+          link.crossOrigin = "anonymous";
+          document.head.appendChild(link);
+        };
+        preload(base + "/api/meta/sidebar-nav");
+        if (path !== "/" && path !== "/dashboard") return;
         var unit = "clp";
         var chartPrefsStored = false;
         try {
@@ -68,20 +78,9 @@
           // storage blocked: the defaults
         }
         var unitParam = unit !== "clp" ? "unit=" + unit : "";
-        var urls = [
-          base + "/api/meta/sidebar-nav",
-          base + "/api/dashboard/page-bundle" + (unitParam ? "?" + unitParam : ""),
-        ];
+        preload(base + "/api/dashboard/page-bundle" + (unitParam ? "?" + unitParam : ""));
         if (!chartPrefsStored) {
-          urls.push(base + "/api/dashboard/overview-daily?" + (unitParam ? unitParam + "&" : "") + "days=1096");
-        }
-        for (var i = 0; i < urls.length; i++) {
-          var link = document.createElement("link");
-          link.rel = "preload";
-          link.as = "fetch";
-          link.href = urls[i];
-          link.crossOrigin = "anonymous";
-          document.head.appendChild(link);
+          preload(base + "/api/dashboard/overview-daily?" + (unitParam ? unitParam + "&" : "") + "days=1096");
         }
       })();
     </script>

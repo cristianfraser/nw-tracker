@@ -7,6 +7,7 @@ import { PositionAccountDetailPage } from "./accountDetail/PositionAccountDetail
 import { useAccountDetailPageData } from "./accountDetail/useAccountDetailPageData";
 import { usePendingPositionGlanceShape } from "../components/account/PositionGlance";
 import { isCreditCardAccountNavNode } from "../portfolioNavFromApi";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 
 /**
  * The account kinds whose page is the checking page while the bundle is not in (the contracts'
@@ -27,6 +28,15 @@ export function AccountDetailPage() {
     return (
       <main>
         <p className="error">{data.err}</p>
+      </main>
+    );
+  }
+  // Nothing says yet which page this account opens (the nav tree is late): its blank title, never
+  // a guessed page that would swap for another.
+  if (!data.kindKnown) {
+    return (
+      <main>
+        <PageTitleRow title="" />
       </main>
     );
   }

@@ -12,6 +12,44 @@ function pctLoose(share: number): string {
   return share < 0 ? pct1Signed(share) : pct1(share);
 }
 
+const BLANK = " ";
+
+/** A property the nav names before its glance is in: its row is drawn blank at the loaded height. */
+export type PendingProperty = { account_id: number; name: string; color_rgb: string | null };
+
+function PendingPropertyRow({ property }: { property: PendingProperty }) {
+  const { t } = useTranslation();
+  const cell = (key: "day" | "month" | "year" | "total", className: string | undefined, withPct: boolean) => (
+    <span className={cn("mono", styles.r, className)}>
+      <em className={styles.lbl}>{t(`accountDetail.depto.${key}`)} </em>
+      <span className={depto.muted}>{BLANK}</span>
+      {withPct ? <span className={styles.pct}>{BLANK}</span> : null}
+    </span>
+  );
+  return (
+    <li className={styles.row}>
+      <span className={cn(styles.name, styles.cName)}>
+        <i className={styles.sw} style={{ background: property.color_rgb ? `rgb(${property.color_rgb})` : "var(--hairline)" }} />
+        <Link to={`/account/${property.account_id}`}>{property.name}</Link>
+      </span>
+      <span className={cn("mono", styles.r, styles.cEquity)}>
+        <span className="visually-hidden">{t("realEstate.group.colEquity")} </span>
+        <b>{BLANK}</b>
+        <span className={styles.sub}>{BLANK}</span>
+      </span>
+      <span className={cn("mono", styles.r, styles.cOwned)}>
+        <em className={styles.lbl}>{t("realEstate.group.colOwned")} </em>
+        {BLANK}
+        <span className={styles.sub}>{BLANK}</span>
+      </span>
+      {cell("day", styles.cDay, false)}
+      {cell("month", styles.cMonth, false)}
+      {cell("year", styles.cYear, true)}
+      {cell("total", styles.cTotal, true)}
+    </li>
+  );
+}
+
 function PropertyRow({ property, unit }: { property: RealEstateGroupPropertyDto; unit: string }) {
   const { t } = useTranslation();
   const showUnit = property.loan_currency !== unit;
@@ -65,12 +103,19 @@ function PropertyRow({ property, unit }: { property: RealEstateGroupPropertyDto;
  * under it, the share of the appraisal it owns, día / mes / año / total — linking to that page; its
  * swatch is its layer of the value chart. A property with no ledger is listed without figures.
  */
-export function RealEstatePropertyList({ glance }: { glance: RealEstateGroupGlanceDto }) {
+export function RealEstatePropertyList({
+  glance,
+  pendingProperties,
+}: {
+  glance?: RealEstateGroupGlanceDto;
+  /** The nav's properties while the glance is pending: one blank row each. */
+  pendingProperties?: readonly PendingProperty[];
+}) {
   const { t } = useTranslation();
   return (
     <ul className={styles.list} aria-label={t("realEstate.group.propertiesLabel")}>
       {/* The column names, only over rows that carry figures. */}
-      {glance.several ? (
+      {glance?.several || (!glance && pendingProperties?.length) ? (
         <li className={cn(styles.row, styles.head)} aria-hidden="true">
           <span>{t("realEstate.group.colProperty")}</span>
           <span className={styles.r}>{t("realEstate.group.colEquity")}</span>
@@ -81,8 +126,9 @@ export function RealEstatePropertyList({ glance }: { glance: RealEstateGroupGlan
           <span className={styles.r}>{t("accountDetail.depto.total")}</span>
         </li>
       ) : null}
-      {glance.several?.properties.map((p) => <PropertyRow key={p.account_id} property={p} unit={glance.unit} />)}
-      {glance.properties_without_ledger.map((p) => (
+      {!glance ? pendingProperties?.map((p) => <PendingPropertyRow key={p.account_id} property={p} />) : null}
+      {glance?.several?.properties.map((p) => <PropertyRow key={p.account_id} property={p} unit={glance.unit} />)}
+      {glance?.properties_without_ledger.map((p) => (
         <li key={p.account_id} className={cn(styles.row, styles.rowEmpty)}>
           <span className={styles.name}>
             <Link to={`/account/${p.account_id}`}>{p.name}</Link>
