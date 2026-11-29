@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { CardValueDayPl, DashboardCardGroupMetrics } from "./DashboardCardGroupMetrics";
 import { CompactEntityCard } from "./CompactEntityCard";
 import { PortfolioEntityCardsStrip } from "./PortfolioEntityCardsStrip";
+import { CardRevealScope } from "./cardReveal";
 import { PortfolioNavAccountsSummaryTable } from "./PortfolioNavAccountsSummaryTable";
 import { PortfolioNavChildDetailCards } from "./PortfolioNavChildDetailCards";
 import {
@@ -181,55 +182,58 @@ export function PortfolioNavEntityCardsStrip({
   const isCashParent = parentNavNode.slug === "cash_eqs" || parentNavNode.slug === "cash_savings";
 
   return (
-    <PortfolioEntityCardsStrip
-      compactStripClassName={isCashParent ? "card--cash" : undefined}
-      compactSlot={
-        tableCarriesPage ? null : (
-          <NavSummaryCard
-            dash={dash}
-            node={parentNavNode}
-            label={parentLabel}
-            unit={unit}
-            animated={animated}
-          />
-        )
-      }
-      summarySlots={summaryHubs.map((hub) => ({
-        key: hub.node_id,
-        slot: (
-          <NavSummaryCard
-            dash={dash}
-            node={hub}
-            label={resolveNavTreeLabel(hub)}
-            to={hub.route_path?.trim() || undefined}
-            unit={unit}
-            animated={animated}
-          />
-        ),
-      }))}
-      detailSlots={
-        showDetailSlots ? (
-          <PortfolioNavChildDetailCards
-            dash={dash}
-            navChildren={detailChildren}
-            unit={unit}
-            animated={animated}
-          />
-        ) : null
-      }
-      accountsTableSlot={
-        showAccountsTable ? (
-          <PortfolioNavAccountsSummaryTable
-            dash={dash}
-            pageNode={parentNavNode}
-            navChildren={accountCardChildren}
-            liquidatedChildren={liquidatedChildren}
-            showTotalRow={tableCarriesPage}
-            unit={unit}
-            animated={animated}
-          />
-        ) : null
-      }
-    />
+    // Before the bundle (a nav-framed dash) the figures are laid out hidden; the real ones fade in.
+    <CardRevealScope pending={dash.pending === true}>
+      <PortfolioEntityCardsStrip
+        compactStripClassName={isCashParent ? "card--cash" : undefined}
+        compactSlot={
+          tableCarriesPage ? null : (
+            <NavSummaryCard
+              dash={dash}
+              node={parentNavNode}
+              label={parentLabel}
+              unit={unit}
+              animated={animated}
+            />
+          )
+        }
+        summarySlots={summaryHubs.map((hub) => ({
+          key: hub.node_id,
+          slot: (
+            <NavSummaryCard
+              dash={dash}
+              node={hub}
+              label={resolveNavTreeLabel(hub)}
+              to={hub.route_path?.trim() || undefined}
+              unit={unit}
+              animated={animated}
+            />
+          ),
+        }))}
+        detailSlots={
+          showDetailSlots ? (
+            <PortfolioNavChildDetailCards
+              dash={dash}
+              navChildren={detailChildren}
+              unit={unit}
+              animated={animated}
+            />
+          ) : null
+        }
+        accountsTableSlot={
+          showAccountsTable ? (
+            <PortfolioNavAccountsSummaryTable
+              dash={dash}
+              pageNode={parentNavNode}
+              navChildren={accountCardChildren}
+              liquidatedChildren={liquidatedChildren}
+              showTotalRow={tableCarriesPage}
+              unit={unit}
+              animated={animated}
+            />
+          ) : null
+        }
+      />
+    </CardRevealScope>
   );
 }

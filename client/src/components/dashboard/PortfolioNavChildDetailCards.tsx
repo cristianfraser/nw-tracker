@@ -93,7 +93,6 @@ export function PortfolioNavChildDetailCards({
                   lines={br.lines}
                   bottomLines={br.bottomLines}
                   pinBottomToCard={br.pinBottom}
-                  pending={dash.pending === true}
                   unit={unit}
                   animated={false}
                 />

@@ -1,3 +1,4 @@
+import { CardFigures } from "./cardReveal";
 import type { ReactNode } from "react";
 import type { DashboardCardValueVariant } from "./DashboardCardValue";
 import { DashboardCardValue } from "./DashboardCardValue";
@@ -55,7 +56,7 @@ export function CompactEntityCard({
     >
       {label != null ? <DashboardCardTitleRow label={label} titleTo={to} colorRgb={labelColorRgb} /> : null}
       {subtitle ? <span className={cn("muted", styles.subtitle)}>{subtitle}</span> : null}
-      <div className="value mono">
+      <CardFigures className="value mono">
         {/* No change flash on a summary card (the page's own total, an account's hero): only the
             detail cards and breakdown lines below it flash (2026-11-04). */}
         <DashboardCardValue
@@ -67,8 +68,8 @@ export function CompactEntityCard({
           syncStale={syncStale}
         />
         {valueDelta}
-      </div>
-      {metrics ? <div>{metrics}</div> : null}
+      </CardFigures>
+      {metrics ? <CardFigures>{metrics}</CardFigures> : null}
       {breakdown}
     </div>
   );

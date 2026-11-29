@@ -1,5 +1,5 @@
-import { createContext, useContext } from "react";
 import { Link } from "react-router-dom";
+import { cardRevealClass, useCardRevealState } from "./cardReveal";
 import {
   nestCardBreakdownLines,
   type CardBreakdownLine,
@@ -11,15 +11,10 @@ import type { DisplayUnit } from "../../queries/keys";
 import { cn } from "../../cn";
 import styles from "./DashboardCardBreakdown.module.css";
 
-/** The strip's frame before its bundle: every line drawn at its height with no text. */
-const BreakdownPendingContext = createContext(false);
-
 const BLANK = "\u00a0";
 
 type Props = {
   lines: CardBreakdownLine[];
-  /** Lines framed from the nav tree before the bundle (`pending` strip dash): drawn blank. */
-  pending?: boolean;
   unit: DisplayUnit;
   animated?: boolean;
   bottomLines?: CardBreakdownLine[];
@@ -75,7 +70,10 @@ function BreakdownNodeRow({
   rowKeyPrefix: string;
   usdFractionDigits: 0 | 1 | 2;
 }) {
-  const pending = useContext(BreakdownPendingContext);
+  // The strip's frame before its bundle (`CardRevealScope`): every line at its height, no text;
+  // the lines that replace it mount fresh and fade in.
+  const reveal = useCardRevealState();
+  const pending = reveal === "pending";
   const isGroup = depth === 0;
   /** One account leaf under a group: show the group total only (same as brokerage “Fondos mutuos”). */
   const soleChild = node.children.length === 1 ? node.children[0]! : null;
@@ -96,7 +94,8 @@ function BreakdownNodeRow({
   );
 
   return (
-    <li className={liClass}>
+    // A top-level row fades with its nested rows (fading those too would compound).
+    <li className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}>
       <div className={cn(styles.row, rowStale && styles.rowStale)}>
         {label}
         {pending ? (
@@ -179,21 +178,13 @@ function BreakdownList({
   );
 }
 
-export function DashboardCardBreakdown({ pending = false, ...props }: Props) {
-  return (
-    <BreakdownPendingContext.Provider value={pending}>
-      <CardBreakdownBody {...props} />
-    </BreakdownPendingContext.Provider>
-  );
-}
-
-function CardBreakdownBody({
+export function DashboardCardBreakdown({
   lines,
   unit,
   animated = true,
   bottomLines,
   pinBottomToCard = false,
-}: Omit<Props, "pending">) {
+}: Props) {
   const hasMain = lines.length > 0;
   const hasBottom = (bottomLines?.length ?? 0) > 0;
   if (!hasMain && !hasBottom) return null;

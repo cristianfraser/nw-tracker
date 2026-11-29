@@ -1,3 +1,4 @@
+import { CardFigures } from "./cardReveal";
 import type { ReactNode } from "react";
 import { cn } from "../../cn";
 import type { DisplayUnit } from "../../queries/keys";
@@ -50,7 +51,7 @@ export function DetailedGroupCard({
   return (
     <div className={cn(outerClassName, className)}>
       <DashboardCardTitleRow label={title} titleTo={titleTo} colorRgb={titleColorRgb} />
-      <div className="value">
+      <CardFigures className="value">
         <DashboardCardValue
           flashOnChange
           value={value}
@@ -60,8 +61,8 @@ export function DetailedGroupCard({
           syncStale={syncStale}
         />
         {valueDelta}
-      </div>
-      {metrics ? <div>{metrics}</div> : null}
+      </CardFigures>
+      {metrics ? <CardFigures>{metrics}</CardFigures> : null}
       {breakdown}
     </div>
   );

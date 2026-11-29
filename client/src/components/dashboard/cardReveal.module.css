@@ -1,0 +1,24 @@
+/* A strip's figures before its bundle: laid out (the loaded height), not shown. */
+.pending {
+  visibility: hidden;
+}
+
+/* The figures that replace them: mounted fresh, faded in. */
+.reveal {
+  animation: card-reveal 280ms ease-out both;
+}
+
+@keyframes card-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+}
