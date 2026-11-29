@@ -1,0 +1,177 @@
+/* «Compras activas»: one row list at every width (container `cc-active-purchases`). Wide, a row's
+   top part is two lines — date | vendor on the left — with the cuotas info stacked on the cuota bar
+   at its foot on the right and ⋯ on the info's line; narrow (< 34rem of the list), the info goes up
+   beside the date and the bar beside the vendor, ⋯ on the bar's line. Under it the money strip ends
+   where the info and the bar end, left of ⋯. */
+
+.list {
+  container: cc-active-purchases / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The sizes live on the rows, not the list: the list is the container, and a container query
+   cannot restyle the container itself. --cuota-max-n comes from the list (the server's figure). */
+.row {
+  padding: 0.5rem 0;
+  /* The ⋯ column (the button's width) and the gap before it: the strip stops short of it. */
+  --more-w: 1.75rem;
+  --more-gap: 0.75rem;
+  /* Every cuota bar of the list shares one segment width: the widest that fits the longest plan
+     into the bar's cap, never wider than full size. */
+  --cuota-bar-cap: 12rem;
+  --cuota-segment-full: 6px;
+  --cuota-segment-w: min(
+    var(--cuota-segment-full),
+    calc((var(--cuota-bar-cap) - (var(--cuota-max-n) - 1) * 1px) / var(--cuota-max-n))
+  );
+  --cuota-bar-h: 4px;
+  /* The money strip's full scale: a bit wider than a full 24-cuota bar. */
+  --money-track-max: 12rem;
+}
+
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "date   figures"
+    "vendor figures";
+  column-gap: 0.75rem;
+  row-gap: 0.15rem;
+  align-items: center;
+}
+
+.top > * {
+  min-width: 0;
+}
+
+.date {
+  grid-area: date;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+}
+
+.vendor {
+  grid-area: vendor;
+}
+
+/* Wide: info over bar (3px apart) at the foot of the top part, ⋯ on the info's line. */
+.figures {
+  grid-area: figures;
+  align-self: end;
+  display: grid;
+  grid-template-columns: auto var(--more-w);
+  grid-template-areas:
+    "caption more"
+    "bar     .";
+  column-gap: var(--more-gap);
+  row-gap: 3px;
+  justify-items: end;
+}
+
+.caption {
+  grid-area: caption;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  line-height: 1.4;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.owed {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.cuotaSlot {
+  grid-area: bar;
+  max-width: var(--cuota-bar-cap);
+}
+
+/* The ⋯ button is taller than the info's line: its box is the line, the button centred on it. */
+.more {
+  grid-area: more;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--font-size-card-meta) * 1.4);
+}
+
+/* The strip ends with the info and the bar, left of ⋯; the largest plan fills its track. */
+.track {
+  display: flex;
+  justify-content: flex-end;
+  max-width: var(--money-track-max);
+  height: 3px;
+  margin: 0.4rem calc(var(--more-w) + var(--more-gap)) 0 auto;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--surface2) 60%, transparent);
+}
+
+.money {
+  position: relative;
+  min-width: 12px;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.moneyPaid {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--text);
+  opacity: 0.85;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.55rem;
+}
+
+.scheduleDrawer {
+  font-size: var(--font-size-caption);
+}
+
+/* The schedule takes its own width in the drawer (the bar's hover table fills its box). */
+.scheduleDrawer > table {
+  width: auto;
+}
+
+@container cc-active-purchases (max-width: 34rem) {
+  .row {
+    --cuota-bar-cap: 8.5rem;
+    --cuota-segment-full: 8px;
+    --cuota-bar-h: 5px;
+    --money-track-max: 10rem;
+  }
+
+  .top {
+    grid-template-columns: auto minmax(4.5rem, 1fr) minmax(0, max-content) var(--more-w);
+    grid-template-areas:
+      "date   caption caption ."
+      "vendor vendor  bar     more";
+  }
+
+  .figures {
+    display: contents;
+  }
+
+  .caption,
+  .cuotaSlot,
+  .more {
+    align-self: center;
+    justify-self: end;
+  }
+
+  .more {
+    height: auto;
+  }
+}

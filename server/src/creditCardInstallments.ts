@@ -117,6 +117,8 @@ export type CcInstallmentsResponseBase = {
   has_imported_statements: boolean;
   meta: CcInstallmentsMeta | null;
   purchases: CcInstallmentPurchaseComputed[];
+  /** The largest cuota count among `purchases` (the shared segment width of their bars). */
+  active_purchases_max_installments: number;
   purchases_completed: CcInstallmentPurchaseComputed[];
   hidden_cancelled_purchases?: CcInstallmentPurchaseComputed[];
   months: CcInstallmentCalendarMonthRow[];
@@ -262,6 +264,7 @@ function buildCreditCardInstallmentsResponse(
         pay_by_rule_i18n_key: db.meta.pay_by_rule_i18n_key,
       },
       purchases: db.purchases.map(forCardPage),
+      active_purchases_max_installments: db.active_purchases_max_installments,
       purchases_completed: db.purchases_completed.map(forCardPage),
       hidden_cancelled_purchases: db.hidden_cancelled_purchases,
       months: db.months,
@@ -305,6 +308,7 @@ function buildCreditCardInstallmentsResponse(
         pay_by_rule_i18n_key: "account.creditCard.payByRule.statementsOnly",
       },
       purchases: [],
+      active_purchases_max_installments: 0,
       purchases_completed: [],
       hidden_cancelled_purchases: [],
       months: [],
@@ -332,6 +336,7 @@ function buildCreditCardInstallmentsResponse(
     associated_card_last4s,
     meta: null,
     purchases: [],
+    active_purchases_max_installments: 0,
     purchases_completed: [],
     hidden_cancelled_purchases: [],
     months: [],

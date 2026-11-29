@@ -213,6 +213,7 @@ export async function buildAccountDetailBundle(
     has_imported_statements: false,
     meta: null,
     purchases: [],
+    active_purchases_max_installments: 0,
     purchases_completed: [],
     months: [],
     totals: {

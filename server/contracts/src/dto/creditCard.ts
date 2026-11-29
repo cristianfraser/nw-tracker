@@ -211,6 +211,8 @@ export interface CcInstallmentPurchaseComputed {
   upcoming_cuota: number;
   /** The plan cuota by cuota for the progress bar (DB source only; null without a schedule). */
   cuota_progress?: CcCuotaProgress | null;
+  /** «Compras activas» money bar (active plans with a schedule only; null otherwise). */
+  money_bar?: CcMoneyBar | null;
   /** The `installment-h:` key the plan's expense lines carry; its note is written under it (card page only). */
   expense_purchase_key?: string;
   purchase_notes?: string;
@@ -233,6 +235,15 @@ export interface CcCuotaProgressCuota {
   statement_date: string | null;
   amount: number;
   status: "paid" | "billed" | "pending";
+}
+
+/**
+ * An active plan's money bar: its printed total as a share of the list's largest plan (that plan
+ * fills the bar), and the share of its own total already paid (the bar's fill).
+ */
+export interface CcMoneyBar {
+  share_of_largest: number;
+  paid_share: number;
 }
 
 export interface CcCuotaProgress {
@@ -358,6 +369,8 @@ export interface AccountCcInstallmentsResponse {
   has_imported_statements: boolean;
   meta: AccountCcInstallmentsMeta | null;
   purchases: CcInstallmentPurchaseComputed[];
+  /** The largest cuota count among `purchases`: every cuota bar of the list shares its segment width (0: none). */
+  active_purchases_max_installments: number;
   /** Compras en cuotas ya liquidadas (restan 0 y saldo 0). */
   purchases_completed: CcInstallmentPurchaseComputed[];
   /** Hidden from cuotas tables because they were cancelled/reimbursed by later credit notes. */

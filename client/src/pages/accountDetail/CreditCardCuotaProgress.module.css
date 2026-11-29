@@ -1,40 +1,20 @@
-.root {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-}
-
-.caption {
-  font-size: var(--font-size-card-meta);
-  text-align: right;
-}
-
 .barWrap {
   position: relative;
   border-radius: var(--card-radius);
   cursor: default;
 }
 
-.barWrap:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
+/* Right-aligned; every segment the list's width (--cuota-segment-w), the bar's height --cuota-bar-h. */
 .bar {
   display: flex;
   justify-content: flex-end;
-  gap: var(--cuota-segment-gap);
-  height: 6px;
-  --cuota-segment-gap: 2px;
+  gap: 1px;
+  height: var(--cuota-bar-h, 4px);
 }
 
-/* Every bar of the table shares one segment width: the row split into --cuota-segments, capped. */
 .segment {
-  flex: 0 0
-    min(
-      calc((100% - (var(--cuota-segments) - 1) * var(--cuota-segment-gap)) / var(--cuota-segments)),
-      var(--cuota-segment-max)
-    );
+  flex: 0 0 auto;
+  width: var(--cuota-segment-w, 6px);
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 0;
@@ -43,13 +23,13 @@
 
 /* Only the bar's two ends are rounded; the cuotas between them meet square. */
 .segment:first-child {
-  border-top-left-radius: 4px;
-  border-bottom-left-radius: 4px;
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
 }
 
 .segment:last-child {
-  border-top-right-radius: 4px;
-  border-bottom-right-radius: 4px;
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
 }
 
 .paid {
@@ -117,15 +97,9 @@
   font-weight: 600;
 }
 
-/* Inside a mobile card (overflow hidden, narrow) the tooltip opens in flow, under the bar. */
-@media (max-width: 879px) {
-  .tooltip {
-    position: static;
-    min-width: 0;
-    margin-top: var(--space-xs);
-    box-shadow: none;
-  }
-
+/* In a narrow «Compras activas» list the «Cuotas» drawer fits the phone: smaller type, tighter
+   columns, headers that wrap, and each status's close under it. */
+@container cc-active-purchases (max-width: 34rem) {
   .tooltipTable {
     font-size: var(--font-size-card-meta);
   }

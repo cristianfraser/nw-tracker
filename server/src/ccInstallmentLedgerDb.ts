@@ -13,6 +13,7 @@ import {
 // `server/scripts/repair-cc-installment-duplicate-purchases.ts` still imports these from here.
 export { dedupeInstallmentPurchaseLedgerRows, installmentPurchaseLedgerDedupeKey } from "./cards/purchases.js";
 import { sortActivePurchases, sortCuotaLinesInActiveOrder } from "./ccActivePurchaseOrder.js";
+import { withActivePurchaseBars } from "./ccActivePurchaseBars.js";
 import {
   clpFacturadoByCloseIso,
   computeCuotaRetirements,
@@ -1038,6 +1039,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     pay_by_rule_i18n_key: string;
   };
   purchases: CcInstallmentPurchaseComputed[];
+  active_purchases_max_installments: number;
   purchases_completed: CcInstallmentPurchaseComputed[];
   hidden_cancelled_purchases: CcInstallmentPurchaseComputed[];
   months: CcInstallmentCalendarMonthRow[];
@@ -1275,7 +1277,8 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
   };
   // «Compras activas» order is a display shape the server owns: fewest cuotas left first, ties
   // broken by the first-cuota month, not by name (`ccActivePurchaseOrder.ts`).
-  const purchases_active = sortActivePurchases(computed.filter(purchaseIsActive));
+  const activeBars = withActivePurchaseBars(sortActivePurchases(computed.filter(purchaseIsActive)));
+  const purchases_active = activeBars.purchases;
   for (const c of purchases_active) total_remaining_principal += c.remaining_principal;
 
   const purchases_completed = computed
@@ -1308,6 +1311,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
       pay_by_rule_i18n_key: PAY_BY_RULE_I18N_KEY,
     },
     purchases: purchases_active,
+    active_purchases_max_installments: activeBars.max_installments,
     purchases_completed,
     hidden_cancelled_purchases,
     months,

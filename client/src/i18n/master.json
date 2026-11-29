@@ -6326,6 +6326,32 @@
         "en": "Delete",
         "es": "Eliminar"
       },
+      "manualDeleteConfirm": {
+        "title": {
+          "en": "Delete this hand-entered plan?",
+          "es": "¿Eliminar este plan ingresado a mano?"
+        },
+        "body": {
+          "en": "{{merchant}}: {{total}} in {{count}} installments. This cannot be undone.",
+          "es": "{{merchant}}: {{total}} en {{count}} cuotas. No se puede deshacer."
+        },
+        "action": {
+          "en": "Delete plan",
+          "es": "Eliminar plan"
+        },
+        "cancel": {
+          "en": "Cancel",
+          "es": "Cancelar"
+        }
+      },
+      "planToolsAria": {
+        "en": "Plan actions",
+        "es": "Acciones del plan"
+      },
+      "planFirstCuota": {
+        "en": "first installment {{month}}",
+        "es": "primera cuota {{month}}"
+      },
       "originImportDocument": {
         "en": "Imported (document)",
         "es": "Importado (documento)"
@@ -6362,42 +6388,6 @@
         "en": "No installment purchases with a pending balance.",
         "es": "No hay compras en cuotas con saldo pendiente."
       },
-      "completedPurchasesTitle": {
-        "en": "Completed purchases (history)",
-        "es": "Compras completadas (histórico)"
-      },
-      "completedPurchasesEmpty": {
-        "en": "No settled installment purchases in the ledger.",
-        "es": "No hay compras en cuotas liquidadas en el ledger."
-      },
-      "colPurchase": {
-        "en": "Purchase",
-        "es": "Compra"
-      },
-      "colInstallments": {
-        "en": "Installments",
-        "es": "Cuotas"
-      },
-      "colPrincipal": {
-        "en": "Principal",
-        "es": "Principal"
-      },
-      "colPurchaseDate": {
-        "en": "Date",
-        "es": "Fecha"
-      },
-      "colPurchaseBillingMonth": {
-        "en": "Billing month",
-        "es": "Mes facturación"
-      },
-      "colCuotaClp": {
-        "en": "Installment CLP",
-        "es": "Cuota CLP"
-      },
-      "colLastPaid": {
-        "en": "Last paid month",
-        "es": "Mes último pago"
-      },
       "monthCuotasTitle": {
         "en": "Installments by billing cycle",
         "es": "Cuotas por facturación"
@@ -6427,9 +6417,13 @@
         "es": "No hay filas de dividendos en la base. Ingresa una cuota en la app, o deja que la lectura del portal del banco la registre."
       },
       "cuotaProgress": {
-        "caption": {
-          "en": "{{cuota}} × {{paidCount}} of {{total}} · {{paid}} / {{totalClp}} ({{pending}})",
-          "es": "{{cuota}} × {{paidCount}} de {{total}} · {{paid}} / {{totalClp}} ({{pending}})"
+        "rowCaption": {
+          "en": "{{cuota}} × {{paidCount}}/{{total}} · <1>{{owed}}</1>",
+          "es": "{{cuota}} × {{paidCount}}/{{total}} · <1>{{owed}}</1>"
+        },
+        "moneyAria": {
+          "en": "Paid {{paid}} of {{total}}",
+          "es": "Pagado {{paid}} de {{total}}"
         },
         "ariaLabel": {
           "en": "Installment progress: {{paid}} of {{total}} paid",

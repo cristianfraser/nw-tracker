@@ -18,6 +18,7 @@ function ledgerStub(
     has_imported_statements: partial.has_imported_statements ?? false,
     meta: partial.meta ?? null,
     purchases: partial.purchases ?? [],
+    active_purchases_max_installments: partial.active_purchases_max_installments ?? 0,
     purchases_completed: partial.purchases_completed ?? [],
     months: partial.months ?? [],
     totals: partial.totals ?? {

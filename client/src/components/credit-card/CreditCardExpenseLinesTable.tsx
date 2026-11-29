@@ -388,9 +388,10 @@ type RowActions = {
 
 /**
  * A tool of the row's panel: an icon and a short label. A tool that opens its controls under the
- * toolbar says so (`active`: `aria-expanded`); any other acts at once.
+ * toolbar says so (`active`: `aria-expanded`); any other acts at once. Shared with the card plans'
+ * rows («Compras activas»), with the panel's layout classes below.
  */
-function ToolButton({
+export function ToolButton({
   icon,
   label,
   active,
@@ -1200,6 +1201,16 @@ export function ExpenseListStaticRow({
 
 /** The cell class a static row's vendor label takes (the expense rows' vendor styling). */
 export const expenseListVendorClassName = styles.vendor;
+
+/** The ⋯ panel's layout pieces, for other rows that open the same panel (the card plans' rows). */
+export const expenseRowPanelClasses = {
+  panelNote: styles.panelNote,
+  panelFieldLabel: styles.panelFieldLabel,
+  toolbar: styles.toolbar,
+  toolbarEnd: styles.toolbarEnd,
+  drawer: styles.drawer,
+  panelFacts: styles.panelFacts,
+} as const;
 
 /**
  * One row of a list given in its own order (`items`): an expense line, drawn as the Expenses page

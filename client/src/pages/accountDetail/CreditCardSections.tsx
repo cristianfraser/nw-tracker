@@ -1,9 +1,6 @@
-import { DEMO_EDITS_LIMITED } from "../../demoEdits";
-import { useMemo, useState } from "react";
-import { Table } from "../../components/ui/Table";
+import { useMemo } from "react";
 import { Loadable } from "../../components/ui/Loadable";
 import { PageGridTile } from "../../components/layout/PageGridTile";
-import { PaginatedTable } from "../../components/ui/PaginatedTable";
 import type {
   AccountCcInstallmentsResponse,
   CcInstallmentMonthBreakdown,
@@ -13,17 +10,12 @@ import { formatCardBillingPesos } from "../../formatNative";
 import { cn } from "../../cn";
 import { Trans, useTranslation } from "../../i18n";
 import { formatYearMonthLabel } from "../../formatDateLabel";
-import { CreditCardCuotaProgress } from "./CreditCardCuotaProgress";
 import { CreditCardFacturacionesTable } from "./CreditCardFacturacionesTable";
-import { CreditCardPurchaseVendor, purchaseVendorSource } from "./CreditCardPurchaseVendor";
+import { CreditCardActivePurchases } from "./CreditCardActivePurchases";
+import { purchaseVendorSource } from "./CreditCardPurchaseVendor";
 import { ExpenseVendorLabel } from "../../components/credit-card/ExpenseVendorLabel";
-import {
-  ACTIVE_PURCHASE_TABLE_COL_SPAN,
-  CreditCardPurchaseMobileCard,
-} from "./CreditCardPurchaseMobileCard";
 import { TableMobileCardSection } from "../../components/ui/TableMobileCard";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
-import { useDeleteCcPurchaseMutation } from "../../queries/hooks";
 import styles from "../AccountDetailPage.module.css";
 
 function CreditCardInstallmentsSection({
@@ -37,7 +29,6 @@ function CreditCardInstallmentsSection({
   loading?: boolean;
 }) {
   const { t } = useTranslation();
-  const deletePurchase = useDeleteCcPurchaseMutation({ accountId });
   const m = ledger.meta;
   const hasData =
     ledger.has_installment_ledger ||
@@ -48,26 +39,16 @@ function CreditCardInstallmentsSection({
   // ledger layout, not the legacy columns.
   const hasLedger = ledger.has_installment_ledger || (loading && !hasData);
   const facturaciones = ledger.facturaciones ?? [];
-  const manualBusy = deletePurchase.isPending;
-  const purchasesCompleted = ledger.purchases_completed;
 
-  // The server orders `purchases` (plan finishing soonest first, ties by billing month —
-  // `ccActivePurchaseOrder.ts`); the client only picks.
-  const purchasesActiveSorted = useMemo(() => [...ledger.purchases], [ledger.purchases]);
-
-  // The progress bars of the active table share one segment width: 1/(longest plan) of the row.
-  const maxActiveInstallments = useMemo(
-    () => purchasesActiveSorted.reduce((m, p) => Math.max(m, p.installment_count), 0),
-    [purchasesActiveSorted]
-  );
-
+  // The «Cuotas por facturación» breakdown names past months' cuotas too, so it looks plans up
+  // among the completed ones as well (no table lists those any more).
   const purchaseById = useMemo(() => {
     const map = new Map<string, CcInstallmentPurchaseComputed>();
-    for (const p of [...purchasesActiveSorted, ...purchasesCompleted]) {
+    for (const p of [...ledger.purchases, ...ledger.purchases_completed]) {
       map.set(p.purchase_id, p);
     }
     return map;
-  }, [purchasesActiveSorted, purchasesCompleted]);
+  }, [ledger.purchases, ledger.purchases_completed]);
 
   const renderMonthCuotasBreakdown = (
     breakdown: readonly CcInstallmentMonthBreakdown[],
@@ -92,124 +73,6 @@ function CreditCardInstallmentsSection({
       ))}
     </ul>
   );
-
-  const purchasesCompletedSorted = useMemo(() => {
-    const list = [...purchasesCompleted];
-    list.sort((a, b) => {
-      const ya = a.last_paid_month ?? "";
-      const yb = b.last_paid_month ?? "";
-      if (ya === yb) return a.label.localeCompare(b.label, "es");
-      if (!ya) return 1;
-      if (!yb) return -1;
-      return yb.localeCompare(ya);
-    });
-    return list;
-  }, [purchasesCompleted]);
-
-  // Only a hand-entered plan can be deleted (a statement plan comes back with the next import).
-  const deleteManual = (p: CcInstallmentPurchaseComputed) =>
-    !DEMO_EDITS_LIMITED && hasLedger && p.origin === "manual" && p.purchase_db_id != null
-      ? () => deletePurchase.mutate(p.purchase_db_id!)
-      : undefined;
-
-  const purchaseVendor = (p: CcInstallmentPurchaseComputed) => (
-    <CreditCardPurchaseVendor
-      purchase={p}
-      accountId={accountId}
-      onDeleteManual={deleteManual(p)}
-      deleteBusy={manualBusy}
-    />
-  );
-
-  const activePurchaseTableHeader = (
-    <thead>
-      <tr className={styles.activePurchaseRow}>
-        <th className="desktop-only">{t("account.creditCard.colPurchase")}</th>
-        <th className="desktop-only">{t("account.creditCard.colInstallments")}</th>
-        <th className="mobile-only" aria-hidden="true" />
-      </tr>
-    </thead>
-  );
-
-  // One row per plan: the date over the vendor (`merchant · note · link ⓘ ⋯`, as its expense
-  // lines read) on the left, the progress bar on the right (the table shows its cards when the two do not fit), and on
-  // mobile the card stacks the same pieces.
-  const renderActivePurchaseRows = (rows: ReadonlyArray<CcInstallmentPurchaseComputed>) =>
-    rows.map((p) => (
-      <tr key={p.purchase_id} className={styles.activePurchaseRow}>
-        <td className="desktop-only">
-          <div className="mono">
-            {p.purchase_date ?? "—"}
-            {p.cuota_progress ? null : ` · ${formatCardBillingPesos(p.cuota)}`}
-          </div>
-          {purchaseVendor(p)}
-        </td>
-        <td className="desktop-only">
-          {p.cuota_progress ? (
-            <CreditCardCuotaProgress
-              progress={p.cuota_progress}
-              cuotaClp={p.cuota}
-              maxInstallments={maxActiveInstallments}
-            />
-          ) : null}
-        </td>
-        <td className="mobile-only">
-          <CreditCardPurchaseMobileCard
-            purchase={p}
-            accountId={accountId}
-            manualBusy={manualBusy}
-            onDeleteManual={deleteManual(p)}
-            maxInstallments={maxActiveInstallments}
-          />
-        </td>
-      </tr>
-    ));
-
-  const completedColumns: TableColumn<CcInstallmentPurchaseComputed>[] = [
-    { key: "purchase", header: t("account.creditCard.colPurchase"), cell: purchaseVendor, title: true },
-    {
-      key: "installments",
-      header: t("account.creditCard.colInstallments"),
-      className: "mono",
-      cell: (p) => p.installment_count,
-      card: (p) => String(p.installment_count),
-    },
-    {
-      key: "principal",
-      header: t("account.creditCard.colPrincipal"),
-      className: "mono",
-      cell: (p) => formatCardBillingPesos(p.principal),
-    },
-    {
-      key: "purchaseDate",
-      header: t("account.creditCard.colPurchaseDate"),
-      className: "mono",
-      section: 1,
-      cell: (p) => p.purchase_date ?? "—",
-    },
-    {
-      key: "billingMonth",
-      header: t("account.creditCard.colPurchaseBillingMonth"),
-      className: "mono",
-      section: 1,
-      cell: (p) => p.purchase_billing_month ?? p.purchase_month ?? "—",
-    },
-    // The card lists the cuota last, in a section of its own (after the last paid month).
-    {
-      key: "cuota",
-      header: t("account.creditCard.colCuotaClp"),
-      className: "mono",
-      section: 2,
-      cell: (p) => formatCardBillingPesos(p.cuota),
-    },
-    {
-      key: "lastPaid",
-      header: t("account.creditCard.colLastPaid"),
-      className: "mono",
-      section: 1,
-      cell: (p) => (p.last_paid_month ? formatYearMonthLabel(p.last_paid_month) : "—"),
-    },
-  ];
 
   type MonthRow = (typeof ledger.months)[number];
   const monthColumns: TableColumn<MonthRow>[] = [
@@ -247,13 +110,6 @@ function CreditCardInstallmentsSection({
     },
   ];
 
-  const COMPLETED_PAGE_SIZE = 10;
-  const [completedPage, setCompletedPage] = useState(1);
-
-  const completedPageRows = useMemo(() => {
-    const start = (completedPage - 1) * COMPLETED_PAGE_SIZE;
-    return purchasesCompletedSorted.slice(start, start + COMPLETED_PAGE_SIZE);
-  }, [purchasesCompletedSorted, completedPage]);
 
   // A page grid of its own (styles/page-grid.css): the summary and each table are tiles, so the
   // row gap is the only space between them; one dim marker for the whole section.
@@ -311,42 +167,13 @@ function CreditCardInstallmentsSection({
 
           <PageGridTile id="cc-active-purchases">
             <h3>{t("account.creditCard.activePurchasesTitle")}</h3>
-            <Table
-              tableClassName={cn(styles.tableCompact, "table--parallel-mobile")}
-              header={activePurchaseTableHeader}
-            >
-              {ledger.purchases.length === 0 ? (
-                loading ? null : (
-                  <tr>
-                    <td colSpan={ACTIVE_PURCHASE_TABLE_COL_SPAN} className="muted">
-                      {t("account.creditCard.activePurchasesEmpty")}
-                    </td>
-                  </tr>
-                )
-              ) : (
-                renderActivePurchaseRows(purchasesActiveSorted)
-              )}
-            </Table>
-          </PageGridTile>
-
-          <PageGridTile id="cc-completed-purchases">
-            <h3>{t("account.creditCard.completedPurchasesTitle")}</h3>
-            <PaginatedTable
-              key={`cc-completed-${accountId}`}
-              page={completedPage}
-              pageSize={COMPLETED_PAGE_SIZE}
-              total={purchasesCompletedSorted.length}
-              onPageChange={setCompletedPage}
-            >
-              <ColumnTable
-                rows={completedPageRows}
-                columns={completedColumns}
-                rowKey={(p) => p.purchase_id}
-                tableClassName={styles.tableCompact}
-                emptyLabel={t("account.creditCard.completedPurchasesEmpty")}
-                loading={loading}
-              />
-            </PaginatedTable>
+            <CreditCardActivePurchases
+              purchases={ledger.purchases}
+              maxInstallments={ledger.active_purchases_max_installments}
+              accountId={accountId}
+              hasLedger={hasLedger}
+              emptyLabel={loading ? null : t("account.creditCard.activePurchasesEmpty")}
+            />
           </PageGridTile>
 
           <PageGridTile id="cc-month-cuotas">
