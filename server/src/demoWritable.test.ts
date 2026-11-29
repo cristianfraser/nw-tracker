@@ -163,4 +163,35 @@ describe("resetDemoDatabaseToPristine", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  // A movement's delete trigger removes its evidence; `evidence` sorts before `movements`, so a
+  // refill with triggers live would empty the evidence it had just restored.
+  it("fires no trigger while refilling, and keeps the triggers afterwards", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-pristine-"));
+    const scratch = new Database(path.join(dir, "demo.db"));
+    const pristine = path.join(dir, "demo.db.pristine");
+    try {
+      scratch.exec(`
+        CREATE TABLE evidence (id INTEGER PRIMARY KEY, movement_id INTEGER NOT NULL);
+        CREATE TABLE movements (id INTEGER PRIMARY KEY, amount INTEGER NOT NULL);
+        CREATE TRIGGER movements_ad AFTER DELETE ON movements BEGIN
+          DELETE FROM evidence WHERE movement_id = OLD.id;
+        END;
+        CREATE TRIGGER movements_ai AFTER INSERT ON movements BEGIN
+          INSERT INTO evidence (movement_id) VALUES (NEW.id);
+        END;
+        INSERT INTO movements (id, amount) VALUES (1, 100), (2, 200);
+      `);
+      saveDemoPristineCopy(pristine, scratch);
+      scratch.exec(`INSERT INTO movements (id, amount) VALUES (3, 300)`);
+      markDemoWritten();
+      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBe(true);
+      expect(scratch.prepare(`SELECT movement_id FROM evidence ORDER BY movement_id`).pluck().all()).toEqual([1, 2]);
+      scratch.exec(`DELETE FROM movements WHERE id = 2`);
+      expect(scratch.prepare(`SELECT movement_id FROM evidence ORDER BY movement_id`).pluck().all()).toEqual([1]);
+    } finally {
+      scratch.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

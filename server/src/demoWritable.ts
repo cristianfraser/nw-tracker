@@ -160,10 +160,18 @@ export function resetDemoDatabaseToPristine(
             | { seq: number }
             | undefined)?.seq ?? null)
         : null;
+      // The refill is a copy, not a write: no trigger may fire on it. A delete trigger (a movement's
+      // `flow_movements_ad`) would otherwise remove rows of a table refilled before it — every
+      // movement's evidence and the flows it held — and an insert trigger would add rows the copy
+      // already has. The triggers are dropped for the refill and recreated as stored.
+      const triggers = database
+        .prepare(`SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY rowid`)
+        .all() as { name: string; sql: string }[];
       database.transaction(() => {
         for (const name of mainTables) {
           if (!tables.includes(name)) throw new Error(`demo reset: table ${name} is not in the pristine copy`);
         }
+        for (const t of triggers) database.exec(`DROP TRIGGER main."${t.name.replace(/"/g, '""')}"`);
         for (const name of tables) {
           const q = `"${name.replace(/"/g, '""')}"`;
           // The stored columns by name: a generated column (`cc_statements.source_kind`) is read by
@@ -184,9 +192,10 @@ export function resetDemoDatabaseToPristine(
             database.prepare(`INSERT INTO main.sqlite_sequence (name, seq) VALUES ('mark_input_changes', ?)`).run(changeLogSeq);
           }
         }
-        // The restore's own inserts went through the mark-input triggers; every cache is dropped
-        // below, so the log they wrote describes nothing worth trimming.
+        // The copied change log describes the pristine writes; every cache is dropped below, so it
+        // describes nothing worth trimming.
         if (mainTables.has("mark_input_changes")) database.exec(`DELETE FROM main.mark_input_changes`);
+        for (const t of triggers) database.exec(t.sql);
       })();
     } finally {
       database.pragma("foreign_keys = ON");
