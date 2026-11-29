@@ -1,4 +1,5 @@
 import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { ChartEntranceGateContext } from "../components/charts/chartEntrance";
 import { Link, useLocation } from "react-router-dom";
 import { Trans } from "react-i18next";
 import { useTranslation } from "../i18n";
@@ -7,7 +8,6 @@ import { DashboardPage } from "./DashboardPage";
 import {
   DashboardAboutPreviewContext,
   DashboardFoldContext,
-  DashboardPreviewShownContext,
   DashboardStripReadyContext,
   type DashboardFold,
 } from "../dashboardFold";
@@ -58,6 +58,9 @@ function prefersReducedMotion(): boolean {
 
 /** Longest the move into place may take before the rest of the dashboard renders anyway. */
 const MOVE_IN_FALLBACK_MS = 1200;
+
+/** Longest the preview's fade-in may take before the net-worth lines draw in anyway (fade 0.45 s). */
+const REVEAL_FADE_FALLBACK_MS = 700;
 
 /** Space kept below the net-worth chart's legend when the About preview is cut there (px). */
 const PREVIEW_BOTTOM_GAP_PX = 16;
@@ -189,6 +192,34 @@ export function DemoHomePage() {
       window.clearTimeout(fallback);
     };
   }, [stripReady, previewShown]);
+  // The charts inside start their entrance only once the preview is fully shown: its fade-in is
+  // over (the `reveal-in` animation on About, the opacity transition on a direct /dashboard load).
+  // With reduced motion charts have no entrance, so nothing waits.
+  const [previewRevealed, setPreviewRevealed] = useState(false);
+  useEffect(() => {
+    if (!previewShown || previewRevealed) return;
+    const frame = frameRef.current;
+    if (!frame || prefersReducedMotion()) {
+      setPreviewRevealed(true);
+      return;
+    }
+    const done = () => setPreviewRevealed(true);
+    const onAnimationEnd = (e: AnimationEvent) => {
+      if (e.target === frame && e.animationName === "reveal-fade") done();
+    };
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.target === frame && e.propertyName === "opacity") done();
+    };
+    frame.addEventListener("animationend", onAnimationEnd);
+    frame.addEventListener("transitionend", onTransitionEnd);
+    // A fade that never reports its end (a background tab, an interrupted transition).
+    const fallback = window.setTimeout(done, REVEAL_FADE_FALLBACK_MS);
+    return () => {
+      frame.removeEventListener("animationend", onAnimationEnd);
+      frame.removeEventListener("transitionend", onTransitionEnd);
+      window.clearTimeout(fallback);
+    };
+  }, [previewShown, previewRevealed]);
   const movingIn = !about && !full;
   useLayoutEffect(() => {
     setDemoDashboardMovingIn(movingIn);
@@ -333,11 +364,11 @@ export function DemoHomePage() {
         >
           <DashboardFoldContext.Provider value={fold}>
             <DashboardStripReadyContext.Provider value={markStripReady}>
-              <DashboardPreviewShownContext.Provider value={previewShown}>
+              <ChartEntranceGateContext.Provider value={previewRevealed}>
                 {/* Still a preview while it moves in: the flag only matters on the first draw, and
                     flipping it at the click would re-render the dashboard while the move starts. */}
                 <DashboardAboutPreviewContext.Provider value={about || !full}>{dashboard}</DashboardAboutPreviewContext.Provider>
-              </DashboardPreviewShownContext.Provider>
+              </ChartEntranceGateContext.Provider>
             </DashboardStripReadyContext.Provider>
           </DashboardFoldContext.Provider>
         </div>

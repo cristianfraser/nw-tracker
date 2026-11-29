@@ -21,7 +21,6 @@ import {
 import { clipMonthsThenRollup } from "../../timeRange";
 import type { FlowsOverviewRow } from "../../types";
 import { useCcInstallmentGastosMode } from "../../useCcInstallmentGastosMode";
-import { persistedPayload, usePersistedPayload } from "../../queries/persistedPayloadCache";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
 import styles from "./DashboardFlowsSummary.module.css";
 import type { ComponentType } from "react";
@@ -37,16 +36,6 @@ import { ShoppingBagIcon } from "../icons/ShoppingBagIcon";
 import { TrendingUpIcon } from "../icons/TrendingUpIcon";
 
 const ZERO_ROW: FlowsOverviewRow = { period_month: "", as_of_date: "", ...ZERO_FLOWS_OVERVIEW_TOTALS };
-
-/** A stored «Flujos» entry the panel can draw: both periods, every line's figure a number. */
-function isFlowsClosed(v: unknown): v is { last_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow } {
-  const ok = (row: unknown) =>
-    row != null && typeof row === "object" && SUMMARY_LINES.every((l) => Number.isFinite(l.value(row as FlowsOverviewRow)));
-  return v != null && typeof v === "object" && ok((v as Record<string, unknown>).last_month) && ok((v as Record<string, unknown>).last_12_months);
-}
-
-/** The overview's `closed` block, stored per unit and expense mode (`DTO_SCHEMA_VERSIONS.flows_overview`). */
-const FLOWS_CLOSED = persistedPayload("flows_overview", isFlowsClosed);
 
 type SummaryLine = {
   id: string;
@@ -102,19 +91,12 @@ const SUMMARY_LINES: readonly SummaryLine[] = [
 export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUnit }) {
   const { t } = useTranslation();
   const { installmentMode } = useCcInstallmentGastosMode();
-  // Held across a unit or mode switch (dimmed, in its own unit); only this key's live payload is stored.
+  // Held across a unit or mode switch (dimmed, in its own unit).
   const overview = useHeldFlowsOverview("home.flowsPeriods", displayUnit, installmentMode, undefined);
-  // Before anything was drawn this session, the copy stored for this unit and mode.
-  const { value: closed, storedUnit } = usePersistedPayload(
-    FLOWS_CLOSED,
-    { surface: "dashboard.flows", unit: displayUnit, scope: [displayUnit, installmentMode] },
-    { shown: overview.data?.closed, live: overview.live?.closed, failed: overview.error != null },
-    overview.live?.schema_version
-  );
-  // The stored rows carry no unit: a stored copy's unit is the one it was stored under.
-  const unit = storedUnit ?? overview.data?.unit ?? displayUnit;
-  // A stored copy of this unit paints undimmed (first paint); one held across a switch dims.
-  const loading = closed == null || (storedUnit != null ? storedUnit !== displayUnit : overview.loading);
+  const closed = overview.data?.closed;
+  // The shown payload's unit, never a guess.
+  const unit = overview.data?.unit ?? displayUnit;
+  const loading = closed == null || overview.loading;
   const error = overview.error;
 
   const periods = [
@@ -185,7 +167,7 @@ export function DashboardFlowsChart({
 }) {
   const { t } = useTranslation();
   const prefs = useSurfacePrefs("dashboard.flows", "month", "1y");
-  // Month and year only: a stored «day» (from when the chart offered it) reads as month.
+  // Month and year only: a saved «day» (from when the chart offered it) reads as month.
   const granularity = monthYearSurfacePeriod(prefs.period);
   const range = longSurfaceRange(prefs.range, "1y");
   const { installmentMode } = useCcInstallmentGastosMode();

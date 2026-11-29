@@ -17,7 +17,6 @@ export const AXIS_LINE_STROKE = "#64748b";
 /** Shared `tick={…}` style for X/Y axes across all charts. */
 export const CHART_TICK_STYLE = { fontSize: 11, fill: "#94a3b8" } as const;
 
-export const CHART_ANIM_MS = 300;
 
 /** When a series is focused, other legend/tooltip rows fade to this opacity. */
 export const DIM_LEGEND_OPACITY = 0.32;

@@ -50,13 +50,8 @@ import { entityKeyLength, type DisplayUnit } from "./keys";
  *    their own. The records are bounded ({@link SESSION_KEPT}); with no record (a first mount, a
  *    dropped one) a target fetched before another unit's cached copy of the entity is still
  *    «older» (`siblingFetchedAt`): drawn dimmed and refetched, never as fresh.
- * 5. **Stored copies are first paint only.** A browser copy (localStorage: the home panels, the
- *    nav strip) paints a surface only while nothing has been drawn for it in this session
- *    ({@link storedFirstPaint}); once painted it is what the surface shows, held like any
- *    payload across a switch or a remount, until a fetched payload is shown. After that no stored
- *    copy is read again for it, and a failed request reports its error, never a stored copy.
  *
- * A copy updated at 0 (never fetched: a stored or hand-set copy) is always «older» than anything
+ * A copy updated at 0 (never fetched: a hand-set copy) is always «older» than anything
  * fetched, and is never `live`.
  */
 
@@ -81,8 +76,8 @@ export type HeldUnitView<T> = {
   unit: DisplayUnit | undefined;
   /** Dim the surface: pending with nothing of its own, or a held payload shown. */
   loading: boolean;
-  /** The requested key's fetched payload when it is the one shown (never held, never a stored
-   * copy). Side effects (stored snapshots, `setQueryData` under a unit key) read this. */
+  /** The requested key's fetched payload when it is the one shown (never held). Side effects
+   * (`setQueryData` under a unit key) read this. */
   live: T | undefined;
   /** The request's load error, set only when it has no data to show: show it in place of the
    * surface. Error gates read this, never `queryLoadError` over `data`. */
@@ -166,7 +161,7 @@ export function trackFetchTimes(client: QueryClient): void {
   });
 }
 
-/** When `queryKey`'s cached data was last fetched; 0 for none (a stored first-paint copy, a
+/** When `queryKey`'s cached data was last fetched; 0 for none (a hand-set copy, a
  * copy only ever set by hand). */
 export function fetchedAt(client: QueryClient, queryKey: readonly unknown[]): number {
   const query = client.getQueryCache().get(hashKey(queryKey));
@@ -199,7 +194,7 @@ const firstSeenAt = new WeakMap<object, number>();
 
 /**
  * When `data`'s content first arrived: the fetch time of the first sighting of this object
- * (structural sharing keeps it across equal refetches). A stored copy (updated at 0) is dated by
+ * (structural sharing keeps it across equal refetches). A hand-set copy (updated at 0) is dated by
  * the first fetch that confirms it. Non-object payloads date by their fetch time.
  */
 export function contentChangedAt(data: unknown, updatedAt: number): number {
@@ -424,51 +419,6 @@ function useHeldUnitValue<T>(opts: {
   }, [key, against]);
 
   return step.view;
-}
-
-/** A surface's first-paint record: the stored copy it painted (in the unit it was read for), or
- * that a fetched payload has been drawn (no stored copy is read again). */
-export type FirstPaintRecord<T> = { drawn: true } | { drawn: false; value: T; unit: DisplayUnit };
-
-/**
- * One render of a stored first paint: `shown` = the surface draws a payload of its own request
- * (live or held); `failed` = its request failed with nothing to show; `read` reads the stored copy
- * of the requested `unit`, only while nothing was drawn. Returns the stored copy to draw (and the
- * unit it is in), and the record to keep.
- */
-export function stepStoredFirstPaint<T>(
-  record: FirstPaintRecord<T> | undefined,
-  input: { shown: boolean; failed: boolean; unit: DisplayUnit; read: () => T | undefined }
-): { value: T | undefined; unit: DisplayUnit | undefined; record: FirstPaintRecord<T> | undefined } {
-  if (input.shown) return { value: undefined, unit: undefined, record: record?.drawn ? record : { drawn: true } };
-  // A failed request reports its error; nothing stored stands in for it.
-  if (input.failed) return { value: undefined, unit: undefined, record };
-  if (record) {
-    return record.drawn
-      ? { value: undefined, unit: undefined, record }
-      : { value: record.value, unit: record.unit, record };
-  }
-  const value = input.read();
-  if (value === undefined) return { value: undefined, unit: undefined, record: undefined };
-  return { value, unit: input.unit, record: { drawn: false, value, unit: input.unit } };
-}
-
-/**
- * A surface's stored first paint ({@link stepStoredFirstPaint}) over its session record, for one
- * render (no React state: the record is the session's). `surface` names the surface and its
- * entity, e.g. `navStrip|net_worth`: the stored copy of the requested unit paints only before
- * anything was drawn for the surface in this session; once painted it is held (its own `unit`)
- * across a switch or a remount until a payload is drawn.
- */
-export function storedFirstPaint<T>(
-  surface: string,
-  input: { shown: boolean; failed: boolean; unit: DisplayUnit; read: () => T | undefined }
-): { value: T | undefined; unit: DisplayUnit | undefined } {
-  const recordKey = `firstPaint|${surface}`;
-  const record = sessionRecord<FirstPaintRecord<T>>(recordKey);
-  const step = stepStoredFirstPaint(record, input);
-  if (step.record !== record) setSessionRecord(recordKey, step.record);
-  return { value: step.value, unit: step.unit };
 }
 
 /** A display-unit query's options (`useQuery` options, with a declared-entity key from `keys.ts`). */

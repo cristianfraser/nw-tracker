@@ -8,7 +8,6 @@ import { clipMonthsThenRollup, type TimeRange } from "../../timeRange";
 import { AppComposedChart } from "./AppComposedChart";
 import {
   AXIS_LINE_STROKE,
-  CHART_ANIM_MS,
   CHART_TICK_STYLE,
   buildNiceYAxis,
   extractSortedAsOfDates,
@@ -184,8 +183,6 @@ export function CoverageLineChart({
                 strokeWidth={width}
                 dot={false}
                 connectNulls
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
               />
             );
           })}
@@ -200,8 +197,6 @@ export function CoverageLineChart({
               dot={false}
               legendType="none"
               tooltipType="none"
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
           ))}
         </AppComposedChart>

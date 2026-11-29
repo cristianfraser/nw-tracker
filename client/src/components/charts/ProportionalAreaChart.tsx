@@ -8,7 +8,6 @@ import { dataKeysWithWindowData } from "../../chartSeriesWindowPresence";
 import { AppComposedChart } from "./AppComposedChart";
 import {
   AXIS_LINE_STROKE,
-  CHART_ANIM_MS,
   CHART_TICK_STYLE,
   resolvePeriodXAxis,
   extractSortedAsOfDates,
@@ -159,8 +158,6 @@ export function ProportionalAreaChart({
                 fillOpacity={0.55}
                 strokeWidth={1}
                 connectNulls
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
               />
             );
           })}

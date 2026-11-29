@@ -18,7 +18,7 @@ import {
 import { pctOf } from "../account/positionGlanceLayout";
 import styles from "./BasketGlance.module.css";
 
-const BLANK = " ";
+const BLANK = "\u00a0";
 
 /**
  * The basket page's title line: the group's name, today's value and the day's P/L (the group

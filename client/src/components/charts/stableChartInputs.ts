@@ -2,6 +2,7 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { Children, Fragment, cloneElement, isValidElement, useRef, type ReactElement, type ReactNode } from "react";
 import { Area, Bar, Line, Scatter, XAxis, YAxis } from "recharts";
 import { useStructuralValue } from "../../useStructuralValue";
+import { CHART_TWEEN_MS, prefersReducedMotion, type EntrancePhase } from "./chartEntrance";
 
 /**
  * How long after a change of shape the series may animate (ms): longer than any series' animation
@@ -29,6 +30,7 @@ type Row = Record<string, unknown>;
 type SeriesProps = {
   dataKey?: unknown;
   isAnimationActive?: boolean;
+  animationDuration?: number;
   onAnimationStart?: () => void;
   onAnimationEnd?: () => void;
 };
@@ -66,23 +68,29 @@ function formatterProbeValues(isX: boolean, props: Record<string, unknown>, rows
   return NUMERIC_PROBES;
 }
 
-function seriesShapeKey(rows: Row[], xKey: string | null, seriesKeys: string[]): string {
+/** True when some series carries a real value (not a placeholder of zeros or nulls). */
+function seriesHaveValues(rows: Row[], seriesKeys: string[]): boolean {
+  for (const r of rows) {
+    for (const k of seriesKeys) {
+      const v = r[k];
+      if (typeof v === "number" && v !== 0 && Number.isFinite(v)) return true;
+    }
+  }
+  return false;
+}
+
+function seriesShapeKey(rows: Row[], xKey: string | null, seriesKeys: string[], hasValues: boolean): string {
   const first = rows[0];
   const last = rows[rows.length - 1];
   const edge = (r: Row | undefined) => (r && xKey ? String(r[xKey] ?? "") : "");
   // A placeholder of zeros (or nulls) turning into real values is a change of shape: the
   // loaded data draws in, and a live update of real values does not.
-  let hasValues = false;
-  outer: for (const r of rows) {
-    for (const k of seriesKeys) {
-      const v = r[k];
-      if (typeof v === "number" && v !== 0 && Number.isFinite(v)) {
-        hasValues = true;
-        break outer;
-      }
-    }
-  }
   return [rows.length, edge(first), edge(last), [...seriesKeys].sort().join(","), hasValues ? 1 : 0].join("|");
+}
+
+/** The plain style's tween between shapes for a series type ({@link CHART_TWEEN_MS}). */
+function tweenMsFor(type: unknown): number {
+  return type === Bar ? CHART_TWEEN_MS.bar : type === Area ? CHART_TWEEN_MS.area : CHART_TWEEN_MS.line;
 }
 
 /**
@@ -102,18 +110,27 @@ function seriesShapeKey(rows: Row[], xKey: string | null, seriesKeys: string[]):
  *    the chart's shape changes (first draw, row count, first or last category, the set of series,
  *    placeholder zeros becoming values, or the caller's `animationKey`); a live update of today's
  *    point redraws without a tween.
+ *
+ * Animation is the wrapper's, never the consumer's (`chartEntrance.ts`): each series tweens for its
+ * type's {@link CHART_TWEEN_MS} unless it states its own duration; while the chart's `entrance`
+ * is pending or running, lines and areas do not animate (the wrapper's wipe reveals them) and
+ * plain bars remount when it starts, growing for `entranceMs`; with reduced motion nothing
+ * animates. A series stating `isAnimationActive={false}` never animates. `hasValues` tells the
+ * wrapper when real values arrive (its entrance waits for them).
  */
 export function useStableChartInputs<D>(
   data: D,
   children: ReactNode,
-  animationKey?: string | null
-): { data: D; children: ReactNode } {
+  animationKey: string | null | undefined,
+  entrance: { phase: EntrancePhase; ms: number }
+): { data: D; children: ReactNode; hasValues: boolean } {
   const stableData = useStructuralValue(data);
   const rows = dataRows(stableData);
   const slots = useRef(new Map<string, AxisSlot>());
   const shape = useRef<{ key: string | null; until: number }>({ key: null, until: 0 });
   const series = useRef(new Map<string, SeriesSlot>());
   const wasAnimate = useRef(true);
+  const wasEntrance = useRef<EntrancePhase>(entrance.phase);
 
   let xKey: string | null = null;
   const seriesKeys: string[] = [];
@@ -128,15 +145,21 @@ export function useStableChartInputs<D>(
   };
   scan(children);
 
-  const key = `${seriesShapeKey(rows, xKey, seriesKeys)}|${animationKey ?? ""}`;
+  const hasValues = seriesHaveValues(rows, seriesKeys);
+  const key = `${seriesShapeKey(rows, xKey, seriesKeys, hasValues)}|${animationKey ?? ""}`;
   const now = performance.now();
   if (shape.current.key !== key) shape.current = { key, until: now + ANIMATION_WINDOW_MS };
-  const animate = now < shape.current.until;
+  const reducedMotion = prefersReducedMotion();
+  const animate = !reducedMotion && now < shape.current.until;
   // A series switched to still while its animation is running (an animation can outlast the
   // window, e.g. one first drawn in a hidden tab) gets a new key and remounts with no animation
   // state, so it cannot stay "animating". Only those: a remounted Line has not measured its path
   // yet, so the next change of shape would wipe it in from the left instead of tweening.
-  if (wasAnimate.current && !animate) {
+  // The entrance ending while a bar still grows (its frames run on requestAnimationFrame, the
+  // entrance's end on a timer) is the same case.
+  const entranceEnded = wasEntrance.current === "running" && entrance.phase === "done";
+  wasEntrance.current = entrance.phase;
+  if ((wasAnimate.current && !animate) || entranceEnded) {
     for (const slot of series.current.values()) {
       if (slot.running) {
         slot.running = false;
@@ -170,12 +193,24 @@ export function useStableChartInputs<D>(
     }
     slot.onStart = props.onAnimationStart;
     slot.onEnd = props.onAnimationEnd;
+    const isBar = el.type === Bar;
+    // A plain bar is drawn hidden while the entrance waits and remounts when it starts, so it
+    // grows from its baseline (Recharts' own first draw) for the entrance's length.
+    const entranceKey = isBar && entrance.phase === "pending" ? "|in" : "";
     const next: Partial<SeriesProps> & { key: string } = {
-      key: `${el.key ?? ""}|e${slot.epoch}`,
+      key: `${el.key ?? ""}|e${slot.epoch}${entranceKey}`,
       onAnimationStart: slot.start,
       onAnimationEnd: slot.end,
     };
-    if (!animate) next.isAnimationActive = false;
+    if (props.animationDuration == null) next.animationDuration = tweenMsFor(el.type);
+    if (props.isAnimationActive === false || reducedMotion) {
+      next.isAnimationActive = false;
+    } else if (entrance.phase === "running" && isBar) {
+      next.isAnimationActive = true;
+      next.animationDuration = entrance.ms;
+    } else if (entrance.phase !== "done" || !animate) {
+      next.isAnimationActive = false;
+    }
     return cloneElement(el as ReactElement<SeriesProps>, next);
   };
 
@@ -225,7 +260,7 @@ export function useStableChartInputs<D>(
       return cloneElement(child, undefined, map((child.props as { children?: ReactNode }).children));
     });
 
-  return { data: stableData, children: map(children) };
+  return { data: stableData, children: map(children), hasValues };
 }
 
 function isSeries(type: unknown): boolean {

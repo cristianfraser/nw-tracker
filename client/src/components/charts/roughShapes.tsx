@@ -1931,10 +1931,20 @@ function RoughBarShapeImpl(props: RoughBarProps) {
   }, [rx, ry, rw, rh, barSeed, fillColor, sw, pen, loose, strength, fillInset, hatchAngle, hatchNoise]);
   if (!sketch) return null;
   const c = carried(props as CarriedProps);
+  // The chart's entrance grows a bar from its baseline (charts.css `chart-entrance-grow`): the
+  // bottom edge for a value at or above its start, the top edge for one below it.
+  const value = (props as { value?: unknown }).value;
+  const grows =
+    Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number"
+      ? value[1] >= value[0]
+      : typeof value === "number"
+        ? value >= 0
+        : true;
+  const baseline: CSSProperties = { transformOrigin: `${rx}px ${grows ? ry + rh : ry}px` };
   return (
     <g
       className={`nw-rough nw-rough--bar ${c.className ?? ""}`.trim()}
-      style={groupStyle(pen, grainFilterId, c.style)}
+      style={groupStyle(pen, grainFilterId, { ...baseline, ...c.style })}
       opacity={c.opacity}
     >
       {/* The hatch may leave the bar only barely: clipped to the bar plus 1,2 px (or, with an

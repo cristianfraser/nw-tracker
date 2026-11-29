@@ -25,7 +25,7 @@ import { loadableClass } from "../ui/Loadable";
 import { openByDefault, rowKey } from "./groupGlanceRows";
 import styles from "./GroupGlance.module.css";
 
-const BLANK = " ";
+const BLANK = "\u00a0";
 
 function toneClass(v: number | null | undefined): string | undefined {
   if (v == null || v === 0) return undefined;
@@ -495,8 +495,40 @@ function GlanceRow({
   );
 }
 
-/** A pending row: the name from the nav tree, blank figures at the loaded height. */
-function PendingRow({ label, total = false, cash = false }: { label: string; total?: boolean; cash?: boolean }) {
+/** A pending period cell: the loaded cell's lines (label, %, P/L, aportes rule), each blank. */
+function PendingPeriodCell({ label, className }: { label: string; className: string | undefined }) {
+  return (
+    <span role="cell" className={cn(styles.num, styles.period, className)}>
+      <span className={styles.periodLabel}>{label}</span>
+      <span className={styles.periodPct}>{BLANK}</span>
+      <span className={styles.figureAmount}>{BLANK}</span>
+      <span className={cn(styles.periodDeposits, styles.periodDepositsEmpty)} aria-hidden>
+        {BLANK}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A pending row: the name from the nav tree and the loaded row's cells with every line blank
+ * (the same classes and line count as `GlanceRow` / `CashGlanceRow`), so the table keeps its
+ * height when the figures land.
+ */
+function PendingRow({
+  label,
+  total = false,
+  cash = false,
+  depth = 0,
+}: {
+  label: string;
+  total?: boolean;
+  cash?: boolean;
+  /** 0 = a page row; deeper = a member row under an open pending row (indented like `GlanceRow`). */
+  depth?: number;
+}) {
+  const { t } = useTranslation();
+  const member = depth > 0;
+  const memberStyle = member && !cash ? ({ "--glance-depth": depth } as CSSProperties) : undefined;
   const head = (
     <>
       <span role="cell" className={styles.nameCell}>
@@ -507,30 +539,49 @@ function PendingRow({ label, total = false, cash = false }: { label: string; tot
       <span role="cell" className={styles.sparkCell} />
     </>
   );
+  const shareCell = (
+    <span role="cell" className={styles.shareCell}>
+      <span className={styles.shareBar} />
+      <span className={cn("mono", styles.sharePct)}>{BLANK}</span>
+    </span>
+  );
   if (cash) {
     return (
-      <div role="row" className={cn(styles.row, total && styles.totalRow)}>
+      <div role="row" className={cn(styles.row, total && styles.totalRow, member && styles.memberRow)}>
         {head}
-        <span role="cell" className={cn(styles.num, styles.native)} />
-        <span role="cell" className={cn(styles.num, styles.value)}>
+        <span role="cell" className={cn("mono", styles.num, styles.native)}>
+          <span>{BLANK}</span>
+        </span>
+        <span role="cell" className={cn("mono", styles.num, styles.value)}>
           {BLANK}
         </span>
-        <span role="cell" className={styles.shareCell} />
-        <span role="cell" className={cn(styles.num, styles.month)} />
-        <span role="cell" className={cn(styles.num, styles.year)} />
+        {shareCell}
+        <span role="cell" className={cn("mono", styles.num, styles.month)}>
+          {BLANK}
+        </span>
+        <span role="cell" className={cn("mono", styles.num, styles.year)}>
+          {BLANK}
+        </span>
       </div>
     );
   }
   return (
-    <div role="row" className={cn(styles.row, total && styles.totalRow)}>
+    <div
+      role="row"
+      className={cn(styles.row, styles.periodRow, total && styles.totalRow, member && styles.memberRow)}
+      style={memberStyle}
+    >
       {head}
-      <span role="cell" className={cn(styles.num, styles.today)}>
-        {BLANK}
+      <span role="cell" className={cn("mono", styles.num, styles.today)}>
+        <span className={styles.value}>{BLANK}</span>
+        <span className={styles.todayChange}>
+          <span className={styles.figureAmount}>{BLANK}</span>
+        </span>
       </span>
-      <span role="cell" className={styles.shareCell} />
-      <span role="cell" className={cn(styles.num, styles.month)} />
-      <span role="cell" className={cn(styles.num, styles.year)} />
-      <span role="cell" className={cn(styles.num, styles.total)} />
+      {shareCell}
+      <PendingPeriodCell label={t("groupPage.investmentGlance.col.month")} className={styles.month} />
+      <PendingPeriodCell label={t("groupPage.investmentGlance.col.year")} className={styles.year} />
+      <PendingPeriodCell label={t("groupPage.investmentGlance.col.total")} className={styles.total} />
     </div>
   );
 }
@@ -553,10 +604,48 @@ function PendingRow({ label, total = false, cash = false }: { label: string; tot
  * and the month's and year's change; the linked cards are a row of their own (negative). Narrow,
  * it keeps name, balance and value.
  */
+/**
+ * A row of the pending table, from the nav tree before the glance is in: its key as the loaded
+ * row's (`rowKey`: `g:<slug>` for a group, `a:<id>` for an account), its label and the rows under it.
+ */
+export type GlancePendingNode = { key: string; label: string; children: readonly GlancePendingNode[] };
+
+/**
+ * The pending rows, opened by the loaded table's rule: the viewer's stored choice, else open when
+ * every row under it is a group (`openByDefault`; the nav tree lists only held rows). Like the
+ * glance (server `rowsUnder`), a page row carries one level of members and they carry none.
+ */
+function pendingRowsOf(
+  nodes: readonly GlancePendingNode[],
+  openChoices: Record<string, boolean>
+): { path: string; label: string; depth: number }[] {
+  const out: { path: string; label: string; depth: number }[] = [];
+  const walk = (node: GlancePendingNode, depth: number, path: string) => {
+    out.push({ path, label: node.label, depth });
+    const hasMembers = depth === 0 && node.children.length > 0;
+    const open =
+      hasMembers && (openChoices[path] ?? node.children.every((c) => c.key.startsWith("g:")));
+    if (open) for (const c of node.children) walk(c, depth + 1, `${path}>${c.key}`);
+  };
+  for (const n of nodes) walk(n, 0, n.key);
+  return out;
+}
+
+/** The pending rows grouped as the loaded table groups them: one rowgroup per page row and its members. */
+function pendingRowGroups<R extends { depth: number }>(rows: readonly R[]): R[][] {
+  const groups: R[][] = [];
+  for (const r of rows) {
+    if (r.depth === 0 || groups.length === 0) groups.push([r]);
+    else groups[groups.length - 1].push(r);
+  }
+  return groups;
+}
+
 export function GroupGlanceTable({
   glance,
+  slug,
   title,
-  pendingLabels,
+  pendingTree,
   colorFor,
   totalColor,
   loading = false,
@@ -567,8 +656,10 @@ export function GroupGlanceTable({
   cash?: boolean;
   /** The group's name (the pending total row's). */
   title: string;
-  /** The nav node's children, for the pending rows. */
-  pendingLabels: readonly string[];
+  /** The group's slug (the glance's), so the pending rows read the viewer's stored open choices. */
+  slug: string;
+  /** The nav node's children (and theirs), for the pending rows. */
+  pendingTree: readonly GlancePendingNode[];
   colorFor: (row: GroupGlanceRowDto) => string;
   /** The total row's dot (the group's own colour). */
   totalColor: string;
@@ -576,7 +667,7 @@ export function GroupGlanceTable({
 }) {
   const { t } = useTranslation();
   // The viewer's open/closed choices, kept per page; a row without one follows `openByDefault`.
-  const storageKey = `${GLANCE_OPEN_LS_PREFIX}${glance?.slug ?? ""}`;
+  const storageKey = `${GLANCE_OPEN_LS_PREFIX}${glance?.slug ?? slug}`;
   const [choices, setChoices] = useState<{ key: string; open: Record<string, boolean> }>(() => ({
     key: storageKey,
     open: parseOpenChoices(readPref(storageKey)),
@@ -599,6 +690,7 @@ export function GroupGlanceTable({
       ? { mode: "perf", zeroY: glance.perf_zero_y }
       : { mode: "balance" }
     : undefined;
+  const pendingRows = glance ? [] : pendingRowsOf(pendingTree, openChoices);
   const rowOpen = (row: GroupGlanceRowDto) => row.members.length > 0 && (openChoices[rowKey(row)] ?? openByDefault(row));
   /**
    * A row and, while open, the rows under it, at any depth. A row's colour is its parent's, the
@@ -690,9 +782,11 @@ export function GroupGlanceTable({
           ) : (
             <>
               <PendingRow label={title} total cash />
-              {pendingLabels.map((label, i) => (
-                <div key={i} role="rowgroup" className={styles.rowGroup}>
-                  <PendingRow label={label} cash />
+              {pendingRowGroups(pendingRows).map((group) => (
+                <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
+                  {group.map((r) => (
+                    <PendingRow key={r.path} label={r.label} depth={r.depth} cash />
+                  ))}
                 </div>
               ))}
             </>
@@ -753,9 +847,11 @@ export function GroupGlanceTable({
         ) : (
           <>
             <PendingRow label={title} total />
-            {pendingLabels.map((label, i) => (
-              <div key={i} role="rowgroup" className={styles.rowGroup}>
-                <PendingRow label={label} />
+            {pendingRowGroups(pendingRows).map((group) => (
+              <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
+                {group.map((r) => (
+                  <PendingRow key={r.path} label={r.label} depth={r.depth} />
+                ))}
               </div>
             ))}
           </>

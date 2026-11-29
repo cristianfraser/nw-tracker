@@ -29,8 +29,6 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 const BAR_MAX_SIZE = 28;
 
-const CHART_ANIM_MS = 90;
-
 /** Split YTD / cumulative area by calendar year parity for alternating fills. */
 const AREA_STRIPE_EVEN = "__areaStripe_even";
 const AREA_STRIPE_ODD = "__areaStripe_odd";
@@ -416,8 +414,6 @@ export function MonthlyPerformanceComboChart({
                     strokeWidth={1.2}
                     connectNulls={false}
                     legendType="none"
-                    isAnimationActive
-                    animationDuration={CHART_ANIM_MS}
                   />
                   <Area
                     type="monotone"
@@ -429,8 +425,6 @@ export function MonthlyPerformanceComboChart({
                     strokeWidth={1.2}
                     connectNulls={false}
                     legendType="rect"
-                    isAnimationActive
-                    animationDuration={CHART_ANIM_MS}
                   />
                 </>
               ) : (
@@ -444,8 +438,6 @@ export function MonthlyPerformanceComboChart({
                   strokeWidth={1.2}
                   connectNulls
                   legendType="rect"
-                  isAnimationActive
-                  animationDuration={CHART_ANIM_MS}
                 />
               )
             ) : null}
@@ -456,8 +448,6 @@ export function MonthlyPerformanceComboChart({
                 name={b.name}
                 fill={b.color}
                 {...(b.stackId ? { stackId: b.stackId } : {})}
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
                 maxBarSize={BAR_MAX_SIZE}
               />
             ))}
@@ -478,8 +468,6 @@ export function MonthlyPerformanceComboChart({
                     : false
                 }
                 connectNulls
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
               />
             ))}
         </AppComposedChart>

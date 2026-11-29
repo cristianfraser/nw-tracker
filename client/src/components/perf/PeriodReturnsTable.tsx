@@ -219,6 +219,10 @@ function PeriodReturnsFullList({
         {perYear(n)}
       </span>
     ) : null;
+  // A pending figure keeps the yearly line the loaded one will carry (a window over a year: the
+  // pending lists' «total»), so the row does not grow when the payload lands.
+  const pendingYearly = (period: PeriodReturnKey) =>
+    period === "total" ? <span className={styles.yearly}>{BLANK}</span> : null;
   // The IRR columns (their label names them): the rate, «p.a.» when it is yearly.
   const irrCell = (n: number | null | undefined, annual: boolean | undefined) =>
     n == null ? null : annual ? perYear(n) : formatPct(n * 100);
@@ -278,7 +282,7 @@ function PeriodReturnsFullList({
                 <span className={cn("mono", styles.num)} title={cellTitle(cell)}>
                   <SrLabel>{t("periodReturns.srReturn")}</SrLabel>
                   <span className={toneClass(cell?.pct)}>{own(cell, pctText(cell?.pct))}</span>
-                  {yearly(cell?.annualized_pct)}
+                  {cell == null ? pendingYearly(period) : yearly(cell.annualized_pct)}
                 </span>
                 <span className={cn("mono", styles.num, toneClass(cell?.nominal_pl))}>
                   <SrLabel>{t("periodReturns.srPl")}</SrLabel>
@@ -300,7 +304,7 @@ function PeriodReturnsFullList({
                 <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)} title={benchTitle(b)}>
                   <SrLabel>{srBench(t("periodReturns.srReturn"))}</SrLabel>
                   <span>{benchFig(pctText(b?.benchmark_pct))}</span>
-                  {yearly(b?.benchmark_annualized_pct)}
+                  {benchPending ? pendingYearly(period) : yearly(b?.benchmark_annualized_pct)}
                 </span>
                 <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)} title={benchTitle(b)}>
                   <SrLabel>{srBench(t("periodReturns.srPl"))}</SrLabel>

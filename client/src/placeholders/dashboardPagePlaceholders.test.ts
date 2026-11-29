@@ -6,7 +6,6 @@ import {
   buildPlaceholderDashboardTimeseries,
   buildPlaceholderNavStripDash,
 } from "./dashboardPagePlaceholders";
-import { navSnapshotCoversNavTree } from "../queries/dashboardNavSnapshotCache";
 import { requireNavCardMetrics } from "../portfolioNavDashboardCards";
 import { navNodeFixture } from "../test/navNodeFixture";
 import type { NavTreeNodeDto, SidebarNavResponse } from "../types";
@@ -93,7 +92,6 @@ describe("buildPlaceholderNavStripDash", () => {
 
   it("covers every group node of the sidebar nav, so the strip never throws on a slug", () => {
     const dash = buildPlaceholderNavStripDash(nav);
-    expect(navSnapshotCoversNavTree(dash.card_metrics_by_slug, nav)).toBe(true);
     const nodes = groupNodes([nav.net_worth, ...nav.main]);
     expect(new Set(nodes.map((n) => n.slug)).size).toBe(9);
     for (const node of nodes) {

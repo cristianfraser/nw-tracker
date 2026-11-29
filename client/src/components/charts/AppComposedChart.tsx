@@ -6,7 +6,8 @@ import { RECHARTS_MONEY_CHART_MARGIN } from "./chartLayout";
 import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
 import { groupedBarSpacing } from "./groupedBarSpacing";
 import { useElementSize } from "./useElementSize";
-import { useStableChartInputs } from "./stableChartInputs";
+import { useChartEntranceInputs } from "./useChartEntranceInputs";
+import { CHART_ENTRANCE_MS, entranceFrameProps } from "./chartEntrance";
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughGridProps, roughModeFor, roughSeed } from "./roughShapes";
 import { RoughAxisLines, injectRoughShapes, roughAxisSides } from "./roughChartInjection";
@@ -38,8 +39,10 @@ export type AppComposedChartProps = ComponentProps<typeof ComposedChart> & {
   barGroup?: AppBarGroup | null;
   /** `false` to opt out of the shared grid; an object to override its props. */
   grid?: boolean | ComponentProps<typeof CartesianGrid>;
-  /** Animate the series again when this changes, beyond the shape changes the wrapper sees itself ({@link useStableChartInputs}). */
+  /** Animate the series again when this changes, beyond the shape changes the wrapper sees itself (`useStableChartInputs`). */
   animationKey?: string | null;
+  /** How long the series' entrance lasts (ms; default `CHART_ENTRANCE_MS`). The wrapper does the rest (`chartEntrance.ts`). */
+  entranceMs?: number;
   children: ReactNode;
 };
 
@@ -50,11 +53,17 @@ export type AppComposedChartProps = ComponentProps<typeof ComposedChart> & {
  * Measures its own box instead of using `ResponsiveContainer`: the grouped-bar spacing needs the
  * chart width, and v3's container only hands it to the chart through a private context.
  */
-export function AppComposedChart(props: AppComposedChartProps) {
+export function AppComposedChart({ entranceMs = CHART_ENTRANCE_MS, animationKey, data: rawData, children: rawChildren, ...props }: AppComposedChartProps) {
   const { ref, width, height } = useElementSize<HTMLDivElement>();
+  const { data, children, entrance } = useChartEntranceInputs(rawData, rawChildren, animationKey, entranceMs);
+  const frame = entranceFrameProps(entrance.phase, entranceMs);
   return (
-    <div ref={ref} className="app-chart-frame" style={{ width: "100%", height: "100%" }}>
-      {width > 0 && height > 0 ? <SizedAppComposedChart {...props} width={width} height={height} /> : null}
+    <div ref={ref} className={frame.className} style={frame.style}>
+      {width > 0 && height > 0 ? (
+        <SizedAppComposedChart {...props} data={data} width={width} height={height}>
+          {children}
+        </SizedAppComposedChart>
+      ) : null}
     </div>
   );
 }
@@ -66,12 +75,10 @@ function SizedAppComposedChart({
   margin,
   barGroup,
   grid = true,
-  animationKey,
-  children: rawChildren,
-  data: rawData,
+  children,
+  data,
   ...rest
-}: AppComposedChartProps & { width: number; height: number }) {
-  const { data, children } = useStableChartInputs(rawData, rawChildren, animationKey);
+}: Omit<AppComposedChartProps, "entranceMs" | "animationKey"> & { width: number; height: number }) {
   const gridProps = grid === false ? null : grid === true ? {} : grid;
   const rough = roughModeFor(useChartStyle());
   const grainFilterId = roughGrainFilterId(useId());

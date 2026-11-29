@@ -1,5 +1,5 @@
 import { CartesianGrid, Line, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import i18n from "../../i18n";
 import { formatMoney } from "../../format";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -33,7 +33,6 @@ import {
 import {
   AXIS_LINE_STROKE,
   buildNiceYAxis,
-  CHART_ANIM_MS,
   CHART_TICK_STYLE,
   computeRegularMonthXAxisTicks,
   computeRegularYearXAxisTicks,
@@ -164,14 +163,8 @@ interface BlockProps {
    * the window.
    */
   athMarker?: NetWorthAthDto | null;
-  /**
-   * The lines draw in from left to right over this long (ms) the first time they are shown loaded,
-   * whatever the chart style (the hand-drawn pens have no entrance animation of their own); later
-   * updates are not animated by it. Omitted: no draw-in.
-   */
-  drawInMs?: number;
-  /** The draw-in waits while true (the chart is not on screen yet: the demo's held-back preview). */
-  drawInHold?: boolean;
+  /** How long the lines' entrance lasts (ms); the chart wrapper does the rest (`chartEntrance.ts`). */
+  entranceMs?: number;
   /** No legend under the plot (a page whose chart has one line it names elsewhere); the plot takes its height. */
   hideLegend?: boolean;
   /**
@@ -186,9 +179,6 @@ const LINE_HIT_STROKE_WIDTH = 24;
 
 /** When a series is focused (line or legend), other lines fade to this opacity. */
 const DIM_LINE_OPACITY = 0.16;
-/** Share of a slow draw-in (`drawInMs`) after which the ATH marker appears. */
-const ATH_AFTER_DRAW_IN_FRACTION = 0.8;
-
 /** The ATH marker's plotted row, for the tooltip's nearness test and its ATH line. */
 type AthTooltipContext = {
   /** Category x (date) of the row carrying the peak, its index in the plotted rows, and the value. */
@@ -458,14 +448,11 @@ export function LineChartPanel({
   timeRange: timeRangeProp,
   controls,
   athMarker,
-  drawInMs,
-  drawInHold = false,
+  entranceMs,
   hideLegend = false,
   loading,
 }: BlockProps) {
   const timeRange = timeRangeProp ?? "total";
-  // First loaded draw: the lines are wiped in over `drawInMs` (a clip on the line layers, chart-draw-in).
-  const [drawIn, setDrawIn] = useState<"pending" | "running" | "done">(drawInMs == null ? "done" : "pending");
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   const blockPlotted = useMemo(
     () => (trimLeadingInactive ? trimLeadingInactivePoints(block, includeAccumulatedLines) : block),
@@ -592,26 +579,6 @@ export function LineChartPanel({
   }, [chartData, xAxisGranularity]);
 
   const hasPlot = chartData.length > 0 && visibleSeries.length > 0;
-  useEffect(() => {
-    if (drawIn === "pending" && hasPlot && !loading && !drawInHold) setDrawIn("running");
-  }, [drawIn, hasPlot, loading, drawInHold]);
-  useEffect(() => {
-    if (drawIn !== "running" || drawInMs == null) return;
-    const done = window.setTimeout(() => setDrawIn("done"), drawInMs);
-    return () => window.clearTimeout(done);
-  }, [drawIn, drawInMs]);
-  // The ATH marker waits for the lines' first draw: most of the slow wipe when `drawInMs` is set
-  // (the peak is usually near the right edge, so it lands as the wipe gets there), else Recharts'
-  // own line animation. Once shown it stays (a refetch's redraw never hides it).
-  const [athDue, setAthDue] = useState(false);
-  const drawStarted = drawInMs != null ? drawIn !== "pending" : hasPlot && !loading;
-  useEffect(() => {
-    if (athDue || !drawStarted) return;
-    const delay = drawInMs != null ? drawInMs * ATH_AFTER_DRAW_IN_FRACTION : CHART_ANIM_MS;
-    const due = window.setTimeout(() => setAthDue(true), delay);
-    return () => window.clearTimeout(due);
-  }, [athDue, drawStarted, drawInMs]);
-  const athShown = athDue || (drawInMs != null && drawIn === "done");
 
   if (!hasPlot) {
     return (
@@ -638,6 +605,15 @@ export function LineChartPanel({
       : (visibleSeries.find((x) => x.dataKey === highlightedKey)?.colorIndex ?? null);
 
   const chartMargin = RECHARTS_MONEY_CHART_MARGIN;
+  const athEl =
+    athPlacement && thickSeriesForAth
+      ? renderAthMarker({
+          x: athPlacement.x,
+          y: athPlacement.value,
+          opacity:
+            focusColorIndex != null && thickSeriesForAth.colorIndex !== focusColorIndex ? DIM_LINE_OPACITY : 1,
+        })
+      : null;
 
   return (
     <div className={loadableClass(loading, "chart-grid__col")}>
@@ -649,10 +625,7 @@ export function LineChartPanel({
       <div
         className={cn(
           "chart-box chart-box--legend line-chart-focus-wrap",
-          drawIn === "pending" && "chart-draw-in chart-draw-in--pending",
-          drawIn === "running" && "chart-draw-in chart-draw-in--running"
         )}
-        style={drawInMs == null ? undefined : ({ "--chart-draw-in-ms": `${drawInMs}ms` } as CSSProperties)}
         onPointerLeave={() => setHighlightedKey(null)}
       >
         <div className="line-chart-plot">
@@ -660,6 +633,10 @@ export function LineChartPanel({
           data={plotChartData}
           // A held payload turning into the new unit's tweens like data arriving.
           animationKey={displayUnit}
+          entranceMs={entranceMs}
+          // The ATH marker waits for most of the lines' entrance (the peak is usually near the
+          // right edge, so it lands as the wipe gets there).
+          afterEntrance={athEl}
           tailClippedKeys={tailClippedKeys}
           margin={chartMargin}
           tooltip={{
@@ -784,24 +761,10 @@ export function LineChartPanel({
                     connectNulls
                     legendType={isDep ? "none" : "plainline"}
                     strokeDasharray={isRefOverlay ? "6 4" : undefined}
-                    isAnimationActive
-                    animationDuration={CHART_ANIM_MS}
-                    animationEasing="ease-out"
                   />
                 );
               });
-              const athEl =
-                athShown && athPlacement && thickSeriesForAth
-                  ? renderAthMarker({
-                      x: athPlacement.x,
-                      y: athPlacement.value,
-                      opacity:
-                        focusColorIndex != null && thickSeriesForAth.colorIndex !== focusColorIndex
-                          ? DIM_LINE_OPACITY
-                          : 1,
-                    })
-                  : null;
-              return athEl ? [...hitLines, ...visLines, athEl] : [...hitLines, ...visLines];
+              return [...hitLines, ...visLines];
             })()}
         </AppLineChart>
         </div>

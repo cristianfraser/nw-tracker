@@ -6,7 +6,6 @@ import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { AthScribbleSamples, renderAthMarker } from "./AthMarker";
 import {
   AXIS_LINE_STROKE,
-  CHART_ANIM_MS,
   CHART_TICK_STYLE,
   formatTooltipValue,
   moneyYAxisProps,
@@ -152,16 +151,12 @@ export function ChartStylesLabCharts() {
             dataKey="pl"
             name={t("chartStylesLab.series.pl")}
             fill="#3d9cf9"
-            isAnimationActive
-            animationDuration={CHART_ANIM_MS}
             maxBarSize={28}
           />
           <Bar
             dataKey="deposits"
             name={t("chartStylesLab.series.deposits")}
             fill="#5a6f88"
-            isAnimationActive
-            animationDuration={CHART_ANIM_MS}
             maxBarSize={28}
           />
           <Line

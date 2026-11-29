@@ -5,6 +5,7 @@ import {
   GroupGlanceStrip,
   GroupGlanceTable,
   GroupGlanceTitle,
+  type GlancePendingNode,
 } from "../components/group/GroupGlance";
 import { GroupInfoBase, type GroupInfoPortfolioStrip } from "../components/group/GroupInfoBase";
 import { PageGridTile } from "../components/layout/PageGridTile";
@@ -33,7 +34,8 @@ export function InvestmentGroupPage({
   title,
   glance,
   glanceLoading,
-  pendingLabels,
+  slug,
+  pendingTree,
   loading,
   portfolio,
   tableAccounts,
@@ -53,9 +55,11 @@ export function InvestmentGroupPage({
   glance: GroupGlanceDto | undefined;
   /** The nav context is not this unit's yet: the title figures, the strip and the table dim. */
   glanceLoading: boolean;
-  /** The nav node's children's names (the pending table's rows). */
-  pendingLabels: readonly string[];
-  /** The page bundle is a placeholder or held: the page dims. */
+  /** The group's slug (the pending table reads the viewer's stored open choices by it). */
+  slug: string;
+  /** The nav node's children and theirs (the pending table's rows). */
+  pendingTree: readonly GlancePendingNode[];
+  /** The page bundle is a placeholder or held (its charts dim; the page itself dims on `glanceLoading`). */
   loading: boolean;
   portfolio: GroupInfoPortfolioStrip | null;
   tableAccounts: readonly GroupInfoTableAccount[];
@@ -79,6 +83,7 @@ export function InvestmentGroupPage({
     <GroupInfoBase
       title={title}
       loading={loading}
+      mainFigureLoading={glanceLoading}
       portfolio={portfolio}
       charts={null}
       tableAccounts={tableAccounts}
@@ -107,7 +112,8 @@ export function InvestmentGroupPage({
               <GroupGlanceTable
                 glance={glance}
                 title={title}
-                pendingLabels={pendingLabels}
+                slug={slug}
+                pendingTree={pendingTree}
                 colorFor={colorForRow}
                 totalColor={totalColor}
                 loading={glanceLoading}

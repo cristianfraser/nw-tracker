@@ -11,7 +11,6 @@ import { AppComposedChart } from "./AppComposedChart";
 import {
   AXIS_LINE_STROKE,
   buildNiceYAxis,
-  CHART_ANIM_MS,
   CHART_TICK_STYLE,
   extractSortedAsOfDates,
   formatTooltipValue,
@@ -218,8 +217,6 @@ export function StackedValueAreaChart({
               fillOpacity={0.45}
               strokeWidth={1}
               connectNulls
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
           ))}
           {endLabels.map(({ key, name, color, top }) => (
@@ -242,8 +239,6 @@ export function StackedValueAreaChart({
               strokeWidth={1}
               dot={false}
               connectNulls
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
           ) : null}
         </AppComposedChart>

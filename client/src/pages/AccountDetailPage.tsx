@@ -5,10 +5,7 @@ import { DeptoAccountDetailPage } from "./accountDetail/DeptoAccountDetailPage";
 import { isDeptoMortgageCategory, isDeptoPropertyCategory } from "./accountDetail/shared";
 import { PositionAccountDetailPage } from "./accountDetail/PositionAccountDetailPage";
 import { useAccountDetailPageData } from "./accountDetail/useAccountDetailPageData";
-import {
-  usePendingPositionGlanceShape,
-  useRememberPositionGlanceShape,
-} from "../components/account/PositionGlance";
+import { usePendingPositionGlanceShape } from "../components/account/PositionGlance";
 import { isCreditCardAccountNavNode } from "../portfolioNavFromApi";
 
 /**
@@ -22,10 +19,9 @@ export function AccountDetailPage() {
   const data = useAccountDetailPageData();
   const accountId = data.summary.account_id;
   // Every account that is not a card, a cash ledger, a property or a loan opens the position page
-  // (server `position_glance`); while its bundle is pending the glance draws the rows this session
-  // or browser last saw for it (`usePendingPositionGlanceShape`).
+  // (server `position_glance`); while its bundle is pending the glance draws the rows of a glance
+  // this session holds for it (`usePendingPositionGlanceShape`), else the guessed shape.
   const pendingShape = usePendingPositionGlanceShape(data.positionGlance === undefined ? accountId : 0);
-  useRememberPositionGlanceShape(accountId, data.positionGlance, data.summary.position?.brokers?.length ?? 0);
 
   if (data.err) {
     return (

@@ -2,8 +2,7 @@ import { Button } from "@crfrsr/ui";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
 import { useHeldLatestMovements } from "../../queries/hooks";
-import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, LatestCardPayment, LatestIncomeMovement, LatestMovementsResponse } from "../../types";
-import { hasSchemaVersion, persistedPayload, usePersistedPayload } from "../../queries/persistedPayloadCache";
+import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, LatestCardPayment, LatestIncomeMovement } from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
 import {
   CreditCardExpenseLinesTable,
@@ -19,37 +18,6 @@ import { PillPicker } from "../ui/PillPicker";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 
 const LATEST_MOVEMENTS_LIMIT = 15;
-
-/** A stored «Últimos movimientos» entry the panel can draw. */
-function isLatestMovements(v: unknown): v is LatestMovementsResponse {
-  if (v == null || typeof v !== "object") return false;
-  const { rows, categories, big_groups } = v as Record<string, unknown>;
-  return (
-    Array.isArray(rows) &&
-    Array.isArray(categories) &&
-    Array.isArray(big_groups) &&
-    rows.every((r) => {
-      if (r == null || typeof r !== "object" || typeof r.on !== "string" || typeof r.arrival_key !== "string") return false;
-      if (r.direction !== "in" && r.direction !== "out" && r.direction !== "neutral") return false;
-      if (typeof r.pays_debt !== "boolean") return false;
-      if (r.kind === "expense") {
-        return r.line != null && r.line.name != null && typeof r.line.purchase_key === "string" && r.line.amount != null && Number.isFinite(r.line.amount.value) && r.line.converted !== undefined && typeof r.line.value_clp === "number";
-      }
-      if (r.kind === "income") {
-        return r.income != null && r.income.name != null && typeof r.income.key === "string" && r.income.amount != null && Number.isFinite(r.income.amount.value) && r.income.converted !== undefined;
-      }
-      if (r.kind === "card_payment") {
-        return r.payment != null && typeof r.payment.key === "string" && r.payment.amount != null && Number.isFinite(r.payment.amount.value) && r.payment.converted !== undefined && Array.isArray(r.payment.lines);
-      }
-      return false;
-    })
-  );
-}
-
-const LATEST_MOVEMENTS = persistedPayload(
-  "latest_movements",
-  (v): v is LatestMovementsResponse => hasSchemaVersion(v, "latest_movements") && isLatestMovements(v)
-);
 
 /** An income credit drawn in the expense rows' grid: origin, date, its kind as a pill, the payer, the pesos. */
 function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestIncomeMovement; flow: ExpenseRowFlow }) {
@@ -188,16 +156,10 @@ export function LatestMovementsTable() {
   const { displayUnit } = useDisplayPreferences();
   // Held across a unit switch, in the unit it was requested in (`query.unit`: the payload has none).
   const query = useHeldLatestMovements("home.latestMovements", LATEST_MOVEMENTS_LIMIT, displayUnit);
-  // Before anything was drawn this session, the last stored copy of this unit (its rows' values
-  // are in it; the payload names no unit, so its unit is the one it was stored under).
-  const { value: data, storedUnit } = usePersistedPayload(
-    LATEST_MOVEMENTS,
-    { surface: `latestMovements|${LATEST_MOVEMENTS_LIMIT}`, unit: displayUnit, scope: [displayUnit] },
-    { shown: query.data, live: query.live, failed: query.error != null }
-  );
-  const unit = storedUnit ?? query.unit ?? null;
-  // A stored copy of this unit paints undimmed (first paint); one held across a switch dims.
-  const loading = data == null || (storedUnit != null ? storedUnit !== displayUnit : query.loading);
+  const data = query.data;
+  // The payload names no unit: the one it was requested in.
+  const unit = query.unit ?? null;
+  const loading = data == null || query.loading;
   const loadError = query.error;
 
   const items: ExpenseListItem[] = (data?.rows ?? []).map((r) => {

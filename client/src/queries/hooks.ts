@@ -9,13 +9,6 @@ import {
   fetchPortfolioGroupBundle,
 } from "./fetchers";
 import {
-  hasDashboardNavSnapshotCache,
-  navSnapshotCoversNavTree,
-  mergeNavContextIntoSnapshotCache,
-  readDashboardNavSnapshotCache,
-  writeDashboardNavSnapshotCache,
-} from "./dashboardNavSnapshotCache";
-import {
   DISPLAY_UNIT_QUERY_BEHAVIOR,
   DISPLAY_UNIT_STALE_MS,
   sameEntityPlaceholder,
@@ -24,24 +17,9 @@ import { queryKeys, type AccountFlowsScope, type DisplayUnit } from "./keys";
 import { invalidateResources, resources } from "./resources";
 import { useHeldUnitQuery, type HeldUnitQuery } from "./heldUnitPayload";
 import { buildGroupPageShellFromNav } from "../placeholders/groupPageShellFromNav";
-import { hasGroupPageShellCache, readGroupPageShellCache } from "./groupPageShellCache";
-import { readSidebarNavCache, writeSidebarNavCache } from "./sidebarNavCache";
 import type { DailySeriesResponse, ExpensesSpentParams, NavTreeNodeDto } from "../types";
 import { setCurrencyRegistry } from "../format";
 import type { DashboardBundle, DashboardNavContext, PortfolioGroupBundle } from "./fetchers";
-
-/** Snapshots read from localStorage (placeholders), as opposed to live server payloads. */
-const navSnapshotsFromLocalCache = new WeakSet<object>();
-
-/** A unit reads its own cached snapshot only — a CLP cache never stands in for USD. */
-function readNavSnapshotCacheForUnit(unit: DisplayUnit) {
-  const snapshot = readDashboardNavSnapshotCache(unit);
-  if (!snapshot) return undefined;
-  navSnapshotsFromLocalCache.add(snapshot);
-  return snapshot;
-}
-
-export { hasDashboardNavSnapshotCache } from "./dashboardNavSnapshotCache";
 
 /*
  * A display-unit query is drawn through `useHeldX` (the query as a surface shows it across a unit
@@ -130,11 +108,7 @@ function dashboardNavContextOptions(unit: DisplayUnit, root: string | null, enab
   const queryKey = queryKeys.dashboardNav(root ?? "", unit);
   return {
     queryKey,
-    queryFn: async () => {
-      const ctx = await fetchDashboardNavContext(unit, root!);
-      mergeNavContextIntoSnapshotCache(unit, ctx);
-      return ctx;
-    },
+    queryFn: () => fetchDashboardNavContext(unit, root!),
     enabled: enabled && root != null,
     ...DISPLAY_UNIT_QUERY_BEHAVIOR,
   };
@@ -142,9 +116,7 @@ function dashboardNavContextOptions(unit: DisplayUnit, root: string | null, enab
 
 /**
  * One page's nav context (`root` = the page's nav node slug; null = not known yet, nothing
- * fetched), held across a unit switch in its own unit. Its figures are merged into the stored
- * snapshot, so a reload of that page paints today's cards, not the ones another page saw on its
- * last visit.
+ * fetched), held across a unit switch in its own unit.
  */
 export function useHeldDashboardNavContext(
   surface: string,
@@ -157,44 +129,17 @@ export function useHeldDashboardNavContext(
 
 const DASHBOARD_NAV_SNAPSHOT_STALE_MS = 10 * 60_000;
 
-/** Home card strip shape (accounts + layout); cached in localStorage between visits. */
+/** Home card strip shape (accounts + layout). */
 export function useDashboardNavSnapshot(unit: DisplayUnit, enabled = true) {
-  const queryClient = useQueryClient();
-  const { data: sidebarNav } = useSidebarNav();
-  const cachedStrip = hasDashboardNavSnapshotCache(unit);
-  const query = useQuery({
+  return useQuery({
     queryKey: queryKeys.dashboardNavSnapshot(unit),
-    queryFn: async () => {
-      const snapshot = await fetchDashboardNavSnapshot(unit);
-      writeDashboardNavSnapshotCache(unit, snapshot);
-      return snapshot;
-    },
-    initialData: () => (cachedStrip ? readNavSnapshotCacheForUnit(unit) : undefined),
-    // A stored copy counts as updated at 0: older than anything fetched, so across a unit switch
-    // it never replaces cards already on screen (`heldUnitPayload.ts`), only paints an empty strip.
-    initialDataUpdatedAt: cachedStrip ? 0 : undefined,
-    // With a cached strip this query never refetches; freshness relies on the live payloads
-    // re-writing the cache: DashboardPage from its page bundle, the nav-context fetch.
-    enabled: enabled && !cachedStrip,
-    // Keyed on the unit: a unit change holds nothing (a CLP snapshot has no USD fields). It paints
-    // only a strip with nothing to show; the pages' strips follow their held payloads.
+    queryFn: () => fetchDashboardNavSnapshot(unit),
+    enabled,
+    // Keyed on the unit: a unit change holds nothing (a CLP snapshot has no USD fields).
     ...DISPLAY_UNIT_QUERY_BEHAVIOR,
     staleTime: DASHBOARD_NAV_SNAPSHOT_STALE_MS,
     gcTime: DASHBOARD_NAV_SNAPSHOT_STALE_MS,
   });
-  // A placeholder read from localStorage before the nav tree grew a node must never reach the
-  // cards (requireNavCardMetrics fails fast on the missing slug). Hide it and reset the query:
-  // the storage entry is already gone, so the reset fetches the live snapshot. Live payloads are
-  // never second-guessed here — a slug missing from one is a server bug and still throws.
-  const staleCachedSnapshot =
-    query.data != null &&
-    navSnapshotsFromLocalCache.has(query.data) &&
-    !navSnapshotCoversNavTree(query.data.card_metrics_by_slug, sidebarNav);
-  useEffect(() => {
-    if (!staleCachedSnapshot) return;
-    void queryClient.resetQueries({ queryKey: queryKeys.dashboardNavSnapshot(unit), exact: true });
-  }, [staleCachedSnapshot, queryClient, unit]);
-  return staleCachedSnapshot ? { ...query, data: undefined } : query;
 }
 
 function groupConsolidatedTablesOptions(portfolioGroup: string, unit: DisplayUnit, enabled: boolean) {
@@ -304,7 +249,7 @@ function portfolioGroupBundleOptions(
 
 const GROUP_PAGE_SHELL_STALE_MS = 10 * 60_000;
 
-/** Local-only group shape for cards: localStorage cache or nav-tree synthesis. */
+/** Local-only group shape for cards, synthesized from the nav node. */
 export function useGroupPageShell(opts: {
   portfolioGroup: string;
   unit: DisplayUnit;
@@ -312,21 +257,10 @@ export function useGroupPageShell(opts: {
   enabled?: boolean;
 }) {
   const { portfolioGroup, unit, navNode, enabled = true } = opts;
-  const cachedShell = hasGroupPageShellCache(portfolioGroup, unit);
   return useQuery({
     queryKey: queryKeys.groupPageShell(portfolioGroup, unit),
-    queryFn: () => {
-      const cached = readGroupPageShellCache(portfolioGroup, unit);
-      if (cached) return cached;
-      if (!navNode) {
-        throw new Error("useGroupPageShell: navNode required when cache is empty");
-      }
-      return buildGroupPageShellFromNav(navNode);
-    },
-    initialData: () =>
-      cachedShell ? readGroupPageShellCache(portfolioGroup, unit) : undefined,
-    initialDataUpdatedAt: cachedShell ? Date.now() : undefined,
-    enabled: enabled && Boolean(portfolioGroup && navNode) && !cachedShell,
+    queryFn: () => buildGroupPageShellFromNav(navNode!),
+    enabled: enabled && Boolean(portfolioGroup && navNode),
     ...DISPLAY_UNIT_QUERY_BEHAVIOR,
     placeholderData: sameEntityPlaceholder(queryKeys.groupPageShell(portfolioGroup, unit)),
     staleTime: GROUP_PAGE_SHELL_STALE_MS,
@@ -335,15 +269,9 @@ export function useGroupPageShell(opts: {
 }
 
 export function useSidebarNav() {
-  const cached = readSidebarNavCache();
   return useQuery({
     queryKey: queryKeys.sidebarNav(),
-    queryFn: async () => {
-      const data = await api.sidebarNav();
-      writeSidebarNavCache(data);
-      return data;
-    },
-    ...(cached ? { initialData: cached, initialDataUpdatedAt: 0 } : {}),
+    queryFn: () => api.sidebarNav(),
     staleTime: 60_000,
     refetchOnMount: true,
   });

@@ -13,18 +13,11 @@ import { ExportToolbarButton } from "../components/export/ExportModal";
 import {
   prefetchAccountsByPortfolioGroup,
   prefetchDashboardBundle,
-  prefetchDashboardNavSnapshot,
 } from "../queries/displayUnitQueries";
 import { dashPickForNavStrip } from "../queries/fetchers";
 import { bundleContent, dailyPayloadPending } from "../queries/pageShapeReady";
-import { storedFirstPaint } from "../queries/heldUnitPayload";
-import {
-  nwBucketTotalsFromDashTotals,
-  writeDashboardNavSnapshotCache,
-} from "../queries/dashboardNavSnapshotCache";
 import {
   useAccountsByPortfolioGroup,
-  useDashboardNavSnapshot,
   useHeldDashboardBundle,
   useHeldDashboardOverviewDaily,
   useSidebarNav,
@@ -37,7 +30,6 @@ import { buildGroupPageShellFromNav } from "../placeholders/groupPageShellFromNa
 import {
   buildPlaceholderDashboardBundle,
   buildPlaceholderNavStripDash,
-  chartShapeFromLoadedDashboardBundle,
 } from "../placeholders/dashboardPagePlaceholders";
 import { enrichNavTreeWithAllAccounts, netWorthTreeWithLiabilitiesSubtree } from "../navAccountsTreeEnrich";
 import { DASHBOARD_COLD_STRIP } from "../coldPageShape";
@@ -57,7 +49,6 @@ import { SurfaceControls } from "../components/ui/SurfaceControls";
 import { DashboardFlowsChart, DashboardFlowsPeriods } from "../components/dashboard/DashboardFlowsSummary";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import {
-  DashboardPreviewShownContext,
   DashboardStripReadyContext,
   useDashboardAboutPreview,
   useDashboardFold,
@@ -107,7 +98,7 @@ const COMBINED_PERF_YEARLY = {
 };
 
 /** On the demo's About preview the net-worth lines draw in slowly the first time (a direct load does not). */
-const NET_WORTH_DRAW_IN_MS = 3000;
+const NET_WORTH_ABOUT_ENTRANCE_MS = 3000;
 
 export function DashboardPage() {
   const inAboutPreview = useDashboardAboutPreview();
@@ -134,7 +125,6 @@ export function DashboardPage() {
     [netWorthNav]
   );
 
-  const { data: navSnapshot } = useDashboardNavSnapshot(displayUnit);
   const { data: shapeAccounts } = useAccountsByPortfolioGroup(
     NET_WORTH_PORTFOLIO_GROUP,
     displayUnit,
@@ -145,20 +135,18 @@ export function DashboardPage() {
   const { error } = bundle;
 
   useEffect(() => {
-    void prefetchDashboardNavSnapshot(queryClient, displayUnit);
     void prefetchAccountsByPortfolioGroup(queryClient, NET_WORTH_PORTFOLIO_GROUP, displayUnit);
     void prefetchDashboardBundle(queryClient, displayUnit);
   }, [queryClient, displayUnit]);
 
   const placeholderBundle = useMemo(
-    () => buildPlaceholderDashboardBundle(displayUnit, navSnapshot?.chart_shape),
-    [displayUnit, navSnapshot?.chart_shape]
+    () => buildPlaceholderDashboardBundle(displayUnit, undefined),
+    [displayUnit]
   );
 
   const {
     content,
     loading: contentLoading,
-    live,
   } = bundleContent(bundle, (d) => Boolean(d.dash && d.ts?.overview));
 
   // The zero placeholder only while there is no bundle to show at all (first visit).
@@ -167,69 +155,36 @@ export function DashboardPage() {
   const ts = resolved.ts;
   const inversionesPerf = resolved.inversionesPerf;
 
-  // Only this unit's live bundle is stored (never a held one under the new unit's key).
-  useEffect(() => {
-    if (!live) return;
-    writeDashboardNavSnapshotCache(live.dash.unit, {
-      schema_version: live.dash.schema_version,
-      unit: live.dash.unit,
-      accounts: live.dash.accounts,
-      liabilities_breakdown: live.dash.liabilities_breakdown,
-      dashboard_layout: live.dash.dashboard_layout,
-      nw_bucket_totals: nwBucketTotalsFromDashTotals(live.dash.totals),
-      card_metrics_by_slug: live.dash.card_metrics_by_slug,
-      chart_shape: chartShapeFromLoadedDashboardBundle(live),
-    });
-  }, [live]);
-
-
-  // No snapshot yet (cold cache): a zero strip from the sidebar nav, in its placeholder phase.
+  // No bundle yet: a zero strip from the sidebar nav, in its placeholder phase.
   const placeholderStripDash = useMemo(
     () => (sidebarNav ? buildPlaceholderNavStripDash(sidebarNav) : null),
     [sidebarNav]
   );
   // The strip's cards follow the bundle's own decision (`heldUnitPayload.ts`): the bundle on
-  // screen — this unit's, or the one held across a switch or a remount, in ITS unit. Only before
-  // any bundle was drawn this session the stored snapshot paints them, and once painted it is held
-  // (in its unit) until a bundle is drawn (`storedFirstPaint`).
-  const firstPaintSnapshot = storedFirstPaint("navStrip|net_worth", {
-    shown: content != null,
-    failed: error != null,
-    unit: displayUnit,
-    read: () => navSnapshot,
-  }).value;
-  const strip = useMemo((): StripCards | undefined => {
-    if (content) return { dash: content.dash, unit: content.dash.unit };
-    const snapshot = firstPaintSnapshot;
-    if (!snapshot) return undefined;
-    return {
-      dash: dashPickForNavStrip({
-        accounts: snapshot.accounts,
-        liabilities_breakdown: snapshot.liabilities_breakdown,
-        dashboard_layout: snapshot.dashboard_layout,
-        nw_bucket_totals: snapshot.nw_bucket_totals,
-        card_metrics_by_slug: snapshot.card_metrics_by_slug,
-      }),
-      unit: snapshot.unit,
-    };
-  }, [content, firstPaintSnapshot]);
+  // screen — this unit's, or the one held across a switch or a remount, in ITS unit.
+  const strip = useMemo(
+    (): StripCards | undefined => (content ? { dash: content.dash, unit: content.dash.unit } : undefined),
+    [content]
+  );
   const stripCards = netWorthNav ? (strip ?? null) : null;
-  // Nothing to show yet (cold cache): a zero strip from the sidebar nav, in its placeholder phase.
+  // Nothing to show yet: a zero strip from the sidebar nav, in its placeholder phase.
   const stripDash = netWorthNav ? (stripCards?.dash ?? placeholderStripDash) : null;
-  // The cards show real numbers (the bundle, a held bundle or a snapshot, never the zero
+  // The cards show real numbers (the bundle or a held bundle, never the zero
   // placeholder): the demo's About page shows its preview from then on (dashboardFold.ts).
   const stripReady = stripCards != null;
+  // The page dims as a whole only until the strip shows this unit's live figures (the bundle's);
+  // after that each section dims on its own data, so «Flujos», «Últimos movimientos» and the
+  // tables never wait on the bundle.
   const reportStripReady = useContext(DashboardStripReadyContext);
   useEffect(() => {
     if (stripReady) reportStripReady?.();
   }, [stripReady, reportStripReady]);
-  const previewShown = useContext(DashboardPreviewShownContext);
 
   const err = error instanceof Error ? error.message : error ? t("common.loadFailed") : null;
 
   const overviewIsDaily = overviewPrefs.period === "day";
   const overviewRange = longSurfaceRange(overviewPrefs.range, "3y");
-  // Month and year only: a stored «day» (from when the chart offered it) reads as month.
+  // Month and year only: a saved «day» (from when the chart offered it) reads as month.
   const combosPeriod = monthYearSurfacePeriod(combosPrefs.period);
   const combosRange = longSurfaceRange(combosPrefs.range, "3y");
   const combosIsYearly = combosPeriod === "year";
@@ -332,9 +287,9 @@ export function DashboardPage() {
   const brokerageColor = bucketColorBySlug.get("brokerage") ?? allocationBucketColor("brokerage");
 
   const netWorthTableAccounts = useMemo(() => {
-    const rows = content ? content.dash.accounts : (firstPaintSnapshot?.accounts ?? navShell?.dashAccounts ?? []);
+    const rows = content ? content.dash.accounts : (navShell?.dashAccounts ?? []);
     return netWorthTableAccountsFromDash(rows);
-  }, [content, firstPaintSnapshot?.accounts, navShell?.dashAccounts]);
+  }, [content, navShell?.dashAccounts]);
 
   const accountsTreeRoot = useMemo(
     () =>
@@ -447,8 +402,7 @@ export function DashboardPage() {
           thickKey="total_nw"
           includeAccumulatedLines={false}
           colorPlan={{ kind: "dashboard-overview" }}
-          drawInMs={inAboutPreview ? NET_WORTH_DRAW_IN_MS : undefined}
-          drawInHold={!previewShown}
+          entranceMs={inAboutPreview ? NET_WORTH_ABOUT_ENTRANCE_MS : undefined}
           xAxisGranularity={
             overviewIsDaily ? "day" : overviewPrefs.period === "year" ? "year" : "month"
           }
@@ -616,6 +570,7 @@ export function DashboardPage() {
   return (
     <GroupInfoBase
       loading={contentLoading}
+      mainFigureLoading={contentLoading}
       portfolio={
         netWorthNav && stripDash
           ? {
@@ -643,7 +598,6 @@ export function DashboardPage() {
               <DashboardFlowsPeriods displayUnit={displayUnit} />
               <UpcomingPaymentsPanel
                 data={bundle.data?.upcomingPayments ?? null}
-                live={bundle.live?.upcomingPayments ?? null}
                 loading={contentLoading}
                 error={bundle.error}
               />

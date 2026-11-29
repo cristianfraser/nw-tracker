@@ -73,7 +73,7 @@ export function ProjectionsAssumptions({
   const inert = loading || foreign;
   const unitCode = formUnit.toUpperCase();
   // Until the first response the retirement age is unknown: titles and labels naming it stay blank.
-  const BLANK = " ";
+  const BLANK = "\u00a0";
 
   const valueOf = (f: ProjectionField) => projectionFieldValue(f, overrides, formUnit, params);
   const fieldError = (f: ProjectionField): string | null => {

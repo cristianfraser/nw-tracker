@@ -25,8 +25,6 @@ import { FLOWS_PL_BUCKET_SERIES, FLOWS_PL_TOTAL_COLOR } from "../flows/flowsPlBu
 
 const BAR_MAX_SIZE = 22;
 
-const CHART_ANIM_MS = 90;
-
 const PL_CHART_BUCKETS = FLOWS_PL_BUCKET_SERIES.map((b) => ({ dataKey: b.slug, color: b.color }));
 
 export function FlowsPlChart({
@@ -121,8 +119,6 @@ export function FlowsPlChart({
                 dataKey={b.dataKey}
                 name={flowsPlBucketLabel(b.dataKey)}
                 fill={b.color}
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
                 maxBarSize={BAR_MAX_SIZE}
               />
             ))}
@@ -133,8 +129,6 @@ export function FlowsPlChart({
               stroke={FLOWS_PL_TOTAL_COLOR}
               strokeWidth={2}
               dot={false}
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
         </AppComposedChart>
       </div>

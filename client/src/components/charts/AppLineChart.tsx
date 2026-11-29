@@ -10,7 +10,8 @@ import {
 } from "react";
 import { Line, LineChart } from "recharts";
 import { useElementSize } from "./useElementSize";
-import { useStableChartInputs } from "./stableChartInputs";
+import { CHART_ENTRANCE_MS, entranceFrameProps } from "./chartEntrance";
+import { useChartEntranceInputs } from "./useChartEntranceInputs";
 import { RECHARTS_MONEY_CHART_MARGIN } from "./chartLayout";
 import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
 import { useChartStyle } from "./chartStyle";
@@ -50,8 +51,12 @@ export type AppLineChartProps = Omit<ComponentProps<typeof LineChart>, "data"> &
   tailClippedKeys?: ReadonlySet<string> | readonly string[] | null;
   /** Docked collision-aware tooltip (see {@link AppTooltipSpec}). Omit for no tooltip. */
   tooltip?: AppTooltipSpec | null;
-  /** Animate the lines again when this changes, beyond the shape changes the wrapper sees itself ({@link useStableChartInputs}). */
+  /** Animate the lines again when this changes, beyond the shape changes the wrapper sees itself ((`useStableChartInputs`)). */
   animationKey?: string | null;
+  /** How long the lines' entrance lasts (ms; default {@link CHART_ENTRANCE_MS}). The wrapper does the rest (`chartEntrance.ts`). */
+  entranceMs?: number;
+  /** Chart children drawn only once most of the entrance has played (the ATH marker). */
+  afterEntrance?: ReactNode;
   children: ReactNode;
 };
 
@@ -69,10 +74,13 @@ export function AppLineChart({
   tooltip,
   margin,
   animationKey,
+  entranceMs = CHART_ENTRANCE_MS,
+  afterEntrance,
   children: rawChildren,
   ...rest
 }: AppLineChartProps) {
-  const { data, children } = useStableChartInputs(rawData, rawChildren, animationKey);
+  // The entrance's phase is state, read before the inputs that report the values it waits for.
+  const { data, children, entrance } = useChartEntranceInputs(rawData, rawChildren, animationKey, entranceMs);
   const clipSet = useMemo(() => tailClipKeySet(tailClippedKeys), [tailClippedKeys]);
   const rough = roughModeFor(useChartStyle());
   const grainFilterId = roughGrainFilterId(useId());
@@ -83,13 +91,15 @@ export function AppLineChart({
   }, [children, clipSet, rough, grainFilterId]);
   const axisSides = useMemo(() => (rough?.extras ? roughAxisSides(children) : []), [children, rough]);
   const { ref, width, height } = useElementSize<HTMLDivElement>();
+  const frame = entranceFrameProps(entrance.phase, entranceMs);
   return (
-    <div ref={ref} className="app-chart-frame" style={{ width: "100%", height: "100%" }}>
+    <div ref={ref} className={frame.className} style={frame.style}>
       {width > 0 && height > 0 ? (
         <LineChart width={width} height={height} data={data} margin={margin ?? RECHARTS_MONEY_CHART_MARGIN} {...rest}>
           {tooltip ? appTooltipElement(tooltip) : null}
           {rough ? <RoughChartDefs mode={rough} grainFilterId={grainFilterId} /> : null}
           {mappedChildren}
+          {entrance.afterEntranceShown ? afterEntrance : null}
           {axisSides.length ? <RoughAxisLines sides={axisSides} seed={roughSeed("axis", rough?.seedSalt)} multiStroke={rough?.multiStrokeExtras ?? true} /> : null}
         </LineChart>
       ) : null}

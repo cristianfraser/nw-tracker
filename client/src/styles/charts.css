@@ -387,18 +387,29 @@
   opacity: 0.35;
 }
 
-/* A line chart's first loaded draw (`drawInMs` on LineChartPanel): the line layers are clipped
-   to nothing while the data loads, then wiped in from left to right. Works for every chart style,
-   including the hand-drawn pens, which have no entrance animation of their own. */
-.chart-draw-in .recharts-line {
+/* A chart's entrance (`chartEntrance.ts`, on the wrappers' frame): series hidden while it waits
+   (`--pending`: no real values yet, or a closed gate), then lines and areas wiped in from left to
+   right and bars grown from their baseline (`--running`) over `--chart-entrance-ms`. The same in
+   every chart style: plain bars grow by Recharts' own first draw (hidden until it starts), the
+   hand-drawn ones by the scale below (each bar's origin is its baseline, set by the rough shape). */
+.chart-entrance--pending :is(.recharts-line, .recharts-area) {
   clip-path: inset(0 100% 0 0);
 }
 
-.chart-draw-in--running .recharts-line {
-  animation: chart-draw-in var(--chart-draw-in-ms, 4000ms) cubic-bezier(0.45, 0, 0.25, 1) forwards;
+.chart-entrance--pending .recharts-bar {
+  visibility: hidden;
 }
 
-@keyframes chart-draw-in {
+.chart-entrance--running :is(.recharts-line, .recharts-area) {
+  animation: chart-entrance-wipe var(--chart-entrance-ms, 400ms) cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+
+.chart-entrance--running .nw-rough--bar {
+  transform-box: view-box;
+  animation: chart-entrance-grow var(--chart-entrance-ms, 400ms) ease forwards;
+}
+
+@keyframes chart-entrance-wipe {
   from {
     clip-path: inset(0 100% 0 0);
   }
@@ -407,10 +418,26 @@
   }
 }
 
+@keyframes chart-entrance-grow {
+  from {
+    scale: 1 0;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+
+/* Reduced motion: a chart starts drawn (no entrance classes); this is the belt to that. */
 @media (prefers-reduced-motion: reduce) {
-  .chart-draw-in .recharts-line,
-  .chart-draw-in--running .recharts-line {
+  .chart-entrance--pending :is(.recharts-line, .recharts-area),
+  .chart-entrance--running :is(.recharts-line, .recharts-area) {
     clip-path: none;
+    animation: none;
+  }
+  .chart-entrance--pending .recharts-bar {
+    visibility: visible;
+  }
+  .chart-entrance--running .nw-rough--bar {
     animation: none;
   }
 }

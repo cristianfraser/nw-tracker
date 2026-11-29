@@ -25,7 +25,7 @@ import {
   type DecimalSeparator,
 } from "../numberFormatPreference";
 import { isDisplayUnitCode, type DisplayUnit } from "../queries/keys";
-import { sweepPersistedPayloads } from "../queries/persistedPayloadCache";
+import { sweepRetiredStorage } from "../queries/retiredStorage";
 
 function readStoredUnit(): DisplayUnit {
   try {
@@ -120,7 +120,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   // Cross-tab sync: another tab's preference write lands here as a `storage`
   // event (other tabs only, value actually changed) — apply without persisting.
   useEffect(() => {
-    sweepPersistedPayloads();
+    sweepRetiredStorage();
   }, []);
 
   useEffect(() => {

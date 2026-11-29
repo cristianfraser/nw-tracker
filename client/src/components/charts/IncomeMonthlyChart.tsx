@@ -22,8 +22,6 @@ import {
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { INCOME_KIND_SERIES } from "../income/incomeColors";
 
-const CHART_ANIM_MS = 90;
-
 const SERIES = INCOME_KIND_SERIES.map((s) => ({ dataKey: s.kind, color: s.color }));
 
 export function IncomeMonthlyChart({
@@ -150,8 +148,6 @@ export function IncomeMonthlyChart({
                 name={s.dataKey}
                 fill={s.color}
                 stackId="income"
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
                 maxBarSize={22}
               />
             ))}
@@ -162,8 +158,6 @@ export function IncomeMonthlyChart({
               stroke="#e2e8f0"
               strokeWidth={2}
               dot={false}
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
         </AppComposedChart>
       </div>

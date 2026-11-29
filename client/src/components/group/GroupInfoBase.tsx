@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { FlowsPanel } from "../account/FlowsPanel";
 import {
   MONTHLY_PERF_DETAIL_PAGE_SIZE,
@@ -17,6 +17,7 @@ import { PageGridTile } from "../layout/PageGridTile";
 import { PageTitleRow } from "../layout/PageTitleRow";
 import { cn } from "../../cn";
 import { BelowFoldHiddenContext, type DashboardFold } from "../../dashboardFold";
+import { ChartEntranceGateContext } from "../charts/chartEntrance";
 import { PeriodReturnsWithBenchmark } from "../perf/PeriodReturnsTable";
 import { PlaceholderCardsStrip } from "../dashboard/PlaceholderCardsStrip";
 import { PortfolioNavEntityCardsStrip } from "../dashboard/PortfolioNavEntityCardsStrip";
@@ -114,8 +115,17 @@ export type GroupInfoBaseProps = {
   accountsTree: ReactNode;
   /** Export button row rendered beside the accounts-in-view tree at the bottom. */
   exportSlot?: ReactNode;
-  /** Dims the whole page body (title, cards, charts, tables) while bundle data is loading. */
+  /**
+   * The page bundle is pending or held: the parts GroupInfoBase builds from it (the strip, the
+   * detalle placeholder rows) dim. Each page section dims itself on its own data.
+   */
   loading?: boolean;
+  /**
+   * Dims the whole page body until the page's main figure (the dashboard's strip, a glance page's
+   * glance, the card group's lanes) is on screen in the requested unit; after that only the
+   * sections still loading dim. Defaults to `loading`.
+   */
+  mainFigureLoading?: boolean;
   /** Skip consolidated monthly perf + flows tables (pasivos specialized layouts). */
   hideConsolidatedTables?: boolean;
   /** The home dashboard's own layout and tables. */
@@ -158,6 +168,7 @@ export function GroupInfoBase({
   accountsTree,
   exportSlot,
   loading = false,
+  mainFigureLoading = loading,
   hideConsolidatedTables = false,
   dashboard,
   layout,
@@ -255,7 +266,11 @@ export function GroupInfoBase({
   );
 
   const stripPlaceholderPhase = portfolio?.placeholderPhase ?? loading;
-  const placeholderMonthlyRows = useMemo(() => buildPlaceholderConsolidatedMonthlyRows(), []);
+  // The server-paginated rows (net worth) carry income and expenses: so do their placeholders.
+  const placeholderMonthlyRows = useMemo(
+    () => buildPlaceholderConsolidatedMonthlyRows({ withIncome: serverPaginatedMonthlyDetail }),
+    [serverPaginatedMonthlyDetail]
+  );
 
   // A held page (another unit or page) is drawn as it is, in its own unit, dimmed; undefined
   // falls back to placeholder rows inside resolveMonthlyDetailRows.
@@ -416,13 +431,13 @@ export function GroupInfoBase({
   // of its own, so the grid placement and the element identity survive the switch to `full`).
   const belowFold = (node: ReactNode) =>
     fold === "cut" ? null : (
-      <BelowFoldHiddenContext.Provider value={fold === "hidden"}>{node}</BelowFoldHiddenContext.Provider>
+      <FoldPart hidden={fold === "hidden"}>{node}</FoldPart>
     );
 
   if (layout) {
     return (
       <main>
-        <Loadable loading={loading} className={cn(pageShellStyles.contentShell, "page-grid")}>
+        <Loadable loading={mainFigureLoading} className={cn(pageShellStyles.contentShell, "page-grid")}>
           {layout.titleRow}
           {layout.arrange({
             returns: returnsBody,
@@ -437,7 +452,7 @@ export function GroupInfoBase({
 
   return (
     <main className={dashboard?.mainClassName}>
-      <Loadable loading={loading} className={cn(pageShellStyles.contentShell, "page-grid")}>
+      <Loadable loading={mainFigureLoading} className={cn(pageShellStyles.contentShell, "page-grid")}>
         {title != null ? <PageTitleRow title={title} /> : null}
         {rail ? (
           <>
@@ -471,7 +486,7 @@ export function GroupInfoBase({
           </>
         )}
         {tablesEnabled && fold !== "cut" ? (
-          <BelowFoldHiddenContext.Provider value={fold === "hidden"}>
+          <FoldPart hidden={fold === "hidden"}>
             <PageGridTile
               id="detail"
               wideSpan={tileWideSpan?.("detail")}
@@ -483,12 +498,25 @@ export function GroupInfoBase({
             <PageGridTile id="wealth-flows" wideSpan={tileWideSpan?.("wealth-flows")}>
               {flowsBody}
             </PageGridTile>
-          </BelowFoldHiddenContext.Provider>
+          </FoldPart>
         ) : null}
         {/* The export row and the accounts tree close the page on every tier, rail or not. */}
         {belowFold(exportTile)}
         {belowFold(accountsTile)}
       </Loadable>
     </main>
+  );
+}
+
+/**
+ * Tiles below the first screen: hidden (invisible, inert) while the fold says so, and their charts'
+ * entrances held until they are shown, so a chart never plays its entrance unseen.
+ */
+function FoldPart({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const gateOpen = useContext(ChartEntranceGateContext);
+  return (
+    <BelowFoldHiddenContext.Provider value={hidden}>
+      <ChartEntranceGateContext.Provider value={gateOpen && !hidden}>{children}</ChartEntranceGateContext.Provider>
+    </BelowFoldHiddenContext.Provider>
   );
 }

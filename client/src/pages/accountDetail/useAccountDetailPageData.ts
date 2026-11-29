@@ -90,7 +90,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
     if (accountIdNum <= 0) return null;
     return findNavTreeNodeByAccountId(sidebarNav?.main ?? [], accountIdNum);
   }, [sidebarNav?.main, accountIdNum]);
-  // What the client already knows about the account (its nav node, its card row in the cached nav
+  // What the client already knows about the account (its nav node, its card row in the live nav
   // snapshot): the placeholder takes its category and name from there, so category-keyed sections
   // frame the right page from first paint.
   const placeholderDashRow = useMemo(

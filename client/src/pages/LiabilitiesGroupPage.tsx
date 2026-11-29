@@ -90,6 +90,8 @@ export function LiabilitiesGroupPage() {
     <GroupInfoBase
       title={title}
       loading={contentLoading}
+      // The page's figure is the lanes (the bundle only feeds the accounts tree).
+      mainFigureLoading={queryShowsLoading(ccLanesQuery)}
       hideConsolidatedTables
       portfolio={null}
       charts={

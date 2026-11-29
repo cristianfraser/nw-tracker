@@ -41,7 +41,7 @@ export function BasketGroupPage({
   glanceLoading: boolean;
   /** The member count the nav tree states (the pending breakdown's lines). */
   pendingMembers: number;
-  /** The page bundle is a placeholder or held: the page dims. */
+  /** The page bundle is a placeholder or held (its charts dim; the page itself dims on `glanceLoading`). */
   loading: boolean;
   portfolio: GroupInfoPortfolioStrip | null;
   tableAccounts: readonly GroupInfoTableAccount[];
@@ -55,6 +55,7 @@ export function BasketGroupPage({
     <GroupInfoBase
       title={title}
       loading={loading}
+      mainFigureLoading={glanceLoading}
       portfolio={portfolio}
       charts={null}
       tableAccounts={tableAccounts}

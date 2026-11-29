@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
@@ -21,12 +21,6 @@ import { HoverPopover } from "../ui/HoverPopover";
 import { SurfaceControls } from "../ui/SurfaceControls";
 import { useSurfacePrefs } from "../../surfaceDisplayPrefs";
 import {
-  persistedPayload,
-  readPersistedPayload,
-  removePersistedPayload,
-  writePersistedPayload,
-} from "../../queries/persistedPayloadCache";
-import {
   directionArrow,
   formatSignedMoney,
   formatSignedPct,
@@ -46,7 +40,7 @@ const SPARK_W = 360;
 const SPARK_H = 50;
 
 /**
- * Which optional rows a position page's glance has, remembered per account (`position_glance_shape`)
+ * Which optional rows a position page's glance has, read from a glance the session holds
  * so the pending glance has the loaded one's rows: the price blocks (none on an account with no
  * unit price), the sub-line, the fund's basket, the composition bar, the broker split.
  */
@@ -59,26 +53,12 @@ type PositionGlanceShape = {
   brokers: number;
 };
 
-function isPositionGlanceShape(v: unknown): v is PositionGlanceShape {
-  if (v == null || typeof v !== "object") return false;
-  const o = v as Record<string, unknown>;
-  return (
-    typeof o.has_pricing === "boolean" &&
-    typeof o.has_name === "boolean" &&
-    typeof o.has_composition === "boolean" &&
-    typeof o.basket_rows === "number" &&
-    typeof o.brokers === "number"
-  );
-}
-
-const POSITION_GLANCE_SHAPE = persistedPayload<PositionGlanceShape>("position_glance_shape", isPositionGlanceShape);
-
-/** The guess for a position this browser has not shown: priced, a name, a composition bar, one broker, no basket. */
+/** The guess for a position with no glance held this session: priced, a name, a composition bar, one broker, no basket. */
 const GUESSED_SHAPE: PositionGlanceShape = { has_pricing: true, has_name: true, has_composition: true, basket_rows: 0, brokers: 1 };
 
 /**
  * What the client knows of an account's glance before its bundle is in: a glance react-query still
- * holds for it (another unit's bundle, this session), else the browser's stored shape. Null:
+ * holds for it (another unit's bundle, this session). Null:
  * nothing known (the pending glance draws the guessed rows).
  */
 export function usePendingPositionGlanceShape(accountId: number): PositionGlanceShape | null {
@@ -89,7 +69,7 @@ export function usePendingPositionGlanceShape(accountId: number): PositionGlance
     .map(([, data]) => data)
     .find((d) => d?.position_glance != null);
   if (held?.position_glance) return shapeOf(held.position_glance, held.summary.position?.brokers?.length ?? 0);
-  return readPersistedPayload(POSITION_GLANCE_SHAPE, [String(accountId)]) ?? null;
+  return null;
 }
 
 function shapeOf(glance: PositionGlanceDto, brokers: number): PositionGlanceShape {
@@ -97,7 +77,7 @@ function shapeOf(glance: PositionGlanceDto, brokers: number): PositionGlanceShap
   return {
     has_pricing: glance.pricing != null,
     // A fund's series and an option's terms are always worded; a market instrument's registry name
-    // may be missing; an account valued by a stored balance words the balance's day.
+    // may be missing; an account valued by a book balance words the balance's day.
     has_name: i.kind === "market" ? i.name != null : i.kind === "book" ? i.valued_on != null : true,
     has_composition: glance.composition != null,
     basket_rows: glance.basket?.rows.length ?? 0,
@@ -130,23 +110,6 @@ function useInstrumentName(): (glance: PositionGlanceDto) => string | null {
         return i.valued_on != null ? t("accountDetail.positionGlance.bookAsOf", { date: i.valued_on }) : null;
     }
   };
-}
-
-/**
- * Remembers the account's glance shape once the bundle states it: a glance stores its rows, an
- * explicit null (a page of its own) drops the entry.
- */
-export function useRememberPositionGlanceShape(
-  accountId: number,
-  glance: PositionGlanceDto | null | undefined,
-  brokers: number
-): void {
-  const key = glance == null ? (glance === null ? "none" : null) : JSON.stringify(shapeOf(glance, brokers));
-  useEffect(() => {
-    if (accountId <= 0 || key == null) return;
-    if (key === "none") removePersistedPayload(POSITION_GLANCE_SHAPE, [String(accountId)]);
-    else writePersistedPayload(POSITION_GLANCE_SHAPE, [String(accountId)], JSON.parse(key) as PositionGlanceShape);
-  }, [accountId, key]);
 }
 
 function toneClass(tone: "positive" | "negative" | "neutral"): string | undefined {

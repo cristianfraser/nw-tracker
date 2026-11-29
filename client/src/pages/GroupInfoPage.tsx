@@ -36,7 +36,8 @@ import { chartStrokeFromRgbTriplet, groupTabPieSliceFill } from "../chartColors"
 import { GROUP_TAB_VAL_TOTAL } from "../groupTabAggregation";
 import { rollupTimeseriesBlockYearEnd } from "../dashboardTimeseriesYearly";
 import { useSurfacePercentMode } from "../surfaceDisplayPrefs";
-import type { GroupGlanceRowDto, TimeseriesAccountLine, TimeseriesBlock } from "../types";
+import type { GroupGlanceRowDto, NavTreeNodeDto, TimeseriesAccountLine, TimeseriesBlock } from "../types";
+import type { GlancePendingNode } from "../components/group/GroupGlance";
 /**
  * A net-worth group's page (`/inversiones/*`, `/cash_eqs/*`): the basket page for a group declared
  * a basket, else the glance page ({@link InvestmentGroupPage}) — for a group at or under
@@ -410,9 +411,16 @@ export function GroupInfoPage() {
     const rowColor = (row: GroupGlanceRowDto) =>
       (row.chart_line_account_id != null ? maps.byAccountId.get(row.chart_line_account_id) : undefined) ??
       chartStrokeFromRgbTriplet(row.color_rgb);
-    const pendingLabels = (navMatchNode?.children ?? [])
-      .filter((c) => c.expense_account_id == null)
-      .map((c) => resolveNavTreeLabel(c));
+    // The pending table's rows: the nav tree under the page (keyed as the glance rows are).
+    const pendingTreeOf = (nodes: readonly NavTreeNodeDto[]): GlancePendingNode[] =>
+      nodes
+        .filter((c) => c.expense_account_id == null)
+        .map((c) => ({
+          key: c.account_id != null ? `a:${c.account_id}` : `g:${c.slug}`,
+          label: resolveNavTreeLabel(c),
+          children: pendingTreeOf(c.children),
+        }));
+    const pendingTree = pendingTreeOf(navMatchNode?.children ?? []);
     const percentToggle = (
       <span className="surface-controls">
         <span className="surface-controls__set">
@@ -457,7 +465,8 @@ export function GroupInfoPage() {
         title={title}
         glance={glance}
         glanceLoading={glanceLoading}
-        pendingLabels={pendingLabels}
+        slug={portfolioGroup}
+        pendingTree={pendingTree}
         loading={contentLoading}
         portfolio={portfolio}
         tableAccounts={tableAccountsForPerf}

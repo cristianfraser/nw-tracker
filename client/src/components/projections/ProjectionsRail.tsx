@@ -8,7 +8,7 @@ import { projectionLineStyle } from "../charts/ProjectionsChart";
 import glance from "../account/PositionGlance.module.css";
 import styles from "./ProjectionsRail.module.css";
 
-const BLANK = " ";
+const BLANK = "\u00a0";
 
 type Composition = NonNullable<ProjectionsGlance["composition"]>;
 

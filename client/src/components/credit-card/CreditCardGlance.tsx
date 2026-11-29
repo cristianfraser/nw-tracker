@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CcGlanceCupoBar } from "../charts/lazyCharts";
 import type { CcGlanceCupoBarSegment } from "../charts/CcGlanceCupoBar";
@@ -13,7 +13,6 @@ import type {
   CcGlanceSideDto,
 } from "../../types";
 import { queryKeys } from "../../queries/keys";
-import { persistedPayload, readPersistedPayload, writePersistedPayload } from "../../queries/persistedPayloadCache";
 import styles from "./CreditCardGlance.module.css";
 
 /** Percent of the bar for a server share (layout only). */
@@ -103,14 +102,12 @@ function SegmentedBar({
   side,
   openBillingMonth,
   figure,
-  onLabelLines,
 }: {
   side: CcGlanceSideDto;
   /** The open facturación (`glance.open.billing_month`): its purchases read «compras», a later cycle's its month. */
   openBillingMonth: string;
   figure: ReactNode;
   /** How many text lines the labels row took (2 with a segment label, 1 with only the free amount, 0 empty). */
-  onLabelLines: (lines: LabelLines) => void;
 }) {
   const { t } = useTranslation();
   const segments = side.segments ?? [];
@@ -182,8 +179,6 @@ function SegmentedBar({
     ro.observe(bar);
     return () => ro.disconnect();
   }, [fitKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `fitKey` carries `serverShares`
-  const labelLines: LabelLines = fitting > 0 ? 2 : side.free != null ? 1 : 0;
-  useEffect(() => onLabelLines(labelLines), [labelLines, onLabelLines]);
 
   const bracket = side.bracket;
   const bracketSpan = bracket ? bracketOnWidened(bracket, serverShares, shares) : null;
@@ -281,7 +276,7 @@ const BLANK = "\u00a0";
 type LabelLines = 0 | 1 | 2;
 
 /**
- * Which rows a card's block has, remembered per card (`cc_glance_shape`) so the pending block has the
+ * Which rows a card's block has, read from a glance the session holds so the pending block has the
  * loaded one's height: no amounts, only the sides' currencies (billing first; a second side adds the
  * split line, a thin bar and the sum), the previous facturación's state (its line count) and the
  * labels row's line count.
@@ -292,21 +287,7 @@ type GlanceShape = {
   label_lines: LabelLines;
 };
 
-function isGlanceShape(v: unknown): v is GlanceShape {
-  if (v == null || typeof v !== "object") return false;
-  const o = v as Record<string, unknown>;
-  return (
-    Array.isArray(o.currencies) &&
-    o.currencies.length > 0 &&
-    o.currencies.every((c) => typeof c === "string") &&
-    (o.previous === "none" || o.previous === "paid" || o.previous === "due") &&
-    (o.label_lines === 0 || o.label_lines === 1 || o.label_lines === 2)
-  );
-}
-
-const GLANCE_SHAPE = persistedPayload<GlanceShape>("cc_glance_shape", isGlanceShape);
-
-/** The guess for a card this browser has never shown: two currencies, previous facturación paid. */
+/** The guess for a card with no glance held this session: two currencies, previous facturación paid. */
 const GUESSED_SHAPE: Omit<GlanceShape, "currencies"> & { sides: number } = { sides: 2, previous: "paid", label_lines: 2 };
 
 function shapeOf(glance: CcGlanceDto, labelLines: LabelLines): GlanceShape {
@@ -320,26 +301,24 @@ function shapeOf(glance: CcGlanceDto, labelLines: LabelLines): GlanceShape {
 
 /**
  * The pending block's shape: a glance react-query still holds for this card (another unit's bundle,
- * this session), else the browser's stored copy, else the guess.
+ * this session), else the guess.
  */
 function usePendingShape(accountId: number): { sides: number; previous: GlanceShape["previous"]; label_lines: LabelLines } {
   const queryClient = useQueryClient();
-  const stored = readPersistedPayload(GLANCE_SHAPE, [String(accountId)]);
   const held = queryClient
     .getQueriesData<AccountDetailBundleResponse>({ queryKey: queryKeys.accountDetailAll(String(accountId)) })
     .map(([, data]) => data?.ccLedger?.glance)
     .find((g): g is CcGlanceDto => g != null);
   if (held) {
-    const shape = shapeOf(held, stored?.label_lines ?? GUESSED_SHAPE.label_lines);
+    const shape = shapeOf(held, GUESSED_SHAPE.label_lines);
     return { sides: shape.currencies.length, previous: shape.previous, label_lines: shape.label_lines };
   }
-  if (stored) return { sides: stored.currencies.length, previous: stored.previous, label_lines: stored.label_lines };
   return GUESSED_SHAPE;
 }
 
 /**
  * The block while the page data is pending (the page dims it): the loaded block's rows with blank
- * text, in the card's remembered shape (`usePendingShape`), so nothing moves when the data lands. The
+ * text, in the shape of a held glance or the guess (`usePendingShape`), so nothing moves when the data lands. The
  * figure column has a fixed minimum width (CSS), so blank figures keep it.
  */
 function PendingGlance({ accountId }: { accountId: number }) {
@@ -402,12 +381,6 @@ function PendingGlance({ accountId }: { accountId: number }) {
 export function CreditCardGlance({ accountId, glance }: { accountId: number; glance: CcGlanceDto | null | undefined }) {
   const { t } = useTranslation();
   const daysLabel = useDaysLabel();
-  // The labels row's line count, reported by the bar once it has measured the labels.
-  const [labelLines, setLabelLines] = useState<LabelLines | null>(null);
-  const shapeKey = glance && labelLines != null ? JSON.stringify(shapeOf(glance, labelLines)) : null;
-  useEffect(() => {
-    if (shapeKey != null) writePersistedPayload(GLANCE_SHAPE, [String(accountId)], JSON.parse(shapeKey) as GlanceShape);
-  }, [accountId, shapeKey]);
   if (glance === null) return null;
   if (glance === undefined) return <PendingGlance accountId={accountId} />;
   const billing = glance.billing_currency;
@@ -459,7 +432,7 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
         </div>
       </div>
       <div className={styles.cupo}>
-        {main ? <SegmentedBar side={main} openBillingMonth={glance.open.billing_month} figure={<UsedOfTotal side={main} accent={false} />} onLabelLines={setLabelLines} /> : null}
+        {main ? <SegmentedBar side={main} openBillingMonth={glance.open.billing_month} figure={<UsedOfTotal side={main} accent={false} />} /> : null}
         {others.map((side) => (
           <Fragment key={side.currency}>
             <div className={styles.thinBar}>

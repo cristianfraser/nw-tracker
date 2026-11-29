@@ -20,8 +20,6 @@ import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { FLOWS_OVERVIEW_COLORS } from "../flows/flowsOverviewColors";
 
-const CHART_ANIM_MS = 90;
-
 const EXPENSES_COLOR = FLOWS_OVERVIEW_COLORS.expenses;
 const DEPOSITS_COLOR = FLOWS_OVERVIEW_COLORS.deposits;
 const PL_COLOR = FLOWS_OVERVIEW_COLORS.pl;
@@ -130,8 +128,6 @@ export function FlowsOverviewChart({
               name={t("flows.overview.expenses")}
               fill={EXPENSES_COLOR}
               stackId="flows"
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
               maxBarSize={22}
             />
             <Bar
@@ -139,8 +135,6 @@ export function FlowsOverviewChart({
               name={t("flows.overview.deposits")}
               fill={DEPOSITS_COLOR}
               stackId="flows"
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
               maxBarSize={22}
             />
             <Bar
@@ -148,8 +142,6 @@ export function FlowsOverviewChart({
               name={t("flows.overview.pl")}
               fill={PL_COLOR}
               stackId="flows"
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
               maxBarSize={22}
             />
             <Line
@@ -159,8 +151,6 @@ export function FlowsOverviewChart({
               stroke={INCOME_COLOR}
               strokeWidth={2}
               dot={false}
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
         </AppComposedChart>
       </div>

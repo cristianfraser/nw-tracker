@@ -25,7 +25,6 @@ import {
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
-const CHART_ANIM_MS = 90;
 const TOTAL_LINE_STROKE = "#e2e8f0";
 /** Row key carrying the sum of the series the legend leaves shown (tooltip only). */
 const SHOWN_TOTAL_KEY = "__shown_total";
@@ -338,8 +337,6 @@ export function StackedExpensesChart({
                   name={s.dataKey}
                   fill={s.color}
                   stackId="gastos"
-                  isAnimationActive
-                  animationDuration={CHART_ANIM_MS}
                   maxBarSize={22}
                 />
               ))
@@ -352,8 +349,6 @@ export function StackedExpensesChart({
                   stroke={s.color}
                   strokeWidth={2}
                   dot={false}
-                  isAnimationActive
-                  animationDuration={CHART_ANIM_MS}
                 />
               ))}
           {showTotalLine ? (
@@ -364,8 +359,6 @@ export function StackedExpensesChart({
               stroke={TOTAL_LINE_STROKE}
               strokeWidth={2}
               dot={false}
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
           ) : null}
           {showShownTotal ? (

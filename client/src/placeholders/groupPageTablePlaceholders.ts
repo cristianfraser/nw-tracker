@@ -1,7 +1,13 @@
 import type { ConsolidatedMonthlyPerfRow } from "../types";
 import { monthEndYmdsThroughToday } from "./placeholderMonthRows";
 
-export function buildPlaceholderConsolidatedMonthlyRows(): ConsolidatedMonthlyPerfRow[] {
+/**
+ * The detalle table's rows while its payload loads. `withIncome`: net worth's rows, which carry the
+ * period's income and expenses (zeros here), so the pending rows have the loaded rows' flow slots.
+ */
+export function buildPlaceholderConsolidatedMonthlyRows(
+  { withIncome = false }: { withIncome?: boolean } = {}
+): ConsolidatedMonthlyPerfRow[] {
   return monthEndYmdsThroughToday().map((as_of_date) => ({
     as_of_date,
     closing_value: 0,
@@ -12,5 +18,6 @@ export function buildPlaceholderConsolidatedMonthlyRows(): ConsolidatedMonthlyPe
     pct_month: null,
     ytd_nominal_pl: null,
     cumulative_nominal_pl: null,
+    ...(withIncome ? { income: 0, expenses: 0 } : {}),
   }));
 }

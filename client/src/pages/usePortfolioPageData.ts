@@ -7,10 +7,8 @@ import { extractGroupPageShellFromReal } from "../placeholders/groupPageShellFro
 import { buildPlaceholderPortfolioGroupBundle } from "../placeholders/groupPageChartPlaceholders";
 import { buildPlaceholderNavStripDash } from "../placeholders/dashboardPagePlaceholders";
 import { dashPickForNavStrip } from "../queries/fetchers";
-import { writeGroupPageShellCache } from "../queries/groupPageShellCache";
 import { queryKeys, type DisplayUnit } from "../queries/keys";
 import { bundleContent } from "../queries/pageShapeReady";
-import { storedFirstPaint } from "../queries/heldUnitPayload";
 import {
   useAccountsByPortfolioGroup,
   useDashboardNavSnapshot,
@@ -21,7 +19,7 @@ import {
 import type { NavTreeNodeDto, SidebarNavResponse } from "../types";
 
 /** A strip's figures, the unit they are in, and whether they are the nav context's (else the
- * stored snapshot's). */
+ * live nav snapshot's). */
 type StripCards = {
   dash: ReturnType<typeof dashPickForNavStrip>;
   unit: DisplayUnit;
@@ -32,7 +30,7 @@ type StripCards = {
  * A portfolio page's data, the one block the group and Pasivos pages shared (docs/untangle-plan.md
  * F12): the page bundle (this unit's, or the one held across a unit switch, `heldUnitPayload.ts`)
  * with its placeholder, the page's nav context beside it (held the same way: the strip, the
- * glance blocks and the value map all read it), the stored snapshot and shell, the strip built
+ * glance blocks and the value map all read it), the nav snapshot and shell, the strip built
  * from the nav context on screen, and the shell written back from this unit's live payloads.
  */
 export function usePortfolioPageData(opts: {
@@ -90,21 +88,11 @@ export function usePortfolioPageData(opts: {
     [sidebarNav]
   );
   // The strip follows the nav context's own decision (`heldUnitPayload.ts`): the context on
-  // screen — this unit's, or the one held across a switch, in ITS unit, dimmed — with the stored
-  // snapshot filling fields it leaves out (same unit only). The stored snapshot alone paints it,
-  // dimmed, only before any context was drawn for this page this session; once painted it is
-  // held (in its unit) until a context is drawn (`storedFirstPaint`). A failed context paints
-  // nothing (the page reports `navCtx.error`). A page without a nav context has the snapshot as
-  // its strip's only source: it reads it as is.
+  // screen — this unit's, or the one held across a switch, in ITS unit, dimmed — with the live nav
+  // snapshot filling fields it leaves out (same unit only). Before any context is drawn the strip
+  // is the placeholder; a failed context paints nothing (the page reports `navCtx.error`). A page
+  // without a nav context has the snapshot as its strip's only source: it reads it as is.
   const shownCtx = navCtx.data;
-  const failedCtx = navCtx.error != null;
-  const pinnedSnapshot = storedFirstPaint(`navStrip|${navNode?.slug ?? ""}`, {
-    shown: shownCtx != null,
-    failed: failedCtx,
-    unit: displayUnit,
-    read: () => (navCtxEnabled ? navSnapshot : undefined),
-  }).value;
-  const firstPaintSnapshot = navCtxEnabled ? pinnedSnapshot : navSnapshot;
   const stripCards = useMemo((): StripCards | undefined => {
     if (!navNode) return undefined;
     if (shownCtx) {
@@ -122,25 +110,25 @@ export function usePortfolioPageData(opts: {
         fromContext: true,
       };
     }
-    if (!firstPaintSnapshot) return undefined;
+    if (navCtxEnabled || !navSnapshot) return undefined;
     return {
       dash: dashPickForNavStrip({
-        accounts: firstPaintSnapshot.accounts,
-        liabilities_breakdown: firstPaintSnapshot.liabilities_breakdown,
-        dashboard_layout: firstPaintSnapshot.dashboard_layout,
-        card_metrics_by_slug: firstPaintSnapshot.card_metrics_by_slug,
+        accounts: navSnapshot.accounts,
+        liabilities_breakdown: navSnapshot.liabilities_breakdown,
+        dashboard_layout: navSnapshot.dashboard_layout,
+        card_metrics_by_slug: navSnapshot.card_metrics_by_slug,
       }),
-      unit: firstPaintSnapshot.unit,
+      unit: navSnapshot.unit,
       fromContext: false,
     };
-  }, [navNode, shownCtx, navSnapshot, firstPaintSnapshot]);
+  }, [navNode, shownCtx, navSnapshot, navCtxEnabled]);
   /** The unit the strip's cards are in: the held cards' own while a switch loads. */
   const stripUnit: DisplayUnit = stripCards?.unit ?? displayUnit;
-  /** Dim the strip: zero cards, a held or pending context, or a stored snapshot. */
+  /** Dim the strip: zero cards, a held or pending context, or the snapshot's. */
   const stripIsPlaceholder = navNode != null && (stripCards == null || navCtx.loading || !stripCards.fromContext);
   const dashForStrip = navNode ? (stripCards?.dash ?? placeholderStripDash) : null;
 
-  // Only this unit's live payloads are written under its key: the live bundle and the live nav
+  // Only this unit's live payloads build the shell under its key: the live bundle and the live nav
   // context (never a held one, nor an older copy the seam is hiding).
   const keepFirstChartDate = opts.shellKeepsFirstChartDate;
   useEffect(() => {
@@ -152,7 +140,6 @@ export function usePortfolioPageData(opts: {
       navNode,
       typeof firstChartDate === "string" ? firstChartDate : undefined
     );
-    writeGroupPageShellCache(portfolioGroup, displayUnit, nextShell);
     queryClient.setQueryData(queryKeys.groupPageShell(portfolioGroup, displayUnit), nextShell);
   }, [live, liveNavCtx, navNode, portfolioGroup, displayUnit, queryClient, keepFirstChartDate]);
 

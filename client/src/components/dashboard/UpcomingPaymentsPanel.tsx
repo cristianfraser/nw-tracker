@@ -7,45 +7,8 @@ import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabel";
 import type { CcUpcomingPaymentRowDto, Money, UpcomingPaymentDetailDto, UpcomingPaymentItemDto, UpcomingPaymentsDto } from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
-import { hasSchemaVersion, persistedPayload, usePersistedPayload } from "../../queries/persistedPayloadCache";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./DashboardFlowsSummary.module.css";
-
-function isMoney(v: unknown): v is Money {
-  if (v == null || typeof v !== "object") return false;
-  const m = v as { value?: unknown; currency?: unknown };
-  return Number.isFinite(m.value) && typeof m.currency === "string";
-}
-
-/** A stored «Próximos pagos» entry the panel can draw. */
-function isUpcomingPayments(v: unknown): v is UpcomingPaymentsDto {
-  if (v == null || typeof v !== "object") return false;
-  const months = (v as { months?: unknown }).months;
-  return (
-    typeof (v as { unit?: unknown }).unit === "string" &&
-    Array.isArray(months) &&
-    months.every(
-      (m) =>
-        m != null &&
-        typeof m.pay_month === "string" &&
-        isMoney(m.total) &&
-        Number.isFinite(m.total_in_unit) &&
-        Array.isArray(m.items) &&
-        m.items.every(
-          (i: { kind?: unknown; due_iso?: unknown; amount?: unknown; amount_in_unit?: unknown }) =>
-            typeof i.kind === "string" &&
-            typeof i.due_iso === "string" &&
-            isMoney(i.amount) &&
-            Number.isFinite(i.amount_in_unit)
-        )
-    )
-  );
-}
-
-const UPCOMING_PAYMENTS = persistedPayload(
-  "upcoming_payments",
-  (v): v is UpcomingPaymentsDto => hasSchemaVersion(v, "upcoming_payments") && isUpcomingPayments(v)
-);
 
 /** Pay months shown before «Show more» (the server sends its whole horizon). */
 const COLLAPSED_MONTHS = 2;
@@ -212,20 +175,16 @@ function ItemLabel({ item }: { item: UpcomingPaymentItemDto }) {
  * beside its name, its payments below with the date and amount on the right. The first two months
  * show; «Show more» opens the rest of the server's horizon. The bills read in their own currency whatever the
  * display unit; in another unit the hover adds each amount in it (in the payload's own `unit`). The
- * panel is always there: dimmed and empty before the server has answered (no bundle and no stored
- * copy), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
+ * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
  * `data` is the bundle's block as the page shows it (held across a unit switch or a remount, dimmed,
- * in its own unit); `live` is this unit's own fetched block, the only one stored. The stored copy
- * paints only before anything was drawn for the panel in this session.
+ * in its own unit);
  */
 export function UpcomingPaymentsPanel({
   data: shown,
-  live,
   loading: shownLoading,
   error,
 }: {
   data: UpcomingPaymentsDto | null;
-  live: UpcomingPaymentsDto | null;
   loading: boolean;
   /** The bundle's load error (only when it has nothing to show). */
   error: unknown;
@@ -233,14 +192,9 @@ export function UpcomingPaymentsPanel({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { displayUnit } = useDisplayPreferences();
-  const { value: data, storedUnit } = usePersistedPayload(
-    UPCOMING_PAYMENTS,
-    { surface: "dashboard", unit: displayUnit, scope: [displayUnit] },
-    { shown, live, failed: error != null }
-  );
+  const data = shown;
   const unit = data?.unit ?? displayUnit;
-  // A stored copy of this unit paints undimmed (first paint); one held across a switch dims.
-  const loading = storedUnit != null ? storedUnit !== displayUnit : shownLoading;
+  const loading = shownLoading;
   if (error != null) {
     return (
       <PageGridTile id="cc-upcoming">

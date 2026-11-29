@@ -1,10 +1,8 @@
 /**
- * `schema_version` of each payload the client keeps in localStorage (docs/untangle-plan.md F8).
- * The server stamps it on the payload, the client stores and reads a payload under the version it
- * was built for and drops any other (`client/src/queries/persistedPayloadCache.ts`). Bump one when
- * the shape the client reads from it changes, including through a shared type (an expense row):
- * `npm run check:conventions` fails when a saved payload's type changed under the same version
- * (`scripts/check-persisted-payloads.mjs`); after a bump, record it with that script's `--write`.
+ * `schema_version` the server stamps on the payloads the client once kept in localStorage
+ * (docs/untangle-plan.md F8). The client no longer stores any payload (the boot sweep
+ * `sweepRetiredStorage` deletes the old `nw:cache:*` keys), so nothing reads these versions to
+ * accept or drop a copy; they remain the payloads' declared shape version.
  */
 export const DTO_SCHEMA_VERSIONS = {
   /**

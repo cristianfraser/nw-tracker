@@ -25,8 +25,6 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 const BAR_MAX_SIZE = 22;
 
-const CHART_ANIM_MS = 90;
-
 const DEPOSIT_CHART_CATEGORIES = ["real_estate", "cash", "brokerage", "inversiones"] as const;
 
 function allocationKeyForDepositChart(cat: DepositFlowCategory): "real_estate" | "cash_eqs" | "brokerage" | "retirement" {
@@ -140,8 +138,6 @@ export function DepositsByCategoryChart({
                 dataKey={b.dataKey}
                 name={b.name}
                 fill={b.color}
-                isAnimationActive
-                animationDuration={CHART_ANIM_MS}
                 maxBarSize={BAR_MAX_SIZE}
               />
             ))}
@@ -152,8 +148,6 @@ export function DepositsByCategoryChart({
               stroke="#e2e8f0"
               strokeWidth={2}
               dot={false}
-              isAnimationActive
-              animationDuration={CHART_ANIM_MS}
             />
         </AppComposedChart>
       </div>

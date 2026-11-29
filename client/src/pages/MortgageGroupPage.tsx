@@ -20,7 +20,7 @@ import depto from "../components/depto/Depto.module.css";
 import styles from "../components/liabilities/MortgageGroup.module.css";
 import type { MortgageGroupGlanceDto } from "../types";
 
-const BLANK = " ";
+const BLANK = "\u00a0";
 
 /**
  * Pasivos › mortgage (`/liabilities/mortgage`): the loan page's look over every loan of the group

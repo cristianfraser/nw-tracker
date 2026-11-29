@@ -4,8 +4,6 @@ import type { DisplayUnit } from "../../queries/keys";
 import { AppComposedChart } from "./AppComposedChart";
 import { AXIS_LINE_STROKE, CHART_TICK_STYLE, moneyYAxisProps, type resolvePeriodXAxis } from "./chartLayout";
 
-const CHART_ANIM_MS = 90;
-
 /** «Bruto vs líquido»: the payroll stack as bars under the gross line (the income page). */
 export function PayrollBreakdownChart({
   points,
@@ -59,8 +57,6 @@ export function PayrollBreakdownChart({
           name={s.key}
           fill={s.color}
           stackId="payroll"
-          isAnimationActive
-          animationDuration={CHART_ANIM_MS}
           maxBarSize={22}
         />
       ))}
@@ -71,8 +67,6 @@ export function PayrollBreakdownChart({
         stroke="#e2e8f0"
         strokeWidth={2}
         dot={false}
-        isAnimationActive
-        animationDuration={CHART_ANIM_MS}
       />
     </AppComposedChart>
   );
