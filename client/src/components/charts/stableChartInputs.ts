@@ -38,6 +38,8 @@ type SeriesProps = {
 /** A series' animation state across renders, and the stable callbacks that keep it. */
 type SeriesSlot = {
   running: boolean;
+  /** A plain bar growing for the chart's entrance: kept animating until Recharts reports its end. */
+  entranceGrow: boolean;
   epoch: number;
   onStart: (() => void) | undefined;
   onEnd: (() => void) | undefined;
@@ -130,7 +132,6 @@ export function useStableChartInputs<D>(
   const shape = useRef<{ key: string | null; until: number }>({ key: null, until: 0 });
   const series = useRef(new Map<string, SeriesSlot>());
   const wasAnimate = useRef(true);
-  const wasEntrance = useRef<EntrancePhase>(entrance.phase);
 
   let xKey: string | null = null;
   const seriesKeys: string[] = [];
@@ -155,11 +156,7 @@ export function useStableChartInputs<D>(
   // window, e.g. one first drawn in a hidden tab) gets a new key and remounts with no animation
   // state, so it cannot stay "animating". Only those: a remounted Line has not measured its path
   // yet, so the next change of shape would wipe it in from the left instead of tweening.
-  // The entrance ending while a bar still grows (its frames run on requestAnimationFrame, the
-  // entrance's end on a timer) is the same case.
-  const entranceEnded = wasEntrance.current === "running" && entrance.phase === "done";
-  wasEntrance.current = entrance.phase;
-  if ((wasAnimate.current && !animate) || entranceEnded) {
+  if (wasAnimate.current && !animate) {
     for (const slot of series.current.values()) {
       if (slot.running) {
         slot.running = false;
@@ -178,7 +175,7 @@ export function useStableChartInputs<D>(
     const id = `${base}:${n}`;
     let slot = series.current.get(id);
     if (slot == null) {
-      const created: SeriesSlot = { running: false, epoch: 0, onStart: undefined, onEnd: undefined, start: () => {}, end: () => {} };
+      const created: SeriesSlot = { running: false, entranceGrow: false, epoch: 0, onStart: undefined, onEnd: undefined, start: () => {}, end: () => {} };
       // One function per series for good: Recharts restarts an animation when its callbacks change.
       created.start = () => {
         created.running = true;
@@ -205,11 +202,16 @@ export function useStableChartInputs<D>(
     if (props.animationDuration == null) next.animationDuration = tweenMsFor(el.type);
     if (props.isAnimationActive === false || reducedMotion) {
       next.isAnimationActive = false;
-    } else if (entrance.phase === "running" && isBar) {
+    } else if (isBar && (entrance.phase === "running" || (slot.entranceGrow && slot.running))) {
+      // The entrance's grow, and its last frames after the entrance's own end (a timer, while the
+      // grow runs on animation frames): never switched off mid-way, which would stick Recharts'
+      // `isAnimating`, nor remounted, which would draw the bars again from zero.
+      slot.entranceGrow = true;
       next.isAnimationActive = true;
       next.animationDuration = entrance.ms;
-    } else if (entrance.phase !== "done" || !animate) {
-      next.isAnimationActive = false;
+    } else {
+      slot.entranceGrow = false;
+      if (entrance.phase !== "done" || !animate) next.isAnimationActive = false;
     }
     return cloneElement(el as ReactElement<SeriesProps>, next);
   };
