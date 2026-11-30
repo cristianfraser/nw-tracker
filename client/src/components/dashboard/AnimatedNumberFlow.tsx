@@ -1,8 +1,8 @@
 import NumberFlow, { type NumberFlowElement } from "@number-flow/react";
 import {
-  useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type ReactNode,
   type Ref,
@@ -17,6 +17,9 @@ function flash(el: HTMLElement, up: boolean): void {
   void el.offsetWidth;
   el.classList.add(up ? styles.flashUp! : styles.flashDown!);
 }
+
+/** The value last shown; `flash` when showing it flashed instead of rolling (and which way). */
+type SeenValue = { shown: string; value: number; unit: string | null; flash: { up: boolean } | null };
 
 const DEFAULT_EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
 const DEFAULT_DIGIT_DURATION_MS = 320;
@@ -60,7 +63,7 @@ export type AnimatedNumberFlowProps = NumberFlowPassthrough & {
   /** The currency the value is in (its payload's unit; null for a unitless figure, a percent); a
    * change of it rolls, never flashes. */
   unit: string | null;
-  /** The NumberFlow element itself. */
+  /** The NumberFlow element itself (null while the value is empty). */
   ref?: Ref<NumberFlowElement>;
 };
 
@@ -78,30 +81,37 @@ export function AnimatedNumberFlow({
   ref,
   ...rest
 }: AnimatedNumberFlowProps) {
-  const hostRef = useRef<NumberFlowElement | null>(null);
-  useImperativeHandle(ref, () => hostRef.current as NumberFlowElement);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
-  const last = useRef<{ shown: string; value: number; unit: string | null; settled: boolean } | null>(null);
+  // What the last value shown was, and whether showing it flashed. State, not a ref: the render
+  // that brings a new value decides from it whether the digits roll.
+  const [seen, setSeen] = useState<SeenValue | null>(null);
+  // Whether the last commit was a settled render (no `.is-loading` around it).
+  const [settled, setSettled] = useState(false);
 
   const flow = value == null ? null : mapDisplayValue(value);
   const shown = flow ? `${flow.prefix ?? ""}|${flow.value}|${flow.suffix ?? ""}` : "";
-  const prev = last.current;
-  const flashChange =
-    flashOnChange &&
-    NUMBER_CHANGE_FLASH_ENABLED &&
-    flow != null &&
-    value != null &&
-    prev != null &&
-    prev.settled &&
-    prev.unit === displayUnit &&
-    prev.shown !== shown;
+  if (flow != null && value != null && (seen == null || seen.shown !== shown || seen.unit !== displayUnit)) {
+    const flashes =
+      flashOnChange &&
+      NUMBER_CHANGE_FLASH_ENABLED &&
+      seen != null &&
+      settled &&
+      seen.unit === displayUnit &&
+      seen.shown !== shown;
+    setSeen({ shown, value, unit: displayUnit, flash: flashes ? { up: value > seen.value } : null });
+  }
+  const flashed = seen?.flash ?? null;
 
   useLayoutEffect(() => {
+    if (flashed && wrapRef.current) flash(wrapRef.current, flashed.up);
+  }, [flashed]);
+
+  // Every commit, on purpose: `.is-loading` is an ancestor's class and no prop says it changed.
+  // Setting the same answer again does not render again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
     const wrap = wrapRef.current;
-    if (flashChange && wrap && prev && value != null) flash(wrap, value > prev.value);
-    if (value != null) {
-      last.current = { shown, value, unit: displayUnit, settled: wrap != null && wrap.closest(".is-loading") == null };
-    }
+    if (value != null) setSettled(wrap != null && wrap.closest(".is-loading") == null);
   });
 
   const resolvedTransform = transformTiming ?? {
@@ -118,10 +128,10 @@ export function AnimatedNumberFlow({
   return (
     <span ref={wrapRef} className={wrapClassName}>
       <NumberFlow
-        ref={hostRef}
+        ref={ref}
         className={className}
         value={flow.value}
-        animated={flashChange ? false : animated}
+        animated={flashed ? false : animated}
         locales={flow.locales}
         format={flow.format}
         prefix={flow.prefix}
