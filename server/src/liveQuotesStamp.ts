@@ -14,6 +14,7 @@
  * Moves are kept in a bounded log. A `since` the log cannot answer — older than its oldest entry
  * once it has dropped some, or from before this process started — reads as "everything moved".
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { sortFxPairKeys } from "nw-tracker-contracts";
 
 export type LiveQuoteMoveSet = {
@@ -90,6 +91,25 @@ export function liveQuoteMovesSince(since: string | null | undefined): LiveQuote
   set.tickers = [...tickers].sort();
   set.fx = sortFxPairKeys(fx);
   return set;
+}
+
+/**
+ * A person's API write (`requestKind` "api-write"): the request itself and the change-log
+ * application after it answers run inside {@link runAsOwnWrite}. {@link noteDataWritten} does not
+ * announce what it applies there, since the client that wrote already refetches what it touched
+ * (its mutation's `resources`); announcing it would make every open query refetch after each
+ * edit. Writes by the ingest service, a script or another connection are announced.
+ */
+const ownWrite = new AsyncLocalStorage<true>();
+
+export function runAsOwnWrite<T>(fn: () => T): T {
+  return ownWrite.run(true, fn);
+}
+
+/** The change log was applied (`dropForChanges`): announce it as a data move, unless it is a person's own write. */
+export function noteDataWritten(): void {
+  if (ownWrite.getStore() === true) return;
+  noteLiveQuotesChanged(new Date().toISOString(), { data: true });
 }
 
 /** Tests only. */

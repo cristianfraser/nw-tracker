@@ -24,7 +24,7 @@ import { demoWriteQuotaMiddleware, startDemoResetScheduler } from "./demoWritabl
 import { registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
 import { ensureCacheFresh } from "./cacheRegistry.js";
-import { runAsOwnWrite } from "./ownWriteContext.js";
+import { runAsOwnWrite } from "./liveQuotesStamp.js";
 import { startDbBackupScheduler } from "./dbBackupScheduler.js";
 import { startLateDocumentCheck } from "./lateDocuments.js";
 import { startDemoMarketPublishJob } from "./demoMarketPublishJob.js";
@@ -118,7 +118,7 @@ app.use((req, res, next) => (req.path.startsWith("/api/ingest/") ? ingestJsonBod
 // deploy agent), apply the change log: the cache registry drops the families that read what the
 // request wrote and the warmer schedules a rebuild. A heartbeat, a claim or a run report writes
 // only the queue and the run log, which the log does not cover, so it drops nothing.
-// A person's write runs as an own write (`ownWriteContext.ts`), the log applied after it too: the
+// A person's write runs as an own write (`runAsOwnWrite`, liveQuotesStamp.ts), the log applied after it too: the
 // stamp does not announce it, since the client that wrote refetches what it touched.
 app.use((req, res, next) => {
   const { kind } = requestContext(req);
