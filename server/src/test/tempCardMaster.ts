@@ -1,3 +1,4 @@
+import type { CcIssuerSlug } from "../ccIssuers.js";
 import { db } from "../db.js";
 
 /**
@@ -5,7 +6,7 @@ import { db } from "../db.js";
  * (lines, anchors, valuations, billing snapshots) never land on the Vitest person's cards, whose
  * group totals other tests read. `deleteTempCardMaster` removes everything filed under it.
  */
-export function createTempCardMaster(opts: { issuer: "santander" | "bci" | "lonestar"; last4: string; key: string }): number {
+export function createTempCardMaster(opts: { issuer: CcIssuerSlug; last4: string; key: string }): number {
   const bucket = db
     .prepare(`SELECT id FROM asset_groups WHERE slug IN ('credit_card', 'credit_cards__credit_card') LIMIT 1`)
     .get() as { id: number };

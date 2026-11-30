@@ -213,6 +213,28 @@ export const CC_ISSUERS = [
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },
+  {
+    // A fictional bank for tests (docs/card-billing-frame-plan.md): a card billed in dollars with a
+    // euro side and cuota plans — the case of a foreign side and a plan inside a non-peso frame. Its
+    // other rules copy Lonestar's: a fixed close, the next cycle the day after, due 25 days later,
+    // no listing.
+    slug: "atlantic",
+    display_brand: "Atlantic",
+    statement_currencies: { primary: "usd", secondary: ["eur"] },
+    installments: true,
+    cuota_split: "floor_last_absorbs",
+    unbilled_listing: false,
+    listing_feed: null,
+    sort_order: 50,
+    derived_pay_by: { kind: "close_plus_days", days: 25 },
+    web_paste: { card_group: "ATLANTIC", sign: "charges_positive" },
+    close_day_offset_days: 1,
+    first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
+    parser_layout_prefixes: [],
+    monto_facturado_tolerance_pct: 0.005,
+    merchant_suffixes: null,
+    facturado_paid_at_merchant_prefixes: [],
+  },
 ] as const satisfies readonly CcIssuerDef[];
 
 export type CcIssuer = (typeof CC_ISSUERS)[number];
