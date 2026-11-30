@@ -57,6 +57,7 @@ describe("runNightly", () => {
       "fetch:fintual-docs",
       "fetch:apple-mail",
       "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
       "import:cfraser-inbox",
       "audit:cc-parse --if-stale",
       "import:santander-movements",
@@ -145,20 +146,28 @@ describe("runNightly", () => {
 
   it("imports payslips when the server asks, reading the portal only when told to fetch", async () => {
     const fetched = fakeRunner();
-    await runNightly(fetched.x, { ...NIGHTLY, payslips: { fetch: true, reason: "no payslip for 2030-09 yet" } });
-    expect(fetched.calls.filter((c) => /buk|payroll|previred/.test(c))).toEqual([
-      "fetch:buk-payslips",
+    await runNightly(fetched.x, { ...NIGHTLY, payslips: { fetch: true, reason: "no payslip for 2030-09 yet", period: "2030-09" } });
+    expect(fetched.calls.filter((c) => /buk-payslips|payroll|previred/.test(c))).toEqual([
+      "fetch:buk-payslips --unless-read=2030-09",
       "parse:payroll-liquidaciones",
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
     ]);
     const importOnly = fakeRunner();
-    await runNightly(importOnly.x, { ...NIGHTLY, payslips: { fetch: false, reason: "payslip 2030-09 has no deposit paired yet" } });
-    expect(importOnly.calls.some((c) => c.includes("fetch:buk-payslips"))).toBe(false);
+    await runNightly(importOnly.x, { ...NIGHTLY, payslips: { fetch: false, reason: "payslip 2030-09 has no deposit paired yet", period: null } });
+    expect(importOnly.calls.some((c) => c.startsWith("fetch:buk-payslips"))).toBe(false);
     expect(importOnly.calls).toContain("import:payroll-liquidaciones --no-strict");
     const quiet = fakeRunner();
     await runNightly(quiet.x, NIGHTLY);
-    expect(quiet.calls.some((c) => /buk|payroll/.test(c))).toBe(false);
+    expect(quiet.calls.some((c) => /buk-payslips |payroll/.test(c))).toBe(false);
+  });
+
+  it("imports the payslips the night a payslip mail was staged, without reading the portal", async () => {
+    const mailed = fakeRunner({ "fetch:buk-payslip-mails": { staged: 1 } });
+    await runNightly(mailed.x, NIGHTLY);
+    expect(mailed.calls.some((c) => c.startsWith("fetch:buk-payslips"))).toBe(false);
+    expect(mailed.calls).toContain("parse:payroll-liquidaciones");
+    expect(mailed.calls).toContain("import:payroll-liquidaciones --no-strict");
   });
 
 

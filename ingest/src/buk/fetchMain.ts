@@ -3,14 +3,18 @@
  *
  *   npm run fetch:buk-payslips -w nw-tracker-ingest              # downloads what is missing
  *   npm run fetch:buk-payslips -w nw-tracker-ingest -- --dry-run # lists, downloads nothing
+ *   npm run fetch:buk-payslips -w nw-tracker-ingest -- --unless-read=2026-11
+ *                                     # does nothing (no sign-in) when the portal's copy of that month is on file
  *
  * Buk signs in at `<company>.buk.cl/users/sign_in` in two steps (e-mail, then password) — the
  * e-mail is the WORK address, not the personal one (`cfraser/buk-fetch.json`, Keychain
  * `nw-tracker-buk`). The portal's «Últimas liquidaciones» shortcut leads to the employee's
  * liquidaciones table, one row per month («09-2026») with a print link to
- * `/cl/liquidacions/<id>.pdf`. Each month not already on disk is saved as
- * `cfraser/liquidaciones/<YYYY>/<YYYY-MM>.pdf` — the payslip parser reads the period from that
- * name — and the run ends there: `parse:payroll-liquidaciones` + `import:payroll-liquidaciones`
+ * `/cl/liquidacions/<id>.pdf`. Each month whose portal copy is not on disk is saved as that copy
+ * (`<YYYY>/sources/<YYYY-MM>.portal.pdf`, the web view beside it), and as the month's payslip
+ * `cfraser/liquidaciones/<YYYY>/<YYYY-MM>.pdf` when the mail has not brought it first
+ * (`payslipCopies.ts`) — the payslip parser reads the period from that name and holds every copy
+ * to it — and the run ends there: `parse:payroll-liquidaciones` + `import:payroll-liquidaciones`
  * take it from the folder, as for every other employer.
  *
  * Exit status: non-zero when the sign-in or the table read fails, or a download is not a PDF.
@@ -24,6 +28,7 @@ import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { assertRunAllowed, DEFAULT_MIN_INTERVAL_MINUTES } from "../runGuard.js";
+import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from "./payslipCopies.js";
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 
 const BANK = "buk" as const;
@@ -32,10 +37,7 @@ const BASE_URL = "https://webdoxclm.buk.cl";
 const dryRun = process.argv.includes("--dry-run");
 const background = process.argv.includes("--background");
 const force = process.argv.includes("--force");
-
-function liquidacionesDir(): string {
-  return path.join(resolveCfraserDir(), "liquidaciones");
-}
+const unlessRead = process.argv.find((a) => a.startsWith("--unless-read="))?.split("=")[1] ?? null;
 
 /** A screenshot and the page's text, for an unattended failure; returns where they went. */
 async function saveDiagnostics(page: Page, label: string): Promise<string> {
@@ -107,6 +109,10 @@ async function readPayslipTable(page: Page): Promise<PayslipRow[]> {
 }
 
 async function main(): Promise<number> {
+  if (unlessRead !== null && hasPayslipCopy(unlessRead, "portal")) {
+    console.log(`Buk: the portal's copy of ${unlessRead} is on file — nothing to read`);
+    return 0;
+  }
   const config = loadBankConfig(BANK);
   const password = readKeychainSecret(config.keychain_service, config.loginAccount);
   assertRunAllowed(BANK, DEFAULT_MIN_INTERVAL_MINUTES, force);
@@ -119,25 +125,29 @@ async function main(): Promise<number> {
     const rows = await readPayslipTable(page);
     log(`Buk: ${rows.length} liquidación(es) listed: ${rows.map((r) => r.period).join(", ")}`);
     for (const row of rows) {
-      const file = path.join(liquidacionesDir(), row.period.slice(0, 4), `${row.period}.pdf`);
-      if (fs.existsSync(file)) continue;
+      const copy = payslipCopyFile(row.period, "portal");
+      if (fs.existsSync(copy)) continue;
       if (dryRun) {
-        console.log(`  would save ${row.period} → ${path.relative(resolveCfraserDir(), file)}`);
+        console.log(`  would save ${row.period} → ${path.relative(resolveCfraserDir(), copy)}`);
         continue;
       }
       const res = await context.request.get(row.pdfUrl, { timeout: 90_000 });
       if (!res.ok()) throw new Error(`Buk: ${row.period} PDF answered HTTP ${res.status()}`);
       const body = await res.body();
       if (body.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error(`Buk: ${row.period} download is not a PDF`);
-      ensureDir(path.dirname(file));
-      fs.writeFileSync(file, body);
-      // The same liquidación as Buk renders it in the browser: kept beside the PDF as a second
-      // reading of the figures (the parser reads the PDF; the folder scan takes *.pdf only).
+      // The same liquidación as Buk renders it in the browser: kept beside the copy as another
+      // reading of the figures (the parser reads PDFs only).
       const html = await context.request.get(row.pdfUrl.replace(/\.pdf$/, ""), { timeout: 90_000 });
       if (!html.ok()) throw new Error(`Buk: ${row.period} web view answered HTTP ${html.status()}`);
-      fs.writeFileSync(file.replace(/\.pdf$/, ".html"), await html.body());
+      const staged = path.join(ensureDir(path.dirname(copy)), `.${row.period}.portal.tmp`);
+      fs.writeFileSync(staged, body);
+      const { becamePayslip } = keepPayslipCopy(row.period, "portal", staged);
+      fs.writeFileSync(payslipCopyFile(row.period, "portal", "html"), await html.body());
       saved += 1;
-      console.log(`  saved ${row.period} → ${path.relative(resolveCfraserDir(), file)} (${body.length} bytes)`);
+      console.log(
+        `  saved ${row.period} → ${path.relative(resolveCfraserDir(), copy)} (${body.length} bytes)` +
+          (becamePayslip ? ` and ${path.relative(resolveCfraserDir(), payslipFile(row.period))}` : "")
+      );
     }
   } finally {
     await context.close();

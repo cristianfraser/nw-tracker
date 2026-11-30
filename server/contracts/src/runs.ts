@@ -80,9 +80,19 @@ export const ingestRunRequestSchema = z
       .default(null),
     /**
      * Nightly only: import the payslips this run, and first read the payroll portal when `fetch`
-     * (from the 1st of a month until the previous month's payslip is stored). Absent = no.
+     * (from the 1st through the 15th of a month, for the previous month: `period`, YYYY-MM; the
+     * feeder skips the portal once it holds the portal's copy of that month). Absent = no.
      */
-    payslips: z.object({ fetch: z.boolean(), reason: z.string().min(1) }).strict().nullable().default(null),
+    payslips: z
+      .object({
+        fetch: z.boolean(),
+        reason: z.string().min(1),
+        period: z.string().regex(/^\d{4}-\d{2}$/).nullable().default(null),
+      })
+      .strict()
+      .refine((p) => !p.fetch || p.period !== null, { message: "a payslips fetch names its period" })
+      .nullable()
+      .default(null),
     /**
      * Either kind: read the mortgage lender's portal this run, and why — `quote` from 07:00 on the
      * 11th until the cycle's cuota is quoted, `posted` once a payment receipt has arrived for a cuota

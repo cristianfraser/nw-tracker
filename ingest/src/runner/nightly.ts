@@ -32,8 +32,9 @@ export type NightlyOptions = {
   /** NW_TRACKER_AFC_APPLY=1: the certificate's missing contributions and the cartolas' true-ups are written. */
   afcApply: boolean;
   /** The server's request to import the payslips tonight (reading the payroll portal first when
-   *  `fetch`), and why; null = not tonight. */
-  payslips: { fetch: boolean; reason: string } | null;
+   *  `fetch`, for `period`), and why; null = not tonight — unless a payslip mail was staged this
+   *  run, which is imported whatever the server said. */
+  payslips: { fetch: boolean; reason: string; period: string | null } | null;
   /** The server's request to read MetLife's portal tonight (`quote` | `posted`), or null. */
   metlifeRead: IngestRunRequest["metlife_read"];
 };
@@ -44,6 +45,7 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   const dry = (label: string) => `${label} (dry run)`;
   let santander: SantanderFetchOutcome | null = null;
   let afcCartolasSaved = 0;
+  let payslipMailsSaved = 0;
 
   // 1. Santander web session — daily movements (card + checking) plus the facturación JSON.
   if (o.dryRun) {
@@ -54,8 +56,8 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   }
 
   // 1b–1e. Documents out of Gmail: Santander's monthly PDFs, Lider boletas, the BCI Lider
-  // statement, Fintual's Acciones documents, Apple's receipts and subscription notices.
-  // Ledger-keyed, so a no-op except when mail landed.
+  // statement, Fintual's Acciones documents, Apple's receipts and subscription notices, the AFC's
+  // cartolas, the employer's payslips. Ledger-keyed, so a no-op except when mail landed.
   for (const [label, script] of [
     ["Santander e-mail documents", "fetch:santander-docs"],
     ["Lider boletas", "fetch:lider-boletas"],
@@ -63,11 +65,13 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
     ["Fintual Acciones documents", "fetch:fintual-docs"],
     ["Apple receipts e-mail", "fetch:apple-mail"],
     ["AFC cartolas e-mail", "fetch:afc-cartolas"],
+    ["Buk payslip e-mail", "fetch:buk-payslip-mails"],
   ] as const) {
     if (o.dryRun) await x.step(dry(label), ingest(script, "--dry-run"));
     else {
       const r = await x.step(label, ingest(script));
       if (script === "fetch:afc-cartolas") afcCartolasSaved = r.result.staged ?? 0;
+      if (script === "fetch:buk-payslip-mails") payslipMailsSaved = r.result.staged ?? 0;
     }
   }
 
@@ -185,15 +189,21 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
     await x.step(o.afcApply ? "AFC (apply)" : "AFC (report only)", ingest("fetch:afc", ...args));
   }
 
-  // 5c. Payslips, when the server asks: the portal from the 1st until last month's payslip is in,
-  // the import alone while the newest one waits for its deposit (the cartola pairs it).
-  if (o.payslips == null) {
+  // 5c. Payslips, when the server asks — the portal from the 1st through the 15th for last month's
+  // copy (skipped by the fetcher once on file), the import alone while the newest one waits for
+  // its deposit (the cartola pairs it) — or when a payslip mail was staged tonight.
+  const payslips =
+    o.payslips ?? (payslipMailsSaved > 0 ? { fetch: false, reason: `${payslipMailsSaved} payslip mail(s) staged tonight`, period: null } : null);
+  if (payslips == null) {
     x.note("=== payslips (not tonight)");
   } else if (o.dryRun) {
-    x.note(`=== (dry run) skipping payslips (${o.payslips.reason})`);
+    x.note(`=== (dry run) skipping payslips (${payslips.reason})`);
   } else {
-    x.note(`payslips: ${o.payslips.reason}`);
-    if (o.payslips.fetch) await x.step("fetch Buk payslips", ingest("fetch:buk-payslips"));
+    x.note(`payslips: ${payslips.reason}${o.payslips && payslipMailsSaved > 0 ? `; ${payslipMailsSaved} payslip mail(s) staged tonight` : ""}`);
+    if (payslips.fetch) {
+      if (!payslips.period) throw new Error("payslips: a portal fetch without its period");
+      await x.step("fetch Buk payslips", ingest("fetch:buk-payslips", `--unless-read=${payslips.period}`));
+    }
     await x.step("parse payslips", ingest("parse:payroll-liquidaciones"));
     // The months' legal parameters the payslip checks read (Previred; only new months are fetched).
     await x.step("payroll parameters", ingest("import:previred-indicators"));

@@ -1183,9 +1183,10 @@ def detect_pension_fund(text: str, fmt: str) -> Optional[str]:
     raise ValueError("payslip: no AFP named")
 
 
-def parse_payroll_pdf(path: Path) -> Dict[str, Any]:
+def parse_payroll_pdf(path: Path, period_month: Optional[str] = None) -> Dict[str, Any]:
+    """`period_month` defaults to the one the file name gives (a copy under `sources/` passes its payslip's)."""
     text = extract_payroll_pdf_text(path)
-    period_month = period_month_from_path(path)
+    period_month = period_month or period_month_from_path(path)
     fmt = detect_format(text)
     if fmt == "buk":
         parsed = parse_buk(text, period_month)
@@ -1246,10 +1247,65 @@ def write_cache(path: Path, version: str, parsed: Dict[str, Any]) -> None:
     cache_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+# A month's payslip may reach us from more than one source (the employer's mail, its portal): each
+# source keeps its copy as `<YYYY>/sources/<name>.<source>.pdf` beside the month's payslip
+# `<YYYY>/<name>.pdf` (ingest/src/buk/payslipCopies.ts). The copies are not payslips of their own:
+# each must read exactly as the payslip does, or the month fails.
+COPIES_DIRNAME = "sources"
+
+
+def is_copy_path(path: Path) -> bool:
+    return COPIES_DIRNAME in path.relative_to(LIQUIDACIONES_DIR).parts[:-1]
+
+
 def list_pdf_paths() -> List[Path]:
     if not LIQUIDACIONES_DIR.is_dir():
         raise RuntimeError(f"liquidaciones dir not found: {LIQUIDACIONES_DIR}")
-    return sorted(LIQUIDACIONES_DIR.rglob("*.pdf"))
+    return sorted(p for p in LIQUIDACIONES_DIR.rglob("*.pdf") if not is_copy_path(p))
+
+
+def copy_paths_for(payslip: Path) -> List[Path]:
+    """The sources' copies of one payslip («2026-11.pdf» → sources/2026-11.mail.pdf, …)."""
+    folder = payslip.parent / COPIES_DIRNAME
+    if not folder.is_dir():
+        return []
+    return sorted(folder.glob(f"{payslip.stem}.*.pdf"))
+
+
+def orphan_copy_paths() -> List[Path]:
+    """Copies whose payslip is not on file (a writer always keeps the payslip with its first copy)."""
+    orphans = []
+    for p in sorted(LIQUIDACIONES_DIR.rglob("*.pdf")):
+        if not is_copy_path(p):
+            continue
+        payslip = p.parent.parent / f"{p.name.split('.', 1)[0]}.pdf"
+        if not payslip.is_file():
+            orphans.append(p)
+    return orphans
+
+
+def reading_differences(payslip: Dict[str, Any], copy: Dict[str, Any]) -> List[str]:
+    """Every field (and printed line) where a copy's reading differs from the payslip's; [] = same."""
+    diffs: List[str] = []
+    for key in sorted((set(payslip) | set(copy)) - {"source_pdf", "lines"}):
+        if payslip.get(key) != copy.get(key):
+            diffs.append(f"{key}: {payslip.get(key)!r} ≠ {copy.get(key)!r}")
+    a_lines, b_lines = payslip.get("lines") or [], copy.get("lines") or []
+    if len(a_lines) != len(b_lines):
+        diffs.append(f"lines: {len(a_lines)} ≠ {len(b_lines)}")
+    for i, (a, b) in enumerate(zip(a_lines, b_lines)):
+        if a != b:
+            diffs.append(f"lines[{i}]: {a!r} ≠ {b!r}")
+    return diffs
+
+
+def check_copies(payslip_path: Path, parsed: Dict[str, Any]) -> None:
+    """Throws naming every difference when a source's copy does not read as the payslip does."""
+    for copy in copy_paths_for(payslip_path):
+        reading = parse_payroll_pdf(copy, parsed["period_month"])
+        diffs = reading_differences(parsed, reading)
+        if diffs:
+            raise ValueError(f"its copy {rel_source_pdf(copy)} reads differently: " + "; ".join(diffs))
 
 
 def main() -> int:
@@ -1274,18 +1330,24 @@ def main() -> int:
             skipped.append(rel)
             continue
         use_cache = not args.no_cache and not args.force_reparse
-        cached = load_cache(path, version) if use_cache else None
-        if cached is not None:
-            parsed_rows.append(cached)
-            continue
         try:
-            parsed = parse_payroll_pdf(path)
-            write_cache(path, version, parsed)
+            parsed = load_cache(path, version) if use_cache else None
+            fresh = parsed is None
+            if parsed is None:
+                parsed = parse_payroll_pdf(path)
+                write_cache(path, version, parsed)
+            # Copies are read every run (a new one arrives after its payslip was cached).
+            check_copies(path, parsed)
             parsed_rows.append(parsed)
-            print(f"  ok {rel} liquido={parsed['liquido_clp']:,} ({parsed['format']})")
+            if fresh:
+                print(f"  ok {rel} liquido={parsed['liquido_clp']:,} ({parsed['format']})")
         except Exception as e:
             failures.append(f"{rel}: {e}")
             print(f"  FAIL {rel}: {e}", file=sys.stderr)
+
+    for orphan in orphan_copy_paths():
+        failures.append(f"{rel_source_pdf(orphan)}: a copy whose payslip is not on file")
+        print(f"  FAIL {rel_source_pdf(orphan)}: a copy whose payslip is not on file", file=sys.stderr)
 
     index_path = PARSE_CACHE_DIR / "all.json"
     PARSE_CACHE_DIR.mkdir(parents=True, exist_ok=True)

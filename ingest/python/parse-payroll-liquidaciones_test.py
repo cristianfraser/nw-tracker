@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -235,6 +236,49 @@ class FiniquitoTest(unittest.TestCase):
 
     def test_second_document_of_a_month(self) -> None:
         self.assertEqual(mod.period_month_from_path(Path("2030/2030-03-finiquito.pdf")), "2030-03")
+
+
+class SourceCopiesTest(unittest.TestCase):
+    """A month's copies from each source (mail, portal) live under `sources/` and must read alike."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.saved_dir = mod.LIQUIDACIONES_DIR
+        mod.LIQUIDACIONES_DIR = self.root
+        for rel in ("2030/2030-03.pdf", "2030/sources/2030-03.mail.pdf", "2030/sources/2030-03.portal.pdf",
+                    "2030/2030-03-finiquito.pdf", "2030/sources/2030-02.portal.pdf"):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_bytes(b"%PDF-")
+
+    def tearDown(self) -> None:
+        mod.LIQUIDACIONES_DIR = self.saved_dir
+        self.tmp.cleanup()
+
+    def test_copies_are_not_payslips_of_their_own(self) -> None:
+        self.assertEqual([p.relative_to(self.root).as_posix() for p in mod.list_pdf_paths()],
+                         ["2030/2030-03-finiquito.pdf", "2030/2030-03.pdf"])
+
+    def test_a_payslip_finds_its_own_copies_only(self) -> None:
+        self.assertEqual([p.name for p in mod.copy_paths_for(self.root / "2030/2030-03.pdf")],
+                         ["2030-03.mail.pdf", "2030-03.portal.pdf"])
+        self.assertEqual(mod.copy_paths_for(self.root / "2030/2030-03-finiquito.pdf"), [])
+
+    def test_a_copy_without_its_payslip_is_an_orphan(self) -> None:
+        self.assertEqual([p.name for p in mod.orphan_copy_paths()], ["2030-02.portal.pdf"])
+
+    def test_readings_alike_but_for_the_file_have_no_difference(self) -> None:
+        reading = {"source_pdf": "a.pdf", "liquido_clp": 1_000, "lines": [{"position": 0, "label": "Sueldo base", "amount": 1_000}]}
+        self.assertEqual(mod.reading_differences(reading, {**reading, "source_pdf": "b.pdf"}), [])
+
+    def test_every_difference_is_named(self) -> None:
+        a = {"liquido_clp": 1_000, "lines": [{"position": 0, "label": "Sueldo base", "amount": 1_000}]}
+        b = {"liquido_clp": 1_001, "lines": [{"position": 0, "label": "Sueldo base", "amount": 1_001}]}
+        diffs = mod.reading_differences(a, b)
+        self.assertEqual(len(diffs), 2)
+        self.assertTrue(diffs[0].startswith("liquido_clp: 1000 ≠ 1001"))
+        self.assertTrue(diffs[1].startswith("lines[0]:"))
+        self.assertEqual(mod.reading_differences(a, {**a, "lines": []}), ["lines: 1 ≠ 0"])
 
 
 if __name__ == "__main__":

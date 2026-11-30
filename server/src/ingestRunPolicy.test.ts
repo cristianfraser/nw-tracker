@@ -194,10 +194,24 @@ describe("decidePayslipsRun", () => {
 
   it("reads the portal from the 1st through the 15th while last month's payslip is missing", () => {
     const latest = { period: "2026-09", paired: true };
-    expect(decidePayslipsRun({ now: nightOf("2026-11-01"), latest })).toEqual({ fetch: true, reason: "no payslip for 2026-10 yet" });
+    expect(decidePayslipsRun({ now: nightOf("2026-11-01"), latest })).toEqual({
+      fetch: true,
+      reason: "no payslip for 2026-10 yet",
+      period: "2026-10",
+    });
     expect(decidePayslipsRun({ now: nightOf("2026-11-15"), latest })?.fetch).toBe(true);
     expect(decidePayslipsRun({ now: nightOf("2026-11-16"), latest })).toBeNull();
     expect(decidePayslipsRun({ now: nightOf("2026-11-01"), latest: null })?.fetch).toBe(true);
+  });
+
+  it("still asks for the portal's copy when the mailed payslip is already stored", () => {
+    const latest = { period: "2026-11", paired: true };
+    expect(decidePayslipsRun({ now: nightOf("2026-12-01"), latest })).toEqual({
+      fetch: true,
+      reason: "the portal's copy of 2026-11 (second reading; skipped once on file)",
+      period: "2026-11",
+    });
+    expect(decidePayslipsRun({ now: nightOf("2026-12-16"), latest })).toBeNull();
   });
 
   it("reads January's for December across the year", () => {
@@ -207,11 +221,14 @@ describe("decidePayslipsRun", () => {
   });
 
   it("imports alone while the newest payslip waits for its deposit, then stops", () => {
-    expect(decidePayslipsRun({ now: nightOf("2026-10-06"), latest: { period: "2026-09", paired: false } })).toEqual({
+    expect(decidePayslipsRun({ now: nightOf("2026-10-20"), latest: { period: "2026-09", paired: false } })).toEqual({
       fetch: false,
       reason: "payslip 2026-09 has no deposit paired yet",
+      period: null,
     });
-    expect(decidePayslipsRun({ now: nightOf("2026-10-06"), latest: { period: "2026-09", paired: true } })).toBeNull();
+    // The mailed payslip of the month, stored on payday before its deposit is paired.
+    expect(decidePayslipsRun({ now: nightOf("2026-11-30"), latest: { period: "2026-11", paired: false } })?.fetch).toBe(false);
+    expect(decidePayslipsRun({ now: nightOf("2026-10-20"), latest: { period: "2026-09", paired: true } })).toBeNull();
     // An old unpaired payslip (the 2017 ones no deposit pays) never keeps the import running.
     expect(decidePayslipsRun({ now: nightOf("2026-10-20"), latest: { period: "2026-08", paired: false } })).toBeNull();
   });

@@ -17,6 +17,7 @@
     "fetch:afc-cartolas": "tsx src/email/fetchMailMain.ts afc-cartolas",
     "fetch:metlife": "tsx src/metlife/fetchMain.ts",
     "fetch:buk-payslips": "tsx src/buk/fetchMain.ts",
+    "fetch:buk-payslip-mails": "tsx src/email/fetchMailMain.ts buk-payslip-mails",
     "parse:afp-uno-certificate": "tsx src/afpUno/parseCertificateMain.ts",
     "fetch:emails": "tsx src/email/main.ts",
     "fetch:santander-docs": "tsx src/email/fetchMailMain.ts santander-docs",
