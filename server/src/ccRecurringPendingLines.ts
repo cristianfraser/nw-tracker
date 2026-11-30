@@ -81,7 +81,10 @@ export function planRecurringPendingReplacement(accountId: number): RecurringPen
         `SELECT l.id, l.merchant, l.amount, l.currency, l.transaction_date,
                 CASE WHEN s.source_kind IN ('listing_open', 'listing_other') THEN 1 ELSE 0 END AS bucket
          FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ?`
+         WHERE s.account_id = ?
+           -- A line converted to cuotas is its plan's purchase: never another's pending listing,
+           -- nor the line that takes one over (the carry would hand it the plan's flow).
+           AND NOT EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id)`
       )
       .all(accountId) as CardLine[]
   )

@@ -34,16 +34,28 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
   if (annulledOn > chileCalendarTodayYmd()) throw new InputError("annulled_on cannot be after today");
   const line = db
     .prepare(
-      `SELECT l.id, l.transaction_date, l.posting_date, l.amount, l.installment_flag, s.account_id, s.source_kind
+      `SELECT l.id, l.transaction_date, l.posting_date, l.amount, l.installment_flag, s.account_id, s.source_kind,
+              EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`
     )
     .get(lineId) as
-    | { id: number; transaction_date: string | null; posting_date: string | null; amount: number | null; installment_flag: number; account_id: number; source_kind: string }
+    | {
+        id: number;
+        transaction_date: string | null;
+        posting_date: string | null;
+        amount: number | null;
+        installment_flag: number;
+        account_id: number;
+        source_kind: string;
+        under_plan: 0 | 1;
+      }
     | undefined;
   if (!line) throw new InputError("statement line not found");
   if (line.account_id !== accountId) throw new InputError("statement line not on this account");
   if (!isListingSourceKind(line.source_kind)) throw new InputError("only lines of an open listing bucket can be annulled");
   if (line.installment_flag) throw new InputError("a cuota line cannot be annulled");
+  // A line converted to cuotas is its plan's purchase: annulling it alone would leave the plan billing.
+  if (line.under_plan) throw new InputError("a purchase in cuotas cannot be annulled: turn it back into one charge first");
   if (line.amount == null || !(line.amount > 0)) throw new InputError("only a charge can be annulled");
   const purchaseDate =
     normalizeTransactionDateIso(line.transaction_date ?? "") ?? normalizeTransactionDateIso(line.posting_date ?? "");

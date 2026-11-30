@@ -14,6 +14,7 @@ import { convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPur
 import { supersededOneShotLineIds } from "./cards/purchases.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import { pairBucketWithFeed } from "./ccFeedMirror.js";
+import { markAnnulledPurchaseManually } from "./ccAnnulledPurchaseManual.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listStatementLineIdsForPurchaseKey } from "./ccExpenseCategories.js";
 import { planOneShotLinesSupersededByInstallmentPurchases } from "./ccCrossImportDedupe.js";
@@ -115,6 +116,12 @@ describe("converting one of two identical purchases to cuotas", () => {
     // The feed mirror and the cupo-gap check annul or remove only the lines this returns.
     const { unlisted } = pairBucketWithFeed(accountId, { windowStartIso: "2026-01-01", currencies: new Set(["clp"]), feedLines: [] });
     expect(unlisted.map((l) => l.id)).toEqual([plain]);
+  });
+
+  it("a converted line cannot be annulled on its own (its plan would keep billing)", () => {
+    const converted = pastedLine(140_000, "vitest-twinconv-x");
+    convert(converted);
+    expect(() => markAnnulledPurchaseManually(accountId, converted, "2026-05-10")).toThrow(/cuotas/);
   });
 
   it("converting the later twin first covers that line, not the earlier one", () => {

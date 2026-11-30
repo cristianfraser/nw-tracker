@@ -7,6 +7,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { ufProjector } from "./ufProjection.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { convertStatementLineToInstallmentPurchase } from "./ccInstallmentManual.js";
 
 const restoreTables = snapshotTables([
   "cc_statements",
@@ -16,6 +17,7 @@ const restoreTables = snapshotTables([
   "valuations",
   "cc_owed_anchors",
   "import_batches",
+  "cc_installment_purchases",
 ]);
 
 const NAME = "vitest-recurring-pending";
@@ -78,5 +80,25 @@ describe("replaceRecurringPendingLines", () => {
     expect(r.recurring_pending?.replaced[0]).toMatchObject({ entry: NAME, amount_clp: pesos, pending_on: pending });
     expect(linesNamed("VITEST CONVENIO")).toBe(1);
     expect(linesNamed("VITEST SEGURO")).toBe(1);
+  });
+
+  it("a pending listing converted to cuotas is its plan's purchase: the posted line does not replace it", () => {
+    const posted2 = chileCalendarAddDays(today, -1);
+    const pending2 = chileCalendarAddDays(today, -6);
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted2));
+    feed(pending2, "VITEST CONVENIO", pesos);
+    const line = (
+      db
+        .prepare(
+          `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+           WHERE s.account_id = ? AND l.merchant = 'VITEST CONVENIO' AND l.amount = ?`
+        )
+        .get(master, pesos) as { id: number }
+    ).id;
+    convertStatementLineToInstallmentPurchase(master, line, 3);
+
+    const r = feed(posted2, "VITEST SEGURO", pesos);
+    expect(r.recurring_pending?.replaced ?? []).toEqual([]);
+    expect(db.prepare(`SELECT 1 FROM cc_statement_lines WHERE id = ?`).get(line)).toBeDefined();
   });
 });
