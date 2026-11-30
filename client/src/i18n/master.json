@@ -1567,10 +1567,6 @@
         "en": "Nothing due in the coming months.",
         "es": "Nada por pagar en los próximos meses."
       },
-      "billedOf": {
-        "en": "of {{amount}}",
-        "es": "de {{amount}}"
-      },
       "partlyPaidHint": {
         "en": "Still owed after the payments and credits since the close. The facturación billed {{amount}}.",
         "es": "Lo que queda tras los pagos y abonos desde el cierre. La facturación fue de {{amount}}."

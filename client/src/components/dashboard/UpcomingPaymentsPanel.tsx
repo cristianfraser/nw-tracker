@@ -77,7 +77,7 @@ function withUnitHint(hint: string | undefined, amount: Money, amountInUnit: num
   return hint ? `${hint} · ${inUnit}` : inUnit;
 }
 
-/** What is owed: a card's after its payments (with the facturación beside it once part is paid), the mortgage's range. */
+/** What is owed: a card's after its payments (the facturación on hover once part is paid), the mortgage's range. */
 function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string }) {
   const { t } = useTranslation();
   const card: CcUpcomingPaymentRowDto | null = item.card;
@@ -88,7 +88,7 @@ function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string
         className="mono"
         title={withUnitHint(t("dashboard.ccUpcoming.partlyPaidHint", { amount: billed }), item.amount, item.amount_in_unit, unit)}
       >
-        {formatMoney(card.amount)} <span className="muted">{t("dashboard.ccUpcoming.billedOf", { amount: billed })}</span>
+        {formatMoney(card.amount)}
       </span>
     );
   }
