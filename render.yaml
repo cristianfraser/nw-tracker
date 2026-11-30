@@ -76,8 +76,13 @@ services:
     # and the boot warm of the US-chapter demo died there («heap out of memory», a restart loop)
     # until the %-chains stopped retaining whole daily payloads (server/src/dailyPctSeries.ts;
     # ~200 MB after). 320 MB leaves the warm headroom and still fits the instance beside the
-    # process's own ~130 MB; the warm's log line prints the heap it used.
-    startCommand: NODE_OPTIONS=--max-old-space-size=320 npm run serve -w nw-tracker-server
+    # process's own ~100 MB outside the heap; the warm's log line prints the heap it used.
+    # node is started directly, with tsx as its loader (what the `serve` script does, in one
+    # process): `npm run serve` kept npm (~55 MB) and tsx's launcher (~45 MB) alive beside the
+    # server for the life of the instance, which put the total over the 512 MB (the heap fills its
+    # limit before V8 collects hard, and what it frees is not handed back) — the instance sat at
+    # 500 MB asleep and failed its health check at the next wake (2026-11-26, 2026-11-30).
+    startCommand: cd server && exec node --max-old-space-size=320 --import tsx src/index.ts
     healthCheckPath: /api/health
     # Persistent disk for the visit analytics only. The synthetic demo DB
     # (NW_TRACKER_TEST_DB, a relative path → server/data/, ephemeral) still regenerates
