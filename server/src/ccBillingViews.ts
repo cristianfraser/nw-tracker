@@ -446,6 +446,12 @@ export function paymentAbonosForBillingMonth(
   return sum;
 }
 
+/** The open month's facturado before rounding: all lines in the frame less the pending cuota purchases, clamped once at zero. */
+export function openMonthFacturadoFrameSum(charges: number, pendingCuotaPurchases: number): number {
+  const net = charges - pendingCuotaPurchases;
+  return net > 0 ? net : 0;
+}
+
 /**
  * Open-month facturado from imported statement lines only (matches facturación modal scope).
  * PAGOs are NOT netted here: a PAGO in the open cycle settles the *prior* facturación, so it
@@ -454,8 +460,8 @@ export function paymentAbonosForBillingMonth(
  * the total negative and the clamp collapsed facturado to cuota-only. Matches the closed-month
  * convention (`facturadoFromStatement` = charges + cuotas, payment merchants excluded). Payments
  * belong to the balance roll-forward only (see `buildBillingDetailByMonthInner`). The ≥0 clamp
- * stays for the refund-heavy edge (non-payment negative lines still net inside the sum), per
- * currency. In the card's billing frame (`cardBillingCurrency`).
+ * stays for the refund-heavy edge (non-payment negative lines still net inside the sum).
+ * In the card's billing frame (`cardBillingCurrency`).
  */
 export function facturadoFromOpenMonthStatementLines(
   accountId: number,
@@ -466,20 +472,10 @@ export function facturadoFromOpenMonthStatementLines(
   // A cuota purchase the feed typed but whose plan is not known yet is not billed in its cycle
   // (cuota comercio: nothing; precio contado: one cuota of an unknown count) — `ccFeedCuotaPurchases.ts`.
   const pendingCuotaPurchases = cuotaPurchaseLinesByBucketMonth(accountId).get(billingMonth) ?? 0;
-  // The ≥ 0 clamp applies per currency: the frame's own lines (less the pending cuota purchases,
-  // which are in the frame) and each foreign side in the frame on its own. A clamp of the mixed sum
-  // could flip with a foreign rate and break the statement-frame split's affinity
-  // (`ccStatementOwedByCurrencyByMonth`); a clamp per currency is linear in each rate.
-  const charges = incrementalChargesForBillingMonth(accountId, billingMonth, rates);
-  let foreignInFrame = 0;
-  let clamped = 0;
-  for (const v of openMonthForeignFacturado(accountId, billingMonth, rates).values()) {
-    foreignInFrame += v.frame;
-    if (v.frame > 0) clamped += v.frame;
-  }
-  const own = charges - foreignInFrame - pendingCuotaPurchases;
-  if (own > 0) clamped += own;
-  return roundToCurrency(clamped, frame);
+  // One ≥ 0 clamp on the frame-valued sum of every line (foreign lines converted with the debt-frame
+  // rate) less the pending cuota purchases, on purpose and unchanged from the peso-only code: a
+  // per-currency clamp would change what an open month with a foreign refund reads.
+  return roundToCurrency(openMonthFacturadoFrameSum(incrementalChargesForBillingMonth(accountId, billingMonth, rates), pendingCuotaPurchases), frame);
 }
 
 /** A feed-typed cuota purchase still waiting for its plan: the count is not known yet. */
@@ -1082,10 +1078,10 @@ function applyFacturacionForeignRates(accountId: number, rows: CcFacturacionRow[
       const rate = rates.get(row.billing_month);
       if (!rate) throw new Error(`Account ${accountId}: no ${currency.toUpperCase()} rate for facturación ${row.billing_month}`);
       const entry = facturadoForeignIn(row, currency)!;
-      entry.rate = rate.clp_per_unit;
+      entry.rate = rate.frame_per_unit;
       entry.rate_source = rate.source;
       if (entry.amount == null) continue;
-      entry.billing_amount = roundToCurrency(entry.amount * rate.clp_per_unit, frame);
+      entry.billing_amount = roundToCurrency(entry.amount * rate.frame_per_unit, frame);
       const total = (row.facturado ?? 0) + row.facturado_foreign.reduce((s, f) => s + (f.billing_amount ?? 0), 0);
       row.facturado_total = row.facturado_total == null && total <= 0 ? null : total;
     }
@@ -1214,7 +1210,7 @@ export function facturacionForeignRateWithSourceResolver(
         },
       ]);
       const r = rates.get(billingMonth)!;
-      byMonth.set(billingMonth, { clp_per_unit: r.clp_per_unit, source: r.source });
+      byMonth.set(billingMonth, { clp_per_unit: r.frame_per_unit, source: r.source });
     }
     const rate = byMonth.get(billingMonth)!;
     if (rate.clp_per_unit == null || rate.source == null) {
