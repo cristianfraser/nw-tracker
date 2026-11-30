@@ -67,7 +67,8 @@ export const queryKeys = {
     withEntity(["groupConsolidatedTables", group, unit] as const, 2),
   groupPeriodReturns: (group: string, unit: DisplayUnit) =>
     withEntity(["groupPeriodReturns", group, unit] as const, 2),
-  latestMovements: (limit: number, unit: DisplayUnit) => withEntity(["latestMovements", limit, unit] as const, 2),
+  // One entity whatever the limit: the list grows its window, holding the rows it shows meanwhile.
+  latestMovements: (limit: number, unit: DisplayUnit) => withEntity(["latestMovements", limit, unit] as const, 1),
   latestMovementsAll: () => ["latestMovements"] as const,
   groupConsolidatedMonthlyPage: (
     group: string,

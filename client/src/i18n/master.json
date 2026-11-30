@@ -1643,10 +1643,6 @@
         "en": "Show more",
         "es": "Ver más"
       },
-      "showLess": {
-        "en": "Show less",
-        "es": "Ver menos"
-      },
       "kindMortgage": {
         "en": "Mortgage",
         "es": "Dividendo"
@@ -1854,9 +1850,9 @@
         "en": "No recent movements",
         "es": "Sin movimientos recientes"
       },
-      "showMore": {
-        "en": "Show more",
-        "es": "Ver más"
+      "seeAll": {
+        "en": "See every movement in Expenses",
+        "es": "Ver todos los movimientos en Gastos"
       },
       "cardPayment": { "en": "Payment to {{brand}} ·{{last4}} · from {{from}}", "es": "Pago {{brand}} ·{{last4}} · desde {{from}}" },
       "fromCard": { "en": "{{brand}} ·{{last4}}", "es": "{{brand}} ·{{last4}}" },

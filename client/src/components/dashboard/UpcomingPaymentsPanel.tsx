@@ -8,9 +8,10 @@ import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabe
 import type { CcUpcomingPaymentRowDto, Money, UpcomingPaymentDetailDto, UpcomingPaymentItemDto, UpcomingPaymentsDto } from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
+import { Modal } from "../ui/Modal";
 import styles from "./DashboardFlowsSummary.module.css";
 
-/** Pay months shown before «Show more» (the server sends its whole horizon). */
+/** Pay months shown on the dashboard; «Show more» opens the server's whole horizon in a modal. */
 const COLLAPSED_MONTHS = 2;
 
 /**
@@ -173,7 +174,8 @@ function ItemLabel({ item }: { item: UpcomingPaymentItemDto }) {
  * cards' facturaciones, the mortgage cuota, gastos comunes, contribuciones and declared payments —
  * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
  * beside its name, its payments below with the date and amount on the right. The first two months
- * show; «Show more» opens the rest of the server's horizon. The bills read in their own currency whatever the
+ * show, in a tile with a minimum height (`.upcomingTile`) so the panel does not grow when the data
+ * lands or a month lists a payment more; «Show more» opens the whole horizon in a modal. The bills read in their own currency whatever the
  * display unit; in another unit the hover adds each amount in it (in the payload's own `unit`). The
  * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
  * `data` is the bundle's block as the page shows it (held across a unit switch or a remount, dimmed,
@@ -190,64 +192,86 @@ export function UpcomingPaymentsPanel({
   error: unknown;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
   const { displayUnit } = useDisplayPreferences();
   const data = shown;
   const unit = data?.unit ?? displayUnit;
   const loading = shownLoading;
   if (error != null) {
     return (
-      <PageGridTile id="cc-upcoming">
+      <PageGridTile id="cc-upcoming" className={styles.upcomingTile}>
         <h2>{t("dashboard.ccUpcoming.title")}</h2>
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       </PageGridTile>
     );
   }
   const allMonths = data?.months ?? [];
-  const months = expanded ? allMonths : allMonths.slice(0, COLLAPSED_MONTHS);
   return (
-    <PageGridTile id="cc-upcoming">
+    <PageGridTile id="cc-upcoming" className={styles.upcomingTile}>
       <h2>{t("dashboard.ccUpcoming.title")}</h2>
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
-      <div className={loadableClass(loading || data == null, "cards cards--list", styles.upcoming)}>
-        {months.map((month) => (
-          <div key={month.pay_month} className={`card ${styles.period}`}>
-            <div className={styles.monthHeading}>
-              <span>{formatYearMonthLabel(month.pay_month)}</span>{" "}
-              <span className="mono" title={withUnitHint(undefined, month.total, month.total_in_unit, unit)}>
-                {formatMoney(month.total)}
-              </span>
-            </div>
-            <dl className={styles.lines}>
-              {month.items.map((item) => (
-                <div key={item.key} className={styles.paymentLine}>
-                  <dt className="muted">
-                    {item.route_path ? (
-                      <Link to={item.route_path} className="text-link">
-                        <ItemLabel item={item} />
-                      </Link>
-                    ) : (
-                      <ItemLabel item={item} />
-                    )}
-                  </dt>
-                  <dd className={styles.due}>
-                    <DueCell item={item} />
-                  </dd>
-                  {item.due_soon ? <DueSoonDot dueSoon={item.due_soon} /> : null}
-                  <dd className={styles.amount}>
-                    <AmountCell item={item} unit={unit} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))}
-      </div>
+      <UpcomingMonthCards months={allMonths.slice(0, COLLAPSED_MONTHS)} unit={unit} loading={loading || data == null} />
       {allMonths.length > COLLAPSED_MONTHS ? (
-        <button type="button" className={styles.toggle} onClick={() => setExpanded((v) => !v)}>
-          {expanded ? t("dashboard.ccUpcoming.showLess") : t("dashboard.ccUpcoming.showMore")}
+        <button type="button" className={styles.toggle} onClick={() => setModalOpen(true)}>
+          {t("dashboard.ccUpcoming.showMore")}
         </button>
       ) : null}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={t("dashboard.ccUpcoming.title")}
+        closeAriaLabel={t("common.close")}
+      >
+        {modalOpen ? <UpcomingMonthCards months={allMonths} unit={unit} loading={loading} /> : null}
+      </Modal>
     </PageGridTile>
+  );
+}
+
+/** A card per pay month: its name and total, its payments below with the date and amount on the right. */
+function UpcomingMonthCards({
+  months,
+  unit,
+  loading,
+}: {
+  months: readonly UpcomingPaymentsDto["months"][number][];
+  unit: string;
+  loading: boolean;
+}) {
+  return (
+    <div className={loadableClass(loading, "cards cards--list", styles.upcoming)}>
+      {months.map((month) => (
+        <div key={month.pay_month} className={`card ${styles.period}`}>
+          <div className={styles.monthHeading}>
+            <span>{formatYearMonthLabel(month.pay_month)}</span>{" "}
+            <span className="mono" title={withUnitHint(undefined, month.total, month.total_in_unit, unit)}>
+              {formatMoney(month.total)}
+            </span>
+          </div>
+          <dl className={styles.lines}>
+            {month.items.map((item) => (
+              <div key={item.key} className={styles.paymentLine}>
+                <dt className="muted">
+                  {item.route_path ? (
+                    <Link to={item.route_path} className="text-link">
+                      <ItemLabel item={item} />
+                    </Link>
+                  ) : (
+                    <ItemLabel item={item} />
+                  )}
+                </dt>
+                <dd className={styles.due}>
+                  <DueCell item={item} />
+                </dd>
+                {item.due_soon ? <DueSoonDot dueSoon={item.due_soon} /> : null}
+                <dd className={styles.amount}>
+                  <AmountCell item={item} unit={unit} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }

@@ -323,22 +323,34 @@ function checkingCreditNames(): IncomeCreditNames {
   };
 }
 
+/**
+ * The newest `limit` rows, and whether the list goes on: a row past them, inside the list's
+ * window (`LATEST_MOVEMENTS_MAX_LIMIT`). `ranked` is the list built one row longer than `limit`.
+ * The client grows `limit` as its end scrolls into view; the order is prefix-stable (a longer list
+ * only adds older rows after the shorter one's), so the rows on screen never reorder as it grows.
+ */
+export function latestMovementsWindow<T>(ranked: readonly T[], limit: number): { rows: T[]; has_more: boolean } {
+  if (limit > LATEST_MOVEMENTS_MAX_LIMIT) throw new Error(`latest movements: limit ${limit} past ${LATEST_MOVEMENTS_MAX_LIMIT}`);
+  return { rows: ranked.slice(0, limit), has_more: limit < LATEST_MOVEMENTS_MAX_LIMIT && ranked.length > limit };
+}
+
 export function buildLatestMovements(limit: number, unit: string = "clp"): LatestMovementsResponse {
   const categories = listCcExpenseCategories();
+  const ranked = latestMovementRows(
+    cachedFlowsExpenseLines(),
+    cachedFlowsIncome(),
+    new Set(categories.map((c) => c.slug)),
+    limit + 1,
+    chileCalendarTodayYmd(),
+    new Set(listForeignCheckingAccountIds()),
+    loadCardPaymentTransfers(),
+    unit,
+    checkingCreditNames(),
+    latestRowSources()
+  );
   return {
     schema_version: DTO_SCHEMA_VERSIONS.latest_movements,
-    rows: latestMovementRows(
-      cachedFlowsExpenseLines(),
-      cachedFlowsIncome(),
-      new Set(categories.map((c) => c.slug)),
-      limit,
-      chileCalendarTodayYmd(),
-      new Set(listForeignCheckingAccountIds()),
-      loadCardPaymentTransfers(),
-      unit,
-      checkingCreditNames(),
-      latestRowSources()
-    ),
+    ...latestMovementsWindow(ranked, limit),
     categories,
     big_groups: listCcExpenseBigGroups(),
   };

@@ -1,0 +1,12 @@
+/* «Últimos movimientos»: the room kept for the rows still to come, and the list's end. */
+
+/* Room under the first 15 rows while the rest of the list loads (about 15 rows' height): a scroll
+   that reaches the last row runs on into it, instead of stopping at the end. */
+.pending {
+  height: 36rem;
+}
+
+.end {
+  margin: 0.5rem 0 0;
+  font-size: var(--font-size-card-meta);
+}

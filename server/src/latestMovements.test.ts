@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import type { FlowsOverviewIncome } from "./flowsOverview.js";
 import type { LatestRowSources } from "./latestMovementOrder.js";
-import { cardPaymentDirection, latestMovementRows } from "./latestMovements.js";
+import { LATEST_MOVEMENTS_MAX_LIMIT, cardPaymentDirection, latestMovementRows, latestMovementsWindow } from "./latestMovements.js";
 import { movementOn } from "./expenseLineDay.js";
 import { lineMoneyFromBuilderFields } from "./lineMoney.js";
 
@@ -203,6 +203,13 @@ describe("latestMovementRows", () => {
       "cc:5@2026-09-20",
       "checking:40@2026-09-20",
     ]);
+    // A shorter list is the longer one's start, whatever batch or unstamped row it ends in: the
+    // dashboard's list grows its window without the rows on screen reordering.
+    for (let n = 1; n <= 6; n++) {
+      expect(ids(latestMovementRows(lines, income, known, n, today, noDollars, [], "clp", undefined, sources))).toEqual(
+        ids(rows).slice(0, n)
+      );
+    }
   });
 
   it("says which way each row's money went", () => {
@@ -253,5 +260,19 @@ describe("latestMovementRows", () => {
     expect(() => latestMovementRows([line({ category_slug: "nope" })], noIncome, known, 5, today, noDollars)).toThrow(
       /unknown category/
     );
+  });
+});
+
+describe("latestMovementsWindow", () => {
+  const ranked = Array.from({ length: 40 }, (_, i) => i);
+  it("cuts the window and says whether rows follow", () => {
+    expect(latestMovementsWindow(ranked.slice(0, 16), 15)).toEqual({ rows: ranked.slice(0, 15), has_more: true });
+    expect(latestMovementsWindow(ranked.slice(0, 15), 15)).toEqual({ rows: ranked.slice(0, 15), has_more: false });
+    expect(latestMovementsWindow(ranked.slice(0, 10), 15)).toEqual({ rows: ranked.slice(0, 10), has_more: false });
+  });
+  it("ends at the list's window and refuses a longer one", () => {
+    const many = Array.from({ length: LATEST_MOVEMENTS_MAX_LIMIT + 1 }, (_, i) => i);
+    expect(latestMovementsWindow(many, LATEST_MOVEMENTS_MAX_LIMIT).has_more).toBe(false);
+    expect(() => latestMovementsWindow(many, LATEST_MOVEMENTS_MAX_LIMIT + 1)).toThrow(/past/);
   });
 });

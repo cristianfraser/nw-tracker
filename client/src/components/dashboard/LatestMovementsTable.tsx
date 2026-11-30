@@ -1,4 +1,5 @@
-import { Button } from "@crfrsr/ui";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Link } from "react-router-dom";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
 import { useHeldLatestMovements } from "../../queries/hooks";
@@ -16,8 +17,14 @@ import { ExpenseOriginIcon } from "../credit-card/ExpenseOriginIcon";
 import { ExpenseVendorLabel } from "../credit-card/ExpenseVendorLabel";
 import { PillPicker } from "../ui/PillPicker";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
+import styles from "./LatestMovementsTable.module.css";
 
-const LATEST_MOVEMENTS_LIMIT = 15;
+/** Rows the list starts with, and the whole list (the server's window) it grows to once. */
+const LATEST_MOVEMENTS_FIRST = 15;
+const LATEST_MOVEMENTS_MAX = 100;
+
+/** The list grows once only this many of its rows are left below what is in view. */
+const ROWS_LEFT_BEFORE_GROWING = 5;
 
 /** An income credit drawn in the expense rows' grid: origin, date, its kind as a pill, the payer, the pesos. */
 function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestIncomeMovement; flow: ExpenseRowFlow }) {
@@ -145,24 +152,57 @@ function CardPaymentRow({
 }
 
 /**
+ * Calls `onVisible` once the row `ROWS_LEFT_BEFORE_GROWING` from the end of `listRef`'s list comes
+ * into view — inside the rail's scroll box or the page, whichever scrolls (an observer on the
+ * viewport sees through the clipping of the scroll box). `watchKey` changes whenever the rows or
+ * the chance to grow change: an observer reports only changes, so a row still in view after the
+ * list grew would never ask again.
+ */
+function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey: string, enabled: boolean, onVisible: () => void) {
+  const latest = useRef(onVisible);
+  latest.current = onVisible;
+  useEffect(() => {
+    const rows = listRef.current?.querySelector('[role="list"]')?.children;
+    if (!enabled || !rows || rows.length === 0) return;
+    const target = rows[Math.max(0, rows.length - ROWS_LEFT_BEFORE_GROWING)]!;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) latest.current();
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [listRef, watchKey, enabled]);
+}
+
+/**
  * Home «Últimos movimientos»: the newest expense lines across every source (card, checking,
  * manual, payroll) and the income credits, interleaved by the day they happened, as the server
  * lists them (`GET /api/dashboard/latest-movements`). Expense rows are the Expenses page's own row
  * (`CreditCardExpenseLinesTable`: category and big-group pills, note, linked details) dated by the
- * movement's day; income rows share its grid.
+ * movement's day; income rows share its grid. The list shows 15 rows and grows to the server's 100
+ * once only 5 are left below what is in view, with room reserved under the rows while they load;
+ * then it ends on a link to the Expenses page.
  */
 export function LatestMovementsTable() {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
-  // Held across a unit switch, in the unit it was requested in (`query.unit`: the payload has none).
-  const query = useHeldLatestMovements("home.latestMovements", LATEST_MOVEMENTS_LIMIT, displayUnit);
+  const [limit, setLimit] = useState(LATEST_MOVEMENTS_FIRST);
+  // Held across a unit switch, in the unit it was requested in (`query.unit`: the payload has none),
+  // and across a longer window, which shows the shorter one's rows until it lands.
+  const query = useHeldLatestMovements("home.latestMovements", limit, displayUnit);
   const data = query.data;
+  const rows = data?.rows ?? [];
   // The payload names no unit: the one it was requested in.
   const unit = query.unit ?? null;
-  const loading = data == null || query.loading;
+  // Dimmed while nothing is shown or the rows are another unit's; a longer window loading below
+  // the rows on screen dims nothing.
+  const loading = data == null || (query.loading && query.unit !== displayUnit);
   const loadError = query.error;
+  // Grows only from the requested window's own rows (never a held one) that say more follow.
+  const canGrow = !query.held && data != null && data.has_more;
+  const listRef = useRef<HTMLDivElement>(null);
+  useGrowWhenNearEnd(listRef, `${rows.length}:${canGrow}`, canGrow, () => setLimit(LATEST_MOVEMENTS_MAX));
 
-  const items: ExpenseListItem[] = (data?.rows ?? []).map((r) => {
+  const items: ExpenseListItem[] = rows.map((r) => {
     const flow: ExpenseRowFlow = { direction: r.direction, credit_kind: r.credit_kind, pays_debt: r.pays_debt };
     if (r.kind === "expense") return { kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key };
     if (r.kind === "income") {
@@ -195,7 +235,7 @@ export function LatestMovementsTable() {
           {loadError instanceof Error ? loadError.message : t("common.loadFailedTables")}
         </p>
       ) : (
-        <div className="dashboard-rail-fill__scroll">
+        <div className="dashboard-rail-fill__scroll" ref={listRef}>
           <CreditCardExpenseLinesTable
             items={items}
             categories={data?.categories ?? []}
@@ -208,10 +248,17 @@ export function LatestMovementsTable() {
             unit={unit}
             animateArrivals
           />
-          {/* Not wired yet: a longer list comes later. */}
-          <Button variant="ghost" onClick={() => undefined}>
-            {t("dashboard.latestMovements.showMore")}
-          </Button>
+          {data?.has_more ? (
+            // Room for the rows still to come, so a scroll reaching the end of the list keeps
+            // going while they load.
+            <div className={styles.pending} aria-hidden="true" />
+          ) : rows.length > 0 && !loading ? (
+            <p className={`muted ${styles.end}`}>
+              <Link to="/flows/expenses" className="text-link">
+                {t("dashboard.latestMovements.seeAll")}
+              </Link>
+            </p>
+          ) : null}
         </div>
       )}
     </PageGridTile>

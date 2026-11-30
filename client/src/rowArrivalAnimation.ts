@@ -49,12 +49,21 @@ export function arrivalMotion(input: {
   };
 }
 
-/** The keys of a list the first time it has rows are the baseline, never arrivals; later keys not yet seen are. */
+/**
+ * The keys of a list the first time it has rows are the baseline, never arrivals; later keys not
+ * yet seen are, when they come before a key already seen. Keys after the last one seen are the
+ * list growing at its end (a page scrolled into view), not arrivals: they join the seen keys quietly.
+ */
 export function nextSeenKeys(
   seen: ReadonlySet<string> | null,
   keys: readonly string[]
 ): { seen: ReadonlySet<string> | null; arrived: ReadonlySet<string> } {
   if (seen == null) return { seen: keys.length > 0 ? new Set(keys) : null, arrived: new Set() };
-  const arrived = new Set(keys.filter((k) => !seen.has(k)));
-  return { seen: arrived.size > 0 ? new Set([...seen, ...keys]) : seen, arrived };
+  let lastSeen = -1;
+  keys.forEach((k, i) => {
+    if (seen.has(k)) lastSeen = i;
+  });
+  const arrived = new Set(keys.filter((k, i) => i < lastSeen && !seen.has(k)));
+  const unseen = keys.some((k) => !seen.has(k));
+  return { seen: unseen ? new Set([...seen, ...keys]) : seen, arrived };
 }

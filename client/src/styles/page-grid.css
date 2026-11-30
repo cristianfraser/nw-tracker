@@ -78,6 +78,16 @@
   min-width: 0;
 }
 
+/* Below the big desktop «Últimos movimientos» is a tile among the others: its rows scroll in a
+   box of their own, so the pages it loads as they scroll into view never push the tiles below it
+   down the page. On the big desktop the rail's rule below takes over. */
+@media (max-width: 1439px) {
+  .dashboard-rail-fill__scroll {
+    max-height: 32rem;
+    overflow-y: auto;
+  }
+}
+
 @media (min-width: 1440px) {
   .page-main,
   .page-rail {
@@ -130,7 +140,7 @@
     min-height: 0;
   }
 
-  /* The heading stays put; the rows and «show more» scroll under it. Size-contained (its width
+  /* The heading stays put; the rows (and the pages they load) scroll under it. Size-contained (its width
      comes from the tile it stretches across), so the rows do not size the band; never shorter
      than a few rows. */
   .dashboard-rail-fill__scroll {

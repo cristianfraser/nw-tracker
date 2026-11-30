@@ -596,7 +596,6 @@
       "billingMonthHint": "Facturación {{month}}",
       "kindContribuciones": "Contribuciones",
       "showMore": "Ver más",
-      "showLess": "Ver menos",
       "kindMortgage": "Dividendo"
     },
     "chartGranularityLabel": "Período:",
@@ -666,7 +665,7 @@
     "latestMovements": {
       "title": "Últimos movimientos",
       "empty": "Sin movimientos recientes",
-      "showMore": "Ver más",
+      "seeAll": "Ver todos los movimientos en Gastos",
       "cardPayment": "Pago {{brand}} ·{{last4}} · desde {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
       "cardPaymentPill": "Pago de tarjeta",

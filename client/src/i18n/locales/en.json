@@ -596,7 +596,6 @@
       "billingMonthHint": "Statement {{month}}",
       "kindContribuciones": "Contribuciones",
       "showMore": "Show more",
-      "showLess": "Show less",
       "kindMortgage": "Mortgage"
     },
     "chartGranularityLabel": "Period:",
@@ -666,7 +665,7 @@
     "latestMovements": {
       "title": "Latest movements",
       "empty": "No recent movements",
-      "showMore": "Show more",
+      "seeAll": "See every movement in Expenses",
       "cardPayment": "Payment to {{brand}} ·{{last4}} · from {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
       "cardPaymentPill": "Card payment",

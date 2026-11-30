@@ -42,4 +42,11 @@ describe("nextSeenKeys", () => {
     expect([...r.arrived]).toEqual(["n"]);
     expect([...r.seen!].sort()).toEqual(["a", "b", "n"]);
   });
+  it("takes rows added after the last one seen as the list growing, not arrivals", () => {
+    const r = nextSeenKeys(new Set(["a", "b"]), ["n", "a", "b", "c", "d"]);
+    expect([...r.arrived]).toEqual(["n"]);
+    expect([...r.seen!].sort()).toEqual(["a", "b", "c", "d", "n"]);
+    // The grown rows are seen: a row arriving above them later is the only arrival.
+    expect([...nextSeenKeys(r.seen, ["m", "n", "a", "b", "c", "d"]).arrived]).toEqual(["m"]);
+  });
 });

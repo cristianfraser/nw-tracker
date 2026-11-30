@@ -1370,8 +1370,10 @@ export interface RealEstateLinkCandidateDto {
 export interface LatestMovementsResponse {
   /** `DTO_SCHEMA_VERSIONS.latest_movements`: the client stores this payload under that version. */
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["latest_movements"];
-  /** Newest first (by `on`). */
+  /** Newest first (by `on`): the newest `limit`. */
   rows: LatestMovementRow[];
+  /** More rows follow inside the list's 100-row window: a longer `limit` would show them. */
+  has_more: boolean;
   categories: CcExpenseCategoryDto[];
   big_groups: CcExpenseBigGroupDto[];
 }
