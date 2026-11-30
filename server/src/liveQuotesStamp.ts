@@ -1,6 +1,8 @@
 /**
  * When the live prices the app shows last moved, and what moved, for the client to refetch on
- * (2026-10-27; what moved since 2026-11-04).
+ * (2026-10-27; what moved since 2026-11-04). Data writes are announced here too (2026-11-30): the
+ * change log's application publishes a `data` move (`dropForChanges` in `cacheRegistry.ts`), so an
+ * import written by the ingest service or a script reaches open tabs within one poll.
  *
  * The client polls `GET /api/live-quotes/stamp?since=<the stamp it last saw>` and, when the stamp
  * changed, refetches only the queries whose response read a price that moved since then (each
@@ -22,6 +24,8 @@ export type LiveQuoteMoveSet = {
   fx: string[];
   /** The dashboard's sync dimming changed (`syncDimmingWatch.ts`). */
   dimming: boolean;
+  /** The database took a logged write (`cacheRegistry.ts` applied the change log). */
+  data: boolean;
 };
 
 export type LiveQuoteMove = {
@@ -29,6 +33,7 @@ export type LiveQuoteMove = {
   fx?: readonly string[];
   dimming?: boolean;
   all?: boolean;
+  data?: boolean;
 };
 
 type LogEntry = { at: string; move: LiveQuoteMove };
@@ -57,11 +62,11 @@ export function liveQuotesStamp(): string | null {
 /** What moved after `since` (a stamp the client saw), or null when nothing did. */
 export function liveQuoteMovesSince(since: string | null | undefined): LiveQuoteMoveSet | null {
   if (since == null || since === "" || since < knownSince) {
-    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false };
+    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true };
   }
   const tickers = new Set<string>();
   const fx = new Set<string>();
-  const set: LiveQuoteMoveSet = { all: false, tickers: [], fx: [], dimming: false };
+  const set: LiveQuoteMoveSet = { all: false, tickers: [], fx: [], dimming: false, data: false };
   let any = false;
   for (const { at, move } of log) {
     if (at <= since) continue;
@@ -69,6 +74,7 @@ export function liveQuoteMovesSince(since: string | null | undefined): LiveQuote
     if (move.all) set.all = true;
     for (const p of move.fx ?? []) fx.add(p);
     if (move.dimming) set.dimming = true;
+    if (move.data) set.data = true;
     for (const t of move.tickers ?? []) tickers.add(t.toUpperCase());
   }
   if (!any) return null;

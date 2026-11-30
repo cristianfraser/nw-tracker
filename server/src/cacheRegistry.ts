@@ -307,6 +307,9 @@ function dropForChanges(s: ChangeLogSummary): void {
     if (r !== "accounts") return r === "all";
     return !family.accountScoped || accounts.has(entry.accountId!);
   });
+  // Open tabs refetch on it (the client's stamp poll): the write may come from another connection
+  // (the ingest service, a script), which no request of theirs would tell them about.
+  noteLiveQuotesChanged(new Date().toISOString(), { data: true });
   invalidationListener?.();
 }
 

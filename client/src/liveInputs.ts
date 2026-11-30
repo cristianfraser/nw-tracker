@@ -43,9 +43,10 @@ export function shareKeepingLiveInputs(oldData: unknown, newData: unknown): unkn
   return shared;
 }
 
-/** Whether a query must refetch after `moves`: unknown inputs always do. */
+/** Whether a query must refetch after `moves`: unknown inputs and a data write always do. */
 export function queryReadsMovedPrice(data: unknown, moves: LiveQuoteMoves): boolean {
-  if (moves.all) return true;
+  // A data write reaches any response: none names the rows it read.
+  if (moves.all || moves.data) return true;
   const inputs = liveInputsOf(data);
   if (inputs == null) return true;
   if (moves.fx.some((pair) => inputs.fx.has(pair))) return true;

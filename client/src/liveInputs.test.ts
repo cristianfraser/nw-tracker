@@ -13,6 +13,7 @@ const moves = (over: Partial<LiveQuoteMoves>): LiveQuoteMoves => ({
   tickers: [],
   fx: [],
   dimming: false,
+  data: false,
   ...over,
 });
 
@@ -36,6 +37,11 @@ describe("queryReadsMovedPrice", () => {
     expect(queryReadsMovedPrice(usdPage, moves({ fx: ["USD_CLP"] }))).toBe(true);
     expect(queryReadsMovedPrice(spyPage, moves({ fx: ["USD_CLP"] }))).toBe(false);
     expect(queryReadsMovedPrice(staticPage, moves({ tickers: ["SPY"], fx: ["USD_CLP"], dimming: true }))).toBe(false);
+  });
+
+  it("refetches every query on a data write, even one that read no price", () => {
+    expect(queryReadsMovedPrice(staticPage, moves({ data: true }))).toBe(true);
+    expect(queryReadsMovedPrice(spyPage, moves({ data: true }))).toBe(true);
   });
 
   it("refetches a euro page only when EUR/USD moves", () => {

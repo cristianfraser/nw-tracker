@@ -21,8 +21,12 @@ const NONE_TOKEN = "none";
 /** `fx`: the pair keys of the live rates read (`USD_CLP`, `EUR_USD`, …). */
 export type LiveInputs = { tickers: ReadonlySet<string>; fx: ReadonlySet<string>; dimming: boolean };
 
-/** What moved since the stamp the client saw (`GET /api/live-quotes/stamp?since=`); `fx`: pair keys. */
-export type LiveQuoteMoves = { all: boolean; tickers: string[]; fx: string[]; dimming: boolean };
+/**
+ * What moved since the stamp the client saw (`GET /api/live-quotes/stamp?since=`); `fx`: pair keys.
+ * `data`: the database took a logged write (an import, an edit, a sync's rows) — no response names
+ * it among its inputs, so every query refetches.
+ */
+export type LiveQuoteMoves = { all: boolean; tickers: string[]; fx: string[]; dimming: boolean; data: boolean };
 
 function fxToken(pairKey: string): string {
   return pairKey === USD_CLP_PAIR_KEY ? FX_TOKEN : `${FX_PAIR_PREFIX}${pairKey}`;

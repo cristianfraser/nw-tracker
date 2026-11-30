@@ -18,7 +18,7 @@ import {
 } from "../watchlist.js";
 import { asyncHandler, parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
-import { invalidateMarketDataAggregations } from "../cacheRegistry.js";
+import { ensureCacheFresh, invalidateMarketDataAggregations } from "../cacheRegistry.js";
 import { listEquitySplits, recordEquitySplit } from "../equitySplits.js";
 import {
   equitySplitCreateSchema,
@@ -88,12 +88,15 @@ app.get("/api/rates/glance", (req, res) => {
   res.json(getRatesGlancePayload(new Date(), requestDisplayUnit(req.query, { surface: "/api/rates/glance" })));
 });
 
-// When the live prices last moved (published once the dashboard caches carry them); the client
-// polls it and refetches on change. In-process state only — `null` until a poll moves a price.
+// When the live prices last moved or the database took a logged write (published once the
+// dashboard caches carry them); the client polls it and refetches on change. In-process state only — `null` until a poll moves a price.
 // `?since=<stamp the client saw>`: also what moved since then (null when nothing did).
 // `client_build`: the client build this server serves (null when it serves none), so an open
 // tab running an older one reloads (client/src/clientBuild.ts).
 app.get("/api/live-quotes/stamp", (req, res) => {
+  // Applies a write another connection made (the ingest service, a script) first, so it is
+  // announced on this poll even when no other request has read the caches since.
+  ensureCacheFresh();
   const since = typeof req.query.since === "string" ? req.query.since : null;
   res.json({
     stamp: liveQuotesStamp(),
