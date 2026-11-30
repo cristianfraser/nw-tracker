@@ -29,7 +29,7 @@ import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { requireHeaderPagoIso } from "./ccPaymentLines.js";
-import { clpPaymentLines } from "./cards/purchases.js";
+import { framePaymentLines } from "./cards/purchases.js";
 import { db } from "./db.js";
 
 export type ClpPaymentEvent = { iso: string; clp: number };
@@ -66,7 +66,7 @@ export type CuotaRetirementResult = {
  */
 export function listClpCcPaymentEventsForAccount(accountId: number): ClpPaymentEvent[] {
   return getAggregationCached(cacheKeyCcBillingPart(accountId, `clp_pago_events`), () => {
-    const lineRows = clpPaymentLines(accountId);
+    const lineRows = framePaymentLines(accountId);
     const headerRows = db
       .prepare(
         `SELECT statement_date, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS pago_iso

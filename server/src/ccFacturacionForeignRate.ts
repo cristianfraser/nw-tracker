@@ -11,7 +11,8 @@ import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { traspasoForeignLegs } from "./cards/purchases.js";
 import { convertCurrency } from "./rates.js";
-import { debtFrameClpPerUnit } from "./ccExpenseAmountClp.js";
+import { debtFramePerUnit } from "./ccExpenseAmountClp.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 
@@ -238,15 +239,15 @@ export function foreignPaymentLineClpResolver(
 }
 
 /**
- * The foreign currencies a card bills in: its issuer's statement currencies other than pesos and
- * every currency its own statements carry — the currencies its facturaciones need a rate for.
- * Sorted, dollars first (the card table's order).
+ * The foreign currencies a card bills in: its issuer's statement currencies other than its billing
+ * frame (`frame`, `cardBillingCurrency`) and every currency its own statements carry — the
+ * currencies its facturaciones need a rate for. Sorted, dollars first (the card table's order).
  */
-export function cardForeignCurrencies(accountId: number): string[] {
+export function cardForeignCurrencies(accountId: number, frame: string): string[] {
   const { primary, secondary } = ccIssuerBySlug(ccIssuerSlugForMasterAccount(accountId))!.statement_currencies;
   const set = new Set<string>([primary, ...secondary]);
   for (const r of stmtStatementCurrencies.all(accountId) as { currency: string }[]) set.add(r.currency);
-  set.delete(HOME_CURRENCY);
+  set.delete(frame);
   return [...set].sort((a, b) => (a === "usd" ? -1 : b === "usd" ? 1 : a.localeCompare(b)));
 }
 
@@ -272,7 +273,7 @@ export function facturacionForeignRatesForAccount(
     todayYmd,
     payByRate: (payByIso) => {
       // The statement debt frame: the stored close of pay-by − 1, one path for every currency.
-      const rate = debtFrameClpPerUnit(currency, payByFxDateIso(payByIso));
+      const rate = debtFramePerUnit(currency, cardBillingCurrency(accountId), payByFxDateIso(payByIso));
       if (rate == null) {
         throw new Error(`Account ${accountId}: no ${code}/CLP rate on or before ${payByFxDateIso(payByIso)}`);
       }

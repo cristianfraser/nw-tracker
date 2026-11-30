@@ -187,7 +187,7 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   // A line on a plan's flow is that plan's purchase (a line converted to cuotas stays on file under
   // its plan), already in the pool as the plan.
   const seenFlows = new Set<number>(allPlans.flatMap((p) => (p.flow_id == null ? [] : [p.flow_id])));
-  for (const l of findLines({ amountClpSign: "positive", clpStatements: true, order: "line" })) {
+  for (const l of findLines({ amountClpSign: "positive", frameStatements: true, order: "line" })) {
     if (!masters.has(l.account_id)) continue;
     if (l.cuota_purchase_kind == null && !(l.installment_flag === 0 && l.kind === "card_purchase")) continue;
     // Copies of one purchase (a statement and its listing, two statement copies) share its flow.

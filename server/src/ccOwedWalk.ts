@@ -32,6 +32,7 @@ import {
   type CcOwedNative,
 } from "./ccBillingBalances.js";
 import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -297,7 +298,7 @@ function walkAnchorsBefore(accountId: number, today: string): { as_of_date: stri
 /** The payments of each foreign debt with their real pesos (`foreignDebtPaymentsForAccount`), per day. */
 function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments> {
   const out = new Map<string, RealRatePayments>();
-  for (const currency of cardForeignCurrencies(accountId)) {
+  for (const currency of cardForeignCurrencies(accountId, cardBillingCurrency(accountId))) {
     for (const p of foreignDebtPaymentsForAccount(accountId, currency)) {
       const day = out.get(p.date_iso) ?? new Map();
       const prev = day.get(currency) ?? { amount: 0, clp: 0 };

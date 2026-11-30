@@ -1,4 +1,5 @@
 import { ccIssuerBySlug } from "../ccIssuers.js";
+import { db } from "../db.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { requireLoadedCurrency } from "../ingestCurrencies.js";
@@ -36,8 +37,55 @@ export function cardPrimaryStatementCurrency(accountId: number): string {
 }
 
 /**
- * The currency of a card's billing frame: what its facturaciones, cuota plans, month detail,
- * historial and cupo figures are totalled in (each foreign billing converted at its own rate).
- * Served as `billing_currency` beside those figures.
+ * The currencies a card bills in, as its issuer declares them: the primary statement currency
+ * first, then the secondaries (`CC_ISSUERS[…].statement_currencies`).
+ */
+export function cardCurrencies(accountId: number): string[] {
+  const slug = ccIssuerSlugForMasterAccount(accountId);
+  const issuer = ccIssuerBySlug(slug);
+  if (!issuer) throw new Error(`Account ${accountId}: issuer ${slug} is not in CC_ISSUERS`);
+  return [issuer.statement_currencies.primary, ...issuer.statement_currencies.secondary];
+}
+
+/**
+ * The card's billing frame currency (docs/card-billing-frame-plan.md): what its facturaciones,
+ * cuota plans, month detail, historial and cupo figures are totalled in — the card's own currency,
+ * its issuer's primary statement currency. A line, statement or payment in it counts as it is
+ * (rounded to its coin); any other currency is a foreign side, converted into the frame at its own
+ * rate. It belongs to the card and never changes with the display unit. Served as
+ * `billing_currency` beside those figures.
+ *
+ * Wave 2 of the plan threads it through the billing core while it still answers pesos for every
+ * card, so every payload and stored row stays as it was.
+ */
+export function cardBillingCurrency(accountId: number): string {
+  void accountId;
+  return HOME_CURRENCY; // wave 3 flips this to `cardPrimaryStatementCurrency(accountId)`
+}
+
+/**
+ * The billing frame of the payloads that do not take the card yet (wave 2 of
+ * docs/card-billing-frame-plan.md); they move to {@link cardBillingCurrency} and this goes in wave 3.
  */
 export const CARD_BILLING_CURRENCY: string = HOME_CURRENCY;
+
+// convention-ok: the plan tables (`cc_installment_purchases.total_amount_clp`, …) store pesos until wave 4
+const PLAN_STORAGE_CURRENCY = HOME_CURRENCY;
+
+const stmtHasPlan = db.prepare(`SELECT 1 FROM cc_installment_purchases WHERE account_id = ? LIMIT 1`);
+
+/**
+ * A cuota plan's amounts are in the card's frame currency by definition, but until wave 4 of
+ * docs/card-billing-frame-plan.md the plan tables hold pesos only: a card with a plan row whose
+ * frame is not pesos THROWS here instead of adding pesos to a frame sum. Called where the billing
+ * core reads plan amounts into the frame.
+ */
+export function assertPlanStorageCurrency(accountId: number, frame: string = cardBillingCurrency(accountId)): void {
+  if (frame === PLAN_STORAGE_CURRENCY) return;
+  if (stmtHasPlan.get(accountId) != null) {
+    throw new Error(
+      `Account ${accountId}: the card bills in ${frame.toUpperCase()} but its cuota plans are stored in ` +
+        `${PLAN_STORAGE_CURRENCY.toUpperCase()} — plans in another frame than pesos need wave 4 of docs/card-billing-frame-plan.md`
+    );
+  }
+}

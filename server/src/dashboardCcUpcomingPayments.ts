@@ -4,6 +4,7 @@ import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
@@ -238,7 +239,7 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
   }
   const paid: Record<string, CcCardPayment[]> = { clp };
   // Dollars always (any card may pay a dollar debt), and every other currency the card bills in.
-  for (const currency of new Set(["usd", ...cardForeignCurrencies(accountId)])) {
+  for (const currency of new Set(["usd", ...cardForeignCurrencies(accountId, cardBillingCurrency(accountId))])) {
     paid[currency] = foreignDebtPaymentsForAccount(accountId, currency).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
   }
   const open = facturaciones.find((f) => f.is_open_month);

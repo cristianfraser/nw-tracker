@@ -283,7 +283,7 @@ describe("the open cycle of a euro card", () => {
   it("splits the open cycle's euros out of its facturado", () => {
     const foreign = openMonthForeignFacturado(cardId, openMonth);
     expect(foreign.get("eur")!.amount).toBeCloseTo(30, 2);
-    expect(foreign.get("eur")!.clp).toBeGreaterThan(0);
+    expect(foreign.get("eur")!.frame).toBeGreaterThan(0);
     const open = billingDetailCacheForAccount(cardId).facturaciones.find((r) => r.is_open_month)!;
     const eur = facturadoForeignIn(open, "eur")!;
     expect(eur.amount).toBeCloseTo(30, 2);

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
   balanceUsdFxDateIso,
-  incrementalChargesClpForBillingMonth,
+  incrementalChargesForBillingMonth,
   openMonthForeignFacturado,
 } from "./ccBillingBalances.js";
-import { paymentAbonosClpForBillingMonth } from "./ccBillingViews.js";
+import { paymentAbonosForBillingMonth } from "./ccBillingViews.js";
 import { storedPairRate } from "./rates.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
@@ -53,7 +53,7 @@ describe("openMonthForeignFacturado (dollars)", () => {
     addLine("APPLE USD", null, 50); // foreign USD charge, backfill shape
     addLine("JUMBO CLP", 30_000, null); // domestic CLP charge → excluded
 
-    const res = { usd: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.clp ?? 0 };
+    const res = { usd: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.frame ?? 0 };
     // Only the two foreign lines (100 + 50), never the CLP 3x.xxx, count toward the USD split.
     expect(res.usd).toBe(150);
     expect(res.clp).toBeGreaterThan(0); // 150 USD × FX
@@ -95,17 +95,17 @@ describe("openMonthForeignFacturado (dollars)", () => {
     const usdClp = (usd: number) => Math.round(usd * fx!);
 
     // USD split: charges + refunds only — never the divisas abono (was −US$xxx,xx on ·0781 2026-08).
-    const res = { usd: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.clp ?? 0 };
+    const res = { usd: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.frame ?? 0 };
     expect(res.usd).toBeCloseTo(90, 6);
     expect(res.clp).toBe(usdClp(100) + usdClp(-10));
 
     // Charges side of the roll: CLP + USD consumption, no payment lines.
-    const charges = incrementalChargesClpForBillingMonth(master.id, billingMonth);
+    const charges = incrementalChargesForBillingMonth(master.id, billingMonth);
     expect(charges).toBe(30_000 + usdClp(100) + usdClp(-10));
 
     // Payments side: the CLP PAGO plus the divisas abono at the SAME per-line FX valuation,
     // so charges − payments equals the signed sum of every line (the roll is preserved).
-    const payments = paymentAbonosClpForBillingMonth(master.id, billingMonth);
+    const payments = paymentAbonosForBillingMonth(master.id, billingMonth);
     expect(payments).toBe(923_815 + Math.abs(usdClp(-697.63)));
     expect(charges - payments).toBe(
       30_000 - 923_815 + usdClp(100) + usdClp(-10) + usdClp(-697.63)

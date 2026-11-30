@@ -656,13 +656,13 @@ describe("credit-card close evidence", () => {
     ]);
     for (const row of stored) {
       const d = detail.find((x) => x.billing_month === row.billing_month)!;
-      expect(row.cupo_utilizado_clp).toBe(d.cupo_statement);
-      expect(row.saldo_total_clp).toBe(d.balance_statement);
+      expect(row.cupo_utilizado_frame).toBe(d.cupo_statement);
+      expect(row.saldo_total_frame).toBe(d.balance_statement);
     }
     // The open month's bucket row carries every cuota still unbilled — the snapshot used to store
     // the plan remainder after October there (3x.xxx), keyed on the calendar month.
     const octoberBucket = stored.find((r) => r.billing_month === "2026-10" && r.as_of_kind === "statement")!;
-    expect(octoberBucket.cupo_utilizado_clp).toBe(60_000);
+    expect(octoberBucket.cupo_utilizado_frame).toBe(60_000);
   });
 
   it("plots the monthly «deuda en cuotas» where the daily line sits at each month-end", () => {
@@ -833,7 +833,7 @@ describe("credit-card close evidence", () => {
     const stored = listCcBillingMonthBalances(accountId).find(
       (r) => r.billing_month === "2026-10" && r.as_of_kind === "manual"
     )!;
-    expect([stored.as_of_date, stored.cupo_utilizado_clp, stored.saldo_total_clp]).toEqual([
+    expect([stored.as_of_date, stored.cupo_utilizado_frame, stored.saldo_total_frame]).toEqual([
       "2026-09-25",
       october.cupo_statement,
       october.balance_statement,

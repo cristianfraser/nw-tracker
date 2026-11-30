@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { buildFacturaciones, ccStatementOwedByCurrencyByMonth, facturadoForeignIn } from "./ccBillingViews.js";
 import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { ccPaymentEvidenceKey, listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
@@ -89,7 +90,7 @@ afterAll(() => {
 
 describe("a euro card's facturaciones", () => {
   it("bills in euros, the one foreign currency it bills in", () => {
-    expect(cardForeignCurrencies(cardId)).toEqual(["eur"]);
+    expect(cardForeignCurrencies(cardId, cardBillingCurrency(cardId))).toEqual(["eur"]);
   });
 
   it("prices a euro payment from a euro cash account at the pesos those euros cost", () => {

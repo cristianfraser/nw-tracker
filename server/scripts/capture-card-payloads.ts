@@ -16,8 +16,12 @@
  * on its own), the Gastos payloads (spent over 1y and total, summary), the flows overview (split and
  * total), the latest movements (100); dumps of `cc_owed_anchors`, `cc_billing_month_metrics` and the card
  * masters' `valuations` (taken before any payload is built; again under `tables-after/` if building
- * changed them); last, the bank cupo recheck of every issuer with a capture (it writes its verdicts,
- * so it runs after everything else). A builder that throws is captured as `{ "error": … }` and
+ * changed them); per card master the checks of `verify-cc-billed-cuotas.ts` and the statement-side
+ * inputs of the financing identity (`verify/`); then the derived writers of the card-line write
+ * funnel re-run for every card master (`recomputeCcBillingMonthBalances`,
+ * `upsertCreditCardValuationsFromLedger`, a pure recompute) and the three tables dumped again under
+ * `tables-rewritten/`; last, the bank cupo recheck of every issuer with a capture (it writes its
+ * verdicts, so it runs after everything else). A builder that throws is captured as `{ "error": … }` and
  * listed at the end (`--stacks` also prints each error's stack); the run goes on.
  *
  * `--db` is required and must be a COPY: importing `db.ts` applies pending migrations to the file it
@@ -265,7 +269,7 @@ const { creditCardInstallmentsResponse } = await import("../src/creditCardInstal
 const { billingDetailCacheForAccount } = await import("../src/ccBillingDetailCache.js");
 const { buildCcGlanceForAccount } = await import("../src/ccGlance.js");
 const { ccOwedByCurrency } = await import("../src/ccOwedByCurrency.js");
-const { ccFinancingCostByDateInUnit } = await import("../src/ccFinancingCostDaily.js");
+const { ccFinancingCostByDateInUnit, ccSection3FinancingClpByDate } = await import("../src/ccFinancingCostDaily.js");
 const { accountDailySeriesResponse, groupDailySeriesResponse } = await import("../src/groupDailySeriesResponse.js");
 const { cachedFlowsExpenseLinesList, cachedFlowsExpensesSummary } = await import("../src/flowsExpenseLineLists.js");
 const { creditCardGroupLedgerResponse } = await import("../src/creditCardGroupLedger.js");
@@ -277,6 +281,10 @@ const { cachedExpensesSpentPayload, parseSpentOptions } = await import("../src/f
 const { buildFlowsOverviewPayload } = await import("../src/flowsOverview.js");
 const { buildLatestMovements } = await import("../src/latestMovements.js");
 const { bankCupoCaptureIssuers, judgeLatestBankCupoCapture, latestBankCupoForAccount } = await import("../src/ccBankCupoCheck.js");
+const { recomputeCcBillingMonthBalances } = await import("../src/ccBillingMonthBalancesRecompute.js");
+const { upsertCreditCardValuationsFromLedger } = await import("../src/ccCreditCardValuations.js");
+const { ccBilledCuotasIdentity } = await import("./lib/ccBilledCuotasIdentity.js");
+const { ccInstallmentInterestForAccount } = await import("../src/ccInstallmentInterest.js");
 
 const UNITS = ["clp", "usd", "eur"] as const;
 const errors: { file: string; error: string }[] = [];
@@ -307,7 +315,12 @@ function dumpTables(dir: string): string {
   const cardIds = `(SELECT id FROM accounts WHERE import_key LIKE 'credit_card_master|%')`;
   const tables: [string, string][] = [
     ["cc_owed_anchors", `SELECT * FROM cc_owed_anchors ORDER BY account_id, as_of_date, currency`],
-    ["cc_billing_month_metrics", `SELECT * FROM cc_billing_month_metrics ORDER BY account_id, billing_month, metric, currency`],
+    // The surrogate \`id\` is left out: a rewrite inserts the same rows under new ids.
+    [
+      "cc_billing_month_metrics",
+      `SELECT account_id, billing_month, as_of_date, as_of_kind, metric, currency, amount FROM cc_billing_month_metrics
+       ORDER BY account_id, billing_month, as_of_date, as_of_kind, metric, currency`,
+    ],
     ["valuations", `SELECT * FROM valuations WHERE account_id IN ${cardIds} ORDER BY id`],
   ];
   let fingerprint = "";
@@ -411,6 +424,29 @@ if (tablesAfter !== tablesBefore) {
   console.log("note: building the payloads changed the dumped tables; written under tables-after/");
   dumpTables("tables-after");
 }
+
+// The checks of `verify-cc-billed-cuotas.ts` (statement-billed cuotas against the ledger) and the
+// statement-side inputs of the financing identity (`ccFinancingIdentity.test.ts`: the section-3
+// charges by date and the plan interest), per card master, read-only.
+for (const m of masters) {
+  await capture(`verify/billed-cuotas/${m.account_id}.json`, () => ccBilledCuotasIdentity(m.account_id));
+  await capture(`verify/financing-identity/${m.account_id}.json`, () => ({
+    section3_by_date: ccSection3FinancingClpByDate(m.account_id),
+    installment_interest: ccInstallmentInterestForAccount(m.account_id),
+  }));
+}
+
+// The derived writers the card-line write funnel runs (`cards/lineWrites.ts`), re-run as a pure
+// recompute (no `affectedEvidenceFromYmd`) for every card master on the copy, and the tables dumped
+// again under `tables-rewritten/` (always), so a change in the writers shows up even when the
+// stored rows of the copy were written by older code.
+for (const m of masters) {
+  await capture(`rewrite/${m.account_id}.json`, () => ({
+    billing_month_rows: recomputeCcBillingMonthBalances(m.account_id),
+    valuation_points: upsertCreditCardValuationsFromLedger(m.account_id),
+  }));
+}
+dumpTables("tables-rewritten");
 
 // Last: the bank cupo recheck writes its verdicts.
 for (const issuer of bankCupoCaptureIssuers()) {

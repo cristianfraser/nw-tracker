@@ -2,6 +2,7 @@ import { requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
 import { convertCurrency } from "./rates.js";
 import { currencySmallestCoin, roundToCurrency, isHomeCurrency } from "./displayUnits.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 import type {
   FlowCcExpenseLineRow as WireExpenseLine,
@@ -71,7 +72,7 @@ import {
 } from "./ccInstallmentLineDedupe.js";
 
 import {
-  cardLineAmountClpWith,
+  cardLineFrameAmountWith,
   cardLineNativeAmount,
 } from "./ccExpenseAmountClp.js";
 import { facturacionPayByIsoResolver, facturacionForeignRateWithSourceResolver } from "./ccBillingViews.js";
@@ -384,7 +385,7 @@ export function buildCcExpenseLines(
     // How the line's pesos were reached when it is in a foreign currency (the line money's CLP rate
     // source). The line is read in its own currency (`amount` / `currency` / `cuota_amount`).
     let clpRateSource: LineRateSource = "native";
-    const amount = cardLineAmountClpWith(row, (foreign, currency) => {
+    const amount = cardLineFrameAmountWith(row, cardBillingCurrency(row.account_id), (foreign, currency) => {
       if (isCcForeignPaymentLine({ id: row.statement_line_id, kind: row.kind, amount: foreign })) {
         clpRateSource = "paid";
         return foreignPaymentClpFor(row.account_id, currency, {

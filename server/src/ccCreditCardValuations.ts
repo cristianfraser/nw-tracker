@@ -169,11 +169,11 @@ export function ccLedgerStatementClosingPointsClp(
   if (months.length === 0) return null;
   // Built only when a month needs it (rare: every month usually has its detalle row).
   let frame: CcCupoFrame | null = null;
-  const cupoEnCuotasClp = (ym: string): number =>
-    (frame ??= ccCupoFrame(accountId, payload ? planScheduleMonths(payload) : [])).cupoEnCuotasClp(ym);
+  const cupoEnCuotas = (ym: string): number =>
+    (frame ??= ccCupoFrame(accountId, payload ? planScheduleMonths(payload) : [])).cupoEnCuotas(ym);
   return months.map((ym) => ({
     as_of_date: ccLedgerMonthEndIso(ym),
-    value_clp: Math.round(balanceByMonth.get(ym) ?? cupoEnCuotasClp(ym)),
+    value_clp: Math.round(balanceByMonth.get(ym) ?? cupoEnCuotas(ym)),
   }));
 }
 
@@ -199,7 +199,7 @@ export function ccLedgerStatementClosingPointsNative(
     as_of_date: ccLedgerMonthEndIso(ym),
     owed:
       owedByMonth.get(ym) ??
-      { clp: Math.round((frame ??= ccCupoFrame(accountId, scheduleMonths)).cupoEnCuotasClp(ym)), usd: 0 },
+      { clp: Math.round((frame ??= ccCupoFrame(accountId, scheduleMonths)).cupoEnCuotas(ym)), usd: 0 },
   }));
 }
 

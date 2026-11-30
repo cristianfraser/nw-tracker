@@ -12,7 +12,7 @@
  * {@link linesOfStatement}, {@link openCycleCuotaPurchaseLines}), 3 expense evidence
  * ({@link expenseEvidenceLines}), 4 plans ({@link planRows}, {@link ledgerPlans},
  * {@link ledgerPlanCuotas}, {@link planPrintedCuotaLines}, {@link lineForPayment} — the plan ↔ line
- * join on `parser_row_id` stays inside), 5 payment evidence ({@link clpPaymentLines},
+ * join on `parser_row_id` stays inside), 5 payment evidence ({@link framePaymentLines},
  * {@link foreignDebtAbonoLines}, {@link traspasoForeignLegs}), 6 is a filter on 1 and 3 by kind, 7 the
  * search the matchers of other domains run ({@link findLines}). {@link effectivePurchases} returns
  * each purchase once. Readers that own rows (writers, import identity, re-key movers) still read the
@@ -24,8 +24,8 @@
 import type { Database } from "better-sqlite3";
 import type { CcCuotaPurchaseKind } from "../ccCuotaPurchaseKinds.js";
 import { db } from "../db.js";
-import { isHomeCurrency } from "../displayUnits.js";
-import { cardLineAmountClpAtStoredRate } from "../ccExpenseAmountClp.js";
+import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
+import { cardBillingCurrency } from "./cardCurrencies.js";
 import {
   isInstallmentContractSummaryMerchant,
   merchantStemForInstallmentDedupe,
@@ -345,9 +345,10 @@ export function findPlanAmong<P extends CardPlanForMatching>(
 }
 
 /**
- * The account's plans whose purchase a one-shot peso line on file stands for ({@link findPlanAmong}'s
- * rule, every match): the bucket settlement's «covered by a plan» test, read once the plans are on
- * file. A line in another currency is no plan's (a plan is a peso contract).
+ * The account's plans whose purchase a one-shot line on file in the card's frame currency stands for
+ * ({@link findPlanAmong}'s rule, every match): the bucket settlement's «covered by a plan» test, read
+ * once the plans are on file. A line in another currency is no plan's (a plan is a contract in the
+ * card's frame, `cardBillingCurrency`).
  */
 export function plansCoveringOneShotLine(accountId: number, lineId: number): CardPlanForMatching[] {
   const line = db
@@ -359,7 +360,7 @@ export function plansCoveringOneShotLine(accountId: number, lineId: number): Car
     | { merchant: string | null; transaction_date: string | null; posting_date: string | null; amount: number | null; currency: string; installment_flag: number }
     | undefined;
   if (!line) throw new Error(`card line ${lineId} is not on account ${accountId}`);
-  if (line.installment_flag !== 0 || !isHomeCurrency(line.currency) || line.amount == null) return [];
+  if (line.installment_flag !== 0 || line.currency !== cardBillingCurrency(accountId) || line.amount == null) return [];
   const iso = purchaseDateIsoFromLine(line.transaction_date, line.posting_date);
   const abs = Math.abs(Math.trunc(line.amount));
   if (abs <= 0) return [];
@@ -414,10 +415,13 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
     statement_date: string;
   }[];
 
+  // A plan is a contract in the card's frame currency: its lines are compared in the frame.
+  const frame = cardBillingCurrency(accountId);
   const out: CardOneShotLine[] = [];
   for (const r of rows) {
-    const amount = cardLineAmountClpAtStoredRate(
+    const amount = cardLineFrameAmountAtStoredRate(
       { installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null },
+      frame,
       parseDdMmYyToIso(r.statement_date)
     );
     if (amount == null || amount <= 0) continue;
@@ -697,8 +701,8 @@ export type FindLinesQuery = {
   excludeLineIds?: ReadonlySet<number>;
   /** The lines that are evidence of this flow. */
   flowId?: number;
-  /** Peso statements only (`cc_statements.currency = 'clp'`). */
-  clpStatements?: true;
+  /** Statements in their card's billing frame currency only (`cardBillingCurrency`). */
+  frameStatements?: true;
   /**
    * `statement`: by statement, then line (the default with `accountId` — one card's lines as its
    * statements list them); `line`: by line id (the default otherwise); `newest_statement`: newest
@@ -736,7 +740,6 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
     where.push("l.flow_id = ?");
     params.push(q.flowId);
   }
-  if (q.clpStatements) where.push("s.currency = 'clp'");
   if (q.merchantPrefixes && q.merchantPrefixes.length > 0) {
     where.push(`(${q.merchantPrefixes.map(() => "upper(l.merchant) LIKE ?").join(" OR ")})`);
     params.push(...q.merchantPrefixes.map((p) => `${p.toUpperCase()}%`));
@@ -758,7 +761,12 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
        ORDER BY ${order}`
     )
     .all(...params) as CardLine[];
-  const kept = q.excludeLineIds ? rows.filter((r) => !q.excludeLineIds!.has(r.line_id)) : rows;
+  const frameOf = cardFrameMemo();
+  const kept = rows.filter(
+    (r) =>
+      !(q.excludeLineIds?.has(r.line_id) ?? false) &&
+      (!q.frameStatements || r.statement_currency === frameOf(r.account_id))
+  );
   return q.limit != null ? kept.slice(0, q.limit) : kept;
 }
 
@@ -803,6 +811,19 @@ export function latestStatementOriginPlastics(
 // View 5 — payment evidence
 // ---------------------------------------------------------------------------------------------
 
+/** {@link cardBillingCurrency} per account, read once per account for one scan of many cards' rows. */
+function cardFrameMemo(): (accountId: number) => string {
+  const byAccount = new Map<number, string>();
+  return (accountId) => {
+    let frame = byAccount.get(accountId);
+    if (frame == null) {
+      frame = cardBillingCurrency(accountId);
+      byAccount.set(accountId, frame);
+    }
+    return frame;
+  };
+}
+
 /** A card line that pays the card, with the statement it sits on (pairing links by `line_id`). */
 export type CardPaymentLine = {
   line_id: number;
@@ -812,33 +833,38 @@ export type CardPaymentLine = {
   account_name: string;
   transaction_date: string | null;
   merchant: string | null;
-  /** Signed as stored: negative (a payment lowers what is owed); pesos or dollars per the view. */
+  /** Signed as stored: negative (a payment lowers what is owed); in the view's currency. */
   amount: number;
 };
 
-const stmtClpPaymentLines = db.prepare(
+const stmtSameCurrencyPaymentLines = db.prepare(
   `SELECT l.id AS line_id, s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name,
-          l.transaction_date, ${lineAmountClpSql("l")} AS amount, l.merchant
+          l.transaction_date, l.amount, l.merchant, s.currency AS statement_currency
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    JOIN accounts a ON a.id = s.account_id
-   WHERE s.currency = 'clp' AND l.installment_flag = 0 AND ${lineAmountClpSql("l")} < 0
+   WHERE l.currency = s.currency AND l.installment_flag = 0 AND l.amount < 0
      AND l.kind = 'card_payment'
-     AND (@account_id IS NULL OR s.account_id = @account_id)`
+     AND (@account_id IS NULL OR s.account_id = @account_id)
+   ORDER BY l.id`
 );
 
 /**
- * The peso payment lines of one card or of all of them: one-shot credits on peso statements (the
- * open bucket included) whose stored kind is a payment (`card_payment`: PAGO, MONTO CANCELADO, ABONO).
- * The cuota retirement and the payment-mirror evidence read the same list.
+ * The payment lines in the card's billing frame currency (`cardBillingCurrency`), of one card or of
+ * all of them: one-shot credits in the frame on the frame's statements (the open bucket included)
+ * whose stored kind is a payment (`card_payment`: PAGO, MONTO CANCELADO, ABONO). The cuota
+ * retirement and the payment-mirror evidence read the same list.
  */
-export function clpPaymentLines(accountId?: number): CardPaymentLine[] {
-  return stmtClpPaymentLines.all({ account_id: accountId ?? null }) as CardPaymentLine[];
+export function framePaymentLines(accountId?: number): CardPaymentLine[] {
+  const frameOf = cardFrameMemo();
+  return (stmtSameCurrencyPaymentLines.all({ account_id: accountId ?? null }) as (CardPaymentLine & { statement_currency: string })[])
+    .filter((r) => r.statement_currency === frameOf(r.account_id))
+    .map(({ statement_currency: _currency, ...r }) => r);
 }
 
-// Matched by the LINE's currency, not the statement's — the open web-paste bucket is a CLP
+// Matched by the LINE's currency, not the statement's — the open web-paste bucket is a frame-currency
 // statement that carries the foreign lines too, and an abono must be pairable the day the feed
-// delivers it. Traspaso-linked abonos are not payments: they reclassify foreign debt onto the CLP
+// delivers it. Traspaso-linked abonos are not payments: they reclassify foreign debt onto the frame
 // side of the same card, no cash moved.
 const stmtForeignAbonoLines = db.prepare(
   `SELECT l.id AS line_id, s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name,
@@ -846,7 +872,7 @@ const stmtForeignAbonoLines = db.prepare(
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    JOIN accounts a ON a.id = s.account_id
-   WHERE l.installment_flag = 0 AND l.currency <> 'clp' AND l.amount < 0
+   WHERE l.installment_flag = 0 AND l.amount < 0
      AND l.kind = 'card_payment'
      AND l.id NOT IN (SELECT from_line_id FROM cc_traspaso_deuda_links)
      AND (@account_id IS NULL OR s.account_id = @account_id)`
@@ -859,8 +885,9 @@ const stmtForeignAbonoLines = db.prepare(
  * foreign PAGO / MONTO CANCELADO is not one).
  */
 export function foreignDebtAbonoLines(accountId?: number): (CardPaymentLine & { currency: string })[] {
-  return (stmtForeignAbonoLines.all({ account_id: accountId ?? null }) as (CardPaymentLine & { currency: string })[]).filter((r) =>
-    isCcUsdDebtAbonoMerchant(r.merchant)
+  const frameOf = cardFrameMemo();
+  return (stmtForeignAbonoLines.all({ account_id: accountId ?? null }) as (CardPaymentLine & { currency: string })[]).filter(
+    (r) => r.currency !== frameOf(r.account_id) && isCcUsdDebtAbonoMerchant(r.merchant)
   );
 }
 

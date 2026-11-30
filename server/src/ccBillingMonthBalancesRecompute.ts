@@ -5,7 +5,7 @@
  */
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { facturadoByCurrencyForStatementSlot } from "./ccBillingViews.js";
-import { isHomeCurrency } from "./displayUnits.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { primaryStatementOfSlot, statementSlotsByBillingMonth } from "./ccBillingStatementSlots.js";
 import { isListingSourceKind } from "./ccStatementSourceKind.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
@@ -16,6 +16,8 @@ import { db } from "./db.js";
 
 type BalanceWrite = {
   account_id: number;
+  /** The card's billing frame currency (`cardBillingCurrency`): the cupo and saldo total are written under it. */
+  frame: string;
   billing_month: string;
   as_of_date: string;
   as_of_kind: string;
@@ -29,28 +31,32 @@ const upsertMetric = db.prepare(`
   ON CONFLICT(account_id, billing_month, as_of_date, as_of_kind, metric, currency) DO UPDATE SET amount = excluded.amount
 `);
 
-/** A month's snapshot rows: facturado and saldo total per currency (a null entry writes nothing), the peso cupo 0 until set. */
+/**
+ * A month's snapshot rows: facturado and saldo total per currency (a null entry writes nothing),
+ * the cupo and saldo total in the billing frame 0 until set.
+ */
 function writeBalance(b: BalanceWrite): void {
   const put = (metric: string, currency: string, amount: number | null) => {
     if (amount != null) upsertMetric.run(b.account_id, b.billing_month, b.as_of_date, b.as_of_kind, metric, currency, amount);
   };
   for (const [c, v] of Object.entries(b.facturado)) put("facturado", c, v);
   // Set from the detalle once it can be built from these rows.
-  put("cupo_utilizado", "clp", 0);
-  put("saldo_total", "clp", 0);
-  for (const [c, v] of Object.entries(b.saldo_total)) if (!isHomeCurrency(c)) put("saldo_total", c, v);
+  put("cupo_utilizado", b.frame, 0);
+  put("saldo_total", b.frame, 0);
+  for (const [c, v] of Object.entries(b.saldo_total)) if (c !== b.frame) put("saldo_total", c, v);
 }
 
 const updateBalanceFromDetalle = db.prepare(`
   UPDATE cc_billing_month_metrics SET amount = CASE metric WHEN 'cupo_utilizado' THEN ? ELSE ? END
-  WHERE account_id = ? AND billing_month = ? AND currency = 'clp' AND metric IN ('cupo_utilizado', 'saldo_total')
+  WHERE account_id = ? AND billing_month = ? AND currency = ? AND metric IN ('cupo_utilizado', 'saldo_total')
 `);
 
 /**
  * Rebuilds one card's stored `cc_billing_month_metrics` snapshot: a row per statement slot, as
  * of its close, and — while no statement closes it — the open facturación's row, as of today.
  * Facturado is per currency, the slot's own (`facturadoByCurrencyForStatementSlot`); a foreign
- * `saldo_total` is that currency's statement's printed deuda total. Cupo en cuotas and saldo total are the detalle row
+ * `saldo_total` is that currency's statement's printed deuda total. Cupo en cuotas and saldo total
+ * (under the card's billing frame currency, `cardBillingCurrency`) are the detalle row
  * the card page shows for that month (`billingDetailCacheForAccount`), so the snapshot cannot
  * drift from it: the rebuild used to carry its own cupo rule — keyed on the calendar month, the
  * double count `cupoEnCuotasForBillingMonth` describes — and a saldo of cupo + the statement's
@@ -59,6 +65,7 @@ const updateBalanceFromDetalle = db.prepare(`
  * any line lands in it), hence the order: rows first, then the detalle built from them.
  */
 export function recomputeCcBillingMonthBalances(accountId: number): number {
+  const frame = cardBillingCurrency(accountId);
   const statements = listCcStatementsForAccount(accountId);
   const months = new Set<string>();
   let n = 0;
@@ -78,11 +85,12 @@ export function recomputeCcBillingMonthBalances(accountId: number): number {
     }
     const saldoTotal: Record<string, number | null> = {};
     for (const [currency, st] of slot) {
-      if (!isHomeCurrency(currency)) saldoTotal[currency] = positive(st.deuda_total);
+      if (currency !== frame) saldoTotal[currency] = positive(st.deuda_total);
     }
 
     writeBalance({
       account_id: accountId,
+      frame,
       billing_month: billingMonth,
       as_of_date: asOfIso,
       as_of_kind: "statement",
@@ -102,6 +110,7 @@ export function recomputeCcBillingMonthBalances(accountId: number): number {
     if (!hasPdfForOpen) {
       writeBalance({
         account_id: accountId,
+        frame,
         billing_month: openBm,
         as_of_date: today,
         as_of_kind: "manual",
@@ -123,7 +132,7 @@ export function recomputeCcBillingMonthBalances(accountId: number): number {
         `Account ${accountId}: stored billing month ${billingMonth} has no detalle row to take its cupo and saldo from`
       );
     }
-    updateBalanceFromDetalle.run(row.cupo_statement, row.balance_statement, accountId, billingMonth);
+    updateBalanceFromDetalle.run(row.cupo_statement, row.balance_statement, accountId, billingMonth, frame);
   }
 
   return n;

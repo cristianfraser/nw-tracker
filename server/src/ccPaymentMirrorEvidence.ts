@@ -20,7 +20,7 @@
  */
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { requireHeaderPagoIso } from "./ccPaymentLines.js";
-import { clpPaymentLines, foreignDebtAbonoLines } from "./cards/purchases.js";
+import { framePaymentLines, foreignDebtAbonoLines } from "./cards/purchases.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency } from "./displayUnits.js";
 
@@ -101,7 +101,7 @@ const stmtHeaderLegs = db.prepare(
 
 /**
  * Every row carrying a card payment, on one card or all of them: CLP payment lines, dated header
- * payments and the dated legs of undated ones (`cc_header_payment_legs`) — the same payment lines (`clpPaymentLines`, by stored kind) and date readers as the cuota retirement's
+ * payments and the dated legs of undated ones (`cc_header_payment_legs`) — the same payment lines (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
  * `listClpCcPaymentEventsForAccount` — then the USD side's ABONO DE DIVISAS lines. Lines come before
  * headers, so a reader keeping the first row per key prefers the line.
  */
@@ -109,7 +109,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
   const params = { account_id: accountId ?? null };
   const out: CcPaymentEvidenceRow[] = [];
   const push = (row: Omit<CcPaymentEvidenceRow, "key">) => out.push({ ...row, key: ccPaymentEvidenceKey(row) });
-  for (const r of clpPaymentLines(accountId)) {
+  for (const r of framePaymentLines(accountId)) {
     const iso = normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
     const amount = Math.round(Math.abs(r.amount));

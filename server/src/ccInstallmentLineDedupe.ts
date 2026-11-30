@@ -1,4 +1,5 @@
-import { cardLineAmountClpAtStoredRate } from "./ccExpenseAmountClp.js";
+import { cardLineFrameAmountAtStoredRate } from "./ccExpenseAmountClp.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 
 /**
  * Santander wide-layout statements often list each installment twice: * a contract summary row (N/CUOTAS PRECIO, TRES CUOTAS PREC, NN CUOTAS COMERC)
@@ -83,7 +84,7 @@ export function isUnindexedInstallmentResumenLine(
 export function installmentCuotaAmountClp(
   row: CcStatementLineForInstallmentTotals
 ): number | null {
-  const amount = cardLineAmountClpAtStoredRate(row, row.fx_date_iso ?? null);
+  const amount = cardLineFrameAmountAtStoredRate(row, cardBillingCurrency(row.account_id), row.fx_date_iso ?? null);
   if (amount == null || amount <= 0) return null;
   if (row.installment_flag === 1) return amount;
   if (isInstallmentContractSummaryMerchant(row.merchant)) return amount;

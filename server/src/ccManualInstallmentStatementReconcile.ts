@@ -19,8 +19,8 @@ import { noteCardLineEvidence, withCardLineSession } from "./cards/lineWriteSess
 import { cardStatementKey, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { dayWithinWindow, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { debtFrameClp, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
-import { isHomeCurrency } from "./displayUnits.js";
+import { debtFrameAmount, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
+import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 
 const findStmtId = db.prepare(
   `SELECT id FROM cc_statements
@@ -86,7 +86,7 @@ type InstallmentLine = {
 /**
  * The statement's cuota lines with their contract figures in pesos, the currency a plan is stored
  * in (`cc_installment_purchases.total_amount_clp`): a peso line's own amount and cuota, a line in
- * any other currency at the stored close of the statement's date (`debtFrameClp` — amounts are only
+ * any other currency at the stored close of the statement's date (`debtFrameAmount` — amounts are only
  * compared here), which throws when no rate is on file.
  */
 function installmentLinesForStatement(statementId: number, statementDate: string): InstallmentLine[] {
@@ -99,7 +99,7 @@ function installmentLinesForStatement(statementId: number, statementDate: string
     const pesos = (v: number | null): number | null =>
       v == null || isHomeCurrency(currency)
         ? v
-        : debtFrameClp(v, currency, parseDdMmYyToIso(statementDate), REAL_DEBT_FRAME_RATES, `card line ${line.id} (statement ${statementDate})`);
+        : debtFrameAmount(v, currency, HOME_CURRENCY, parseDdMmYyToIso(statementDate), REAL_DEBT_FRAME_RATES, `card line ${line.id} (statement ${statementDate})`);
     return { ...line, amount_clp: pesos(amount), valor_cuota_mensual_clp: pesos(cuota_amount) };
   });
 }

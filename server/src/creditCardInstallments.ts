@@ -286,7 +286,7 @@ function buildCreditCardInstallmentsResponse(
     const billing = listCcBillingMonthBalances(accountId);
     const latestCupo =
       billing.length > 0
-        ? [...billing].sort((a, b) => b.as_of_date.localeCompare(a.as_of_date))[0]!.cupo_utilizado_clp
+        ? [...billing].sort((a, b) => b.as_of_date.localeCompare(a.as_of_date))[0]!.cupo_utilizado_frame
         : 0;
     const billingDetail = bundle.detail;
     const facturaciones = bundle.facturaciones;

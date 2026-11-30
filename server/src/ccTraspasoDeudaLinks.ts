@@ -19,8 +19,8 @@
 
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
-import { debtFrameClp, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
-import { isHomeCurrency } from "./displayUnits.js";
+import { debtFrameAmount, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
+import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
@@ -165,7 +165,7 @@ export function relinkCcTraspasoDeudaLinksForAccount(accountId: number): { links
  */
 export function traspasoToLegClp(to: { amount: number; currency: string }, frameDateIso: string | null, what: string): number {
   if (isHomeCurrency(to.currency)) return Math.round(to.amount);
-  return debtFrameClp(to.amount, to.currency, frameDateIso, REAL_DEBT_FRAME_RATES, what);
+  return debtFrameAmount(to.amount, to.currency, HOME_CURRENCY, frameDateIso, REAL_DEBT_FRAME_RATES, what);
 }
 
 /**

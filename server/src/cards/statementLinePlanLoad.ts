@@ -48,7 +48,8 @@ import {
 } from "./facturacion.js";
 import { misplacedBucketLineTarget, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth } from "../ccOpenWebPasteRepair.js";
 import { creditCardMasterMetaForAccount } from "../ccWebPasteParse.js";
-import { cardLineAmountClpAtStoredRate } from "../ccExpenseAmountClp.js";
+import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
+import { cardBillingCurrency } from "./cardCurrencies.js";
 import { isStatementSourceKind } from "../ccStatementSourceKind.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 import type {
@@ -182,6 +183,7 @@ export function loadCardStatementLinePlanInput(
     if (r.credit_line_id != null) prepayment_roles.push([r.credit_line_id, "credit"]);
   }
 
+  const frame = cardBillingCurrency(accountId);
   const incoming: PlanDocStatement[] = [...byStmt].map(([key, { statement, lines }]) => {
     const close = closeKey(statement.close, statement.currency);
     const cardGroup = ccCardGroupOrDefault(statement.card_group);
@@ -196,7 +198,7 @@ export function loadCardStatementLinePlanInput(
         const columns = storedLineColumns(statement, line);
         const oneShotClp =
           line.installment == null
-            ? cardLineAmountClpAtStoredRate({ installment_flag: 0, amount: line.amount, currency: line.currency, cuota_amount: null }, statementIso)
+            ? cardLineFrameAmountAtStoredRate({ installment_flag: 0, amount: line.amount, currency: line.currency, cuota_amount: null }, frame, statementIso)
             : null;
         return {
           id: 0,

@@ -1,6 +1,6 @@
 /**
  * Re-stamp CC month-end valuation anchors after the balance_total frame fix (2026-08-12):
- * `billingDetailBalanceClp` no longer subtracts `cuota_a_pagar_next_mes` (the term
+ * `billingDetailBalance` no longer subtracts `cuota_a_pagar_next_mes` (the term
  * double-removed the billed cuota — see the function doc in ccBillingViews.ts), so every
  * closed month-end anchor moves up by roughly that month's billed cuota.
  *

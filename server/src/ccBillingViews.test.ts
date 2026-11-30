@@ -1,11 +1,11 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
-  billingDetailBalanceClp,
+  billingDetailBalance,
   buildBillingDetailByMonth,
   buildFacturaciones,
-  facturadoClpFromOpenMonthStatementLines,
-  paymentAbonosClpForBillingMonth,
+  facturadoFromOpenMonthStatementLines,
+  paymentAbonosForBillingMonth,
 } from "./ccBillingViews.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import {
@@ -18,6 +18,7 @@ import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { debtFrameRates } from "./ccExpenseAmountClp.js";
 import { cardForeignCurrencies } from "./ccFacturacionForeignRate.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import {
   ensureVitestCreditCardFixtures,
   getVitestSantanderCcMasterAccountId,
@@ -42,15 +43,15 @@ import { listingLineFromCardListingLine } from "./cardListingLines.js";
 const restoreValuations = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
 afterAll(() => restoreValuations());
 
-describe("billingDetailBalanceClp", () => {
+describe("billingDetailBalance", () => {
   it("balance = facturado + post-close plan remainder (billed cuota rides inside facturado only)", () => {
     // The pre-2026-08 form subtracted cuota_a_pagar_next_mes again, sinking every closed
     // month-end anchor one billed cuota below true owed (see the function doc).
-    expect(billingDetailBalanceClp(5_561_828, 5_000_000)).toBe(10_561_828);
+    expect(billingDetailBalance(5_561_828, 5_000_000)).toBe(10_561_828);
   });
 
   it("projected plan month with no facturado: saldo equals cupo", () => {
-    expect(billingDetailBalanceClp(null, 4_200_000)).toBe(4_200_000);
+    expect(billingDetailBalance(null, 4_200_000)).toBe(4_200_000);
   });
 });
 
@@ -120,7 +121,7 @@ function expectOpenRowIsOwedTodayPerCurrency(
   openBillingMonth: string
 ): void {
   const RATE = 1000;
-  const foreign = cardForeignCurrencies(accountId);
+  const foreign = cardForeignCurrencies(accountId, cardBillingCurrency(accountId));
   const atUniformRates = buildBillingDetailByMonth(accountId, ledgerMonths, debtFrameRates(foreign.map((c) => [c, RATE] as const)));
   const openRow = atUniformRates.find((d) => d.billing_month === openBillingMonth);
   const owed = ccOwedByCurrencyAtYmd(accountId, chileDate.chileCalendarTodayYmd());
@@ -241,7 +242,7 @@ describe("buildBillingDetailByMonth", () => {
         // PAGO settles the PRIOR facturación and is NOT netted here — it flows through the balance
         // roll-forward only. So facturado rises by exactly the two charges even though the PAGO
         // (1,000,000) dwarfs them; the old netting formula would have clamped facturado to 0.
-        const uniquo = facturadoClpFromOpenMonthStatementLines(master.id, openBm);
+        const uniquo = facturadoFromOpenMonthStatementLines(master.id, openBm);
         expect(after!.total_facturado).toBe(uniquo + after!.cuota_a_pagar_next_mes);
         expect(after!.total_facturado! - (before.total_facturado ?? 0)).toBe(
           chargeA + chargeB
@@ -290,14 +291,14 @@ describe("buildBillingDetailByMonth", () => {
         .run(stmtId, `${openBm}-05`, -pagoClp, `vitest-pago-${Date.now()}`);
 
       try {
-        expect(paymentAbonosClpForBillingMonth(master.id, openBm)).toBeGreaterThanOrEqual(pagoClp);
+        expect(paymentAbonosForBillingMonth(master.id, openBm)).toBeGreaterThanOrEqual(pagoClp);
         const after = buildBillingDetailByMonth(master.id, payload.months).find(
           (d) => d.billing_month === openBm
         );
         expect(after).toBeDefined();
         // Facturado tracks this cycle's charges + cuota; a PAGO settles the PRIOR bill and is not
         // netted, so inserting a PAGO alone (no new charges) leaves facturado exactly unchanged.
-        const uniquo = facturadoClpFromOpenMonthStatementLines(master.id, openBm);
+        const uniquo = facturadoFromOpenMonthStatementLines(master.id, openBm);
         expect(after!.total_facturado).toBe(uniquo + after!.cuota_a_pagar_next_mes);
         expect(after!.total_facturado).toBe(before.total_facturado);
         // The PAGO reduces the rolled balance by exactly its amount.

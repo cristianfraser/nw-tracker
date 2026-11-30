@@ -31,7 +31,7 @@ import {
 } from "./dashboardCcUpcomingPayments.js";
 import {
   facturadoForeignIn,
-  nextCycleOneShotNetClp,
+  nextCycleOneShotNet,
   pendingCuotaPurchaseLines,
   type CcFacturacionRow,
   type CcPendingCuotaPurchase,
@@ -124,7 +124,7 @@ export type CcGlanceInputs = {
   remainderByMonth: readonly { billing_month: string; amount_clp: number }[];
   pendingCuotaPurchases: readonly CcPendingCuotaPurchase[];
   /**
-   * The next cycle's net one-shot pesos per month (`nextCycleOneShotNetClp`, a Santander close
+   * The next cycle's net one-shot pesos per month (`nextCycleOneShotNet`, a Santander close
    * day): never clamped, so the segments add up to the cupo frame's lines.
    */
   nextCycles: readonly { billing_month: string; net: number }[];
@@ -337,7 +337,7 @@ export function buildCcGlanceForAccount(accountId: number, billingCurrency: stri
     pendingCuotaPurchases: pendingCuotaPurchaseLines(accountId),
     nextCycles: facturaciones
       .filter((f) => f.is_next_cycle)
-      .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNetClp(accountId, f.billing_month) })),
+      .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNet(accountId, f.billing_month) })),
     cupos: getCreditCardAccountConfig(accountId).cupo,
     toBillingCurrency: billingCurrencyConverter(today, billingCurrency),
   });

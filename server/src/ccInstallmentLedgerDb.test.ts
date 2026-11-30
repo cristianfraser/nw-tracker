@@ -125,11 +125,11 @@ describe("installment ledger cupo (synthetic)", () => {
     expect(frame.provisionalMonths.size).toBe(0);
     const open = frame.openBillingMonth;
     expect(open).not.toBeNull();
-    expect(frame.cupoEnCuotasClp(open!)).toBe(live);
+    expect(frame.cupoEnCuotas(open!)).toBe(live);
     const remaining = installmentRemainingClpByCalendarMonth(accountId);
     expect(remaining.size).toBeGreaterThan(1);
     for (const [ym, planSaldo] of remaining) {
-      expect(frame.cupoEnCuotasClp(ym)).toBe(ym === open ? live : planSaldo);
+      expect(frame.cupoEnCuotas(ym)).toBe(ym === open ? live : planSaldo);
     }
   });
 

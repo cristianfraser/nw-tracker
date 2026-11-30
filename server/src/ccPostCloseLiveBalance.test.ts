@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { postCloseLiveBalanceAdjustmentClp, unbilledAtMonthEndAdjustmentsClp } from "./ccBillingBalances.js";
+import { postCloseLiveBalanceAdjustmentClp, unbilledAtMonthEndAdjustments } from "./ccBillingBalances.js";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
 
 /**
@@ -69,7 +69,7 @@ describe("postCloseLiveBalanceAdjustmentClp", () => {
  * close day (its next cycle starts on the close day) and a purchase posted late, never a credit
  * note backdated to a purchase two cycles earlier.
  */
-describe("unbilledAtMonthEndAdjustmentsClp", () => {
+describe("unbilledAtMonthEndAdjustments", () => {
   const created: number[] = [];
 
   afterEach(() => {
@@ -120,7 +120,7 @@ describe("unbilledAtMonthEndAdjustmentsClp", () => {
       ["20/08/2036", "2036-08"],
       ["20/10/2036", "2036-10"],
     ]);
-    const [julyEnd] = unbilledAtMonthEndAdjustmentsClp(id, months, [
+    const [julyEnd] = unbilledAtMonthEndAdjustments(id, months, [
       { billingMonth: "2036-07", monthEndIso: "2036-07-31" },
     ]);
     expect(julyEnd).toBe(30_000 + 15_000);

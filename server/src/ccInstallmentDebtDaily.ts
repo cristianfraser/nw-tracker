@@ -11,7 +11,7 @@
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
-  facturadoClpFromOpenMonthStatementLines,
+  facturadoFromOpenMonthStatementLines,
   pendingCuotaPurchaseLines,
   type CcFacturacionRow,
 } from "./ccBillingViews.js";
@@ -236,7 +236,7 @@ function closedFacturacionAheadOfPayBy(
   if (payByIso == null || payByIso <= todayYmd) return null;
   return {
     payByIso,
-    openCycleChargesClp: facturadoClpFromOpenMonthStatementLines(member.accountId, openBm),
+    openCycleChargesClp: facturadoFromOpenMonthStatementLines(member.accountId, openBm),
   };
 }
 
