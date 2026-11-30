@@ -24,7 +24,7 @@ describe("demo write policy", () => {
     expect(demoWriteAllowedByPolicy("PUT", "/api/flows/expenses/purchase-big-group")).toBe(true);
     expect(demoWriteAllowedByPolicy("POST", "/api/income/movements/12/refund")).toBe(true);
     expect(demoWriteAllowedByPolicy("DELETE", "/api/income/movements/12/refund")).toBe(true);
-    expect(demoWriteAllowedByPolicy("POST", "/api/accounts/3/cc-statement-lines/88/make-installment")).toBe(true);
+    expect(demoWriteAllowedByPolicy("PUT", "/api/accounts/3/cc-statement-lines/88/cuotas")).toBe(true);
     expect(demoWriteAllowedByPolicy("PUT", "/api/flows/expenses/line-pieces")).toBe(true);
     expect(demoWriteAllowedByPolicy("POST", "/api/flows/expenses/manual")).toBe(true);
     expect(demoWriteAllowedByPolicy("PATCH", "/api/flows/expenses/manual/5")).toBe(true);

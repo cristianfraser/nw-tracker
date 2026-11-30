@@ -8,6 +8,8 @@ import { InputError } from "./inputError.js";
 import { db } from "./db.js";
 import { isListingSourceKind } from "./ccStatementSourceKind.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
+import { planOfConvertedLine } from "./cards/purchases.js";
+import { deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { applyLinePlan, cardLineWrite, insertLines } from "./cards/lineWrites.js";
 import { adoptFlow, flowExists, rowFlowId } from "./flows/flowAdoption.js";
@@ -54,8 +56,12 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
   if (line.account_id !== accountId) throw new InputError("statement line not on this account");
   if (!isListingSourceKind(line.source_kind)) throw new InputError("only lines of an open listing bucket can be annulled");
   if (line.installment_flag) throw new InputError("a cuota line cannot be annulled");
-  // A line converted to cuotas is its plan's purchase: annulling it alone would leave the plan billing.
-  if (line.under_plan) throw new InputError("a purchase in cuotas cannot be annulled: turn it back into one charge first");
+  // A line converted to cuotas is its plan's purchase: the bank voiding it voids the plan too, so a
+  // hand-made plan is undone in the same write; a plan a statement owns is the bank's, not voidable here.
+  const convertedInto = line.under_plan ? planOfConvertedLine(lineId) : null;
+  if (line.under_plan && convertedInto == null) {
+    throw new InputError("a purchase in cuotas a statement billed cannot be annulled");
+  }
   if (line.amount == null || !(line.amount > 0)) throw new InputError("only a charge can be annulled");
   const purchaseDate =
     normalizeTransactionDateIso(line.transaction_date ?? "") ?? normalizeTransactionDateIso(line.posting_date ?? "");
@@ -67,6 +73,7 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
   }
 
   return cardLineWrite(accountId, `annulling statement line ${lineId}`, () => {
+    if (convertedInto != null) deleteManualCcInstallmentPurchase(accountId, convertedInto);
     const { plan, annulled } = annulOpenBucketLines(accountId, [lineId], { annulledOn, basis: "manual", evidence: null });
     applyLinePlan(accountId, `annulling statement line ${lineId}`, plan);
     return annulled[0]!;

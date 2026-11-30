@@ -16,8 +16,8 @@ const DEMO_WRITE_ALLOWLIST: readonly { method: string; path: RegExp }[] = [
   // A checking credit marked as a refund of spending, and back.
   { method: "POST", path: /^\/api\/income\/movements\/\d+\/refund$/ },
   { method: "DELETE", path: /^\/api\/income\/movements\/\d+\/refund$/ },
-  // The cuotas count of a card purchase.
-  { method: "POST", path: /^\/api\/accounts\/\d+\/cc-statement-lines\/\d+\/make-installment$/ },
+  // The cuotas count of a card purchase (converting it, changing it, back to one charge).
+  { method: "PUT", path: /^\/api\/accounts\/\d+\/cc-statement-lines\/\d+\/cuotas$/ },
   // Pieces of an expense line (day, amount and category only).
   { method: "PUT", path: /^\/api\/flows\/expenses\/line-pieces$/ },
   // Manual expenses, the description from DEMO_MANUAL_EXPENSE_DESCRIPTIONS.

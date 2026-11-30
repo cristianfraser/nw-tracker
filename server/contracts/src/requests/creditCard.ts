@@ -19,12 +19,15 @@ export const annulledPurchaseCreateSchema = z.object({
 });
 export type AnnulledPurchaseCreate = z.input<typeof annulledPurchaseCreateSchema>;
 
-const CUOTAS_POSITIVE = "cuotas_totales must be a positive number";
-/** `POST …/cc-statement-lines/:lineId/make-installment`. */
-export const makeInstallmentSchema = z.object({
-  cuotas_totales: z.number({ error: CUOTAS_POSITIVE }).positive(CUOTAS_POSITIVE),
+const CUOTAS_POSITIVE = "cuotas_totales must be a positive number or null";
+/**
+ * `PUT …/cc-statement-lines/:lineId/cuotas`: the card line's cuota count — a count converts the line
+ * or changes its plan's count, null turns it back into one charge.
+ */
+export const lineCuotasSchema = z.object({
+  cuotas_totales: z.number({ error: CUOTAS_POSITIVE }).positive(CUOTAS_POSITIVE).nullable(),
 });
-export type MakeInstallment = z.input<typeof makeInstallmentSchema>;
+export type LineCuotas = z.input<typeof lineCuotasSchema>;
 
 /** `POST …/imports/cc-web-paste`, `…/imports/cuenta-vista-web-paste`: the text as pasted. */
 export const webPasteSchema = z.object({

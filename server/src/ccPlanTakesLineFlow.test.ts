@@ -237,9 +237,12 @@ describe("a one-shot line its cuota plan replaces", () => {
       expect(row.purchase_notes).toBe("the sofa");
       expect(row.big_group_slug).toBe(bigGroup);
     }
-    // Shown and counted once: the overlaid line is no expense row, and the group holds one purchase.
+    // Shown and counted once: the line is its plan's «Total» row (the plan behind it), and the group
+    // holds one purchase.
     const lines = buildFlowsExpenseLines([accountId]);
-    expect(lines.filter((l) => l.statement_line_id === line)).toEqual([]);
+    expect(lines.filter((l) => l.statement_line_id === line).map((l) => [l.line_role, l.installment_purchase_id])).toEqual([
+      ["installment_purchase_total", plan.id],
+    ]);
     expect(lines.filter((l) => l.purchase_notes === "the sofa").every((l) => l.installment_purchase_id === plan.id)).toBe(true);
     expect(countPurchasesInBigGroup(bigGroup)).toBe(1);
   });

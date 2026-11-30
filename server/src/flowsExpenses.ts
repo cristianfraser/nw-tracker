@@ -9,7 +9,7 @@ import type {
 } from "nw-tracker-contracts/dto/flows";
 import { cardLineFirstSeenByLineId } from "./flows/flowFirstSeen.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
-import { expensePieceKeySuffix } from "./expenseKeys.js";
+import { expensePieceKeySuffix, parseExpenseKey } from "./expenseKeys.js";
 import { withPaymentReceipts } from "./paymentProcessorReceipts.js";
 import {
   buildAdditionalCardsSummary,
@@ -56,7 +56,7 @@ import {
   userDeclinedAutoCategoryForPurchase,
 } from "./ccAdditionalCardExpenseMatch.js";
 
-import { accountIdForLine, expenseEvidenceLines, planRows, supersededOneShotLineIds } from "./cards/purchases.js";
+import { accountIdForLine, convertedLineIds, expenseEvidenceLines, planRows, supersededOneShotLineIds } from "./cards/purchases.js";
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
 import { db } from "./db.js";
 
@@ -263,9 +263,12 @@ export function buildCcExpenseLines(
 
   for (const accountId of accountIds) {
 
+    // A line converted to cuotas stays: it is the row of its plan's purchase in «Total» mode.
+    const converted = convertedLineIds(accountId);
+
     for (const id of supersededOneShotLineIds(accountId)) {
 
-      supersededByInstallmentPurchases.add(id);
+      if (!converted.has(id)) supersededByInstallmentPurchases.add(id);
 
     }
 
@@ -951,13 +954,22 @@ const EXPENSE_LINE_STEP_CHAIN = STEPS_THROUGH_PURCHASE_NOTES
 export const EXPENSE_LINE_STEPS: ExpenseLineSteps<FlowCcExpenseLineRowDraft, ExpenseLineShaped> =
   EXPENSE_LINE_STEP_CHAIN.steps;
 
-/** A plan's own lines name their plan and its owner ({@link FlowCcExpenseLineRow.installment_source}). */
+/**
+ * A plan's own lines name their plan and its owner ({@link FlowCcExpenseLineRow.installment_source}):
+ * its synthetic rows by their id, a line converted to cuotas (its «Total» row) by the plan's key.
+ */
 function withInstallmentPlans(lines: readonly ExpenseLineOriginated[]): ExpenseLinePlanned[] {
-  if (!lines.some((l) => l.source === "cc" && l.statement_line_id < 0)) return [...lines];
+  const convertedRowPlan = (l: ExpenseLineOriginated): number | null => {
+    if (l.source !== "cc" || l.statement_line_id <= 0 || l.line_role !== "installment_purchase_total") return null;
+    const key = parseExpenseKey(l.purchase_key);
+    return key?.kind === "installment" ? key.purchaseId : null;
+  };
+  if (!lines.some((l) => (l.source === "cc" && l.statement_line_id < 0) || convertedRowPlan(l) != null)) return [...lines];
   const sourceById = new Map(planRows().map((p) => [p.id, p.source === "manual" ? ("manual" as const) : ("statement" as const)]));
   return lines.map((l) => {
-    if (l.source !== "cc" || l.statement_line_id >= 0) return l;
-    const planId = purchaseIdFromPlanGastosLineId(l.statement_line_id) ?? -l.statement_line_id;
+    const converted = convertedRowPlan(l);
+    if (l.source !== "cc" || (l.statement_line_id >= 0 && converted == null)) return l;
+    const planId = converted ?? purchaseIdFromPlanGastosLineId(l.statement_line_id) ?? -l.statement_line_id;
     const owner = sourceById.get(planId);
     return owner ? { ...l, installment_purchase_id: planId, installment_source: owner } : l;
   });

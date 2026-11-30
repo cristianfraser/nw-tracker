@@ -352,6 +352,30 @@ function findRepresentativeLineIndex(
   return bestIdx;
 }
 
+/**
+ * A line converted to cuotas as its plan's «Total» row: the line's own facts (id, bank text, day,
+ * statement, origin), the plan's role, count, total and key (`plan_purchase_key`), so everything
+ * written from the row lands on the plan's flow.
+ */
+function convertedLineAsPlanTotal(
+  line: FlowCcExpenseLineRowDraft,
+  plan: FlowCcExpenseLineRowDraft
+): FlowCcExpenseLineRowDraft {
+  return {
+    ...line,
+    line_role: "installment_purchase_total",
+    installment_flag: 1,
+    installment_total_clp: plan.amount_clp,
+    nro_cuota_current: null,
+    nro_cuota_total: plan.nro_cuota_total,
+    amount_clp: plan.amount_clp,
+    category_slug: plan.category_slug,
+    category_unique: plan.category_unique,
+    category_statement_line_id: null,
+    ...(plan.plan_purchase_key ? { plan_purchase_key: plan.plan_purchase_key } : {}),
+  };
+}
+
 export function promoteLineToInstallmentPurchaseTotal(
   ln: FlowCcExpenseLineBeforeNotes,
   synth: FlowCcExpenseLineBeforeNotes
@@ -664,7 +688,17 @@ export function mergeInstallmentPurchaseTotalsIntoLines(
   const ownLineIds = new Set(converted.flatMap((p) => p.own_line_ids!));
   const purchases = allPurchases.filter((p) => !convertedSynthIds.has(-p.id));
   const allSynthetics = buildInstallmentPurchaseTotalLines(accountIds, lines, maps);
-  const convertedTotals = allSynthetics.filter((s) => convertedSynthIds.has(s.statement_line_id));
+  // A plan not from a statement shows as its own line (the card line is the movement, the plan the
+  // data behind it): the line, promoted to the plan's «Total» row with the plan's key and count. A
+  // plan whose line the build left out (a statement took the plan over) keeps its own row.
+  const ownLineOf = new Map(converted.map((p) => [-p.id, Math.min(...p.own_line_ids!)]));
+  const lineDrafts = new Map(lines.filter((ln) => ln.source === "cc").map((ln) => [ln.statement_line_id, ln]));
+  const convertedTotals = allSynthetics
+    .filter((s) => convertedSynthIds.has(s.statement_line_id))
+    .map((synth) => {
+      const line = lineDrafts.get(ownLineOf.get(synth.statement_line_id)!);
+      return line ? convertedLineAsPlanTotal(line, synth) : synth;
+    });
   const synthetics = allSynthetics.filter((s) => !convertedSynthIds.has(s.statement_line_id));
   const result = lines.filter((ln) => ln.source !== "cc" || !ownLineIds.has(ln.statement_line_id));
   const pendingSynths: FlowCcExpenseLineRowDraft[] = [];

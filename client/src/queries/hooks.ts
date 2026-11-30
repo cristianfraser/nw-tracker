@@ -823,7 +823,7 @@ export {
   useDeleteCcStatementLineMutation,
   useAnnulCcPurchaseMutation,
   useUndoCcAnnulledPurchaseMutation,
-  useMakeStatementLineInstallmentMutation,
+  useSetStatementLineCuotasMutation,
   useUpdateCcPurchaseCuotasMutation,
   useAccountImportMutation,
   usePatchCcExpenseLineCategoryMutation,

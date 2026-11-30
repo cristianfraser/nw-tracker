@@ -15,6 +15,7 @@ import {
   sourceLinesOfPlans,
 } from "./ccCrossImportDedupe.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
+import { planOfConvertedLine } from "./cards/purchases.js";
 import {
   noteCardLineEvidence,
   noteCardLineFinancingLinks,
@@ -260,6 +261,23 @@ export function convertStatementLineToInstallmentPurchase(
     }
     return created;
   });
+}
+
+/**
+ * A card line's cuota count, the one control a converted purchase's row has: a count converts a
+ * plain line or changes the count of the plan it was converted into; null turns it back into one
+ * charge (the plan goes, the line keeps what was filed on it). Returns the plan, null when none.
+ */
+export function setStatementLineCuotas(accountId: number, lineId: number, cuotasTotales: number | null): number | null {
+  const plan = planOfConvertedLine(lineId);
+  if (cuotasTotales == null) {
+    if (plan == null) throw new InputError("line is not in cuotas");
+    deleteManualCcInstallmentPurchase(accountId, plan);
+    return null;
+  }
+  if (plan == null) return convertStatementLineToInstallmentPurchase(accountId, lineId, cuotasTotales).id;
+  updateManualCcInstallmentPurchase(accountId, plan, { cuotas_totales: cuotasTotales });
+  return plan;
 }
 
 export function deleteManualCcInstallmentPurchase(accountId: number, purchaseId: number): void {

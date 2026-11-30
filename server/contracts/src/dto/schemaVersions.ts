@@ -33,9 +33,11 @@ export const DTO_SCHEMA_VERSIONS = {
    * and income rows carry the server's one shown `name` (`ShownName`) in place of the merchant fields;
    * v5: expense rows drop `period_month`, `counts_toward_gastos` and `month_modal_sections`, and a card
    * credit may carry `refund_suggestion`, `refund_link_broken`, `can_link_refund` and `refund_of.manual`; v6: a financed
-   * purchase's «Por cuota» slice may carry `billing_account_id` (the financing card).
+   * purchase's «Por cuota» slice may carry `billing_account_id` (the financing card); v10: a card line
+   * converted to cuotas is its plan's «Total» row (the line's id and text, the plan's key and count), and
+   * rows carry `can_annul`.
    */
-  latest_movements: 9,
+  latest_movements: 10,
   /** `GET /api/flows/overview` (the home «Flujos» periods store its `closed` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits. */
   flows_overview: 3,
 } as const;

@@ -27,6 +27,7 @@ import { movementDescription } from "./bankRowFacts.js";
 import { clearExpenseCategoryRule, setExpenseCategoryRule, type CategoryRuleLink } from "./expenseCategoryRules.js";
 import { annulledPurchaseOfLineId, annulledPurchaseRowsForAccount } from "./ccAnnulledPurchasesRead.js";
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
+import { planOfConvertedLine } from "./cards/purchases.js";
 import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { expenseLinesForDepositLinkSync } from "./flowsExpenses.js";
 import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSync.js";
@@ -200,5 +201,8 @@ export function assignFlowExpenseLineCategory(opts: AssignOpts & {
     return assignExpenseCategory(checkingGastosMovementCategoryTarget(opts.lineId), opts);
   }
   if (!cc.ok) throw new InputError("statement line not in credit card group");
+  // A card line converted to cuotas is its plan's «Total» row: its category is the plan's.
+  const plan = planOfConvertedLine(opts.lineId);
+  if (plan != null) return assignExpenseCategory(ccPlanCategoryTarget(plan), opts);
   return assignExpenseCategory(ccExpenseLineCategoryTarget(opts.lineId), opts);
 }

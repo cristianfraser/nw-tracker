@@ -161,6 +161,37 @@ export function listPlansForLineMatching(accountId: number): CardPlanForMatching
 }
 
 /**
+ * The lines converted to cuotas on the card: the one-shot lines on the flow of a plan not from a
+ * statement (a conversion leaves the line there). Such a line is the movement its plan stands for:
+ * the expense lines show it as the plan's «Total» row (`mergeInstallmentPurchaseTotalsIntoLines`).
+ */
+export function convertedLineIds(accountId: number): Set<number> {
+  return new Set(
+    (
+      db
+        .prepare(
+          `SELECT l.id FROM cc_installment_purchases p
+           JOIN cc_statement_lines l ON l.flow_id = p.flow_id AND l.installment_flag = 0
+           WHERE p.account_id = ? AND p.source = 'manual'`
+        )
+        .all(accountId) as { id: number }[]
+    ).map((r) => r.id)
+  );
+}
+
+/** The plan not from a statement a line was converted into (the plan on the line's flow), or null. */
+export function planOfConvertedLine(lineId: number): number | null {
+  const row = db
+    .prepare(
+      `SELECT p.id FROM cc_statement_lines l
+       JOIN cc_installment_purchases p ON p.flow_id = l.flow_id AND p.source = 'manual'
+       WHERE l.id = ? AND l.installment_flag = 0`
+    )
+    .get(lineId) as { id: number } | undefined;
+  return row?.id ?? null;
+}
+
+/**
  * Each plan with the one-shot lines on its own flow. Only a conversion leaves a one-shot line on a
  * plan's flow (every other path deletes the line a plan supersedes once its flow folds in), and that
  * line is the plan's purchase, whatever else on the card prints the same facts.

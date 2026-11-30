@@ -2,8 +2,8 @@
 import express from "express";
 import { accountBucketKindSlug, bucketSlugForAccountId } from "../accountBucket.js";
 import {
-  convertStatementLineToInstallmentPurchase,
   deleteManualCcInstallmentPurchase,
+  setStatementLineCuotas,
   updateManualCcInstallmentPurchase,
 } from "../ccInstallmentManual.js";
 import { deleteCcWebPasteStatementLine } from "../ccStatementLineDelete.js";
@@ -38,7 +38,7 @@ import { accountIdFromReq, parseBody } from "./shared.js";
 import {
   annulledPurchaseCreateSchema,
   ccPurchasePatchSchema,
-  makeInstallmentSchema,
+  lineCuotasSchema,
   webPasteSchema,
 } from "nw-tracker-contracts/requests/creditCard";
 import { writeHandler } from "../inputError.js";
@@ -110,16 +110,16 @@ app.delete("/api/accounts/:id/annulled-purchases/:annulId", writeHandler((req, r
   res.json({ ok: true });
 }));
 
-app.post("/api/accounts/:id/cc-statement-lines/:lineId/make-installment", writeHandler((req, res) => {
+app.put("/api/accounts/:id/cc-statement-lines/:lineId/cuotas", writeHandler((req, res) => {
   const id = accountIdFromReq(req);
   const lineId = Number(req.params.lineId);
   if (!Number.isFinite(lineId) || lineId <= 0) {
     res.status(400).json({ error: "invalid statement line id" });
     return;
   }
-  const { cuotas_totales: cuotas } = parseBody(makeInstallmentSchema, req);
-  const result = convertStatementLineToInstallmentPurchase(id, lineId, cuotas);
-  res.json({ ok: true, purchase_id: result.id });
+  const { cuotas_totales: cuotas } = parseBody(lineCuotasSchema, req);
+  const purchaseId = setStatementLineCuotas(id, lineId, cuotas);
+  res.json({ ok: true, purchase_id: purchaseId });
 }));
 
 app.get("/api/accounts/:id/import-specs", (req, res) => {

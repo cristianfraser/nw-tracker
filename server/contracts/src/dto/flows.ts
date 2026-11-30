@@ -549,6 +549,11 @@ export interface FlowCcExpenseLineRow {
   can_make_installment?: boolean;
   /** The row may change its plan's count or remove the plan (a manual plan's line). */
   can_edit_installment?: boolean;
+  /**
+   * The row may mark it annulled by the bank: an unbilled pasted or fed charge, or a line converted to
+   * cuotas (the annulment undoes the conversion in the same write).
+   */
+  can_annul?: boolean;
   /** The row may break it into pieces. */
   can_edit_pieces?: boolean;
   /** The row may name the purchase this card credit refunds, or undo the name. */

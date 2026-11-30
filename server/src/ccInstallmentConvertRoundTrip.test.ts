@@ -62,8 +62,9 @@ describe("convert a card line to cuotas, change the count, remove the plan (bug 
 
     const { id: planId } = convertStatementLineToInstallmentPurchase(accountId, lineId, 3);
     const converted = view(accountId, lineId);
-    // Counted once, as the plan: the line no longer lists, the plan carries the debt.
-    expect(converted.expense.some((l) => l.id === lineId)).toBe(false);
+    // Counted once, as the plan: the line lists as its plan's «Total» row (the movement, the plan
+    // behind it), the plan carries the debt.
+    expect(converted.expense.filter((l) => l.id === lineId).map((l) => l.role)).toEqual(["installment_purchase_total"]);
     expect(converted.debt).toEqual([]);
     expect(converted.plans).toBe(1);
     expect(db.prepare(`SELECT 1 FROM cc_statement_lines WHERE id = ?`).get(lineId)).toBeDefined();

@@ -34,6 +34,17 @@ function isAbonoLine(line: ShapeLine, rules: ExpenseLineShapeRules): boolean {
   return line.nota_credito_role !== "matched_nota" && line.nota_credito_role !== "unmatched_nota";
 }
 
+/**
+ * An unbilled pasted or fed charge the bank may void: a plain one, or one converted to cuotas (its
+ * plan is the user's, undone in the same write, `markAnnulledPurchaseManually`).
+ */
+function canAnnul(line: ShapeLine): boolean {
+  if (line.source !== "cc" || line.web_paste !== true || line.statement_line_id <= 0) return false;
+  if (line.annulled != null || line.annulment != null || lineAmount(line).value <= 0) return false;
+  const converted = line.installment_source === "manual" && line.installment_purchase_id != null;
+  return !line.installment_flag || converted;
+}
+
 /** A plain one-shot card purchase: what the row can turn into a plan. */
 function isPlainCardPurchase(line: ShapeLine): boolean {
   return (
@@ -63,7 +74,10 @@ export function withExpenseLineShapes<L extends ShapeLine>(
         lineAmount(line).value > 0 &&
         line.category_slug === "unclassified" &&
         !isNotaCreditoExcludedLine(line),
-      can_delete: line.source === "cc" && line.web_paste === true && line.statement_line_id > 0,
+      // A line converted to cuotas is its plan's row: deleting it would leave the plan without its line.
+      can_delete:
+        line.source === "cc" && line.web_paste === true && line.statement_line_id > 0 && line.installment_purchase_id == null,
+      can_annul: canAnnul(line),
       // Only a line of the open cycle (the card feed or a paste) or one the bank lists in cuotas without
       // the count asks for a cuota count; a statement's one-shot line is settled as printed (user
       // decision 2026-11-08, the pre-F12 rule).

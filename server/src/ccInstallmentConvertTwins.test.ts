@@ -15,6 +15,11 @@ import { supersededOneShotLineIds } from "./cards/purchases.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import { pairBucketWithFeed } from "./ccFeedMirror.js";
 import { markAnnulledPurchaseManually } from "./ccAnnulledPurchaseManual.js";
+import { setStatementLineCuotas } from "./ccInstallmentManual.js";
+import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
+import { buildLatestMovements } from "./latestMovements.js";
+import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
+import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listStatementLineIdsForPurchaseKey } from "./ccExpenseCategories.js";
 import { planOneShotLinesSupersededByInstallmentPurchases } from "./ccCrossImportDedupe.js";
@@ -118,10 +123,57 @@ describe("converting one of two identical purchases to cuotas", () => {
     expect(unlisted.map((l) => l.id)).toEqual([plain]);
   });
 
-  it("a converted line cannot be annulled on its own (its plan would keep billing)", () => {
+  it("annulling a converted line undoes its plan in the same write: the bank voided the purchase", () => {
     const converted = pastedLine(140_000, "vitest-twinconv-x");
-    convert(converted);
-    expect(() => markAnnulledPurchaseManually(accountId, converted, "2026-05-10")).toThrow(/cuotas/);
+    const plan = convert(converted);
+    expect(lineRow(converted)?.can_annul).toBe(true);
+
+    markAnnulledPurchaseManually(accountId, converted, "2026-05-10");
+    clearAggregationCache();
+
+    expect(db.prepare(`SELECT 1 FROM cc_installment_purchases WHERE id = ?`).get(plan)).toBeUndefined();
+    expect(supersededOneShotLineIds(accountId).size).toBe(0);
+    // The purchase and its annulment, netting to zero.
+    expect(rows().filter((l) => l.annulled != null || l.annulment != null)).toHaveLength(2);
+  });
+
+  it("the line is the purchase's row: one cuota control by line, writes land on the plan, the feed shows the line", () => {
+    const line = pastedLine(140_000, "vitest-twinconv-row");
+    recordCardLineFlowFirstSeen(line); // it arrived today, as a listing's line does
+
+    const plan = setStatementLineCuotas(accountId, line, 12)!;
+    clearAggregationCache();
+    const row = lineRow(line)!;
+    expect([row.line_role, row.installment_purchase_id, row.nro_cuota_total, row.purchase_key]).toEqual([
+      "installment_purchase_total",
+      plan,
+      12,
+      `installment:${plan}`,
+    ]);
+    expect([row.can_edit_installment, row.can_make_installment, row.can_delete, row.can_edit_pieces]).toEqual([true, false, false, false]);
+    // The feed lists the line, as the plan's row.
+    const feed = buildLatestMovements(50).rows.filter((r) => r.kind === "expense" && r.line.account_id === accountId);
+    expect(feed.map((r) => (r.kind === "expense" ? r.line.statement_line_id : null))).toEqual([line]);
+
+    expect(setStatementLineCuotas(accountId, line, 6)).toBe(plan);
+    clearAggregationCache();
+    expect(lineRow(line)?.nro_cuota_total).toBe(6);
+
+    // A category set from the row is the plan's (its flow), never a flow of the line's own key.
+    assignFlowExpenseLineCategory({ lineId: line, source: "cc", unique: true, categorySlug: "supermarket" });
+    clearAggregationCache();
+    expect(lineRow(line)?.category_slug).toBe("supermarket");
+    const lineKey = resolveCcExpensePurchaseKey(line);
+    expect(db.prepare(`SELECT 1 FROM flows WHERE legacy_key = ?`).get(lineKey)).toBeUndefined();
+
+    // Back to one charge: the plan goes, the line keeps its category.
+    expect(setStatementLineCuotas(accountId, line, null)).toBeNull();
+    clearAggregationCache();
+    expect([lineRow(line)?.line_role, lineRow(line)?.category_slug, lineRow(line)?.can_make_installment]).toEqual([
+      "purchase",
+      "supermarket",
+      true,
+    ]);
   });
 
   it("converting the later twin first covers that line, not the earlier one", () => {

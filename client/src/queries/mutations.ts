@@ -516,11 +516,11 @@ export function useUndoCcAnnulledPurchaseMutation(opts: { accountId: number }) {
   });
 }
 
-export function useMakeStatementLineInstallmentMutation(opts: { accountId: number }) {
+export function useSetStatementLineCuotasMutation(opts: { accountId: number }) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ lineId, cuotas_totales }: { lineId: number; cuotas_totales: number }) =>
-      api.makeStatementLineInstallment(opts.accountId, lineId, cuotas_totales),
+    mutationFn: ({ lineId, cuotas_totales }: { lineId: number; cuotas_totales: number | null }) =>
+      api.setStatementLineCuotas(opts.accountId, lineId, cuotas_totales),
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },

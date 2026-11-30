@@ -110,9 +110,9 @@ describe("accounts routes", () => {
 
 describe("credit-card routes", () => {
   it("a malformed body is a 400 with the route's own message", async () => {
-    expect(await call("POST", `/api/accounts/${UNKNOWN_ID}/cc-statement-lines/1/make-installment`, { cuotas_totales: "3" })).toEqual({
+    expect(await call("PUT", `/api/accounts/${UNKNOWN_ID}/cc-statement-lines/1/cuotas`, { cuotas_totales: "3" })).toEqual({
       status: 400,
-      json: { error: "cuotas_totales must be a positive number" },
+      json: { error: "cuotas_totales must be a positive number or null" },
     });
     expect(await call("POST", `/api/accounts/${UNKNOWN_ID}/imports/cc-web-paste`, { text: "  " })).toEqual({
       status: 400,

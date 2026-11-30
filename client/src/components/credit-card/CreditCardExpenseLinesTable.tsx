@@ -45,7 +45,7 @@ import {
   useAnnulCcPurchaseMutation,
   useUndoCcAnnulledPurchaseMutation,
   useUpdateCcPurchaseCuotasMutation,
-  useMakeStatementLineInstallmentMutation,
+  useSetStatementLineCuotasMutation,
   usePostVendorBranchChoiceMutation,
   useHeldCardRefundCandidates,
   useLinkCardRefundMutation,
@@ -553,24 +553,32 @@ function UndoAnnulmentButton({ line, annulId }: { line: FlowCcExpenseLineRow; an
   );
 }
 
-/** The installment count, entered right where the row asks for it. */
-function CuotasInline({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel?: () => void }) {
+/**
+ * A card line's cuota count, the one control a purchase's cuotas have (`PUT
+ * …/cc-statement-lines/:lineId/cuotas`): a plain line asks for the count; a line converted to cuotas
+ * (its plan's row) shows its count to change, and «Quitar cuotas» turns it back into one charge.
+ */
+function LineCuotasControl({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel?: () => void }) {
   const { t } = useTranslation();
-  const make = useMakeStatementLineInstallmentMutation({ accountId: line.account_id });
-  const [value, setValue] = useState("");
+  const set = useSetStatementLineCuotasMutation({ accountId: line.account_id });
+  const current = line.can_edit_installment === true ? (line.nro_cuota_total ?? null) : null;
+  const [value, setValue] = useState(current != null ? String(current) : "");
+  const [confirming, setConfirming] = useState(false);
   const failure = useActionError();
   const parsed = parseNumberInput(value);
   const count = parsed.ok ? parsed.value : null;
-  const valid = count != null && Number.isInteger(count) && count >= 2;
+  const valid = count != null && Number.isInteger(count) && count >= 2 && count !== current;
   const submit = () => {
     if (!valid || count == null) return;
     failure.clear();
-    make.mutate({ lineId: line.statement_line_id, cuotas_totales: count }, { onError: failure.onError });
+    set.mutate({ lineId: line.statement_line_id, cuotas_totales: count }, { onError: failure.onError });
   };
   return (
     <div className={styles.toolForm}>
       <label className={styles.toolFormField}>
-        <span className={styles.panelFieldLabel}>{t("expenses.creditCard.lineRow.tools.cuotasLabel")}</span>
+        <span className={styles.panelFieldLabel}>
+          {current == null ? t("expenses.creditCard.lineRow.tools.cuotasLabel") : t("expenses.creditCard.lineRow.tools.cuotas")}
+        </span>
         <Input
           type="text"
           size="sm"
@@ -580,7 +588,7 @@ function CuotasInline({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel
           placeholder="N"
           aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
           aria-invalid={!parsed.ok || undefined}
-          disabled={make.isPending}
+          disabled={set.isPending}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
@@ -589,17 +597,39 @@ function CuotasInline({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel
         />
       </label>
       <span className={styles.toolFormEnd}>
-        {onCancel ? (
+        {current != null ? (
+          <Button variant="ghost" size="sm" disabled={set.isPending} onClick={() => setConfirming(true)}>
+            {t("expenses.creditCard.lineRow.planRemove")}
+          </Button>
+        ) : onCancel ? (
           <Button variant="ghost" size="sm" onClick={onCancel}>
             {t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
           </Button>
         ) : null}
-        <Button size="sm" disabled={!valid || make.isPending} onClick={submit}>
-          {t("accountDetail.creditCard.makeInstallmentDialogConfirm")}
+        <Button size="sm" disabled={!valid || set.isPending} onClick={submit}>
+          {current == null ? t("accountDetail.creditCard.makeInstallmentDialogConfirm") : t("expenses.creditCard.lineRow.planCountSave")}
         </Button>
       </span>
       {!parsed.ok ? <span className={cn("error", styles.toolFormNote)}>{parsed.message}</span> : null}
-      {failure.error ? <span className={cn("error", styles.toolFormNote)} role="alert">{failure.error}</span> : null}
+      {failure.error && !confirming ? <span className={cn("error", styles.toolFormNote)} role="alert">{failure.error}</span> : null}
+      {current != null ? (
+        <ConfirmDialog
+          open={confirming}
+          title={t("expenses.creditCard.lineRow.planRemoveConfirmTitle")}
+          message={t("expenses.creditCard.lineRow.planRemoveConfirmBody", { merchant: shownNameText(line.name) })}
+          confirmLabel={t("expenses.creditCard.lineRow.planRemove")}
+          cancelLabel={t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
+          confirmDisabled={set.isPending}
+          error={failure.error}
+          onConfirm={() =>
+            set.mutate(
+              { lineId: line.statement_line_id, cuotas_totales: null },
+              { onSuccess: () => setConfirming(false), onError: failure.onError }
+            )
+          }
+          onCancel={() => setConfirming(false)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -847,8 +877,9 @@ function ExpenseLineRow({
   // deletions closed on top of it.
   const canDelete = !DEMO_EDITS_LIMITED && ln.can_delete === true;
   const { annulled, annulment } = ln;
-  // A pasted / fed one-shot charge may be marked annulled by the bank; its mark, when the user's, undone.
-  const canAnnul = canDelete && !annulled && !annulment && !ln.installment_flag && linePesos(ln) > 0;
+  // A pasted / fed charge may be marked annulled by the bank (a line in cuotas too, its plan undone in
+  // the same write: the server's call, `can_annul`); its mark, when the user's, undone.
+  const canAnnul = !DEMO_EDITS_LIMITED && ln.can_annul === true;
   const canUndoAnnul = !DEMO_EDITS_LIMITED && annulled?.basis === "manual";
   const canMakeInstallment = ln.can_make_installment === true;
   const canEditInstallment = ln.can_edit_installment === true;
@@ -985,7 +1016,7 @@ function ExpenseLineRow({
             <div className={cn(styles.panelAsk, styles.panelBadges)}>
               <Pill size="small" label={t("expenses.creditCard.cuotaPurchasePendingBadge")} backgroundColor="#92400e" />
               <span className="muted">{t(`expenses.creditCard.cuotaPurchasePendingHint.${ln.cuota_purchase_kind}`)}</span>
-              {canMakeInstallment ? <CuotasInline line={ln} /> : null}
+              {canMakeInstallment ? <LineCuotasControl line={ln} /> : null}
             </div>
           ) : null}
           {branchChoices ? (
@@ -1071,7 +1102,12 @@ function ExpenseLineRow({
           ) : null}
           {openTool === "cuotas" && cuotasTool ? (
             <div className={styles.drawer}>
-              {canEditInstallment ? <PlanCuotasControls line={ln} /> : <CuotasInline line={ln} onCancel={() => setOpenTool(null)} />}
+              {/* A plan with no card line of its own (typed by hand) is edited by its id; any other purchase by its line. */}
+              {canEditInstallment && ln.statement_line_id < 0 ? (
+                <PlanCuotasControls line={ln} />
+              ) : (
+                <LineCuotasControl line={ln} onCancel={() => setOpenTool(null)} />
+              )}
             </div>
           ) : null}
           {openTool === "refund" && refundTool ? (

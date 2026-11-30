@@ -96,9 +96,9 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     // The plan knows its line by the line on its flow.
     expect(sourceLinesOfPlans(accountId).get(purchases[0].id)).toBe(lineA);
 
-    // The expense is the plan's: the converted line no longer lists as a one-shot.
+    // The expense is the plan's: the converted line lists as its plan's «Total» row, not a one-shot.
     const lines = buildCcExpenseLines([accountId]);
-    expect(lines.some((l) => l.statement_line_id === lineA)).toBe(false);
+    expect(lines.filter((l) => l.statement_line_id === lineA).map((l) => l.line_role)).toEqual(["installment_purchase_total"]);
     expect(lines.some((l) => l.statement_line_id === lineB)).toBe(true);
     expect(() => convertStatementLineToInstallmentPurchase(accountId!, lineA, 3)).toThrow(/already converted/);
   });

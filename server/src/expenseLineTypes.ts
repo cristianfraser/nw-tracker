@@ -356,6 +356,7 @@ export type FlowCcExpenseLineRow = {
   can_delete?: boolean;
   can_make_installment?: boolean;
   can_edit_installment?: boolean;
+  can_annul?: boolean;
   can_edit_pieces?: boolean;
 
 };
@@ -406,6 +407,7 @@ type ExpenseLineShapeField =
   | "can_delete"
   | "can_make_installment"
   | "can_edit_installment"
+  | "can_annul"
   | "can_edit_pieces"
   | "can_link_refund";
 

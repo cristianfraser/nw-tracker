@@ -324,10 +324,11 @@ export const api = {
     }),
   undoCcAnnulledPurchase: (id: string | number, annulId: number) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/annulled-purchases/${annulId}`, { method: "DELETE" }),
-  makeStatementLineInstallment: (id: string | number, lineId: number, cuotas_totales: number) =>
-    j<{ ok: boolean; purchase_id: number }>(
-      `/api/accounts/${id}/cc-statement-lines/${lineId}/make-installment`,
-      { method: "POST", body: JSON.stringify({ cuotas_totales }), headers: { "Content-Type": "application/json" } }
+  /** A card line's cuota count: a count converts it or changes its plan, null turns it back into one charge. */
+  setStatementLineCuotas: (id: string | number, lineId: number, cuotas_totales: number | null) =>
+    j<{ ok: boolean; purchase_id: number | null }>(
+      `/api/accounts/${id}/cc-statement-lines/${lineId}/cuotas`,
+      { method: "PUT", body: JSON.stringify({ cuotas_totales }), headers: { "Content-Type": "application/json" } }
     ),
   accountMonthlyPerformance: (id: string | number, unit: DisplayUnit) => {
     const q = !isHomeCurrency(unit) ? `?unit=${encodeURIComponent(unit)}` : "";
