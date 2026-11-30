@@ -163,7 +163,7 @@ function PurchasePanel({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const linkLabel = useExpenseVendorLinkLabel(purchaseVendorSource(p));
   const progress = p.cuota_progress ?? null;
-  const canDelete = !DEMO_EDITS_LIMITED && hasLedger && p.origin === "manual" && p.purchase_db_id != null;
+  const canDelete = !DEMO_EDITS_LIMITED && hasLedger && p.can_delete === true && p.purchase_db_id != null;
   const facts = [
     p.origin === "manual" ? t("account.creditCard.originManual") : t("account.creditCard.originImportDocument"),
     t("account.creditCard.planFirstCuota", { month: formatYearMonthLabel(p.first_due_month) }),

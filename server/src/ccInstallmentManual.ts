@@ -84,6 +84,8 @@ export function createManualCcInstallmentPurchase(
       );
 
     const purchaseId = Number(r.lastInsertRowid);
+    // Pieces the plan's own line carried (a feed plan made over a split line): dropped, reported.
+    const sourceLinePiecesDropped: CardLinePiecesDropped[] = [];
     // A plan written by hand or from a feed is a new movement: stamped now; the line a conversion
     // names, or the one-shot lines it supersedes below, fold theirs in (`olderArrival`).
     recordPlanFlowFirstSeen(purchaseId);
@@ -92,14 +94,15 @@ export function createManualCcInstallmentPurchase(
       // (the one fold a superseded line takes, `foldLineFlowOntoPlan`), the line staying on file
       // under it — its arrival (none when the line had none), category, note, big group and links.
       // The caller refused a line with pieces.
-      foldLineFlowOntoPlan(accountId, opts.sourceLineId, purchaseId, { lineStays: true });
+      const dropped = foldLineFlowOntoPlan(accountId, opts.sourceLineId, purchaseId, { lineStays: true });
+      if (dropped) sourceLinePiecesDropped.push(dropped);
     }
     // Fuzzy cross-source dedupe (merchant + date + amount tolerance) is only appropriate
     // when the caller has no exact source line — e.g. a hand-entered manual purchase that
     // supersedes a previously imported one-shot line. A conversion names its line
     // (`sourceLineId`) and keeps it, so a second same-merchant/same-day line is never
     // collateral-deleted.
-    let pieces_dropped: CardLinePiecesDropped[] = [];
+    let pieces_dropped: CardLinePiecesDropped[] = sourceLinePiecesDropped;
     if (opts?.removeSupersededOneShotLines !== false && opts?.sourceLineId == null) {
       const superseded = planOneShotLinesForInstallmentPurchase(accountId, purchaseId);
       if ((opts?.piecesOnSupersededLines ?? "refuse") === "refuse" && superseded.deleteLineIds.some(cardLineHasPieces)) {

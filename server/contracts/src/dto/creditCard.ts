@@ -188,6 +188,8 @@ export interface CreditCardBillingConfigDto {
 export interface CcInstallmentPurchaseComputed {
   purchase_id: string;
   purchase_db_id?: number;
+  /** The user may delete the plan: one typed or converted by hand, never one a statement or the card feed states. */
+  can_delete?: boolean;
   origin: DataOrigin;
   /** @deprecated Use `origin`. */
   purchase_source?: "pdf" | "manual";
