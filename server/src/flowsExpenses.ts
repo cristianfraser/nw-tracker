@@ -10,6 +10,8 @@ import type {
 import { cardLineFirstSeenByLineId } from "./flows/flowFirstSeen.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
 import { expensePieceKeySuffix, parseExpenseKey } from "./expenseKeys.js";
+import { ccIssuerBySlug } from "./ccIssuers.js";
+import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { withPaymentReceipts } from "./paymentProcessorReceipts.js";
 import {
   buildAdditionalCardsSummary,
@@ -948,11 +950,26 @@ const EXPENSE_LINE_STEP_CHAIN = STEPS_THROUGH_PURCHASE_NOTES
   .then<ExpenseLineWithMoney>("line money", withLineMoney)
   .then<ExpenseLineCardRefundLinked>("card refund links", (lines) => withCardRefundLinks(lines))
   .then<ExpenseLineShaped>("line shapes", (lines) =>
-    withExpenseLineShapes(lines, { isGastosRefundLine, isLinkableCardRefund })
+    withExpenseLineShapes(lines, { isGastosRefundLine, isLinkableCardRefund, cardSellsInCuotas: cardSellsInCuotasMemo() })
   );
 
 export const EXPENSE_LINE_STEPS: ExpenseLineSteps<FlowCcExpenseLineRowDraft, ExpenseLineShaped> =
   EXPENSE_LINE_STEP_CHAIN.steps;
+
+/** Whether a card's issuer sells in cuotas, read once per card for one pipeline run. */
+function cardSellsInCuotasMemo(): (accountId: number) => boolean {
+  const byAccount = new Map<number, boolean>();
+  return (accountId) => {
+    let sells = byAccount.get(accountId);
+    if (sells == null) {
+      const slug = ccIssuerSlugForMasterAccount(accountId);
+      const issuer = ccIssuerBySlug(slug);
+      if (!issuer) throw new Error(`card ${accountId}: unknown issuer «${slug}»`);
+      byAccount.set(accountId, (sells = issuer.installments));
+    }
+    return sells;
+  };
+}
 
 /**
  * A plan's own lines name their plan and its owner ({@link FlowCcExpenseLineRow.installment_source}):

@@ -176,6 +176,44 @@ describe("converting one of two identical purchases to cuotas", () => {
     ]);
   });
 
+  it("only a peso charge on a card that sells in cuotas converts", () => {
+    const dollars = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+           VALUES (?, '05/05/2026', ?, 45.5, 'usd', 0, 'vitest-twinconv-usd', 'web:vitest-twinconv-usd', 'raw')`
+        )
+        .run(bucket, MERCHANT).lastInsertRowid
+    );
+    // (The row does not offer it either: `expenseLineShapes.test.ts`.)
+    expect(() => setStatementLineCuotas(accountId, dollars, 3)).toThrow(/only a peso charge/);
+
+    // A card whose issuer has no cuota products (a US card).
+    const usCard = createTempCardMaster({ issuer: "lonestar", last4: "6363", key: "vitest-twin-convert-us" });
+    try {
+      const statement = Number(
+        db
+          .prepare(
+            `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
+             VALUES (?, 'lonestar', ?, '20/05/2026', '6363', 'compact', 'usd')`
+          )
+          .run(usCard, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+      );
+      const line = Number(
+        db
+          .prepare(
+            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+             VALUES (?, '05/05/2026', ?, 30000, 'clp', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
+          )
+          .run(statement, MERCHANT).lastInsertRowid
+      );
+      expect(() => setStatementLineCuotas(usCard, line, 3)).toThrow(/no purchases in cuotas/);
+    } finally {
+      deleteTempCardMaster(usCard);
+      db.prepare(`DELETE FROM flows WHERE from_account_id = ? OR to_account_id = ?`).run(usCard, usCard);
+    }
+  });
+
   it("converting the later twin first covers that line, not the earlier one", () => {
     const first = pastedLine(140_000, "vitest-twinconv-c");
     const later = pastedLine(140_000, "vitest-twinconv-c#dup1");

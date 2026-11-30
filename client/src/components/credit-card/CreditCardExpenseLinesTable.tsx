@@ -896,8 +896,9 @@ function ExpenseLineRow({
   const branchChoices = DEMO_EDITS_LIMITED ? null : ln.branch_choices;
   const canLinkRefund = !DEMO_EDITS_LIMITED && ln.can_link_refund === true;
   // A suggested purchase waits on one confirm.
+  // A purchase the feed tagged as in cuotas asks for its count only where it can be answered.
   const needsAction =
-    ln.cuota_purchase_kind != null ||
+    (ln.cuota_purchase_kind != null && canMakeInstallment) ||
     branchChoices != null ||
     (canLinkRefund && (ln.refund_suggestion != null || ln.refund_link_broken === true));
   // A big group shows on the row once set; until then its picker lives in the row's extras.
@@ -1012,11 +1013,11 @@ function ExpenseLineRow({
               <RefundLinkControl line={ln} />
             </div>
           ) : null}
-          {ln.cuota_purchase_kind ? (
+          {ln.cuota_purchase_kind && canMakeInstallment ? (
             <div className={cn(styles.panelAsk, styles.panelBadges)}>
               <Pill size="small" label={t("expenses.creditCard.cuotaPurchasePendingBadge")} backgroundColor="#92400e" />
               <span className="muted">{t(`expenses.creditCard.cuotaPurchasePendingHint.${ln.cuota_purchase_kind}`)}</span>
-              {canMakeInstallment ? <LineCuotasControl line={ln} /> : null}
+              <LineCuotasControl line={ln} />
             </div>
           ) : null}
           {branchChoices ? (

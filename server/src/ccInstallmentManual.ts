@@ -1,6 +1,6 @@
 import { InputError } from "./inputError.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
-import { ccCardGroupOrDefault } from "./ccIssuers.js";
+import { ccCardGroupOrDefault, ccIssuerBySlug } from "./ccIssuers.js";
 import { db } from "./db.js";
 import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
@@ -209,7 +209,12 @@ export function convertStatementLineToInstallmentPurchase(
   if (!line) throw new InputError("statement line not found");
   if (line.account_id !== accountId) throw new InputError("line does not belong to this account");
   if (line.installment_flag !== 0) throw new InputError("line is already an installment line");
-  if (!line.amount_clp || line.amount_clp <= 0) throw new InputError("line has no positive CLP amount");
+  // A plan is billed in pesos, on a card whose issuer sells in cuotas.
+  const issuerSlug = ccIssuerSlugForMasterAccount(accountId);
+  const issuer = ccIssuerBySlug(issuerSlug);
+  if (!issuer) throw new Error(`card ${accountId}: unknown issuer «${issuerSlug}»`);
+  if (!issuer.installments) throw new InputError("this card has no purchases in cuotas");
+  if (!line.amount_clp || line.amount_clp <= 0) throw new InputError("only a peso charge can be paid in cuotas");
 
   const purchaseDateIso =
     parseDdMmYyToIso(line.transaction_date ?? "") ??

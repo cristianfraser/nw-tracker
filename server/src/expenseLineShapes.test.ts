@@ -4,7 +4,8 @@ import { withExpenseLineShapes } from "./expenseLineShapes.js";
 import { withLineMoney } from "./lineMoney.js";
 import { isGastosRefundLine } from "./flowsExpensesGastos.js";
 
-const RULES = { isGastosRefundLine, isLinkableCardRefund: () => false };
+/** Card 32 sells in cuotas; card 77 (a card like the US one) does not. */
+const RULES = { isGastosRefundLine, isLinkableCardRefund: () => false, cardSellsInCuotas: (accountId: number) => accountId !== 77 };
 
 function line(partial: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
   return {
@@ -72,6 +73,11 @@ describe("expense line shapes: row capabilities", () => {
     expect(shape({ piece_seq: 1 }).can_make_installment).toBe(false);
     expect(shape({ nota_credito_role: "annulled_purchase" }).can_make_installment).toBe(false);
     expect(shape({ source: "checking" }).can_make_installment).toBe(false);
+  });
+
+  it("only a peso charge on a card that sells in cuotas can become a plan", () => {
+    expect(shape({ web_paste: true, amount_clp: 0, amount_usd: 45.5 }).can_make_installment).toBe(false);
+    expect(shape({ web_paste: true, account_id: 77 }).can_make_installment).toBe(false);
   });
 
   it("a manual plan's line can be edited; a statement plan's cannot", () => {
