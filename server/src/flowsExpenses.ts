@@ -276,13 +276,13 @@ export function foreignAtFacturacionRate(
 }
 
 /**
- * A card's frame figure in pesos at the stored mid of `day` (a card whose frame is not pesos: its
- * lines' pesos for the gastos pipeline). Throws when no rate is on file.
+ * A card line's own amount in pesos at the stored mid of `day` (a line not in pesos on a card whose
+ * frame is not pesos: its pesos for the gastos pipeline). Throws when no rate is on file.
  */
-function framePesosAtDay(value: number, frame: string, day: string, what: string): number {
-  const v = convertCurrency(value, frame, HOME_CURRENCY, day, { side: "mid" });
+function nativePesosAtDay(amount: number, currency: string, day: string, what: string): number {
+  const v = convertCurrency(amount, currency, HOME_CURRENCY, day, { side: "mid" });
   if (v == null || !Number.isFinite(v)) {
-    throw new Error(`${what}: no ${frame.toUpperCase()}/${HOME_CURRENCY.toUpperCase()} rate on or before ${day}`);
+    throw new Error(`${what}: no ${currency.toUpperCase()}/${HOME_CURRENCY.toUpperCase()} rate on or before ${day}`);
   }
   return roundToCurrency(v, HOME_CURRENCY);
 }
@@ -463,12 +463,17 @@ export function buildCcExpenseLines(
       !isHomeCurrency(native.currency) && native.currency !== "usd" ? { value: native.amount, currency: native.currency } : null; // convention-ok: dollars keep their legacy path (fx_daily rates, US$ labels) for byte parity, docs/any-currency-plan.md C3
 
     const expenseFxDate = purchaseOn ?? statementDateIso;
-    // The line's pesos (`amount_clp`, what the gastos pipeline and peso documents read): on a peso
-    // frame the frame figure itself, reached as the frame was; on any other frame the frame figure
-    // at the line's day mid.
+    // The line's pesos (`amount_clp`, what the gastos pipeline and peso documents read). On a peso
+    // frame they are the frame figure itself, reached as the frame was. On any other frame the
+    // line's own money in pesos: a peso line its own amount, any other its native amount at the
+    // line's day mid (`billing_value` keeps the frame figure the facturación counts).
     const pesoFrame = isHomeCurrency(frame);
-    const amount = pesoFrame ? frameAmount : framePesosAtDay(frameAmount, frame, expenseFxDate, `card line ${row.statement_line_id}`);
-    const clpRateSource: LineRateSource = pesoFrame || frameRateSource !== "native" ? frameRateSource : "day";
+    const amount = pesoFrame
+      ? frameAmount
+      : isHomeCurrency(native.currency)
+        ? roundToCurrency(native.amount, HOME_CURRENCY)
+        : nativePesosAtDay(native.amount, native.currency, expenseFxDate, `card line ${row.statement_line_id}`);
+    const clpRateSource: LineRateSource = pesoFrame ? frameRateSource : isHomeCurrency(native.currency) ? "native" : "day";
     const amountUsdAtExpense =
       amount == null
         ? null
@@ -606,6 +611,10 @@ export function buildCcExpenseLines(
 
       billing_value: billed.billing,
 
+      // Off a peso frame the line's value in its frame unit is the facturación's figure, not its
+      // pesos converted back (the «line money» step reads this hint).
+      ...(pesoFrame ? {} : { billing_rate_source: frameRateSource }),
+
       ...(thirdCurrencyAmount ? { amount: thirdCurrencyAmount } : {}),
 
       merchant: row.merchant,
@@ -723,6 +732,7 @@ function annulledPurchaseLineDrafts(
           amount_usd_at_expense: expenseGastosAmountUsdAtDate(clp, usdAbs == null ? null : sign * usdAbs, a.purchase_date),
           clp_rate_source: "day",
           billing_value: { value: sign * frameAbs, currency: frame },
+          ...(isHomeCurrency(frame) ? {} : { billing_rate_source: a.currency === frame ? ("native" as const) : ("day" as const) }),
           ...(thirdCurrency ? { amount: { value: sign * a.amount, currency: a.currency } } : {}),
           merchant: a.merchant,
           merchant_key: merchantKey,

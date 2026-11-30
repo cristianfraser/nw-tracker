@@ -150,3 +150,42 @@ describe("pairNotaDeCreditoAnnulments", () => {
     expect(lines.find((ln) => ln.statement_line_id === 2)?.nota_credito_role).toBe("matched_nota");
   });
 });
+
+describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () => {
+  // A dollar-frame card: two euro lines billed in different facturaciones carry different frame
+  // figures and different day pesos, but the nota reverses the charge as printed.
+  const usdFrame = (v: number) => ({ value: v, currency: "usd" });
+  it("pairs by the line's own amount in its own currency, not its pesos or frame figure", () => {
+    const purchase = ccLine({
+      statement_line_id: 300,
+      amount_clp: 98_000,
+      amount: { value: 100, currency: "eur" },
+      billing_value: usdFrame(108),
+      purchase_on: "2024-10-05",
+    });
+    const nota = ccLine({
+      statement_line_id: 301,
+      merchant: "NOTA DE CREDITO",
+      amount_clp: -101_000,
+      amount: { value: -100, currency: "eur" },
+      billing_value: usdFrame(-110),
+      purchase_on: "2024-11-12",
+    });
+    const r = pairNotaDeCreditoAnnulments([purchase, nota]);
+    expect([...r.annulledPurchaseIds]).toEqual([300]);
+    expect(r.purchaseLineByNotaId.get(301)).toBe(300);
+  });
+
+  it("does not pair a dollar nota with a euro purchase of the same pesos", () => {
+    const purchase = ccLine({ statement_line_id: 310, amount_clp: 98_000, amount: { value: 100, currency: "eur" }, billing_value: usdFrame(108) });
+    const nota = ccLine({
+      statement_line_id: 311,
+      merchant: "NOTA DE CREDITO",
+      amount_clp: -98_000,
+      amount_usd: -108,
+      billing_value: usdFrame(-108),
+      purchase_on: "2024-11-20",
+    });
+    expect(pairNotaDeCreditoAnnulments([purchase, nota]).annulledPurchaseIds.size).toBe(0);
+  });
+});

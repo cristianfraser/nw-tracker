@@ -24,6 +24,12 @@ import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { CREDIT_CARD_GROUP_SLUG, buildLiabilitiesGlance } from "./liabilitiesGlance.js";
 import { convertCurrency } from "./rates.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
+import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
+import { expectedCardToCardParts, syncCardToCardPaymentTransfers } from "./cardToCardPayments.js";
+import { mergeInstallmentLedgerFromStatements } from "./ccInstallmentLedgerMerge.js";
+import { recordPlanPrepayments } from "./ccPlanPrepayments.js";
+import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
+import { planRows } from "./cards/purchases.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
@@ -402,7 +408,42 @@ for (const c of FRAME_CARDS) {
           abonos: { value: -300, currency: c.currency },
         });
         expect(market.converted!.currency).toBe(unit);
+        // Gastos and financing cost are what the facturación billed.
+        expect(res.facturacion_totals!.gastos.value + res.facturacion_totals!.financing_cost.value).toBeCloseTo(rowOf(c.id, CLOSE_2).facturado_total!, 6);
+        // In the frame unit the rows add up to the totals, each its billing value.
+        if (unit === c.currency) {
+          for (const l of res.lines) expect(l.converted).toMatchObject({ value: l.billing_value!.value, currency: unit });
+          const sum = res.lines.reduce((a, l) => a + l.converted!.value, 0);
+          const t = res.facturacion_totals!;
+          expect(roundToCurrency(sum, unit)).toBe(roundToCurrency(t.gastos.value + t.financing_cost.value + t.abonos.value, unit));
+        }
       }
+    });
+
+    it("lists its frame payment line and frame header payment as payment evidence in its currency", () => {
+      const line = listCcPaymentEvidenceRows(c.id).filter((r) => r.kind === "line");
+      expect(line).toHaveLength(1);
+      expect(line[0]).toMatchObject({ pago_iso: PAYMENT_DAY, currency: c.currency, amount: 300, key: `${c.id}|${PAYMENT_DAY}|${c.currency}|30000` });
+      // The second close's header states the same payment, dated.
+      const stmt = db
+        .prepare(`SELECT id, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
+        .get(c.id, ddmm(CLOSE_2)) as { id: number; amt: number | null; day: string | null };
+      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = 300, monto_pagado_anterior_date = ? WHERE id = ?`).run(PAYMENT_DAY, stmt.id);
+      try {
+        const rows = listCcPaymentEvidenceRows(c.id);
+        const header = rows.filter((r) => r.kind === "header");
+        expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: 300, key: line[0]!.key })]);
+        // Lines first: a reader keeping the first row per key keeps the line.
+        expect(rows.findIndex((r) => r.kind === "line")).toBeLessThan(rows.findIndex((r) => r.kind === "header"));
+      } finally {
+        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(stmt.amt, stmt.day, stmt.id);
+      }
+    });
+
+    it("names its payment line by the cash account that paid it", () => {
+      const res = cachedFlowsExpenseLinesList(c.currency, { kind: "facturacion", account_id: c.id, billing_month: monthOf(c.id, CLOSE_2) });
+      const pago = res.lines.find((l) => l.amount.value === -300)!;
+      expect(pago.name).toEqual({ kind: "paid_from_account", account_name: `Vitest frame cards cash ${c.currency}` });
     });
 
     it("stores its anchors and month metrics in its currency alone", () => {
@@ -480,6 +521,81 @@ describe("a dollar card with a euro side (atlantic)", () => {
     }
   });
 
+  it("gives each line its own money, its pesos at the day's mid and its frame value as the facturación counts it", () => {
+    const res = (unit: string) => cachedFlowsExpenseLinesList(unit, { kind: "facturacion", account_id: atlantic, billing_month: monthOf(atlantic, CLOSE_1) });
+    const named = (unit: string, text: string) => res(unit).lines.find((l) => l.name.kind === "text" && l.name.text === text)!;
+    const dinerDay = addDays(CLOSE_1, -10);
+    const hotelDay = addDays(CLOSE_1, -9);
+    const mid = (amount: number, from: string, to: string, day: string) => convertCurrency(amount, from, to, day, { side: "mid" })!;
+
+    // The dollar line: in the frame, its own dollars everywhere the frame counts.
+    expect(named("usd", "DINER VITEST")).toMatchObject({
+      amount: { value: 50, currency: "usd" },
+      billing_value: { value: 50, currency: "usd" },
+      converted: { value: 50, currency: "usd", rate_source: "native" },
+    });
+    expect(named("clp", "DINER VITEST").converted).toEqual({ value: roundToCurrency(mid(50, "usd", "clp", dinerDay), "clp"), currency: "clp", rate_source: "day" });
+    const dinerEur = named("eur", "DINER VITEST").converted!;
+    expect(dinerEur.rate_source).toBe("day");
+    expect(dinerEur.value).toBeCloseTo(mid(50, "usd", "eur", dinerDay), 6);
+
+    // The euro line: its own euros; in the frame the dollars its facturación paid for them; its
+    // pesos are its euros at the day's mid (never the frame's dollars converted back).
+    expect(named("usd", "HOTEL VITEST")).toMatchObject({
+      amount: { value: 100, currency: "eur" },
+      billing_value: { value: 108, currency: "usd" },
+      converted: { value: 108, currency: "usd", rate_source: "paid" },
+    });
+    expect(named("eur", "HOTEL VITEST").converted).toEqual({ value: 100, currency: "eur", rate_source: "native" });
+    expect(named("clp", "HOTEL VITEST").converted).toEqual({ value: roundToCurrency(mid(100, "eur", "clp", hotelDay), "clp"), currency: "clp", rate_source: "day" });
+  });
+
+  it("adds its facturación rows up to the totals in its frame unit", () => {
+    for (const close of [CLOSE_1, CLOSE_2]) {
+      const res = cachedFlowsExpenseLinesList("usd", { kind: "facturacion", account_id: atlantic, billing_month: monthOf(atlantic, close) });
+      const t = res.facturacion_totals!;
+      expect(t.gastos.currency).toBe("usd");
+      for (const l of res.lines) expect(l.converted).toMatchObject({ value: l.billing_value!.value, currency: "usd" });
+      const sum = roundToCurrency(res.lines.reduce((a, l) => a + l.converted!.value, 0), "usd");
+      expect(sum).toBe(roundToCurrency(t.gastos.value + t.financing_cost.value + t.abonos.value, "usd"));
+      // Gastos are what the facturación billed.
+      expect(roundToCurrency(t.gastos.value + t.financing_cost.value, "usd")).toBeCloseTo(rowOf(atlantic, close).facturado_total!, 6);
+    }
+  });
+
+  it("refuses a cuota plan at every plan writer: the ledger merge, the prepayment writer and the payment backfill", () => {
+    const k = `${NOTE}|atlantic-plan`;
+    const cuota: CardCanonicalLine = {
+      ...line("usd", addDays(CLOSE_2, -3), "PLAN STORE VITEST", 100, "card_purchase", `${k}|0`),
+      installment: { number: 1, count: 3, cuota_amount: 100, total_amount: 300, interest_rate_text: null, cuota_type: null, plan_id: `${k}|plan` },
+    };
+    const stmt = statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency: "usd", close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100, lines: [cuota] });
+    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt])).toThrow(/installment ledger merge \(plan insert\): card \d+ bills in USD .* need wave 4/);
+    expect(planRows([atlantic])).toEqual([]);
+
+    const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200, raw_line: "vitest", plan_prepayment: true as const };
+    const fakePlan = { id: -1, account_id: atlantic, canonical_row_id: k, purchase_date: CLOSE_1, total_amount_clp: 300, cuotas_totales: 3, merchant: "PLAN STORE VITEST", twin_index: 0, source: "pdf", first_due_month: null, flow_id: null };
+    expect(() => recordPlanPrepayments(atlantic, [feed], [{ feed, plan: fakePlan }])).toThrow(/recordPlanPrepayments: card \d+ bills in USD .* need wave 4/);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_plan_prepayments WHERE account_id = ?`).get(atlantic)).toEqual({ n: 0 });
+
+    // A plan row on file (bad stored state): the gap fill refuses before writing a cuota.
+    const planId = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
+           VALUES (?, 'ATLANTIC', ?, ?, 300, 3, 'PLAN STORE VITEST', 'pdf')`
+        )
+        .run(atlantic, `${k}|raw`, CLOSE_1).lastInsertRowid
+    );
+    try {
+      expect(() => backfillMissingInstallmentPaymentsForPlans([planId])).toThrow(/installment gap fill: card \d+ bills in USD .* need wave 4/);
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_payments WHERE purchase_id = ?`).get(planId)).toEqual({ n: 0 });
+    } finally {
+      db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(planId);
+      clearAggregationCache();
+    }
+  });
+
   it("refuses a cuota plan: plan storage is pesos until wave 4", () => {
     expect(() =>
       createManualCcInstallmentPurchase(atlantic, {
@@ -490,6 +606,65 @@ describe("a dollar card with a euro side (atlantic)", () => {
       })
     ).toThrow(/createManualCcInstallmentPurchase: card \d+ bills in USD .* need wave 4/);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_purchases WHERE account_id = ?`).get(atlantic)).toEqual({ n: 0 });
+  });
+});
+
+describe("a peso card's lines keep their pesos", () => {
+  it("states a peso line's own pesos and a dollar line's pesos at its facturación's rate, both its billing value", () => {
+    // The Vitest person's peso card with the most statement lines.
+    const card = (
+      db
+        .prepare(
+          `SELECT s.account_id AS id FROM cc_statements s JOIN cc_statement_lines l ON l.statement_id = s.id
+            JOIN accounts a ON a.id = s.account_id WHERE a.import_key LIKE 'credit_card_master|santander|%'
+            GROUP BY s.account_id ORDER BY COUNT(*) DESC LIMIT 1`
+        )
+        .get() as { id: number }
+    ).id;
+    const closed = billingDetailCacheForAccount(card).facturaciones.filter((r) => !r.is_open_month).slice(-6);
+    let pesoLines = 0;
+    for (const row of closed) {
+      const res = cachedFlowsExpenseLinesList("clp", { kind: "facturacion", account_id: card, billing_month: row.billing_month });
+      for (const l of res.lines) {
+        expect(l.billing_value!.currency).toBe("clp");
+        expect(l.converted!.value).toBe(l.billing_value!.value);
+        if (l.amount.currency === "clp") {
+          pesoLines++;
+          expect(l.amount.value).toBe(l.billing_value!.value);
+          expect(l.converted!.rate_source).toBe("native");
+        }
+      }
+    }
+    expect(pesoLines).toBeGreaterThan(0);
+  });
+});
+
+describe("a card-to-card payment across billing frames", () => {
+  it("throws on a charge that is not in the paid card's frame", () => {
+    const usdCard = FRAME_CARDS[0]!.id;
+    const flow = (
+      db
+        .prepare(
+          `SELECT l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+            WHERE s.account_id = ? AND l.merchant = 'MARKET VITEST'`
+        )
+        .get(usdCard) as { flow_id: number }
+    ).flow_id;
+    // A record as stored state, past the writer's own refusal (`recordCcFacturadoPayment`): the
+    // peso card's facturado paid by a dollar charge.
+    const linkId = Number(
+      db.prepare(`INSERT INTO cc_facturado_financing_links (financed_account_id, financed_billing_month) VALUES (?, '2035-07')`).run(pesoCard).lastInsertRowid
+    );
+    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_clp) VALUES (?, ?, ?, 94)`).run(linkId, flow, usdCard);
+    try {
+      const message = new RegExp(`facturado payment ${linkId}: charge flow ${flow} is a USD charge — a card-to-card payment is in the paid card's frame currency \\(CLP\\) only`);
+      expect(() => expectedCardToCardParts()).toThrow(message);
+      expect(() => syncCardToCardPaymentTransfers()).toThrow(message);
+    } finally {
+      db.prepare(`DELETE FROM cc_facturado_payment_charges WHERE financing_link_id = ?`).run(linkId);
+      db.prepare(`DELETE FROM cc_facturado_financing_links WHERE id = ?`).run(linkId);
+      clearAggregationCache();
+    }
   });
 });
 

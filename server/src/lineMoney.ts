@@ -10,6 +10,10 @@
  * records them from the builders' fields, so `values.clp` is the line's pesos and `values.usd` its
  * dollars as every reader saw them before.
  *
+ * A card line on a card whose billing frame is not pesos also carries its value in the frame unit:
+ * its `billing_value` (the figure its facturación sums), with how that was reached
+ * (`billing_rate_source`) — so in the frame unit a facturación's lines add up to its totals.
+ *
  * Any other unit (EUR, …) is derived when asked, through `rates.ts` at the line's day mid: a line
  * whose pesos came from a paid / live / pay-by rate converts THOSE pesos (rate source kept), any
  * other line its own amount (rate source `day`, or `native` when it is in the unit).
@@ -23,6 +27,8 @@ type MoneyFields = {
   amount_usd?: number | null;
   amount_usd_at_expense?: number | null;
   clp_rate_source?: LineRateSource;
+  billing_value?: Money | null;
+  billing_rate_source?: LineRateSource;
   amount?: Money;
   values?: Record<string, LineUnitValue>;
   occurred_on?: string;
@@ -31,6 +37,18 @@ type MoneyFields = {
 
 /** The line's money derived from the builders' fields (pure). */
 export function lineMoneyFromBuilderFields(l: MoneyFields): { amount: Money; values: Record<string, LineUnitValue> } {
+  const money = ownLineMoney(l);
+  // A card line off a peso frame: its value in the frame unit is what its facturación counts.
+  if (l.billing_rate_source != null) {
+    const billing = l.billing_value;
+    if (billing == null) throw new Error("card line with a billing rate source but no billing value");
+    if (isHomeCurrency(billing.currency)) throw new Error("billing rate source hint on a peso frame (its pesos are its frame figure)");
+    money.values[billing.currency] = { value: billing.value, rate_source: l.billing_rate_source };
+  }
+  return money;
+}
+
+function ownLineMoney(l: MoneyFields): { amount: Money; values: Record<string, LineUnitValue> } {
   if (l.amount) {
     // A builder that knows the line's own currency states it (a manual expense, in any currency):
     // its pesos and dollars are the day's unless the line is in that currency.
@@ -55,13 +73,13 @@ export function lineMoneyFromBuilderFields(l: MoneyFields): { amount: Money; val
 }
 
 /** A line once the «line money» step saw it: its money set, the builder's rate hint gone. */
-export type WithLineMoney<L> = Omit<L, "clp_rate_source" | "amount"> & ReturnType<typeof lineMoneyFromBuilderFields>;
+export type WithLineMoney<L> = Omit<L, "clp_rate_source" | "billing_rate_source" | "amount"> & ReturnType<typeof lineMoneyFromBuilderFields>;
 
 /** The «line money» step: every line gets its `amount` and `values`. */
 export function withLineMoney<L extends MoneyFields>(lines: readonly L[]): WithLineMoney<L>[] {
   return lines.map((l) => {
     // The money fields go last (a builder that stated `amount` does not move it on the wire).
-    const { clp_rate_source: _hint, amount: _preset, ...rest } = l;
+    const { clp_rate_source: _hint, billing_rate_source: _billingHint, amount: _preset, ...rest } = l;
     return { ...rest, ...lineMoneyFromBuilderFields(l) };
   });
 }

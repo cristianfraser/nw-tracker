@@ -29,8 +29,8 @@ import { planPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
 import { planRows } from "./cards/purchases.js";
 import { ccLedgerMonthEndIso, listSchedulePurchaseEvents } from "./ccInstallmentLedgerDb.js";
 import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
-import { assertCardFrameIsHome, assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { ccHasNativeOwedAnchors, ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import {
   buildCcInstallmentDebtDailySeries,
   type CcHistorialMonthLines,
@@ -59,36 +59,23 @@ function tenthOfNextMonthIso(billingMonth: string): string | null {
 }
 
 /**
- * What the card owes on `ymd` in its billing frame `frame`. A card with per-currency anchors reads
- * its owed sub-balances on that day (`ccOwedByCurrencyAtYmd`): the frame one as it is, each foreign
- * one at that day's rate into the frame (debt side while owed, asset side while in credit; live
- * today), the sum to the frame's coin — so a dollar card's dollars need no peso rate. For a peso
- * frame that is the card's value in pesos (`ccOwedNativeValueClp`) to the peso. Where the walk has
- * no answer (before its first anchor, today with only today's anchor) a peso-frame card reads its
- * value in pesos (`accountMarkClpAtYmd`: the stored row, the live billing total) and any other has
- * none. A card valued from its stored peso valuations with no per-currency anchor is a peso-frame
- * card by assertion. Null when the card has no value on the day; a foreign side with no rate on
- * file throws.
+ * What the card owes on `ymd` in its billing frame `frame`. A peso-frame card reads its value in
+ * pesos (`accountMarkClpAtYmd`: the stored row, the live billing total) and nothing else — its
+ * historial's one path. Any other frame reads its owed sub-balances on that day
+ * (`ccOwedByCurrencyAtYmd`): the frame one as it is, each foreign one at that day's rate into the
+ * frame (debt side while owed, asset side while in credit; live today), the sum to the frame's coin
+ * — so a dollar card's dollars need no peso rate. Null when the card has no value on the day (a
+ * non-peso card: no anchor on or before it); a foreign side with no rate on file throws.
  */
 export function cardOwedInFrameAtYmd(accountId: number, ymd: string, frame: string): number | null {
-  if (ccHasNativeOwedAnchors(accountId)) {
-    const mark = ccOwedByCurrencyAtYmd(accountId, ymd);
-    if (mark != null) {
-      const v = ccOwedValueInFrame(mark.owed, frame, ymd);
-      if (v != null) return v;
-      if (!isHomeCurrency(frame)) {
-        throw new Error(`CC historial ${ymd}: card ${accountId} owes a foreign side with no rate into ${frame}`);
-      }
-    } else if (!isHomeCurrency(frame)) {
-      return null;
-    }
-  } else {
-    assertCardFrameIsHome(accountId, "cardOwedInFrameAtYmd (a card valued from its peso valuations)");
+  if (isHomeCurrency(frame)) {
+    const clp = accountMarkClpAtYmd(accountId, ymd)?.value_clp;
+    if (clp == null || !Number.isFinite(clp)) return null;
+    return clp;
   }
-  // The card's value in pesos, which a peso frame owes as it is.
-  const clp = accountMarkClpAtYmd(accountId, ymd)?.value_clp;
-  if (clp == null || !Number.isFinite(clp)) return null;
-  return clp;
+  const mark = ccOwedByCurrencyAtYmd(accountId, ymd);
+  if (mark == null) return null;
+  return ccOwedValueInFrame(mark.owed, frame, ymd, accountId);
 }
 
 /**
@@ -96,10 +83,17 @@ export function cardOwedInFrameAtYmd(accountId: number, ymd: string, frame: stri
  * debt side (asset side when in credit), the sum to the frame's coin — `ccOwedValueClpWith` with the
  * frame in place of pesos. Null when a foreign sub-balance has no rate.
  */
-function ccOwedValueInFrame(owed: Readonly<Record<string, number>>, frame: string, ymd: string): number | null {
-  return ccOwedValueInWith(owed, frame, (c, qty) =>
+function ccOwedValueInFrame(owed: Readonly<Record<string, number>>, frame: string, ymd: string, accountId: number): number {
+  const v = ccOwedValueInWith(owed, frame, (c, qty) =>
     c === frame ? 1 : convertCurrency(1, c, frame, ymd, { side: qty < 0 ? "asset" : "debt" })
   );
+  if (v == null) {
+    const missing = Object.entries(owed)
+      .filter(([c, qty]) => qty !== 0 && c !== frame && convertCurrency(1, c, frame, ymd, { side: qty < 0 ? "asset" : "debt" }) == null)
+      .map(([c]) => `${c.toUpperCase()}/${frame.toUpperCase()}`);
+    throw new Error(`CC historial ${ymd}: card ${accountId} owes a foreign side with no ${missing.join(", ")} rate on or before ${ymd}`);
+  }
+  return v;
 }
 
 function ccOwedValueInWith(

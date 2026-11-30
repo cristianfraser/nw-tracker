@@ -1,4 +1,5 @@
 import { isNotaDeCreditoMerchant, NOTA_DE_CREDITO_MATCH_MIN_CLP } from "./cards/notaDeCredito.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import type { ExpenseLineNotaPaired, FlowCcExpenseLineRowDraft, NotaDeCreditoRole } from "./expenseLineTypes.js";
 
 export type { NotaDeCreditoRole };
@@ -25,6 +26,20 @@ function isPurchaseMatchCandidate(line: FlowCcExpenseLineRowDraft): boolean {
   return line.source === "cc" && line.amount_clp > 0;
 }
 
+/**
+ * What a nota must equal to annul a purchase: on a peso-frame card the line's pesos (its frame
+ * figure, as ever); on a card billing in another frame its own amount in its own currency — the
+ * nota reverses the charge as printed, and frame figures of two facturaciones need not agree.
+ */
+function nativeMatchKey(line: FlowCcExpenseLineRowDraft): string {
+  const billing = line.billing_value;
+  if (billing == null || isHomeCurrency(billing.currency)) return `clp|${Math.abs(line.amount_clp)}`;
+  if (line.amount) return `${line.amount.currency}|${Math.abs(line.amount.value)}`;
+  const usd = line.amount_usd; // convention-ok: a dollar card line's own amount lives in the legacy dollar field
+  if (usd != null && usd !== 0) return `usd|${Math.abs(usd)}`; // convention-ok: same field, its currency
+  return `clp|${Math.abs(line.amount_clp)}`;
+}
+
 export function pairNotaDeCreditoAnnulments(
   lines: readonly FlowCcExpenseLineRowDraft[]
 ): NotaDeCreditoPairingResult {
@@ -40,6 +55,7 @@ export function pairNotaDeCreditoAnnulments(
     .map((line) => ({
       line,
       purchaseDate: linePurchaseDateIso(line),
+      matchKey: nativeMatchKey(line),
     }))
     .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate));
 
@@ -49,10 +65,11 @@ export function pairNotaDeCreditoAnnulments(
       line,
       notaDate: linePurchaseDateIso(line),
       absAmount: Math.abs(line.amount_clp),
+      matchKey: nativeMatchKey(line),
     }))
     .sort((a, b) => a.notaDate.localeCompare(b.notaDate));
 
-  for (const { line: nota, notaDate, absAmount } of notas) {
+  for (const { line: nota, notaDate, absAmount, matchKey } of notas) {
     if (absAmount < NOTA_DE_CREDITO_MATCH_MIN_CLP) {
       unmatchedNotaIds.add(nota.statement_line_id);
       continue;
@@ -61,10 +78,10 @@ export function pairNotaDeCreditoAnnulments(
     let bestPurchase: FlowCcExpenseLineRowDraft | null = null;
     let bestPurchaseDate = "";
 
-    for (const { line: purchase, purchaseDate } of purchases) {
+    for (const { line: purchase, purchaseDate, matchKey: purchaseKey } of purchases) {
       if (usedPurchaseIds.has(purchase.statement_line_id)) continue;
       if (purchase.account_id !== nota.account_id) continue;
-      if (purchase.amount_clp !== absAmount) continue;
+      if (purchaseKey !== matchKey) continue;
       // Same-day pairs: an instant reversal (charge + nota on one day) must annul its
       // twin, not reach back to an older innocent same-amount purchase.
       if (purchaseDate > notaDate) continue;

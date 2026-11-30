@@ -171,6 +171,12 @@ export type FlowCcExpenseLineRow = {
    * currency) and checks it. `amount_clp` stays the line's pesos (gastos, peso documents).
    */
   billing_value?: Money;
+  /**
+   * Builder hint for the «line money» step, set only on a card whose frame is not pesos: how
+   * `billing_value` was reached. The line's value in its frame unit is then `billing_value` (what the
+   * facturación sums), not its own money converted at the day's rate.
+   */
+  billing_rate_source?: LineRateSource;
 
   /**
    * Card installment lines: the plan's total in the card's frame, from `installment_total_clp` (the

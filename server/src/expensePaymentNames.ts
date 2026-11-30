@@ -19,7 +19,7 @@
  */
 import { isHomeCurrency } from "./displayUnits.js";
 import { isCcPaymentMerchant, isCcUsdDebtAbonoMerchant, parseDdMmYyToIso } from "nw-tracker-contracts";
-import type { ExpenseLinePaymentName } from "nw-tracker-contracts/dto/flows";
+import type { ExpenseLinePaymentName, Money } from "nw-tracker-contracts/dto/flows";
 import { listCcFacturadoFinancingLinks } from "./ccFacturadoFinancingLinksDb.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
@@ -42,6 +42,8 @@ export type PaymentNameLine = {
   merchant: string | null;
   amount_clp: number;
   amount_usd: number | null;
+  /** The line's own money when a builder states it (a line in a third currency). */
+  amount?: Money;
   purchase_on: string | null;
   posting_on?: string | null;
   primary_card_last4: string | null;
@@ -76,14 +78,21 @@ const lineDay = (l: PaymentNameLine): string | null => l.purchase_on ?? l.postin
 export const isPaymentLine = (l: PaymentNameLine): boolean =>
   l.source === "cc" && (l.amount_clp < 0 || (l.amount_usd != null && l.amount_usd < 0)) && (isCcPaymentMerchant(l.merchant) || isCcUsdDebtAbonoMerchant(l.merchant));
 
-/** The payment identity of a card payment line (dollars for a line on a dollar statement). */
+/**
+ * The payment identity of a card payment line: its own amount in its own currency, as the evidence
+ * rows key it (`ccPaymentEvidenceKey`) — a third currency's stated amount, a dollar line's
+ * dollars, else its pesos.
+ */
 export function paymentLineIdentityKey(l: PaymentNameLine): string | null {
   const day = lineDay(l);
   if (!day) return null;
+  const own = l.amount;
   const identity: CcPaymentIdentity =
-    l.amount_usd != null
-      ? { cc_account_id: l.account_id, pago_iso: day, currency: "usd", amount: Math.abs(l.amount_usd) }
-      : { cc_account_id: l.account_id, pago_iso: day, currency: "clp", amount: Math.abs(l.amount_clp) };
+    own != null
+      ? { cc_account_id: l.account_id, pago_iso: day, currency: own.currency, amount: Math.abs(own.value) }
+      : l.amount_usd != null
+        ? { cc_account_id: l.account_id, pago_iso: day, currency: "usd", amount: Math.abs(l.amount_usd) } // convention-ok: a dollar line's own amount lives in the legacy dollar field
+        : { cc_account_id: l.account_id, pago_iso: day, currency: "clp", amount: Math.abs(l.amount_clp) }; // convention-ok: a line with no other money states its pesos
   return ccPaymentEvidenceKey(identity);
 }
 
