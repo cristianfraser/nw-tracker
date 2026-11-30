@@ -24,7 +24,7 @@ import {
   installmentPurchaseLedgerDedupeKey,
   listOneShotLinesForAccount,
   listPlansForLineMatching,
-  withTakenRenderings,
+  plansForLineMatchingOnFile,
   type CardPlanForMatching,
 } from "./purchases.js";
 import { sourceLinesOfPlans } from "../ccCrossImportDedupe.js";
@@ -152,14 +152,7 @@ export function loadCardStatementLinePlanInput(
       : null,
   }));
 
-  const rawPlans = withTakenRenderings(
-    accountId,
-    db
-      .prepare(
-        `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index FROM cc_installment_purchases WHERE account_id = ?`
-      )
-      .all(accountId) as CardPlanForMatching[]
-  );
+  const rawPlans = plansForLineMatchingOnFile(accountId);
   const fingerprints = new Set(rawPlans.map(installmentPurchaseLedgerDedupeKey));
   let nextPlanId = Math.max(0, ...rawPlans.map((p) => p.id)) + 1;
   const documentPlans: CardPlanForMatching[] = [];
@@ -177,7 +170,8 @@ export function loadCardStatementLinePlanInput(
     const fp = installmentPurchaseLedgerDedupeKey(plan);
     if (fingerprints.has(fp)) continue;
     fingerprints.add(fp);
-    documentPlans.push({ ...plan, id: nextPlanId++ });
+    // A plan a statement brings is a statement plan.
+    documentPlans.push({ ...plan, id: nextPlanId++, source: "pdf" });
   }
 
   const prepayment_roles: [number, PlanPrepaymentLineRole][] = [];

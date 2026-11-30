@@ -572,7 +572,11 @@ function scheduledTotalRemainingByMonth(
   return out;
 }
 
-/** Fail fast when multiple DB purchases share the same logical fingerprint. */
+/**
+ * Fail fast when multiple statement plans share the same logical fingerprint. A plan not from a
+ * statement (`source = 'manual'`) is its own purchase: two identical purchases converted to cuotas
+ * are two plans with one fingerprint.
+ */
 export function assertNoDuplicateInstallmentPurchaseFingerprints(
   accountId: number,
   purchases: readonly Pick<
@@ -584,10 +588,12 @@ export function assertNoDuplicateInstallmentPurchaseFingerprints(
     | "cuotas_totales"
     | "merchant"
     | "twin_index"
+    | "source"
   >[]
 ): void {
   const byKey = new Map<string, { ids: number[]; canonical_row_ids: string[] }>();
   for (const pr of purchases) {
+    if (pr.source === "manual") continue;
     const key = installmentPurchaseLedgerDedupeKey(pr);
     const entry = byKey.get(key) ?? { ids: [], canonical_row_ids: [] };
     entry.ids.push(pr.id);

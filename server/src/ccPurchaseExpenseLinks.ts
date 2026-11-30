@@ -1,4 +1,4 @@
-import { stableInstallmentHPurchaseKeyFromLedgerArgs } from "./ccExpenseCategories.js";
+import { planPurchaseKey } from "./ccExpenseCategories.js";
 import { expenseKeyKind, installmentHKeyWithoutTotal } from "./expenseKeys.js";
 import type { CcInstallmentPurchaseComputed } from "./cards/planTypes.js";
 import { planRow } from "./cards/purchases.js";
@@ -21,20 +21,15 @@ export function withPurchaseExpenseLinks(
   const unlinked = (p: CcInstallmentPurchaseComputed): CcInstallmentPurchaseComputed => ({ ...p, name: textShownName(p.label) });
   const byKey = new Map<string, FlowCcExpenseLineRow>();
   for (const l of cachedFlowsExpenseLines()) {
-    if (l.source !== "cc" || l.account_id !== accountId || expenseKeyKind(l.purchase_key) !== "installment_h") continue;
+    const kind = expenseKeyKind(l.purchase_key);
+    if (l.source !== "cc" || l.account_id !== accountId || (kind !== "installment_h" && kind !== "installment")) continue;
     const prev = byKey.get(l.purchase_key);
     if (!prev || (!prev.payment_receipt && l.payment_receipt)) byKey.set(l.purchase_key, l);
   }
   return purchases.map((p) => {
     if (p.purchase_db_id == null) return unlinked(p);
     const row = planRow(p.purchase_db_id);
-    const key = stableInstallmentHPurchaseKeyFromLedgerArgs({
-      accountId,
-      purchaseDateIso: row.purchase_date,
-      cuotasTotales: row.cuotas_totales,
-      totalAmountClp: row.total_amount_clp,
-      merchant: row.merchant,
-    });
+    const key = planPurchaseKey(accountId, row);
     if (key == null) return unlinked(p);
     const legacy = installmentHKeyWithoutTotal(key);
     const line = byKey.get(key) ?? (legacy ? byKey.get(legacy) : undefined);

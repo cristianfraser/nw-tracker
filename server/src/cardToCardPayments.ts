@@ -38,7 +38,7 @@ import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { listCcFacturadoFinancingLinks } from "./ccFacturadoFinancingLinksDb.js";
-import { stableInstallmentHPurchaseKeyFromLedgerArgs } from "./ccExpenseCategories.js";
+import { planPurchaseKey } from "./ccExpenseCategories.js";
 import { findLines, planRows, type CardPlanRow } from "./cards/purchases.js";
 
 /** The note prefix of these transfers (human provenance; nothing reads it). */
@@ -115,7 +115,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
   }
 
   // A record names its plans by purchase key (the key the matcher records and the projection
-  // reads); identical twin plans share it, and the record pays them all.
+  // reads, `planPurchaseKey`): each plan has its own, identical purchases included (`#twin:<n>`).
   const linkPlans = listCcFacturadoFinancingLinks().flatMap((l) =>
     l.financing.map((f) => ({ financing_link_id: l.id, account_id: f.account_id, purchase_key: f.purchase_key }))
   );
@@ -124,13 +124,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
   for (const p of planRows(accountsWithPlans)) {
     const iso = normalizeTransactionDateIso(p.purchase_date);
     if (!iso) continue;
-    const key = stableInstallmentHPurchaseKeyFromLedgerArgs({
-      accountId: p.account_id,
-      purchaseDateIso: iso,
-      cuotasTotales: p.cuotas_totales,
-      totalAmountClp: p.total_amount_clp,
-      merchant: p.merchant,
-    });
+    const key = planPurchaseKey(p.account_id, p);
     if (!key) continue;
     const k = `${p.account_id}|${key}`;
     plansByKey.set(k, [...(plansByKey.get(k) ?? []), p]);

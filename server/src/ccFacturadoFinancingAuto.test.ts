@@ -20,7 +20,6 @@ import {
 import {
   resolveCcExpensePurchaseKey,
   getCcExpenseCategoryBySlug,
-  stableInstallmentHPurchaseKeyFromLedgerArgs,
 } from "./ccExpenseCategories.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { ensureFlowForKey } from "./flows/flowIdentity.js";
@@ -286,22 +285,12 @@ describe("facturado paid with purchases on another card", () => {
     const april = listCcFacturadoFinancingLinks().find(forMonth("2036-04"))!;
     expect(april.charges).toHaveLength(2);
     const key = `${TAG}-manual`;
-    plan(key, "2036-05-04", 1_100_000);
+    const planId = plan(key, "2036-05-04", 1_100_000);
     upsertCcFacturadoFinancingLink({
       financedAccountId: financed,
       financedBillingMonth: "2036-04",
-      financing: [
-        {
-          account_id: financing,
-          purchase_key: stableInstallmentHPurchaseKeyFromLedgerArgs({
-            accountId: financing,
-            purchaseDateIso: "2036-05-04",
-            cuotasTotales: 3,
-            totalAmountClp: 1_100_000,
-            merchant: `RECAUDACION EX TEST ${key}`,
-          })!,
-        },
-      ],
+      // A hand-entered plan is named by its id.
+      financing: [{ account_id: financing, purchase_key: `installment:${planId}` }],
     });
     const after = listCcFacturadoFinancingLinks().find(forMonth("2036-04"))!;
     expect(after.id).toBe(april.id);

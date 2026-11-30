@@ -1,0 +1,6 @@
+-- Every card purchase in cuotas is its own flow (the paired hook, `planKeysPerPurchase388.ts`):
+-- a plan not from a statement (hand-entered, converted from a line, written from the card feed)
+-- answers to its id (`installment:<id>`), since only its id tells it apart from an identical purchase
+-- beside it; statement plans of identical purchases printed on one statement (`twin_index`), which
+-- shared one flow under their common identity key, each get a flow of their own, the second and
+-- later answering to `<identity key>#twin:<n>`.

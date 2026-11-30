@@ -24,6 +24,10 @@ const CASES: [string, ExpenseKey][] = [
     "installment-h:7:2025-01-02:12:500:A:B",
     { kind: "installment_h", accountId: 7, purchaseIso: "2025-01-02", cuotasTotal: 12, totalClp: 500, merchantKey: "A:B" },
   ],
+  [
+    "installment-h:7:2025-01-02:12:120000:SHOP X#twin:2",
+    { kind: "installment_h", accountId: 7, purchaseIso: "2025-01-02", cuotasTotal: 12, totalClp: 120000, merchantKey: "SHOP X", twin: 2 },
+  ],
   ["installment-pr:pdf-row-abc#4", { kind: "installment_pr", parserRowId: "pdf-row-abc#4" }],
   ["installment:91", { kind: "installment", purchaseId: 91 }],
   ["line-pr:9011-2026-08|row:12#dup1", { kind: "line_pr", parserRowId: "9011-2026-08|row:12#dup1" }],

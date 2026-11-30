@@ -5,8 +5,10 @@
  * key's prefix or slices it. Leaf module: no imports, so any reader can use it without a cycle.
  *
  * Families, newest identity first:
- * - `installment-h:<account>:<purchase day>:<cuotas>[:<total pesos>]:<merchant key>` — a card plan by
- *   its identity; the total disambiguates same-identity plans and is absent when the ledger has none.
+ * - `installment-h:<account>:<purchase day>:<cuotas>[:<total pesos>]:<merchant key>[#twin:<n>]` — a
+ *   statement's card plan by its identity; the total disambiguates same-identity plans and is absent
+ *   when the ledger has none; `#twin:<n>` names the n-th of identical purchases printed on one
+ *   statement (`cc_installment_purchases.twin_index`, absent for the first).
  * - `installment-pr:<parser row>` — a cuota line whose plan identity is unknown.
  * - `line-pr:<parser row>` — a one-shot card line.
  * - `line-fallback:<account>:<merchant key>:<purchase day or empty>` — a card line with no parser row.
@@ -15,7 +17,9 @@
  * - `checking-mv:<movement>[:deposit]` — any other checking movement (daily listing, mail-built rows).
  * - `synthetic-checking-gap-mirror:<mirror id>` — the line a checking gap mirror renders as.
  * - `manual:<expense entry id>`, `payslip:<payslip line id>`.
- * - `installment:<plan id>`, `line:<line id>` — retired forms; still parsed so movers can recognise them.
+ * - `installment:<plan id>` — a card plan not from a statement (hand-entered, converted from a line,
+ *   written from the card feed), by its id: only its id tells it apart from an identical purchase.
+ * - `line:<line id>` — a retired form; still parsed so movers can recognise it.
  * - `annulled:<annulled purchase id>` — the annulment (refund) line of a card purchase the bank annulled
  *   before billing it (`cc_annulled_purchases`); the purchase itself keeps the key its bucket line carried.
  * - `<any key>#split:<seq>` — a piece of a line.
@@ -32,6 +36,8 @@ export type ExpenseKey =
       /** Rounded plan total in pesos; null on the identity-only form. */
       totalClp: number | null;
       merchantKey: string;
+      /** Which of identical purchases on one statement (`twin_index`); absent or 0 for the first. */
+      twin?: number;
     }
   | { kind: "installment_pr"; parserRowId: string }
   | { kind: "installment"; purchaseId: number }
@@ -79,6 +85,7 @@ export const EXPENSE_KEY_PREFIXES = {
 const PREFIX = EXPENSE_KEY_PREFIXES;
 
 const SPLIT_MARK = "#split:";
+const TWIN_MARK = "#twin:";
 const DEPOSIT_SUFFIX = ":deposit";
 const MISSING_SEGMENT = "missing:";
 
@@ -96,7 +103,8 @@ export function buildExpenseKey(key: ExpenseKey): string {
   switch (key.kind) {
     case "installment_h": {
       const total = key.totalClp == null ? "" : `${key.totalClp}:`;
-      return `${PREFIX.installment_h}${key.accountId}:${key.purchaseIso}:${key.cuotasTotal}:${total}${key.merchantKey}`;
+      const twin = key.twin ? `${TWIN_MARK}${key.twin}` : "";
+      return `${PREFIX.installment_h}${key.accountId}:${key.purchaseIso}:${key.cuotasTotal}:${total}${key.merchantKey}${twin}`;
     }
     case "installment_pr":
       return `${PREFIX.installment_pr}${key.parserRowId}`;
@@ -152,7 +160,11 @@ export function expensePieceKeySuffix(seq: number): string {
   return `${SPLIT_MARK}${seq}`;
 }
 
-function parseInstallmentH(rest: string): ExpenseKey | null {
+function parseInstallmentH(text: string): ExpenseKey | null {
+  const twinMatch = /#twin:(\d+)$/.exec(text);
+  const twin = twinMatch ? positiveInt(twinMatch[1]!) : null;
+  if (twinMatch && !twin) return null;
+  const rest = twinMatch ? text.slice(0, twinMatch.index) : text;
   const parts = rest.split(":");
   if (parts.length < 4) return null;
   const accountId = positiveInt(parts[0]!);
@@ -162,7 +174,7 @@ function parseInstallmentH(rest: string): ExpenseKey | null {
   const totalClp = hasTotal ? Number(parts[3]) : null;
   const merchantKey = (hasTotal ? parts.slice(4) : parts.slice(3)).join(":");
   if (accountId == null || !purchaseIso || cuotasTotal == null || !merchantKey) return null;
-  return { kind: "installment_h", accountId, purchaseIso, cuotasTotal, totalClp, merchantKey };
+  return { kind: "installment_h", accountId, purchaseIso, cuotasTotal, totalClp, merchantKey, ...(twin ? { twin } : {}) };
 }
 
 function parseLineFallback(rest: string): ExpenseKey | null {

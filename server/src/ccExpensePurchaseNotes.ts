@@ -79,8 +79,8 @@ export function enrichFlowLinesWithPurchaseNotes(
       accountIds.length > 0 ? accountIds : listCreditCardMasterAccountIds()
     );
   return lines.map((ln) => {
-    const { auto_deposit_match_note, auto_additional_card_note, split_purchase_key_suffix, ...rest } = ln;
-    const purchase_key = resolvePurchaseKeyForGastosLine(rest) + (split_purchase_key_suffix ?? "");
+    const { auto_deposit_match_note, auto_additional_card_note, split_purchase_key_suffix, plan_purchase_key, ...rest } = ln;
+    const purchase_key = (plan_purchase_key ?? resolvePurchaseKeyForGastosLine(rest)) + (split_purchase_key_suffix ?? "");
     const dbNotes = notes.get(purchaseNotesMapKey(ln.account_id, purchase_key)) ?? "";
     let purchase_notes = dbNotes;
     if (auto_deposit_match_note) {

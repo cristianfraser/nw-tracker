@@ -5,6 +5,7 @@ import {
   categoryUniqueForExpenseLine,
   loadCcExpenseCategoryMaps,
   normalizeCcExpenseMerchantKey,
+  planPurchaseKey,
   registerGenericUniquePurchaseMode,
   resolveCcExpenseCategorySlug,
   resolveCcExpensePurchaseKey,
@@ -16,7 +17,7 @@ import {
   isUnindexedInstallmentResumenLine,
   merchantStemForInstallmentDedupe,
 } from "./ccInstallmentLineDedupe.js";
-import { dedupeInstallmentPurchaseLedgerRows, planRows } from "./cards/purchases.js";
+import { dedupeInstallmentPurchaseLedgerRows, planRows, withOwnLines } from "./cards/purchases.js";
 import type { FlowCcExpenseLineBeforeNotes } from "./ccExpensePurchaseNotes.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
@@ -29,6 +30,9 @@ export type InstallmentPurchaseRow = {
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
+  source: string;
+  /** The line the plan was converted from (on its flow): the plan's purchase, by id. */
+  own_line_ids?: readonly number[];
 };
 
 function purchaseOnIso(raw: string): string {
@@ -69,7 +73,7 @@ function installmentTotalDedupeKey(ln: FlowCcExpenseLineBeforeNotes): string | n
 
 function loadInstallmentPurchases(accountIds: number[]): InstallmentPurchaseRow[] {
   if (accountIds.length === 0) return [];
-  const rows: InstallmentPurchaseRow[] = planRows(accountIds);
+  const rows: InstallmentPurchaseRow[] = accountIds.flatMap((a) => withOwnLines(a, planRows([a])));
   return dedupeInstallmentPurchaseLedgerRows(rows);
 }
 
@@ -268,8 +272,10 @@ function buildSyntheticRow(opts: {
   categorySlug: string;
   categoryUnique: boolean;
   categoryStatementLineId: number | null;
+  planPurchaseKey?: string;
 }): FlowCcExpenseLineBeforeNotes {
   return {
+    ...(opts.planPurchaseKey ? { plan_purchase_key: opts.planPurchaseKey } : {}),
     source: "cc",
     statement_line_id: opts.statementLineId,
     account_id: opts.accountId,
@@ -451,9 +457,14 @@ export function buildInstallmentPurchaseTotalLines(
     const purchaseOn = purchaseOnIso(pr.purchase_date);
     const purchaseMonth = monthKeyFromYmd(purchaseOn);
     const merchantKey = normalizeCcExpenseMerchantKey(pr.merchant);
-    const matchCuota = findMatchingCuotaLine(cuotaLines, pr);
+    // A plan not from a statement is keyed by its id, and a statement's second or later identical
+    // purchase by its twin occurrence: a cuota line found by the plan's facts may be another's.
+    const ownKey = pr.source === "manual" || pr.twin_index > 0 ? planPurchaseKey(pr.account_id, pr) : null;
+    const matchCuota = ownKey ? undefined : findMatchingCuotaLine(cuotaLines, pr);
     const merchant = pr.merchant ?? matchCuota?.merchant ?? null;
-    const purchaseKey = matchCuota
+    const purchaseKey = ownKey
+      ? ownKey
+      : matchCuota
       ? resolveCcExpensePurchaseKey(matchCuota.statement_line_id)
       : (prepaid.has(pr.id)
           ? stableInstallmentHPurchaseKeyFromLedgerArgs({
@@ -498,7 +509,7 @@ export function buildInstallmentPurchaseTotalLines(
         uniquePurchaseModeKeys
       );
 
-    const categoryStatementLineId = resolveCategoryStatementLineId(cuotaLines, {
+    const categoryStatementLineId = ownKey ? null : resolveCategoryStatementLineId(cuotaLines, {
       accountId: pr.account_id,
       purchaseOn,
       cuotasTotales: pr.cuotas_totales,
@@ -520,6 +531,7 @@ export function buildInstallmentPurchaseTotalLines(
         categorySlug,
         categoryUnique,
         categoryStatementLineId,
+        planPurchaseKey: ownKey ?? undefined,
       })
     );
   }
@@ -643,9 +655,18 @@ export function mergeInstallmentPurchaseTotalsIntoLines(
   accountIds: number[],
   maps: ReturnType<typeof loadCcExpenseCategoryMaps>
 ): FlowCcExpenseLineRowDraft[] {
-  const purchases = loadInstallmentPurchases(accountIds);
-  const synthetics = buildInstallmentPurchaseTotalLines(accountIds, lines, maps);
-  const result = [...lines];
+  const allPurchases = loadInstallmentPurchases(accountIds);
+  // A plan converted from a line knows its purchase by id (the line on its flow): its «Total» row is
+  // its own, it never stands in another line's place, and no line goes for it by its facts — an
+  // identical purchase beside it is another purchase. The facts below match the other plans only.
+  const converted = allPurchases.filter((p) => (p.own_line_ids?.length ?? 0) > 0);
+  const convertedSynthIds = new Set(converted.map((p) => -p.id));
+  const ownLineIds = new Set(converted.flatMap((p) => p.own_line_ids!));
+  const purchases = allPurchases.filter((p) => !convertedSynthIds.has(-p.id));
+  const allSynthetics = buildInstallmentPurchaseTotalLines(accountIds, lines, maps);
+  const convertedTotals = allSynthetics.filter((s) => convertedSynthIds.has(s.statement_line_id));
+  const synthetics = allSynthetics.filter((s) => !convertedSynthIds.has(s.statement_line_id));
+  const result = lines.filter((ln) => ln.source !== "cc" || !ownLineIds.has(ln.statement_line_id));
   const pendingSynths: FlowCcExpenseLineRowDraft[] = [];
   const slotsByKey = installmentTotalSlotsByKey(purchases);
   const satisfiedByKey = new Map<string, number>();
@@ -679,5 +700,7 @@ export function mergeInstallmentPurchaseTotalsIntoLines(
     (ln) => !shouldDropPurchaseLineForInstallmentTotal(ln, totalKeys, purchases, totalLines)
   );
   const merged = dedupeInstallmentPurchaseTotalLines([...filtered, ...pendingSynths], slotsByKey);
-  return dropInstallmentResumenCuotasSupersededByTotals(merged);
+  // A converted plan's total stands for its purchase too: the statement's 00/N or contract-summary
+  // row of it goes like any other plan's.
+  return dropInstallmentResumenCuotasSupersededByTotals([...merged, ...convertedTotals]);
 }

@@ -4,6 +4,7 @@ import {
   normalizeCcExpenseMerchantKey,
   registerGenericUniquePurchaseMode,
   resolveCcExpenseCategorySlug,
+  planPurchaseKey,
   stableInstallmentHPurchaseKeyFromLedgerArgs,
 } from "./ccExpenseCategories.js";
 import { buildExpenseKey } from "./expenseKeys.js";
@@ -32,6 +33,8 @@ export function purchaseIdFromPlanGastosLineId(lineId: number): number | null {
 type PurchaseMeta = {
   id: number;
   account_id: number;
+  source: string;
+  twin_index: number;
   canonical_row_id: string;
   purchase_date: string;
   merchant: string | null;
@@ -99,7 +102,11 @@ export function buildInstallmentPlanGastosLines(
           continue;
         }
 
+        // A plan not from a statement is keyed by its id, a statement's second or later identical
+        // purchase by its twin occurrence (`planPurchaseKey`).
+        const ownKey = purchase.source === "manual" || purchase.twin_index > 0 ? planPurchaseKey(accountId, purchase) : null;
         const purchaseKey =
+          ownKey ??
           stableInstallmentHPurchaseKeyFromLedgerArgs({
             accountId,
             purchaseDateIso: purchaseOn,
@@ -166,6 +173,7 @@ export function buildInstallmentPlanGastosLines(
           category_unique: categoryUnique,
           origin_card_last4: null,
           primary_card_last4: null,
+          ...(ownKey ? { plan_purchase_key: ownKey } : {}),
         });
       }
     }

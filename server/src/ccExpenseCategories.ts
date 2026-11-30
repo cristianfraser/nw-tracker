@@ -12,7 +12,7 @@ import { isAdditionalCardExpenseLine } from "./ccAdditionalCardLine.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { isExactGenericUniqueMerchantKey } from "./expenseGenericUniqueMerchants.js";
 import { parseDdMmYyToIso, normalizeMerchantText, isCcTraspasoDeudaMerchant } from "nw-tracker-contracts";
-import { buildExpenseKey, expenseKeyKind, isInstallmentContractKind, parseExpenseKey } from "./expenseKeys.js";
+import { buildExpenseKey, expenseKeyKind, isInstallmentContractKind, parseExpenseKey, type ExpenseKey } from "./expenseKeys.js";
 import { lineCuotaClpSql } from "./cards/lineAmountSql.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
@@ -361,12 +361,15 @@ function resolveInstallmentPurchaseIdsFromKey(
     return hits.map((h) => h.purchase_id);
   }
   if (key?.kind === "installment_h") {
+    // A statement plan's identity key, of its twin occurrence: a plan not from a statement answers
+    // to its id instead (`planPurchaseKey`).
     const rows = db
       .prepare(
         `SELECT id, merchant, total_amount_clp FROM cc_installment_purchases
-         WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?`
+         WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
+           AND source <> 'manual' AND twin_index = ?`
       )
-      .all(accountId, key.purchaseIso, key.cuotasTotal) as {
+      .all(accountId, key.purchaseIso, key.cuotasTotal, key.twin ?? 0) as {
       id: number;
       merchant: string | null;
       total_amount_clp: number;
@@ -489,7 +492,12 @@ export type CcStatementLineExpenseCtx = {
   /** Ledger `total_amount_clp` for the installment purchase (disambiguates same-identity purchases). */
   installment_total_clp: number | null;
   parser_row_id: string | null;
+  /** The plan the line was matched to at import (its payment row), when it has one. */
+  ledger_plan?: LedgerPlanOfLine | null;
 };
+
+/** The plan a statement cuota line was matched to (`cc_installment_payments.parser_row_id`). */
+type LedgerPlanOfLine = { id: number; source: string; twin_index: number; total_amount_clp: number };
 
 /**
  * Canonical `installment-h:` key. Includes the ledger total so two purchases that share
@@ -502,6 +510,8 @@ export function stableInstallmentHPurchaseKeyFromLedgerArgs(opts: {
   cuotasTotales: number;
   totalAmountClp?: number | null;
   merchant: string | null | undefined;
+  /** The plan's `twin_index` (identical purchases on one statement); 0 / absent for the first. */
+  twinIndex?: number;
 }): string | null {
   const merchantKey = normalizeCcExpenseMerchantKey(opts.merchant);
   if (!opts.purchaseDateIso || !merchantKey || opts.cuotasTotales <= 0) return null;
@@ -513,12 +523,44 @@ export function stableInstallmentHPurchaseKeyFromLedgerArgs(opts: {
     cuotasTotal: opts.cuotasTotales,
     totalClp: total != null && Number.isFinite(total) ? Math.round(total) : null,
     merchantKey,
+    ...(opts.twinIndex ? { twin: opts.twinIndex } : {}),
+  });
+}
+
+/**
+ * The key of one plan: a plan not from a statement (`source = 'manual'`: hand-entered, converted
+ * from a line, written from the card feed) by its id (`installment:<id>`), since only its id tells
+ * it apart from an identical purchase beside it; a statement plan by its identity
+ * ({@link stableInstallmentHPurchaseKeyFromLedgerArgs}), the key its statement cuota lines carry.
+ */
+export function planPurchaseKey(
+  accountId: number,
+  plan: {
+    id: number;
+    source: string;
+    purchase_date: string;
+    cuotas_totales: number;
+    total_amount_clp: number;
+    merchant: string | null;
+    twin_index?: number;
+  }
+): string | null {
+  if (plan.source === "manual") return buildExpenseKey({ kind: "installment", purchaseId: plan.id });
+  return stableInstallmentHPurchaseKeyFromLedgerArgs({
+    accountId,
+    purchaseDateIso: plan.purchase_date.length >= 10 ? plan.purchase_date.slice(0, 10) : plan.purchase_date,
+    cuotasTotales: plan.cuotas_totales,
+    totalAmountClp: plan.total_amount_clp,
+    merchant: plan.merchant,
+    twinIndex: plan.twin_index,
   });
 }
 
 /** Stable across PDF reimports (uses parser_row_id / installment-h, not DB line id). */
 export function stableCcExpensePurchaseKeyFromCtx(ctx: CcStatementLineExpenseCtx): string {
   if (ctx.installment_flag === 1) {
+    // A cuota line matched to a plan not from a statement carries that plan's key, by its id.
+    if (ctx.ledger_plan?.source === "manual") return buildExpenseKey({ kind: "installment", purchaseId: ctx.ledger_plan.id });
     const purchaseIso = purchaseDateIsoFromLine(ctx);
     if (purchaseIso && ctx.nro_cuota_total != null && ctx.nro_cuota_total > 0) {
       const hKey = stableInstallmentHPurchaseKeyFromLedgerArgs({
@@ -527,6 +569,8 @@ export function stableCcExpensePurchaseKeyFromCtx(ctx: CcStatementLineExpenseCtx
         cuotasTotales: ctx.nro_cuota_total,
         totalAmountClp: ctx.installment_total_clp,
         merchant: ctx.merchant,
+        // Identical purchases on one statement: the line's own plan says which one it is.
+        twinIndex: ctx.ledger_plan?.twin_index,
       });
       if (hKey) return hKey;
     }
@@ -569,7 +613,10 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
     )
     .get(statementLineId) as Omit<CcStatementLineExpenseCtx, "installment_total_clp"> | undefined;
   if (!row) return null;
-  return { ...row, installment_total_clp: installmentLedgerTotalForCtx(row) };
+  const ledger_plan = row.installment_flag === 1 ? ledgerPlanViaPaymentRow(row.account_id, row.parser_row_id) : null;
+  // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
+  const installment_total_clp = ledger_plan != null ? Math.round(ledger_plan.total_amount_clp) : installmentLedgerTotalForCtx(row);
+  return { ...row, installment_total_clp, ledger_plan };
 }
 
 /** Ledger total for a statement cuota line — see {@link installmentLedgerTotalForStatementLine}. */
@@ -643,16 +690,22 @@ function installmentLedgerTotalViaPaymentRow(
   accountId: number,
   parserRowId: string | null | undefined
 ): number | null {
+  const plan = ledgerPlanViaPaymentRow(accountId, parserRowId);
+  return plan == null ? null : Math.round(plan.total_amount_clp);
+}
+
+/** The plan a statement cuota line was matched to at import; see {@link installmentLedgerTotalViaPaymentRow}. */
+function ledgerPlanViaPaymentRow(accountId: number, parserRowId: string | null | undefined): LedgerPlanOfLine | null {
   const prid = String(parserRowId ?? "").trim();
   if (!prid || prid.startsWith("synthetic:")) return null;
   const rows = db
     .prepare(
-      `SELECT DISTINCT p.id, p.account_id, p.total_amount_clp
+      `SELECT DISTINCT p.id, p.account_id, p.total_amount_clp, p.source, p.twin_index
        FROM cc_installment_payments pay
        JOIN cc_installment_purchases p ON p.id = pay.purchase_id
        WHERE pay.parser_row_id = ?`
     )
-    .all(prid) as { id: number; account_id: number; total_amount_clp: number }[];
+    .all(prid) as (LedgerPlanOfLine & { account_id: number })[];
   if (rows.length === 0) return null;
   if (rows.length > 1) {
     throw new Error(
@@ -667,12 +720,13 @@ function installmentLedgerTotalViaPaymentRow(
       `cc_installment_payments.parser_row_id ${prid} maps to plan ${plan.id} on account ${plan.account_id}, but the statement line is on account ${accountId}`
     );
   }
-  return Math.round(plan.total_amount_clp);
+  return { id: plan.id, source: plan.source, twin_index: plan.twin_index, total_amount_clp: plan.total_amount_clp };
 }
 
 /**
  * Distinct ledger totals among the plans sharing an installment identity (account/date/cuotas/
- * merchant). Twin plans of identical purchases (migration 187) share one total, and so one key.
+ * merchant). Twin plans of identical purchases (migration 187) share one total; their twin index
+ * tells their keys apart (`#twin:<n>`).
  */
 function installmentLedgerTotalsForIdentity(
   accountId: number,
@@ -785,6 +839,25 @@ function statementLineIdsOfPlan(accountId: number, planId: number): number[] {
     if (hit) ids.add(hit.id);
   }
   return [...ids].sort((a, b) => a - b);
+}
+
+/**
+ * The plan an `installment-h:` key names when it is one of identical statement twins (its identity
+ * has a plan of twin index > 0) and names exactly one plan; null otherwise, where the key's facts
+ * name its lines.
+ */
+function statementTwinPlanOfKey(key: Extract<ExpenseKey, { kind: "installment_h" }>, text: string): number | null {
+  const twins = db
+    .prepare(
+      `SELECT id, merchant FROM cc_installment_purchases
+       WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
+         AND source <> 'manual' AND twin_index > 0`
+    )
+    .all(key.accountId, key.purchaseIso, key.cuotasTotal) as { id: number; merchant: string | null }[];
+  if (!twins.some((p) => normalizeCcExpenseMerchantKey(p.merchant) === key.merchantKey)) return null;
+  // An identity-only key (no total) may name several plans: then its facts name its lines.
+  const plans = resolveInstallmentPurchaseIdsFromKey(key.accountId, text);
+  return plans.length === 1 ? plans[0]! : null;
 }
 
 function listInstallmentSiblingIdsViaLedger(ctx: CcStatementLineExpenseCtx): number[] {
@@ -926,6 +999,13 @@ export function listStatementLineIdsForPurchaseKey(
   }
 
   if (key?.kind === "installment_h") {
+    // Identical purchases on one statement print identical lines: a twin's lines are its plan's
+    // (the payment rows), never found by their facts.
+    const twinPlan = statementTwinPlanOfKey(key, purchaseKey ?? resolveCcExpensePurchaseKey(statementLineId));
+    if (twinPlan != null) {
+      const ids = statementLineIdsOfPlan(key.accountId, twinPlan);
+      return ids.length > 0 ? ids : [statementLineId];
+    }
     const cuotaClp = ctx.valor_cuota_mensual_clp;
     const out = listInstallmentHHeuristicStatementLineIds(
       key.accountId,
@@ -1008,12 +1088,13 @@ function statementLineIdsForManualInstallmentHPurchaseKey(purchaseKey: string): 
 export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetFacts {
   const pr = db
     .prepare(
-      `SELECT id, account_id, purchase_date, cuotas_totales, total_amount_clp, merchant FROM cc_installment_purchases WHERE id = ?`
+      `SELECT id, account_id, source, purchase_date, cuotas_totales, total_amount_clp, merchant FROM cc_installment_purchases WHERE id = ?`
     )
     .get(purchaseId) as
     | {
         id: number;
         account_id: number;
+        source: string;
         purchase_date: string;
         cuotas_totales: number;
         total_amount_clp: number;
@@ -1027,14 +1108,7 @@ export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetF
   if (!allowed.has(pr.account_id)) {
     throw new InputError("account is not in credit card group");
   }
-  const purchaseIso = pr.purchase_date.length >= 10 ? pr.purchase_date.slice(0, 10) : pr.purchase_date;
-  const purchaseKey = stableInstallmentHPurchaseKeyFromLedgerArgs({
-    accountId: pr.account_id,
-    purchaseDateIso: purchaseIso,
-    cuotasTotales: pr.cuotas_totales,
-    totalAmountClp: pr.total_amount_clp,
-    merchant: pr.merchant,
-  });
+  const purchaseKey = planPurchaseKey(pr.account_id, pr);
   if (!purchaseKey) {
     throw new InputError("merchant and contract details required to classify manual installment");
   }

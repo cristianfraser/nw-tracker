@@ -8,6 +8,7 @@ import {
 } from "./purchases.js";
 
 const plan = (over: Partial<CardPlanForMatching> = {}): CardPlanForMatching => ({
+  source: "pdf",
   id: 1,
   purchase_date: "2026-06-30",
   total_amount_clp: 300_000,

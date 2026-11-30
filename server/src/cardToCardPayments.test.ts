@@ -9,7 +9,7 @@ import {
   listCcFacturadoFinancingLinks,
   recordCcFacturadoPayment,
 } from "./ccFacturadoFinancingLinksDb.js";
-import { stableInstallmentHPurchaseKeyFromLedgerArgs } from "./ccExpenseCategories.js";
+import { planPurchaseKey } from "./ccExpenseCategories.js";
 import { listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { recordManualCardPayment } from "./ccManualPayments.js";
 import { getMergedDisplayDepositInflowEventsForAccount } from "./accountDeposits.js";
@@ -63,22 +63,23 @@ function charge(key: string, ddmmyyyy: string, amount: number): { lineId: number
   return { lineId, flowId };
 }
 
-/** A cuota plan on the paying card; returns its id and purchase key. */
+/** A statement's cuota plan on the paying card (a re-import may replace it); returns its id and purchase key. */
 function plan(key: string, iso: string, total: number): { id: number; key: string } {
   const id = Number(
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
            (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-         VALUES (?, 'A', ?, ?, ?, 3, ?, 'manual')`
+         VALUES (?, 'A', ?, ?, ?, 3, ?, 'pdf')`
       )
       .run(paying, `${TAG}|${key}`, iso, total, `RECAUDACION PLAN ${key}`).lastInsertRowid
   );
-  const pk = stableInstallmentHPurchaseKeyFromLedgerArgs({
-    accountId: paying,
-    purchaseDateIso: iso,
-    cuotasTotales: 3,
-    totalAmountClp: total,
+  const pk = planPurchaseKey(paying, {
+    id,
+    source: "pdf",
+    purchase_date: iso,
+    cuotas_totales: 3,
+    total_amount_clp: total,
     merchant: `RECAUDACION PLAN ${key}`,
   })!;
   return { id, key: pk };
@@ -176,7 +177,7 @@ describe("card-to-card facturado payments as transfers", () => {
           .prepare(
             `INSERT INTO cc_installment_purchases
                (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-             VALUES (?, 'A', ?, '2035-02-15', 900000, 3, 'RECAUDACION PLAN b', 'manual')`
+             VALUES (?, 'A', ?, '2035-02-15', 900000, 3, 'RECAUDACION PLAN b', 'pdf')`
           )
           .run(paying, `${TAG}|b-again`).lastInsertRowid
       ),

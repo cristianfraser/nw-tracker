@@ -46,11 +46,22 @@ export type CardPlanForMatching = {
   merchant: string | null;
   twin_index: number;
   /**
+   * `manual` for a plan not from a statement (hand-entered, converted from a line, or written from
+   * the card feed): each such row is its own purchase, never merged with another by its facts
+   * ({@link dedupeInstallmentPurchaseLedgerRows}).
+   */
+  source: string;
+  /**
    * The renderings ({@link oneShotLineRendering}) of the one-shot lines the plan already took: their
    * evidence stays on its flow as history (`foldLineFlowOntoPlan`), so a later pass does not hand
    * the plan an identical twin line once its own line is gone ({@link withTakenRenderings}).
    */
   taken_renderings?: readonly string[];
+  /**
+   * The one-shot lines on the plan's own flow: the line a plan was converted from stays on file on
+   * its plan's flow, so the plan covers exactly that line, by id ({@link withOwnLines}).
+   */
+  own_line_ids?: readonly number[];
 };
 
 /** A one-shot statement line (`installment_flag = 0`) with a positive peso amount. */
@@ -88,9 +99,10 @@ export function installmentPurchaseLedgerDedupeKey(pr: {
 }
 
 /**
- * One plan per identity fingerprint: a contract-summary row («03 CUOTAS COMERC») gives way to the
- * plan of the same purchase under its real merchant; between two of the same standing the newer
- * id stays.
+ * One statement plan per identity fingerprint: a contract-summary row («03 CUOTAS COMERC») gives way
+ * to the plan of the same purchase under its real merchant; between two of the same standing the
+ * newer id stays. A plan not from a statement (`source = 'manual'`) is its own purchase, known by its
+ * id and flow, and always stays: two identical purchases converted to cuotas are two plans.
  */
 export function dedupeInstallmentPurchaseLedgerRows<
   T extends {
@@ -100,10 +112,16 @@ export function dedupeInstallmentPurchaseLedgerRows<
     cuotas_totales: number;
     merchant: string | null;
     twin_index: number;
+    source?: string;
   },
 >(purchases: readonly T[]): T[] {
   const byKey = new Map<string, T>();
+  const own: T[] = [];
   for (const pr of purchases) {
+    if (pr.source === "manual") {
+      own.push(pr);
+      continue;
+    }
     const key = installmentPurchaseLedgerDedupeKey(pr);
     const prev = byKey.get(key);
     if (!prev) {
@@ -119,18 +137,48 @@ export function dedupeInstallmentPurchaseLedgerRows<
     if (!prevSummary && curSummary) continue;
     if (pr.id > prev.id) byKey.set(key, pr);
   }
-  return [...byKey.values()];
+  return [...byKey.values(), ...own];
 }
 
-/** The account's plans, one per identity, as the line matchers read them. */
-export function listPlansForLineMatching(accountId: number): CardPlanForMatching[] {
+/**
+ * The account's plans as the line matchers read them, before any dedupe: with their source, the
+ * renderings they took ({@link withTakenRenderings}) and the lines on their own flow
+ * ({@link withOwnLines}).
+ */
+export function plansForLineMatchingOnFile(accountId: number): CardPlanForMatching[] {
   const rows = db
     .prepare(
-      `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index
+      `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index, source
        FROM cc_installment_purchases WHERE account_id = ?`
     )
     .all(accountId) as CardPlanForMatching[];
-  return dedupeInstallmentPurchaseLedgerRows(withTakenRenderings(accountId, rows));
+  return withOwnLines(accountId, withTakenRenderings(accountId, rows));
+}
+
+/** The account's plans, one per statement identity, as the line matchers read them. */
+export function listPlansForLineMatching(accountId: number): CardPlanForMatching[] {
+  return dedupeInstallmentPurchaseLedgerRows(plansForLineMatchingOnFile(accountId));
+}
+
+/**
+ * Each plan with the one-shot lines on its own flow. Only a conversion leaves a one-shot line on a
+ * plan's flow (every other path deletes the line a plan supersedes once its flow folds in), and that
+ * line is the plan's purchase, whatever else on the card prints the same facts.
+ */
+export function withOwnLines<P extends CardPlanForMatching>(accountId: number, plans: readonly P[]): P[] {
+  const rows = db
+    .prepare(
+      `SELECT p.id AS plan_id, l.id AS line_id
+       FROM cc_installment_purchases p
+       JOIN cc_statement_lines l ON l.flow_id = p.flow_id AND l.installment_flag = 0
+       WHERE p.account_id = ?
+       ORDER BY l.id`
+    )
+    .all(accountId) as { plan_id: number; line_id: number }[];
+  if (rows.length === 0) return [...plans];
+  const own = new Map<number, number[]>();
+  for (const r of rows) own.set(r.plan_id, [...(own.get(r.plan_id) ?? []), r.line_id]);
+  return plans.map((p) => (own.has(p.id) ? { ...p, own_line_ids: own.get(p.id)! } : p));
 }
 
 /** What makes two one-shot lines two charges rather than one rendered twice: the exact merchant text and the pesos. */
@@ -395,7 +443,19 @@ export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
 ): Map<number, P> {
   const superseded = new Map<number, P>();
   const taken = new Set<string>(plans.flatMap((p) => (p.taken_renderings ?? []).map((r) => `${p.id}|${r}`)));
+  // A plan's own line (the one it was converted from, on its flow) is its purchase by id; its
+  // rendering is taken, so an identical twin line beside it stays a purchase of its own.
+  const byId = new Map(lines.map((l) => [l.statement_line_id, l]));
+  for (const p of plans) {
+    for (const id of p.own_line_ids ?? []) {
+      const line = byId.get(id);
+      if (!line) continue;
+      superseded.set(id, p);
+      taken.add(`${p.id}|${oneShotLineRendering(line.merchant, line.amount_clp)}`);
+    }
+  }
   for (const line of [...lines].sort((a, b) => a.statement_line_id - b.statement_line_id)) {
+    if (superseded.has(line.statement_line_id)) continue;
     const rendering = oneShotLineRendering(line.merchant, line.amount_clp);
     for (const p of plans) {
       if (!planMatchesOneShotLine(p, line.merchant, line.purchase_date_iso, line.amount_clp)) continue;

@@ -58,7 +58,7 @@ import {
   NO_CUENTA_CC_EXPENSE_SLUG,
   getCcExpenseCategoryBySlug,
   resolveCcExpensePurchaseKey,
-  stableInstallmentHPurchaseKeyFromLedgerArgs,
+  planPurchaseKey,
 } from "./ccExpenseCategories.js";
 import { userDeclinedAutoCategoryForPurchase } from "./ccAdditionalCardExpenseMatch.js";
 import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
@@ -171,13 +171,7 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   for (const p of plans) {
     const iso = normalizeTransactionDateIso(p.purchase_date);
     if (!iso) continue;
-    const key = stableInstallmentHPurchaseKeyFromLedgerArgs({
-      accountId: p.account_id,
-      purchaseDateIso: iso,
-      cuotasTotales: p.cuotas_totales,
-      totalAmountClp: p.total_amount_clp,
-      merchant: p.merchant,
-    });
+    const key = planPurchaseKey(p.account_id, p);
     if (!key || recordedPlanKeys.has(`${p.account_id}|${key}`)) continue;
     out.push({
       kind: "plan",

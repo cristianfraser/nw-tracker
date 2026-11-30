@@ -421,6 +421,11 @@ export type FlowCcExpenseLineRowDraft = Omit<FlowCcExpenseLineRow, ExpenseLineSt
   auto_additional_card_note?: string;
   /** Appended to the computed purchase_key for split sub-lines (ensures uniqueness in dedupe/notes). */
   split_purchase_key_suffix?: string;
+  /**
+   * The plan's own key, set by the builder of a plan's rows when it knows the plan
+   * (`planPurchaseKey`): its purchase_key, whatever the line's facts would key.
+   */
+  plan_purchase_key?: string;
 };
 
 // The stages of the expense-line pipeline, in its order: each is the line after the step it names.
@@ -432,7 +437,7 @@ export type ExpenseLinePieced = ExpenseLineNotaPaired & Adds<"piece_seq" | "piec
 /** «purchase notes»: the line's purchase key (the draft's key hints folded in) and its note. */
 export type ExpenseLineKeyed = Omit<
   ExpenseLinePieced,
-  "auto_deposit_match_note" | "auto_additional_card_note" | "split_purchase_key_suffix"
+  "auto_deposit_match_note" | "auto_additional_card_note" | "split_purchase_key_suffix" | "plan_purchase_key"
 > &
   Adds<"purchase_key" | "purchase_notes">;
 /** «big groups». */

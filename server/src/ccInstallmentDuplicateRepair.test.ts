@@ -29,7 +29,7 @@ describe("consolidating duplicate installment plans", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, source)
-           VALUES (?, 'santander', ?, '2026-04-10', 120000, 6, 'VITEST DUPPLAN', 'VITEST DUPPLAN', 'manual')`
+           VALUES (?, 'santander', ?, '2026-04-10', 120000, 6, 'VITEST DUPPLAN', 'VITEST DUPPLAN', 'pdf')`
         )
         .run(card, canonical).lastInsertRowid
     );

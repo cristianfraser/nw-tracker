@@ -24,7 +24,7 @@ import type { RetiredCardLineAdoption } from "./flows/flowAdoption.js";
 import {
   isGenericTransferMerchantKey,
   normalizeCcExpenseMerchantKey,
-  stableInstallmentHPurchaseKeyFromLedgerArgs,
+  planPurchaseKey,
 } from "./ccExpenseCategories.js";
 import { generalRuleCategoryIdReaching, hasGeneralRule, setExpenseCategoryRule } from "./expenseCategoryRules.js";
 import { purchaseAmountsMatch } from "./matching/installmentAmount.js";
@@ -222,22 +222,24 @@ export function applyCardLinePlanDetailed(
 export type CcCrossImportDedupePlan = CardLinePlan & { removed_line_ids: number[] };
 
 const selPlanForKey = db.prepare(
-  `SELECT id, flow_id, purchase_date, total_amount_clp, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
+  `SELECT id, flow_id, source, twin_index, purchase_date, total_amount_clp, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
 );
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
 
-/** The expense key a plan's lines carry (its «Total» line and its cuota lines): `installment-h:` with its total. */
+/** The expense key a plan's lines carry (its «Total» line and its cuota lines): {@link planPurchaseKey}. */
 export function planExpenseKey(
   accountId: number,
-  plan: { purchase_date: string; cuotas_totales: number; total_amount_clp: number; merchant: string | null }
+  plan: {
+    id: number;
+    source: string;
+    twin_index: number;
+    purchase_date: string;
+    cuotas_totales: number;
+    total_amount_clp: number;
+    merchant: string | null;
+  }
 ): string | null {
-  return stableInstallmentHPurchaseKeyFromLedgerArgs({
-    accountId,
-    purchaseDateIso: plan.purchase_date,
-    cuotasTotales: plan.cuotas_totales,
-    totalAmountClp: plan.total_amount_clp,
-    merchant: plan.merchant,
-  });
+  return planPurchaseKey(accountId, plan);
 }
 
 /** Pieces a line carried when its cuota plan replaced it: dropped, and reported. */
@@ -317,7 +319,7 @@ function dropLinePieces(lineFlow: number, lineId: number, planId: number): CardL
  * is the one that stays. Call before deleting the line.
  *
  * A line converted to cuotas (`lineStays`) folds the same way but stays on file under its plan
- * (`source_line_id`): the line row moves onto the plan's flow with everything filed on it, so the
+ * (the one-shot line on its flow): the line row moves onto the plan's flow with everything filed on it, so the
  * purchase is one flow whichever way its plan arrived, and deleting the plan leaves the line with
  * what was filed on that flow. Its listing evidence stays live (the row is still there).
  */
@@ -329,7 +331,7 @@ export function foldLineFlowOntoPlan(
 ): CardLinePiecesDropped | null {
   const planRow = () =>
     selPlanForKey.get(planId, accountId) as
-      | { id: number; flow_id: number | null; purchase_date: string; total_amount_clp: number; cuotas_totales: number; merchant: string | null }
+      | { id: number; flow_id: number | null; source: string; twin_index: number; purchase_date: string; total_amount_clp: number; cuotas_totales: number; merchant: string | null }
       | undefined;
   const plan = planRow();
   if (!plan) throw new Error(`card line ${lineId}: plan ${planId} is not on account ${accountId}`);
@@ -356,7 +358,7 @@ export function foldLineFlowOntoPlan(
 }
 
 const selPlan = selPlanForKey;
-type PlanRow = { id: number; flow_id: number; purchase_date: string; total_amount_clp: number; cuotas_totales: number; merchant: string | null };
+type PlanRow = { id: number; flow_id: number; source: string; twin_index: number; purchase_date: string; total_amount_clp: number; cuotas_totales: number; merchant: string | null };
 
 /**
  * Folds a sibling plan's flow into the kept plan's, before the sibling is deleted: the flow that
@@ -410,7 +412,7 @@ export function cardLineHasPieces(lineId: number): boolean {
  * The one-shot lines a plan supersedes (the line its purchase was listed as): a plan for each. The
  * lines are the funnel's to delete, and each line's flow folds into its plan's
  * ({@link foldLineFlowOntoPlan}: the purchase arrived when it was first listed, and what was filed
- * on it stays). A line a plan was converted from (`cc_installment_purchases.source_line_id`) stays:
+ * on it stays). A line a plan was converted from (the one-shot line on the plan's flow) stays:
  * the plan overlays it.
  */
 export function planOneShotLinesSupersededByInstallmentPurchases(accountId: number): CcCrossImportDedupePlan {
@@ -437,16 +439,26 @@ export function supersededLinesLessPlanSources<P extends { id: number }>(
   return [...superseded].filter(([lineId, purchase]) => !kept.has(lineId) && !sourceLineByPlan.has(purchase.id));
 }
 
-/** Plan id → the line it was converted from, on the account: the plan overlays it, nothing deletes it. */
+/**
+ * Plan id → the line it was converted from, on the account: the one-shot line on the own flow of a
+ * plan not from a statement (a conversion leaves it there; every other path deletes a superseded
+ * line). The plan overlays it, nothing deletes it. Once a statement takes the plan over, the line is
+ * that statement plan's superseded purchase line, which folds into it (its own flow) and goes, as
+ * every superseded line does.
+ */
 export function sourceLinesOfPlans(accountId: number): Map<number, number> {
   return new Map(
     (
       db
         .prepare(
-          `SELECT id, source_line_id FROM cc_installment_purchases WHERE account_id = ? AND source_line_id IS NOT NULL`
+          `SELECT p.id, MIN(l.id) AS line_id
+           FROM cc_installment_purchases p
+           JOIN cc_statement_lines l ON l.flow_id = p.flow_id AND l.installment_flag = 0
+           WHERE p.account_id = ? AND p.source = 'manual'
+           GROUP BY p.id`
         )
-        .all(accountId) as { id: number; source_line_id: number }[]
-    ).map((r) => [r.id, r.source_line_id])
+        .all(accountId) as { id: number; line_id: number }[]
+    ).map((r) => [r.id, r.line_id])
   );
 }
 

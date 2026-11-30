@@ -126,6 +126,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       cuotas_totales: 3,
       merchant: "8 BITS",
       twin_index: 0,
+      source: "pdf",
     };
     expect(
       purchaseLineMatchesInstallmentPurchase(

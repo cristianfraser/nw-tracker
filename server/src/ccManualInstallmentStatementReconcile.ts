@@ -1,16 +1,15 @@
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { db } from "./db.js";
 import { adoptFlow } from "./flows/flowAdoption.js";
-import { ensureFlowForKey, flowIdForKey, mergeFlowInto } from "./flows/flowIdentity.js";
+import { ensureFlowForKey } from "./flows/flowIdentity.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import {
   installmentPurchaseSiblingStatementLines,
   loadCcStatementLineExpenseCtx,
   normalizeCcExpenseMerchantKey,
+  planPurchaseKey,
   stableCcExpensePurchaseKeyFromCtx,
-  stableInstallmentHPurchaseKeyFromLedgerArgs,
 } from "./ccExpenseCategories.js";
-import { buildExpenseKey, installmentHKeyWithoutTotal } from "./expenseKeys.js";
 import { purchaseAmountsMatch } from "./ccCrossImportDedupe.js";
 import { merchantsMatchForCrossDedupe } from "./cards/purchases.js";
 import { isInstallmentContractSummaryMerchant } from "./ccInstallmentLineDedupe.js";
@@ -36,13 +35,44 @@ const listManualPurchases = db.prepare(
 
 const listInstallmentLinesForStatement = db.prepare(
   `SELECT l.id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-          l.nro_cuota_total, l.nro_cuota_current, l.amount, l.currency, l.cuota_amount
+          l.nro_cuota_total, l.nro_cuota_current, l.amount, l.currency, l.cuota_amount, l.parser_row_id
    FROM cc_statement_lines l
    WHERE l.statement_id = ? AND l.installment_flag = 1`
 );
 
+/** A plan as the reconcile keys it. */
+type ReconcilePlan = {
+  id: number;
+  source: string;
+  twin_index: number;
+  purchase_date: string;
+  total_amount_clp: number;
+  cuotas_totales: number;
+  merchant: string | null;
+};
+
+const selPlansPaidByLine = db.prepare(
+  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, p.total_amount_clp, p.cuotas_totales, p.merchant
+   FROM cc_installment_payments pay
+   JOIN cc_installment_purchases p ON p.id = pay.purchase_id
+   WHERE pay.parser_row_id = ?`
+);
+
+/**
+ * The plan the ledger merge paid a statement cuota line against (`cc_installment_payments`): the id
+ * link the import itself wrote between the line and its plan. Null when the line has no payment row.
+ */
+function planPaidByLine(line: { id: number; parser_row_id: string | null }): ReconcilePlan | null {
+  const prid = String(line.parser_row_id ?? "").trim();
+  if (!prid) return null;
+  const plans = selPlansPaidByLine.all(prid) as ReconcilePlan[];
+  if (plans.length > 1) throw new Error(`card line ${line.id}: paid against ${plans.length} plans (${plans.map((p) => p.id).join(", ")})`);
+  return plans[0] ?? null;
+}
+
 type InstallmentLine = {
   id: number;
+  parser_row_id: string | null;
   installment_flag: number;
   merchant: string | null;
   transaction_date: string | null;
@@ -88,9 +118,10 @@ const delUniqueByKey = { run: (account: number, key: string) => deleteFlowCatego
 
 
 const findPdfPlansForLineIdentity = db.prepare(
-  `SELECT id, source, purchase_date, total_amount_clp, cuotas_totales, merchant
+  `SELECT id, source, twin_index, purchase_date, total_amount_clp, cuotas_totales, merchant
    FROM cc_installment_purchases
-   WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ? AND total_amount_clp = ?`
+   WHERE account_id = ? AND source <> 'manual'
+     AND date(purchase_date) = date(?) AND cuotas_totales = ? AND total_amount_clp = ?`
 );
 
 /** Statement plans with a manual plan's identity (same total and count, date ±2 days). */
@@ -172,6 +203,9 @@ function pdfPurchaseKeyForMatchedLine(
     const merchantKey = normalizeCcExpenseMerchantKey(line.merchant);
     const plans = (
       findPdfPlansForLineIdentity.all(accountId, lineIso, line.nro_cuota_total, contractAmt) as {
+        id: number;
+        source: string;
+        twin_index: number;
         purchase_date: string;
         total_amount_clp: number;
         cuotas_totales: number;
@@ -179,17 +213,12 @@ function pdfPurchaseKeyForMatchedLine(
       }[]
     ).filter((p) => normalizeCcExpenseMerchantKey(p.merchant) === merchantKey);
     if (plans.length === 1) {
-      const plan = plans[0]!;
-      const key = stableInstallmentHPurchaseKeyFromLedgerArgs({
-        accountId,
-        purchaseDateIso: plan.purchase_date,
-        cuotasTotales: plan.cuotas_totales,
-        totalAmountClp: plan.total_amount_clp,
-        merchant: plan.merchant,
-      });
+      const key = planPurchaseKey(accountId, plans[0]!);
       if (key) return key;
     }
   }
+  // Identical purchases (several statement plans of the identity): the line's own plan (its payment
+  // row) names which, in the line's key.
   const ctx = loadCcStatementLineExpenseCtx(line.id);
   if (!ctx || ctx.account_id !== accountId) return null;
   return stableCcExpensePurchaseKeyFromCtx(ctx);
@@ -202,24 +231,13 @@ function manualPlanFlowId(manualId: number): number | null {
 }
 
 /**
- * The statement plan (the flow its lines' key names) folds into the manual plan's flow; the flows
- * still answering to the manual plan's older keys (the identity-only form, `installment:<id>`) fold
- * in too. Returns how many flows folded in.
+ * The statement plan (the flow its lines' key names) folds into the manual plan's flow, which then
+ * answers to the statement's key. Returns how many flows folded in (0 or 1).
  */
-function adoptStatementPlanFlow(manualId: number, manualFlow: number, manualKey: string | null, pdfKey: string): number {
-  let folded = 0;
-  const olderKeys = [manualKey ? installmentHKeyWithoutTotal(manualKey) : null, buildExpenseKey({ kind: "installment", purchaseId: manualId })];
-  for (const k of olderKeys) {
-    const f = k ? flowIdForKey(k) : null;
-    if (f != null && f !== manualFlow) {
-      mergeFlowInto(f, manualFlow, "to");
-      folded += 1;
-    }
-  }
+function adoptStatementPlanFlow(manualFlow: number, manualKey: string | null, pdfKey: string): number {
   const statementFlow = ensureFlowForKey(pdfKey);
-  if (statementFlow !== manualFlow) folded += 1;
   adoptFlow({ survivor: manualFlow, arriving: statementFlow }, { prefer: "arriving", key: pdfKey, previousKey: manualKey });
-  return folded;
+  return statementFlow !== manualFlow ? 1 : 0;
 }
 
 const selUniqueCat = { get: (account: number, key: string) => getFlowCategory(account, key) };
@@ -299,21 +317,10 @@ function manualMatchesInstallmentLine(
   return isContractResumen && purchaseAmountsMatch(manual.total_amount_clp, contractAmt);
 }
 
-function resolveCategoryIdForManualPurchase(accountId: number, manualId: number, manualKey: string | null): number | null {
-  if (manualKey) {
-    const r = selUniqueCat.get(accountId, manualKey) as { category_id: number } | undefined;
-    if (r?.category_id != null) return r.category_id;
-    // Fall back to the pre-amount (legacy) installment-h key so categories stored before the
-    // key gained the total-amount segment still resolve.
-    const legacy = installmentHKeyWithoutTotal(manualKey);
-    if (legacy) {
-      const rLegacy = selUniqueCat.get(accountId, legacy) as { category_id: number } | undefined;
-      if (rLegacy?.category_id != null) return rLegacy.category_id;
-    }
-  }
-  const instKey = buildExpenseKey({ kind: "installment", purchaseId: manualId });
-  const r2 = selUniqueCat.get(accountId, instKey) as { category_id: number } | undefined;
-  return r2?.category_id ?? null;
+function resolveCategoryIdForManualPurchase(accountId: number, manualKey: string | null): number | null {
+  if (!manualKey) return null;
+  const r = selUniqueCat.get(accountId, manualKey) as { category_id: number } | undefined;
+  return r?.category_id ?? null;
 }
 
 /**
@@ -335,13 +342,8 @@ function applyCategoryToMatchedLines(accountId: number, matchedLineId: number, c
   return ambiguous_plan_ids;
 }
 
-function deleteManualPurchaseExpenseKeys(accountId: number, manualId: number, manualKey: string | null): void {
-  if (manualKey) {
-    delUniqueByKey.run(accountId, manualKey);
-    const legacy = installmentHKeyWithoutTotal(manualKey);
-    if (legacy) delUniqueByKey.run(accountId, legacy);
-  }
-  delUniqueByKey.run(accountId, buildExpenseKey({ kind: "installment", purchaseId: manualId }));
+function deleteManualPurchaseExpenseKeys(accountId: number, manualKey: string | null): void {
+  if (manualKey) delUniqueByKey.run(accountId, manualKey);
 }
 
 export type CcManualInstallmentReconcileMatch = {
@@ -479,28 +481,34 @@ export function reconcileManualInstallmentPurchasesForStatements(
         if (!isIsoInInclusivePeriod(manual.purchase_date, st.period_from, st.period_to)) continue;
         coveredManualIds.add(manual.id);
 
-        const manualKey = stableInstallmentHPurchaseKeyFromLedgerArgs({
-          accountId,
-          purchaseDateIso: manual.purchase_date,
-          cuotasTotales: manual.cuotas_totales,
-          totalAmountClp: manual.total_amount_clp,
-          merchant: manual.merchant,
-        });
+        // The hand-entered plan's own key (`installment:<id>`): its flow answers to it until the
+        // statement's plan takes it over below.
+        const manualKey = planPurchaseKey(accountId, { ...manual, source: "manual" });
 
-        let hitLine: (typeof lines)[number] | null = null;
-        for (const line of lines) {
-          if (consumedLineIds.has(line.id)) continue;
-          if (isInstallmentContractSummaryMerchant(String(line.merchant ?? ""))) continue;
-          if (!manualMatchesInstallmentLine(manual, line)) continue;
-          hitLine = line;
-          break;
-        }
+        // The lines this plan's facts fit, then by the id link the ledger merge wrote (each line's
+        // payment row): a line paid against this plan is its own; a line paid against another
+        // hand-made plan is that plan's, never this one's (identical purchases fit each other's
+        // lines); a line paid against a statement plan is that plan's purchase, which takes this
+        // plan over.
+        const fitting = lines.filter(
+          (line) =>
+            !consumedLineIds.has(line.id) &&
+            !isInstallmentContractSummaryMerchant(String(line.merchant ?? "")) &&
+            manualMatchesInstallmentLine(manual, line)
+        );
+        const paidPlan = new Map(fitting.map((line) => [line.id, planPaidByLine(line)]));
+        const hitLine =
+          fitting.find((line) => paidPlan.get(line.id)?.id === manual.id) ??
+          fitting.find((line) => paidPlan.get(line.id)?.source !== "manual") ??
+          null;
         if (hitLine == null) continue;
 
         consumedLineIds.add(hitLine.id);
         consumedManualIds.add(manual.id);
         matched += 1;
-        const hasSeparatePdfPlan = separatePdfPlanExistsForLine(accountId, manual.id, hitLine);
+        const linePlan = paidPlan.get(hitLine.id) ?? null;
+        const hasSeparatePdfPlan =
+          linePlan == null ? separatePdfPlanExistsForLine(accountId, manual.id, hitLine) : linePlan.id !== manual.id;
         matches.push({
           manual_id: manual.id,
           manual_merchant: manual.merchant,
@@ -521,11 +529,16 @@ export function reconcileManualInstallmentPurchasesForStatements(
           // payments, categories, notes and financing-link keys are live. Adopt it as the
           // statement-backed plan instead of deleting real data.
           convertManualPurchaseToPdf.run(st.source_pdf, manual.id, accountId);
+          // Now a statement plan, it answers to the key its statement cuota lines carry: its flow
+          // takes that key (and any flow already answering to it folds in).
+          const statementKey = planPurchaseKey(accountId, { ...manual, source: "pdf" });
+          const manualFlow = manualPlanFlowId(manual.id);
+          if (statementKey && manualFlow != null) adoptStatementPlanFlow(manualFlow, manualKey, statementKey);
           converted += 1;
           continue;
         }
 
-        const categoryId = resolveCategoryIdForManualPurchase(accountId, manual.id, manualKey);
+        const categoryId = resolveCategoryIdForManualPurchase(accountId, manualKey);
         if (categoryId != null) {
           const ambiguous = applyCategoryToMatchedLines(accountId, hitLine.id, categoryId);
           if (ambiguous) categorySpreadAmbiguous.push({ manual_id: manual.id, line_id: hitLine.id, plan_ids: ambiguous });
@@ -536,13 +549,13 @@ export function reconcileManualInstallmentPurchasesForStatements(
         // over the hand-entered plan's flow — notes, big group, financing links and every other
         // assignment stay where the user put them (the statement side's own row wins a conflict, as
         // before), and the flow answers to the key the statement's lines carry.
-        const pdfKey = pdfPurchaseKeyForMatchedLine(accountId, hitLine);
+        const pdfKey = linePlan != null ? planPurchaseKey(accountId, linePlan) : pdfPurchaseKeyForMatchedLine(accountId, hitLine);
         const manualFlow = manualPlanFlowId(manual.id);
         if (pdfKey && manualFlow != null) {
-          flowsAdopted += adoptStatementPlanFlow(manual.id, manualFlow, manualKey, pdfKey);
+          flowsAdopted += adoptStatementPlanFlow(manualFlow, manualKey, pdfKey);
           delManualPurchase.run(manual.id, accountId);
         } else {
-          deleteManualPurchaseExpenseKeys(accountId, manual.id, manualKey);
+          deleteManualPurchaseExpenseKeys(accountId, manualKey);
           delManualPurchase.run(manual.id, accountId);
         }
         deleted += 1;

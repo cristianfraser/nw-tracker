@@ -29,10 +29,12 @@ export type RepairStats = {
 };
 
 export function repairAccountInstallmentDuplicates(accountId: number, apply: boolean): RepairStats {
+  // Only statement plans can be copies of one another: a plan not from a statement is its own
+  // purchase (two identical purchases converted to cuotas are two plans).
   const purchases = db
     .prepare(
       `SELECT id, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index
-       FROM cc_installment_purchases WHERE account_id = ? ORDER BY id`
+       FROM cc_installment_purchases WHERE account_id = ? AND source <> 'manual' ORDER BY id`
     )
     .all(accountId) as PurchaseRow[];
 

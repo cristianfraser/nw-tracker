@@ -441,7 +441,7 @@ describe("annulled purchases: the writers", () => {
     });
     expect(again.relisted_annulments.map((r) => [r.outcome, r.row_id])).toEqual([["plan", planId]]);
     expect(annulments()).toEqual([]);
-    const plan = db.prepare(`SELECT purchase_date, total_amount_clp, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ?`).get(planId) as Parameters<typeof planExpenseKey>[1];
+    const plan = db.prepare(`SELECT id, source, purchase_date, total_amount_clp, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ?`).get(planId) as Parameters<typeof planExpenseKey>[1];
     const planKey = planExpenseKey(accountId, plan)!;
     expect(getFlowNote(accountId, planKey)).toBe("vitest: bought in cuotas");
     expect(flowArrival(flowIdForKey(planKey)!)).toEqual(arrival);

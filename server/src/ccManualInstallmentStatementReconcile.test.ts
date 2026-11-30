@@ -186,9 +186,9 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
   });
 
   it("repoints financing-link and note purchase_key refs at the surviving PDF key", () => {
-    const { accountId, statementId } = makeFixture();
-    // Keys embed the manual's merchant («MP *MERCADO») — as stored by the financing-link UI.
-    const manualKey = `installment-h:${accountId}:2026-06-26:12:544574:MP *MERCADO`;
+    const { accountId, statementId, manualId } = makeFixture();
+    // A hand-entered plan is keyed by its id — the key the financing-link UI stores for it.
+    const manualKey = `installment:${manualId}`;
     const linkId = Number(
       db
         .prepare(
@@ -360,7 +360,7 @@ describe("reconcile against a «compras en cuotas en el período» row (00/N, e-
         )
         .run(otherCardMaster()).lastInsertRowid
     );
-    insertFinancingPurchase(linkId, accountId, keyFor("ZTIENDA PREAMBL"));
+    insertFinancingPurchase(linkId, accountId, `installment:${manualId}`);
 
     const result = reconcileManualInstallmentPurchasesForStatements(accountId, [statementId]);
     expect(result.matched).toBe(1);

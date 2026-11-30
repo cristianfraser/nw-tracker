@@ -688,7 +688,8 @@ function createMerchantPropagationFixture(tag: string): {
         categorySlug: "supermarket",
       });
       purchaseKeyForCleanup = r.purchase_key;
-      expect(r.purchase_key.startsWith("installment-h:")).toBe(true);
+      // A hand-entered plan is keyed by its id.
+      expect(r.purchase_key).toBe(`installment:${created.id}`);
       expect(r.category_slug).toBe("supermarket");
       const up = db
         .prepare(

@@ -117,9 +117,7 @@ function rowsForBaseKey(dbi: DatabaseType, key: ExpenseKey): FlowSourceRow[] {
         id: l.id,
       }));
     case "installment":
-      return (dbi.prepare(`SELECT id FROM cc_installment_purchases WHERE id = ?`).all(key.purchaseId) as { id: number }[]).map(
-        (p) => ({ table: "cc_installment_purchases", id: p.id })
-      );
+      return rowsForInstallmentPlan(dbi, key.purchaseId);
     case "installment_h":
       return rowsForInstallmentH(dbi, key);
     case "checking_cartola": {
@@ -166,14 +164,31 @@ function rowsForBaseKey(dbi: DatabaseType, key: ExpenseKey): FlowSourceRow[] {
  * paid against them; with no total, the statement cuota lines of that identity (their plan is unknown
  * or ambiguous — the key the line builder falls back to).
  */
+/** A plan named by its id (`installment:<id>`): the plan and the cuota lines paid against it. */
+function rowsForInstallmentPlan(dbi: DatabaseType, planId: number): FlowSourceRow[] {
+  const plan = dbi.prepare(`SELECT id FROM cc_installment_purchases WHERE id = ?`).get(planId) as { id: number } | undefined;
+  if (!plan) return [];
+  const lines = dbi
+    .prepare(
+      `SELECT DISTINCT l.id FROM cc_statement_lines l
+       JOIN cc_installment_payments pay ON pay.parser_row_id = l.parser_row_id
+       WHERE l.installment_flag = 1 AND pay.purchase_id = ?`
+    )
+    .all(planId) as { id: number }[];
+  return [{ table: "cc_installment_purchases", id: plan.id }, ...lines.map((l) => ({ table: "cc_statement_lines" as const, id: l.id }))];
+}
+
 function rowsForInstallmentH(dbi: DatabaseType, key: Extract<ExpenseKey, { kind: "installment_h" }>): FlowSourceRow[] {
+  // A statement plan's identity key: a plan not from a statement is named by its id instead, and
+  // identical purchases on one statement each by their twin occurrence.
   const plans = (
     dbi
       .prepare(
         `SELECT id, merchant, total_amount_clp FROM cc_installment_purchases
-         WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ? ORDER BY id`
+         WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
+           AND source <> 'manual' AND twin_index = ? ORDER BY id`
       )
-      .all(key.accountId, key.purchaseIso, key.cuotasTotal) as { id: number; merchant: string | null; total_amount_clp: number }[]
+      .all(key.accountId, key.purchaseIso, key.cuotasTotal, key.twin ?? 0) as { id: number; merchant: string | null; total_amount_clp: number }[]
   ).filter((p) => normalizeMerchantText(p.merchant) === key.merchantKey);
   if (key.totalClp != null) {
     const matched = plans.filter((p) => Math.round(p.total_amount_clp) === key.totalClp);
