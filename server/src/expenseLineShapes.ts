@@ -44,7 +44,9 @@ function isAbonoLine(line: ShapeLine, rules: ExpenseLineShapeRules): boolean {
 function canAnnul(line: ShapeLine): boolean {
   if (line.source !== "cc" || line.web_paste !== true || line.statement_line_id <= 0) return false;
   if (line.annulled != null || line.annulment != null || lineAmount(line).value <= 0) return false;
-  const converted = line.installment_source === "manual" && line.installment_purchase_id != null;
+  // A feed-created plan's line too: the bank voiding the purchase voids the plan it stated.
+  const converted =
+    (line.installment_source === "manual" || line.installment_source === "feed") && line.installment_purchase_id != null;
   return !line.installment_flag || converted;
 }
 

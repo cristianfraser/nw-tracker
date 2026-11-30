@@ -15,7 +15,7 @@ import {
   sourceLinesOfPlans,
 } from "./ccCrossImportDedupe.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
-import { planOfConvertedLine } from "./cards/purchases.js";
+import { feedCreatedPlanIds, planOfConvertedLine } from "./cards/purchases.js";
 import {
   noteCardLineEvidence,
   noteCardLineFinancingLinks,
@@ -84,6 +84,8 @@ export function createManualCcInstallmentPurchase(
       );
 
     const purchaseId = Number(r.lastInsertRowid);
+    // Pieces the plan's own line carried (a feed plan made over a split line): dropped, reported.
+    const sourceLinePiecesDropped: CardLinePiecesDropped[] = [];
     // A plan written by hand or from a feed is a new movement: stamped now; the line a conversion
     // names, or the one-shot lines it supersedes below, fold theirs in (`olderArrival`).
     recordPlanFlowFirstSeen(purchaseId);
@@ -92,14 +94,15 @@ export function createManualCcInstallmentPurchase(
       // (the one fold a superseded line takes, `foldLineFlowOntoPlan`), the line staying on file
       // under it — its arrival (none when the line had none), category, note, big group and links.
       // The caller refused a line with pieces.
-      foldLineFlowOntoPlan(accountId, opts.sourceLineId, purchaseId, { lineStays: true });
+      const dropped = foldLineFlowOntoPlan(accountId, opts.sourceLineId, purchaseId, { lineStays: true });
+      if (dropped) sourceLinePiecesDropped.push(dropped);
     }
     // Fuzzy cross-source dedupe (merchant + date + amount tolerance) is only appropriate
     // when the caller has no exact source line — e.g. a hand-entered manual purchase that
     // supersedes a previously imported one-shot line. A conversion names its line
     // (`sourceLineId`) and keeps it, so a second same-merchant/same-day line is never
     // collateral-deleted.
-    let pieces_dropped: CardLinePiecesDropped[] = [];
+    let pieces_dropped: CardLinePiecesDropped[] = sourceLinePiecesDropped;
     if (opts?.removeSupersededOneShotLines !== false && opts?.sourceLineId == null) {
       const superseded = planOneShotLinesForInstallmentPurchase(accountId, purchaseId);
       if ((opts?.piecesOnSupersededLines ?? "refuse") === "refuse" && superseded.deleteLineIds.some(cardLineHasPieces)) {
@@ -128,6 +131,7 @@ export function updateManualCcInstallmentPurchase(
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be edited");
+  if (feedCreatedPlanIds().has(purchaseId)) throw new InputError("the bank's listing states this purchase's cuotas: it cannot be edited");
   // A plan converted from a line (its line on its flow) takes its day, principal and merchant from
   // the line: only the count is the plan's own.
   if (
@@ -285,7 +289,12 @@ export function setStatementLineCuotas(accountId: number, lineId: number, cuotas
   return plan;
 }
 
-export function deleteManualCcInstallmentPurchase(accountId: number, purchaseId: number): void {
+export function deleteManualCcInstallmentPurchase(
+  accountId: number,
+  purchaseId: number,
+  /** `bankVoided`: the bank annulled the purchase itself, so a plan its feed stated goes with it. */
+  opts?: { bankVoided?: true }
+): void {
   const row = db
     .prepare(
       `SELECT id, source, purchase_date FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
@@ -293,6 +302,10 @@ export function deleteManualCcInstallmentPurchase(accountId: number, purchaseId:
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be deleted");
+  // The next listing would create it again: a purchase the bank lists in cuotas stays in cuotas.
+  if (!opts?.bankVoided && feedCreatedPlanIds().has(purchaseId)) {
+    throw new InputError("the bank's listing states this purchase is in cuotas: it cannot be turned back into one charge");
+  }
   // Undo of a conversion too: the line the plan overlaid is live again, on the purchase's flow with
   // what was filed on it.
   withCardLineSession(accountId, "manual installment plan delete", () => {

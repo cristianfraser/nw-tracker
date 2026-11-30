@@ -46,6 +46,8 @@ export type CcCuotaProgress = {
 export type CcInstallmentPurchaseComputed = CcInstallmentPurchaseRow & {
   /** SQLite row id (DB ledger only). */
   purchase_db_id?: number;
+  /** The user may delete the plan (hand-made; not a statement's or the card feed's). */
+  can_delete?: boolean;
   remaining_installments: number;
   remaining_principal: number;
   next_due_month: string | null;

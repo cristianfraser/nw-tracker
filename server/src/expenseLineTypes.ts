@@ -86,7 +86,7 @@ export type FlowCcExpenseLineRow = {
    */
   installment_purchase_id?: number;
 
-  installment_source?: "manual" | "statement";
+  installment_source?: "manual" | "feed" | "statement";
 
   /**
    * The flow the line is (F9 step 3; `withExpenseLineFlowIds`): what an assignment hangs off. The

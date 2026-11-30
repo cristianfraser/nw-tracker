@@ -179,6 +179,11 @@ export function convertedLineIds(accountId: number): Set<number> {
   );
 }
 
+/** The plans the card feed created (`cc_feed_installment_plans`): the bank stated the purchase is in cuotas, and its count. */
+export function feedCreatedPlanIds(): Set<number> {
+  return new Set((db.prepare(`SELECT purchase_id FROM cc_feed_installment_plans`).all() as { purchase_id: number }[]).map((r) => r.purchase_id));
+}
+
 /** The plan not from a statement a line was converted into (the plan on the line's flow), or null. */
 export function planOfConvertedLine(lineId: number): number | null {
   const row = db

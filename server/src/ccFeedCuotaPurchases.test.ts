@@ -18,7 +18,10 @@ import {
 } from "./ccBillingViews.js";
 import { ccInstallmentDebtDailyClp } from "./ccInstallmentDebtDaily.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
-import { convertStatementLineToInstallmentPurchase } from "./ccInstallmentManual.js";
+import { convertStatementLineToInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
+import { buildFlowsExpenseLines } from "./flowsExpenses.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { replaceExpenseLinePieces } from "./expenseLinePieces.js";
 import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
@@ -300,7 +303,13 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       )
       .get(accountId);
     expect(plan).toEqual({ source: "manual", first_due_month: "2026-10", kind: "cuota_comercio", cuotas_source: "stamp_tax", stamp_tax_clp: 79 });
-    expect(lineExists(municipalidad)).toBe(false); // the plan replaced the one-shot
+    // The plan is made over the purchase's own line, which stays under it (the movement).
+    expect(lineExists(municipalidad)).toBe(true);
+    expect(
+      db
+        .prepare(`SELECT p.id FROM cc_installment_purchases p JOIN cc_statement_lines l ON l.flow_id = p.flow_id WHERE l.id = ?`)
+        .all(municipalidad)
+    ).toHaveLength(1);
     expect(imported.cuota_lines_tagged).toBe(1);
     expect(
       db.prepare(`SELECT cuota_purchase_kind FROM cc_statement_lines WHERE id = ?`).get(neumaticos)
@@ -318,6 +327,54 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(october?.breakdown.map((b) => b.label)).toEqual(["MUNICIPALIDAD DE MAIPU"]);
     const detail = buildBillingDetailByMonth(accountId, ledger.months).find((d) => d.billing_month === "2026-09")!;
     expect(detail.cupo_statement).toBe(29_990 + 189_990);
+  });
+
+  it("a feed-created plan keeps its line as the purchase's row; the bank's cuotas are not the user's to undo", () => {
+    insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const planId = feed(septemberLines()).accounts[0]!.plans_created[0]!.purchase_id;
+    const line = (
+      db
+        .prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_installment_purchases p ON p.flow_id = l.flow_id WHERE p.id = ? AND l.installment_flag = 0`)
+        .get(planId) as { id: number }
+    ).id;
+
+    clearAggregationCache();
+    const row = buildFlowsExpenseLines([accountId]).find((l) => l.statement_line_id === line)!;
+    expect([row.line_role, row.installment_purchase_id, row.installment_source, row.purchase_key]).toEqual([
+      "installment_purchase_total",
+      planId,
+      "feed",
+      `installment:${planId}`,
+    ]);
+    expect([row.can_edit_installment, row.can_make_installment, row.can_delete]).toEqual([false, false, false]);
+    expect(() => setStatementLineCuotas(accountId, line, null)).toThrow(/states this purchase is in cuotas/);
+    expect(() => setStatementLineCuotas(accountId, line, 6)).toThrow(/states this purchase's cuotas/);
+
+    // The next fetch lists the purchase again: its line is on file under its plan, nothing is added.
+    const again = feed(septemberLines(), { sourceRef: "second-fetch.json" }).accounts[0]!;
+    expect(again.plans_created).toEqual([]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_purchases WHERE account_id = ?`).get(accountId)).toEqual({ n: 1 });
+    expect(lineExists(line)).toBe(true);
+  });
+
+  it("a feed plan over a split line reports the dropped pieces; only a hand-made plan may be deleted", () => {
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const split = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD DE MAIPU", 29_990);
+    const plain = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
+    replaceExpenseLinePieces("cc", split, [{ amount: 10_000, category_slug: "supermarket" }]);
+
+    try {
+      const created = feed(septemberLines()).accounts[0]!.plans_created;
+      expect(created).toHaveLength(1);
+      expect(created[0]!.pieces_dropped).toEqual([expect.objectContaining({ line_id: split, plan_id: created[0]!.purchase_id, pieces: [10_000] })]);
+
+      const handMade = convertStatementLineToInstallmentPurchase(accountId, plain, 3).id;
+      const canDelete = new Map(ccInstallmentsDbApiPayload(accountId).purchases.map((p) => [p.purchase_db_id, p.can_delete]));
+      expect(canDelete.get(created[0]!.purchase_id)).toBe(false); // the bank's feed states it
+      expect(canDelete.get(handMade)).toBe(true);
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE title = 'Card line pieces dropped' AND body LIKE '%MUNICIPALIDAD DE MAIPU%'`).run();
+    }
   });
 
   it("carries a cuota purchase of unknown count as installment debt from its date, flat until its plan", () => {

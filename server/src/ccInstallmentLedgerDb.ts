@@ -2,6 +2,7 @@ import { prepaidPlanIds } from "./ccPlanPrepaymentsRead.js";
 import { historyTierMemo } from "./cacheRegistry.js";
 import {
   installmentPurchaseLedgerDedupeKey,
+  feedCreatedPlanIds,
   ledgerPlanCuotas,
   ledgerPlans,
   planCount,
@@ -1072,6 +1073,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
 
   const statements = listCcStatementsForAccount(accountId);
   const computed: CcInstallmentPurchaseComputed[] = [];
+  const fromFeed = feedCreatedPlanIds();
   const progressPlans = new Map<number, Parameters<typeof cuotaProgressForPurchase>[0]>();
   for (const pr of purchasesRaw) {
     const payList = paymentsByPurchase.get(pr.id) ?? [];
@@ -1130,6 +1132,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     computed.push({
       purchase_db_id: pr.id,
       purchase_id: pr.canonical_row_id,
+      can_delete: origin === "manual" && !fromFeed.has(pr.id),
       origin,
       purchase_source: ccPurchaseSourceLegacyFromOrigin(origin),
       label,

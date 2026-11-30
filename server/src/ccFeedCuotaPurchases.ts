@@ -129,7 +129,10 @@ const updFirstDue = db.prepare(`UPDATE cc_installment_purchases SET first_due_mo
 
 /**
  * Create the plan for every feed cuota purchase whose count is known and that no plan covers yet
- * (a hand-entered plan for it is left to the type-aware first-due nudge).
+ * (a hand-entered plan for it is left to the type-aware first-due nudge). Called once the listing's
+ * lines are on file: the plan is made over the purchase's own bucket line, which stays on the plan's
+ * flow as a conversion leaves it (the line is the movement, the plan the data behind it); a row with
+ * no line on file (its line was never written) gets a plan with no line.
  */
 export function createPlansForFeedCuotaPurchases(
   accountId: number,
@@ -146,12 +149,24 @@ function createPlansInSession(
 ): CcFeedPlanCreated[] {
   const created: CcFeedPlanCreated[] = [];
   const meta = creditCardMasterMetaForAccount(accountId);
+  const used = new Set<number>();
   for (const line of lines) {
     const cp = line.cuota_purchase;
     if (!cp || cp.cuota_count == null || line.currency !== "clp") continue; // convention-ok: Chilean cuota products bill in pesos only
     const principal = Math.abs(Math.round(line.amount));
     if (principal <= 0) continue;
-    if (findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, principal)) continue;
+    // The row's own bucket line, by the listing's notion of the same purchase (same day): identical
+    // rows are identical purchases, each with its line. A line already under a plan is covered.
+    const rowLines = listOpenBucketLines(accountId).filter(
+      (b) => !used.has(b.id) && !b.installment_flag && bucketLineMatchesFeedLine(b, line, 0)
+    );
+    const ownLine = rowLines.find((b) => !b.under_plan) ?? null;
+    if (rowLines.length > 0 && ownLine == null) {
+      used.add(rowLines[0]!.id);
+      continue;
+    }
+    if (ownLine == null && findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, principal)) continue;
+    if (ownLine != null) used.add(ownLine.id);
     const firstDue = firstCuotaBillingMonth(
       ccIssuerSlugForMasterAccount(accountId),
       cp.kind,
@@ -164,7 +179,7 @@ function createPlansInSession(
         cuotas_totales: cp.cuota_count!,
         merchant: line.merchant,
         card_group: meta.cardGroup,
-      }, { piecesOnSupersededLines: "drop" });
+      }, ownLine != null ? { sourceLineId: ownLine.id } : { piecesOnSupersededLines: "drop" });
       updFirstDue.run(firstDue, p.id);
       insProvenance.run(
         p.id,
