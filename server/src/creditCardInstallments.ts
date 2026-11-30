@@ -1,4 +1,4 @@
-import { CARD_BILLING_CURRENCY, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
 import { cacheKeyCcLedgerAccount } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -30,7 +30,7 @@ import type {
 } from "./cards/planTypes.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import type { CcGlance } from "./ccGlance.js";
-import { ccHistorialLinesAtMonthEndsClp } from "./ccInstallmentDebtDaily.js";
+import { ccHistorialLinesAtMonthEndsFrame } from "./ccInstallmentDebtDaily.js";
 import { latestBankCupoForAccount, type CcBankCupoStatus } from "./ccBankCupoCheck.js";
 import {
   computeProxyLot,
@@ -94,10 +94,10 @@ export function ccCupoSnapshot(
 
 function ccCupoSnapshotForAccount(
   accountId: number,
+  frame: string,
   rows: readonly CcBillingDetailStatementRow[],
   openBillingMonth: string | null
 ): CcCupoSnapshot {
-  const frame = cardBillingCurrency(accountId);
   const cupo = getCreditCardAccountConfig(accountId).cupo.find((c) => c.currency === frame)?.value ?? null;
   return ccCupoSnapshot(cupo, rows, openBillingMonth);
 }
@@ -225,6 +225,8 @@ function buildCreditCardInstallmentsResponse(
   const open_billing_month = billingMonthForManualLedgerPurchase(accountId);
   const tickers = proxyTickers ?? getCcProxyTickers();
   const today = chileCalendarTodayYmd();
+  // Every money figure of the payload is in the card's billing frame, named by `billing_currency`.
+  const frame = cardBillingCurrency(accountId);
 
   // Ledger payload + billing detail + facturaciones come from the per-account aggregation
   // cache (cc.billing_detail|<id>) — shared with the CC valuations sync, one build per
@@ -233,6 +235,9 @@ function buildCreditCardInstallmentsResponse(
   const bundle = billingDetailCacheForAccount(accountId);
 
   if (bundle.payload != null) {
+    // The cuota payload (months, totals, debt after, active purchases) is plan amounts: frame
+    // amounts by definition, held in the plan tables' pesos until wave 4.
+    assertPlanStorageCurrency(accountId, frame);
     const db = bundle.payload;
     const billingDetail = bundle.detail;
     const facturaciones = bundle.facturaciones;
@@ -250,11 +255,11 @@ function buildCreditCardInstallmentsResponse(
       db.installment_history_months,
       billingDetail,
       facturaciones,
-      { linesForMonths: (months) => (lines = ccHistorialLinesAtMonthEndsClp([accountId], months, today)) }
+      { linesForMonths: (months) => (lines = ccHistorialLinesAtMonthEndsFrame([accountId], frame, months, today)) }
     );
     return {
       account_id: accountId,
-      billing_currency: CARD_BILLING_CURRENCY,
+      billing_currency: frame,
       has_installment_ledger: true,
       has_imported_statements: ccStatementRowCount(accountId) > 0,
       open_billing_month,
@@ -274,7 +279,7 @@ function buildCreditCardInstallmentsResponse(
       billing_detail_by_month: overlayBillingDetailMonthLines(billingDetail, lines),
       facturaciones,
       billing_config: loadCreditCardBillingConfig(accountId),
-      cupo: ccCupoSnapshotForAccount(accountId, billingDetail, open_billing_month),
+      cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
       bank_cupo: latestBankCupoForAccount(accountId),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
@@ -296,11 +301,11 @@ function buildCreditCardInstallmentsResponse(
     // with plans.
     let lines: ReadonlyMap<string, CcHistorialMonthLines> | null = null;
     const historial_chart = buildCcHistorialChartSeries([], billingDetail, facturaciones, {
-      linesForMonths: (months) => (lines = ccHistorialLinesAtMonthEndsClp([accountId], months, today)),
+      linesForMonths: (months) => (lines = ccHistorialLinesAtMonthEndsFrame([accountId], frame, months, today)),
     });
     return {
       account_id: accountId,
-      billing_currency: CARD_BILLING_CURRENCY,
+      billing_currency: frame,
       has_installment_ledger: false,
       has_imported_statements: true,
       open_billing_month,
@@ -321,7 +326,7 @@ function buildCreditCardInstallmentsResponse(
       billing_detail_by_month: overlayBillingDetailMonthLines(billingDetail, lines),
       facturaciones,
       billing_config: loadCreditCardBillingConfig(accountId),
-      cupo: ccCupoSnapshotForAccount(accountId, billingDetail, open_billing_month),
+      cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
       bank_cupo: latestBankCupoForAccount(accountId),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
@@ -330,7 +335,7 @@ function buildCreditCardInstallmentsResponse(
 
   return {
     account_id: accountId,
-    billing_currency: CARD_BILLING_CURRENCY,
+    billing_currency: frame,
     has_installment_ledger: false,
     has_imported_statements: false,
     open_billing_month,

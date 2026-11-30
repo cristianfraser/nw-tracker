@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { ccFinancingCostClpBetween, ccFinancingCostClpByDate } from "./ccFinancingCostDaily.js";
+import {
+  ccFinancingCostClpBetween,
+  ccFinancingCostClpByDate,
+  financingChargesByDateInUnit,
+  type CcFinancingLineInput,
+} from "./ccFinancingCostDaily.js";
 import { db } from "./db.js";
 
 /**
@@ -77,5 +82,68 @@ describe("ccFinancingCostClpByDate", () => {
     expect(ccFinancingCostClpBetween(ccId, "2037-04-12", "2037-04-30")).toBe(0);
     expect(ccFinancingCostClpBetween(ccId, "2037-04-11", "2037-04-12")).toBe(9500);
     expect(ccFinancingCostClpBetween(ccId, "2037-05-01", "2037-05-31")).toBe(0);
+  });
+});
+
+describe("financingChargesByDateInUnit: a card billed in dollars with a euro side (frame usd)", () => {
+  // An interest charge of US$12,50, a euro fee of €4 (US$4,40 in the statement frame), a purchase
+  // (not financing) and the interest of a cuota plan, US$3, in the frame.
+  const lines: CcFinancingLineInput[] = [
+    { key: "a", iso: "2037-03-10", financing: true, frame_value: 12.5, amount: 12.5, currency: "usd" },
+    { key: "a", iso: "2037-03-10", financing: true, frame_value: 12.5, amount: 12.5, currency: "usd" },
+    { key: "b", iso: "2037-03-12", financing: true, frame_value: 4.4, amount: 4, currency: "eur" },
+    { key: "c", iso: "2037-03-12", financing: false, frame_value: 80, amount: 80, currency: "usd" },
+  ];
+  const plans = [{ iso: "2037-03-01", interest: 3 }];
+  /** Debt-side stand-in rates: pesos per unit (a dollar 950, a euro 1 045). */
+  const PESOS: Record<string, number> = { usd: 950, eur: 1045, clp: 1 };
+  const toUnit = (unit: string) => (qty: number, from: string) => {
+    if (from === unit) throw new Error(`asked to convert ${from} into itself`);
+    return (qty * PESOS[from]!) / PESOS[unit]!;
+  };
+
+  it("in the frame the charges count as they are (each once), plan interest included, nothing converts", () => {
+    const out = financingChargesByDateInUnit({
+      lines,
+      plans,
+      frame: "usd",
+      unit: "usd",
+      toUnit: () => {
+        throw new Error("the frame converts nothing");
+      },
+      what: "test card",
+    });
+    expect([...out.entries()]).toEqual([
+      ["2037-03-10", 12.5],
+      ["2037-03-12", 4.4],
+      ["2037-03-01", 3],
+    ]);
+  });
+
+  it("in pesos each charge converts from its own currency, the plan interest from the frame", () => {
+    const out = financingChargesByDateInUnit({ lines, plans, frame: "usd", unit: "clp", toUnit: toUnit("clp"), what: "test card" });
+    expect(out.get("2037-03-10")).toBeCloseTo(12.5 * 950, 6);
+    expect(out.get("2037-03-12")).toBeCloseTo(4 * 1045, 6);
+    expect(out.get("2037-03-01")).toBeCloseTo(3 * 950, 6);
+  });
+
+  it("in euros the euro fee counts as it is; a window through a day leaves later charges out", () => {
+    const out = financingChargesByDateInUnit({
+      lines,
+      plans,
+      frame: "usd",
+      unit: "eur",
+      toUnit: toUnit("eur"),
+      throughYmd: "2037-03-11",
+      what: "test card",
+    });
+    expect([...out.keys()]).toEqual(["2037-03-10", "2037-03-01"]);
+    expect(out.get("2037-03-10")).toBeCloseTo((12.5 * 950) / 1045, 6);
+  });
+
+  it("a charge with no rate into the unit throws", () => {
+    expect(() =>
+      financingChargesByDateInUnit({ lines, plans, frame: "usd", unit: "clp", toUnit: () => null, what: "test card" })
+    ).toThrow(/test card: no usd→clp rate on or before 2037-03-10/);
   });
 });

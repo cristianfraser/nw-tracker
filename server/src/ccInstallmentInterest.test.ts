@@ -93,8 +93,8 @@ describe("installment interest", () => {
     if (!accountId) return;
     const mine = (e: { iso: string }) => e.iso.startsWith("2036") || e.iso.startsWith("2037");
     const purchases = listSchedulePurchaseEvents(accountId).filter(mine);
-    expect(purchases).toContainEqual({ iso: "2036-11-08", clp: 295_141 });
-    expect(purchases).not.toContainEqual({ iso: "2036-11-08", clp: 323_698 });
+    expect(purchases).toContainEqual({ iso: "2036-11-08", amount: 295_141 });
+    expect(purchases).not.toContainEqual({ iso: "2036-11-08", amount: 323_698 });
     // 2x.xxx over 3 cuotas: 9.519 + 9.519 + 9.519; cuotas 1 and 2 at their printed closes.
     const interest = ccInstallmentInterestBillingEvents(accountId).filter(mine);
     expect(interest.slice(0, 2)).toEqual([

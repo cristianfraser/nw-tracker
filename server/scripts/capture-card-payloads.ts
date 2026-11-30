@@ -269,7 +269,7 @@ const { creditCardInstallmentsResponse } = await import("../src/creditCardInstal
 const { billingDetailCacheForAccount } = await import("../src/ccBillingDetailCache.js");
 const { buildCcGlanceForAccount } = await import("../src/ccGlance.js");
 const { ccOwedByCurrency } = await import("../src/ccOwedByCurrency.js");
-const { ccFinancingCostByDateInUnit, ccSection3FinancingClpByDate } = await import("../src/ccFinancingCostDaily.js");
+const { ccFinancingCostByDateInUnit, ccSection3FinancingFrameByDate } = await import("../src/ccFinancingCostDaily.js");
 const { accountDailySeriesResponse, groupDailySeriesResponse } = await import("../src/groupDailySeriesResponse.js");
 const { cachedFlowsExpenseLinesList, cachedFlowsExpensesSummary } = await import("../src/flowsExpenseLineLists.js");
 const { creditCardGroupLedgerResponse } = await import("../src/creditCardGroupLedger.js");
@@ -369,7 +369,7 @@ for (const m of masters) {
     | undefined;
   await capture(`${dir}/glance.json`, () => {
     if (!ledger) throw new Error("no card ledger payload (installments.json failed)");
-    return buildCcGlanceForAccount(id, ledger.billing_currency);
+    return buildCcGlanceForAccount(id);
   });
   await capture(`${dir}/owed-by-currency.json`, () => ccOwedByCurrency(id, today));
   await capture(`${dir}/bank-cupo.json`, () => latestBankCupoForAccount(id));
@@ -431,7 +431,7 @@ if (tablesAfter !== tablesBefore) {
 for (const m of masters) {
   await capture(`verify/billed-cuotas/${m.account_id}.json`, () => ccBilledCuotasIdentity(m.account_id));
   await capture(`verify/financing-identity/${m.account_id}.json`, () => ({
-    section3_by_date: ccSection3FinancingClpByDate(m.account_id),
+    section3_by_date: ccSection3FinancingFrameByDate(m.account_id),
     installment_interest: ccInstallmentInterestForAccount(m.account_id),
   }));
 }

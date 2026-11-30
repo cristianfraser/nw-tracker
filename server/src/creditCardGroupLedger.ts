@@ -1,4 +1,3 @@
-import { CARD_BILLING_CURRENCY } from "./cards/cardCurrencies.js";
 import { cacheKeyCcLedgerGroup } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
@@ -195,7 +194,7 @@ function mergeFacturaciones(ledgers: CcLedgerResponse[]): CcFacturacionRow[] {
  * opened (2026-10: ·0101's 3x.xxx missing beside ·0901's open facturación), so the group table
  * read below the historial bars. Null only when no member has billed the month.
  */
-function mergedTotalFacturadoClp(
+function mergedTotalFacturado(
   a: CcBillingDetailStatementRow,
   b: CcBillingDetailStatementRow
 ): number | null {
@@ -241,7 +240,7 @@ function mergeBillingDetail(ledgers: CcLedgerResponse[]): CcBillingDetailStateme
           prev.total_facturado_actual,
           row.total_facturado_actual
         ),
-        total_facturado: mergedTotalFacturadoClp(prev, row),
+        total_facturado: mergedTotalFacturado(prev, row),
         cupo_statement: prev.cupo_statement + row.cupo_statement,
         cuota_a_pagar_next_mes:
           prev.cuota_a_pagar_next_mes + row.cuota_a_pagar_next_mes,
@@ -353,28 +352,33 @@ export function mergeCreditCardLedgers(
   opts?: CcHistorialChartOptions
 ): CcLedgerResponse {
   if (ledgers.length === 0) {
-    return {
-      account_id: 0,
-      billing_currency: CARD_BILLING_CURRENCY,
-      has_installment_ledger: false,
-      has_imported_statements: false,
-      meta: null,
-      purchases: [],
-      active_purchases_max_installments: 0,
-      purchases_completed: [],
-      months: [],
-      totals: {
-        total_remaining_principal: 0,
-        next_calendar_month_total: null,
-        next_calendar_month: null,
-      },
-    };
+    throw new Error("mergeCreditCardLedgers: no member ledger to merge (an empty group is `emptyGroupLedger`)");
   }
   if (ledgers.length === 1) {
     const { pending_cuota_purchases: _perCard, ...only } = ledgers[0]!;
     return { ...only, account_id: 0 };
   }
   return mergeLedgerRows(ledgers, opts);
+}
+
+/** A group with no card master: an empty ledger in the display unit. */
+function emptyGroupLedger(unit: string): CcLedgerResponse {
+  return {
+    account_id: 0,
+    billing_currency: unit,
+    has_installment_ledger: false,
+    has_imported_statements: false,
+    meta: null,
+    purchases: [],
+    active_purchases_max_installments: 0,
+    purchases_completed: [],
+    months: [],
+    totals: {
+      total_remaining_principal: 0,
+      next_calendar_month_total: null,
+      next_calendar_month: null,
+    },
+  };
 }
 
 /**
@@ -675,7 +679,7 @@ export function mergeMembersInUnit(
 function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: string): CcGroupLedgerResponse {
   const masterIds = resolveCcMasterAccountIds(portfolioGroupSlug);
   if (masterIds.length === 0) {
-    return { ...mergeCreditCardLedgers([]), billing_currency: unit, unit };
+    return { ...emptyGroupLedger(unit), unit };
   }
   const today = chileCalendarTodayYmd();
   const ledgers = masterIds.map((id) => creditCardInstallmentsResponse(id));

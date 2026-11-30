@@ -51,6 +51,7 @@ import {
   ccInstallmentPrintedPrincipalByPlan,
 } from "./ccInstallmentInterest.js";
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
+import { assertPlanStorageCurrency } from "./cards/cardCurrencies.js";
 
 type PurchaseRow = LedgerPlan;
 
@@ -678,11 +679,14 @@ function loadLedgerPurchasesAndPayments(accountId: number): {
 }
 
 /**
- * Schedule purchases as daily plan-debt events: +the contract value on the purchase date — its
- * principal for a plan the statements print with interest, whose interest then bills cuota by
- * cuota at each statement close (`ccInstallmentInterestBillingEvents`), as the bank counts it.
+ * Schedule purchases as daily plan-debt events in the card's billing frame (plans are contracts
+ * in the frame; the plan tables hold pesos until wave 4 of docs/card-billing-frame-plan.md,
+ * `assertPlanStorageCurrency`): +the contract value on the purchase date — its principal for a
+ * plan the statements print with interest, whose interest then bills cuota by cuota at each
+ * statement close (`ccInstallmentInterestBillingEvents`), as the bank counts it.
  */
-export function listSchedulePurchaseEvents(accountId: number): { iso: string; clp: number }[] {
+export function listSchedulePurchaseEvents(accountId: number): { iso: string; amount: number }[] {
+  assertPlanStorageCurrency(accountId);
   const { schedulePurchases } = loadLedgerPurchasesAndPayments(accountId);
   const interest = new Map(ccInstallmentInterestForAccount(accountId).map((p) => [p.purchase_id, p] as const));
   const scheduled = schedulePurchases.filter(
@@ -691,13 +695,13 @@ export function listSchedulePurchaseEvents(accountId: number): { iso: string; cl
       Number.isFinite(p.total_amount_clp) &&
       p.total_amount_clp > 0
   );
-  const events = scheduled.map((p) => ({
+  const events: { iso: string; amount: number }[] = scheduled.map((p) => ({
     iso: String(p.purchase_date),
-    clp: interest.get(p.id)?.principal_clp ?? Math.round(p.total_amount_clp),
+    amount: interest.get(p.id)?.principal_clp ?? Math.round(p.total_amount_clp),
   }));
   const scheduledIds = new Set(scheduled.map((p) => p.id));
   if ([...interest.keys()].some((id) => scheduledIds.has(id))) {
-    events.push(...ccInstallmentInterestBillingEvents(accountId, scheduledIds));
+    events.push(...ccInstallmentInterestBillingEvents(accountId, scheduledIds).map((e) => ({ iso: e.iso, amount: e.clp })));
   }
   return events;
 }
@@ -1062,6 +1066,8 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     next_calendar_month: string | null;
   };
 } {
+  // The payload's money figures are frame amounts: the plan tables hold pesos until wave 4.
+  assertPlanStorageCurrency(accountId);
   const { purchasesRaw, paymentsByPurchase, cancelledPurchaseIds: nota_cancelled_ids, prepaidPurchaseIds, schedulePurchases } =
     loadLedgerPurchasesAndPayments(accountId);
   // Neither has a cuota left to show: «Compras activas» lists neither.

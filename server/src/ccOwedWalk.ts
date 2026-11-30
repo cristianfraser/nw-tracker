@@ -236,8 +236,10 @@ function isoAddDays(iso: string, days: number): string {
  * account), the payment day's term adds `pesos paid − dollars paid · R(d)`: the paid dollars are
  * revalued to the real rate instead of the day's, so their fx P/L that day is
  * `dollars · (real rate − R(d−1))` and the payment's flow is the pesos paid. A facturación's
- * whole currency P/L is then the pesos paid less its charges' pesos when made. A payment with no
- * real rate on file keeps the day's.
+ * whole currency P/L is then the pesos paid less its charges' pesos when made. In general the
+ * payment counts at what left for it (`ForeignDebtPayment.paid`, in the currency it left in: the
+ * card's frame), converted into `unit` as a flow of the day. A payment with no real rate on file
+ * (one that left in the debt's own currency) keeps the day's.
  *
  * Past days are memoized with the card's other satellites (dropped with its billing detail);
  * today's term reads the live rate on each call.
@@ -273,8 +275,11 @@ function subBalanceRate(c: CurrencyCode, unit: CurrencyCode, qty: number, day: s
   return convertValue(1, c, unit, day, qty < 0 ? "asset" : "debt");
 }
 
-/** Per foreign currency, what was paid that day: its amount and the pesos it actually cost. */
-type RealRatePayments = Map<string, { amount: number; clp: number }>;
+/**
+ * Per foreign currency, what was paid of it that day with a real rate on file, by the currency the
+ * money left in: the amount of the debt paid and what left for it (`ForeignDebtPayment.paid`).
+ */
+type RealRatePayments = Map<string, Map<string, { amount: number; paid: number }>>;
 
 function revaluationTerm(
   unit: CurrencyCode,
@@ -296,13 +301,16 @@ function revaluationTerm(
       term += owedPrev * rCur - owedPrev * rPrev;
     }
   }
-  for (const [c, p] of paid ?? []) {
-    if (c === unit || p.amount === 0) continue;
-    // The paid amount leaves the debt at the pesos actually paid, in `unit`: the pesos as a flow of
-    // the day (identity in pesos), against the amount at the day's rate into `unit`.
-    const rCur = subBalanceRate(c, unit, ccOwedIn(cur, c), day);
-    if (rCur == null) return null;
-    term += convertFlow(p.clp, "clp", unit, day) - p.amount * rCur;
+  for (const [c, byPaidCurrency] of paid ?? []) {
+    if (c === unit) continue;
+    for (const [paidCurrency, p] of byPaidCurrency) {
+      if (p.amount === 0) continue;
+      // The paid amount leaves the debt at what actually left for it, in `unit`: that money as a
+      // flow of the day (identity when it left in the unit), against the amount at the day's rate.
+      const rCur = subBalanceRate(c, unit, ccOwedIn(cur, c), day);
+      if (rCur == null) return null;
+      term += convertFlow(p.paid, paidCurrency, unit, day) - p.amount * rCur;
+    }
   }
   return term;
 }
@@ -353,14 +361,22 @@ function walkAnchorsBefore(accountId: number, today: string): { as_of_date: stri
     });
 }
 
-/** The payments of each foreign debt with their real pesos (`foreignDebtPaymentsForAccount`), per day. */
+/**
+ * The payments of each foreign debt with a real rate on file (`foreignDebtPaymentsForAccount`), per
+ * day: what left for each, in the currency it left in. A payment that left in the debt's own
+ * currency states no rate (decision 6 of docs/card-billing-frame-plan.md) and keeps the day's.
+ */
 function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments> {
   const out = new Map<string, RealRatePayments>();
-  for (const currency of cardForeignCurrencies(accountId, cardBillingCurrency(accountId))) {
-    for (const p of foreignDebtPaymentsForAccount(accountId, currency)) {
+  const frame = cardBillingCurrency(accountId);
+  for (const currency of cardForeignCurrencies(accountId, frame)) {
+    for (const p of foreignDebtPaymentsForAccount(accountId, currency, frame)) {
+      if (p.paid.currency === currency) continue;
       const day = out.get(p.date_iso) ?? new Map();
-      const prev = day.get(currency) ?? { amount: 0, clp: 0 };
-      day.set(currency, { amount: prev.amount + p.amount, clp: prev.clp + p.clp });
+      const byPaid = day.get(currency) ?? new Map<string, { amount: number; paid: number }>();
+      const prev = byPaid.get(p.paid.currency) ?? { amount: 0, paid: 0 };
+      byPaid.set(p.paid.currency, { amount: prev.amount + p.amount, paid: prev.paid + p.paid.amount });
+      day.set(currency, byPaid);
       out.set(p.date_iso, day);
     }
   }

@@ -1,4 +1,5 @@
 import { expandYearMonthsInclusive } from "./calendarMonth.js";
+import { roundToCurrency } from "./displayUnits.js";
 import type {
   CcBillingDetailMonthRow,
   CcBillingDetailStatementRow,
@@ -8,23 +9,24 @@ import type {
 // ─── Historial chart ──────────────────────────────────────────────────────────
 
 /**
- * One facturación's bar, stacked: the cuotas it bills, the rest of its CLP facturado and its
- * dollar facturado in pesos. Cuota plans are CLP-only, so the first two split the CLP facturado
- * exactly and the three add up to the facturación's total.
+ * One facturación's bar, stacked, in the card's billing frame (`cardBillingCurrency`): the cuotas
+ * it bills, the rest of its frame facturado and its foreign facturado valued in the frame. Cuota
+ * plans are frame contracts, so the first two split the frame facturado exactly and the three add
+ * up to the facturación's total.
  */
 export type CcFacturadoBarSegments = {
-  /** «Facturado CLP (cuotas)»: the cuotas the facturación bills — a future month's, what the plan will bill. */
+  /** «Billed (cuotas)»: the cuotas the facturación bills — a future month's, what the plan will bill. */
   facturado_cuotas: number | null;
   /**
-   * «Facturado CLP»: the CLP facturado minus those cuotas — únicos and the bank's charges, net of
+   * «Billed»: the frame facturado minus those cuotas — únicos and the bank's charges, net of
    * notas de crédito (negative when the credits outweigh them). Null until something is billed.
    */
   facturado_rest: number | null;
-  /** «Facturado en moneda extranjera»: what the facturación billed in foreign currencies, in pesos… */
+  /** «Billed in other currencies»: what the facturación billed in foreign currencies, in the frame… */
   facturado_foreign_total: number | null;
   /** …and each currency's amount, for the tooltip (null: nothing billed in a foreign currency). */
   facturado_foreign: CcFacturadoForeignAmount[] | null;
-  /** Σ of the three pesos segments — the tooltip's total. */
+  /** Σ of the three frame segments — the tooltip's total. */
   facturado_total: number | null;
 };
 
@@ -74,10 +76,10 @@ export function foreignBarFields(
 ): Pick<CcFacturadoBarSegments, "facturado_foreign_total" | "facturado_foreign"> {
   const billed = fact.facturado_foreign.filter((f) => f.amount != null || f.billing_amount != null);
   if (billed.length === 0) return { facturado_foreign_total: null, facturado_foreign: null };
-  const clpParts = billed.map((f) => f.billing_amount).filter((v): v is number => v != null);
+  const frameParts = billed.map((f) => f.billing_amount).filter((v): v is number => v != null);
   const amounts = billed.filter((f) => f.amount != null).map((f) => ({ currency: f.currency, amount: f.amount! }));
   return {
-    facturado_foreign_total: clpParts.length > 0 ? clpParts.reduce((s, v) => s + v, 0) : null,
+    facturado_foreign_total: frameParts.length > 0 ? frameParts.reduce((s, v) => s + v, 0) : null,
     facturado_foreign: amounts.length > 0 ? amounts : null,
   };
 }
@@ -153,7 +155,7 @@ function collectHistorialBaseMonths(
 }
 
 /**
- * One card's bar for a month. A facturación splits its CLP facturado into the cuotas it bills
+ * One card's bar for a month, in its billing frame. A facturación splits its frame facturado into the cuotas it bills
  * (`cuota_a_pagar`, the plan schedule — the statement's billed cuotas) and the rest; a month
  * the plan only projects carries just what it will bill.
  */
@@ -166,7 +168,7 @@ function barForMonth(
   if (fact) {
     const cuotas = fact.cuota_a_pagar;
     if (cuotas != null && fact.facturado == null) {
-      throw new Error(`Historial ${month}: ${cuotas} of cuotas billed with no CLP facturado to hold them`);
+      throw new Error(`Historial ${month}: ${cuotas} of cuotas billed with no facturado in the card's billing frame to hold them`);
     }
     return withTotal({
       facturado_cuotas: cuotas,
@@ -176,8 +178,8 @@ function barForMonth(
   }
   if (detalle?.total_facturado != null) {
     // Billing detail knows the month but facturaciones do not: an open month no line has landed
-    // in yet (no statement, no bucket). With no lines there is nothing in dollars — its facturado
-    // is the open-month estimate, the plan's cuotas plus any bucket únicos, all CLP.
+    // in yet (no statement, no bucket). With no lines there is nothing in a foreign currency — its
+    // facturado is the open-month estimate, the plan's cuotas plus any bucket únicos, all frame.
     const cuotas = detalle.cuota_a_pagar_next_mes > 0 ? detalle.cuota_a_pagar_next_mes : null;
     return withTotal({
       facturado_cuotas: cuotas,
@@ -207,14 +209,17 @@ function barOf(p: CcFacturadoBarSegments): CcFacturadoBarSegments {
   };
 }
 
-/** The historial's two lines on a month's last day (today for the current month). */
-export type CcHistorialMonthLines = { balance_clp: number | null; plan_debt: number | null };
+/**
+ * The historial's two lines on a month's last day (today for the current month), in the card's
+ * billing frame (a group's: the display unit its ledger is merged in).
+ */
+export type CcHistorialMonthLines = { balance: number | null; plan_debt: number | null };
 
 export type CcHistorialChartOptions = {
   /**
    * Both lines per chart month, read from the daily data (ascending months in; null = no data,
    * keep the billing frame): «saldo total» and «deuda en cuotas» on the month's last day, today
-   * for the current month (`ccHistorialLinesAtMonthEndsClp`), so the monthly chart shows what the
+   * for the current month (`ccHistorialLinesAtMonthEndsFrame`), so the monthly chart shows what the
    * daily chart shows on that day. Called once, for every month the chart draws; the response
    * assembly keeps the map it returns and overlays the detalle table's month frame from it
    * ({@link overlayBillingDetailMonthLines}), so the table and the chart read one sample. The
@@ -283,7 +288,7 @@ export function buildCcHistorialChartSeries(
     const billingCupo = d?.cupo_statement ?? (h != null ? cupoFromHistPoint(h) : null);
     const lines = linesByMonth?.get(month);
     const cupo = linesByMonth != null ? (lines?.plan_debt ?? null) : billingCupo;
-    let balance_total = linesByMonth != null ? (lines?.balance_clp ?? null) : (d?.balance_statement ?? null);
+    let balance_total = linesByMonth != null ? (lines?.balance ?? null) : (d?.balance_statement ?? null);
     if (linesByMonth == null && balance_total == null && billingCupo != null) {
       balance_total = (facturadoTotal ?? 0) + billingCupo;
     }
@@ -320,7 +325,7 @@ export function overlayBillingDetailMonthLines(
     return {
       ...row,
       cupo_en_cuotas: l?.plan_debt ?? null,
-      balance_total: l?.balance_clp ?? null,
+      balance_total: l?.balance ?? null,
     };
   });
 }
@@ -364,16 +369,21 @@ export function facturacionBarsOnMonthCloseDates(
 
 // ─── Daily installment-debt series ────────────────────────────────────────────
 
+/** A signed plan-debt event in the card's billing frame (plans are contracts in the frame). */
+export type CcPlanDebtEvent = { iso: string; amount: number };
+
 /**
- * Plan debt («deuda en cuotas») per calendar day from signed events: +full contract value
- * on each purchase date (cupo consumed at purchase), −the facturación's billed cuotas on
- * their pay-by date (cuotas leave the debt when paid, not at the close that bills them).
- * Null before the first event (line not drawn); clamped at 0 — tiny end-of-schedule
- * residue from interest rounding must not draw a negative debt.
+ * Plan debt («deuda en cuotas») per calendar day from signed events, in the card's billing
+ * `frame`: +full contract value on each purchase date (cupo consumed at purchase), −the
+ * facturación's billed cuotas on their pay-by date (cuotas leave the debt when paid, not at the
+ * close that bills them). Null before the first event (line not drawn); clamped at 0 — tiny
+ * end-of-schedule residue from interest rounding must not draw a negative debt. Each day to the
+ * frame's coin.
  */
 export function buildCcInstallmentDebtDailySeries(
   datesAsc: readonly string[],
-  events: readonly { iso: string; clp: number }[]
+  events: readonly CcPlanDebtEvent[],
+  frame: string
 ): (number | null)[] {
   const sorted = [...events].sort((a, b) => a.iso.localeCompare(b.iso));
   const firstIso = sorted[0]?.iso ?? null;
@@ -381,10 +391,10 @@ export function buildCcInstallmentDebtDailySeries(
   let cum = 0;
   return datesAsc.map((d) => {
     while (i < sorted.length && sorted[i]!.iso <= d) {
-      cum += sorted[i]!.clp;
+      cum += sorted[i]!.amount;
       i++;
     }
     if (firstIso == null || d < firstIso) return null;
-    return Math.max(0, Math.round(cum));
+    return Math.max(0, roundToCurrency(cum, frame));
   });
 }

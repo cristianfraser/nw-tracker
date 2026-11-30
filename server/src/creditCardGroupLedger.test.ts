@@ -281,7 +281,7 @@ describe("mergeCreditCardLedgers", () => {
       ledgerStub({ account_id: 2, billing_detail_by_month: [detailRow(20)] }),
     ];
     const merged = mergeCreditCardLedgers(ledgers, {
-      linesForMonths: (months) => new Map(months.map((m) => [m, { balance_clp: 160, plan_debt: 45 }] as const)),
+      linesForMonths: (months) => new Map(months.map((m) => [m, { balance: 160, plan_debt: 45 }] as const)),
     });
     expect(merged.billing_detail_by_month?.[0]).toMatchObject({ cupo_statement: 30, balance_statement: 230 });
     expect(merged.historial_chart?.map((p) => [p.month, p.cupo_en_cuotas, p.balance_total])).toEqual([

@@ -16,7 +16,7 @@ import {
   buildFacturaciones,
   pendingCuotaPurchaseLines,
 } from "./ccBillingViews.js";
-import { ccInstallmentDebtDailyClp } from "./ccInstallmentDebtDaily.js";
+import { ccInstallmentDebtDailyFrame } from "./ccInstallmentDebtDaily.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { convertStatementLineToInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
@@ -393,7 +393,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
     // The daily «deuda en cuotas» takes the whole principal on the purchase day, beside the
     // Municipalidad plan (2x.xxx from 27/08), and keeps it after that plan has been paid off.
-    const walk = ccInstallmentDebtDailyClp(accountId, ["2026-08-26", "2026-09-04", "2026-09-05", "2027-06-30"])!;
+    const walk = ccInstallmentDebtDailyFrame(accountId, ["2026-08-26", "2026-09-04", "2026-09-05", "2027-06-30"])!;
     expect(walk[0]).toBeNull();
     expect(walk[1]).toBe(29_990);
     expect(walk[2]! - walk[1]!).toBe(189_990);
@@ -404,7 +404,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const chart = creditCardInstallmentsResponse(accountId).historial_chart ?? [];
     const today = chileCalendarTodayYmd();
     expect(chart.map((p) => p.cupo_en_cuotas)).toEqual(
-      ccInstallmentDebtDailyClp(
+      ccInstallmentDebtDailyFrame(
         accountId,
         chart.map((p) => (p.month === today.slice(0, 7) ? today : ccLedgerMonthEndIso(p.month)))
       )
@@ -436,7 +436,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(buildCcExpenseLines([accountId]).find((l) => l.statement_line_id === lineId)?.cuota_purchase_kind).toBe(
       "cuota_comercio"
     );
-    const walkBefore = ccInstallmentDebtDailyClp(accountId, ["2026-09-09", "2026-09-10", "2026-09-30"]);
+    const walkBefore = ccInstallmentDebtDailyFrame(accountId, ["2026-09-09", "2026-09-10", "2026-09-30"]);
 
     // The card page's «¿cuántas cuotas?» runs the ordinary line → plan conversion.
     const plan = convertStatementLineToInstallmentPurchase(accountId, lineId, 4);
@@ -447,7 +447,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     ).toEqual({ first_due_month: "2026-10", cuotas_totales: 4, total_amount_clp: 120_000 });
     expect(pendingCuotaPurchaseLines(accountId)).toEqual([]);
     // The plan takes the same contract over on the same day: the cuota line does not move.
-    expect(ccInstallmentDebtDailyClp(accountId, ["2026-09-09", "2026-09-10", "2026-09-30"])).toEqual(walkBefore);
+    expect(ccInstallmentDebtDailyFrame(accountId, ["2026-09-09", "2026-09-10", "2026-09-30"])).toEqual(walkBefore);
   });
 
   it("re-pins a hand-entered plan's first cuota from the feed's type", () => {

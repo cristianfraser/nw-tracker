@@ -2,7 +2,7 @@ import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
-import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
+import { listCcPaymentEvidenceRows, type CcPaymentEvidenceRow } from "./ccPaymentMirrorEvidence.js";
 import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
@@ -21,19 +21,21 @@ export type CcUpcomingPaymentRow = {
   close_date_source: CcFacturacionRow["close_date_source"];
   pay_by_iso: string;
   pay_by_source: "statement" | "derived";
+  /** The card's billing frame (`cardBillingCurrency`): the currency of `amount` and `billed`. */
+  currency: string;
   /**
-   * What is still owed on the facturación, in pesos: its pesos less the peso payments made since
-   * its close, plus its dollars less the dollar payments, the dollars left at today's rate.
+   * What is still owed on the facturación, in the card's frame: its frame amount less the frame
+   * payments made since its close, plus each foreign side less its payments, left at today's rate.
    */
-  amount_clp: number;
+  amount: number;
   /**
-   * What is still owed per currency the facturación bills in: the pesos (whole) and the dollars
-   * (to the cent), each ≥ 0. `amount_clp` is their pesos; a display unit converts each one
-   * (`upcomingMonthsInUnit`), never the dollars through pesos.
+   * What is still owed per currency the facturación bills in, each to its smallest coin and ≥ 0.
+   * `amount` is their frame total; a display unit converts each one (`upcomingMonthsInUnit`),
+   * never a foreign side through the frame.
    */
   owed: Record<string, number>;
-  /** The facturación's total in pesos (CLP + the dollars in pesos), as its facturaciones row shows it. */
-  billed_clp: number;
+  /** The facturación's total in the card's frame (its foreign sides at their rate), as its facturaciones row shows it. */
+  billed: number;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
   /** The open facturación: its amount still grows until the close. */
@@ -48,11 +50,13 @@ export type CcUpcomingPayment = {
   row: CcUpcomingPaymentRow;
 };
 
-/** What is due in one pay month: its total and the payments that make it up. */
+/**
+ * What is due in one pay month: the payments that make it up. Each card's row is in its own frame,
+ * so the month has no total here (`upcomingMonthsInUnit` sums it in a display unit).
+ */
 export type CcUpcomingPaymentsMonth = {
   /** YYYY-MM of the pay-by; an overdue row is due now, so it falls in the current month. */
   pay_month: string;
-  total_clp: number;
   /** In card order (the cards' own order), each card's rows in facturación order. */
   payments: CcUpcomingPayment[];
 };
@@ -64,11 +68,11 @@ export type CcUpcomingPaymentsBlock = {
   liabilities_route_path: string | null;
 };
 
-/** One payment of a card, in the currency of the debt it pays (pesos whole, a foreign currency to its coin). */
+/** One payment of a card, in the currency of the debt it pays (to that currency's coin). */
 export type CcCardPayment = { date_iso: string; amount: number };
 
 /**
- * A card's payments per debt currency (pesos, and each foreign currency it owes in), and the
+ * A card's payments per debt currency (its frame, and each foreign currency it owes in), and the
  * credits of its open facturación per currency (refunds, notas de crédito: positive totals, see
  * `openFacturacionCredits`).
  */
@@ -83,12 +87,12 @@ function paidAfter(payments: readonly CcCardPayment[] | undefined, closeIso: str
   return sum;
 }
 
-/** The foreign currencies a row of the card can owe in: its rows' entries, its payments' and credits' (dollars always). */
-function foreignCurrenciesOf(facturaciones: readonly CcFacturacionRow[], payments: CcCardPayments): string[] {
-  const out = new Set<string>(["usd"]);
+/** The foreign sides a row of the card can owe in (any currency but its frame): its rows' entries, its payments' and credits'. */
+function foreignCurrenciesOf(facturaciones: readonly CcFacturacionRow[], payments: CcCardPayments, frame: string): string[] {
+  const out = new Set<string>();
   for (const f of facturaciones) for (const e of f.facturado_foreign) out.add(e.currency);
   for (const c of [...Object.keys(payments.paid), ...Object.keys(payments.open_credits)]) out.add(c);
-  out.delete("clp");
+  out.delete(frame);
   return [...out];
 }
 
@@ -121,39 +125,42 @@ export function openAndLatestClosedFacturacion<T extends Pick<CcFacturacionRow, 
  * the latest closed one can be owed. The open facturación's facturado already nets its credits, so
  * it gets back the ones the closed one used and loses what payments and credits put above the
  * closed one's amount (a credit the bank carries into the cycle). A closed facturación still owing
- * after its pay-by stays, marked overdue, until the next close bills it. A foreign currency still
- * owed is valued at `liveRate(currency)` (what it costs today, pesos per unit). Plan-only projected
- * months are not facturaciones rows, so they never appear.
+ * after its pay-by stays, marked overdue, until the next close bills it. Everything is in the card's
+ * billing frame `frame` (`cardBillingCurrency`): a foreign currency still owed is valued at
+ * `liveRate(currency)` (what it costs today, frame units per unit). Plan-only projected months are
+ * not facturaciones rows, so they never appear.
  */
 export function upcomingPaymentRows(
   facturaciones: readonly CcFacturacionRow[],
   payments: CcCardPayments,
   todayYmd: string,
+  frame: string,
   liveRate: (currency: string) => number
 ): CcUpcomingPaymentRow[] {
   const { open: openRow, latestClosed } = openAndLatestClosedFacturacion(facturaciones);
-  const currencies = ["clp", ...foreignCurrenciesOf(facturaciones, payments)];
+  const currencies = [frame, ...foreignCurrenciesOf(facturaciones, payments, frame)];
 
   const rates = new Map<string, number>();
-  const pesosOf = (currency: string, amount: number): number => {
-    if (isHomeCurrency(currency)) return amount;
+  const inFrame = (currency: string, amount: number): number => {
+    if (currency === frame) return amount;
     if (amount <= 0) return 0;
     let rate = rates.get(currency);
     if (rate == null) {
       rate = liveRate(currency);
       rates.set(currency, rate);
     }
-    return Math.round(amount * rate);
+    return roundToCurrency(amount * rate, frame);
   };
+  // The row's frame amount is `facturado`; every other currency is a foreign side.
   const billedIn = (f: CcFacturacionRow, currency: string): number =>
-    isHomeCurrency(currency) ? (f.facturado ?? 0) : (facturadoForeignIn(f, currency)?.amount ?? 0);
+    currency === frame ? (f.facturado ?? 0) : (facturadoForeignIn(f, currency)?.amount ?? 0);
   const out: CcUpcomingPaymentRow[] = [];
   const push = (f: CcFacturacionRow, owedBy: ReadonlyMap<string, number>): void => {
     const owed: Record<string, number> = {};
     let amount = 0;
     for (const c of currencies) {
       owed[c] = Math.max(0, roundToCurrency(owedBy.get(c) ?? 0, c));
-      amount += pesosOf(c, owed[c]!);
+      amount += inFrame(c, owed[c]!);
     }
     if (amount <= 0) return;
     if (f.pay_by_iso == null || f.pay_by_source == null) {
@@ -166,9 +173,10 @@ export function upcomingPaymentRows(
       close_date_source: f.close_date_source,
       pay_by_iso: f.pay_by_iso,
       pay_by_source: f.pay_by_source,
-      amount_clp: amount,
+      currency: frame,
+      amount: roundToCurrency(amount, frame),
       owed,
-      billed_clp: Math.round(f.facturado_total ?? 0),
+      billed: roundToCurrency(f.facturado_total ?? 0, frame),
       overdue: f.pay_by_iso < todayYmd,
       is_open_month: f.is_open_month,
       is_provisional_close: f.is_provisional_close,
@@ -201,20 +209,22 @@ export function ccUpcomingPaymentsFromCards(
   cards: readonly {
     account_id: number;
     name: string;
+    /** The card's billing frame (`cardBillingCurrency`). */
+    frame: string;
     facturaciones: readonly CcFacturacionRow[];
     payments: CcCardPayments;
   }[],
   todayYmd: string,
-  liveRate: (currency: string) => number,
+  /** Today's mid of a currency in a frame (frame units per unit), {@link upcomingPaymentLiveRate}. */
+  liveRate: (frame: string) => (currency: string) => number,
   liabilitiesRoutePath: string | null
 ): CcUpcomingPaymentsBlock {
   const byMonth = new Map<string, CcUpcomingPaymentsMonth>();
   const todayMonth = todayYmd.slice(0, 7);
   for (const card of cards) {
-    for (const row of upcomingPaymentRows(card.facturaciones, card.payments, todayYmd, liveRate)) {
+    for (const row of upcomingPaymentRows(card.facturaciones, card.payments, todayYmd, card.frame, liveRate(card.frame))) {
       const payMonth = row.overdue ? todayMonth : row.pay_by_iso.slice(0, 7);
-      const month = byMonth.get(payMonth) ?? { pay_month: payMonth, total_clp: 0, payments: [] };
-      month.total_clp += row.amount_clp;
+      const month = byMonth.get(payMonth) ?? { pay_month: payMonth, payments: [] };
       month.payments.push({ account_id: card.account_id, name: card.name, row });
       byMonth.set(payMonth, month);
     }
@@ -224,27 +234,38 @@ export function ccUpcomingPaymentsFromCards(
 }
 
 /**
- * A card's payments: the peso payments the card's own lines and statement headers show
- * (`listCcPaymentEvidenceRows`, one per payment — a line and the header naming the same payment
- * share a key), the dollar debt payments (`foreignDebtPaymentsForAccount`: divisas purchases,
- * payments from a dollar account, traspasos de deuda) and the open facturación's credits.
+ * A card's payments: the frame payments the card's own lines and statement headers show
+ * (`listCcPaymentEvidenceRows` in the card's frame currency, one per payment — a line and the
+ * header naming the same payment share a key), each foreign side's debt payments
+ * (`foreignDebtPaymentsForAccount`: divisas purchases, payments from a cash account in that
+ * currency, traspasos de deuda) and the open facturación's credits.
  */
 export function cardPayments(accountId: number, facturaciones: readonly CcFacturacionRow[]): CcCardPayments {
-  const clp: CcCardPayment[] = [];
+  const frame = cardBillingCurrency(accountId);
+  const framePaid: CcCardPayment[] = [];
   const seen = new Set<string>();
   for (const e of listCcPaymentEvidenceRows(accountId)) {
-    if (!isHomeCurrency(e.currency) || seen.has(e.key)) continue;
+    if (e.currency !== frame || seen.has(e.key)) continue;
     seen.add(e.key);
-    clp.push({ date_iso: e.pago_iso, amount: e.amount_clp });
+    framePaid.push({ date_iso: e.pago_iso, amount: ccPaymentEvidenceAmount(e) });
   }
-  const paid: Record<string, CcCardPayment[]> = { clp };
-  // Dollars always (any card may pay a dollar debt), and every other currency the card bills in.
-  for (const currency of new Set(["usd", ...cardForeignCurrencies(accountId, cardBillingCurrency(accountId))])) {
-    paid[currency] = foreignDebtPaymentsForAccount(accountId, currency).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
+  const paid: Record<string, CcCardPayment[]> = { [frame]: framePaid };
+  for (const currency of cardForeignCurrencies(accountId, frame)) {
+    paid[currency] = foreignDebtPaymentsForAccount(accountId, currency, frame).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
   }
   const open = facturaciones.find((f) => f.is_open_month);
-  const open_credits = open ? openFacturacionCredits(accountId, open.billing_month) : { clp: 0, usd: 0 };
+  const open_credits = open ? openFacturacionCredits(accountId, open.billing_month) : {};
   return { paid, open_credits };
+}
+
+/**
+ * A payment evidence row's amount in its own currency. The evidence identity keeps a peso payment
+ * in `amount_clp` and any other in `amount_foreign` (`CcPaymentIdentity`).
+ */
+function ccPaymentEvidenceAmount(e: CcPaymentEvidenceRow): number {
+  if (isHomeCurrency(e.currency)) return e.amount_clp;
+  if (e.amount_foreign == null) throw new Error(`card payment ${e.key}: a ${e.currency.toUpperCase()} payment has no amount`);
+  return e.amount_foreign;
 }
 
 const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
@@ -253,12 +274,13 @@ const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
  * «Tarjetas: próximos pagos» on the home dashboard: per active card master (retired and superseded
  * cards never appear — the detalle's `cardStoppedBilling` rule), the facturaciones
  * still owed, read from the same cached rows the card page's facturaciones table shows
- * (`billingDetailCacheForAccount`) less the payments made since. Pesos only.
+ * (`billingDetailCacheForAccount`) less the payments made since, each card in its own frame.
  */
 export function buildDashboardCcUpcomingPayments(): CcUpcomingPaymentsBlock {
   const cards: {
     account_id: number;
     name: string;
+    frame: string;
     facturaciones: readonly CcFacturacionRow[];
     payments: CcCardPayments;
   }[] = [];
@@ -270,6 +292,7 @@ export function buildDashboardCcUpcomingPayments(): CcUpcomingPaymentsBlock {
     cards.push({
       account_id: accountId,
       name: row.name,
+      frame: cardBillingCurrency(accountId),
       facturaciones,
       payments: cardPayments(accountId, facturaciones),
     });
@@ -278,16 +301,19 @@ export function buildDashboardCcUpcomingPayments(): CcUpcomingPaymentsBlock {
   return ccUpcomingPaymentsFromCards(
     cards,
     today,
-    upcomingPaymentLiveRate(today),
+    (frame) => upcomingPaymentLiveRate(today, frame),
     getLiabilitiesNavRootNode()?.route_path ?? null
   );
 }
 
-/** The rate a foreign amount still owed is valued at: today's mid (live while the fx day is open), through `rates.ts`. */
-export function upcomingPaymentLiveRate(today: string): (currency: string) => number {
+/**
+ * The rate a foreign amount still owed is valued at in the card's frame `frame`: today's mid (live
+ * while the fx day is open), through `rates.ts` — frame units per unit of `currency`.
+ */
+export function upcomingPaymentLiveRate(today: string, frame: string): (currency: string) => number {
   return (currency) => {
-    const rate = convertCurrency(1, currency, "clp", today, { side: "mid" });
-    if (rate == null || !(rate > 0)) throw new Error(`No ${currency.toUpperCase()}/CLP rate for ${today}`);
+    const rate = convertCurrency(1, currency, frame, today, { side: "mid" });
+    if (rate == null || !(rate > 0)) throw new Error(`No ${currency.toUpperCase()}/${frame.toUpperCase()} rate for ${today}`);
     return rate;
   };
 }

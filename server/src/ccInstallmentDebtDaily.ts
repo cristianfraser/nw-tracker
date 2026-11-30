@@ -1,12 +1,17 @@
 /**
  * Daily «deuda en cuotas» for a CC master: +full contract value on each schedule purchase's
- * date, −each facturación's billed cuotas when that facturación is actually PAID (real CLP
- * payment evidence, cuotas-first — see `ccCuotaRetirement.ts`), falling back to the pay-by
- * date (`facturaciones.pay_by_iso`; ~10th of the following month when a closed statement
- * never printed one) for evidence-less months and future cycles. Serves the daily historial
- * chart alongside the per-day owed walk — on a card's own page and, summed over the group's
- * masters (`…ForAccounts`), on the Pasivos / credit-card group pages. CLP only — the
- * historial chart is CLP-native like its monthly form.
+ * date, −each facturación's billed cuotas when that facturación is actually PAID (real payment
+ * evidence, cuotas-first — see `ccCuotaRetirement.ts`), falling back to the pay-by date
+ * (`facturaciones.pay_by_iso`; ~10th of the following month when a closed statement never printed
+ * one) for evidence-less months and future cycles. Serves the daily historial chart alongside the
+ * per-day owed walk — on a card's own page and, per billing frame (`…ForAccounts`), on the Pasivos
+ * / credit-card group pages.
+ *
+ * In the card's billing frame (`cardBillingCurrency`, docs/card-billing-frame-plan.md): plans are
+ * contracts in the frame (their tables hold pesos until wave 4, `assertPlanStorageCurrency`), a
+ * pending cuota purchase is its principal in the frame, and «saldo total» is the card's owed
+ * sub-balances valued in the frame on the day ({@link cardOwedInFrameAtYmd}) — never its value in
+ * pesos.
  */
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
@@ -24,11 +29,17 @@ import { planPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
 import { planRows } from "./cards/purchases.js";
 import { ccLedgerMonthEndIso, listSchedulePurchaseEvents } from "./ccInstallmentLedgerDb.js";
 import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
-import { buildCcInstallmentDebtDailySeries, type CcHistorialMonthLines } from "./creditCardChartSeries.js";
+import { assertCardFrameIsHome, assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { ccHasNativeOwedAnchors } from "./ccOwedWalk.js";
+import {
+  buildCcInstallmentDebtDailySeries,
+  type CcHistorialMonthLines,
+  type CcPlanDebtEvent,
+} from "./creditCardChartSeries.js";
 import { cardFrameOwedIn, cardValueInUnit } from "./cardValueInUnit.js";
 import { roundToCurrency } from "./displayUnits.js";
 
-/** Future daily point of the installment plan simulation (CLP; past today, one per calendar day). */
+/** Future daily point of the installment plan simulation (the card's billing frame; past today, one per calendar day). */
 export type CcPlanTailPoint = {
   as_of_date: string;
   /** Plan «deuda en cuotas» that day (continues the historical daily cupo walk). */
@@ -46,18 +57,51 @@ function tenthOfNextMonthIso(billingMonth: string): string | null {
   return next.toISOString().slice(0, 10);
 }
 
-/** Signed daily plan-debt events for a CC master; null when the account has no schedule. */
+/**
+ * What the card owes on `ymd` in its billing frame `frame`: its owed sub-balances on that day
+ * (`ccOwedByCurrencyAtYmd`), the frame one as it is and each foreign one at that day's side rate
+ * (`cardValueInUnit` into the frame; live today). For a peso frame this is the card's value in
+ * pesos (`accountMarkClpAtYmd`) to the peso. A card valued from its stored peso valuations with no
+ * per-currency anchor is a peso-frame card by assertion. Null when the card has no value on the
+ * day; a foreign side with no rate on file throws.
+ */
+export function cardOwedInFrameAtYmd(accountId: number, ymd: string, frame: string): number | null {
+  const clp = accountMarkClpAtYmd(accountId, ymd)?.value_clp;
+  if (clp == null || !Number.isFinite(clp)) return null;
+  if (!ccHasNativeOwedAnchors(accountId)) {
+    assertCardFrameIsHome(accountId, "cardOwedInFrameAtYmd (a card valued from its peso valuations)");
+  }
+  const v = cardValueInUnit(accountId, clp, ymd, frame);
+  if (v == null || !Number.isFinite(v)) throw new Error(`CC historial ${ymd}: card ${accountId} has no value in ${frame}`);
+  return v;
+}
+
+/** Throws unless every master bills in `frame` (a sum of frame amounts needs one frame). */
+function assertMastersInFrame(accountIds: readonly number[], frame: string, where: string): void {
+  for (const id of accountIds) {
+    const own = cardBillingCurrency(id);
+    if (own !== frame) throw new Error(`${where}: card ${id} bills in ${own}, not ${frame}`);
+  }
+}
+
+/**
+ * Signed daily plan-debt events for a CC master, in its billing frame; null when the account has
+ * no schedule.
+ */
 function ccInstallmentDebtEvents(
   accountId: number
-): { events: { iso: string; clp: number }[]; facturaciones: CcFacturacionRow[] } | null {
+): { frame: string; events: CcPlanDebtEvent[]; facturaciones: CcFacturacionRow[] } | null {
+  const frame = cardBillingCurrency(accountId);
+  // Plan amounts enter here: the plan tables hold pesos until wave 4.
+  assertPlanStorageCurrency(accountId, frame);
   const purchases = listSchedulePurchaseEvents(accountId);
   // A feed-typed cuota purchase whose count is not known yet is installment debt from its purchase
   // date like any contract, held flat: without a count no cuota can be scheduled or retired. When
   // its plan arrives (statement, or the count entered by hand) the line goes and the plan's own
   // purchase event takes over on the same date.
-  const pending = pendingCuotaPurchaseLines(accountId).map((p) => ({
+  const pending: CcPlanDebtEvent[] = pendingCuotaPurchaseLines(accountId).map((p) => ({
     iso: p.purchase_date,
-    clp: Math.round(p.amount),
+    amount: roundToCurrency(p.amount, frame),
   }));
   // A prepaid plan is out of the schedule (`schedulePurchases`) but was plan debt from its purchase
   // day until the bank paid it off at once.
@@ -65,7 +109,7 @@ function ccInstallmentDebtEvents(
   for (const r of planPrepaymentRows(accountId)) {
     const purchaseIso = purchaseDayByPlan.get(r.purchase_id);
     if (!purchaseIso) throw new Error(`prepaid plan ${r.purchase_id} has no purchase day`);
-    pending.push({ iso: purchaseIso, clp: r.amount_clp }, { iso: r.paid_on, clp: -r.amount_clp });
+    pending.push({ iso: purchaseIso, amount: r.amount_clp }, { iso: r.paid_on, amount: -r.amount_clp });
   }
   if (purchases.length === 0 && pending.length === 0) return null;
   const { detail, facturaciones } = billingDetailCacheForAccount(accountId);
@@ -73,15 +117,17 @@ function ccInstallmentDebtEvents(
 
   // Retirement months: every detail month (cuota drops) plus facturación-only months
   // (payment capacity — a zero-cuota facturado still absorbs its own payment so the
-  // attribution cannot spill it onto a later month's cuotas).
+  // attribution cannot spill it onto a later month's cuotas). The retirement reads the card's
+  // peso payments (`ccCuotaRetirement.ts`, wave 4's): only a card with plans has cuotas to
+  // retire, and its frame is pesos by the plan-storage assertion above.
   const months: CuotaRetirementMonth[] = [];
   const seen = new Set<string>();
-  const monthInput = (billingMonth: string, cuotaClp: number): CuotaRetirementMonth => {
+  const monthInput = (billingMonth: string, cuota: number): CuotaRetirementMonth => {
     const f = factByMonth.get(billingMonth);
     const closed = f != null && !f.is_open_month && !f.is_next_cycle;
     return {
       month: billingMonth,
-      cuota_clp: Number.isFinite(cuotaClp) && cuotaClp > 0 ? Math.round(cuotaClp) : 0,
+      cuota_clp: Number.isFinite(cuota) && cuota > 0 ? Math.round(cuota) : 0,
       pay_by_iso: f?.pay_by_iso ?? tenthOfNextMonthIso(billingMonth),
       close_iso: closed ? (f.close_date_iso ?? null) : null,
       facturado_clp: closed ? (f.facturado ?? null) : null,
@@ -96,19 +142,19 @@ function ccInstallmentDebtEvents(
   }
 
   const { drops } = computeCuotaRetirements(months, listClpCcPaymentEventsForAccount(accountId));
-  const events: { iso: string; clp: number }[] = [...purchases.map((p) => ({ ...p })), ...pending];
-  for (const d of drops) events.push({ iso: d.iso, clp: -d.clp });
-  return { events, facturaciones };
+  const events: CcPlanDebtEvent[] = [...purchases.map((p) => ({ ...p })), ...pending];
+  for (const d of drops) events.push({ iso: d.iso, amount: -d.clp });
+  return { frame, events, facturaciones };
 }
 
-/** Per-day plan debt aligned with `datesAsc`; null when the account has no schedule. */
-export function ccInstallmentDebtDailyClp(
+/** Per-day plan debt in the card's billing frame, aligned with `datesAsc`; null when the account has no schedule. */
+export function ccInstallmentDebtDailyFrame(
   accountId: number,
   datesAsc: readonly string[]
 ): (number | null)[] | null {
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
-  return buildCcInstallmentDebtDailySeries(datesAsc, loaded.events);
+  return buildCcInstallmentDebtDailySeries(datesAsc, loaded.events, loaded.frame);
 }
 
 /** Calendar days strictly after `fromYmd` through `toYmd` inclusive (empty when `toYmd <= fromYmd`). */
@@ -131,16 +177,17 @@ function calendarDaysAfter(fromYmd: string, toYmd: string): string[] {
 export type CcTailClosedFacturacion = {
   payByIso: string;
   /**
-   * The open cycle's own non-installment charges so far — the rest of the carry is the closed
-   * one's. Feed-typed cuota purchases are left out: they ride in the plan debt, not the carry.
+   * The open cycle's own non-installment charges so far, in the card's billing frame — the rest
+   * of the carry is the closed one's. Feed-typed cuota purchases are left out: they ride in the
+   * plan debt, not the carry.
    */
-  openCycleChargesClp: number;
+  openCycleCharges: number;
 };
 
 /**
- * Layer the saldo-total carry onto a future plan-debt walk. `series[0]` is the walk value at
- * `todayYmd`; `series[1..]` align with `futureDatesAsc`. The unpaid non-installment amount
- * (`owedTodayClp − planDebtToday`, frozen at today) rides on top until it is paid, then the
+ * Layer the saldo-total carry onto a future plan-debt walk, every figure in the card's billing
+ * `frame` (to its coin). `series[0]` is the walk value at `todayYmd`; `series[1..]` align with
+ * `futureDatesAsc`. The unpaid non-installment amount (`owedToday − planDebtToday`, frozen at today) rides on top until it is paid, then the
  * balance line coincides with the plan-debt line — the same identity the monthly projected rows
  * carry (balance_total = cupo once facturado is null).
  *
@@ -153,35 +200,35 @@ export type CcTailClosedFacturacion = {
  * carry and so the closed part, which is why the split reads it from today's owed.
  */
 export function buildCcInstallmentPlanTail(
+  frame: string,
   todayYmd: string,
   futureDatesAsc: readonly string[],
-  events: readonly { iso: string; clp: number }[],
-  owedTodayClp: number | null,
+  events: readonly CcPlanDebtEvent[],
+  owedToday: number | null,
   openPayByIso: string | null,
   closed: CcTailClosedFacturacion | null = null
 ): CcPlanTailPoint[] {
   if (futureDatesAsc.length === 0) return [];
-  const series = buildCcInstallmentDebtDailySeries([todayYmd, ...futureDatesAsc], events);
+  const coin = (v: number) => roundToCurrency(v, frame);
+  const series = buildCcInstallmentDebtDailySeries([todayYmd, ...futureDatesAsc], events, frame);
   const planDebtToday = series[0] ?? 0;
   const carry =
-    owedTodayClp != null && Number.isFinite(owedTodayClp)
-      ? Math.max(0, Math.round(owedTodayClp - planDebtToday))
-      : 0;
-  const openCarry =
-    closed != null ? Math.min(carry, Math.max(0, Math.round(closed.openCycleChargesClp))) : carry;
-  const closedCarry = carry - openCarry;
+    owedToday != null && Number.isFinite(owedToday) ? Math.max(0, coin(owedToday - planDebtToday)) : 0;
+  const openCarry = closed != null ? Math.min(carry, Math.max(0, coin(closed.openCycleCharges))) : carry;
+  const closedCarry = coin(carry - openCarry);
   return futureDatesAsc.map((d, i) => {
     const planDebt = series[i + 1] ?? 0;
     const owedOpen = openPayByIso != null && d < openPayByIso ? openCarry : 0;
     const owedClosed = closed != null && d < closed.payByIso ? closedCarry : 0;
-    return { as_of_date: d, plan_debt: planDebt, balance: planDebt + owedOpen + owedClosed };
+    return { as_of_date: d, plan_debt: planDebt, balance: coin(planDebt + owedOpen + owedClosed) };
   });
 }
 
-/** Per-master plan events plus the plan's end (the final cuota's pay-by / paid date). */
+/** Per-master plan events (in its billing frame) plus the plan's end (the final cuota's pay-by / paid date). */
 type CcPlanTailEvents = {
   accountId: number;
-  events: { iso: string; clp: number }[];
+  frame: string;
+  events: CcPlanDebtEvent[];
   facturaciones: CcFacturacionRow[];
   planEndYmd: string;
 };
@@ -193,7 +240,11 @@ function ccPlanTailEvents(accountId: number): CcPlanTailEvents | null {
   return { accountId, ...loaded, planEndYmd };
 }
 
-/** One master's tail over a shared future grid (owed today = its CC mark, the owed walk). */
+/**
+ * One master's tail over a shared future grid, in its billing frame: owed today = the owed walk
+ * valued in the frame ({@link cardOwedInFrameAtYmd}), the same frame as the plan events it rides
+ * on (never the card's value in pesos).
+ */
 function ccPlanTailOnGrid(
   member: CcPlanTailEvents,
   todayYmd: string,
@@ -203,12 +254,13 @@ function ccPlanTailOnGrid(
   const openPayByIso =
     (openBm ? member.facturaciones.find((f) => f.billing_month === openBm)?.pay_by_iso : null) ??
     (openBm ? tenthOfNextMonthIso(openBm) : null);
-  const owedTodayClp = accountMarkClpAtYmd(member.accountId, todayYmd)?.value_clp ?? null;
+  const owedToday = cardOwedInFrameAtYmd(member.accountId, todayYmd, member.frame);
   return buildCcInstallmentPlanTail(
+    member.frame,
     todayYmd,
     futureDatesAsc,
     member.events,
-    owedTodayClp,
+    owedToday,
     openPayByIso,
     closedFacturacionAheadOfPayBy(member, openBm, todayYmd)
   );
@@ -236,7 +288,7 @@ function closedFacturacionAheadOfPayBy(
   if (payByIso == null || payByIso <= todayYmd) return null;
   return {
     payByIso,
-    openCycleChargesClp: facturadoFromOpenMonthStatementLines(member.accountId, openBm),
+    openCycleCharges: facturadoFromOpenMonthStatementLines(member.accountId, openBm),
   };
 }
 
@@ -291,65 +343,95 @@ export function sumCcPlanTails(tails: readonly (readonly CcPlanTailPoint[])[]): 
 }
 
 /**
- * Per-day plan debt summed over several CC masters (a Pasivos / credit-card group page):
- * members without a schedule contribute nothing; null when NO member has one. Aligned with
- * `datesAsc` like the single-master series.
+ * Per-day plan debt summed over several CC masters that the caller groups as billing in `frame`
+ * (a Pasivos / credit-card group page sums one frame at a time, by its members' `billing_currency`),
+ * rounded to its coin: members without a schedule contribute
+ * nothing; null when NO member has one. Aligned with `datesAsc` like the single-master series.
  */
-export function ccInstallmentDebtDailyClpForAccounts(
+export function ccInstallmentDebtDailyFrameForAccounts(
   accountIds: readonly number[],
+  frame: string,
   datesAsc: readonly string[]
 ): (number | null)[] | null {
   const members: (number | null)[][] = [];
   for (const id of accountIds) {
-    const s = ccInstallmentDebtDailyClp(id, datesAsc);
+    const s = ccInstallmentDebtDailyFrame(id, datesAsc);
     if (s) members.push(s);
   }
   if (members.length === 0) return null;
-  return sumNullableDailySeries(members, datesAsc.length);
+  return sumNullableDailySeries(members, datesAsc.length).map((v) => (v == null ? null : roundToCurrency(v, frame)));
 }
 
 export type { CcHistorialMonthLines } from "./creditCardChartSeries.js";
 
 /**
- * The monthly historial's two lines, read from the daily data the day chart draws, summed over
- * the given masters: «saldo total» (the owed walk) and «deuda en cuotas» (the plan-debt walk) on
- * each month's last day — today for the current calendar month — so the monthly and daily charts
- * show the same numbers on the same day and the cuota line can never sit above the saldo in one
- * and not the other. Days after today come from the plan tail (`ccInstallmentPlanTailClpForAccounts`,
- * which continues the owed walk until the last pay-by; after it, the plan debt). `months`
- * ascending; null when no master has an owed value or a schedule on any sampled day.
+ * The monthly historial's two lines in the billing `frame` the given masters share, read from the
+ * daily data the day chart draws, summed over them: «saldo total» (the owed walk valued in the
+ * frame, {@link cardOwedInFrameAtYmd}) and «deuda en cuotas» (the plan-debt walk) on each month's
+ * last day — today for the current calendar month — so the monthly and daily charts show the same
+ * numbers on the same day and the cuota line can never sit above the saldo in one and not the
+ * other. Days after today come from the plan tail (`ccInstallmentPlanTailFrameForAccounts`, which
+ * continues the owed walk until the last pay-by; after it, the plan debt). `months` ascending;
+ * null when no master has an owed value or a schedule on any sampled day.
  */
-export function ccHistorialLinesAtMonthEndsClp(
+export function ccHistorialLinesAtMonthEndsFrame(
   accountIds: readonly number[],
+  frame: string,
   months: readonly string[],
   todayYmd: string
 ): Map<string, CcHistorialMonthLines> | null {
+  assertMastersInFrame(accountIds, frame, "ccHistorialLinesAtMonthEndsFrame");
   const currentYm = todayYmd.slice(0, 7);
   const dates = months.map((m) => (m === currentYm ? todayYmd : ccLedgerMonthEndIso(m)));
   // The plan-debt walk is defined on every day, future ones included (a tagged cuota purchase of
   // unknown count stays flat after every plan has settled).
-  const debt = ccInstallmentDebtDailyClpForAccounts(accountIds, dates);
-  const tail = dates.some((d) => d > todayYmd) ? ccInstallmentPlanTailClpForAccounts(accountIds, todayYmd) : null;
+  const tail = dates.some((d) => d > todayYmd) ? ccInstallmentPlanTailFrameForAccounts(accountIds, frame, todayYmd) : null;
   const tailByDate = new Map((tail ?? []).map((p) => [p.as_of_date, p] as const));
+  return historialMonthLinesFromDaily({
+    frame,
+    months,
+    dates,
+    todayYmd,
+    planDebt: ccInstallmentDebtDailyFrameForAccounts(accountIds, frame, dates),
+    owedOn: (d) => {
+      let sum: number | null = null;
+      for (const id of accountIds) {
+        const v = cardOwedInFrameAtYmd(id, d, frame);
+        if (v != null) sum = (sum ?? 0) + v;
+      }
+      return sum;
+    },
+    tailBalanceOn: (d) => tailByDate.get(d)?.balance ?? null,
+  });
+}
 
+/**
+ * The pure core of {@link ccHistorialLinesAtMonthEndsFrame}, every figure in `frame`: on each
+ * month's sampled day (`dates`, index-aligned with `months`) «deuda en cuotas» is the plan-debt
+ * walk and «saldo total» the owed in the frame (`owedOn`) through today, the plan tail's saldo
+ * (`tailBalanceOn`) after it — past the tail, the plan debt. Saldo to the frame's coin. Null when
+ * no month has either line.
+ */
+export function historialMonthLinesFromDaily(input: {
+  frame: string;
+  months: readonly string[];
+  dates: readonly string[];
+  todayYmd: string;
+  planDebt: readonly (number | null)[] | null;
+  owedOn: (ymd: string) => number | null;
+  tailBalanceOn: (ymd: string) => number | null;
+}): Map<string, CcHistorialMonthLines> | null {
+  const { frame, months, dates, todayYmd } = input;
   const out = new Map<string, CcHistorialMonthLines>();
   let any = false;
   months.forEach((m, i) => {
     const d = dates[i]!;
-    const planDebt = debt?.[i] ?? null;
-    let balance: number | null = null;
-    if (d <= todayYmd) {
-      for (const id of accountIds) {
-        const v = accountMarkClpAtYmd(id, d)?.value_clp;
-        if (v != null && Number.isFinite(v)) balance = (balance ?? 0) + v;
-      }
-    } else {
-      // The tail's saldo, which continues the owed walk until the last pay-by; past it every
-      // facturación is paid and what is still owed is the plan debt.
-      balance = tailByDate.get(d)?.balance ?? planDebt;
-    }
+    const planDebt = input.planDebt?.[i] ?? null;
+    // After today: the tail's saldo, which continues the owed walk until the last pay-by; past it
+    // every facturación is paid and what is still owed is the plan debt.
+    const balance = d <= todayYmd ? input.owedOn(d) : (input.tailBalanceOn(d) ?? planDebt);
     if (balance != null || planDebt != null) any = true;
-    out.set(m, { balance_clp: balance != null ? Math.round(balance) : null, plan_debt: planDebt });
+    out.set(m, { balance: balance != null ? roundToCurrency(balance, frame) : null, plan_debt: planDebt });
   });
   return any ? out : null;
 }
@@ -358,7 +440,7 @@ export function ccHistorialLinesAtMonthEndsClp(
 export type CcFramedMaster = { accountId: number; frame: string };
 
 /**
- * {@link ccHistorialLinesAtMonthEndsClp} in a display unit, for a group whose cards may bill in
+ * {@link ccHistorialLinesAtMonthEndsFrame} in a display unit, for a group whose cards may bill in
  * different currencies: «saldo total» = Σ each card's value walk in `unit` on the day, as Pasivos
  * values it (`accountMarkClpAtYmd` → `cardValueInUnit`: each sub-balance at the day's rate, debt
  * side); «deuda en cuotas» = each frame's plan-debt walk converted on the day as the day-period
@@ -379,11 +461,11 @@ export function ccHistorialLinesAtMonthEndsInUnit(
   const future = dates.some((d) => d > todayYmd);
   const gridEnd = future && byFrame.size > 1 ? ccInstallmentPlanEndYmd(members.map((m) => m.accountId)) : undefined;
   const frames = [...byFrame.entries()].map(([frame, ids]) => {
-    const tail = future ? ccInstallmentPlanTailClpForAccounts(ids, todayYmd, gridEnd || undefined) : null;
+    const tail = future ? ccInstallmentPlanTailFrameForAccounts(ids, frame, todayYmd, gridEnd || undefined) : null;
     return {
       frame,
       ids,
-      debt: ccInstallmentDebtDailyClpForAccounts(ids, dates),
+      debt: ccInstallmentDebtDailyFrameForAccounts(ids, frame, dates),
       tailByDate: new Map((tail ?? []).map((p) => [p.as_of_date, p] as const)),
     };
   });
@@ -419,22 +501,11 @@ export function ccHistorialLinesAtMonthEndsInUnit(
       }
     }
     if (balance != null || planDebt != null) any = true;
-    out.set(m, { balance_clp: balance != null ? roundToCurrency(balance, unit) : null, plan_debt: planDebt });
+    out.set(m, { balance: balance != null ? roundToCurrency(balance, unit) : null, plan_debt: planDebt });
   });
   return any ? out : null;
 }
 
-/**
- * Future daily tail (`today+1 .. plan_end`) of the installment simulation summed over several
- * CC masters, so a group page's daily historial covers the same window as its monthly/yearly
- * forms. `plan_end` = the LATEST member's last scheduled cuota pay-by; null when no member has
- * a schedule or every plan has already settled (no pay-by after today). Every member with a
- * schedule walks the shared grid — a settled member's plan debt is 0 throughout but its open
- * cycle's unpaid carry still rides until its own pay-by, which is what keeps the group's
- * today→tomorrow seam continuous (its owed is part of today's summed point). Members with no
- * schedule at all are not modeled (as on their own page, which draws no daily historial for
- * them). CLP only.
- */
 /** The latest plan end (final cuota's pay-by) over the masters' schedules; "" when none has one. */
 export function ccInstallmentPlanEndYmd(accountIds: readonly number[]): string {
   let end = "";
@@ -445,8 +516,20 @@ export function ccInstallmentPlanEndYmd(accountIds: readonly number[]): string {
   return end;
 }
 
-export function ccInstallmentPlanTailClpForAccounts(
+/**
+ * Future daily tail (`today+1 .. plan_end`) of the installment simulation summed over several
+ * CC masters that all bill in `frame` (in it), so a group page's daily historial covers the same
+ * window as its monthly/yearly forms. `plan_end` = the LATEST member's last scheduled cuota pay-by;
+ * null when no member has a schedule or every plan has already settled (no pay-by after today).
+ * Every member with a schedule walks the shared grid — a settled member's plan debt is 0
+ * throughout but its open cycle's unpaid carry still rides until its own pay-by, which is what
+ * keeps the group's today→tomorrow seam continuous (its owed is part of today's summed point).
+ * Members with no schedule at all are not modeled (as on their own page, which draws no daily
+ * historial for them).
+ */
+export function ccInstallmentPlanTailFrameForAccounts(
   accountIds: readonly number[],
+  frame: string,
   todayYmd: string,
   /**
    * The grid's last day when the caller sums several of these tails (a group whose cards bill in
@@ -461,13 +544,17 @@ export function ccInstallmentPlanTailClpForAccounts(
   }
   const ownEnd = members.reduce((max, m) => (m.planEndYmd > max ? m.planEndYmd : max), "");
   if (gridEndYmd != null && ownEnd > gridEndYmd) {
-    throw new Error(`ccInstallmentPlanTailClpForAccounts: a plan ends ${ownEnd}, after the grid's ${gridEndYmd}`);
+    throw new Error(`ccInstallmentPlanTailFrameForAccounts: a plan ends ${ownEnd}, after the grid's ${gridEndYmd}`);
   }
   const planEnd = gridEndYmd ?? ownEnd;
   // Settled everywhere → no tail, and no owed-walk read for any member (today's CC mark is
   // the one expensive leg here, so it is only resolved once a tail is actually drawn).
   if (members.length === 0 || planEnd <= todayYmd) return null;
   const futureDates = calendarDaysAfter(todayYmd, planEnd);
-  return sumCcPlanTails(members.map((m) => ccPlanTailOnGrid(m, todayYmd, futureDates)));
+  const coin = (v: number) => roundToCurrency(v, frame);
+  return sumCcPlanTails(members.map((m) => ccPlanTailOnGrid(m, todayYmd, futureDates))).map((p) => ({
+    as_of_date: p.as_of_date,
+    plan_debt: coin(p.plan_debt),
+    balance: coin(p.balance),
+  }));
 }
-

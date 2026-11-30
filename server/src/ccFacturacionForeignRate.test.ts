@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
-import { facturacionForeignRates, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { facturacionForeignRates, foreignDebtPaymentsForAccount, type ForeignDebtPayment } from "./ccFacturacionForeignRate.js";
 import { relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { storedPairRate } from "./rates.js";
@@ -14,9 +14,16 @@ describe("facturacionForeignRates", () => {
     { billing_month: "2026-08", close_date_iso: "2026-08-25", pay_by_iso: "2026-09-09" },
     { billing_month: "2026-09", close_date_iso: "2026-09-24", pay_by_iso: "2026-10-09" },
   ];
-  const rates = (payments: { date_iso: string; clp: number; amount: number }[], todayYmd = "2026-09-26") => {
+  /** A peso-frame dollar payment: the pesos that left and the dollars it paid. */
+  const pay = (date_iso: string, clp: number, amount: number): ForeignDebtPayment => ({
+    date_iso,
+    amount,
+    paid: { amount: clp, currency: "clp" },
+  });
+  const rates = (payments: ForeignDebtPayment[], todayYmd = "2026-09-26") => {
     let liveCalls = 0;
     const out = facturacionForeignRates(rows, payments, {
+      frame: "clp",
       todayYmd,
       payByRate: (payByIso) => (payByIso === "2026-08-10" ? 930 : 940),
       liveRate: () => {
@@ -29,23 +36,23 @@ describe("facturacionForeignRates", () => {
 
   it("uses the weighted rate of the payments made after the close, up to the next close", () => {
     const { out } = rates([
-      { date_iso: "2026-09-08", clp: 400_000, amount: 400 },
-      { date_iso: "2026-09-20", clp: 190_000, amount: 200 },
+      pay("2026-09-08", 400_000, 400),
+      pay("2026-09-20", 190_000, 200),
     ]);
-    expect(out.get("2026-08")).toEqual({ clp_per_unit: 590_000 / 600, source: "paid", paid_amount: 600 });
+    expect(out.get("2026-08")).toEqual({ frame_per_unit: 590_000 / 600, source: "paid", paid_amount: 600 });
   });
 
   it("a payment on a close day pays the previous facturación", () => {
-    const { out } = rates([{ date_iso: "2026-08-25", clp: 93_000, amount: 100 }]);
-    expect(out.get("2026-07")).toEqual({ clp_per_unit: 930, source: "paid", paid_amount: 100 });
+    const { out } = rates([pay("2026-08-25", 93_000, 100)]);
+    expect(out.get("2026-07")).toEqual({ frame_per_unit: 930, source: "paid", paid_amount: 100 });
     expect(out.get("2026-08")?.source).toBe("pay_by");
   });
 
   it("without payments: the pay-by rate once the pay-by passed, today's rate until then (the pay-by day included)", () => {
     const { out, liveCalls } = rates([]);
-    expect(out.get("2026-07")).toEqual({ clp_per_unit: 930, source: "pay_by", paid_amount: 0 });
-    expect(out.get("2026-08")).toEqual({ clp_per_unit: 940, source: "pay_by", paid_amount: 0 });
-    expect(out.get("2026-09")).toEqual({ clp_per_unit: 950, source: "live", paid_amount: 0 });
+    expect(out.get("2026-07")).toEqual({ frame_per_unit: 930, source: "pay_by", paid_amount: 0 });
+    expect(out.get("2026-08")).toEqual({ frame_per_unit: 940, source: "pay_by", paid_amount: 0 });
+    expect(out.get("2026-09")).toEqual({ frame_per_unit: 950, source: "live", paid_amount: 0 });
     expect(liveCalls).toBe(1);
     expect(rates([], "2026-09-09").out.get("2026-08")?.source).toBe("live");
   });
@@ -55,9 +62,40 @@ describe("facturacionForeignRates", () => {
       facturacionForeignRates(
         [rows[0]!, { ...rows[1]!, close_date_iso: "2026-07-23" }],
         [],
-        { todayYmd: "2026-09-26", payByRate: () => 1, liveRate: () => 1 }
+        { frame: "clp", todayYmd: "2026-09-26", payByRate: () => 1, liveRate: () => 1 }
       )
     ).toThrow(/share the close/);
+  });
+
+  describe("in a dollar frame with a euro side", () => {
+    const eurRates = (payments: ForeignDebtPayment[], todayYmd = "2026-09-26") =>
+      facturacionForeignRates(rows, payments, {
+        frame: "usd",
+        todayYmd,
+        payByRate: (payByIso) => (payByIso === "2026-08-10" ? 1.08 : 1.09),
+        liveRate: () => 1.1,
+      });
+
+    it("a payment that left in dollars gives the facturación its paid rate, in dollars per euro", () => {
+      const out = eurRates([{ date_iso: "2026-09-08", amount: 400, paid: { amount: 444, currency: "usd" } }]);
+      expect(out.get("2026-08")).toEqual({ frame_per_unit: 444 / 400, source: "paid", paid_amount: 400 });
+    });
+
+    it("a payment from a euro cash account states no rate: the day's rate applies (pay-by, then live)", () => {
+      const out = eurRates([{ date_iso: "2026-09-08", amount: 400, paid: { amount: 400, currency: "eur" } }]);
+      expect(out.get("2026-08")).toEqual({ frame_per_unit: 1.09, source: "pay_by", paid_amount: 0 });
+      expect(eurRates([{ date_iso: "2026-09-08", amount: 400, paid: { amount: 400, currency: "eur" } }], "2026-09-09").get("2026-08")).toEqual({
+        frame_per_unit: 1.1,
+        source: "live",
+        paid_amount: 0,
+      });
+    });
+
+    it("a payment whose money left in pesos is no rate into the dollar frame either", () => {
+      const out = eurRates([{ date_iso: "2026-07-30", amount: 100, paid: { amount: 108_000, currency: "clp" } }]);
+      expect(out.get("2026-07")).toEqual({ frame_per_unit: 1.08, source: "pay_by", paid_amount: 0 });
+      expect(out.get("2026-09")).toEqual({ frame_per_unit: 1.1, source: "live", paid_amount: 0 });
+    });
   });
 });
 
@@ -135,7 +173,7 @@ describe("facturación dollars at the rate actually paid", () => {
   });
 
   it("reads the divisas purchase as a dollar debt payment", () => {
-    expect(foreignDebtPaymentsForAccount(accountId, "usd")).toEqual([{ date_iso: "2026-09-08", clp: 524117, amount: 556.21 }]);
+    expect(foreignDebtPaymentsForAccount(accountId, "usd")).toEqual([{ date_iso: "2026-09-08", amount: 556.21, paid: { amount: 524117, currency: "clp" } }]);
   });
 
   it("each facturación's row shows its dollars at its own rate", () => {

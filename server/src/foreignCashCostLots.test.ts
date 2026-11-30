@@ -165,13 +165,18 @@ describe("foreignOutflowPesoCostByMovement", () => {
     expect(costs.get(soxq)!.clp).toBeCloseTo(900_000 - reservedClp + 500_000, 6);
 
     expect(foreignDebtPaymentsForAccount(card, "usd")).toEqual([
-      { date_iso: "2097-10-09", amount: 940, clp: costs.get(payment)!.clp },
+      { date_iso: "2097-10-09", amount: 940, paid: { amount: costs.get(payment)!.clp, currency: "clp" } },
+    ]);
+    // In a frame other than pesos the traced peso cost is no rate (docs/card-billing-frame-plan.md
+    // decision 6): the payment states the dollars that left, so the day's rate values it.
+    expect(foreignDebtPaymentsForAccount(card, "usd", "eur")).toEqual([
+      { date_iso: "2097-10-09", amount: 940, paid: { amount: 940, currency: "usd" } },
     ]);
     const rates = facturacionForeignRatesForAccount(card, "usd", [
       { billing_month: "2097-09", close_date_iso: "2097-09-24", pay_by_iso: "2097-10-10" },
     ]);
     expect(rates.get("2097-09")!.source).toBe("paid");
-    expect(rates.get("2097-09")!.clp_per_unit).toBeCloseTo(reservedClp / 940, 6);
+    expect(rates.get("2097-09")!.frame_per_unit).toBeCloseTo(reservedClp / 940, 6);
   });
 
   it("refuses a request day whose other events on the account have no time", () => {

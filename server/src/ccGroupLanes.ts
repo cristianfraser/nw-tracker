@@ -44,6 +44,7 @@ import {
   cardPayments,
   upcomingPaymentLiveRate,
   upcomingPaymentRows,
+  type CcUpcomingPaymentRow,
 } from "./dashboardCcUpcomingPayments.js";
 import { resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
@@ -74,8 +75,8 @@ export type CcGroupLaneCardInput = {
   colorRgb: string;
   /** The card's glance; its `billing_currency` is the card's frame (the card payload's). */
   glance: CcGlance;
-  /** «Próximos pagos»' rows of the card: what each facturación still owes, in the card's frame. */
-  payments: readonly { billing_month: string; pay_by_iso: string; amount: number; overdue: boolean; is_open_month: boolean }[];
+  /** «Próximos pagos»' rows of the card ({@link lanePaymentsOfUpcomingRows}): what each facturación still owes, in the card's frame. */
+  payments: readonly CcGroupLanePaymentInput[];
   /** The open facturación's pay-by (`facturacionPayByIsoResolver`), which the glance does not carry. */
   openPayByIso: string;
   /** The facturación's pay-by (ISO) for any billing month: a next cycle's, on a close day. */
@@ -83,6 +84,28 @@ export type CcGroupLaneCardInput = {
   /** «Cuotas por facturación» (`months` of the card payload): each facturación's billed cuotas and pay-by. */
   cuotaMonths: readonly { month: string; total: number; pay_by_date: string }[];
 };
+
+/** One of a card's payments still owed, in `currency`, which must be the card's frame. */
+export type CcGroupLanePaymentInput = {
+  billing_month: string;
+  pay_by_iso: string;
+  amount: number;
+  currency: string;
+  overdue: boolean;
+  is_open_month: boolean;
+};
+
+/** A card's «Próximos pagos» rows as lane payments: each row's frame amount, named by its currency. */
+export function lanePaymentsOfUpcomingRows(rows: readonly CcUpcomingPaymentRow[]): CcGroupLanePaymentInput[] {
+  return rows.map((r) => ({
+    billing_month: r.billing_month,
+    pay_by_iso: r.pay_by_iso,
+    amount: r.amount,
+    currency: r.currency,
+    overdue: r.overdue,
+    is_open_month: r.is_open_month,
+  }));
+}
 
 /**
  * The display unit the group's sums are in, and the conversions into it (unrounded): a card's frame
@@ -137,6 +160,13 @@ export function ccGroupLanesFromInputs(
     const cuotasAhead = round(segments.filter((s) => s.kind === "cuotas").reduce((a, s) => a + s.amount, 0));
 
     // The payments still owed, by date (an overdue one first), then a next cycle's bill on a close day.
+    for (const r of c.payments) {
+      if (r.currency !== frame) {
+        throw new Error(
+          `Account ${c.accountId}: payment ${r.billing_month} is in ${r.currency.toUpperCase()}, not the card's frame ${frame.toUpperCase()}`
+        );
+      }
+    }
     const payments: Payment[] = c.payments
       .filter((r) => r.amount > 0)
       .map((r) => ({
@@ -325,11 +355,10 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
   const today = chileCalendarTodayYmd();
   const ids = resolveCcMasterAccountIds(portfolioGroupSlug);
   const names = new Map(listLiabilitiesTabAccountRows("credit_card").map((r) => [r.account_id, r.name]));
-  const liveRate = upcomingPaymentLiveRate(today);
   const inputs: CcGroupLaneCardInput[] = [];
   for (const accountId of ids) {
     const ledger = creditCardInstallmentsResponse(accountId);
-    const glance = buildCcGlanceForAccount(accountId, ledger.billing_currency);
+    const glance = buildCcGlanceForAccount(accountId);
     if (glance == null) continue;
     const name = names.get(accountId);
     if (name == null) throw new Error(`Account ${accountId}: not a credit-card liability account`);
@@ -340,14 +369,16 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
       name,
       colorRgb: getAccountColorRgb(accountId),
       glance,
-      // «Próximos pagos»' rows total in the card's frame (its billing currency).
-      payments: upcomingPaymentRows(facturaciones, cardPayments(accountId, facturaciones), today, liveRate).map((r) => ({
-        billing_month: r.billing_month,
-        pay_by_iso: r.pay_by_iso,
-        amount: r.amount_clp,
-        overdue: r.overdue,
-        is_open_month: r.is_open_month,
-      })),
+      // «Próximos pagos»' rows total in the card's frame (the glance's billing currency).
+      payments: lanePaymentsOfUpcomingRows(
+        upcomingPaymentRows(
+          facturaciones,
+          cardPayments(accountId, facturaciones),
+          today,
+          glance.billing_currency,
+          upcomingPaymentLiveRate(today, glance.billing_currency)
+        )
+      ),
       openPayByIso: payByIso(glance.open.billing_month),
       payByIso,
       cuotaMonths: ledger.months,

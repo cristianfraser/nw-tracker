@@ -253,9 +253,10 @@ describe("income, payroll and the flows overview in EUR", () => {
       pay_by_iso: "2099-11-10",
       pay_by_source: "statement" as const,
       // 100.000 pesos + US$110 at 950 pesos.
-      amount_clp: 100_000 + 104_500,
+      currency: "clp",
+      amount: 100_000 + 104_500,
       owed: { clp: 100_000, usd: 110 },
-      billed_clp: 204_500,
+      billed: 204_500,
       overdue: false,
       is_open_month: false,
       is_provisional_close: false,
@@ -263,7 +264,7 @@ describe("income, payroll and the flows overview in EUR", () => {
     const months: UpcomingPaymentsMonth[] = [
       {
         pay_month: "2099-11",
-        total_clp: card.amount_clp,
+        total_clp: card.amount,
         items: [
           {
             key: "card|1|2099-10",
@@ -271,7 +272,7 @@ describe("income, payroll and the flows overview in EUR", () => {
             name: "Card",
             due_iso: "2099-11-10",
             due_kind: "by",
-            amount_clp: card.amount_clp,
+            amount_clp: card.amount,
             bounds_clp: null,
             estimated: false,
             overdue: false,

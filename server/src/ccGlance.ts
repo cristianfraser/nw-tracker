@@ -13,8 +13,11 @@
  *   utilizado» identity (closed facturado + unbilled plan principal + later lines), and the
  *   configured cupo per currency (`credit_card_cupos`); the bank's own snapshot is evidence for the
  *   nightly check and never drawn here;
- * - the plan remainder by billing month (`installmentRemainderByFacturacionClp`): one cuota segment
- *   per month, the open month first.
+ * - the plan remainder by billing month (`installmentRemainderByFacturacionClp`, a frame amount:
+ *   `assertPlanStorageCurrency`): one cuota segment per month, the open month first.
+ *
+ * The billing currency is the card's frame (`cardBillingCurrency`): its figures count as they are,
+ * every other currency is a foreign side.
  *
  * The billing currency's segments are the previous facturación's unpaid part, the open cycle's
  * purchases (its owed amount less the cuotas it bills, plus the cuota purchases still waiting for
@@ -42,7 +45,8 @@ import { ccOwedByCurrency, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { installmentRemainderByFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency } from "./displayUnits.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { convertCurrency } from "./rates.js";
 
 export type CcGlanceAmount = { currency: string; amount: number };
@@ -117,14 +121,14 @@ export type CcGlanceInputs = {
   today: string;
   facturaciones: readonly CcFacturacionRow[];
   payments: CcCardPayments;
-  /** Today's mid, pesos per unit (what «Próximos pagos» values a foreign amount still owed at). */
+  /** Today's mid, billing-currency units per unit (what «Próximos pagos» values a foreign amount still owed at). */
   liveRate: (currency: string) => number;
   owed: CcOwedByCurrency;
-  /** The unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacionClp`). */
-  remainderByMonth: readonly { billing_month: string; amount_clp: number }[];
+  /** The unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacionClp`), in the billing currency. */
+  remainderByMonth: readonly { billing_month: string; amount: number }[];
   pendingCuotaPurchases: readonly CcPendingCuotaPurchase[];
   /**
-   * The next cycle's net one-shot pesos per month (`nextCycleOneShotNet`, a Santander close
+   * The next cycle's net one-shot frame amount per month (`nextCycleOneShotNet`, a Santander close
    * day): never clamped, so the segments add up to the cupo frame's lines.
    */
   nextCycles: readonly { billing_month: string; net: number }[];
@@ -142,17 +146,13 @@ function billingFirst<T extends { currency: string }>(entries: readonly T[], bil
 /** The block for one card; null when it has no open facturación (a card that stopped billing). */
 export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
   const billing = inp.billingCurrency;
-  if (!isHomeCurrency(billing)) {
-    // The cupo frame's plan side is pesos (`CcOwedByCurrency.clp`); another billing currency has no frame to draw.
-    throw new Error(`Account ${inp.accountId}: the cupo frame has no plan side in ${billing}`);
-  }
   const { open, latestClosed } = openAndLatestClosedFacturacion(inp.facturaciones);
   if (!open) return null;
   if (open.facturado == null || open.facturado_total == null) {
     throw new Error(`Account ${inp.accountId}: open facturación ${open.billing_month} has no facturado`);
   }
 
-  const rows = upcomingPaymentRows(inp.facturaciones, inp.payments, inp.today, inp.liveRate);
+  const rows = upcomingPaymentRows(inp.facturaciones, inp.payments, inp.today, billing, inp.liveRate);
   const owedOf = (f: CcFacturacionRow | null): Record<string, number> =>
     (f && rows.find((r) => r.billing_month === f.billing_month)?.owed) || {};
   const openOwed = owedOf(open);
@@ -182,13 +182,13 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     .filter((p) => lastClosed == null || p.billing_month > lastClosed)
     .reduce((s, p) => s + p.amount, 0);
   const purchases = (openOwed[billing] ?? 0) - (open.cuota_a_pagar ?? 0) + taggedCuotaPurchases;
-  const cuotaMonths = inp.remainderByMonth.filter((m) => m.amount_clp !== 0);
+  const cuotaMonths = inp.remainderByMonth.filter((m) => m.amount !== 0);
   const segAmounts: Omit<CcGlanceSegment, "share">[] = [];
   if (previousUnpaid !== 0 && latestClosed) {
     segAmounts.push({ kind: "previous", billing_month: latestClosed.billing_month, amount: previousUnpaid });
   }
   if (purchases !== 0) segAmounts.push({ kind: "purchases", billing_month: open.billing_month, amount: purchases });
-  for (const m of cuotaMonths) segAmounts.push({ kind: "cuotas", billing_month: m.billing_month, amount: m.amount_clp });
+  for (const m of cuotaMonths) segAmounts.push({ kind: "cuotas", billing_month: m.billing_month, amount: m.amount });
   // On a Santander close day a purchase dated that day already bills the next cycle: its own
   // purchases segment, right after the open facturación's segments (outside its bracket). A
   // cycle whose credits outweigh its purchases lowers what is owed before it: the open cycle's
@@ -317,23 +317,31 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
 }
 
 /**
- * The block for a card master as of today (Chile day), from the DB; null for a card that stopped
- * billing (the «Próximos pagos» rule: it has no open cycle to show).
+ * The block for a card master as of today (Chile day), from the DB, in the card's frame
+ * (`cardBillingCurrency`); null for a card that stopped billing (the «Próximos pagos» rule: it has
+ * no open cycle to show).
  */
-export function buildCcGlanceForAccount(accountId: number, billingCurrency: string): CcGlance | null {
+export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
   if (cardStoppedBilling(accountId)) return null;
+  const billingCurrency = cardBillingCurrency(accountId);
   const today = chileCalendarTodayYmd();
   const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;
   const owed = ccOwedByCurrency(accountId, today);
+  // The plan remainder is a frame amount: the plan tables hold pesos until wave 4, so a plan on a
+  // card in another frame throws here.
+  assertPlanStorageCurrency(accountId, billingCurrency);
   return ccGlanceFromInputs({
     accountId,
     billingCurrency,
     today,
     facturaciones,
     payments: cardPayments(accountId, facturaciones),
-    liveRate: upcomingPaymentLiveRate(today),
+    liveRate: upcomingPaymentLiveRate(today, billingCurrency),
     owed,
-    remainderByMonth: installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today),
+    remainderByMonth: installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today).map((m) => ({
+      billing_month: m.billing_month,
+      amount: m.amount_clp,
+    })),
     pendingCuotaPurchases: pendingCuotaPurchaseLines(accountId),
     nextCycles: facturaciones
       .filter((f) => f.is_next_cycle)

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { billingCurrencyConverter, type CcGlance } from "./ccGlance.js";
-import { ccGroupLanesFromInputs, ccGroupLanesResponse, type CcGroupLaneCardInput, type CcGroupLanesUnit } from "./ccGroupLanes.js";
+import {
+  ccGroupLanesFromInputs,
+  ccGroupLanesResponse,
+  lanePaymentsOfUpcomingRows,
+  type CcGroupLaneCardInput,
+  type CcGroupLanesUnit,
+} from "./ccGroupLanes.js";
+import type { CcFacturacionRow } from "./ccBillingViews.js";
+import { upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
@@ -14,7 +22,8 @@ function glance(over: Partial<CcGlance> & Pick<CcGlance, "open" | "previous" | "
   return { billing_currency: "clp", total_owed: null, ...over };
 }
 
-type Pay = CcGroupLaneCardInput["payments"][number];
+/** A payment as the lanes take it, before {@link card} names it by its card's frame. */
+type Pay = Omit<CcGroupLaneCardInput["payments"][number], "currency">;
 const pay = (billing_month: string, pay_by_iso: string, amount: number, is_open_month: boolean, overdue = false): Pay => ({
   billing_month,
   pay_by_iso,
@@ -35,7 +44,7 @@ function card(
     name: `test card ${accountId}`,
     colorRgb: "10,20,30",
     glance: g,
-    payments,
+    payments: payments.map((p) => ({ ...p, currency: g.billing_currency })),
     openPayByIso: payBy[g.open.billing_month]!,
     payByIso: (m) => {
       const iso = payBy[m];
@@ -355,6 +364,68 @@ describe("ccGroupLanesFromInputs", () => {
     expect(inEuros.upcoming_months.find((m) => m.month === "2026-12")!.by_card).toEqual([
       { account_id: 5, amount: 300, currency: "usd", amount_in_unit: roundCents((300 * 950) / 1045), estimate: false },
     ]);
+  });
+
+  it("a dollar card's payments are its «Próximos pagos» rows in dollars, never converted again", () => {
+    // The rows of a card billed in dollars with a euro side, as «Próximos pagos» builds them: the
+    // euros at today's mid in dollars (1,1), everything in the card's frame.
+    const fact = (over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_month">): CcFacturacionRow => ({
+      close_date: "",
+      close_date_iso: `${over.billing_month}-24`,
+      pay_by: null,
+      pay_by_iso: null,
+      pay_by_source: null,
+      facturado: null,
+      facturado_foreign: [],
+      facturado_total: null,
+      cuota_a_pagar: null,
+      deuda_en_cuotas: null,
+      is_open_month: false,
+      is_provisional_close: false,
+      is_next_cycle: false,
+      close_date_source: "statement",
+      provisional_estimate_total: null,
+      ...over,
+    });
+    const eur = (amount: number) => [{ currency: "eur", amount, billing_amount: amount * 1.1, rate: 1.1, rate_source: null }];
+    const rows = upcomingPaymentRows(
+      [
+        fact({ billing_month: "2026-11", close_date_iso: "2026-11-20", pay_by_iso: "2026-12-05", pay_by_source: "statement", facturado: 200, facturado_foreign: eur(100), facturado_total: 310 }),
+        fact({ billing_month: "2026-12", close_date_iso: "2026-12-20", pay_by_iso: "2027-01-05", pay_by_source: "derived", facturado: 120, facturado_foreign: eur(0), facturado_total: 120, is_open_month: true }),
+      ],
+      { paid: { usd: [], eur: [] }, open_credits: { usd: 0, eur: 0 } },
+      TODAY,
+      "usd",
+      () => 1.1
+    );
+    const dollarCard = card(
+      8,
+      glance({
+        billing_currency: "usd",
+        open: { billing_month: "2026-12", total: 120, amounts: [], close_iso: "2026-12-20", days_to_close: 26 },
+        previous: { billing_month: "2026-11", total: 310, paid: false, owed: [], pay_by_iso: "2026-12-05", days_to_pay_by: 11, is_provisional_close: false },
+        sides: [side("usd", 320, 2_000, [{ kind: "previous", billing_month: "2026-11", amount: 200, share: 0 }, { kind: "purchases", billing_month: "2026-12", amount: 120, share: 0 }]), side("eur", 100, null)],
+      }),
+      [],
+      { "2026-11": "2026-12-05", "2026-12": "2027-01-05" }
+    );
+    const withRows = { ...dollarCard, payments: lanePaymentsOfUpcomingRows(rows) };
+    // In dollars nothing converts: the unit's conversion throws if it is asked for a dollar amount.
+    const inDollars = ccGroupLanesFromInputs([withRows], unitRates("usd"), TODAY);
+    expect(inDollars.cards[0]!.events.filter((e) => e.kind === "pay_by").map((e) => [e.billing_month, e.amount])).toEqual([
+      ["2026-11", 310],
+      ["2026-12", 120],
+    ]);
+    expect(inDollars.upcoming_months.flatMap((m) => m.by_card.map((b) => [m.month, b.amount, b.currency, b.amount_in_unit]))).toEqual([
+      ["2026-12", 310, "usd", 310],
+      ["2027-01", 120, "usd", 120],
+    ]);
+    // In pesos each dollar amount converts once, at today's mid.
+    const inPesos = ccGroupLanesFromInputs([withRows], CLP, TODAY);
+    expect(inPesos.upcoming_months.map((m) => m.total)).toEqual([310 * 950, 120 * 950]);
+    // A payment labelled in another currency than the card's frame (pesos on a dollar card) is refused.
+    const pesoRows = lanePaymentsOfUpcomingRows(rows).map((r) => ({ ...r, currency: "clp" }));
+    expect(() => ccGroupLanesFromInputs([{ ...dollarCard, payments: pesoRows }], CLP, TODAY)).toThrow(/is in CLP, not the card's frame USD/);
   });
 
   it("refuses a glance whose first side is not its billing currency", () => {

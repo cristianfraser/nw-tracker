@@ -9,7 +9,7 @@ import { billingMonthContainingPurchase, billingMonthForLedgerPurchase, billingM
 import { feedLineBillingMonths } from "./cardUnbilledMovementsApply.js";
 import { importCcListingLines } from "./accountImports.js";
 import { ccInstallmentsDbApiPayload, ccLedgerMonthEndIso, liveCreditCardOutstandingClp } from "./ccInstallmentLedgerDb.js";
-import { ccInstallmentDebtDailyClp } from "./ccInstallmentDebtDaily.js";
+import { ccInstallmentDebtDailyFrame } from "./ccInstallmentDebtDaily.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
 import { ccLedgerStatementClosingPointsFrame } from "./ccCreditCardValuations.js";
@@ -508,7 +508,7 @@ describe("credit-card close evidence", () => {
       open: { billing_month: "2026-09" },
       latestClosed: { billing_month: "2026-08" },
     });
-    const glance = buildCcGlanceForAccount(accountId, "clp");
+    const glance = buildCcGlanceForAccount(accountId);
     const segments = glance!.sides[0]!.segments!.filter((s) => s.kind === "purchases");
     expect(segments.map((s) => [s.billing_month, s.amount])).toEqual([
       ["2026-09", 15_000],
@@ -545,7 +545,7 @@ describe("credit-card close evidence", () => {
 
     const facturaciones = buildFacturaciones(accountId, ccInstallmentsDbApiPayload(accountId).months);
     expect(facturaciones.find((f) => f.billing_month === "2026-10")).toMatchObject({ is_next_cycle: true });
-    const clp = buildCcGlanceForAccount(accountId, "clp")!.sides[0]!;
+    const clp = buildCcGlanceForAccount(accountId)!.sides[0]!;
     // The next cycle's −5.000 comes off September's purchases; no October purchases segment.
     expect(clp.segments!.filter((s) => s.kind === "purchases").map((s) => [s.billing_month, s.amount])).toEqual([
       ["2026-09", 5_000],
@@ -675,7 +675,7 @@ describe("credit-card close evidence", () => {
     expect(line("2026-10")).toBe(60_000);
     expect(line("2026-11")).toBe(30_000);
     const months = chart.map((p) => p.month);
-    const daily = ccInstallmentDebtDailyClp(accountId, months.map(ccLedgerMonthEndIso));
+    const daily = ccInstallmentDebtDailyFrame(accountId, months.map(ccLedgerMonthEndIso));
     expect(chart.map((p) => p.cupo_en_cuotas)).toEqual(daily);
   });
 

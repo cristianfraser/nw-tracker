@@ -1,6 +1,6 @@
 /**
  * The card P/L's identity (formerly `scripts/verify-cc-financing-identity.ts`): the section-3
- * charges the daily P/L takes from the owed walk's evidence stream (`ccSection3FinancingClpByDate`,
+ * charges the daily P/L takes from the owed walk's evidence stream (`ccSection3FinancingFrameByDate`,
  * plus plan interest) add up to the charges the statements print, card by card. The statement side
  * is the oracle here, read straight from the statements of each facturación (dollars at the
  * facturación's debt rate), so the two sources cannot drift apart unnoticed.
@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { balanceUsdFxDateIso } from "./ccBillingBalances.js";
-import { ccSection3FinancingClpByDate } from "./ccFinancingCostDaily.js";
+import { ccSection3FinancingFrameByDate } from "./ccFinancingCostDaily.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
@@ -76,10 +76,10 @@ describe("card financing identity", () => {
   it("every card's P/L charges equal its statements' section-3 charges plus plan interest", () => {
     const cards = listCreditCardMasterAccountIds();
     expect(cards).toContain(chargedCard);
-    expect([...ccSection3FinancingClpByDate(chargedCard!).values()].reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(CHARGE_CLP);
+    expect([...ccSection3FinancingFrameByDate(chargedCard!).values()].reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(CHARGE_CLP);
     for (const accountId of cards) {
       const byMonth = new Map<string, number>();
-      for (const [iso, clp] of ccSection3FinancingClpByDate(accountId)) {
+      for (const [iso, clp] of ccSection3FinancingFrameByDate(accountId)) {
         const bm = billingMonthContainingPurchase(accountId, iso);
         byMonth.set(bm, (byMonth.get(bm) ?? 0) + clp);
       }

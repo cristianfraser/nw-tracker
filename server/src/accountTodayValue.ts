@@ -168,7 +168,8 @@ function rawTodayValue(p: AccountProfile, today: string, now: Date | undefined):
         if (!Number.isFinite(owed.value_clp)) throw new Error(`card ${accountId} owes a non-finite amount today`);
         return clpRaw(owed, false);
       }
-      // No walk and no stored row (that read ends in the card's stored valuations): the billing total.
+      // No walk and no stored row (that read ends in the card's stored valuations): the billing total,
+      // a frame figure read as pesos only while the frame is pesos (it asserts `assertCardFrameIsHome`).
       const billing = latestCreditCardBillingBalanceTotalClpAndAsOfDate(accountId);
       if (billing?.value_clp != null && billing.as_of_date) {
         return clpRaw({ value_clp: billing.value_clp, as_of_date: billing.as_of_date }, false);

@@ -3,7 +3,7 @@ import { accountIsDebt } from "./accountProfile.js";
 import { cacheKeyAccountDailySeriesResponse, cacheKeyGroupDailySeriesResponse } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
-import { ccDailyHistorialBlockForGroup, ccDailyHistorialBlockForMasters } from "./ccDailyHistorialBlock.js";
+import { ccDailyHistorialBlockForCard, ccDailyHistorialBlockForGroup } from "./ccDailyHistorialBlock.js";
 import { dailyPerfLevelsForAccount, dailyPerfLevelsForGroup } from "./dailyPerfLevels.js";
 import {
   dailyReferenceLinesForChartHost,
@@ -289,10 +289,10 @@ function buildAccountDailySeriesResponse(
   // CC masters: attach the day-period historial series — owed, plan debt («deuda en cuotas»),
   // the future plan tail (today+1 .. plan end) and the facturación bars on their close dates —
   // so the account page's daily historial has both lines and the bars and covers the same
-  // window as its monthly/yearly forms. In the series' unit (`ccDailyHistorialBlock`; the card
-  // pages ask for clp, the chart's own frame).
+  // window as its monthly/yearly forms. In the card's billing frame whatever the series' unit
+  // (`ccDailyHistorialBlock`: a native surface, read from the card's series in its frame).
   if (accountBucketKindSlug(row.bucket_slug) === "credit_card") {
-    const ccDaily = ccDailyHistorialBlockForMasters([accountId], series);
+    const ccDaily = ccDailyHistorialBlockForCard(accountId, series, (frame) => resolveAccountDailySeries(row, frame, days));
     if (ccDaily) return { ...accountSeriesPayload, ...ccDaily };
   }
   return accountSeriesPayload;

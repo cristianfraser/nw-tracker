@@ -22,7 +22,7 @@
  * reconciliation, and the "aportes acum." companions — paying your own card moves wealth
  * between two accounts of one bucket, it does not add or remove any.
  */
-import { isHomeCurrency } from "./displayUnits.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -30,60 +30,105 @@ import { ccPastRevaluationCostByDate, ccRevaluationCostByDate } from "./ccOwedWa
 import type { CurrencyCode } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 
-/**
- * CLP financing cost per transaction date (positive = cost), deduped by the owed walk's keys
- * so a charge billed on both a web-paste and a PDF statement counts once. Empty map for cards
- * with no statements. The underlying stream is memoized per account in the aggregation cache,
- * so this is a cheap in-memory fold.
- */
-export function ccSection3FinancingClpByDate(accountId: number): Map<string, number> {
-  const seen = new Set<string>();
-  const byDate = new Map<string, number>();
-  for (const l of normalizedPostCloseLines(accountId)) {
-    if (seen.has(l.key)) continue;
-    seen.add(l.key);
-    if (!l.financing) continue;
-    if (l.frame_value == null || !Number.isFinite(l.frame_value) || l.frame_value === 0) continue;
-    byDate.set(l.iso, (byDate.get(l.iso) ?? 0) + l.frame_value);
-  }
-  for (const plan of ccInstallmentInterestForAccount(accountId)) {
-    byDate.set(plan.iso, (byDate.get(plan.iso) ?? 0) + plan.interest_clp);
-  }
-  return byDate;
-}
+/** A line of the owed walk's evidence stream, as the financing fold reads it (`normalizedPostCloseLines`). */
+export type CcFinancingLineInput = {
+  key: string;
+  iso: string;
+  /** A section-3 bank charge (intereses, comisiones, impuestos). */
+  financing?: boolean;
+  /** The line in the card's frame (statement frame); null when it bills nothing. */
+  frame_value: number | null;
+  /** The line in its own currency. */
+  amount: number | null;
+  currency: string;
+};
 
 /**
- * The bank's charges and plan interest per day in `unit`: in pesos as
- * {@link ccSection3FinancingClpByDate} states them; in another unit each charge in the currency it
- * was billed in, converted once at its own day's rate at the debt side (a charge adds to what is
- * owed), so with the card's value in that unit the derived flow is the evidence at each day's rate.
+ * The bank's charges and plan interest per day in `unit` (pure): when `unit` is the card's frame,
+ * each charge's frame value and the plans' interest as they are; in another unit each charge in
+ * the currency it was billed in and the plan interest in the frame, converted once at its own
+ * day's rate at the debt side (`toUnit`: a charge adds to what is owed), so with the card's value
+ * in that unit the derived flow is the evidence at each day's rate. Deduped by the owed walk's
+ * keys, so a charge billed on both a web-paste and a PDF statement counts once. `throughYmd`
+ * keeps only the charges dated on or before it, in another unit than the frame (a window that ends
+ * before today reads no live rate; the frame's figures read none).
  */
-function ccChargesByDateInUnit(
-  accountId: number,
-  unit: CurrencyCode,
-  /** Only the charges dated on or before it (a window that ends before today reads no live rate). */
-  throughYmd: string | null = null
-): Map<string, number> {
-  if (isHomeCurrency(unit)) return ccSection3FinancingClpByDate(accountId);
+export function financingChargesByDateInUnit(input: {
+  lines: Iterable<CcFinancingLineInput>;
+  /** The plans' interest, in the frame (`ccInstallmentInterestForAccount`). */
+  plans: readonly { iso: string; interest: number }[];
+  frame: string;
+  unit: string;
+  toUnit: (qty: number, from: string, iso: string) => number | null;
+  throughYmd?: string | null;
+  what: string;
+}): Map<string, number> {
+  const { frame, unit } = input;
+  const throughYmd = input.throughYmd ?? null;
   const seen = new Set<string>();
   const byDate = new Map<string, number>();
-  const add = (iso: string, qty: number, from: CurrencyCode) => {
+  if (unit === frame) {
+    for (const l of input.lines) {
+      if (seen.has(l.key)) continue;
+      seen.add(l.key);
+      if (!l.financing) continue;
+      if (l.frame_value == null || !Number.isFinite(l.frame_value) || l.frame_value === 0) continue;
+      byDate.set(l.iso, (byDate.get(l.iso) ?? 0) + l.frame_value);
+    }
+    for (const plan of input.plans) byDate.set(plan.iso, (byDate.get(plan.iso) ?? 0) + plan.interest);
+    return byDate;
+  }
+  const add = (iso: string, qty: number, from: string) => {
     if (throughYmd != null && iso > throughYmd) return;
-    const v = from === unit ? qty : convertValue(qty, from, unit, iso, "debt");
+    const v = from === unit ? qty : input.toUnit(qty, from, iso);
     if (v == null || !Number.isFinite(v)) {
-      throw new Error(`card ${accountId}: no ${from}→${unit} rate on or before ${iso} for a financing charge`);
+      throw new Error(`${input.what}: no ${from}→${unit} rate on or before ${iso} for a financing charge`);
     }
     byDate.set(iso, (byDate.get(iso) ?? 0) + v);
   };
-  for (const l of normalizedPostCloseLines(accountId)) {
+  for (const l of input.lines) {
     if (seen.has(l.key)) continue;
     seen.add(l.key);
     if (!l.financing) continue;
     if (l.amount == null || !Number.isFinite(l.amount) || l.amount === 0) continue;
     add(l.iso, l.amount, l.currency);
   }
-  for (const plan of ccInstallmentInterestForAccount(accountId)) add(plan.iso, plan.interest_clp, "clp");
+  for (const plan of input.plans) add(plan.iso, plan.interest, frame);
   return byDate;
+}
+
+/** The plans' interest of a card, a frame amount (`assertPlanStorageCurrency`: pesos until wave 4). */
+function planInterestInFrame(accountId: number, frame: string): { iso: string; interest: number }[] {
+  const plans = ccInstallmentInterestForAccount(accountId);
+  if (plans.length > 0) assertPlanStorageCurrency(accountId, frame);
+  return plans.map((p) => ({ iso: p.iso, interest: p.interest_clp }));
+}
+
+/**
+ * Financing cost per transaction date in the card's billing frame (`cardBillingCurrency`;
+ * positive = cost): each charge's frame value and the plans' interest
+ * ({@link financingChargesByDateInUnit} in the frame). Empty map for cards with no statements. The
+ * underlying stream is memoized per account in the aggregation cache, so this is a cheap
+ * in-memory fold.
+ */
+export function ccSection3FinancingFrameByDate(accountId: number): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
+  return ccChargesByDateInUnit(accountId, frame);
+}
+
+/** {@link financingChargesByDateInUnit} over the card's own evidence and plans. */
+function ccChargesByDateInUnit(accountId: number, unit: CurrencyCode, throughYmd: string | null = null): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
+  const plans = planInterestInFrame(accountId, frame);
+  return financingChargesByDateInUnit({
+    lines: normalizedPostCloseLines(accountId),
+    plans,
+    frame,
+    unit,
+    toUnit: (qty, from, iso) => convertValue(qty, from, unit, iso, "debt"),
+    throughYmd,
+    what: `card ${accountId}`,
+  });
 }
 
 /**

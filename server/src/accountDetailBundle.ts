@@ -1,4 +1,4 @@
-import { CARD_BILLING_CURRENCY } from "./cards/cardCurrencies.js";
+import { HOME_CURRENCY } from "./displayUnits.js";
 import {
   getMergedDepositInflowEventsForAccount,
   getMergedDisplayDepositInflowEventsForAccount,
@@ -206,9 +206,11 @@ export async function buildAccountDetailBundle(
     });
   }
 
+  // Every account's bundle carries a card ledger; a card's is its own (in its billing frame,
+  // `cardBillingCurrency`), any other account's this empty stub.
   let ccLedger: Awaited<ReturnType<typeof creditCardInstallmentsResponse>> = {
     account_id: accountId,
-    billing_currency: CARD_BILLING_CURRENCY,
+    billing_currency: HOME_CURRENCY, // convention-ok: a non-card account's empty card-ledger stub has no card and no billing frame
     has_installment_ledger: false,
     has_imported_statements: false,
     meta: null,
@@ -228,7 +230,7 @@ export async function buildAccountDetailBundle(
       ...ledger,
       purchases: withPurchaseExpenseLinks(accountId, ledger.purchases),
       purchases_completed: withPurchaseExpenseLinks(accountId, ledger.purchases_completed),
-      glance: buildCcGlanceForAccount(accountId, ledger.billing_currency),
+      glance: buildCcGlanceForAccount(accountId),
     };
   }
 

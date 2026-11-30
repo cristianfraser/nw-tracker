@@ -8,23 +8,24 @@
  * so the two grains agree on membership. Absent when no member has an installment schedule (as
  * before: those cards draw no daily historial).
  *
- * In the series' unit: the owed lines come from the series itself; the plan debt and the plan tail
- * are built in each card's billing frame and converted at each point's day at the debt side, as a
- * card's owed converts (a day with no rate on file throws; the tail's future days read today's
- * rate). The bars convert as the group's monthly bars do: each card's bar at the stored mid on
- * its own close day, then summed. A group converts each member from its own frame (its card payload's
- * `billing_currency`); a card's own block is still built in pesos (wave 2 of
- * docs/card-billing-frame-plan.md). The `_clp`-suffixed keys (`plan_debt`, `facturado_*_clp`)
- * are the historial chart's shared shape and hold the series' unit; `facturado_foreign` stays the
- * statement's own amounts. In a member's frame nothing of it is converted. The card pages ask for
- * pesos (their monthly historial is the CLP card ledger), so the two grains agree.
+ * A card's own block is a native surface (docs/card-billing-frame-plan.md): built and served in
+ * the card's billing frame whatever unit the series was asked in, its owed line read from the
+ * card's series in the frame (the owed sub-balances valued in the frame on each day), so it equals
+ * the card page's monthly historial on every month-end. A group's block is in the series' unit:
+ * the owed lines come from the series itself; the plan debt and the plan tail are built in each
+ * card's billing frame and converted at each point's day at the debt side, as a card's owed
+ * converts (a day with no rate on file throws; the tail's future days read today's rate); the bars
+ * convert as the group's monthly bars do: each card's bar at the stored mid on its own close day,
+ * then summed. A group converts each member from its own frame (its card payload's
+ * `billing_currency`). `facturado_foreign` stays the statement's own amounts. Either block names
+ * the currency its figures are in (`cc_currency`).
  */
 import { cardFrameOwedIn } from "./cardValueInUnit.js";
-import { CARD_BILLING_CURRENCY } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import {
-  ccInstallmentDebtDailyClpForAccounts,
+  ccInstallmentDebtDailyFrameForAccounts,
   ccInstallmentPlanEndYmd,
-  ccInstallmentPlanTailClpForAccounts,
+  ccInstallmentPlanTailFrameForAccounts,
   sumCcPlanTails,
   sumNullableDailySeries,
   type CcPlanTailPoint,
@@ -47,11 +48,13 @@ import { roundToCurrency } from "./displayUnits.js";
 import type { CurrencyCode } from "./rates.js";
 
 export type CcDailyHistorialBlock = {
-  /** Per-day owed (the series' unit), index-aligned with `points`: Σ of the scope's CC-master lines. */
+  /** The currency of every figure of the block: a card's billing frame, a group's series unit. */
+  cc_currency: CurrencyCode;
+  /** Per-day owed (`cc_currency`), index-aligned with `points`: Σ of the scope's CC-master lines. */
   cc_owed: (number | null)[];
-  /** Per-day plan debt («deuda en cuotas», the series' unit), index-aligned with `points`. */
+  /** Per-day plan debt («deuda en cuotas», `cc_currency`), index-aligned with `points`. */
   cc_installment_debt: (number | null)[];
-  /** Future daily tail (`today+1 .. plan end`, the series' unit); absent once every plan has settled. */
+  /** Future daily tail (`today+1 .. plan end`, `cc_currency`); absent once every plan has settled. */
   cc_plan_tail?: CcPlanTailPoint[];
   /**
    * One bar per billing month — the Σ of the members' bars, as the monthly chart stacks them —
@@ -156,9 +159,9 @@ function facturacionBarCards(
 
 /**
  * Build the block for the given masters over `series` (built with `includeAccounts: true`, in any
- * unit), every master billing in `frame`. A master with no line in the series — a nav-omitted
- * retired master the config still lists — adds nothing to `cc_owed`; its (settled) plan still
- * walks the debt/tail sums.
+ * unit; the block is in that unit), every master billing in `frame`. A master with no line in the
+ * series — a nav-omitted retired master the config still lists — adds nothing to `cc_owed`; its
+ * (settled) plan still walks the debt/tail sums.
  */
 export function blockForFrame(
   masterIds: readonly number[],
@@ -167,16 +170,17 @@ export function blockForFrame(
 ): CcDailyHistorialBlock | null {
   const unit: CurrencyCode = series.unit;
   const dates = series.points.map((p) => p.as_of_date);
-  const debtFrame = ccInstallmentDebtDailyClpForAccounts(masterIds, dates);
+  const debtFrame = ccInstallmentDebtDailyFrameForAccounts(masterIds, frame, dates);
   if (!debtFrame) return null;
   const debt = debtFrame.map((v, i) => frameOwedStrict(v, frame, unit, dates[i]!));
   const todayYmd = dates.at(-1) ?? chileCalendarTodayYmd();
-  const tailFrame = ccInstallmentPlanTailClpForAccounts(masterIds, todayYmd);
+  const tailFrame = ccInstallmentPlanTailFrameForAccounts(masterIds, frame, todayYmd);
   const tail = tailFrame ? tailFrame.map((p) => tailPointIn(p, frame, unit)) : null;
   const firstYmd = dates[0] ?? todayYmd;
   const bars = framedFacturacionBars(facturacionBarCards(masterIds), frame, unit)
     .filter((b) => b.as_of_date >= firstYmd);
   return {
+    cc_currency: unit,
     cc_owed: owedLine(masterIds, series),
     cc_installment_debt: debt,
     ...(tail ? { cc_plan_tail: tail } : {}),
@@ -195,14 +199,25 @@ function owedLine(masterIds: readonly number[], series: BucketDailySeries): (num
 }
 
 /**
- * A card's own block: its billing frame is still pesos here (docs/card-billing-frame-plan.md wave
- * 2 reads it from the card).
+ * A card's own block, in its billing frame whatever unit `series` is in: built over `series` when
+ * that is the frame, else over the card's series in the frame (`seriesIn`, the same scope and days,
+ * so the same grid). Its `cc_currency` is the frame.
  */
-export function ccDailyHistorialBlockForMasters(
-  masterIds: readonly number[],
-  series: BucketDailySeries
+export function ccDailyHistorialBlockForCard(
+  accountId: number,
+  series: BucketDailySeries,
+  seriesIn: (unit: CurrencyCode) => BucketDailySeries
 ): CcDailyHistorialBlock | null {
-  return blockForFrame(masterIds, series, CARD_BILLING_CURRENCY);
+  const frame = cardBillingCurrency(accountId);
+  const frameSeries = series.unit === frame ? series : seriesIn(frame);
+  if (frameSeries.unit !== frame) {
+    throw new Error(`CC daily block of card ${accountId}: asked for its series in ${frame}, got ${frameSeries.unit}`);
+  }
+  const grid = (s: BucketDailySeries) => s.points.map((p) => p.as_of_date).join(",");
+  if (frameSeries !== series && grid(frameSeries) !== grid(series)) {
+    throw new Error(`CC daily block of card ${accountId}: its ${frame} series is on another grid than the ${series.unit} one`);
+  }
+  return blockForFrame([accountId], frameSeries, frame);
 }
 
 /**
@@ -223,9 +238,9 @@ export function blockForFrames(
   const tails: CcPlanTailPoint[][] = [];
   const barCards: { points: CcHistorialChartPoint[]; closeIsoForMonth: (m: string) => string }[] = [];
   for (const [frame, ids] of byFrame) {
-    const debtFrame = ccInstallmentDebtDailyClpForAccounts(ids, dates);
+    const debtFrame = ccInstallmentDebtDailyFrameForAccounts(ids, frame, dates);
     if (debtFrame) debts.push(debtFrame.map((v, i) => frameOwedStrict(v, frame, unit, dates[i]!)));
-    const tailFrame = gridEnd > todayYmd ? ccInstallmentPlanTailClpForAccounts(ids, todayYmd, gridEnd) : null;
+    const tailFrame = gridEnd > todayYmd ? ccInstallmentPlanTailFrameForAccounts(ids, frame, todayYmd, gridEnd) : null;
     if (tailFrame) tails.push(tailFrame.map((p) => tailPointIn(p, frame, unit)));
     barCards.push(
       ...facturacionBarCards(ids).map((card) => ({
@@ -237,6 +252,7 @@ export function blockForFrames(
   if (debts.length === 0) return null;
   const firstYmd = dates[0] ?? todayYmd;
   return {
+    cc_currency: unit,
     cc_owed: owedLine(allIds, series),
     cc_installment_debt: sumNullableDailySeries(debts, dates.length),
     ...(tails.length > 0 ? { cc_plan_tail: sumCcPlanTails(tails) } : {}),

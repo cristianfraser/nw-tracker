@@ -5,7 +5,6 @@ import type { CcCardPayments } from "./dashboardCcUpcomingPayments.js";
 import { buildCcGlanceForAccount, ccGlanceFromInputs, type CcGlanceInputs } from "./ccGlance.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
-import { CARD_BILLING_CURRENCY } from "./cards/cardCurrencies.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import {
@@ -62,9 +61,9 @@ const november = fact({
   is_open_month: true,
 });
 const remainderByMonth = [
-  { billing_month: "2026-11", amount_clp: 300_000 },
-  { billing_month: "2026-12", amount_clp: 200_000 },
-  { billing_month: "2027-01", amount_clp: 100_000 },
+  { billing_month: "2026-11", amount: 300_000 },
+  { billing_month: "2026-12", amount: 200_000 },
+  { billing_month: "2027-01", amount: 100_000 },
 ];
 
 function owedFrame(clpLines: number, usdLines: number): CcOwedByCurrency {
@@ -232,6 +231,91 @@ describe("ccGlanceFromInputs", () => {
   it("no open facturación: no block", () => {
     expect(ccGlanceFromInputs(inputs({ facturaciones: [october] }))).toBeNull();
   });
+
+  describe("a card billed in dollars with a euro side (frame usd)", () => {
+    const eurSide = (amount: number, usd: number) => [
+      { currency: "eur", amount, billing_amount: usd, rate: 1.1, rate_source: "paid" as const },
+    ];
+    const octoberUsd = { ...october, facturado: 2_000, facturado_foreign: eurSide(300, 330), facturado_total: 2_330 };
+    const novemberUsd = { ...november, facturado: 900, facturado_foreign: eurSide(50, 55), facturado_total: 955, cuota_a_pagar: 300 };
+    const owedUsd = (usdLines: number, eurLines: number): CcOwedByCurrency => {
+      const usd = { facturado: 2_000, installment_remainder: 600, remaining_cuotas: 6, open_cycle_lines: usdLines };
+      return {
+        account_id: 1,
+        last_closed_billing_month: "2026-10",
+        close_iso: "2026-10-26",
+        frame: { currency: "usd", ...usd, total: usd.facturado + usd.installment_remainder + usdLines },
+        foreign: { eur: { facturado: 300, open_cycle_lines: eurLines, total: 300 + eurLines } },
+      };
+    };
+    const usdInputs = (over: Partial<CcGlanceInputs>): CcGlanceInputs =>
+      inputs({
+        billingCurrency: "usd",
+        facturaciones: [octoberUsd, novemberUsd],
+        payments: {
+          paid: { usd: [{ date_iso: "2026-11-05", amount: 2_000 }], eur: [{ date_iso: "2026-11-05", amount: 300 }] },
+          open_credits: { usd: 0, eur: 0 },
+        },
+        liveRate: (c) => {
+          if (c !== "eur") throw new Error(`no ${c} rate in a dollar frame`);
+          return 1.1;
+        },
+        owed: owedUsd(600 - 2_000, 50 - 300),
+        remainderByMonth: [
+          { billing_month: "2026-11", amount: 300 },
+          { billing_month: "2026-12", amount: 200 },
+          { billing_month: "2027-01", amount: 100 },
+        ],
+        cupos: [
+          { currency: "usd", value: 3_000 },
+          { currency: "eur", value: 1_000 },
+        ],
+        toBillingCurrency: (qty, c) => {
+          if (c !== "eur") throw new Error(`no ${c} conversion in a dollar frame`);
+          return qty * 1.1;
+        },
+        ...over,
+      });
+
+    it("draws the dollar side first with its segments, the euro side beside it, nothing in pesos", () => {
+      const g = ccGlanceFromInputs(usdInputs({}))!;
+      expect(g.billing_currency).toBe("usd");
+      expect(g.sides.map((s) => s.currency)).toEqual(["usd", "eur"]);
+      expect(g.open.amounts).toEqual([
+        { currency: "usd", amount: 900 },
+        { currency: "eur", amount: 50 },
+      ]);
+      const [usd, eur] = g.sides;
+      expect(usd!.used).toBe(1_200);
+      expect(usd!.free).toBe(1_800);
+      expect(usd!.segments!.map((s) => [s.kind, s.billing_month, s.amount])).toEqual([
+        ["purchases", "2026-11", 600],
+        ["cuotas", "2026-11", 300],
+        ["cuotas", "2026-12", 200],
+        ["cuotas", "2027-01", 100],
+      ]);
+      expect(eur).toMatchObject({ currency: "eur", used: 50, total: 1_000, free: 950, segments: null });
+      expect(g.total_owed).toBeCloseTo(1_255, 2);
+      expect(g.previous).toMatchObject({ billing_month: "2026-10", total: 2_330, paid: true, owed: [] });
+    });
+
+    it("an unpaid previous facturación owes its dollars and euros, dollars first", () => {
+      const g = ccGlanceFromInputs(
+        usdInputs({ payments: { paid: { usd: [], eur: [] }, open_credits: { usd: 0, eur: 0 } }, owed: owedUsd(600, 50), cupos: [{ currency: "usd", value: 5_000 }] })
+      )!;
+      expect(g.previous!.owed).toEqual([
+        { currency: "usd", amount: 2_000 },
+        { currency: "eur", amount: 300 },
+      ]);
+      expect(g.sides[0]!.segments!.map((s) => [s.kind, s.amount])).toEqual([
+        ["previous", 2_000],
+        ["purchases", 600],
+        ["cuotas", 300],
+        ["cuotas", 200],
+        ["cuotas", 100],
+      ]);
+    });
+  });
 });
 
 describe("buildCcGlanceForAccount (Vitest person)", () => {
@@ -239,7 +323,7 @@ describe("buildCcGlanceForAccount (Vitest person)", () => {
     const built: number[] = [];
     for (const accountId of listCreditCardMasterAccountIds()) {
       if (cardStoppedBilling(accountId)) continue;
-      const g = buildCcGlanceForAccount(accountId, CARD_BILLING_CURRENCY);
+      const g = buildCcGlanceForAccount(accountId);
       if (!g) continue;
       built.push(accountId);
       const side = g.sides[0]!;

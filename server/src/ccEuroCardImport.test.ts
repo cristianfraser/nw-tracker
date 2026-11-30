@@ -234,7 +234,7 @@ describe("a euro card imported through the card statement import", () => {
       .find((p) => p.account_id === cardId && p.row.close_date_iso === CLOSE_2);
     expect(payment).toBeDefined();
     expect(payment!.row.owed.eur).toBeCloseTo(100, 2);
-    expect(payment!.row.amount_clp).toBe(Math.round(100 * eurRate(TODAY, "mid")));
+    expect(payment!.row.amount).toBe(Math.round(100 * eurRate(TODAY, "mid")));
   });
 
   it("the cupo check counts what it owes in euros", () => {

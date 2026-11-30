@@ -17,7 +17,7 @@ function nextDayYmd(ymd: string): string {
 /**
  * Day-period rows of the CC historial chart from a daily-series payload carrying the server's
  * CC block (`cc_owed` / `cc_installment_debt` / `cc_plan_tail` / `cc_facturacion_bars` — a card's
- * own page or a Pasivos / credit-card group page, requested in CLP). The historical days map
+ * own page in the card's billing currency, or a Pasivos / credit-card group page in the unit). The historical days map
  * straight onto the two lines (saldo total = owed walk, deuda en cuotas = plan debt), the plan
  * tail extends the grid past today to the plan end, and each billing month's facturación stack
  * lands on its close day (a group's, the latest member close of that month) — the grid runs on,

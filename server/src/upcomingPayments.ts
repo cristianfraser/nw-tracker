@@ -79,7 +79,10 @@ export type UpcomingPaymentItem = {
   due_iso: string;
   /** «by» a deadline, or «on» the day to pay (the mortgage: its best day for the UF). */
   due_kind: "by" | "on";
-  /** What the row shows and the month's total counts (the mortgage: its cuota at the usual pace). */
+  /**
+   * What the row shows and the month's total counts (the mortgage: its cuota at the usual pace), in
+   * pesos — except a card's, which is in the card's billing frame (`card.currency`).
+   */
   amount_clp: number;
   /** The mortgage cuota's minimum and maximum (the lender accepts nothing outside them), for the hover only; null for everything else. */
   bounds_clp: { min: number; max: number } | null;
@@ -705,7 +708,7 @@ export function upcomingMonthsInUnit(
   });
 }
 
-/** A bill's figure as a money value: the bills, the card frame and the mortgage cuota are stated in the home currency. */
+/** A bill's figure as a money value: the bills and the mortgage cuota are stated in the home currency. */
 function billMoney(value: number): Money {
   return { value, currency: HOME_CURRENCY };
 }
@@ -723,12 +726,13 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
       const { amount_clp, bounds_clp, bounds_in_unit, card, ...rest } = it;
       let cardDto: UpcomingPaymentsDto["months"][number]["items"][number]["card"] = null;
       if (card != null) {
-        const { amount_clp: owedPesos, billed_clp, ...cardRest } = card;
-        cardDto = { ...cardRest, amount: billMoney(owedPesos), billed: billMoney(billed_clp) };
+        // A card's figures are in its billing frame, which each money value names.
+        const { amount, billed, currency, ...cardRest } = card;
+        cardDto = { ...cardRest, amount: { value: amount, currency }, billed: { value: billed, currency } };
       }
       return {
         ...rest,
-        amount: billMoney(amount_clp),
+        amount: card != null ? { value: amount_clp, currency: card.currency } : billMoney(amount_clp),
         bounds:
           bounds_clp == null || bounds_in_unit == null
             ? null
@@ -792,7 +796,8 @@ export function buildUpcomingPayments(
           route_path: accountRoutePath(p.account_id),
           due_iso: p.row.pay_by_iso,
           due_kind: "by",
-          amount_clp: p.row.amount_clp,
+          // The card's frame amount (`p.row.currency`), served as such by `upcomingPaymentsDtoMonths`.
+          amount_clp: p.row.amount,
           // A card's «≈» is its derived pay-by (`card.pay_by_source`), drawn by the card row itself.
           estimated: false,
           overdue: p.row.overdue,

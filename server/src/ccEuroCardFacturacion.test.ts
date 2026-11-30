@@ -94,7 +94,7 @@ describe("a euro card's facturaciones", () => {
   });
 
   it("prices a euro payment from a euro cash account at the pesos those euros cost", () => {
-    expect(foreignDebtPaymentsForAccount(cardId, "eur")).toEqual([{ date_iso: days.pay, clp: 204_000, amount: 200 }]);
+    expect(foreignDebtPaymentsForAccount(cardId, "eur")).toEqual([{ date_iso: days.pay, amount: 200, paid: { amount: 204_000, currency: "clp" } }]);
   });
 
   it("shows the facturación's euros at the rate they were paid", () => {

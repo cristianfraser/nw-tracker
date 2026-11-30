@@ -187,7 +187,9 @@ function historicalQtyMarkUncached(profile: AccountProfile, asOfYmd: string): Qt
                 })
             )
           : cc.value_clp;
-      return currency("clp", value_clp, cc.as_of_date);
+      // The card's VALUE in pesos (each sub-balance at the day's rate; the valuations cache is pesos
+      // by design), never a billing-frame figure: `cardValueInUnit` re-reads the sub-balances for any other unit.
+      return currency("clp", value_clp, cc.as_of_date); // convention-ok: the card's value cache (valuations, the walk's value) is pesos by design
     }
 
     case "book_mark":

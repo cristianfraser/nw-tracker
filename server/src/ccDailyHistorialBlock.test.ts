@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { blockForFrames, tailPointIn } from "./ccDailyHistorialBlock.js";
+import { blockForFrames, ccDailyHistorialBlockForCard, tailPointIn, type CcDailyHistorialBlock } from "./ccDailyHistorialBlock.js";
 import { resolveCcMasterAccountIds, creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
-import { groupDailySeriesResponse } from "./groupDailySeriesResponse.js";
-import { resolveGroupDailySeries } from "./groupDailySeries.js";
+import { accountDailySeriesResponse, groupDailySeriesResponse } from "./groupDailySeriesResponse.js";
+import { db } from "./db.js";
+import { resolveAccountDailySeries, resolveGroupDailySeries } from "./groupDailySeries.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import {
-  ccHistorialLinesAtMonthEndsClp,
+  ccHistorialLinesAtMonthEndsFrame,
   ccHistorialLinesAtMonthEndsInUnit,
-  ccInstallmentDebtDailyClpForAccounts,
+  ccInstallmentDebtDailyFrameForAccounts,
 } from "./ccInstallmentDebtDaily.js";
 import { convertCurrency } from "./rates.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -42,8 +43,8 @@ describe("blockForFrames", () => {
     // Two frames over the Vitest person's cards: the first labelled as dollars, the second as pesos.
     const [a, ...rest] = ids;
     const block = blockForFrames(new Map([["usd", [a!]], ["clp", rest]]), series)!;
-    const dA = ccInstallmentDebtDailyClpForAccounts([a!], dates)!;
-    const dB = ccInstallmentDebtDailyClpForAccounts(rest, dates)!;
+    const dA = ccInstallmentDebtDailyFrameForAccounts([a!], "clp", dates)!;
+    const dB = ccInstallmentDebtDailyFrameForAccounts(rest, "clp", dates)!;
     block.cc_installment_debt.forEach((v, i) => {
       const x = dA[i] == null ? null : convertCurrency(dA[i]!, "usd", "clp", dates[i]!, { side: dA[i]! < 0 ? "asset" : "debt" });
       const expected = x == null && dB[i] == null ? null : (x ?? 0) + (dB[i] ?? 0);
@@ -74,7 +75,7 @@ describe("ccHistorialLinesAtMonthEndsInUnit over several frames", () => {
   const months = [-4, -3, -2, -1, 0].map((n) => addCalendarMonths(today.slice(0, 7), n));
 
   it("with every frame the unit equals the pesos lines", () => {
-    const clp = ccHistorialLinesAtMonthEndsClp(ids, months, today)!;
+    const clp = ccHistorialLinesAtMonthEndsFrame(ids, "clp", months, today)!;
     const inUnit = ccHistorialLinesAtMonthEndsInUnit(ids.map((accountId) => ({ accountId, frame: "clp" })), months, today, "clp")!;
     for (const m of months) expect(inUnit.get(m)!.plan_debt).toBe(clp.get(m)!.plan_debt);
   });
@@ -88,8 +89,8 @@ describe("ccHistorialLinesAtMonthEndsInUnit over several frames", () => {
       "usd"
     )!;
     const dates = months.map((m) => (m === today.slice(0, 7) ? today : ccLedgerMonthEndIso(m)));
-    const dA = ccInstallmentDebtDailyClpForAccounts([a!], dates)!;
-    const dB = ccInstallmentDebtDailyClpForAccounts(rest, dates)!;
+    const dA = ccInstallmentDebtDailyFrameForAccounts([a!], "clp", dates)!;
+    const dB = ccInstallmentDebtDailyFrameForAccounts(rest, "clp", dates)!;
     months.forEach((m, i) => {
       const conv = dB[i] == null ? null : roundToCurrency(convertCurrency(dB[i]!, "clp", "usd", dates[i]!, { side: "debt" })!, "usd");
       const expected = dA[i] == null && conv == null ? null : (dA[i] ?? 0) + (conv ?? 0);
@@ -103,5 +104,45 @@ describe("ccHistorialLinesAtMonthEndsInUnit over several frames", () => {
     expect(() =>
       ccHistorialLinesAtMonthEndsInUnit(ids.map((accountId) => ({ accountId, frame: "xxx" })), months, today, "usd")
     ).toThrow(/xxx/);
+  });
+});
+
+describe("a card's own daily block is in its billing currency", () => {
+  const ids = resolveCcMasterAccountIds(SLUG);
+  const accountRow = (id: number) =>
+    db
+      .prepare(
+        `SELECT a.id AS account_id, a.name, g.slug AS bucket_slug, a.import_key
+         FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE a.id = ?`
+      )
+      .get(id) as { account_id: number; name: string; bucket_slug: string; import_key: string | null };
+
+  /** The response's CC block (the payload is the series plus the block when the card has one). */
+  const cardDaily = (id: number, unit: string) =>
+    accountDailySeriesResponse(accountRow(id), unit, 60, false) as { unit: string } & Partial<CcDailyHistorialBlock>;
+
+  it.each(["usd", "eur"] as const)("whatever unit the series is asked in (%s): the frame block, named", (unit) => {
+    const id = ids.find((i) => cardDaily(i, "clp").cc_currency != null);
+    expect(id).toBeDefined();
+    const inFrame = cardDaily(id!, "clp");
+    const inUnit = cardDaily(id!, unit);
+    expect(inFrame.cc_currency).toBe("clp");
+    expect(inUnit.unit).toBe(unit);
+    expect(inUnit.cc_currency).toBe("clp");
+    expect(inUnit.cc_owed).toEqual(inFrame.cc_owed);
+    expect(inUnit.cc_installment_debt).toEqual(inFrame.cc_installment_debt);
+    expect(inUnit.cc_facturacion_bars).toEqual(inFrame.cc_facturacion_bars);
+  });
+
+  it("throws when the series handed for its frame is in another currency", () => {
+    const row = accountRow(ids[0]!);
+    const usd = resolveAccountDailySeries(row, "usd", 30);
+    expect(() => ccDailyHistorialBlockForCard(row.account_id, usd, () => usd)).toThrow(/asked for its series in clp, got usd/);
+  });
+});
+
+describe("a group's daily block names its unit", () => {
+  it.each(["clp", "usd"] as const)("%s", (unit) => {
+    expect((groupDailySeriesResponse(SLUG, unit, 60, false) as Partial<CcDailyHistorialBlock>).cc_currency).toBe(unit);
   });
 });

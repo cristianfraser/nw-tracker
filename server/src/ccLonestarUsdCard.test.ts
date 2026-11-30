@@ -198,6 +198,6 @@ describe("a USD-only card of a US issuer", () => {
     expect(payment!.row.pay_by_iso).toBe(PAY_BY_2);
     expect(payment!.row.close_observed).toBe(true);
     // US$100 owed, in pesos at today's live rate.
-    expect(payment!.row.amount_clp).toBe(Math.round(100 * (pairRateOnOrBefore("usd", "clp", TODAY)?.mid ?? NaN)));
+    expect(payment!.row.amount).toBe(Math.round(100 * (pairRateOnOrBefore("usd", "clp", TODAY)?.mid ?? NaN)));
   });
 });

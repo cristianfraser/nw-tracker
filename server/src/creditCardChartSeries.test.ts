@@ -197,14 +197,37 @@ describe("buildCcHistorialChartSeries", () => {
     expect(bar(rows[0])).toEqual({ cuotas: 30_000, rest: 0, usd_clp: null, usd: null, total: 30_000 });
   });
 
-  it("throws on cuotas billed without a CLP facturado to hold them", () => {
+  it("throws on cuotas billed without a frame facturado to hold them", () => {
     expect(() =>
       buildCcHistorialChartSeries(
         [],
         [makeDetalle("2025-07")],
         [makeFacturacion("2025-07", { facturado_foreign: usdForeign(10, 9_000), cuota_a_pagar: 50_000 })]
       )
-    ).toThrow(/no CLP facturado/);
+    ).toThrow(/no facturado in the card's billing frame/);
+  });
+
+  it("splits a dollar-frame facturación into its cuotas, its dollar rest and its euros in dollars", () => {
+    // A card billed in dollars (frame usd) with a euro side: every segment is a frame amount, the
+    // euros at the facturación's rate; nothing passes through pesos.
+    const rows = buildCcHistorialChartSeries(
+      [],
+      [makeDetalle("2026-03")],
+      [
+        makeFacturacion("2026-03", {
+          facturado: 1_234.56,
+          facturado_foreign: [{ currency: "eur", amount: 40, billing_amount: 43.12, rate: 1.078, rate_source: "paid" }],
+          facturado_total: 1_277.68,
+          cuota_a_pagar: 200.5,
+        }),
+      ]
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.facturado_cuotas).toBe(200.5);
+    expect(rows[0]!.facturado_rest).toBeCloseTo(1_034.06, 10);
+    expect(rows[0]!.facturado_foreign_total).toBe(43.12);
+    expect(rows[0]!.facturado_foreign).toEqual([{ currency: "eur", amount: 40 }]);
+    expect(rows[0]!.facturado_total).toBeCloseTo(1_277.68, 10);
   });
 
   it("plots both lines from the daily data the sampler returns, never from the billing frame", () => {
@@ -219,9 +242,9 @@ describe("buildCcHistorialChartSeries", () => {
       linesForMonths: (months) => {
         asked.push([...months]);
         return new Map([
-          ["2025-07", { balance_clp: 1_500_000, plan_debt: 500_000 }],
-          ["2025-08", { balance_clp: 900_000, plan_debt: 400_000 }],
-          ["2025-09", { balance_clp: null, plan_debt: null }],
+          ["2025-07", { balance: 1_500_000, plan_debt: 500_000 }],
+          ["2025-08", { balance: 900_000, plan_debt: 400_000 }],
+          ["2025-09", { balance: null, plan_debt: null }],
         ]);
       },
     });
@@ -237,8 +260,8 @@ describe("buildCcHistorialChartSeries", () => {
         makeDetalle("2025-08", { cupo_statement: 300_000, balance_statement: 1_300_000 }),
       ],
       new Map([
-        ["2025-07", { balance_clp: 1_500_000, plan_debt: 500_000 }],
-        ["2025-08", { balance_clp: null, plan_debt: null }],
+        ["2025-07", { balance: 1_500_000, plan_debt: 500_000 }],
+        ["2025-08", { balance: null, plan_debt: null }],
       ])
     );
     expect(rows.map((r) => [r.cupo_statement, r.balance_statement])).toEqual([

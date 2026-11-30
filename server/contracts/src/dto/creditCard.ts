@@ -40,11 +40,11 @@ export type CcUpcomingPaymentRowDto = {
   close_date_source: CcCloseSource;
   pay_by_iso: string;
   pay_by_source: "statement" | "derived";
-  /** What is still owed, in the home currency (each foreign part left at today's rate). */
+  /** What is still owed, in the card's billing frame (each foreign part left at today's mid). */
   amount: Money;
   /** What is still owed per currency the facturación bills in (each to its smallest coin): what the display unit converts. */
   owed: Record<string, number>;
-  /** The facturación's total in the home currency (its foreign parts at the facturación's rate). */
+  /** The facturación's total in the card's billing frame (its foreign parts at the facturación's rate). */
   billed: Money;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
@@ -280,7 +280,7 @@ export interface CcInstallmentMonthRow {
   breakdown: CcInstallmentMonthBreakdown[];
   /** Statement PAGAR HASTA when closed; derived from the close by the issuer's rule for open/projected. */
   pay_by_date: string;
-  /** Plan debt remaining after this facturación's cuotas are paid (last row = 0). */
+  /** Plan debt remaining after this facturación's cuotas are paid (last row = 0), in the payload's `billing_currency`. */
   debt_after: number;
 }
 
@@ -307,27 +307,40 @@ export interface CcInstallmentHistoryMonthPoint {
 }
 
 /**
- * One facturación's stacked bar (server-built): the cuotas it bills, the rest of its CLP
- * facturado, its dollar facturado in pesos (and in dollars, for the tooltip) and their total.
+ * One facturación's stacked bar (server-built), in the card's billing currency (a group's: its
+ * display unit): the cuotas it bills, the rest of its facturado in that currency, its foreign
+ * facturado valued in it (and in each currency's own amount, for the tooltip) and their total.
  */
 export type CcFacturadoBarSegments = {
-  /** «Facturado CLP (cuotas)» — a future month's: what the plan will bill. */
+  /** «Billed (cuotas)» — a future month's: what the plan will bill. */
   facturado_cuotas: number | null;
-  /** «Facturado CLP»: the CLP facturado minus those cuotas (negative when credits outweigh it). */
+  /** «Billed»: the billing currency's facturado minus those cuotas (negative when credits outweigh it). */
   facturado_rest: number | null;
-  /** «Facturado en moneda extranjera»: the foreign currencies it billed, in pesos… */
+  /** «Billed in other currencies»: the foreign currencies it billed, in the billing currency… */
   facturado_foreign_total: number | null;
   /** …and each currency's amount, for the tooltip (null: nothing billed in a foreign currency). */
   facturado_foreign: { currency: string; amount: number }[] | null;
   facturado_total: number | null;
 };
 
-/** One point in the server-built dense Historial chart series (day mode: `month` = ISO date). */
+/**
+ * One point in the server-built dense Historial chart series (day mode: `month` = ISO date), in the
+ * payload's `billing_currency`: «deuda en cuotas» (`cupo_en_cuotas`, the plan-debt walk) and
+ * «saldo total» (`balance_total`, the owed walk valued in that currency) on the month's last day.
+ */
 export type CcHistorialChartPoint = CcFacturadoBarSegments & {
   month: string;
   cupo_en_cuotas: number | null;
   balance_total: number | null;
 };
+
+/**
+ * The currency of the day-period CC historial block a `/api/daily-series` payload carries
+ * (`cc_owed`, `cc_installment_debt`, `cc_plan_tail`, `cc_facturacion_bars`): on a card's own page
+ * the card's billing currency, whatever unit the series was asked in (a native surface); on a
+ * Pasivos / credit-card group page the series' unit. Present exactly when the block is.
+ */
+export type CcDailyHistorialCurrencyDto = { cc_currency?: string };
 
 export interface CcProxyFacturacionAggregate {
   billing_month: string;

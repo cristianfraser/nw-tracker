@@ -93,12 +93,6 @@ export function assertCardFrameIsHome(accountId: number, where: string): void {
   );
 }
 
-/**
- * The billing frame of the payloads that do not take the card yet (wave 2 of
- * docs/card-billing-frame-plan.md); they move to {@link cardBillingCurrency} and this goes in wave 3.
- */
-export const CARD_BILLING_CURRENCY: string = HOME_CURRENCY;
-
 // convention-ok: the plan tables (`cc_installment_purchases.total_amount_clp`, …) store pesos until wave 4
 const PLAN_STORAGE_CURRENCY = HOME_CURRENCY;
 

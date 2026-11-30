@@ -3,7 +3,7 @@ import { kindIsDebt } from "./accountProfile.js";
 import { planCount } from "./cards/purchases.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { creditCardBillingBalanceTotalClpAsOf } from "./ccCreditCardValuations.js";
-import { ccOwedClpAtYmd, ccOwedWalkClpAtYmd } from "./ccOwedWalk.js";
+import { ccHasNativeOwedAnchors, ccOwedClpAtYmd, ccOwedWalkClpAtYmd } from "./ccOwedWalk.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
   deptoMortgageCloseClpBySnapshotDates,
@@ -82,8 +82,10 @@ export function latestValuationRowOnOrBeforeChileToday(accountId: number): Lates
 }
 
 /**
- * Credit-card balance for display: **balance total** (same as account detail) when ledger + billing exist;
- * otherwise stored valuations.
+ * Credit-card owed for display. Today (and beyond), a card with a plan ledger or per-currency owed
+ * anchors is walked (`ccOwedWalkClpAtYmd`: each sub-balance at the day's rate), never a peso row
+ * plus frame figures; otherwise (and before today) the stored valuations, which are the card's
+ * value in pesos.
  */
 export function latestCreditCardDisplayedBalance(
   accountId: number,
@@ -91,7 +93,9 @@ export function latestCreditCardDisplayedBalance(
 ): LatestValuationRow | undefined {
   if (!Number.isFinite(accountId) || accountId <= 0) return undefined;
   const today = chileCalendarTodayYmd();
-  if (asOfYmd >= today && planCount(accountId) > 0) {
+  // A plan-less card with per-currency anchors (a dollar card with no cuotas) walks like any
+  // other: its stored row is a peso value, and only a walk keeps each currency on its own.
+  if (asOfYmd >= today && (planCount(accountId) > 0 || ccHasNativeOwedAnchors(accountId))) {
     // Today (and beyond) is walked from the last anchor, the same frame every past day uses —
     // `as_of_date` is the walked-through date so callers don't re-apply the window on top.
     // The live billing formula is a DIFFERENT framing of the same debt (facturado + cupo −
