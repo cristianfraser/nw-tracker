@@ -172,6 +172,12 @@ const server = app.listen(PORT, HOST, () => {
   if (usageLogEnabled()) startUsageLogFlusher();
 });
 
+// Idle connections outlive the proxy in front (Render's router, a reverse proxy at home): Node's
+// 5 s default closes a connection the proxy is about to reuse, which the visitor sees as a 502.
+// headersTimeout must stay above keepAliveTimeout.
+server.keepAliveTimeout = 120_000;
+server.headersTimeout = 125_000;
+
 // SIGTERM / SIGINT: drain, stop the schedulers, flush, checkpoint and close (gracefulShutdown.ts).
 installGracefulShutdown(process, {
   closeServer: () => new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
