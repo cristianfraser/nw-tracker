@@ -1441,6 +1441,26 @@
       }
     },
     "page": {
+      "coverageViewLabel": {
+        "en": "Coverage as",
+        "es": "Cobertura como"
+      },
+      "coverageViewPercent": {
+        "en": "Share of the debt covered",
+        "es": "Parte de la deuda cubierta"
+      },
+      "coverageViewPercentShort": {
+        "en": "%",
+        "es": "%"
+      },
+      "coverageViewAmount": {
+        "en": "Amounts: what is owed and what is available",
+        "es": "Montos: lo que se debe y lo disponible"
+      },
+      "coverageViewAmountShort": {
+        "en": "amount",
+        "es": "monto"
+      },
       "upcomingTitle": {
         "en": "Upcoming payments",
         "es": "Próximos pagos"
@@ -1555,6 +1575,10 @@
     "liabilitiesCoverage": {
       "en": "Liabilities coverage",
       "es": "Cobertura de los pasivos"
+    },
+    "liabilitiesCoverageOwed": {
+      "en": "Total owed",
+      "es": "Total adeudado"
     }
   },
   "dashboard": {

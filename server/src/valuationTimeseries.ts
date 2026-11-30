@@ -27,7 +27,7 @@ import { orderGroupTabRowsBucketMajor } from "./groupTabOrdering.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
 import { portfolioGroupColorRgbBySlug } from "./portfolioGroups.js";
 import { db } from "./db.js";
-import { nodeNetsLinkedCards } from "./nodeValue.js";
+import { nodeGrossValuesFromNetted, nodeNetsLinkedCards } from "./nodeValue.js";
 import { groupHasPropertyOverlay, investmentRootSlugs, navGroup } from "./navTreeModel.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
@@ -35,6 +35,8 @@ import {
   composeReferenceValuesByDate,
   listReferenceGroupsForChartHost,
   portfolioGroupApiForValuation,
+  referenceSourceKey,
+  type ReferenceLink,
 } from "./portfolioGroupReference.js";
 import {
   buildProportionalFromPoints,
@@ -52,7 +54,8 @@ import {
   getGroupConsolidatedMonthlyPerfForRows,
 } from "./groupMonthlyPerfConsolidation.js";
 import { seriesAccountIdForGroupTab } from "./groupTabAccounts.js";
-import { buildReferenceCoverage, sumKeysPerRow } from "./referenceCoverage.js";
+import { buildCoverageAmounts, buildReferenceCoverage, sumKeysPerRow, type CoverageAmountsBlock } from "./referenceCoverage.js";
+import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
 import { applyTrailingZeroTailClipToBlock } from "./timeseriesTailClip.js";
 
 import {
@@ -756,6 +759,19 @@ function groupTabValuationTotalByDate(
 }
 
 /**
+ * A reference link's source totals: the source's chart Total, or for a gross link
+ * (`link_gross`) of a source that nets the linked cards, that Total with the cards put back on
+ * each of its dates (the daily path reads the same members' sum, `dailyReferenceLines.ts`).
+ */
+function referenceLinkSourceTotalsByDate(link: ReferenceLink, unit: TsUnit): Map<string, number> {
+  const netted = groupTabValuationTotalByDate(link.source_slug, unit);
+  if (!link.gross || !nodeNetsLinkedCards(link.source_slug)) return netted;
+  const dates = [...netted.keys()];
+  const gross = nodeGrossValuesFromNetted(dates.map((d) => netted.get(d)!), dates, unit);
+  return new Map(dates.map((d, i) => [d, gross[i]!]));
+}
+
+/**
  * Liabilities coverage by the chart host's reference lines (`referenceCoverage.ts`), on the
  * block's own dates: the liability accounts' plotted balances summed (mortgage + cards' owed)
  * against each overlay line. Null when the page holds no liability account (Efectivo hosts a
@@ -766,28 +782,33 @@ function liabilitiesCoverageFromBlock(
   rows: readonly GroupTabAccountRow[],
   groupSlug: string,
   chartHostSlug: string
-): ProportionalSeriesBlock | null {
-  const liabilityKeys = rows
-    .filter((r) => accountIsDebt(r.account_id))
-    .map((r) => String(seriesAccountIdForGroupTab(r, groupSlug)));
-  if (!liabilityKeys.length) return null;
+): { coverage: ProportionalSeriesBlock; amounts: CoverageAmountsBlock } | null {
+  const liabilityRows = rows.filter((r) => accountIsDebt(r.account_id));
+  if (!liabilityRows.length) return null;
+  const keyOf = (r: GroupTabAccountRow) => String(seriesAccountIdForGroupTab(r, groupSlug));
   const defs = listReferenceGroupsForChartHost(chartHostSlug);
   if (!defs.length) return null;
   const points = block.points;
-  return buildReferenceCoverage(
-    points.map((p) => String(p.as_of_date)),
-    sumKeysPerRow(points, liabilityKeys),
-    defs.map((d) => ({
-      dataKey: d.dataKey,
-      name: d.label,
-      ...(d.label_i18n_key ? { name_i18n_key: d.label_i18n_key } : {}),
-      ...(d.color_rgb ? { color_rgb: d.color_rgb } : {}),
-      values: points.map((p) => {
-        const v = p[d.dataKey];
-        return typeof v === "number" && Number.isFinite(v) ? v : null;
-      }),
-    }))
-  );
+  const dates = points.map((p) => String(p.as_of_date));
+  const owed = sumKeysPerRow(points, liabilityRows.map(keyOf));
+  const references = defs.map((d) => ({
+    dataKey: d.dataKey,
+    name: d.label,
+    ...(d.label_i18n_key ? { name_i18n_key: d.label_i18n_key } : {}),
+    ...(d.color_rgb ? { color_rgb: d.color_rgb } : {}),
+    values: points.map((p) => {
+      const v = p[d.dataKey];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }),
+  }));
+  const coverage = buildReferenceCoverage(dates, owed, references);
+  if (!coverage) return null;
+  const keyByAccount = new Map(liabilityRows.map((r) => [r.account_id, keyOf(r)]));
+  const debts = coverageDebtBuckets(groupSlug, liabilityRows.map((r) => r.account_id)).map((b) => ({
+    ...b.meta,
+    values: sumKeysPerRow(points, b.accountIds.map((id) => keyByAccount.get(id)!)),
+  }));
+  return { coverage, amounts: buildCoverageAmounts(dates, owed, debts, references) };
 }
 
 /** Reference overlay lines for a chart host (e.g. Pasivos root tab). */
@@ -803,9 +824,10 @@ function appendChartHostReferenceOverlays(
   const totalsBySource = new Map<string, Map<string, number>>();
   for (const def of defs) {
     for (const link of def.links) {
-      if (!totalsBySource.has(link.source_slug)) {
-        const raw = groupTabValuationTotalByDate(link.source_slug, unit);
-        totalsBySource.set(link.source_slug, forwardFillTotalsToChartDates(raw, datesAsc));
+      const key = referenceSourceKey(link);
+      if (!totalsBySource.has(key)) {
+        const raw = referenceLinkSourceTotalsByDate(link, unit);
+        totalsBySource.set(key, forwardFillTotalsToChartDates(raw, datesAsc));
       }
     }
   }
@@ -1193,7 +1215,7 @@ function getGroupValuationTimeseriesInnerUncached(
     ) as unknown as GroupTabValuationBlock;
   }
   const chartHostSlug = chartHostSlugForValuationGroup(groupSlug, tabSubgroup);
-  let reference_coverage: ProportionalSeriesBlock | null = null;
+  let reference_coverage: ReturnType<typeof liabilitiesCoverageFromBlock> = null;
   if (chartHostSlug && accounts_in_group.points.length > 0) {
     accounts_in_group = appendChartHostReferenceOverlays(accounts_in_group, chartHostSlug, unit);
     reference_coverage = liabilitiesCoverageFromBlock(accounts_in_group, rows, groupSlug, chartHostSlug);
@@ -1260,7 +1282,9 @@ function getGroupValuationTimeseriesInnerUncached(
     group_slug: groupSlug,
     accounts_in_group: applyTrailingZeroTailClipToBlock(accounts_in_group),
     group_allocation_proportional,
-    ...(reference_coverage ? { reference_coverage } : {}),
+    ...(reference_coverage
+      ? { reference_coverage: reference_coverage.coverage, reference_coverage_amounts: reference_coverage.amounts }
+      : {}),
     ...grouped,
   };
 }

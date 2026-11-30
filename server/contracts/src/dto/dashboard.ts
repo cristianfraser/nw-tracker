@@ -293,6 +293,17 @@ export interface ProportionalSeriesBlockDto {
   series: ProportionalSeriesLineDto[];
 }
 
+/**
+ * The liabilities coverage chart's amount view, on the coverage block's dates, in the payload's
+ * unit: the total owed, the page's debt buckets that add up to it, and the reference lines as money.
+ */
+export interface CoverageAmountsBlockDto {
+  dates: string[];
+  owed: (number | null)[];
+  debts: ProportionalSeriesLineDto[];
+  references: ProportionalSeriesLineDto[];
+}
+
 /** All-time high of a net-worth line at one grain: the peak point's date and value in the payload unit. */
 export interface NetWorthAthDto {
   as_of_date: string;
@@ -355,8 +366,10 @@ export interface ValuationTimeseriesResponse {
   /** Pasivos grouped bucket block + shares (single mode — no Agrupado toggle). */
   liab_grouped_block?: TimeseriesBlock;
   liab_grouped_proportional?: ProportionalSeriesBlockDto;
-  /** Pasivos: each reference line («Disponible», «Disponible total») ÷ the mortgage balance (fraction). */
+  /** Pasivos: each reference line («Disponible», «Disponible total») ÷ the total owed (fraction). */
   reference_coverage?: ProportionalSeriesBlockDto;
+  /** Pasivos: the same chart as amounts (present with `reference_coverage`). */
+  reference_coverage_amounts?: CoverageAmountsBlockDto;
 }
 
 /** One NYSE-session point of `GET /api/dashboard/overview-daily` (values in the request unit). */
@@ -433,6 +446,8 @@ export interface DailySeriesResponse {
   grouped_proportional?: ProportionalSeriesBlockDto;
   /** Pasivos: the day-grain twin of the monthly `reference_coverage`. */
   reference_coverage?: ProportionalSeriesBlockDto;
+  /** Pasivos: the day-grain twin of the monthly `reference_coverage_amounts`. */
+  reference_coverage_amounts?: CoverageAmountsBlockDto;
   /**
    * CC scopes only (a card's own page, or a Pasivos / credit-card group page — summed over the
    * masters its merged monthly ledger sums; CLP requests only): per-day owed («saldo total»,

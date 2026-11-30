@@ -18,7 +18,7 @@ import { DASHBOARD_PATH } from "../dashboardPath";
 import { formatMoney, formatPct } from "../format";
 import { formatYearMonthLabel } from "../formatDateLabel";
 import { timeRangeToDays } from "../timeRange";
-import { useSurfacePrefs } from "../surfaceDisplayPrefs";
+import { useSurfacePercentMode, useSurfacePrefs } from "../surfaceDisplayPrefs";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { loadableClass } from "../components/ui/Loadable";
 import { SurfaceControls } from "../components/ui/SurfaceControls";
@@ -249,6 +249,7 @@ function ChartsRow({ slug, glance, loading }: { slug: string; glance: Liabilitie
   const { displayUnit } = useDisplayPreferences();
   // The surface key the root's coverage chart has always used, so a stored choice survives.
   const prefs = useSurfacePrefs(`liab.${slug}.proportional`, "month", "3y");
+  const view = useSurfacePercentMode(`liab.${slug}.proportional`, true);
   const daily = prefs.period === "day";
   const bundle = useHeldPortfolioGroupBundle("liabilities.coverageBundle", { portfolio_group: slug, unit: displayUnit, enabled: !daily });
   const dailySeries = useHeldDailySeries("liabilities.coverageDaily", { portfolioGroup: slug }, displayUnit, timeRangeToDays(prefs.range), daily);
@@ -258,6 +259,12 @@ function ChartsRow({ slug, glance, loading }: { slug: string; glance: Liabilitie
       ? null
       : (dailySeries.data?.reference_coverage ?? null)
     : (bundle.data?.ts?.reference_coverage ?? null);
+  // The same chart as money: its block comes with the coverage block, in that payload's unit.
+  const amounts = view.percent
+    ? null
+    : daily
+      ? { block: dailyPending ? null : (dailySeries.data?.reference_coverage_amounts ?? null), unit: dailySeries.unit }
+      : { block: bundle.data?.ts?.reference_coverage_amounts ?? null, unit: bundle.unit };
   const coverageLoading = daily ? dailySeries.loading : bundle.loading;
   return (
     <PageGridTile id="liabilities-charts" className="chart-grid">
@@ -270,15 +277,34 @@ function ChartsRow({ slug, glance, loading }: { slug: string; glance: Liabilitie
       <CoverageLineChart
         title={t("charts.liabilitiesCoverage")}
         block={block}
+        amounts={amounts}
         xAxisGranularity={daily ? "day" : prefs.period === "year" ? "year" : "month"}
         timeRange={prefs.range}
         controls={
-          <SurfaceControls
-            period={prefs.period}
-            onPeriodChange={prefs.setPeriod}
-            range={prefs.range}
-            onRangeChange={prefs.setRange}
-          />
+          <>
+            <span className="surface-controls">
+              <span className="surface-controls__set" role="group" aria-label={t("liabilities.page.coverageViewLabel")}>
+                {([true, false] as const).map((percent) => (
+                  <button
+                    key={String(percent)}
+                    type="button"
+                    className={view.percent === percent ? "is-on" : undefined}
+                    aria-pressed={view.percent === percent}
+                    title={t(percent ? "liabilities.page.coverageViewPercent" : "liabilities.page.coverageViewAmount")}
+                    onClick={() => view.setPercent(percent)}
+                  >
+                    {t(percent ? "liabilities.page.coverageViewPercentShort" : "liabilities.page.coverageViewAmountShort")}
+                  </button>
+                ))}
+              </span>
+            </span>
+            <SurfaceControls
+              period={prefs.period}
+              onPeriodChange={prefs.setPeriod}
+              range={prefs.range}
+              onRangeChange={prefs.setRange}
+            />
+          </>
         }
         loading={coverageLoading}
       />

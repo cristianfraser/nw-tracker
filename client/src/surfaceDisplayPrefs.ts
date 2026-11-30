@@ -177,14 +177,17 @@ export function useSurfaceBenchmark(
   return { benchmark: stored.benchmark ?? defaultBenchmark, setBenchmark };
 }
 
-/** Money or % view of a return combo (`<pageKey>.perf`-style surface). Default money (`false`). */
-export function useSurfacePercentMode(surfaceId: string | null): {
+/**
+ * Money or % view of a surface (`<pageKey>.perf`-style). Default money (`false`); a surface whose
+ * own view is the % one (the liabilities coverage chart) passes `true`.
+ */
+export function useSurfacePercentMode(surfaceId: string | null, defaultPercent = false): {
   percent: boolean;
   setPercent: (on: boolean) => void;
 } {
   const [stored, write] = useStoredSurface(surfaceId);
   const setPercent = useCallback((on: boolean) => write({ percent: on }), [write]);
-  return { percent: stored.percent ?? false, setPercent };
+  return { percent: stored.percent ?? defaultPercent, setPercent };
 }
 
 /**

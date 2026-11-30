@@ -24,6 +24,7 @@ import { nodeNetsLinkedCards, nodeValueSeriesFromSums } from "./nodeValue.js";
 import {
   composeReferenceValuesByDate,
   listReferenceGroupsForChartHost,
+  referenceSourceKey,
 } from "./portfolioGroupReference.js";
 import {
   DEPTO_HIPOTECA_CHART_LINE_NAME,
@@ -52,9 +53,10 @@ export type DailyReferenceLine = {
 function sourceGroupDailyValues(
   sourceSlug: string,
   unit: TsUnit,
-  days: number
+  days: number,
+  gross: boolean
 ): Map<string, number> {
-  const key = cacheKeyDailyReferenceSource(sourceSlug, unit, days);
+  const key = cacheKeyDailyReferenceSource(sourceSlug, unit, days, gross);
   return getAggregationCached(key, () => {
     const out = new Map<string, number>();
     const rows = listAccountsForGroupTab(sourceSlug).filter((r) => r.account_id > 0);
@@ -67,10 +69,13 @@ function sourceGroupDailyValues(
     // A cash bucket's canonical Total is CC-netted (`netLinkedCreditCardFromCashConsolidated`
     // feeds the monthly chart Total via `applyConsolidatedTotalToGroupTabBlock`), so the
     // overlay has to net too or the daily line sits a whole card balance above the monthly
-    // one. Per-date, on the daily owed convention, through the one cash netting rule.
+    // one. Per-date, on the daily owed convention, through the one cash netting rule. A gross
+    // link (`link_gross`) reads the members' sum as it is, before that netting.
     const dates = series.points.map((p) => p.as_of_date);
     const totals = series.points.map((p) => (p.value != null && Number.isFinite(p.value) ? p.value : null));
-    const values = nodeValueSeriesFromSums(totals, dates, unit, { netsLinkedCards: nodeNetsLinkedCards(sourceSlug) });
+    const values = nodeValueSeriesFromSums(totals, dates, unit, {
+      netsLinkedCards: !gross && nodeNetsLinkedCards(sourceSlug),
+    });
     dates.forEach((ymd, i) => {
       const v = values[i];
       if (v != null) out.set(ymd, v);
@@ -154,8 +159,9 @@ export function dailyReferenceLinesForChartHost(
   const totalsBySource = new Map<string, Map<string, number>>();
   for (const def of defs) {
     for (const link of def.links) {
-      if (totalsBySource.has(link.source_slug)) continue;
-      totalsBySource.set(link.source_slug, sourceGroupDailyValues(link.source_slug, unit, days));
+      const key = referenceSourceKey(link);
+      if (totalsBySource.has(key)) continue;
+      totalsBySource.set(key, sourceGroupDailyValues(link.source_slug, unit, days, link.gross));
     }
   }
 

@@ -71,8 +71,8 @@ const insertGroupChild = db.prepare(`
 `);
 
 const insertLinkedGroupChild = db.prepare(`
-  INSERT INTO portfolio_group_items (group_id, item_kind, child_group_id, sort_order, link_weight)
-  VALUES (?, 'linked_group', ?, ?, ?)
+  INSERT INTO portfolio_group_items (group_id, item_kind, child_group_id, sort_order, link_weight, link_gross)
+  VALUES (?, 'linked_group', ?, ?, ?, ?)
   ON CONFLICT(group_id, child_group_id) DO NOTHING
 `);
 
@@ -137,13 +137,17 @@ function setCreatedNettingRoles(): void {
   createdNets.clear();
 }
 
-function linkLinkedGroup(parentSlug: string, childSlug: string, sort: number, weight: number) {
+/**
+ * A weighted reference link. `gross`: the source counts before the linked-card netting
+ * (`portfolio_group_items.link_gross`, see `portfolioGroupReference.ts`).
+ */
+function linkLinkedGroup(parentSlug: string, childSlug: string, sort: number, weight: number, gross = false) {
   const parent = groupIdBySlug.get(parentSlug) as { id: number } | undefined;
   const child = groupIdBySlug.get(childSlug) as { id: number } | undefined;
   if (!parent || !child) {
     throw new Error(`seedNavTree: linked group ${parentSlug} -> ${childSlug}: ${!parent ? parentSlug : childSlug} does not exist`);
   }
-  insertLinkedGroupChild.run(parent.id, child.id, sort, weight);
+  insertLinkedGroupChild.run(parent.id, child.id, sort, weight, gross ? 1 : 0);
 }
 
 /** Links a child group under its parent when the edge is missing (an existing edge is data). */
@@ -809,9 +813,11 @@ function seedLiabilitiesReferenceChartGroups() {
     sidebar_section: "nested",
     nav_end: true,
   });
-  linkLinkedGroup("liabilities_ref_disponible", "brokerage", 0, 1);
-  linkLinkedGroup("liabilities_ref_disponible", "cash_eqs", 10, 1);
-  linkLinkedGroup("liabilities_ref_disponible_total", "brokerage", 0, 1);
-  linkLinkedGroup("liabilities_ref_disponible_total", "cash_eqs", 10, 1);
-  linkLinkedGroup("liabilities_ref_disponible_total", "retirement_apv", 20, 0.85);
+  // Gross: the coverage chart divides these by every debt, the cards included, so the cash in
+  // them must not have the cards netted out already.
+  linkLinkedGroup("liabilities_ref_disponible", "brokerage", 0, 1, true);
+  linkLinkedGroup("liabilities_ref_disponible", "cash_eqs", 10, 1, true);
+  linkLinkedGroup("liabilities_ref_disponible_total", "brokerage", 0, 1, true);
+  linkLinkedGroup("liabilities_ref_disponible_total", "cash_eqs", 10, 1, true);
+  linkLinkedGroup("liabilities_ref_disponible_total", "retirement_apv", 20, 0.85, true);
 }

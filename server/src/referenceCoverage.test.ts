@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReferenceCoverage, sumAlignedValues, sumKeysPerRow } from "./referenceCoverage.js";
+import { buildCoverageAmounts, buildReferenceCoverage, sumAlignedValues, sumKeysPerRow } from "./referenceCoverage.js";
 
 describe("buildReferenceCoverage", () => {
   const dates = ["2024-03-31", "2024-04-30", "2024-05-31"];
@@ -25,6 +25,37 @@ describe("buildReferenceCoverage", () => {
     expect(() => buildReferenceCoverage(dates, [1, 2, 3], [{ dataKey: "r", name: "R", values: [1] }])).toThrow(
       /r has 1 values/
     );
+  });
+});
+
+describe("buildCoverageAmounts", () => {
+  const dates = ["2024-03-31", "2024-04-30", "2024-05-31"];
+  const debts = [
+    { dataKey: "debt:loan", name: "Loan", values: [null, 70, 60] },
+    { dataKey: "debt:cards", name: "Cards", color_rgb: "1,2,3", values: [null, 30, null] },
+  ];
+  const references = [{ dataKey: "ref:a", name: "A", values: [50, 25, -8] }];
+
+  it("carries the total owed, the debt buckets that add up to it and the references as money", () => {
+    const block = buildCoverageAmounts(dates, [null, 100, 60], debts, references);
+    expect(block.dates).toEqual(dates);
+    expect(block.owed).toEqual([null, 100, 60]);
+    expect(block.debts.map((d) => [d.dataKey, d.values])).toEqual([
+      ["debt:loan", [null, 70, 60]],
+      ["debt:cards", [null, 30, null]],
+    ]);
+    expect(block.debts[1]!.color_rgb).toBe("1,2,3");
+    expect(block.references).toEqual([{ dataKey: "ref:a", name: "A", values: [50, 25, -8] }]);
+  });
+
+  it("throws when the buckets do not add up to the total owed", () => {
+    expect(() => buildCoverageAmounts(dates, [null, 100, 75], debts, references)).toThrow(/sum to 60 on 2024-05-31/);
+    expect(() => buildCoverageAmounts(dates, [10, 100, 60], debts, references)).toThrow(/sum to null on 2024-03-31/);
+  });
+
+  it("throws on misaligned inputs", () => {
+    expect(() => buildCoverageAmounts(dates, [1, 2], [], [])).toThrow(/2 liability values/);
+    expect(() => buildCoverageAmounts(dates, [1, 2, 3], [{ dataKey: "d", name: "D", values: [1] }], [])).toThrow(/d has 1 values/);
   });
 });
 

@@ -186,6 +186,23 @@ export function nodeValueSeriesOnGrid(
 }
 
 /**
+ * A netting node's values with the linked cards put back: the members' sum each value was
+ * netted from, on its own date (the inverse of {@link nodeValueFromSum}). For a reader that sets
+ * the node's money against the debts, cards included (the Pasivos reference lines).
+ */
+export function nodeGrossValuesFromNetted(
+  netted: readonly number[],
+  dates: readonly string[],
+  unit: CurrencyCode
+): number[] {
+  if (netted.length !== dates.length) {
+    throw new Error(`node value: ${netted.length} netted values for ${dates.length} dates`);
+  }
+  const owed = linkedCardsOwedOnDates(dates, unit);
+  return netted.map((v, i) => v + owed[i]!);
+}
+
+/**
  * The node's value in `unit` on each date, given its members' sum per date (null: none had a
  * value): the netting and the empty rule of the other forms.
  */

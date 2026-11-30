@@ -24,7 +24,8 @@ import { HeavyWork, timeHeavy } from "./heavyWork.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
 import { chartHostSlugForValuationGroup, listReferenceGroupsForChartHost } from "./portfolioGroupReference.js";
 import { buildProportionalFromValueArrays } from "./proportionalSeries.js";
-import { buildReferenceCoverage, sumAlignedValues } from "./referenceCoverage.js";
+import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
+import { buildCoverageAmounts, buildReferenceCoverage, sumAlignedValues } from "./referenceCoverage.js";
 import type { TsUnit } from "./valuationTimeseries.js";
 
 /**
@@ -106,34 +107,52 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
   const liabilityLines = (series.accounts ?? []).filter(
     (l) => l.account_id > 0 && accountIsDebt(l.account_id)
   );
-  const referenceCoverage =
+  const coverageReferences =
     chartHost && referenceLines?.length && liabilityLines.length
-      ? buildReferenceCoverage(
+      ? listReferenceGroupsForChartHost(chartHost).flatMap((d) => {
+          const line = referenceLines.find((r) => r.dataKey === d.dataKey);
+          return line
+            ? [
+                {
+                  dataKey: d.dataKey,
+                  name: d.label,
+                  ...(d.label_i18n_key ? { name_i18n_key: d.label_i18n_key } : {}),
+                  ...(d.color_rgb ? { color_rgb: d.color_rgb } : {}),
+                  values: line.values,
+                },
+              ]
+            : [];
+        })
+      : null;
+  const owed = sumAlignedValues(
+    liabilityLines.map((l) => l.values),
+    dailyDates.length
+  );
+  const referenceCoverage = coverageReferences ? buildReferenceCoverage(dailyDates, owed, coverageReferences) : null;
+  // Its amount view: the same lines as money, the total owed and the page's debt buckets.
+  const referenceCoverageAmounts =
+    referenceCoverage && coverageReferences
+      ? buildCoverageAmounts(
           dailyDates,
-          sumAlignedValues(
-            liabilityLines.map((l) => l.values),
-            dailyDates.length
-          ),
-          listReferenceGroupsForChartHost(chartHost).flatMap((d) => {
-            const line = referenceLines.find((r) => r.dataKey === d.dataKey);
-            return line
-              ? [
-                  {
-                    dataKey: d.dataKey,
-                    name: d.label,
-                    ...(d.label_i18n_key ? { name_i18n_key: d.label_i18n_key } : {}),
-                    ...(d.color_rgb ? { color_rgb: d.color_rgb } : {}),
-                    values: line.values,
-                  },
-                ]
-              : [];
-          })
+          owed,
+          coverageDebtBuckets(
+            portfolioGroup,
+            liabilityLines.map((l) => l.account_id)
+          ).map((b) => ({
+            ...b.meta,
+            values: sumAlignedValues(
+              liabilityLines.filter((l) => b.accountIds.includes(l.account_id)).map((l) => l.values),
+              dailyDates.length
+            ),
+          })),
+          coverageReferences
         )
       : null;
   const withRefs = {
     ...(referenceLines?.length ? { ...seriesPayload, reference_lines: referenceLines } : seriesPayload),
     ...(proportional ? { proportional } : {}),
     ...(referenceCoverage ? { reference_coverage: referenceCoverage } : {}),
+    ...(referenceCoverageAmounts ? { reference_coverage_amounts: referenceCoverageAmounts } : {}),
   };
   const bucketLines = (bucketPlan: ChartBucketPlan | null) => {
     if (!bucketPlan) return null;

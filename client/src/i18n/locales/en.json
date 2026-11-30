@@ -538,6 +538,11 @@
       "financingCost": "financing cost"
     },
     "page": {
+      "coverageViewLabel": "Coverage as",
+      "coverageViewPercent": "Share of the debt covered",
+      "coverageViewPercentShort": "%",
+      "coverageViewAmount": "Amounts: what is owed and what is available",
+      "coverageViewAmountShort": "amount",
       "upcomingTitle": "Upcoming payments",
       "upcomingEmpty": "Nothing due in the coming months",
       "nextPayments": "next payments",
@@ -571,7 +576,8 @@
     "overview": {
       "invested": "Invested"
     },
-    "liabilitiesCoverage": "Liabilities coverage"
+    "liabilitiesCoverage": "Liabilities coverage",
+    "liabilitiesCoverageOwed": "Total owed"
   },
   "dashboard": {
     "ccUpcoming": {

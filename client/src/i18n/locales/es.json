@@ -538,6 +538,11 @@
       "financingCost": "costo de financiamiento"
     },
     "page": {
+      "coverageViewLabel": "Cobertura como",
+      "coverageViewPercent": "Parte de la deuda cubierta",
+      "coverageViewPercentShort": "%",
+      "coverageViewAmount": "Montos: lo que se debe y lo disponible",
+      "coverageViewAmountShort": "monto",
       "upcomingTitle": "Próximos pagos",
       "upcomingEmpty": "Nada por pagar en los próximos meses",
       "nextPayments": "próximos pagos",
@@ -571,7 +576,8 @@
     "overview": {
       "invested": "Invertido"
     },
-    "liabilitiesCoverage": "Cobertura de los pasivos"
+    "liabilitiesCoverage": "Cobertura de los pasivos",
+    "liabilitiesCoverageOwed": "Total adeudado"
   },
   "dashboard": {
     "ccUpcoming": {

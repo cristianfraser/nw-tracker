@@ -1,4 +1,4 @@
-import { Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Area, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { useMemo, type ReactNode } from "react";
 import i18n from "../../i18n";
 import { chartStrokeFromRgbTriplet, parseRgbTriplet } from "../../chartColors";
@@ -11,12 +11,15 @@ import {
   CHART_TICK_STYLE,
   buildNiceYAxis,
   extractSortedAsOfDates,
+  formatTooltipValue,
+  moneyYAxisProps,
   resolvePeriodXAxis,
+  type ChartDisplayUnit,
 } from "./chartLayout";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
-import type { ProportionalSeriesBlockDto } from "../../types";
+import type { CoverageAmountsBlockDto, ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
 
 /**
  * Liabilities coverage (Pasivos): each server-built series is a reference line ÷ the total owed
@@ -30,6 +33,10 @@ import type { ProportionalSeriesBlockDto } from "../../types";
  * runs along the top edge instead of leaving the plot, and the run where it is clamped is
  * overlaid in a darker shade of its colour so the clamp is visible. The rows keep the true
  * values under the series' own keys, and the tooltip reads those.
+ *
+ * `amounts` is the same chart as money (`CoverageAmountsView`): the total owed takes the dashed
+ * line's place, the debt buckets that add up to it are stacked under it, and the reference lines
+ * are drawn on the same axis, so a line crosses the total where it crosses 100% in the % view.
  */
 export const COVERAGE_AXIS_CAP_PCT = 200;
 const drawnKey = (dataKey: string) => `${dataKey}|drawn`;
@@ -47,23 +54,186 @@ function parseHexTriplet(stroke: string): [number, number, number] | null {
   const h = m[1]!;
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
+type CoverageRow = Record<string, string | number | null>;
+const OWED_KEY = "coverage|owed";
+
+/** Rango, then the grain: months cut at the range start, a year its last row, gaps as null rows. */
+function coverageRowsOnGrain(rows: CoverageRow[], xAxisGranularity: "day" | "month" | "year", timeRange: TimeRange | undefined) {
+  let out = rows;
+  if (xAxisGranularity !== "day") {
+    out = clipMonthsThenRollup(out, xAxisGranularity, timeRange ?? "total", (months) => {
+      const lastOfYear = new Map<string, CoverageRow>();
+      for (const row of months) lastOfYear.set(String(row.as_of_date).slice(0, 4), row);
+      return [...lastOfYear.values()];
+    });
+  }
+  return densifyRecordsByCalendarPeriod(out, {
+    granularity: xAxisGranularity,
+    dateKey: "as_of_date",
+    fillMissing: "null_all",
+  });
+}
+
+const lineName = (s: ProportionalSeriesLineDto) => (s.name_i18n_key ? i18n.t(s.name_i18n_key) : s.name);
+
+type CoverageChartProps = {
+  title: string;
+  controls?: ReactNode;
+  xAxisGranularity: "day" | "month" | "year";
+  timeRange?: TimeRange;
+  /** The block is not in yet (or is held prior data): dim the panel, no «no data» copy. */
+  loading?: boolean;
+};
+
 export function CoverageLineChart({
+  amounts,
+  ...props
+}: CoverageChartProps & {
+  /** Null/undefined + `loading` = the pending frame; null/undefined + not loading = the «no data» copy. */
+  block: ProportionalSeriesBlockDto | null | undefined;
+  /** The amount view: its block and the unit of the payload it came in. Absent = the % view. */
+  amounts?: { block: CoverageAmountsBlockDto | null | undefined; unit: ChartDisplayUnit | undefined } | null;
+}) {
+  if (amounts) return <CoverageAmountsView {...props} block={amounts.block} unit={amounts.unit} />;
+  return <CoveragePercentView {...props} />;
+}
+
+function CoverageAmountsView({
+  title,
+  controls,
+  block,
+  unit,
+  xAxisGranularity,
+  timeRange,
+  loading,
+}: CoverageChartProps & { block: CoverageAmountsBlockDto | null | undefined; unit: ChartDisplayUnit | undefined }) {
+  const rows = useMemo(() => {
+    if (!block) return [];
+    let out: CoverageRow[] = block.dates.map((d, i) => {
+      const row: CoverageRow = { as_of_date: d, [OWED_KEY]: block.owed[i] ?? null };
+      for (const s of [...block.debts, ...block.references]) row[s.dataKey] = s.values[i] ?? null;
+      return row;
+    });
+    // As in the % view, the chart starts with the first debt.
+    const first = out.findIndex((row) => {
+      const owed = row[OWED_KEY];
+      return typeof owed === "number" && owed > 0;
+    });
+    out = first < 0 ? [] : out.slice(first);
+    return coverageRowsOnGrain(out, xAxisGranularity, timeRange);
+  }, [block, xAxisGranularity, timeRange]);
+
+  const xAxis = useMemo(
+    () => resolvePeriodXAxis(extractSortedAsOfDates(rows), xAxisGranularity),
+    [rows, xAxisGranularity]
+  );
+
+  const yAxis = useMemo(() => {
+    let lo = 0;
+    let hi = 0;
+    const keys = [OWED_KEY, ...(block?.references ?? []).map((s) => s.dataKey)];
+    for (const row of rows) {
+      for (const k of keys) {
+        const v = row[k];
+        if (typeof v !== "number") continue;
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+    }
+    return buildNiceYAxis(lo, hi);
+  }, [rows, block]);
+
+  if (!block || !rows.length || unit == null) {
+    return (
+      <div className={loadableClass(loading, "chart-grid__col")}>
+        <ChartPanelTitleRow title={title} controls={controls} />
+        <ChartEmptyState loading={loading} message={i18n.t("charts.noValuationSeries")} />
+      </div>
+    );
+  }
+
+  return (
+    <div className={loadableClass(loading, "chart-grid__col")}>
+      <ChartPanelTitleRow title={title} controls={controls} />
+      <div className="chart-box line-chart-focus-wrap">
+        <AppComposedChart
+          data={rows}
+          animationKey={unit}
+          tooltip={{
+            formatValue: (v) => (typeof v === "number" ? formatTooltipValue(v, unit) : "—"),
+            formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),
+            cursor: true,
+          }}
+          grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1 }}
+        >
+          <XAxis
+            dataKey="as_of_date"
+            type="category"
+            {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
+            tick={CHART_TICK_STYLE}
+            axisLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickFormatter={(d: string) => xAxis.formatTick(String(d))}
+          />
+          <YAxis domain={yAxis.domain} ticks={yAxis.ticks} {...moneyYAxisProps(unit, true, yAxis.ticks)} />
+          <Legend
+            itemSorter={null}
+            wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
+            formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+          />
+          {block.debts.map((s) => {
+            const color = chartStrokeFromRgbTriplet(s.color_rgb);
+            return (
+              <Area
+                key={s.dataKey}
+                type="linear"
+                stackId="owed"
+                dataKey={s.dataKey}
+                name={lineName(s)}
+                stroke={color}
+                fill={color}
+                fillOpacity={0.3}
+                strokeWidth={1}
+                connectNulls
+              />
+            );
+          })}
+          <Line
+            type="linear"
+            dataKey={OWED_KEY}
+            name={i18n.t("charts.liabilitiesCoverageOwed")}
+            stroke="var(--muted, #94a3b8)"
+            strokeDasharray="4 4"
+            strokeWidth={1.5}
+            dot={false}
+            connectNulls
+          />
+          {block.references.map((s, i) => (
+            <Line
+              key={s.dataKey}
+              type="monotone"
+              dataKey={s.dataKey}
+              name={lineName(s)}
+              stroke={chartStrokeFromRgbTriplet(s.color_rgb)}
+              strokeWidth={i === 0 ? 2 : 1.5}
+              dot={false}
+              connectNulls
+            />
+          ))}
+        </AppComposedChart>
+      </div>
+    </div>
+  );
+}
+
+function CoveragePercentView({
   title,
   controls,
   block,
   xAxisGranularity,
   timeRange,
   loading,
-}: {
-  title: string;
-  controls?: ReactNode;
-  /** Null/undefined + `loading` = the pending frame; null/undefined + not loading = the «no data» copy. */
-  block: ProportionalSeriesBlockDto | null | undefined;
-  xAxisGranularity: "day" | "month" | "year";
-  timeRange?: TimeRange;
-  /** The block is not in yet (or is held prior data): dim the panel, no «no data» copy. */
-  loading?: boolean;
-}) {
+}: CoverageChartProps & { block: ProportionalSeriesBlockDto | null | undefined }) {
   const series = block?.series ?? [];
 
   const rows = useMemo(() => {
@@ -82,18 +252,7 @@ export function CoverageLineChart({
     // Coverage starts with the first debt: drop the dates before it (every series null).
     const first = out.findIndex((row) => block.series.some((s) => typeof row[s.dataKey] === "number"));
     out = first < 0 ? [] : out.slice(first);
-    if (xAxisGranularity !== "day") {
-      out = clipMonthsThenRollup(out, xAxisGranularity, timeRange ?? "total", (months) => {
-        const lastOfYear = new Map<string, Record<string, string | number | null>>();
-        for (const row of months) lastOfYear.set(String(row.as_of_date).slice(0, 4), row);
-        return [...lastOfYear.values()];
-      });
-    }
-    return densifyRecordsByCalendarPeriod(out, {
-      granularity: xAxisGranularity,
-      dateKey: "as_of_date",
-      fillMissing: "null_all",
-    });
+    return coverageRowsOnGrain(out, xAxisGranularity, timeRange);
   }, [block, xAxisGranularity, timeRange]);
 
   const xAxis = useMemo(
@@ -178,7 +337,7 @@ export function CoverageLineChart({
                 key={s.dataKey}
                 type="monotone"
                 dataKey={drawnKey(s.dataKey)}
-                name={s.name_i18n_key ? i18n.t(s.name_i18n_key) : s.name}
+                name={lineName(s)}
                 stroke={stroke}
                 strokeWidth={width}
                 dot={false}

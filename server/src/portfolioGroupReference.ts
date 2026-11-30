@@ -26,11 +26,23 @@ export type ReferenceGroupDef = {
   color_rgb: string | null;
   dataKey: string;
   chart_account_id: number;
-  links: { source_slug: string; weight: number }[];
+  links: ReferenceLink[];
 };
 
+/**
+ * One weighted source of a reference line. `gross`: the source's total before the linked-card
+ * netting (`link_gross`) — a line set against the debts must not hold cash the cards already
+ * came out of. A source that nets nothing reads the same either way.
+ */
+export type ReferenceLink = { source_slug: string; weight: number; gross: boolean };
+
+/** The key a link's source totals are held under: the source, and whether it is read gross. */
+export function referenceSourceKey(link: Pick<ReferenceLink, "source_slug" | "gross">): string {
+  return link.gross ? `${link.source_slug}|gross` : link.source_slug;
+}
+
 const linkedGroupsStmt = db.prepare(
-  `SELECT g.slug AS source_slug, i.link_weight AS weight
+  `SELECT g.slug AS source_slug, i.link_weight AS weight, i.link_gross AS gross
    FROM portfolio_group_items i
    JOIN portfolio_groups g ON g.id = i.child_group_id
    WHERE i.group_id = ? AND i.item_kind = 'linked_group'
@@ -102,11 +114,15 @@ export function listReferenceGroupsForChartHost(chartHostSlug: string): Referenc
     color_rgb: r.color_rgb,
     dataKey: `ref:${r.slug}`,
     chart_account_id: -10_000 - r.id,
-    links: linkedGroupsStmt.all(r.id) as { source_slug: string; weight: number }[],
+    links: (linkedGroupsStmt.all(r.id) as { source_slug: string; weight: number; gross: number }[]).map((l) => ({
+      source_slug: l.source_slug,
+      weight: l.weight,
+      gross: l.gross === 1,
+    })),
   }));
 }
 
-/** Compose reference series from precomputed source-group totals (date → value). */
+/** Compose reference series from precomputed source totals (`referenceSourceKey` → date → value). */
 export function composeReferenceValuesByDate(
   defs: ReferenceGroupDef[],
   totalsBySourceSlug: Map<string, Map<string, number>>,
@@ -117,7 +133,7 @@ export function composeReferenceValuesByDate(
     const byDate = new Map<string, number>();
     for (const d of datesAsc) byDate.set(d, 0);
     for (const link of def.links) {
-      const src = totalsBySourceSlug.get(link.source_slug);
+      const src = totalsBySourceSlug.get(referenceSourceKey(link));
       if (!src) continue;
       const w = Number.isFinite(link.weight) ? link.weight : 1;
       for (const d of datesAsc) {

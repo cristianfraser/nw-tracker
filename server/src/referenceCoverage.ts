@@ -40,6 +40,54 @@ export function buildReferenceCoverage(
   return { dates: [...dates], series };
 }
 
+/**
+ * The coverage chart's amount view, on the coverage block's dates: the total owed (what the
+ * dashed 100% line stands for), the page's debt buckets that add up to it (mortgage, cards),
+ * and the reference lines as money. Everything in the payload's unit.
+ */
+export type CoverageAmountsBlock = {
+  dates: string[];
+  /** Total owed per date; null where no liability account has a value. */
+  owed: (number | null)[];
+  /** The debt buckets, in page order; they sum to `owed`. */
+  debts: (ProportionalSeriesLineMeta & { values: (number | null)[] })[];
+  references: (ProportionalSeriesLineMeta & { values: (number | null)[] })[];
+};
+
+export function buildCoverageAmounts(
+  dates: readonly string[],
+  liabilities: readonly (number | null)[],
+  debts: readonly CoverageInputLine[],
+  references: readonly CoverageInputLine[]
+): CoverageAmountsBlock {
+  for (const line of [...debts, ...references]) {
+    if (line.values.length !== dates.length) {
+      throw new Error(`coverage amounts: ${line.dataKey} has ${line.values.length} values for ${dates.length} dates`);
+    }
+  }
+  if (liabilities.length !== dates.length) {
+    throw new Error(`coverage amounts: ${liabilities.length} liability values for ${dates.length} dates`);
+  }
+  const parts = sumAlignedValues(
+    debts.map((b) => b.values),
+    dates.length
+  );
+  dates.forEach((d, i) => {
+    const owed = liabilities[i] ?? null;
+    const sum = parts[i] ?? null;
+    const differ =
+      owed == null || sum == null ? owed !== sum : Math.abs(owed - sum) > 1e-6 * Math.max(1, Math.abs(owed));
+    if (differ) throw new Error(`coverage amounts: the debt buckets sum to ${sum} on ${d}, the liabilities to ${owed}`);
+  });
+  const finite = (v: number | null) => (v != null && Number.isFinite(v) ? v : null);
+  return {
+    dates: [...dates],
+    owed: liabilities.map(finite),
+    debts: debts.map(({ values, ...meta }) => ({ ...meta, values: values.map(finite) })),
+    references: references.map(({ values, ...meta }) => ({ ...meta, values: values.map(finite) })),
+  };
+}
+
 /** Σ of the given keys per row; null on a row where none of them has a number. */
 export function sumKeysPerRow(
   rows: readonly Record<string, unknown>[],

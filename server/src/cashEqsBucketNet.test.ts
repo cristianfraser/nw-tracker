@@ -264,13 +264,18 @@ describe("cash_eqs net of linked cards — every path, one signed rule", () => {
     expect(owed.footer.map((f) => f.value)).toEqual([OWED]);
   });
 
-  it("daily reference overlays over the cash source net the same signed total", () => {
-    // Each overlay line moves by the netting times its cash sources' link weight.
+  it("daily reference overlays over the cash source: a netted link moves by the signed total, a gross link does not", () => {
+    // Each overlay line moves by the netting times the weight of its cash links that are read
+    // net; a gross link (`link_gross`, the Pasivos lines) reads the cash before the netting.
+    const cashLinks = (def: { links: { source_slug: string; weight: number; gross: boolean }[] }) =>
+      def.links.filter((l) => groupNetsLinkedCards(l.source_slug));
+    const defs = listReferenceGroupsForChartHost("liabilities").filter((def) => cashLinks(def).length > 0);
+    expect(defs.some((def) => cashLinks(def).some((l) => l.gross))).toBe(true);
     const cashWeightByDataKey = new Map(
-      listReferenceGroupsForChartHost("liabilities").map((def) => [
+      defs.map((def) => [
         def.dataKey,
-        def.links
-          .filter((l) => groupNetsLinkedCards(l.source_slug))
+        cashLinks(def)
+          .filter((l) => !l.gross)
           .reduce((s, l) => s + l.weight, 0),
       ])
     );
@@ -280,8 +285,8 @@ describe("cash_eqs net of linked cards — every path, one signed rule", () => {
       [owed, -OWED],
     ] as const) {
       for (const line of base.reference ?? []) {
-        const weight = cashWeightByDataKey.get(line.dataKey) ?? 0;
-        if (weight === 0) continue;
+        const weight = cashWeightByDataKey.get(line.dataKey);
+        if (weight == null) continue;
         const other = scenario.reference!.find((l) => l.dataKey === line.dataKey)!;
         line.values.forEach((v, i) => {
           if (v == null) return;

@@ -259,8 +259,8 @@ export function cacheKeyNetWorthAth(unit: CacheUnit): string {
   return `daily.overview|ath|${unit}`;
 }
 
-export function cacheKeyDailyReferenceSource(sourceSlug: string, unit: CacheUnit, days: number): string {
-  return `daily.refsrc|${sourceSlug}|${unit}|${days}`;
+export function cacheKeyDailyReferenceSource(sourceSlug: string, unit: CacheUnit, days: number, gross: boolean): string {
+  return `daily.refsrc|${sourceSlug}|${unit}|${days}|${gross ? "gross" : "net"}`;
 }
 
 /** One property's depto ledger (`deptoLedgerFromMovements.ts`): one entry per `property` role holder. */
