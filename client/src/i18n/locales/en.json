@@ -35,36 +35,231 @@
     "about": {
       "navLabel": "About",
       "title": "Welcome to NW Tracker",
-      "lead": "An automated net-worth and expense tracker. It connects to banks, card issuers, brokers, pension funds and mailboxes, imports each statement as it arrives, checks it against the source's own totals, and values every account daily at market prices.",
-      "fictional": "This demo shows a fictional person's finances: their bank and card statements, payslips and investment records are generated as documents and imported the way real ones are. A few edits are allowed; they are undone after a while.",
-      "story": "The story: a Chilean engineer who moves to Austin in 2024 on an intracompany transfer (a US payroll with 401(k), HSA and a Roth IRA whose dividends are reinvested). He keeps two rented apartments in Santiago with their mortgages, one of them DFL-2, his cash cushion in a money-market fund in Chile and a savings account in Texas, pays a US credit card, and files two returns every April: the Chilean F22 first, then the US 1040.",
-      "storyTax": "A Chilean resident until 2024-04-14, a US resident from 2024-04-15 (declared, not inferred). 2024 is split on both sides: the F22 declares the Chilean months as a resident and the rents after the move under the Impuesto Adicional; the 1040 is a dual-status return. From 2025 Chile taxes only the rents, and the 1040 carries the worldwide side: Schedule E for both apartments (the loss above the passive allowance carried forward), Form 8621 for the Chilean funds, the INTC options on Form 8949, and Form 1116 crediting Chile's Impuesto Adicional — capped near zero by the rental loss, so it carries forward. Each April the F22 comes first and the 1040 reads its tax. While still a Chilean resident he held Irish UCITS ETFs (CSPX, VWRA on the London Stock Exchange's dollar lines) at a US broker — no US estate-tax exposure — and sold them before the move: in a US resident's hands they would be PFICs, so their gain is a foreign share gain on the F22, not a 1040 line.",
+      "lead": "An automated net-worth and expense tracker, connected to its sources.",
+      "why": "For years I kept my net worth and expenses in a personal spreadsheet, and I had wanted to automate it for a while. This project does that: it signs in to my banks, cards, brokers and pension funds, reads the statements that arrive by mail, and values each account daily at market prices. I no longer type anything in.",
       "openDashboard": "Open the dashboard",
+      "storyTitle": "The demo user's story",
+      "storyTag": "(fictional data)",
+      "story": {
+        "who": {
+          "label": "Who",
+          "text": "A fictional Chilean engineer. Moves to Austin in 2024 on an intracompany transfer."
+        },
+        "data": {
+          "label": "Data",
+          "text": "Generated as documents, imported the way real ones are. <m>A few edits are allowed; they are undone after a while.</m>"
+        },
+        "us": {
+          "label": "US side",
+          "text": "Payroll with 401(k), HSA and a Roth IRA (dividends reinvested); a US credit card; savings in Texas."
+        },
+        "chile": {
+          "label": "Chile side",
+          "text": "Two rented apartments with mortgages, one DFL-2; cash cushion in a money-market fund."
+        },
+        "taxes": {
+          "label": "Taxes",
+          "text": "Two returns every April: the Chilean F22 first, then the US 1040."
+        }
+      },
+      "taxMore": "The tax side, in detail",
+      "tax": {
+        "residency": {
+          "label": "Residency",
+          "text": "Chile until 2024-04-14, US from 2024-04-15 <m>(declared, not inferred)</m>."
+        },
+        "y2024": {
+          "label": "2024",
+          "text": "Split both ways. F22: resident for the Chilean months, rents after the move under the Impuesto Adicional. 1040: dual-status."
+        },
+        "from2025": {
+          "label": "From 2025",
+          "text": "Chile taxes only the rents; the 1040 carries the worldwide side."
+        },
+        "forms": {
+          "label": "1040 forms",
+          "text": "Schedule E, both apartments <m>(loss above the passive allowance carried forward)</m> · Form 8621, the Chilean funds · Form 8949, INTC options · Form 1116, credit for the Impuesto Adicional <m>(capped near zero by the rental loss, so it carries forward)</m>."
+        },
+        "order": {
+          "label": "Order",
+          "text": "Each April the F22 comes first; the 1040 reads its tax."
+        },
+        "before": {
+          "label": "Before",
+          "text": "Irish UCITS ETFs (CSPX, VWRA, London's dollar lines) at a US broker, no US estate-tax exposure. Sold before the move <m>(PFICs for a US resident)</m>: a foreign share gain on the F22, not a 1040 line."
+        }
+      },
       "howTitle": "How it works",
+      "showDescriptions": "Show descriptions",
       "youAreHere": "You are here",
-      "pipeline": {
+      "arch": {
         "sources": {
           "title": "Sources",
-          "body": "Banks (statements, daily movements), card issuers, brokers, pension and unemployment funds, mailboxes (receipts, transfer notices, payslips) and market data (prices, exchange rates, UF).",
-          "link": "Documents on record"
+          "personal": {
+            "title": "Personal",
+            "link": "Documents on record",
+            "parts": {
+              "banks": {
+                "name": "Banks",
+                "desc": "daily movements · monthly statements · balances · transfer notices · wires"
+              },
+              "cards": {
+                "name": "Card issuers",
+                "desc": "unbilled movements · statements in pesos and dollars · payment receipts"
+              },
+              "brokers": {
+                "name": "Brokers and fund managers",
+                "desc": "trade and dividend mails · movement history · positions · certificates"
+              },
+              "pension": {
+                "name": "Pension and unemployment funds",
+                "desc": "contribution certificates · statements · balances"
+              },
+              "lender": {
+                "name": "Mortgage lender",
+                "desc": "balance and next cuotas from its portal · payment receipts"
+              },
+              "home": {
+                "name": "Work and home",
+                "desc": "payslips · utility bills · grocery and app-store receipts"
+              }
+            }
+          },
+          "market": {
+            "title": "Market data",
+            "link": "Exchange rates",
+            "parts": {
+              "bcentral": {
+                "name": "Banco Central",
+                "desc": "dollar · euro · UF · UTM · IPC"
+              },
+              "yahoo": {
+                "name": "Yahoo Finance",
+                "desc": "closes in New York, Santiago and London · currency pairs · live price stream"
+              },
+              "coingecko": {
+                "name": "CoinGecko",
+                "desc": "crypto closes"
+              },
+              "regulator": {
+                "name": "Pension regulator",
+                "desc": "daily unit values of pension and unemployment funds"
+              },
+              "funds": {
+                "name": "Fund managers, CMF, SII",
+                "desc": "fund unit values and holdings · filings · official IPC"
+              }
+            }
+          }
         },
         "ingest": {
-          "title": "Ingest service",
-          "body": "Signs in, fetches, reads PDFs and spreadsheets and sends typed payloads to the server. Runs nightly at 22:00 and polls hourly.",
-          "link": "Run history"
+          "title": "Ingest",
+          "link": "Run history",
+          "parts": {
+            "runner": {
+              "name": "Runner",
+              "desc": "nightly at 22:00 and an hourly poll, started by the server; one failed step never stops the rest"
+            },
+            "web": {
+              "name": "Web sessions",
+              "desc": "a real browser signs in to bank, card, pension, lender and payroll sites"
+            },
+            "mail": {
+              "name": "Mail fetcher",
+              "desc": "one IMAP reader for statements, receipts and notices; skips what it already has"
+            },
+            "parsers": {
+              "name": "Parsers",
+              "desc": "PDF, spreadsheet and OCR readers; a statement must add up to its printed totals"
+            },
+            "typed": {
+              "name": "Typed client",
+              "desc": "one envelope, one kind per meaning: card.statement, bank_account.movements, …; resends when unanswered"
+            }
+          },
+          "hops": {
+            "starts": "starts",
+            "documents": "documents",
+            "rows": "checked rows"
+          }
         },
         "server": {
           "title": "Server",
-          "body": "The only writer of the database. Checks each import against the bank's own totals and balances, values every account daily and raises a notification when something disagrees.",
-          "link": "Notifications"
+          "link": "Notifications",
+          "keepFresh": "↑ keep built payloads fresh",
+          "parts": {
+            "sched": {
+              "name": "Run scheduler + job queue",
+              "desc": "decides when the ingest service runs; nightly, hourly and deploys wait their turn"
+            },
+            "recv": {
+              "name": "Ingest receiver",
+              "desc": "validates each payload, applies it in one transaction; a resend is a no-op"
+            },
+            "sync": {
+              "name": "Market sync",
+              "desc": "end-of-day prices, rates and unit values, each source on its own clock"
+            },
+            "live": {
+              "name": "Live quotes",
+              "desc": "price stream plus a 2-minute poll during sessions"
+            },
+            "sqlite": {
+              "name": "SQLite",
+              "desc": "one file · triggers log every change · verified daily snapshots"
+            },
+            "marks": {
+              "name": "Daily mark cache",
+              "desc": "what each account holds each day; value = quantity × price, converted once"
+            },
+            "builders": {
+              "name": "Payload builders",
+              "desc": "every total, series and table is built here, in the display currency, and served as JSON"
+            },
+            "registry": {
+              "name": "Cache registry",
+              "desc": "SQLite's change log and each price tick drop only the entries that read what changed"
+            },
+            "warmer": {
+              "name": "Cache warmer",
+              "desc": "rebuilds page bundles off-request; requests go first"
+            },
+            "checks": {
+              "name": "Checks and notifications",
+              "desc": "the bank's own balances and credit limits against the ledger · late documents · failed runs"
+            }
+          }
         },
         "client": {
           "title": "Client",
-          "body": "Shows what the server computed and never recalculates it.",
-          "link": "Open the dashboard"
+          "parts": {
+            "shows": {
+              "name": "Shows, never recalculates",
+              "desc": "picks the server's precomputed blocks"
+            },
+            "follows": {
+              "name": "Follows the market",
+              "desc": "refetches when a price moves"
+            },
+            "currency": {
+              "name": "Any currency, two languages",
+              "desc": "CLP · USD · EUR · es · en"
+            }
+          }
+        },
+        "edges": {
+          "signIns": "sign-ins\nmail · PDFs",
+          "typed": "typed\npayloads",
+          "runRequests": "run\nrequests",
+          "runRequestsBack": "◂ run requests",
+          "marketSync": "closes, rates, unit values · on each source's clock",
+          "marketLive": "price stream while a market is open",
+          "marketStacked": "fetched by the server itself: each source on its own clock, prices streamed while a market is open",
+          "json": "JSON",
+          "jsonStacked": "JSON\nbuilt once"
         }
       },
-      "pipelineNote": "On the demo the ingest service and bank sessions do not run; the history shown is generated from the same fictional documents.",
+      "pipelineNote": "On the demo the ingest service and bank sessions do not run: the run history is generated from the same fictional documents. Market prices are real.",
       "source": "Source on GitHub",
       "contact": "Questions: <mail>{{email}}</mail>"
     },

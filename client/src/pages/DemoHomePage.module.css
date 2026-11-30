@@ -75,69 +75,114 @@
   text-decoration: none;
 }
 
-.howTitle {
-  margin: 0.6rem 0 0;
-}
-
-/* Sources → Ingest service → Server → This page: a column of boxes on narrow widths. */
-.pipeline {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+/* The author's own paragraph: a quote with an accent rule, signed. */
+.why {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 0.1rem 0 0.1rem 0.85rem;
+  border-left: 2px solid var(--accent);
 }
 
-.box {
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-}
-
-.boxHere {
-  border-color: var(--accent);
-}
-
-.boxTitle {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-weight: 600;
+.why p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
   color: var(--text);
 }
 
-.here {
-  font-size: var(--font-size-caption);
-  font-weight: 600;
+.why footer {
+  margin-top: 0.3rem;
+  font: var(--font-size-caption) var(--font-mono);
+  color: var(--muted);
+}
+
+.why footer::before {
+  content: "— ";
+}
+
+.storyTitle {
+  margin: 0.4rem 0 0;
+}
+
+.storyTag {
+  font-size: 0.85em;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* The story as labelled rows: a short mono label, then the fact. */
+.facts {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-prose);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: baseline;
+}
+
+.factLabel {
+  font: 500 0.69rem var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.factText {
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.aside {
+  color: var(--muted);
+}
+
+.more {
+  font-size: var(--font-size-prose);
+}
+
+.more summary {
+  width: fit-content;
   color: var(--accent);
+  cursor: pointer;
 }
 
-.boxBody {
-  margin: 0.25rem 0 0.3rem;
-  font-size: var(--font-size-caption);
-  line-height: 1.4;
-  color: var(--muted);
+.more .facts {
+  margin-top: 0.5rem;
 }
 
-.boxLink {
-  font-size: var(--font-size-caption);
+/* «How it works» and the page's links: across the whole content, under the hero and the preview. */
+.how {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
-.arrow {
-  align-self: center;
-  color: var(--muted);
-  line-height: 1;
-  transform: rotate(90deg);
+.modeDashboard .how {
+  display: none;
+}
+
+.modeAbout .how {
+  animation: demo-about-intro-in 0.35s ease;
+}
+
+.leaving .how {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
 }
 
 .links {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem 1.1rem;
-  margin: 0;
+  margin: 1rem 0 0;
   font-size: var(--font-size-prose);
   color: var(--muted);
 }
@@ -212,6 +257,14 @@
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%), 0 0 0 1px var(--border);
 }
 
+@media (max-width: 879px) {
+  /* The flat preview is scaled from its top, which leaves the scaled-away share of its height
+     empty under it: the diagram moves up by that much. */
+  .modeAbout .frame {
+    margin-bottom: calc(var(--about-preview-height, 80svh) * -0.18);
+  }
+}
+
 @media (min-width: 880px) {
   /* The text on the first 45 % of the content, the tilted dashboard scaled to cover the last
      60 %, so they overlap across the middle; one grid row. 45 % falls between columns, so the
@@ -223,6 +276,21 @@
     grid-row: 1;
     align-self: start;
     padding-top: 1rem;
+  }
+
+  /* The hero is at least as tall as the tilted preview beside it (its height × the tilt's scale,
+     plus its drop), so the diagram starts under both. */
+  .modeAbout .intro {
+    min-height: calc(var(--about-preview-height, 80svh) * 0.67 + 4.5rem);
+  }
+
+  /* The diagram scrolls over the pinned preview: an opaque band out to the content's side padding,
+     where the tilted preview's edge shows. */
+  .how {
+    grid-row: 2;
+    margin-inline: calc(-1 * var(--margin-inline));
+    padding: 1rem var(--margin-inline) 0;
+    background: var(--bg);
   }
 
   /* During the move in the text stays in place and fades out (0,2 s) instead of vanishing; it
@@ -280,7 +348,8 @@
     transition: none;
   }
 
-  .modeAbout .intro {
+  .modeAbout .intro,
+  .modeAbout .how {
     animation: none;
   }
 }

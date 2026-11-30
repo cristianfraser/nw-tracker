@@ -1,4 +1,4 @@
-import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
 import { ChartEntranceGateContext } from "../components/charts/chartEntrance";
 import { Link, useLocation } from "react-router-dom";
 import { Trans } from "react-i18next";
@@ -14,6 +14,7 @@ import {
 import { DASHBOARD_ALIAS_PATH } from "../dashboardPath";
 import { skipNextScrollRestore } from "../useScrollMemory";
 import { DEMO_REPO_URL } from "../components/layout/DemoTour";
+import { AboutArchitecture } from "../components/demo/AboutArchitecture";
 import { setDemoDashboardMovingIn } from "../demoTickerGate";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { useMarketTicker } from "../queries/hooks";
@@ -21,13 +22,27 @@ import styles from "./DemoHomePage.module.css";
 
 const CONTACT_EMAIL = "cristian.fraser@gmail.com";
 
-/** One box of the «How it works» diagram, with where to see it in the app. */
-const PIPELINE = [
-  { id: "sources", to: "/panel/import-sync" },
-  { id: "ingest", to: "/panel/import-sync" },
-  { id: "server", to: "/panel/notifications" },
-  { id: "client", to: DASHBOARD_ALIAS_PATH, here: true },
-] as const;
+/** Who signs the About page's first-person paragraph (the author; a name, not copy). */
+const AUTHOR_NAME = "Cristian";
+
+/** The demo person's story, one labelled row per fact (`demo.about.story.<id>`). */
+const STORY_ROWS = ["who", "data", "us", "chile", "taxes"] as const;
+
+/** The tax side of the story, behind a disclosure (`demo.about.tax.<id>`). */
+const TAX_ROWS = ["residency", "y2024", "from2025", "forms", "order", "before"] as const;
+
+/** A row of the story: a short label and its fact, whose asides (`<m>`) read quieter. */
+function FactRow({ k }: { k: string }) {
+  const { t } = useTranslation();
+  return (
+    <li className={styles.fact}>
+      <span className={styles.factLabel}>{t(`${k}.label`)}</span>
+      <span className={styles.factText}>
+        <Trans i18nKey={`${k}.text`} components={{ m: <span className={styles.aside} /> }} />
+      </span>
+    </li>
+  );
+}
 
 /** The About text's fade-out at the start of the move in (`.modeDashboard.foldOnly .intro`); the
  * page returns to the top once it is invisible. */
@@ -307,52 +322,32 @@ export function DemoHomePage() {
           {t("demo.about.title")}
         </h1>
         <p className={styles.lead}>{t("demo.about.lead")}</p>
-        <p className={styles.note}>{t("demo.about.fictional")}</p>
-        <p className={styles.note}>{t("demo.about.story")}</p>
-        <p className={styles.note}>{t("demo.about.storyTax")}</p>
+        <blockquote className={styles.why}>
+          <p>{t("demo.about.why")}</p>
+          <footer>{AUTHOR_NAME}</footer>
+        </blockquote>
         <div className={styles.ctaRow}>
           <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta}>
             {t("demo.about.openDashboard")}
           </Link>
         </div>
 
-        <h2 className={styles.howTitle}>{t("demo.about.howTitle")}</h2>
-        <ol className={styles.pipeline}>
-          {PIPELINE.map((box, i) => (
-            <Fragment key={box.id}>
-              {i > 0 ? (
-                <li className={styles.arrow} aria-hidden="true">
-                  →
-                </li>
-              ) : null}
-              <li className={cn(styles.box, "here" in box && styles.boxHere)}>
-                <div className={styles.boxTitle}>
-                  {t(`demo.about.pipeline.${box.id}.title`)}
-                  {"here" in box ? <span className={styles.here}>{t("demo.about.youAreHere")}</span> : null}
-                </div>
-                <p className={styles.boxBody}>{t(`demo.about.pipeline.${box.id}.body`)}</p>
-                <Link to={box.to} className={styles.boxLink}>
-                  {t(`demo.about.pipeline.${box.id}.link`)}
-                </Link>
-              </li>
-            </Fragment>
+        <h2 className={styles.storyTitle}>
+          {t("demo.about.storyTitle")} <span className={styles.storyTag}>{t("demo.about.storyTag")}</span>
+        </h2>
+        <ul className={styles.facts}>
+          {STORY_ROWS.map((id) => (
+            <FactRow key={id} k={`demo.about.story.${id}`} />
           ))}
-        </ol>
-        <p className={styles.note}>{t("demo.about.pipelineNote")}</p>
-
-        <p className={styles.links}>
-          <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
-            {t("demo.about.source")}
-          </a>
-          <Link to="/privacy">{t("demo.tour.privacy")}</Link>
-          <span>
-            <Trans
-              i18nKey="demo.about.contact"
-              values={{ email: CONTACT_EMAIL }}
-              components={{ mail: <a href={`mailto:${CONTACT_EMAIL}`} /> }}
-            />
-          </span>
-        </p>
+        </ul>
+        <details className={styles.more}>
+          <summary>{t("demo.about.taxMore")}</summary>
+          <ul className={styles.facts}>
+            {TAX_ROWS.map((id) => (
+              <FactRow key={id} k={`demo.about.tax.${id}`} />
+            ))}
+          </ul>
+        </details>
       </section>
 
       {/* The pin holds the preview in place while About scrolls (sticky, zero height). */}
@@ -373,6 +368,24 @@ export function DemoHomePage() {
           </DashboardFoldContext.Provider>
         </div>
       </div>
+
+      {/* Under the hero, across the page: it scrolls over the pinned preview. */}
+      <section className={styles.how} aria-labelledby="demo-about-how" {...inertWhen(!about)}>
+        <AboutArchitecture titleId="demo-about-how" />
+        <p className={styles.links}>
+          <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
+            {t("demo.about.source")}
+          </a>
+          <Link to="/privacy">{t("demo.tour.privacy")}</Link>
+          <span>
+            <Trans
+              i18nKey="demo.about.contact"
+              values={{ email: CONTACT_EMAIL }}
+              components={{ mail: <a href={`mailto:${CONTACT_EMAIL}`} /> }}
+            />
+          </span>
+        </p>
+      </section>
     </div>
   );
 }

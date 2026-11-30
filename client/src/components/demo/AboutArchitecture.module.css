@@ -1,0 +1,668 @@
+/* The About page's «How it works» diagram (AboutArchitecture.tsx). One column of stages when its
+   own width is under 62rem; from there the stages run left to right and the arrows between them
+   are drawn on the SVG overlay. */
+.arch {
+  container: arch / inline-size;
+  --arch-personal: var(--accent);
+  --arch-market: #f59e0b;
+  --arch-server: #a78bfa;
+  --arch-client: var(--positive);
+  --arch-here: var(--negative);
+  --arch-board: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  /* A stage's colour: the tone classes below set it; a stage with none (Sources) is neutral. */
+  --c: var(--muted);
+  min-width: 0;
+}
+
+.tonePersonal {
+  --c: var(--arch-personal);
+}
+
+.toneMarket {
+  --c: var(--arch-market);
+}
+
+.toneServer {
+  --c: var(--arch-server);
+}
+
+.toneClient {
+  --c: var(--arch-client);
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.title {
+  margin: 0;
+}
+
+.showAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-caption);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.showAll input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 5%) 1px, transparent 1.5px) 0 0 / 18px 18px,
+    var(--arch-board);
+}
+
+.stage {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 0.4rem 0.45rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--border));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 5%, var(--surface));
+}
+
+/* An open tooltip stays above the arrows, which are drawn over the stages. */
+.stage:hover,
+.stage:focus-within {
+  z-index: 3;
+}
+
+.stageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem 0.5rem;
+  margin-bottom: 0.3rem;
+}
+
+.stageTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.stageTitle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--c);
+}
+
+.go {
+  font-size: 0.72rem;
+}
+
+/* Sources: one stage holding its two kinds, the market one level with the server's market intake. */
+.sources,
+.server {
+  display: flex;
+  flex-direction: column;
+}
+
+.subs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.sub {
+  padding: 0.35rem 0.4rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--border));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 6%, var(--surface));
+}
+
+.subHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.subTitle {
+  margin: 0;
+  font: 600 0.625rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c);
+}
+
+.parts {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  position: relative;
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  outline: none;
+}
+
+.part:hover,
+.part:focus {
+  z-index: 6;
+  border-color: color-mix(in srgb, var(--c) 70%, var(--border));
+}
+
+.part b {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.desc {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.partOut,
+.database {
+  border-color: color-mix(in srgb, var(--c) 60%, var(--border));
+}
+
+/* Names only: a description is off screen (still read by a screen reader) until its part is
+   hovered, focused or tapped, when it is a tooltip under the part. A hidden one takes no box, so
+   it can never widen the page. */
+.arch:not(.descOn) .part {
+  padding: 0.18rem 0.4rem;
+}
+
+.arch:not(.descOn) .desc {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.arch:not(.descOn) .part:hover .desc,
+.arch:not(.descOn) .part:focus .desc {
+  z-index: 5;
+  top: calc(100% + 5px);
+  left: -1px;
+  width: max-content;
+  max-width: min(17rem, calc(100% + 2px));
+  height: auto;
+  margin: 0;
+  padding: 0.3rem 0.4rem;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, var(--border));
+  border-radius: 3px;
+  background: var(--surface2);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
+  text-align: left;
+  pointer-events: none;
+}
+
+.arch:not(.descOn) .part.tipRight:hover .desc,
+.arch:not(.descOn) .part.tipRight:focus .desc {
+  left: auto;
+  right: -1px;
+}
+
+/* A part sharing a row is anchored to the row, so its tooltip may be as wide as the row. */
+.pair,
+.intakeRow,
+.computeRow {
+  position: relative;
+}
+
+.pair > .part,
+.intakeRow > .part,
+.computeRow > .part {
+  position: static;
+}
+
+/* Inside a stage: rows joined by short arrows. */
+.flow {
+  display: grid;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.2rem;
+}
+
+.hop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 1.2rem;
+  font: 0.6rem var(--font-mono);
+  color: var(--muted);
+}
+
+.hop i {
+  position: relative;
+  width: 2px;
+  height: 0.7rem;
+  margin-bottom: 4px;
+  background: color-mix(in srgb, var(--c) 75%, var(--muted));
+}
+
+.hop i::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  border: 3.5px solid transparent;
+  border-top: 5px solid color-mix(in srgb, var(--c) 75%, var(--muted));
+  border-bottom: 0;
+}
+
+.hop em {
+  font-style: normal;
+}
+
+.hopPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: center;
+  gap: 0.2rem;
+}
+
+.hopPair em {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.hopAcross {
+  display: flex;
+  align-items: center;
+  padding: 0 3px 0 2px;
+}
+
+.hopAcross i {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  margin-right: 4px;
+  background: color-mix(in srgb, var(--c) 75%, var(--muted));
+}
+
+.hopAcross i::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 3.5px solid transparent;
+  border-left: 5px solid color-mix(in srgb, var(--c) 75%, var(--muted));
+  border-right: 0;
+}
+
+/* The server: what comes in | the database | what reads it. */
+.core {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.6rem minmax(0, 1.1fr);
+}
+
+.intake {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.2rem;
+}
+
+.group {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.intakeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.1rem;
+  align-items: center;
+}
+
+.computeRow {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr);
+  align-items: center;
+}
+
+/* Not on the data path: it asks the ingest service to run. */
+.intakeControl {
+  grid-template-columns: minmax(0, 1fr);
+  margin-right: 1.1rem;
+}
+
+.intakeControl .part {
+  border-style: dashed;
+}
+
+.database {
+  display: grid;
+  place-items: center;
+  padding: 0.3rem 0.2rem;
+  background: color-mix(in srgb, var(--c) 10%, var(--bg));
+}
+
+.database b {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  letter-spacing: 0.06em;
+}
+
+.arch.descOn .database .desc {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.compute {
+  display: flex;
+  flex-direction: column;
+}
+
+.compute > .part,
+.compute > .hop,
+.compute > .side {
+  margin-left: 1.1rem;
+}
+
+.computeLast {
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.side {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.35rem;
+  padding: 0.2rem;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+}
+
+.sideNote {
+  font: 0.6rem var(--font-mono);
+  color: var(--muted);
+}
+
+.clientLink {
+  display: inline-block;
+  margin-top: 0.4rem;
+}
+
+/* «You are here»: a red dot and label over a bold arrow pointing down at the client. */
+.hereMark {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  right: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.hereLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font: 700 0.69rem var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--arch-here);
+}
+
+.hereDot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--arch-here);
+}
+
+.hereDot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--arch-here);
+  border-radius: 50%;
+  opacity: 0;
+  animation: about-arch-ping 1.6s ease-out infinite;
+}
+
+.hereArrow {
+  position: relative;
+  width: 4px;
+  height: 1.1rem;
+  margin-bottom: 8px;
+  border-radius: 2px 2px 0 0;
+  background: var(--arch-here);
+}
+
+.hereArrow::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-top: -2px;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top: 10px solid var(--arch-here);
+  border-bottom: 0;
+}
+
+/* Stacked: an arrow from one stage down to the next. The two into the server share a row. */
+.wire {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  min-height: 2.6rem;
+  text-align: center;
+  font: 0.625rem / 1.25 var(--font-mono);
+  color: var(--muted);
+}
+
+.wire + .wire {
+  grid-column: 2;
+}
+
+.wire:has(+ .wire) {
+  grid-column: 1;
+}
+
+.wireLabel {
+  white-space: pre-line;
+}
+
+.wireBack {
+  color: var(--arch-server);
+}
+
+.wire i {
+  position: relative;
+  display: block;
+  width: 2px;
+  height: 1.3rem;
+  margin-bottom: 5px;
+  background: repeating-linear-gradient(180deg, var(--c) 0 5px, transparent 5px 9px);
+  background-size: 2px 9px;
+  animation: about-arch-flow 0.9s linear infinite;
+}
+
+.wire i::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top: 6px solid var(--c);
+  border-bottom: 0;
+}
+
+.edges {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.edgeLine {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  animation: about-arch-dash 0.9s linear infinite;
+}
+
+.edgeHead {
+  fill: var(--c);
+}
+
+.edgeLabel {
+  font: 0.625rem var(--font-mono);
+  fill: var(--muted);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--arch-board);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.note {
+  margin: 0.6rem 0 0;
+  font-size: var(--font-size-prose);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@keyframes about-arch-flow {
+  to {
+    background-position: 0 9px;
+  }
+}
+
+@keyframes about-arch-dash {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
+@keyframes about-arch-ping {
+  from {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@container arch (min-width: 62rem) {
+  .board {
+    grid-template-columns:
+      minmax(0, 1.05fr) 4.75rem minmax(0, 0.95fr) 7rem minmax(0, 2.1fr) 4rem
+      minmax(0, 0.7fr);
+    gap: 0;
+    padding: 0.7rem;
+  }
+
+  .wire {
+    display: none;
+  }
+
+  .edges {
+    display: block;
+  }
+
+  .sources {
+    grid-column: 1;
+  }
+
+  .ingest {
+    grid-column: 3;
+    align-self: start;
+  }
+
+  .server {
+    grid-column: 5;
+  }
+
+  .client {
+    grid-column: 7;
+    align-self: center;
+  }
+
+  .hereMark {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .hereArrow {
+    height: 1.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire i,
+  .edgeLine,
+  .hereDot::after {
+    animation: none;
+  }
+}

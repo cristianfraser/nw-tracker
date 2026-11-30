@@ -56,24 +56,42 @@ only sets the host's mode:
 - Scroll memory (`useScrollMemory`) keeps working per URL; going to `/dashboard` from About starts
   at the top.
 
-**About content** (i18n, both languages):
+**About content** (i18n, both languages; redesigned 2026-11-29):
 
-- Title, a two-line description (the wording above), «Open the dashboard» (primary), links to
-  GitHub, Privacy and the contact address.
-- **How it works**, a diagram (inline SVG or HTML boxes, themed with the CSS tokens):
+- **Hero**, beside the preview: title, a one-line description (the wording above), a short
+  first-person paragraph by the author (why the project exists: a personal spreadsheet,
+  automated), «Open the dashboard» (primary). Then **the demo user's story (fictional data)** as
+  labelled rows, a few words each (who, data, US side, Chile side, taxes), with the tax detail
+  (residency, 2024, from 2025, the 1040's forms, the order, before the move) behind a closed
+  «The tax side, in detail» disclosure. Rows, not paragraphs: same facts, far fewer words.
+- **How it works**, full width under the hero (`components/demo/AboutArchitecture.tsx`): a
+  diagram in plain HTML on a CSS grid, themed with the CSS tokens, no diagram library (a fixed
+  four-stage flow needs no layout engine, and a landing page should not pay for one):
 
-  `Sources → Ingest service → Server → This page («you are here»)`
+  `Sources → Ingest → Server → Client («you are here»)`
 
-  | Box | Says | Links to |
+  | Stage | Its parts | Links to |
   | --- | --- | --- |
-  | Sources | banks (statements, daily movements), card issuers, brokers, pension and unemployment funds, mailboxes (receipts, transfer notices, payslips), market data (prices, exchange rates, UF) | «Import sync» |
-  | Ingest service | signs in, fetches, reads PDFs and spreadsheets, sends typed payloads; nightly at 22:00 and hourly polls | «Import sync» run history |
-  | Server | the only database writer; checks each import against the bank's own totals and balances, values every account daily, notifies on disagreement | «Notifications», «Exchange rates» |
-  | This page | the client: shows what the server computed | «Open the dashboard» |
+  | Sources | one box, two kinds. Personal: banks, card issuers, brokers and fund managers, pension and unemployment funds, the mortgage lender, work and home (payslips, bills, receipts). Market data: Banco Central, Yahoo Finance, CoinGecko, the pension regulator, fund managers / CMF / SII | «Import sync» (documents), «Exchange rates» |
+  | Ingest | Runner → Web sessions and Mail fetcher → Parsers → Typed client | «Import sync» run history |
+  | Server | Run scheduler + job queue, Ingest receiver, Market sync, Live quotes → SQLite → Daily mark cache → Payload builders, with the Cache registry and Cache warmer beside them, and Checks and notifications | «Notifications» |
+  | Client | shows what the server computed, follows the market, any currency and two languages | «Open the dashboard» |
+
+  Market data does not pass through the ingest service: the server's own sync scheduler and live
+  quotes fetch it, so it is a second lane straight into the server. A box shows its name; its
+  one-line description is a tooltip (hover, keyboard focus, tap) or inline for all with «Show
+  descriptions». Short arrows join the rows inside a stage. From 62rem of the diagram's own width
+  the stages run left to right and the arrows between them go from box to box (Typed client →
+  Ingest receiver, market sources → Market sync and Live quotes, Run scheduler → Runner, Payload
+  builders → Client), drawn on an SVG overlay measured from the laid-out boxes; narrower, the
+  stages stack in one column with one arrow between stages. A red «You are here» marker points
+  at the client.
 
   Under it: on the demo the ingest service and bank sessions do not run; the history shown is
-  generated from the same fictional documents.
-- Stays general: kinds of sources, not the author's banks, card endings or accounts.
+  generated from the same fictional documents; market prices are real. Then the links to GitHub,
+  Privacy and the contact address.
+- Stays general: kinds of personal sources, not the author's banks, card endings or accounts
+  (market sources are public and named).
 
 **OG image:** `render-og-image.mjs` screenshots `/dashboard`; the release-time staleness note
 stays.

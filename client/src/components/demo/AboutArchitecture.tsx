@@ -1,0 +1,376 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { useTranslation } from "../../i18n";
+import { cn } from "../../cn";
+import { DASHBOARD_ALIAS_PATH } from "../../dashboardPath";
+import styles from "./AboutArchitecture.module.css";
+
+/**
+ * The About page's «How it works» diagram: Sources → Ingest → Server → Client, each stage listing
+ * its parts. Plain HTML on a CSS grid (one column when narrow, left to right from 62rem of its own
+ * width); when wide, the arrows between stages are drawn from box to box on an SVG overlay
+ * measured from the laid-out boxes. A part shows its name; its description is a tooltip on hover,
+ * keyboard focus or tap, or inline for every part with «Show descriptions».
+ */
+
+type Tone = "personal" | "market" | "server" | "client";
+
+/** An arrow between two named boxes (`data-node`), drawn only in the wide layout. */
+type EdgeSpec = {
+  from: string;
+  to: string;
+  tone: Tone;
+  /** `demo.about.arch.edges.<label>`; a line break in the copy is a second line. */
+  label: string;
+  /** Leaves from the box's left side and arrives on the target's right (the server asking ingest). */
+  back?: boolean;
+  /** The start slides along its box's side to the target's height, so the line is straight. */
+  snapFrom?: boolean;
+  /** The end slides along the target's side to the start's height. */
+  snapTo?: boolean;
+  /** Sideways offset of the vertical run, so two arrows sharing a gutter do not overlap. */
+  lane?: number;
+  labelBelow?: boolean;
+};
+
+const EDGES: readonly EdgeSpec[] = [
+  { from: "personal", to: "ingest", tone: "personal", label: "signIns", snapFrom: true, snapTo: true },
+  { from: "typed", to: "recv", tone: "personal", label: "typed", lane: -9 },
+  { from: "sched", to: "runner", tone: "server", label: "runRequests", lane: 9, back: true },
+  { from: "market", to: "sync", tone: "market", label: "marketSync", snapFrom: true },
+  { from: "market", to: "live", tone: "market", label: "marketLive", snapFrom: true, labelBelow: true },
+  { from: "builders", to: "client", tone: "client", label: "json", snapTo: true },
+];
+
+type DrawnEdge = { key: string; tone: Tone; d: string; head: string; lx: number; ly: number; label: string };
+
+/** Space kept between a sliding end and its box's corners (px). */
+const SNAP_INSET = 12;
+const CORNER_RADIUS = 7;
+const LABEL_LINE_HEIGHT = 11;
+
+const round = (n: number) => Math.round(n * 10) / 10;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+function measureEdges(board: HTMLElement, labelLines: (label: string) => number): DrawnEdge[] {
+  const origin = board.getBoundingClientRect();
+  const boxOf = (node: string) => {
+    const el = board.querySelector<HTMLElement>(`[data-node="${node}"]`);
+    if (!el) throw new Error(`about diagram: no box named ${node}`);
+    const r = el.getBoundingClientRect();
+    return { left: r.left - origin.left, right: r.right - origin.left, top: r.top - origin.top, bottom: r.bottom - origin.top };
+  };
+  return EDGES.map((e) => {
+    const a = boxOf(e.from);
+    const b = boxOf(e.to);
+    const x1 = e.back ? a.left : a.right;
+    const dir = e.back ? -1 : 1;
+    // The line stops short of the box; the arrowhead closes the gap.
+    const x2 = (e.back ? b.right : b.left) - dir * 6;
+    let y1 = (a.top + a.bottom) / 2;
+    let y2 = (b.top + b.bottom) / 2;
+    if (e.snapTo) y2 = clamp(y1, b.top + SNAP_INSET, b.bottom - SNAP_INSET);
+    if (e.snapFrom) y1 = clamp(y2, a.top + SNAP_INSET, a.bottom - SNAP_INSET);
+    const lines = labelLines(e.label);
+    let d: string;
+    let lx: number;
+    let ly: number;
+    if (Math.abs(y1 - y2) < 1) {
+      d = `M${round(x1)} ${round(y1)}H${round(x2)}`;
+      lx = (x1 + x2) / 2;
+      ly = e.labelBelow ? y1 + 14 : y1 - 7 - (lines - 1) * LABEL_LINE_HEIGHT;
+    } else {
+      const mx = (x1 + x2) / 2 + (e.lane ?? 0);
+      const r = Math.min(CORNER_RADIUS, Math.abs(y2 - y1) / 2);
+      const sy = Math.sign(y2 - y1);
+      d =
+        `M${round(x1)} ${round(y1)}H${round(mx - dir * r)}Q${round(mx)} ${round(y1)} ${round(mx)} ${round(y1 + sy * r)}` +
+        `V${round(y2 - sy * r)}Q${round(mx)} ${round(y2)} ${round(mx + dir * r)} ${round(y2)}H${round(x2)}`;
+      lx = mx;
+      ly = e.back ? Math.min(y1, y2) - 22 : (y1 + y2) / 2 + 8;
+    }
+    const tip = x2 + dir * 6;
+    const head = `${round(tip)},${round(y2)} ${round(tip - dir * 8)},${round(y2 - 4)} ${round(tip - dir * 8)},${round(y2 + 4)}`;
+    return { key: `${e.from}-${e.to}`, tone: e.tone, d, head, lx: round(lx), ly: round(ly), label: e.label };
+  });
+}
+
+const TONE_CLASS: Record<Tone, string> = {
+  personal: styles.tonePersonal,
+  market: styles.toneMarket,
+  server: styles.toneServer,
+  client: styles.toneClient,
+};
+
+function Part({
+  k,
+  node,
+  as: Tag = "div",
+  tipRight,
+  className,
+}: {
+  /** Path under `demo.about.arch` holding `name` and `desc`. */
+  k: string;
+  node?: string;
+  as?: "div" | "li";
+  tipRight?: boolean;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    // Focusable so the description shows on keyboard focus and on a tap.
+    <Tag className={cn(styles.part, tipRight && styles.tipRight, className)} tabIndex={0} data-node={node}>
+      <b>{t(`demo.about.arch.${k}.name`)}</b>
+      <span className={styles.desc}>{t(`demo.about.arch.${k}.desc`)}</span>
+    </Tag>
+  );
+}
+
+/** A short arrow down between two rows of a stage, one line per box of the row. */
+function Hop({ label, lines = 1 }: { label?: string; lines?: 1 | 2 }) {
+  return (
+    <div className={cn(styles.hop, lines === 2 && styles.hopPair)} aria-hidden="true">
+      <i />
+      {lines === 2 ? <i /> : null}
+      {label ? <em>{label}</em> : null}
+    </div>
+  );
+}
+
+function HopAcross() {
+  return (
+    <div className={styles.hopAcross} aria-hidden="true">
+      <i />
+    </div>
+  );
+}
+
+/** A stage-to-stage arrow of the stacked layout (the wide layout draws `EDGES` instead). */
+function Wire({ tone, label, back }: { tone: Tone; label: string; back?: string }) {
+  return (
+    <div className={cn(styles.wire, TONE_CLASS[tone])} aria-hidden="true">
+      <span className={styles.wireLabel}>{label}</span>
+      <i />
+      {back ? <span className={styles.wireBack}>{back}</span> : null}
+    </div>
+  );
+}
+
+function StageHeader({ title, link }: { title: string; link?: ReactNode }) {
+  return (
+    <header className={styles.stageHeader}>
+      <h3 className={styles.stageTitle}>{title}</h3>
+      {link}
+    </header>
+  );
+}
+
+const PERSONAL_PARTS = ["banks", "cards", "brokers", "pension", "lender", "home"] as const;
+const MARKET_PARTS = ["bcentral", "yahoo", "coingecko", "regulator", "funds"] as const;
+const CLIENT_PARTS = ["shows", "follows", "currency"] as const;
+
+export function AboutArchitecture({ titleId }: { titleId: string }) {
+  const { t, i18n } = useTranslation();
+  const [showAll, setShowAll] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [edges, setEdges] = useState<DrawnEdge[]>([]);
+
+  const edgeLabel = (key: string) => t(`demo.about.arch.edges.${key}`);
+
+  // Measured after layout and again whenever the board resizes; the boxes also move when the
+  // descriptions open or the language changes (the dependencies) and when the web fonts arrive.
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    const svg = svgRef.current;
+    if (!board || !svg) return;
+    let live = true;
+    const draw = () => {
+      if (!live) return;
+      // The stylesheet shows the overlay only in the wide layout (a container query).
+      const wide = getComputedStyle(svg).display !== "none";
+      const next = wide ? measureEdges(board, (label) => t(`demo.about.arch.edges.${label}`).split("\n").length) : [];
+      setEdges((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(board);
+    void document.fonts?.ready.then(draw);
+    return () => {
+      live = false;
+      ro.disconnect();
+    };
+  }, [showAll, i18n.language, t]);
+
+  return (
+    <div className={cn(styles.arch, showAll && styles.descOn)}>
+      <div className={styles.titleRow}>
+        <h2 id={titleId} className={styles.title}>
+          {t("demo.about.howTitle")}
+        </h2>
+        <label className={styles.showAll}>
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+          {t("demo.about.showDescriptions")}
+        </label>
+      </div>
+
+      <div ref={boardRef} className={styles.board}>
+        <section className={cn(styles.stage, styles.sources)}>
+          <StageHeader title={t("demo.about.arch.sources.title")} />
+          <div className={styles.subs}>
+            <div className={cn(styles.sub, styles.tonePersonal)} data-node="personal">
+              <div className={styles.subHead}>
+                <h4 className={styles.subTitle}>{t("demo.about.arch.sources.personal.title")}</h4>
+                <Link to="/panel/import-sync" className={styles.go}>
+                  {t("demo.about.arch.sources.personal.link")}
+                </Link>
+              </div>
+              <ul className={styles.parts}>
+                {PERSONAL_PARTS.map((id) => (
+                  <Part key={id} as="li" k={`sources.personal.parts.${id}`} />
+                ))}
+              </ul>
+            </div>
+            <div className={cn(styles.sub, styles.toneMarket)} data-node="market">
+              <div className={styles.subHead}>
+                <h4 className={styles.subTitle}>{t("demo.about.arch.sources.market.title")}</h4>
+                <Link to="/rates" className={styles.go}>
+                  {t("demo.about.arch.sources.market.link")}
+                </Link>
+              </div>
+              <ul className={styles.parts}>
+                {MARKET_PARTS.map((id) => (
+                  <Part key={id} as="li" k={`sources.market.parts.${id}`} />
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <Wire tone="personal" label={edgeLabel("signIns")} />
+
+        <section className={cn(styles.stage, styles.ingest, styles.tonePersonal)} data-node="ingest">
+          <StageHeader
+            title={t("demo.about.arch.ingest.title")}
+            link={
+              <Link to="/panel/import-sync" className={styles.go}>
+                {t("demo.about.arch.ingest.link")}
+              </Link>
+            }
+          />
+          <div className={styles.flow}>
+            <Part k="ingest.parts.runner" node="runner" />
+            <Hop lines={2} label={t("demo.about.arch.ingest.hops.starts")} />
+            <div className={styles.pair}>
+              <Part k="ingest.parts.web" />
+              <Part k="ingest.parts.mail" tipRight />
+            </div>
+            <Hop lines={2} label={t("demo.about.arch.ingest.hops.documents")} />
+            <Part k="ingest.parts.parsers" />
+            <Hop label={t("demo.about.arch.ingest.hops.rows")} />
+            <Part k="ingest.parts.typed" node="typed" className={styles.partOut} />
+          </div>
+        </section>
+
+        <Wire tone="personal" label={edgeLabel("typed")} back={edgeLabel("runRequestsBack")} />
+        <Wire tone="market" label={edgeLabel("marketStacked")} />
+
+        <section className={cn(styles.stage, styles.server, styles.toneServer)}>
+          <StageHeader
+            title={t("demo.about.arch.server.title")}
+            link={
+              <Link to="/panel/notifications" className={styles.go}>
+                {t("demo.about.arch.server.link")}
+              </Link>
+            }
+          />
+          <div className={styles.core}>
+            <div className={styles.intake}>
+              <div className={styles.group}>
+                <div className={cn(styles.intakeRow, styles.intakeControl)}>
+                  <Part k="server.parts.sched" node="sched" />
+                </div>
+                <div className={styles.intakeRow}>
+                  <Part k="server.parts.recv" node="recv" />
+                  <HopAcross />
+                </div>
+              </div>
+              <div className={styles.group}>
+                <div className={styles.intakeRow}>
+                  <Part k="server.parts.sync" node="sync" />
+                  <HopAcross />
+                </div>
+                <div className={styles.intakeRow}>
+                  <Part k="server.parts.live" node="live" />
+                  <HopAcross />
+                </div>
+              </div>
+            </div>
+            <Part k="server.parts.sqlite" className={styles.database} />
+            <div className={styles.compute}>
+              <div className={styles.computeRow}>
+                <HopAcross />
+                <Part k="server.parts.marks" tipRight />
+              </div>
+              <Hop />
+              <Part k="server.parts.builders" node="builders" tipRight className={styles.partOut} />
+              <div className={styles.side}>
+                <div className={styles.sideNote} aria-hidden="true">
+                  {t("demo.about.arch.server.keepFresh")}
+                </div>
+                <Part k="server.parts.registry" tipRight />
+                <Part k="server.parts.warmer" tipRight />
+              </div>
+              <div className={cn(styles.computeRow, styles.computeLast)}>
+                <HopAcross />
+                <Part k="server.parts.checks" tipRight />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <Wire tone="client" label={edgeLabel("jsonStacked")} />
+
+        <section className={cn(styles.stage, styles.client, styles.toneClient)} data-node="client">
+          <div className={styles.hereMark}>
+            <span className={styles.hereLabel}>
+              <i className={styles.hereDot} aria-hidden="true" />
+              {t("demo.about.youAreHere")}
+            </span>
+            <i className={styles.hereArrow} aria-hidden="true" />
+          </div>
+          <StageHeader title={t("demo.about.arch.client.title")} />
+          <ul className={styles.parts}>
+            {CLIENT_PARTS.map((id) => (
+              <Part key={id} as="li" k={`client.parts.${id}`} tipRight />
+            ))}
+          </ul>
+          <Link to={DASHBOARD_ALIAS_PATH} className={cn(styles.go, styles.clientLink)}>
+            {t("demo.about.openDashboard")}
+          </Link>
+        </section>
+
+        <svg ref={svgRef} className={styles.edges} aria-hidden="true">
+          {edges.map((e) => {
+            const lines = edgeLabel(e.label).split("\n");
+            return (
+              <g key={e.key} className={TONE_CLASS[e.tone]}>
+                <path className={styles.edgeLine} d={e.d} />
+                <polygon className={styles.edgeHead} points={e.head} />
+                <text className={styles.edgeLabel} x={e.lx} y={e.ly}>
+                  {lines.map((line, i) => (
+                    <tspan key={line} x={e.lx} dy={i === 0 ? 0 : LABEL_LINE_HEIGHT}>
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <p className={styles.note}>{t("demo.about.pipelineNote")}</p>
+    </div>
+  );
+}

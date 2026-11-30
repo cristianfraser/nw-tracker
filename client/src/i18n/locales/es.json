@@ -35,36 +35,231 @@
     "about": {
       "navLabel": "Acerca de",
       "title": "Bienvenido a NW Tracker",
-      "lead": "Un tracker automatizado de patrimonio y gastos. Se conecta a bancos, emisores de tarjetas, corredoras, fondos de pensiones y casillas de correo, importa cada documento apenas llega, lo cuadra con los totales de la propia fuente y valoriza cada cuenta a diario a precios de mercado.",
-      "fictional": "Esta demo muestra las finanzas de una persona ficticia: sus cartolas, estados de cuenta, liquidaciones e inversiones se generan como documentos y se importan como los reales. Se permiten algunos cambios; se deshacen al rato.",
-      "story": "La historia: un ingeniero chileno que se traslada a Austin en 2024 por una transferencia dentro de su empresa (nómina de EE. UU. con 401(k), HSA y una Roth IRA cuyos dividendos se reinvierten). Mantiene dos departamentos arrendados en Santiago con sus hipotecas, uno de ellos DFL-2, su colchón de efectivo en un fondo money market en Chile y una cuenta de ahorro en Texas, paga una tarjeta de crédito de EE. UU. y presenta dos declaraciones cada abril: primero el F22 chileno y luego el 1040 de EE. UU..",
-      "storyTax": "Residente en Chile hasta el 2024-04-14, residente en EE. UU. desde el 2024-04-15 (declarado, no inferido). 2024 se divide en ambos lados: el F22 declara los meses en Chile como residente y los arriendos posteriores con el Impuesto Adicional; el 1040 es una declaración de doble estatus. Desde 2025 Chile grava solo los arriendos, y el 1040 lleva el lado mundial: el anexo E de ambos departamentos (la pérdida sobre la asignación pasiva se arrastra), el formulario 8621 de los fondos chilenos, las opciones de INTC en el formulario 8949, y el formulario 1116 que acredita el Impuesto Adicional chileno — con un tope cercano a cero por la pérdida de arriendo, así que se arrastra. Cada abril el F22 va primero y el 1040 lee su impuesto. Mientras aún residía en Chile tuvo ETF UCITS irlandeses (CSPX, VWRA en las líneas en dólares de la Bolsa de Londres) en un bróker de EE. UU. — sin exposición al impuesto a la herencia de EE. UU. — y los vendió antes de mudarse: en manos de un residente de EE. UU. serían PFIC, así que su ganancia es una ganancia de acciones extranjeras en el F22, no una línea del 1040.",
+      "lead": "Un tracker automatizado de patrimonio y gastos, conectado a sus fuentes.",
+      "why": "Durante años llevé mi patrimonio y mis gastos en una planilla personal, y hace tiempo quería automatizarla. Este proyecto hace eso: inicia sesión en mis bancos, tarjetas, corredoras y fondos de pensiones, lee los documentos que llegan por correo y valoriza cada cuenta a diario a precios de mercado. Ya no escribo nada a mano.",
       "openDashboard": "Abrir el dashboard",
+      "storyTitle": "La historia del usuario de la demo",
+      "storyTag": "(datos ficticios)",
+      "story": {
+        "who": {
+          "label": "Quién",
+          "text": "Un ingeniero chileno ficticio. Se traslada a Austin en 2024 por una transferencia dentro de su empresa."
+        },
+        "data": {
+          "label": "Datos",
+          "text": "Generados como documentos e importados como los reales. <m>Se permiten algunos cambios; se deshacen al rato.</m>"
+        },
+        "us": {
+          "label": "EE. UU.",
+          "text": "Nómina con 401(k), HSA y una Roth IRA (dividendos reinvertidos); una tarjeta de crédito de EE. UU.; ahorros en Texas."
+        },
+        "chile": {
+          "label": "Chile",
+          "text": "Dos departamentos arrendados con sus hipotecas, uno DFL-2; colchón de efectivo en un fondo money market."
+        },
+        "taxes": {
+          "label": "Impuestos",
+          "text": "Dos declaraciones cada abril: primero el F22 chileno y luego el 1040 de EE. UU."
+        }
+      },
+      "taxMore": "El lado tributario, en detalle",
+      "tax": {
+        "residency": {
+          "label": "Residencia",
+          "text": "Chile hasta el 2024-04-14, EE. UU. desde el 2024-04-15 <m>(declarado, no inferido)</m>."
+        },
+        "y2024": {
+          "label": "2024",
+          "text": "Dividido en ambos lados. F22: residente por los meses en Chile, los arriendos posteriores con el Impuesto Adicional. 1040: doble estatus."
+        },
+        "from2025": {
+          "label": "Desde 2025",
+          "text": "Chile grava solo los arriendos; el 1040 lleva el lado mundial."
+        },
+        "forms": {
+          "label": "Anexos 1040",
+          "text": "Anexo E, ambos departamentos <m>(la pérdida sobre la asignación pasiva se arrastra)</m> · formulario 8621, los fondos chilenos · formulario 8949, opciones de INTC · formulario 1116, crédito por el Impuesto Adicional <m>(con un tope cercano a cero por la pérdida de arriendo, así que se arrastra)</m>."
+        },
+        "order": {
+          "label": "Orden",
+          "text": "Cada abril el F22 va primero; el 1040 lee su impuesto."
+        },
+        "before": {
+          "label": "Antes",
+          "text": "ETF UCITS irlandeses (CSPX, VWRA, líneas en dólares de Londres) en un bróker de EE. UU., sin exposición al impuesto a la herencia de EE. UU. Vendidos antes de la mudanza <m>(serían PFIC para un residente de EE. UU.)</m>: ganancia de acciones extranjeras en el F22, no una línea del 1040."
+        }
+      },
       "howTitle": "Cómo funciona",
+      "showDescriptions": "Mostrar descripciones",
       "youAreHere": "Estás aquí",
-      "pipeline": {
+      "arch": {
         "sources": {
           "title": "Fuentes",
-          "body": "Bancos (cartolas, movimientos diarios), emisores de tarjetas, corredoras, fondos de pensiones y de cesantía, casillas de correo (comprobantes, avisos de transferencia, liquidaciones) y datos de mercado (precios, tipos de cambio, UF).",
-          "link": "Documentos registrados"
+          "personal": {
+            "title": "Personales",
+            "link": "Documentos registrados",
+            "parts": {
+              "banks": {
+                "name": "Bancos",
+                "desc": "movimientos diarios · cartolas mensuales · saldos · avisos de transferencia · giros"
+              },
+              "cards": {
+                "name": "Emisores de tarjetas",
+                "desc": "movimientos no facturados · estados de cuenta en pesos y dólares · comprobantes de pago"
+              },
+              "brokers": {
+                "name": "Corredoras y administradoras",
+                "desc": "correos de operaciones y dividendos · historial de movimientos · posiciones · certificados"
+              },
+              "pension": {
+                "name": "Fondos de pensiones y cesantía",
+                "desc": "certificados de cotizaciones · cartolas · saldos"
+              },
+              "lender": {
+                "name": "Acreedor hipotecario",
+                "desc": "saldo y próximas cuotas desde su portal · comprobantes de pago"
+              },
+              "home": {
+                "name": "Trabajo y hogar",
+                "desc": "liquidaciones de sueldo · cuentas de servicios · boletas de supermercado y de la tienda de apps"
+              }
+            }
+          },
+          "market": {
+            "title": "Datos de mercado",
+            "link": "Tipos de cambio",
+            "parts": {
+              "bcentral": {
+                "name": "Banco Central",
+                "desc": "dólar · euro · UF · UTM · IPC"
+              },
+              "yahoo": {
+                "name": "Yahoo Finance",
+                "desc": "cierres en Nueva York, Santiago y Londres · pares de monedas · precios en vivo"
+              },
+              "coingecko": {
+                "name": "CoinGecko",
+                "desc": "cierres de cripto"
+              },
+              "regulator": {
+                "name": "Regulador de pensiones",
+                "desc": "valores cuota diarios de los fondos de pensiones y de cesantía"
+              },
+              "funds": {
+                "name": "Administradoras, CMF, SII",
+                "desc": "valores cuota y carteras de fondos · informes · IPC oficial"
+              }
+            }
+          }
         },
         "ingest": {
-          "title": "Servicio de ingesta",
-          "body": "Inicia sesión, descarga, lee PDFs y planillas y envía datos tipados al servidor. Corre cada noche a las 22:00 y revisa cada hora.",
-          "link": "Historial de corridas"
+          "title": "Ingesta",
+          "link": "Historial de corridas",
+          "parts": {
+            "runner": {
+              "name": "Ejecutor",
+              "desc": "cada noche a las 22:00 y una revisión por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+            },
+            "web": {
+              "name": "Sesiones web",
+              "desc": "un navegador real inicia sesión en los sitios del banco, las tarjetas, las pensiones, el acreedor y las remuneraciones"
+            },
+            "mail": {
+              "name": "Lector de correo",
+              "desc": "un solo lector IMAP para estados de cuenta, comprobantes y avisos; omite lo que ya tiene"
+            },
+            "parsers": {
+              "name": "Parsers",
+              "desc": "lectores de PDF, planillas y OCR; un estado de cuenta debe cuadrar con sus totales impresos"
+            },
+            "typed": {
+              "name": "Cliente tipado",
+              "desc": "un sobre, un tipo por significado: card.statement, bank_account.movements, …; reenvía si no hay respuesta"
+            }
+          },
+          "hops": {
+            "starts": "inicia",
+            "documents": "documentos",
+            "rows": "filas cuadradas"
+          }
         },
         "server": {
           "title": "Servidor",
-          "body": "El único que escribe en la base de datos. Cuadra cada importación con los totales y saldos del propio banco, valoriza cada cuenta a diario y avisa cuando algo no calza.",
-          "link": "Notificaciones"
+          "link": "Notificaciones",
+          "keepFresh": "↑ mantienen al día lo ya calculado",
+          "parts": {
+            "sched": {
+              "name": "Planificador + cola de trabajos",
+              "desc": "decide cuándo corre el servicio de ingesta; las corridas nocturnas, las de cada hora y los deploys esperan su turno"
+            },
+            "recv": {
+              "name": "Receptor de ingesta",
+              "desc": "valida cada envío y lo aplica en una sola transacción; un reenvío no cambia nada"
+            },
+            "sync": {
+              "name": "Sync de mercado",
+              "desc": "precios de cierre, tipos de cambio y valores cuota, cada fuente a su propio ritmo"
+            },
+            "live": {
+              "name": "Precios en vivo",
+              "desc": "flujo de precios más una consulta cada 2 minutos durante las sesiones"
+            },
+            "sqlite": {
+              "name": "SQLite",
+              "desc": "un archivo · los triggers registran cada cambio · respaldos diarios verificados"
+            },
+            "marks": {
+              "name": "Caché de marcas diarias",
+              "desc": "lo que cada cuenta tiene cada día; valor = cantidad × precio, convertido una sola vez"
+            },
+            "builders": {
+              "name": "Constructores de respuestas",
+              "desc": "cada total, serie y tabla se calcula aquí, en la moneda de visualización, y se sirve como JSON"
+            },
+            "registry": {
+              "name": "Registro de caché",
+              "desc": "el registro de cambios de SQLite y cada movimiento de precio descartan solo las entradas que leyeron lo que cambió"
+            },
+            "warmer": {
+              "name": "Precalentador de caché",
+              "desc": "recalcula las páginas fuera de las solicitudes; las solicitudes van primero"
+            },
+            "checks": {
+              "name": "Controles y notificaciones",
+              "desc": "los saldos y cupos del propio banco contra el registro · documentos atrasados · corridas fallidas"
+            }
+          }
         },
         "client": {
           "title": "Cliente",
-          "body": "Muestra lo que calculó el servidor y nunca lo recalcula.",
-          "link": "Abrir el dashboard"
+          "parts": {
+            "shows": {
+              "name": "Muestra, nunca recalcula",
+              "desc": "elige los bloques que el servidor ya calculó"
+            },
+            "follows": {
+              "name": "Sigue al mercado",
+              "desc": "vuelve a consultar cuando un precio se mueve"
+            },
+            "currency": {
+              "name": "Cualquier moneda, dos idiomas",
+              "desc": "CLP · USD · EUR · es · en"
+            }
+          }
+        },
+        "edges": {
+          "signIns": "inicios de sesión\ncorreo · PDFs",
+          "typed": "datos\ntipados",
+          "runRequests": "pide\ncorridas",
+          "runRequestsBack": "◂ pide corridas",
+          "marketSync": "cierres, tipos de cambio, valores cuota · al ritmo de cada fuente",
+          "marketLive": "precios en vivo mientras un mercado está abierto",
+          "marketStacked": "los trae el propio servidor: cada fuente a su ritmo, precios en vivo mientras un mercado está abierto",
+          "json": "JSON",
+          "jsonStacked": "JSON\ncalculado una vez"
         }
       },
-      "pipelineNote": "En la demo no corren el servicio de ingesta ni las sesiones bancarias; el historial que se muestra se genera a partir de los mismos documentos ficticios.",
+      "pipelineNote": "En la demo no corren el servicio de ingesta ni las sesiones bancarias: el historial de corridas se genera a partir de los mismos documentos ficticios. Los precios de mercado son reales.",
       "source": "Código en GitHub",
       "contact": "Preguntas: <mail>{{email}}</mail>"
     },

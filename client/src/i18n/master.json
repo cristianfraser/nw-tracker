@@ -84,60 +84,370 @@
         "es": "Bienvenido a NW Tracker"
       },
       "lead": {
-        "en": "An automated net-worth and expense tracker. It connects to banks, card issuers, brokers, pension funds and mailboxes, imports each statement as it arrives, checks it against the source's own totals, and values every account daily at market prices.",
-        "es": "Un tracker automatizado de patrimonio y gastos. Se conecta a bancos, emisores de tarjetas, corredoras, fondos de pensiones y casillas de correo, importa cada documento apenas llega, lo cuadra con los totales de la propia fuente y valoriza cada cuenta a diario a precios de mercado."
+        "en": "An automated net-worth and expense tracker, connected to its sources.",
+        "es": "Un tracker automatizado de patrimonio y gastos, conectado a sus fuentes."
       },
-      "fictional": {
-        "en": "This demo shows a fictional person's finances: their bank and card statements, payslips and investment records are generated as documents and imported the way real ones are. A few edits are allowed; they are undone after a while.",
-        "es": "Esta demo muestra las finanzas de una persona ficticia: sus cartolas, estados de cuenta, liquidaciones e inversiones se generan como documentos y se importan como los reales. Se permiten algunos cambios; se deshacen al rato."
-      },
-      "story": {
-        "en": "The story: a Chilean engineer who moves to Austin in 2024 on an intracompany transfer (a US payroll with 401(k), HSA and a Roth IRA whose dividends are reinvested). He keeps two rented apartments in Santiago with their mortgages, one of them DFL-2, his cash cushion in a money-market fund in Chile and a savings account in Texas, pays a US credit card, and files two returns every April: the Chilean F22 first, then the US 1040.",
-        "es": "La historia: un ingeniero chileno que se traslada a Austin en 2024 por una transferencia dentro de su empresa (nómina de EE. UU. con 401(k), HSA y una Roth IRA cuyos dividendos se reinvierten). Mantiene dos departamentos arrendados en Santiago con sus hipotecas, uno de ellos DFL-2, su colchón de efectivo en un fondo money market en Chile y una cuenta de ahorro en Texas, paga una tarjeta de crédito de EE. UU. y presenta dos declaraciones cada abril: primero el F22 chileno y luego el 1040 de EE. UU.."
-      },
-      "storyTax": {
-        "en": "A Chilean resident until 2024-04-14, a US resident from 2024-04-15 (declared, not inferred). 2024 is split on both sides: the F22 declares the Chilean months as a resident and the rents after the move under the Impuesto Adicional; the 1040 is a dual-status return. From 2025 Chile taxes only the rents, and the 1040 carries the worldwide side: Schedule E for both apartments (the loss above the passive allowance carried forward), Form 8621 for the Chilean funds, the INTC options on Form 8949, and Form 1116 crediting Chile's Impuesto Adicional — capped near zero by the rental loss, so it carries forward. Each April the F22 comes first and the 1040 reads its tax. While still a Chilean resident he held Irish UCITS ETFs (CSPX, VWRA on the London Stock Exchange's dollar lines) at a US broker — no US estate-tax exposure — and sold them before the move: in a US resident's hands they would be PFICs, so their gain is a foreign share gain on the F22, not a 1040 line.",
-        "es": "Residente en Chile hasta el 2024-04-14, residente en EE. UU. desde el 2024-04-15 (declarado, no inferido). 2024 se divide en ambos lados: el F22 declara los meses en Chile como residente y los arriendos posteriores con el Impuesto Adicional; el 1040 es una declaración de doble estatus. Desde 2025 Chile grava solo los arriendos, y el 1040 lleva el lado mundial: el anexo E de ambos departamentos (la pérdida sobre la asignación pasiva se arrastra), el formulario 8621 de los fondos chilenos, las opciones de INTC en el formulario 8949, y el formulario 1116 que acredita el Impuesto Adicional chileno — con un tope cercano a cero por la pérdida de arriendo, así que se arrastra. Cada abril el F22 va primero y el 1040 lee su impuesto. Mientras aún residía en Chile tuvo ETF UCITS irlandeses (CSPX, VWRA en las líneas en dólares de la Bolsa de Londres) en un bróker de EE. UU. — sin exposición al impuesto a la herencia de EE. UU. — y los vendió antes de mudarse: en manos de un residente de EE. UU. serían PFIC, así que su ganancia es una ganancia de acciones extranjeras en el F22, no una línea del 1040."
+      "why": {
+        "en": "For years I kept my net worth and expenses in a personal spreadsheet, and I had wanted to automate it for a while. This project does that: it signs in to my banks, cards, brokers and pension funds, reads the statements that arrive by mail, and values each account daily at market prices. I no longer type anything in.",
+        "es": "Durante años llevé mi patrimonio y mis gastos en una planilla personal, y hace tiempo quería automatizarla. Este proyecto hace eso: inicia sesión en mis bancos, tarjetas, corredoras y fondos de pensiones, lee los documentos que llegan por correo y valoriza cada cuenta a diario a precios de mercado. Ya no escribo nada a mano."
       },
       "openDashboard": {
         "en": "Open the dashboard",
         "es": "Abrir el dashboard"
       },
+      "storyTitle": {
+        "en": "The demo user's story",
+        "es": "La historia del usuario de la demo"
+      },
+      "storyTag": {
+        "en": "(fictional data)",
+        "es": "(datos ficticios)"
+      },
+      "story": {
+        "who": {
+          "label": {
+            "en": "Who",
+            "es": "Quién"
+          },
+          "text": {
+            "en": "A fictional Chilean engineer. Moves to Austin in 2024 on an intracompany transfer.",
+            "es": "Un ingeniero chileno ficticio. Se traslada a Austin en 2024 por una transferencia dentro de su empresa."
+          }
+        },
+        "data": {
+          "label": {
+            "en": "Data",
+            "es": "Datos"
+          },
+          "text": {
+            "en": "Generated as documents, imported the way real ones are. <m>A few edits are allowed; they are undone after a while.</m>",
+            "es": "Generados como documentos e importados como los reales. <m>Se permiten algunos cambios; se deshacen al rato.</m>"
+          }
+        },
+        "us": {
+          "label": {
+            "en": "US side",
+            "es": "EE. UU."
+          },
+          "text": {
+            "en": "Payroll with 401(k), HSA and a Roth IRA (dividends reinvested); a US credit card; savings in Texas.",
+            "es": "Nómina con 401(k), HSA y una Roth IRA (dividendos reinvertidos); una tarjeta de crédito de EE. UU.; ahorros en Texas."
+          }
+        },
+        "chile": {
+          "label": {
+            "en": "Chile side",
+            "es": "Chile"
+          },
+          "text": {
+            "en": "Two rented apartments with mortgages, one DFL-2; cash cushion in a money-market fund.",
+            "es": "Dos departamentos arrendados con sus hipotecas, uno DFL-2; colchón de efectivo en un fondo money market."
+          }
+        },
+        "taxes": {
+          "label": {
+            "en": "Taxes",
+            "es": "Impuestos"
+          },
+          "text": {
+            "en": "Two returns every April: the Chilean F22 first, then the US 1040.",
+            "es": "Dos declaraciones cada abril: primero el F22 chileno y luego el 1040 de EE. UU."
+          }
+        }
+      },
+      "taxMore": {
+        "en": "The tax side, in detail",
+        "es": "El lado tributario, en detalle"
+      },
+      "tax": {
+        "residency": {
+          "label": {
+            "en": "Residency",
+            "es": "Residencia"
+          },
+          "text": {
+            "en": "Chile until 2024-04-14, US from 2024-04-15 <m>(declared, not inferred)</m>.",
+            "es": "Chile hasta el 2024-04-14, EE. UU. desde el 2024-04-15 <m>(declarado, no inferido)</m>."
+          }
+        },
+        "y2024": {
+          "label": {
+            "en": "2024",
+            "es": "2024"
+          },
+          "text": {
+            "en": "Split both ways. F22: resident for the Chilean months, rents after the move under the Impuesto Adicional. 1040: dual-status.",
+            "es": "Dividido en ambos lados. F22: residente por los meses en Chile, los arriendos posteriores con el Impuesto Adicional. 1040: doble estatus."
+          }
+        },
+        "from2025": {
+          "label": {
+            "en": "From 2025",
+            "es": "Desde 2025"
+          },
+          "text": {
+            "en": "Chile taxes only the rents; the 1040 carries the worldwide side.",
+            "es": "Chile grava solo los arriendos; el 1040 lleva el lado mundial."
+          }
+        },
+        "forms": {
+          "label": {
+            "en": "1040 forms",
+            "es": "Anexos 1040"
+          },
+          "text": {
+            "en": "Schedule E, both apartments <m>(loss above the passive allowance carried forward)</m> · Form 8621, the Chilean funds · Form 8949, INTC options · Form 1116, credit for the Impuesto Adicional <m>(capped near zero by the rental loss, so it carries forward)</m>.",
+            "es": "Anexo E, ambos departamentos <m>(la pérdida sobre la asignación pasiva se arrastra)</m> · formulario 8621, los fondos chilenos · formulario 8949, opciones de INTC · formulario 1116, crédito por el Impuesto Adicional <m>(con un tope cercano a cero por la pérdida de arriendo, así que se arrastra)</m>."
+          }
+        },
+        "order": {
+          "label": {
+            "en": "Order",
+            "es": "Orden"
+          },
+          "text": {
+            "en": "Each April the F22 comes first; the 1040 reads its tax.",
+            "es": "Cada abril el F22 va primero; el 1040 lee su impuesto."
+          }
+        },
+        "before": {
+          "label": {
+            "en": "Before",
+            "es": "Antes"
+          },
+          "text": {
+            "en": "Irish UCITS ETFs (CSPX, VWRA, London's dollar lines) at a US broker, no US estate-tax exposure. Sold before the move <m>(PFICs for a US resident)</m>: a foreign share gain on the F22, not a 1040 line.",
+            "es": "ETF UCITS irlandeses (CSPX, VWRA, líneas en dólares de Londres) en un bróker de EE. UU., sin exposición al impuesto a la herencia de EE. UU. Vendidos antes de la mudanza <m>(serían PFIC para un residente de EE. UU.)</m>: ganancia de acciones extranjeras en el F22, no una línea del 1040."
+          }
+        }
+      },
       "howTitle": {
         "en": "How it works",
         "es": "Cómo funciona"
+      },
+      "showDescriptions": {
+        "en": "Show descriptions",
+        "es": "Mostrar descripciones"
       },
       "youAreHere": {
         "en": "You are here",
         "es": "Estás aquí"
       },
-      "pipeline": {
+      "arch": {
         "sources": {
           "title": {
             "en": "Sources",
             "es": "Fuentes"
           },
-          "body": {
-            "en": "Banks (statements, daily movements), card issuers, brokers, pension and unemployment funds, mailboxes (receipts, transfer notices, payslips) and market data (prices, exchange rates, UF).",
-            "es": "Bancos (cartolas, movimientos diarios), emisores de tarjetas, corredoras, fondos de pensiones y de cesantía, casillas de correo (comprobantes, avisos de transferencia, liquidaciones) y datos de mercado (precios, tipos de cambio, UF)."
+          "personal": {
+            "title": {
+              "en": "Personal",
+              "es": "Personales"
+            },
+            "link": {
+              "en": "Documents on record",
+              "es": "Documentos registrados"
+            },
+            "parts": {
+              "banks": {
+                "name": {
+                  "en": "Banks",
+                  "es": "Bancos"
+                },
+                "desc": {
+                  "en": "daily movements · monthly statements · balances · transfer notices · wires",
+                  "es": "movimientos diarios · cartolas mensuales · saldos · avisos de transferencia · giros"
+                }
+              },
+              "cards": {
+                "name": {
+                  "en": "Card issuers",
+                  "es": "Emisores de tarjetas"
+                },
+                "desc": {
+                  "en": "unbilled movements · statements in pesos and dollars · payment receipts",
+                  "es": "movimientos no facturados · estados de cuenta en pesos y dólares · comprobantes de pago"
+                }
+              },
+              "brokers": {
+                "name": {
+                  "en": "Brokers and fund managers",
+                  "es": "Corredoras y administradoras"
+                },
+                "desc": {
+                  "en": "trade and dividend mails · movement history · positions · certificates",
+                  "es": "correos de operaciones y dividendos · historial de movimientos · posiciones · certificados"
+                }
+              },
+              "pension": {
+                "name": {
+                  "en": "Pension and unemployment funds",
+                  "es": "Fondos de pensiones y cesantía"
+                },
+                "desc": {
+                  "en": "contribution certificates · statements · balances",
+                  "es": "certificados de cotizaciones · cartolas · saldos"
+                }
+              },
+              "lender": {
+                "name": {
+                  "en": "Mortgage lender",
+                  "es": "Acreedor hipotecario"
+                },
+                "desc": {
+                  "en": "balance and next cuotas from its portal · payment receipts",
+                  "es": "saldo y próximas cuotas desde su portal · comprobantes de pago"
+                }
+              },
+              "home": {
+                "name": {
+                  "en": "Work and home",
+                  "es": "Trabajo y hogar"
+                },
+                "desc": {
+                  "en": "payslips · utility bills · grocery and app-store receipts",
+                  "es": "liquidaciones de sueldo · cuentas de servicios · boletas de supermercado y de la tienda de apps"
+                }
+              }
+            }
           },
-          "link": {
-            "en": "Documents on record",
-            "es": "Documentos registrados"
+          "market": {
+            "title": {
+              "en": "Market data",
+              "es": "Datos de mercado"
+            },
+            "link": {
+              "en": "Exchange rates",
+              "es": "Tipos de cambio"
+            },
+            "parts": {
+              "bcentral": {
+                "name": {
+                  "en": "Banco Central",
+                  "es": "Banco Central"
+                },
+                "desc": {
+                  "en": "dollar · euro · UF · UTM · IPC",
+                  "es": "dólar · euro · UF · UTM · IPC"
+                }
+              },
+              "yahoo": {
+                "name": {
+                  "en": "Yahoo Finance",
+                  "es": "Yahoo Finance"
+                },
+                "desc": {
+                  "en": "closes in New York, Santiago and London · currency pairs · live price stream",
+                  "es": "cierres en Nueva York, Santiago y Londres · pares de monedas · precios en vivo"
+                }
+              },
+              "coingecko": {
+                "name": {
+                  "en": "CoinGecko",
+                  "es": "CoinGecko"
+                },
+                "desc": {
+                  "en": "crypto closes",
+                  "es": "cierres de cripto"
+                }
+              },
+              "regulator": {
+                "name": {
+                  "en": "Pension regulator",
+                  "es": "Regulador de pensiones"
+                },
+                "desc": {
+                  "en": "daily unit values of pension and unemployment funds",
+                  "es": "valores cuota diarios de los fondos de pensiones y de cesantía"
+                }
+              },
+              "funds": {
+                "name": {
+                  "en": "Fund managers, CMF, SII",
+                  "es": "Administradoras, CMF, SII"
+                },
+                "desc": {
+                  "en": "fund unit values and holdings · filings · official IPC",
+                  "es": "valores cuota y carteras de fondos · informes · IPC oficial"
+                }
+              }
+            }
           }
         },
         "ingest": {
           "title": {
-            "en": "Ingest service",
-            "es": "Servicio de ingesta"
-          },
-          "body": {
-            "en": "Signs in, fetches, reads PDFs and spreadsheets and sends typed payloads to the server. Runs nightly at 22:00 and polls hourly.",
-            "es": "Inicia sesión, descarga, lee PDFs y planillas y envía datos tipados al servidor. Corre cada noche a las 22:00 y revisa cada hora."
+            "en": "Ingest",
+            "es": "Ingesta"
           },
           "link": {
             "en": "Run history",
             "es": "Historial de corridas"
+          },
+          "parts": {
+            "runner": {
+              "name": {
+                "en": "Runner",
+                "es": "Ejecutor"
+              },
+              "desc": {
+                "en": "nightly at 22:00 and an hourly poll, started by the server; one failed step never stops the rest",
+                "es": "cada noche a las 22:00 y una revisión por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+              }
+            },
+            "web": {
+              "name": {
+                "en": "Web sessions",
+                "es": "Sesiones web"
+              },
+              "desc": {
+                "en": "a real browser signs in to bank, card, pension, lender and payroll sites",
+                "es": "un navegador real inicia sesión en los sitios del banco, las tarjetas, las pensiones, el acreedor y las remuneraciones"
+              }
+            },
+            "mail": {
+              "name": {
+                "en": "Mail fetcher",
+                "es": "Lector de correo"
+              },
+              "desc": {
+                "en": "one IMAP reader for statements, receipts and notices; skips what it already has",
+                "es": "un solo lector IMAP para estados de cuenta, comprobantes y avisos; omite lo que ya tiene"
+              }
+            },
+            "parsers": {
+              "name": {
+                "en": "Parsers",
+                "es": "Parsers"
+              },
+              "desc": {
+                "en": "PDF, spreadsheet and OCR readers; a statement must add up to its printed totals",
+                "es": "lectores de PDF, planillas y OCR; un estado de cuenta debe cuadrar con sus totales impresos"
+              }
+            },
+            "typed": {
+              "name": {
+                "en": "Typed client",
+                "es": "Cliente tipado"
+              },
+              "desc": {
+                "en": "one envelope, one kind per meaning: card.statement, bank_account.movements, …; resends when unanswered",
+                "es": "un sobre, un tipo por significado: card.statement, bank_account.movements, …; reenvía si no hay respuesta"
+              }
+            }
+          },
+          "hops": {
+            "starts": {
+              "en": "starts",
+              "es": "inicia"
+            },
+            "documents": {
+              "en": "documents",
+              "es": "documentos"
+            },
+            "rows": {
+              "en": "checked rows",
+              "es": "filas cuadradas"
+            }
           }
         },
         "server": {
@@ -145,13 +455,115 @@
             "en": "Server",
             "es": "Servidor"
           },
-          "body": {
-            "en": "The only writer of the database. Checks each import against the bank's own totals and balances, values every account daily and raises a notification when something disagrees.",
-            "es": "El único que escribe en la base de datos. Cuadra cada importación con los totales y saldos del propio banco, valoriza cada cuenta a diario y avisa cuando algo no calza."
-          },
           "link": {
             "en": "Notifications",
             "es": "Notificaciones"
+          },
+          "keepFresh": {
+            "en": "↑ keep built payloads fresh",
+            "es": "↑ mantienen al día lo ya calculado"
+          },
+          "parts": {
+            "sched": {
+              "name": {
+                "en": "Run scheduler + job queue",
+                "es": "Planificador + cola de trabajos"
+              },
+              "desc": {
+                "en": "decides when the ingest service runs; nightly, hourly and deploys wait their turn",
+                "es": "decide cuándo corre el servicio de ingesta; las corridas nocturnas, las de cada hora y los deploys esperan su turno"
+              }
+            },
+            "recv": {
+              "name": {
+                "en": "Ingest receiver",
+                "es": "Receptor de ingesta"
+              },
+              "desc": {
+                "en": "validates each payload, applies it in one transaction; a resend is a no-op",
+                "es": "valida cada envío y lo aplica en una sola transacción; un reenvío no cambia nada"
+              }
+            },
+            "sync": {
+              "name": {
+                "en": "Market sync",
+                "es": "Sync de mercado"
+              },
+              "desc": {
+                "en": "end-of-day prices, rates and unit values, each source on its own clock",
+                "es": "precios de cierre, tipos de cambio y valores cuota, cada fuente a su propio ritmo"
+              }
+            },
+            "live": {
+              "name": {
+                "en": "Live quotes",
+                "es": "Precios en vivo"
+              },
+              "desc": {
+                "en": "price stream plus a 2-minute poll during sessions",
+                "es": "flujo de precios más una consulta cada 2 minutos durante las sesiones"
+              }
+            },
+            "sqlite": {
+              "name": {
+                "en": "SQLite",
+                "es": "SQLite"
+              },
+              "desc": {
+                "en": "one file · triggers log every change · verified daily snapshots",
+                "es": "un archivo · los triggers registran cada cambio · respaldos diarios verificados"
+              }
+            },
+            "marks": {
+              "name": {
+                "en": "Daily mark cache",
+                "es": "Caché de marcas diarias"
+              },
+              "desc": {
+                "en": "what each account holds each day; value = quantity × price, converted once",
+                "es": "lo que cada cuenta tiene cada día; valor = cantidad × precio, convertido una sola vez"
+              }
+            },
+            "builders": {
+              "name": {
+                "en": "Payload builders",
+                "es": "Constructores de respuestas"
+              },
+              "desc": {
+                "en": "every total, series and table is built here, in the display currency, and served as JSON",
+                "es": "cada total, serie y tabla se calcula aquí, en la moneda de visualización, y se sirve como JSON"
+              }
+            },
+            "registry": {
+              "name": {
+                "en": "Cache registry",
+                "es": "Registro de caché"
+              },
+              "desc": {
+                "en": "SQLite's change log and each price tick drop only the entries that read what changed",
+                "es": "el registro de cambios de SQLite y cada movimiento de precio descartan solo las entradas que leyeron lo que cambió"
+              }
+            },
+            "warmer": {
+              "name": {
+                "en": "Cache warmer",
+                "es": "Precalentador de caché"
+              },
+              "desc": {
+                "en": "rebuilds page bundles off-request; requests go first",
+                "es": "recalcula las páginas fuera de las solicitudes; las solicitudes van primero"
+              }
+            },
+            "checks": {
+              "name": {
+                "en": "Checks and notifications",
+                "es": "Controles y notificaciones"
+              },
+              "desc": {
+                "en": "the bank's own balances and credit limits against the ledger · late documents · failed runs",
+                "es": "los saldos y cupos del propio banco contra el registro · documentos atrasados · corridas fallidas"
+              }
+            }
           }
         },
         "client": {
@@ -159,19 +571,81 @@
             "en": "Client",
             "es": "Cliente"
           },
-          "body": {
-            "en": "Shows what the server computed and never recalculates it.",
-            "es": "Muestra lo que calculó el servidor y nunca lo recalcula."
+          "parts": {
+            "shows": {
+              "name": {
+                "en": "Shows, never recalculates",
+                "es": "Muestra, nunca recalcula"
+              },
+              "desc": {
+                "en": "picks the server's precomputed blocks",
+                "es": "elige los bloques que el servidor ya calculó"
+              }
+            },
+            "follows": {
+              "name": {
+                "en": "Follows the market",
+                "es": "Sigue al mercado"
+              },
+              "desc": {
+                "en": "refetches when a price moves",
+                "es": "vuelve a consultar cuando un precio se mueve"
+              }
+            },
+            "currency": {
+              "name": {
+                "en": "Any currency, two languages",
+                "es": "Cualquier moneda, dos idiomas"
+              },
+              "desc": {
+                "en": "CLP · USD · EUR · es · en",
+                "es": "CLP · USD · EUR · es · en"
+              }
+            }
+          }
+        },
+        "edges": {
+          "signIns": {
+            "en": "sign-ins\nmail · PDFs",
+            "es": "inicios de sesión\ncorreo · PDFs"
           },
-          "link": {
-            "en": "Open the dashboard",
-            "es": "Abrir el dashboard"
+          "typed": {
+            "en": "typed\npayloads",
+            "es": "datos\ntipados"
+          },
+          "runRequests": {
+            "en": "run\nrequests",
+            "es": "pide\ncorridas"
+          },
+          "runRequestsBack": {
+            "en": "◂ run requests",
+            "es": "◂ pide corridas"
+          },
+          "marketSync": {
+            "en": "closes, rates, unit values · on each source's clock",
+            "es": "cierres, tipos de cambio, valores cuota · al ritmo de cada fuente"
+          },
+          "marketLive": {
+            "en": "price stream while a market is open",
+            "es": "precios en vivo mientras un mercado está abierto"
+          },
+          "marketStacked": {
+            "en": "fetched by the server itself: each source on its own clock, prices streamed while a market is open",
+            "es": "los trae el propio servidor: cada fuente a su ritmo, precios en vivo mientras un mercado está abierto"
+          },
+          "json": {
+            "en": "JSON",
+            "es": "JSON"
+          },
+          "jsonStacked": {
+            "en": "JSON\nbuilt once",
+            "es": "JSON\ncalculado una vez"
           }
         }
       },
       "pipelineNote": {
-        "en": "On the demo the ingest service and bank sessions do not run; the history shown is generated from the same fictional documents.",
-        "es": "En la demo no corren el servicio de ingesta ni las sesiones bancarias; el historial que se muestra se genera a partir de los mismos documentos ficticios."
+        "en": "On the demo the ingest service and bank sessions do not run: the run history is generated from the same fictional documents. Market prices are real.",
+        "es": "En la demo no corren el servicio de ingesta ni las sesiones bancarias: el historial de corridas se genera a partir de los mismos documentos ficticios. Los precios de mercado son reales."
       },
       "source": {
         "en": "Source on GitHub",
