@@ -68,8 +68,8 @@ export function createManualCcInstallmentPurchase(
       .prepare(
         `INSERT INTO cc_installment_purchases (
            account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
-           cuotas_totales, merchant, description_merged, source, source_line_id
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)`
+           cuotas_totales, merchant, description_merged, source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual')`
       )
       .run(
         accountId,
@@ -79,8 +79,7 @@ export function createManualCcInstallmentPurchase(
         principal,
         cuotas,
         merchant,
-        input.description?.trim() || null,
-        opts?.sourceLineId ?? null
+        input.description?.trim() || null
       );
 
     const purchaseId = Number(r.lastInsertRowid);

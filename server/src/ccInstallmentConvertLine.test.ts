@@ -5,6 +5,7 @@ import {
   createManualCcInstallmentPurchase,
 } from "./ccInstallmentManual.js";
 import { buildCcExpenseLines } from "./flowsExpenses.js";
+import { sourceLinesOfPlans } from "./ccCrossImportDedupe.js";
 import { loadCcExpenseCategoryMaps } from "./ccExpenseCategories.js";
 import { mergeInstallmentPurchaseTotalsIntoLines } from "./ccInstallmentPurchaseTotalLines.js";
 import {
@@ -53,7 +54,6 @@ describe("convertStatementLineToInstallmentPurchase", () => {
 
   afterEach(() => {
     if (statementId != null) {
-      db.prepare(`DELETE FROM cc_installment_purchases WHERE source_line_id IN (SELECT id FROM cc_statement_lines WHERE statement_id = ?)`).run(statementId);
       db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id = ?`).run(statementId);
       db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statementId);
     }
@@ -87,13 +87,14 @@ describe("convertStatementLineToInstallmentPurchase", () => {
 
     const purchases = db
       .prepare(
-        `SELECT total_amount_clp, source_line_id FROM cc_installment_purchases
+        `SELECT id, total_amount_clp FROM cc_installment_purchases
          WHERE account_id = ? AND canonical_row_id LIKE 'manual-%'`
       )
-      .all(accountId) as { total_amount_clp: number; source_line_id: number | null }[];
+      .all(accountId) as { id: number; total_amount_clp: number }[];
     expect(purchases).toHaveLength(1);
     expect(purchases[0].total_amount_clp).toBe(1_267_034);
-    expect(purchases[0].source_line_id).toBe(lineA);
+    // The plan knows its line by the line on its flow.
+    expect(sourceLinesOfPlans(accountId).get(purchases[0].id)).toBe(lineA);
 
     // The expense is the plan's: the converted line no longer lists as a one-shot.
     const lines = buildCcExpenseLines([accountId]);
