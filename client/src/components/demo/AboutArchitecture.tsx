@@ -153,6 +153,7 @@ function Part({
           onOpenChange={setOpen}
           ariaLabel={name}
           interactive={false}
+          placement="top"
           className={styles.card}
           onMouseEnter={cancel}
           onMouseLeave={() => schedule(false)}
