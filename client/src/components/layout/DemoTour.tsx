@@ -49,7 +49,8 @@ const STEPS: readonly TourStep[] = [
   { id: "flows", route: DASHBOARD_PATH, targets: [{ selector: '[data-tile="flows-periods"]', fit: "content" }, '[data-tour="nav-flows"]'] },
   { id: "retirement", route: "/inversiones/retiro", targets: [".cards-strip"] },
   { id: "taxes", route: "/tax-return", targets: ['[role="tablist"]'] },
-  { id: "end" },
+  // The tour ends where it started: back on the dashboard.
+  { id: "end", route: DASHBOARD_PATH },
 ];
 
 /** Whether the welcome opens on this load: not closed, and within a day of the first visit. */
