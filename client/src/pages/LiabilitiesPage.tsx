@@ -8,10 +8,10 @@ import {
   useHeldLiabilitiesGlance,
   useHeldMortgageGroupGlance,
   useHeldPortfolioGroupBundle,
-  usePortfolioGroupCcLanes,
+  useHeldPortfolioGroupCcLanes,
   useSidebarNav,
 } from "../queries/hooks";
-import { dailyPayloadPending, queryLoadError, queryShowsLoading } from "../queries/pageShapeReady";
+import { dailyPayloadPending } from "../queries/pageShapeReady";
 import { findBestNavNodeForPathname } from "../portfolioNavFromApi";
 import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { DASHBOARD_PATH } from "../dashboardPath";
@@ -30,7 +30,8 @@ import { LiabilitiesUpcomingList } from "../components/liabilities/LiabilitiesUp
 import depto from "../components/depto/Depto.module.css";
 import mortgageStyles from "../components/liabilities/MortgageGroup.module.css";
 import styles from "../components/liabilities/Liabilities.module.css";
-import type { CcGroupLanesResponse, LiabilitiesGlanceDto, NavTreeNodeDto } from "../types";
+import { emptyCcGroupLanes } from "../placeholders/ccGroupLanesPlaceholder";
+import type { LiabilitiesGlanceDto, NavTreeNodeDto } from "../types";
 
 const BLANK = " ";
 /** The two groups the page is made of (their nav nodes and their pages). */
@@ -38,16 +39,6 @@ const CREDIT_CARD_SLUG = "liabilities_credit_card";
 const MORTGAGE_SLUG = "liabilities_mortgage";
 const CREDIT_CARD_PATH = "/liabilities/credit-card";
 const MORTGAGE_PATH = "/liabilities/mortgage";
-
-/** The lanes' frame while the first payload loads (`CreditCardGroupSection`'s, dimmed). */
-const EMPTY_LANES: CcGroupLanesResponse = {
-  billing_currency: "clp", // convention-ok: placeholder frame only; every figure is zero and dimmed
-  today_iso: "",
-  axis: { start_iso: "", end_iso: "", days: 1, today_share: 0, ticks: [] },
-  total: { owed: [], owed_total: 0, cuotas_ahead: 0, cupo: null, next_payment: null },
-  cards: [],
-  upcoming_months: [],
-};
 
 /**
  * Pasivos (`/liabilities`): the two debt group pages composed. The head is the mortgage page's
@@ -75,7 +66,7 @@ export function LiabilitiesPage() {
   // Before the head answers, a group is drawn (dimmed); the head then says which ones exist.
   const hasCards = glance == null || glance.cards != null;
   const hasMortgage = glance == null || glance.mortgage != null;
-  const lanesQuery = usePortfolioGroupCcLanes(CREDIT_CARD_SLUG, Boolean(slug) && hasCards);
+  const lanesQuery = useHeldPortfolioGroupCcLanes("liabilities.ccLanes", CREDIT_CARD_SLUG, displayUnit, Boolean(slug) && hasCards);
   const mortgageQuery = useHeldMortgageGroupGlance("liabilities.mortgage", hasMortgage && slug ? MORTGAGE_SLUG : undefined, displayUnit);
 
   const error = glanceQuery.error;
@@ -90,9 +81,9 @@ export function LiabilitiesPage() {
     );
   }
 
-  const lanesLoading = queryShowsLoading(lanesQuery);
+  const lanesLoading = lanesQuery.loading;
   const mortgageLoading = mortgageQuery.loading;
-  const lanesError = queryLoadError(lanesQuery);
+  const lanesError = lanesQuery.error;
   const mortgageError = mortgageQuery.error;
 
   return (
@@ -117,7 +108,7 @@ export function LiabilitiesPage() {
             {lanesError ? (
               <p className="error">{lanesError instanceof Error ? lanesError.message : t("common.loadFailed")}</p>
             ) : (
-              <CreditCardGroupLanes data={lanesQuery.data ?? EMPTY_LANES} loading={lanesLoading || lanesQuery.data == null} />
+              <CreditCardGroupLanes data={lanesQuery.data ?? emptyCcGroupLanes(displayUnit)} loading={lanesLoading || lanesQuery.data == null} />
             )}
           </PageGridTile>
         ) : null}

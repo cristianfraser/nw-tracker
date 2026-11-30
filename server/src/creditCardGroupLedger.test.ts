@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { CcBillingDetailMonthRow, CcFacturacionRow } from "./ccBillingViews.js";
 import type { CcHistorialChartPoint } from "./creditCardChartSeries.js";
+import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
   creditCardGroupLedgerResponse,
   mergeCreditCardLedgers,
+  resolveCcMasterAccountIds,
 } from "./creditCardGroupLedger.js";
+import { roundToCurrency } from "./displayUnits.js";
+import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { usdForeign } from "./test/facturadoForeign.js";
 
@@ -292,9 +297,73 @@ describe("mergeCreditCardLedgers", () => {
 
 describe("creditCardGroupLedgerResponse", () => {
   it("returns empty ledger for mortgage-only slug", () => {
-    const ledger = creditCardGroupLedgerResponse("liabilities_mortgage");
+    const ledger = creditCardGroupLedgerResponse("liabilities_mortgage", "usd");
     expect(ledger.account_id).toBe(0);
     expect(ledger.totals.total_remaining_principal).toBe(0);
     expect(ledger.has_installment_ledger).toBe(false);
+    expect(ledger).toMatchObject({ unit: "usd", billing_currency: "usd" });
+  });
+
+  it("in pesos merges the members' own figures; in dollars and euros each member converted before the merge", () => {
+    const slug = "liabilities_credit_card";
+    const today = chileCalendarTodayYmd();
+    const ids = resolveCcMasterAccountIds(slug);
+    const members = ids.map((id) => creditCardInstallmentsResponse(id));
+    expect(members.length).toBeGreaterThan(1);
+    expect(members.every((m) => m.billing_currency === "clp")).toBe(true);
+
+    const clp = creditCardGroupLedgerResponse(slug, "clp");
+    expect(clp).toMatchObject({ unit: "clp", billing_currency: "clp" });
+    const rowOf = (m: (typeof members)[number], month: string) => (m.facturaciones ?? []).find((f) => f.billing_month === month);
+    const sumOf = (pick: (f: CcFacturacionRow) => number | null, month: string) =>
+      members.reduce((a, m) => {
+        const row = rowOf(m, month);
+        return a + (row ? (pick(row) ?? 0) : 0);
+      }, 0);
+    // Months every member has closed before today (each member's own close).
+    const closed = clp.facturaciones!.filter((f) =>
+      members.every((m) => {
+        const row = rowOf(m, f.billing_month);
+        return row == null || (!row.is_open_month && !row.is_next_cycle && row.close_date_iso < today);
+      })
+    );
+    expect(closed.length).toBeGreaterThan(0);
+    for (const f of closed) expect(f.facturado_total).toBe(sumOf((x) => x.facturado_total, f.billing_month));
+    expect(clp.totals.total_remaining_principal).toBe(members.reduce((a, m) => a + m.totals.total_remaining_principal, 0));
+
+    for (const unit of ["usd", "eur"] as const) {
+      const g = creditCardGroupLedgerResponse(slug, unit);
+      expect(g).toMatchObject({ unit, billing_currency: unit });
+      const at = (v: number, ymd: string) => roundToCurrency(convertCurrency(v, "clp", unit, ymd < today ? ymd : today, { side: "mid" })!, unit);
+      // A closed facturación: each member's total at the stored mid on that member's close, then summed.
+      for (const f of closed) {
+        const expected = members.reduce((a, m) => {
+          const row = rowOf(m, f.billing_month);
+          return row?.facturado_total == null ? a : a + at(row.facturado_total, row.close_date_iso);
+        }, 0);
+        expect(g.facturaciones!.find((x) => x.billing_month === f.billing_month)!.facturado_total).toBeCloseTo(expected, 6);
+      }
+      // What is ahead: today's mid.
+      expect(g.totals.total_remaining_principal).toBeCloseTo(
+        members.reduce((a, m) => a + at(m.totals.total_remaining_principal, today), 0),
+        6
+      );
+      // The same months as in pesos; the bars the Σ of the members' bars in the unit.
+      expect(g.historial_chart!.map((p) => p.month)).toEqual(clp.historial_chart!.map((p) => p.month));
+      expect(g.billing_detail_by_month!.map((d) => d.billing_month)).toEqual(clp.billing_detail_by_month!.map((d) => d.billing_month));
+      for (const p of g.historial_chart!) {
+        if (p.facturado_total == null) continue;
+        expect(p.facturado_total).toBeLessThan(clp.historial_chart!.find((x) => x.month === p.month)!.facturado_total! / 100);
+      }
+      // The historial's saldo line on today's point is the cards' value in the unit, as Pasivos states it.
+      const current = g.historial_chart!.find((p) => p.month === today.slice(0, 7));
+      if (current?.balance_total != null) {
+        const values = ids.map((id) => {
+          const v = accountTodayValue(id);
+          return v == null ? 0 : todayValueInUnit(id, v, unit)!;
+        });
+        expect(current.balance_total).toBeCloseTo(values.reduce((a, v) => a + v, 0), 1);
+      }
+    }
   });
 });

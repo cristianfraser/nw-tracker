@@ -16,8 +16,14 @@ import { getGroupValuationTimeseries } from "./valuationTimeseries.js";
  * disagreed on months the leftovers touched (vitest.setup.ts now puts them back after each file).
  */
 describe("CC group total matches sum of per-card lines", () => {
-  it("__group_val_total equals the sum of per-account data lines at every point", () => {
-    const ts = getGroupValuationTimeseries("liabilities_credit_card", "clp");
+  // In dollars and euros each card's line is its own value converted (each sub-balance at the
+  // day's rate), and the total is their sum: never the peso total converted at one rate.
+  it.each([
+    ["clp", 1],
+    ["usd", 0.02],
+    ["eur", 0.02],
+  ] as const)("__group_val_total equals the sum of per-account data lines at every point (%s)", (unit, tolerance) => {
+    const ts = getGroupValuationTimeseries("liabilities_credit_card", unit);
     const accs = ts.accounts_in_group.accounts;
     // The Vitest person has two cards, so the group draws a Total line.
     expect(accs.some((a) => a.dataKey === "__group_val_total")).toBe(true);
@@ -36,7 +42,7 @@ describe("CC group total matches sum of per-card lines", () => {
         if (typeof v === "number" && Number.isFinite(v)) sum += v;
       }
       const diff = Math.abs(t - sum);
-      if (diff > 1) {
+      if (diff > tolerance) {
         mismatches.push({ as_of_date: String(p.as_of_date), total: t, sumCards: sum, diff });
       }
     }

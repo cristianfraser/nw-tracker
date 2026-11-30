@@ -212,11 +212,11 @@ export const queryKeys = {
     withEntity(["accountDetail", id, unit, granularity] as const, 2),
   accountMonthlyPerformance: (id: string, unit: DisplayUnit) =>
     withEntity(["accountMonthlyPerformance", id, unit] as const, 2),
-  portfolioGroupCcLedger: (slug: string) =>
-    withEntity(["portfolioGroupCcLedger", slug] as const, 2),
-  /** The credit-card group page's lanes and upcoming payments (billing currency, no unit). */
-  portfolioGroupCcLanes: (slug: string) =>
-    withEntity(["portfolioGroupCcLanes", slug] as const, 2),
+  portfolioGroupCcLedger: (slug: string, unit: DisplayUnit) =>
+    withEntity(["portfolioGroupCcLedger", slug, unit] as const, 2),
+  /** The credit-card group page's lanes and upcoming payments (each lane in its card's currency, the sums in `unit`). */
+  portfolioGroupCcLanes: (slug: string, unit: DisplayUnit) =>
+    withEntity(["portfolioGroupCcLanes", slug, unit] as const, 2),
   portfolioGroupCcLanesAll: () => ["portfolioGroupCcLanes"] as const,
   /** One loan's ledger on a mortgage group page (`loanAccountId` null: the group's one loan). */
   groupFlows: (slug: string, filtersKey: string) =>

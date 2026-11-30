@@ -202,13 +202,14 @@ export function cacheKeyCcLedgerAccount(accountId: number): string {
   return `${CC_LEDGER_PREFIX}account|${accountId}`;
 }
 
-export function cacheKeyCcLedgerGroup(slug: string): string {
-  return `${CC_LEDGER_PREFIX}group|${slug}`;
+/** A Pasivos group's merged card ledger in one display unit (`creditCardGroupLedger.ts`). */
+export function cacheKeyCcLedgerGroup(slug: string, unit: CacheUnit): string {
+  return `${CC_LEDGER_PREFIX}group|${slug}|${unit}`;
 }
 
-/** The credit-card group page's lanes (`ccGroupLanes.ts`): built from each card's glance, so the ledger family. */
-export function cacheKeyCcLanesGroup(slug: string): string {
-  return `${CC_LEDGER_PREFIX}lanes|${slug}`;
+/** The credit-card group page's lanes in one display unit (`ccGroupLanes.ts`): built from each card's glance, so the ledger family. */
+export function cacheKeyCcLanesGroup(slug: string, unit: CacheUnit): string {
+  return `${CC_LEDGER_PREFIX}lanes|${slug}|${unit}`;
 }
 
 export function cacheKeyDashboardPageBundle(unit: CacheUnit): string {

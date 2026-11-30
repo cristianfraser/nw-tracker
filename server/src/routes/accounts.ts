@@ -262,7 +262,8 @@ app.get("/api/portfolio-groups/:slug/cc-ledger", (req, res) => {
     res.status(404).json({ error: "portfolio group not found" });
     return;
   }
-  res.json(timeHeavy(`${HeavyWork.ccGroupLedger} ${slug}`, () => creditCardGroupLedgerResponse(slug)));
+  const unit = requestDisplayUnit(req.query, { surface: "/api/portfolio-groups/:slug/cc-ledger" });
+  res.json(timeHeavy(`${HeavyWork.ccGroupLedger} ${slug} ${unit}`, () => creditCardGroupLedgerResponse(slug, unit)));
 });
 
 app.get("/api/portfolio-groups/:slug/cc-lanes", (req, res) => {
@@ -271,7 +272,8 @@ app.get("/api/portfolio-groups/:slug/cc-lanes", (req, res) => {
     res.status(404).json({ error: "portfolio group not found" });
     return;
   }
-  res.json(timeHeavy(`${HeavyWork.ccGroupLanes} ${slug}`, () => ccGroupLanesResponse(slug)));
+  const unit = requestDisplayUnit(req.query, { surface: "/api/portfolio-groups/:slug/cc-lanes" });
+  res.json(timeHeavy(`${HeavyWork.ccGroupLanes} ${slug} ${unit}`, () => ccGroupLanesResponse(slug, unit)));
 });
 
 app.get("/api/portfolio-groups/:slug/mortgage-ledger", (req, res) => {

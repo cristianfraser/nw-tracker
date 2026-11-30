@@ -36,3 +36,21 @@ export function cardValueInUnit(
   }
   return sum;
 }
+
+/**
+ * An amount in a card's billing frame that the card owes (or billed) on `ymd`, in `unit`: at the
+ * debt side (the asset side when negative, a card in credit) unless `side` says otherwise; as it is
+ * when the unit is the frame. The day-period historial (`ccDailyHistorialBlock.ts`) and the group
+ * ledger's monthly lines (`ccHistorialLinesAtMonthEndsInUnit`) convert the plan debt and the plan
+ * tail with it, so the two grains agree on a day.
+ */
+export function cardFrameOwedIn(
+  amount: number | null,
+  frame: CurrencyCode,
+  unit: CurrencyCode,
+  ymd: string,
+  side?: "debt"
+): number | null {
+  if (amount == null || unit === frame) return amount;
+  return convertValue(amount, frame, unit, ymd, side ?? (amount < 0 ? "asset" : "debt"));
+}

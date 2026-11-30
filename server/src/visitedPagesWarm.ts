@@ -219,8 +219,10 @@ export async function warmVisitedPages(plan: VisitedWarmPlan = visitedWarmPlanFr
       groupMonthlyPlSeriesResponse(g.slug, unit);
     }
     if (resolveCcMasterAccountIds(g.slug).length > 0) {
-      await yieldToRequests();
-      creditCardGroupLedgerResponse(g.slug);
+      for (const unit of g.units) {
+        await yieldToRequests();
+        creditCardGroupLedgerResponse(g.slug, unit);
+      }
     }
     for (const v of g.daily) {
       await yieldToRequests();

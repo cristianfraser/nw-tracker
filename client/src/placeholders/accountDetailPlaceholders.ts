@@ -60,10 +60,11 @@ export function emptyMortgageLedger(accountId: number): AccountDetailBundleRespo
   };
 }
 
-export function emptyCcLedger(accountId: number): AccountDetailBundleResponse["ccLedger"] {
+/** An empty card ledger; a group's placeholder is in the display unit its ledger will come in. */
+export function emptyCcLedger(accountId: number, billingCurrency: string = HOME_CURRENCY): AccountDetailBundleResponse["ccLedger"] {
   return {
     account_id: accountId,
-    billing_currency: HOME_CURRENCY,
+    billing_currency: billingCurrency,
     has_installment_ledger: false,
     has_imported_statements: false,
     meta: null,

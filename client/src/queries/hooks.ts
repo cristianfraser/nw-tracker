@@ -866,23 +866,35 @@ export {
   useUnlinkCardRefundMutation,
 } from "./mutations";
 
-export function usePortfolioGroupCcLedger(slug: string | undefined, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.portfolioGroupCcLedger(slug ?? ""),
-    queryFn: () => api.portfolioGroupCcLedger(slug!),
-    enabled: enabled && Boolean(slug),
+function portfolioGroupCcLedgerOptions(slug: string | undefined, unit: DisplayUnit) {
+  return {
+    queryKey: queryKeys.portfolioGroupCcLedger(slug ?? "", unit),
+    queryFn: () => api.portfolioGroupCcLedger(slug!, unit),
+    enabled: Boolean(slug),
     ...DISPLAY_UNIT_QUERY_BEHAVIOR,
-  });
+  };
 }
 
-/** The credit-card group page's lanes and «Upcoming payments by month» (`ccGroupLanes.ts`). */
-export function usePortfolioGroupCcLanes(slug: string | undefined, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.portfolioGroupCcLanes(slug ?? ""),
-    queryFn: () => api.portfolioGroupCcLanes(slug!),
+/** A Pasivos group's merged card ledger (`creditCardGroupLedger.ts`), held across a unit switch, in its own unit. */
+export function useHeldPortfolioGroupCcLedger(surface: string, slug: string | undefined, unit: DisplayUnit) {
+  return useHeldUnitQuery(portfolioGroupCcLedgerOptions(slug, unit), unit, surface);
+}
+
+function portfolioGroupCcLanesOptions(slug: string | undefined, unit: DisplayUnit, enabled: boolean) {
+  return {
+    queryKey: queryKeys.portfolioGroupCcLanes(slug ?? "", unit),
+    queryFn: () => api.portfolioGroupCcLanes(slug!, unit),
     enabled: enabled && Boolean(slug),
     ...DISPLAY_UNIT_QUERY_BEHAVIOR,
-  });
+  };
+}
+
+/**
+ * The credit-card group page's lanes and «Upcoming payments by month» (`ccGroupLanes.ts`), held
+ * across a unit switch: each lane in its card's currency, the sums in the payload's own `unit`.
+ */
+export function useHeldPortfolioGroupCcLanes(surface: string, slug: string | undefined, unit: DisplayUnit, enabled = true) {
+  return useHeldUnitQuery(portfolioGroupCcLanesOptions(slug, unit, enabled), unit, surface);
 }
 
 function mortgageGroupGlanceOptions(slug: string | undefined, unit: DisplayUnit) {

@@ -20,9 +20,10 @@ describe("liabilities glance", () => {
 
   it("totals the card group's lanes, its upcoming payments and the cards' financing cost", async () => {
     const today = chileCalendarTodayYmd();
-    const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG);
-    expect(lanes.cards.length).toBeGreaterThan(0);
-    for (const unit of ["clp", "usd"] as const) {
+    for (const unit of ["clp", "usd", "eur"] as const) {
+      const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, unit);
+      expect(lanes.unit).toBe(unit);
+      expect(lanes.cards.length).toBeGreaterThan(0);
       const g = (await buildLiabilitiesGlance(LIABILITIES_ROOT_SLUG, unit))!;
       const toUnit = billingCurrencyConverter(today, unit);
       const owed = roundToCurrency(lanes.total.owed.reduce((a, o) => a + toUnit(o.amount, o.currency), 0), unit);
@@ -44,15 +45,15 @@ describe("liabilities glance", () => {
         expect(new Set(m.parts.map((p) => p.account_id)).size).toBe(m.parts.length);
         expect(m.total).toBeCloseTo(m.parts.reduce((a, p) => a + p.amount, 0), 2);
       }
-      if (unit === "clp") {
-        const lanesTotal = lanesInHorizon.reduce((a, m) => a + m.total, 0);
-        expect(g.upcoming_months.reduce((a, m) => a + m.total, 0)).toBe(lanesTotal);
-        // Each card's part is the lanes' own month sum for that card (`by_card`).
-        for (const lm of lanesInHorizon.filter((m) => m.month >= first)) {
-          const gm = g.upcoming_months.find((m) => m.month === lm.month)!;
-          if (lm.month === first && lanesInHorizon.some((m) => m.month < first)) continue;
-          expect(gm.parts.map((p) => ({ account_id: p.account_id, amount: p.amount, estimate: p.estimate }))).toEqual(lm.by_card);
-        }
+      const lanesTotal = roundToCurrency(lanesInHorizon.reduce((a, m) => a + m.total, 0), unit);
+      expect(roundToCurrency(g.upcoming_months.reduce((a, m) => a + m.total, 0), unit)).toBe(lanesTotal);
+      // Each card's part is the lanes' own month sum for that card in the unit (`by_card`).
+      for (const lm of lanesInHorizon.filter((m) => m.month >= first)) {
+        const gm = g.upcoming_months.find((m) => m.month === lm.month)!;
+        if (lm.month === first && lanesInHorizon.some((m) => m.month < first)) continue;
+        expect(gm.parts.map((p) => ({ account_id: p.account_id, amount: p.amount, estimate: p.estimate }))).toEqual(
+          lm.by_card.map((b) => ({ account_id: b.account_id, amount: b.amount_in_unit, estimate: b.estimate }))
+        );
       }
 
       const rows = listLiabilitiesTabAccountRows("credit_card").map((r) => buildDashboardAccountRow(r.account_id, unit)!);

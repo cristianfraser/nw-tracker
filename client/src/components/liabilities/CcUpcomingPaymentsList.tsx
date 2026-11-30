@@ -17,15 +17,18 @@ const KIND_LABEL: Record<Kind, string> = {
  * «Upcoming payments» on the credit-card group page, a list: one row per pay month
  * (server `upcoming_months`, `ccGroupLanes.ts`) with its total, a bar stacked by card in the lanes'
  * order (each card's colour; a segment's hover names its kind) on one scale for every row, and each
- * card's amount under it, «≈» when it holds an open bill. The client only lays the server's parts out.
+ * card's amount under it, «≈» when it holds an open bill. A card's amount is in its own billing
+ * currency; the month's total and the bar's scale are in the payload's `unit`. The client only lays
+ * the server's parts out.
  */
 export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesResponse; loading?: boolean }) {
   const { t } = useTranslation();
-  const billing = data.billing_currency;
+  const unit = data.unit;
   const months = data.upcoming_months;
-  const money = (v: number) => formatMoney({ value: v, currency: billing });
+  const money = (value: number, currency: string) => formatMoney({ value, currency });
   const cardOf = (id: number) => data.cards.find((c) => c.account_id === id);
-  const scale = Math.max(1, ...months.map((m) => m.total));
+  // In the unit: the totals and each part's width share one scale.
+  const scale = Math.max(Number.MIN_VALUE, ...months.map((m) => m.total));
 
   if (months.length === 0) {
     return loading ? null : <p className="muted">{t("groupPage.creditCardLanes.upcomingEmpty")}</p>;
@@ -43,10 +46,10 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                   return (
                     <i
                       key={`${p.account_id}-${p.kind}`}
-                      title={`${card?.name ?? p.account_id} · ${t(KIND_LABEL[p.kind])}: ${money(p.amount)}`}
+                      title={`${card?.name ?? p.account_id} · ${t(KIND_LABEL[p.kind])}: ${money(p.amount, p.currency)}`}
                       style={
                         {
-                          width: `${(p.amount / scale) * 100}%`,
+                          width: `${(p.amount_in_unit / scale) * 100}%`,
                           background: card ? `rgb(${card.color_rgb})` : "var(--muted)",
                         } as CSSProperties
                       }
@@ -54,7 +57,7 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                   );
                 })}
               </span>
-              <b className={`${styles.total} mono`}>{money(m.total)}</b>
+              <b className={`${styles.total} mono`}>{money(m.total, unit)}</b>
               <span className={styles.parts}>
                 {m.by_card.map((v) => {
                   const id = v.account_id;
@@ -65,7 +68,7 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                       {card?.name ?? id}{" "}
                       <span className="mono" title={v.estimate ? t("groupPage.creditCardLanes.estimateHint") : undefined}>
                         {v.estimate ? "≈ " : ""}
-                        {money(v.amount)}
+                        {money(v.amount, v.currency)}
                       </span>
                     </span>
                   );

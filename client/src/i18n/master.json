@@ -4867,6 +4867,10 @@
         "en": "of {{total}}",
         "es": "de {{total}}"
       },
+      "owedInUnitHint": {
+        "en": "What the card owes in the display unit, at today's rate",
+        "es": "Lo que debe la tarjeta en la unidad elegida, al tipo de cambio de hoy"
+      },
       "noCards": {
         "en": "No card is billing.",
         "es": "Ninguna tarjeta está facturando."

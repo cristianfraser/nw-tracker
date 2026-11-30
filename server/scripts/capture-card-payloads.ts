@@ -12,7 +12,7 @@
  * today, the bank cupo status, the daily series (whole history, with the card's historial block),
  * the financing cost by date and the expense lines of each facturación; per credit-card liability
  * group (the Pasivos root and every `credit_card` liability group) the merged ledger, the lanes and
- * the daily series; the Liabilities glance, the home page bundle and its `upcoming_payments` (built
+ * the daily series, each per unit; the Liabilities glance, the home page bundle and its `upcoming_payments` (built
  * on its own), the Gastos payloads (spent over 1y and total, summary), the flows overview (split and
  * total), the latest movements (100); dumps of `cc_owed_anchors`, `cc_billing_month_metrics` and the card
  * masters' `valuations` (taken before any payload is built; again under `tables-after/` if building
@@ -21,7 +21,7 @@
  * listed at the end (`--stacks` also prints each error's stack); the run goes on.
  *
  * `--db` is required and must be a COPY: importing `db.ts` applies pending migrations to the file it
- * opens, and the bank cupo recheck writes. A file named `nw-tracker.db` is refused. Background work
+ * opens, and the bank cupo recheck writes. `server/data/nw-tracker.db`, `nw-tracker.test.db` (by real path or inode) and any `nw-tracker.db` / `nw-tracker.test*.db` name are refused; `--out` inside the repository is refused. Background work
  * is off (`BACKGROUND_JOBS_ENABLED=0`) and `fetch` throws, so nothing reaches the network.
  *
  * `--now` freezes the clock at that instant for the whole run (`Date` and `Date.now()` answer it;
@@ -38,6 +38,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const argv = process.argv.slice(2);
 const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -84,9 +85,13 @@ function listFiles(dir: string, rel = ""): string[] {
 function renameKeys(value: unknown, renames: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((v) => renameKeys(v, renames));
   if (value != null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [renames[k] ?? k, renameKeys(v, renames)])
-    );
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const name = renames[k] ?? k;
+      if (name in out) throw new Error(`--renames: «${k}» → «${name}» collides with a key already in the same object`);
+      out[name] = renameKeys(v, renames);
+    }
+    return out;
   }
   return value;
 }
@@ -131,6 +136,15 @@ function runDiff(): never {
   const filesB = new Set(listFiles(dirB));
   const all = [...new Set([...filesA, ...filesB])].sort();
   let differing = 0;
+  const errorOf = (v: unknown): boolean => {
+    if (v == null || typeof v !== "object" || Array.isArray(v)) return false;
+    const keys = Object.keys(v as object);
+    return keys.length === 1 && keys[0] === "error";
+  };
+  const errorsA: string[] = [];
+  const errorsB: string[] = [];
+  const errorsBoth: string[] = [];
+  const newErrors: string[] = [];
   for (const f of all) {
     if (!filesB.has(f)) {
       console.log(`only in A: ${f}`);
@@ -142,8 +156,18 @@ function runDiff(): never {
       differing += 1;
       continue;
     }
-    const a = canonical(renameKeys(JSON.parse(fs.readFileSync(path.join(dirA, f), "utf8")), renames));
+    const rawA = JSON.parse(fs.readFileSync(path.join(dirA, f), "utf8"));
+    const a = canonical(renameKeys(rawA, renames));
     const b = canonical(JSON.parse(fs.readFileSync(path.join(dirB, f), "utf8")));
+    const errA = errorOf(rawA);
+    const errB = errorOf(b);
+    if (errA) errorsA.push(f);
+    if (errB) errorsB.push(f);
+    if (errA && errB) {
+      errorsBoth.push(f);
+      continue;
+    }
+    if (errB && !errA) newErrors.push(f);
     if (JSON.stringify(a) === JSON.stringify(b)) continue;
     differing += 1;
     const paths: string[] = [];
@@ -152,7 +176,14 @@ function runDiff(): never {
     for (const p of paths) console.log(`    ${p}`);
   }
   console.log(`${all.length} file(s) compared, ${differing} differ${Object.keys(renames).length > 0 ? ` (${Object.keys(renames).length} key rename(s) applied to A)` : ""}`);
-  process.exit(differing === 0 ? 0 : 1);
+  console.log(`${errorsA.length} error payload(s) in A, ${errorsB.length} in B`);
+  for (const f of errorsA.filter((x) => !errorsBoth.includes(x))) console.log(`  error in A only: ${f}`);
+  for (const f of newErrors) console.log(`  error in B only: ${f}`);
+  if (errorsBoth.length > 0) {
+    console.log("errored on both sides (not compared):");
+    for (const f of errorsBoth) console.log(`  ${f}`);
+  }
+  process.exit(differing === 0 && newErrors.length === 0 ? 0 : 1);
 }
 
 if (argv.includes("--diff")) runDiff();
@@ -161,12 +192,32 @@ if (argv.includes("--diff")) runDiff();
 
 const dbArg = arg("db");
 if (!dbArg) throw new Error("--db=<absolute path to a COPY of a database> is required");
-const dbFile = path.resolve(dbArg);
-if (path.basename(dbFile) === "nw-tracker.db") throw new Error(`${dbFile} is named nw-tracker.db: run on a copy`);
-if (!fs.existsSync(dbFile)) throw new Error(`no database at ${dbFile}`);
+if (!fs.existsSync(dbArg)) throw new Error(`no database at ${path.resolve(dbArg)}`);
+const dbFile = fs.realpathSync(dbArg);
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.resolve(scriptDir, "../data");
+const protectedDbs = ["nw-tracker.db", "nw-tracker.test.db"].map((n) => path.join(dataDir, n)).filter((f) => fs.existsSync(f));
+const dbStat = fs.statSync(dbFile);
+const dbBase = path.basename(dbFile);
+if (
+  protectedDbs.some((f) => fs.realpathSync(f) === dbFile || (fs.statSync(f).dev === dbStat.dev && fs.statSync(f).ino === dbStat.ino)) ||
+  dbBase === "nw-tracker.db" ||
+  /^nw-tracker\.test.*\.db$/.test(dbBase)
+) {
+  throw new Error(`${dbFile} is a real or test database: run on a copy`);
+}
 const outArg = arg("out");
 if (!outArg) throw new Error("--out=<dir> is required");
 const outDir = path.resolve(outArg);
+// The captures hold personal data and the repository is public: never write inside the working tree.
+const repoRoot = path.resolve(scriptDir, "../..");
+{
+  let probe = outDir;
+  while (!fs.existsSync(probe)) probe = path.dirname(probe);
+  const realOut = path.join(fs.realpathSync(probe), path.relative(probe, outDir));
+  const rel = path.relative(fs.realpathSync(repoRoot), realOut);
+  if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) throw new Error(`${outDir} is inside the repository working tree: write the capture elsewhere`);
+}
 if (fs.existsSync(outDir) && fs.readdirSync(outDir).length > 0) throw new Error(`${outDir} is not empty`);
 
 process.env.NW_TRACKER_TEST_DB = dbFile;
@@ -332,9 +383,9 @@ const groupSlugs = [
 ];
 for (const slug of groupSlugs) {
   const dir = `groups/${slug}`;
-  await capture(`${dir}/cc-ledger.json`, () => creditCardGroupLedgerResponse(slug));
-  await capture(`${dir}/cc-lanes.json`, () => ccGroupLanesResponse(slug));
   for (const unit of UNITS) {
+    await capture(`${dir}/cc-ledger.${unit}.json`, () => creditCardGroupLedgerResponse(slug, unit));
+    await capture(`${dir}/cc-lanes.${unit}.json`, () => ccGroupLanesResponse(slug, unit));
     await capture(`${dir}/daily-series.${unit}.json`, () => groupDailySeriesResponse(slug, unit, 0, false));
   }
 }

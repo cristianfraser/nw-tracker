@@ -3,16 +3,17 @@
  * and «Upcoming payments», composed from the two group pages' own payloads so every figure is one
  * those pages show, in the display unit:
  *
- * - the cards' owed = the credit-card group's lanes total (`ccGroupLanes.ts`), each currency at
- *   today's debt rate (`billingCurrencyConverter`, the conversion the lanes total a card with);
+ * - the cards' owed = the credit-card group's lanes' owed per currency (`ccGroupLanes.ts`), each
+ *   currency at today's debt rate (`billingCurrencyConverter`, the conversion a card's glance totals
+ *   its sides with);
  * - the loans' balance = the mortgage group's glance (`mortgageGroupGlance.ts`);
  * - the financing-cost strip = the mortgage glance's strip plus the cards' dashboard rows (a card's
  *   P/L is its cost of financing, the same row its page's strip reads); a leg either group lacks is
  *   null, never a partial sum;
- * - upcoming payments: each card's month sum as the lanes put it (`by_card`: its payment on its pay
- *   month, later facturaciones' billed cuotas on their pay-bys) and each loan's cuotas as «Próximos pagos» lists them
- *   (`mortgageUpcomingMonthsByLoan`), both over that panel's horizon at today's mid rate, an overdue
- *   payment in the current month.
+ * - upcoming payments: each card's month sum as the lanes put it in the unit (`by_card[].amount_in_unit`:
+ *   its payment on its pay month, later facturaciones' billed cuotas on their pay-bys, at today's mid
+ *   rate) and each loan's cuotas as «Próximos pagos» lists them (`mortgageUpcomingMonthsByLoan`), both
+ *   over that panel's horizon, an overdue payment in the current month.
  *
  * The Pasivos tree holds the credit-card and the mortgage groups only; another liability kind throws.
  */
@@ -30,7 +31,7 @@ import { roundToCurrency } from "./displayUnits.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { buildMortgageGroupGlance, MORTGAGE_GROUP_SLUG } from "./mortgageGroupGlance.js";
 import { liabilityGroups } from "./navTreeModel.js";
-import { convertCurrency, type TsUnit } from "./rates.js";
+import type { TsUnit } from "./rates.js";
 import { mortgageUpcomingMonthsByLoan, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
 
 /** The page's node and its two groups. */
@@ -83,12 +84,6 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
   const today = chileCalendarTodayYmd();
   const firstMonth = today.slice(0, 7);
   const lastMonth = addCalendarMonths(firstMonth, UPCOMING_PAYMENTS_HORIZON_MONTHS - 1);
-  const midInUnit = (amount: number, from: string): number => {
-    const v = convertCurrency(amount, from, unit, today, { side: "mid" });
-    if (v == null || !Number.isFinite(v)) throw new Error(`liabilities glance: no ${from}→${unit} rate on ${today}`);
-    return roundToCurrency(v, unit);
-  };
-
   const months = new Map<string, { cards: LiabilitiesUpcomingPartDto[]; loans: LiabilitiesUpcomingPartDto[] }>();
   const monthOf = (month: string) => {
     const key = month < firstMonth ? firstMonth : month;
@@ -103,7 +98,8 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
   let cards: LiabilitiesGlanceDto["cards"] = null;
   let strip: Strip | null = null;
   if (cardIds.length > 0) {
-    const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG);
+    const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, unit);
+    if (lanes.unit !== unit) throw new Error(`liabilities glance: the lanes are in ${lanes.unit}, the page in ${unit}`);
     const toUnit = billingCurrencyConverter(today, unit);
     const owed = lanes.total.owed.reduce((a, o) => a + toUnit(o.amount, o.currency), 0);
     cards = { slug: CREDIT_CARD_GROUP_SLUG, owed: roundToCurrency(owed, unit), share: 0, count: lanes.cards.length };
@@ -115,7 +111,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
       for (const b of um.by_card) {
         const card = cardOf.get(b.account_id);
         if (card == null) throw new Error(`liabilities glance: an upcoming payment of card ${b.account_id}, which has no lane`);
-        const amount = midInUnit(b.amount, lanes.billing_currency);
+        const amount = b.amount_in_unit;
         const prev = m.cards.find((x) => x.account_id === b.account_id);
         if (prev) {
           // An overdue month folded into the current one.

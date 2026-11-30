@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { buildCcDailyHistorialRows } from "../../ccDailyHistorial";
 import { windowCcHistorialRows } from "../../chartRangeWindow";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useHeldDailySeries } from "../../queries/hooks";
 import { dailyPayloadPending } from "../../queries/pageShapeReady";
 import { monthYearSurfacePeriod, useSurfacePrefs } from "../../surfaceDisplayPrefs";
@@ -23,6 +24,9 @@ import { CreditCardDetallePorMesTable } from "../../pages/accountDetail/CreditCa
  */
 
 type Variant = "account" | "group";
+
+/** A card page's day-period historial is in the card's billing frame, pesos until the frame is read from the card. */
+const CARD_PAGE_HISTORIAL_UNIT = "clp"; // convention-ok: a card's billing frame is pesos until wave 2 of docs/card-billing-frame-plan.md
 
 /** Heading level per host (the document outline); the page grid's row gap does the spacing. */
 type Heading = "h2" | "h3";
@@ -51,7 +55,8 @@ function surfaceIdPrefix(scope: CcSurfaceScope): string {
 /**
  * «Historial» — saldo total + deuda en cuotas lines over the stacked facturación bars (cuotas,
  * rest of CLP, US$). D/M/Y + Rango. Day mode swaps in the daily-series CC block (owed walk, plan
- * debt, plan tail and each card's bar on its close day — fetched in CLP for this scope). Renders
+ * debt, plan tail and each card's bar on its close day — fetched in pesos on a card's page, in the
+ * display unit on a group's). Renders
  * nothing without an installment ledger — unless the host is still `loading` its
  * ledger bundle (a placeholder says nothing about absence): then the frame (title row + pending
  * chart box) renders dimmed.
@@ -77,12 +82,15 @@ export function CreditCardHistorialSurface({
   const rows = ccLedger.historial_chart;
   const hasHistorial = ccLedger.has_installment_ledger && (rows?.length ?? 0) > 0;
 
-  // Always in pesos (the card's billing frame); held across a range change.
+  // A card's page: in pesos (the card's billing frame, until it reads its own); a group: in the
+  // display unit its merged ledger is in. Held across a range or unit change.
+  const { displayUnit } = useDisplayPreferences();
+  const dailyUnit = scope.variant === "account" ? CARD_PAGE_HISTORIAL_UNIT : displayUnit;
   const daily = useHeldDailySeries("cc.historialDaily", 
     scope.variant === "account"
       ? { accountId: scope.accountId }
       : { portfolioGroup: scope.portfolioGroup },
-    "clp",
+    dailyUnit,
     timeRangeToDays(timeRange),
     isDaily && hasHistorial
   );
@@ -128,7 +136,8 @@ export function CreditCardHistorialSurface({
           openBillingMonth={ccLedger.open_billing_month}
           dailyRows={dailyRows}
           period={prefs.period}
-          billingCurrency={ccLedger.billing_currency}
+          // Day mode draws the daily payload, in the unit it was asked in (held across a switch).
+          billingCurrency={isDaily && dailyRows != null && daily.unit != null ? daily.unit : ccLedger.billing_currency}
           loading={loading || (isDaily && (dailyRows == null || daily.loading))}
         />
       )}

@@ -110,15 +110,19 @@ export type AutomaticRecurringDto = {
 
 /**
  * `upcoming_payments` on the dashboard page bundle: each bill as a money value in the currency it
- * is stated in (`amount`, `total`) and in the bundle's display unit (`*_in_unit`, at today's mid rate).
+ * is stated in (`amount`) and in the bundle's display unit (`*_in_unit`, at today's mid rate); a
+ * month's `total` sums its bills in the display unit.
  */
 export type UpcomingPaymentsDto = {
   /** `DTO_SCHEMA_VERSIONS.upcoming_payments`: the client stores this payload under that version. */
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["upcoming_payments"];
-  /** The display unit of the `*_in_unit` figures. */
+  /** The display unit of the `*_in_unit` figures and of each month's `total`. */
   unit: DisplayUnitCode;
-  /** Pay months with something due within the server's horizon, oldest first; empty = nothing to show. */
-  months: { pay_month: string; total: Money; total_in_unit: number; items: UpcomingPaymentItemDto[] }[];
+  /**
+   * Pay months with something due within the server's horizon, oldest first; empty = nothing to
+   * show. `total`: Σ of the items' `amount_in_unit`, in `unit`.
+   */
+  months: { pay_month: string; total: number; items: UpcomingPaymentItemDto[] }[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];
 };
@@ -491,38 +495,57 @@ export type CcGroupLaneEventDto = {
   /** Where it sits on the lanes' shared date axis (0 = axis start, 1 = axis end). */
   share: number;
   /**
-   * In the billing currency: a close, the bill so far; a pay-by, what that facturación still owes
-   * («Próximos pagos»' row: the open bill net of the credits and overpayment the closed one carries).
+   * In the card's billing currency: a close, the bill so far; a pay-by, what that facturación still
+   * owes («Próximos pagos»' row: the open bill net of the credits and overpayment the closed one carries).
    */
   amount: number;
   /** An open bill's pay-by: the amount is what it holds so far, not yet billed. */
   estimate: boolean;
 };
 
-/** The next payment of a card or of the group: the earliest pay-by still owing (an overdue one first). */
+/**
+ * The next payment of a card or of the group: the earliest pay-by still owing (an overdue one
+ * first). Its `amount` is in the card's billing currency on a lane, in the response's `unit` on
+ * the total row (today's mid rate).
+ */
 export type CcGroupNextPaymentDto = {
   account_id: number;
   billing_month: string;
   pay_by_iso: string;
   days: number;
-  /** What it still owes, in the billing currency («Próximos pagos»' row). */
+  /** What it still owes («Próximos pagos»' row). */
   amount: number;
   /** The open bill's estimate (the last closed one is paid). */
   estimate: boolean;
 };
 
-/** One card's lane on the credit-card group page. */
+/**
+ * One card's lane on the credit-card group page. Every figure is in the card's own
+ * `billing_currency` (the same in every display unit), except `owed_in_unit`.
+ */
 export type CcGroupLaneCardDto = {
   account_id: number;
   name: string;
   color_rgb: string;
-  /** What the card owes per currency, billing currency first (the card page's cupo used per side). */
+  /** The card's billing frame (its payload's `billing_currency`). */
+  billing_currency: string;
+  /**
+   * What the card owes per currency, billing currency first, another currency only when it owes
+   * something in it (the card page's cupo used per side).
+   */
   owed: CcGlanceAmountDto[];
   /** `owed` in the billing currency, other currencies at today's debt rate. */
   owed_total: number;
+  /**
+   * The lane's `owed` sides each converted into the response's `unit` at today's debt-side rate
+   * (asset side for a side in credit) and summed, rounded to the unit's coin (the figure the
+   * Liabilities glance totals the cards with); null when the unit is the billing currency
+   * (`owed_total` says it).
+   */
+  owed_in_unit: number | null;
   /** The last closed facturación: its month and whether it is paid; null when none has closed. */
   previous: { billing_month: string; paid: boolean } | null;
-  /** Plan cuotas not yet billed by a closed facturación (the cupo bar's cuota segments), billing currency. */
+  /** Plan cuotas not yet billed by a closed facturación (the cupo bar's cuota segments). */
   cuotas_ahead: number;
   /** Billing currency cupo: used over the configured total; null without one. */
   cupo: { used: number; total: number; used_share: number } | null;
@@ -536,33 +559,44 @@ export type CcGroupLaneCardDto = {
 export type CcGroupUpcomingMonthDto = {
   /** The month the payment falls due (`YYYY-MM`); an overdue bill is due now, in the current month. */
   month: string;
+  /** Σ of `by_card[].amount_in_unit`, in the response's `unit`. */
   total: number;
   /**
    * `billed`: a closed facturación still owing; `open`: what the open bill owes so far (a next-cycle
    * bill on a close day: its purchases); `cuotas`: the full cuotas (interest included) a later
-   * facturación will bill, the card's «Cuotas por facturación» row.
+   * facturación will bill, the card's «Cuotas por facturación» row. `amount` in the card's
+   * `currency` (its billing currency), `amount_in_unit` in the response's `unit` (today's mid rate).
    */
-  parts: { account_id: number; kind: "billed" | "open" | "cuotas"; amount: number }[];
-  /** Each card's amount in the month (its parts summed), in the parts' card order; `estimate` when it holds an open bill. */
-  by_card: { account_id: number; amount: number; estimate: boolean }[];
+  parts: { account_id: number; kind: "billed" | "open" | "cuotas"; amount: number; currency: string; amount_in_unit: number }[];
+  /**
+   * Each card's amount in the month (its parts summed), in the parts' card order, in its own
+   * `currency` and in the response's `unit` (today's mid rate); `estimate` when it holds an open bill.
+   */
+  by_card: { account_id: number; amount: number; currency: string; amount_in_unit: number; estimate: boolean }[];
 };
 
 /**
- * `GET /api/portfolio-groups/:slug/cc-lanes` — the credit-card group page's lanes and its upcoming
- * payments chart (server `ccGroupLanes.ts`), every figure from each card's glance. Amounts in the
- * billing currency (card figures are not in the display unit).
+ * `GET /api/portfolio-groups/:slug/cc-lanes?unit=` — the credit-card group page's lanes and its
+ * upcoming payments chart (server `ccGroupLanes.ts`), every card figure from the card's glance in
+ * that card's billing currency; what sums across cards (the total row, each month's total) is in
+ * `unit`.
  */
 export type CcGroupLanesResponse = {
-  billing_currency: string;
+  /** The display unit of the total row and the month totals. */
+  unit: string;
   today_iso: string;
   /** The shared date axis: today to `end_iso`; `ticks` every two weeks from today. */
   axis: { start_iso: string; end_iso: string; days: number; today_share: number; ticks: { iso: string; share: number }[] };
   total: {
+    /** What the cards owe per currency, summed natively (billing currencies first). */
     owed: CcGlanceAmountDto[];
+    /** In `unit`: each card's `owed_total` when its billing currency is the unit, else its `owed_in_unit`. */
     owed_total: number;
+    /** In `unit`: each card's `cuotas_ahead` at today's mid rate. */
     cuotas_ahead: number;
-    /** Billing currency cupo over the cards; null when a card has none configured. */
+    /** In `unit` (each card's at today's mid rate); null when a card has none configured. */
     cupo: { used: number; total: number; used_share: number } | null;
+    /** The earliest card's next payment, its amount in `unit`. */
     next_payment: CcGroupNextPaymentDto | null;
   };
   /** Cards by their next payment's date (idle cards last). */
@@ -589,8 +623,15 @@ export type CreditCardConfigPatchBody = {
   cupo?: CcCupoEntry[];
 };
 
-/** `GET /api/portfolio-groups/:slug/cc-ledger` — aggregated CC masters for a pasivos group. */
-export type PortfolioGroupCcLedgerResponse = AccountCcInstallmentsResponse;
+/**
+ * `GET /api/portfolio-groups/:slug/cc-ledger?unit=` — the CC masters of a Pasivos group merged:
+ * each member's figures converted from its billing currency into `unit` before they are summed,
+ * so `billing_currency` (the currency every figure is in) equals `unit`.
+ */
+export type PortfolioGroupCcLedgerResponse = AccountCcInstallmentsResponse & {
+  /** The display unit the figures were converted into (= `billing_currency`). */
+  unit: string;
+};
 
 /** `GET /api/portfolio-groups/:slug/mortgage-ledger` — mortgage sheet for liabilities groups. */
 export type PortfolioGroupMortgageLedgerResponse = AccountMortgageLedgerResponse;

@@ -247,9 +247,8 @@ function UpcomingMonthCards({
         <div key={month.pay_month} className={`card ${styles.period}`}>
           <div className={styles.monthHeading}>
             <span>{formatYearMonthLabel(month.pay_month)}</span>{" "}
-            <span className="mono" title={withUnitHint(undefined, month.total, month.total_in_unit, unit)}>
-              {formatMoney(month.total)}
-            </span>
+            {/* The month's bills added up in the display unit (each converted at today's mid). */}
+            <span className="mono">{formatCurrency(month.total, unit)}</span>
           </div>
           <dl className={styles.lines}>
             {month.items.map((item) => (

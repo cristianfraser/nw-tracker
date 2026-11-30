@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import {
   buildUpcomingPayments,
@@ -397,9 +398,9 @@ describe("groupUpcomingByMonth", () => {
       const odd = upcomingMonthsInUnit(groupUpcomingByMonth([it_("a", "2026-11-10", 1234), it_("b", "2026-11-11", 2345)], TODAY, 6), "eur", TODAY);
       expect(odd[0]!.items.map((i) => i.amount_in_unit)).toEqual([1.23, 2.35]);
       expect(odd[0]!.total_in_unit).toBe(3.58);
-      // Served, each bill is a money value in the currency it is stated in.
+      // Served, each bill is a money value in the currency it is stated in, the month's total in the unit.
       const [served] = upcomingPaymentsDtoMonths(eur);
-      expect(served!.total).toEqual({ value: 5000, currency: "clp" });
+      expect(served!.total).toBe(5);
       expect(served!.items.map((i) => [i.amount, i.bounds])).toEqual([
         [{ value: 2000, currency: "clp" }, null],
         [
@@ -428,13 +429,30 @@ describe("groupUpcomingByMonth", () => {
 });
 
 describe("buildUpcomingPayments", () => {
-  it("builds from the test database: months in order, each total the sum of its items", () => {
+  it("builds from the test database: months in order, each total the sum of its items in the unit", () => {
     const block = buildUpcomingPayments(TODAY);
+    expect(block.unit).toBe("clp");
     const months = block.months.map((m) => m.pay_month);
     expect(months).toEqual([...months].sort());
     for (const m of block.months) {
-      expect(m.total.value).toBe(m.items.reduce((a, i) => a + i.amount.value, 0));
-      for (const i of m.items) expect(i.amount.currency).toBe(m.total.currency);
+      // The total adds the bills in the unit: a peso bill as it is, a card's foreign part at today's mid.
+      expect(m.total).toBe(m.items.reduce((a, i) => a + i.amount_in_unit, 0));
+      for (const i of m.items) if (i.card == null) expect(i.amount_in_unit).toBe(i.amount.value);
+    }
+  });
+
+  it("in dollars and euros a month's total is its items converted at today's mid, summed", () => {
+    for (const unit of ["usd", "eur"] as const) {
+      const block = buildUpcomingPayments(TODAY, unit);
+      expect(block.unit).toBe(unit);
+      const pesos = buildUpcomingPayments(TODAY);
+      expect(block.months.map((m) => m.pay_month)).toEqual(pesos.months.map((m) => m.pay_month));
+      for (const m of block.months) {
+        expect(m.total).toBe(roundToCurrency(m.items.reduce((a, i) => a + i.amount_in_unit, 0), unit));
+        // The rows keep the currency each bill is stated in.
+        const same = pesos.months.find((p) => p.pay_month === m.pay_month)!;
+        expect(m.items.map((i) => i.amount)).toEqual(same.items.map((i) => i.amount));
+      }
     }
   });
 });

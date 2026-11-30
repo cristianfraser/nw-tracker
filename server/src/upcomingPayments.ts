@@ -151,7 +151,8 @@ export type AutomaticRecurringOccurrence = {
 
 /**
  * The served block (`UpcomingPaymentsDto`): every bill as a money value in the currency it is
- * stated in (`amount`, `total`), and each one in the display unit (`*_in_unit`).
+ * stated in (`amount`), and each one in the display unit (`*_in_unit`); a month's `total` in the
+ * display unit.
  */
 export type UpcomingPaymentsBlock = UpcomingPaymentsDto;
 
@@ -709,12 +710,15 @@ function billMoney(value: number): Money {
   return { value, currency: HOME_CURRENCY };
 }
 
-/** The months as served: each `_clp` builder figure becomes a money value with its currency. */
+/**
+ * The months as served: each `_clp` builder figure becomes a money value with its currency, and a
+ * month's total is its items' sum in the display unit (bills in different currencies add up only
+ * there).
+ */
 export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonthInUnit[]): UpcomingPaymentsDto["months"] {
   return months.map((m) => ({
     pay_month: m.pay_month,
-    total: billMoney(m.total_clp),
-    total_in_unit: m.total_in_unit,
+    total: m.total_in_unit,
     items: m.items.map((it) => {
       const { amount_clp, bounds_clp, bounds_in_unit, card, ...rest } = it;
       let cardDto: UpcomingPaymentsDto["months"][number]["items"][number]["card"] = null;

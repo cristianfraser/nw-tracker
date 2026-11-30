@@ -12,14 +12,14 @@ import type {
 } from "../../types";
 import styles from "./CreditCardGroupLanes.module.css";
 
-/** Owed per currency: the billing currency plain, the others in the accent colour after « + ». */
-function OwedSplit({ owed, billing }: { owed: readonly CcGlanceAmountDto[]; billing: string }) {
+/** Owed per currency (the server's list: the plain currency first, another only when owed), the others in the accent colour after « + ». */
+function OwedSplit({ owed, plain }: { owed: readonly CcGlanceAmountDto[]; plain: ReadonlySet<string> }) {
   return (
     <>
       {owed.map((a, i) => (
         <Fragment key={a.currency}>
           {i > 0 ? " + " : null}
-          <span className={a.currency === billing ? undefined : styles.foreign}>
+          <span className={plain.has(a.currency) ? undefined : styles.foreign}>
             {formatMoney({ value: a.amount, currency: a.currency })}
           </span>
         </Fragment>
@@ -28,25 +28,47 @@ function OwedSplit({ owed, billing }: { owed: readonly CcGlanceAmountDto[]; bill
   );
 }
 
-/** The billing-currency figure, with its split under it when the card owes in another currency too. */
-function OwedCell({ owedTotal, owed, billing }: { owedTotal: number; owed: readonly CcGlanceAmountDto[]; billing: string }) {
+/**
+ * The owed figure in `currency` (a lane: its card's billing currency; the total row: the display
+ * unit), with its split per currency under it when there is more than one, and a lane's value in
+ * the display unit on a quiet line («≈ value») when the server sends one.
+ */
+function OwedCell({
+  owedTotal,
+  currency,
+  owed,
+  plain,
+  inUnit,
+}: {
+  owedTotal: number;
+  currency: string;
+  owed: readonly CcGlanceAmountDto[];
+  plain: ReadonlySet<string>;
+  inUnit?: { value: number; unit: string } | null;
+}) {
+  const { t } = useTranslation();
   return (
     <span className={cn(styles.owed, "mono")}>
-      <b>{formatMoney({ value: owedTotal, currency: billing })}</b>
+      <b>{formatMoney({ value: owedTotal, currency })}</b>
       {owed.length > 1 ? (
         <span className={styles.split}>
-          <OwedSplit owed={owed} billing={billing} />
+          <OwedSplit owed={owed} plain={plain} />
+        </span>
+      ) : null}
+      {inUnit != null ? (
+        <span className={styles.split} title={t("groupPage.creditCardLanes.owedInUnitHint")}>
+          ≈ {formatMoney({ value: inUnit.value, currency: inUnit.unit })}
         </span>
       ) : null}
     </span>
   );
 }
 
-function CupoCell({ cupo, billing, withTotal }: { cupo: CcGroupLaneCardDto["cupo"]; billing: string; withTotal: boolean }) {
+function CupoCell({ cupo, currency, withTotal }: { cupo: CcGroupLaneCardDto["cupo"]; currency: string; withTotal: boolean }) {
   const { t } = useTranslation();
   if (cupo == null) return <span className={cn(styles.cupo, "mono")}>—</span>;
   return (
-    <span className={cn(styles.cupo, "mono")} title={t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency: billing }) })}>
+    <span className={cn(styles.cupo, "mono")} title={t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency }) })}>
       <span className={styles.cupoLine}>
         <span className={styles.cupoBar} aria-hidden>
           <i style={{ width: `${Math.min(1, cupo.used_share) * 100}%` }} />
@@ -55,7 +77,7 @@ function CupoCell({ cupo, billing, withTotal }: { cupo: CcGroupLaneCardDto["cupo
       </span>
       {withTotal ? (
         <span className={styles.sub}>
-          {t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency: billing }) })}
+          {t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency }) })}
         </span>
       ) : null}
     </span>
@@ -76,15 +98,7 @@ function edgeClass(share: number): string | undefined {
  * (ring) and the pay-bys (filled), kind over the dot, amount under it. Two events closer than a
  * label's width go on two tiers so their labels never overlap (layout only).
  */
-function Lane({
-  card,
-  axis,
-  billing,
-}: {
-  card: CcGroupLaneCardDto;
-  axis: CcGroupLanesResponse["axis"];
-  billing: string;
-}) {
+function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResponse["axis"] }) {
   const { t } = useTranslation();
   const color = `rgb(${card.color_rgb})`;
   const placed: { e: CcGroupLaneEventDto; tier: 0 | 1 }[] = [];
@@ -114,7 +128,7 @@ function Lane({
           <i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />
           <b className="mono">
             {e.estimate ? "≈" : ""}
-            {formatMoney({ value: e.amount, currency: billing })}
+            {formatMoney({ value: e.amount, currency: card.billing_currency })}
           </b>
           {tier === 1 ? <em>{kindLabel(e)}</em> : null}
         </span>
@@ -134,13 +148,16 @@ function Lane({
  * The credit-card group page's head (server `ccGroupLanes.ts`): a total row, then one lane per
  * card — owed, its cupo, its close and pay-bys on a date axis shared by every card. The markup is
  * in that order, which is the drawn order at every width. Every figure is
- * the server's (each card's glance); the client only places them. One rendering at every width: a
+ * the server's (each card's glance); the client only places them. A lane formats in its card's
+ * `billing_currency`, with its value in the display unit under the owed figure when the server
+ * sends it; the total row formats in the payload's `unit`. One rendering at every width: a
  * container query moves the lane under the card on a narrow tile.
  */
 export function CreditCardGroupLanes({ data, loading }: { data: CcGroupLanesResponse; loading?: boolean }) {
   const { t } = useTranslation();
-  const billing = data.billing_currency;
+  const unit = data.unit;
   const n = data.cards.length;
+  const frames = new Set(data.cards.map((c) => c.billing_currency));
   if (n === 0 && !loading) return <p className="muted">{t("groupPage.creditCardLanes.noCards")}</p>;
   return (
     <div className={styles.frame}>
@@ -171,8 +188,12 @@ export function CreditCardGroupLanes({ data, loading }: { data: CcGroupLanesResp
             {/* The placeholder frame (no cards yet) keeps the row's height with blank text. */}
             {n === 0 ? BLANK : n === 1 ? t("groupPage.creditCardLanes.totalOne") : t("groupPage.creditCardLanes.total", { n })}
           </span>
-          {n === 0 ? <span className={styles.owed}>{BLANK}</span> : <OwedCell owedTotal={data.total.owed_total} owed={data.total.owed} billing={billing} />}
-          {n === 0 ? <span className={styles.cupo}>{BLANK}</span> : <CupoCell cupo={data.total.cupo} billing={billing} withTotal />}
+          {n === 0 ? (
+            <span className={styles.owed}>{BLANK}</span>
+          ) : (
+            <OwedCell owedTotal={data.total.owed_total} currency={unit} owed={data.total.owed} plain={frames} />
+          )}
+          {n === 0 ? <span className={styles.cupo}>{BLANK}</span> : <CupoCell cupo={data.total.cupo} currency={unit} withTotal />}
         </div>
 
         {data.cards.map((card) => (
@@ -192,10 +213,16 @@ export function CreditCardGroupLanes({ data, loading }: { data: CcGroupLanesResp
                 )}
               </span>
             </span>
-            <OwedCell owedTotal={card.owed_total} owed={card.owed} billing={billing} />
-            <CupoCell cupo={card.cupo} billing={billing} withTotal={false} />
+            <OwedCell
+              owedTotal={card.owed_total}
+              currency={card.billing_currency}
+              owed={card.owed}
+              plain={new Set([card.billing_currency])}
+              inUnit={card.owed_in_unit == null ? null : { value: card.owed_in_unit, unit }}
+            />
+            <CupoCell cupo={card.cupo} currency={card.billing_currency} withTotal={false} />
             <span className={styles.laneCol}>
-              <Lane card={card} axis={data.axis} billing={billing} />
+              <Lane card={card} axis={data.axis} />
             </span>
           </div>
         ))}

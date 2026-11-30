@@ -9,8 +9,7 @@ import { findBestNavNodeForPathname } from "../portfolioNavFromApi";
 import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { useTranslation } from "../i18n";
 import { emptyCcLedger } from "../placeholders/accountDetailPlaceholders";
-import { usePortfolioGroupCcLanes, usePortfolioGroupCcLedger, useSidebarNav } from "../queries/hooks";
-import { queryLoadError, queryShowsLoading } from "../queries/pageShapeReady";
+import { useHeldPortfolioGroupCcLanes, useHeldPortfolioGroupCcLedger, useSidebarNav } from "../queries/hooks";
 import { usePortfolioPageData } from "./usePortfolioPageData";
 import { DASHBOARD_PATH } from "../dashboardPath";
 
@@ -55,13 +54,16 @@ export function LiabilitiesGroupPage() {
 
   // A section mounts while its ledger loads (empty ledger, dimmed). The route names the group, so
   // the ledger and the lanes start loading before the nav answers and their surfaces mount at once.
-  const { data: ccLedger, isPending: ccLedgerPending } = usePortfolioGroupCcLedger(portfolioGroup);
-  const ccLanesQuery = usePortfolioGroupCcLanes(portfolioGroup);
-  const ccLanesError = queryLoadError(ccLanesQuery)
-    ? ccLanesQuery.error instanceof Error
-      ? ccLanesQuery.error.message
-      : t("common.loadFailed")
-    : null;
+  // Both are in the display unit, held across a unit switch (each formatted in its own unit).
+  const ccLedgerQuery = useHeldPortfolioGroupCcLedger("liabilities.group.ccLedger", portfolioGroup, displayUnit);
+  const ccLedger = ccLedgerQuery.data;
+  const ccLanesQuery = useHeldPortfolioGroupCcLanes("liabilities.group.ccLanes", portfolioGroup, displayUnit);
+  const ccLanesError =
+    ccLanesQuery.error != null
+      ? ccLanesQuery.error instanceof Error
+        ? ccLanesQuery.error.message
+        : t("common.loadFailed")
+      : null;
 
   const tableAccounts = useMemo(
     () => accounts.map((a) => ({ id: a.id, name: a.name, category_slug: a.category_slug })),
@@ -91,17 +93,17 @@ export function LiabilitiesGroupPage() {
       title={title}
       loading={contentLoading}
       // The page's figure is the lanes (the bundle only feeds the accounts tree).
-      mainFigureLoading={queryShowsLoading(ccLanesQuery)}
+      mainFigureLoading={ccLanesQuery.loading}
       hideConsolidatedTables
       portfolio={null}
       charts={
         <CreditCardGroupSection
           portfolioGroup={portfolioGroup}
           lanes={ccLanesQuery.data}
-          lanesLoading={queryShowsLoading(ccLanesQuery)}
+          lanesLoading={ccLanesQuery.loading}
           lanesError={ccLanesError}
-          ccLedger={ccLedger ?? emptyCcLedger(0)}
-          ccLedgerLoading={ccLedgerPending}
+          ccLedger={ccLedger ?? emptyCcLedger(0, displayUnit)}
+          ccLedgerLoading={ccLedgerQuery.loading}
         />
       }
       tableAccounts={tableAccounts}

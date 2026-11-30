@@ -26,9 +26,10 @@ export const DTO_SCHEMA_VERSIONS = {
   sidebar_nav: 10,
   /**
    * The page bundle's `upcoming_payments` («Próximos pagos»); v7: bills as money values (`amount`, `total`, the card's `billed`);
-   * v8: a mortgage cuota is one figure (its usual pace), its minimum and maximum in `bounds` (no `amount_max`).
+   * v8: a mortgage cuota is one figure (its usual pace), its minimum and maximum in `bounds` (no `amount_max`);
+   * v9: a month's `total` is the display unit's figure (no `total_in_unit`).
    */
-  upcoming_payments: 8,
+  upcoming_payments: 9,
   /**
    * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`

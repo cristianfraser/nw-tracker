@@ -1633,6 +1633,7 @@
       "overdue": "overdue",
       "estimateHint": "The open bill so far: it can still change before it closes",
       "cupoOf": "of {{total}}",
+      "owedInUnitHint": "What the card owes in the display unit, at today's rate",
       "noCards": "No card is billing.",
       "upcomingTitle": "Upcoming payments",
       "upcomingEmpty": "Nothing due ahead.",

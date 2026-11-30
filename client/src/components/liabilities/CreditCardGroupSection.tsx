@@ -1,5 +1,7 @@
 import { useTranslation } from "../../i18n";
 import type { AccountCcInstallmentsResponse, CcGroupLanesResponse } from "../../types";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
+import { emptyCcGroupLanes } from "../../placeholders/ccGroupLanesPlaceholder";
 import { loadableClass } from "../ui/Loadable";
 import { PageGridTile } from "../layout/PageGridTile";
 import { CcUpcomingPaymentsList } from "./CcUpcomingPaymentsList";
@@ -10,21 +12,11 @@ import {
   type CcSurfaceScope,
 } from "./CreditCardLedgerSurfaces";
 
-/** The lanes' frame while the first payload loads: the head and an empty total row, dimmed. */
-const EMPTY_LANES: CcGroupLanesResponse = {
-  billing_currency: "clp", // convention-ok: placeholder frame only; every figure is zero and dimmed
-  today_iso: "",
-  axis: { start_iso: "", end_iso: "", days: 1, today_share: 0, ticks: [] },
-  total: { owed: [], owed_total: 0, cuotas_ahead: 0, cupo: null, next_payment: null },
-  cards: [],
-  upcoming_months: [],
-};
-
 /**
  * The credit-card group page (`/liabilities/credit-card`), shaped like a card's own page instead of
  * the asset-group layout: the cards' lanes (server `ccGroupLanes.ts`), «Upcoming payments»
  * beside the summed «History» (the card page's chart over the merged ledger), then the monthly
- * detail. The Pasivos root keeps its own credit-card section (`LiabilitiesCreditCardGroupSection`).
+ * detail. Each lane is in its card's currency; the sums and the merged ledger in the display unit. The Pasivos root keeps its own credit-card section (`LiabilitiesCreditCardGroupSection`).
  */
 export function CreditCardGroupSection({
   portfolioGroup,
@@ -43,8 +35,9 @@ export function CreditCardGroupSection({
   ccLedgerLoading: boolean;
 }) {
   const { t } = useTranslation();
+  const { displayUnit } = useDisplayPreferences();
   const ccScope: CcSurfaceScope = { variant: "group", portfolioGroup };
-  const lanesData = lanes ?? EMPTY_LANES;
+  const lanesData = lanes ?? emptyCcGroupLanes(displayUnit);
   const lanesDim = lanesError == null && (lanesLoading || lanes == null);
   return (
     <>

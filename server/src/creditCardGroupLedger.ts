@@ -21,12 +21,18 @@ import {
   type CcHistorialChartOptions,
   type CcHistorialMonthLines,
 } from "./creditCardChartSeries.js";
-import { ccHistorialLinesAtMonthEndsClp } from "./ccInstallmentDebtDaily.js";
+import { ccHistorialLinesAtMonthEndsInUnit } from "./ccInstallmentDebtDaily.js";
+import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
+import { roundToCurrency } from "./displayUnits.js";
+import { convertCurrency } from "./rates.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { cardNavRetired } from "./cards/lifecycle.js";
 
 type CcLedgerResponse = ReturnType<typeof creditCardInstallmentsResponse>;
+
+/** The group payload (`CcGroupLedgerResponse`): the merge in `unit`, which `billing_currency` names. */
+export type CcGroupLedgerResponse = CcLedgerResponse & { unit: string };
 
 function sumNullable(a: number | null | undefined, b: number | null | undefined): number | null {
   if (a == null && b == null) return null;
@@ -368,7 +374,22 @@ export function mergeCreditCardLedgers(
     const { pending_cuota_purchases: _perCard, ...only } = ledgers[0]!;
     return { ...only, account_id: 0 };
   }
+  return mergeLedgerRows(ledgers, opts);
+}
 
+/**
+ * The group-shaped merge of one or more members already in one currency: their facturaciones,
+ * month detail, plan history, totals and cupo summed, the historial drawn from the Σ of their bars
+ * (and from `opts.linesForMonths`' lines). Card-only parts (purchases, cuota months, the glance)
+ * are not carried.
+ */
+function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOptions): CcLedgerResponse {
+  const billingCurrency = ledgers[0]!.billing_currency;
+  for (const l of ledgers) {
+    if (l.billing_currency !== billingCurrency) {
+      throw new Error(`credit-card group ledger: member ${l.account_id} is in ${l.billing_currency}, another in ${billingCurrency}; convert before merging`);
+    }
+  }
   const associated = new Set<string>();
   for (const l of ledgers) {
     for (const last4 of l.associated_card_last4s ?? []) {
@@ -393,7 +414,7 @@ export function mergeCreditCardLedgers(
   );
   return {
     account_id: 0,
-    billing_currency: CARD_BILLING_CURRENCY,
+    billing_currency: billingCurrency,
     has_installment_ledger: ledgers.some((l) => l.has_installment_ledger),
     has_imported_statements: ledgers.some((l) => l.has_imported_statements),
     meta: null,
@@ -412,24 +433,246 @@ export function mergeCreditCardLedgers(
   };
 }
 
+/** A member's frame amounts in the display unit: each figure at the mid rate of its own day. */
+type MemberConverter = {
+  /** Rounded to the unit's smallest coin; `ymd` after today reads today's rate. */
+  amount: (v: number, ymd: string) => number;
+  nullable: (v: number | null, ymd: string) => number | null;
+  /** A rate (frame units per foreign unit) as unit per foreign unit, unrounded. */
+  rate: (v: number | null, ymd: string) => number | null;
+};
+
+function memberConverter(accountId: number, frame: string, unit: string, today: string): MemberConverter {
+  const mid = (v: number, ymd: string): number => {
+    const day = ymd < today ? ymd : today;
+    const out = convertCurrency(v, frame, unit, day, { side: "mid" });
+    if (out == null || !Number.isFinite(out)) {
+      throw new Error(`credit-card group ledger: card ${accountId} has no ${frame}→${unit} rate on or before ${day}`);
+    }
+    return out;
+  };
+  const amount = (v: number, ymd: string) => roundToCurrency(mid(v, ymd), unit);
+  return {
+    amount,
+    nullable: (v, ymd) => (v == null ? null : amount(v, ymd)),
+    rate: (v, ymd) => (v == null ? null : mid(v, ymd)),
+  };
+}
+
 /**
- * `GET /api/portfolio-groups/:slug/cc-ledger`. Cached per group under `cc.ledger|`, like each
- * card's ledger it is merged from (`creditCardInstallmentsResponse`).
+ * The day a member's facturación converts at: its close for a facturación that has closed (a
+ * figure of the past, the stored mid on that day), today for the open month, a next cycle and
+ * anything closing today or later.
  */
-export function creditCardGroupLedgerResponse(portfolioGroupSlug: string): CcLedgerResponse {
-  if (dbInTransaction()) return buildCreditCardGroupLedgerResponse(portfolioGroupSlug);
-  return getAggregationCached(cacheKeyCcLedgerGroup(portfolioGroupSlug), () =>
-    markJsonResponseCacheable(buildCreditCardGroupLedgerResponse(portfolioGroupSlug))
+function facturacionRateDay(row: CcFacturacionRow, today: string): string {
+  return row.is_open_month || row.is_next_cycle || row.close_date_iso >= today ? today : row.close_date_iso;
+}
+
+/**
+ * One member's ledger in the display unit, ready to merge: its facturaciones, month detail and
+ * historial bars at each billing month's day (its facturación's close once closed, else today: an
+ * open or projected month; a month with no facturación, its statement-frame date), its plan
+ * history at the month's end, its cuotas ahead and cupo at today's mid (live where `rates.ts` has
+ * one). Card-only parts (purchases, cuota months, the glance, the proxy) are dropped: the group
+ * page reads them from each card's own page.
+ */
+function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today: string): CcLedgerResponse {
+  const c = memberConverter(ledger.account_id, ledger.billing_currency, unit, today);
+  const facturaciones = ledger.facturaciones ?? [];
+  const factByMonth = new Map(facturaciones.map((f) => [f.billing_month, f] as const));
+  const detailByMonth = new Map((ledger.billing_detail_by_month ?? []).map((d) => [d.billing_month, d] as const));
+  const monthDay = (month: string): string => {
+    const fact = factByMonth.get(month);
+    if (fact) return facturacionRateDay(fact, today);
+    const detail = detailByMonth.get(month);
+    if (detail) return detail.projected === true || detail.as_of_date >= today ? today : detail.as_of_date;
+    const end = ccLedgerMonthEndIso(month);
+    return end < today ? end : today;
+  };
+  const {
+    purchases: _purchases,
+    purchases_completed: _completed,
+    hidden_cancelled_purchases: _hidden,
+    months: _months,
+    pending_cuota_purchases: _pending,
+    glance: _glance,
+    facturacion_proxy: _proxy,
+    proxy_tickers: _tickers,
+    bank_cupo: _bankCupo,
+    meta: _meta,
+    ...rest
+  } = ledger;
+  return {
+    ...rest,
+    billing_currency: unit,
+    meta: null,
+    purchases: [],
+    active_purchases_max_installments: 0,
+    purchases_completed: [],
+    months: [],
+    totals: {
+      total_remaining_principal: c.amount(ledger.totals.total_remaining_principal, today),
+      next_calendar_month: ledger.totals.next_calendar_month,
+      next_calendar_month_total: c.nullable(ledger.totals.next_calendar_month_total, today),
+    },
+    facturaciones: facturaciones.map((f) => {
+      const day = facturacionRateDay(f, today);
+      return {
+        ...f,
+        facturado: c.nullable(f.facturado, day),
+        facturado_foreign: f.facturado_foreign.map((x) => ({
+          ...x,
+          billing_amount: c.nullable(x.billing_amount, day),
+          rate: c.rate(x.rate, day),
+        })),
+        facturado_total: c.nullable(f.facturado_total, day),
+        cuota_a_pagar: c.nullable(f.cuota_a_pagar, day),
+        deuda_en_cuotas: c.nullable(f.deuda_en_cuotas, day),
+        provisional_estimate_total: c.nullable(f.provisional_estimate_total, day),
+      };
+    }),
+    billing_detail_by_month: ledger.billing_detail_by_month?.map((d) => {
+      const day = monthDay(d.billing_month);
+      return {
+        ...d,
+        total_facturado_actual: c.nullable(d.total_facturado_actual, day),
+        total_facturado: c.nullable(d.total_facturado, day),
+        cupo_statement: c.amount(d.cupo_statement, day),
+        cuota_a_pagar_next_mes: c.amount(d.cuota_a_pagar_next_mes, day),
+        balance_statement: c.amount(d.balance_statement, day),
+        cupo_en_cuotas: c.nullable(d.cupo_en_cuotas, day),
+        balance_total: c.nullable(d.balance_total, day),
+      };
+    }),
+    installment_history_months: ledger.installment_history_months?.map((h) => {
+      const day = monthDay(h.month);
+      return {
+        ...h,
+        remaining_balance: c.amount(h.remaining_balance, day),
+        installment_payments: c.amount(h.installment_payments, day),
+        ...(h.ledger_remaining_installments != null
+          ? { ledger_remaining_installments: c.amount(h.ledger_remaining_installments, day) }
+          : {}),
+      };
+    }),
+    historial_chart: ledger.historial_chart?.map((p) => {
+      const day = monthDay(p.month);
+      return {
+        ...p,
+        facturado_cuotas: c.nullable(p.facturado_cuotas, day),
+        facturado_rest: c.nullable(p.facturado_rest, day),
+        facturado_foreign_total: c.nullable(p.facturado_foreign_total, day),
+        facturado_total: c.nullable(p.facturado_total, day),
+        cupo_en_cuotas: c.nullable(p.cupo_en_cuotas, day),
+        balance_total: c.nullable(p.balance_total, day),
+      };
+    }),
+    cupo:
+      ledger.cupo == null
+        ? ledger.cupo
+        : {
+            ...ledger.cupo,
+            total: c.nullable(ledger.cupo.total, today),
+            used: c.nullable(ledger.cupo.used, today),
+            available: c.nullable(ledger.cupo.available, today),
+          },
+  };
+}
+
+/**
+ * A merge of converted members with its sums rounded to the unit's smallest coin (each member's
+ * figures are, their float sums need not be). The foreign amounts stay as summed in their own
+ * currency, rates as they are.
+ */
+function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse {
+  const r = (v: number) => roundToCurrency(v, unit);
+  const rn = (v: number | null) => (v == null ? null : r(v));
+  return {
+    ...merged,
+    totals: {
+      ...merged.totals,
+      total_remaining_principal: r(merged.totals.total_remaining_principal),
+      next_calendar_month_total: rn(merged.totals.next_calendar_month_total),
+    },
+    facturaciones: merged.facturaciones?.map((f) => ({
+      ...f,
+      facturado: rn(f.facturado),
+      facturado_foreign: f.facturado_foreign.map((x) => ({ ...x, billing_amount: rn(x.billing_amount) })),
+      facturado_total: rn(f.facturado_total),
+      cuota_a_pagar: rn(f.cuota_a_pagar),
+      deuda_en_cuotas: rn(f.deuda_en_cuotas),
+      provisional_estimate_total: rn(f.provisional_estimate_total),
+    })),
+    billing_detail_by_month: merged.billing_detail_by_month?.map((d) => ({
+      ...d,
+      total_facturado_actual: rn(d.total_facturado_actual),
+      total_facturado: rn(d.total_facturado),
+      cupo_statement: r(d.cupo_statement),
+      cuota_a_pagar_next_mes: r(d.cuota_a_pagar_next_mes),
+      balance_statement: r(d.balance_statement),
+      cupo_en_cuotas: rn(d.cupo_en_cuotas),
+      balance_total: rn(d.balance_total),
+    })),
+    installment_history_months: merged.installment_history_months?.map((h) => ({
+      ...h,
+      remaining_balance: r(h.remaining_balance),
+      installment_payments: r(h.installment_payments),
+      ...(h.ledger_remaining_installments != null ? { ledger_remaining_installments: r(h.ledger_remaining_installments) } : {}),
+    })),
+    historial_chart: merged.historial_chart?.map((p) => ({
+      ...p,
+      facturado_cuotas: rn(p.facturado_cuotas),
+      facturado_rest: rn(p.facturado_rest),
+      facturado_foreign_total: rn(p.facturado_foreign_total),
+      facturado_total: rn(p.facturado_total),
+      cupo_en_cuotas: rn(p.cupo_en_cuotas),
+      balance_total: rn(p.balance_total),
+    })),
+    cupo:
+      merged.cupo == null
+        ? merged.cupo
+        : { ...merged.cupo, total: rn(merged.cupo.total), used: rn(merged.cupo.used), available: rn(merged.cupo.available) },
+  };
+}
+
+/**
+ * `GET /api/portfolio-groups/:slug/cc-ledger?unit=`. Each member's figures are converted from its
+ * own billing frame (its card payload's `billing_currency`) into `unit` before they are merged
+ * (`memberLedgerInUnit`), and the historial's two lines are sampled in `unit`
+ * (`ccHistorialLinesAtMonthEndsInUnit`); `billing_currency` then names the unit. A member whose
+ * frame is the unit is not converted, so with every frame the unit the merge is the raw one.
+ * Cached per group and unit under `cc.ledger|`, like each card's ledger it is merged from
+ * (`creditCardInstallmentsResponse`).
+ */
+export function creditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: string): CcGroupLedgerResponse {
+  if (dbInTransaction()) return buildCreditCardGroupLedgerResponse(portfolioGroupSlug, unit);
+  return getAggregationCached(cacheKeyCcLedgerGroup(portfolioGroupSlug, unit), () =>
+    markJsonResponseCacheable(buildCreditCardGroupLedgerResponse(portfolioGroupSlug, unit))
   );
 }
 
-function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string): CcLedgerResponse {
+function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: string): CcGroupLedgerResponse {
   const masterIds = resolveCcMasterAccountIds(portfolioGroupSlug);
   if (masterIds.length === 0) {
-    return mergeCreditCardLedgers([]);
+    return { ...mergeCreditCardLedgers([]), billing_currency: unit, unit };
   }
+  const today = chileCalendarTodayYmd();
   const ledgers = masterIds.map((id) => creditCardInstallmentsResponse(id));
-  return mergeCreditCardLedgers(ledgers, {
-    linesForMonths: (months) => ccHistorialLinesAtMonthEndsClp(masterIds, months, chileCalendarTodayYmd()),
-  });
+  const members = ledgers.map((l) => ({ accountId: l.account_id, frame: l.billing_currency }));
+  const opts: CcHistorialChartOptions = {
+    linesForMonths: (months) => ccHistorialLinesAtMonthEndsInUnit(members, months, today, unit),
+  };
+  const merged = ledgers.every((l) => l.billing_currency === unit)
+    ? mergeCreditCardLedgers(ledgers, opts)
+    : roundedToUnit(
+        mergeLedgerRows(
+          ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today))),
+          opts
+        ),
+        unit
+      );
+  if (merged.billing_currency !== unit) {
+    throw new Error(`credit-card group ledger ${portfolioGroupSlug}: merged in ${merged.billing_currency}, asked for ${unit}`);
+  }
+  return { ...merged, unit };
 }

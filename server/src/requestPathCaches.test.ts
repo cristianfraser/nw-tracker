@@ -276,7 +276,7 @@ function ccLedgerPayloads(): Map<string, string> {
   const slugs = (
     db.prepare(`SELECT slug FROM portfolio_groups WHERE slug LIKE 'liabilities%'`).all() as { slug: string }[]
   ).map((r) => r.slug);
-  for (const slug of ["liabilities", ...slugs]) out.set(`group|${slug}`, JSON.stringify(creditCardGroupLedgerResponse(slug)));
+  for (const slug of ["liabilities", ...slugs]) out.set(`group|${slug}`, JSON.stringify(creditCardGroupLedgerResponse(slug, "clp")));
   return out;
 }
 
@@ -542,7 +542,7 @@ describe("served JSON of the cached responses", () => {
         `/api/dashboard/valuation-timeseries?portfolio_group=liabilities`,
         JSON.stringify(groupValuationTsResponse("liabilities", "clp"))
       );
-      out.set(`/api/portfolio-groups/liabilities/cc-ledger`, JSON.stringify(creditCardGroupLedgerResponse("liabilities")));
+      out.set(`/api/portfolio-groups/liabilities/cc-ledger`, JSON.stringify(creditCardGroupLedgerResponse("liabilities", "clp")));
       return out;
     };
     const syncUncached = (): Map<string, string> => {

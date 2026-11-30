@@ -138,7 +138,11 @@ for (const unit of ["clp", "usd"] as const) flows[`deposits|${unit}`] = await at
 out.flows = flows;
 out.cards = Object.fromEntries(await Promise.all(cards.map(async (id) => [id, await attempt(() => creditCardInstallmentsResponse(id))])));
 out.cardGroups = Object.fromEntries(
-  await Promise.all(liabilityGroups.map(async (g) => [g, await attempt(() => creditCardGroupLedgerResponse(g))]))
+  await Promise.all(
+    liabilityGroups.flatMap((g) =>
+      coreCurrencyCodes().map(async (unit) => [`${g}|${unit}`, await attempt(() => creditCardGroupLedgerResponse(g, unit))])
+    )
+  )
 );
 
 writeFileSync(outArg, JSON.stringify(out, null, 1));

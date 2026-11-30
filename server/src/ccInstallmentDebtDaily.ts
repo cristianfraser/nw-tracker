@@ -25,6 +25,8 @@ import { planRows } from "./cards/purchases.js";
 import { ccLedgerMonthEndIso, listSchedulePurchaseEvents } from "./ccInstallmentLedgerDb.js";
 import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
 import { buildCcInstallmentDebtDailySeries, type CcHistorialMonthLines } from "./creditCardChartSeries.js";
+import { cardFrameOwedIn, cardValueInUnit } from "./cardValueInUnit.js";
+import { roundToCurrency } from "./displayUnits.js";
 
 /** Future daily point of the installment plan simulation (CLP; past today, one per calendar day). */
 export type CcPlanTailPoint = {
@@ -352,6 +354,76 @@ export function ccHistorialLinesAtMonthEndsClp(
   return any ? out : null;
 }
 
+/** A group member: its id and its billing frame (the card payload's `billing_currency`). */
+export type CcFramedMaster = { accountId: number; frame: string };
+
+/**
+ * {@link ccHistorialLinesAtMonthEndsClp} in a display unit, for a group whose cards may bill in
+ * different currencies: «saldo total» = Σ each card's value walk in `unit` on the day, as Pasivos
+ * values it (`accountMarkClpAtYmd` → `cardValueInUnit`: each sub-balance at the day's rate, debt
+ * side); «deuda en cuotas» = each frame's plan-debt walk converted on the day as the day-period
+ * historial converts it (`cardFrameOwedIn`); a day after today, each frame's plan tail likewise.
+ * The cards of one frame are summed in it before converting; a frame that is the unit is never
+ * converted, so with every frame the unit this equals the frame sum.
+ */
+export function ccHistorialLinesAtMonthEndsInUnit(
+  members: readonly CcFramedMaster[],
+  months: readonly string[],
+  todayYmd: string,
+  unit: string
+): Map<string, CcHistorialMonthLines> | null {
+  const currentYm = todayYmd.slice(0, 7);
+  const dates = months.map((m) => (m === currentYm ? todayYmd : ccLedgerMonthEndIso(m)));
+  const byFrame = new Map<string, number[]>();
+  for (const m of members) byFrame.set(m.frame, [...(byFrame.get(m.frame) ?? []), m.accountId]);
+  const future = dates.some((d) => d > todayYmd);
+  const gridEnd = future && byFrame.size > 1 ? ccInstallmentPlanEndYmd(members.map((m) => m.accountId)) : undefined;
+  const frames = [...byFrame.entries()].map(([frame, ids]) => {
+    const tail = future ? ccInstallmentPlanTailClpForAccounts(ids, todayYmd, gridEnd || undefined) : null;
+    return {
+      frame,
+      ids,
+      debt: ccInstallmentDebtDailyClpForAccounts(ids, dates),
+      tailByDate: new Map((tail ?? []).map((p) => [p.as_of_date, p] as const)),
+    };
+  });
+  const inUnit = (v: number, frame: string, d: string): number => {
+    const out = cardFrameOwedIn(v, frame, unit, d);
+    if (out == null || !Number.isFinite(out)) throw new Error(`CC historial ${d}: no ${frame}→${unit} rate`);
+    return frame === unit ? out : roundToCurrency(out, unit);
+  };
+
+  const out = new Map<string, CcHistorialMonthLines>();
+  let any = false;
+  months.forEach((m, i) => {
+    const d = dates[i]!;
+    let planDebt: number | null = null;
+    let balance: number | null = null;
+    for (const f of frames) {
+      const debt = f.debt?.[i] ?? null;
+      if (debt != null) planDebt = (planDebt ?? 0) + inUnit(debt, f.frame, d);
+      if (d > todayYmd) {
+        // The tail's saldo, which continues the owed walk until the last pay-by; past it every
+        // facturación is paid and what is still owed is the plan debt.
+        const owed = f.tailByDate.get(d)?.balance ?? debt;
+        if (owed != null) balance = (balance ?? 0) + inUnit(owed, f.frame, d);
+      }
+    }
+    if (d <= todayYmd) {
+      for (const { accountId } of members) {
+        const clp = accountMarkClpAtYmd(accountId, d)?.value_clp;
+        if (clp == null || !Number.isFinite(clp)) continue;
+        const v = cardValueInUnit(accountId, clp, d, unit);
+        if (v == null || !Number.isFinite(v)) throw new Error(`CC historial ${d}: account ${accountId} has no value in ${unit}`);
+        balance = (balance ?? 0) + v;
+      }
+    }
+    if (balance != null || planDebt != null) any = true;
+    out.set(m, { balance_clp: balance != null ? roundToCurrency(balance, unit) : null, plan_debt: planDebt });
+  });
+  return any ? out : null;
+}
+
 /**
  * Future daily tail (`today+1 .. plan_end`) of the installment simulation summed over several
  * CC masters, so a group page's daily historial covers the same window as its monthly/yearly
@@ -363,16 +435,35 @@ export function ccHistorialLinesAtMonthEndsClp(
  * schedule at all are not modeled (as on their own page, which draws no daily historial for
  * them). CLP only.
  */
+/** The latest plan end (final cuota's pay-by) over the masters' schedules; "" when none has one. */
+export function ccInstallmentPlanEndYmd(accountIds: readonly number[]): string {
+  let end = "";
+  for (const id of accountIds) {
+    const m = ccPlanTailEvents(id);
+    if (m && m.planEndYmd > end) end = m.planEndYmd;
+  }
+  return end;
+}
+
 export function ccInstallmentPlanTailClpForAccounts(
   accountIds: readonly number[],
-  todayYmd: string
+  todayYmd: string,
+  /**
+   * The grid's last day when the caller sums several of these tails (a group whose cards bill in
+   * different currencies): the latest plan end over all of them ({@link ccInstallmentPlanEndYmd}).
+   */
+  gridEndYmd?: string
 ): CcPlanTailPoint[] | null {
   const members: CcPlanTailEvents[] = [];
   for (const id of accountIds) {
     const m = ccPlanTailEvents(id);
     if (m) members.push(m);
   }
-  const planEnd = members.reduce((max, m) => (m.planEndYmd > max ? m.planEndYmd : max), "");
+  const ownEnd = members.reduce((max, m) => (m.planEndYmd > max ? m.planEndYmd : max), "");
+  if (gridEndYmd != null && ownEnd > gridEndYmd) {
+    throw new Error(`ccInstallmentPlanTailClpForAccounts: a plan ends ${ownEnd}, after the grid's ${gridEndYmd}`);
+  }
+  const planEnd = gridEndYmd ?? ownEnd;
   // Settled everywhere → no tail, and no owed-walk read for any member (today's CC mark is
   // the one expensive leg here, so it is only resolved once a tail is actually drawn).
   if (members.length === 0 || planEnd <= todayYmd) return null;

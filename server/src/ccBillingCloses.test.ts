@@ -748,7 +748,7 @@ describe("credit-card close evidence", () => {
     insertOctoberBucket();
     // File the card under Pasivos › tarjeta de crédito so the group page sums it with the other masters.
     fileUnderCreditCardGroup(accountId);
-    const group = creditCardGroupLedgerResponse("liabilities_credit_card");
+    const group = creditCardGroupLedgerResponse("liabilities_credit_card", "clp");
     expect(group.account_id).toBe(0);
     expectDetalleShowsChart(group);
     // The merged September row carries this card's three unpaid cuotas on top of the other masters'.
@@ -954,7 +954,7 @@ describe("credit-card close evidence", () => {
       }
     });
     fileUnderCreditCardGroup(accountId);
-    const group = creditCardGroupLedgerResponse("liabilities_credit_card");
+    const group = creditCardGroupLedgerResponse("liabilities_credit_card", "clp");
     expectDetalleShowsChart(group);
     const october = group.facturaciones!.find((f) => f.billing_month === "2026-10")!;
     expect(october.is_open_month).toBe(true);

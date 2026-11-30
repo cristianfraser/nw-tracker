@@ -132,7 +132,7 @@ async function snapshotPayloads(): Promise<Map<string, string>> {
   }
   // The card ledgers price an unpaid facturación's dollars at the live rate.
   for (const id of listCreditCardMasterAccountIds()) out.set(`cc_ledger|${id}`, JSON.stringify(creditCardInstallmentsResponse(id)));
-  out.set("cc_ledger|liabilities", JSON.stringify(creditCardGroupLedgerResponse("liabilities")));
+  out.set("cc_ledger|liabilities", JSON.stringify(creditCardGroupLedgerResponse("liabilities", "clp")));
   // The synthetic gap-mirror ids are numbered per build; the lines are the comparison.
   out.set(
     "expenses",

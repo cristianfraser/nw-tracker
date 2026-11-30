@@ -260,14 +260,24 @@ export const api = {
     const qs = q.toString();
     return j<{ accounts: import("./types").AccountListRow[] }>(`/api/accounts?${qs}`);
   },
-  portfolioGroupCcLedger: (slug: string) =>
-    j<import("./types").PortfolioGroupCcLedgerResponse>(
-      `/api/portfolio-groups/${encodeURIComponent(slug)}/cc-ledger`
-    ),
-  portfolioGroupCcLanes: (slug: string) =>
-    j<import("./types").CcGroupLanesResponse>(
-      `/api/portfolio-groups/${encodeURIComponent(slug)}/cc-lanes`
-    ),
+  /** A Pasivos group's merged card ledger (`creditCardGroupLedger.ts`), every figure in `unit`. */
+  portfolioGroupCcLedger: (slug: string, unit: DisplayUnit) => {
+    const q = new URLSearchParams();
+    if (!isHomeCurrency(unit)) q.set("unit", unit);
+    const qs = q.toString();
+    return j<import("./types").PortfolioGroupCcLedgerResponse>(
+      `/api/portfolio-groups/${encodeURIComponent(slug)}/cc-ledger${qs ? `?${qs}` : ""}`
+    );
+  },
+  /** The credit-card group page's lanes (`ccGroupLanes.ts`): each lane in its card's currency, the sums in `unit`. */
+  portfolioGroupCcLanes: (slug: string, unit: DisplayUnit) => {
+    const q = new URLSearchParams();
+    if (!isHomeCurrency(unit)) q.set("unit", unit);
+    const qs = q.toString();
+    return j<import("./types").CcGroupLanesResponse>(
+      `/api/portfolio-groups/${encodeURIComponent(slug)}/cc-lanes${qs ? `?${qs}` : ""}`
+    );
+  },
   /** The mortgage group page (`mortgageGroupGlance.ts`), every sum in `unit`. */
   mortgageGroupGlance: (slug: string, unit: DisplayUnit) => {
     const q = new URLSearchParams();
