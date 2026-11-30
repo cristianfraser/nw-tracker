@@ -85,7 +85,7 @@ type OrientationPermission = { requestPermission?: () => Promise<"granted" | "de
  * orientation, never with reduced motion. iOS hands it out only after the visitor allows it, and
  * asks only from a tap: the first tap on the page asks once; declined, the preview just floats.
  */
-function useDeviceTilt(frameRef: RefObject<HTMLDivElement>, active: boolean): void {
+function useDeviceTilt(frameRef: RefObject<HTMLDivElement | null>, active: boolean): void {
   useEffect(() => {
     const frame = frameRef.current;
     if (!active || !frame || prefersReducedMotion() || typeof window.DeviceOrientationEvent === "undefined") return;
@@ -141,7 +141,7 @@ function layoutTop(el: HTMLElement): number {
  * The About preview's height: the dashboard down to the end of its net-worth chart (legend
  * included), measured in the untransformed layout and kept current as the chart loads or resizes.
  */
-function usePreviewHeight(frameRef: RefObject<HTMLDivElement>): number | null {
+function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>): number | null {
   const [height, setHeight] = useState<number | null>(null);
   useEffect(() => {
     const frame = frameRef.current;
@@ -180,9 +180,9 @@ function usePreviewHeight(frameRef: RefObject<HTMLDivElement>): number | null {
   return height;
 }
 
-/** React 18 knows no `inert` prop: pass the attribute through when the side is out of view. */
+/** The side that is out of view takes no focus, clicks or reading. */
 function inertWhen(off: boolean): HTMLAttributes<HTMLElement> {
-  return off ? ({ inert: "", "aria-hidden": true } as unknown as HTMLAttributes<HTMLElement>) : {};
+  return off ? { inert: true, "aria-hidden": true } : {};
 }
 
 /**

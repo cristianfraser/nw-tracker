@@ -20,7 +20,7 @@ export const TABLE_WRAP_CARDS_CLASS = "table-wrap--cards";
  */
 export function useTableFit(
   enabled: boolean
-): { wrapRef: RefObject<HTMLDivElement>; tableRef: RefObject<HTMLTableElement> } {
+): { wrapRef: RefObject<HTMLDivElement | null>; tableRef: RefObject<HTMLTableElement | null> } {
   const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 

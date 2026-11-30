@@ -294,7 +294,13 @@ function MonthSection({
     else days.push([row]);
   }
   return (
-    <section className={styles.month} data-month={month.period_month} ref={(el) => registerSection(month.period_month, el)}>
+    <section
+      className={styles.month}
+      data-month={month.period_month}
+      ref={(el) => {
+        registerSection(month.period_month, el);
+      }}
+    >
       <MonthHead month={month} currency={currency} />
       {days.map((day) => (
         <div key={day[0]!.occurred_on} className={styles.day}>

@@ -35,7 +35,7 @@ export function PageGridTile({
   } as CSSProperties;
   // Rendered below the fold but not shown yet (dashboardFold.ts): laid out, not painted, inert.
   const hidden = useContext(BelowFoldHiddenContext);
-  const hiddenAttrs = hidden ? ({ inert: "", "aria-hidden": true } as unknown as HTMLAttributes<HTMLElement>) : null;
+  const hiddenAttrs: HTMLAttributes<HTMLElement> | null = hidden ? { inert: true, "aria-hidden": true } : null;
   return (
     <section
       data-tile={id}

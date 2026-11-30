@@ -1,11 +1,11 @@
 import NumberFlow, { type NumberFlowElement } from "@number-flow/react";
 import {
-  forwardRef,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   type ComponentPropsWithoutRef,
   type ReactNode,
+  type Ref,
 } from "react";
 import type { NUMBER_FLOW_INT_FORMAT } from "../../format";
 import { NUMBER_CHANGE_FLASH_ENABLED } from "../../numberChangeEffect";
@@ -60,78 +60,76 @@ export type AnimatedNumberFlowProps = NumberFlowPassthrough & {
   /** The currency the value is in (its payload's unit; null for a unitless figure, a percent); a
    * change of it rolls, never flashes. */
   unit: string | null;
+  /** The NumberFlow element itself. */
+  ref?: Ref<NumberFlowElement>;
 };
 
-export const AnimatedNumberFlow = forwardRef<NumberFlowElement, AnimatedNumberFlowProps>(
-  function AnimatedNumberFlow(
-    {
-      value,
-      animated = true,
-      mapDisplayValue,
-      className,
-      wrapClassName,
-      emptyFallback,
-      transformTiming,
-      spinTiming,
-      flashOnChange = false,
-      unit: displayUnit,
-      ...rest
-    },
-    ref
-  ) {
-    const hostRef = useRef<NumberFlowElement | null>(null);
-    useImperativeHandle(ref, () => hostRef.current as NumberFlowElement);
-    const wrapRef = useRef<HTMLSpanElement | null>(null);
-    const last = useRef<{ shown: string; value: number; unit: string | null; settled: boolean } | null>(null);
+export function AnimatedNumberFlow({
+  value,
+  animated = true,
+  mapDisplayValue,
+  className,
+  wrapClassName,
+  emptyFallback,
+  transformTiming,
+  spinTiming,
+  flashOnChange = false,
+  unit: displayUnit,
+  ref,
+  ...rest
+}: AnimatedNumberFlowProps) {
+  const hostRef = useRef<NumberFlowElement | null>(null);
+  useImperativeHandle(ref, () => hostRef.current as NumberFlowElement);
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const last = useRef<{ shown: string; value: number; unit: string | null; settled: boolean } | null>(null);
 
-    const flow = value == null ? null : mapDisplayValue(value);
-    const shown = flow ? `${flow.prefix ?? ""}|${flow.value}|${flow.suffix ?? ""}` : "";
-    const prev = last.current;
-    const flashChange =
-      flashOnChange &&
-      NUMBER_CHANGE_FLASH_ENABLED &&
-      flow != null &&
-      value != null &&
-      prev != null &&
-      prev.settled &&
-      prev.unit === displayUnit &&
-      prev.shown !== shown;
+  const flow = value == null ? null : mapDisplayValue(value);
+  const shown = flow ? `${flow.prefix ?? ""}|${flow.value}|${flow.suffix ?? ""}` : "";
+  const prev = last.current;
+  const flashChange =
+    flashOnChange &&
+    NUMBER_CHANGE_FLASH_ENABLED &&
+    flow != null &&
+    value != null &&
+    prev != null &&
+    prev.settled &&
+    prev.unit === displayUnit &&
+    prev.shown !== shown;
 
-    useLayoutEffect(() => {
-      const wrap = wrapRef.current;
-      if (flashChange && wrap && prev && value != null) flash(wrap, value > prev.value);
-      if (value != null) {
-        last.current = { shown, value, unit: displayUnit, settled: wrap != null && wrap.closest(".is-loading") == null };
-      }
-    });
-
-    const resolvedTransform = transformTiming ?? {
-      duration: DEFAULT_DIGIT_DURATION_MS,
-      easing: DEFAULT_EASING,
-    };
-    const resolvedSpin = spinTiming ?? { duration: DEFAULT_DIGIT_DURATION_MS, easing: DEFAULT_EASING };
-
-    if (flow == null) {
-      if (emptyFallback != null) return <>{emptyFallback}</>;
-      return null;
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    if (flashChange && wrap && prev && value != null) flash(wrap, value > prev.value);
+    if (value != null) {
+      last.current = { shown, value, unit: displayUnit, settled: wrap != null && wrap.closest(".is-loading") == null };
     }
+  });
 
-    return (
-      <span ref={wrapRef} className={wrapClassName}>
-        <NumberFlow
-          ref={hostRef}
-          className={className}
-          value={flow.value}
-          animated={flashChange ? false : animated}
-          locales={flow.locales}
-          format={flow.format}
-          prefix={flow.prefix}
-          suffix={flow.suffix}
-          transformTiming={resolvedTransform}
-          spinTiming={resolvedSpin}
-          {...rest}
-        />
-      </span>
-    );
+  const resolvedTransform = transformTiming ?? {
+    duration: DEFAULT_DIGIT_DURATION_MS,
+    easing: DEFAULT_EASING,
+  };
+  const resolvedSpin = spinTiming ?? { duration: DEFAULT_DIGIT_DURATION_MS, easing: DEFAULT_EASING };
+
+  if (flow == null) {
+    if (emptyFallback != null) return <>{emptyFallback}</>;
+    return null;
   }
-);
+
+  return (
+    <span ref={wrapRef} className={wrapClassName}>
+      <NumberFlow
+        ref={hostRef}
+        className={className}
+        value={flow.value}
+        animated={flashChange ? false : animated}
+        locales={flow.locales}
+        format={flow.format}
+        prefix={flow.prefix}
+        suffix={flow.suffix}
+        transformTiming={resolvedTransform}
+        spinTiming={resolvedSpin}
+        {...rest}
+      />
+    </span>
+  );
+}

@@ -146,7 +146,7 @@ function enhanceHeader(
         .join(" ");
 
       return cloneElement(cell, {
-        ...cell.props,
+        ...props,
         className: className || undefined,
         "aria-sort": active
           ? direction === "asc"

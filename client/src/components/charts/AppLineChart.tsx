@@ -25,7 +25,7 @@ function tailClipKeySet(tailClippedKeys: ReadonlySet<string> | readonly string[]
 
 function injectLineConnectNullsForTailClip(node: ReactNode, clipKeys: ReadonlySet<string>): ReactNode {
   return Children.map(node, (child) => {
-    if (!isValidElement(child)) return child;
+    if (!isValidElement<{ dataKey?: unknown; children?: ReactNode }>(child)) return child;
     if (child.type === Line) {
       const dk = child.props.dataKey;
       const dkStr = typeof dk === "string" ? dk : String(dk ?? "");
@@ -34,7 +34,7 @@ function injectLineConnectNullsForTailClip(node: ReactNode, clipKeys: ReadonlySe
         connectNulls: !breakTail,
       });
     }
-    const ch = child.props?.children as ReactNode | undefined;
+    const ch = child.props.children;
     if (ch != null) {
       const mapped = injectLineConnectNullsForTailClip(ch, clipKeys);
       if (mapped !== ch) {

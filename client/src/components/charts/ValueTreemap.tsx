@@ -411,17 +411,23 @@ export function ValueTreemap({
             );
           })}
           <span
-            ref={(el) => (probeRefs.current["tile-name"] = el)}
+            ref={(el) => {
+              probeRefs.current["tile-name"] = el;
+            }}
             className="value-treemap__probe value-treemap__probe--tile value-treemap__name"
             aria-hidden="true"
           />
           <span
-            ref={(el) => (probeRefs.current["tile-pct"] = el)}
+            ref={(el) => {
+              probeRefs.current["tile-pct"] = el;
+            }}
             className="value-treemap__probe value-treemap__probe--tile value-treemap__pct"
             aria-hidden="true"
           />
           <span
-            ref={(el) => (probeRefs.current.header = el)}
+            ref={(el) => {
+              probeRefs.current.header = el;
+            }}
             className="value-treemap__probe value-treemap__probe--header"
             aria-hidden="true"
           />
