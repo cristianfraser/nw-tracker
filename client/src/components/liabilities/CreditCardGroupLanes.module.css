@@ -153,10 +153,12 @@
   transform: none;
 }
 
-/* One lane: the rail under the first label line, today dashed, the events over it. */
+/* One lane: the rail under the first label line, today dashed, the events over it. Every lane is
+   two tiers tall, whether or not an event of its own drops to the second, so the rows of a list
+   are one height whatever their dates. */
 .lane {
   position: relative;
-  height: 3.1rem;
+  height: 4.7rem;
 }
 
 .rail {
@@ -211,7 +213,7 @@
 }
 
 /* A second tier for an event right after another: its dot on the rail, its amount and kind under
-   the first tier's amount line (that order in the markup); the lane grows to hold them. */
+   the first tier's amount line (that order in the markup), in the room every lane keeps. */
 .tier1 {
   height: auto;
   justify-content: flex-start;
@@ -220,10 +222,6 @@
 
 .tier1 i {
   margin-bottom: 0.9rem;
-}
-
-.lane:has(.tier1) {
-  height: 4.7rem;
 }
 
 .dot,
@@ -270,10 +268,6 @@
   }
 
   .lane {
-    height: 4.1rem;
-  }
-
-  .lane:has(.tier1) {
     height: 5.7rem;
   }
 
