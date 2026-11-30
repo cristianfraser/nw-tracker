@@ -89,6 +89,54 @@
           "text": "Irish UCITS ETFs (CSPX, VWRA, London's dollar lines) at a US broker, no US estate-tax exposure. Sold before the move <m>(PFICs for a US resident)</m>: a foreign share gain on the F22, not a 1040 line."
         }
       },
+      "whatTitle": "What it does",
+      "features": {
+        "tracking": {
+          "name": "Automatic account tracking",
+          "desc": "Banks, cards, brokers and pension funds are read every night and polled every hour.",
+          "link": "Import sync"
+        },
+        "market": {
+          "name": "Live market data",
+          "desc": "Prices stream while a market is open; rates, UF and fund unit values sync on each source's clock.",
+          "link": "Exchange rates"
+        },
+        "netWorth": {
+          "name": "Daily net worth, any currency",
+          "desc": "Every account valued each day at market prices, in pesos, dollars or euros.",
+          "link": "Dashboard"
+        },
+        "expenses": {
+          "name": "Expenses by category",
+          "desc": "Card and bank spending categorised, card cuotas spread or counted whole.",
+          "link": "Expenses"
+        },
+        "tax": {
+          "name": "Tax return drafts",
+          "desc": "The Chilean F22 and the US Form 1040, drafted from the year's documents.",
+          "link": "Tax return"
+        },
+        "returns": {
+          "name": "Returns against a benchmark",
+          "desc": "Flow-adjusted returns per period beside the benchmark you pick.",
+          "link": "Dashboard"
+        },
+        "property": {
+          "name": "Mortgage and property",
+          "desc": "Balance, cuotas, prepayments and net equity, with the cost of living in each place.",
+          "link": "Real estate"
+        },
+        "projections": {
+          "name": "Projections",
+          "desc": "Where net worth goes from here, by savings rate and return.",
+          "link": "Projections"
+        },
+        "checks": {
+          "name": "Checks against the source",
+          "desc": "Each import must match the bank's own totals, balances and credit limits; a mismatch notifies.",
+          "link": "Notifications"
+        }
+      },
       "howTitle": "How it works",
       "showDescriptions": "Show descriptions",
       "youAreHere": "You are here",
@@ -251,7 +299,6 @@
           "signIns": "sign-ins\nmail · PDFs",
           "typed": "typed\npayloads",
           "runRequests": "run\nrequests",
-          "runRequestsBack": "◂ run requests",
           "marketSync": "closes, rates, unit values · on each source's clock",
           "marketLive": "price stream while a market is open",
           "marketStacked": "fetched by the server itself: each source on its own clock, prices streamed while a market is open",

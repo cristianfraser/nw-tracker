@@ -3,6 +3,46 @@
    so the dashboard lays out exactly as on /dashboard — the About view only transforms it. */
 .host {
   position: relative;
+  /* The About page's own quiet tones, shared with its features band and diagram: hairlines, soft
+     fills, a second text grey. */
+  --about-line: rgb(255 255 255 / 8%);
+  --about-line-strong: rgb(255 255 255 / 13%);
+  --about-fill: rgb(255 255 255 / 4%);
+  --about-fill-hover: rgb(255 255 255 / 8%);
+  --about-text-2: #b4bec9;
+}
+
+/* The preview's float (animated below) and the device's tilt (set by DemoHomePage): angles and a
+   lift its About transform adds to its resting tilt. Registered so they animate and never reach
+   the dashboard inside the frame. */
+@property --about-float-x {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --about-float-y {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --about-float-lift {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --about-gyro-x {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --about-gyro-y {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 
 .intro {
@@ -10,7 +50,7 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 1.1rem;
   min-width: 0;
 }
 
@@ -35,17 +75,20 @@
 
 .title {
   margin: 0;
-  font-size: 2rem;
+  font-size: 2.15rem;
   font-family: "DM Sans", "DM Sans Display Fallback", system-ui, sans-serif;
-  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  line-height: 1.1;
   color: var(--text);
 }
 
 .lead {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.06rem;
   line-height: 1.5;
-  color: var(--text);
+  letter-spacing: -0.005em;
+  color: var(--about-text-2);
 }
 
 .note {
@@ -57,41 +100,79 @@
 
 .ctaRow {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cta,
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 34px;
+  padding: 0 0.85rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 550;
+  text-decoration: none;
+  /* No halo: the column's text-shadow is for text over the preview, not for a button's label. */
+  text-shadow: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .cta {
-  padding: 0.55rem 1.1rem;
-  border-radius: 8px;
-  background: #2b74c7;
-  color: #fff;
-  font-weight: 600;
-  text-decoration: none;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 40%), inset 0 1px 0 rgb(255 255 255 / 20%);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 50%),
+    inset 0 1px 0 rgb(255 255 255 / 60%);
 }
 
 .cta:hover {
-  background: #2563a8;
-  color: #fff;
+  background: #fff;
+  color: var(--bg);
   text-decoration: none;
 }
 
-/* The author's own paragraph: a quote with an accent rule, signed. */
+.ghost {
+  border: 1px solid var(--about-line-strong);
+  background: var(--about-fill);
+  color: var(--about-text-2);
+}
+
+.ghost:hover {
+  background: var(--about-fill-hover);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.cta i,
+.ghost i {
+  font-style: normal;
+  transition: transform 0.15s ease;
+}
+
+.cta:hover i {
+  transform: translateX(2px);
+}
+
+/* The author's own paragraph, signed with a name. */
 .why {
   margin: 0;
-  padding: 0.1rem 0 0.1rem 0.85rem;
-  border-left: 2px solid var(--accent);
 }
 
 .why p {
   margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.5;
+  font-size: 0.94rem;
+  line-height: 1.62;
   color: var(--text);
 }
 
 .why footer {
-  margin-top: 0.3rem;
-  font: var(--font-size-caption) var(--font-mono);
+  margin-top: 0.5rem;
+  font-size: var(--font-size-caption);
   color: var(--muted);
 }
 
@@ -100,41 +181,44 @@
 }
 
 .storyTitle {
-  margin: 0.4rem 0 0;
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 550;
+  letter-spacing: 0.01em;
 }
 
 .storyTag {
-  font-size: 0.85em;
   font-weight: 400;
-  opacity: 0.8;
+  opacity: 0.75;
 }
 
-/* The story as labelled rows: a short mono label, then the fact. */
+/* The story as rows split by hairlines: a short label, then the fact. */
 .facts {
   display: grid;
-  gap: 0.3rem;
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--about-line);
   font-size: var(--font-size-prose);
 }
 
 .fact {
   display: grid;
-  grid-template-columns: 5.6rem minmax(0, 1fr);
-  gap: 0.6rem;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  gap: 0.75rem;
   align-items: baseline;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--about-line);
 }
 
 .factLabel {
-  font: 500 0.69rem var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--font-size-caption);
+  font-weight: 500;
   color: var(--muted);
 }
 
 .factText {
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text);
 }
 
@@ -143,17 +227,50 @@
 }
 
 .more {
+  margin-top: -0.6rem;
   font-size: var(--font-size-prose);
 }
 
+/* The disclosure reads as a quiet row with a chevron, not a link. */
 .more summary {
-  width: fit-content;
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: -0.4rem;
+  padding: 0.3rem 0.55rem 0.3rem 0.4rem;
+  border-radius: 6px;
+  list-style: none;
+  font-weight: 500;
+  color: var(--about-text-2);
   cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.more summary::-webkit-details-marker {
+  display: none;
+}
+
+.more summary::before {
+  content: "›";
+  display: inline-block;
+  font-size: 1.1em;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.more[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.more summary:hover {
+  background: var(--about-fill);
+  color: var(--text);
 }
 
 .more .facts {
-  margin-top: 0.5rem;
+  margin-top: 0.4rem;
 }
 
 /* «How it works» and the page's links: across the whole content, under the hero and the preview. */
@@ -161,6 +278,8 @@
   position: relative;
   z-index: 1;
   grid-column: 1 / -1;
+  display: grid;
+  gap: 2rem;
   min-width: 0;
 }
 
@@ -182,9 +301,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem 1.1rem;
-  margin: 1rem 0 0;
+  margin: -0.75rem 0 0;
   font-size: var(--font-size-prose);
   color: var(--muted);
+}
+
+.links a {
+  color: var(--about-text-2);
+}
+
+.links a:hover {
+  color: var(--text);
 }
 
 .frame {
@@ -224,7 +351,10 @@
     transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
     border-radius 0.7s ease,
     box-shadow 0.7s ease,
-    opacity 0.45s ease;
+    opacity 0.45s ease,
+    /* The device's tilt arrives in steps: ease between them. */
+    --about-gyro-x 0.25s ease-out,
+    --about-gyro-y 0.25s ease-out;
 }
 
 /* Back on About the text fades in rather than popping over the moving preview. */
@@ -253,8 +383,50 @@
   overflow: clip;
   pointer-events: none;
   border-radius: 14px;
-  transform: scale(0.82);
+  /* Flat on a phone, but for its float and the device's tilt. */
+  transform: translateY(var(--about-float-lift)) perspective(1200px)
+    rotateY(calc(var(--about-float-y) + var(--about-gyro-y)))
+    rotateX(calc(var(--about-float-x) + var(--about-gyro-x))) scale(0.82);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%), 0 0 0 1px var(--border);
+  /* It floats: a slow drift around its resting pose, as if keeping its balance. */
+  animation: demo-about-float 11s ease-in-out infinite;
+}
+
+/* Once revealed, the frame also carries the shared reveal (styles/motion.css); an `animation`
+   here would replace that list, so it is restated with the float after it. */
+.modeAbout .frame:global(.reveal-in) {
+  animation:
+    reveal-fade var(--reveal-fade-duration) ease backwards,
+    reveal-rise var(--reveal-rise-duration) var(--reveal-rise-ease) backwards,
+    demo-about-float 11s ease-in-out infinite;
+}
+
+/* Small on a phone (the preview is flat there), wider beside the text; the lift is shared. */
+@keyframes demo-about-float {
+  0%,
+  100% {
+    --about-float-x: 0deg;
+    --about-float-y: 0deg;
+    --about-float-lift: 0px;
+  }
+
+  25% {
+    --about-float-x: 0.9deg;
+    --about-float-y: 1.4deg;
+    --about-float-lift: -7px;
+  }
+
+  50% {
+    --about-float-x: -0.8deg;
+    --about-float-y: -0.6deg;
+    --about-float-lift: 2px;
+  }
+
+  75% {
+    --about-float-x: 0.5deg;
+    --about-float-y: -1.3deg;
+    --about-float-lift: -4px;
+  }
 }
 
 @media (max-width: 879px) {
@@ -330,7 +502,9 @@
   }
 
   .modeAbout .frame {
-    transform: translateY(3rem) perspective(2400px) rotateY(-16deg) rotateX(5deg) scale(0.67);
+    transform: translateY(calc(3rem + var(--about-float-lift))) perspective(2400px)
+      rotateY(calc(-16deg + var(--about-float-y) + var(--about-gyro-y)))
+      rotateX(calc(5deg + var(--about-float-x) + var(--about-gyro-x))) scale(0.67);
   }
 
   /* One pivot in both states: the tilt pivots on the frame's top right corner, and the pivot is
@@ -346,6 +520,14 @@
   .modeDashboard .frame,
   .modeAbout .frame {
     transition: none;
+  }
+
+  .modeAbout .frame {
+    animation: none;
+  }
+
+  .modeAbout .frame:global(.reveal-in) {
+    animation: reveal-fade var(--reveal-fade-duration) ease backwards;
   }
 
   .modeAbout .intro,

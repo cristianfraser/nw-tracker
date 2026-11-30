@@ -89,6 +89,54 @@
           "text": "ETF UCITS irlandeses (CSPX, VWRA, líneas en dólares de Londres) en un bróker de EE. UU., sin exposición al impuesto a la herencia de EE. UU. Vendidos antes de la mudanza <m>(serían PFIC para un residente de EE. UU.)</m>: ganancia de acciones extranjeras en el F22, no una línea del 1040."
         }
       },
+      "whatTitle": "Qué hace",
+      "features": {
+        "tracking": {
+          "name": "Seguimiento automático de cuentas",
+          "desc": "Bancos, tarjetas, corredoras y fondos de pensiones se leen cada noche y se revisan cada hora.",
+          "link": "Sincronización"
+        },
+        "market": {
+          "name": "Datos de mercado en vivo",
+          "desc": "Los precios llegan en vivo mientras un mercado está abierto; tipos de cambio, UF y valores cuota se sincronizan al ritmo de cada fuente.",
+          "link": "Tipos de cambio"
+        },
+        "netWorth": {
+          "name": "Patrimonio diario, en cualquier moneda",
+          "desc": "Cada cuenta valorizada a diario a precios de mercado, en pesos, dólares o euros.",
+          "link": "Dashboard"
+        },
+        "expenses": {
+          "name": "Gastos por categoría",
+          "desc": "Gastos de tarjetas y bancos categorizados, con las cuotas repartidas o contadas completas.",
+          "link": "Gastos"
+        },
+        "tax": {
+          "name": "Borradores de declaración de impuestos",
+          "desc": "El F22 chileno y el formulario 1040 de EE. UU., redactados a partir de los documentos del año.",
+          "link": "Declaración de impuestos"
+        },
+        "returns": {
+          "name": "Rentabilidad contra un benchmark",
+          "desc": "Rentabilidad por período, ajustada por flujos, junto al benchmark que elijas.",
+          "link": "Dashboard"
+        },
+        "property": {
+          "name": "Hipoteca y propiedades",
+          "desc": "Saldo, cuotas, prepagos y patrimonio neto, con el costo de vivir en cada lugar.",
+          "link": "Inmuebles"
+        },
+        "projections": {
+          "name": "Proyecciones",
+          "desc": "Hacia dónde va el patrimonio desde aquí, según tasa de ahorro y rentabilidad.",
+          "link": "Proyecciones"
+        },
+        "checks": {
+          "name": "Controles contra la fuente",
+          "desc": "Cada importación debe calzar con los totales, saldos y cupos del propio banco; una diferencia genera un aviso.",
+          "link": "Notificaciones"
+        }
+      },
       "howTitle": "Cómo funciona",
       "showDescriptions": "Mostrar descripciones",
       "youAreHere": "Estás aquí",
@@ -251,7 +299,6 @@
           "signIns": "inicios de sesión\ncorreo · PDFs",
           "typed": "datos\ntipados",
           "runRequests": "pide\ncorridas",
-          "runRequestsBack": "◂ pide corridas",
           "marketSync": "cierres, tipos de cambio, valores cuota · al ritmo de cada fuente",
           "marketLive": "precios en vivo mientras un mercado está abierto",
           "marketStacked": "los trae el propio servidor: cada fuente a su ritmo, precios en vivo mientras un mercado está abierto",

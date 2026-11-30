@@ -221,6 +221,138 @@
           }
         }
       },
+      "whatTitle": {
+        "en": "What it does",
+        "es": "Qué hace"
+      },
+      "features": {
+        "tracking": {
+          "name": {
+            "en": "Automatic account tracking",
+            "es": "Seguimiento automático de cuentas"
+          },
+          "desc": {
+            "en": "Banks, cards, brokers and pension funds are read every night and polled every hour.",
+            "es": "Bancos, tarjetas, corredoras y fondos de pensiones se leen cada noche y se revisan cada hora."
+          },
+          "link": {
+            "en": "Import sync",
+            "es": "Sincronización"
+          }
+        },
+        "market": {
+          "name": {
+            "en": "Live market data",
+            "es": "Datos de mercado en vivo"
+          },
+          "desc": {
+            "en": "Prices stream while a market is open; rates, UF and fund unit values sync on each source's clock.",
+            "es": "Los precios llegan en vivo mientras un mercado está abierto; tipos de cambio, UF y valores cuota se sincronizan al ritmo de cada fuente."
+          },
+          "link": {
+            "en": "Exchange rates",
+            "es": "Tipos de cambio"
+          }
+        },
+        "netWorth": {
+          "name": {
+            "en": "Daily net worth, any currency",
+            "es": "Patrimonio diario, en cualquier moneda"
+          },
+          "desc": {
+            "en": "Every account valued each day at market prices, in pesos, dollars or euros.",
+            "es": "Cada cuenta valorizada a diario a precios de mercado, en pesos, dólares o euros."
+          },
+          "link": {
+            "en": "Dashboard",
+            "es": "Dashboard"
+          }
+        },
+        "expenses": {
+          "name": {
+            "en": "Expenses by category",
+            "es": "Gastos por categoría"
+          },
+          "desc": {
+            "en": "Card and bank spending categorised, card cuotas spread or counted whole.",
+            "es": "Gastos de tarjetas y bancos categorizados, con las cuotas repartidas o contadas completas."
+          },
+          "link": {
+            "en": "Expenses",
+            "es": "Gastos"
+          }
+        },
+        "tax": {
+          "name": {
+            "en": "Tax return drafts",
+            "es": "Borradores de declaración de impuestos"
+          },
+          "desc": {
+            "en": "The Chilean F22 and the US Form 1040, drafted from the year's documents.",
+            "es": "El F22 chileno y el formulario 1040 de EE. UU., redactados a partir de los documentos del año."
+          },
+          "link": {
+            "en": "Tax return",
+            "es": "Declaración de impuestos"
+          }
+        },
+        "returns": {
+          "name": {
+            "en": "Returns against a benchmark",
+            "es": "Rentabilidad contra un benchmark"
+          },
+          "desc": {
+            "en": "Flow-adjusted returns per period beside the benchmark you pick.",
+            "es": "Rentabilidad por período, ajustada por flujos, junto al benchmark que elijas."
+          },
+          "link": {
+            "en": "Dashboard",
+            "es": "Dashboard"
+          }
+        },
+        "property": {
+          "name": {
+            "en": "Mortgage and property",
+            "es": "Hipoteca y propiedades"
+          },
+          "desc": {
+            "en": "Balance, cuotas, prepayments and net equity, with the cost of living in each place.",
+            "es": "Saldo, cuotas, prepagos y patrimonio neto, con el costo de vivir en cada lugar."
+          },
+          "link": {
+            "en": "Real estate",
+            "es": "Inmuebles"
+          }
+        },
+        "projections": {
+          "name": {
+            "en": "Projections",
+            "es": "Proyecciones"
+          },
+          "desc": {
+            "en": "Where net worth goes from here, by savings rate and return.",
+            "es": "Hacia dónde va el patrimonio desde aquí, según tasa de ahorro y rentabilidad."
+          },
+          "link": {
+            "en": "Projections",
+            "es": "Proyecciones"
+          }
+        },
+        "checks": {
+          "name": {
+            "en": "Checks against the source",
+            "es": "Controles contra la fuente"
+          },
+          "desc": {
+            "en": "Each import must match the bank's own totals, balances and credit limits; a mismatch notifies.",
+            "es": "Cada importación debe calzar con los totales, saldos y cupos del propio banco; una diferencia genera un aviso."
+          },
+          "link": {
+            "en": "Notifications",
+            "es": "Notificaciones"
+          }
+        }
+      },
       "howTitle": {
         "en": "How it works",
         "es": "Cómo funciona"
@@ -616,10 +748,6 @@
           "runRequests": {
             "en": "run\nrequests",
             "es": "pide\ncorridas"
-          },
-          "runRequestsBack": {
-            "en": "◂ run requests",
-            "es": "◂ pide corridas"
           },
           "marketSync": {
             "en": "closes, rates, unit values · on each source's clock",

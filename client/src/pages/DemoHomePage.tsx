@@ -15,6 +15,7 @@ import { DASHBOARD_ALIAS_PATH } from "../dashboardPath";
 import { skipNextScrollRestore } from "../useScrollMemory";
 import { DEMO_REPO_URL } from "../components/layout/DemoTour";
 import { AboutArchitecture } from "../components/demo/AboutArchitecture";
+import { AboutFeatures } from "../components/demo/AboutFeatures";
 import { setDemoDashboardMovingIn } from "../demoTickerGate";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { useMarketTicker } from "../queries/hooks";
@@ -69,6 +70,55 @@ function useIdleAfterMount(wanted: boolean): boolean {
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** How far the device's tilt may lean the preview, each way (degrees), and how much of it counts. */
+const DEVICE_TILT_MAX_DEG = 7;
+const DEVICE_TILT_GAIN = 0.35;
+
+type OrientationPermission = { requestPermission?: () => Promise<"granted" | "denied"> };
+
+/**
+ * While `active`, the device's tilt leans the About preview a little on top of its float: the
+ * change from the pose the page first saw, written to the frame's `--about-gyro-x` / `-y` (read
+ * by its transform; no React state, so nothing re-renders). Only where the browser reports an
+ * orientation, never with reduced motion. iOS hands it out only after the visitor allows it, and
+ * asks only from a tap: the first tap on the page asks once; declined, the preview just floats.
+ */
+function useDeviceTilt(frameRef: RefObject<HTMLDivElement>, active: boolean): void {
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!active || !frame || prefersReducedMotion() || typeof window.DeviceOrientationEvent === "undefined") return;
+    let rest: { beta: number; gamma: number } | null = null;
+    const clamp = (v: number) => Math.max(-DEVICE_TILT_MAX_DEG, Math.min(DEVICE_TILT_MAX_DEG, v));
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.beta == null || e.gamma == null) return;
+      rest ??= { beta: e.beta, gamma: e.gamma };
+      frame.style.setProperty("--about-gyro-x", `${clamp((rest.beta - e.beta) * DEVICE_TILT_GAIN).toFixed(2)}deg`);
+      frame.style.setProperty("--about-gyro-y", `${clamp((e.gamma - rest.gamma) * DEVICE_TILT_GAIN).toFixed(2)}deg`);
+    };
+    const listen = () => window.addEventListener("deviceorientation", onTilt);
+    const permission = window.DeviceOrientationEvent as unknown as OrientationPermission;
+    const ask = () => {
+      void permission
+        .requestPermission?.()
+        .then((answer) => {
+          if (answer === "granted") listen();
+        })
+        .catch(() => {
+          // Refused or unavailable: the preview keeps its own float.
+        });
+    };
+    const needsAsking = typeof permission.requestPermission === "function";
+    if (needsAsking) window.addEventListener("pointerup", ask, { once: true });
+    else listen();
+    return () => {
+      window.removeEventListener("pointerup", ask);
+      window.removeEventListener("deviceorientation", onTilt);
+      frame.style.removeProperty("--about-gyro-x");
+      frame.style.removeProperty("--about-gyro-y");
+    };
+  }, [frameRef, active]);
 }
 
 /** Longest the move into place may take before the rest of the dashboard renders anyway. */
@@ -150,6 +200,7 @@ export function DemoHomePage() {
   // in animates the first screen alone.
   const [full, setFull] = useState(!about);
   const previewHeight = usePreviewHeight(frameRef);
+  useDeviceTilt(frameRef, about);
   // Leaving a scrolled About: the page stays in its About state (pinned preview, text fading out)
   // until it is back at the top, and only then is the preview released and moved in. Decided while
   // rendering the route change, so the dashboard state never reaches the screen first.
@@ -329,7 +380,12 @@ export function DemoHomePage() {
         <div className={styles.ctaRow}>
           <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta}>
             {t("demo.about.openDashboard")}
+            <i aria-hidden="true">→</i>
           </Link>
+          <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer" className={styles.ghost}>
+            {t("demo.about.source")}
+            <i aria-hidden="true">↗</i>
+          </a>
         </div>
 
         <h2 className={styles.storyTitle}>
@@ -370,7 +426,8 @@ export function DemoHomePage() {
       </div>
 
       {/* Under the hero, across the page: it scrolls over the pinned preview. */}
-      <section className={styles.how} aria-labelledby="demo-about-how" {...inertWhen(!about)}>
+      <section className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
+        <AboutFeatures titleId="demo-about-what" />
         <AboutArchitecture titleId="demo-about-how" />
         <p className={styles.links}>
           <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">

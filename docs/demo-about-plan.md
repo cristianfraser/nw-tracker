@@ -59,12 +59,24 @@ only sets the host's mode:
 **About content** (i18n, both languages; redesigned 2026-11-29):
 
 - **Hero**, beside the preview: title, a one-line description (the wording above), a short
-  first-person paragraph by the author (why the project exists: a personal spreadsheet,
-  automated), «Open the dashboard» (primary). Then **the demo user's story (fictional data)** as
+  first-person paragraph by the author, signed with a name (why the project exists: a personal
+  spreadsheet, automated), «Open the dashboard» (primary) beside «Source on GitHub». Then **the demo user's story (fictional data)** as
   labelled rows, a few words each (who, data, US side, Chile side, taxes), with the tax detail
   (residency, 2024, from 2025, the 1040's forms, the order, before the move) behind a closed
   «The tax side, in detail» disclosure. Rows, not paragraphs: same facts, far fewer words.
-- **How it works**, full width under the hero (`components/demo/AboutArchitecture.tsx`): a
+- **What it does**, full width under the hero (`components/demo/AboutFeatures.tsx`): one panel of
+  nine cells split by hairlines, each a feature with a line icon, one line of text and a link to
+  the demo page that shows it (account tracking → Import sync, market data → Exchange rates, net
+  worth and returns → Dashboard, expenses, tax return, real estate, projections, checks →
+  Notifications). Only pages the demo shows (the wealth percentile is hidden there).
+- **The preview floats**: a slow drift around its resting tilt (registered custom properties
+  animated on the frame and added to its About transform), and on a phone the device's tilt leans
+  it a little more (`useDeviceTilt`; iOS asks the visitor once, from the first tap). Off with
+  reduced motion.
+- **One visual language** for the hero, the band and the diagram: hairlines and soft fills,
+  sans-serif labels, colour only where it says something (a stage's outline, the boxes an arrow
+  starts or ends on, the arrows); no coloured edge on one side of a box.
+- **How it works**, under the band (`components/demo/AboutArchitecture.tsx`): a
   diagram in plain HTML on a CSS grid, themed with the CSS tokens, no diagram library (a fixed
   four-stage flow needs no layout engine, and a landing page should not pay for one):
 
@@ -84,7 +96,8 @@ only sets the host's mode:
   the stages run left to right and the arrows between them go from box to box (Typed client →
   Ingest receiver, market sources → Market sync and Live quotes, Run scheduler → Runner, Payload
   builders → Client), drawn on an SVG overlay measured from the laid-out boxes; narrower, the
-  stages stack in one column with one arrow between stages. A red «You are here» marker points
+  stages stack in one column with an arrow between stages, and the three flows between ingest and
+  server side by side (payloads down, run requests up, market data down). A red «You are here» marker points
   at the client.
 
   Under it: on the demo the ingest service and bank sessions do not run; the history shown is

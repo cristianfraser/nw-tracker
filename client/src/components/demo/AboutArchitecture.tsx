@@ -111,6 +111,7 @@ function Part({
 }: {
   /** Path under `demo.about.arch` holding `name` and `desc`. */
   k: string;
+  /** The name an arrow finds this box by; such a box carries its stage's colour. */
   node?: string;
   as?: "div" | "li";
   tipRight?: boolean;
@@ -119,7 +120,7 @@ function Part({
   const { t } = useTranslation();
   return (
     // Focusable so the description shows on keyboard focus and on a tap.
-    <Tag className={cn(styles.part, tipRight && styles.tipRight, className)} tabIndex={0} data-node={node}>
+    <Tag className={cn(styles.part, node && styles.partFlow, tipRight && styles.tipRight, className)} tabIndex={0} data-node={node}>
       <b>{t(`demo.about.arch.${k}.name`)}</b>
       <span className={styles.desc}>{t(`demo.about.arch.${k}.desc`)}</span>
     </Tag>
@@ -146,12 +147,11 @@ function HopAcross() {
 }
 
 /** A stage-to-stage arrow of the stacked layout (the wide layout draws `EDGES` instead). */
-function Wire({ tone, label, back }: { tone: Tone; label: string; back?: string }) {
+function Wire({ tone, label, up }: { tone: Tone; label: string; up?: boolean }) {
   return (
-    <div className={cn(styles.wire, TONE_CLASS[tone])} aria-hidden="true">
+    <div className={cn(styles.wire, up && styles.wireUp, TONE_CLASS[tone])} aria-hidden="true">
       <span className={styles.wireLabel}>{label}</span>
       <i />
-      {back ? <span className={styles.wireBack}>{back}</span> : null}
     </div>
   );
 }
@@ -209,8 +209,8 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
           {t("demo.about.howTitle")}
         </h2>
         <label className={styles.showAll}>
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
           {t("demo.about.showDescriptions")}
+          <input type="checkbox" role="switch" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
         </label>
       </div>
 
@@ -268,12 +268,17 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
             <Hop lines={2} label={t("demo.about.arch.ingest.hops.documents")} />
             <Part k="ingest.parts.parsers" />
             <Hop label={t("demo.about.arch.ingest.hops.rows")} />
-            <Part k="ingest.parts.typed" node="typed" className={styles.partOut} />
+            <Part k="ingest.parts.typed" node="typed" />
           </div>
         </section>
 
-        <Wire tone="personal" label={edgeLabel("typed")} back={edgeLabel("runRequestsBack")} />
-        <Wire tone="market" label={edgeLabel("marketStacked")} />
+        {/* Stacked, the three flows between ingest and server side by side: payloads down, run
+            requests up, market data down. */}
+        <div className={styles.wireRow}>
+          <Wire tone="personal" label={edgeLabel("typed")} />
+          <Wire tone="server" label={edgeLabel("runRequests")} up />
+          <Wire tone="market" label={edgeLabel("marketStacked")} />
+        </div>
 
         <section className={cn(styles.stage, styles.server, styles.toneServer)}>
           <StageHeader
@@ -313,7 +318,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
                 <Part k="server.parts.marks" tipRight />
               </div>
               <Hop />
-              <Part k="server.parts.builders" node="builders" tipRight className={styles.partOut} />
+              <Part k="server.parts.builders" node="builders" tipRight />
               <div className={styles.side}>
                 <div className={styles.sideNote} aria-hidden="true">
                   {t("demo.about.arch.server.keepFresh")}
