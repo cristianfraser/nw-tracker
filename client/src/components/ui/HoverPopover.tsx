@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { AnchoredPopover } from "./AnchoredPopover";
+import { useHoverCard } from "./useHoverCard";
 import styles from "./HoverPopover.module.css";
-
-const OPEN_DELAY_MS = 120;
-const CLOSE_DELAY_MS = 180;
 
 /**
  * A small trigger (an icon) whose detail card opens on hover — and on tap, since touch screens
@@ -22,18 +20,7 @@ export function HoverPopover({
   className?: string;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const schedule = useCallback((next: boolean) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOpen(next), next ? OPEN_DELAY_MS : CLOSE_DELAY_MS);
-  }, []);
-  const cancel = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  }, []);
-  useEffect(() => cancel, [cancel]);
+  const { open, setOpen, schedule, cancel, toggle } = useHoverCard();
 
   return (
     <>
@@ -47,10 +34,7 @@ export function HoverPopover({
         onMouseLeave={() => schedule(false)}
         onFocus={() => schedule(true)}
         onBlur={() => schedule(false)}
-        onClick={() => {
-          cancel();
-          setOpen((o) => !o);
-        }}
+        onClick={toggle}
       >
         {trigger}
       </button>

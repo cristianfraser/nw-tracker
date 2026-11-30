@@ -121,12 +121,6 @@
   border-color: var(--about-line);
 }
 
-/* An open tooltip stays above the arrows, which are drawn over the stages. */
-.stage:hover,
-.stage:focus-within {
-  z-index: 3;
-}
-
 .stageHeader {
   display: flex;
   flex-wrap: wrap;
@@ -246,7 +240,6 @@
 
 .part:hover,
 .part:focus {
-  z-index: 6;
   border-color: var(--about-line-strong);
   background: var(--about-fill-hover);
 }
@@ -275,61 +268,11 @@
   background: color-mix(in srgb, var(--c) 8%, transparent);
 }
 
-/* Names only: a description is off screen (still read by a screen reader) until its part is
-   hovered, focused or tapped, when it is a tooltip under the part. A hidden one takes no box, so
-   it can never widen the page. */
-.arch:not(.descOn) .desc {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.arch:not(.descOn) .part:hover .desc,
-.arch:not(.descOn) .part:focus .desc {
-  z-index: 5;
-  top: calc(100% + 5px);
-  left: -1px;
-  width: max-content;
-  max-width: min(17rem, calc(100% + 2px));
-  height: auto;
-  margin: 0;
-  padding: 0.45rem 0.6rem;
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
-  border: 1px solid var(--about-line-strong);
-  border-radius: 8px;
-  background: #1b222c;
-  color: var(--text);
+/* The hover card of a part's description (the app's popover): narrower than its default. */
+.card {
+  max-width: min(17rem, calc(100vw - 1.5rem));
+  font-size: 0.75rem;
   line-height: 1.45;
-  box-shadow:
-    0 12px 32px rgb(0 0 0 / 55%),
-    0 0 0 1px rgb(0 0 0 / 40%);
-  text-align: left;
-  pointer-events: none;
-}
-
-.arch:not(.descOn) .part.tipRight:hover .desc,
-.arch:not(.descOn) .part.tipRight:focus .desc {
-  left: auto;
-  right: -1px;
-}
-
-/* A part sharing a row is anchored to the row, so its tooltip may be as wide as the row. */
-.pair,
-.intakeRow,
-.computeRow {
-  position: relative;
-}
-
-.pair > .part,
-.intakeRow > .part,
-.computeRow > .part {
-  position: static;
 }
 
 /* Inside a stage: rows joined by short arrows. */

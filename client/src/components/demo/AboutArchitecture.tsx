@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { cn } from "../../cn";
+import { AnchoredPopover } from "../ui/AnchoredPopover";
+import { useHoverCard } from "../ui/useHoverCard";
 import { DASHBOARD_ALIAS_PATH } from "../../dashboardPath";
 import styles from "./AboutArchitecture.module.css";
 
@@ -9,8 +11,9 @@ import styles from "./AboutArchitecture.module.css";
  * The About page's «How it works» diagram: Sources → Ingest → Server → Client, each stage listing
  * its parts. Plain HTML on a CSS grid (one column when narrow, left to right from 62rem of its own
  * width); when wide, the arrows between stages are drawn from box to box on an SVG overlay
- * measured from the laid-out boxes. A part shows its name; its description is a tooltip on hover,
- * keyboard focus or tap, or inline for every part with «Show descriptions».
+ * measured from the laid-out boxes. A part shows its name; its description is the app's hover
+ * card (`AnchoredPopover`) on hover, keyboard focus or tap, or inline for every part with «Show
+ * descriptions».
  */
 
 type Tone = "personal" | "market" | "server" | "client";
@@ -95,6 +98,9 @@ function measureEdges(board: HTMLElement, labelLines: (label: string) => number)
   });
 }
 
+/** «Show descriptions» is on: every part prints its description inline. */
+const ShowDescriptionsContext = createContext(false);
+
 const TONE_CLASS: Record<Tone, string> = {
   personal: styles.tonePersonal,
   market: styles.toneMarket,
@@ -106,7 +112,6 @@ function Part({
   k,
   node,
   as: Tag = "div",
-  tipRight,
   className,
 }: {
   /** Path under `demo.about.arch` holding `name` and `desc`. */
@@ -114,16 +119,48 @@ function Part({
   /** The name an arrow finds this box by; such a box carries its stage's colour. */
   node?: string;
   as?: "div" | "li";
-  tipRight?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
+  const showAll = useContext(ShowDescriptionsContext);
+  const ref = useRef<HTMLDivElement & HTMLLIElement>(null);
+  const { open, setOpen, schedule, cancel, toggle } = useHoverCard();
+  const name = t(`demo.about.arch.${k}.name`);
+  const desc = t(`demo.about.arch.${k}.desc`);
+  // Names only: the description is the app's hover card (hover, keyboard focus, tap), and stays
+  // in the box off screen for a screen reader. With «Show descriptions» it is inline, no card.
+  const card = !showAll;
   return (
-    // Focusable so the description shows on keyboard focus and on a tap.
-    <Tag className={cn(styles.part, node && styles.partFlow, tipRight && styles.tipRight, className)} tabIndex={0} data-node={node}>
-      <b>{t(`demo.about.arch.${k}.name`)}</b>
-      <span className={styles.desc}>{t(`demo.about.arch.${k}.desc`)}</span>
-    </Tag>
+    <>
+      <Tag
+        ref={ref}
+        className={cn(styles.part, node && styles.partFlow, className)}
+        tabIndex={0}
+        data-node={node}
+        onMouseEnter={card ? () => schedule(true) : undefined}
+        onMouseLeave={card ? () => schedule(false) : undefined}
+        onFocus={card ? () => schedule(true) : undefined}
+        onBlur={card ? () => schedule(false) : undefined}
+        onClick={card ? toggle : undefined}
+      >
+        <b>{name}</b>
+        <span className={card ? "visually-hidden" : styles.desc}>{desc}</span>
+      </Tag>
+      {card ? (
+        <AnchoredPopover
+          triggerRef={ref}
+          isOpen={open}
+          onOpenChange={setOpen}
+          ariaLabel={name}
+          interactive={false}
+          className={styles.card}
+          onMouseEnter={cancel}
+          onMouseLeave={() => schedule(false)}
+        >
+          {desc}
+        </AnchoredPopover>
+      ) : null}
+    </>
   );
 }
 
@@ -214,6 +251,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
         </label>
       </div>
 
+      <ShowDescriptionsContext.Provider value={showAll}>
       <div ref={boardRef} className={styles.board}>
         <section className={cn(styles.stage, styles.sources)}>
           <StageHeader title={t("demo.about.arch.sources.title")} />
@@ -263,7 +301,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
             <Hop lines={2} label={t("demo.about.arch.ingest.hops.starts")} />
             <div className={styles.pair}>
               <Part k="ingest.parts.web" />
-              <Part k="ingest.parts.mail" tipRight />
+              <Part k="ingest.parts.mail" />
             </div>
             <Hop lines={2} label={t("demo.about.arch.ingest.hops.documents")} />
             <Part k="ingest.parts.parsers" />
@@ -315,20 +353,20 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
             <div className={styles.compute}>
               <div className={styles.computeRow}>
                 <HopAcross />
-                <Part k="server.parts.marks" tipRight />
+                <Part k="server.parts.marks" />
               </div>
               <Hop />
-              <Part k="server.parts.builders" node="builders" tipRight />
+              <Part k="server.parts.builders" node="builders" />
               <div className={styles.side}>
                 <div className={styles.sideNote} aria-hidden="true">
                   {t("demo.about.arch.server.keepFresh")}
                 </div>
-                <Part k="server.parts.registry" tipRight />
-                <Part k="server.parts.warmer" tipRight />
+                <Part k="server.parts.registry" />
+                <Part k="server.parts.warmer" />
               </div>
               <div className={cn(styles.computeRow, styles.computeLast)}>
                 <HopAcross />
-                <Part k="server.parts.checks" tipRight />
+                <Part k="server.parts.checks" />
               </div>
             </div>
           </div>
@@ -347,7 +385,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
           <StageHeader title={t("demo.about.arch.client.title")} />
           <ul className={styles.parts}>
             {CLIENT_PARTS.map((id) => (
-              <Part key={id} as="li" k={`client.parts.${id}`} tipRight />
+              <Part key={id} as="li" k={`client.parts.${id}`} />
             ))}
           </ul>
           <Link to={DASHBOARD_ALIAS_PATH} className={cn(styles.go, styles.clientLink)}>
@@ -374,6 +412,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
           })}
         </svg>
       </div>
+      </ShowDescriptionsContext.Provider>
 
       <p className={styles.note}>{t("demo.about.pipelineNote")}</p>
     </div>
