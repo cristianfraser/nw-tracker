@@ -369,6 +369,8 @@ function convertedLineAsPlanTotal(
     nro_cuota_current: null,
     nro_cuota_total: plan.nro_cuota_total,
     amount_clp: plan.amount_clp,
+    // The plan's total, from the plan tables: the line's own frame figure no longer applies.
+    billing_value: undefined,
     category_slug: plan.category_slug,
     category_unique: plan.category_unique,
     category_statement_line_id: null,
@@ -390,6 +392,7 @@ export function promoteLineToInstallmentPurchaseTotal(
     nro_cuota_current: null,
     nro_cuota_total: synth.nro_cuota_total,
     amount_clp: synth.amount_clp,
+    billing_value: undefined,
     merchant,
     merchant_key: synth.merchant_key || ln.merchant_key,
     category_slug: synth.category_slug || ln.category_slug,

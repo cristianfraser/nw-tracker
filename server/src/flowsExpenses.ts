@@ -1,12 +1,13 @@
 import { requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
 import { convertCurrency } from "./rates.js";
-import { currencySmallestCoin, roundToCurrency, isHomeCurrency } from "./displayUnits.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { currencySmallestCoin, roundToCurrency, isHomeCurrency, HOME_CURRENCY } from "./displayUnits.js";
+import { assertFrameIsPlanStorage, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 import type {
   FlowCcExpenseLineRow as WireExpenseLine,
   LineRateSource,
+  Money,
 } from "nw-tracker-contracts/dto/flows";
 import { cardLineFirstSeenByLineId } from "./flows/flowFirstSeen.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
@@ -74,9 +75,10 @@ import {
 import {
   cardLineFrameAmountWith,
   cardLineNativeAmount,
+  type CcLineNativeInput,
 } from "./ccExpenseAmountClp.js";
 import { facturacionPayByIsoResolver, facturacionForeignRateWithSourceResolver } from "./ccBillingViews.js";
-import { foreignPaymentLineClpResolver, type CcForeignPaymentLine } from "./ccFacturacionForeignRate.js";
+import { foreignPaymentLineFrameResolver, type CcForeignPaymentLine } from "./ccFacturacionForeignRate.js";
 import { isCcForeignPaymentLine } from "./ccForeignStatementBilled.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import { loadCheckingExpenseRefunds } from "./checkingExpenseRefunds.js";
@@ -151,6 +153,7 @@ export type {
   FlowCcExpenseCategoryChartPoint,
 } from "./expenseLineTypes.js";
 import type {
+  ExpenseLineBilled,
   ExpenseLineCardRefundLinked,
   ExpenseLineCosted,
   ExpenseLineCounterparted,
@@ -242,6 +245,57 @@ export function resolveExpenseMonth(
 
 
 
+
+/**
+ * What a card statement line bills in its card's frame (`frame`), as the facturación counts it: a
+ * line in the frame currency its own amount; a foreign one through `toFrame` (its facturación's
+ * rate, {@link foreignAtFacturacionRate}, or what a foreign payment cost), rounded to the frame's
+ * coin; with how the frame figure was reached. Null when the line bills nothing. Pure.
+ */
+export function cardLineBillingValue(
+  row: CcLineNativeInput,
+  frame: string,
+  toFrame: (amount: number, currency: string) => { value: number; rate_source: LineRateSource }
+): { billing: Money; rate_source: LineRateSource } | null {
+  let rateSource: LineRateSource = "native";
+  const value = cardLineFrameAmountWith(row, frame, (amount, currency) => {
+    const r = toFrame(amount, currency);
+    rateSource = r.rate_source;
+    return roundToCurrency(r.value, frame);
+  });
+  if (value == null || value === 0) return null;
+  return { billing: { value, currency: frame }, rate_source: rateSource };
+}
+
+/** A foreign amount at its facturación's rate (frame units per unit), unrounded, with the rate's source. */
+export function foreignAtFacturacionRate(
+  amount: number,
+  rate: { frame_per_unit: number; source: LineRateSource }
+): { value: number; rate_source: LineRateSource } {
+  return { value: amount * rate.frame_per_unit, rate_source: rate.source };
+}
+
+/**
+ * A card's frame figure in pesos at the stored mid of `day` (a card whose frame is not pesos: its
+ * lines' pesos for the gastos pipeline). Throws when no rate is on file.
+ */
+function framePesosAtDay(value: number, frame: string, day: string, what: string): number {
+  const v = convertCurrency(value, frame, HOME_CURRENCY, day, { side: "mid" });
+  if (v == null || !Number.isFinite(v)) {
+    throw new Error(`${what}: no ${frame.toUpperCase()}/${HOME_CURRENCY.toUpperCase()} rate on or before ${day}`);
+  }
+  return roundToCurrency(v, HOME_CURRENCY);
+}
+
+/** `amount` of `currency` in `frame` at the stored mid of `day`, rounded to the frame's coin (throws on no rate). */
+function frameAmountAtDay(amount: number, currency: string, frame: string, day: string, what: string): number {
+  if (currency === frame) return roundToCurrency(amount, frame);
+  const v = convertCurrency(amount, currency, frame, day, { side: "mid" });
+  if (v == null || !Number.isFinite(v)) {
+    throw new Error(`${what}: no ${currency.toUpperCase()}/${frame.toUpperCase()} rate on or before ${day}`);
+  }
+  return roundToCurrency(v, frame);
+}
 
 export function buildCcExpenseLines(
   accountIds: number[],
@@ -338,20 +392,20 @@ export function buildCcExpenseLines(
     }
     return resolve(billingMonth);
   };
-  // A foreign payment pays the facturación before the statement that prints it, so it shows the
-  // pesos actually paid for it instead (`foreignPaymentLineClpResolver`).
-  const foreignPaymentClpResolvers = new Map<string, (line: CcForeignPaymentLine) => number>();
-  const foreignPaymentClpFor = (accountId: number, currency: string, line: CcForeignPaymentLine): number => {
+  // A foreign payment pays the facturación before the statement that prints it, so it shows what
+  // was actually paid for it in the card's frame instead (`foreignPaymentLineFrameResolver`).
+  const foreignPaymentFrameResolvers = new Map<string, (line: CcForeignPaymentLine) => number>();
+  const foreignPaymentFrameFor = (accountId: number, currency: string, line: CcForeignPaymentLine): number => {
     const k = `${accountId}|${currency}`;
-    let resolve = foreignPaymentClpResolvers.get(k);
+    let resolve = foreignPaymentFrameResolvers.get(k);
     if (!resolve) {
-      resolve = foreignPaymentLineClpResolver(
+      resolve = foreignPaymentLineFrameResolver(
         accountId,
         currency,
         billingDetailCacheForAccount(accountId).facturaciones,
-        (billingMonth) => foreignRateWithSourceFor(accountId, currency, billingMonth).clp_per_unit
+        (billingMonth) => foreignRateWithSourceFor(accountId, currency, billingMonth).frame_per_unit
       );
-      foreignPaymentClpResolvers.set(k, resolve);
+      foreignPaymentFrameResolvers.set(k, resolve);
     }
     return resolve(line);
   };
@@ -382,24 +436,25 @@ export function buildCcExpenseLines(
 
       isoFromDdMmYyyy(row.transaction_date) ?? isoFromDdMmYyyy(row.posting_date);
 
-    // How the line's pesos were reached when it is in a foreign currency (the line money's CLP rate
-    // source). The line is read in its own currency (`amount` / `currency` / `cuota_amount`).
-    let clpRateSource: LineRateSource = "native";
-    const amount = cardLineFrameAmountWith(row, cardBillingCurrency(row.account_id), (foreign, currency) => {
+    // The line in its card's billing frame as the facturación counts it: a frame line as stored, a
+    // foreign one at its facturación's rate (`frame_per_unit`), a foreign payment at what was paid
+    // for it. `frameRateSource` records how a foreign line reached the frame.
+    const frame = cardBillingCurrency(row.account_id);
+    const billed = cardLineBillingValue(row, frame, (foreign, currency) => {
       if (isCcForeignPaymentLine({ id: row.statement_line_id, kind: row.kind, amount: foreign })) {
-        clpRateSource = "paid";
-        return foreignPaymentClpFor(row.account_id, currency, {
+        const value = foreignPaymentFrameFor(row.account_id, currency, {
           statement_line_id: row.statement_line_id,
           date_iso: purchaseOn,
           amount: foreign,
         });
+        return { value, rate_source: "paid" };
       }
-      const rate = foreignRateWithSourceFor(row.account_id, currency, billingMonth);
-      clpRateSource = rate.source;
-      return Math.round(foreign * rate.clp_per_unit);
+      return foreignAtFacturacionRate(foreign, foreignRateWithSourceFor(row.account_id, currency, billingMonth));
     });
 
-    if (amount == null || amount === 0) continue;
+    if (billed == null) continue;
+    const frameAmount = billed.billing.value;
+    const frameRateSource = billed.rate_source;
 
     const native = cardLineNativeAmount(row)!;
     const amountUsd = native.currency === "usd" ? native.amount : null; // convention-ok: dollars keep their legacy path (fx_daily rates, US$ labels) for byte parity, docs/any-currency-plan.md C3
@@ -408,6 +463,12 @@ export function buildCcExpenseLines(
       !isHomeCurrency(native.currency) && native.currency !== "usd" ? { value: native.amount, currency: native.currency } : null; // convention-ok: dollars keep their legacy path (fx_daily rates, US$ labels) for byte parity, docs/any-currency-plan.md C3
 
     const expenseFxDate = purchaseOn ?? statementDateIso;
+    // The line's pesos (`amount_clp`, what the gastos pipeline and peso documents read): on a peso
+    // frame the frame figure itself, reached as the frame was; on any other frame the frame figure
+    // at the line's day mid.
+    const pesoFrame = isHomeCurrency(frame);
+    const amount = pesoFrame ? frameAmount : framePesosAtDay(frameAmount, frame, expenseFxDate, `card line ${row.statement_line_id}`);
+    const clpRateSource: LineRateSource = pesoFrame || frameRateSource !== "native" ? frameRateSource : "day";
     const amountUsdAtExpense =
       amount == null
         ? null
@@ -543,6 +604,8 @@ export function buildCcExpenseLines(
 
       clp_rate_source: clpRateSource,
 
+      billing_value: billed.billing,
+
       ...(thirdCurrencyAmount ? { amount: thirdCurrencyAmount } : {}),
 
       merchant: row.merchant,
@@ -638,6 +701,9 @@ function annulledPurchaseLineDrafts(
           })();
       const usdAbs = a.currency === "usd" ? a.amount : null; // convention-ok: dollars keep their legacy path (fx_daily rates, US$ labels), as card dollar lines do
       const thirdCurrency = !home && a.currency !== "usd"; // convention-ok: dollars keep their legacy path (fx_daily rates, US$ labels), as card dollar lines do
+      // Never billed, but a card line: its value in the card's frame at the purchase day's mid.
+      const frame = cardBillingCurrency(accountId);
+      const frameAbs = frameAmountAtDay(a.amount, a.currency, frame, a.purchase_date, `annulled purchase ${a.id}`);
       const leg = (sign: 1 | -1, day: string, role: "purchase" | "annulment"): FlowCcExpenseLineRowDraft => {
         const month = monthKeyFromYmd(day);
         const clp = sign * clpAbs;
@@ -656,6 +722,7 @@ function annulledPurchaseLineDrafts(
           amount_usd: usdAbs == null ? null : sign * usdAbs,
           amount_usd_at_expense: expenseGastosAmountUsdAtDate(clp, usdAbs == null ? null : sign * usdAbs, a.purchase_date),
           clp_rate_source: "day",
+          billing_value: { value: sign * frameAbs, currency: frame },
           ...(thirdCurrency ? { amount: { value: sign * a.amount, currency: a.currency } } : {}),
           merchant: a.merchant,
           merchant_key: merchantKey,
@@ -807,19 +874,33 @@ export function expandLineSplitsInDrafts(
     // share of the line's pesos.
     const pesoLine = isHomeCurrency(native.currency);
     const pesosOf = (part: number): number => (pesoLine ? part : Math.round(share(draft.amount_clp, part)!));
+    // A card line's frame figure splits the same way: a line in its frame currency by the pieces'
+    // own amounts, any other by its share; what they leave is the remainder's.
+    const billing = draft.billing_value;
+    const billingOf = (part: number): Money | undefined =>
+      billing == null
+        ? undefined
+        : {
+            value: native.currency === billing.currency ? roundToCurrency(part, billing.currency) : roundToCurrency(share(billing.value, part)!, billing.currency),
+            currency: billing.currency,
+          };
     const { category_from_bank_name: _fromBankName, ...parent } = draft;
     let piecesClp = 0;
+    let piecesBilling = 0;
     for (const split of splits) {
       const day = split.spent_on;
       const month = day ? monthKeyFromYmd(day) : null;
       const pieceClp = pesosOf(split.amount);
       piecesClp += pieceClp;
+      const pieceBilling = billingOf(split.amount);
+      if (pieceBilling) piecesBilling += pieceBilling.value;
       result.push({
         ...parent,
         ...(day && month
           ? { occurred_on: day, purchase_on: day, expense_month: month, purchase_month: month }
           : {}),
         amount_clp: pieceClp,
+        ...(pieceBilling ? { billing_value: pieceBilling } : {}),
         amount_usd: share(draft.amount_usd, split.amount),
         // A peso line's dollars are read on the day the piece was spent; a dollar line's are fixed.
         amount_usd_at_expense:
@@ -837,6 +918,7 @@ export function expandLineSplitsInDrafts(
       result.push({
         ...draft,
         amount_clp: draft.amount_clp - piecesClp,
+        ...(billing ? { billing_value: { value: roundToCurrency(billing.value - piecesBilling, billing.currency), currency: billing.currency } } : {}),
         amount_usd: share(draft.amount_usd, remainder),
         amount_usd_at_expense: share(draft.amount_usd_at_expense, remainder),
         pieces_remainder: true,
@@ -949,6 +1031,7 @@ const EXPENSE_LINE_STEP_CHAIN = STEPS_THROUGH_PURCHASE_NOTES
   .then<ExpenseLineCosted>("financing cost lines", markFinancingCostLines)
   .then<ExpenseLineWithFlow>("flow ids", (lines) => withExpenseLineFlowIds(lines))
   .then<ExpenseLineWithMoney>("line money", withLineMoney)
+  .then<ExpenseLineBilled>("card billing values", withCardBillingValues)
   .then<ExpenseLineCardRefundLinked>("card refund links", (lines) => withCardRefundLinks(lines))
   .then<ExpenseLineShaped>("line shapes", (lines) =>
     withExpenseLineShapes(lines, { isGastosRefundLine, isLinkableCardRefund, cardSellsInCuotas: cardSellsInCuotasMemo() })
@@ -1143,6 +1226,46 @@ export function markFinancingCostLines<L extends ExpenseLineProjected>(
     const { cc_line_kind: kind, ...rest } = l;
     if (kind === undefined) return l;
     return kind === "financing_charge" && l.source === "cc" ? { ...rest, is_financing_cost: true as const } : rest;
+  });
+}
+
+/**
+ * Every card line states its value in its card's billing frame (`billing_value`) and a cuota line
+ * its plan's total there (`installment_total`). A statement line (and its pieces) carries the value
+ * its builder computed; every other card line — a plan's cuotas and «Total» row, a financed
+ * purchase's slices — is built from the peso-named card storage (the plan tables, the facturado
+ * financing), which is a frame figure only while the frame is that storage's currency
+ * (`assertFrameIsPlanStorage`). On a peso frame a line's pesos ARE its frame value: a step that
+ * changed one without the other throws here. Non-card lines have no billing figure.
+ */
+export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: readonly L[]): (L & Pick<ExpenseLineBilled, "installment_total">)[] {
+  const frames = new Map<number, string>();
+  const frameOf = (accountId: number): string => {
+    let frame = frames.get(accountId);
+    if (frame == null) frames.set(accountId, (frame = cardBillingCurrency(accountId)));
+    return frame;
+  };
+  return lines.map((l) => {
+    const { installment_total_clp: planTotal } = l;
+    if (l.source !== "cc") {
+      if (l.billing_value != null) throw new Error(`${l.source} line ${l.statement_line_id}: a billing value on a line that is no card's`);
+      return l;
+    }
+    const frame = frameOf(l.account_id);
+    const what = `card line ${l.statement_line_id} (account ${l.account_id})`;
+    let billing = l.billing_value;
+    if (billing != null) {
+      if (billing.currency !== frame) throw new Error(`${what}: billing value in ${billing.currency}, the card bills in ${frame}`);
+      if (isHomeCurrency(frame) && billing.value !== l.amount_clp) {
+        throw new Error(`${what}: billing value ${billing.value} ≠ its pesos ${l.amount_clp} on a peso frame (a step changed one without the other)`);
+      }
+    } else {
+      assertFrameIsPlanStorage(l.account_id, what, frame);
+      billing = { value: l.amount_clp, currency: frame };
+    }
+    const installment_total =
+      planTotal == null ? null : { value: planTotal, currency: assertFrameIsPlanStorage(l.account_id, `${what} plan total`, frame) };
+    return { ...l, billing_value: billing, installment_total };
   });
 }
 

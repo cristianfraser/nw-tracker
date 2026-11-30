@@ -24,7 +24,6 @@ describe("manual expenses in any currency (migration 316)", () => {
     const inEur = lineIn("eur", id)!;
     expect(inEur.amount).toEqual({ value: 12.5, currency: "eur" });
     expect(inEur.converted).toEqual({ value: 12.5, currency: "eur", rate_source: "native" });
-    expect(inEur.value_clp).toBe(pesos);
     const inClp = lineIn("clp", id)!;
     expect(inClp.converted).toEqual({ value: pesos, currency: "clp", rate_source: "day" });
     const inUsd = lineIn("usd", id)!;

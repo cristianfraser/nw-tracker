@@ -16,7 +16,7 @@ class Rollback extends Error {}
 function describe(p: CardToCardPart & { movement_id: number }): string {
   return (
     `facturado ${p.financed_billing_month} of account ${p.to_account_id} ← account ${p.from_account_id}: ` +
-    `${p.part_kind} ${p.part_ref}, $${p.amount_clp} on ${p.occurred_on} (movement ${p.movement_id})`
+    `${p.part_kind} ${p.part_ref}, ${p.amount} ${p.currency.toUpperCase()} on ${p.occurred_on} (movement ${p.movement_id})`
   );
 }
 

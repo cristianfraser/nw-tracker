@@ -1183,7 +1183,7 @@ export function facturacionForeignRateResolver(
   facturaciones: readonly CcFacturacionRow[]
 ): (billingMonth: string) => number {
   const resolve = facturacionForeignRateWithSourceResolver(accountId, currency, facturaciones);
-  return (billingMonth) => resolve(billingMonth).clp_per_unit;
+  return (billingMonth) => resolve(billingMonth).frame_per_unit;
 }
 
 /** {@link facturacionForeignRateResolver} with the rate's source (paid, live, pay_by), for a line's converted amount. */
@@ -1191,11 +1191,11 @@ export function facturacionForeignRateWithSourceResolver(
   accountId: number,
   currency: string,
   facturaciones: readonly CcFacturacionRow[]
-): (billingMonth: string) => { clp_per_unit: number; source: FacturacionForeignRateSource } {
-  const byMonth = new Map<string, { clp_per_unit: number | null; source: FacturacionForeignRateSource | null }>(
+): (billingMonth: string) => { frame_per_unit: number; source: FacturacionForeignRateSource } {
+  const byMonth = new Map<string, { frame_per_unit: number | null; source: FacturacionForeignRateSource | null }>(
     facturaciones.map((f) => {
       const e = facturadoForeignIn(f, currency);
-      return [f.billing_month, { clp_per_unit: e?.rate ?? null, source: e?.rate_source ?? null }];
+      return [f.billing_month, { frame_per_unit: e?.rate ?? null, source: e?.rate_source ?? null }];
     })
   );
   return (billingMonth) => {
@@ -1210,15 +1210,15 @@ export function facturacionForeignRateWithSourceResolver(
         },
       ]);
       const r = rates.get(billingMonth)!;
-      byMonth.set(billingMonth, { clp_per_unit: r.frame_per_unit, source: r.source });
+      byMonth.set(billingMonth, { frame_per_unit: r.frame_per_unit, source: r.source });
     }
     const rate = byMonth.get(billingMonth)!;
-    if (rate.clp_per_unit == null || rate.source == null) {
+    if (rate.frame_per_unit == null || rate.source == null) {
       throw new Error(
         `Account ${accountId}: facturación ${billingMonth} has no ${currency.toUpperCase()} rate for its ${currency.toUpperCase()} lines`
       );
     }
-    return { clp_per_unit: rate.clp_per_unit, source: rate.source };
+    return { frame_per_unit: rate.frame_per_unit, source: rate.source };
   };
 }
 

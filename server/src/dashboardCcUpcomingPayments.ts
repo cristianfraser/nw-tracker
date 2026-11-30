@@ -2,10 +2,10 @@ import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
-import { listCcPaymentEvidenceRows, type CcPaymentEvidenceRow } from "./ccPaymentMirrorEvidence.js";
+import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
@@ -247,7 +247,7 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
   for (const e of listCcPaymentEvidenceRows(accountId)) {
     if (e.currency !== frame || seen.has(e.key)) continue;
     seen.add(e.key);
-    framePaid.push({ date_iso: e.pago_iso, amount: ccPaymentEvidenceAmount(e) });
+    framePaid.push({ date_iso: e.pago_iso, amount: e.amount });
   }
   const paid: Record<string, CcCardPayment[]> = { [frame]: framePaid };
   for (const currency of cardForeignCurrencies(accountId, frame)) {
@@ -256,16 +256,6 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
   const open = facturaciones.find((f) => f.is_open_month);
   const open_credits = open ? openFacturacionCredits(accountId, open.billing_month) : {};
   return { paid, open_credits };
-}
-
-/**
- * A payment evidence row's amount in its own currency. The evidence identity keeps a peso payment
- * in `amount_clp` and any other in `amount_foreign` (`CcPaymentIdentity`).
- */
-function ccPaymentEvidenceAmount(e: CcPaymentEvidenceRow): number {
-  if (isHomeCurrency(e.currency)) return e.amount_clp;
-  if (e.amount_foreign == null) throw new Error(`card payment ${e.key}: a ${e.currency.toUpperCase()} payment has no amount`);
-  return e.amount_foreign;
 }
 
 const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);

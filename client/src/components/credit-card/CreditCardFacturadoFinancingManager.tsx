@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
-import { formatCardBillingPesos } from "../../formatNative";
+import { formatMoney } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { Modal } from "../ui/Modal";
 import { Button } from "@crfrsr/ui";
@@ -31,8 +31,8 @@ export function CreditCardFacturadoFinancingManager() {
   const del = useDeleteCcFacturadoFinancingLinkMutation();
 
   // The pickers (server-built: financed cards with their facturaciones, the plans), while open;
-  // held across a unit switch. The amounts they list are the cards' billing pesos (`amount_clp`,
-  // formatted as such), whatever the payload's `unit`.
+  // held across a unit switch. The amounts they list are in each card's billing frame (`amount`, a
+  // `Money` that names its currency), whatever the payload's `unit`.
   const candidatesQuery = useHeldFlowsExpensesFinancingCandidates("expenses.financingCandidates", displayUnit, open);
   const loading = candidatesQuery.data == null || candidatesQuery.loading;
   const financedAccounts = useMemo(() => candidatesQuery.data?.financed_accounts ?? [], [candidatesQuery.data]);
@@ -208,7 +208,7 @@ export function CreditCardFacturadoFinancingManager() {
                   {formatYearMonthLabel(c.purchase_month)} · {c.origin_label}
                 </span>
               </span>
-              <span className="mono">{formatCardBillingPesos(c.amount_clp)}</span>
+              <span className="mono">{formatMoney(c.amount)}</span>
             </label>
           ))}
         </ul>

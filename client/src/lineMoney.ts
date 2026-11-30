@@ -1,26 +1,21 @@
 /**
  * A line's value in a unit, as the server gave it (`FlowCcExpenseLineRow.converted`, in the unit the
- * lines were requested in, and `value_clp`, its pesos): the client never converts. A unit the line
- * has no value in reads as its own amount when the line is in that unit, else throws.
+ * lines were requested in): the client never converts. A unit the line has no value in reads as its
+ * own amount when the line is in that unit, else throws. A card line's figure in its card's billing
+ * frame is the server's `billing_value`, read as it is.
  */
-import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import type { FlowCcExpenseLineRow } from "./types";
 
-type MoneyLine = Pick<FlowCcExpenseLineRow, "amount" | "converted" | "value_clp">;
+type MoneyLine = Pick<FlowCcExpenseLineRow, "amount" | "converted">;
 
 export function lineValueIn(line: MoneyLine, unit: string): number {
   if (line.converted && line.converted.currency === unit) return line.converted.value;
   if (line.amount.currency === unit) return line.amount.value;
-  if (isHomeCurrency(unit)) return line.value_clp;
   throw new Error(`expense line has no value in ${unit}`);
 }
 
-/** The line's pesos (the facturado's frame), whatever unit the lines were requested in. */
-export function linePesos(line: Pick<FlowCcExpenseLineRow, "value_clp">): number {
-  return line.value_clp;
-}
-
-/** Σ of the lines' values in a unit. */
-export function sumLineValues(lines: readonly MoneyLine[], unit: string): number {
-  return lines.reduce((s, ln) => s + lineValueIn(ln, unit), 0);
+/** A card line's value in its card's billing frame (`billing_value`); throws on a line that is no card's. */
+export function lineBillingValue(line: Pick<FlowCcExpenseLineRow, "billing_value" | "statement_line_id">): number {
+  if (!line.billing_value) throw new Error(`expense line ${line.statement_line_id} has no billing value (not a card line)`);
+  return line.billing_value.value;
 }

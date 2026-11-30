@@ -381,7 +381,7 @@ describe("flowsExpenses", () => {
   it("does not count installment purchase totals toward gastos in split mode", () => {
     const payload = buildFlowsExpensesPayload();
     const totals = payload.lines.filter(
-      (ln) => ln.line_role === "installment_purchase_total" && ln.value_clp > 0
+      (ln) => ln.line_role === "installment_purchase_total" && ln.converted!.value > 0
     );
     expect(totals.some((ln) => ln.merchant_key.includes(TEST_PERSON_INSTALLMENT_MERCHANT))).toBe(true);
 
@@ -407,23 +407,23 @@ describe("flowsExpenses", () => {
       const sumPositive = monthLines
         .filter(
           (ln) =>
-            (ln.value_clp > 0 || ln.checking_refund === true) &&
+            (ln.converted!.value > 0 || ln.checking_refund === true) &&
             ln.nota_credito_role !== "annulled_purchase" &&
             ln.nota_credito_role !== "matched_nota" &&
             ln.nota_credito_role !== "unmatched_nota"
         )
-        .reduce((s, ln) => s + ln.value_clp, 0);
+        .reduce((s, ln) => s + ln.converted!.value, 0);
       const sumCounted = monthLines.reduce((s, ln) => {
         if (ln.nota_credito_role === "annulled_purchase" || ln.nota_credito_role === "matched_nota") {
           return s;
         }
-        if (ln.nota_credito_role === "unmatched_nota") return s + ln.value_clp;
+        if (ln.nota_credito_role === "unmatched_nota") return s + ln.converted!.value;
         if (countsTowardGastosMes(ln, "split")) {
           // Mortgage-linked lines contribute only the carrying portion (deuda amortization
           // is tracked separately), matching the production aggregateGastosFromLines logic.
           const link = ln.expense_deposit_links?.find((l) => l.depto_cuota != null);
           const mortgageSplit = hasSplittableMortgageExpenseDepositLink(link);
-          return s + (mortgageSplit ? link.carrying_clp : ln.value_clp);
+          return s + (mortgageSplit ? link.carrying_clp : ln.converted!.value);
         }
         return s;
       }, 0);
@@ -457,10 +457,10 @@ describe("flowsExpenses", () => {
     const usdIncludedClp = payload.lines
       .filter(
         (ln) =>
-          ln.value_clp > 0 &&
+          ln.converted!.value > 0 &&
           usdOnlyIds.some((r) => r.id === ln.statement_line_id)
       )
-      .reduce((s, ln) => s + ln.value_clp, 0);
+      .reduce((s, ln) => s + ln.converted!.value, 0);
     expect(usdIncludedClp).toBeGreaterThan(0);
   });
 

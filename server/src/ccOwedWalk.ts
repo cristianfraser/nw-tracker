@@ -363,15 +363,16 @@ function walkAnchorsBefore(accountId: number, today: string): { as_of_date: stri
 
 /**
  * The payments of each foreign debt with a real rate on file (`foreignDebtPaymentsForAccount`), per
- * day: what left for each, in the currency it left in. A payment that left in the debt's own
- * currency states no rate (decision 6 of docs/card-billing-frame-plan.md) and keeps the day's.
+ * day: what left for each, in the card's frame. A payment whose money left in another currency
+ * (the debt's own, or pesos buying euros for a dollar card) states no rate into the frame
+ * (decision 6 of docs/card-billing-frame-plan.md) and keeps the day's.
  */
 function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments> {
   const out = new Map<string, RealRatePayments>();
   const frame = cardBillingCurrency(accountId);
   for (const currency of cardForeignCurrencies(accountId, frame)) {
     for (const p of foreignDebtPaymentsForAccount(accountId, currency, frame)) {
-      if (p.paid.currency === currency) continue;
+      if (p.paid.currency !== frame) continue;
       const day = out.get(p.date_iso) ?? new Map();
       const byPaid = day.get(currency) ?? new Map<string, { amount: number; paid: number }>();
       const prev = byPaid.get(p.paid.currency) ?? { amount: 0, paid: 0 };

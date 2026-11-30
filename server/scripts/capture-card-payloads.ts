@@ -271,7 +271,7 @@ const { buildCcGlanceForAccount } = await import("../src/ccGlance.js");
 const { ccOwedByCurrency } = await import("../src/ccOwedByCurrency.js");
 const { ccFinancingCostByDateInUnit, ccSection3FinancingFrameByDate } = await import("../src/ccFinancingCostDaily.js");
 const { accountDailySeriesResponse, groupDailySeriesResponse } = await import("../src/groupDailySeriesResponse.js");
-const { cachedFlowsExpenseLinesList, cachedFlowsExpensesSummary } = await import("../src/flowsExpenseLineLists.js");
+const { cachedFlowsExpenseLinesList, cachedFlowsExpensesFinancingCandidates, cachedFlowsExpensesSummary } = await import("../src/flowsExpenseLineLists.js");
 const { creditCardGroupLedgerResponse } = await import("../src/creditCardGroupLedger.js");
 const { ccGroupLanesResponse } = await import("../src/ccGroupLanes.js");
 const { buildLiabilitiesGlance, LIABILITIES_ROOT_SLUG } = await import("../src/liabilitiesGlance.js");
@@ -413,6 +413,7 @@ for (const unit of UNITS) {
     await capture(`pages/expenses-spent.${range}.${unit}.json`, () => cachedExpensesSpentPayload(parseSpentOptions({}, unit), range));
   }
   await capture(`pages/expenses-summary.${unit}.json`, () => cachedFlowsExpensesSummary(unit));
+  await capture(`pages/financing-candidates.${unit}.json`, () => cachedFlowsExpensesFinancingCandidates(unit));
   for (const mode of ["split", "total"] as const) {
     await capture(`pages/flows-overview.${mode}.${unit}.json`, () => buildFlowsOverviewPayload(unit, mode, null));
   }

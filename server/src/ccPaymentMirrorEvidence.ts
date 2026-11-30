@@ -21,10 +21,11 @@
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { requireHeaderPagoIso } from "./ccPaymentLines.js";
 import { framePaymentLines, foreignDebtAbonoLines } from "./cards/purchases.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
-import { currencyMinorDigits, isHomeCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
-/** `clp` for a peso payment; any other code for a payment of the card's debt in that currency. */
+/** The currency of the card debt a payment pays: the card's billing frame or one of its foreign sides. */
 export type CcPaymentEvidenceCurrency = string;
 
 /** `US$12.50`, `EUR 40.50`: a foreign payment's amount as the evidence labels print it. */
@@ -37,26 +38,22 @@ export function foreignPaymentAmountLabel(amount: number, currency: string): str
 export type CcPaymentIdentity = {
   cc_account_id: number;
   pago_iso: string;
+  /** The currency of the debt it paid, whatever currency the money left in. */
   currency: CcPaymentEvidenceCurrency;
-  /**
-   * Positive pesos of a peso payment. A foreign payment's key ignores it: 0 on an evidence row (an
-   * ABONO DE DIVISAS carries no pesos), the pesos the divisas purchase paid on a pairing.
-   */
-  amount_clp: number;
-  /** Positive amount of a foreign payment, in `currency`; null for a peso payment. */
-  amount_foreign: number | null;
+  /** Positive amount of that debt it paid, in `currency`. */
+  amount: number;
 };
 
-/** The payment identity as a map key: pesos to the unit, a foreign currency to its smallest coin. */
+/**
+ * The payment identity as a map key: the amount to its currency's smallest coin (pesos to the
+ * unit, dollars to the cent) — `card|day|currency|minor units`, one shape for every currency.
+ */
 export function ccPaymentEvidenceKey(p: CcPaymentIdentity): string {
-  if (!isHomeCurrency(p.currency)) {
-    if (p.amount_foreign == null) {
-      throw new Error(`card payment ${p.cc_account_id} ${p.pago_iso}: a ${p.currency.toUpperCase()} payment needs its amount`);
-    }
-    const scale = 10 ** currencyMinorDigits(p.currency);
-    return `${p.cc_account_id}|${p.pago_iso}|${p.currency}|${Math.round(p.amount_foreign * scale)}`;
+  if (!Number.isFinite(p.amount)) {
+    throw new Error(`card payment ${p.cc_account_id} ${p.pago_iso}: a ${p.currency.toUpperCase()} payment needs its amount`);
   }
-  return `${p.cc_account_id}|${p.pago_iso}|clp|${Math.round(p.amount_clp)}`;
+  const scale = 10 ** currencyMinorDigits(p.currency);
+  return `${p.cc_account_id}|${p.pago_iso}|${p.currency}|${Math.round(p.amount * scale)}`;
 }
 
 /**
@@ -74,13 +71,13 @@ export type CcPaymentEvidenceRow = CcPaymentIdentity & {
   key: string;
 };
 
+// Every statement's header payment; `listCcPaymentEvidenceRows` keeps those of the card's frame.
 const stmtHeaderPayments = db.prepare(
   `SELECT s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name, s.statement_date,
-          s.monto_pagado_anterior AS amt, s.monto_pagado_anterior_date AS pago_iso
+          s.currency, s.monto_pagado_anterior AS amt, s.monto_pagado_anterior_date AS pago_iso
    FROM cc_statements s
    JOIN accounts a ON a.id = s.account_id
-   WHERE s.currency = 'clp'
-     AND s.monto_pagado_anterior IS NOT NULL AND s.monto_pagado_anterior_date IS NOT NULL
+   WHERE s.monto_pagado_anterior IS NOT NULL AND s.monto_pagado_anterior_date IS NOT NULL
      AND (@account_id IS NULL OR s.account_id = @account_id)`
 );
 
@@ -100,19 +97,32 @@ const stmtHeaderLegs = db.prepare(
 );
 
 /**
- * Every row carrying a card payment, on one card or all of them: CLP payment lines, dated header
- * payments and the dated legs of undated ones (`cc_header_payment_legs`) — the same payment lines (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
- * `listClpCcPaymentEventsForAccount` — then the USD side's ABONO DE DIVISAS lines. Lines come before
- * headers, so a reader keeping the first row per key prefers the line.
+ * Every row carrying a card payment, on one card or all of them, each in the currency of the debt
+ * it paid with its amount in that currency: the payment lines in the card's billing frame
+ * (`cardBillingCurrency`), the dated header payments of the frame's statements and the dated legs
+ * of undated ones (`cc_header_payment_legs`, in their own currency) — the same payment lines
+ * (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
+ * `listClpCcPaymentEventsForAccount` — then the foreign sides' ABONO DE DIVISAS lines. Lines come
+ * before headers, so a reader keeping the first row per key prefers the line.
  */
 export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidenceRow[] {
   const params = { account_id: accountId ?? null };
+  const frames = new Map<number, string>();
+  const frameOf = (id: number): string => {
+    let frame = frames.get(id);
+    if (frame == null) {
+      frame = cardBillingCurrency(id);
+      frames.set(id, frame);
+    }
+    return frame;
+  };
   const out: CcPaymentEvidenceRow[] = [];
   const push = (row: Omit<CcPaymentEvidenceRow, "key">) => out.push({ ...row, key: ccPaymentEvidenceKey(row) });
   for (const r of framePaymentLines(accountId)) {
     const iso = normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
-    const amount = Math.round(Math.abs(r.amount));
+    const frame = frameOf(r.account_id);
+    const amount = roundToCurrency(Math.abs(r.amount), frame);
     if (amount === 0) continue;
     push({
       kind: "line",
@@ -122,9 +132,8 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       cc_account_id: r.account_id,
       cc_account_name: r.account_name,
       pago_iso: iso,
-      currency: "clp",
-      amount_clp: amount,
-      amount_foreign: null,
+      currency: frame,
+      amount,
       label: (r.merchant ?? "PAGO").trim(),
     });
   }
@@ -134,10 +143,12 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     account_id: number;
     account_name: string;
     statement_date: string;
+    currency: string;
     amt: number;
     pago_iso: string;
   }[]) {
-    const amount = Math.round(Math.abs(r.amt));
+    if (r.currency !== frameOf(r.account_id)) continue;
+    const amount = roundToCurrency(Math.abs(r.amt), r.currency);
     if (amount === 0) continue;
     push({
       kind: "header",
@@ -147,9 +158,8 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       cc_account_id: r.account_id,
       cc_account_name: r.account_name,
       pago_iso: requireHeaderPagoIso(r.statement_date, r.pago_iso),
-      currency: "clp",
-      amount_clp: amount,
-      amount_foreign: null,
+      currency: r.currency,
+      amount,
       label: "MONTO CANCELADO",
     });
   }
@@ -177,10 +187,9 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       cc_account_name: r.account_name,
       pago_iso: r.paid_on,
       currency: r.currency,
-      amount_clp: isHomeCurrency(r.currency) ? r.amount : 0,
-      amount_foreign: !isHomeCurrency(r.currency) ? r.amount : null,
+      amount: r.amount,
       label:
-        !isHomeCurrency(r.currency)
+        r.currency !== frameOf(r.account_id)
           ? `ABONO DE DIVISAS ${foreignPaymentAmountLabel(r.amount, r.currency)} (header leg)`
           : "MONTO CANCELADO (header leg)",
     });
@@ -199,16 +208,20 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       cc_account_name: r.account_name,
       pago_iso: iso,
       currency: r.currency,
-      amount_clp: 0,
-      amount_foreign: foreign,
+      amount: foreign,
       label: `${(r.merchant ?? "ABONO DE DIVISAS").trim()} ${foreignPaymentAmountLabel(foreign, r.currency)}`,
     });
   }
   return out;
 }
 
-/** A converted checking↔card payment (a `movement_mirror_merges` row whose in side is card evidence). */
+/**
+ * A converted checking↔card payment (a `movement_mirror_merges` row whose in side is card evidence):
+ * its identity is the transfer's card leg (the debt it paid, in that debt's currency).
+ */
 export type CcPaymentPairing = CcPaymentIdentity & {
+  /** The positive pesos that left checking for it (the transfer's peso leg), whatever debt it paid. */
+  amount_clp: number;
   transfer_movement_id: number;
   key: string;
   /** The evidence row the conversion saw — provenance only (see the module doc). */
@@ -266,9 +279,8 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
     const identity: CcPaymentIdentity = {
       cc_account_id: r.to_account_id,
       pago_iso: r.occurred_on,
-      currency: foreign ? r.counter_currency! : "clp",
-      amount_clp: Math.round(r.amount),
-      amount_foreign: foreign ? r.counter_amount : null,
+      currency: foreign ? r.counter_currency! : r.currency,
+      amount: foreign ? r.counter_amount! : Math.round(r.amount),
     };
     const key = ccPaymentEvidenceKey(identity);
     const other = byKey.get(key);
@@ -280,6 +292,7 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
     byKey.set(key, r.transfer_movement_id);
     out.push({
       ...identity,
+      amount_clp: Math.round(r.amount),
       transfer_movement_id: r.transfer_movement_id,
       key,
       recorded_statement_line_id: r.in_statement_line_id,
@@ -291,7 +304,7 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
 
 /** `transfer 123 (card 45, 2026-01-02, US$10.00)` — for error messages and reports. */
 export function describeCcPaymentPairing(p: CcPaymentPairing): string {
-  const amount = !isHomeCurrency(p.currency) ? foreignPaymentAmountLabel(p.amount_foreign!, p.currency) : `$${p.amount_clp}`;
+  const amount = isHomeCurrency(p.currency) ? `$${p.amount}` : foreignPaymentAmountLabel(p.amount, p.currency);
   return `transfer ${p.transfer_movement_id} (card ${p.cc_account_id}, ${p.pago_iso}, ${amount})`;
 }
 

@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { assertFrameIsPlanStorage } from "./cards/cardCurrencies.js";
 import { expenseKeySql } from "./expenseKeys.js";
 import { keyTarget, targetParams } from "./flows/flowKeyedAssignments.js";
 
@@ -124,15 +125,28 @@ const insCharge = db.prepare(
 /**
  * Records how a facturado was paid, as the matcher found it (`ccFacturadoFinancingAuto.ts`): its
  * link row, the plans as its financing purchases and the one-shot charges by flow. Refuses a
- * facturado already recorded — a match is made once and never rewritten.
+ * facturado already recorded — a match is made once and never rewritten. A charge is an amount in
+ * the paid card's frame (`currency`); `cc_facturado_payment_charges.amount_clp` is peso-named
+ * storage until wave 4 of docs/card-billing-frame-plan.md, so the paid card's frame must be that
+ * storage's currency and every charge in it, or nothing is written.
  */
 export function recordCcFacturadoPayment(args: {
   financedAccountId: number;
   financedBillingMonth: string;
   plans: { account_id: number; purchase_key: string }[];
-  charges: { account_id: number; flow_id: number; amount_clp: number }[];
+  charges: { account_id: number; flow_id: number; amount: number; currency: string }[];
 }): { id: number } {
   if (!/^\d{4}-\d{2}$/.test(args.financedBillingMonth)) throw new Error("financed_billing_month must be YYYY-MM");
+  if (args.charges.length > 0) {
+    const frame = assertFrameIsPlanStorage(args.financedAccountId, `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}`);
+    for (const c of args.charges) {
+      if (c.currency !== frame) {
+        throw new Error(
+          `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}: a ${c.currency.toUpperCase()} charge pays a ${frame.toUpperCase()} facturado`
+        );
+      }
+    }
+  }
   if (args.plans.length + args.charges.length === 0) throw new Error("a facturado payment needs at least one purchase");
   const run = db.transaction(() => {
     if (selLinkId.get(args.financedAccountId, args.financedBillingMonth)) {
@@ -143,7 +157,7 @@ export function recordCcFacturadoPayment(args: {
     for (const f of args.plans) {
       insLinkPurchase.run(...targetParams(keyTarget(f.purchase_key, true)), row.id, f.account_id);
     }
-    for (const c of args.charges) insCharge.run(row.id, c.flow_id, c.account_id, c.amount_clp);
+    for (const c of args.charges) insCharge.run(row.id, c.flow_id, c.account_id, c.amount);
     return row.id;
   });
   return { id: run() };

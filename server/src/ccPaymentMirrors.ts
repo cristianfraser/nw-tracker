@@ -137,9 +137,11 @@ function dedupeCcPaymentEvidence(rows: ReturnType<typeof listCcPaymentEvidenceRo
       statement_line_id: r.kind === "line" ? r.id : null,
       statement_id: r.kind === "header" ? r.id : null,
       pago_iso: r.pago_iso,
-      amount_clp: r.amount_clp,
+      // The mirror pairs pesos that left checking: a peso payment by its pesos, any other by
+      // the debt it paid (a divisas purchase).
+      amount_clp: isHomeCurrency(r.currency) ? r.amount : 0,
       currency: r.currency,
-      amount_foreign: r.amount_foreign,
+      amount_foreign: isHomeCurrency(r.currency) ? null : r.amount,
       label: r.label,
     });
   }
@@ -218,6 +220,13 @@ function cardToCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
     );
 }
 
+/** The evidence's payment key (`ccPaymentEvidenceKey`): its amount in the currency of the debt it paid. */
+function evidenceKey(e: CcPaymentEvidence): string {
+  const amount = isHomeCurrency(e.currency) ? e.amount_clp : e.amount_foreign;
+  if (amount == null) throw new Error(`card payment evidence ${e.cc_account_id} ${e.pago_iso}: a ${e.currency.toUpperCase()} payment has no amount`);
+  return ccPaymentEvidenceKey({ cc_account_id: e.cc_account_id, pago_iso: e.pago_iso, currency: e.currency, amount });
+}
+
 export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const movements = db
     .prepare(
@@ -268,7 +277,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   // A facturado another card paid: its PAGO is that card's transfer, not a checking debit's.
   const claimedByCardToCardPayment = cardToCardPaymentEvidenceClaim();
   const evidence = dedupeCcPaymentEvidence(evidenceRows).filter(
-    (e) => !converted.has(ccPaymentEvidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e)
+    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e)
   );
   const byAmount = new Map<number, CcPaymentEvidence[]>();
   const foreignEvidence: CcPaymentEvidence[] = [];
@@ -315,7 +324,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const evidenceClaims = new Map<string, number>();
   // One piece of evidence is one payment (card, date, currency, amount — the key the evidence list
   // is deduplicated on), not one statement row: a statement's header can carry several dated legs.
-  const evKey = (e: CcPaymentEvidence) => ccPaymentEvidenceKey(e);
+  const evKey = evidenceKey;
   for (const p of picked) {
     evidenceClaims.set(evKey(p.ev), (evidenceClaims.get(evKey(p.ev)) ?? 0) + 1);
   }

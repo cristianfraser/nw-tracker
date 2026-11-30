@@ -7,6 +7,7 @@
  * Lines are filtered before they go through `toWireExpenseLines`, so only what is sent is converted.
  */
 import type {
+  FacturacionLineTotals,
   FinancedAccountDto,
   FinancingCandidateDto,
   FlowsExpenseLinesPage,
@@ -14,7 +15,10 @@ import type {
   FlowsExpenseLinesSelector,
   FlowsExpensesFinancingCandidatesResponse,
   FlowsExpensesSummaryResponse,
+  Money,
 } from "nw-tracker-contracts/dto/flows";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { buildAdditionalCardsSummary } from "./additionalCardReimbursements.js";
 import { cacheKeyFlowsInputs } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -138,9 +142,41 @@ export function parseExpenseLinesPage(
   return { page: page ?? 1, pageSize: pageSize ?? UNCATEGORIZED_DEFAULT_PAGE_SIZE };
 }
 
-/** The uncategorized list's order: largest in pesos first, then newest (sorts in place). */
-export function sortLargestFirst<T extends { value_clp: number; occurred_on: string }>(lines: T[]): T[] {
-  return lines.sort((a, b) => b.value_clp - a.value_clp || b.occurred_on.localeCompare(a.occurred_on));
+/**
+ * The uncategorized list's order: largest first, then newest (a new array). Lines of every source
+ * and currency are compared in pesos, the one unit every line has a value in (`linePesos`).
+ */
+export function sortLargestFirst<T extends Parameters<typeof linePesos>[0] & { occurred_on: string }>(lines: readonly T[]): T[] {
+  return lines
+    .map((line) => ({ line, pesos: linePesos(line) }))
+    .sort((a, b) => b.pesos - a.pesos || b.line.occurred_on.localeCompare(a.line.occurred_on))
+    .map((e) => e.line);
+}
+
+/**
+ * A facturación modal's section totals in the card's frame (`frame`): each the Σ of its lines'
+ * `billing_value` — abonos the `abono` lines, coste financiero the other `is_financing_cost` lines,
+ * gastos the rest (the client's sections, `buildFacturacionModalBucket`). A line without a billing
+ * value, or in another currency than the frame, throws.
+ */
+export function facturacionLineTotals(
+  lines: readonly Pick<FlowCcExpenseLineRow, "billing_value" | "abono" | "is_financing_cost" | "statement_line_id">[],
+  frame: string
+): FacturacionLineTotals {
+  let gastos = 0;
+  let financing = 0;
+  let abonos = 0;
+  for (const ln of lines) {
+    const b = ln.billing_value;
+    if (b == null || b.currency !== frame) {
+      throw new Error(`facturación line ${ln.statement_line_id}: billing value ${b ? b.currency : "missing"}, the card bills in ${frame}`);
+    }
+    if (ln.abono === true) abonos += b.value;
+    else if (ln.is_financing_cost === true) financing += b.value;
+    else gastos += b.value;
+  }
+  const money = (v: number): Money => ({ value: roundToCurrency(v, frame), currency: frame });
+  return { gastos: money(gastos), financing_cost: money(financing), abonos: money(abonos) };
 }
 
 /** One page of a cached list (the page clamped to the last one). */
@@ -237,13 +273,16 @@ export function cachedFlowsExpenseLinesList(unit: string, selector: FlowsExpense
   // Resolve the facturación before the cache, so a missing one is never cached as a value.
   if (selector.kind === "facturacion") facturacionRow(selector.account_id, selector.billing_month);
   return getAggregationCached(cacheKeyFlowsInputs(`expense_lines|${unit}|${selectorCacheKey(selector)}`), () => {
-    const lines = toWireExpenseLines(selectExpenseLines(cachedFlowsExpenseLines(), selector), unit);
+    const selected = selectExpenseLines(cachedFlowsExpenseLines(), selector);
     // The paged list is ordered here, once, so every page reads the same order.
-    if (selector.kind === "uncategorized") sortLargestFirst(lines);
+    const lines = toWireExpenseLines(selector.kind === "uncategorized" ? sortLargestFirst(selected) : selected, unit);
     return {
       unit,
       selector,
       lines,
+      ...(selector.kind === "facturacion"
+        ? { facturacion_totals: facturacionLineTotals(selected, cardBillingCurrency(selector.account_id)) }
+        : {}),
       categories: listCcExpenseCategories(),
       big_groups: listCcExpenseBigGroups(),
     };
@@ -269,7 +308,8 @@ export function cachedFlowsExpensesSummary(unit: string): FlowsExpensesSummaryRe
  * Installment purchases a facturado can be financed with, one row per purchase key, newest
  * purchase month first. A financing link stores `{ account_id, purchase_key }` and covers every
  * plan carrying that key, so identical same-statement twins (one «Total» line each) are a single
- * target, shown with their count and combined principal (in pesos: a financing pays a peso facturado).
+ * target, shown with their count and combined principal in their card's billing frame (the Σ of
+ * the «Total» lines' `billing_value`; twins are one card's, so one currency).
  */
 export function financingCandidatesFromLines(lines: readonly FlowCcExpenseLineRow[]): FinancingCandidateDto[] {
   const byKey = new Map<string, FinancingCandidateDto>();
@@ -277,9 +317,14 @@ export function financingCandidatesFromLines(lines: readonly FlowCcExpenseLineRo
     if (ln.line_role !== "installment_purchase_total") continue;
     const key = `${ln.account_id}|${ln.purchase_key}`;
     const existing = byKey.get(key);
+    const billing = ln.billing_value;
+    if (billing == null) throw new Error(`installment purchase line ${ln.statement_line_id}: no billing value`);
     if (existing) {
+      if (existing.amount.currency !== billing.currency) {
+        throw new Error(`financing candidate ${key}: purchases in ${existing.amount.currency} and ${billing.currency}`);
+      }
       existing.purchase_count += 1;
-      existing.amount_clp += linePesos(ln);
+      existing.amount = { value: roundToCurrency(existing.amount.value + billing.value, billing.currency), currency: billing.currency };
       continue;
     }
     byKey.set(key, {
@@ -288,7 +333,7 @@ export function financingCandidatesFromLines(lines: readonly FlowCcExpenseLineRo
       purchase_key: ln.purchase_key,
       merchant: ln.merchant ?? "",
       purchase_count: 1,
-      amount_clp: linePesos(ln),
+      amount: { value: billing.value, currency: billing.currency },
       purchase_month: ln.purchase_month,
       origin_label: ln.origin_label,
     });

@@ -5,9 +5,8 @@ import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
 import { expenseLineRowKey, useCreditCardExpenseLinesSelection } from "./CreditCardExpenseLinesSelection";
-import { formatLineAmount, lineAmountParts, parseNumberInput } from "../../format";
-import { formatCardBilling, formatCardBillingPesos } from "../../formatNative";
-import { linePesos, lineValueIn } from "../../lineMoney";
+import { formatLineAmount, formatMoney, lineAmountParts, parseNumberInput } from "../../format";
+import { lineBillingValue, lineValueIn } from "../../lineMoney";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import type {
   CcExpenseBigGroupDto,
@@ -63,24 +62,26 @@ function lineDate(line: FlowCcExpenseLineRow): string {
   return line.purchase_on ?? line.occurred_on;
 }
 
-/** Calendar-month modal order: purchase date, then statement close, then amount. */
+/**
+ * Facturación modal order: purchase date, then statement close, then amount. The lines are one
+ * card's, so their amounts compare in its billing frame (`billing_value`).
+ */
 export function sortCreditCardExpenseLinesByStatement(
   a: FlowCcExpenseLineRow,
   b: FlowCcExpenseLineRow
 ): number {
-  // Ordering compares every line in one unit; pesos is the one every line has a value in.
   return (
     lineDate(b).localeCompare(lineDate(a)) ||
     b.occurred_on.localeCompare(a.occurred_on) ||
-    Math.abs(linePesos(b)) - Math.abs(linePesos(a))
+    Math.abs(lineBillingValue(b)) - Math.abs(lineBillingValue(a))
   );
 }
 
+/** Largest first in `unit` (the unit the lines were requested in), then newest. */
 export function sortCreditCardExpenseLinesByAmountDesc(
-  a: FlowCcExpenseLineRow,
-  b: FlowCcExpenseLineRow
-): number {
-  return linePesos(b) - linePesos(a) || b.occurred_on.localeCompare(a.occurred_on);
+  unit: string
+): (a: FlowCcExpenseLineRow, b: FlowCcExpenseLineRow) => number {
+  return (a, b) => lineValueIn(b, unit) - lineValueIn(a, unit) || b.occurred_on.localeCompare(a.occurred_on);
 }
 
 type SortKey = "date" | "amount" | "category";
@@ -248,13 +249,6 @@ export function ExpenseLinesUnitScope({ unit, children }: { unit: string; childr
   return <LinesUnitContext.Provider value={unit}>{children}</LinesUnitContext.Provider>;
 }
 
-/**
- * The billing currency of the card the lines belong to, for the figures the lines state in their
- * card's frame (a plan's total). Set by a table given `billingCurrency`; null on a surface whose
- * lines span cards and that names none.
- */
-const LinesBillingCurrencyContext = createContext<string | null>(null);
-
 /** The unit an expense row formats its `converted` figure in; a row drawn outside one fails. */
 function useLinesUnit(): string {
   const unit = useContext(LinesUnitContext);
@@ -354,7 +348,6 @@ export function MoneyAmount({
  * none: its cuota count is in the ⓘ card.
  */
 function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction?: LatestMovementDirection }) {
-  const billingCurrency = useContext(LinesBillingCurrencyContext);
   let sup: string[] | null = null;
   if (
     line.line_role !== "installment_purchase_total" &&
@@ -364,8 +357,8 @@ function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction
   ) {
     const cuota = `${line.nro_cuota_current}/${line.nro_cuota_total}`;
     sup =
-      line.line_role === "installment_cuota" && line.installment_total_clp != null
-        ? [cuota, billingCurrency != null ? formatCardBilling(line.installment_total_clp, billingCurrency) : formatCardBillingPesos(line.installment_total_clp)]
+      line.line_role === "installment_cuota" && line.installment_total != null
+        ? [cuota, formatMoney(line.installment_total)]
         : [cuota];
   }
   return (
@@ -1302,7 +1295,6 @@ export function CreditCardExpenseLinesTable({
   loading,
   animateArrivals = false,
   unit: unitProp,
-  billingCurrency = null,
 }: {
   lines?: readonly FlowCcExpenseLineRow[];
   /**
@@ -1344,8 +1336,6 @@ export function CreditCardExpenseLinesTable({
    * below read it. Null only while there are no lines (nothing shown yet).
    */
   unit: string | null;
-  /** The card's `billing_currency`, when the lines are one card's; a plan's total prints in it. */
-  billingCurrency?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const listRef = useRowArrivalAnimation(animateArrivals && items != null);
@@ -1418,7 +1408,6 @@ export function CreditCardExpenseLinesTable({
 
   return (
     <LinesUnitContext.Provider value={unit}>
-      <LinesBillingCurrencyContext.Provider value={billingCurrency}>
     <div className={cn(styles.wrap, loading && loadableClass(true))}>
       <div
         className={cn(
@@ -1493,7 +1482,6 @@ export function CreditCardExpenseLinesTable({
         </Button>
       ) : null}
     </div>
-      </LinesBillingCurrencyContext.Provider>
     </LinesUnitContext.Provider>
   );
 }

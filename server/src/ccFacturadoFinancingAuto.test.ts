@@ -66,7 +66,14 @@ function plan(key: string, iso: string, total: number, merchant = "RECAUDACION E
 }
 
 /** A purchase line on the financing card, on a synthetic statement of its own, with its flow. */
-function line(key: string, ddmmyyyy: string, merchant: string, amount: number, cuotaKind: string | null = null): number {
+function line(
+  key: string,
+  ddmmyyyy: string,
+  merchant: string,
+  amount: number,
+  cuotaKind: string | null = null,
+  currency = "clp"
+): number {
   const stmt = db
     .prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency)
@@ -76,15 +83,16 @@ function line(key: string, ddmmyyyy: string, merchant: string, amount: number, c
   const id = Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, kind,
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, kind,
                                          cuota_purchase_kind, dedupe_key, parser_row_id, raw_line)
-         VALUES (?, ?, ?, ?, 0, 'card_purchase', ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, 0, 'card_purchase', ?, ?, ?, ?)`
       )
       .run(
         stmt.lastInsertRowid,
         ddmmyyyy,
         merchant,
         amount,
+        currency,
         cuotaKind,
         `${TAG}|${key}`,
         `${TAG}|${key}`,
@@ -204,6 +212,11 @@ describe("facturado paid with purchases on another card", () => {
     ids.convPlan = plan("conv", "2037-01-03", 654_321, "EXPRESS PLAZA L");
     foldLineFlowOntoPlan(financing, ids.convLine, ids.convPlan, { lineStays: true });
 
+    // 2037-01: a charge at a Lider store of the facturado's very figure, but in dollars on the
+    // paying card's peso statement: not in the paid card's frame currency, so never a candidate.
+    facturado("2037-01", 333_333);
+    ids.usdCharge = line("usd", "03/02/2037", "EXPRESS PLAZA L", 333_333, null, "usd");
+
     const p = planFacturadoFinancingLinks();
     matches = p.matches.filter((m) => m.financed_account_id === financed);
     ambiguous = p.ambiguous.filter((m) => m.financed_account_id === financed);
@@ -217,7 +230,7 @@ describe("facturado paid with purchases on another card", () => {
   it("finds the one combination of a day's cuota purchases that adds up to the facturado", () => {
     if (!financed || !financing) return;
     const m = matches.find(forMonth("2036-01"));
-    expect(m).toMatchObject({ facturado_clp: 2_467_034, paid_on: "2036-01-30", status: "complete", payment_on_file: false });
+    expect(m).toMatchObject({ facturado: 2_467_034, currency: "clp", paid_on: "2036-01-30", status: "complete", payment_on_file: false });
     expect(lineIds(m)).toEqual([`plan:${ids.planA}`, `plan:${ids.planB}`].sort());
   });
 
@@ -252,6 +265,13 @@ describe("facturado paid with purchases on another card", () => {
     expect(lineIds(matches.find(forMonth("2036-12")))).toEqual([`plan:${ids.convPlan}`]);
   });
 
+  it("never takes a purchase whose currency is not the paid card's frame", () => {
+    if (!financed || !financing) return;
+    expect(matches.find(forMonth("2037-01"))).toBeUndefined();
+    expect(ambiguous.find(forMonth("2037-01"))).toBeUndefined();
+    expect(planFacturadoFinancingLinks().near_misses.filter(forMonth("2037-01"))).toEqual([]);
+  });
+
   it("waits for a tagged line's plan", () => {
     if (!financed || !financing) return;
     expect(matches.find(forMonth("2036-08"))).toMatchObject({ status: "pending_plan", payment_on_file: false });
@@ -261,7 +281,7 @@ describe("facturado paid with purchases on another card", () => {
     if (!financed || !financing) return;
     const near = planFacturadoFinancingLinks().near_misses.filter(forMonth("2036-10"));
     // Only a day that holds half the facturado or more is worth naming.
-    expect(near.map((n) => [n.day, n.total_clp])).toEqual([["2036-11-03", 1_000_000]]);
+    expect(near.map((n) => [n.day, n.total])).toEqual([["2036-11-03", 1_000_000]]);
   });
 
   it("records each match once, files the charges and plants one PAGO per facturado", () => {
@@ -269,7 +289,7 @@ describe("facturado paid with purchases on another card", () => {
     const applied = applyFacturadoFinancingLinks(plantFinancingPayment)!;
     const recorded = applied.links_created.filter((l) => l.financed_account_id === financed).map((l) => l.financed_billing_month);
     expect(recorded.sort()).toEqual(["2036-01", "2036-02", "2036-03", "2036-04", "2036-05", "2036-06", "2036-11", "2036-12"]);
-    const planted = applied.payments_planted.filter((p) => p.financed_account_id === financed).map((p) => p.amount_clp);
+    const planted = applied.payments_planted.filter((p) => p.financed_account_id === financed).map((p) => p.amount);
     expect(planted.sort((a, b) => a - b)).toEqual(
       [654_321, 777_777, 812_345, 1_100_000, 1_200_000, 1_200_000, 1_234_567, 1_300_000, 2_467_034].sort((a, b) => a - b)
     );

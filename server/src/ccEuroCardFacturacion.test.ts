@@ -123,8 +123,8 @@ describe("a euro card's facturaciones", () => {
   it("keys a euro ABONO DE DIVISAS as euro payment evidence", () => {
     const row = listCcPaymentEvidenceRows(cardId).find((r) => r.id === abonoLineId)!;
     expect(row.currency).toBe("eur");
-    expect(row.amount_foreign).toBe(50);
-    expect(row.key).toBe(ccPaymentEvidenceKey({ cc_account_id: cardId, pago_iso: "2036-03-07", currency: "eur", amount_clp: 0, amount_foreign: 50 }));
+    expect(row.amount).toBe(50);
+    expect(row.key).toBe(ccPaymentEvidenceKey({ cc_account_id: cardId, pago_iso: "2036-03-07", currency: "eur", amount: 50 }));
     expect(row.key.endsWith("|eur|5000")).toBe(true);
   });
 });

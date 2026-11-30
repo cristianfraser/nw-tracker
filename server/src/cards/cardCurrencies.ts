@@ -96,6 +96,20 @@ export function assertCardFrameIsHome(accountId: number, where: string): void {
 // convention-ok: the plan tables (`cc_installment_purchases.total_amount_clp`, …) store pesos until wave 4
 const PLAN_STORAGE_CURRENCY = HOME_CURRENCY;
 
+/**
+ * Throws unless the card's frame is the currency the peso-named card storage holds (the plan tables,
+ * `cc_facturado_payment_charges.amount_clp`): a figure read from that storage is a frame figure only
+ * then — unlike {@link assertPlanStorageCurrency}, whether or not the card has a plan. `what` names
+ * the reader. Returns the frame.
+ */
+export function assertFrameIsPlanStorage(accountId: number, what: string, frame: string = cardBillingCurrency(accountId)): string {
+  if (frame === PLAN_STORAGE_CURRENCY) return frame;
+  throw new Error(
+    `${what}: card ${accountId} bills in ${frame.toUpperCase()} but the figure is stored in ` +
+      `${PLAN_STORAGE_CURRENCY.toUpperCase()} — card storage in another frame than pesos needs wave 4 of docs/card-billing-frame-plan.md`
+  );
+}
+
 const stmtHasPlan = db.prepare(`SELECT 1 FROM cc_installment_purchases WHERE account_id = ? LIMIT 1`);
 
 /**
@@ -112,4 +126,19 @@ export function assertPlanStorageCurrency(accountId: number, frame: string = car
         `${PLAN_STORAGE_CURRENCY.toUpperCase()} — plans in another frame than pesos need wave 4 of docs/card-billing-frame-plan.md`
     );
   }
+}
+
+/**
+ * The write-side twin of {@link assertPlanStorageCurrency}: throws whenever the card's frame is not
+ * the currency the plan tables hold (pesos until wave 4 of docs/card-billing-frame-plan.md), whether
+ * or not the card has a plan yet — so no plan, cuota payment or plan prepayment is ever written on
+ * a card whose frame those peso columns cannot hold. Called by every writer of those rows, right
+ * before it writes. `what` names the writer.
+ */
+export function assertPlanWriteCurrency(accountId: number, what: string, frame: string = cardBillingCurrency(accountId)): void {
+  if (frame === PLAN_STORAGE_CURRENCY) return;
+  throw new Error(
+    `${what}: card ${accountId} bills in ${frame.toUpperCase()} but cuota plans are stored in ` +
+      `${PLAN_STORAGE_CURRENCY.toUpperCase()} — plans in another frame than pesos need wave 4 of docs/card-billing-frame-plan.md`
+  );
 }

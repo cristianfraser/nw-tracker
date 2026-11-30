@@ -32,17 +32,20 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
   const categories = query.data?.categories ?? [];
   const lines = query.data?.lines;
 
+  const unit = query.data?.unit ?? null;
   const depositMatched = useMemo(
     () =>
-      (lines ?? [])
-        .filter(
-          (ln) =>
-            ln.line_role !== "installment_purchase_total" &&
-            ln.amount.value > 0 &&
-            isDepositLinkedExpenseLine(ln)
-        )
-        .sort(sortCreditCardExpenseLinesByAmountDesc),
-    [lines]
+      unit == null || lines == null
+        ? []
+        : lines
+            .filter(
+              (ln) =>
+                ln.line_role !== "installment_purchase_total" &&
+                ln.amount.value > 0 &&
+                isDepositLinkedExpenseLine(ln)
+            )
+            .sort(sortCreditCardExpenseLinesByAmountDesc(unit)),
+    [lines, unit]
   );
 
   const paged = useMemo(() => {

@@ -371,7 +371,7 @@ describe("ccExpenseCategories", () => {
     const payload = buildFlowsExpensesPayload();
     const allowed = new Set(listCreditCardMasterAccountIds());
     const line = payload.lines.find(
-      (ln) => ln.value_clp > 0 && ln.statement_line_id > 0 && allowed.has(ln.account_id)
+      (ln) => ln.converted!.value > 0 && ln.statement_line_id > 0 && allowed.has(ln.account_id)
     );
     if (!line) return;
 
@@ -544,7 +544,7 @@ function createMerchantPropagationFixture(tag: string): {
     const payload = buildFlowsExpensesPayload();
     const allowed = new Set(listCreditCardMasterAccountIds());
     const line = payload.lines.find(
-      (ln) => ln.value_clp > 0 && ln.statement_line_id > 0 && !!wireLineBankText(ln) && allowed.has(ln.account_id)
+      (ln) => ln.converted!.value > 0 && ln.statement_line_id > 0 && !!wireLineBankText(ln) && allowed.has(ln.account_id)
     );
     if (!line) return;
 
@@ -553,7 +553,7 @@ function createMerchantPropagationFixture(tag: string): {
         ln.statement_line_id !== line.statement_line_id &&
         ln.account_id === line.account_id &&
         ln.merchant_key === line.merchant_key &&
-        ln.value_clp > 0
+        ln.converted!.value > 0
     );
     if (peers.length === 0) return;
 
@@ -576,7 +576,7 @@ function createMerchantPropagationFixture(tag: string): {
       (p) =>
         p.account_id === line.account_id &&
         p.merchant_key === line.merchant_key &&
-        p.value_clp > 0 &&
+        p.converted!.value > 0 &&
         !p.category_unique
     )) {
       expect(ln.category_slug).toBe("unclassified");
@@ -589,7 +589,7 @@ function createMerchantPropagationFixture(tag: string): {
       (ln) =>
         ln.source === "cc" &&
         ln.statement_line_id > 0 &&
-        ln.value_clp > 0 &&
+        ln.converted!.value > 0 &&
         ln.installment_flag === 1 &&
         ln.nro_cuota_total != null &&
         ln.nro_cuota_total >= 3 &&

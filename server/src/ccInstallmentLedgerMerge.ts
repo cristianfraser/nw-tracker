@@ -1,4 +1,5 @@
 import type { ListingOrder } from "nw-tracker-contracts";
+import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { compareArrival, flowArrival, recordPlanFlowFirstSeen, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
@@ -528,6 +529,7 @@ function mergeInstallmentLedgerInSession(
       if (pid == null) {
         const onFile = selId.get(accountId, agg.card_group, agg.canonical_row_id) != null;
         if (replaceLedger && onFile) noteChangedRow(selId.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number }, purchaseDate, maxTotal, maxCuotas);
+        assertPlanWriteCurrency(accountId, "installment ledger merge (plan insert)");
         insP.run({
           account_id: accountId,
           card_group: agg.card_group,
@@ -560,6 +562,7 @@ function mergeInstallmentLedgerInSession(
         if (!onFile) createdPlanIds.add(pid);
       } else {
         if (replaceLedger) noteChangedRow({ id: pid }, purchaseDate, maxTotal, maxCuotas);
+        assertPlanWriteCurrency(accountId, "installment ledger merge (plan update)");
         db.prepare(
           `UPDATE cc_installment_purchases SET
              purchase_date = @purchase_date,
@@ -630,6 +633,7 @@ function mergeInstallmentLedgerInSession(
         const ct = inst.count;
         const cuota_total = ct != null && ct > 0 ? ct : maxCuotas;
 
+        assertPlanWriteCurrency(accountId, "installment ledger merge (cuota payment)");
         insPay.run({
           purchase_id: pid,
           pay_by_date: payBy,

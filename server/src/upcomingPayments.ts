@@ -80,10 +80,12 @@ export type UpcomingPaymentItem = {
   /** «by» a deadline, or «on» the day to pay (the mortgage: its best day for the UF). */
   due_kind: "by" | "on";
   /**
-   * What the row shows and the month's total counts (the mortgage: its cuota at the usual pace), in
-   * pesos — except a card's, which is in the card's billing frame (`card.currency`).
+   * What the row shows (the mortgage: its cuota at the usual pace), in the currency it is stated
+   * in: pesos for a bill, the mortgage and a declared payment; a card's in the card's billing frame
+   * (`card.currency`). Amounts in different currencies add up only in a display unit
+   * (`upcomingMonthsInUnit`).
    */
-  amount_clp: number;
+  amount: number;
   /** The mortgage cuota's minimum and maximum (the lender accepts nothing outside them), for the hover only; null for everything else. */
   bounds_clp: { min: number; max: number } | null;
   /** No document states the amount yet (projected, last period's, or declared). */
@@ -120,17 +122,16 @@ export function upcomingPaymentDueSoon(item: Pick<UpcomingPaymentItem, "due_iso"
 
 export type UpcomingPaymentsMonth = {
   pay_month: string;
-  total_clp: number;
   /** Overdue first, then by due date. */
   items: (UpcomingPaymentItem & { due_soon: UpcomingPaymentDueSoon })[];
 };
 
-/** A month and its items with `amount_clp` / `total_clp` also in the block's display unit. */
+/** A month and its items with each `amount` also in the block's display unit, and the month's total there. */
 export type UpcomingPaymentsMonthInUnit = Omit<UpcomingPaymentsMonth, "items"> & {
-  /** `total_clp` in the block's `unit` (Σ of the items' `amount_in_unit`). */
+  /** The month's total in the block's `unit` (Σ of the items' `amount_in_unit`). */
   total_in_unit: number;
   items: (UpcomingPaymentsMonth["items"][number] & {
-    /** `amount_clp` in the block's `unit`, at today's mid rate (what paying it costs now). */
+    /** `amount` in the block's `unit`, at today's mid rate (what paying it costs now). */
     amount_in_unit: number;
     /** `bounds_clp` in the block's `unit`; null with no bounds. */
     bounds_in_unit: { min: number; max: number } | null;
@@ -192,8 +193,7 @@ export function groupUpcomingByMonth(
   for (const it of items) {
     const payMonth = it.overdue ? first : it.due_iso.slice(0, 7);
     if (payMonth < first || payMonth > last) continue;
-    const month = byMonth.get(payMonth) ?? { pay_month: payMonth, total_clp: 0, items: [] };
-    month.total_clp += it.amount_clp;
+    const month = byMonth.get(payMonth) ?? { pay_month: payMonth, items: [] };
     month.items.push({ ...it, due_soon: upcomingPaymentDueSoon(it, todayYmd) });
     byMonth.set(payMonth, month);
   }
@@ -276,7 +276,7 @@ export function mortgageUpcomingItems(
         route_path: input.route_path,
         due_iso: due,
         due_kind: "on",
-        amount_clp: amount,
+        amount: amount,
         bounds_clp: { min: Math.round(minUf * uf), max: Math.round(maxUf * uf) },
         estimated: quoted == null || amount !== Math.round(quoted.minUf * uf),
         overdue: todayYmd > windowEnd,
@@ -338,7 +338,7 @@ export function hoaUpcomingItems(
         route_path: place.route_path,
         due_iso: due,
         due_kind: "by",
-        amount_clp: statement?.amount ?? latest.amount,
+        amount: statement?.amount ?? latest.amount,
         estimated: !statement,
         overdue: due < todayYmd,
         bill_month: billMonth,
@@ -432,7 +432,7 @@ export function contribucionesUpcomingItems(
           route_path: place.route_path,
           due_iso: due,
           due_kind: "by",
-          amount_clp: amount,
+          amount: amount,
           estimated,
           overdue: due < todayYmd,
           cuota,
@@ -613,7 +613,7 @@ function recurringItem(o: RecurringOccurrence): UpcomingPaymentItem {
     detail: o.entry.detail == null ? null : { kind: "text", text: o.entry.detail },
     due_iso: o.due_iso,
     due_kind: "by",
-    amount_clp: o.amount_clp,
+    amount: o.amount_clp,
     estimated: o.estimated,
     overdue: o.status === "overdue",
     wip: true,
@@ -683,7 +683,7 @@ export function upcomingMonthsInUnit(
   };
   const inUnit = (amount: number, from: CurrencyCode): number => roundToCurrency(convert(amount, from), unit);
   const amountInUnit = (it: UpcomingPaymentsMonth["items"][number]): number => {
-    if (it.card == null) return inUnit(it.amount_clp, HOME_CURRENCY);
+    if (it.card == null) return inUnit(it.amount, HOME_CURRENCY);
     let sum = 0;
     for (const [currency, owed] of Object.entries(it.card.owed)) {
       if (owed > 0) sum += inUnit(owed, currency);
@@ -723,7 +723,7 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
     pay_month: m.pay_month,
     total: m.total_in_unit,
     items: m.items.map((it) => {
-      const { amount_clp, bounds_clp, bounds_in_unit, card, ...rest } = it;
+      const { amount, bounds_clp, bounds_in_unit, card, ...rest } = it;
       let cardDto: UpcomingPaymentsDto["months"][number]["items"][number]["card"] = null;
       if (card != null) {
         // A card's figures are in its billing frame, which each money value names.
@@ -732,7 +732,7 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
       }
       return {
         ...rest,
-        amount: card != null ? { value: amount_clp, currency: card.currency } : billMoney(amount_clp),
+        amount: card != null ? { value: amount, currency: card.currency } : billMoney(amount),
         bounds:
           bounds_clp == null || bounds_in_unit == null
             ? null
@@ -797,7 +797,7 @@ export function buildUpcomingPayments(
           due_iso: p.row.pay_by_iso,
           due_kind: "by",
           // The card's frame amount (`p.row.currency`), served as such by `upcomingPaymentsDtoMonths`.
-          amount_clp: p.row.amount,
+          amount: p.row.amount,
           // A card's «≈» is its derived pay-by (`card.pay_by_source`), drawn by the card row itself.
           estimated: false,
           overdue: p.row.overdue,

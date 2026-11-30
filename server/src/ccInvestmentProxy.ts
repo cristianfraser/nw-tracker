@@ -5,8 +5,14 @@
  * facturación so the facturaciones table shows each gain on the row that billed the money.
  *
  * Computed overlay only — not persisted, not part of net worth.
+ *
+ * Every ticker is priced in pesos (`priceClpForTickerAt`), so the proxy compares a card's billed
+ * amounts with a peso fund: it is served only for a card whose billing frame is that currency
+ * ({@link cardHasFacturacionProxy}); any other card has no proxy (its cells read «—»;
+ * docs/card-billing-frame-plan.md decision 7 — a product rule, not a fallback).
  */
-import { isHomeCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { db } from "./db.js";
 import { storedPairRate } from "./rates.js";
@@ -36,6 +42,14 @@ export function getCcProxyTickers(): string[] {
     // unparseable setting: use the default tickers below
   }
   return [...CC_PROXY_DEFAULT_TICKERS];
+}
+
+/** The currency every proxy price is in (`priceClpForTickerAt`). */
+const PROXY_PRICE_CURRENCY = HOME_CURRENCY;
+
+/** Whether the card has a facturación proxy: its billing frame is the currency the proxy prices in. */
+export function cardHasFacturacionProxy(accountId: number): boolean {
+  return cardBillingCurrency(accountId) === PROXY_PRICE_CURRENCY;
 }
 
 // ─── Price helper ─────────────────────────────────────────────────────────────
@@ -471,8 +485,9 @@ type NormalPurchaseRow = {
 };
 
 /**
- * Proxy lot results for all normal (non-installment, positive CLP) purchases of an account — the
- * one-shot half of the facturación proxy (`aggregateProxyByFacturacion`).
+ * Proxy lot results for all normal (non-installment, positive) purchases in the card's billing
+ * frame — the one-shot half of the facturación proxy (`aggregateProxyByFacturacion`). None for a
+ * card without a proxy ({@link cardHasFacturacionProxy}).
  *
  * Each line belongs to the facturación its statement's lines belong to, by the one rule the
  * facturado and the facturación modal read (`facturacionMonthByStatementDate`: the statement's own
@@ -491,17 +506,20 @@ export function buildNormalPurchaseProxyForAccount(
   facturaciones: readonly Pick<CcFacturacionRow, "billing_month" | "pay_by_iso">[]
 ): ProxyLotResult[] {
   const lotResults: ProxyLotResult[] = [];
+  if (!cardHasFacturacionProxy(accountId)) return lotResults;
   const activeTickers = tickersWithData(tickers);
   if (activeTickers.length === 0) return lotResults;
+  // The frame's lines are the proxy's currency's (checked above).
   const rows: NormalPurchaseRow[] = findLines({
     accountId,
     installmentFlag: 0,
-    amountClpSign: "positive",
+    amountSign: "positive",
+    frameLines: true,
     order: "line",
   }).map((l) => ({
     statement_line_id: l.line_id,
     merchant: l.merchant,
-    amount_clp: l.amount_clp!,
+    amount_clp: l.amount!,
     transaction_date: l.transaction_date,
     posting_date: l.posting_date,
     cuota_purchase_kind: l.cuota_purchase_kind,

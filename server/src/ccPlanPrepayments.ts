@@ -14,6 +14,7 @@
  * purchase and the payoff, a refund credit still unpaired): it is the purchase's refund in gastos,
  * under the plan's category.
  */
+import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { ledgerPlanCuotas, planRows, type CardPlanRow } from "./cards/purchases.js";
 import { noteCardLineEvidence, noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
@@ -127,6 +128,7 @@ export function recordPlanPrepayments(
 
     for (const { feed, plan } of matches) {
       const hit = lineFor(feed, takenLines, 1);
+      assertPlanWriteCurrency(accountId, "recordPlanPrepayments");
       insPrepayment.run(plan.id, accountId, feed.transaction_date, pesos(feed), hit?.id ?? null);
       if (hit) takenLines.add(hit.id);
       // The plan leaves every anchor's remainder from its purchase day on.

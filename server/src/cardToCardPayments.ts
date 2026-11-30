@@ -2,14 +2,16 @@
  * A card's facturado paid with purchases on another card, recorded once as money: one
  * `pago_tarjeta` transfer per part of its payment record (`ccFacturadoFinancingLinksDb.ts`, made
  * by the matcher in `ccFacturadoFinancingAuto.ts` or by hand), paying card master → paid card
- * master. A part is a one-shot charge (`cc_facturado_payment_charges`, by flow: its line's pesos on
- * its day) or a plan (`finances_facturado` flow links: its principal — the printed one for an
- * interest plan, else its total, the figure the matcher sums — on its purchase day). Pesos only: a
- * dollar part throws (a dollar card→card transfer is not a payment `foreignDebtPaymentsForAccount`
- * can price).
+ * master, in the PAID card's billing frame currency (`cardBillingCurrency`). A part is a one-shot
+ * charge (`cc_facturado_payment_charges`, by flow: its line in that currency, on its day) or a plan
+ * (`finances_facturado` flow links: its principal — the printed one for an interest plan, else its
+ * total, the figure the matcher sums — on its purchase day; a plan is in its own card's frame). A
+ * part in another currency than the paid card's frame throws (a cross-currency card→card transfer
+ * is not a payment `foreignDebtPaymentsForAccount` can price; docs/card-billing-frame-plan.md
+ * decision 7).
  *
  * Derived state, rebuilt by {@link syncCardToCardPaymentTransfers}: a missing transfer is written,
- * one whose ends, pesos or day changed is replaced, one whose record or part is gone is deleted.
+ * one whose ends, amount or day changed is replaced, one whose record or part is gone is deleted.
  * Each transfer's row in `card_to_card_payments` names its part (migration 311); deleting a record
  * cascades its rows and their trigger deletes the transfers.
  *
@@ -17,7 +19,7 @@
  * in «Últimos movimientos») and whatever was filed on it. A part whose reference changed while the
  * transfer it states did not (a statement re-import replaced the plan or the charge's flow under a
  * new id) keeps its movement: only the row's `part_ref` moves — one transfer and one new part of
- * the same record, kind, ends, pesos and day; two look-alikes are replaced as before. A replaced
+ * the same record, kind, ends, amount and day; two look-alikes are replaced as before. A replaced
  * transfer (a movement's flow is not rewritten on update, so it is written again) hands its flow's
  * arrival and assignments to the new one before it goes (`mergeFlowInto`). The transfer's note is
  * provenance and keeps the reference it was written with.
@@ -29,7 +31,8 @@
  * tarjeta» row on a page holding both cards. The paid card's PAGO it explains is not offered to the
  * checking payment mirror (`ccPaymentMirrors.ts`), so a same-pesos checking debit cannot pair with it.
  */
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { roundToCurrency } from "./displayUnits.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { mergeFlowInto } from "./flows/flowIdentity.js";
@@ -52,7 +55,9 @@ export type CardToCardPart = {
   part_ref: number;
   from_account_id: number;
   to_account_id: number;
-  amount_clp: number;
+  /** In the paid card's frame, `currency`. */
+  amount: number;
+  currency: string;
   occurred_on: string;
 };
 
@@ -82,6 +87,12 @@ export function expectedCardToCardParts(): CardToCardPart[] {
     ).map((l) => [l.id, l])
   );
   const out: CardToCardPart[] = [];
+  const frames = new Map<number, string>();
+  const frameOf = (accountId: number): string => {
+    let f = frames.get(accountId);
+    if (f == null) frames.set(accountId, (f = cardBillingCurrency(accountId)));
+    return f;
+  };
 
   const charges = db
     .prepare(`SELECT financing_link_id, flow_id, account_id FROM cc_facturado_payment_charges ORDER BY rowid`)
@@ -94,10 +105,12 @@ export function expectedCardToCardParts(): CardToCardPart[] {
     );
     // The charge settled under another flow, or its line is gone: no part (the matcher drops the record).
     if (lines.length === 0) continue;
-    const line = lines.find((l) => isHomeCurrency(l.statement_currency));
+    const paidFrame = frameOf(link.financed_account_id);
+    const line = lines.find((l) => l.currency === paidFrame && l.statement_currency === frameOf(l.account_id));
     if (!line) {
       throw new Error(
-        `facturado payment ${c.financing_link_id}: charge flow ${c.flow_id} is a dollar charge — a card-to-card payment is pesos only`
+        `facturado payment ${c.financing_link_id}: charge flow ${c.flow_id} is a ${[...new Set(lines.map((l) => l.currency.toUpperCase()))].join("/")} charge — ` +
+          `a card-to-card payment is in the paid card's frame currency (${paidFrame.toUpperCase()}) only`
       );
     }
     const iso = normalizeTransactionDateIso(line.transaction_date ?? line.posting_date);
@@ -109,7 +122,8 @@ export function expectedCardToCardParts(): CardToCardPart[] {
       part_ref: c.flow_id,
       from_account_id: c.account_id,
       to_account_id: link.financed_account_id,
-      amount_clp: Math.round(Number(line.amount_clp)),
+      amount: roundToCurrency(Number(line.amount), paidFrame),
+      currency: paidFrame,
       occurred_on: iso,
     });
   }
@@ -145,6 +159,16 @@ export function expectedCardToCardParts(): CardToCardPart[] {
     for (const p of plansByKey.get(`${f.account_id}|${f.purchase_key}`) ?? []) {
       if (seenPlans.has(`${f.financing_link_id}|${p.id}`)) continue;
       seenPlans.add(`${f.financing_link_id}|${p.id}`);
+      // A plan is in its card's frame (the plan tables hold pesos until wave 4).
+      assertPlanStorageCurrency(p.account_id);
+      const planCurrency = frameOf(p.account_id);
+      const paidFrame = frameOf(link.financed_account_id);
+      if (planCurrency !== paidFrame) {
+        throw new Error(
+          `facturado payment ${f.financing_link_id}: plan ${p.id} is in ${planCurrency.toUpperCase()} — ` +
+            `a card-to-card payment is in the paid card's frame currency (${paidFrame.toUpperCase()}) only`
+        );
+      }
       out.push({
         financing_link_id: f.financing_link_id,
         financed_billing_month: link.financed_billing_month,
@@ -152,7 +176,8 @@ export function expectedCardToCardParts(): CardToCardPart[] {
         part_ref: p.id,
         from_account_id: p.account_id,
         to_account_id: link.financed_account_id,
-        amount_clp: Math.round(principalOf(p.account_id, p.id) ?? p.total_amount_clp),
+        amount: roundToCurrency(principalOf(p.account_id, p.id) ?? p.total_amount_clp, planCurrency),
+        currency: planCurrency,
         occurred_on: normalizeTransactionDateIso(p.purchase_date)!,
       });
     }
@@ -163,7 +188,9 @@ export function expectedCardToCardParts(): CardToCardPart[] {
     if (!masters.has(p.from_account_id)) throw new Error(`${where}: paying account ${p.from_account_id} is not a card master`);
     if (!masters.has(p.to_account_id)) throw new Error(`${where}: paid account ${p.to_account_id} is not a card master`);
     if (p.from_account_id === p.to_account_id) throw new Error(`${where}: a card cannot pay its own facturado`);
-    if (!(Number.isInteger(p.amount_clp) && p.amount_clp > 0)) throw new Error(`${where}: amount ${p.amount_clp} is not positive pesos`);
+    if (!(p.amount > 0 && roundToCurrency(p.amount, p.currency) === p.amount)) {
+      throw new Error(`${where}: amount ${p.amount} is not a positive ${p.currency.toUpperCase()} amount`);
+    }
   }
   return out;
 }
@@ -195,10 +222,11 @@ function transferSignature(p: {
   part_kind: string;
   from_account_id: number;
   to_account_id: number;
-  amount_clp: number;
+  amount: number;
+  currency: string;
   occurred_on: string;
 }): string {
-  return [p.financing_link_id, p.part_kind, p.from_account_id, p.to_account_id, p.amount_clp, p.occurred_on].join("|");
+  return [p.financing_link_id, p.part_kind, p.from_account_id, p.to_account_id, p.amount, p.currency, p.occurred_on].join("|");
 }
 
 function noteFor(p: CardToCardPart): string {
@@ -220,8 +248,8 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
       insertMovement({
         fromAccountId: p.from_account_id,
         toAccountId: p.to_account_id,
-        amount: p.amount_clp,
-        currency: HOME_CURRENCY,
+        amount: p.amount,
+        currency: p.currency,
         occurredOn: p.occurred_on,
         note: noteFor(p),
         flowKind: FLOW_KIND_PAGO_TARJETA,
@@ -256,7 +284,8 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         part_ref: s.part_ref,
         from_account_id: s.from_account_id,
         to_account_id: s.to_account_id,
-        amount_clp: s.amount,
+        amount: s.amount,
+        currency: s.currency,
         occurred_on: s.occurred_on,
       };
       const want = expected.get(partKey(s));
@@ -269,10 +298,10 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         s.account_id == null &&
         s.from_account_id === want.from_account_id &&
         s.to_account_id === want.to_account_id &&
-        isHomeCurrency(s.currency) &&
+        s.currency === want.currency &&
         s.counter_amount == null &&
         s.flow_kind === FLOW_KIND_PAGO_TARJETA &&
-        Math.round(s.amount) === want.amount_clp &&
+        roundToCurrency(s.amount, s.currency) === want.amount &&
         s.occurred_on === want.occurred_on;
       if (same) {
         result.unchanged += 1;
@@ -289,7 +318,7 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
     // A stored transfer no part names any more, beside a new part that states the very same
     // transfer: the part's reference changed, the payment did not.
     const isPlainTransfer = (s: Stored): boolean =>
-      s.account_id == null && isHomeCurrency(s.currency) && s.counter_amount == null && s.flow_kind === FLOW_KIND_PAGO_TARJETA;
+      s.account_id == null && s.counter_amount == null && s.flow_kind === FLOW_KIND_PAGO_TARJETA;
     const newBySignature = new Map<string, CardToCardPart[]>();
     for (const p of expected.values()) newBySignature.set(transferSignature(p), [...(newBySignature.get(transferSignature(p)) ?? []), p]);
     const goneBySignature = new Map<string, number>();

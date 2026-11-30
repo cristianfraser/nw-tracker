@@ -118,13 +118,13 @@ export function facturacionForeignRates(
   return out;
 }
 
-// A divisas purchase: a `pago_tarjeta` whose from-leg left in the card's frame and whose counter
-// leg is the foreign amount the card was credited.
+// A divisas purchase: a `pago_tarjeta` whose counter leg is the foreign amount the card was
+// credited, whatever currency its from-leg left in (the card's frame, or any other).
 const stmtDivisasPayments = db.prepare(
-  `SELECT id, occurred_on AS date_iso, amount AS frame_amount, counter_amount AS amount
+  `SELECT id, occurred_on AS date_iso, amount AS paid_amount, currency AS paid_currency, counter_amount AS amount
    FROM movements
    WHERE flow_kind = 'pago_tarjeta' AND to_account_id = ?
-     AND currency = ? AND counter_currency = ?`
+     AND counter_currency = ?`
 );
 
 const stmtForeignCashPayments = db.prepare(
@@ -137,8 +137,11 @@ const stmtForeignCashPayments = db.prepare(
 /**
  * A card's payments of its debt in `currency` (any foreign side of its billing frame `frame`), each
  * with what actually left for it (`paid`):
- * - the divisas purchases paired with its ABONO DE DIVISAS lines (`pago_tarjeta` transfers from the
- *   frame currency with a counter leg in `currency`): the frame amount that left;
+ * - the divisas purchases paired with its ABONO DE DIVISAS lines (`pago_tarjeta` transfers with a
+ *   counter leg in `currency`): the amount that left, in the currency it left in — the frame's
+ *   gives the facturación its paid rate; any other (euros bought with pesos for a dollar card)
+ *   still pays the debt but states no rate into the frame, so the day's rate values it
+ *   (docs/card-billing-frame-plan.md decision 6);
  * - the payments made in `currency` from a foreign cash account holding it (`pago_tarjeta` in the
  *   currency with no counter leg): on a peso frame, the pesos that money cost (traced by
  *   `foreignCashCostLots.ts`); on any other frame, the foreign amount itself — the tracer prices
@@ -157,16 +160,19 @@ export function foreignDebtPaymentsForAccount(
   }
   const out: ForeignDebtPayment[] = [];
   const code = currency.toUpperCase();
-  for (const r of stmtDivisasPayments.all(accountId, frame, currency) as {
+  for (const r of stmtDivisasPayments.all(accountId, currency) as {
     id: number;
     date_iso: string;
-    frame_amount: number;
+    paid_amount: number;
+    paid_currency: string;
     amount: number | null;
   }[]) {
-    if (!(r.frame_amount > 0) || r.amount == null || !(r.amount > 0)) {
-      throw new Error(`pago_tarjeta movement ${r.id}: a ${code} payment needs a positive ${frame.toUpperCase()} amount and ${code}`);
+    if (!(r.paid_amount > 0) || r.amount == null || !(r.amount > 0)) {
+      throw new Error(
+        `pago_tarjeta movement ${r.id}: a ${code} payment needs a positive ${r.paid_currency.toUpperCase()} amount and ${code}`
+      );
     }
-    out.push({ date_iso: r.date_iso, amount: r.amount, paid: { amount: r.frame_amount, currency: frame } });
+    out.push({ date_iso: r.date_iso, amount: r.amount, paid: { amount: r.paid_amount, currency: r.paid_currency } });
   }
   const cashPayments = stmtForeignCashPayments.all(accountId, currency) as {
     id: number;
@@ -274,12 +280,6 @@ export function foreignPaymentLineFrameResolver(
     return roundToCurrency(line.amount * facturacionRate(paid.billing_month), frame);
   };
 }
-
-/**
- * {@link foreignPaymentLineFrameResolver} under its wave-2 name: its readers (`flowsExpenses.ts`)
- * move to the frame name in wave 2d of docs/card-billing-frame-plan.md, and this alias goes.
- */
-export const foreignPaymentLineClpResolver = foreignPaymentLineFrameResolver;
 
 /** Moved to `cards/cardCurrencies.ts` (the owed map seeds its foreign sides with it); re-exported for its readers here. */
 export { cardForeignCurrencies } from "./cards/cardCurrencies.js";

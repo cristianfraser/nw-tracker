@@ -1369,7 +1369,7 @@ describe("flowsCheckingGastos", () => {
       const payload = buildFlowsExpensesPayload();
       const line = payload.lines.find((ln) => ln.source === "checking" && ln.statement_line_id === movId);
       expect(line).toBeDefined();
-      expect(line!.value_clp).toBe(8_000);
+      expect(line!.converted!.value).toBe(8_000);
       expect(line!.category_slug).not.toBe("fun");
 
       expect(checkingGastosMovementBelongs(movId).ok).toBe(true);

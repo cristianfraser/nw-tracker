@@ -121,6 +121,7 @@ function line(partial: Partial<FlowCcExpenseLineRow> & { statement_line_id: numb
     origin_label: "4242",
     amount: { value: pesos, currency: "clp" },
     values: { clp: { value: pesos, rate_source: "native" } },
+    billing_value: { value: pesos, currency: "clp" },
     ...rest,
   } as unknown as FlowCcExpenseLineRow;
 }
@@ -216,9 +217,9 @@ describe("financingCandidatesFromLines", () => {
     const purchase = total({ statement_line_id: 8, line_role: "purchase", purchase_key: "line-pr:x" });
 
     const candidates = financingCandidatesFromLines([...twins, single, cuota, purchase]);
-    expect(candidates.map((c) => [c.merchant, c.purchase_count, c.amount_clp])).toEqual([
-      ["FURNITURE", 1, 90_000],
-      ["STREAMING CO", 3, 150_000],
+    expect(candidates.map((c) => [c.merchant, c.purchase_count, c.amount])).toEqual([
+      ["FURNITURE", 1, { value: 90_000, currency: "clp" }],
+      ["STREAMING CO", 3, { value: 150_000, currency: "clp" }],
     ]);
     expect(new Set(candidates.map((c) => c.key)).size).toBe(candidates.length);
   });
@@ -307,7 +308,11 @@ describe("paging the uncategorized list", () => {
   });
 
   it("orders largest in pesos first, then newest", () => {
-    const row = (value_clp: number, occurred_on: string) => ({ value_clp, occurred_on });
+    const row = (pesos: number, occurred_on: string) => ({
+      amount: { value: pesos, currency: "clp" },
+      values: { clp: { value: pesos, rate_source: "native" as const } },
+      occurred_on,
+    });
     expect(
       sortLargestFirst([row(10, "2026-01-01"), row(50, "2026-01-01"), row(10, "2026-03-01"), row(30, "2026-02-01")])
     ).toEqual([row(50, "2026-01-01"), row(30, "2026-02-01"), row(10, "2026-03-01"), row(10, "2026-01-01")]);

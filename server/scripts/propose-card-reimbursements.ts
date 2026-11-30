@@ -122,7 +122,9 @@ try {
     const chargeLines = payload.lines.filter(isAdditionalCardChargeLine);
     const charges: ReimbursementChargeInput[] = chargeLines.map((l) => {
       const date = l.purchase_on ?? l.occurred_on;
-      return { id: l.statement_line_id, date, amount_clp: l.value_clp, merchant: wireLineBankText(l) };
+      // The payload is in pesos: a line's `converted` is its pesos (the wires paying them back are pesos).
+      if (l.converted?.currency !== "clp") throw new Error(`card line ${l.statement_line_id}: no peso value`); // convention-ok: a reimbursement wire is a peso checking credit
+      return { id: l.statement_line_id, date, amount_clp: l.converted.value, merchant: wireLineBankText(l) };
     });
     const notas = charges.filter((c) => c.amount_clp < 0);
 

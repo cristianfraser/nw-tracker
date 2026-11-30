@@ -164,6 +164,21 @@ export type FlowCcExpenseLineRow = {
   clp_rate_source?: LineRateSource;
 
   /**
+   * Card lines: the line in its card's billing frame (`cardBillingCurrency`) as the facturación
+   * counts it — its own amount when it is in the frame currency, a foreign amount at its
+   * facturación's rate. Set by the statement-line builder (and its pieces); the «card billing
+   * values» step sets it on every other card line (plan-ledger lines, in the plan tables' storage
+   * currency) and checks it. `amount_clp` stays the line's pesos (gastos, peso documents).
+   */
+  billing_value?: Money;
+
+  /**
+   * Card installment lines: the plan's total in the card's frame, from `installment_total_clp` (the
+   * plan tables' storage). Set by the «card billing values» step.
+   */
+  installment_total?: Money | null;
+
+  /**
    * A dollar statement line's amount in the charge's own currency, as printed («monto moneda
    * origen»): what a receipt abroad states. Absent on peso lines.
    */
@@ -396,6 +411,7 @@ type ExpenseLineStepField =
   | "is_financing_cost"
   | "flow_id"
   | "values"
+  | "installment_total"
   | "refund_suggestion"
   | "refund_link_broken"
   | ExpenseLineShapeField;
@@ -475,8 +491,10 @@ export type ExpenseLineCosted = ExpenseLineProjected & Adds<"is_financing_cost">
 export type ExpenseLineWithFlow = ExpenseLineCosted & Adds<"flow_id">;
 /** «line money»: every line has its money. */
 export type ExpenseLineWithMoney = ExpenseLineWithFlow & Required<Adds<"amount" | "values">>;
+/** «card billing values»: every card line states its value in its card's frame. */
+export type ExpenseLineBilled = ExpenseLineWithMoney & Adds<"installment_total">;
 /** «card refund links». */
-export type ExpenseLineCardRefundLinked = ExpenseLineWithMoney & Adds<"refund_suggestion" | "refund_link_broken">;
+export type ExpenseLineCardRefundLinked = ExpenseLineBilled & Adds<"refund_suggestion" | "refund_link_broken">;
 /** «line shapes», the last step: the finished line ({@link FlowCcExpenseLineRow} with its money). */
 export type ExpenseLineShaped = ExpenseLineCardRefundLinked & Adds<ExpenseLineShapeField>;
 

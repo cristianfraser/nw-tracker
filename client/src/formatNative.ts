@@ -30,9 +30,6 @@ export const formatCardBilling = (n: number, billingCurrency: string): string =>
 /** `formatCardBilling` bound to a card's billing currency, for cells and `formatOrDash`. */
 export const cardBillingFormatter = (billingCurrency: string) => (n: number): string => formatCardBilling(n, billingCurrency);
 
-/** Amounts across several cards whose payload names no billing currency yet (the facturado financing manager). */
-export const formatCardBillingPesos = (n: number): string => formatClp(n); // convention-ok: the financing manager's flows DTO is in pesos until it names a currency
-
 /** The UF of a day in pesos (UF día). */
 export const formatUfDayPesos = (n: number | null | undefined): string =>
   n == null ? "—" : formatMoney({ value: n, currency: "clp" }, { digits: 2 }); // convention-ok: the UF's value in pesos, to the cent

@@ -380,7 +380,7 @@ export type SameMonthStatementConflict = {
  * owed walk reads one statement's balance as the month's. «Different» = a different own close
  * (`statementOwnCloseIso`); several rows with the SAME close are copies of one statement (a second
  * physical copy, the A/B renderings of one PDF), which the parse collection and
- * `statementFacturadoClpForBillingMonth` handle, so they are not a conflict here. Listings (open
+ * `statementFacturadoInFrameForBillingMonth` handle, so they are not a conflict here. Listings (open
  * buckets) are not statements and are ignored.
  */
 export function sameMonthStatementConflicts(

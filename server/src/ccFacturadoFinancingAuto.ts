@@ -5,15 +5,16 @@
  * internal transfers and, on the paid card, the PAGO line its daily feed would have shown (BCI has
  * none — its payment otherwise waits for the next statement, counting the debt on both cards).
  *
- * One matcher for every way of paying (2026-11-09). The pool: every peso purchase on another card
- * master — a cuota plan (`cc_installment_purchases`, principal printed by its statement when it
+ * One matcher for every way of paying (2026-11-09). The pool: every purchase on another card
+ * master in the PAID card's billing frame currency (`cardBillingCurrency`; a purchase in any other
+ * currency is never a candidate — docs/card-billing-frame-plan.md decision 7) — a cuota plan (`cc_installment_purchases`, principal printed by its statement when it
  * carries interest, else its total), a feed line tagged as a cuota purchase whose plan does not
  * exist yet (`cuota_purchase_kind`) and a one-shot purchase — dated after the facturado's close and
  * up to ten days past its pay-by, whose merchant opens like a place the paid card's issuer is paid
  * at (`facturado_paid_at_merchant_prefixes` on `CC_ISSUERS`: a Lider store for the BCI Lider card;
  * an issuer with none is never matched). Each purchase counts once (statement copies of one
  * purchase share its flow). The search: on one paying card and one day, the combinations whose
- * amounts add up to the facturado to the peso. **The fewest payments win** — one charge beats any
+ * amounts add up to the facturado to the frame's coin. **The fewest payments win** — one charge beats any
  * pair, a pair beats any five; larger combinations never compete. One combination of that size is
  * the payment; several that are interchangeable (same card, day, kinds, merchants and amounts —
  * identical twins) take the one with the lowest ids; any other tie is ambiguous and nothing is
@@ -40,7 +41,7 @@
  */
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
-import { statementFacturadoClpForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
+import { statementFacturadoInFrameForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
 import {
   deleteCcFacturadoFinancingLink,
   listCcFacturadoFinancingLinks,
@@ -65,6 +66,8 @@ import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { generalRuleCategoryIdReaching } from "./expenseCategoryRules.js";
 import { db } from "./db.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { findLines, planRows } from "./cards/purchases.js";
 import { ddMmYyyyFromIso, foldAccents, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
@@ -77,15 +80,19 @@ const MAX_PURCHASES_PER_DAY = 10;
 /** How long after its window a facturado still gets near-miss reports (a report's reach, not a match window). */
 const NEAR_MISS_RECENT_DAYS = 45; // window-ok
 
-export type FacturadoPayment =
-  | { kind: "plan"; account_id: number; iso: string; principal_clp: number; merchant: string; plan_id: number; purchase_key: string }
-  | { kind: "tagged_line"; account_id: number; iso: string; principal_clp: number; merchant: string; line_id: number; flow_id: number | null }
-  | { kind: "one_shot"; account_id: number; iso: string; principal_clp: number; merchant: string; line_id: number; flow_id: number | null };
+/** A purchase that could pay a facturado: its principal in `currency` (a plan's: its card's frame, the plan tables' storage). */
+export type FacturadoPayment = { account_id: number; iso: string; principal: number; currency: string; merchant: string } & (
+  | { kind: "plan"; plan_id: number; purchase_key: string }
+  | { kind: "tagged_line"; line_id: number; flow_id: number | null }
+  | { kind: "one_shot"; line_id: number; flow_id: number | null }
+);
 
+/** A closed facturado, in its card's billing frame (`currency`). */
 type FinancedFacturado = {
   account_id: number;
   billing_month: string;
-  facturado_clp: number;
+  facturado: number;
+  currency: string;
   close_iso: string;
   pay_by_iso: string;
 };
@@ -93,7 +100,9 @@ type FinancedFacturado = {
 export type FacturadoFinancingMatch = {
   financed_account_id: number;
   financed_billing_month: string;
-  facturado_clp: number;
+  /** In the financed card's frame, `currency`. */
+  facturado: number;
+  currency: string;
   paid_on: string;
   payments: FacturadoPayment[];
   /**
@@ -108,11 +117,13 @@ export type FacturadoFinancingMatch = {
 export type FacturadoNearMiss = {
   financed_account_id: number;
   financed_billing_month: string;
-  facturado_clp: number;
+  /** The facturado and the day's candidates' total, in the financed card's frame, `currency`. */
+  facturado: number;
+  currency: string;
   paying_account_id: number;
   day: string;
   candidates: number;
-  total_clp: number;
+  total: number;
 };
 
 export type FacturadoFinancingPlan = {
@@ -126,12 +137,13 @@ export type FacturadoFinancingPlan = {
 function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
   const out: FinancedFacturado[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
+    const frame = cardBillingCurrency(accountId);
     const rows = db
       .prepare(
         `SELECT statement_date, period_to, pay_by, source_kind FROM cc_statements
-         WHERE account_id = ? AND currency = 'clp' AND monto_facturado > 0`
+         WHERE account_id = ? AND currency = ? AND monto_facturado > 0`
       )
-      .all(accountId) as { statement_date: string; period_to: string | null; pay_by: string | null; source_kind: string }[];
+      .all(accountId, frame) as { statement_date: string; period_to: string | null; pay_by: string | null; source_kind: string }[];
     const seen = new Set<string>();
     for (const r of rows) {
       if (!isStatementSourceKind(r.source_kind)) continue;
@@ -141,9 +153,9 @@ function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
       const month = billingMonthForCcStatement(r);
       if (!month || seen.has(month) || recorded.has(`${accountId}|${month}`)) continue;
       seen.add(month);
-      const facturado = statementFacturadoClpForBillingMonth(accountId, month);
+      const facturado = statementFacturadoInFrameForBillingMonth(accountId, month);
       if (facturado == null || facturado <= 0) continue;
-      out.push({ account_id: accountId, billing_month: month, facturado_clp: facturado, close_iso: closeIso, pay_by_iso: payByIso });
+      out.push({ account_id: accountId, billing_month: month, facturado, currency: frame, close_iso: closeIso, pay_by_iso: payByIso });
     }
   }
   return out;
@@ -166,7 +178,11 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   const allPlans = planRows();
   const plans = allPlans.filter((p) => p.total_amount_clp > 0 && masters.has(p.account_id));
   const principalByPlan = new Map<number, number>();
+  const planCurrency = new Map<number, string>();
   for (const accountId of new Set(plans.map((p) => p.account_id))) {
+    // A plan's amounts are its card's frame's; the plan tables hold pesos until wave 4.
+    assertPlanStorageCurrency(accountId);
+    planCurrency.set(accountId, cardBillingCurrency(accountId));
     for (const i of ccInstallmentInterestForAccount(accountId)) principalByPlan.set(i.purchase_id, i.principal_clp);
   }
   for (const p of plans) {
@@ -178,7 +194,8 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       kind: "plan",
       account_id: p.account_id,
       iso,
-      principal_clp: principalByPlan.get(p.id) ?? Math.round(p.total_amount_clp),
+      principal: principalByPlan.get(p.id) ?? roundToCurrency(p.total_amount_clp, planCurrency.get(p.account_id)!),
+      currency: planCurrency.get(p.account_id)!,
       merchant: String(p.merchant ?? ""),
       plan_id: p.id,
       purchase_key: key,
@@ -187,7 +204,8 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   // A line on a plan's flow is that plan's purchase (a line converted to cuotas stays on file under
   // its plan), already in the pool as the plan.
   const seenFlows = new Set<number>(allPlans.flatMap((p) => (p.flow_id == null ? [] : [p.flow_id])));
-  for (const l of findLines({ amountClpSign: "positive", frameStatements: true, order: "line" })) {
+  // Lines in any currency: whether one may pay a facturado is decided against the paid card's frame.
+  for (const l of findLines({ amountSign: "positive", frameStatements: true, order: "line" })) {
     if (!masters.has(l.account_id)) continue;
     if (l.cuota_purchase_kind == null && !(l.installment_flag === 0 && l.kind === "card_purchase")) continue;
     // Copies of one purchase (a statement and its listing, two statement copies) share its flow.
@@ -201,7 +219,8 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       kind: l.cuota_purchase_kind != null ? "tagged_line" : "one_shot",
       account_id: l.account_id,
       iso,
-      principal_clp: Math.round(l.amount_clp!),
+      principal: roundToCurrency(l.amount!, l.currency),
+      currency: l.currency,
       merchant: String(l.merchant ?? ""),
       line_id: l.line_id,
       flow_id: l.flow_id,
@@ -219,11 +238,11 @@ function exactSubsets(items: FacturadoPayment[], target: number): FacturadoPayme
     const pick: FacturadoPayment[] = [];
     for (let i = 0; i < n; i++) {
       if (mask & (1 << i)) {
-        sum += items[i]!.principal_clp;
+        sum += items[i]!.principal;
         pick.push(items[i]!);
       }
     }
-    if (sum === target) out.push(pick);
+    if (Math.abs(sum - target) < currencySmallestCoin(items[0]!.currency) / 2) out.push(pick);
   }
   return out;
 }
@@ -233,7 +252,7 @@ const sortKey = (p: FacturadoPayment) => (p.kind === "plan" ? p.plan_id : p.line
 
 /** What tells two combinations apart: card, day and each payment's kind, merchant and amount. */
 function signature(pick: FacturadoPayment[]): string {
-  const parts = pick.map((p) => `${p.kind}|${foldMerchant(p.merchant)}|${p.principal_clp}`).sort();
+  const parts = pick.map((p) => `${p.kind}|${foldMerchant(p.merchant)}|${p.principal}`).sort();
   return `${pick[0]!.account_id}|${pick[0]!.iso}|${parts.join("+")}`;
 }
 
@@ -262,29 +281,32 @@ function paymentOnFile(accountId: number, paidOn: string, amount: number): boole
   return paidBetween(accountId, from, to) >= amount || headerNamesPayment(accountId, amount);
 }
 
+/** The card's payments in its frame currency dated in the window, in the frame. */
 function paidBetween(accountId: number, fromIso: string, toIso: string): number {
   let paid = 0;
-  for (const l of findLines({ accountId, amountClpSign: "negative" })) {
+  for (const l of findLines({ accountId, amountSign: "negative", frameLines: true })) {
     if (!isCardPaymentLine({ id: l.line_id, kind: l.kind })) continue;
     const iso = normalizeTransactionDateIso(l.transaction_date ?? l.posting_date);
-    if (iso && iso >= fromIso && iso <= toIso) paid += -Math.round(l.amount_clp!);
+    if (iso && iso >= fromIso && iso <= toIso) paid += -roundToCurrency(l.amount!, l.currency);
   }
   return paid;
 }
 
+/** A statement of the card in its frame prints `amount` as the previous period's payment. */
 function headerNamesPayment(accountId: number, amount: number): boolean {
-  const header = db
+  const frame = cardBillingCurrency(accountId);
+  const rows = db
     .prepare(
-      `SELECT 1 AS o FROM cc_statements
-       WHERE account_id = ? AND currency = 'clp' AND ABS(ROUND(monto_pagado_anterior)) = ?`
+      `SELECT monto_pagado_anterior AS paid FROM cc_statements
+       WHERE account_id = ? AND currency = ? AND monto_pagado_anterior IS NOT NULL`
     )
-    .get(accountId, amount);
-  return header != null;
+    .all(accountId, frame) as { paid: number }[];
+  return rows.some((r) => Math.abs(roundToCurrency(r.paid, frame)) === amount);
 }
 
 /** A recorded charge's flow still holds the one-shot purchase it recorded. */
 function chargeIsLive(flowId: number): boolean {
-  return findLines({ flowId, amountClpSign: "positive", installmentFlag: 0 }).some(
+  return findLines({ flowId, amountSign: "positive", installmentFlag: 0 }).some(
     (l) => l.kind === "card_purchase" && l.cuota_purchase_kind == null
   );
 }
@@ -314,6 +336,8 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
     const byDay = new Map<string, FacturadoPayment[]>();
     for (const p of pool) {
       if (p.account_id === f.account_id || p.iso <= f.close_iso || p.iso > last) continue;
+      // Only a purchase in the paid card's frame currency can pay its facturado.
+      if (p.currency !== f.currency) continue;
       if (!opensLikeOneOf(p.merchant, prefixes)) continue;
       const k = `${p.account_id}|${p.iso}`;
       byDay.set(k, [...(byDay.get(k) ?? []), p]);
@@ -325,7 +349,7 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
         skipped = true;
         continue;
       }
-      picks.push(...exactSubsets(day, f.facturado_clp));
+      picks.push(...exactSubsets(day, f.facturado));
     }
     if (skipped) {
       plan.ambiguous.push({
@@ -337,18 +361,19 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
     }
     if (picks.length === 0) {
       const recent = chileCalendarAddDays(last, NEAR_MISS_RECENT_DAYS) >= today;
-      if (recent && paidBetween(f.account_id, chileCalendarAddDays(f.close_iso, 1), last) < f.facturado_clp) {
+      if (recent && paidBetween(f.account_id, chileCalendarAddDays(f.close_iso, 1), last) < f.facturado) {
         for (const [k, day] of byDay) {
-          const total = day.reduce((s, p) => s + p.principal_clp, 0);
-          if (total * 2 < f.facturado_clp) continue;
+          const total = roundToCurrency(day.reduce((s, p) => s + p.principal, 0), f.currency);
+          if (total * 2 < f.facturado) continue;
           plan.near_misses.push({
             financed_account_id: f.account_id,
             financed_billing_month: f.billing_month,
-            facturado_clp: f.facturado_clp,
+            facturado: f.facturado,
+            currency: f.currency,
             paying_account_id: day[0]!.account_id,
             day: k.split("|")[1]!,
             candidates: day.length,
-            total_clp: total,
+            total,
           });
         }
       }
@@ -379,11 +404,12 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
     plan.matches.push({
       financed_account_id: f.account_id,
       financed_billing_month: f.billing_month,
-      facturado_clp: f.facturado_clp,
+      facturado: f.facturado,
+      currency: f.currency,
       paid_on: paidOn,
       payments: pick,
       status: recordable ? "complete" : "pending_plan",
-      payment_on_file: paymentOnFile(f.account_id, paidOn, f.facturado_clp),
+      payment_on_file: paymentOnFile(f.account_id, paidOn, f.facturado),
     });
   }
   return plan;
@@ -392,7 +418,7 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
 export type FacturadoFinancingApplyResult = FacturadoFinancingPlan & {
   /** Facturados whose payment was recorded by this pass. */
   links_created: { financed_account_id: number; financed_billing_month: string }[];
-  payments_planted: { financed_account_id: number; paid_on: string; amount_clp: number }[];
+  payments_planted: { financed_account_id: number; paid_on: string; amount: number; currency: string }[];
   /** One-shot payment lines filed as internal transfers by this pass. */
   lines_filed_as_transfer: { account_id: number; line_id: number; financed_account_id: number; financed_billing_month: string }[];
 };
@@ -444,7 +470,7 @@ export function applyFacturadoFinancingLinks(
           financedBillingMonth: m.financed_billing_month,
           plans: m.payments.flatMap((p) => (p.kind === "plan" ? [{ account_id: p.account_id, purchase_key: p.purchase_key }] : [])),
           charges: m.payments.flatMap((p) =>
-            p.kind === "one_shot" ? [{ account_id: p.account_id, flow_id: p.flow_id!, amount_clp: p.principal_clp }] : []
+            p.kind === "one_shot" ? [{ account_id: p.account_id, flow_id: p.flow_id!, amount: p.principal, currency: p.currency }] : []
           ),
         });
         result.links_created.push({ financed_account_id: m.financed_account_id, financed_billing_month: m.financed_billing_month });
@@ -465,15 +491,17 @@ export function applyFacturadoFinancingLinks(
         const line = listingLineFromCardListingLine({
           date: m.paid_on,
           merchant: "PAGO",
-          currency: "clp",
-          amount: -m.facturado_clp,
-          raw_text: `${ddMmYyyyFromIso(m.paid_on)} PAGO (${allCuotas ? "cuotas en otra tarjeta" : "pagado con otra tarjeta"}) ${m.facturado_clp}`,
+          // The paid card's payment, in its frame.
+          currency: m.currency,
+          amount: -m.facturado,
+          raw_text: `${ddMmYyyyFromIso(m.paid_on)} PAGO (${allCuotas ? "cuotas en otra tarjeta" : "pagado con otra tarjeta"}) ${m.facturado}`,
         });
         plant(m.financed_account_id, { lines: [line], errors: [] });
         result.payments_planted.push({
           financed_account_id: m.financed_account_id,
           paid_on: m.paid_on,
-          amount_clp: m.facturado_clp,
+          amount: m.facturado,
+          currency: m.currency,
         });
       }
     }

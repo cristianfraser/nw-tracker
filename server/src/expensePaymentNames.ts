@@ -25,7 +25,7 @@ import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { ccPaymentEvidenceKey, type CcPaymentIdentity } from "./ccPaymentMirrorEvidence.js";
-import { statementFacturadoClpForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
+import { statementFacturadoInFrameForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
 import { findLines } from "./cards/purchases.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
@@ -82,8 +82,8 @@ export function paymentLineIdentityKey(l: PaymentNameLine): string | null {
   if (!day) return null;
   const identity: CcPaymentIdentity =
     l.amount_usd != null
-      ? { cc_account_id: l.account_id, pago_iso: day, currency: "usd", amount_clp: 0, amount_foreign: Math.abs(l.amount_usd) }
-      : { cc_account_id: l.account_id, pago_iso: day, currency: "clp", amount_clp: Math.abs(l.amount_clp), amount_foreign: null };
+      ? { cc_account_id: l.account_id, pago_iso: day, currency: "usd", amount: Math.abs(l.amount_usd) }
+      : { cc_account_id: l.account_id, pago_iso: day, currency: "clp", amount: Math.abs(l.amount_clp) };
   return ccPaymentEvidenceKey(identity);
 }
 
@@ -255,7 +255,7 @@ export function loadPaymentNameFacts(): PaymentNameFacts {
   }
   const payments: FacturadoPaymentFact[] = listCcFacturadoFinancingLinks().map((link) => ({
     paid_account_id: link.financed_account_id,
-    facturado_clp: statementFacturadoClpForBillingMonth(link.financed_account_id, link.financed_billing_month),
+    facturado_clp: statementFacturadoInFrameForBillingMonth(link.financed_account_id, link.financed_billing_month),
     plans: link.financing,
     charges: (link.charges ?? []).map((c) => ({
       account_id: c.account_id,
@@ -296,11 +296,11 @@ export function pagoTarjetaCardLegKey(r: {
 }): string | null {
   let identity: CcPaymentIdentity;
   if (r.counter_currency != null && !isHomeCurrency(r.counter_currency) && r.counter_amount != null) {
-    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: r.counter_currency, amount_clp: Math.round(r.amount), amount_foreign: r.counter_amount };
+    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: r.counter_currency, amount: r.counter_amount };
   } else if (r.counter_currency == null && !isHomeCurrency(r.currency)) {
-    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: r.currency, amount_clp: 0, amount_foreign: r.amount };
+    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: r.currency, amount: r.amount };
   } else if (r.counter_currency == null && isHomeCurrency(r.currency)) {
-    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: "clp", amount_clp: Math.round(r.amount), amount_foreign: null };
+    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: "clp", amount: Math.round(r.amount) };
   } else return null;
   return ccPaymentEvidenceKey(identity);
 }

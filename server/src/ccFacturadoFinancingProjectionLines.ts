@@ -8,6 +8,8 @@ import {
 import type { ExpenseDepositLinkDto } from "./expenseLineTypes.js";
 import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
 import { db } from "./db.js";
+import { assertFrameIsPlanStorage, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLineTypes.js";
 
 
@@ -32,8 +34,10 @@ import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLin
  * Projected slices are display derivations: their category is read from the source line at build
  * time, so they carry `category_statement_line_id` = the source's real statement line id and the
  * category PATCH targets that line (the synthetic ids here are not PATCHable). Gap lines have no
- * single source line and keep a null anchor. A slice's `installment_total_clp` is the source
- * expense's full amount, so the table's «/$total» superscript reads like a plan cuota; gap lines
+ * single source line and keep a null anchor. Every projected line is built from pesos (the
+ * financing's storage); it drops the source's `billing_value`, and the «card billing values» step
+ * states it in the card's frame while that frame is the storage's currency. A slice's
+ * `installment_total_clp` is the source expense's full amount, so the table's «/$total» superscript reads like a plan cuota; gap lines
  * carry none.
  *
  * Grand totals: total mode = `F` (Σ financed expenses); cuotas mode = `F` + the interest gap,
@@ -42,41 +46,42 @@ import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLin
  */
 
 /**
- * Resolver for the facturado a link's financing paid (CLP), injectable so the projection stays a
+ * Resolver for the facturado a link's financing paid (in the financed card's frame), injectable so the projection stays a
  * pure function of its inputs in tests. Null = no closed statement for that month yet.
  */
-export type FacturadoClpResolver = (
+export type FacturadoFrameResolver = (
   financedAccountId: number,
   financedBillingMonth: string
 ) => number | null;
 
 /**
- * `monto_facturado` of the financed account's closed CLP statement for a billing month — the peso
- * amount the financing actually paid. Billing month = the statement date's month, the same rule
+ * `monto_facturado` of the financed account's closed statement in its billing frame
+ * (`cardBillingCurrency`) for a billing month — what the financing actually paid, in the frame. Billing month = the statement date's month, the same rule
  * the expense lines use. Null while the month has no closed statement (the open web-paste bucket
  * is not one); duplicate copies of one statement collapse on their identical total, but two closed
  * statements that disagree on it throw — an inconsistent ledger, never something to average.
  */
-export function statementFacturadoClpForBillingMonth(
+export function statementFacturadoInFrameForBillingMonth(
   accountId: number,
   billingMonth: string
 ): number | null {
+  const frame = cardBillingCurrency(accountId);
   const rows = db
     .prepare(
       `SELECT statement_date, period_to, source_kind, monto_facturado FROM cc_statements
-       WHERE account_id = ? AND currency = 'clp' AND monto_facturado IS NOT NULL`
+       WHERE account_id = ? AND currency = ? AND monto_facturado IS NOT NULL`
     )
-    .all(accountId) as { statement_date: string; period_to: string | null; source_kind: string; monto_facturado: number }[];
+    .all(accountId, frame) as { statement_date: string; period_to: string | null; source_kind: string; monto_facturado: number }[];
   const totals = new Set<number>();
   for (const r of rows) {
     if (!isStatementSourceKind(r.source_kind)) continue;
     if (billingMonthForCcStatement(r) !== billingMonth) continue;
-    totals.add(Math.round(r.monto_facturado));
+    totals.add(roundToCurrency(r.monto_facturado, frame));
   }
   if (totals.size === 0) return null;
   if (totals.size > 1) {
     throw new Error(
-      `account ${accountId} has ${totals.size} closed CLP statements with different monto_facturado for ${billingMonth}: ${[...totals].join(", ")}`
+      `account ${accountId} has ${totals.size} closed ${frame.toUpperCase()} statements with different monto_facturado for ${billingMonth}: ${[...totals].join(", ")}`
     );
   }
   return [...totals][0]!;
@@ -133,6 +138,7 @@ function makeProjectedLine(
   }
   return {
     ...base,
+    billing_value: undefined,
     source: "cc",
     statement_line_id: overrides.statementLineId,
     expense_month: overrides.month,
@@ -170,7 +176,7 @@ function makeProjectedLine(
 export function applyCcFacturadoFinancingProjection(
   lines: readonly ExpenseLineRefundLinked[],
   links: CcFacturadoFinancingLink[] = listCcFacturadoFinancingLinks(),
-  facturadoClpFor: FacturadoClpResolver = statementFacturadoClpForBillingMonth
+  facturadoFor: FacturadoFrameResolver = statementFacturadoInFrameForBillingMonth
 ): ExpenseLineProjected[] {
   if (links.length === 0) return [...lines];
 
@@ -180,6 +186,9 @@ export function applyCcFacturadoFinancingProjection(
   let nextSyntheticId = PROJECTION_SYNTHETIC_ID_BASE;
 
   for (const link of links) {
+    // The projection splits pesos (cuotas, charges and lines as the peso-named storage holds them)
+    // against the financed card's facturado: that is one frame only while it is the storage's.
+    assertFrameIsPlanStorage(link.financed_account_id, `financing link ${link.id} (financed card)`);
     const financingKeys = new Set(
       link.financing.map((f) => `${f.account_id}|${f.purchase_key}`)
     );
@@ -229,7 +238,7 @@ export function applyCcFacturadoFinancingProjection(
     // Interest = what the cuotas add on top of the facturado they paid; up to one peso per cuota
     // is rounding (each cuota rounds on its own), and a facturado only partly financed (gap < 0)
     // has no cost to show.
-    const facturado = facturadoClpFor(link.financed_account_id, link.financed_billing_month);
+    const facturado = facturadoFor(link.financed_account_id, link.financed_billing_month);
     // A facturado paid partly in one charge (the matcher's `charges`, migration 297): the cuotas
     // financed only the rest, so each financed purchase spreads that share and keeps the remainder
     // in its own month, and interest is what the cuotas add on top of the financed principal.
@@ -269,6 +278,7 @@ export function applyCcFacturadoFinancingProjection(
         if (carryRest + amortRest !== 0) {
           projected.push({
             ...src,
+            billing_value: undefined,
             statement_line_id: nextSyntheticId--,
             amount_clp: carryRest + amortRest,
             amount_usd_at_expense:
@@ -321,6 +331,7 @@ export function applyCcFacturadoFinancingProjection(
         // The part paid outright stays in the purchase's own month, in «Por cuota» mode too.
         projected.push({
           ...src,
+          billing_value: undefined,
           statement_line_id: nextSyntheticId--,
           amount_clp: restClp,
           amount_usd_at_expense:

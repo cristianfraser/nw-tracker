@@ -13,6 +13,8 @@ import type {
   CcFacturacionDto,
   CcPendingCuotaPurchaseDto,
   CcProxyFacturacionAggregate,
+  FacturacionLineTotals,
+  FlowsExpenseLinesResponse,
 } from "../../types";
 import { PaginatedTable, useClientPagination } from "../../components/ui/PaginatedTable";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
@@ -36,6 +38,12 @@ function formatFacturadoForeignCell(row: CcFacturacionDto, billingCurrency: stri
       return f.billing_amount == null || !Number.isFinite(f.billing_amount) ? amount : `${amount} (${formatCardBilling(f.billing_amount, billingCurrency)})`;
     });
   return parts.length > 0 ? parts.join(" · ") : "—";
+}
+
+/** A facturación's section totals, as the server serves them with its lines (a facturación selector always carries them). */
+function facturacionTotalsOf(flows: FlowsExpenseLinesResponse): FacturacionLineTotals {
+  if (!flows.facturacion_totals) throw new Error("facturacion lines without their section totals");
+  return flows.facturacion_totals;
 }
 
 function formatProxyCell(
@@ -363,7 +371,12 @@ export function CreditCardFacturacionesTable({
           <p className="muted">{t("accountDetail.creditCard.facturacionModalEmpty")}</p>
         ) : (
           <Loadable loading={flowsHeld}>
-            <CreditCardFacturacionModalSections bucket={facturacionBucket} categories={categories} unit={flows.unit} billingCurrency={billingCurrency} />
+            <CreditCardFacturacionModalSections
+              bucket={facturacionBucket}
+              totals={facturacionTotalsOf(flows)}
+              categories={categories}
+              unit={flows.unit}
+            />
           </Loadable>
         )}
       </Modal>

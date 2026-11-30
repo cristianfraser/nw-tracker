@@ -406,8 +406,8 @@ export interface FlowCcExpenseLineRow {
   /** Calendar month of purchase (YYYY-MM). */
   purchase_month: string;
   line_role: "purchase" | "installment_cuota" | "installment_purchase_total";
-  /** Ledger total for installment lines (disambiguates same-identity purchase_keys). */
-  installment_total_clp?: number | null; // convention-ok: a card installment plan's ledger total, in the card's peso billing frame
+  /** A card installment line's plan total, in its card's billing frame (the «/total» superscript). */
+  installment_total?: Money | null;
   /** Installment-mode scope override (facturado-financing projection); default `both`. */
   gastos_scope?: CcFacturadoFinancingGastosScope;
   occurred_on: string;
@@ -432,10 +432,12 @@ export interface FlowCcExpenseLineRow {
    */
   converted: LineConverted | null;
   /**
-   * The line's pesos as the card's facturado counts them (a dollar line at the rate its facturación
-   * was paid), whatever the display unit: the facturación and month modals' section totals.
+   * Card lines only: the line in its card's billing frame as the facturación counts it — its own
+   * amount when it is in the frame currency, a foreign amount at its facturación's rate (paid, live,
+   * pay-by), a foreign payment at what was paid for it —, whatever the display unit. The facturación
+   * modal's rows and its section totals (`FlowsExpenseLinesResponse.facturacion_totals`) read it.
    */
-  value_clp: number; // convention-ok: a card line's pesos as the facturado counts them (peso documents)
+  billing_value?: Money;
   /** The name the row shows (see `ShownName`). */
   name: ShownName;
   /** The bank's text behind `name`, for the ⓘ card only. */
@@ -745,8 +747,21 @@ export interface FlowsExpenseLinesResponse {
    * Paging params with any other selector are a 400.
    */
   page?: FlowsExpenseLinesPage;
+  /**
+   * Present on a facturación selector: its section totals in the card's billing frame, each the Σ
+   * of its lines' `billing_value` (abonos = `abono` lines; coste financiero = the other
+   * `is_financing_cost` lines; gastos = the rest).
+   */
+  facturacion_totals?: FacturacionLineTotals;
   categories: CcExpenseCategoryDto[];
   big_groups: CcExpenseBigGroupDto[];
+}
+
+/** A facturación modal's section totals, each in the card's billing frame. */
+export interface FacturacionLineTotals {
+  gastos: Money;
+  financing_cost: Money;
+  abonos: Money;
 }
 
 /** One purchase a card credit may refund (`GET /api/flows/expenses/refund-candidates`). */
@@ -800,8 +815,8 @@ export interface FinancingCandidateDto {
   merchant: string;
   /** Identical purchases sharing the key (same-statement twins): one financing target. */
   purchase_count: number;
-  /** Combined principal of those purchases, in pesos (a financing pays a peso facturado). */
-  amount_clp: number; // convention-ok: a financing link pays a card's peso facturado
+  /** Combined principal of those purchases, in their card's billing frame (Σ of their «Total» lines' `billing_value`). */
+  amount: Money;
   purchase_month: string;
   origin_label: string;
 }

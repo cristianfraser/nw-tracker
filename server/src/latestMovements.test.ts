@@ -37,7 +37,9 @@ function line(over: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
     primary_card_last4: null,
     ...over,
   } as FlowCcExpenseLineRow;
-  return { ...l, ...lineMoneyFromBuilderFields(l) };
+  // A card line states its value in its card's (peso) frame, as the «card billing values» step does.
+  const billing = l.source === "cc" ? { billing_value: { value: l.amount_clp, currency: "clp" } } : {};
+  return { ...l, ...billing, ...lineMoneyFromBuilderFields(l) };
 }
 
 const noIncome: FlowsOverviewIncome = {

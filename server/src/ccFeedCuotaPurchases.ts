@@ -15,6 +15,7 @@
  *    either way) but is tagged `cuota_purchase_kind`, which keeps it out of the facturación's
  *    billed estimate and counts it as installment debt until the statement's plan supersedes it.
  */
+import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
@@ -173,6 +174,7 @@ function createPlansInSession(
       billingMonthContainingPurchase(accountId, line.transaction_date)
     );
     const plan = db.transaction(() => {
+      assertPlanWriteCurrency(accountId, "feed cuota plans");
       const p = createManualCcInstallmentPurchase(accountId, {
         purchase_date: line.transaction_date,
         total_amount_clp: principal,

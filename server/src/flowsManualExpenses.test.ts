@@ -47,11 +47,11 @@ describe("flowsManualExpenses", () => {
     expect(line?.name).toEqual({ kind: "text", text: "Market" });
     expect(line?.manual_description).toBe("Market");
     expect(line?.expense_month).toBe("2099-03");
-    expect(line?.value_clp).toBe(123_456);
+    expect(line?.converted?.value).toBe(123_456);
     const inUsd = buildFlowsExpensesPayload("usd").lines.find((ln) => ln.source === "manual" && ln.statement_line_id === id);
     expect(inUsd?.converted?.currency).toBe("usd");
     expect(inUsd?.converted?.value).toBeGreaterThan(0);
-    expect(inUsd?.value_clp).toBe(123_456);
+    expect(inUsd?.amount).toEqual({ value: 123_456, currency: "clp" });
     expect(line?.origin_label).toBe("Manual");
     expect(line?.purchase_key).toBe(`manual:${id}`);
   });

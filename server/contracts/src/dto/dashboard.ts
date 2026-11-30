@@ -449,20 +449,26 @@ export interface DailySeriesResponse {
   /** Pasivos: the day-grain twin of the monthly `reference_coverage_amounts`. */
   reference_coverage_amounts?: CoverageAmountsBlockDto;
   /**
+   * CC scopes only: the currency of the `cc_*` block — the card's billing frame for a card's own
+   * page (whatever unit the series is asked in), the series' unit for a Pasivos / credit-card group
+   * page. Present exactly when the block is.
+   */
+  cc_currency?: string;
+  /**
    * CC scopes only (a card's own page, or a Pasivos / credit-card group page — summed over the
-   * masters its merged monthly ledger sums; CLP requests only): per-day owed («saldo total»,
-   * CLP), index-aligned with points.
+   * masters its merged monthly ledger sums): per-day owed («saldo total», `cc_currency`),
+   * index-aligned with points.
    */
   cc_owed?: (number | null)[];
-  /** CC scopes only: per-day plan debt («deuda en cuotas», CLP), index-aligned with points. */
+  /** CC scopes only: per-day plan debt («deuda en cuotas», `cc_currency`), index-aligned with points. */
   cc_installment_debt?: (number | null)[];
   /**
-   * CC scopes only: future daily tail of the installment simulation (`today+1 .. plan end`, CLP),
-   * so the daily historial covers the same window as its monthly/yearly forms.
+   * CC scopes only: future daily tail of the installment simulation (`today+1 .. plan end`,
+   * `cc_currency`), so the daily historial covers the same window as its monthly/yearly forms.
    */
   cc_plan_tail?: { as_of_date: string; plan_debt: number; balance: number }[];
   /**
-   * CC scopes only: one facturación bar per billing month (Σ of the members' bars, as the monthly
+   * CC scopes only: one facturación bar per billing month (`cc_currency`; Σ of the members' bars, as the monthly
    * chart stacks them) on the month's latest member close (ascending; a date may lie past the
    * grid — an open month closing after the plan tail).
    */

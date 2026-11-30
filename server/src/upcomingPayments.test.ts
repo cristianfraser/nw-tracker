@@ -69,7 +69,7 @@ describe("mortgageUpcomingItems", () => {
 
   it("lists every cuota from the next one to the horizon, on the 11th, at the minimum while the loan has no pace", () => {
     const items = mortgageUpcomingItems(base, TODAY, "2027-01", flatUf);
-    expect(items.map((i) => [i.cuota, i.due_iso, i.due_kind, i.amount_clp, i.bounds_clp, i.estimated])).toEqual([
+    expect(items.map((i) => [i.cuota, i.due_iso, i.due_kind, i.amount, i.bounds_clp, i.estimated])).toEqual([
       [33, "2026-11-11", "on", 800_000, bounds, true],
       [34, "2026-12-11", "on", 800_000, bounds, true],
       [35, "2027-01-11", "on", 800_000, bounds, true],
@@ -78,7 +78,7 @@ describe("mortgageUpcomingItems", () => {
 
   it("shows each cuota at the usual pace, clamped to its minimum and maximum, and the minimum past the payoff", () => {
     const items = mortgageUpcomingItems({ ...base, usualPaceUf: [25, 35, 15] }, TODAY, "2027-03", flatUf);
-    expect(items.map((i) => [i.cuota, i.amount_clp, i.bounds_clp, i.estimated])).toEqual([
+    expect(items.map((i) => [i.cuota, i.amount, i.bounds_clp, i.estimated])).toEqual([
       [33, 1_000_000, bounds, true],
       [34, 1_200_000, bounds, true],
       [35, 800_000, bounds, true],
@@ -100,7 +100,7 @@ describe("mortgageUpcomingItems", () => {
 
   it("takes the lender's quote for the next cuota only, not estimated at its minimum; later cuotas stay projected", () => {
     const items = mortgageUpcomingItems({ ...base, quote: { minUf: 10.5, maxUf: 75 } }, TODAY, "2026-12", flatUf);
-    expect(items.map((i) => [i.cuota, i.amount_clp, i.bounds_clp, i.estimated])).toEqual([
+    expect(items.map((i) => [i.cuota, i.amount, i.bounds_clp, i.estimated])).toEqual([
       [33, 420_000, { min: 420_000, max: 3_000_000 }, false],
       [34, 800_000, bounds, true],
     ]);
@@ -109,12 +109,12 @@ describe("mortgageUpcomingItems", () => {
   it("estimates a pace above the quoted minimum, and not one that is the quoted minimum (a fixed dividendo)", () => {
     const quote = { minUf: 10.5, maxUf: 75 };
     const above = mortgageUpcomingItems({ ...base, quote, usualPaceUf: [25, 25] }, TODAY, "2026-12", flatUf);
-    expect(above.map((i) => [i.amount_clp, i.estimated])).toEqual([
+    expect(above.map((i) => [i.amount, i.estimated])).toEqual([
       [1_000_000, true],
       [1_000_000, true],
     ]);
     const fixed = mortgageUpcomingItems({ ...base, quote, usualPaceUf: [10.5] }, TODAY, "2026-11", flatUf);
-    expect(fixed.map((i) => [i.amount_clp, i.estimated])).toEqual([[420_000, false]]);
+    expect(fixed.map((i) => [i.amount, i.estimated])).toEqual([[420_000, false]]);
   });
 });
 
@@ -127,7 +127,7 @@ describe("hoaUpcomingItems", () => {
 
   it("shows the statement on file, then every later month at its amount by the same day", () => {
     const items = hoaUpcomingItems(place, statements, new Set(), TODAY, "2027-01");
-    expect(items.map((i) => [i.bill_month, i.due_iso, i.amount_clp, i.estimated])).toEqual([
+    expect(items.map((i) => [i.bill_month, i.due_iso, i.amount, i.estimated])).toEqual([
       ["2026-10", "2026-11-20", 95_000, false],
       ["2026-11", "2026-12-20", 95_000, true],
       ["2026-12", "2027-01-20", 95_000, true],
@@ -157,7 +157,7 @@ describe("contribucionesUpcomingItems", () => {
   it("prices cuota 2 as cuota 1 and cuota 4 as cuota 3, at the last day of April, June, September, November", () => {
     const paid = [...lastYear, { spent_on: "2026-04-30", amount: 79_010 }, { spent_on: "2026-06-30", amount: 79_010 }, { spent_on: "2026-09-30", amount: 81_234 }];
     const items = contribucionesUpcomingItems(place, paid, "2026-10-01", "2026-12", flatUf);
-    expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([[4, "2026-11-30", 81_234, false]]);
+    expect(items.map((i) => [i.cuota, i.due_iso, i.amount, i.estimated])).toEqual([[4, "2026-11-30", 81_234, false]]);
   });
 
   it("estimates a new semester from the latest paid cuota, readjusted by the UF between issue days", () => {
@@ -165,7 +165,7 @@ describe("contribucionesUpcomingItems", () => {
     const uf = (ymd: string) => (ymd < "2026-09-01" ? 40_000 : 41_000);
     const items = contribucionesUpcomingItems(place, paid, "2026-07-01", "2026-12", uf);
     const est = Math.round(79_010 * (41_000 / 40_000));
-    expect(items.map((i) => [i.cuota, i.due_iso, i.amount_clp, i.estimated])).toEqual([
+    expect(items.map((i) => [i.cuota, i.due_iso, i.amount, i.estimated])).toEqual([
       [3, "2026-09-30", est, true],
       [4, "2026-11-30", est, true],
     ]);
@@ -174,7 +174,7 @@ describe("contribucionesUpcomingItems", () => {
   it("estimates a year with nothing paid from last year's latest cuota", () => {
     const uf = (ymd: string) => (ymd < "2026-01-01" ? 38_000 : 40_000);
     const items = contribucionesUpcomingItems(place, lastYear, "2026-01-10", "2026-06", uf);
-    expect(items.map((i) => [i.due_iso, i.amount_clp, i.estimated, i.overdue])).toEqual([
+    expect(items.map((i) => [i.due_iso, i.amount, i.estimated, i.overdue])).toEqual([
       ["2026-04-30", Math.round(90_000 * (40_000 / 38_000)), true, false],
       ["2026-06-30", Math.round(90_000 * (40_000 / 38_000)), true, false],
     ]);
@@ -188,7 +188,7 @@ describe("contribucionesUpcomingItems", () => {
       { spent_on: "2026-05-31", amount: 37_415 },
     ];
     const items = contribucionesUpcomingItems(place, paid, "2026-05-10", "2026-06", flatUf);
-    expect(items.map((i) => [i.cuota, i.amount_clp, i.estimated])).toEqual([[2, 79_010, false]]);
+    expect(items.map((i) => [i.cuota, i.amount, i.estimated])).toEqual([[2, 79_010, false]]);
   });
 
   it("refuses two bill rows paying one cuota", () => {
@@ -348,13 +348,13 @@ describe("declared payments: matching", () => {
 });
 
 describe("groupUpcomingByMonth", () => {
-  const it_ = (key: string, due_iso: string, amount_clp: number, overdue = false): UpcomingPaymentItem => ({
+  const it_ = (key: string, due_iso: string, amount: number, overdue = false): UpcomingPaymentItem => ({
     key,
     kind: "recurring",
     name: key,
     due_iso,
     due_kind: "by",
-    amount_clp,
+    amount,
     bounds_clp: null,
     estimated: false,
     overdue,
@@ -373,7 +373,7 @@ describe("groupUpcomingByMonth", () => {
       TODAY,
       6
     );
-    expect(months.map((m) => [m.pay_month, m.total_clp, m.items.map((i) => i.key)])).toEqual([["2026-11", 8, ["late", "a", "b"]]]);
+    expect(months.map((m) => [m.pay_month, m.items.map((i) => i.key)])).toEqual([["2026-11", ["late", "a", "b"]]]);
   });
 
   it("adds each amount in the display unit: pesos as they are, euros at the day's rate", () => {
@@ -393,7 +393,6 @@ describe("groupUpcomingByMonth", () => {
         [3, { min: 3, max: 5 }],
       ]);
       expect(eur[0]!.total_in_unit).toBe(5);
-      expect(eur[0]!.total_clp).toBe(5000);
       // Each converted figure is rounded to the unit's smallest coin, and the total is their sum.
       const odd = upcomingMonthsInUnit(groupUpcomingByMonth([it_("a", "2026-11-10", 1234), it_("b", "2026-11-11", 2345)], TODAY, 6), "eur", TODAY);
       expect(odd[0]!.items.map((i) => i.amount_in_unit)).toEqual([1.23, 2.35]);

@@ -4,7 +4,7 @@ import { buildFacturacionModalBucket } from "./buildFacturacionModalBucket";
 import type { FlowCcExpenseLineRow } from "../../types";
 
 function line(
-  overrides: Partial<FlowCcExpenseLineRow> & Pick<FlowCcExpenseLineRow, "name"> & Partial<Pick<FlowCcExpenseLineRow, "amount" | "converted" | "value_clp">>
+  overrides: Partial<FlowCcExpenseLineRow> & Pick<FlowCcExpenseLineRow, "name"> & Partial<Pick<FlowCcExpenseLineRow, "amount" | "converted" | "billing_value">>
 ): FlowCcExpenseLineRow {
   return {
     source: "cc",

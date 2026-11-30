@@ -690,6 +690,10 @@ export type FindLinesQuery = {
   amountClp?: number;
   /** Sign of the stored peso amount: `positive` > 0, `negative` < 0, `present` not null. */
   amountClpSign?: "positive" | "negative" | "present";
+  /** Sign of the line's stored amount in its own currency: `positive` > 0, `negative` < 0. */
+  amountSign?: "positive" | "negative";
+  /** Lines in their card's billing frame currency only (`cardBillingCurrency`): their amount is a frame amount. */
+  frameLines?: true;
   installmentFlag?: 0 | 1;
   /** Lines carrying a feed cuota-purchase tag (`cuota_purchase_kind`). */
   cuotaPurchaseTagged?: true;
@@ -731,6 +735,8 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
   if (q.amountClpSign === "positive") where.push(`${lineAmountClpSql("l")} > 0`);
   if (q.amountClpSign === "negative") where.push(`${lineAmountClpSql("l")} < 0`);
   if (q.amountClpSign === "present") where.push(`${lineAmountClpSql("l")} IS NOT NULL`);
+  if (q.amountSign === "positive") where.push("l.amount > 0");
+  if (q.amountSign === "negative") where.push("l.amount < 0");
   if (q.installmentFlag != null) {
     where.push("l.installment_flag = ?");
     params.push(q.installmentFlag);
@@ -765,7 +771,8 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
   const kept = rows.filter(
     (r) =>
       !(q.excludeLineIds?.has(r.line_id) ?? false) &&
-      (!q.frameStatements || r.statement_currency === frameOf(r.account_id))
+      (!q.frameStatements || r.statement_currency === frameOf(r.account_id)) &&
+      (!q.frameLines || r.currency === frameOf(r.account_id))
   );
   return q.limit != null ? kept.slice(0, q.limit) : kept;
 }
@@ -1251,7 +1258,7 @@ export type CardExpenseEvidenceLine = {
 };
 
 /**
- * The card lines of these accounts that carry an amount (pesos, dollars or a cuota), newest
+ * The card lines of these accounts that carry an amount or a cuota, in any currency, newest
  * statement first. Lines a plan supersedes are included: the builder marks them, the Total view
  * shows the plan's total in their place.
  */
@@ -1270,8 +1277,7 @@ export function expenseEvidenceLines(accountIds: readonly number[]): CardExpense
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id IN (${accountIds.map(() => "?").join(",")})
          AND (
-           l.currency <> 'clp'
-           OR l.amount IS NOT NULL
+           l.amount IS NOT NULL
            OR (l.installment_flag = 1 AND l.cuota_amount IS NOT NULL AND l.cuota_amount != 0)
          )
        ORDER BY s.statement_date DESC, l.id DESC`

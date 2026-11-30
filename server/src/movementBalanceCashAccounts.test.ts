@@ -49,7 +49,7 @@ describe("movementBalanceCashAccounts", () => {
       const own = checkingLines.filter((l) => l.statement_line_id === movementId);
       expect(own).toHaveLength(1);
       expect(own[0]!.account_id).toBe(vistaId);
-      expect(own[0]!.value_clp).toBe(4321);
+      expect(own[0]!.converted!.value).toBe(4321);
     } finally {
       db.prepare(`DELETE FROM movements WHERE id = ?`).run(movementId);
     }

@@ -95,7 +95,8 @@ export function latestCreditCardDisplayedBalance(
   const today = chileCalendarTodayYmd();
   // A plan-less card with per-currency anchors (a dollar card with no cuotas) walks like any
   // other: its stored row is a peso value, and only a walk keeps each currency on its own.
-  if (asOfYmd >= today && (planCount(accountId) > 0 || ccHasNativeOwedAnchors(accountId))) {
+  const hasPlans = planCount(accountId) > 0;
+  if (asOfYmd >= today && (hasPlans || ccHasNativeOwedAnchors(accountId))) {
     // Today (and beyond) is walked from the last anchor, the same frame every past day uses —
     // `as_of_date` is the walked-through date so callers don't re-apply the window on top.
     // The live billing formula is a DIFFERENT framing of the same debt (facturado + cupo −
@@ -104,12 +105,16 @@ export function latestCreditCardDisplayedBalance(
     // no purchase). Billing surfaces still show the live number; this is the balance series.
     const walked = ccOwedWalkClpAtYmd(accountId, asOfYmd);
     if (walked) return { value_clp: walked.value_clp, as_of_date: asOfYmd };
-    const live = creditCardBillingBalanceTotalClpAsOf(accountId, asOfYmd);
-    if (live && Number.isFinite(live.value_clp)) {
-      return {
-        value_clp: live.value_clp,
-        as_of_date: live.as_of_date,
-      };
+    // No walk (its only anchor is today's: a first close today): a card with plans reads the live
+    // billing total, a plan-less one its stored row — what each read before the plan-less walk.
+    if (hasPlans) {
+      const live = creditCardBillingBalanceTotalClpAsOf(accountId, asOfYmd);
+      if (live && Number.isFinite(live.value_clp)) {
+        return {
+          value_clp: live.value_clp,
+          as_of_date: live.as_of_date,
+        };
+      }
     }
   }
   return latestValuationRowOnOrBefore(accountId, asOfYmd);

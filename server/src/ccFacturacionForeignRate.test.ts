@@ -91,7 +91,7 @@ describe("facturacionForeignRates", () => {
       });
     });
 
-    it("a payment whose money left in pesos is no rate into the dollar frame either", () => {
+    it("euros bought with pesos (`foreignDebtPaymentsForAccount` lists them, `paid` in pesos) give no rate into the dollar frame", () => {
       const out = eurRates([{ date_iso: "2026-07-30", amount: 100, paid: { amount: 108_000, currency: "clp" } }]);
       expect(out.get("2026-07")).toEqual({ frame_per_unit: 1.08, source: "pay_by", paid_amount: 0 });
       expect(out.get("2026-09")).toEqual({ frame_per_unit: 1.1, source: "live", paid_amount: 0 });

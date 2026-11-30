@@ -1,7 +1,13 @@
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { describe, expect, it } from "vitest";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { latestValuationRowOnOrBefore, latestValuationRowOnOrBeforeChileToday } from "./valuationLatest.js";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
+import {
+  latestCreditCardDisplayedBalance,
+  latestValuationRowOnOrBefore,
+  latestValuationRowOnOrBeforeChileToday,
+} from "./valuationLatest.js";
 
 describe("valuationLatest", () => {
   it("returns the latest valuation on or before the as-of date", () => {
@@ -71,6 +77,34 @@ describe("valuationLatest", () => {
     } finally {
       db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(accountId);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+    }
+  });
+
+  it("a plan-less card with per-currency anchors reads its walk today, else its stored row", () => {
+    const today = chileCalendarTodayYmd();
+    const shift = (days: number) =>
+      new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const card = createTempCardMaster({ issuer: "santander", last4: "7301", key: "vitest-valuation-latest-anchors" });
+    try {
+      const anchor = db.prepare(`INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, ?, 'clp', ?)`);
+      const val = db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')`);
+      // (a) An anchor before today: today is that anchor walked forward (no evidence since).
+      anchor.run(card, shift(-5), 150_000);
+      val.run(card, shift(-5), 150_000);
+      val.run(card, today, 777_777);
+      clearAggregationCache();
+      expect(latestCreditCardDisplayedBalance(card, today)).toEqual({ value_clp: 150_000, as_of_date: today });
+
+      // (b) Its only anchor is today's (a first close today): no walk, so the stored row — never
+      // the live billing total.
+      db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(card);
+      db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date < ?`).run(card, today);
+      anchor.run(card, today, 777_777);
+      clearAggregationCache();
+      expect(latestCreditCardDisplayedBalance(card, today)).toEqual({ value_clp: 777_777, as_of_date: today });
+    } finally {
+      deleteTempCardMaster(card);
+      clearAggregationCache();
     }
   });
 });

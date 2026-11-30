@@ -1,8 +1,10 @@
 /**
  * The expense line as it goes over the wire: its money is `amount` (the currency it happened in),
- * `converted` (its value in the requested display unit, `lineMoney.ts`) and `value_clp` (its pesos,
- * the facturado's frame); the builders' peso and dollar fields (`amount_clp`, `amount_usd`,
- * `amount_usd_at_expense`, `clp_rate_source`) and the internal `values` stay inside the server.
+ * `converted` (its value in the requested display unit, `lineMoney.ts`) and, on a card line,
+ * `billing_value` (its value in its card's billing frame, as the facturación counts it; set by the
+ * «card billing values» step); the builders' peso and dollar fields (`amount_clp`, `amount_usd`,
+ * `amount_usd_at_expense`, `clp_rate_source`, `installment_total_clp` — on the wire the plan total is
+ * `installment_total`, a `Money` in the card's frame) and the internal `values` stay inside the server.
  * The line's names go out as its one shown name (`name`, `expenseShownName.ts`) plus the bank's text
  * for the ⓘ card (`name_detail`); the pipeline's name fields (`merchant`, `display_merchant`,
  * `payment_name`, `merchant_processor`, the refunded purchase's) stay inside the server too.
@@ -11,12 +13,12 @@
  */
 import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 import { shownNameFields, type ShownNameSource } from "./expenseShownName.js";
-import { lineAmount, lineConvertedForWire, linePesos } from "./lineMoney.js";
+import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
 
 /** The wire fields a server line carries as they go out; the seam builds the others. */
 type WirePassThrough = Omit<
   WireExpenseLine,
-  "amount" | "converted" | "value_clp" | "name" | "name_detail" | "manual_description" | "refund_of" | "refund_suggestion"
+  "amount" | "converted" | "name" | "name_detail" | "manual_description" | "refund_of" | "refund_suggestion"
 >;
 
 type ServerLine = WirePassThrough &
@@ -27,6 +29,7 @@ type ServerLine = WirePassThrough &
     amount_usd?: number | null;
     amount_usd_at_expense?: number | null;
     clp_rate_source?: unknown;
+    installment_total_clp?: number | null;
     amount?: Money;
     values?: Record<string, LineUnitValue>;
   };
@@ -39,12 +42,15 @@ function assertLineMoney<L extends { amount?: Money }>(l: L): asserts l is L & {
 export function toWireExpenseLine(l: ServerLine, unit: string): WireExpenseLine {
   assertLineMoney(l);
   const converted = lineConvertedForWire(l, unit);
-  const value_clp = linePesos(l);
+  if (l.source === "cc" && l.billing_value == null) {
+    throw new Error(`card line ${l.statement_line_id}: no billing value (the «card billing values» step has not run)`);
+  }
   const {
     amount_clp: _c,
     amount_usd: _u,
     amount_usd_at_expense: _e,
     clp_rate_source: _r,
+    installment_total_clp: _it,
     values: _v,
     merchant,
     display_merchant: _dm,
@@ -74,7 +80,6 @@ export function toWireExpenseLine(l: ServerLine, unit: string): WireExpenseLine 
         }
       : {}),
     converted,
-    value_clp,
   };
   return line;
 }

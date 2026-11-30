@@ -135,7 +135,7 @@ describe("card-to-card facturado payments as transfers", () => {
       financedAccountId: paid,
       financedBillingMonth: "2035-01",
       plans: [{ account_id: paying, purchase_key: p.key }],
-      charges: [{ account_id: paying, flow_id: c.flowId, amount_clp: 300_000 }],
+      charges: [{ account_id: paying, flow_id: c.flowId, amount: 300_000, currency: "clp" }],
     });
     const first = syncCardToCardPaymentTransfers();
     expect(first.created.filter((x) => x.financing_link_id === rec.id)).toHaveLength(2);
@@ -226,8 +226,8 @@ describe("card-to-card facturado payments as transfers", () => {
       financedBillingMonth: "2035-02",
       plans: [],
       charges: [
-        { account_id: paying, flow_id: c1.flowId, amount_clp: 111_111 },
-        { account_id: paying, flow_id: c2.flowId, amount_clp: 222_222 },
+        { account_id: paying, flow_id: c1.flowId, amount: 111_111, currency: "clp" },
+        { account_id: paying, flow_id: c2.flowId, amount: 222_222, currency: "clp" },
       ],
     });
     syncCardToCardPaymentTransfers();
@@ -253,8 +253,8 @@ describe("card-to-card facturado payments as transfers", () => {
       financedBillingMonth: "2035-04",
       plans: [],
       charges: [
-        { account_id: paying, flow_id: c1.flowId, amount_clp: 50_000 },
-        { account_id: paying, flow_id: c2.flowId, amount_clp: 70_000 },
+        { account_id: paying, flow_id: c1.flowId, amount: 50_000, currency: "clp" },
+        { account_id: paying, flow_id: c2.flowId, amount: 70_000, currency: "clp" },
       ],
     });
     syncCardToCardPaymentTransfers();
@@ -291,7 +291,7 @@ describe("card-to-card facturado payments as transfers", () => {
       financedAccountId: paid,
       financedBillingMonth: "2034-12",
       plans: [],
-      charges: [{ account_id: paying, flow_id: c.flowId, amount_clp: 77_777 }],
+      charges: [{ account_id: paying, flow_id: c.flowId, amount: 77_777, currency: "clp" }],
     });
     syncCardToCardPaymentTransfers();
     const movementId = (

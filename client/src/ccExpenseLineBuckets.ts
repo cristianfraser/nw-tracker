@@ -1,5 +1,4 @@
 import type { FlowCcExpenseLineRow, FlowCcExpenseLineSource } from "./types";
-import { sumLineValues } from "./lineMoney";
 
 export const NO_CUENTA_CC_EXPENSE_SLUG = "no_cuenta";
 
@@ -77,9 +76,4 @@ export function expenseLineMatchesPurchaseBigGroupPatch(
 ): boolean {
   // A big group belongs to the expense: its purchase key names it whichever account paid it.
   return ln.purchase_key === purchaseKey;
-}
-
-/** Σ of the lines in pesos: the facturación and month modals' section totals are peso figures (the facturado's). */
-export function sumLineAmountsClp(lines: readonly FlowCcExpenseLineRow[]): number {
-  return sumLineValues(lines, "clp");
 }

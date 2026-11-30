@@ -5,7 +5,7 @@
  *
  * The builders reach pesos and dollars (`values.clp`, `values.usd`): a card's dollar line in pesos
  * at the rate its facturación was paid (`facturacionUsdRateWithSourceResolver`: paid / live /
- * pay_by), a dollar payment line at the pesos paid for it (`foreignPaymentLineClpResolver`: paid),
+ * pay_by), a dollar payment line at what was paid for it in the card's frame (`foreignPaymentLineFrameResolver`: paid),
  * anything else at the day's rate (`expenseGastosAmountUsdAtDate`: day). The «line money» step
  * records them from the builders' fields, so `values.clp` is the line's pesos and `values.usd` its
  * dollars as every reader saw them before.

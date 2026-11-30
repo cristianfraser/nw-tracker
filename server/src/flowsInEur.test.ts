@@ -82,7 +82,7 @@ describe("an expense line in EUR", () => {
     expect(lineConvertedIn(line, "clp")).toEqual({ value: 95_000, rate_source: "paid" });
   });
 
-  it("goes over the wire with `converted` in the requested unit and its pesos", () => {
+  it("goes over the wire with `converted` in the requested unit and its billing value", () => {
     const line = {
       source: "cc",
       purchase_key: "vitest-eur",
@@ -90,11 +90,12 @@ describe("an expense line in EUR", () => {
       purchase_on: "2099-03-15",
       occurred_on: "2099-03-15",
       amount_clp: 95_000,
+      billing_value: { value: 95_000, currency: "clp" },
       ...lineMoneyFromBuilderFields({ amount_clp: 95_000, amount_usd: 100, amount_usd_at_expense: 100, clp_rate_source: "live" }),
     } as Parameters<typeof toWireExpenseLine>[0]; // only the fields the money seam reads
     const wire = toWireExpenseLine(line, "eur");
     expect(wire.converted).toEqual({ value: 95, currency: "eur", rate_source: "live" });
-    expect(wire.value_clp).toBe(95_000);
+    expect(wire.billing_value).toEqual({ value: 95_000, currency: "clp" });
     expect("values" in wire).toBe(false);
     expect(toWireExpenseLine(line, "usd").converted).toEqual({ value: 100, currency: "usd", rate_source: "native" });
   });
@@ -264,7 +265,6 @@ describe("income, payroll and the flows overview in EUR", () => {
     const months: UpcomingPaymentsMonth[] = [
       {
         pay_month: "2099-11",
-        total_clp: card.amount,
         items: [
           {
             key: "card|1|2099-10",
@@ -272,7 +272,7 @@ describe("income, payroll and the flows overview in EUR", () => {
             name: "Card",
             due_iso: "2099-11-10",
             due_kind: "by",
-            amount_clp: card.amount,
+            amount: card.amount,
             bounds_clp: null,
             estimated: false,
             overdue: false,

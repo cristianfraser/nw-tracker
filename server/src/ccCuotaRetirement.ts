@@ -31,6 +31,8 @@ import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { requireHeaderPagoIso } from "./ccPaymentLines.js";
 import { framePaymentLines } from "./cards/purchases.js";
 import { db } from "./db.js";
+import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 
 export type ClpPaymentEvent = { iso: string; clp: number };
 
@@ -61,45 +63,50 @@ export type CuotaRetirementResult = {
  * header pagados printed without a date (`cc_header_payment_legs`, migration 213). The mirror-pair evidence
  * collector (`ccPaymentMirrors.ts`) reads the same lines and headers through the same
  * predicate and date readers. Versions and the legacy line+header double-description of one
- * payment collapse on (date, amount), lines preferred. USD-debt abonos (ABONO DE DIVISAS) are
- * not payments here: cuotas are CLP and a divisas payment never pays the CLP facturado.
+ * payment collapse on (date, amount), lines preferred. Everything is in the card's billing frame
+ * (`cardBillingCurrency`): the payment lines, headers and legs of the frame's statements. Foreign
+ * abonos (ABONO DE DIVISAS) are not payments here: cuotas are in the frame and a foreign payment
+ * never pays the frame's facturado. The plan cuotas this pairs with are stored in pesos until wave 4
+ * (`assertPlanStorageCurrency`). Named `clp` while every frame is pesos (`clp` field: frame units).
  */
 export function listClpCcPaymentEventsForAccount(accountId: number): ClpPaymentEvent[] {
+  assertPlanStorageCurrency(accountId);
+  const frame = cardBillingCurrency(accountId);
   return getAggregationCached(cacheKeyCcBillingPart(accountId, `clp_pago_events`), () => {
     const lineRows = framePaymentLines(accountId);
     const headerRows = db
       .prepare(
         `SELECT statement_date, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS pago_iso
          FROM cc_statements
-         WHERE account_id = ? AND currency = 'clp'
+         WHERE account_id = ? AND currency = ?
            AND monto_pagado_anterior IS NOT NULL AND monto_pagado_anterior_date IS NOT NULL`
       )
-      .all(accountId) as { statement_date: string; amt: number; pago_iso: string }[];
+      .all(accountId, frame) as { statement_date: string; amt: number; pago_iso: string }[];
 
     // The dated legs of header payments the statement printed undated (migration 213).
     const legRows = db
-      .prepare(`SELECT paid_on, amount AS amount_clp FROM cc_header_payment_legs WHERE account_id = ? AND currency = 'clp'`)
-      .all(accountId) as { paid_on: string; amount_clp: number }[];
+      .prepare(`SELECT paid_on, amount FROM cc_header_payment_legs WHERE account_id = ? AND currency = ?`)
+      .all(accountId, frame) as { paid_on: string; amount: number }[];
 
     const byKey = new Map<string, ClpPaymentEvent>();
     for (const r of lineRows) {
       const iso = normalizeTransactionDateIso(r.transaction_date);
       if (!iso) continue;
-      const clp = Math.round(Math.abs(r.amount));
+      const clp = roundToCurrency(Math.abs(r.amount), frame);
       if (clp === 0) continue;
       const key = `${iso}|${clp}`;
       if (!byKey.has(key)) byKey.set(key, { iso, clp });
     }
     for (const r of headerRows) {
-      const clp = Math.round(Math.abs(r.amt));
+      const clp = roundToCurrency(Math.abs(r.amt), frame);
       if (clp === 0) continue;
       const iso = requireHeaderPagoIso(r.statement_date, r.pago_iso);
       const key = `${iso}|${clp}`;
       if (!byKey.has(key)) byKey.set(key, { iso, clp });
     }
     for (const r of legRows) {
-      const key = `${r.paid_on}|${r.amount_clp}`;
-      if (!byKey.has(key)) byKey.set(key, { iso: r.paid_on, clp: r.amount_clp });
+      const key = `${r.paid_on}|${r.amount}`;
+      if (!byKey.has(key)) byKey.set(key, { iso: r.paid_on, clp: r.amount });
     }
     return [...byKey.values()].sort((a, b) => a.iso.localeCompare(b.iso));
   });
@@ -109,9 +116,11 @@ export function listClpCcPaymentEventsForAccount(accountId: number): ClpPaymentE
  * CLP facturado header by statement close date (ISO) for one CC master — the payment
  * capacity source for callers that assemble retirement months without the facturaciones
  * view (the installment months builder, which the billing-detail cache builds ON TOP of —
- * reading the view from there would recurse).
+ * reading the view from there would recurse). The frame's statements (`cardBillingCurrency`), in
+ * the frame; named `clp` while every frame is pesos.
  */
 export function clpFacturadoByCloseIso(accountId: number): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
   return getAggregationCached(
     cacheKeyCcBillingPart(accountId, `clp_facturado_by_close`),
     () => {
@@ -119,15 +128,15 @@ export function clpFacturadoByCloseIso(accountId: number): Map<string, number> {
         .prepare(
           `SELECT statement_date, monto_facturado AS amt
            FROM cc_statements
-           WHERE account_id = ? AND currency = 'clp'
+           WHERE account_id = ? AND currency = ?
              AND monto_facturado IS NOT NULL AND monto_facturado > 0`
         )
-        .all(accountId) as { statement_date: string; amt: number }[];
+        .all(accountId, frame) as { statement_date: string; amt: number }[];
       const out = new Map<string, number>();
       for (const r of rows) {
         const iso = normalizeTransactionDateIso(r.statement_date);
         if (!iso) continue;
-        if (!out.has(iso)) out.set(iso, Math.round(r.amt));
+        if (!out.has(iso)) out.set(iso, roundToCurrency(r.amt, frame));
       }
       return out;
     }

@@ -7,7 +7,7 @@ import { useHeldDailySeries } from "../../queries/hooks";
 import { dailyPayloadPending } from "../../queries/pageShapeReady";
 import { monthYearSurfacePeriod, useSurfacePrefs } from "../../surfaceDisplayPrefs";
 import { timeRangeToDays } from "../../timeRange";
-import type { AccountCcInstallmentsResponse, CcDailyHistorialCurrencyDto, DailySeriesResponse } from "../../types";
+import type { AccountCcInstallmentsResponse, DailySeriesResponse } from "../../types";
 import { CcInstallmentHistoryChart } from "../charts/lazyCharts";
 import { SurfaceControls } from "../ui/SurfaceControls";
 import { loadableClass } from "../ui/Loadable";
@@ -50,7 +50,7 @@ function surfaceIdPrefix(scope: CcSurfaceScope): string {
 }
 
 /** The currency the daily payload's CC block is in; a block that states none is a server bug. */
-function ccBlockCurrency(daily: DailySeriesResponse & CcDailyHistorialCurrencyDto): string {
+function ccBlockCurrency(daily: DailySeriesResponse): string {
   if (daily.cc_currency == null) throw new Error("CC historial: the daily payload's CC block names no currency");
   return daily.cc_currency;
 }
@@ -86,15 +86,16 @@ export function CreditCardHistorialSurface({
   const rows = ccLedger.historial_chart;
   const hasHistorial = ccLedger.has_installment_ledger && (rows?.length ?? 0) > 0;
 
-  // Asked in the display unit as the page asks; a card's block comes back in the card's billing
-  // currency, a group's in that unit — the block says which (`cc_currency`). Held across a range
-  // or unit change.
+  // A card's block is in the card's billing currency whatever unit the series is asked in, so a
+  // card's page asks in that currency (one series per card, nothing refetched on a unit switch); a
+  // group's block is in the display unit it is asked in. The block says which (`cc_currency`).
+  // Held across a range or unit change.
   const { displayUnit } = useDisplayPreferences();
-  const daily = useHeldDailySeries("cc.historialDaily", 
+  const daily = useHeldDailySeries("cc.historialDaily",
     scope.variant === "account"
       ? { accountId: scope.accountId }
       : { portfolioGroup: scope.portfolioGroup },
-    displayUnit,
+    scope.variant === "account" ? ccLedger.billing_currency : displayUnit,
     timeRangeToDays(timeRange),
     isDaily && hasHistorial
   );

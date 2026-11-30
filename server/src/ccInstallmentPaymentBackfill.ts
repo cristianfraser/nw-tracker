@@ -1,3 +1,4 @@
+import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 
 const SYNTH_PARSER_PREFIX = "synthetic:cuota-";
@@ -58,13 +59,14 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
   if (planIds.length === 0) return { inserted: 0 };
   const delSynth = db.prepare(`DELETE FROM cc_installment_payments WHERE purchase_id = ? AND parser_row_id LIKE ?`);
   const selPurchase = db.prepare(
-    `SELECT id, purchase_date, total_amount_clp, cuotas_totales FROM cc_installment_purchases WHERE id = ?`
+    `SELECT id, account_id, purchase_date, total_amount_clp, cuotas_totales FROM cc_installment_purchases WHERE id = ?`
   );
   const purchases: PurchaseRow[] = [];
   for (const id of [...new Set(planIds)].sort((a, b) => a - b)) {
-    delSynth.run(id, `${SYNTH_PARSER_PREFIX}%`);
-    const pr = selPurchase.get(id) as PurchaseRow | undefined;
+    const pr = selPurchase.get(id) as (PurchaseRow & { account_id: number }) | undefined;
     if (!pr) throw new Error(`installment gap fill: plan ${id} not found`);
+    assertPlanWriteCurrency(pr.account_id, "installment gap fill");
+    delSynth.run(id, `${SYNTH_PARSER_PREFIX}%`);
     purchases.push(pr);
   }
 

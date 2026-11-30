@@ -334,14 +334,6 @@ export type CcHistorialChartPoint = CcFacturadoBarSegments & {
   balance_total: number | null;
 };
 
-/**
- * The currency of the day-period CC historial block a `/api/daily-series` payload carries
- * (`cc_owed`, `cc_installment_debt`, `cc_plan_tail`, `cc_facturacion_bars`): on a card's own page
- * the card's billing currency, whatever unit the series was asked in (a native surface); on a
- * Pasivos / credit-card group page the series' unit. Present exactly when the block is.
- */
-export type CcDailyHistorialCurrencyDto = { cc_currency?: string };
-
 export interface CcProxyFacturacionAggregate {
   billing_month: string;
   by_ticker: Record<string, {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyCcFacturadoFinancingProjection,
-  statementFacturadoClpForBillingMonth,
+  statementFacturadoInFrameForBillingMonth,
 } from "./ccFacturadoFinancingProjectionLines.js";
 import { db } from "./db.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
@@ -365,7 +365,7 @@ describe("ccFacturadoFinancingProjection", () => {
   });
 });
 
-describe("statementFacturadoClpForBillingMonth", () => {
+describe("statementFacturadoInFrameForBillingMonth", () => {
   it("reads the closed CLP statement's total by statement month; buckets, USD and duplicates aside", () => {
     const accountId = getVitestSantanderCcMasterAccountId();
     expect(accountId).not.toBeNull();
@@ -385,10 +385,10 @@ describe("statementFacturadoClpForBillingMonth", () => {
       add(`${tag}.pdf`, "25/08/2026", "clp", 1_598_924, "B");
       add(`${tag}-usd.pdf`, "25/08/2026", "usd", 100);
       add(`import:web-paste|open|2026-09|${tag}`, "20/09/2026", "clp", 999);
-      expect(statementFacturadoClpForBillingMonth(accountId, "2026-08")).toBe(1_598_924);
-      expect(statementFacturadoClpForBillingMonth(accountId, "2026-09")).toBeNull();
+      expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-08")).toBe(1_598_924);
+      expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-09")).toBeNull();
       add(`${tag}-conflict.pdf`, "26/08/2026", "clp", 1_600_000);
-      expect(() => statementFacturadoClpForBillingMonth(accountId, "2026-08")).toThrow(/different monto_facturado/);
+      expect(() => statementFacturadoInFrameForBillingMonth(accountId, "2026-08")).toThrow(/different monto_facturado/);
     } finally {
       for (const id of ids) db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(id);
     }

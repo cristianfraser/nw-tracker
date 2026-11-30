@@ -346,10 +346,10 @@ describe("the property and mortgage pages on one ledger", () => {
     const { min, max } = items[0]!.bounds_clp!;
     expect(min).toBeLessThan(max);
     const atPace = Math.round(usual * ufProjector().ufOn(items[0]!.due_iso));
-    expect(items[0]!.amount_clp).toBe(Math.min(Math.max(atPace, min), max));
+    expect(items[0]!.amount).toBe(Math.min(Math.max(atPace, min), max));
     // The month total counts the one figure shown.
     const month = mortgageUpcomingMonthsByLoan(today, "clp").find((l) => l.loanAccountId === loan)!.months[0]!;
-    expect(month.total_clp).toBe(month.items.reduce((a, i) => a + i.amount_clp, 0));
+    expect(month.total_in_unit).toBe(month.items.reduce((a, i) => a + i.amount_in_unit, 0));
   });
 
   it("is null on any other account", async () => {

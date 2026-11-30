@@ -1,4 +1,5 @@
 import { InputError } from "./inputError.js";
+import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccCardGroupOrDefault, ccIssuerBySlug } from "./ccIssuers.js";
 import { db } from "./db.js";
@@ -60,6 +61,7 @@ export function createManualCcInstallmentPurchase(
   const cuotas = Math.trunc(input.cuotas_totales);
   if (principal <= 0 || cuotas <= 0) throw new InputError("principal and cuotas must be positive");
 
+  assertPlanWriteCurrency(accountId, "createManualCcInstallmentPurchase");
   const canonical = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const cardGroup = ccCardGroupOrDefault(input.card_group);
   const merchant = String(input.merchant ?? input.description ?? "Compra manual").trim() || "Compra manual";
@@ -131,6 +133,7 @@ export function updateManualCcInstallmentPurchase(
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be edited");
+  assertPlanWriteCurrency(accountId, "updateManualCcInstallmentPurchase");
   if (feedCreatedPlanIds().has(purchaseId)) throw new InputError("the bank's listing states this purchase's cuotas: it cannot be edited");
   // A plan converted from a line (its line on its flow) takes its day, principal and merchant from
   // the line: only the count is the plan's own.
