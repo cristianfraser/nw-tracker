@@ -6,7 +6,7 @@ against the source's own totals, and values every account daily: brokerage, reti
 crypto, real estate, cash, credit cards and the mortgage, consolidated into one dashboard with
 daily history, returns, cash flow and long-range projections.
 
-**Live demo:** [nw-tracker-demo.onrender.com](https://nw-tracker-demo.onrender.com/?src=github)
+**Live demo:** [nw-demo.crfrsr.io](https://nw-demo.crfrsr.io/?src=github)
 
 > The demo shows a fictional person's finances, generated as documents and imported the same way
 > real ones are, at real market prices. It is open to anyone; a few edits are allowed and are

@@ -99,7 +99,7 @@ if ((!ROLLBACK)); then
   if [[ -z "$og_sha" ]]; then
     echo
     echo "Note: $og is not in $short; render it with:"
-    echo "  node scripts/render-og-image.mjs --url=https://nw-tracker-demo.onrender.com"
+    echo "  node scripts/render-og-image.mjs --url=https://nw-demo.crfrsr.io"
   elif ! og_inputs="$(node scripts/og-image-inputs.mjs)"; then
     echo
     echo "Note: could not list the files $og is drawn from (scripts/og-image-inputs.mjs failed above); check it by hand."
@@ -111,7 +111,7 @@ if ((!ROLLBACK)); then
       echo
       echo "Note: $og was rendered at $(git rev-parse --short=8 "$og_sha") ($(git log -1 --format=%cs "$og_sha")); $ui_changes commit(s) since changed the dashboard."
       echo "Once this release is live, re-render it against the demo and commit it to main:"
-      echo "  node scripts/render-og-image.mjs --url=https://nw-tracker-demo.onrender.com"
+      echo "  node scripts/render-og-image.mjs --url=https://nw-demo.crfrsr.io"
     fi
   fi
 fi
@@ -126,4 +126,4 @@ if ((ROLLBACK)); then
 else
   git push "$PUSH_REMOTE" "$sha:refs/heads/demo"
 fi
-echo "demo is at $short; Render deploys it. Check https://nw-tracker-demo.onrender.com/api/health once the build is done."
+echo "demo is at $short; Render deploys it. Check https://nw-demo.crfrsr.io/api/health once the build is done."

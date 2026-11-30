@@ -16,11 +16,10 @@
 # name/email appear as intentional attribution (plus the extracted landing page's
 # contact link in git history).
 #
-# Custom domains (Namecheap DNS, see .claude/rules/demo-ops.md):
-# - nw-tracker.crfrsr.io → nw-tracker-demo — only attaches when the workspace has a free
-#   custom-domain slot (Hobby caps at 2/workspace, both used by pokedex). Until then the
-#   demo is reached at its .onrender.com URL, which the crfrsr.io homepage
-#   (crfrsr-site repo) links to.
+# Custom domains (Cloudflare DNS, see .claude/rules/demo-ops.md):
+# - nw-demo.crfrsr.io → nw-tracker-demo, added by hand in the Render dashboard (the workspace's
+#   two included domains are pokedex's; a further one is billed per month). Its .onrender.com
+#   URL keeps answering too.
 # - crfrsr.io / www.crfrsr.io → the crfrsr-site landing page on Cloudflare Pages (not Render).
 #
 # Notes:
@@ -50,12 +49,12 @@ services:
     # to `demo` too, so a render.yaml change also waits for its release.
     branch: demo
     autoDeploy: true
-    # Custom domain intentionally NOT declared: the workspace has no free custom-domain
-    # slot (Hobby caps at 2, both on pokedex), so the domain add fails and Render rejects
-    # the WHOLE blueprint sync with it — which silently blocked every other render.yaml
-    # change (e.g. the version-info buildCommand) from applying. Re-add when a slot frees:
-    # domains:
-    #   - nw-tracker.crfrsr.io
+    # Custom domain intentionally NOT declared: nw-demo.crfrsr.io was added in the dashboard and
+    # stays there. A `domains:` entry Render cannot add fails the WHOLE blueprint sync (it once
+    # silently blocked every other render.yaml change, e.g. the version-info buildCommand), and
+    # Render's docs do not say what a sync does with an entry for a domain the service already
+    # has, nor with a dashboard domain the file leaves out; the undeclared state is the one
+    # known to work.
     # The demo DB (real market history + the generated story) is built here, not at boot: Render
     # keeps the previous version serving while a build runs, but stops it before a new instance
     # boots (the persistent disk below rules out zero-downtime deploys), so a boot that fetched and
