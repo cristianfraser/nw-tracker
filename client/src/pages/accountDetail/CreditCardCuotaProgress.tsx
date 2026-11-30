@@ -1,8 +1,10 @@
-import { useId, useState, type PointerEvent } from "react";
+import { useRef, type PointerEvent } from "react";
 import type { CcCuotaProgress, CcCuotaProgressCuota } from "../../types";
 import { formatCardBillingPesos } from "../../formatNative";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { cn } from "../../cn";
+import { AnchoredPopover } from "../../components/ui/AnchoredPopover";
+import { useHoverCard } from "../../components/ui/useHoverCard";
 import { useTranslation } from "../../i18n";
 import styles from "./CreditCardCuotaProgress.module.css";
 
@@ -15,39 +17,50 @@ const STATUS_KEY: Record<CcCuotaProgressCuota["status"], string> = {
 /**
  * An installment plan's progress: one segment per cuota, filled when paid, amber when billed. The
  * segment width is the list's (`--cuota-segment-w`, set where the bars are drawn together), so plans
- * compare by length. A mouse hover shows the schedule beside the bar; touch and keyboard read it from
- * the row's «Cuotas» tool. The server states the cuotas; this only draws.
+ * compare by length. A mouse hover shows the schedule in the app's hover card under the bar; touch
+ * and keyboard read it from the row's «Cuotas» tool. The server states the cuotas; this only draws.
  */
 export function CreditCardCuotaProgress({ progress }: { progress: CcCuotaProgress }) {
   const { t } = useTranslation();
-  const [hover, setHover] = useState(false);
-  const tooltipId = useId();
+  const barRef = useRef<HTMLDivElement>(null);
+  const { open, setOpen, schedule, cancel } = useHoverCard();
   const total = progress.cuotas.length;
+  const label = t("account.creditCard.cuotaProgress.ariaLabel", { paid: progress.paid_count, total });
 
   const onPointer = (e: PointerEvent<HTMLDivElement>, over: boolean) => {
-    if (e.pointerType === "mouse") setHover(over);
+    if (e.pointerType === "mouse") schedule(over);
   };
 
   return (
-    <div
-      className={styles.barWrap}
-      role="img"
-      aria-label={t("account.creditCard.cuotaProgress.ariaLabel", { paid: progress.paid_count, total })}
-      aria-describedby={hover ? tooltipId : undefined}
-      onPointerEnter={(e) => onPointer(e, true)}
-      onPointerLeave={(e) => onPointer(e, false)}
-    >
-      <div className={styles.bar}>
-        {progress.cuotas.map((c) => (
-          <span key={c.index} className={cn(styles.segment, styles[c.status])} />
-        ))}
-      </div>
-      {hover ? (
-        <div id={tooltipId} role="tooltip" className={styles.tooltip}>
-          <CuotaScheduleTable progress={progress} />
+    <>
+      <div
+        ref={barRef}
+        className={styles.barWrap}
+        role="img"
+        aria-label={label}
+        onPointerEnter={(e) => onPointer(e, true)}
+        onPointerLeave={(e) => onPointer(e, false)}
+      >
+        <div className={styles.bar}>
+          {progress.cuotas.map((c) => (
+            <span key={c.index} className={cn(styles.segment, styles[c.status])} />
+          ))}
         </div>
-      ) : null}
-    </div>
+      </div>
+      <AnchoredPopover
+        triggerRef={barRef}
+        isOpen={open}
+        onOpenChange={setOpen}
+        ariaLabel={label}
+        interactive={false}
+        placement="bottom end"
+        className={styles.card}
+        onMouseEnter={cancel}
+        onMouseLeave={() => schedule(false)}
+      >
+        <CuotaScheduleTable progress={progress} />
+      </AnchoredPopover>
+    </>
   );
 }
 

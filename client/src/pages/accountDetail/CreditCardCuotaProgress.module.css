@@ -1,5 +1,4 @@
 .barWrap {
-  position: relative;
   border-radius: var(--card-radius);
   cursor: default;
 }
@@ -42,19 +41,10 @@
   border-color: var(--cuota-billed);
 }
 
-.tooltip {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + 6px);
-  right: 0;
-  min-width: 18rem;
-  padding: 0.45rem 0.6rem;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: var(--card-radius);
-  color: var(--text);
+/* The schedule's hover card (the app's popover): as wide as its table, never wider than the page. */
+.card {
+  max-width: calc(100vw - 1.5rem);
   font-size: var(--font-size-caption);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 
 .tooltipTable {
