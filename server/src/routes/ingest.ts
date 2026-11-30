@@ -1,6 +1,7 @@
 import express from "express";
 import {
   INGEST_API_PATH,
+  INGEST_JOB_HEADER,
   INGEST_KINDS,
   assertUniqueIngestKinds,
   findIngestKind,
@@ -21,6 +22,8 @@ import { asyncHandler } from "./shared.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
+import { withAppMessageJob } from "../appMessages.js";
+import { jobById } from "../jobQueue.js";
 
 export interface IngestRoutesOptions {
   kinds?: readonly IngestKindDefinition[];
@@ -36,6 +39,26 @@ export interface IngestRoutesOptions {
  * document — store-once, conflict and dry run are its rules — and a handler fault is a 500
  * from the error middleware. `GET /api/ingest/kinds` lists what is accepted, for a feeder to check.
  */
+/**
+ * The queue job a request names in {@link INGEST_JOB_HEADER} (the run that sent it), or null when it
+ * names none. A malformed id answers 400 `invalid_job_request`, an id with no job 400 `unknown_job`
+ * (the response is sent and `undefined` returned — the caller returns).
+ */
+function requestJobId(req: express.Request, res: express.Response): number | null | undefined {
+  const raw = req.get(INGEST_JOB_HEADER);
+  if (raw === undefined) return null;
+  if (!/^[1-9]\d{0,15}$/.test(raw)) {
+    res.status(400).json({ error: "invalid_job_request", message: `${INGEST_JOB_HEADER} must be a job id, got «${raw}»` } satisfies IngestErrorBody);
+    return undefined;
+  }
+  const id = Number(raw);
+  if (!jobById(id)) {
+    res.status(400).json({ error: "unknown_job", message: `${INGEST_JOB_HEADER} names no job: ${id}` } satisfies IngestErrorBody);
+    return undefined;
+  }
+  return id;
+}
+
 export function registerIngestRoutes(app: express.Express, options: IngestRoutesOptions = {}): void {
   const kinds = options.kinds ?? INGEST_KINDS;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,6 +118,8 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
   // Server tasks a feeder run asks for (Phase 4): the run's steps that work on the server's data.
   // A card payment entered by hand (ccManualPayments.ts): its own typed body, so before `:task`.
   router.post(`/tasks/${CC_MANUAL_PAYMENT_TASK}`, (req, res) => {
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
     const request = ccManualPaymentRequestSchema.safeParse(req.body ?? {});
     if (!request.success) {
       res.status(400).json({ error: "invalid_task_request", message: "Not a manual card payment.", issues: request.error.issues } satisfies IngestErrorBody);
@@ -103,7 +128,7 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     let result: ReturnType<typeof recordManualCardPayment>;
     try {
       // Any currency the card's issuer bills in: `requireCardCurrency` refuses the others by name.
-      result = recordManualCardPayment(request.data);
+      result = withAppMessageJob(jobId, () => recordManualCardPayment(request.data));
     } catch (err) {
       if (err instanceof IngestRefusal) {
         res.status(422).json({ error: err.code, message: err.message } satisfies IngestErrorBody);
@@ -118,6 +143,8 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
 
   router.post("/tasks/:task", (req, res) => {
     const task = String(req.params.task);
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
     if (!(INGEST_TASK_NAMES as readonly string[]).includes(task)) {
       res.status(404).json({ error: "unknown_ingest_task", message: `Unknown ingest task: ${task}` } satisfies IngestErrorBody);
       return;
@@ -127,7 +154,8 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       res.status(400).json({ error: "invalid_task_request", message: "Not a task request.", issues: request.error.issues } satisfies IngestErrorBody);
       return;
     }
-    const result = runIngestTask(task as IngestTaskName, request.data);
+    // What the task writes (a check's log and findings) lands on the job of the run that asked.
+    const result = withAppMessageJob(jobId, () => runIngestTask(task as IngestTaskName, request.data));
     console.log(`ingest-tasks: ${task}${request.data.dry_run ? " (dry run)" : ""} — ${result.ok ? "ok" : "FAILED"}`);
     res.json(result);
   });
@@ -136,6 +164,8 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
   router.post("/:kind", asyncHandler(async (req, res) => {
     const refuse = (status: number, body: IngestErrorBody) => void res.status(status).json(body);
     const name = String(req.params.kind);
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
     const kind = findIngestKind(kinds, name);
     const handler = handlers[name];
     if (!kind || !handler) {
@@ -172,8 +202,11 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       const prepared = handler.prepare
         ? await handler.prepare(payload.data, { dryRun: envelope.data.dry_run })
         : undefined;
+      // What applying it writes (an import log, lines removed with what was filed…) lands on the run's job.
       res.json(
-        receiveIngestDocument(kind, { ...envelope.data, payload: payload.data }, (ctx) => handler.apply({ ...ctx, prepared }))
+        withAppMessageJob(jobId, () =>
+          receiveIngestDocument(kind, { ...envelope.data, payload: payload.data }, (ctx) => handler.apply({ ...ctx, prepared }))
+        )
       );
     } catch (err) {
       if (!(err instanceof IngestRefusal)) throw err;

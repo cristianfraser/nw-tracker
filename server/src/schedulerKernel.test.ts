@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import {
   NEXT_ERROR_RETRY_MS,
   ScheduledJob,
+  nextErrorConditionKey,
   nextErrorNotificationTitle,
   stopAllScheduledJobs,
   nextAlignedMs,
@@ -220,6 +221,12 @@ describe("ScheduledJob — a `next` that throws", () => {
         .prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE kind = 'notification' AND title = ?`)
         .get(nextErrorNotificationTitle(JOB)) as { c: number }
     ).c;
+  const openNotifications = () =>
+    (
+      db
+        .prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`)
+        .get(nextErrorConditionKey(JOB)) as { c: number }
+    ).c;
 
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date("2026-05-27T14:00:00Z") });
@@ -257,11 +264,14 @@ describe("ScheduledJob — a `next` that throws", () => {
     expect(notifications()).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(runs).toEqual(["timer"]);
+    // The answer resolved the streak's notification.
+    expect(openNotifications()).toBe(0);
 
     // A new streak after a recovery notifies again.
     throws = 1;
     job.reschedule();
     expect(notifications()).toBe(2);
+    expect(openNotifications()).toBe(1);
     job.stop();
   });
 });

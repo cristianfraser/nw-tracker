@@ -94,7 +94,7 @@
         "tracking": {
           "name": "Automatic account tracking",
           "desc": "Banks, cards, brokers and pension funds are read every night and polled every hour.",
-          "link": "Import sync"
+          "link": "Run history"
         },
         "market": {
           "name": "Live market data",
@@ -134,7 +134,7 @@
         "checks": {
           "name": "Checks against the source",
           "desc": "Each import must match the bank's own totals, balances and credit limits; a mismatch notifies.",
-          "link": "Notifications"
+          "link": "Activity"
         }
       },
       "howTitle": "How it works",
@@ -233,7 +233,7 @@
         },
         "server": {
           "title": "Server",
-          "link": "Notifications",
+          "link": "Activity",
           "keepFresh": "↑ keep built payloads fresh",
           "parts": {
             "sched": {
@@ -708,9 +708,9 @@
   "panel": {
     "layoutTitle": "Control panel",
     "subnavAria": "Control panel sections",
-    "notificationsTitle": "Notifications",
     "accountsTitle": "Accounts",
-    "importSyncTitle": "Import sync",
+    "activityTitle": "Activity",
+    "documentsTitle": "Documents",
     "settingsTitle": "Settings",
     "mirrorPairsTitle": "Historical mirrors",
     "usageTitle": "Usage"
@@ -837,17 +837,29 @@
   },
   "messages": {
     "readAt": "Read {{when}}",
-    "new": "new"
+    "new": "new",
+    "resolvedAt": "Resolved {{when}}",
+    "status": {
+      "open": "Open",
+      "resolved": "Resolved",
+      "notice": "Notice"
+    }
   },
-  "notifications": {
+  "activity": {
     "unreadBadge": "{{count}} unread",
-    "empty": "No notifications.",
-    "showMore": "Show more…",
-    "showLess": "Show less…"
+    "attention": {
+      "title": "Needs attention",
+      "allClear": "All clear: nothing needs attention.",
+      "showJob": "Show job #{{id}} in the queue",
+      "markRead": "Mark all read",
+      "markReadPending": "Marking…"
+    },
+    "other": {
+      "title": "Other activity",
+      "empty": "No messages outside the queue's jobs."
+    }
   },
   "importSync": {
-    "syncLogTitle": "Sync log",
-    "logsEmpty": "No sync entries.",
     "availableDocumentsTitle": "Available documents",
     "ccStatementCurrencyClp": "CLP",
     "ccStatementCurrencyUsd": "USD",
@@ -1035,7 +1047,12 @@
       "factNotBefore": "Not before",
       "factStarted": "Started",
       "factFinished": "Finished",
-      "factError": "Error"
+      "factError": "Error",
+      "messagesTitle": "Messages",
+      "openNotifications": "{{count}} open",
+      "openNotificationsOne": "1 open",
+      "notifications": "{{count}} notifications",
+      "notificationsOne": "1 notification"
     }
   },
   "detail": {
@@ -1636,6 +1653,7 @@
   },
   "table": {
     "showMoreRows": "Show more ({{count}})",
+    "showMore": "Show more…",
     "showLess": "Show less…",
     "paginationPrev": "Previous page",
     "paginationNext": "Next page",

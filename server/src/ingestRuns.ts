@@ -7,7 +7,7 @@ import {
   type LiderState,
   type SantanderState,
 } from "nw-tracker-contracts";
-import { recordDailyRun, recordHourlyEmailRun, type DailyRunStep } from "./dailyRunLog.js";
+import { recordDailyRun, recordHourlyEmailRun, runStepsSucceeded, type DailyRunStep, type PreviousRun } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
@@ -49,6 +49,11 @@ export type IngestRunRow = {
   lider_outcome: "ok" | "failed" | "turnstile" | "vetoed" | null;
   lider_note: string | null;
   lider_state_json: string | null;
+  /**
+   * When the run's outcome was recorded as a run (migration 392): the report of a non-dry run
+   * received, or the run written off as lost. Null for a dry run, a skipped slot, one not reported yet.
+   */
+  recorded_at: string | null;
 };
 
 function parseInstant(value: string | null | undefined): Date | null {
@@ -141,12 +146,13 @@ export function lastMetlifeReadRequestedAt(): Date | null {
  * Queue job `jobId` was written off as lost (its worker stopped heartbeating): its run is lost too,
  * recorded as a failed run like any other. Returns the run, or null when the job had none in flight.
  */
-export function markIngestRunLostForJob(jobId: number, error: string): IngestRunRow | null {
+export function markIngestRunLostForJob(jobId: number, error: string, now: Date): IngestRunRow | null {
   const row = db.prepare(`SELECT * FROM ingest_runs WHERE job_id = ? AND status = 'requested'`).get(jobId) as IngestRunRow | undefined;
   if (!row) return null;
-  db.prepare(`UPDATE ingest_runs SET status = 'lost', error = ? WHERE id = ?`).run(error, row.id);
-  recordRunMessage(row.kind, [{ label: `${row.kind} run — ${error}`, ok: false, seconds: null }], false);
-  return { ...row, status: "lost", error };
+  db.prepare(`UPDATE ingest_runs SET status = 'lost', error = ?, recorded_at = ? WHERE id = ?`).run(error, now.toISOString(), row.id);
+  const lost = ingestRunById(row.id)!;
+  recordIngestRunMessage(lost);
+  return lost;
 }
 
 /** The feeder's bank facts from the latest run that reported them. */
@@ -171,10 +177,63 @@ export function latestLiderState(): LiderState | null {
   return row ? liderStateSchema.parse(JSON.parse(row.j)) : null;
 }
 
-/** The run's app message, as `record:daily-run` / `record:email-run` wrote it for the shell runners. */
-function recordRunMessage(kind: IngestRunKind, steps: DailyRunStep[], activity: boolean): void {
-  if (kind === "nightly") recordDailyRun(steps);
-  else recordHourlyEmailRun(steps, { activity });
+/**
+ * The steps a recorded run's message lists: the runner's, else the one failure that stands for a
+ * run without them (written off as lost, or reported with none).
+ */
+export function ingestRunReportSteps(row: IngestRunRow): DailyRunStep[] {
+  if (row.steps_json != null) return JSON.parse(row.steps_json) as DailyRunStep[];
+  if (row.status === "lost") return [{ label: `${row.kind} run — ${row.error}`, ok: false, seconds: null }];
+  return [{ label: `runner reported no steps (exit ${row.exit_code})`, ok: false, seconds: null }];
+}
+
+function asPreviousRun(row: IngestRunRow): PreviousRun {
+  const steps = ingestRunReportSteps(row);
+  return {
+    at: new Date(row.recorded_at!),
+    succeeded: runStepsSucceeded(steps),
+    failedLabels: [...new Set(steps.filter((s) => !s.ok).map((s) => s.label))],
+  };
+}
+
+/**
+ * The latest run of `kind` whose outcome was recorded (`recorded_at`), newest first: what the 22:00
+ * repeat skip, the gap since the last successful nightly and the hourly poll's badge rule read.
+ * `succeededOnly` skips the failed ones; `reportedOnly` skips runs written off as lost (they ran
+ * nothing to its end, so they cover no slot); `excludingRunId` leaves out the run being recorded.
+ */
+export function latestRecordedIngestRun(
+  kind: IngestRunKind,
+  opts: { succeededOnly?: boolean; reportedOnly?: boolean; excludingRunId?: number } = {}
+): PreviousRun | null {
+  const rows = db
+    .prepare(
+      `SELECT * FROM ingest_runs WHERE kind = ? AND recorded_at IS NOT NULL AND id <> ?
+         ${opts.reportedOnly ? "AND status <> 'lost'" : ""}
+       ORDER BY recorded_at DESC, id DESC`
+    )
+    .iterate(kind, opts.excludingRunId ?? -1) as IterableIterator<IngestRunRow>;
+  for (const row of rows) {
+    const run = asPreviousRun(row);
+    if (!opts.succeededOnly || run.succeeded) return run;
+  }
+  return null;
+}
+
+/**
+ * The run's app message, attached to the run's queue job (null for a run from before the queue),
+ * deciding from the runs recorded before it. `nowYmd` is the Chile day it is recorded on (the
+ * demo generator writes past runs).
+ */
+export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: string } = {}): void {
+  const steps = ingestRunReportSteps(row);
+  if (row.kind === "nightly") {
+    const lastSuccessAt = latestRecordedIngestRun("nightly", { succeededOnly: true, excludingRunId: row.id })?.at ?? null;
+    recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id });
+  } else {
+    const previous = latestRecordedIngestRun("hourly", { excludingRunId: row.id });
+    recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id });
+  }
 }
 
 export function markIngestRunNotStarted(id: number, error: string): void {
@@ -207,11 +266,14 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
   }
   const failedSteps = completion.steps ? completion.steps.filter((s) => !s.ok).length : null;
   const ok = completion.exit_code === 0 && (failedSteps ?? 0) === 0 && completion.steps != null;
+  const now = new Date();
   db.transaction(() => {
+    // A dry run is no run of the ledger: it leaves `recorded_at` as it was.
     db.prepare(
       `UPDATE ingest_runs SET status = ?, started_at = ?, finished_at = ?, exit_code = ?, failed_steps = ?,
          steps_json = ?, error = NULL, santander_outcome = ?, santander_note = ?, santander_state_json = ?,
-         lider_outcome = ?, lider_note = ?, lider_state_json = ?, activity = ?, dry_run = ?
+         lider_outcome = ?, lider_note = ?, lider_state_json = ?, activity = ?, dry_run = ?,
+         recorded_at = CASE WHEN ? THEN recorded_at ELSE ? END
        WHERE id = ?`
     ).run(
       ok ? "done" : "failed",
@@ -228,13 +290,11 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
       completion.lider_state ? JSON.stringify(completion.lider_state) : null,
       completion.activity ? 1 : 0,
       completion.dry_run ? 1 : 0,
+      completion.dry_run ? 1 : 0,
+      now.toISOString(),
       id
     );
-    if (!completion.dry_run) {
-      const steps: DailyRunStep[] =
-        completion.steps ?? [{ label: `runner reported no steps (exit ${completion.exit_code})`, ok: false, seconds: null }];
-      recordRunMessage(row.kind, steps, completion.activity);
-    }
+    if (!completion.dry_run) recordIngestRunMessage(ingestRunById(id)!);
     // The run's queue job ends with it (a job already finished — a duplicate report — is left alone).
     if (row.job_id != null) {
       const job = jobById(row.job_id);
@@ -246,7 +306,7 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
             result: { ingest_run_id: id, exit_code: completion.exit_code, failed_steps: failedSteps, dry_run: completion.dry_run },
             error: ok ? null : `exit ${completion.exit_code}, ${failedSteps ?? "?"} failed step(s)`,
           },
-          new Date()
+          now
         );
       }
     }

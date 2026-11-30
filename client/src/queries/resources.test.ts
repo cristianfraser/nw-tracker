@@ -60,7 +60,7 @@ describe("resources", () => {
     expect(keysOf(resources.jobQueue())).toEqual([queryKeys.jobQueue()]);
     expect(keysOf(resources.ingestRuns())).toEqual([queryKeys.ingestRunsStatus()]);
     expect(keysOf(resources.genericUniqueMerchants())).toEqual([queryKeys.genericUniqueMerchants()]);
-    expect(keysOf(resources.messagesUnread())).toEqual([queryKeys.messagesUnread()]);
+    expect(keysOf(resources.messageReadState())).toEqual([queryKeys.messagesAll(), queryKeys.jobQueue()]);
   });
 
   it("an account write reaches every unit's copy of its page and of the dashboard", async () => {

@@ -13,7 +13,9 @@ import {
   type BankAccountBalancesPayload,
   type IngestKindDefinition,
 } from "nw-tracker-contracts";
+import { insertAppMessage } from "../appMessages.js";
 import { db } from "../db.js";
+import { enqueueJob } from "../jobQueue.js";
 import { INGEST_HANDLERS, type IngestApplyContext, type IngestHandler } from "../ingestHandlers.js";
 import { IngestConflict } from "../ingestReceiver.js";
 import { pesosOrDollars } from "../ingestCurrencies.js";
@@ -315,6 +317,44 @@ describe("registerIngestRoutes", () => {
 
   it("registers with the real contract kinds and handlers", () => {
     expect(() => registerIngestRoutes(express(), { auth: LOCAL_AUTH })).not.toThrow();
+  });
+});
+
+describe("the job of the run that sends", () => {
+  const PREFIX = "vitest-ingest-job ";
+  let jobId = 0;
+  afterEach(() => {
+    db.prepare(`DELETE FROM app_messages WHERE title LIKE ?`).run(`${PREFIX}%`);
+    db.prepare(`DELETE FROM jobs WHERE id = ?`).run(jobId);
+  });
+  /** A handler that writes a message, as an import log does many calls deep. */
+  const messageHandler: IngestHandler<{ text: string; amount: number }> = {
+    apply({ payload }) {
+      insertAppMessage("log", `${PREFIX}${payload.text}`, "applied");
+      return { details: {} };
+    },
+  };
+  const jobOf = (text: string) =>
+    (db.prepare(`SELECT job_id FROM app_messages WHERE title = ?`).get(`${PREFIX}${text}`) as { job_id: number | null } | undefined)?.job_id;
+
+  it("attaches what applying a document writes to the job the request names, and nothing without one", async () => {
+    jobId = enqueueJob({ kind: "deploy", dedupe_key: null, payload: {}, enqueued_by: "vitest", reason: "vitest" }, new Date()).job.id;
+    const base = await startApp({ kinds, handlers: { "test.note": messageHandler }, auth: LOCAL_AUTH });
+    await createIngestClient({ baseUrl: base, feederId: "vitest", jobId }).send(testKind, { text: "with", amount: 1 }, SOURCE);
+    await createIngestClient({ baseUrl: base, feederId: "vitest" }).send(testKind, { text: "without", amount: 1 }, SOURCE);
+    expect(jobOf("with")).toBe(jobId);
+    expect(jobOf("without")).toBeNull();
+  });
+
+  it("refuses a request naming a job that does not exist, before the handler runs", async () => {
+    jobId = enqueueJob({ kind: "deploy", dedupe_key: null, payload: {}, enqueued_by: "vitest", reason: "vitest" }, new Date()).job.id;
+    const base = await startApp({ kinds, handlers: { "test.note": messageHandler }, auth: LOCAL_AUTH });
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest", jobId: jobId + 1_000_000 });
+    const err = await client.send(testKind, { text: "ghost", amount: 1 }, SOURCE).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(IngestRequestError);
+    expect((err as IngestRequestError).httpStatus).toBe(400);
+    expect((err as IngestRequestError).body?.error).toBe("unknown_job");
+    expect(jobOf("ghost")).toBeUndefined();
   });
 });
 

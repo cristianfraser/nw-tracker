@@ -4,6 +4,15 @@ import { z } from "zod";
 export const INGEST_API_PATH = "/api/ingest";
 
 /**
+ * The queue job (`jobs.id`, docs/job-queue-plan.md) of the run that sends a request under
+ * {@link INGEST_API_PATH} — a document or a task — as a decimal id. The server attaches the
+ * messages the request writes (an import log, a check's findings) to that job, so the job queue
+ * page shows them under the run. Absent for a command a person runs by hand. A header, not an
+ * envelope field: the envelope and the task bodies are strict, and an old server ignores a header.
+ */
+export const INGEST_JOB_HEADER = "x-nw-ingest-job";
+
+/**
  * Where a document came from, as the feeder saw it. `ref` is the document's stable identity
  * (file sha256, e-mail message id, capture file name): the server keeps it as provenance and
  * a feeder resending the same document sends the same ref.

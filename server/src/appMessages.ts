@@ -1,42 +1,169 @@
+import type {
+  AppMessageDto,
+  AppMessageKind,
+  AppMessagesAttentionResponse,
+  AppMessagesJobFilter,
+  AppMessagesKindFilter,
+} from "nw-tracker-contracts/dto/sync";
 import { db } from "./db.js";
 
-export type AppMessageKind = "notification" | "log";
+export type { AppMessageKind } from "nw-tracker-contracts/dto/sync";
+export type AppMessageRow = AppMessageDto;
 
-export type AppMessageRow = {
-  id: number;
-  kind: AppMessageKind;
-  created_at: string;
-  read_at: string | null;
-  title: string;
-  body: string;
+/**
+ * The queue job whose work is running now ({@link withAppMessageJob}), or null. A synchronous scope
+ * (a plain variable set for the length of one synchronous call), not an AsyncLocalStorage: a timer
+ * or promise started inside the scope (a cache warm, a queue tick) must not inherit the job.
+ */
+let scopeJobId: number | null = null;
+
+/**
+ * Runs `fn` with `jobId` as the job every message written inside it is attached to (unless the
+ * writer names its own). The ingest routes open it around a document's or task's apply when the
+ * request names the job of the run that sent it (`INGEST_JOB_HEADER`), so the findings written many
+ * calls deep — a statement import log, lines removed with what was filed — land on that job.
+ * `fn` must be synchronous: a returned promise throws (its continuation would run outside the scope).
+ */
+export function withAppMessageJob<T>(jobId: number | null, fn: () => T): T {
+  const outer = scopeJobId;
+  scopeJobId = jobId;
+  try {
+    const result = fn();
+    if (result instanceof Promise) throw new Error("withAppMessageJob: the scope is synchronous; fn returned a promise");
+    return result;
+  } finally {
+    scopeJobId = outer;
+  }
+}
+
+/** The job a message written now is attached to by default: the open {@link withAppMessageJob} scope's. */
+export function currentAppMessageJob(): number | null {
+  return scopeJobId;
+}
+
+export type InsertAppMessageOptions = {
+  /** Write nothing (returns null). */
+  dryRun?: boolean;
+  /**
+   * The condition a notification reports, when it can end: the message stays open until the code
+   * that sees the condition end calls {@link resolveAppMessages} with the same key. One-shot
+   * findings pass none.
+   */
+  conditionKey?: string | null;
+  /**
+   * The queue job that caused the message (`jobs.id`): the Activity page lists it under that
+   * job. Absent = the open {@link withAppMessageJob} scope's job (null outside one); null = none.
+   */
+  jobId?: number | null;
 };
 
+/** Writes one message and returns its id (null for a dry run). */
 export function insertAppMessage(
   kind: AppMessageKind,
   title: string,
   body: string,
-  dryRun = false
+  options: InsertAppMessageOptions = {}
 ): number | null {
-  if (dryRun) return null;
+  if (options.dryRun) return null;
+  const jobId = options.jobId === undefined ? scopeJobId : options.jobId;
   const r = db
-    .prepare(`INSERT INTO app_messages (kind, title, body) VALUES (?, ?, ?)`)
-    .run(kind, title, body);
+    .prepare(`INSERT INTO app_messages (kind, title, body, condition_key, job_id) VALUES (?, ?, ?, ?, ?)`)
+    .run(kind, title, body, options.conditionKey ?? null, jobId);
   return Number(r.lastInsertRowid);
 }
 
-export function listAppMessages(kind: AppMessageKind, limit = 200): AppMessageRow[] {
+/** Ends a condition: stamps `resolved_at` on its open notifications. Returns how many it resolved. */
+export function resolveAppMessages(conditionKey: string, dryRun = false): number {
+  if (dryRun) return 0;
   return db
     .prepare(
-      `SELECT id, kind, created_at, read_at, title, body FROM app_messages
-       WHERE kind = ? ORDER BY created_at DESC, id DESC LIMIT ?`
+      `UPDATE app_messages SET resolved_at = datetime('now')
+       WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
     )
-    .all(kind, limit) as AppMessageRow[];
+    .run(conditionKey).changes;
 }
 
+/** Whether the condition has an open (unresolved) notification. */
+export function hasOpenAppMessage(conditionKey: string): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM app_messages
+         WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL LIMIT 1`
+      )
+      .get(conditionKey) != null
+  );
+}
+
+/** The open conditions whose key starts with `prefix`. */
+export function openAppMessageKeys(prefix: string): string[] {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT condition_key AS key FROM app_messages
+       WHERE kind = 'notification' AND resolved_at IS NULL AND substr(condition_key, 1, length(?)) = ?`
+    )
+    .all(prefix, prefix) as { key: string }[];
+  return rows.map((r) => r.key);
+}
+
+const APP_MESSAGE_COLUMNS = `id, kind, created_at, read_at, title, body, condition_key, resolved_at, job_id`;
+
+/**
+ * The newest messages of `kind` (`any` = both). `job`: `any` lists every message; `none` leaves out
+ * the ones attached to a job (the Activity page lists those under their job).
+ */
+export function listAppMessages(kind: AppMessagesKindFilter, limit = 200, job: AppMessagesJobFilter = "any"): AppMessageRow[] {
+  const where = [kind === "any" ? null : "kind = ?", job === "none" ? "job_id IS NULL" : null].filter((c) => c != null);
+  return db
+    .prepare(
+      `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
+       ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, id DESC LIMIT ?`
+    )
+    .all(...(kind === "any" ? [] : [kind]), limit) as AppMessageRow[];
+}
+
+/**
+ * What needs the user's attention (`GET /api/messages/attention`), newest first in each block:
+ * every notification whose condition is still open, read or not, and every unread one-shot finding.
+ */
+export function appMessagesAttention(): AppMessagesAttentionResponse {
+  const open = db
+    .prepare(
+      `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
+       WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
+       ORDER BY created_at DESC, id DESC`
+    )
+    .all() as AppMessageRow[];
+  const unread = db
+    .prepare(
+      `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
+       WHERE kind = 'notification' AND condition_key IS NULL AND read_at IS NULL
+       ORDER BY created_at DESC, id DESC`
+    )
+    .all() as AppMessageRow[];
+  return { open, unread };
+}
+
+/** The messages of each of `jobIds`, oldest first, in one query. A job without messages maps to []. */
+export function appMessagesByJob(jobIds: readonly number[]): Map<number, AppMessageRow[]> {
+  const out = new Map<number, AppMessageRow[]>(jobIds.map((id) => [id, []]));
+  if (jobIds.length === 0) return out;
+  const rows = db
+    .prepare(
+      `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
+       WHERE job_id IN (${jobIds.map(() => "?").join(",")}) ORDER BY created_at, id`
+    )
+    .all(...jobIds) as (AppMessageRow & { job_id: number })[];
+  for (const r of rows) out.get(r.job_id)!.push(r);
+  return out;
+}
+
+/** Notifications that are unread and still open: a resolved one no longer badges. */
 export function unreadNotificationCount(): number {
   const row = db
     .prepare(
-      `SELECT COUNT(*) AS c FROM app_messages WHERE kind = 'notification' AND read_at IS NULL`
+      `SELECT COUNT(*) AS c FROM app_messages
+       WHERE kind = 'notification' AND read_at IS NULL AND resolved_at IS NULL`
     )
     .get() as { c: number };
   return row.c ?? 0;
@@ -53,7 +180,10 @@ export function markAllNotificationsRead(): number {
 
 /** A `log` row is deleted this many days after it was written. */
 export const APP_MESSAGE_LOG_RETENTION_DAYS = 30;
-/** A READ `notification` is deleted this many days after it was written; an unread one is never deleted. */
+/**
+ * A read or resolved `notification` is deleted this many days after it was written; one that is
+ * unread and open is never deleted.
+ */
 export const APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS = 180;
 
 /** `datetime('now')` format, UTC — what `created_at` holds. */
@@ -62,35 +192,28 @@ function sqliteUtc(d: Date): string {
 }
 
 /**
- * Deletes old messages: `log` rows older than {@link APP_MESSAGE_LOG_RETENTION_DAYS} and read
- * notifications older than {@link APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS} (by `created_at`).
- * Unread notifications stay whatever their age.
+ * Deletes old messages: `log` rows older than {@link APP_MESSAGE_LOG_RETENTION_DAYS} and
+ * notifications older than {@link APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS} (by `created_at`)
+ * that are read or resolved. An unread, open notification stays whatever its age.
  *
- * The newest row of every title stays too: some state is read back from the latest message of a
- * title (`lastDailyRunAt` / `staleDailyRunDays` and the nightly repeat skip, the hourly poll's
- * failure badge and recovery walk in `dailyRunLog.ts`, `lastSyncRunCreatedAt`), and a
- * job silent for longer than the retention must still read as «last ran on …», not «never».
- * The only reference to a message by id is `app_message_failed_steps` (the steps a failed run
- * message names), deleted with it by its foreign key; a run's `message_id` is otherwise only
- * returned to the caller that recorded it.
+ * Messages are for people: no state is read back from them (a run's state is its own row:
+ * `ingest_runs`, `scheduled_job_last_runs`), so age is the only rule. Nothing references a message
+ * by id; a message points at its job (`job_id`), never the other way, so pruning leaves the job's
+ * row and its other messages alone.
  */
 export function pruneAppMessages(now: Date = new Date()): { logs: number; notifications: number } {
   const day = 24 * 60 * 60_000;
   const logCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_LOG_RETENTION_DAYS * day));
   const notificationCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS * day));
-  const keepNewestPerTitle = `id NOT IN (
-    SELECT id FROM (
-      SELECT id, ROW_NUMBER() OVER (PARTITION BY title ORDER BY created_at DESC, id DESC) AS rn FROM app_messages
-    ) WHERE rn = 1
-  )`;
   return db.transaction(() => {
     const logs = db
-      .prepare(`DELETE FROM app_messages WHERE kind = 'log' AND created_at < ? AND ${keepNewestPerTitle}`)
+      .prepare(`DELETE FROM app_messages WHERE kind = 'log' AND created_at < ?`)
       .run(logCutoff).changes;
     const notifications = db
       .prepare(
         `DELETE FROM app_messages
-         WHERE kind = 'notification' AND read_at IS NOT NULL AND created_at < ? AND ${keepNewestPerTitle}`
+         WHERE kind = 'notification' AND (read_at IS NOT NULL OR resolved_at IS NOT NULL)
+           AND created_at < ?`
       )
       .run(notificationCutoff).changes;
     return { logs, notifications };

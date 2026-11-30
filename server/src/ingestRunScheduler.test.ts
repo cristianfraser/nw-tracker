@@ -10,6 +10,7 @@ import {
 } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import {
+  INGEST_UNREACHABLE_CONDITION_KEY,
   INGEST_UNREACHABLE_TITLE,
   MANUAL_RUN_REASON,
   ingestSchedulerTick,
@@ -164,8 +165,17 @@ describe("scheduler + executor", () => {
     expect(nightlyCalls()).toEqual([runId, runId]);
     expect(db.prepare(`SELECT kind FROM app_messages WHERE title = ?`).all(INGEST_UNREACHABLE_TITLE)).toEqual([{ kind: "notification" }]);
 
+    expect(
+      db.prepare(`SELECT condition_key, resolved_at FROM app_messages WHERE title = ?`).all(INGEST_UNREACHABLE_TITLE)
+    ).toEqual([{ condition_key: INGEST_UNREACHABLE_CONDITION_KEY, resolved_at: null }]);
+
     feeder.answer = { status: "accepted" };
     await step("2099-06-11T02:01:20Z", feeder, notified);
+    // The service answered again: the outage's notification is resolved.
+    expect(
+      (db.prepare(`SELECT resolved_at FROM app_messages WHERE title = ?`).get(INGEST_UNREACHABLE_TITLE) as { resolved_at: string | null })
+        .resolved_at
+    ).not.toBeNull();
     expect(nightlyCalls().at(-1)).toBe(runId);
     expect(ingestRunById(runId)).toMatchObject({ status: "requested", error: null });
     expect(jobById(a.job_id!)).toMatchObject({ status: "running" });
@@ -206,8 +216,11 @@ describe("scheduler + executor", () => {
     const feeder = fakeFeeder({ status: "busy", detail: "running a outside run" });
     const queued = await step("2099-06-11T02:00:10Z", feeder);
     expect(jobById(queued.job_id!)).toMatchObject({ status: "queued" });
-    // A daily run (by hand, outside the queue) is recorded after the slot.
-    db.prepare(`INSERT INTO app_messages (kind, title, body, created_at) VALUES ('log', 'Daily bank run', 'x', '2099-06-11 02:10:00')`).run();
+    // A nightly run started by hand just before the slot is recorded after it.
+    db.prepare(
+      `INSERT INTO ingest_runs (kind, slot_at, status, reason, steps_json, dry_run, recorded_at)
+       VALUES ('nightly', '2099-06-11T01:55:00.000Z', 'done', 'manual', '[{"label":"fetch Santander","ok":true}]', 0, '2099-06-11T02:10:00.000Z')`
+    ).run();
     feeder.answer = { status: "accepted" };
     await step("2099-06-11T02:11:00Z", feeder);
     expect(jobById(queued.job_id!)).toMatchObject({ status: "superseded", error: expect.stringMatching(/after the slot/) });

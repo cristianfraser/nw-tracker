@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import {
   INGEST_API_PATH,
+  INGEST_JOB_HEADER,
   ingestErrorSchema,
   ingestResultSchema,
   type IngestErrorBody,
@@ -39,6 +40,8 @@ export interface IngestClientOptions {
   connectionRetryDelaysMs?: readonly number[];
   /** Called before each retry, so a run log shows the failure the retry rode out. */
   onRetry?: (retry: IngestConnectionRetry) => void;
+  /** The queue job of the run sending these requests, sent as {@link INGEST_JOB_HEADER}. */
+  jobId?: number;
 }
 
 /** Three retries over 30 s. */
@@ -125,6 +128,9 @@ export interface IngestClient {
 }
 
 export function createIngestClient(options: IngestClientOptions): IngestClient {
+  if (options.jobId != null && !(Number.isInteger(options.jobId) && options.jobId > 0)) {
+    throw new Error(`createIngestClient: jobId must be a positive integer, got ${options.jobId}`);
+  }
   const doFetch = options.fetch ?? fetch;
   const base = options.baseUrl.replace(/\/+$/, "");
   const retryDelays = options.connectionRetryDelaysMs ?? DEFAULT_CONNECTION_RETRY_DELAYS_MS;
@@ -153,6 +159,7 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
   async function post(pathname: string, body: unknown): Promise<unknown> {
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (options.token) headers.authorization = `Bearer ${options.token}`;
+    if (options.jobId != null) headers[INGEST_JOB_HEADER] = String(options.jobId);
     const res = await fetchWithRetry(pathname, { method: "POST", headers, body: JSON.stringify(body) });
     const text = await res.text();
     let json: unknown = null;

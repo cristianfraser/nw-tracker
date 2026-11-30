@@ -6,9 +6,9 @@ import type { SyncStepError } from "./syncRunLog.js";
 import {
   recordSyncSourceOutcomes,
   SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS,
-  SYNC_SOURCE_FAILING_RENOTIFY_AFTER_MS,
   SYNC_SOURCE_FAILING_TITLE_PREFIX,
   SYNC_SOURCE_RECOVERED_TITLE_PREFIX,
+  syncSourceConditionKey,
   syncSourceFailureStreak,
   type SyncSourceOutcome,
 } from "./syncSourceFailures.js";
@@ -31,10 +31,12 @@ function ok(when: Date, source = SOURCE, label = LABEL): SyncSourceOutcome {
   return { source, label, at: when, ok: true };
 }
 
-function messages(): { kind: string; title: string; body: string }[] {
+type Msg = { kind: string; title: string; body: string; condition_key: string | null; resolved_at: string | null };
+
+function messages(): Msg[] {
   return db
-    .prepare(`SELECT kind, title, body FROM app_messages WHERE title LIKE ? ORDER BY id`)
-    .all(`%vitest-sync-failures%`) as { kind: string; title: string; body: string }[];
+    .prepare(`SELECT kind, title, body, condition_key, resolved_at FROM app_messages WHERE title LIKE ? ORDER BY id`)
+    .all(`%vitest-sync-failures%`) as Msg[];
 }
 
 function cleanUp(): void {
@@ -51,7 +53,7 @@ describe("recordSyncSourceOutcomes", () => {
   beforeEach(cleanUp);
   afterEach(cleanUp);
 
-  it("escalates a failing streak once past the threshold, then once a day, and recovers", () => {
+  it("notifies a failing streak once past the threshold, keeps it open, and resolves it on success", () => {
     failEvery15Min(0, SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS - 15 * MIN);
     expect(messages()).toEqual([]);
     const streak = syncSourceFailureStreak(SOURCE)!;
@@ -59,34 +61,31 @@ describe("recordSyncSourceOutcomes", () => {
     expect(streak.failures).toBe(48);
     expect(streak.notified_at).toBeNull();
 
-    // The first attempt at the threshold notifies; the rest of the day does not.
-    failEvery15Min(SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS, SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS + 20 * 60 * MIN);
+    // The first attempt at the threshold notifies; the rest of the streak does not, days later too.
+    failEvery15Min(SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS, SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS + 3 * 24 * 60 * MIN);
     let msgs = messages();
     expect(msgs).toHaveLength(1);
     expect(msgs[0]!.kind).toBe("notification");
     expect(msgs[0]!.title).toBe(`${SYNC_SOURCE_FAILING_TITLE_PREFIX}${LABEL}`);
+    expect(msgs[0]!.condition_key).toBe(syncSourceConditionKey(SOURCE));
+    expect(msgs[0]!.resolved_at).toBeNull();
     // 21:00 UTC on 2026-03-10 is 18:00 in Chile (summer time, UTC−3).
     expect(msgs[0]!.body).toContain("since 2026-03-10 18:00");
     expect(msgs[0]!.body).toContain("Last error: HTTP 503");
 
-    // A further day of failures: one more notification.
-    const renotifyAt = SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS + SYNC_SOURCE_FAILING_RENOTIFY_AFTER_MS;
-    failEvery15Min(SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS + 21 * 60 * MIN, renotifyAt + 60 * MIN);
-    msgs = messages();
-    expect(msgs.map((m) => m.kind)).toEqual(["notification", "notification"]);
-
-    // Success ends the streak: a recovered notification (the streak had been badged).
-    recordSyncSourceOutcomes([ok(at(renotifyAt + 2 * 60 * MIN))], { dryRun: false });
+    // Success ends the streak: the notification is resolved and the recovery is a log.
+    recordSyncSourceOutcomes([ok(at(SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS + 3 * 24 * 60 * MIN + 15 * MIN))], { dryRun: false });
     expect(syncSourceFailureStreak(SOURCE)).toBeNull();
     msgs = messages();
-    expect(msgs).toHaveLength(3);
-    expect(msgs[2]!.kind).toBe("notification");
-    expect(msgs[2]!.title).toBe(`${SYNC_SOURCE_RECOVERED_TITLE_PREFIX}${LABEL}`);
-    expect(msgs[2]!.body).toContain("after failing since 2026-03-10 18:00");
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0]!.resolved_at).not.toBeNull();
+    expect(msgs[1]!.kind).toBe("log");
+    expect(msgs[1]!.title).toBe(`${SYNC_SOURCE_RECOVERED_TITLE_PREFIX}${LABEL}`);
+    expect(msgs[1]!.body).toContain("after failing since 2026-03-10 18:00");
 
     // Another success writes nothing.
-    recordSyncSourceOutcomes([ok(at(renotifyAt + 3 * 60 * MIN))], { dryRun: false });
-    expect(messages()).toHaveLength(3);
+    recordSyncSourceOutcomes([ok(at(SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS + 4 * 24 * 60 * MIN))], { dryRun: false });
+    expect(messages()).toHaveLength(2);
   });
 
   it("starts a second streak from scratch after a recovery", () => {
@@ -102,6 +101,7 @@ describe("recordSyncSourceOutcomes", () => {
     const msgs = messages();
     expect(msgs).toHaveLength(3);
     expect(msgs[2]!.kind).toBe("notification");
+    expect(msgs[2]!.resolved_at).toBeNull();
     expect(msgs[2]!.body).toContain("Last error: timeout");
   });
 
@@ -118,9 +118,9 @@ describe("recordSyncSourceOutcomes", () => {
     recordSyncSourceOutcomes([fail(at(0))], { dryRun: false });
     recordSyncSourceOutcomes([fail(at(24 * 60 * MIN - 10_000))], { dryRun: false });
     expect(messages()).toHaveLength(1);
-    // The next day's attempt, a few seconds under 24 h after the notification, repeats it.
+    // The next day's attempt raises nothing more: the streak's notification is still open.
     recordSyncSourceOutcomes([fail(at(48 * 60 * MIN - 20_000))], { dryRun: false });
-    expect(messages()).toHaveLength(2);
+    expect(messages()).toHaveLength(1);
   });
 
   it("records nothing on a dry run or for a source the deployment never runs", () => {

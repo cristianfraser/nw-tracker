@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import type { TFunction } from "i18next";
 import { Button } from "@crfrsr/ui";
 import type { JobQueueResponse, JobView, JobWaitView } from "../../types";
 import { cn } from "../../cn";
 import { DEMO_BUILD } from "../../dashboardPath";
 import { useJobActionMutation } from "../../queries/hooks";
+import { MessageList } from "../messages/MessageList";
+import { jobRowAnchor } from "./jobRowAnchor";
 import { loadableClass } from "../ui/Loadable";
 import { OpenRow, OpenRows, RowFacts, StatusWord, type StatusTone } from "../ui/OpenRows";
 import { formatWhen } from "../../storedInstant";
@@ -53,25 +56,65 @@ function detail(t: TFunction, job: JobView): string | null {
   return job.error;
 }
 
+/** The job a `#job-<id>` hash names, or null. */
+function jobFromHash(hash: string): number | null {
+  const m = /^#job-(\d+)$/.exec(hash);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * The job's state, and beside it, closed, what its messages hold: a condition still open, else how
+ * many notifications it raised (the server's counts).
+ */
+function JobStatus({ job }: { job: JobView }) {
+  const { t } = useTranslation();
+  let flag: ReactNode = null;
+  if (job.open_notification_count > 0) {
+    const n = job.open_notification_count;
+    flag = <StatusWord tone="bad">{n === 1 ? t("importSync.jobs.openNotificationsOne") : t("importSync.jobs.openNotifications", { count: n })}</StatusWord>;
+  } else if (job.notification_count > 0) {
+    const n = job.notification_count;
+    flag = <StatusWord tone="muted">{n === 1 ? t("importSync.jobs.notificationsOne") : t("importSync.jobs.notifications", { count: n })}</StatusWord>;
+  }
+  return (
+    <>
+      <StatusWord tone={statusTone(job)}>{t(`importSync.jobs.status.${job.status}`)}</StatusWord>
+      {flag ? <> · {flag}</> : null}
+    </>
+  );
+}
+
 /** The hosted demo runs no queue: its history is generated, so there is nothing to cancel or retry. */
 const JOB_ACTIONS_SHOWN = !DEMO_BUILD;
 
 /**
- * The job queue (docs/job-queue-plan.md): what runs, what waits and why, and the latest finished
- * jobs, with Cancel for a queued job and Retry for a failed or lost run. One line per job — when,
- * what, its state, and why it waits or what went wrong — that opens into the rest. Everything
- * shown is the server's: this component only words it.
+ * The job queue (docs/job-queue-plan.md): the running, waiting and latest finished jobs as one list
+ * in arrival order, newest first, with Cancel for a queued job and Retry for a failed or lost run. One line per job — when,
+ * what, its state (and whether its notifications report an open condition), and why it waits or
+ * what went wrong — that opens into the rest and the messages the job caused. A `#job-<id>` hash
+ * opens that job's row and scrolls to it. Everything shown is the server's: this component only
+ * words it.
  */
 export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | undefined; loading?: boolean }) {
   const { t } = useTranslation();
   const action = useJobActionMutation();
   const [expanded, setExpanded] = useState(false);
+  const target = jobFromHash(useLocation().hash);
   const live = queue ? [...queue.running, ...queue.queued] : [];
   const finished = queue?.recent ?? [];
   // The server says how many finished jobs show before «Show more…».
   const shownFinished = queue?.recent_shown ?? finished.length;
   const hasHidden = finished.length > shownFinished;
-  const rows = [...live, ...(hasHidden && !expanded ? finished.slice(0, shownFinished) : finished)];
+  // A linked job folded behind «Show more…» unfolds the list.
+  const targetFolded = target != null && finished.slice(shownFinished).some((j) => j.id === target);
+  const showAll = expanded || targetFolded;
+  // One list in arrival order, newest first (ids are assigned on arrival): the status word says what runs or waits.
+  const rows = [...live, ...(hasHidden && !showAll ? finished.slice(0, shownFinished) : finished)].sort((x, y) => y.id - x.id);
+  const targetShown = target != null && rows.some((j) => j.id === target);
+  useEffect(() => {
+    if (target == null || !targetShown) return;
+    document.getElementById(jobRowAnchor(target))?.scrollIntoView({ block: "start" });
+  }, [target, targetShown]);
   const pending = (job: JobView, kind: "cancel" | "retry") => action.isPending && action.variables?.id === job.id && action.variables.action === kind;
   const actionFor = (job: JobView) => {
     if (!JOB_ACTIONS_SHOWN) return null;
@@ -102,14 +145,18 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
       <OpenRows empty={queue && rows.length === 0 ? t("importSync.jobs.empty") : undefined}>
         {rows.map((job) => (
           <OpenRow
-            key={job.id}
-            lead={formatWhen(job.finished_at ?? job.started_at ?? job.not_before ?? job.created_at)}
+            // The linked row mounts again open (`defaultOpen` applies on mount).
+            key={job.id === target ? `${job.id}-linked` : job.id}
+            anchorId={jobRowAnchor(job.id)}
+            defaultOpen={job.id === target}
+            // The arrival time, which the list is ordered by; started and finished are in the opened row.
+            lead={formatWhen(job.created_at)}
             title={
               <>
                 {kindLabel(t, job.kind_slug)} <span className="muted">#{job.id}</span>
               </>
             }
-            status={<StatusWord tone={statusTone(job)}>{t(`importSync.jobs.status.${job.status}`)}</StatusWord>}
+            status={<JobStatus job={job} />}
             first={detail(t, job) ?? job.reason}
             action={actionFor(job)}
           >
@@ -127,10 +174,16 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
                 [t("importSync.jobs.factError"), job.error],
               ]}
             />
+            {job.messages.length > 0 ? (
+              <div className={styles.jobMessages}>
+                <h4>{t("importSync.jobs.messagesTitle")}</h4>
+                <MessageList rows={job.messages} emptyLabel="" />
+              </div>
+            ) : null}
           </OpenRow>
         ))}
       </OpenRows>
-      {hasHidden ? (
+      {hasHidden && !targetFolded ? (
         <Button variant="ghost" onClick={() => setExpanded((e) => !e)}>
           {expanded ? t("importSync.showLess") : t("importSync.showMore")}
         </Button>

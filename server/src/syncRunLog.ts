@@ -1,6 +1,6 @@
 import { isChileanNumber, parseChileanNumber } from "nw-tracker-contracts";
 import { insertAppMessage } from "./appMessages.js";
-import { db } from "./db.js";
+import { recordScheduledJobRun, scheduledJobLastRunAt } from "./scheduledJobRuns.js";
 
 export type SyncChangeGroup =
   | "afp"
@@ -277,25 +277,20 @@ export function formatSyncLogBody(
   return lines.join("\n");
 }
 
-/** Latest `global-sync` log row in `app_messages` (kind=log, title `Sync`). */
-export function lastSyncRunCreatedAt(): string | null {
-  const row = db
-    .prepare(
-      `SELECT created_at FROM app_messages
-       WHERE kind = 'log' AND title LIKE 'Sync%'
-       ORDER BY created_at DESC, id DESC
-       LIMIT 1`
-    )
-    .get() as { created_at: string } | undefined;
-  return row?.created_at ?? null;
+/** When the global sync last ran (`YYYY-MM-DD HH:MM:SS` UTC), or null when it never has. */
+export function lastSyncRunAt(): string | null {
+  return scheduledJobLastRunAt("global_sync");
 }
 
+/** One sync run: its `Sync` log row for people, and the run itself (`scheduled_job_last_runs`). A dry run writes neither. */
 export function insertSyncRunLog(
   staleSources: string[],
   changes: SyncFieldChange[],
   dryRun: boolean,
   opts?: SyncRunLogOptions
 ): void {
+  if (dryRun) return;
   const body = formatSyncLogBody(staleSources, changes, opts);
-  insertAppMessage("log", "Sync", body, dryRun);
+  insertAppMessage("log", "Sync", body, { jobId: null });
+  recordScheduledJobRun("global_sync");
 }

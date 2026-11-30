@@ -91,7 +91,7 @@ export function FlowMonthList<M extends FlowMonth<unknown>>({
       )}
       {collapsedCount < months.length ? (
         <Button variant="ghost" className={styles.more} onClick={() => setExpanded((e) => !e)}>
-          {expanded ? t("table.showLess") : t("notifications.showMore")}
+          {expanded ? t("table.showLess") : t("table.showMore")}
         </Button>
       ) : null}
     </div>

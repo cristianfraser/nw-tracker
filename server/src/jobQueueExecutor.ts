@@ -63,13 +63,14 @@ function writeOffLost(job: JobRow, now: Date): void {
   if (!markJobLost(job.id, now, error)) return;
   console.log(`job-queue: ${job.kind} job ${job.id} written off as lost — ${error}`);
   if (ingestRunKindOfJob(job.kind)) {
-    markIngestRunLostForJob(job.id, error);
+    markIngestRunLostForJob(job.id, error, now);
     return;
   }
   insertAppMessage(
     "notification",
     `Job lost: ${job.kind}`,
-    `The ${job.kind} job ${job.id} (${job.reason}) stopped reporting: ${error}. The queue has moved on; check the worker's log.`
+    `The ${job.kind} job ${job.id} (${job.reason}) stopped reporting: ${error}. The queue has moved on; check the worker's log.`,
+    { jobId: job.id }
   );
 }
 

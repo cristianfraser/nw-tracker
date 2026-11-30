@@ -31,7 +31,7 @@
  *   registered until it stops.
  */
 
-import { insertAppMessage } from "./appMessages.js";
+import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
 
 /** How long a job whose `next` threw waits before asking it again. */
 export const NEXT_ERROR_RETRY_MS = 5 * 60_000;
@@ -39,6 +39,11 @@ export const NEXT_ERROR_RETRY_MS = 5 * 60_000;
 /** The notification title for a job whose `next` threw (one per job per failure streak). */
 export function nextErrorNotificationTitle(jobName: string): string {
   return `Scheduler stalled: ${jobName}`;
+}
+
+/** The condition that notification reports; resolved once `next` answers again. */
+export function nextErrorConditionKey(jobName: string): string {
+  return `scheduler-next:${jobName}`;
 }
 
 /** Every started job, so a shutdown can stop them all. */
@@ -178,6 +183,11 @@ export class ScheduledJob {
   private wakeRegistered = false;
   /** `next` threw and has not answered since (the notification is raised once per streak). */
   private nextFailing = false;
+  /**
+   * A stall notification of this job may still be open (from before this process started): the
+   * first answer of `next` resolves it, as does the answer that ends a streak.
+   */
+  private nextErrorMayBeOpen = true;
 
   constructor(private readonly spec: ScheduledJobSpec) {}
 
@@ -233,6 +243,16 @@ export class ScheduledJob {
       this.nextFailing = false;
       console.log(`${this.spec.name} — next run answered again; the job is scheduled`);
     }
+    if (this.nextErrorMayBeOpen) {
+      try {
+        resolveAppMessages(nextErrorConditionKey(this.spec.name));
+        this.nextErrorMayBeOpen = false;
+      } catch (resolveErr) {
+        console.error(
+          `${this.spec.name} — could not resolve the stall notification: ${resolveErr instanceof Error ? resolveErr.message : resolveErr}`
+        );
+      }
+    }
     if (at == null) return;
     this.timerAtMs = at;
     // Due already (a source falling stale, a job's first run): run now, not a macrotask later.
@@ -268,14 +288,20 @@ export class ScheduledJob {
     );
     if (!this.nextFailing) {
       this.nextFailing = true;
+      this.nextErrorMayBeOpen = true;
+      const key = nextErrorConditionKey(this.spec.name);
       try {
-        insertAppMessage(
-          "notification",
-          nextErrorNotificationTitle(this.spec.name),
-          `The ${this.spec.name} job could not work out when to run next: ${msg}. ` +
-            `It asks again every ${Math.round(NEXT_ERROR_RETRY_MS / 60_000)} minutes and runs once it gets an answer; ` +
-            `no further notification is raised until it has recovered.`
-        );
+        if (!hasOpenAppMessage(key)) {
+          insertAppMessage(
+            "notification",
+            nextErrorNotificationTitle(this.spec.name),
+            `The ${this.spec.name} job could not work out when to run next: ${msg}. ` +
+              `It asks again every ${Math.round(NEXT_ERROR_RETRY_MS / 60_000)} minutes and runs once it gets an answer; ` +
+              `this notification stays open until it does.`,
+            // A scheduled job (sync, backup, publish…) is no queue job.
+            { conditionKey: key, jobId: null }
+          );
+        }
       } catch (notifyErr) {
         console.error(
           `${this.spec.name} — could not raise the notification: ${notifyErr instanceof Error ? notifyErr.message : notifyErr}`

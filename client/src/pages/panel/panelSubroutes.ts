@@ -6,9 +6,9 @@ import { DEMO_BUILD } from "../../dashboardPath";
  * (AppSidebar) all derive from this list so they can never drift.
  */
 export const PANEL_SUBROUTES = [
-  { slug: "notifications", labelKey: "panel.notificationsTitle" },
+  { slug: "activity", labelKey: "panel.activityTitle" },
   { slug: "accounts", labelKey: "panel.accountsTitle" },
-  { slug: "import-sync", labelKey: "panel.importSyncTitle" },
+  { slug: "documents", labelKey: "panel.documentsTitle" },
   { slug: "mirror-pairs", labelKey: "panel.mirrorPairsTitle" },
   // Refused by the public demo's server (`npm run demo:visits` reads it there).
   { slug: "usage", labelKey: "panel.usageTitle", hiddenOnDemo: true },

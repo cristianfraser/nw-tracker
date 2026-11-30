@@ -139,7 +139,7 @@ function UsageRows({
       </OpenRows>
       {hasHidden ? (
         <Button variant="ghost" onClick={() => setExpanded((e) => !e)}>
-          {expanded ? t("table.showLess") : t("notifications.showMore")}
+          {expanded ? t("table.showLess") : t("table.showMore")}
         </Button>
       ) : null}
     </>

@@ -236,8 +236,8 @@
             "es": "Bancos, tarjetas, corredoras y fondos de pensiones se leen cada noche y se revisan cada hora."
           },
           "link": {
-            "en": "Import sync",
-            "es": "Sincronización"
+            "en": "Run history",
+            "es": "Historial de corridas"
           }
         },
         "market": {
@@ -348,8 +348,8 @@
             "es": "Cada importación debe calzar con los totales, saldos y cupos del propio banco; una diferencia genera un aviso."
           },
           "link": {
-            "en": "Notifications",
-            "es": "Notificaciones"
+            "en": "Activity",
+            "es": "Actividad"
           }
         }
       },
@@ -588,8 +588,8 @@
             "es": "Servidor"
           },
           "link": {
-            "en": "Notifications",
-            "es": "Notificaciones"
+            "en": "Activity",
+            "es": "Actividad"
           },
           "keepFresh": {
             "en": "↑ keep built payloads fresh",
@@ -1965,17 +1965,17 @@
       "en": "Control panel sections",
       "es": "Secciones del panel de control"
     },
-    "notificationsTitle": {
-      "en": "Notifications",
-      "es": "Notificaciones"
-    },
     "accountsTitle": {
       "en": "Accounts",
       "es": "Accounts"
     },
-    "importSyncTitle": {
-      "en": "Import sync",
-      "es": "Import sync"
+    "activityTitle": {
+      "en": "Activity",
+      "es": "Actividad"
+    },
+    "documentsTitle": {
+      "en": "Documents",
+      "es": "Documentos"
     },
     "settingsTitle": {
       "en": "Settings",
@@ -2398,40 +2398,70 @@
   "messages": {
     "readAt": {
       "en": "Read {{when}}",
-      "es": "Leído {{when}}"
+      "es": "Leída {{when}}"
     },
     "new": {
       "en": "new",
       "es": "nuevo"
+    },
+    "resolvedAt": {
+      "en": "Resolved {{when}}",
+      "es": "Resuelta {{when}}"
+    },
+    "status": {
+      "open": {
+        "en": "Open",
+        "es": "Abierta"
+      },
+      "resolved": {
+        "en": "Resolved",
+        "es": "Resuelta"
+      },
+      "notice": {
+        "en": "Notice",
+        "es": "Aviso"
+      }
     }
   },
-  "notifications": {
+  "activity": {
     "unreadBadge": {
       "en": "{{count}} unread",
       "es": "{{count}} sin leer"
     },
-    "empty": {
-      "en": "No notifications.",
-      "es": "Sin notificaciones."
+    "attention": {
+      "title": {
+        "en": "Needs attention",
+        "es": "Requiere atención"
+      },
+      "allClear": {
+        "en": "All clear: nothing needs attention.",
+        "es": "Todo en orden: nada requiere atención."
+      },
+      "showJob": {
+        "en": "Show job #{{id}} in the queue",
+        "es": "Ver el trabajo #{{id}} en la cola"
+      },
+      "markRead": {
+        "en": "Mark all read",
+        "es": "Marcar todo como leído"
+      },
+      "markReadPending": {
+        "en": "Marking…",
+        "es": "Marcando…"
+      }
     },
-    "showMore": {
-      "en": "Show more…",
-      "es": "Mostrar más…"
-    },
-    "showLess": {
-      "en": "Show less…",
-      "es": "Mostrar menos…"
+    "other": {
+      "title": {
+        "en": "Other activity",
+        "es": "Otra actividad"
+      },
+      "empty": {
+        "en": "No messages outside the queue's jobs.",
+        "es": "Sin mensajes fuera de los trabajos de la cola."
+      }
     }
   },
   "importSync": {
-    "syncLogTitle": {
-      "en": "Sync log",
-      "es": "Registro de sync"
-    },
-    "logsEmpty": {
-      "en": "No sync entries.",
-      "es": "Sin entradas de sync."
-    },
     "availableDocumentsTitle": {
       "en": "Available documents",
       "es": "Documentos disponibles"
@@ -3102,6 +3132,26 @@
       "factError": {
         "en": "Error",
         "es": "Error"
+      },
+      "messagesTitle": {
+        "en": "Messages",
+        "es": "Mensajes"
+      },
+      "openNotifications": {
+        "en": "{{count}} open",
+        "es": "{{count}} abiertas"
+      },
+      "openNotificationsOne": {
+        "en": "1 open",
+        "es": "1 abierta"
+      },
+      "notifications": {
+        "en": "{{count}} notifications",
+        "es": "{{count}} notificaciones"
+      },
+      "notificationsOne": {
+        "en": "1 notification",
+        "es": "1 notificación"
       }
     }
   },
@@ -4875,6 +4925,10 @@
     "showMoreRows": {
       "en": "Show more ({{count}})",
       "es": "Mostrar más ({{count}})"
+    },
+    "showMore": {
+      "en": "Show more…",
+      "es": "Mostrar más…"
     },
     "showLess": {
       "en": "Show less…",

@@ -14,7 +14,7 @@ each coordinates with the others by a different trick:
 | Work | Started by | Today's coordination |
 | --- | --- | --- |
 | Nightly / hourly ingest runs | `ingestRunScheduler.ts` (30 s tick) | `ingest_runs` row per slot; `decideIngestRun` waits while one is `requested`; the ingest service answers 409 busy |
-| Manual «Run now» | import sync page | refused while a run is in flight |
+| Manual «Run now» | Activity page | refused while a run is in flight |
 | Deploys | `com.user.nw-tracker-deploy` (every 3 min) | clock windows (21:40–22:30, :25–:36) plus a poll of the run status |
 | Lost-run cleanup | the scheduler tick | fixed timeouts (3 h nightly, 90 min hourly) |
 
@@ -58,13 +58,17 @@ They join only where they conflict (see «Resources»).
 | `worker` | who claimed it (`ingest-service`, `deploy-agent`, `server`) |
 | `claimed_at`, `heartbeat_at`, `lease_ms` | a running job whose heartbeat is older than its lease is `lost` |
 | `attempt`, `max_attempts` | retry policy per kind |
-| `enqueued_by`, `reason` | `scheduler: 22:00 slot`, `manual: import sync page`, `deploy-agent: origin/main a1b2c3d4` |
+| `enqueued_by`, `reason` | `scheduler: 22:00 slot`, `manual: Activity page`, `deploy-agent: origin/main a1b2c3d4` |
 | `result_json`, `error` | the completion report (an ingest run's steps, a deploy's from/to sha) |
 | `created_at`, `started_at`, `finished_at` | instants, ISO UTC |
 
 `ingest_runs` keeps its kind-specific columns (Santander request/outcome/state, steps) as a detail
-table keyed by `job_id`, so the Santander catch-up and payday rules, `lastDailyRunAt` and the
-import sync page keep reading what they read today.
+table keyed by `job_id`, so the Santander catch-up and payday rules and the Activity page keep
+reading what they read today. Its `recorded_at` (migration 392) is when a run's outcome was
+recorded (a non-dry report, or the run written off as lost): the 22:00 repeat skip and the
+supersede-at-start rule (reported runs only: a lost run covers no slot), the days since the last
+successful nightly and the hourly poll's badge rule read it (`latestRecordedIngestRun`), never the
+run messages.
 
 ### Resources
 
@@ -93,7 +97,7 @@ poll queued behind a deploy absorbs the next slot (`stale_after` = the next slot
     the service it enqueues `ingest.<kind>` with `not_before` = the slot and the request extras
     computed at start time, not at enqueue time — the Santander rules read the state when the job
     starts);
-  - «Run now» on the import sync page (`enqueued_by = manual`, `not_before = now`);
+  - «Run now» on the Activity page (`enqueued_by = manual`, `not_before = now`);
   - the deploy agent (`POST /api/jobs` `{kind: deploy, sha}` when `origin/main` moved);
   - `npm run job -- <kind> …` for maintenance scripts that must not overlap ingest runs.
 - **Executor** (in the server, replaces `ingestSchedulerTick`'s dispatch): every tick and on every
@@ -124,10 +128,14 @@ poll queued behind a deploy absorbs the next slot (`stale_after` = the next slot
 
 ## Visibility
 
-The import sync page's «Corridas de banco y correo» becomes the queue: running (with its
+The Activity page's «Corridas de banco y correo» becomes the queue: running (with its
 resources and last heartbeat), queued (with why it waits: «waiting for ingest-service, held by
 nightly run 812»), recent history; actions «Run now», «Cancel» (queued only) and «Retry» (failed).
-`GET /api/jobs` serves it; the client only renders (the server computes the «waiting for» text).
+`GET /api/import-sync/jobs` serves it; the client only renders (the server computes the «waiting for» text).
+Each job carries `messages`: the app messages it caused (`app_messages.job_id`, migration 391 —
+its run report, what its ingest requests wrote, «Job lost», the deploy's outcome), oldest first,
+and the server's counts of its notifications and of those still open: a job's row lists its
+messages when opened and, closed, shows beside its state whether a notification is still open.
 
 ## Phases
 
@@ -142,7 +150,7 @@ nightly run 812»), recent history; actions «Run now», «Cancel» (queued only
 3. **Deploys through the queue.** `scripts/server-deploy.sh` enqueues and claims instead of
    checking clock windows and run status; `server-restart` resource; the deploy outcome lands in
    `jobs` (and the app messages, as now). Remove the 21:40–22:30 / :25–:36 windows.
-4. **Queue page** on the import sync page.
+4. **Queue page** on the Activity page.
 5. **Maintenance jobs.** `npm run job -- maintenance <script> …` for repair/backfill scripts that
    write history, holding `db-maintenance`; document in AGENTS.md which scripts must go through it.
 6. (Optional) **Per-institution resources** so a bank-only retry can run beside an e-mail poll,

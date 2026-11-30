@@ -82,7 +82,7 @@ function noticeCopy(n: RatesCoverageNotice, t: (key: string, vars?: Record<strin
 
 /**
  * What is wrong with the stored rate history, one row per problem (the server's
- * `coverage_notices`), opening into its figures and a link to the import sync page. Renders
+ * `coverage_notices`), opening into its figures and a link to the Activity page. Renders
  * nothing when there is none.
  */
 export function RatesCoverageNotices({
@@ -98,7 +98,7 @@ export function RatesCoverageNotices({
 }) {
   const { t } = useTranslation();
   if (notices.length === 0 && !syncStale) return null;
-  const syncLink = <Link to="/panel/import-sync">{t("panel.importSyncTitle")}</Link>;
+  const syncLink = <Link to="/panel/activity">{t("panel.activityTitle")}</Link>;
   return (
     <PageGridTile id="rates-coverage" className={loadableClass(loading)} aria-label={t("rates.coverage.title")}>
       <OpenRows>

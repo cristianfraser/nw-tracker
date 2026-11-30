@@ -9,16 +9,14 @@
  * self-check) are findings about the data, not a broken source.
  *
  * - Once a streak is older than {@link SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS}, the next failed attempt
- *   raises one `notification`; while it stays broken, one more each
- *   {@link SYNC_SOURCE_FAILING_RENOTIFY_AFTER_MS}.
- * - The success that ends a streak writes «Sync source recovered»: a `notification` when the streak
- *   had been notified (the notifications tab lists notifications only, so a log row would leave the
- *   outage reading as unresolved — the lesson `dailyRunLog.ts` records), else a `log`.
+ *   raises one `notification` under {@link syncSourceConditionKey}; the streak raises no other
+ *   (`notified_at` marks it notified).
+ * - The success that ends a streak resolves that key and writes «Sync source recovered» as a `log`.
  * - A dry run records nothing; a source the deployment never runs is never attempted and never recorded.
  *
  * Retry cadence is untouched: this module only reads what the steps did.
  */
-import { insertAppMessage } from "./appMessages.js";
+import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
@@ -34,14 +32,13 @@ import type { GlobalSyncSource } from "./syncSourceIds.js";
  */
 export const SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS = 12 * 60 * 60_000;
 
-/**
- * «One more per further day»: 23 h rather than 24 so a source attempted once a day at the same wall
- * time (whose attempts land a few seconds either side of 24 h apart) repeats daily, not every other day.
- */
-export const SYNC_SOURCE_FAILING_RENOTIFY_AFTER_MS = 23 * 60 * 60_000;
-
 export const SYNC_SOURCE_FAILING_TITLE_PREFIX = "Sync source failing: ";
 export const SYNC_SOURCE_RECOVERED_TITLE_PREFIX = "Sync source recovered: ";
+
+/** The condition «Sync source failing» reports, resolved by the source's next successful step. */
+export function syncSourceConditionKey(source: GlobalSyncSource): string {
+  return `sync:${source}`;
+}
 
 export type SyncSourceOutcome = {
   source: GlobalSyncSource;
@@ -99,19 +96,15 @@ function recordFailure(o: SyncSourceOutcome & { ok: false }): void {
   ).run(o.source, at, at, o.message);
   const streak = syncSourceFailureStreak(o.source)!;
   const failingForMs = o.at.getTime() - parseSqliteUtc(streak.failing_since).getTime();
-  if (failingForMs < SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS) return;
-  if (
-    streak.notified_at != null &&
-    o.at.getTime() - parseSqliteUtc(streak.notified_at).getTime() < SYNC_SOURCE_FAILING_RENOTIFY_AFTER_MS
-  ) {
-    return;
-  }
+  if (failingForMs < SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS || streak.notified_at != null) return;
   insertAppMessage(
     "notification",
     `${SYNC_SOURCE_FAILING_TITLE_PREFIX}${o.label}`,
     `${o.label} has failed every attempt since ${chileStamp(streak.failing_since)} ` +
       `(${hoursText(failingForMs)}, ${streak.failures} attempts).\nLast error: ${o.message}\n` +
-      `The sync keeps retrying while the source is stale; this notification is repeated once a day until it succeeds.`
+      `The sync keeps retrying while the source is stale; this notification stays open until it succeeds.`,
+    // The global sync scheduler is no queue job.
+    { conditionKey: syncSourceConditionKey(o.source), jobId: null }
   );
   db.prepare(`UPDATE sync_source_failure_streaks SET notified_at = ? WHERE source = ?`).run(at, o.source);
 }
@@ -120,11 +113,13 @@ function recordSuccess(o: SyncSourceOutcome & { ok: true }): void {
   const streak = syncSourceFailureStreak(o.source);
   if (!streak) return;
   db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = ?`).run(o.source);
+  resolveAppMessages(syncSourceConditionKey(o.source));
   insertAppMessage(
-    streak.notified_at != null ? "notification" : "log",
+    "log",
     `${SYNC_SOURCE_RECOVERED_TITLE_PREFIX}${o.label}`,
     `${o.label} synced again at ${chileStamp(sqliteUtc(o.at))} after failing since ${chileStamp(streak.failing_since)} ` +
-      `(${streak.failures} attempts).\nLast error: ${streak.last_error}`
+      `(${streak.failures} attempts).\nLast error: ${streak.last_error}`,
+    { jobId: null }
   );
 }
 

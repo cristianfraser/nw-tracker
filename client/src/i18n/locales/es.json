@@ -94,7 +94,7 @@
         "tracking": {
           "name": "Seguimiento automático de cuentas",
           "desc": "Bancos, tarjetas, corredoras y fondos de pensiones se leen cada noche y se revisan cada hora.",
-          "link": "Sincronización"
+          "link": "Historial de corridas"
         },
         "market": {
           "name": "Datos de mercado en vivo",
@@ -134,7 +134,7 @@
         "checks": {
           "name": "Controles contra la fuente",
           "desc": "Cada importación debe calzar con los totales, saldos y cupos del propio banco; una diferencia genera un aviso.",
-          "link": "Notificaciones"
+          "link": "Actividad"
         }
       },
       "howTitle": "Cómo funciona",
@@ -233,7 +233,7 @@
         },
         "server": {
           "title": "Servidor",
-          "link": "Notificaciones",
+          "link": "Actividad",
           "keepFresh": "↑ mantienen al día lo ya calculado",
           "parts": {
             "sched": {
@@ -708,9 +708,9 @@
   "panel": {
     "layoutTitle": "Panel de control",
     "subnavAria": "Secciones del panel de control",
-    "notificationsTitle": "Notificaciones",
     "accountsTitle": "Accounts",
-    "importSyncTitle": "Import sync",
+    "activityTitle": "Actividad",
+    "documentsTitle": "Documentos",
     "settingsTitle": "Ajustes",
     "mirrorPairsTitle": "Mirrors históricos",
     "usageTitle": "Uso"
@@ -836,18 +836,30 @@
     }
   },
   "messages": {
-    "readAt": "Leído {{when}}",
-    "new": "nuevo"
+    "readAt": "Leída {{when}}",
+    "new": "nuevo",
+    "resolvedAt": "Resuelta {{when}}",
+    "status": {
+      "open": "Abierta",
+      "resolved": "Resuelta",
+      "notice": "Aviso"
+    }
   },
-  "notifications": {
+  "activity": {
     "unreadBadge": "{{count}} sin leer",
-    "empty": "Sin notificaciones.",
-    "showMore": "Mostrar más…",
-    "showLess": "Mostrar menos…"
+    "attention": {
+      "title": "Requiere atención",
+      "allClear": "Todo en orden: nada requiere atención.",
+      "showJob": "Ver el trabajo #{{id}} en la cola",
+      "markRead": "Marcar todo como leído",
+      "markReadPending": "Marcando…"
+    },
+    "other": {
+      "title": "Otra actividad",
+      "empty": "Sin mensajes fuera de los trabajos de la cola."
+    }
   },
   "importSync": {
-    "syncLogTitle": "Registro de sync",
-    "logsEmpty": "Sin entradas de sync.",
     "availableDocumentsTitle": "Documentos disponibles",
     "ccStatementCurrencyClp": "CLP",
     "ccStatementCurrencyUsd": "USD",
@@ -1035,7 +1047,12 @@
       "factNotBefore": "No antes de",
       "factStarted": "Partió",
       "factFinished": "Terminó",
-      "factError": "Error"
+      "factError": "Error",
+      "messagesTitle": "Mensajes",
+      "openNotifications": "{{count}} abiertas",
+      "openNotificationsOne": "1 abierta",
+      "notifications": "{{count}} notificaciones",
+      "notificationsOne": "1 notificación"
     }
   },
   "detail": {
@@ -1636,6 +1653,7 @@
   },
   "table": {
     "showMoreRows": "Mostrar más ({{count}})",
+    "showMore": "Mostrar más…",
     "showLess": "Mostrar menos…",
     "paginationPrev": "Página anterior",
     "paginationNext": "Página siguiente",

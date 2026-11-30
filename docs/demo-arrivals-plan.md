@@ -64,7 +64,7 @@ bucket, shows in the expense lines, marks the DB written and publishes the stamp
 
 ## Not in this change
 
-- An `ingest_runs` / notification record for the arrival (the import-sync page would show a poll
+- An `ingest_runs` / notification record for the arrival (the Activity page would show a poll
   that brought it). The generated history is Santander/BCI-shaped and the card the story spends on
   today is the US one, which has no feed; it needs its own design.
 - Checking-account arrivals (debits), an About/tour mention.

@@ -4,7 +4,7 @@
  * the run's step passes and its report.
  */
 import type { IngestTaskName, IngestTaskResult } from "nw-tracker-contracts";
-import { insertAppMessage } from "./appMessages.js";
+import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { formatBankBalanceReport, judgeLatestBankAccountBalances } from "./bankAccountBalances.js";
 import {
   bankCupoCaptureIssuers,
@@ -89,7 +89,17 @@ function syntheticCcPaymentsCheck(): TaskOutcome {
 
 const CUPO_TITLE = "Credit card bank cupo";
 /** The notification a balance that stays off after its movements were read raises. */
-const DIFFERS_TITLE = "Bank balance differs from the app";
+export const DIFFERS_TITLE = "Bank balance differs from the app";
+
+/** The condition a card's cupo in one currency differing from the app reports; an agreeing check resolves it. */
+export function bankCupoConditionKey(accountId: number, currency: string): string {
+  return `bank-cupo:${accountId}:${currency}`;
+}
+
+/** The condition a deposit account's balance in one currency differing from the app reports. */
+export function bankBalanceConditionKey(accountId: number, currency: string): string {
+  return `bank-balance:${accountId}:${currency}`;
+}
 
 /**
  * A fresh mismatch is a new one when the latest earlier observation of the same product agreed, or
@@ -103,9 +113,10 @@ function isNewMismatch(diff: number | null, previous: { status: string; diff: nu
  * The bank's own cupo utilizado per card and currency (the latest product summary) against what
  * the app says each card owes. Runs after the movements were read (nightly, and an hourly balance
  * poll that found a difference), so a mismatch here is one the bank's listing did not explain: it
- * raises a notification — once per difference — and the report goes to the log (import sync). The
- * step fails only when the latest feed carried no summary. A capture an earlier run already judged
- * is reported again but raises nothing.
+ * raises a notification per card and currency — once per difference — under
+ * {@link bankCupoConditionKey}, open until a check finds that card and currency agreeing again; the
+ * report goes to the log (import sync). The step fails only when the latest feed carried no summary.
+ * A capture an earlier run already judged is reported again but raises nothing.
  */
 function ccBankCupoCheck(o: TaskOptions): TaskOutcome {
   const issuers = bankCupoCaptureIssuers();
@@ -134,7 +145,17 @@ function ccBankCupoCheckForIssuer(issuer: string, o: TaskOptions): TaskOutcome {
   const newMismatches = run.verdicts.filter(
     (v) => v.fresh && v.status === "mismatch" && isNewMismatch(v.diff, previousBankCupoVerdict(v.snapshot))
   );
-  if (newMismatches.length > 0) insertAppMessage("notification", DIFFERS_TITLE, formatBankCupoReport(newMismatches, accountName));
+  for (const v of newMismatches) {
+    insertAppMessage(
+      "notification",
+      DIFFERS_TITLE,
+      formatBankCupoReport([v], accountName),
+      { conditionKey: bankCupoConditionKey(v.snapshot.account_id, v.snapshot.currency) }
+    );
+  }
+  for (const v of run.verdicts) {
+    if (v.status === "ok") resolveAppMessages(bankCupoConditionKey(v.snapshot.account_id, v.snapshot.currency));
+  }
   return {
     ok: true,
     report: [report, ...(fresh ? [] : [`\n(${run.capture.source_file} was already judged — nothing new to report)`])],
@@ -146,7 +167,8 @@ const BALANCE_TITLE = "Bank account balance";
 /**
  * The balance the bank states for each declared deposit account (`bankAccountBalances.ts`) against
  * its ledger. Runs inside the cupo check step: both read the same product summary of the same
- * session. A mismatch notifies once per difference, like the cupo check; the report is a log.
+ * session. A mismatch notifies once per difference per account and currency, like the cupo check,
+ * under {@link bankBalanceConditionKey}, resolved by a check that finds it agreeing; the report is a log.
  */
 function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
   const verdicts = judgeLatestBankAccountBalances({ recheck: o.recheck });
@@ -154,7 +176,14 @@ function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
   const fresh = verdicts.some((v) => v.fresh);
   if (fresh) insertAppMessage("log", BALANCE_TITLE, report);
   const newMismatches = verdicts.filter((v) => v.fresh && v.status === "mismatch" && isNewMismatch(v.diff, v.previous));
-  if (newMismatches.length > 0) insertAppMessage("notification", DIFFERS_TITLE, formatBankBalanceReport(newMismatches));
+  for (const v of newMismatches) {
+    insertAppMessage("notification", DIFFERS_TITLE, formatBankBalanceReport([v]), {
+      conditionKey: bankBalanceConditionKey(v.account_id, v.currency),
+    });
+  }
+  for (const v of verdicts) {
+    if (v.status === "ok") resolveAppMessages(bankBalanceConditionKey(v.account_id, v.currency));
+  }
   return { ok: true, report: [report, ...(fresh || verdicts.length === 0 ? [] : ["(already judged — nothing new)"])] };
 }
 

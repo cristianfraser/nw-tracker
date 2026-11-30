@@ -14,6 +14,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import { runGlobalSyncAll } from "./globalSyncAll.js";
+import { lastSyncRunAt } from "./syncRunLog.js";
 import { setAggregationInvalidationListener } from "./cacheRegistry.js";
 import { FINTUAL_GOALS } from "./fintualGoals.js";
 
@@ -88,12 +89,14 @@ const maxId = (table: string) => (db.prepare(`SELECT COALESCE(MAX(id), 0) AS m F
 
 let filesDir = "";
 let messagesBefore = 0;
+let lastRunsBefore: { job: string; last_run_at: string }[] = [];
 let fxDailyMaxBefore: string | null = null;
 let fxRatesMaxBefore: string | null = null;
 let invalidations: (string | undefined)[] = [];
 
 beforeAll(() => {
   messagesBefore = maxId("app_messages");
+  lastRunsBefore = db.prepare(`SELECT job, last_run_at FROM scheduled_job_last_runs`).all() as typeof lastRunsBefore;
   fxDailyMaxBefore = (db.prepare(`SELECT MAX(date) AS d FROM fx_daily`).get() as { d: string | null }).d;
   fxRatesMaxBefore = (
     db.prepare(`SELECT MAX(date) AS d FROM fx_rates WHERE base = 'eur' AND quote = 'usd'`).get() as { d: string | null }
@@ -132,7 +135,18 @@ afterEach(() => {
 
 afterAll(() => {
   db.prepare(`DELETE FROM app_messages WHERE id > ?`).run(messagesBefore);
+  db.prepare(`DELETE FROM scheduled_job_last_runs`).run();
+  const restore = db.prepare(`INSERT INTO scheduled_job_last_runs (job, last_run_at) VALUES (?, ?)`);
+  for (const r of lastRunsBefore) restore.run(r.job, r.last_run_at);
 });
+
+/** A last-run stamp no real run carries, so a test can tell whether its run was recorded. */
+const SENTINEL_RUN_AT = "2000-01-01 00:00:00";
+const setLastSyncRun = () =>
+  db.prepare(
+    `INSERT INTO scheduled_job_last_runs (job, last_run_at) VALUES ('global_sync', ?)
+     ON CONFLICT (job) DO UPDATE SET last_run_at = excluded.last_run_at`
+  ).run(SENTINEL_RUN_AT);
 
 const readState = () => JSON.parse(fs.readFileSync(path.join(filesDir, ".global-sync-state.json"), "utf8"));
 
@@ -172,11 +186,14 @@ describe("runGlobalSyncAll: one failing source", () => {
   it("a run whose every step fails still logs and saves the state", async () => {
     routes = [spDownRoute];
     const logBefore = maxId("app_messages");
+    setLastSyncRun();
 
     const code = await runGlobalSyncAll({ sources: ["afp_uno"] });
 
     expect(code).toBe(1);
     expect(syncLogBodiesSince(logBefore)).toHaveLength(1);
+    // The run itself is recorded apart from its log row (the sync panel's «last sync»).
+    expect(lastSyncRunAt()! > SENTINEL_RUN_AT).toBe(true);
     expect(fs.existsSync(path.join(filesDir, ".global-sync-state.json"))).toBe(true);
     // No step recorded a change: no market-data notice.
     expect(invalidations).not.toContain("historical");
@@ -187,6 +204,7 @@ describe("runGlobalSyncAll: dry run", () => {
   it("writes no row, no log and no state", async () => {
     routes = [yahooRoute];
     const logBefore = maxId("app_messages");
+    setLastSyncRun();
 
     const code = await runGlobalSyncAll({ dryRun: true, sources: ["yahoo_fx_usd"] });
 
@@ -194,6 +212,7 @@ describe("runGlobalSyncAll: dry run", () => {
     expect(calls.some((c) => c.url.includes("CLP%3DX") || c.url.includes("CLP=X"))).toBe(true);
     expect(db.prepare(`SELECT MAX(date) AS d FROM fx_daily`).get()).toEqual({ d: fxDailyMaxBefore });
     expect(syncLogBodiesSince(logBefore)).toEqual([]);
+    expect(lastSyncRunAt()).toBe(SENTINEL_RUN_AT);
     expect(fs.existsSync(path.join(filesDir, ".global-sync-state.json"))).toBe(false);
     expect(invalidations).not.toContain("historical");
   });

@@ -34,8 +34,8 @@ export function RowFacts({ facts }: { facts: [label: string, value: ReactNode][]
 }
 
 /**
- * A list of one-line rows that open in place (the app messages, the usage lists, and every panel of the import
- * sync page). One rendering at every width: wide, the list is the grid and each line a subgrid of
+ * A list of one-line rows that open in place (the app messages, the usage lists, and every panel of the
+ * Activity page). One rendering at every width: wide, the list is the grid and each line a subgrid of
  * it, so the cells line up down the list; under 40rem of its own frame a line becomes two or three.
  */
 export function OpenRows({
@@ -49,8 +49,8 @@ export function OpenRows({
   /** Shown instead of the rows once loaded with none. */
   empty?: ReactNode;
   /**
-   * Narrow frames: the lead (a date) stays right of the title instead of taking its own line.
-   * For lists whose rows carry no status and no action (the messages).
+   * Narrow frames: the lead (a date) stays right of the title (and its status) instead of taking
+   * its own line. For lists whose rows carry no action (the messages).
    */
   leadInline?: boolean;
 }) {
@@ -85,6 +85,7 @@ export function OpenRow({
   action,
   children,
   defaultOpen = false,
+  anchorId,
 }: {
   lead?: ReactNode;
   title: ReactNode;
@@ -96,6 +97,8 @@ export function OpenRow({
   action?: ReactNode;
   children?: ReactNode;
   defaultOpen?: boolean;
+  /** The row's element id, for a link that jumps to it. */
+  anchorId?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
@@ -141,7 +144,7 @@ export function OpenRow({
     </>
   );
   return (
-    <div className={cn(styles.row, isOpen && styles.open)} role="listitem" style={cellColumns}>
+    <div id={anchorId} className={cn(styles.row, isOpen && styles.open)} role="listitem" style={cellColumns}>
       <div className={styles.line}>
         {openable ? (
           <button

@@ -1,4 +1,4 @@
-/* The frame of the import sync panels (runs, queue, market sources): a muted line or two saying
+/* The frame of the Activity panels (runs, queue, market sources): a muted line or two saying
    where things stand, over the panel's rows (`ui/OpenRows`). */
 .panel {
   margin: 0 0 1rem;
@@ -8,4 +8,13 @@
   margin: 0 0 0.35rem;
   font-size: var(--font-size-ui);
   line-height: 1.45;
+}
+
+/* An opened job's messages, under its facts. */
+.jobMessages {
+  margin-top: 0.6rem;
+}
+
+.jobMessages h4 {
+  margin: 0 0 0.2rem;
 }

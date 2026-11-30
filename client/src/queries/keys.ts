@@ -98,8 +98,11 @@ export const queryKeys = {
   ratesGlance: (unit: DisplayUnit) => withEntity(["ratesGlance", unit] as const, 1),
   fxBidAskGaps: () => ["fxBidAskGaps"] as const,
   mortgageUfReminder: () => ["mortgageUfReminder"] as const,
+  /** Prefix of every message query (the unread count, the attention list, the unattached list). */
+  messagesAll: () => ["messages"] as const,
   messagesUnread: () => ["messages", "unreadCount"] as const,
-  messages: (kind: "notification" | "log") => ["messages", kind] as const,
+  messagesAttention: () => ["messages", "attention"] as const,
+  messagesUnattached: () => ["messages", "unattached"] as const,
   usageReport: (days: number) => ["usage", "report", days] as const,
   usageEndpointTrend: (key: string, days: number) => ["usage", "trend", key, days] as const,
   syncStatus: () => ["syncStatus"] as const,

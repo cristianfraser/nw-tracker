@@ -11,7 +11,11 @@
   color: var(--muted);
 }
 
-.readAt {
+/* When a notification's condition ended and when it was read. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
   margin-top: 0.4rem;
   font-size: var(--font-size-card-meta);
   color: var(--muted);

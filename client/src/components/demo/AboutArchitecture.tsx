@@ -260,7 +260,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
             <div className={cn(styles.sub, styles.tonePersonal)} data-node="personal">
               <div className={styles.subHead}>
                 <h4 className={styles.subTitle}>{t("demo.about.arch.sources.personal.title")}</h4>
-                <Link to="/panel/import-sync" className={styles.go}>
+                <Link to="/panel/documents" className={styles.go}>
                   {t("demo.about.arch.sources.personal.link")}
                 </Link>
               </div>
@@ -292,7 +292,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
           <StageHeader
             title={t("demo.about.arch.ingest.title")}
             link={
-              <Link to="/panel/import-sync" className={styles.go}>
+              <Link to="/panel/activity" className={styles.go}>
                 {t("demo.about.arch.ingest.link")}
               </Link>
             }
@@ -323,7 +323,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
           <StageHeader
             title={t("demo.about.arch.server.title")}
             link={
-              <Link to="/panel/notifications" className={styles.go}>
+              <Link to="/panel/activity" className={styles.go}>
                 {t("demo.about.arch.server.link")}
               </Link>
             }

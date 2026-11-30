@@ -6,10 +6,10 @@ import {
   type IngestRunKind,
   type IngestRunRequest,
 } from "nw-tracker-contracts";
-import { insertAppMessage } from "./appMessages.js";
+import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { serverConfig } from "./config.js";
 import { ingestFeederHeaders, resolveIngestServiceUrl } from "./ingestFeeder.js";
-import { DAILY_RUN_REPEAT_WINDOW_MINUTES, lastDailyRunAt } from "./dailyRunLog.js";
+import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
 import {
   decideAfcFetch,
   decideAfpUnoFetch,
@@ -27,6 +27,7 @@ import { latestUnemploymentFundContributionPeriod } from "./unemploymentFundBala
 import {
   lastAnsweredSlot,
   lastJobSlot,
+  latestRecordedIngestRun,
   lastMetlifeReadRequestedAt,
   latestLiderState,
   latestSantanderState,
@@ -61,6 +62,8 @@ import { ScheduledJob, atStartThen, nextAlignedMs } from "./schedulerKernel.js";
 const TICK_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 export const INGEST_UNREACHABLE_TITLE = "Ingest service unreachable";
+/** The condition that notification reports; resolved by the next dispatch the service answers. */
+export const INGEST_UNREACHABLE_CONDITION_KEY = "ingest-unreachable";
 /** The worker name of jobs the ingest service runs (the resource it holds, as a worker). */
 export const INGEST_SERVICE_WORKER = INGEST_SERVICE_RESOURCE;
 
@@ -73,11 +76,12 @@ export function ingestSchedulerEnabled(): boolean {
   return serverConfig().ingestScheduler;
 }
 
-
-function storedUtc(value: string | null): Date | null {
-  if (!value) return null;
-  const d = new Date(`${value.trim().replace(" ", "T")}Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
+/**
+ * When the latest nightly run that reported was recorded (clean or failed), or null. A run written
+ * off as lost covers no slot: the hourly poll that waited behind it still runs.
+ */
+function lastNightlyRecordedAt(): Date | null {
+  return latestRecordedIngestRun("nightly", { reportedOnly: true })?.at ?? null;
 }
 
 export type FeederAnswer =
@@ -169,7 +173,7 @@ function extrasNote(e: RunRequestExtras): string {
 
 export const SCHEDULER_ENQUEUED_BY = "scheduler";
 export const MANUAL_ENQUEUED_BY = "manual";
-export const MANUAL_RUN_REASON = "manual: requested from the import sync page";
+export const MANUAL_RUN_REASON = "manual: requested from the Activity page";
 const HOUR_MS = 3_600_000;
 /** A run the service did not take (busy, or silent) is offered again after this long. */
 export const INGEST_DISPATCH_RETRY_MS = TICK_MS;
@@ -232,7 +236,7 @@ export function ingestSchedulerTick(now: Date): IngestTickOutcome {
     now,
     lastNightlySlot: laterOf(lastAnsweredSlot("nightly"), lastJobSlot("nightly")),
     lastHourlySlot: laterOf(lastAnsweredSlot("hourly"), lastJobSlot("hourly")),
-    lastDailyRunAt: storedUtc(lastDailyRunAt()),
+    lastDailyRunAt: lastNightlyRecordedAt(),
     // 07:00 on the 11th while the cycle's lender quote is missing: the bank posted the cuota overnight.
     extraHourlySlot: metlifeQuoteSlotAtOrBefore(now, metlifeReadInputs().latestQuoteDueOn),
   });
@@ -256,7 +260,7 @@ export function ingestSchedulerTick(now: Date): IngestTickOutcome {
  */
 function coveredByDailyRun(job: JobRow, kind: IngestRunKind, slot: Date, now: Date): string | null {
   if (job.enqueued_by !== SCHEDULER_ENQUEUED_BY) return null;
-  const last = storedUtc(lastDailyRunAt());
+  const last = lastNightlyRecordedAt();
   if (!last) return null;
   if (kind === "nightly") {
     if (last.getTime() >= slot.getTime()) return `a daily run finished at ${last.toISOString()}, after the slot`;
@@ -307,6 +311,7 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     metlife_read: extras.metlifeRead,
     lider_fetch: extras.liderFetch,
   });
+  if (answer.status !== "unreachable") resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);
   if (answer.status === "accepted") {
     console.log(`ingest-runs: ${kind} run ${runId} (job ${job.id}) started (${job.reason}${extrasNote(extras)})`);
     return "started";
@@ -326,7 +331,9 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
       INGEST_UNREACHABLE_TITLE,
       `The ${kind} run for ${slot.toISOString()} could not start: the ingest service at ${resolveIngestServiceUrl()} ` +
         `did not answer (${answer.detail}). It stays queued and is offered again every ${INGEST_DISPATCH_RETRY_MS / 1000} s; ` +
-        `check the com.user.nw-tracker-ingest LaunchAgent.`
+        `check the com.user.nw-tracker-ingest LaunchAgent.`,
+      // The queued job it is about: it stays queued and is offered again.
+      { conditionKey: INGEST_UNREACHABLE_CONDITION_KEY, jobId: job.id }
     );
   }
   if (!ctx.notified.has(`logged|${slotKey}|${answer.status}`)) {

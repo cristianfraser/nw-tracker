@@ -3,11 +3,12 @@ import { markIngestRunSkipped } from "./ingestRuns.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { cancelJob, ingestRunKindOfJob, jobById, listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
 import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
+import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
 
 /**
- * The job queue as the import sync page shows it (docs/job-queue-plan.md, phase 4): what runs,
+ * The job queue as the Activity page shows it (docs/job-queue-plan.md, phase 4): what runs,
  * what waits and why, recent history, and which actions each row allows. The server words
  * nothing: the wait reason is structured and the client translates it.
  */
@@ -41,6 +42,11 @@ export type JobView = {
   waiting: JobWaitView | null;
   /** The ingest run this job is (its outcome), when it has one. */
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
+  /** The messages this job caused (`app_messages.job_id`), oldest first. */
+  messages: AppMessageRow[];
+  /** How many of `messages` are notifications, and how many of those report a condition still open. */
+  notification_count: number;
+  open_notification_count: number;
   can_cancel: boolean;
   can_retry: boolean;
 };
@@ -84,31 +90,40 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
   const running = listJobsByStatus("running");
   const queued = listJobsByStatus("queued");
   const recent = listRecentFinishedJobs(recentLimit);
-  const runs = ingestRunsByJob([...running, ...queued, ...recent].map((j) => j.id));
+  const ids = [...running, ...queued, ...recent].map((j) => j.id);
+  const runs = ingestRunsByJob(ids);
+  const messages = appMessagesByJob(ids);
   const schedulerOn = ingestSchedulerEnabled();
-  const view = (j: JobRow): JobView => ({
-    id: j.id,
-    kind_slug: kindSlug(j.kind),
-    status: j.status,
-    reason: j.reason,
-    enqueued_by: j.enqueued_by,
-    resources: JSON.parse(j.resources_json) as string[],
-    worker: j.worker,
-    created_at: j.created_at,
-    not_before: j.not_before,
-    started_at: j.started_at,
-    finished_at: j.finished_at,
-    heartbeat_at: j.heartbeat_at,
-    lease_expires_at:
-      j.status === "running"
-        ? new Date(leaseExpiresAt({ id: j.id, kind: j.kind, resources: [], claimed_at: j.claimed_at, heartbeat_at: j.heartbeat_at, lease_ms: j.lease_ms })).toISOString()
-        : null,
-    error: j.error,
-    waiting: j.status === "queued" && waiting.has(j.id) ? waitView(waiting.get(j.id)!) : null,
-    ingest_run: runs.get(j.id) ?? null,
-    can_cancel: j.status === "queued",
-    can_retry: schedulerOn && ingestRunKindOfJob(j.kind) != null && (j.status === "failed" || j.status === "lost"),
-  });
+  const view = (j: JobRow): JobView => {
+    const own = messages.get(j.id)!;
+    const notifications = own.filter((m) => m.kind === "notification");
+    return {
+      id: j.id,
+      kind_slug: kindSlug(j.kind),
+      status: j.status,
+      reason: j.reason,
+      enqueued_by: j.enqueued_by,
+      resources: JSON.parse(j.resources_json) as string[],
+      worker: j.worker,
+      created_at: j.created_at,
+      not_before: j.not_before,
+      started_at: j.started_at,
+      finished_at: j.finished_at,
+      heartbeat_at: j.heartbeat_at,
+      lease_expires_at:
+        j.status === "running"
+          ? new Date(leaseExpiresAt({ id: j.id, kind: j.kind, resources: [], claimed_at: j.claimed_at, heartbeat_at: j.heartbeat_at, lease_ms: j.lease_ms })).toISOString()
+          : null,
+      error: j.error,
+      waiting: j.status === "queued" && waiting.has(j.id) ? waitView(waiting.get(j.id)!) : null,
+      ingest_run: runs.get(j.id) ?? null,
+      messages: own,
+      notification_count: notifications.length,
+      open_notification_count: notifications.filter((m) => m.condition_key != null && m.resolved_at == null).length,
+      can_cancel: j.status === "queued",
+      can_retry: schedulerOn && ingestRunKindOfJob(j.kind) != null && (j.status === "failed" || j.status === "lost"),
+    };
+  };
   return {
     scheduler_enabled: schedulerOn,
     running: running.map(view),

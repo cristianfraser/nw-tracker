@@ -6,10 +6,13 @@ import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
 import {
   LATE_DOCUMENT_TITLE,
   documentLateOn,
+  lateDocumentConditionKey,
   lateDocumentMessage,
   lateDocuments,
+  missingDocumentConditionKeys,
   nextLateDocumentCheckAtMs,
   notifyLateDocuments,
+  resolveArrivedDocuments,
 } from "./lateDocuments.js";
 
 type Payload = Pick<ImportSyncDocumentCoveragePayload, "months" | "accounts" | "cells">;
@@ -127,6 +130,23 @@ describe("notifyLateDocuments", () => {
     expect(
       db.prepare(`SELECT document_kind, currency, month FROM late_document_notifications WHERE account_id = ?`).all(accountId)
     ).toEqual([{ document_kind: "cc_statement", currency: "usd", month: "2026-10" }]);
+  });
+
+  it("keeps the notification open while the month is missing and resolves it once the document is in", () => {
+    const acc: ImportSyncDocumentAccount = { account_id: accountId, label: LABEL, document_kind: "cc_statement", cc_statement_currency: "usd" };
+    const key = lateDocumentConditionKey({ account_id: accountId, document_kind: "cc_statement", currency: "usd", month: "2026-10" });
+    notifyLateDocuments(lateDocuments(column(acc, ["2026-10"], ["missing"]), "2026-11-27"));
+    const row = () =>
+      db.prepare(`SELECT condition_key, resolved_at FROM app_messages WHERE condition_key = ?`).get(key) as {
+        condition_key: string;
+        resolved_at: string | null;
+      };
+    expect(row().resolved_at).toBeNull();
+    // Still missing (now past the 60-day window too): stays open.
+    resolveArrivedDocuments(missingDocumentConditionKeys(column(acc, ["2026-10"], ["missing"])));
+    expect(row().resolved_at).toBeNull();
+    resolveArrivedDocuments(missingDocumentConditionKeys(column(acc, ["2026-10"], ["imported"])));
+    expect(row().resolved_at).not.toBeNull();
   });
 });
 

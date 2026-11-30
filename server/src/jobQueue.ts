@@ -279,9 +279,9 @@ export function cancelJob(id: number, now: Date): boolean {
   );
 }
 
-/** The latest finished jobs, newest first. */
+/** The finished jobs that arrived last, newest arrival first (ids are assigned on arrival). */
 export function listRecentFinishedJobs(limit: number): JobRow[] {
   return db
-    .prepare(`SELECT * FROM jobs WHERE status NOT IN ('queued', 'running') ORDER BY COALESCE(finished_at, created_at) DESC, id DESC LIMIT ?`)
+    .prepare(`SELECT * FROM jobs WHERE status NOT IN ('queued', 'running') ORDER BY id DESC LIMIT ?`)
     .all(limit) as JobRow[];
 }

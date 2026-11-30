@@ -313,10 +313,10 @@ export function AppSidebar() {
         label: t(route.labelKey),
         to: `/panel/${route.slug}`,
         end: true,
-        ...(route.slug === "notifications" && unreadPill
+        ...(route.slug === "activity" && unreadPill
           ? {
             badge: unreadPill,
-            badgeAriaLabel: t("notifications.unreadBadge", { count: unreadCount }),
+            badgeAriaLabel: t("activity.unreadBadge", { count: unreadCount }),
           }
           : {}),
       })),

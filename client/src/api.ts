@@ -864,8 +864,9 @@ export const api = {
   deleteWatchlistRow: (id: number) =>
     j<{ ok: boolean }>(`/api/watchlist/${id}`, { method: "DELETE" }),
   messagesUnreadCount: () => j<{ count: number }>("/api/messages/unread-count"),
-  messages: (kind: "notification" | "log") =>
-    j<{ messages: AppMessageRow[] }>(`/api/messages?kind=${kind}`),
+  /** Both kinds of message that no queue job caused (a job's are on its row of the job queue). */
+  unattachedMessages: () => j<import("./types").AppMessagesResponse>("/api/messages?job=none"),
+  messagesAttention: () => j<import("./types").AppMessagesAttentionResponse>("/api/messages/attention"),
   usageReport: (days: import("./types").UsageReportWindow) =>
     j<import("./types").UsageReport>(`/api/usage/report?days=${days}`),
   usageEndpointTrend: (
@@ -1021,11 +1022,3 @@ export const api = {
     }),
 };
 
-export type AppMessageRow = {
-  id: number;
-  kind: "notification" | "log";
-  created_at: string;
-  read_at: string | null;
-  title: string;
-  body: string;
-};

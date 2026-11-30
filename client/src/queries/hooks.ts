@@ -465,10 +465,21 @@ export function useMessagesUnreadCount() {
   });
 }
 
-export function useMessages(kind: "notification" | "log") {
+/** What needs attention (open conditions, unread findings): the server's two blocks. */
+export function useMessagesAttention() {
   return useQuery({
-    queryKey: queryKeys.messages(kind),
-    queryFn: () => api.messages(kind),
+    queryKey: queryKeys.messagesAttention(),
+    queryFn: () => api.messagesAttention(),
+    refetchInterval: 30_000,
+  });
+}
+
+/** Both kinds of message that no queue job caused. */
+export function useUnattachedMessages() {
+  return useQuery({
+    queryKey: queryKeys.messagesUnattached(),
+    queryFn: () => api.unattachedMessages(),
+    refetchInterval: 30_000,
   });
 }
 
@@ -607,7 +618,7 @@ export function useMarkMessagesReadMutation() {
   return useMutation({
     mutationFn: () => api.markMessagesRead(),
     onSuccess: () => {
-      void invalidateResources(queryClient, resources.messagesUnread());
+      void invalidateResources(queryClient, resources.messageReadState());
     },
   });
 }

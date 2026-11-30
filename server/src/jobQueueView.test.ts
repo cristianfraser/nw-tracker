@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { insertAppMessage, listAppMessages, resolveAppMessages, withAppMessageJob } from "./appMessages.js";
+import { DAILY_RUN_MESSAGE_TITLE, HOURLY_EMAIL_RUN_MESSAGE_TITLE, HOURLY_EMAIL_RUN_NOTICES_TITLE } from "./dailyRunLog.js";
 import { db } from "./db.js";
+import { completeIngestRun, markIngestRunRequested } from "./ingestRuns.js";
 import { SCHEDULER_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
 import { claimJob, jobById, markJobLost } from "./jobQueue.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
@@ -62,5 +65,108 @@ describe("job queue view", () => {
     expect(retryJob(nightly.id, at(7))).toEqual({ ok: true });
     const queued = buildJobQueuePayload(at(7)).queued;
     expect(queued).toEqual([expect.objectContaining({ kind_slug: "ingest_nightly", enqueued_by: "manual", reason: `manual: retry of job ${nightly.id}`, waiting: null })]);
+  });
+});
+
+describe("a job's messages", () => {
+  const PREFIX = "vitest-job-messages ";
+  const created: number[] = [];
+  const report = (steps: { label: string; ok: boolean; seconds: number; notices?: string[] }[]) => ({
+    started_at: at(1).toISOString(),
+    finished_at: at(3).toISOString(),
+    exit_code: 0,
+    steps,
+    dry_run: false,
+    activity: true,
+    santander: null,
+    santander_state: { last_attempt_at: null, last_success_at: null, login_latched: false, last_catch_up_attempt_at: null, last_payday_attempt_ymd: null },
+    lider: null,
+    lider_state: null,
+  });
+  /** A run of `kind` through the queue: enqueued, claimed, requested. */
+  function startRun(kind: "nightly" | "hourly"): { jobId: number; runId: number } {
+    const job = enqueueIngestRun(kind, T0, "slot", SCHEDULER_ENQUEUED_BY, T0).job;
+    claimJob(job.id, "ingest-service", at(1));
+    created.push(job.id);
+    return { jobId: job.id, runId: markIngestRunRequested(kind, T0, "slot", at(1), null, job.id) };
+  }
+  // Before the outer afterEach empties the queue: this file's messages go by their job and prefix.
+  afterEach(() => {
+    if (created.length) db.prepare(`DELETE FROM app_messages WHERE job_id IN (${created.map(() => "?").join(",")})`).run(...created);
+    db.prepare(`DELETE FROM app_messages WHERE title LIKE ?`).run(`${PREFIX}%`);
+    created.length = 0;
+  });
+
+  it("lists the run report and what the run's requests wrote under the job, oldest first", () => {
+    const { jobId, runId } = startRun("nightly");
+    const finding = withAppMessageJob(jobId, () => insertAppMessage("log", `${PREFIX}import log`, "1 statement"));
+    const unattached = insertAppMessage("log", `${PREFIX}sync`, "no job");
+    completeIngestRun(runId, report([{ label: "inbox pipeline", ok: true, seconds: 3 }]));
+
+    const job = buildJobQueuePayload(at(4)).recent.find((j) => j.id === jobId)!;
+    expect(job.messages.map((m) => [m.id, m.title, m.job_id])).toEqual([
+      [finding, `${PREFIX}import log`, jobId],
+      [expect.any(Number), DAILY_RUN_MESSAGE_TITLE, jobId],
+    ]);
+    expect(job.messages.some((m) => m.id === unattached)).toBe(false);
+    expect(db.prepare(`SELECT job_id FROM app_messages WHERE id = ?`).get(unattached)).toEqual({ job_id: null });
+  });
+
+  it("attaches an hourly poll's report and its separate notices notification to the poll's job", () => {
+    const { jobId, runId } = startRun("hourly");
+    completeIngestRun(runId, report([{ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Held, not imported: A.pdf"] }]));
+    const job = buildJobQueuePayload(at(4)).recent.find((j) => j.id === jobId)!;
+    expect(job.messages.map((m) => [m.kind, m.title])).toEqual([
+      ["log", HOURLY_EMAIL_RUN_MESSAGE_TITLE],
+      ["notification", HOURLY_EMAIL_RUN_NOTICES_TITLE],
+    ]);
+  });
+
+  it("gives a running and a queued job their messages too, and none to a job that wrote none", () => {
+    const { jobId: running } = startRun("nightly");
+    const queued = enqueueIngestRun("hourly", at(30), ":30 slot", SCHEDULER_ENQUEUED_BY, at(30)).job;
+    created.push(queued.id);
+    insertAppMessage("notification", `${PREFIX}unreachable`, "x", { jobId: queued.id });
+    const p = buildJobQueuePayload(at(31));
+    expect(p.running.find((j) => j.id === running)!.messages).toEqual([]);
+    expect(p.queued.find((j) => j.id === queued.id)!.messages.map((m) => m.title)).toEqual([`${PREFIX}unreachable`]);
+  });
+
+  it("counts a job's notifications and those whose condition is still open", () => {
+    const { jobId } = startRun("nightly");
+    const key = `vitest-job-messages:${jobId}`;
+    insertAppMessage("log", `${PREFIX}log`, "x", { jobId });
+    insertAppMessage("notification", `${PREFIX}finding`, "x", { jobId });
+    insertAppMessage("notification", `${PREFIX}open`, "x", { jobId, conditionKey: key });
+    const counts = () => {
+      const job = buildJobQueuePayload(at(4)).running.find((j) => j.id === jobId)!;
+      return [job.notification_count, job.open_notification_count];
+    };
+    expect(counts()).toEqual([2, 1]);
+    resolveAppMessages(key);
+    expect(counts()).toEqual([2, 0]);
+  });
+
+  it("leaves the job's messages out of the listing that asks for unattached ones only", () => {
+    const { jobId } = startRun("nightly");
+    const attached = insertAppMessage("log", `${PREFIX}attached`, "x", { jobId });
+    const free = insertAppMessage("log", `${PREFIX}free`, "y");
+    const all = listAppMessages("log").map((m) => m.id);
+    expect(all).toEqual(expect.arrayContaining([attached, free]));
+    const unattached = listAppMessages("log", 200, "none");
+    expect(unattached.map((m) => m.id)).toContain(free);
+    expect(unattached.map((m) => m.id)).not.toContain(attached);
+    expect(unattached.every((m) => m.job_id === null)).toBe(true);
+  });
+
+  it("an explicit job wins over the scope, and the scope ends with its call", () => {
+    const { jobId } = startRun("nightly");
+    const none = withAppMessageJob(jobId, () => insertAppMessage("log", `${PREFIX}sync`, "x", { jobId: null }));
+    const after = insertAppMessage("log", `${PREFIX}after`, "x");
+    const rows = db.prepare(`SELECT id, job_id FROM app_messages WHERE id IN (?, ?) ORDER BY id`).all(none, after);
+    expect(rows).toEqual([
+      { id: none, job_id: null },
+      { id: after, job_id: null },
+    ]);
   });
 });

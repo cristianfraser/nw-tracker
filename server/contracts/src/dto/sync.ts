@@ -211,7 +211,7 @@ export type JobWaitView =
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled" | "superseded" | "lost";
 
-/** One job of the queue, as the import sync page shows it. */
+/** One job of the queue, as the Activity page shows it. */
 export interface JobView {
   id: number;
   kind_slug: string;
@@ -229,6 +229,11 @@ export interface JobView {
   error: string | null;
   waiting: JobWaitView | null;
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
+  /** The messages this job caused (`AppMessageDto.job_id`), oldest first. */
+  messages: AppMessageDto[];
+  /** How many of `messages` are notifications, and how many of those report a condition still open. */
+  notification_count: number;
+  open_notification_count: number;
   can_cancel: boolean;
   can_retry: boolean;
 }
@@ -241,4 +246,50 @@ export interface JobQueueResponse {
   recent: JobView[];
   /** How many of `recent` the page shows before «Show more…». */
   recent_shown: number;
+}
+
+export type AppMessageKind = "notification" | "log";
+
+/** One row of `GET /api/messages` (`app_messages`). Timestamps are UTC, `YYYY-MM-DD HH:MM:SS`. */
+export interface AppMessageDto {
+  id: number;
+  kind: AppMessageKind;
+  created_at: string;
+  read_at: string | null;
+  title: string;
+  body: string;
+  /** The recurring condition a notification reports (e.g. `ingest:nightly`); null for a one-shot finding. */
+  condition_key: string | null;
+  /** When a later success ended the condition; null while it is open (and always for keyless rows). */
+  resolved_at: string | null;
+  /** The queue job that caused it (`JobView.id`; its run report, what its documents and tasks found); null for none. */
+  job_id: number | null;
+}
+
+/**
+ * `GET /api/messages?job=`: `any` (default) lists every message; `none` leaves out the ones attached
+ * to a job, which the job queue lists under their job (`JobView.messages`).
+ */
+export const APP_MESSAGES_JOB_FILTERS = ["any", "none"] as const;
+export type AppMessagesJobFilter = (typeof APP_MESSAGES_JOB_FILTERS)[number];
+
+/** `GET /api/messages?kind=`: one kind, or `any` (default) for both. */
+export const APP_MESSAGES_KIND_FILTERS = ["notification", "log", "any"] as const;
+export type AppMessagesKindFilter = (typeof APP_MESSAGES_KIND_FILTERS)[number];
+
+/** `GET /api/messages?kind=&job=`, newest first. */
+export interface AppMessagesResponse {
+  messages: AppMessageDto[];
+}
+
+/**
+ * `GET /api/messages/attention`: what needs the user's attention, newest first in each block.
+ * `open` = every notification that reports a condition still open (`condition_key` set,
+ * `resolved_at` null), read or not; `unread` = every one-shot finding (a notification with no
+ * `condition_key`) not yet read. Marking read clears `unread`; `open` empties only as its
+ * conditions end.
+ */
+export interface AppMessagesAttentionResponse {
+  open: AppMessageDto[];
+  unread: AppMessageDto[];
 }

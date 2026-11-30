@@ -249,7 +249,7 @@ export function Table({
   const { wrapRef, tableRef } = useTableFit(fit);
   const [expanded, setExpanded] = useState(false);
   const [sort, setSort] = useState<TableSortState>(null);
-  const resolvedShowMoreLabel = showMoreLabel ?? i18n.t("notifications.showMore");
+  const resolvedShowMoreLabel = showMoreLabel ?? i18n.t("table.showMore");
   const resolvedShowLessLabel = showLessLabel ?? i18n.t("table.showLess");
 
   const sortableColumns = useMemo(() => parseSortableColumns(header), [header]);

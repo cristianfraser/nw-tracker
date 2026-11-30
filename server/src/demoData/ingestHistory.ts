@@ -1,18 +1,22 @@
 /**
  * The demo's ingest history (docs/demo-about-plan.md, step 4): what the scheduler and the ingest
- * service would have recorded while the fictional person's documents arrived, so «Import sync» and
- * «Notifications» show the pipeline. Generated, like everything else in the demo, from the same
+ * service would have recorded while the fictional person's documents arrived, so the Activity page
+ * shows the pipeline. Generated, like everything else in the demo, from the same
  * story: a nightly run at 22:00 Chile every day, an hourly poll at :30 every hour (it records an
  * app message only when it imported something — a document's mail landed that hour — or failed),
  * the nightly bank checks (card cupo and deposit balances, set to what the ledger says that night,
- * so they agree), and a few rare failures that recover on the next run.
+ * so they agree), a few rare failures that the next clean run resolves, and on the last day one
+ * PDF the inbox holds with a notice (an unread finding for the Activity page's «Needs attention»).
  *
  * Written through the real writers: the job queue (enqueue, claim, complete), the run rows
- * (`markIngestRunRequested`), the run messages (`recordDailyRun` / `recordHourlyEmailRun`, which
- * decide log vs notification and the «Recovered» line), the bank checks (`recordBankCupoCapture`,
- * `applyBankAccountBalances` and the nightly check task). Those writers stamp the wall clock, so
- * every row they write is re-dated to its run right after (oldest first, so «the previous run»
- * reads are right). The demo's scheduler is off, so nothing is appended after the build: the
+ * (`markIngestRunRequested`, with `recorded_at` at the run's end), the run messages
+ * (`recordIngestRunMessage`, which decides log vs notification from the runs recorded before, and
+ * whose clean runs resolve the open failure notifications), the bank
+ * checks (`recordBankCupoCapture`, `applyBankAccountBalances` and the nightly check task). Those
+ * writers stamp the wall clock, so every row they write — and every `resolved_at` they set — is
+ * re-dated to its run right after (oldest first, so «the previous run» reads are right). Every
+ * message a run causes — its report, the night's bank checks — is attached to the run's job, as the
+ * server attaches the real ones (`app_messages.job_id`). The demo's scheduler is off, so nothing is appended after the build: the
  * history ends with the last hourly poll of the night before `today`.
  *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
@@ -21,9 +25,10 @@ import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
 import { ccOwedByCurrency, foreignOwedIn } from "../ccOwedByCurrency.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "../chileDate.js";
-import { recordDailyRun, recordHourlyEmailRun, type DailyRunStep } from "../dailyRunLog.js";
+import type { DailyRunStep } from "../dailyRunLog.js";
+import { withAppMessageJob } from "../appMessages.js";
 import { db } from "../db.js";
-import { markIngestRunRequested } from "../ingestRuns.js";
+import { ingestRunById, markIngestRunRequested, recordIngestRunMessage } from "../ingestRuns.js";
 import { INGEST_SERVICE_WORKER, SCHEDULER_ENQUEUED_BY } from "../ingestRunScheduler.js";
 import { INGEST_TASKS } from "../ingestTasks.js";
 import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js";
@@ -89,6 +94,7 @@ function mailArrivals(ledger: Ledger, person: Person, fromYmd: Ymd, toYmd: Ymd):
 function redateChecks(at: Date, firstMessageId: number): void {
   const stamp = sqliteUtc(at);
   db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(stamp, firstMessageId);
+  redateResolutions(at);
   db.prepare(`UPDATE cc_bank_cupo_captures SET checked_at = ? WHERE checked_at IS NOT NULL AND observed_at = ?`).run(stamp, at.toISOString());
   db.prepare(
     `UPDATE cc_bank_cupo_checks SET checked_at = ? WHERE snapshot_id IN (
@@ -208,7 +214,18 @@ function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boole
   };
 }
 
-function hourlyPlan(r: Rng, slot: Date, docs: readonly MailDoc[], balancePoll: boolean, mailFails: boolean): RunPlan {
+/** A PDF in the inbox that is no bank document: held with a notice (ingest-sources «Held, not imported»). */
+const HELD_SCAN_NOTICE =
+  "Held, not imported: Scan 2.pdf — readable, with no bank document word in it; kept in cfraser/inbox/held/";
+
+function hourlyPlan(
+  r: Rng,
+  slot: Date,
+  docs: readonly MailDoc[],
+  balancePoll: boolean,
+  mailFails: boolean,
+  heldScan: boolean
+): RunPlan {
   const failing = mailFails ? r.pick(["Santander e-mail documents", "Transfer mails"] as const) : null;
   const has = (label: MailDoc["label"]) => docs.some((d) => d.label === label);
   const steps: DailyRunStep[] = [
@@ -216,7 +233,9 @@ function hourlyPlan(r: Rng, slot: Date, docs: readonly MailDoc[], balancePoll: b
     step(r, "BCI statement e-mail", has("BCI statement e-mail") ? 4 : 1.5, has("BCI statement e-mail") ? 7 : 4),
     step(r, "fetch broker e-mail", 2, 4),
     ...(balancePoll ? [step(r, "Santander balance poll", 24, 37)] : []),
-    ...(docs.length > 0 ? [step(r, "inbox pipeline", 14, 38)] : []),
+    ...(docs.length > 0 || heldScan
+      ? [{ ...step(r, "inbox pipeline", 14, 38), ...(heldScan ? { notices: [HELD_SCAN_NOTICE] } : {}) }]
+      : []),
     step(r, "Transfer mails", 3, 7, failing !== "Transfer mails"),
   ];
   return {
@@ -232,7 +251,7 @@ function hourlyPlan(r: Rng, slot: Date, docs: readonly MailDoc[], balancePoll: b
 }
 
 /** One run through the queue, the run row and its message, re-dated to the run. */
-function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date) => void): void {
+function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number) => void): void {
   const enqueuedAt = new Date(plan.slot.getTime() + r.int(1, 25) * 1000);
   const { job } = enqueueJob(
     {
@@ -256,7 +275,7 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date) => void): void
     plan.santander.request ? { mode: plan.santander.request, reason: plan.santander.reason ?? "" } : null,
     job.id
   );
-  onStarted(start);
+  onStarted(start, job.id);
   const seconds = plan.steps.reduce((s, x) => s + (x.seconds ?? 0), 0);
   const finished = new Date(start.getTime() + Math.round((seconds + r.range(2, 6)) * 1000));
   heartbeatJob(job.id, new Date(Math.min(finished.getTime(), start.getTime() + 60_000)));
@@ -264,7 +283,7 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date) => void): void
   const ok = failedSteps === 0;
   db.prepare(
     `UPDATE ingest_runs SET status = ?, started_at = ?, finished_at = ?, exit_code = ?, failed_steps = ?,
-       steps_json = ?, santander_outcome = ?, activity = ?, dry_run = 0
+       steps_json = ?, santander_outcome = ?, activity = ?, dry_run = 0, recorded_at = ?
      WHERE id = ?`
   ).run(
     ok ? "done" : "failed",
@@ -275,6 +294,7 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date) => void): void
     JSON.stringify(plan.steps),
     plan.santander.outcome,
     plan.activity ? 1 : 0,
+    finished.toISOString(),
     runId
   );
   completeJob(
@@ -287,11 +307,20 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date) => void): void
     finished
   );
   const nowYmd = chileYmd(finished);
-  const recorded =
-    plan.kind === "nightly"
-      ? recordDailyRun(plan.steps, { nowYmd }).message_id
-      : recordHourlyEmailRun(plan.steps, { activity: plan.activity, nowYmd }).message_id;
-  if (recorded != null) db.prepare(`UPDATE app_messages SET created_at = ? WHERE id = ?`).run(sqliteUtc(finished), recorded);
+  const before = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM app_messages`).get() as { id: number }).id;
+  recordIngestRunMessage(ingestRunById(runId)!, { nowYmd });
+  // The run report and, on a poll with notices, its notification: both written at the run's end.
+  db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtc(finished), before);
+  redateResolutions(finished);
+}
+
+/**
+ * A clean run resolved the open failures at the wall clock; it happened at `at`. Runs are written
+ * oldest first, so every earlier resolution is at or before `at` and only this run's are later.
+ */
+function redateResolutions(at: Date): void {
+  const stamp = sqliteUtc(at);
+  db.prepare(`UPDATE app_messages SET resolved_at = ? WHERE resolved_at > ?`).run(stamp, stamp);
 }
 
 function chileYmd(d: Date): Ymd {
@@ -300,7 +329,8 @@ function chileYmd(d: Date): Ymd {
 
 /**
  * Write `person.ingestHistoryDays` days of runs ending the night before `today`. Notifications
- * older than two days are marked read (a visitor's badge shows only the latest).
+ * older than two days are marked read: a visitor's badge, and the Activity page's «Needs
+ * attention», show only the latest findings.
  */
 export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, person: Person, today: Ymd): void {
   const days = person.ingestHistoryDays;
@@ -319,12 +349,14 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
       const bankFails = r.chance(1 / 28);
       const writeNightly = (): void => {
         const plan = nightlyPlan(r, ymd, payslipNights.has(ymd), hasMortgage, bankFails);
-        writeRun(plan, r, (start) => {
-          if (!plan.bankChecks) return;
+        writeRun(plan, r, (start, jobId) => {
+          const checksYmd = plan.bankChecks;
+          if (!checksYmd) return;
           const before = maxMessageId();
           // The checks run once the session's movements are in, about two minutes in.
           const at = new Date(start.getTime() + 2 * 60_000);
-          nightlyBankChecks(ids, person, plan.bankChecks, at);
+          // The checks run in the nightly's «CC bank cupo check» step: their messages are the run's job's.
+          withAppMessageJob(jobId, () => nightlyBankChecks(ids, person, checksYmd, at));
           redateChecks(at, before);
         });
       };
@@ -338,7 +370,9 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         if (hour === 22) writeNightly();
         const docs = arrivals.get(`${ymd} ${String(hour).padStart(2, "0")}`) ?? [];
         const balancePoll = hour !== 21;
-        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240)), r, () => {});
+        // Last day, 09:30: a PDF the inbox holds — the one finding «Needs attention» shows.
+        const heldScan = ymd === lastNight && hour === 9;
+        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), heldScan), r, () => {});
       }
     }
     db.prepare(

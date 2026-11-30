@@ -1,6 +1,13 @@
 /** Global sync status/force, import-sync admin, messages. Split verbatim from index.ts; paths unchanged. */
 import express from "express";
 import {
+  APP_MESSAGES_JOB_FILTERS,
+  APP_MESSAGES_KIND_FILTERS,
+  type AppMessagesAttentionResponse,
+  type AppMessagesResponse,
+} from "nw-tracker-contracts/dto/sync";
+import {
+  appMessagesAttention,
   listAppMessages,
   markAllNotificationsRead,
   unreadNotificationCount,
@@ -32,7 +39,7 @@ import { backfillGenericTransferUniquePurchases } from "../ccExpenseGenericTrans
 import { InputError, writeHandler } from "../inputError.js";
 import { parseBody, queryChoice, queryFlag } from "./shared.js";
 import { genericUniqueMerchantSchema, manualIngestRunSchema, syncForceStaleSchema } from "nw-tracker-contracts/requests/sync";
-import { lastSyncRunCreatedAt } from "../syncRunLog.js";
+import { lastSyncRunAt } from "../syncRunLog.js";
 import { getGlobalSyncSchedulerSnapshot, notifyGlobalSyncScheduler } from "../globalSyncScheduler.js";
 import type { IngestRunKind } from "nw-tracker-contracts";
 import { inFlightIngestRun, latestStartedIngestRun, type IngestRunRow } from "../ingestRuns.js";
@@ -54,7 +61,7 @@ function ingestRunSummary(row: IngestRunRow | null) {
   };
 }
 
-/** The ingest runs the import sync page shows: the one in flight, the latest of each kind, the next slots. */
+/** The ingest runs the Activity page shows: the one in flight, the latest of each kind, the next slots. */
 function ingestRunsStatusPayload(now: Date) {
   const next = nextIngestSlotsAfter(now);
   return {
@@ -93,7 +100,7 @@ app.get("/api/sync/status", (_req, res) => {
   res.json({
     ...syncStatusPayload(),
     scheduler: getGlobalSyncSchedulerSnapshot(),
-    last_sync_at: lastSyncRunCreatedAt(),
+    last_sync_at: lastSyncRunAt(),
   });
 });
 
@@ -108,7 +115,7 @@ app.post("/api/sync/force-stale", writeHandler((req, res) => {
   res.json({
     ...syncStatusPayload(),
     scheduler: getGlobalSyncSchedulerSnapshot(),
-    last_sync_at: lastSyncRunCreatedAt(),
+    last_sync_at: lastSyncRunAt(),
   });
 }));
 
@@ -250,10 +257,19 @@ app.get("/api/messages/unread-count", (_req, res) => {
   res.json({ count: unreadNotificationCount() });
 });
 
+app.get("/api/messages/attention", (_req, res) => {
+  const body: AppMessagesAttentionResponse = appMessagesAttention();
+  res.json(body);
+});
+
 app.get("/api/messages", (req, res) => {
-  const kind = queryChoice(req, res, "kind", ["notification", "log"] as const, "notification");
+  const kind = queryChoice(req, res, "kind", APP_MESSAGES_KIND_FILTERS, "any");
   if (kind == null) return;
-  res.json({ messages: listAppMessages(kind) });
+  // `job=none`: only the messages no queue job caused (the job queue lists the others under their job).
+  const job = queryChoice(req, res, "job", APP_MESSAGES_JOB_FILTERS, "any");
+  if (job == null) return;
+  const body: AppMessagesResponse = { messages: listAppMessages(kind, undefined, job) };
+  res.json(body);
 });
 
 app.post("/api/messages/mark-read", (_req, res) => {

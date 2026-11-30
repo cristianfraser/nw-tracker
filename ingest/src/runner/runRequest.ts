@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES, type IngestRunCompletion, type IngestRunRequest, type SantanderState } from "nw-tracker-contracts";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
+import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
 import { lastSuccessfulSantanderFetchAt } from "../santander/fetchHistory.js";
 import { santanderLoginLatch } from "../santander/loginLatch.js";
@@ -64,6 +65,17 @@ function notifyNightlyFailure(failed: number): void {
   ]);
 }
 
+/**
+ * The environment of the run's steps: the service's, with the run's queue job in
+ * {@link INGEST_JOB_ENV} (so what the steps send lands on that job), or without one.
+ */
+export function runStepEnv(request: Pick<IngestRunRequest, "job_id">, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...base };
+  delete env[INGEST_JOB_ENV];
+  if (request.job_id != null) env[INGEST_JOB_ENV] = String(request.job_id);
+  return env;
+}
+
 export async function runRequestedRun(
   request: IngestRunRequest,
   deps: { makeRunner?: (logFd: number) => StepRunner; gates?: RunGates } = {}
@@ -72,7 +84,7 @@ export async function runRequestedRun(
   const gates = deps.gates ?? readRunGates();
   const dryRun = gates.dryRun;
   const logFd = openRunLog(request.kind);
-  const x = deps.makeRunner?.(logFd) ?? processStepRunner({ cwd: path.join(resolveRepoRoot(), "ingest"), logFd });
+  const x = deps.makeRunner?.(logFd) ?? processStepRunner({ cwd: path.join(resolveRepoRoot(), "ingest"), logFd, env: runStepEnv(request) });
   const startedAt = new Date().toISOString();
   try {
     x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0})`);

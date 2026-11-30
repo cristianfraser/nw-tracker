@@ -59,8 +59,8 @@ const FlowsOverviewPage = lazyPage(() => import("./pages/FlowsOverviewPage"), "F
 const FlowsPlPage = lazyPage(() => import("./pages/FlowsPlPage"), "FlowsPlPage");
 const IncomePage = lazyPage(() => import("./pages/IncomePage"), "IncomePage");
 const AccountsPanelPage = lazyPage(() => import("./pages/panel/AccountsPanelPage"), "AccountsPanelPage");
-const ImportSyncPage = lazyPage(() => import("./pages/panel/ImportSyncPage"), "ImportSyncPage");
-const NotificationsPage = lazyPage(() => import("./pages/panel/NotificationsPage"), "NotificationsPage");
+const ActivityPage = lazyPage(() => import("./pages/panel/ActivityPage"), "ActivityPage");
+const DocumentsPage = lazyPage(() => import("./pages/panel/DocumentsPage"), "DocumentsPage");
 const SettingsPage = lazyPage(() => import("./pages/panel/SettingsPage"), "SettingsPage");
 const MirrorPairsPanelPage = lazyPage(
   () => import("./pages/panel/MirrorPairsPanelPage"),
@@ -69,9 +69,9 @@ const MirrorPairsPanelPage = lazyPage(
 const UsagePanelPage = lazyPage(() => import("./pages/panel/UsagePanelPage"), "UsagePanelPage");
 /** One element per master panel subroute — TS errors here when panelSubroutes.ts grows. */
 const PANEL_SUBROUTE_ELEMENTS: Record<PanelSubrouteSlug, ReactElement> = {
-  notifications: <NotificationsPage />,
+  activity: <ActivityPage />,
   accounts: <AccountsPanelPage />,
-  "import-sync": <ImportSyncPage />,
+  documents: <DocumentsPage />,
   "mirror-pairs": <MirrorPairsPanelPage />,
   usage: <UsagePanelPage />,
   settings: <SettingsPage />,
@@ -170,7 +170,7 @@ function AppTree() {
             <Route path="/tax-return" element={<TaxReturnPage />} />
             <Route path="/watchlist" element={<WatchlistPage />} />
             <Route path="/panel" element={<ControlPanelLayout />}>
-              <Route index element={<Navigate to="notifications" replace />} />
+              <Route index element={<Navigate to="activity" replace />} />
               {VISIBLE_PANEL_SUBROUTES.map((route) => (
                 <Route
                   key={route.slug}

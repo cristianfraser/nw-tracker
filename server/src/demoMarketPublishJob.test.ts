@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseServerConfig } from "./config.js";
 import {
   DEMO_MARKET_PUBLISH_STALE_MS,
-  demoMarketPublishSuccessMessage,
+  demoMarketPublishSuccessBody,
   demoMarketPublishToken,
   firstDemoMarketPublishMs,
   nextNightlyDemoMarketPublishMs,
@@ -34,13 +34,8 @@ describe("demo market publish schedule", () => {
     expect(parseServerConfig({ DEMO_MARKET_PUBLISH_ENABLED: "0" }).demoMarketPublish).toBe(false);
   });
 
-  it("notifies the first success after a failure, logs the others", () => {
+  it("words a success with what was uploaded", () => {
     const outcome = { complete_through: "2026-11-08", bytes: 300_000, url: "https://example.test/a" };
-    const clean = { last_success_at: null, last_complete_through: null, last_attempt_at: null, last_error: null };
-    expect(demoMarketPublishSuccessMessage(clean, outcome).kind).toBe("log");
-    const failed = { ...clean, last_attempt_at: "2026-11-09T00:21:00Z", last_error: "the script printed no result line" };
-    const m = demoMarketPublishSuccessMessage(failed, outcome);
-    expect(m.kind).toBe("notification");
-    expect(m.body).toContain("Recovered: the previous attempt (2026-11-09T00:21:00Z) had failed: the script printed no result line");
+    expect(demoMarketPublishSuccessBody(outcome)).toBe("Complete through 2026-11-08, 0.29 MiB, uploaded to https://example.test/a.");
   });
 });

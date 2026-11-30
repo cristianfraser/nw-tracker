@@ -4,10 +4,10 @@ import { db } from "./db.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
-import { runIngestTask } from "./ingestTasks.js";
+import { bankBalanceConditionKey, runIngestTask } from "./ingestTasks.js";
 
 const NUMBER = "005199990177";
-const REFS = ["vitest-summary-a", "vitest-summary-b", "vitest-summary-c", "vitest-summary-d"];
+const REFS = ["vitest-summary-a", "vitest-summary-b", "vitest-summary-c", "vitest-summary-d", "vitest-summary-e"];
 const DIFFERS = "Bank balance differs from the app";
 let accountId = 0;
 let messageFloor = 0;
@@ -91,6 +91,16 @@ describe("bank product summary (hourly balance poll)", () => {
     // Another amount is another difference.
     applyBankProductSummary(summary(115, "2020-01-06T04:00:00.000Z"), REFS[3]!);
     runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: true });
+    expect(differsNotifications()).toBe(2);
+    const open = () =>
+      db
+        .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE id > ? AND condition_key = ? AND resolved_at IS NULL`)
+        .get(messageFloor, bankBalanceConditionKey(accountId, "usd")) as { n: number };
+    expect(open().n).toBe(2);
+    // The account agrees again: both notifications of its difference are resolved, none is added.
+    applyBankProductSummary(summary(100, "2020-01-06T05:00:00.000Z"), REFS[4]!);
+    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: true });
+    expect(open().n).toBe(0);
     expect(differsNotifications()).toBe(2);
   });
 });

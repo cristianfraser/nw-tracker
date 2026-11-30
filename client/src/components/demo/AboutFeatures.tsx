@@ -15,7 +15,7 @@ type Feature = { id: string; to: string; icon: ReactNode };
 const FEATURES: readonly Feature[] = [
   {
     id: "tracking",
-    to: "/panel/import-sync",
+    to: "/panel/activity",
     icon: (
       <>
         <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
@@ -92,7 +92,7 @@ const FEATURES: readonly Feature[] = [
   },
   {
     id: "checks",
-    to: "/panel/notifications",
+    to: "/panel/activity",
     icon: (
       <>
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />

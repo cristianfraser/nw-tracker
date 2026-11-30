@@ -32,6 +32,21 @@ export function envValue(key: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The queue job of the run a step belongs to: the runner puts it in each step's environment, and
+ * every request the step's command sends names it (`INGEST_JOB_HEADER`), so the server attaches
+ * what the step's documents and tasks write to that job. Unset for a command run by hand.
+ */
+export const INGEST_JOB_ENV = "NW_INGEST_JOB_ID";
+
+/** {@link INGEST_JOB_ENV} as a job id; anything but a positive integer throws. */
+export function stepJobId(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env[INGEST_JOB_ENV];
+  if (raw === undefined || raw === "") return undefined;
+  if (!/^[1-9]\d*$/.test(raw)) throw new Error(`${INGEST_JOB_ENV} must be a job id, got «${raw}»`);
+  return Number(raw);
+}
+
 export function resolveServerUrl(): string {
   return envValue("SERVER_URL") ?? DEFAULT_SERVER_URL;
 }
@@ -44,10 +59,12 @@ export function resolveServerUrl(): string {
 export function ingestClient(): IngestClient {
   const token = envValue("INGEST_TOKEN");
   const url = resolveServerUrl();
+  const jobId = stepJobId();
   return createIngestClient({
     baseUrl: url,
     feederId: INGEST_FEEDER_ID,
     ...(token ? { token } : {}),
+    ...(jobId != null ? { jobId } : {}),
     onRetry: ({ pathname, code, attempt, delayMs }) =>
       log(`server: no answer from ${url} for ${pathname} (${code}) on attempt ${attempt}; retrying in ${delayMs / 1000} s`),
   });

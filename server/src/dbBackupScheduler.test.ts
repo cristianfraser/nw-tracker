@@ -46,6 +46,12 @@ const tempFiles = (dir: string) => fs.readdirSync(dir).filter((n) => n.startsWit
 
 const notifications = (title: string) =>
   (db.prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE kind = 'notification' AND title = ?`).get(title) as { c: number }).c;
+const openNotifications = (title: string) =>
+  (
+    db
+      .prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE kind = 'notification' AND title = ? AND resolved_at IS NULL`)
+      .get(title) as { c: number }
+  ).c;
 
 afterAll(() => {
   for (const d of roots) fs.rmSync(d, { recursive: true, force: true });
@@ -120,7 +126,7 @@ describe("backupTick", () => {
     resetDbBackupStateForTest();
   });
 
-  it("still prunes the primary folder when the second copy fails, and notifies that once a day", async () => {
+  it("still prunes the primary folder when the second copy fails, and the next second copy resolves it", async () => {
     const primary = tmpDir();
     // Two snapshots of one old month: retention keeps the newer only.
     fs.writeFileSync(path.join(primary, "20200105-010000-auto-daily.db"), "");
@@ -133,15 +139,26 @@ describe("backupTick", () => {
     expect(names).toContain("20200106-010000-auto-daily.db");
     expect(names.filter((n) => n.endsWith("-auto-daily.db"))).toHaveLength(2);
     expect(notifications(DB_BACKUP_SECONDARY_FAILED_TITLE)).toBe(1);
+    expect(openNotifications(DB_BACKUP_SECONDARY_FAILED_TITLE)).toBe(1);
     expect(notifications(DB_BACKUP_FAILED_TITLE)).toBe(0);
+
+    resetDbBackupStateForTest();
+    process.env.DB_BACKUP_DIR = tmpDir();
+    await backupTick({ destDir: primary });
+    expect(notifications(DB_BACKUP_SECONDARY_FAILED_TITLE)).toBe(1);
+    expect(openNotifications(DB_BACKUP_SECONDARY_FAILED_TITLE)).toBe(0);
   });
 
-  it("notifies a failed snapshot once per Chile day, however often the check runs", async () => {
+  it("notifies a failed snapshot once while it stays open, and the next snapshot resolves it", async () => {
     delete process.env.DB_BACKUP_DIR;
     const notADir = path.join(tmpDir(), "file");
     fs.writeFileSync(notADir, "");
     await backupTick({ destDir: notADir });
     await backupTick({ destDir: notADir });
     expect(notifications(DB_BACKUP_FAILED_TITLE)).toBe(1);
+    expect(openNotifications(DB_BACKUP_FAILED_TITLE)).toBe(1);
+    await backupTick({ destDir: tmpDir() });
+    expect(notifications(DB_BACKUP_FAILED_TITLE)).toBe(1);
+    expect(openNotifications(DB_BACKUP_FAILED_TITLE)).toBe(0);
   });
 });

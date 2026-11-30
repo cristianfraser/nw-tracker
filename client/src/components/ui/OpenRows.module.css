@@ -1,4 +1,4 @@
-/* Rows that open in place (OpenRows.tsx): the app messages, the usage lists and the import sync panels.
+/* Rows that open in place (OpenRows.tsx): the app messages, the usage lists and the Activity panels.
 
    One rendering at every width. The frame is the container the layout switches on.
 
@@ -195,15 +195,22 @@
       "first first first first";
   }
 
+  /* A message has a status or not: the gaps are the cells' own margins, so an empty status track
+     takes no room. */
   .leadInline .line {
-    grid-template-columns: minmax(0, 1fr) max-content max-content;
-    column-gap: 0.75rem;
+    grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+    column-gap: 0;
   }
 
   .leadInline .toggle {
     grid-template-areas:
-      "title lead chevron"
-      "first first first";
+      "title status lead chevron"
+      "first first first first";
+  }
+
+  .leadInline .status,
+  .leadInline .chevron {
+    margin-left: 0.75rem;
   }
 
   .lead {
@@ -213,6 +220,7 @@
 
   .leadInline .lead {
     margin-top: 0;
+    margin-left: 0.75rem;
   }
 
   .title {

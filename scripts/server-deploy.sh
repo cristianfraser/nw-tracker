@@ -44,7 +44,11 @@ message() { # kind title body
   # its backslash, so a commit title with an apostrophe broke the INSERT (2026-10-30).
   local q="'"
   local esc_title="${2//$q/$q$q}" esc_body="${3//$q/$q$q}"
-  sqlite3 "$DB" "INSERT INTO app_messages (kind, title, body) VALUES ('$1', '$esc_title', '$esc_body');" \
+  # Attached to the claimed deploy job (`app_messages.job_id`), so the job queue lists it under the
+  # deploy's row; a deploy with the server down claims no job and writes none.
+  local job="NULL"
+  [[ "$JOB_ID" =~ ^[0-9]+$ ]] && job="$JOB_ID"
+  sqlite3 "$DB" "INSERT INTO app_messages (kind, title, body, job_id) VALUES ('$1', '$esc_title', '$esc_body', $job);" \
     || log "could not record the message: $2"
 }
 

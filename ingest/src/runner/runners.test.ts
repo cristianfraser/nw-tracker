@@ -6,7 +6,8 @@ import type { StepResult } from "../stepResult.js";
 import { runHourly, type HourlyOptions } from "./hourly.js";
 import { runNightly, type NightlyOptions } from "./nightly.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
-import { santanderVeto } from "./runRequest.js";
+import { INGEST_JOB_ENV, stepJobId } from "../serverApi.js";
+import { runStepEnv, santanderVeto } from "./runRequest.js";
 import { runStepRecord, type StepRunner } from "./steps.js";
 
 /**
@@ -498,5 +499,16 @@ describe("runStepRecord", () => {
     expect(step.notices).toHaveLength(50);
     expect(step.notices?.[48]).toBe("Held, not imported: DOC-48.pdf");
     expect(step.notices?.[49]).toBe("… and 11 more notice(s): see the run log");
+  });
+});
+
+describe("runStepEnv", () => {
+  it("names the run's queue job to its steps, and no stale job when the run has none", () => {
+    const base = { PATH: "/bin", [INGEST_JOB_ENV]: "7" };
+    expect(runStepEnv({ job_id: 42 }, base)).toEqual({ PATH: "/bin", [INGEST_JOB_ENV]: "42" });
+    expect(runStepEnv({ job_id: null }, base)).toEqual({ PATH: "/bin" });
+    expect(stepJobId(runStepEnv({ job_id: 42 }, base))).toBe(42);
+    expect(stepJobId({})).toBeUndefined();
+    expect(() => stepJobId({ [INGEST_JOB_ENV]: "x" })).toThrow(/job id/);
   });
 });

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { insertAppMessage } from "./appMessages.js";
+import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { liveEnvText, serverConfig } from "./config.js";
 import { parseDemoMarketPublishOutcome, type DemoMarketPublishOutcome } from "./demoData/demoMarketArtifact.js";
@@ -31,6 +31,8 @@ const PUBLISH_TIMEOUT_MS = 60 * 60_000;
 const RETRY_DELAYS_MS = [15 * 60_000, 45 * 60_000];
 const FAILURE_TITLE = "Demo market publish failed";
 const SUCCESS_TITLE = "Demo market published";
+/** The condition a failed publish reports; the next successful publish resolves it. */
+export const DEMO_MARKET_PUBLISH_CONDITION_KEY = "demo-market-publish";
 
 const serverDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.join(serverDir, "data");
@@ -146,29 +148,24 @@ async function publishOnce(): Promise<KernelRunResult> {
       "notification",
       FAILURE_TITLE,
       `${error}\nLast published: ${state.last_success_at ?? "never"} (complete through ${state.last_complete_through ?? "—"}). ` +
-        `The Render build refuses an asset older than a few days.\n\n${tail(output, 40)}`
+        `The Render build refuses an asset older than a few days.\n\n${tail(output, 40)}`,
+      // A scheduled job of its own (schedulerKernel), not a queue job: no job to attach to.
+      { conditionKey: DEMO_MARKET_PUBLISH_CONDITION_KEY, jobId: null }
     );
     return "failed";
   }
   writeState({ last_success_at: new Date().toISOString(), last_complete_through: outcome.complete_through, last_attempt_at: startedAt, last_error: null });
-  const message = demoMarketPublishSuccessMessage(state, outcome);
-  console.log(`demo-market-publish: ${message.body}`);
-  insertAppMessage(message.kind, SUCCESS_TITLE, message.body);
+  const body = demoMarketPublishSuccessBody(outcome);
+  console.log(`demo-market-publish: ${body}`);
+  resolveAppMessages(DEMO_MARKET_PUBLISH_CONDITION_KEY);
+  insertAppMessage("log", SUCCESS_TITLE, body, { jobId: null });
   return "ok";
 }
 
-/** A success is a log row, unless the attempt before it failed: then a notification saying so. */
-export function demoMarketPublishSuccessMessage(
-  previous: DemoMarketPublishState,
-  outcome: Pick<DemoMarketPublishOutcome, "complete_through" | "bytes" | "url">
-): { kind: "log" | "notification"; body: string } {
+/** A success is a log row; it resolves the open failure notifications. */
+export function demoMarketPublishSuccessBody(outcome: Pick<DemoMarketPublishOutcome, "complete_through" | "bytes" | "url">): string {
   const mib = (outcome.bytes / 1024 / 1024).toFixed(2);
-  const body = `Complete through ${outcome.complete_through}, ${mib} MiB, uploaded to ${outcome.url}.`;
-  if (previous.last_error == null) return { kind: "log", body };
-  return {
-    kind: "notification",
-    body: `${body}\nRecovered: the previous attempt (${previous.last_attempt_at ?? "—"}) had failed: ${previous.last_error}`,
-  };
+  return `Complete through ${outcome.complete_through}, ${mib} MiB, uploaded to ${outcome.url}.`;
 }
 
 let started = false;

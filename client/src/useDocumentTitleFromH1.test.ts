@@ -43,7 +43,7 @@ describe("pageHeadingSelectors", () => {
 
   it("reads the active subnav tab on panel subpages, whose h2s are section titles", () => {
     expect(pageHeadingSelectors("/panel/accounts")).toEqual(["nav.flow-subnav a.active", "h1"]);
-    expect(pageHeadingSelectors("/panel/import-sync")).toEqual(["nav.flow-subnav a.active", "h1"]);
+    expect(pageHeadingSelectors("/panel/activity")).toEqual(["nav.flow-subnav a.active", "h1"]);
     expect(pageHeadingSelectors("/panel")).toEqual(["h1"]);
   });
 });

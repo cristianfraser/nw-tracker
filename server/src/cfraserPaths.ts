@@ -69,7 +69,7 @@ export function ccStatementPdfSearchDirs(cardLast4: string, usd: boolean): strin
   dirs.push(legacy);
   // Quarantined statements (`credit-card-statements/pending-review/`) are excluded from organize,
   // parse and import — but their rows are already in the ledger, so anything resolving a stored
-  // statement back to its file must still find them. Without this the import-sync page throws
+  // statement back to its file must still find them. Without this the documents page throws
   // "CC statement PDFs not resolvable" for every quarantined statement and fails to load.
   dirs.push(resolveCcStatementPendingReviewDir());
   return dirs;

@@ -5,7 +5,7 @@ import { planSnapshotRetention } from "./dbSnapshotRetention.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { ScheduledJob, atStartThen } from "./schedulerKernel.js";
-import { insertAppMessage, pruneAppMessages } from "./appMessages.js";
+import { hasOpenAppMessage, insertAppMessage, pruneAppMessages, resolveAppMessages } from "./appMessages.js";
 
 /**
  * Daily automatic DB snapshot while the server runs. The SQLite file is the only
@@ -72,26 +72,34 @@ export function copySnapshotToDir(snapshotPath: string, dir: string, dirKeep: nu
 
 export const DB_BACKUP_FAILED_TITLE = "Database backup failed";
 export const DB_BACKUP_SECONDARY_FAILED_TITLE = "Database backup: second copy failed";
+/** The condition «Database backup failed» reports; the next snapshot (and its pruning) resolves it. */
+export const DB_BACKUP_CONDITION_KEY = "db-backup";
+/** The condition the second copy's failure reports; the next second copy resolves it. */
+export const DB_BACKUP_SECONDARY_CONDITION_KEY = "db-backup-secondary";
 
-/** Chile day each failure kind last raised a notification (one per kind per day; the log gets every one). */
-const failureNotifiedOn = new Map<string, string>();
-
-function reportBackupFailure(title: string, detail: string, today: string): void {
+/**
+ * Every failure goes to the log; the notification is raised only while none of its condition is
+ * open, so an outage is one notification, resolved by the next success.
+ */
+function reportBackupFailure(title: string, conditionKey: string, detail: string): void {
   console.error(`db-backup: ${title.toLowerCase()} — ${detail}`);
-  if (failureNotifiedOn.get(title) === today) return;
-  failureNotifiedOn.set(title, today);
-  insertAppMessage("notification", title, `${detail}\nThe check runs again every hour; this notification is raised once a day.`);
+  if (hasOpenAppMessage(conditionKey)) return;
+  insertAppMessage(
+    "notification",
+    title,
+    `${detail}\nThe check runs again every hour; this notification stays open until it succeeds.`,
+    { conditionKey, jobId: null }
+  );
 }
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Tests: forget the day's backup and the failures already notified. */
+/** Tests: forget the day's backup and the day's message prune. */
 export function resetDbBackupStateForTest(): void {
   lastBackupChileYmd = null;
   lastMessagePruneChileYmd = null;
-  failureNotifiedOn.clear();
 }
 
 /** Latest existing auto snapshot's Chile day (survives server restarts within a day). */
@@ -118,21 +126,23 @@ export async function backupTick(opts?: { destDir?: string }): Promise<void> {
     snapshotPath = r.path;
     console.log(`db-backup: ${path.basename(r.path)} (${(r.bytes / 1024 / 1024).toFixed(1)} MiB)`);
   } catch (e) {
-    reportBackupFailure(DB_BACKUP_FAILED_TITLE, errorText(e), today);
+    reportBackupFailure(DB_BACKUP_FAILED_TITLE, DB_BACKUP_CONDITION_KEY, errorText(e));
     return;
   }
   const { dir, dirKeep, keep } = serverConfig().dbBackup;
   if (dir) {
     try {
       copySnapshotToDir(snapshotPath, dir, dirKeep, today);
+      resolveAppMessages(DB_BACKUP_SECONDARY_CONDITION_KEY);
     } catch (e) {
-      reportBackupFailure(DB_BACKUP_SECONDARY_FAILED_TITLE, errorText(e), today);
+      reportBackupFailure(DB_BACKUP_SECONDARY_FAILED_TITLE, DB_BACKUP_SECONDARY_CONDITION_KEY, errorText(e));
     }
   }
   try {
     for (const name of pruneDbSnapshots(opts?.destDir, keep, today)) console.log(`db-backup: pruned ${name}`);
+    resolveAppMessages(DB_BACKUP_CONDITION_KEY);
   } catch (e) {
-    reportBackupFailure(DB_BACKUP_FAILED_TITLE, `pruning old snapshots: ${errorText(e)}`, today);
+    reportBackupFailure(DB_BACKUP_FAILED_TITLE, DB_BACKUP_CONDITION_KEY, `pruning old snapshots: ${errorText(e)}`);
   }
 }
 

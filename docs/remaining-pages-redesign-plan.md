@@ -40,10 +40,9 @@ proposed split into one-session work items.
 | `/projections` (item I, done) | `ProjectionsPage` | redesigned |
 | `/wealth-percentile` (item I, done) | `WealthPercentilePage` | redesigned |
 | `/watchlist` | `WatchlistPage` | redesigned |
-| `/panel/notifications` | `NotificationsPage` (messages table) | redesigned |
 | `/panel/mirror-pairs` | `MirrorPairsPanelPage` | redesigned |
 | `/panel/accounts` | `AccountsPanelPage` | redesigned |
-| `/panel/import-sync` | `ImportSyncPage` | **old** except its message list (item F) |
+| `/panel/activity` (the former import sync and notifications pages) | `ActivityPage` | redesigned (item F) |
 | `/panel/usage` | `UsagePanelPage` | old, low value (item K) |
 | `/panel/settings` | `SettingsPage` | residency form redesigned; the rest is two small blocks (item K) |
 | `/privacy`, `*` | `PrivacyPage`, `NotFoundPage` | text pages, nothing to do |
@@ -147,7 +146,7 @@ Two different kinds of account land here, and the page fits neither.
 - Its siblings `/flows/deposits` and the mirror-pairs panel were rebuilt as row lists by month.
 - Look from: the deposits table (`components/flows`) and `MirrorPairsPanelPage`.
 
-### F. `/panel/import-sync`
+### F. `/panel/activity` (then `/panel/import-sync`)
 
 - **Overflows a phone**: viewport grows to 501px; the tables in `IngestRunsPanel`,
   `JobQueuePanel` and `SyncLogStatusPanel` (`.tableWrap`) are 540–550px wide. 11,300px tall with
