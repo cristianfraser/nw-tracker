@@ -174,36 +174,36 @@ for (const fx of FIXTURES) {
       const rows = buildFacturaciones(cardId, []);
       const a = rows.find((r) => r.billing_month === monthA)!;
       const b = rows.find((r) => r.billing_month === monthB)!;
-      expect(a.facturado).toBeNull();
-      expect(facturadoForeignIn(a, fx.currency)!.amount).toBe(200);
-      expect(facturadoForeignIn(b, fx.currency)!.amount).toBe(80);
-      // Every foreign entry is the card's own currency: no dollar twin on a euro card.
-      expect(a.facturado_foreign.map((f) => f.currency)).toEqual([fx.currency]);
+      // The card's currency is its billing frame: the facturado itself, no foreign entry.
+      expect(a.facturado).toBe(200);
+      expect(b.facturado).toBe(80);
+      expect(a.facturado_total).toBe(200);
+      expect(a.facturado_foreign).toEqual([]);
+      expect(facturadoForeignIn(a, fx.currency)).toBeNull();
     });
 
-    it("values a facturación's statement frame at the stored close of its pay-by − 1", () => {
+    it("keeps a facturación's statement frame in the card's own currency, unconverted", () => {
       const detail = buildBillingDetailByMonth(cardId, []);
-      expect(detail.find((r) => r.billing_month === monthA)!.total_facturado).toBe(200 * fx.rateA);
-      expect(detail.find((r) => r.billing_month === monthB)!.total_facturado).toBe(80 * fx.rateB);
+      expect(detail.find((r) => r.billing_month === monthA)!.total_facturado).toBe(200);
+      expect(detail.find((r) => r.billing_month === monthB)!.total_facturado).toBe(80);
     });
 
     it("splits the statement frame into the currency it is owed in", () => {
       const owed = ccStatementOwedByCurrencyByMonth(cardId, []);
       // March's month-end: the 200 billed, the purchase of the next cycle, less the payment and the header leg.
-      expect(owed.get(monthA)![fx.currency]).toBeCloseTo(200 + 80 - 150 - 30, 2);
-      expect(owed.get(monthA)!.clp).toBe(0);
+      expect(owed.get(monthA)).toEqual({ [fx.currency]: expect.closeTo(200 + 80 - 150 - 30, 2) });
     });
 
-    it("reads the post-close evidence in its own currency: the financing kind, the paid facturación's rate, the header leg", () => {
+    it("reads the post-close evidence in its own currency, the frame's: the financing kind, the header leg", () => {
       const lines = normalizedPostCloseLines(cardId);
       const interest = lines.find((l) => l.key === `${NOTE}-a-interest`)!;
-      expect(interest).toMatchObject({ currency: fx.currency, amount: 10, frame_value: 10 * fx.rateA, financing: true });
+      expect(interest).toMatchObject({ currency: fx.currency, amount: 10, frame_value: 10, financing: true });
       expect(lines.find((l) => l.key === `${NOTE}-a-purchase`)!.financing).toBeUndefined();
-      // The payment sits on the second statement and paid the first: valued at the first's debt frame.
+      // The payment sits on the second statement and paid the first: a frame amount, as it is.
       const payment = lines.find((l) => l.key === `${NOTE}-b-payment`)!;
-      expect(payment).toMatchObject({ currency: fx.currency, amount: -150, frame_value: -150 * fx.rateA });
+      expect(payment).toMatchObject({ currency: fx.currency, amount: -150, frame_value: -150 });
       const leg = lines.find((l) => l.key.startsWith("hdr-leg|"))!;
-      expect(leg).toMatchObject({ iso: days.leg, currency: fx.currency, amount: -30, frame_value: -30 * fx.rateA });
+      expect(leg).toMatchObject({ iso: days.leg, currency: fx.currency, amount: -30, frame_value: -30 });
     });
 
     it("stores the billing snapshot per currency", () => {
@@ -227,8 +227,8 @@ for (const fx of FIXTURES) {
       clearAggregationCache();
       const row = buildFacturaciones(cardId, []).find((r) => r.close_date_iso === days.feedClose)!;
       expect(row.is_provisional_close).toBe(true);
-      expect(facturadoForeignIn(row, fx.currency)!.amount).toBe(55);
-      expect(row.facturado).toBe(0);
+      expect(row.facturado).toBe(55);
+      expect(row.facturado_foreign).toEqual([]);
       db.prepare(`DELETE FROM cc_feed_billing_closes WHERE account_id = ?`).run(cardId);
       clearAggregationCache();
     });
@@ -302,7 +302,8 @@ for (const fx of FIXTURES) {
         const lines = normalizedPostCloseLines(cardId);
         const to = lines.find((l) => l.key === `${NOTE}-traspaso-to`)!;
         const from = lines.find((l) => l.key === `${NOTE}-traspaso-from`)!;
-        expect(to.frame_value).toBe(Math.round(toAmount * fx.rateB));
+        // The cargo is in the card's frame: booked as it is.
+        expect(to.frame_value).toBe(toAmount);
         expect(from).toMatchObject({ currency: other, amount: -fromAmount, frame_value: -to.frame_value! });
         // A conversion far from the stored rate of the close is two unrelated lines.
         db.prepare(`UPDATE cc_statement_lines SET amount = ? WHERE id = ?`).run(toAmount * 2, toLine);
@@ -447,10 +448,10 @@ for (const fx of FIXTURES) {
       expect(() =>
         recordManualCardPayment({ from_account_id: cashId, card_account_id: cardId, amount: 5, currency: "uf", paid_on: days.manual })
       ).toThrow();
-      // Pesos from a foreign cash account: the source does not hold them.
+      // Pesos: the card's issuer bills in its own currency only (no peso side).
       expect(() =>
         recordManualCardPayment({ from_account_id: cashId, card_account_id: cardId, amount: 5000, currency: "clp", paid_on: days.manual })
-      ).toThrow(/does not hold CLP/);
+      ).toThrow(new RegExp(`CLP is not a currency the card's issuer \\(${fx.issuer}\\) bills in`));
     });
   });
 }

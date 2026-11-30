@@ -22,7 +22,7 @@ import { cryptoTodayNativeValue } from "./cryptoValuation.js";
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
 import { clpCashBalanceLive } from "./clpCashAccounts.js";
 import { optionContractsThroughDate } from "./optionPosition.js";
-import { latestCreditCardBillingBalanceTotalClpAndAsOfDate } from "./ccCreditCardValuations.js";
+import { latestCreditCardBillingBalanceTotalFrameAndAsOfDate } from "./ccCreditCardValuations.js";
 import { liveTierCached } from "./cacheRegistry.js";
 import {
   latestCreditCardDisplayedBalance,
@@ -169,10 +169,10 @@ function rawTodayValue(p: AccountProfile, today: string, now: Date | undefined):
         return clpRaw(owed, false);
       }
       // No walk and no stored row (that read ends in the card's stored valuations): the billing total,
-      // a frame figure read as pesos only while the frame is pesos (it asserts `assertCardFrameIsHome`).
-      const billing = latestCreditCardBillingBalanceTotalClpAndAsOfDate(accountId);
-      if (billing?.value_clp != null && billing.as_of_date) {
-        return clpRaw({ value_clp: billing.value_clp, as_of_date: billing.as_of_date }, false);
+      // native in the card's billing frame.
+      const billing = latestCreditCardBillingBalanceTotalFrameAndAsOfDate(accountId);
+      if (billing != null && billing.as_of_date) {
+        return { value: billing.value, currency: billing.currency, as_of_date: billing.as_of_date, market: false };
       }
       return null;
     }

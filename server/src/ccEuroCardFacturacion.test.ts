@@ -10,10 +10,11 @@ import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { linePesos, lineAmount, withLineMoney } from "./lineMoney.js";
 
 /**
- * A card that bills in euros, read back (docs/any-currency-plan.md C3): its facturación row bills
- * euros with the pesos they were actually paid at (a payment from a euro cash account, priced by the
- * cost tracer), its expense line is a euro line at that rate, its ABONO DE DIVISAS is payment
- * evidence keyed in euros, and the statement frame splits into a euro part.
+ * A card that bills in euros, read back (docs/any-currency-plan.md C3, docs/card-billing-frame-plan.md):
+ * euros are its billing frame, so its facturación row bills them as they are (no foreign side, no
+ * paid rate: a payment from a euro cash account is a frame payment), its expense line is a euro line
+ * worth the day's rate in pesos, its ABONO DE DIVISAS is payment evidence keyed in euros, and the
+ * statement frame is all euros.
  */
 const NOTE = "vitest-euro-card-facturacion";
 const days = { buy: "2036-02-25", purchase: "2036-02-20", close: "2036-03-05", pay: "2036-03-09", payBy: "2036-03-30" };
@@ -89,35 +90,37 @@ afterAll(() => {
 });
 
 describe("a euro card's facturaciones", () => {
-  it("bills in euros, the one foreign currency it bills in", () => {
-    expect(cardForeignCurrencies(cardId, cardBillingCurrency(cardId))).toEqual(["eur"]);
+  it("bills in euros, its own frame: no foreign currency", () => {
+    expect(cardBillingCurrency(cardId)).toBe("eur");
+    expect(cardForeignCurrencies(cardId, cardBillingCurrency(cardId))).toEqual([]);
   });
 
-  it("prices a euro payment from a euro cash account at the pesos those euros cost", () => {
-    expect(foreignDebtPaymentsForAccount(cardId, "eur")).toEqual([{ date_iso: days.pay, amount: 200, paid: { amount: 204_000, currency: "clp" } }]);
+  it("has no foreign debt payment in euros: a euro payment pays its frame", () => {
+    expect(() => foreignDebtPaymentsForAccount(cardId, "eur")).toThrow(/EUR is card \d+'s billing frame, not a foreign side/);
   });
 
-  it("shows the facturación's euros at the rate they were paid", () => {
+  it("bills the facturación's euros as its facturado, with no paid rate", () => {
     const row = buildFacturaciones(cardId, []).find((f) => f.close_date_iso === days.close)!;
-    expect(row.facturado).toBeNull();
-    expect(facturadoForeignIn(row, "eur")).toEqual({ currency: "eur", amount: 200, billing_amount: 204_000, rate: 1020, rate_source: "paid" });
-    expect(facturadoForeignIn(row, "usd")).toBeNull();
-    expect(row.facturado_total).toBe(204_000);
+    expect(row.facturado).toBe(200);
+    expect(row.facturado_foreign).toEqual([]);
+    expect(facturadoForeignIn(row, "eur")).toBeNull();
+    expect(row.facturado_total).toBe(200);
   });
 
-  it("splits the statement frame into its euros", () => {
+  it("keeps the statement frame all in euros", () => {
     const owed = ccStatementOwedByCurrencyByMonth(cardId, []);
     const month = buildFacturaciones(cardId, []).find((f) => f.close_date_iso === days.close)!.billing_month;
-    expect(owed.get(month)!.eur).toBeCloseTo(200, 2);
-    expect(owed.get(month)!.clp).toBe(0);
+    expect(owed.get(month)).toEqual({ eur: expect.closeTo(200, 2) });
   });
 
-  it("lists the euro charge as a euro expense line at the facturación's rate", () => {
+  it("lists the euro charge as a euro expense line worth the day's rate in pesos", () => {
     const lines = withLineMoney(buildCcExpenseLines([cardId]));
     const shop = lines.find((l) => l.merchant === "LIBRAIRIE VITEST")!;
     expect(lineAmount(shop)).toEqual({ value: 200, currency: "eur" });
-    expect(linePesos(shop)).toBe(204_000);
-    expect(shop.values!.clp!.rate_source).toBe("paid");
+    expect(shop.billing_value).toEqual({ value: 200, currency: "eur" });
+    // The purchase day reads the 2036-02-01 euro (1.000 pesos).
+    expect(linePesos(shop)).toBe(200_000);
+    expect(shop.values!.clp!.rate_source).toBe("day");
   });
 
   it("keys a euro ABONO DE DIVISAS as euro payment evidence", () => {

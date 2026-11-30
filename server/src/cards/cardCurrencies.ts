@@ -4,18 +4,16 @@ import { HOME_CURRENCY } from "../displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { requireLoadedCurrency } from "../ingestCurrencies.js";
 import { IngestRefusal } from "../ingestReceiver.js";
-import { lineHasPesoDollarView } from "./lineAmountSql.js";
 
 /**
- * The currencies a card's documents may carry (docs/any-currency-plan.md C3): pesos and dollars,
- * as every card's always have, and any currency the card's issuer declares it bills in
+ * The currencies a card's documents may carry (docs/any-currency-plan.md C3,
+ * docs/card-billing-frame-plan.md decision 4): only those the card's issuer declares it bills in
  * (`CC_ISSUERS[…].statement_currencies`). A currency the app does not know is `unknown_currency`;
  * a known one the issuer does not bill in is `unsupported_currency`, naming `where` — a 4xx through
  * the ingest route, never a 500.
  */
 export function requireCardCurrency(code: string, accountId: number, where: string): string {
   requireLoadedCurrency(code, where);
-  if (lineHasPesoDollarView(code)) return code;
   const slug = ccIssuerSlugForMasterAccount(accountId);
   const issuer = ccIssuerBySlug(slug);
   const declared: readonly string[] = issuer
@@ -54,13 +52,9 @@ export function cardCurrencies(accountId: number): string[] {
  * (rounded to its coin); any other currency is a foreign side, converted into the frame at its own
  * rate. It belongs to the card and never changes with the display unit. Served as
  * `billing_currency` beside those figures.
- *
- * Wave 2 of the plan threads it through the billing core while it still answers pesos for every
- * card, so every payload and stored row stays as it was.
  */
 export function cardBillingCurrency(accountId: number): string {
-  void accountId;
-  return HOME_CURRENCY; // wave 3 flips this to `cardPrimaryStatementCurrency(accountId)`
+  return cardPrimaryStatementCurrency(accountId);
 }
 
 /**

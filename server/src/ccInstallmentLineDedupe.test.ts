@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
   isInstallmentContractSummaryMerchant,
   isUnindexedInstallmentResumenLine,
@@ -45,11 +46,23 @@ describe("isUnindexedInstallmentResumenLine", () => {
 });
 
 describe("redundantInstallmentSummaryLineIds", () => {
+  // Two peso card masters of the test's own: a line's cuota is read in its card's frame.
+  let cardA = 0;
+  let cardB = 0;
+  beforeAll(() => {
+    cardA = createTempCardMaster({ issuer: "santander", last4: "3201", key: "vitest-installment-dedupe-a" });
+    cardB = createTempCardMaster({ issuer: "santander", last4: "3501", key: "vitest-installment-dedupe-b" });
+  });
+  afterAll(() => {
+    deleteTempCardMaster(cardA);
+    deleteTempCardMaster(cardB);
+  });
+
   it("drops summary when CUOTA COMERCIO line exists on same statement", () => {
     const redundant = redundantInstallmentSummaryLineIds([
       {
         statement_line_id: 1,
-        account_id: 32,
+        account_id: cardA,
         statement_date: "22/04/2025",
         merchant: "VISTA LIBRE",
         installment_flag: 1,
@@ -59,7 +72,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
       },
       {
         statement_line_id: 2,
-        account_id: 32,
+        account_id: cardA,
         statement_date: "22/04/2025",
         merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 1.654.183 04/06",
         installment_flag: 0,
@@ -76,7 +89,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
     const redundant = redundantInstallmentSummaryLineIds([
       {
         statement_line_id: 3,
-        account_id: 32,
+        account_id: cardA,
         statement_date: "22/01/2025",
         merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % 01/06",
         installment_flag: 0,
@@ -92,7 +105,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
     const redundant = redundantInstallmentSummaryLineIds([
       {
         statement_line_id: 10,
-        account_id: 35,
+        account_id: cardB,
         statement_date: "22/03/2023",
         merchant: "PARIS INTERNET TCOM 2",
         installment_flag: 1,
@@ -104,7 +117,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
       },
       {
         statement_line_id: 11,
-        account_id: 35,
+        account_id: cardB,
         statement_date: "24/04/2023",
         merchant: "PARIS INTERNET TCOM 2",
         installment_flag: 1,

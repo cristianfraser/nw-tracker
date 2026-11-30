@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
 describe("backfillMissingInstallmentPaymentsForPlans", () => {
   let accountId = 0;
@@ -13,8 +14,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
   const plans: number[] = [];
 
   beforeAll(() => {
-    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug IN ('credit_card', 'credit_cards__credit_card') LIMIT 1`).get() as { id: number };
-    accountId = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, 'vitest installment gap fill')`).run(group.id).lastInsertRowid);
+    accountId = createTempCardMaster({ issuer: "santander", last4: "4401", key: "vitest-installment-gap-fill" });
   });
 
   afterEach(() => {
@@ -25,7 +25,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
   });
 
   afterAll(() => {
-    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+    deleteTempCardMaster(accountId);
   });
 
   function plan(purchaseDate: string, total: number, cuotas: number): number {

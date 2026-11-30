@@ -3,9 +3,8 @@ import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonical
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { openFacturacionCredits, openMonthForeignFacturado } from "./ccBillingBalances.js";
-import { facturadoForeignIn } from "./ccBillingViews.js";
 import { judgeBankCupo } from "./ccBankCupoCheck.js";
-import { ccOwedByCurrency, foreignOwedIn } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { statementCloseDdMmYyyyForBillingMonth } from "./cards/facturacion.js";
@@ -197,10 +196,10 @@ describe("a euro card imported through the card statement import", () => {
   it("anchors its month-ends in euros: the walk owes the open balance", () => {
     const owed = ccOwedByCurrencyAtYmd(cardId, addDays(TODAY, -1));
     expect(owed).not.toBeNull();
-    expect(owed!.owed.eur).toBeCloseTo(100, 2);
-    expect(owed!.owed.clp ?? 0).toBe(0);
+    // Its frame is euros: one sub-balance and one anchor row per date, no peso side.
+    expect(owed!.owed).toEqual({ eur: expect.closeTo(100, 2) });
     const anchors = db.prepare(`SELECT DISTINCT currency FROM cc_owed_anchors WHERE account_id = ?`).all(cardId) as { currency: string }[];
-    expect(anchors.map((a) => a.currency)).toContain("eur");
+    expect(anchors.map((a) => a.currency)).toEqual(["eur"]);
   });
 
   it("values it in Pasivos at the day's euro rate", () => {
@@ -217,8 +216,12 @@ describe("a euro card imported through the card statement import", () => {
     const rows = billingDetailCacheForAccount(cardId).facturaciones;
     const first = rows.find((r) => r.close_date_iso === CLOSE_1)!;
     const second = rows.find((r) => r.close_date_iso === CLOSE_2)!;
-    expect(facturadoForeignIn(first, "eur")!.amount).toBeCloseTo(300, 2);
-    expect(facturadoForeignIn(second, "eur")!.amount).toBeCloseTo(100, 2);
+    // Euros are the card's frame: the facturado itself, with no foreign entry.
+    expect(first.facturado).toBeCloseTo(300, 2);
+    expect(first.facturado_total).toBeCloseTo(300, 2);
+    expect(first.facturado_foreign).toEqual([]);
+    expect(second.facturado).toBeCloseTo(100, 2);
+    expect(second.facturado_foreign).toEqual([]);
     expect(rows.filter((r) => r.is_open_month)).toHaveLength(1);
   });
 
@@ -233,13 +236,16 @@ describe("a euro card imported through the card statement import", () => {
       .months.flatMap((m) => m.payments)
       .find((p) => p.account_id === cardId && p.row.close_date_iso === CLOSE_2);
     expect(payment).toBeDefined();
-    expect(payment!.row.owed.eur).toBeCloseTo(100, 2);
-    expect(payment!.row.amount).toBe(Math.round(100 * eurRate(TODAY, "mid")));
+    expect(payment!.row.currency).toBe("eur");
+    expect(payment!.row.owed).toEqual({ eur: 100 });
+    expect(payment!.row.amount).toBeCloseTo(100, 2);
   });
 
   it("the cupo check counts what it owes in euros", () => {
     const owed = ccOwedByCurrency(cardId, TODAY);
-    expect(foreignOwedIn(owed, "eur").total).toBeCloseTo(100, 2);
+    expect(owed.frame.currency).toBe("eur");
+    expect(owed.frame.total).toBeCloseTo(100, 2);
+    expect(owed.foreign).toEqual({});
     const snapshot = {
       id: 0,
       account_id: cardId,
@@ -266,7 +272,7 @@ describe("the open cycle of a euro card", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency, layout)
-           VALUES (?, 'EURONOVA', ?, ?, 'clp', 'compact')`
+           VALUES (?, 'EURONOVA', ?, ?, 'eur', 'compact')`
         )
         .run(cardId, `import:web-paste|open|${openMonth}`, statementCloseDdMmYyyyForBillingMonth(cardId, openMonth))
         .lastInsertRowid
@@ -280,29 +286,21 @@ describe("the open cycle of a euro card", () => {
     clearAggregationCache();
   });
 
-  it("splits the open cycle's euros out of its facturado", () => {
-    const foreign = openMonthForeignFacturado(cardId, openMonth);
-    expect(foreign.get("eur")!.amount).toBeCloseTo(30, 2);
-    expect(foreign.get("eur")!.frame).toBeGreaterThan(0);
+  it("bills the open cycle's euros as its facturado, with no foreign side", () => {
+    expect(openMonthForeignFacturado(cardId, openMonth).size).toBe(0);
     const open = billingDetailCacheForAccount(cardId).facturaciones.find((r) => r.is_open_month)!;
-    const eur = facturadoForeignIn(open, "eur")!;
-    expect(eur.amount).toBeCloseTo(30, 2);
-    expect(open.facturado).toBe(0);
-    // The served row shows its euros at the rate it bills them at — today's mid while unpaid —, not
-    // the debt frame (`foreign.clp`, the stored mid on pay-by − 1) the split above is in.
-    expect(eur.rate_source).toBe("live");
-    expect(eur.rate).toBe(eurRate(TODAY, "mid"));
-    expect(eur.billing_amount).toBe(Math.round(30 * eurRate(TODAY, "mid")));
-    expect(open.facturado_total).toBe(open.facturado! + eur.billing_amount!);
+    expect(open.facturado).toBeCloseTo(30, 2);
+    expect(open.facturado_foreign).toEqual([]);
+    expect(open.facturado_total).toBeCloseTo(30, 2);
   });
 
   it("counts the open cycle's credit in euros", () => {
-    // The frame's entry and each foreign currency of the card (no dollars: the issuer bills none).
-    expect(openFacturacionCredits(cardId, openMonth)).toEqual({ clp: 0, eur: 10 });
+    // The frame's entry (euros) and no other: the issuer bills in nothing else.
+    expect(openFacturacionCredits(cardId, openMonth)).toEqual({ eur: 10 });
   });
 
   it("the cupo check adds the open cycle's euros", () => {
-    const owed = foreignOwedIn(ccOwedByCurrency(cardId, TODAY), "eur");
+    const owed = ccOwedByCurrency(cardId, TODAY).frame;
     expect(owed.open_cycle_lines).toBeCloseTo(30, 2);
     expect(owed.total).toBeCloseTo(130, 2);
   });

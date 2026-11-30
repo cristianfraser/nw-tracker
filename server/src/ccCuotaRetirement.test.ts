@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
   clpFacturadoByCloseIso,
   computeCuotaRetirements,
@@ -150,17 +151,11 @@ describe("clpFacturadoByCloseIso", () => {
   let accountId = 0;
 
   afterEach(() => {
-    db.prepare(`DELETE FROM cc_statements WHERE account_id = ?`).run(accountId);
-    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+    deleteTempCardMaster(accountId);
   });
 
   it("keys a statement close through the shared date parser, jammed year repaired", () => {
-    const group = db.prepare(`SELECT id FROM asset_groups LIMIT 1`).get() as { id: number };
-    accountId = Number(
-      db
-        .prepare(`INSERT INTO accounts (asset_group_id, name, import_key) VALUES (?, ?, ?)`)
-        .run(group.id, "Vitest · retirement close dates", "vitest-cc-retirement-close-dates").lastInsertRowid
-    );
+    accountId = createTempCardMaster({ issuer: "santander", last4: "9605", key: "vitest-cc-retirement-close-dates" });
     // «25/08/2511»: MCC digits glued onto the year — the parser reads 25/08/25.
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, layout, currency, monto_facturado)

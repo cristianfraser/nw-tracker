@@ -54,6 +54,11 @@ beforeAll(() => {
       )
       .run(ccLeaf.id).lastInsertRowid
   );
+  // A card has its config row: a Santander card, billed in pesos with a dollar side.
+  db.prepare(
+    `INSERT INTO credit_card_account_config (account_id, billing_cycle_start_day, billing_cycle_end_day, card_last4, issuer)
+     VALUES (?, 21, 20, '9604', 'santander')`
+  ).run(ccId);
 
   // Legacy-format statement: the payment is a real PAGO line dated 09/04/2037.
   lineStatementId = Number(

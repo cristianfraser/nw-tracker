@@ -75,7 +75,7 @@ import { expenseLinesForDepositLinkSync } from "../flowsExpenses.js";
 import { lineAmount } from "../lineMoney.js";
 import { isChileBusinessDay, isNyseTradingDay } from "../marketHolidays.js";
 import { recordEquitySplit } from "../equitySplits.js";
-import { ccMasterImportKeyPrefix } from "../ccIssuers.js";
+import { ccIssuerBySlug, ccMasterImportKeyPrefix } from "../ccIssuers.js";
 import { isLoanLenderMerchant } from "../expenseDepositLinks.js";
 import { buildPanelAccountNotes, buildPanelCashAccountNotes } from "../panelAccountNotes.js";
 import { DEMO_AFP_MODELO_CSV_PATH, parseDemoAfpModeloCsv } from "./demoRealMarket.js";
@@ -221,9 +221,19 @@ function createAccounts(person: Person): Map<Acct, number> {
       `INSERT INTO credit_card_account_config (account_id, billing_cycle_start_day, billing_cycle_end_day, card_last4, issuer)
        VALUES (?, 21, 20, ?, ?)`
     ).run(id, c.last4, c.issuer);
+    // A cupo in each currency the card's issuer bills in, and only those.
+    const issuer = ccIssuerBySlug(c.issuer);
+    if (!issuer) throw new Error(`demo: card issuer ${c.issuer} is not in CC_ISSUERS`);
+    const cupoAmounts: Record<string, number> = {
+      clp: c.key === "main" ? 8_000_000 : 12_000_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
+      usd: c.key === "main" ? 3_000 : 6_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
+    };
     const cupo = db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`);
-    cupo.run(id, "clp", c.key === "main" ? 8_000_000 : 12_000_000);
-    cupo.run(id, "usd", c.key === "main" ? 3_000 : 6_000);
+    for (const currency of [issuer.statement_currencies.primary, ...issuer.statement_currencies.secondary]) {
+      const amount = cupoAmounts[currency];
+      if (amount == null) throw new Error(`demo: no cupo for a ${currency.toUpperCase()} card (${c.issuer})`);
+      cupo.run(id, currency, amount);
+    }
     ids.set(`card:${c.key}` as Acct, id);
   }
   if (person.us) {

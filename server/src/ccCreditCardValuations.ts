@@ -120,17 +120,22 @@ export function latestCreditCardBillingBalanceTotalClp(accountId: number): numbe
   return Math.round(row.balance_statement);
 }
 
-/** {@link latestCreditCardBillingBalanceTotalClp} with its row's `as_of_date`. */
-export function latestCreditCardBillingBalanceTotalClpAndAsOfDate(
+/**
+ * The latest billing balance total with its row's `as_of_date`, in the card's billing frame
+ * (`cardBillingCurrency`, to its coin): the value of a card with no walk on file, native in its
+ * frame currency — the reader converts it like any account's native value.
+ */
+export function latestCreditCardBillingBalanceTotalFrameAndAsOfDate(
   accountId: number
-): { value_clp: number; as_of_date: string } | null {
+): { value: number; currency: string; as_of_date: string } | null {
   if (!hasBillingLedger(accountId)) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
-  assertCardFrameIsHome(accountId, "latestCreditCardBillingBalanceTotalClpAndAsOfDate");
+  const currency = cardBillingCurrency(accountId);
   return {
-    value_clp: Math.round(row.balance_statement),
+    value: roundToCurrency(row.balance_statement, currency),
+    currency,
     as_of_date: row.as_of_date,
   };
 }

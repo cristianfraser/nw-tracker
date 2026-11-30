@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyCcFacturadoFinancingProjection,
   statementFacturadoInFrameForBillingMonth,
@@ -9,6 +9,19 @@ import { aggregateGastosFromLines as aggregateFinishedLines } from "./flowsExpen
 import { withLineMoney } from "./lineMoney.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import type { CcFacturadoFinancingLink } from "./ccFacturadoFinancingLinksDb.js";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
+
+// The financed card and the card whose cuotas finance it: peso card masters of the file's own.
+let FINANCED = 0;
+let FINANCING = 0;
+beforeAll(() => {
+  FINANCED = createTempCardMaster({ issuer: "santander", last4: "9606", key: "vitest-facturado-financing-financed" });
+  FINANCING = createTempCardMaster({ issuer: "bci", last4: "9607", key: "vitest-facturado-financing-financing" });
+});
+afterAll(() => {
+  deleteTempCardMaster(FINANCED);
+  deleteTempCardMaster(FINANCING);
+});
 
 // The gastos views read finished lines: the projection's output goes through «line money» first.
 const aggregateGastosFromLines = (
@@ -20,7 +33,7 @@ function ccLine(partial: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
   return {
     source: "cc",
     statement_line_id: 1,
-    account_id: 100,
+    account_id: FINANCED,
     expense_month: "2026-06",
     billing_month: "2026-06",
     purchase_month: "2026-06",
@@ -57,7 +70,7 @@ function cuota(
   amount: number
 ): FlowCcExpenseLineRow {
   return ccLine({
-    account_id: 200,
+    account_id: FINANCING,
     line_role: "installment_cuota",
     installment_flag: 1,
     nro_cuota_current: cuotaCurrent,
@@ -93,11 +106,11 @@ function buildScenario(): { lines: FlowCcExpenseLineRow[]; links: CcFacturadoFin
   const links: CcFacturadoFinancingLink[] = [
     {
       id: 1,
-      financed_account_id: 100,
+      financed_account_id: FINANCED,
       financed_billing_month: "2026-06",
       financing: [
-        { account_id: 200, purchase_key: "instA" },
-        { account_id: 200, purchase_key: "instB" },
+        { account_id: FINANCING, purchase_key: "instA" },
+        { account_id: FINANCING, purchase_key: "instB" },
       ],
     },
   ];
@@ -188,7 +201,7 @@ describe("ccFacturadoFinancingProjection", () => {
       (l) => l.gastos_scope === "split_only" && l.line_role === "installment_cuota"
     );
     expect(projected.length).toBeGreaterThan(0);
-    expect(projected.every((l) => l.account_id === 100 && l.billing_account_id === 200)).toBe(true);
+    expect(projected.every((l) => l.account_id === FINANCED && l.billing_account_id === FINANCING)).toBe(true);
   });
 
   it("total mode: facturado in June, financing suppressed", () => {
@@ -245,11 +258,11 @@ describe("ccFacturadoFinancingProjection", () => {
     const links: CcFacturadoFinancingLink[] = [
       {
         id: 7,
-        financed_account_id: 100,
+        financed_account_id: FINANCED,
         financed_billing_month: "2026-06",
         financing: [
-          { account_id: 200, purchase_key: "instA" },
-          { account_id: 200, purchase_key: "instB" },
+          { account_id: FINANCING, purchase_key: "instA" },
+          { account_id: FINANCING, purchase_key: "instB" },
         ],
       },
     ];
@@ -274,7 +287,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
     // Partly paid outright: the mortgage parts keep their split, part in June and part in cuotas.
     const partial: CcFacturadoFinancingLink[] = [
-      { ...links[0]!, financing: [{ account_id: 200, purchase_key: "instA" }], charges: [{ account_id: 200, flow_id: 1, amount_clp: MORT + SUPER - 1_200_000 }] },
+      { ...links[0]!, financing: [{ account_id: FINANCING, purchase_key: "instA" }], charges: [{ account_id: FINANCING, flow_id: 1, amount_clp: MORT + SUPER - 1_200_000 }] },
     ];
     const own = lines.filter((l) => l.purchase_key !== "instB");
     const pout = applyCcFacturadoFinancingProjection(own, partial, FACTURADO);
@@ -308,7 +321,7 @@ describe("ccFacturadoFinancingProjection", () => {
       ];
       MONTHS.forEach((m, i) => lines.push(cuota("instC", m, i + 1, cuotaAmounts[i]!)));
       const links: CcFacturadoFinancingLink[] = [
-        { id: 2, financed_account_id: 100, financed_billing_month: "2026-06", financing: [{ account_id: 200, purchase_key: "instC" }] },
+        { id: 2, financed_account_id: FINANCED, financed_billing_month: "2026-06", financing: [{ account_id: FINANCING, purchase_key: "instC" }] },
       ];
       return applyCcFacturadoFinancingProjection(lines, links, () => FACT);
     };
@@ -342,10 +355,10 @@ describe("ccFacturadoFinancingProjection", () => {
     const links: CcFacturadoFinancingLink[] = [
       {
         id: 1,
-        financed_account_id: 100,
+        financed_account_id: FINANCED,
         financed_billing_month: "2026-06",
-        financing: [{ account_id: 200, purchase_key: "instA" }],
-        charges: [{ account_id: 200, flow_id: 1, amount_clp: F - financedPrincipal }],
+        financing: [{ account_id: FINANCING, purchase_key: "instA" }],
+        charges: [{ account_id: FINANCING, flow_id: 1, amount_clp: F - financedPrincipal }],
       },
     ];
     // instB is not this link's: drop it from the scenario.

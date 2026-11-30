@@ -102,7 +102,7 @@ function applyStatements(
     );
   }
   if (discovery.linesWithoutCard > 0) report.push(`# lines without a card_last4 / source_pdf last4: ${discovery.linesWithoutCard}`);
-  // A card bills in pesos, dollars and the currencies its issuer declares — checked for every card
+  // A card bills in the currencies its issuer declares, and only those — checked for every card
   // before any is written.
   for (const accountId of accountIds) {
     for (const st of discovery.byAccount.get(accountId) ?? []) {

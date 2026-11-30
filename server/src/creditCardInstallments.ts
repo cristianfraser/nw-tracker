@@ -38,6 +38,7 @@ import {
   installmentPurchaseToLot,
   aggregateProxyByFacturacion,
   buildNormalPurchaseProxyForAccount,
+  cardHasFacturacionProxy,
   tickersWithData,
   type ProxyLotResult,
   type ProxyFacturacionAggregate,
@@ -164,14 +165,19 @@ function forCardPage(p: CcInstallmentPurchaseComputed): CcInstallmentPurchaseCom
   return rest;
 }
 
-/** @internal Exported for tests: the facturación and per-purchase proxy figures. */
+/**
+ * @internal Exported for tests: the facturación and per-purchase proxy figures. Null for a card
+ * without a facturación proxy (`cardHasFacturacionProxy`: its frame is not the proxy fund's
+ * currency) — the payload then serves no proxy, and its cells read «—» as on any card without one.
+ */
 export function buildInstallmentProxy(
   accountId: number,
   purchases: readonly CcInstallmentPurchaseComputed[],
   facturaciones: readonly CcFacturacionRow[],
   tickers: string[],
   today: string
-): { purchaseProxy: Record<number, ProxyLotResult>; facturacionProxy: ProxyFacturacionAggregate[] } {
+): { purchaseProxy: Record<number, ProxyLotResult>; facturacionProxy: ProxyFacturacionAggregate[] } | null {
+  if (!cardHasFacturacionProxy(accountId)) return null;
   const purchaseProxy: Record<number, ProxyLotResult> = {};
   const allLotResults: ProxyLotResult[] = [];
   const activeTickers = tickersWithData(tickers);
@@ -241,7 +247,7 @@ function buildCreditCardInstallmentsResponse(
     const db = bundle.payload;
     const billingDetail = bundle.detail;
     const facturaciones = bundle.facturaciones;
-    const { facturacionProxy } = buildInstallmentProxy(
+    const proxy = buildInstallmentProxy(
       accountId,
       [...db.purchases, ...db.purchases_completed],
       facturaciones,
@@ -283,8 +289,7 @@ function buildCreditCardInstallmentsResponse(
       bank_cupo: latestBankCupoForAccount(accountId),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
-      proxy_tickers: tickers,
-      facturacion_proxy: facturacionProxy,
+      ...(proxy == null ? {} : { proxy_tickers: tickers, facturacion_proxy: proxy.facturacionProxy }),
     };
   }
 

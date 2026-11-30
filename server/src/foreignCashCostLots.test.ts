@@ -38,6 +38,13 @@ function account(name: string, groupSlug: string, importKey: string | null = nul
   ).run(groupId(groupSlug), `${PREFIX} ${name}`, importKey);
   const id = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
   createdAccounts.push(id);
+  if (groupSlug === "credit_cards__credit_card") {
+    // A card has its config row: a Santander card, billed in pesos with a dollar side.
+    db.prepare(
+      `INSERT INTO credit_card_account_config (account_id, billing_cycle_start_day, billing_cycle_end_day, card_last4, issuer)
+       VALUES (?, 21, 20, '9603', 'santander')`
+    ).run(id);
+  }
   return id;
 }
 

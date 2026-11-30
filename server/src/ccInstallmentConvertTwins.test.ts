@@ -203,7 +203,7 @@ describe("converting one of two identical purchases to cuotas", () => {
         db
           .prepare(
             `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-             VALUES (?, '05/05/2026', ?, 30000, 'clp', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
+             VALUES (?, '05/05/2026', ?, 30, 'usd', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
           )
           .run(statement, MERCHANT).lastInsertRowid
       );

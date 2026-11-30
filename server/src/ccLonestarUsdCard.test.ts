@@ -11,7 +11,6 @@ import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { pdfClosedBillingMonthsForAccount } from "./cards/facturacion.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildDashboardCcUpcomingPayments } from "./dashboardCcUpcomingPayments.js";
-import { pairRateOnOrBefore } from "./rates.js";
 import { listCreditCardMasterAccountIdsInNavOrder } from "./creditCardTree.js";
 import { parsedStatements } from "./test/parsedStatementRecords.js";
 import {
@@ -20,7 +19,6 @@ import {
   ensureVitestLonestarFixture,
   wipeVitestCcFixtureData,
 } from "./test/vitestDbSeed.js";
-import { facturadoForeignIn } from "./ccBillingViews.js";
 
 /**
  * The fictional US issuer (Lonestar): a card with a dollar side only. Two monthly statements go
@@ -162,7 +160,8 @@ describe("a USD-only card of a US issuer", () => {
   it("the owed walk values the dollars at the day's rate, with no peso side", () => {
     const owed = ccOwedByCurrencyAtYmd(accountId, addDaysIso(TODAY, -1));
     expect(owed).not.toBeNull();
-    expect(owed!.owed.clp).toBe(0);
+    // Its frame is dollars: one sub-balance, no peso side at all.
+    expect(Object.keys(owed!.owed)).toEqual(["usd"]);
     expect(owed!.owed.usd).toBeCloseTo(100, 2);
     const day = addDaysIso(TODAY, -1);
     const rate = ccUsdOwedRateClp(100, day)!;
@@ -175,7 +174,10 @@ describe("a USD-only card of a US issuer", () => {
     expect(closed).toBeDefined();
     expect(closed!.pay_by_iso).toBe(PAY_BY_2);
     expect(closed!.pay_by_source).toBe("statement");
-    expect(facturadoForeignIn(closed!, "usd")!.amount).toBeCloseTo(100, 2);
+    // Billed in its own frame: the dollars are the facturado, with no foreign entry.
+    expect(closed!.facturado).toBeCloseTo(100, 2);
+    expect(closed!.facturado_total).toBeCloseTo(100, 2);
+    expect(closed!.facturado_foreign).toEqual([]);
     const open = rows.find((r) => r.is_open_month);
     expect(open).toBeDefined();
     expect(open!.pay_by_source).toBe("derived");
@@ -197,7 +199,10 @@ describe("a USD-only card of a US issuer", () => {
     expect(payment).toBeDefined();
     expect(payment!.row.pay_by_iso).toBe(PAY_BY_2);
     expect(payment!.row.close_observed).toBe(true);
-    // US$100 owed, in pesos at today's live rate.
-    expect(payment!.row.amount).toBe(Math.round(100 * (pairRateOnOrBefore("usd", "clp", TODAY)?.mid ?? NaN)));
+    // US$100 owed, in the card's frame: dollars, as they are.
+    expect(payment!.row.currency).toBe("usd");
+    expect(payment!.row.amount).toBeCloseTo(100, 2);
+    expect(payment!.row.owed).toEqual({ usd: 100 });
+    expect(payment!.row.billed).toBeCloseTo(100, 2);
   });
 });

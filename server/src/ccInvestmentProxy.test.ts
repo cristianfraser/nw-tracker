@@ -557,7 +557,7 @@ describe("facturación proxy on a card ledger", () => {
       bundle.facturaciones,
       [SERIES],
       chileCalendarTodayYmd()
-    );
+    )!;
     // The plan's cuota 1, billed at the August close, withdraws on that facturación's pay-by.
     expect(withdrawalsOf(purchaseProxy[planId])).toEqual([["2026-08", "2026-09-10"]]);
     const byMonth = new Map(

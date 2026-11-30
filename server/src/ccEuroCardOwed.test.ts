@@ -71,7 +71,7 @@ beforeAll(() => {
       )
       .run(statementId, ddmmyyyy(CHARGE)).lastInsertRowid
   );
-  writeCcOwedAnchor(ccId, ANCHOR, { clp: 0, eur: 200 });
+  writeCcOwedAnchor(ccId, ANCHOR, { eur: 200 });
   clearAggregationCache();
 });
 
@@ -108,7 +108,7 @@ describe("a card that bills in euros", () => {
   });
 
   it("walks a euro sub-balance and values it at the day's EUR/CLP", () => {
-    expect(ccOwedByCurrencyAtYmd(ccId!, END)).toEqual({ owed: { clp: 0, eur: 240.5 }, as_of_date: ANCHOR });
+    expect(ccOwedByCurrencyAtYmd(ccId!, END)).toEqual({ owed: { eur: 240.5 }, as_of_date: ANCHOR });
     expect(ccOwedClpAtYmd(ccId!, addDaysIso(CHARGE, 1))!.value_clp).toBe(Math.round(240.5 * CLP_PER_EUR[0]));
     expect(ccOwedClpAtYmd(ccId!, END)!.value_clp).toBe(Math.round(240.5 * CLP_PER_EUR[1]));
     expect(cardValueInUnit(ccId!, 0, END, "eur")).toBeCloseTo(240.5, 6);

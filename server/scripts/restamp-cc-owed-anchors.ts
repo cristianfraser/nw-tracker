@@ -11,6 +11,14 @@
  * keeps every peso. Then the ordinary writer runs (month-ends, today's stamp, every row re-valued).
  *
  * Cards without a plan ledger keep their CLP rows (the walk reads them as peso anchors).
+ *
+ * A card whose billing frame is not pesos (`cardBillingCurrency`: its issuer's primary currency,
+ * docs/card-billing-frame-plan.md) has no peso walk to split. What older code stored for it is
+ * repaired instead: its empty peso anchor rows (a peso amount of 0 beside its frame's) are dropped
+ * — a non-zero one throws, the card never billed pesos —, its billing-month snapshot is rebuilt
+ * under its frame (`recomputeCcBillingMonthBalances`), and the ordinary writer runs. No real card
+ * qualifies; it repairs a generated (demo / dev) database without regenerating it.
+ *
  * Report-first: without `--apply` the whole transaction is rolled back after printing.
  *
  *   npx tsx scripts/restamp-cc-owed-anchors.ts [--apply]   (from server/)
@@ -18,7 +26,9 @@
 import { db } from "../src/db.js";
 import { accountBucketKindSlug } from "../src/accountBucket.js";
 import { ccOwedIn, normalizedPostCloseLines, type CcOwedNative } from "../src/ccBillingBalances.js";
-import { assertCardFrameIsHome } from "../src/cards/cardCurrencies.js";
+import { cardBillingCurrency } from "../src/cards/cardCurrencies.js";
+import { recomputeCcBillingMonthBalances } from "../src/ccBillingMonthBalancesRecompute.js";
+import { HOME_CURRENCY } from "../src/displayUnits.js";
 import {
   ccLedgerStatementClosingPointsFrame,
   ccLedgerStatementClosingPointsNative,
@@ -57,16 +67,85 @@ function usdEvidence(accountId: number, fromIso: string, toIso: string): { usd: 
   return { usd, oldClp };
 }
 
+/** Valuation rows of a card that a write changed (whole pesos), with the largest move. */
+function valuationChanges(accountId: number, before: ReadonlyMap<string, number>): { changed: number; total: number; maxAbs: number; maxDate: string } {
+  const after = db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ?`).all(accountId) as {
+    as_of_date: string;
+    value: number;
+  }[];
+  let changed = 0;
+  let maxAbs = 0;
+  let maxDate = "";
+  for (const r of after) {
+    const old = before.get(r.as_of_date);
+    if (old != null && Math.round(old) === Math.round(r.value)) continue;
+    changed += 1;
+    const d = old == null ? 0 : Math.abs(r.value - old);
+    if (d > maxAbs) {
+      maxAbs = d;
+      maxDate = r.as_of_date;
+    }
+  }
+  return { changed, total: after.length, maxAbs, maxDate };
+}
+
+const valuationsOf = (accountId: number) =>
+  new Map(
+    (db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ?`).all(accountId) as { as_of_date: string; value: number }[]).map(
+      (r) => [r.as_of_date, r.value]
+    )
+  );
+
+const currencyCounts = (table: "cc_owed_anchors" | "cc_billing_month_metrics", accountId: number): string =>
+  (db.prepare(`SELECT currency, COUNT(*) AS n FROM ${table} WHERE account_id = ? GROUP BY currency ORDER BY currency`).all(accountId) as { currency: string; n: number }[])
+    .map((r) => `${r.currency} ${r.n}`)
+    .join(", ") || "none";
+
+/**
+ * A card billed in another frame than pesos: drop its empty peso anchors (a non-zero one throws),
+ * rebuild its month snapshot under the frame, rewrite its anchors and valuations.
+ */
+function repairNonPesoFrameCard(a: { id: number; name: string }, frame: string): number {
+  const before = valuationsOf(a.id);
+  const anchorsBefore = currencyCounts("cc_owed_anchors", a.id);
+  const metricsBefore = currencyCounts("cc_billing_month_metrics", a.id);
+  const pesoAnchors = db
+    .prepare(`SELECT as_of_date, amount FROM cc_owed_anchors WHERE account_id = ? AND currency = ?`)
+    .all(a.id, HOME_CURRENCY) as { as_of_date: string; amount: number }[];
+  const nonZero = pesoAnchors.filter((r) => r.amount !== 0);
+  if (nonZero.length > 0) {
+    throw new Error(
+      `#${a.id} ${a.name}: bills in ${frame.toUpperCase()} but owes pesos in ${nonZero.length} anchor(s) ` +
+        `(first ${nonZero[0]!.as_of_date}: ${nonZero[0]!.amount}) — its issuer bills no pesos; fix the data`
+    );
+  }
+  db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND currency = ?`).run(a.id, HOME_CURRENCY);
+  recomputeCcBillingMonthBalances(a.id);
+  upsertCreditCardValuationsFromLedger(a.id);
+  const v = valuationChanges(a.id, before);
+  console.log(
+    `#${a.id} ${a.name}: frame ${frame.toUpperCase()} — ${pesoAnchors.length} empty peso anchor row(s) dropped; ` +
+      `anchors ${anchorsBefore} → ${currencyCounts("cc_owed_anchors", a.id)}; ` +
+      `month metrics ${metricsBefore} → ${currencyCounts("cc_billing_month_metrics", a.id)}; ` +
+      `valuations changed ${v.changed}/${v.total}` +
+      (v.changed ? `, largest ${Math.round(v.maxAbs).toLocaleString("en")} on ${v.maxDate}` : "")
+  );
+  return v.changed;
+}
+
 let grandChanged = 0;
 try {
   db.transaction(() => {
     for (const a of accounts) {
+      const frame = cardBillingCurrency(a.id);
+      if (frame !== HOME_CURRENCY) {
+        grandChanged += repairNonPesoFrameCard(a, frame);
+        continue;
+      }
       if (planCount(a.id) === 0) {
         console.log(`#${a.id} ${a.name}: no plan ledger — CLP rows stay the walk's anchors`);
         continue;
       }
-      // The old walk this splits was the peso frame's: a card in another frame has none to split.
-      assertCardFrameIsHome(a.id, "restamp-cc-owed-anchors");
       const before = new Map(
         (
           db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ?`).all(a.id) as {
@@ -98,28 +177,12 @@ try {
         stamps += 1;
       }
       upsertCreditCardValuationsFromLedger(a.id);
-      const after = db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ?`).all(a.id) as {
-        as_of_date: string;
-        value: number;
-      }[];
-      let changed = 0;
-      let maxAbs = 0;
-      let maxDate = "";
-      for (const r of after) {
-        const old = before.get(r.as_of_date);
-        if (old != null && Math.round(old) === Math.round(r.value)) continue;
-        changed += 1;
-        const d = old == null ? 0 : Math.abs(r.value - old);
-        if (d > maxAbs) {
-          maxAbs = d;
-          maxDate = r.as_of_date;
-        }
-      }
+      const { changed, total, maxAbs, maxDate } = valuationChanges(a.id, before);
       const usdDates = native.filter((p) => ccOwedIn(p.owed, "usd") !== 0).length;
       grandChanged += changed;
       console.log(
         `#${a.id} ${a.name}: ${native.length} month-end anchors (${usdDates} owing dollars), ` +
-          `${stamps} stamps split; valuations changed ${changed}/${after.length}` +
+          `${stamps} stamps split; valuations changed ${changed}/${total}` +
           (changed ? `, largest ${Math.round(maxAbs).toLocaleString("en")} on ${maxDate}` : "")
       );
     }

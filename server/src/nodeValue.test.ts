@@ -153,6 +153,11 @@ describe("nodeValue on accounts", () => {
         .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'Vitest · node value card', ?, ?)`)
         .run(ccLeaf.id, key, key).lastInsertRowid
     );
+    // A card has its config row (its issuer, so its billing frame: pesos).
+    db.prepare(
+      `INSERT INTO credit_card_account_config (account_id, billing_cycle_start_day, billing_cycle_end_day, card_last4, issuer)
+       VALUES (?, 21, 20, '9601', 'santander')`
+    ).run(cardId);
     db.prepare(
       `INSERT INTO liability_group_items (group_id, item_kind, account_id, sort_order) VALUES (?, 'account', ?, 999)`
     ).run(ccGroup.id, cardId);
@@ -165,6 +170,7 @@ describe("nodeValue on accounts", () => {
     if (cardId != null) {
       db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(cardId);
       db.prepare(`DELETE FROM liability_group_items WHERE account_id = ?`).run(cardId);
+      db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(cardId);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(cardId);
     }
     for (const id of ids) {

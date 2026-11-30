@@ -1,35 +1,15 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { CcFacturacionRow } from "./ccBillingViews.js";
+import { db } from "./db.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
+import { facturacionForeignRates, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { cardOwedInFrameAtYmd } from "./ccInstallmentDebtDaily.js";
+import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
+import { assertPlanStorageCurrency, assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
-/**
- * Cards billed in dollars (the flip of wave 3 of docs/card-billing-frame-plan.md, simulated here
- * for this file's own cards): `cardBillingCurrency` answers the issuer's primary currency for the
- * cards a test registers in `flipped`, pesos for every other, and the plan write guard reads the
- * same frame.
- */
-const flipped = vi.hoisted(() => new Set<number>());
-
-vi.mock("./cards/cardCurrencies.js", async (importOriginal) => {
-  const orig = await importOriginal<typeof import("./cards/cardCurrencies.js")>();
-  const frameOf = (id: number): string => (flipped.has(id) ? orig.cardPrimaryStatementCurrency(id) : orig.cardBillingCurrency(id));
-  return {
-    ...orig,
-    cardBillingCurrency: frameOf,
-    assertPlanWriteCurrency: (id: number, what: string, frame?: string) => orig.assertPlanWriteCurrency(id, what, frame ?? frameOf(id)),
-  };
-});
-
-// The setup file loads part of the card modules (the Vitest person's card fixtures) before this
-// file's mock is in: load every module this file reads afresh, so all of them see the mock.
-vi.resetModules();
-const { db } = await import("./db.js");
-const { clearAggregationCache } = await import("./cacheRegistry.js");
-const { cardPayments, upcomingPaymentRows } = await import("./dashboardCcUpcomingPayments.js");
-const { facturacionForeignRates, foreignDebtPaymentsForAccount } = await import("./ccFacturacionForeignRate.js");
-const { cardOwedInFrameAtYmd } = await import("./ccInstallmentDebtDaily.js");
-const { createManualCcInstallmentPurchase } = await import("./ccInstallmentManual.js");
-const { assertPlanStorageCurrency, assertPlanWriteCurrency } = await import("./cards/cardCurrencies.js");
-const { createTempCardMaster, deleteTempCardMaster } = await import("./test/tempCardMaster.js");
+// Cards billed in dollars: `cardBillingCurrency` answers the issuer's primary currency.
 
 function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_month">): CcFacturacionRow {
   return {
@@ -62,10 +42,8 @@ describe("a card billed in dollars (frame usd)", () => {
 
   beforeAll(() => {
     card = createTempCardMaster({ issuer: "lonestar", last4: "8801", key: "vitest-frame-payments-usd" });
-    flipped.add(card);
   });
   afterAll(() => {
-    flipped.delete(card);
     deleteTempCardMaster(card);
     clearAggregationCache();
   });
@@ -144,7 +122,6 @@ describe("a dollar card's euro side paid with euros bought with pesos", () => {
 
   beforeAll(() => {
     card = createTempCardMaster({ issuer: "atlantic", last4: "8802", key: "vitest-frame-payments-eur" });
-    flipped.add(card);
     const group = db
       .prepare(`SELECT id FROM asset_groups WHERE slug IN ('credit_card', 'credit_cards__credit_card') LIMIT 1`)
       .get() as { id: number };
@@ -160,7 +137,6 @@ describe("a dollar card's euro side paid with euros bought with pesos", () => {
     clearAggregationCache();
   });
   afterAll(() => {
-    flipped.delete(card);
     db.prepare(`DELETE FROM movements WHERE from_account_id = ? OR to_account_id = ?`).run(checking, card);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(checking);
     deleteTempCardMaster(card);

@@ -27,6 +27,14 @@ import type { MarketReader } from "./market.js";
 import { addDays, type Ymd } from "./person.js";
 import type { Acct, Ledger } from "./simulate.js";
 import { lineAmountUsdSql } from "../cards/lineAmountSql.js";
+import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
+import { buildCcGlanceForAccount } from "../ccGlance.js";
+import { ccGroupLanesResponse } from "../ccGroupLanes.js";
+import { CREDIT_CARD_GROUP_SLUG } from "../liabilitiesGlance.js";
+import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
+import { ccOwedByCurrency } from "../ccOwedByCurrency.js";
+import { chileCalendarTodayYmd } from "../chileDate.js";
+import { HOME_CURRENCY } from "../displayUnits.js";
 
 export type DemoDbReport = {
   today: Ymd;
@@ -586,7 +594,53 @@ function checkUsCard(ledger: Ledger, ids: Map<Acct, number>, problems: string[])
   if (unpaired.length > 0) problems.push(`US card: ${unpaired.length} payment line(s) with no transfer from US checking (${unpaired.slice(0, 3).map((u) => `${u.day} ${u.usd}`).join(", ")})`);
   const settledInStory = story.filter((s) => s.paidPrevious > 0).length;
   if (paymentLines.length !== settledInStory) problems.push(`US card: ${settledInStory} payments in the story, ${paymentLines.length} payment lines`);
+  checkUsCardFrame(cardId, problems);
   return { statements: statements.length, lines: statements.reduce((a, s) => a + s.lines, 0), payments: transfers.length };
+}
+
+/**
+ * The US card bills in dollars, its frame (docs/card-billing-frame-plan.md): its facturaciones,
+ * cupo, lane and upcoming payments are in dollars, and no peso side appears in its payloads or its
+ * stored billing rows (its peso `valuations` are its value, not a billing figure).
+ */
+function checkUsCardFrame(cardId: number, problems: string[]): void {
+  const frame = "usd"; // convention-ok: the demo's US card bills in dollars, its issuer's primary currency
+  const fail = (what: string) => problems.push(`US card frame: ${what}`);
+  const ledger = creditCardInstallmentsResponse(cardId);
+  if (ledger.billing_currency !== frame) fail(`billing currency ${ledger.billing_currency}`);
+  for (const f of ledger.facturaciones ?? []) {
+    if (f.facturado == null || f.facturado_foreign.length > 0) {
+      fail(`facturación ${f.billing_month} bills ${f.facturado ?? "nothing"} with foreign sides ${f.facturado_foreign.map((x) => x.currency).join(",") || "none"}`);
+    }
+  }
+  const cupos = db.prepare(`SELECT currency FROM credit_card_cupos WHERE account_id = ?`).all(cardId) as { currency: string }[];
+  if (cupos.map((c) => c.currency).join() !== frame) fail(`cupos in ${cupos.map((c) => c.currency).join(",") || "none"}`);
+  if (ledger.cupo?.total == null || ledger.cupo.used == null) fail("no cupo in dollars on its payload");
+  const glance = buildCcGlanceForAccount(cardId);
+  if (glance == null || glance.billing_currency !== frame || glance.sides.some((s) => s.currency !== frame)) {
+    fail(`glance sides ${glance?.sides.map((s) => s.currency).join(",") ?? "none"}`);
+  }
+  const lane = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, HOME_CURRENCY).cards.find((c) => c.account_id === cardId);
+  if (lane == null) fail("no lane on the credit-card group");
+  else if (lane.billing_currency !== frame || lane.owed.some((o) => o.currency !== frame)) {
+    fail(`lane in ${lane.billing_currency} owing ${lane.owed.map((o) => `${o.currency} ${o.amount}`).join(" + ")}`);
+  }
+  const upcoming = buildDashboardCcUpcomingPayments()
+    .months.flatMap((m) => m.payments)
+    .filter((p) => p.account_id === cardId);
+  for (const p of upcoming) {
+    if (p.row.currency !== frame || Object.keys(p.row.owed).some((c) => c !== frame)) {
+      fail(`upcoming payment ${p.row.billing_month} in ${p.row.currency} owing ${Object.keys(p.row.owed).join(",")}`);
+    }
+  }
+  const owed = ccOwedByCurrency(cardId, chileCalendarTodayYmd());
+  if (owed.frame.currency !== frame || Object.keys(owed.foreign).length > 0) {
+    fail(`owed in ${owed.frame.currency} with foreign sides ${Object.keys(owed.foreign).join(",")}`);
+  }
+  for (const table of ["cc_owed_anchors", "cc_billing_month_metrics"]) {
+    const other = db.prepare(`SELECT DISTINCT currency FROM ${table} WHERE account_id = ? AND currency <> ?`).all(cardId, frame) as { currency: string }[];
+    if (other.length > 0) fail(`${table} rows in ${other.map((r) => r.currency).join(",")}`);
+  }
 }
 
 /** How far a month of the flows overview's «sin explicar» may sit from the story's own conversion costs (CLP). */
