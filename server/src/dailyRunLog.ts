@@ -199,10 +199,10 @@ function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonl
  * Record one hourly e-mail poll.
  *
  * Quiet successes are not recorded — 24 no-op rows a day is noise, and the runner's log
- * file keeps the trace. A run with activity records a `log`. Failures always record, under the key
- * {@link HOURLY_RUN_CONDITION_KEY}; which of them badge (`notification`) is `hourlyFailureBadges`,
- * from `previous` (the poll before this one, `latestRecordedIngestRun`). Every clean poll resolves
- * the key.
+ * file keeps the trace. A run with activity records a `log`. Failures always record; which of them
+ * badge (`notification`, under the key {@link HOURLY_RUN_CONDITION_KEY}) is `hourlyFailureBadges`,
+ * from `previous` (the poll before this one, `latestRecordedIngestRun`); the others are keyless
+ * `log`s. Every clean poll resolves the key.
  *
  * The first success after a failed poll is recorded even when quiet, as a `log`, so the Activity
  * page shows the outage ended. A clean poll is never a notification.
@@ -231,7 +231,12 @@ export function recordHourlyEmailRun(
   const jobId = opts.jobId ?? null;
   const message_id = ok
     ? insertAppMessage(kind, HOURLY_EMAIL_RUN_MESSAGE_TITLE, body, { dryRun, jobId })
-    : insertAppMessage(kind, HOURLY_EMAIL_RUN_FAILED_TITLE, body, { dryRun, conditionKey: HOURLY_RUN_CONDITION_KEY, jobId });
+    : insertAppMessage(kind, HOURLY_EMAIL_RUN_FAILED_TITLE, body, {
+        dryRun,
+        // Only a notification is a condition (a log is never resolved): an unbadged failure is keyless.
+        conditionKey: kind === "notification" ? HOURLY_RUN_CONDITION_KEY : null,
+        jobId,
+      });
   const notice_message_id =
     noticed && kind === "log" ? insertAppMessage("notification", HOURLY_EMAIL_RUN_NOTICES_TITLE, noticeBody(steps), { dryRun, jobId }) : null;
   return { ok, recorded: true, message_id, kind, body, notice_message_id };

@@ -92,14 +92,15 @@ const JOB_ACTIONS_SHOWN = !DEMO_BUILD;
  * in arrival order, newest first, with Cancel for a queued job and Retry for a failed or lost run. One line per job — when,
  * what, its state (and whether its notifications report an open condition), and why it waits or
  * what went wrong — that opens into the rest and the messages the job caused. A `#job-<id>` hash
- * opens that job's row and scrolls to it. Everything shown is the server's: this component only
+ * opens that job's row and scrolls to it, again on every navigation to it. Everything shown is the server's: this component only
  * words it.
  */
 export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | undefined; loading?: boolean }) {
   const { t } = useTranslation();
   const action = useJobActionMutation();
   const [expanded, setExpanded] = useState(false);
-  const target = jobFromHash(useLocation().hash);
+  const location = useLocation();
+  const target = jobFromHash(location.hash);
   const live = queue ? [...queue.running, ...queue.queued] : [];
   const finished = queue?.recent ?? [];
   // The server says how many finished jobs show before «Show more…».
@@ -111,10 +112,11 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
   // One list in arrival order, newest first (ids are assigned on arrival): the status word says what runs or waits.
   const rows = [...live, ...(hasHidden && !showAll ? finished.slice(0, shownFinished) : finished)].sort((x, y) => y.id - x.id);
   const targetShown = target != null && rows.some((j) => j.id === target);
+  // Each navigation to the hash (a link followed again: a new `location.key`) scrolls to the row again.
   useEffect(() => {
     if (target == null || !targetShown) return;
     document.getElementById(jobRowAnchor(target))?.scrollIntoView({ block: "start" });
-  }, [target, targetShown]);
+  }, [target, targetShown, location.key]);
   const pending = (job: JobView, kind: "cancel" | "retry") => action.isPending && action.variables?.id === job.id && action.variables.action === kind;
   const actionFor = (job: JobView) => {
     if (!JOB_ACTIONS_SHOWN) return null;
@@ -145,8 +147,9 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
       <OpenRows empty={queue && rows.length === 0 ? t("importSync.jobs.empty") : undefined}>
         {rows.map((job) => (
           <OpenRow
-            // The linked row mounts again open (`defaultOpen` applies on mount).
-            key={job.id === target ? `${job.id}-linked` : job.id}
+            // The linked row mounts again open on each navigation to it (`defaultOpen` applies on
+            // mount), so following the link again reopens a row closed since.
+            key={job.id === target ? `${job.id}-linked-${location.key}` : job.id}
             anchorId={jobRowAnchor(job.id)}
             defaultOpen={job.id === target}
             // The arrival time, which the list is ordered by; started and finished are in the opened row.

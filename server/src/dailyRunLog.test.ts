@@ -210,6 +210,13 @@ describe("recordHourlyEmailRun", () => {
     );
   });
 
+  it("keys only a badging failure: an unbadged one is a keyless log", () => {
+    const unbadged = hourly([{ label: "fetch broker e-mail", ok: false }], { previous: failedPoll(["fetch broker e-mail"]) });
+    expect(unbadged.kind).toBe("log");
+    const row = db.prepare(`SELECT condition_key FROM app_messages WHERE id = ?`).get(unbadged.message_id) as { condition_key: string | null };
+    expect(row.condition_key).toBeNull();
+  });
+
   it("records a quiet success after a failed poll as a log that resolves the outage's notification", () => {
     const failed = hourly([{ label: "fetch broker e-mail", ok: false }], { previous: cleanPoll });
     const keyed = db.prepare(`SELECT condition_key FROM app_messages WHERE id = ?`).get(failed.message_id) as { condition_key: string };

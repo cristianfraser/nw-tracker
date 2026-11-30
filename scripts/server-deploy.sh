@@ -45,11 +45,21 @@ message() { # kind title body
   local q="'"
   local esc_title="${2//$q/$q$q}" esc_body="${3//$q/$q$q}"
   # Attached to the claimed deploy job (`app_messages.job_id`), so the job queue lists it under the
-  # deploy's row; a deploy with the server down claims no job and writes none.
+  # deploy's row; a deploy with the server down claims no job and writes none. This script runs
+  # outside the server and can meet a database without the column (migration 391 not applied yet:
+  # the old server still runs, or a restored older snapshot), so it asks the table at each message —
+  # the restarted server may have added it since the last one — and leaves the job out without it.
   local job="NULL"
-  [[ "$JOB_ID" =~ ^[0-9]+$ ]] && job="$JOB_ID"
-  sqlite3 "$DB" "INSERT INTO app_messages (kind, title, body, job_id) VALUES ('$1', '$esc_title', '$esc_body', $job);" \
-    || log "could not record the message: $2"
+  [[ "${JOB_ID:-}" =~ ^[0-9]+$ ]] && job="$JOB_ID"
+  local has_job_column
+  has_job_column="$(sqlite3 "$DB" "SELECT COUNT(*) FROM pragma_table_info('app_messages') WHERE name = 'job_id';" 2>/dev/null || true)"
+  if [[ "$has_job_column" == "1" ]]; then
+    sqlite3 "$DB" "INSERT INTO app_messages (kind, title, body, job_id) VALUES ('$1', '$esc_title', '$esc_body', $job);" \
+      || log "could not record the message: $2"
+  else
+    sqlite3 "$DB" "INSERT INTO app_messages (kind, title, body) VALUES ('$1', '$esc_title', '$esc_body');" \
+      || log "could not record the message: $2"
+  fi
 }
 
 server_listening() { lsof -nP -iTCP:"${PORT:-3001}" -sTCP:LISTEN >/dev/null 2>&1; }

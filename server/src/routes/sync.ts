@@ -4,12 +4,14 @@ import {
   APP_MESSAGES_JOB_FILTERS,
   APP_MESSAGES_KIND_FILTERS,
   type AppMessagesAttentionResponse,
+  type AppMessagesResolveResponse,
   type AppMessagesResponse,
 } from "nw-tracker-contracts/dto/sync";
 import {
   appMessagesAttention,
   listAppMessages,
   markAllNotificationsRead,
+  resolveAppMessagesByHand,
   unreadNotificationCount,
 } from "../appMessages.js";
 import {
@@ -38,7 +40,12 @@ import { normalizeCcExpenseMerchantKey } from "../ccExpenseCategories.js";
 import { backfillGenericTransferUniquePurchases } from "../ccExpenseGenericTransferBackfill.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { parseBody, queryChoice, queryFlag } from "./shared.js";
-import { genericUniqueMerchantSchema, manualIngestRunSchema, syncForceStaleSchema } from "nw-tracker-contracts/requests/sync";
+import {
+  genericUniqueMerchantSchema,
+  manualIngestRunSchema,
+  resolveMessageConditionSchema,
+  syncForceStaleSchema,
+} from "nw-tracker-contracts/requests/sync";
 import { lastSyncRunAt } from "../syncRunLog.js";
 import { getGlobalSyncSchedulerSnapshot, notifyGlobalSyncScheduler } from "../globalSyncScheduler.js";
 import type { IngestRunKind } from "nw-tracker-contracts";
@@ -276,6 +283,15 @@ app.post("/api/messages/mark-read", (_req, res) => {
   const marked = markAllNotificationsRead();
   res.json({ marked });
 });
+
+// End an open condition by hand (the user knows): its open notifications are resolved and read.
+app.post("/api/messages/resolve", writeHandler((req, res) => {
+  const { condition_key } = parseBody(resolveMessageConditionSchema, req);
+  const resolved = resolveAppMessagesByHand(condition_key);
+  if (resolved === 0) throw new InputError(`No open notification reports the condition ${condition_key}`, 404);
+  const body: AppMessagesResolveResponse = { resolved };
+  res.json(body);
+}));
 
 /**
  * Terminal error handler: route throws (sync or via asyncHandler) return JSON instead of

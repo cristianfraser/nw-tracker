@@ -623,6 +623,17 @@ export function useMarkMessagesReadMutation() {
   });
 }
 
+/** Resolves an open condition by hand; it leaves «Needs attention» and its job row's count. */
+export function useResolveMessageConditionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (conditionKey: string) => api.resolveMessageCondition({ condition_key: conditionKey }),
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.messageReadState());
+    },
+  });
+}
+
 /** The income page payload with its aggregates in `unit`, held across a unit switch, in its own unit. */
 export function useHeldIncome(surface: string, unit: DisplayUnit) {
   return useHeldUnitQuery({ queryKey: queryKeys.incomePage(unit), queryFn: () => api.income(unit) }, unit, surface);

@@ -3,6 +3,7 @@ import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
+import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import i18n from "./i18n";
 import type { DisplayUnit } from "./queries/keys";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
@@ -877,6 +878,12 @@ export const api = {
       `/api/usage/endpoint-trend?${new URLSearchParams({ ...series, days: String(days) })}`
     ),
   markMessagesRead: () => j<{ marked: number }>("/api/messages/mark-read", { method: "POST" }),
+  /** End an open condition by hand: its open notifications are resolved and read. */
+  resolveMessageCondition: (body: SyncReq.ResolveMessageCondition) =>
+    j<import("./types").AppMessagesResolveResponse>("/api/messages/resolve", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   syncStatus: () => j<import("./types").SyncStatusResponse>("/api/sync/status"),
   syncForceStale: (source: import("./types").SyncSourceId) =>
     j<import("./types").SyncStatusResponse>("/api/sync/force-stale", {

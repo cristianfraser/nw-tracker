@@ -4,7 +4,11 @@ import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMess
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { db } from "./db.js";
-import { buildImportSyncDocumentCoveragePayload, type ImportSyncDocumentCoveragePayload } from "./importSyncDocumentCoverage.js";
+import {
+  buildImportSyncDocumentCoveragePayload,
+  type ImportSyncDocumentCellState,
+  type ImportSyncDocumentCoveragePayload,
+} from "./importSyncDocumentCoverage.js";
 import { ScheduledJob } from "./schedulerKernel.js";
 import type { ImportSyncDocumentAccount, ImportSyncDocumentKind } from "./importSyncDocumentTypes.js";
 
@@ -13,7 +17,7 @@ import type { ImportSyncDocumentAccount, ImportSyncDocumentKind } from "./import
  * import-sync matrix knows each column's months and their state; a `missing` month becomes LATE on
  * a fixed day of the following month, and once a Chile day the server raises one notification per
  * newly late (column, month), keyed by {@link lateDocumentConditionKey}; the same check resolves the
- * open ones whose month is no longer missing. Whatever made the document not arrive (a renamed mail,
+ * open ones whose cell is still in the matrix and no longer missing. Whatever made the document not arrive (a renamed mail,
  * a fetch that found nothing, a parser that skipped it), the hole itself is what gets reported.
  */
 
@@ -88,26 +92,32 @@ export function lateDocuments(
   return out;
 }
 
-/** The condition keys of every (column, month) the matrix shows `missing`, late or not yet. */
-export function missingDocumentConditionKeys(
+/** Every (column, month) cell of the matrix by its condition key, with the state it shows. */
+export function documentCellStatesByConditionKey(
   payload: Pick<ImportSyncDocumentCoveragePayload, "months" | "accounts" | "cells">
-): Set<string> {
-  const out = new Set<string>();
+): Map<string, ImportSyncDocumentCellState> {
+  const out = new Map<string, ImportSyncDocumentCellState>();
   payload.accounts.forEach((acc, col) => {
     payload.months.forEach((month, row) => {
       const cell = payload.cells[row]?.[col];
       if (!cell) throw new Error(`late documents: no cell for month ${month}, column ${col}`);
-      if (cell.state === "missing") out.add(lateDocumentConditionKey({ ...lateDocumentColumnKey(acc), month }));
+      out.set(lateDocumentConditionKey({ ...lateDocumentColumnKey(acc), month }), cell.state);
     });
   });
   return out;
 }
 
-/** Resolves the open «Document not received» notifications whose month is no longer missing. */
-export function resolveArrivedDocuments(missing: ReadonlySet<string>): number {
+/**
+ * Resolves the open «Document not received» notifications whose cell the matrix still shows and
+ * no longer as `missing`. A key whose column or month the matrix no longer has (a card that left
+ * the masters, another cartola account) stays open: nothing says the document arrived, and the
+ * user resolves it by hand (`POST /api/messages/resolve`).
+ */
+export function resolveArrivedDocuments(cells: ReadonlyMap<string, ImportSyncDocumentCellState>): number {
   let resolved = 0;
   for (const key of openAppMessageKeys(LATE_DOCUMENT_KEY_PREFIX)) {
-    if (!missing.has(key)) resolved += resolveAppMessages(key);
+    const state = cells.get(key);
+    if (state != null && state !== "missing") resolved += resolveAppMessages(key);
   }
   return resolved;
 }
@@ -152,7 +162,7 @@ export function runLateDocumentCheck(todayYmd = chileCalendarTodayYmd()): "ok" |
     const payload = buildImportSyncDocumentCoveragePayload();
     const { notified, resolved } = db.transaction(() => ({
       notified: notifyLateDocuments(lateDocuments(payload, todayYmd)),
-      resolved: resolveArrivedDocuments(missingDocumentConditionKeys(payload)),
+      resolved: resolveArrivedDocuments(documentCellStatesByConditionKey(payload)),
     }))();
     if (notified.length > 0) console.log(`late-documents: ${notified.length} document(s) newly late`);
     if (resolved > 0) console.log(`late-documents: ${resolved} late document(s) arrived`);

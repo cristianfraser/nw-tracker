@@ -1,18 +1,20 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Button } from "@crfrsr/ui";
-import type { AppMessageDto, AppMessagesAttentionResponse } from "../../types";
+import type { AppMessageDto, AppMessageOpenCondition, AppMessagesAttentionResponse } from "../../types";
 import { DEMO_BUILD } from "../../dashboardPath";
-import { useMarkMessagesReadMutation } from "../../queries/hooks";
+import { useMarkMessagesReadMutation, useResolveMessageConditionMutation } from "../../queries/hooks";
+import { formatWhen } from "../../storedInstant";
 import { jobRowAnchor } from "../sync/jobRowAnchor";
 import { MessageList } from "./MessageList";
 import styles from "./AttentionPanel.module.css";
 
 /**
- * «Needs attention»: the server's open conditions (listed until each ends, read or not) and then
- * its unread one-shot findings, every one at once. «Mark all read» clears the findings; the open
- * conditions stay. A message a listed job caused links to that job's row. With nothing listed it
- * says all is clear.
+ * «Needs attention»: the server's open conditions (each once, its newest message, listed until it
+ * ends, read or not) and then its unread one-shot findings, every one at once. An opened condition
+ * says how often it was reported and since when, and can be resolved by hand. «Mark all read» shows
+ * while the server says anything listed is unread; the open conditions stay. A message a listed job
+ * caused links to that job's row. With nothing listed it says all is clear.
  */
 export function AttentionPanel({
   attention,
@@ -26,18 +28,49 @@ export function AttentionPanel({
 }) {
   const { t } = useTranslation();
   const markRead = useMarkMessagesReadMutation();
-  const rows = attention ? [...attention.open, ...attention.unread] : [];
-  const jobLink = (row: AppMessageDto) =>
-    row.job_id != null && listedJobIds.has(row.job_id) ? (
-      <p className={styles.jobLink}>
-        <Link to={{ hash: jobRowAnchor(row.job_id) }}>{t("activity.attention.showJob", { id: row.job_id })}</Link>
-      </p>
-    ) : null;
-  // The demo's messages are shared by every visitor and its database is read-only: nothing to mark.
-  const canMarkRead = !DEMO_BUILD && attention != null && attention.unread.length > 0;
+  const resolve = useResolveMessageConditionMutation();
+  const conditions = new Map<number, AppMessageOpenCondition>((attention?.open ?? []).map((c) => [c.message.id, c]));
+  const rows = attention ? [...attention.open.map((c) => c.message), ...attention.unread] : [];
+  // The demo's messages are shared by every visitor and its database is read-only: nothing to mark or resolve.
+  const canWrite = !DEMO_BUILD;
+  const extra = (row: AppMessageDto) => {
+    const condition = conditions.get(row.id);
+    const jobLink =
+      row.job_id != null && listedJobIds.has(row.job_id) ? (
+        <p className={styles.jobLink}>
+          <Link to={{ hash: jobRowAnchor(row.job_id) }}>{t("activity.attention.showJob", { id: row.job_id })}</Link>
+        </p>
+      ) : null;
+    if (!condition) return jobLink;
+    const key = condition.message.condition_key;
+    const resolving = resolve.isPending && resolve.variables === key;
+    return (
+      <>
+        {condition.open_count > 1 ? (
+          <p className={styles.repeated}>
+            {t("activity.attention.repeated", { count: condition.open_count, since: formatWhen(condition.since) })}
+          </p>
+        ) : null}
+        {jobLink}
+        {canWrite && key != null ? (
+          <div className={styles.actions}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={resolve.isPending}
+              onClick={() => resolve.mutate(key)}
+            >
+              {resolving ? t("activity.attention.resolvePending") : t("activity.attention.resolve")}
+            </Button>
+          </div>
+        ) : null}
+      </>
+    );
+  };
+  const canMarkRead = canWrite && attention != null && attention.has_unread;
   return (
     <>
-      <MessageList rows={rows} showAll extra={jobLink} emptyLabel={t("activity.attention.allClear")} loading={loading} />
+      <MessageList rows={rows} showAll extra={extra} emptyLabel={t("activity.attention.allClear")} loading={loading} />
       {canMarkRead ? (
         <div className={styles.actions}>
           <Button variant="secondary" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate()}>
@@ -46,6 +79,7 @@ export function AttentionPanel({
         </div>
       ) : null}
       {markRead.error ? <p className="error">{markRead.error.message}</p> : null}
+      {resolve.error ? <p className="error">{resolve.error.message}</p> : null}
     </>
   );
 }

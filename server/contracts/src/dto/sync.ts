@@ -282,14 +282,32 @@ export interface AppMessagesResponse {
   messages: AppMessageDto[];
 }
 
+/** One condition still open, as «Needs attention» lists it: once, however often it was reported. */
+export interface AppMessageOpenCondition {
+  /** Its newest open notification. */
+  message: AppMessageDto;
+  /** How many of its notifications are open (1 = only `message`). */
+  open_count: number;
+  /** When its oldest open notification was written (UTC, `YYYY-MM-DD HH:MM:SS`). */
+  since: string;
+}
+
 /**
  * `GET /api/messages/attention`: what needs the user's attention, newest first in each block.
- * `open` = every notification that reports a condition still open (`condition_key` set,
- * `resolved_at` null), read or not; `unread` = every one-shot finding (a notification with no
- * `condition_key`) not yet read. Marking read clears `unread`; `open` empties only as its
- * conditions end.
+ * `open` = each condition still open (a `condition_key` with an unresolved notification), once,
+ * read or not; `unread` = every one-shot finding (a notification with no `condition_key`) not yet
+ * read. `has_unread` = whether any notification listed here (any open one of a listed condition,
+ * not only its newest) is unread — what the badge counts. Marking read clears `unread` and
+ * `has_unread`; `open` empties only as its conditions end, or are resolved by hand
+ * (`POST /api/messages/resolve`).
  */
 export interface AppMessagesAttentionResponse {
-  open: AppMessageDto[];
+  open: AppMessageOpenCondition[];
   unread: AppMessageDto[];
+  has_unread: boolean;
+}
+
+/** `POST /api/messages/resolve`: how many open notifications of the condition were resolved (≥ 1). */
+export interface AppMessagesResolveResponse {
+  resolved: number;
 }

@@ -47,7 +47,8 @@ export type InsertAppMessageOptions = {
   /**
    * The condition a notification reports, when it can end: the message stays open until the code
    * that sees the condition end calls {@link resolveAppMessages} with the same key. One-shot
-   * findings pass none.
+   * findings pass none, and a `log` never carries one (it would stay open forever: only
+   * notifications are resolved) — {@link insertAppMessage} throws.
    */
   conditionKey?: string | null;
   /**
@@ -64,6 +65,9 @@ export function insertAppMessage(
   body: string,
   options: InsertAppMessageOptions = {}
 ): number | null {
+  if (kind === "log" && options.conditionKey != null) {
+    throw new Error(`insertAppMessage: a log carries no condition key («${title}», key ${options.conditionKey})`);
+  }
   if (options.dryRun) return null;
   const jobId = options.jobId === undefined ? scopeJobId : options.jobId;
   const r = db
@@ -78,6 +82,23 @@ export function resolveAppMessages(conditionKey: string, dryRun = false): number
   return db
     .prepare(
       `UPDATE app_messages SET resolved_at = datetime('now')
+       WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
+    )
+    .run(conditionKey).changes;
+}
+
+/**
+ * Ends a condition by hand (`POST /api/messages/resolve`: the user knows): stamps `resolved_at` on
+ * its open notifications and marks them read. Returns how many it resolved (0 = none was open).
+ * Where the reporting code re-notifies while the condition holds (a failed backup, the scheduler's
+ * `next`, the late-document check failing, a failed run), it is raised again on its next occurrence;
+ * a failing sync source (one notification per streak) and a late document (one per column and
+ * month) stay quiet until a new streak or another month.
+ */
+export function resolveAppMessagesByHand(conditionKey: string): number {
+  return db
+    .prepare(
+      `UPDATE app_messages SET resolved_at = datetime('now'), read_at = COALESCE(read_at, datetime('now'))
        WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
     )
     .run(conditionKey).changes;
@@ -124,16 +145,25 @@ export function listAppMessages(kind: AppMessagesKindFilter, limit = 200, job: A
 
 /**
  * What needs the user's attention (`GET /api/messages/attention`), newest first in each block:
- * every notification whose condition is still open, read or not, and every unread one-shot finding.
+ * each condition still open, once (its newest open notification, how many are open and since
+ * when), read or not; every unread one-shot finding; and whether any of them is unread.
  */
 export function appMessagesAttention(): AppMessagesAttentionResponse {
-  const open = db
+  const openRows = db
     .prepare(
-      `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
-       WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
+      `SELECT ${APP_MESSAGE_COLUMNS}, open_count, since FROM (
+         SELECT ${APP_MESSAGE_COLUMNS},
+           ROW_NUMBER() OVER (PARTITION BY condition_key ORDER BY created_at DESC, id DESC) AS rank_in_key,
+           COUNT(*) OVER (PARTITION BY condition_key) AS open_count,
+           MIN(created_at) OVER (PARTITION BY condition_key) AS since
+         FROM app_messages
+         WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
+       )
+       WHERE rank_in_key = 1
        ORDER BY created_at DESC, id DESC`
     )
-    .all() as AppMessageRow[];
+    .all() as (AppMessageRow & { open_count: number; since: string })[];
+  const open = openRows.map(({ open_count, since, ...message }) => ({ message, open_count, since }));
   const unread = db
     .prepare(
       `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
@@ -141,7 +171,8 @@ export function appMessagesAttention(): AppMessagesAttentionResponse {
        ORDER BY created_at DESC, id DESC`
     )
     .all() as AppMessageRow[];
-  return { open, unread };
+  // The badge's own count: an unread open notification of a listed condition counts, not only its newest.
+  return { open, unread, has_unread: unreadNotificationCount() > 0 };
 }
 
 /** The messages of each of `jobIds`, oldest first, in one query. A job without messages maps to []. */
@@ -181,10 +212,11 @@ export function markAllNotificationsRead(): number {
 /** A `log` row is deleted this many days after it was written. */
 export const APP_MESSAGE_LOG_RETENTION_DAYS = 30;
 /**
- * A read or resolved `notification` is deleted this many days after it was written; one that is
- * unread and open is never deleted.
+ * A `notification` that is done with — a one-shot finding once read, a condition's once resolved —
+ * is deleted this many days after it was written. An unread finding and an open condition (read or
+ * not) are never deleted.
  */
-export const APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS = 180;
+export const APP_MESSAGE_NOTIFICATION_RETENTION_DAYS = 180;
 
 /** `datetime('now')` format, UTC — what `created_at` holds. */
 function sqliteUtc(d: Date): string {
@@ -193,8 +225,9 @@ function sqliteUtc(d: Date): string {
 
 /**
  * Deletes old messages: `log` rows older than {@link APP_MESSAGE_LOG_RETENTION_DAYS} and
- * notifications older than {@link APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS} (by `created_at`)
- * that are read or resolved. An unread, open notification stays whatever its age.
+ * notifications older than {@link APP_MESSAGE_NOTIFICATION_RETENTION_DAYS} (by `created_at`) that
+ * are done with: a keyless one once read, a keyed one once resolved. An unread finding and an open
+ * condition — read or not, it is still listed under «Needs attention» — stay whatever their age.
  *
  * Messages are for people: no state is read back from them (a run's state is its own row:
  * `ingest_runs`, `scheduled_job_last_runs`), so age is the only rule. Nothing references a message
@@ -204,7 +237,7 @@ function sqliteUtc(d: Date): string {
 export function pruneAppMessages(now: Date = new Date()): { logs: number; notifications: number } {
   const day = 24 * 60 * 60_000;
   const logCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_LOG_RETENTION_DAYS * day));
-  const notificationCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_READ_NOTIFICATION_RETENTION_DAYS * day));
+  const notificationCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_NOTIFICATION_RETENTION_DAYS * day));
   return db.transaction(() => {
     const logs = db
       .prepare(`DELETE FROM app_messages WHERE kind = 'log' AND created_at < ?`)
@@ -212,7 +245,8 @@ export function pruneAppMessages(now: Date = new Date()): { logs: number; notifi
     const notifications = db
       .prepare(
         `DELETE FROM app_messages
-         WHERE kind = 'notification' AND (read_at IS NOT NULL OR resolved_at IS NOT NULL)
+         WHERE kind = 'notification'
+           AND (CASE WHEN condition_key IS NULL THEN read_at IS NOT NULL ELSE resolved_at IS NOT NULL END)
            AND created_at < ?`
       )
       .run(notificationCutoff).changes;

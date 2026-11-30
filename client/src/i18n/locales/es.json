@@ -852,7 +852,10 @@
       "allClear": "Todo en orden: nada requiere atención.",
       "showJob": "Ver el trabajo #{{id}} en la cola",
       "markRead": "Marcar todo como leído",
-      "markReadPending": "Marcando…"
+      "markReadPending": "Marcando…",
+      "repeated": "Informado {{count}} veces desde {{since}}.",
+      "resolve": "Resolver",
+      "resolvePending": "Resolviendo…"
     },
     "other": {
       "title": "Otra actividad",

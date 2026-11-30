@@ -1,4 +1,4 @@
-/* «Needs attention» (AttentionPanel.tsx): the job link in an opened message, the «mark all read» row. */
+/* «Needs attention» (AttentionPanel.tsx): the job link in an opened message, its «Resolve» row and the «mark all read» row. */
 .jobLink {
   margin: 0.4rem 0 0;
   font-size: var(--font-size-card-meta);
@@ -6,4 +6,11 @@
 
 .actions {
   margin-top: 0.5rem;
+}
+
+/* An opened condition reported more than once: how often, since when. */
+.repeated {
+  margin: 0.4rem 0 0;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
 }

@@ -852,7 +852,10 @@
       "allClear": "All clear: nothing needs attention.",
       "showJob": "Show job #{{id}} in the queue",
       "markRead": "Mark all read",
-      "markReadPending": "Marking…"
+      "markReadPending": "Marking…",
+      "repeated": "Reported {{count}} times since {{since}}.",
+      "resolve": "Resolve",
+      "resolvePending": "Resolving…"
     },
     "other": {
       "title": "Other activity",

@@ -2448,6 +2448,18 @@
       "markReadPending": {
         "en": "Marking…",
         "es": "Marcando…"
+      },
+      "repeated": {
+        "en": "Reported {{count}} times since {{since}}.",
+        "es": "Informado {{count}} veces desde {{since}}."
+      },
+      "resolve": {
+        "en": "Resolve",
+        "es": "Resolver"
+      },
+      "resolvePending": {
+        "en": "Resolving…",
+        "es": "Resolviendo…"
       }
     },
     "other": {

@@ -126,7 +126,10 @@ export const resources = {
   jobQueue: (): Invalidation[] => [{ queryKey: queryKeys.jobQueue() }],
   ingestRuns: (): Invalidation[] => [{ queryKey: queryKeys.ingestRunsStatus() }],
   genericUniqueMerchants: (): Invalidation[] => [{ queryKey: queryKeys.genericUniqueMerchants() }],
-  /** A message's read state: every message list and count, and the job rows that list their messages. */
+  /**
+   * A message's read or resolved state: every message list and count, and the job rows that list
+   * their messages (and count the open ones).
+   */
   messageReadState: (): Invalidation[] => [{ queryKey: queryKeys.messagesAll() }, { queryKey: queryKeys.jobQueue() }],
   /** Every query (the empty key is a prefix of all): a write that rewrites movements, a finished ingest run. */
   everything: (): Invalidation[] => [{ queryKey: [] }],

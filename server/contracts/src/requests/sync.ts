@@ -17,3 +17,9 @@ export type ManualIngestRun = z.input<typeof manualIngestRunSchema>;
 /** `POST /api/import-sync/generic-unique-merchants`, `PATCH …/:id`: a merchant as printed (normalized by the server). */
 export const genericUniqueMerchantSchema = z.object({ merchant: z.string({ error: "merchant required" }) });
 export type GenericUniqueMerchant = z.input<typeof genericUniqueMerchantSchema>;
+
+/** `POST /api/messages/resolve`: end an open condition by hand (its `condition_key`). */
+export const resolveMessageConditionSchema = z.object({
+  condition_key: z.string({ error: "condition_key required" }).trim().min(1, { error: "condition_key required" }),
+});
+export type ResolveMessageCondition = z.input<typeof resolveMessageConditionSchema>;

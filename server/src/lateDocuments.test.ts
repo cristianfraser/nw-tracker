@@ -5,11 +5,11 @@ import type { ImportSyncDocumentCell, ImportSyncDocumentCellState, ImportSyncDoc
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
 import {
   LATE_DOCUMENT_TITLE,
+  documentCellStatesByConditionKey,
   documentLateOn,
   lateDocumentConditionKey,
   lateDocumentMessage,
   lateDocuments,
-  missingDocumentConditionKeys,
   nextLateDocumentCheckAtMs,
   notifyLateDocuments,
   resolveArrivedDocuments,
@@ -143,9 +143,13 @@ describe("notifyLateDocuments", () => {
       };
     expect(row().resolved_at).toBeNull();
     // Still missing (now past the 60-day window too): stays open.
-    resolveArrivedDocuments(missingDocumentConditionKeys(column(acc, ["2026-10"], ["missing"])));
+    resolveArrivedDocuments(documentCellStatesByConditionKey(column(acc, ["2026-10"], ["missing"])));
     expect(row().resolved_at).toBeNull();
-    resolveArrivedDocuments(missingDocumentConditionKeys(column(acc, ["2026-10"], ["imported"])));
+    // The column left the matrix (or the month did): nothing says it arrived, so it stays open.
+    resolveArrivedDocuments(documentCellStatesByConditionKey(column(acc, ["2026-09"], ["imported"])));
+    resolveArrivedDocuments(documentCellStatesByConditionKey(column({ ...acc, cc_statement_currency: "clp" }, ["2026-10"], ["imported"])));
+    expect(row().resolved_at).toBeNull();
+    resolveArrivedDocuments(documentCellStatesByConditionKey(column(acc, ["2026-10"], ["imported"])));
     expect(row().resolved_at).not.toBeNull();
   });
 });
