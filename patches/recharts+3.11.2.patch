@@ -1,0 +1,58 @@
+diff --git a/node_modules/recharts/es6/cartesian/LineDrawShape.js b/node_modules/recharts/es6/cartesian/LineDrawShape.js
+index 70af0b6..a21b2a1 100644
+--- a/node_modules/recharts/es6/cartesian/LineDrawShape.js
++++ b/node_modules/recharts/es6/cartesian/LineDrawShape.js
+@@ -152,15 +152,23 @@ export function LineDrawShape(props) {
+     curveProps = _objectWithoutProperties(props, _excluded);
+   var finalConnectNulls = connectNulls !== null && connectNulls !== void 0 ? connectNulls : false;
+   var strokeDasharray;
++  var hideUnmeasuredPath = false;
+   if (visibleLength != null) {
+     var _pathRef$current;
+     var pathRef = curveProps.pathRef;
+-    var totalLength = getTotalLength((_pathRef$current = pathRef === null || pathRef === void 0 ? void 0 : pathRef.current) !== null && _pathRef$current !== void 0 ? _pathRef$current : null);
++    var path = (_pathRef$current = pathRef === null || pathRef === void 0 ? void 0 : pathRef.current) !== null && _pathRef$current !== void 0 ? _pathRef$current : null;
++    var totalLength = getTotalLength(path);
+     strokeDasharray = computeAnimatedStrokeDasharray(userStrokeDasharray, totalLength, visibleLength);
++    // nw-tracker patch (recharts/recharts#8350): on its first render the path is not in the DOM,
++    // so it cannot be measured and gets "0px 0px", which SVG draws solid. On React 18 the render
++    // that measures it runs in a later task, and the whole line was painted for one frame before
++    // its draw-in. Hidden until it can be measured (a dash array cannot hide round or square caps).
++    hideUnmeasuredPath = path == null;
+   } else if (userStrokeDasharray != null) {
+     strokeDasharray = String(userStrokeDasharray);
+   }
+   return /*#__PURE__*/React.createElement(Curve, _extends({}, curveProps, {
++    visibility: hideUnmeasuredPath ? 'hidden' : curveProps.visibility,
+     connectNulls: finalConnectNulls,
+     strokeDasharray: strokeDasharray
+   }));
+diff --git a/node_modules/recharts/lib/cartesian/LineDrawShape.js b/node_modules/recharts/lib/cartesian/LineDrawShape.js
+index 83ddb45..8e9e9c1 100644
+--- a/node_modules/recharts/lib/cartesian/LineDrawShape.js
++++ b/node_modules/recharts/lib/cartesian/LineDrawShape.js
+@@ -159,15 +159,23 @@ function LineDrawShape(props) {
+     curveProps = _objectWithoutProperties(props, _excluded);
+   var finalConnectNulls = connectNulls !== null && connectNulls !== void 0 ? connectNulls : false;
+   var strokeDasharray;
++  var hideUnmeasuredPath = false;
+   if (visibleLength != null) {
+     var _pathRef$current;
+     var pathRef = curveProps.pathRef;
+-    var totalLength = getTotalLength((_pathRef$current = pathRef === null || pathRef === void 0 ? void 0 : pathRef.current) !== null && _pathRef$current !== void 0 ? _pathRef$current : null);
++    var path = (_pathRef$current = pathRef === null || pathRef === void 0 ? void 0 : pathRef.current) !== null && _pathRef$current !== void 0 ? _pathRef$current : null;
++    var totalLength = getTotalLength(path);
+     strokeDasharray = computeAnimatedStrokeDasharray(userStrokeDasharray, totalLength, visibleLength);
++    // nw-tracker patch (recharts/recharts#8350): on its first render the path is not in the DOM,
++    // so it cannot be measured and gets "0px 0px", which SVG draws solid. On React 18 the render
++    // that measures it runs in a later task, and the whole line was painted for one frame before
++    // its draw-in. Hidden until it can be measured (a dash array cannot hide round or square caps).
++    hideUnmeasuredPath = path == null;
+   } else if (userStrokeDasharray != null) {
+     strokeDasharray = String(userStrokeDasharray);
+   }
+   return /*#__PURE__*/React.createElement(_Curve.Curve, _extends({}, curveProps, {
++    visibility: hideUnmeasuredPath ? 'hidden' : curveProps.visibility,
+     connectNulls: finalConnectNulls,
+     strokeDasharray: strokeDasharray
+   }));
