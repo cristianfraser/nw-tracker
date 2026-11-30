@@ -870,10 +870,12 @@ export type CardPlanRow = {
   twin_index: number;
   source: string;
   first_due_month: string | null;
+  /** The plan's flow: the purchase (a line converted to cuotas stays on file on it). */
+  flow_id: number | null;
 };
 
 const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
-  merchant, twin_index, source, first_due_month`;
+  merchant, twin_index, source, first_due_month, flow_id`;
 
 /** The plans of these cards (by card, then id), or of every card (by id). */
 export function planRows(accountIds?: readonly number[]): CardPlanRow[] {

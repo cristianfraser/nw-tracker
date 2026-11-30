@@ -157,7 +157,10 @@ export function pairBucketWithFeed(
     unlisted = pass.unpaired;
     freeFeed = pass.unclaimed;
   }
-  return { unlisted, listedAs };
+  // A line under a cuota plan (converted to cuotas, on the plan's flow) is the plan's purchase: the
+  // listing dropping it annuls or restates nothing, the plan bills it. It still pairs above, so its
+  // listing row is not left free for another line.
+  return { unlisted: unlisted.filter((line) => !line.under_plan), listedAs };
 }
 
 /**

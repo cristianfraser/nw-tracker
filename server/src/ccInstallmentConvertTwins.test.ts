@@ -13,6 +13,7 @@ import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { supersededOneShotLineIds } from "./cards/purchases.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { pairBucketWithFeed } from "./ccFeedMirror.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listStatementLineIdsForPurchaseKey } from "./ccExpenseCategories.js";
 import { planOneShotLinesSupersededByInstallmentPurchases } from "./ccCrossImportDedupe.js";
@@ -104,6 +105,16 @@ describe("converting one of two identical purchases to cuotas", () => {
     const owed = ccOwedByCurrency(accountId, chileCalendarTodayYmd()).clp;
     expect(owed.open_cycle_lines).toBe(140_000 + 30_000);
     expect(owed.total).toBe(owed.facturado + owed.installment_remainder + 140_000 + 30_000);
+  });
+
+  it("a listing that drops both leaves the converted line to its plan: only the other reads as dropped", () => {
+    const converted = pastedLine(140_000, "vitest-twinconv-m");
+    const plain = pastedLine(140_000, "vitest-twinconv-m#dup1");
+    convert(converted);
+
+    // The feed mirror and the cupo-gap check annul or remove only the lines this returns.
+    const { unlisted } = pairBucketWithFeed(accountId, { windowStartIso: "2026-01-01", currencies: new Set(["clp"]), feedLines: [] });
+    expect(unlisted.map((l) => l.id)).toEqual([plain]);
   });
 
   it("converting the later twin first covers that line, not the earlier one", () => {

@@ -163,7 +163,8 @@ function opensLikeOneOf(merchant: string, prefixes: readonly string[]): boolean 
 function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   const masters = new Set(listCreditCardMasterAccountIds());
   const out: FacturadoPayment[] = [];
-  const plans = planRows().filter((p) => p.total_amount_clp > 0 && masters.has(p.account_id));
+  const allPlans = planRows();
+  const plans = allPlans.filter((p) => p.total_amount_clp > 0 && masters.has(p.account_id));
   const principalByPlan = new Map<number, number>();
   for (const accountId of new Set(plans.map((p) => p.account_id))) {
     for (const i of ccInstallmentInterestForAccount(accountId)) principalByPlan.set(i.purchase_id, i.principal_clp);
@@ -183,7 +184,9 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       purchase_key: key,
     });
   }
-  const seenFlows = new Set<number>();
+  // A line on a plan's flow is that plan's purchase (a line converted to cuotas stays on file under
+  // its plan), already in the pool as the plan.
+  const seenFlows = new Set<number>(allPlans.flatMap((p) => (p.flow_id == null ? [] : [p.flow_id])));
   for (const l of findLines({ amountClpSign: "positive", clpStatements: true, order: "line" })) {
     if (!masters.has(l.account_id)) continue;
     if (l.cuota_purchase_kind == null && !(l.installment_flag === 0 && l.kind === "card_purchase")) continue;

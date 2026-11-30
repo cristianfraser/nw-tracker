@@ -23,6 +23,7 @@ import {
 } from "./ccExpenseCategories.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { ensureFlowForKey } from "./flows/flowIdentity.js";
+import { foldLineFlowOntoPlan } from "./ccCrossImportDedupe.js";
 
 // Card writes here re-stamp the owed walk; put every card's marks, anchors and billing snapshots back.
 const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
@@ -196,6 +197,13 @@ describe("facturado paid with purchases on another card", () => {
     ids.mine = line("mine", "03/12/2036", "RECAUDACION EX PLAZA LYON", 777_777);
     putFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine), null, "replace");
 
+    // 2036-12: a charge converted to cuotas: the purchase is its plan, never the plan and its line.
+    facturado("2036-12", 654_321);
+    // The state a conversion leaves: the plan, with the line kept on file on the plan's flow.
+    ids.convLine = line("conv", "03/01/2037", "EXPRESS PLAZA L", 654_321);
+    ids.convPlan = plan("conv", "2037-01-03", 654_321, "EXPRESS PLAZA L");
+    foldLineFlowOntoPlan(financing, ids.convLine, ids.convPlan, { lineStays: true });
+
     const p = planFacturadoFinancingLinks();
     matches = p.matches.filter((m) => m.financed_account_id === financed);
     ambiguous = p.ambiguous.filter((m) => m.financed_account_id === financed);
@@ -238,6 +246,12 @@ describe("facturado paid with purchases on another card", () => {
     expect(ambiguous.find(forMonth("2036-07"))?.reason).toBe("3 combinations of 2 purchases add up to the facturado");
   });
 
+  it("takes a charge converted to cuotas once, as its plan", () => {
+    if (!financed || !financing) return;
+    expect(ambiguous.find(forMonth("2036-12"))).toBeUndefined();
+    expect(lineIds(matches.find(forMonth("2036-12")))).toEqual([`plan:${ids.convPlan}`]);
+  });
+
   it("waits for a tagged line's plan", () => {
     if (!financed || !financing) return;
     expect(matches.find(forMonth("2036-08"))).toMatchObject({ status: "pending_plan", payment_on_file: false });
@@ -254,10 +268,10 @@ describe("facturado paid with purchases on another card", () => {
     if (!financed || !financing) return;
     const applied = applyFacturadoFinancingLinks(plantFinancingPayment)!;
     const recorded = applied.links_created.filter((l) => l.financed_account_id === financed).map((l) => l.financed_billing_month);
-    expect(recorded.sort()).toEqual(["2036-01", "2036-02", "2036-03", "2036-04", "2036-05", "2036-06", "2036-11"]);
+    expect(recorded.sort()).toEqual(["2036-01", "2036-02", "2036-03", "2036-04", "2036-05", "2036-06", "2036-11", "2036-12"]);
     const planted = applied.payments_planted.filter((p) => p.financed_account_id === financed).map((p) => p.amount_clp);
     expect(planted.sort((a, b) => a - b)).toEqual(
-      [777_777, 812_345, 1_100_000, 1_200_000, 1_200_000, 1_234_567, 1_300_000, 2_467_034].sort((a, b) => a - b)
+      [654_321, 777_777, 812_345, 1_100_000, 1_200_000, 1_200_000, 1_234_567, 1_300_000, 2_467_034].sort((a, b) => a - b)
     );
 
     const records = listCcFacturadoFinancingLinks().filter((l) => l.financed_account_id === financed);
