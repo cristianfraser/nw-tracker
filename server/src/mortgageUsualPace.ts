@@ -62,6 +62,26 @@ export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[]): Mort
 }
 
 /**
+ * The usual pace for «Próximos pagos», which must list a loan whatever its ledger looks like: null
+ * (the list shows the minimum) where the mortgage page's projection has none or would throw — a
+ * ledger that does not open with the pie, no regular cuota, a recent cuota without its
+ * amortization or insurance, or a pace that pays nothing down (a grace period).
+ */
+export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowDto[]): MortgageUsualPace | null {
+  if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) return null;
+  const loanRows = ledger.slice(1);
+  const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
+  const last = regular[regular.length - 1];
+  if (!last) return null;
+  const finite = (v: number | null | undefined) => v != null && Number.isFinite(v);
+  if (!regular.slice(-USUAL_PACE_CUOTAS).every((r) => finite(r.amortizacion_total_loan))) return null;
+  if (!finite(last.total_seguros_loan) || !finite(loanRows[loanRows.length - 1]!.credito_restante_loan)) return null;
+  if (loanMonthlyRate(ledger) == null) return null;
+  const pace = mortgageUsualPace(ledger);
+  return pace != null && pace.pace_loan > 0 ? pace : null;
+}
+
+/**
  * The next `count` cuotas' payments along the usual pace path, loan currency (fewer once the
  * balance is paid off): the first is the mortgage page's usual payment.
  */

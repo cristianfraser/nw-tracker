@@ -159,6 +159,8 @@ function CoverageAmountsView({
         <AppComposedChart
           data={rows}
           animationKey={unit}
+          // A bucket in credit (overpaid cards) goes below zero, never over the other buckets.
+          stackOffset="sign"
           tooltip={{
             formatValue: (v) => (typeof v === "number" ? formatTooltipValue(v, unit) : "—"),
             formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),

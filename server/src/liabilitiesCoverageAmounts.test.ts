@@ -27,7 +27,6 @@ describe("liabilities coverage amounts", () => {
 
       // Each line = Σ weight × its sources' daily totals, a netting source with the cards put back.
       const owedByCards = linkedCardsOwedInUnit(today, unit);
-      expect(owedByCards).toBeGreaterThan(0);
       for (const def of listReferenceGroupsForChartHost("liabilities")) {
         let expected = 0;
         for (const link of def.links) {
@@ -41,11 +40,12 @@ describe("liabilities coverage amounts", () => {
         expect(line.values[last]).toBeCloseTo(expected, 4);
       }
 
-      // The monthly payload's amounts on a month-end both grains hold.
+      // The monthly payload's amounts on every date both grains hold, today's live point included.
       const monthly = (groupValuationTsResponse("liabilities", unit) as { reference_coverage_amounts?: typeof amounts })
         .reference_coverage_amounts!;
-      const shared = monthly.dates.filter((d) => d !== today && amounts.dates.includes(d));
-      expect(shared.length).toBeGreaterThan(0);
+      const shared = monthly.dates.filter((d) => amounts.dates.includes(d));
+      expect(shared).toContain(today);
+      expect(shared.length).toBeGreaterThan(1);
       for (const d of shared) {
         const mi = monthly.dates.indexOf(d);
         const di = amounts.dates.indexOf(d);

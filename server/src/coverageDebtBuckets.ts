@@ -1,4 +1,5 @@
 import { averageRgbTriplets, getAccountColorRgb } from "./chartColorRgb.js";
+import { db } from "./db.js";
 import { pageChartPlan } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
 import type { ProportionalSeriesLineMeta } from "./proportionalSeries.js";
@@ -9,8 +10,9 @@ export type CoverageDebtBucket = { meta: ProportionalSeriesLineMeta; accountIds:
 /**
  * The debt buckets a liabilities page stacks under its total owed: the page's own chart buckets
  * (`pageChartPlan`, the plan its grouped valuation lines follow), each with the liability
- * accounts it holds, in page order; a bucket holding none is left out. Throws on a page with no
- * liabilities plan and on an account no bucket holds: the stack must add up to the total.
+ * accounts it holds, in page order; a bucket holding none is left out. An account no bucket holds
+ * is an entry of its own after them (as the grouped chart block keeps it a line), so the stack
+ * always adds up to the total. Throws on a page with no liabilities plan.
  */
 export function coverageDebtBuckets(groupSlug: string, liabilityAccountIds: readonly number[]): CoverageDebtBucket[] {
   const navNode = getNavChartGroupNodeBySlug(groupSlug);
@@ -20,12 +22,18 @@ export function coverageDebtBuckets(groupSlug: string, liabilityAccountIds: read
   }
   const { plan } = chartPlan;
   const idsByKey = new Map<string, number[]>();
+  const loose: number[] = [];
   for (const id of liabilityAccountIds) {
     const key = plan.idToBucket(id);
-    if (key == null) throw new Error(`coverage debt buckets: account ${id} is in no bucket of ${groupSlug}`);
-    idsByKey.set(key, [...(idsByKey.get(key) ?? []), id]);
+    if (key == null) loose.push(id);
+    else idsByKey.set(key, [...(idsByKey.get(key) ?? []), id]);
   }
-  return plan.orderedKeys.flatMap((key) => {
+  const looseBuckets = loose.map((id): CoverageDebtBucket => {
+    const account = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(id) as { name: string } | undefined;
+    if (!account) throw new Error(`coverage debt buckets: account ${id} not found`);
+    return { meta: { dataKey: `debt:account:${id}`, name: account.name, color_rgb: getAccountColorRgb(id), account_id: id }, accountIds: [id] };
+  });
+  const buckets = plan.orderedKeys.flatMap((key) => {
     const accountIds = idsByKey.get(key);
     if (!accountIds) return [];
     const m = plan.meta[key]!;
@@ -42,4 +50,5 @@ export function coverageDebtBuckets(groupSlug: string, liabilityAccountIds: read
       },
     ];
   });
+  return [...buckets, ...looseBuckets];
 }

@@ -75,12 +75,14 @@ describe("mortgageUpcomingItems", () => {
     ]);
   });
 
-  it("shows each cuota at the usual pace, clamped to its minimum and maximum, and nothing past the payoff", () => {
+  it("shows each cuota at the usual pace, clamped to its minimum and maximum, and the minimum past the payoff", () => {
     const items = mortgageUpcomingItems({ ...base, usualPaceUf: [25, 35, 15] }, TODAY, "2027-03", flatUf);
     expect(items.map((i) => [i.cuota, i.amount_clp, i.bounds_clp, i.estimated])).toEqual([
       [33, 1_000_000, bounds, true],
       [34, 1_200_000, bounds, true],
       [35, 800_000, bounds, true],
+      [36, bounds.min, bounds, true],
+      [37, bounds.min, bounds, true],
     ]);
   });
 

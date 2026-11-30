@@ -30,7 +30,7 @@ import { buildMortgageUfReminder } from "./mortgageUfReminder.js";
 import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
-import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
+import { mortgageUsualPaceForUpcoming, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { utilityBillMonth } from "./utilityBillsApply.js";
 import { linePesos, loadGastosLinesForRealEstateMatching } from "./realEstateExpenseMatching.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "./realEstateExpenseMerchants.js";
@@ -221,7 +221,8 @@ export type MortgageUpcomingInput = {
   /**
    * The payments along the loan's usual pace, in UF, from `nextCuota` on (`usualPacePaymentsLoan`,
    * the mortgage page's usual payment first; shorter when the pace pays the loan off within the
-   * horizon); null while the loan has no regular cuota (no pace: the minimum is shown).
+   * horizon, the minimum is shown after it); null while the loan has no usable pace
+   * (`mortgageUsualPaceForUpcoming`: the minimum is shown).
    */
   usualPaceUf: readonly number[] | null;
   /** The UF module's best pay date for the cuota of `bestPay.month` (null = the 11th is best). */
@@ -236,7 +237,7 @@ export type MortgageUpcomingInput = {
  * minimum and maximum are the lender's quote when one is stored, the rest projections; both ride
  * along as `bounds_clp` for the hover. Estimated («≈») unless a quote is stored and the figure is
  * its minimum to the peso (a fixed dividendo): a pace is a habit, not a bill. Overdue past its
- * window (10th of the next month). Nothing past the cuota the usual pace pays the loan off with.
+ * window (10th of the next month). Past the cuota the usual pace pays the loan off with, the minimum.
  */
 export function mortgageUpcomingItems(
   input: MortgageUpcomingInput,
@@ -259,8 +260,7 @@ export function mortgageUpcomingItems(
     let shownUf = minUf;
     if (input.usualPaceUf != null) {
       const paceUf = input.usualPaceUf[k];
-      if (paceUf == null) break;
-      shownUf = Math.min(Math.max(paceUf, minUf), maxUf);
+      if (paceUf != null) shownUf = Math.min(Math.max(paceUf, minUf), maxUf);
     }
     const amount = Math.round(shownUf * uf);
     out.push(
@@ -475,7 +475,7 @@ function mortgageInput(
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
   if (minUf == null || maxUf == null) throw new Error(`Mortgage: cuota ${nextCuota} has no projected minimum or maximum`);
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
-  const usualPace = mortgageUsualPace(ledger.map(mortgageLedgerRowDto));
+  const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto));
   let cuotasInHorizon = 0;
   for (let m = nextScheduleYmd.slice(0, 7); m <= horizonEndMonth; m = addCalendarMonths(m, 1)) cuotasInHorizon += 1;
   const reminder = buildMortgageUfReminder(todayYmd, mortgageId);
