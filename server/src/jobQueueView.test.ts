@@ -46,6 +46,15 @@ describe("job queue view", () => {
     ]);
   });
 
+  it("orders every listed job by arrival, newest first, whatever its state", () => {
+    const done = enqueueIngestRun("hourly", T0, ":30 slot", SCHEDULER_ENQUEUED_BY, T0).job;
+    cancelQueuedJob(done.id, at(1));
+    const nightly = enqueueIngestRun("nightly", at(2), "22:00 slot", SCHEDULER_ENQUEUED_BY, at(2)).job;
+    claimJob(nightly.id, "ingest-service", at(3));
+    const hourly = enqueueIngestRun("hourly", at(4), ":30 slot", SCHEDULER_ENQUEUED_BY, at(4)).job;
+    expect(buildJobQueuePayload(at(5)).order).toEqual([hourly.id, nightly.id, done.id]);
+  });
+
   it("cancels a queued job only, recording its slot as skipped", () => {
     const hourly = enqueueIngestRun("hourly", T0, ":30 slot", SCHEDULER_ENQUEUED_BY, T0).job;
     expect(cancelQueuedJob(hourly.id, at(1))).toEqual({ ok: true });

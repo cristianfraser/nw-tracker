@@ -179,10 +179,18 @@ export function latestLiderState(): LiderState | null {
 
 /**
  * The steps a recorded run's message lists: the runner's, else the one failure that stands for a
- * run without them (written off as lost, or reported with none).
+ * run without them (written off as lost, or reported with none). A run that failed with every step
+ * ok (the runner exited non-zero after its last step) gets one failure saying so: a failed run
+ * never reads as a clean one, so it resolves no open failure.
  */
 export function ingestRunReportSteps(row: IngestRunRow): DailyRunStep[] {
-  if (row.steps_json != null) return JSON.parse(row.steps_json) as DailyRunStep[];
+  if (row.steps_json != null) {
+    const steps = JSON.parse(row.steps_json) as DailyRunStep[];
+    if (row.status === "failed" && steps.every((s) => s.ok)) {
+      return [...steps, { label: `runner exited ${row.exit_code} with no failed step`, ok: false, seconds: null }];
+    }
+    return steps;
+  }
   if (row.status === "lost") return [{ label: `${row.kind} run — ${row.error}`, ok: false, seconds: null }];
   return [{ label: `runner reported no steps (exit ${row.exit_code})`, ok: false, seconds: null }];
 }

@@ -246,6 +246,8 @@ export interface JobQueueResponse {
   recent: JobView[];
   /** How many of `recent` the page shows before «Show more…». */
   recent_shown: number;
+  /** Every listed job's id in the order the page draws them: arrival order, newest first, whatever the state. */
+  order: number[];
 }
 
 export type AppMessageKind = "notification" | "log";
@@ -273,7 +275,7 @@ export interface AppMessageDto {
 export const APP_MESSAGES_JOB_FILTERS = ["any", "none"] as const;
 export type AppMessagesJobFilter = (typeof APP_MESSAGES_JOB_FILTERS)[number];
 
-/** `GET /api/messages?kind=`: one kind, or `any` (default) for both. */
+/** `GET /api/messages?kind=`: one kind, or `any` (default) for both: the newest of each kind, merged. */
 export const APP_MESSAGES_KIND_FILTERS = ["notification", "log", "any"] as const;
 export type AppMessagesKindFilter = (typeof APP_MESSAGES_KIND_FILTERS)[number];
 

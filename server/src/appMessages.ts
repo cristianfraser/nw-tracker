@@ -130,17 +130,23 @@ export function openAppMessageKeys(prefix: string): string[] {
 const APP_MESSAGE_COLUMNS = `id, kind, created_at, read_at, title, body, condition_key, resolved_at, job_id`;
 
 /**
- * The newest messages of `kind` (`any` = both). `job`: `any` lists every message; `none` leaves out
- * the ones attached to a job (the Activity page lists those under their job).
+ * The newest `limit` messages of `kind`, newest first. `any` = the newest `limit` of EACH kind,
+ * merged: the frequent logs (a sync log every few minutes) never push a notification off the list.
+ * `job`: `any` lists every message; `none` leaves out the ones attached to a job (the Activity page
+ * lists those under their job).
  */
 export function listAppMessages(kind: AppMessagesKindFilter, limit = 200, job: AppMessagesJobFilter = "any"): AppMessageRow[] {
-  const where = [kind === "any" ? null : "kind = ?", job === "none" ? "job_id IS NULL" : null].filter((c) => c != null);
-  return db
-    .prepare(
-      `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
-       ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, id DESC LIMIT ?`
-    )
-    .all(...(kind === "any" ? [] : [kind]), limit) as AppMessageRow[];
+  const ofKind = (k: AppMessageKind): AppMessageRow[] =>
+    db
+      .prepare(
+        `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
+         WHERE kind = ?${job === "none" ? " AND job_id IS NULL" : ""} ORDER BY created_at DESC, id DESC LIMIT ?`
+      )
+      .all(k, limit) as AppMessageRow[];
+  if (kind !== "any") return ofKind(kind);
+  return [...ofKind("notification"), ...ofKind("log")].sort(
+    (a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id)
+  );
 }
 
 /**

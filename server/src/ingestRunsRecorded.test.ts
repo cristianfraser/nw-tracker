@@ -93,6 +93,22 @@ describe("recorded ingest runs", () => {
     ]);
   });
 
+  it("a run that failed with every step ok is a failed run: its message is the failure and it resolves nothing", () => {
+    floor();
+    const failed = run("nightly", "2099-03-01T01:10:00.000Z", { status: "failed", steps: [{ label: "fetch", ok: false }] });
+    recordIngestRunMessage(ingestRunById(failed)!, { nowYmd: "2099-02-28" });
+    const crashed = run("nightly", "2099-03-02T01:10:00.000Z", { status: "failed", exit_code: 1, steps: [{ label: "fetch", ok: true }] });
+    recordIngestRunMessage(ingestRunById(crashed)!, { nowYmd: "2099-03-01" });
+    expect(messagesSince()).toEqual([
+      { kind: "notification", title: "Daily bank run failed" },
+      { kind: "notification", title: "Daily bank run failed" },
+    ]);
+    const open = db.prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE id > ? AND resolved_at IS NULL`).get(messageFloor) as { c: number };
+    expect(open.c).toBe(2);
+    expect(latestRecordedIngestRun("nightly", { succeededOnly: true })?.at.toISOString()).not.toBe("2099-03-02T01:10:00.000Z");
+    expect(latestRecordedIngestRun("nightly")).toMatchObject({ succeeded: false, failedLabels: ["runner exited 1 with no failed step"] });
+  });
+
   it("names the days since the last successful nightly in a nightly's message", () => {
     floor();
     run("nightly", "2099-03-01T01:10:00.000Z", {});

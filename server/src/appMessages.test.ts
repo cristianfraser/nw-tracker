@@ -255,6 +255,8 @@ describe("attention", () => {
       expect(ours(listAppMessages("any", 10_000, "none"), ids).sort()).toEqual([note, log].sort());
       expect(ours(listAppMessages("any", 10_000, "any"), ids).sort()).toEqual(ids.sort());
       expect(ours(listAppMessages("log", 10_000, "none"), ids)).toEqual([log]);
+      // `any` is the newest of EACH kind: a newer log never pushes the notification off the list.
+      expect(listAppMessages("any", 1, "none").map((m) => m.id)).toEqual([log, note]);
     } finally {
       clean();
       db.prepare(`DELETE FROM jobs WHERE id = ?`).run(jobId);

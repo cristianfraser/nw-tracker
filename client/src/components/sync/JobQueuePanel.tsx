@@ -109,8 +109,9 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
   // A linked job folded behind «Show more…» unfolds the list.
   const targetFolded = target != null && finished.slice(shownFinished).some((j) => j.id === target);
   const showAll = expanded || targetFolded;
-  // One list in arrival order, newest first (ids are assigned on arrival): the status word says what runs or waits.
-  const rows = [...live, ...(hasHidden && !showAll ? finished.slice(0, shownFinished) : finished)].sort((x, y) => y.id - x.id);
+  // One list in the server's order (arrival, newest first): the status word says what runs or waits.
+  const shown = new Map([...live, ...(hasHidden && !showAll ? finished.slice(0, shownFinished) : finished)].map((j) => [j.id, j]));
+  const rows = (queue?.order ?? []).flatMap((id) => shown.get(id) ?? []);
   const targetShown = target != null && rows.some((j) => j.id === target);
   // Each navigation to the hash (a link followed again: a new `location.key`) scrolls to the row again.
   useEffect(() => {

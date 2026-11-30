@@ -58,6 +58,8 @@ export type JobQueuePayload = {
   recent: JobView[];
   /** How many of `recent` the page shows before «Show more…» (the rest are folded). */
   recent_shown: number;
+  /** Every listed job's id in the order the page draws them: arrival order, newest first, whatever the state. */
+  order: number[];
 };
 
 /** Finished jobs the page shows before «Show more…»; running and waiting jobs always show. */
@@ -130,6 +132,8 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
     queued: queued.map(view),
     recent: recent.map(view),
     recent_shown: Math.min(RECENT_SHOWN, recent.length),
+    // Ids are assigned on arrival.
+    order: ids.slice().sort((a, b) => b - a),
   };
 }
 
