@@ -212,7 +212,7 @@ export function UpcomingPaymentsPanel({
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
       <UpcomingMonthCards months={allMonths.slice(0, COLLAPSED_MONTHS)} unit={unit} loading={loading || data == null} />
       {allMonths.length > COLLAPSED_MONTHS ? (
-        <button type="button" className={styles.toggle} onClick={() => setModalOpen(true)}>
+        <button type="button" className={styles.toggle} aria-haspopup="dialog" onClick={() => setModalOpen(true)}>
           {t("dashboard.ccUpcoming.showMore")}
         </button>
       ) : null}

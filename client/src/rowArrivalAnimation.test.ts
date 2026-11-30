@@ -49,4 +49,7 @@ describe("nextSeenKeys", () => {
     // The grown rows are seen: a row arriving above them later is the only arrival.
     expect([...nextSeenKeys(r.seen, ["m", "n", "a", "b", "c", "d"]).arrived]).toEqual(["m"]);
   });
+  it("takes a batch of new rows that fills the whole list as arrivals", () => {
+    expect([...nextSeenKeys(new Set(["a", "b"]), ["x", "y"]).arrived]).toEqual(["x", "y"]);
+  });
 });

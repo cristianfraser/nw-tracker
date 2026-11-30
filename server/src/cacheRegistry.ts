@@ -22,6 +22,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
 import { db, dbInTransaction } from "./db.js";
 import { noteLiveQuotesChanged } from "./liveQuotesStamp.js";
+import { inOwnWrite } from "./ownWriteContext.js";
 import { applyChangeLog, endTransactionChanges, type ChangeLogSummary } from "./markInputChanges.js";
 import { clearMarkSeries } from "./markSeriesStore.js";
 
@@ -308,8 +309,9 @@ function dropForChanges(s: ChangeLogSummary): void {
     return !family.accountScoped || accounts.has(entry.accountId!);
   });
   // Open tabs refetch on it (the client's stamp poll): the write may come from another connection
-  // (the ingest service, a script), which no request of theirs would tell them about.
-  noteLiveQuotesChanged(new Date().toISOString(), { data: true });
+  // (the ingest service, a script), which no request of theirs would tell them about. A person's
+  // own API write is not announced: their client refetches what it touched (`ownWriteContext.ts`).
+  if (!inOwnWrite()) noteLiveQuotesChanged(new Date().toISOString(), { data: true });
   invalidationListener?.();
 }
 

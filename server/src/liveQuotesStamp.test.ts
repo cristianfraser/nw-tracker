@@ -15,8 +15,10 @@ describe("liveQuotesStamp", () => {
     expect(liveQuotesStamp()).toBeNull();
     noteLiveQuotesChanged("2026-11-04T13:30:20.000Z", { tickers: ["SPY"] });
     expect(liveQuotesStamp()).toBe("2026-11-04T13:30:20.000Z");
+    // Dated before the stamp a client may already hold: logged just after it, so it is seen.
     noteLiveQuotesChanged("2026-11-04T13:30:10.000Z", { fx: ["USD_CLP"] });
-    expect(liveQuotesStamp()).toBe("2026-11-04T13:30:20.000Z");
+    expect(liveQuotesStamp()).toBe("2026-11-04T13:30:20.001Z");
+    expect(liveQuoteMovesSince("2026-11-04T13:30:20.000Z")?.fx).toEqual(["USD_CLP"]);
   });
 
   it("answers the union of what moved after a stamp the client saw", () => {

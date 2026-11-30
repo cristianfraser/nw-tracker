@@ -45,14 +45,23 @@ let log: LogEntry[] = [];
 let knownSince = new Date().toISOString();
 let publishedAt: string | null = null;
 
-/** A write moved live prices at `at` (ISO): log what moved and publish the stamp. */
-export function noteLiveQuotesChanged(at: string, move: LiveQuoteMove): void {
+/**
+ * A write moved live prices at `at` (ISO): log what moved and publish the stamp. A move dated at
+ * or before the published stamp (a poll logs the instant its fetch started, and a data write may
+ * have been published meanwhile) is logged just after it: a client that already saw the stamp
+ * asks for moves strictly after it, and would never see this one.
+ */
+export function noteLiveQuotesChanged(requestedAt: string, move: LiveQuoteMove): void {
+  const at =
+    publishedAt != null && requestedAt <= publishedAt
+      ? new Date(Date.parse(publishedAt) + 1).toISOString()
+      : requestedAt;
   log.push({ at, move });
   if (log.length > MAX_LOG_ENTRIES) {
     const dropped = log.splice(0, log.length - MAX_LOG_ENTRIES);
     knownSince = dropped[dropped.length - 1]!.at;
   }
-  if (publishedAt == null || at > publishedAt) publishedAt = at;
+  publishedAt = at;
 }
 
 export function liveQuotesStamp(): string | null {

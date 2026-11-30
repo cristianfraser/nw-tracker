@@ -186,6 +186,9 @@ export function LatestMovementsTable() {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
   const [limit, setLimit] = useState(LATEST_MOVEMENTS_FIRST);
+  // The longer window failed to load: back to the first rows, which stay on screen, and no
+  // further growing until the panel mounts again (each try would fail the same way).
+  const [growFailed, setGrowFailed] = useState(false);
   // Held across a unit switch, in the unit it was requested in (`query.unit`: the payload has none),
   // and across a longer window, which shows the shorter one's rows until it lands.
   const query = useHeldLatestMovements("home.latestMovements", limit, displayUnit);
@@ -196,9 +199,15 @@ export function LatestMovementsTable() {
   // Dimmed while nothing is shown or the rows are another unit's; a longer window loading below
   // the rows on screen dims nothing.
   const loading = data == null || (query.loading && query.unit !== displayUnit);
-  const loadError = query.error;
+  if (query.error != null && limit !== LATEST_MOVEMENTS_FIRST) {
+    // Adjusting state while rendering: the first window's cached rows show again at once.
+    setLimit(LATEST_MOVEMENTS_FIRST);
+    setGrowFailed(true);
+  }
+  const loadError = limit === LATEST_MOVEMENTS_FIRST ? query.error : null;
   // Grows only from the requested window's own rows (never a held one) that say more follow.
-  const canGrow = !query.held && data != null && data.has_more;
+  const moreToLoad = data != null && data.has_more && !growFailed;
+  const canGrow = !query.held && moreToLoad;
   const listRef = useRef<HTMLDivElement>(null);
   useGrowWhenNearEnd(listRef, `${rows.length}:${canGrow}`, canGrow, () => setLimit(LATEST_MOVEMENTS_MAX));
 
@@ -248,7 +257,7 @@ export function LatestMovementsTable() {
             unit={unit}
             animateArrivals
           />
-          {data?.has_more ? (
+          {moreToLoad ? (
             // Room for the rows still to come, so a scroll reaching the end of the list keeps
             // going while they load.
             <div className={styles.pending} aria-hidden="true" />
