@@ -12,6 +12,8 @@ import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaste
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { supersededOneShotLineIds } from "./cards/purchases.js";
+import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listStatementLineIdsForPurchaseKey } from "./ccExpenseCategories.js";
 import { planOneShotLinesSupersededByInstallmentPurchases } from "./ccCrossImportDedupe.js";
 import { replaceStatementLines } from "./cards/lineWrites.js";
@@ -72,17 +74,17 @@ const lineRow = (lineId: number) => rows().find((l) => l.statement_line_id === l
 
 describe("converting one of two identical purchases to cuotas", () => {
   it("leaves the other a plain line the user can convert, and the plan its own row", () => {
-    const big = pastedLine(156_990, "vitest-twinconv-a");
-    const bigTwin = pastedLine(156_990, "vitest-twinconv-a#dup1");
-    const small = pastedLine(23_000, "vitest-twinconv-b");
-    const smallTwin = pastedLine(23_000, "vitest-twinconv-b#dup1");
+    const big = pastedLine(140_000, "vitest-twinconv-a");
+    const bigTwin = pastedLine(140_000, "vitest-twinconv-a#dup1");
+    const small = pastedLine(30_000, "vitest-twinconv-b");
+    const smallTwin = pastedLine(30_000, "vitest-twinconv-b#dup1");
 
     const bigPlan = convert(big);
     const smallPlan = convert(small);
 
     for (const [plan, total] of [
-      [bigPlan, 156_990],
-      [smallPlan, 23_000],
+      [bigPlan, 140_000],
+      [smallPlan, 30_000],
     ] as const) {
       const own = planRows(plan);
       expect(own).toHaveLength(1);
@@ -97,11 +99,16 @@ describe("converting one of two identical purchases to cuotas", () => {
     }
     // The card counts each purchase once: the converted lines go for their plans, the twins stay.
     expect([...supersededOneShotLineIds(accountId)].sort((a, b) => a - b)).toEqual([big, small].sort((a, b) => a - b));
+    // So does the cupo frame (the glance and the bank cupo check): the twins as lines, the converted
+    // purchases only in the plans' remainder.
+    const owed = ccOwedByCurrency(accountId, chileCalendarTodayYmd()).clp;
+    expect(owed.open_cycle_lines).toBe(140_000 + 30_000);
+    expect(owed.total).toBe(owed.facturado + owed.installment_remainder + 140_000 + 30_000);
   });
 
   it("converting the later twin first covers that line, not the earlier one", () => {
-    const first = pastedLine(156_990, "vitest-twinconv-c");
-    const later = pastedLine(156_990, "vitest-twinconv-c#dup1");
+    const first = pastedLine(140_000, "vitest-twinconv-c");
+    const later = pastedLine(140_000, "vitest-twinconv-c#dup1");
 
     convert(later);
 
@@ -110,8 +117,8 @@ describe("converting one of two identical purchases to cuotas", () => {
   });
 
   it("converting both shows two plans, each covering its own line; undo gives one line back", () => {
-    const a = pastedLine(156_990, "vitest-twinconv-d");
-    const b = pastedLine(156_990, "vitest-twinconv-d#dup1");
+    const a = pastedLine(140_000, "vitest-twinconv-d");
+    const b = pastedLine(140_000, "vitest-twinconv-d#dup1");
 
     const planA = convert(a);
     const planB = convert(b);

@@ -4,7 +4,7 @@ import { cardLineNativeAmount } from "./ccExpenseAmountClp.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
-import { findLines } from "./cards/purchases.js";
+import { findLines, supersededOneShotLineIds } from "./cards/purchases.js";
 import { closeDateForBillingMonth, lastClosedBillingMonthForAccount, lastPdfBillingMonthForAccount } from "./cards/facturacion.js";
 import { annulledOwedAtYmd } from "./ccAnnulledPurchasesRead.js";
 import { facturacionMonthByStatementDate } from "./cards/facturacionByStatementDate.js";
@@ -76,11 +76,13 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
 
   // The lines of every later facturación, by the one rule that files a statement's lines under a
   // facturación (a stale bucket's leftovers belong to the open month). Cuota lines stay out: the
-  // plans carry them in the remainder. A line is in its own currency (migration 319).
+  // plans carry them in the remainder; so does a one-shot line a plan stands for (a line converted
+  // to cuotas stays on file under its plan, `supersededOneShotLineIds`). A line is in its own
+  // currency (migration 319).
   const monthByDate = facturacionMonthByStatementDate(accountId);
   let linesClp = 0;
   const linesForeign = new Map<string, number>();
-  for (const r of findLines({ accountId })) {
+  for (const r of findLines({ accountId, excludeLineIds: supersededOneShotLineIds(accountId) })) {
     const bm = monthByDate.get(r.statement_date);
     if (!bm) throw new Error(`Account ${accountId}: statement ${r.statement_date} belongs to no facturación`);
     if (lastClosed && ymCompare(bm, lastClosed) <= 0) continue;
