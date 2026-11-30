@@ -43,19 +43,34 @@ describe("valuationLatest", () => {
   });
 
   it("Chile-today lookup never returns a future-dated row when an on-or-before row exists", () => {
-    // The person's cards carry the current month-end anchor, dated after today.
+    // A card carries the current month-end anchor, dated after today (except on the month-end
+    // itself): a row tomorrow beside one yesterday, on a synthetic account, whatever today is.
     const today = chileCalendarTodayYmd();
-    const row = db
-      .prepare(
-        `SELECT v.account_id FROM valuations v
-         WHERE v.as_of_date > ?
-           AND EXISTS (SELECT 1 FROM valuations p WHERE p.account_id = v.account_id AND p.as_of_date <= ?)
-         ORDER BY v.account_id LIMIT 1`
-      )
-      .get(today, today) as { account_id: number };
+    const shift = (days: number) =>
+      new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const leaf = db
+      .prepare(`SELECT id FROM asset_groups WHERE slug LIKE 'brokerage_acciones__%' LIMIT 1`)
+      .get() as { id: number };
+    const importKey = "vitest:valuation-latest|chile-today";
+    const accountId = Number(
+      db
+        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`)
+        .run(leaf.id, "Vitest · valuation latest today", importKey, importKey).lastInsertRowid
+    );
+    try {
+      const val = db.prepare(
+        `INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')`
+      );
+      val.run(accountId, shift(-1), 100_000);
+      val.run(accountId, shift(1), 200_000);
 
-    const latest = latestValuationRowOnOrBeforeChileToday(row.account_id);
-    expect(latest).not.toBeNull();
-    expect(latest!.as_of_date <= today).toBe(true);
+      expect(latestValuationRowOnOrBeforeChileToday(accountId)).toEqual({
+        as_of_date: shift(-1),
+        value_clp: 100_000,
+      });
+    } finally {
+      db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(accountId);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+    }
   });
 });
