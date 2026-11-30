@@ -1118,21 +1118,19 @@ export interface LiabilitiesUpcomingPartDto {
   account_id: number;
   name: string;
   color_rgb: string;
-  /** A card: its payments of the month (bill and cuotas); a loan: its cuota's minimum. */
+  /** A card: its payments of the month (bill and cuotas); a loan: its cuota as «Próximos pagos» shows it (the usual pace). */
   amount: number;
-  /** A loan's maximum cuota; null for a card. */
-  amount_max: number | null;
-  /** A card's open bill so far (not yet billed); a loan's projected cuota. */
+  /** A loan cuota's minimum and maximum, for the hover only (never drawn nor summed); null for a card. */
+  bounds: { min: number; max: number } | null;
+  /** A card's open bill so far (not yet billed); a loan's cuota at its usual pace or projected. */
   estimate: boolean;
 }
 
 /** A pay month of the Liabilities page: every card and loan payment due in it. */
 export interface LiabilitiesUpcomingMonthDto {
   month: string;
-  /** Σ amounts (each loan at its minimum). */
+  /** Σ amounts. */
   total: number;
-  /** Σ with each loan at its maximum; null when no loan pays in the month. */
-  total_max: number | null;
   /** Loans first, then cards, each in its section's order. */
   parts: LiabilitiesUpcomingPartDto[];
 }

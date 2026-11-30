@@ -24,8 +24,11 @@ export const DTO_SCHEMA_VERSIONS = {
    * always draws the coverage chart), v10 `cash_glance` on every node.
    */
   sidebar_nav: 10,
-  /** The page bundle's `upcoming_payments` («Próximos pagos»); v7: bills as money values (`amount`, `total`, the card's `billed`). */
-  upcoming_payments: 7,
+  /**
+   * The page bundle's `upcoming_payments` («Próximos pagos»); v7: bills as money values (`amount`, `total`, the card's `billed`);
+   * v8: a mortgage cuota is one figure (its usual pace), its minimum and maximum in `bounds` (no `amount_max`).
+   */
+  upcoming_payments: 8,
   /**
    * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`

@@ -1498,12 +1498,12 @@
         "es": "{{count}} crédito"
       },
       "estimateHint": {
-        "en": "Estimate: an open bill so far, or a projected cuota",
-        "es": "Estimado: la cuenta abierta hasta hoy, o una cuota proyectada"
+        "en": "Estimate: an open bill so far, or a cuota at your usual pace or projected",
+        "es": "Estimado: la cuenta abierta hasta hoy, o una cuota a tu ritmo habitual o proyectada"
       },
-      "upToMax": {
-        "en": "up to {{amount}}",
-        "es": "hasta {{amount}}"
+      "boundsHint": {
+        "en": "minimum {{min}}, maximum {{max}}",
+        "es": "mínimo {{min}}, máximo {{max}}"
       }
     },
     "mortgage": {
@@ -1631,9 +1631,9 @@
         "en": "cuota {{n}}/{{count}}",
         "es": "cuota {{n}}/{{count}}"
       },
-      "mortgageRangeHint": {
-        "en": "Minimum to maximum cuota, at the UF of that day (projected past the last published one). The date is the cheapest day to pay for the UF.",
-        "es": "Cuota mínima a máxima, a la UF de ese día (proyectada después de la última publicada). La fecha es el día más barato para pagar según la UF."
+      "mortgagePaceHint": {
+        "en": "The cuota at your usual pace (the minimum before your first cuota), within the lender's minimum and maximum, at the UF of that day (projected past the last published one). The date is the cheapest day to pay for the UF.",
+        "es": "La cuota a tu ritmo habitual (la mínima antes de tu primera cuota), dentro de la mínima y la máxima del banco, a la UF de ese día (proyectada después de la última publicada). La fecha es el día más barato para pagar según la UF."
       },
       "estimatedHint": {
         "en": "Estimated: no document states this amount yet.",
@@ -1643,9 +1643,9 @@
         "en": "A payment you declared.",
         "es": "Un pago que declaraste."
       },
-      "mortgageMaxHint": {
-        "en": "Maximum {{amount}}",
-        "es": "Máximo {{amount}}"
+      "mortgageBoundsHint": {
+        "en": "Minimum {{min}}, maximum {{max}}",
+        "es": "Mínimo {{min}}, máximo {{max}}"
       },
       "kindHoaShort": {
         "en": "HOA",

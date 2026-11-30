@@ -20,7 +20,8 @@
  *   bill months, ending two months before the current one (a bill sits one month before its charge,
  *   and the charge can post a month late).
  * - **Usual pace** (mortgage): the median amortization (scheduled + extra, loan currency) of the
- *   last five regular cuotas — an odd count, so it is a cuota actually paid.
+ *   last five regular cuotas — an odd count, so it is a cuota actually paid — and the usual
+ *   payment along it (`mortgageUsualPace.ts`, shared with «Próximos pagos»).
  * - **Projection** (mortgage): from today's balance at the monthly rate the last regular cuota
  *   paid (its interest ÷ the balance before it), one cuota a month from the next one. The usual
  *   path amortizes the usual pace each cuota; the minimum path pays the annuity that ends at the
@@ -78,17 +79,14 @@ import {
 } from "./flowsRealEstateExpenses.js";
 import { computeMortgagePrepaymentComparison, type MortgagePrepaymentComparison } from "./mortgagePrepaymentComparison.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
-import { loanMonthlyRate } from "./mortgageLoanRate.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { MORTGAGE_MINIMUM_TERM_CUOTAS } from "./mortgageScenarioPayments.js";
+import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { convertFlow, storedPairRate, type TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 
 /** The payments list's benchmark until the page asks for another (as «Prepagos vs invertir» did). */
 export const DEPTO_DEFAULT_PREPAY_BENCHMARK = "spy";
-
-/** How many regular cuotas the usual pace looks back over (odd: the median is a cuota paid). */
-const USUAL_PACE_CUOTAS = 5;
 
 /** A projection longer than this many cuotas is a broken input, not a loan. */
 const MAX_PROJECTED_CUOTAS = 1200;
@@ -123,13 +121,6 @@ export function niceCeil(x: number): number {
 
 function share(part: number, whole: number): number {
   return whole > 0 ? part / whole : 0;
-}
-
-function median(values: readonly number[]): number {
-  if (values.length === 0) throw new Error("median of nothing");
-  const s = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
 function requireNumber(v: number | null | undefined, what: string): number {
@@ -839,20 +830,11 @@ export function deptoProjection(args: {
   asOf: string;
 }): DeptoProjectionDto | null {
   const { ledger, next, unit, asOf } = args;
-  if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) throw new Error("depto glance: the ledger does not open with the pie");
-  const loanRows = ledger.slice(1);
-  const regularIdx = loanRows.map((r, i) => (isDeptoPrepagoCuota(r.cuota) ? -1 : i)).filter((i) => i >= 0);
-  if (regularIdx.length === 0) return null;
-  const lastIdx = regularIdx[regularIdx.length - 1]!;
-  const lastCuota = loanRows[lastIdx]!;
-  const rate = loanMonthlyRate(ledger);
-  if (rate == null) return null;
-  const balance = requireNumber(loanRows[loanRows.length - 1]!.credito_restante_loan, "today's balance");
+  const usualPace = mortgageUsualPace(ledger);
+  if (usualPace == null) return null;
+  const { pace_loan: pace, monthly_rate: rate, balance_loan: balance, last_cuota: lastCuota } = usualPace;
   const lastNumber = numericCuota(lastCuota.cuota);
   if (lastNumber == null) throw new Error(`depto glance: cuota '${lastCuota.cuota}' is not a number`);
-  const pace = median(
-    regularIdx.slice(-USUAL_PACE_CUOTAS).map((i) => requireNumber(loanRows[i]!.amortizacion_total_loan, `cuota ${loanRows[i]!.cuota}'s amortization`))
-  );
   const usual = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, asOf, mode: { pace } });
   const minimum = projectPayoff({
     balance,
@@ -864,8 +846,8 @@ export function deptoProjection(args: {
   const savingLoan = minimum.interest_loan - usual.interest_loan;
   const loanCurrency = lastCuota.loan_currency;
 
-  const insurance = requireNumber(lastCuota.total_seguros_loan, `cuota ${lastCuota.cuota}'s insurance`);
-  const usualPaymentLoan = Math.min(pace, balance) + balance * rate + insurance;
+  const usualPaymentLoan = usualPacePaymentsLoan(usualPace, 1)[0];
+  if (usualPaymentLoan == null) throw new Error("depto glance: a paid-off loan has a next cuota");
   const payRate = storedPairRate(loanCurrency, lastCuota.payment_currency, next.occurred_on);
   if (payRate == null) throw new Error(`depto glance: no ${loanCurrency}→${lastCuota.payment_currency} rate on or before ${next.occurred_on}`);
   const payCoin = 10 ** currencyMinorDigits(lastCuota.payment_currency);

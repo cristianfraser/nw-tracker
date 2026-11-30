@@ -272,7 +272,7 @@ describe("income, payroll and the flows overview in EUR", () => {
             due_iso: "2099-11-10",
             due_kind: "by",
             amount_clp: card.amount_clp,
-            amount_max_clp: null,
+            bounds_clp: null,
             estimated: false,
             overdue: false,
             cuota: null,

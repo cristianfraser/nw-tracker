@@ -128,7 +128,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
             name: card.name,
             color_rgb: card.color_rgb,
             amount,
-            amount_max: null,
+            bounds: null,
             estimate: b.estimate,
           });
         }
@@ -158,7 +158,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
             name: loan.name,
             color_rgb: loan.color_rgb,
             amount: it.amount_in_unit,
-            amount_max: it.amount_max_in_unit,
+            bounds: it.bounds_in_unit,
             estimate: it.estimated,
           });
         }
@@ -170,14 +170,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, m]) => {
       const parts = [...m.loans, ...m.cards];
-      const total = roundToCurrency(parts.reduce((a, p) => a + p.amount, 0), unit);
-      return {
-        month,
-        total,
-        total_max:
-          m.loans.length === 0 ? null : roundToCurrency(parts.reduce((a, p) => a + (p.amount_max ?? p.amount), 0), unit),
-        parts,
-      };
+      return { month, total: roundToCurrency(parts.reduce((a, p) => a + p.amount, 0), unit), parts };
     });
 
   const total = roundToCurrency((cards?.owed ?? 0) + (mortgage?.balance ?? 0), unit);

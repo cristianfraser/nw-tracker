@@ -27,6 +27,8 @@ import {
 import { createRealEstatePlace } from "./flowsRealEstateExpenses.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { storedPairRate } from "./rates.js";
+import { ufProjector } from "./ufProjection.js";
+import { mortgageUpcomingMonthsByLoan } from "./upcomingPayments.js";
 
 describe("niceCeil", () => {
   it("rounds up to the next nice number", () => {
@@ -330,6 +332,24 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(proj.saving.interest_loan).toBeCloseTo(proj.minimum.interest_loan - proj.usual.interest_loan, 9);
     expect(proj.terms.map((t) => t.term)).toEqual([30, 25, "usual", 20, 15, 12, 10, 5, "max"]);
     expect(proj.terms.find((t) => t.highlighted)!.years).toBe(23);
+  });
+
+  it("lists the mortgage in «Próximos pagos» at the page's usual payment, the minimum and maximum as bounds", async () => {
+    if (skip) return;
+    const proj = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+    if (proj.kind !== "mortgage") throw new Error("not the mortgage page");
+    const usual = proj.mortgage.projection!.usual_payment_loan;
+    const items = mortgageUpcomingMonthsByLoan(today, "clp")
+      .filter((l) => l.loanAccountId === loan)
+      .flatMap((l) => l.months.flatMap((m) => m.items));
+    expect(items[0]).toMatchObject({ cuota: 5, estimated: true });
+    const { min, max } = items[0]!.bounds_clp!;
+    expect(min).toBeLessThan(max);
+    const atPace = Math.round(usual * ufProjector().ufOn(items[0]!.due_iso));
+    expect(items[0]!.amount_clp).toBe(Math.min(Math.max(atPace, min), max));
+    // The month total counts the one figure shown.
+    const month = mortgageUpcomingMonthsByLoan(today, "clp").find((l) => l.loanAccountId === loan)!.months[0]!;
+    expect(month.total_clp).toBe(month.items.reduce((a, i) => a + i.amount_clp, 0));
   });
 
   it("is null on any other account", async () => {

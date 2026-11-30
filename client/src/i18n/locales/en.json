@@ -552,8 +552,8 @@
       "cardCountOne": "{{count}} card",
       "loanCount": "{{count}} loans",
       "loanCountOne": "{{count}} loan",
-      "estimateHint": "Estimate: an open bill so far, or a projected cuota",
-      "upToMax": "up to {{amount}}"
+      "estimateHint": "Estimate: an open bill so far, or a cuota at your usual pace or projected",
+      "boundsHint": "minimum {{min}}, maximum {{max}}"
     },
     "mortgage": "mortgage",
     "creditCard": "credit card",
@@ -593,10 +593,10 @@
       "payOnDay": "on the",
       "cuota": "cuota {{n}}",
       "cuotaOf": "cuota {{n}}/{{count}}",
-      "mortgageRangeHint": "Minimum to maximum cuota, at the UF of that day (projected past the last published one). The date is the cheapest day to pay for the UF.",
+      "mortgagePaceHint": "The cuota at your usual pace (the minimum before your first cuota), within the lender's minimum and maximum, at the UF of that day (projected past the last published one). The date is the cheapest day to pay for the UF.",
       "estimatedHint": "Estimated: no document states this amount yet.",
       "wipHint": "A payment you declared.",
-      "mortgageMaxHint": "Maximum {{amount}}",
+      "mortgageBoundsHint": "Minimum {{min}}, maximum {{max}}",
       "kindHoaShort": "HOA",
       "billingMonthHint": "Statement {{month}}",
       "kindContribuciones": "Contribuciones",

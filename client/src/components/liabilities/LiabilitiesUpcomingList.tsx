@@ -1,19 +1,16 @@
-import { Fragment, type CSSProperties } from "react";
 import { useTranslation } from "../../i18n";
 import { formatMoney } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import type { LiabilitiesGlanceDto } from "../../types";
 import styles from "./CcUpcomingPaymentsList.module.css";
-import own from "./Liabilities.module.css";
 
 /**
  * «Upcoming payments» on the Liabilities page — the credit-card group's list (same look and
  * layout, `CcUpcomingPaymentsList`) with the loans in it: a row per pay month (server
  * `upcoming_months`, `liabilitiesGlance.ts`) with its total, one bar on a scale shared by every row,
- * each debt in its colour — a loan's minimum cuota followed by the room up to its maximum
- * (hatched), then the cards' payments; under the bar each debt's amount, «≈» when it is an
- * estimate, a loan's «min … max»; under the total, the month with each loan at its maximum. The
- * client only lays the server's parts out.
+ * each debt in its colour — a loan's cuota as «Próximos pagos» shows it (its usual pace), then the
+ * cards' payments; under the bar each debt's amount, «≈» when it is an estimate, a loan's minimum
+ * and maximum only on hover. The client only lays the server's parts out.
  */
 export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGlanceDto | undefined; loading: boolean }) {
   const { t } = useTranslation();
@@ -23,7 +20,9 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
   }
   const unit = data.unit;
   const money = (v: number) => formatMoney({ value: v, currency: unit });
-  const scale = Math.max(1, ...months.map((m) => m.total_max ?? m.total));
+  const scale = Math.max(1, ...months.map((m) => m.total));
+  const boundsHint = (p: (typeof months)[number]["parts"][number]) =>
+    p.bounds == null ? null : t("liabilities.page.boundsHint", { min: money(p.bounds.min), max: money(p.bounds.max) });
   return (
     <div className={styles.frame}>
       <ol className={styles.list}>
@@ -32,38 +31,25 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
             <span className={styles.month}>{formatYearMonthLabel(m.month)}</span>
             <span className={styles.bar} aria-hidden>
               {m.parts.map((p, i) => (
-                <Fragment key={`${p.kind}-${p.account_id}-${i}`}>
-                  <i
-                    title={`${p.name}: ${money(p.amount)}${p.amount_max != null ? ` … ${money(p.amount_max)}` : ""}`}
-                    style={{ width: `${(p.amount / scale) * 100}%`, background: `rgb(${p.color_rgb})` }}
-                  />
-                  {p.amount_max != null && p.amount_max > p.amount ? (
-                    <i
-                      className={own.range}
-                      title={`${p.name}: ${t("liabilities.page.upToMax", { amount: money(p.amount_max) })}`}
-                      style={{ width: `${((p.amount_max - p.amount) / scale) * 100}%`, "--range-color": `rgb(${p.color_rgb})` } as CSSProperties}
-                    />
-                  ) : null}
-                </Fragment>
+                <i
+                  key={`${p.kind}-${p.account_id}-${i}`}
+                  title={`${p.name}: ${money(p.amount)}${p.bounds != null ? ` (${boundsHint(p)})` : ""}`}
+                  style={{ width: `${(p.amount / scale) * 100}%`, background: `rgb(${p.color_rgb})` }}
+                />
               ))}
             </span>
-            <b className={`${styles.total} mono`}>
-              {money(m.total)}
-              {m.total_max != null ? (
-                <span className={own.totalMax} title={t("liabilities.page.upToMax", { amount: money(m.total_max) })}>
-                  … {money(m.total_max)}
-                </span>
-              ) : null}
-            </b>
+            <b className={`${styles.total} mono`}>{money(m.total)}</b>
             <span className={styles.parts}>
               {m.parts.map((p, i) => (
                 <span key={`${p.kind}-${p.account_id}-${i}`} className={styles.part}>
                   <i className={styles.swatch} style={{ background: `rgb(${p.color_rgb})` }} aria-hidden />
                   {p.name}{" "}
-                  <span className="mono" title={p.estimate ? t("liabilities.page.estimateHint") : undefined}>
+                  <span
+                    className="mono"
+                    title={[p.estimate ? t("liabilities.page.estimateHint") : null, boundsHint(p)].filter((x) => x != null).join(" · ") || undefined}
+                  >
                     {p.estimate ? "≈ " : ""}
                     {money(p.amount)}
-                    {p.amount_max != null ? ` … ${money(p.amount_max)}` : ""}
                   </span>
                 </span>
               ))}

@@ -77,7 +77,7 @@ function withUnitHint(hint: string | undefined, amount: Money, amountInUnit: num
   return hint ? `${hint} · ${inUnit}` : inUnit;
 }
 
-/** What is owed: a card's after its payments (the facturación on hover once part is paid), the mortgage's range. */
+/** What is owed: a card's after its payments (the facturación on hover once part is paid), the mortgage's cuota (its bounds on hover). */
 function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string }) {
   const { t } = useTranslation();
   const card: CcUpcomingPaymentRowDto | null = item.card;
@@ -93,10 +93,13 @@ function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string
     );
   }
   const className = item.estimated ? `mono ${styles.estimate}` : "mono";
-  // A range (the mortgage) shows its minimum, what counts in the month's total; the maximum is on hover.
-  if (item.amount_max != null) {
-    // The lender states a cuota to 4 decimals of its currency (a UF cuota «12,3456 UF»).
-    const hint = `${t("dashboard.ccUpcoming.mortgageMaxHint", { amount: formatMoney(item.amount_max, { precision: "full" }) })} · ${t("dashboard.ccUpcoming.mortgageRangeHint")}`;
+  // The mortgage shows one figure (its usual pace); the lender's minimum and maximum are only on hover.
+  if (item.bounds != null) {
+    const bounds = t("dashboard.ccUpcoming.mortgageBoundsHint", {
+      min: formatMoney(item.bounds.min, { precision: "full" }),
+      max: formatMoney(item.bounds.max, { precision: "full" }),
+    });
+    const hint = `${bounds} · ${t("dashboard.ccUpcoming.mortgagePaceHint")}${item.estimated ? ` · ${t("dashboard.ccUpcoming.estimatedHint")}` : ""}`;
     return (
       <span className={className} title={withUnitHint(hint, item.amount, item.amount_in_unit, unit)}>
         {formatMoney(item.amount, { precision: "full" })}

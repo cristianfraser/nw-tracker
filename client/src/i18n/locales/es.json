@@ -552,8 +552,8 @@
       "cardCountOne": "{{count}} tarjeta",
       "loanCount": "{{count}} créditos",
       "loanCountOne": "{{count}} crédito",
-      "estimateHint": "Estimado: la cuenta abierta hasta hoy, o una cuota proyectada",
-      "upToMax": "hasta {{amount}}"
+      "estimateHint": "Estimado: la cuenta abierta hasta hoy, o una cuota a tu ritmo habitual o proyectada",
+      "boundsHint": "mínimo {{min}}, máximo {{max}}"
     },
     "mortgage": "hipoteca",
     "creditCard": "tarjeta de crédito",
@@ -593,10 +593,10 @@
       "payOnDay": "el",
       "cuota": "cuota {{n}}",
       "cuotaOf": "cuota {{n}}/{{count}}",
-      "mortgageRangeHint": "Cuota mínima a máxima, a la UF de ese día (proyectada después de la última publicada). La fecha es el día más barato para pagar según la UF.",
+      "mortgagePaceHint": "La cuota a tu ritmo habitual (la mínima antes de tu primera cuota), dentro de la mínima y la máxima del banco, a la UF de ese día (proyectada después de la última publicada). La fecha es el día más barato para pagar según la UF.",
       "estimatedHint": "Estimado: ningún documento indica aún este monto.",
       "wipHint": "Un pago que declaraste.",
-      "mortgageMaxHint": "Máximo {{amount}}",
+      "mortgageBoundsHint": "Mínimo {{min}}, máximo {{max}}",
       "kindHoaShort": "GG. CC.",
       "billingMonthHint": "Facturación {{month}}",
       "kindContribuciones": "Contribuciones",

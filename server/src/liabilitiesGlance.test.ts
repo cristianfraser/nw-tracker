@@ -39,8 +39,7 @@ describe("liabilities glance", () => {
         [...new Set(lanesInHorizon.map((m) => (m.month < first ? first : m.month)))].sort()
       );
       for (const m of g.upcoming_months) {
-        expect(m.total_max).toBeNull();
-        expect(m.parts.every((p) => p.kind === "card" && p.amount_max == null)).toBe(true);
+        expect(m.parts.every((p) => p.kind === "card" && p.bounds == null)).toBe(true);
         // One part per card and month: its bill and its cuotas together.
         expect(new Set(m.parts.map((p) => p.account_id)).size).toBe(m.parts.length);
         expect(m.total).toBeCloseTo(m.parts.reduce((a, p) => a + p.amount, 0), 2);

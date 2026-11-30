@@ -29,6 +29,8 @@ import {
 import { buildMortgageUfReminder } from "./mortgageUfReminder.js";
 import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
+import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
+import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { utilityBillMonth } from "./utilityBillsApply.js";
 import { linePesos, loadGastosLinesForRealEstateMatching } from "./realEstateExpenseMatching.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "./realEstateExpenseMerchants.js";
@@ -77,10 +79,10 @@ export type UpcomingPaymentItem = {
   due_iso: string;
   /** «by» a deadline, or «on» the day to pay (the mortgage: its best day for the UF). */
   due_kind: "by" | "on";
-  /** What counts in the month's total (the mortgage: its minimum cuota). */
+  /** What the row shows and the month's total counts (the mortgage: its cuota at the usual pace). */
   amount_clp: number;
-  /** The mortgage's maximum cuota; null for everything else. */
-  amount_max_clp: number | null;
+  /** The mortgage cuota's minimum and maximum (the lender accepts nothing outside them), for the hover only; null for everything else. */
+  bounds_clp: { min: number; max: number } | null;
   /** No document states the amount yet (projected, last period's, or declared). */
   estimated: boolean;
   overdue: boolean;
@@ -127,8 +129,8 @@ export type UpcomingPaymentsMonthInUnit = Omit<UpcomingPaymentsMonth, "items"> &
   items: (UpcomingPaymentsMonth["items"][number] & {
     /** `amount_clp` in the block's `unit`, at today's mid rate (what paying it costs now). */
     amount_in_unit: number;
-    /** `amount_max_clp` in the block's `unit`; null with no maximum. */
-    amount_max_in_unit: number | null;
+    /** `bounds_clp` in the block's `unit`; null with no bounds. */
+    bounds_in_unit: { min: number; max: number } | null;
   })[];
 };
 
@@ -153,12 +155,12 @@ export type AutomaticRecurringOccurrence = {
  */
 export type UpcomingPaymentsBlock = UpcomingPaymentsDto;
 
-type ItemDraft = Omit<UpcomingPaymentItem, "amount_max_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path"> &
-  Partial<Pick<UpcomingPaymentItem, "amount_max_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path">>;
+type ItemDraft = Omit<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path"> &
+  Partial<Pick<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path">>;
 
 function item(d: ItemDraft): UpcomingPaymentItem {
   return {
-    amount_max_clp: null,
+    bounds_clp: null,
     cuota: null,
     cuota_count: null,
     bill_month: null,
@@ -216,16 +218,25 @@ export type MortgageUpcomingInput = {
   maxUf: number;
   /** The lender's quote of `nextCuota` (`mortgage_lender_quotes`): its figures replace the projection for that cuota only. */
   quote: { minUf: number; maxUf: number } | null;
+  /**
+   * The payments along the loan's usual pace, in UF, from `nextCuota` on (`usualPacePaymentsLoan`,
+   * the mortgage page's usual payment first; shorter when the pace pays the loan off within the
+   * horizon); null while the loan has no regular cuota (no pace: the minimum is shown).
+   */
+  usualPaceUf: readonly number[] | null;
   /** The UF module's best pay date for the cuota of `bestPay.month` (null = the 11th is best). */
   bestPay: { month: string; date: string } | null;
 };
 
 /**
  * The mortgage's cuotas from the next unpaid one through the horizon: each on its best day to pay
- * (the 11th unless the UF module found a later, cheaper one), its minimum and maximum in pesos at
- * that day's UF (projected past the last published one). The next cuota takes the lender's quote
- * when one is stored (not estimated); the rest are projections. Overdue past its window (10th of
- * the next month).
+ * (the 11th unless the UF module found a later, cheaper one), one figure in pesos at that day's UF
+ * (projected past the last published one): the payment along the loan's usual pace, clamped to
+ * the cuota's minimum and maximum, or the minimum while the loan has no pace. The next cuota's
+ * minimum and maximum are the lender's quote when one is stored, the rest projections; both ride
+ * along as `bounds_clp` for the hover. Estimated («≈») unless a quote is stored and the figure is
+ * its minimum to the peso (a fixed dividendo): a pace is a habit, not a bill. Overdue past its
+ * window (10th of the next month). Nothing past the cuota the usual pace pays the loan off with.
  */
 export function mortgageUpcomingItems(
   input: MortgageUpcomingInput,
@@ -236,7 +247,7 @@ export function mortgageUpcomingItems(
   const out: UpcomingPaymentItem[] = [];
   let cuota = input.nextCuota;
   let schedule = input.nextScheduleYmd;
-  while (schedule.slice(0, 7) <= horizonEndMonth) {
+  for (let k = 0; schedule.slice(0, 7) <= horizonEndMonth; k += 1) {
     const month = schedule.slice(0, 7);
     const due = input.bestPay && input.bestPay.month === month ? input.bestPay.date : schedule;
     const windowEnd = dayInMonth(addCalendarMonths(month, 1), MORTGAGE_WINDOW_END_DAY);
@@ -244,6 +255,14 @@ export function mortgageUpcomingItems(
     const quoted = cuota === input.nextCuota ? input.quote : null;
     const minUf = quoted?.minUf ?? input.minUf;
     const maxUf = quoted?.maxUf ?? input.maxUf;
+    if (!(minUf <= maxUf)) throw new Error(`Mortgage: cuota ${cuota}'s minimum ${minUf} UF is above its maximum ${maxUf} UF`);
+    let shownUf = minUf;
+    if (input.usualPaceUf != null) {
+      const paceUf = input.usualPaceUf[k];
+      if (paceUf == null) break;
+      shownUf = Math.min(Math.max(paceUf, minUf), maxUf);
+    }
+    const amount = Math.round(shownUf * uf);
     out.push(
       item({
         key: `mortgage|${input.loanAccountId}|${cuota}`,
@@ -253,9 +272,9 @@ export function mortgageUpcomingItems(
         route_path: input.route_path,
         due_iso: due,
         due_kind: "on",
-        amount_clp: Math.round(minUf * uf),
-        amount_max_clp: Math.round(maxUf * uf),
-        estimated: quoted == null,
+        amount_clp: amount,
+        bounds_clp: { min: Math.round(minUf * uf), max: Math.round(maxUf * uf) },
+        estimated: quoted == null || amount !== Math.round(quoted.minUf * uf),
         overdue: todayYmd > windowEnd,
         cuota,
       })
@@ -427,10 +446,10 @@ export function contribucionesUpcomingItems(
 
 
 /** Every loan's input: one per property whose ledger has a next cuota (ascending by property id). */
-function mortgageInputs(todayYmd: string): MortgageUpcomingInput[] {
+function mortgageInputs(todayYmd: string, horizonEndMonth: string): MortgageUpcomingInput[] {
   return loadAllDeptoLedgers().flatMap(({ propertyAccountId, loanAccountId, rows }) => {
     if (loanAccountId == null) return [];
-    const input = mortgageInput(todayYmd, propertyAccountId, loanAccountId, rows);
+    const input = mortgageInput(todayYmd, propertyAccountId, loanAccountId, rows, horizonEndMonth);
     return input ? [input] : [];
   });
 }
@@ -439,7 +458,8 @@ function mortgageInput(
   todayYmd: string,
   propertyAccountId: number,
   mortgageId: number,
-  ledger: DeptoMortgageSheetRow[]
+  ledger: DeptoMortgageSheetRow[],
+  horizonEndMonth: string
 ): MortgageUpcomingInput | null {
   if (ledger.length === 0) return null;
   const next = buildDeptoPaymentScenarioRows(ledger).find((r) => r.is_next_payment);
@@ -455,6 +475,9 @@ function mortgageInput(
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
   if (minUf == null || maxUf == null) throw new Error(`Mortgage: cuota ${nextCuota} has no projected minimum or maximum`);
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
+  const usualPace = mortgageUsualPace(ledger.map(mortgageLedgerRowDto));
+  let cuotasInHorizon = 0;
+  for (let m = nextScheduleYmd.slice(0, 7); m <= horizonEndMonth; m = addCalendarMonths(m, 1)) cuotasInHorizon += 1;
   const reminder = buildMortgageUfReminder(todayYmd, mortgageId);
   const bestPay =
     reminder.show && reminder.cycle_month && reminder.best_pay_date
@@ -474,6 +497,7 @@ function mortgageInput(
     minUf,
     maxUf,
     quote: quoteOfNext ? { minUf: quoteOfNext.min_uf, maxUf: quoteOfNext.max_uf } : null,
+    usualPaceUf: usualPace == null ? null : usualPacePaymentsLoan(usualPace, cuotasInHorizon),
     bestPay,
   };
 }
@@ -666,7 +690,8 @@ export function upcomingMonthsInUnit(
     const items = m.items.map((it) => ({
       ...it,
       amount_in_unit: amountInUnit(it),
-      amount_max_in_unit: it.amount_max_clp == null ? null : inUnit(it.amount_max_clp, HOME_CURRENCY),
+      bounds_in_unit:
+        it.bounds_clp == null ? null : { min: inUnit(it.bounds_clp.min, HOME_CURRENCY), max: inUnit(it.bounds_clp.max, HOME_CURRENCY) },
     }));
     return {
       ...m,
@@ -691,7 +716,7 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
     total: billMoney(m.total_clp),
     total_in_unit: m.total_in_unit,
     items: m.items.map((it) => {
-      const { amount_clp, amount_max_clp, card, ...rest } = it;
+      const { amount_clp, bounds_clp, bounds_in_unit, card, ...rest } = it;
       let cardDto: UpcomingPaymentsDto["months"][number]["items"][number]["card"] = null;
       if (card != null) {
         const { amount_clp: owedPesos, billed_clp, ...cardRest } = card;
@@ -700,7 +725,10 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
       return {
         ...rest,
         amount: billMoney(amount_clp),
-        amount_max: amount_max_clp == null ? null : billMoney(amount_max_clp),
+        bounds:
+          bounds_clp == null || bounds_in_unit == null
+            ? null
+            : { min: billMoney(bounds_clp.min), max: billMoney(bounds_clp.max), min_in_unit: bounds_in_unit.min, max_in_unit: bounds_in_unit.max },
         card: cardDto,
       };
     }),
@@ -727,7 +755,7 @@ export function mortgageUpcomingMonthsByLoan(
 ): { loanAccountId: number; months: UpcomingPaymentsMonthInUnit[] }[] {
   const horizonEnd = addCalendarMonths(todayYmd.slice(0, 7), UPCOMING_PAYMENTS_HORIZON_MONTHS - 1);
   const uf = ufProjector();
-  return mortgageInputs(todayYmd).map((input) => ({
+  return mortgageInputs(todayYmd, horizonEnd).map((input) => ({
     loanAccountId: input.loanAccountId,
     months: upcomingMonthsInUnit(
       groupUpcomingByMonth(mortgageUpcomingItems(input, todayYmd, horizonEnd, uf.ufOn), todayYmd),
@@ -771,7 +799,7 @@ export function buildUpcomingPayments(
     }
   }
 
-  for (const mortgage of mortgageInputs(todayYmd)) {
+  for (const mortgage of mortgageInputs(todayYmd, horizonEnd)) {
     items.push(...mortgageUpcomingItems(mortgage, todayYmd, horizonEnd, uf.ufOn));
   }
 

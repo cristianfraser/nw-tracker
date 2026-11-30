@@ -67,14 +67,15 @@ export type UpcomingPaymentItemDto = {
   name: string;
   due_iso: string;
   due_kind: "by" | "on";
-  /** Counts in the month's total (the mortgage: its minimum). */
+  /** What the row shows and the month's total counts (the mortgage: its cuota at the usual pace, else its minimum). */
   amount: Money;
-  /** The mortgage's maximum cuota. */
-  amount_max: Money | null;
   /** `amount` in the block's `unit`, at today's mid rate, to the unit's smallest coin. */
   amount_in_unit: number;
-  /** `amount_max` in the block's `unit`. */
-  amount_max_in_unit: number | null;
+  /**
+   * The mortgage cuota's minimum and maximum (each also in the block's `unit`), for the hover only:
+   * never drawn as a range nor summed. Null for everything else.
+   */
+  bounds: { min: Money; max: Money; min_in_unit: number; max_in_unit: number } | null;
   /** No document states the amount yet. */
   estimated: boolean;
   overdue: boolean;

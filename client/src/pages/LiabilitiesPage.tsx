@@ -216,7 +216,7 @@ function Split({
   );
 }
 
-/** The first month of «Upcoming payments»: its payments, total and, with a loan in it, its maximum. */
+/** The first month of «Upcoming payments»: its payments and total. */
 function NextPayments({ glance, loading }: { glance: LiabilitiesGlanceDto | undefined; loading: boolean }) {
   const { t } = useTranslation();
   const first = glance?.upcoming_months[0];
@@ -228,10 +228,7 @@ function NextPayments({ glance, loading }: { glance: LiabilitiesGlanceDto | unde
       {first && unit ? (
         <>
           <span>{formatYearMonthLabel(first.month)}</span>
-          <span>
-            {formatMoney({ value: first.total, currency: unit })}
-            {first.total_max != null ? ` … ${formatMoney({ value: first.total_max, currency: unit })}` : ""}
-          </span>
+          <span>{formatMoney({ value: first.total, currency: unit })}</span>
           <span className={styles.muted}>
             {t(first.parts.length === 1 ? "liabilities.page.paymentCountOne" : "liabilities.page.paymentCount", { count: first.parts.length })}
           </span>
