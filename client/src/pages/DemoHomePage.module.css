@@ -388,8 +388,8 @@
     rotateY(calc(var(--about-float-y) + var(--about-gyro-y)))
     rotateX(calc(var(--about-float-x) + var(--about-gyro-x))) scale(0.82);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%), 0 0 0 1px var(--border);
-  /* It floats: a slow drift around its resting pose, as if keeping its balance. */
-  animation: demo-about-float 11s ease-in-out infinite;
+  /* It floats: a slow, steady turn around its resting pose, as if keeping its balance. */
+  animation: demo-about-float 28s linear infinite;
 }
 
 /* Once revealed, the frame also carries the shared reveal (styles/motion.css); an `animation`
@@ -398,36 +398,91 @@
   animation:
     reveal-fade var(--reveal-fade-duration) ease backwards,
     reveal-rise var(--reveal-rise-duration) var(--reveal-rise-ease) backwards,
-    demo-about-float 11s ease-in-out infinite;
+    demo-about-float 28s linear infinite;
 }
 
-/* Small on a phone (the preview is flat there), wider beside the text; the lift is shared. */
+/* One slow turn around the resting pose at a constant speed: the lean travels a circle (twelve
+   points joined by straight runs, timed linearly), so it never slows down to change direction. */
 @keyframes demo-about-float {
-  0%,
-  100% {
+  0% {
     --about-float-x: 0deg;
-    --about-float-y: 0deg;
+    --about-float-y: 1.2deg;
     --about-float-lift: 0px;
   }
 
+  8.33% {
+    --about-float-x: 0.6deg;
+    --about-float-y: 1.04deg;
+    --about-float-lift: -2px;
+  }
+
+  16.67% {
+    --about-float-x: 1.04deg;
+    --about-float-y: 0.6deg;
+    --about-float-lift: -3.5px;
+  }
+
   25% {
-    --about-float-x: 0.9deg;
-    --about-float-y: 1.4deg;
-    --about-float-lift: -7px;
+    --about-float-x: 1.2deg;
+    --about-float-y: 0deg;
+    --about-float-lift: -4px;
+  }
+
+  33.33% {
+    --about-float-x: 1.04deg;
+    --about-float-y: -0.6deg;
+    --about-float-lift: -3.5px;
+  }
+
+  41.67% {
+    --about-float-x: 0.6deg;
+    --about-float-y: -1.04deg;
+    --about-float-lift: -2px;
   }
 
   50% {
-    --about-float-x: -0.8deg;
-    --about-float-y: -0.6deg;
+    --about-float-x: 0deg;
+    --about-float-y: -1.2deg;
+    --about-float-lift: 0px;
+  }
+
+  58.33% {
+    --about-float-x: -0.6deg;
+    --about-float-y: -1.04deg;
     --about-float-lift: 2px;
   }
 
+  66.67% {
+    --about-float-x: -1.04deg;
+    --about-float-y: -0.6deg;
+    --about-float-lift: 3.5px;
+  }
+
   75% {
-    --about-float-x: 0.5deg;
-    --about-float-y: -1.3deg;
-    --about-float-lift: -4px;
+    --about-float-x: -1.2deg;
+    --about-float-y: 0deg;
+    --about-float-lift: 4px;
+  }
+
+  83.33% {
+    --about-float-x: -1.04deg;
+    --about-float-y: 0.6deg;
+    --about-float-lift: 3.5px;
+  }
+
+  91.67% {
+    --about-float-x: -0.6deg;
+    --about-float-y: 1.04deg;
+    --about-float-lift: 2px;
+  }
+
+  100% {
+    --about-float-x: 0deg;
+    --about-float-y: 1.2deg;
+    --about-float-lift: 0px;
   }
 }
+
 
 @media (max-width: 879px) {
   /* The flat preview is scaled from its top, which leaves the scaled-away share of its height
