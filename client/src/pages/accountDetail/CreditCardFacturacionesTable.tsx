@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { formatOrDash, formatMoney, formatPct } from "../../format";
-import { formatCardBillingPesos } from "../../formatNative";
+import { cardBillingFormatter, formatCardBilling } from "../../formatNative";
 import { cn } from "../../cn";
 import { Loadable } from "../../components/ui/Loadable";
 import { Modal } from "../../components/ui/Modal";
@@ -28,27 +28,28 @@ import styles from "../AccountDetailPage.module.css";
  * «US$ X ($Y)» — each foreign currency the facturación billed with its CLP equivalent, in one cell
  * (desktop column and mobile row alike); «—» when it billed in none.
  */
-function formatFacturadoForeignCell(row: CcFacturacionDto): string {
+function formatFacturadoForeignCell(row: CcFacturacionDto, billingCurrency: string): string {
   const parts = row.facturado_foreign
     .filter((f) => f.amount != null && Number.isFinite(f.amount))
     .map((f) => {
       const amount = formatMoney({ value: f.amount!, currency: f.currency });
-      return f.billing_amount == null || !Number.isFinite(f.billing_amount) ? amount : `${amount} (${formatCardBillingPesos(f.billing_amount)})`;
+      return f.billing_amount == null || !Number.isFinite(f.billing_amount) ? amount : `${amount} (${formatCardBilling(f.billing_amount, billingCurrency)})`;
     });
   return parts.length > 0 ? parts.join(" · ") : "—";
 }
 
 function formatProxyCell(
   proxy: CcProxyFacturacionAggregate | undefined,
-  inlineTicker: string
+  inlineTicker: string,
+  billingCurrency: string
 ): string {
   // «—» only without a proxy at all; a facturación that floated nothing reads a bare «$0».
   if (!proxy) return "—";
   const t = proxy.by_ticker[inlineTicker];
   if (!t) return "—";
-  if (t.blended_return_pct == null) return formatCardBillingPesos(Math.round(t.total_gain));
+  if (t.blended_return_pct == null) return formatCardBilling(Math.round(t.total_gain), billingCurrency);
   const sign = t.total_gain >= 0 ? "+" : "";
-  return `${sign}${formatCardBillingPesos(Math.round(t.total_gain))} (${t.blended_return_pct >= 0 ? "+" : ""}${formatPct(t.blended_return_pct, 1)})`;
+  return `${sign}${formatCardBilling(Math.round(t.total_gain), billingCurrency)} (${t.blended_return_pct >= 0 ? "+" : ""}${formatPct(t.blended_return_pct, 1)})`;
 }
 
 /**
@@ -85,13 +86,13 @@ function PayByCell({ row }: { row: CcFacturacionDto }) {
 }
 
 /** A bare asterisk next to a month closed at the bank whose statement is not imported yet. */
-function ProvisionalMark({ row }: { row: CcFacturacionDto }) {
+function ProvisionalMark({ row, billingCurrency }: { row: CcFacturacionDto; billingCurrency: string }) {
   const { t } = useTranslation();
   if (!row.is_provisional_close) return null;
   const estimate =
     row.provisional_estimate_total != null
       ? ` ${t("accountDetail.creditCard.provisionalEstimateHint", {
-          amount: formatCardBillingPesos(row.provisional_estimate_total),
+          amount: formatCardBilling(row.provisional_estimate_total, billingCurrency),
         })}`
       : "";
   return (
@@ -113,8 +114,10 @@ const billingMonthKeyOf = (row: CcFacturacionDto) => row.billing_month;
 function PendingCuotaPurchasesNotice({
   purchases,
   openMonth,
+  billingCurrency,
 }: {
   purchases: readonly CcPendingCuotaPurchaseDto[];
+  billingCurrency: string;
   /** Opens the facturación modal for a month; null when the month has no facturación row. */
   openMonth: (billingMonth: string) => (() => void) | null;
 }) {
@@ -130,7 +133,7 @@ function PendingCuotaPurchasesNotice({
           return (
             <li key={p.statement_line_id}>
               <span className="mono">{p.purchase_date}</span> · {p.merchant ?? "—"} ·{" "}
-              <span className="mono">{formatCardBillingPesos(p.amount)}</span>
+              <span className="mono">{formatCardBilling(p.amount, billingCurrency)}</span>
               {open ? (
                 <>
                   {" "}
@@ -153,12 +156,15 @@ export function CreditCardFacturacionesTable({
   facturacionProxy,
   proxyTickers,
   pendingCuotaPurchases = [],
+  billingCurrency,
 }: {
   rows: readonly CcFacturacionDto[];
   accountId: number;
   facturacionProxy?: readonly CcProxyFacturacionAggregate[];
   proxyTickers?: readonly string[];
   pendingCuotaPurchases?: readonly CcPendingCuotaPurchaseDto[];
+  /** The card ledger's `billing_currency`. */
+  billingCurrency: string;
 }) {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
@@ -219,7 +225,7 @@ export function CreditCardFacturacionesTable({
         </>
       ) : null}
       {selected.facturado_total != null ? (
-        <> · {t("account.creditCard.colFacturadoTotal")}: {formatOrDash(selected.facturado_total, formatCardBillingPesos)}</>
+        <> · {t("account.creditCard.colFacturadoTotal")}: {formatOrDash(selected.facturado_total, cardBillingFormatter(billingCurrency))}</>
       ) : null}
     </>
   ) : null;
@@ -257,7 +263,7 @@ export function CreditCardFacturacionesTable({
     header,
     className: "mono",
     section: 1,
-    cell: (row) => formatOrDash(value(row), formatCardBillingPesos),
+    cell: (row) => formatOrDash(value(row), cardBillingFormatter(billingCurrency)),
     ...extra,
   });
   const nowrapMono = cn("mono", styles.nowrap);
@@ -271,7 +277,7 @@ export function CreditCardFacturacionesTable({
           <Button variant="link" onClick={() => openFacturacion(row)}>
             {formatYearMonthLabel(row.billing_month)}
           </Button>
-          <ProvisionalMark row={row} />
+          <ProvisionalMark row={row} billingCurrency={billingCurrency} />
         </>
       ),
       title: true,
@@ -291,10 +297,10 @@ export function CreditCardFacturacionesTable({
     pesos("facturado", t("account.creditCard.colFacturado"), (row) => row.facturado),
     {
       key: "facturadoForeign",
-      header: t("accountDetail.creditCard.colFacturadoUsd"),
+      header: t("accountDetail.creditCard.colFacturadoForeign"),
       className: nowrapMono,
       section: 1,
-      cell: formatFacturadoForeignCell,
+      cell: (row) => formatFacturadoForeignCell(row, billingCurrency),
     },
     pesos("facturadoTotal", t("account.creditCard.colFacturadoTotal"), (row) => row.facturado_total, {
       // The card has always read the page's own key (same copy as the header's).
@@ -313,13 +319,13 @@ export function CreditCardFacturacionesTable({
       headerProps: { title: t("accountDetail.creditCard.proxyEarningsHint") },
       className: nowrapMono,
       section: 1,
-      cell: (row) => formatProxyCell(proxyByMonth.get(row.billing_month), inlineTicker),
+      cell: (row) => formatProxyCell(proxyByMonth.get(row.billing_month), inlineTicker, billingCurrency),
     },
   ];
 
   return (
     <>
-      <PendingCuotaPurchasesNotice purchases={pendingCuotaPurchases} openMonth={openMonth} />
+      <PendingCuotaPurchasesNotice purchases={pendingCuotaPurchases} openMonth={openMonth} billingCurrency={billingCurrency} />
       <PaginatedTable
         page={page}
         pageSize={PAGE_SIZE}
@@ -357,7 +363,7 @@ export function CreditCardFacturacionesTable({
           <p className="muted">{t("accountDetail.creditCard.facturacionModalEmpty")}</p>
         ) : (
           <Loadable loading={flowsHeld}>
-            <CreditCardFacturacionModalSections bucket={facturacionBucket} categories={categories} unit={flows.unit} />
+            <CreditCardFacturacionModalSections bucket={facturacionBucket} categories={categories} unit={flows.unit} billingCurrency={billingCurrency} />
           </Loadable>
         )}
       </Modal>

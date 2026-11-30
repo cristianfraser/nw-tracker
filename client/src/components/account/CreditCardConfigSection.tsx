@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { loadableClass } from "../ui/Loadable";
 import { PageGridTile } from "../layout/PageGridTile";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
-import { formatNumberInput, parseNumberInput } from "../../format";
+import { currencyFormatInfo, formatNumberInput, parseNumberInput } from "../../format";
 import { useCreditCardConfig, usePatchCreditCardConfigMutation } from "../../queries/hooks";
 import type { CcCupoEntry, CreditCardConfigPatchBody } from "../../types";
 import { Button, Field, Input } from "@crfrsr/ui";
@@ -29,8 +29,8 @@ export function CreditCardConfigSection({ accountId }: Props) {
   const { data, error } = useCreditCardConfig(String(accountId));
   const patchMutation = usePatchCreditCardConfigMutation(String(accountId));
 
-  const [cupoClp, setCupoClp] = useState("");
-  const [cupoUsd, setCupoUsd] = useState("");
+  // One input per currency the config lists a cupo for (the issuer's currencies), by currency code.
+  const [cupos, setCupos] = useState<Record<string, string>>({});
   const [cycleStart, setCycleStart] = useState("");
   const [cycleEnd, setCycleEnd] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -41,10 +41,7 @@ export function CreditCardConfigSection({ accountId }: Props) {
   // Prefills are written in the separator setting's convention, so a setting change re-derives them.
   useEffect(() => {
     if (!config) return;
-    const clp = config.cupo.find((c) => c.currency === "clp")?.value; // convention-ok: the cupo form edits a Chilean card's peso and dollar cupo (one input each)
-    const usd = config.cupo.find((c) => c.currency === "usd")?.value; // convention-ok: the cupo form edits a Chilean card's peso and dollar cupo (one input each)
-    setCupoClp(clp != null ? formatNumberInput(clp) : "");
-    setCupoUsd(usd != null ? formatNumberInput(usd) : "");
+    setCupos(Object.fromEntries(config.cupo.map((c) => [c.currency, c.value != null ? formatNumberInput(c.value) : ""])));
     setCycleStart(formatNumberInput(config.billing_cycle_start_day));
     setCycleEnd(
       config.billing_cycle_end_day != null ? formatNumberInput(config.billing_cycle_end_day) : ""
@@ -62,21 +59,31 @@ export function CreditCardConfigSection({ accountId }: Props) {
   // The config is always present once loaded (the server defaults a missing row): `!config` only
   // means pending, so the form frames itself empty, dimmed and inert until it arrives.
   const pending = !config;
+  const cupoCurrencies = config?.cupo.map((c) => c.currency) ?? [];
 
   const onSave = () => {
     setSaved(false);
-    const inputs = [cupoClp, cupoUsd, cycleStart, cycleEnd].map((raw) => parseNumberInput(raw));
-    for (const input of inputs) {
+    const cupoInputs = cupoCurrencies.map((currency) => parseNumberInput(cupos[currency] ?? ""));
+    const [startInput, endInput] = [cycleStart, cycleEnd].map((raw) => parseNumberInput(raw));
+    for (const input of [...cupoInputs, startInput!, endInput!]) {
       if (!input.ok) {
         setFormError(input.message);
         return;
       }
     }
-    const [clp, usd, startValue, endValue] = inputs.map((input) => (input.ok ? input.value : null));
-    if ((clp != null && (clp < 0 || !Number.isInteger(clp))) || (usd != null && usd < 0)) {
-      setFormError(t("accountDetail.creditCard.configInvalidCupo"));
-      return;
+    const cupo: CcCupoEntry[] = [];
+    for (const [i, currency] of cupoCurrencies.entries()) {
+      const input = cupoInputs[i]!;
+      const value = input.ok ? input.value : null;
+      // A currency counted in whole units takes no decimals.
+      if (value != null && (value < 0 || (currencyFormatInfo(currency).minorDigits === 0 && !Number.isInteger(value)))) {
+        setFormError(t("accountDetail.creditCard.configInvalidCupo"));
+        return;
+      }
+      cupo.push({ currency, value });
     }
+    const startValue = startInput!.ok ? startInput!.value : null;
+    const endValue = endInput!.ok ? endInput!.value : null;
     const start = cycleDayFromInput(startValue);
     const end = cycleDayFromInput(endValue);
     if (start === undefined || start === null || end === undefined) {
@@ -84,10 +91,6 @@ export function CreditCardConfigSection({ accountId }: Props) {
       return;
     }
     setFormError(null);
-    const cupo: CcCupoEntry[] = [
-      { currency: "clp", value: clp },
-      { currency: "usd", value: usd },
-    ];
     const body: CreditCardConfigPatchBody = {
       billing_cycle_start_day: start,
       billing_cycle_end_day: end,
@@ -122,26 +125,17 @@ export function CreditCardConfigSection({ accountId }: Props) {
           alignItems: "end",
         }}
       >
-        <Field label={t("accountDetail.creditCard.configCupoClpLabel")}>
-          <Input
-            type="text"
-            inputMode="decimal"
-            value={cupoClp}
-            disabled={pending}
-            placeholder="5000000"
-            onChange={(e) => onFieldChange(setCupoClp)(e.target.value)}
-          />
-        </Field>
-        <Field label={t("accountDetail.creditCard.configCupoUsdLabel")}>
-          <Input
-            type="text"
-            inputMode="decimal"
-            value={cupoUsd}
-            disabled={pending}
-            placeholder="3000"
-            onChange={(e) => onFieldChange(setCupoUsd)(e.target.value)}
-          />
-        </Field>
+        {cupoCurrencies.map((currency) => (
+          <Field key={currency} label={t("accountDetail.creditCard.configCupoLabel", { currency: currency.toUpperCase() })}>
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={cupos[currency] ?? ""}
+              disabled={pending}
+              onChange={(e) => onFieldChange((v) => setCupos((prev) => ({ ...prev, [currency]: v })))(e.target.value)}
+            />
+          </Field>
+        ))}
         <Field label={t("accountDetail.creditCard.configCycleStartLabel")}>
           <Input
             type="text"

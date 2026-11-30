@@ -1,7 +1,7 @@
 import { useCallback, useId, useState, type CSSProperties } from "react";
 import type { CcInstallmentPurchaseComputed } from "../../types";
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
-import { formatCardBillingPesos } from "../../formatNative";
+import { formatCardBilling } from "../../formatNative";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { shownNameText, Trans, useTranslation } from "../../i18n";
 import { cn } from "../../cn";
@@ -40,6 +40,7 @@ export function CreditCardActivePurchases({
   accountId,
   hasLedger,
   emptyLabel,
+  billingCurrency,
 }: {
   purchases: readonly CcInstallmentPurchaseComputed[];
   maxInstallments: number;
@@ -48,6 +49,8 @@ export function CreditCardActivePurchases({
   hasLedger: boolean;
   /** Shown for a loaded, empty list; null while loading. */
   emptyLabel: string | null;
+  /** The card's billing currency (`billing_currency` of its ledger). */
+  billingCurrency: string;
 }) {
   if (purchases.length === 0) {
     return emptyLabel ? <p className="muted">{emptyLabel}</p> : null;
@@ -55,7 +58,7 @@ export function CreditCardActivePurchases({
   return (
     <ul className={styles.list} style={{ "--cuota-max-n": Math.max(maxInstallments, 1) } as CSSProperties}>
       {purchases.map((p) => (
-        <ActivePurchaseRow key={p.purchase_id} purchase={p} accountId={accountId} hasLedger={hasLedger} />
+        <ActivePurchaseRow key={p.purchase_id} purchase={p} accountId={accountId} hasLedger={hasLedger} billingCurrency={billingCurrency} />
       ))}
     </ul>
   );
@@ -65,10 +68,12 @@ function ActivePurchaseRow({
   purchase: p,
   accountId,
   hasLedger,
+  billingCurrency,
 }: {
   purchase: CcInstallmentPurchaseComputed;
   accountId: number;
   hasLedger: boolean;
+  billingCurrency: string;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -82,7 +87,7 @@ function ActivePurchaseRow({
         <div className={styles.text}>
           <div className={cn("mono", styles.date)}>{p.purchase_date ?? "—"}</div>
           <ExpenseVendorLabel source={source} note={p.purchase_notes} className={styles.vendor} oneLine />
-          {progress ? <div className={cn("mono", styles.total)}>{formatCardBillingPesos(progress.total)}</div> : null}
+          {progress ? <div className={cn("mono", styles.total)}>{formatCardBilling(progress.total, billingCurrency)}</div> : null}
         </div>
         <div className={styles.figures}>
           <div className={cn("mono", styles.caption)}>
@@ -90,20 +95,20 @@ function ActivePurchaseRow({
               <Trans
                 i18nKey="account.creditCard.cuotaProgress.rowCaption"
                 values={{
-                  cuota: formatCardBillingPesos(p.cuota),
+                  cuota: formatCardBilling(p.cuota, billingCurrency),
                   paidCount: progress.paid_count,
                   total: progress.cuotas.length,
-                  owed: formatCardBillingPesos(progress.billed + progress.pending),
+                  owed: formatCardBilling(progress.billed + progress.pending, billingCurrency),
                 }}
                 components={{ 1: <b className={styles.owed} /> }}
               />
             ) : (
-              formatCardBillingPesos(p.cuota)
+              formatCardBilling(p.cuota, billingCurrency)
             )}
           </div>
           {progress ? (
             <div className={styles.cuotaSlot}>
-              <CreditCardCuotaProgress progress={progress} />
+              <CreditCardCuotaProgress progress={progress} billingCurrency={billingCurrency} />
             </div>
           ) : null}
           {bar ? (
@@ -113,9 +118,9 @@ function ActivePurchaseRow({
                 style={{ width: `${bar.share_of_largest * 100}%` }}
                 role="img"
                 aria-label={t("account.creditCard.cuotaProgress.moneyAria", {
-                  paid: formatCardBillingPesos(progress?.paid ?? 0),
-                  billed: formatCardBillingPesos(progress?.billed ?? 0),
-                  total: formatCardBillingPesos(progress?.total ?? 0),
+                  paid: formatCardBilling(progress?.paid ?? 0, billingCurrency),
+                  billed: formatCardBilling(progress?.billed ?? 0, billingCurrency),
+                  total: formatCardBilling(progress?.total ?? 0, billingCurrency),
                 })}
               >
                 <span className={styles.moneyPaid} style={{ width: `${bar.paid_share * 100}%` }} />
@@ -138,7 +143,7 @@ function ActivePurchaseRow({
           />
         </div>
       </div>
-      {expanded ? <PurchasePanel id={panelId} purchase={p} accountId={accountId} hasLedger={hasLedger} /> : null}
+      {expanded ? <PurchasePanel id={panelId} purchase={p} accountId={accountId} hasLedger={hasLedger} billingCurrency={billingCurrency} /> : null}
     </li>
   );
 }
@@ -153,11 +158,13 @@ function PurchasePanel({
   purchase: p,
   accountId,
   hasLedger,
+  billingCurrency,
 }: {
   id: string;
   purchase: CcInstallmentPurchaseComputed;
   accountId: number;
   hasLedger: boolean;
+  billingCurrency: string;
 }) {
   const { t } = useTranslation();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -189,14 +196,14 @@ function PurchasePanel({
           ) : null}
           {canDelete ? (
             <span className={panel.toolbarEnd}>
-              <DeletePlanButton purchase={p} accountId={accountId} />
+              <DeletePlanButton purchase={p} accountId={accountId} billingCurrency={billingCurrency} />
             </span>
           ) : null}
         </div>
       ) : null}
       {scheduleOpen && progress ? (
         <div className={cn(panel.drawer, styles.scheduleDrawer)}>
-          <CuotaScheduleTable progress={progress} />
+          <CuotaScheduleTable progress={progress} billingCurrency={billingCurrency} />
         </div>
       ) : null}
       {linkLabel ? <ExpenseVendorPanelLink linkLabel={linkLabel} /> : null}
@@ -208,7 +215,7 @@ function PurchasePanel({
 }
 
 /** A hand-entered plan's delete, behind a confirm (a statement plan comes back with the next import, so it has none). */
-function DeletePlanButton({ purchase: p, accountId }: { purchase: CcInstallmentPurchaseComputed; accountId: number }) {
+function DeletePlanButton({ purchase: p, accountId, billingCurrency }: { purchase: CcInstallmentPurchaseComputed; accountId: number; billingCurrency: string }) {
   const { t } = useTranslation();
   const del = useDeleteCcPurchaseMutation({ accountId });
   const [confirming, setConfirming] = useState(false);
@@ -231,7 +238,7 @@ function DeletePlanButton({ purchase: p, accountId }: { purchase: CcInstallmentP
         title={t("account.creditCard.manualDeleteConfirm.title")}
         message={t("account.creditCard.manualDeleteConfirm.body", {
           merchant: shownNameText(purchaseVendorSource(p).name),
-          total: formatCardBillingPesos(p.cuota_progress?.total ?? p.principal),
+          total: formatCardBilling(p.cuota_progress?.total ?? p.principal, billingCurrency),
           count: p.installment_count,
         })}
         confirmLabel={t("account.creditCard.manualDeleteConfirm.action")}

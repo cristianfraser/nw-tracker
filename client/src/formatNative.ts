@@ -21,8 +21,17 @@ export const formatForm1040Cents = (n: number): string => formatUsdFine(n); // c
 /** Chile's tax as the F22 states it, read by the 1040's foreign tax credit. */
 export const formatChileTaxPesos = (n: number): string => formatClp(n); // convention-ok: Chile's tax as the F22 states it, in pesos
 
-/** A card's billing frame: statement facturado, cuotas, cupo, the facturación and month modals. */
-export const formatCardBillingPesos = (n: number): string => formatClp(n); // convention-ok: the card's billing frame is kept in pesos
+/**
+ * A card's billing frame figure (statement facturado, cuotas, cupo, the facturación and month
+ * modals): in the card's own billing currency, `billing_currency` of its payload.
+ */
+export const formatCardBilling = (n: number, billingCurrency: string): string => formatMoney({ value: n, currency: billingCurrency });
+
+/** `formatCardBilling` bound to a card's billing currency, for cells and `formatOrDash`. */
+export const cardBillingFormatter = (billingCurrency: string) => (n: number): string => formatCardBilling(n, billingCurrency);
+
+/** Amounts across several cards whose payload names no billing currency yet (the facturado financing manager). */
+export const formatCardBillingPesos = (n: number): string => formatClp(n); // convention-ok: the financing manager's flows DTO is in pesos until it names a currency
 
 /** The UF of a day in pesos (UF día). */
 export const formatUfDayPesos = (n: number | null | undefined): string =>

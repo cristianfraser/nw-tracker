@@ -5,7 +5,7 @@ import { useTranslation } from "../../i18n";
 import type { CcHistorialChartPoint as CcHistorialChartRow } from "../../types";
 import { rollupCcHistorialChartYearly } from "../../ccYearlyRollup";
 import { formatMoney } from "../../format";
-import { formatCardBillingPesos } from "../../formatNative";
+import { formatCardBilling } from "../../formatNative";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { AppComposedChart } from "./AppComposedChart";
 import { ChartEmptyState } from "./ChartEmptyState";
@@ -33,17 +33,17 @@ const BALANCE_TOTAL_STROKE = "#38bdf8";
 const BAR_SEGMENTS = [
   {
     dataKey: "facturado_rest",
-    labelKey: "accountDetail.creditCard.chartFacturadoClp",
+    labelKey: "accountDetail.creditCard.chartFacturado",
     fill: "#d97706",
   },
   {
     dataKey: "facturado_cuotas",
-    labelKey: "accountDetail.creditCard.chartFacturadoCuotasClp",
+    labelKey: "accountDetail.creditCard.chartFacturadoCuotas",
     fill: "#a14e10",
   },
   {
     dataKey: "facturado_foreign_total",
-    labelKey: "accountDetail.creditCard.chartFacturadoUsd",
+    labelKey: "accountDetail.creditCard.chartFacturadoForeign",
     fill: "#fbbf24",
   },
 ] as const;
@@ -115,6 +115,7 @@ export function CcInstallmentHistoryChart({
   dailyRows,
   period,
   loading,
+  billingCurrency,
 }: {
   rows: CcHistorialChartRow[];
   openBillingMonth?: string | null;
@@ -127,6 +128,8 @@ export function CcInstallmentHistoryChart({
    * draws an empty chart box at the chart's size instead of the «no historial» line.
    */
   loading?: boolean;
+  /** The card's (or group's) `billing_currency`: every bar and line figure is in it. */
+  billingCurrency: string;
 }) {
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
@@ -197,25 +200,25 @@ export function CcInstallmentHistoryChart({
     <>
       <div>
         {t("accountDetail.creditCard.colTotalFacturado")}:{" "}
-        {bar.facturado_total != null ? formatCardBillingPesos(bar.facturado_total) : "—"}
+        {bar.facturado_total != null ? formatCardBilling(bar.facturado_total, billingCurrency) : "—"}
       </div>
       <div style={{ paddingLeft: 12 }}>
         {bar.facturado_foreign_total != null ? (
           <div>
-            {t("accountDetail.creditCard.chartFacturadoUsd")}:{" "}
+            {t("accountDetail.creditCard.chartFacturadoForeign")}:{" "}
             {bar.facturado_foreign != null
-              ? `${bar.facturado_foreign.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBillingPesos(bar.facturado_foreign_total)})`
-              : formatCardBillingPesos(bar.facturado_foreign_total)}
+              ? `${bar.facturado_foreign.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBilling(bar.facturado_foreign_total, billingCurrency)})`
+              : formatCardBilling(bar.facturado_foreign_total, billingCurrency)}
           </div>
         ) : null}
         {bar.facturado_cuotas != null ? (
           <div>
-            {t("accountDetail.creditCard.chartFacturadoCuotasClp")}: {formatCardBillingPesos(bar.facturado_cuotas)}
+            {t("accountDetail.creditCard.chartFacturadoCuotas")}: {formatCardBilling(bar.facturado_cuotas, billingCurrency)}
           </div>
         ) : null}
         {bar.facturado_rest != null ? (
           <div>
-            {t("accountDetail.creditCard.chartFacturadoClp")}: {formatCardBillingPesos(bar.facturado_rest)}
+            {t("accountDetail.creditCard.chartFacturado")}: {formatCardBilling(bar.facturado_rest, billingCurrency)}
           </div>
         ) : null}
       </div>
@@ -232,7 +235,7 @@ export function CcInstallmentHistoryChart({
           margin={{ ...RECHARTS_MONEY_CHART_MARGIN, bottom: 4 }}
           stackOffset="sign"
           tooltip={{
-            formatValue: (v) => formatCardBillingPesos(v),
+            formatValue: (v) => formatCardBilling(v, billingCurrency),
             renderContent: ({ label, payload }) => {
               const d = payload[0]?.payload as CcHistorialChartRow | undefined;
               if (!d) return null;
@@ -242,11 +245,11 @@ export function CcInstallmentHistoryChart({
                   <div style={{ marginBottom: 6, fontWeight: 600 }}>{periodLabel(String(label))}</div>
                   <div>
                     {t("accountDetail.creditCard.saldoTotal")}:{" "}
-                    {d.balance_total != null ? formatCardBillingPesos(d.balance_total) : "—"}
+                    {d.balance_total != null ? formatCardBilling(d.balance_total, billingCurrency) : "—"}
                   </div>
                   <div>
                     {t("accountDetail.creditCard.colCupoEnCuotas")}:{" "}
-                    {d.cupo_en_cuotas != null ? formatCardBillingPesos(d.cupo_en_cuotas) : "—"}
+                    {d.cupo_en_cuotas != null ? formatCardBilling(d.cupo_en_cuotas, billingCurrency) : "—"}
                   </div>
                   {bars.map((bar) => (
                     <div key={bar.month} style={{ marginTop: 6 }}>
@@ -278,7 +281,7 @@ export function CcInstallmentHistoryChart({
           <YAxis
             domain={yScale.domain}
             ticks={yScale.ticks}
-            {...moneyYAxisProps("clp", compactAxis, yScale.ticks)}
+            {...moneyYAxisProps(billingCurrency, compactAxis, yScale.ticks)}
           />
           <Legend
             itemSorter={null}

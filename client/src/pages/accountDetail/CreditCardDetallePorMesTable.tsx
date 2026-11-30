@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { formatOrDash } from "../../format";
-import { formatCardBillingPesos } from "../../formatNative";
+import { cardBillingFormatter, formatCardBilling } from "../../formatNative";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { cn } from "../../cn";
 import styles from "../AccountDetailPage.module.css";
@@ -12,13 +12,13 @@ import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
 
 const PAGE_SIZE = 12;
 
-function renderFacturado(row: CcBillingDetailMonthDto, projectedHint: string): ReactNode {
+function renderFacturado(row: CcBillingDetailMonthDto, projectedHint: string, billingCurrency: string): ReactNode {
   if (row.total_facturado != null) {
-    return formatOrDash(row.total_facturado, formatCardBillingPesos);
+    return formatOrDash(row.total_facturado, cardBillingFormatter(billingCurrency));
   }
   return (
     <span className="muted" title={projectedHint}>
-      ≈ {formatCardBillingPesos(row.cuota_a_pagar_next_mes)}
+      ≈ {formatCardBilling(row.cuota_a_pagar_next_mes, billingCurrency)}
     </span>
   );
 }
@@ -44,13 +44,17 @@ function periodLabel(row: CcBillingDetailMonthDto, isYearly: boolean): string {
 export function CreditCardDetallePorMesTable({
   rows,
   period,
+  billingCurrency,
 }: {
   rows: readonly CcBillingDetailMonthDto[];
   /** The table's own Período control (M/Y — billing detail has no day-grain form). */
   period: "month" | "year";
+  /** The card (or group) ledger's `billing_currency`. */
+  billingCurrency: string;
 }) {
   const { t } = useTranslation();
   const isYearly = period === "year";
+  const formatBilling = cardBillingFormatter(billingCurrency);
 
   const projectedHint = isYearly
     ? t("accountDetail.creditCard.colTotalFacturadoProjectedHintYearly")
@@ -73,19 +77,19 @@ export function CreditCardDetallePorMesTable({
       key: "facturado",
       header: t("accountDetail.creditCard.colTotalFacturado"),
       className: "mono",
-      cell: (row) => renderFacturado(row, projectedHint),
+      cell: (row) => renderFacturado(row, projectedHint, billingCurrency),
     },
     {
       key: "cupo",
       header: t("accountDetail.creditCard.colCupoEnCuotas"),
       className: "mono",
-      cell: (row) => formatOrDash(row.cupo_en_cuotas, formatCardBillingPesos),
+      cell: (row) => formatOrDash(row.cupo_en_cuotas, formatBilling),
     },
     {
       key: "balance",
       header: t("accountDetail.creditCard.colBalanceTotal"),
       className: "mono",
-      cell: (row) => formatOrDash(row.balance_total, formatCardBillingPesos),
+      cell: (row) => formatOrDash(row.balance_total, formatBilling),
     },
   ];
 

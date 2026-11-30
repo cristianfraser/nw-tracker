@@ -4079,17 +4079,17 @@
         "en": "No installment history for this account.",
         "es": "Sin historial de cuotas para esta cuenta."
       },
-      "chartFacturadoCuotasClp": {
-        "en": "Billed CLP (installments)",
-        "es": "Facturado CLP (cuotas)"
+      "chartFacturadoCuotas": {
+        "en": "Billed (installments)",
+        "es": "Facturado (cuotas)"
       },
-      "chartFacturadoClp": {
-        "en": "Billed CLP",
-        "es": "Facturado CLP"
+      "chartFacturado": {
+        "en": "Billed",
+        "es": "Facturado"
       },
-      "chartFacturadoUsd": {
-        "en": "Billed in foreign currency",
-        "es": "Facturado en moneda extranjera"
+      "chartFacturadoForeign": {
+        "en": "Billed in other currencies",
+        "es": "Facturado en otras monedas"
       },
       "tooltipCloseOn": {
         "en": "Close {{date}}",
@@ -4111,13 +4111,9 @@
         "en": "Card",
         "es": "Tarjeta"
       },
-      "configCupoClpLabel": {
-        "en": "CLP limit",
-        "es": "Cupo CLP"
-      },
-      "configCupoUsdLabel": {
-        "en": "US$ limit",
-        "es": "Cupo US$"
+      "configCupoLabel": {
+        "en": "{{currency}} limit",
+        "es": "Cupo {{currency}}"
       },
       "configCycleStartLabel": {
         "en": "Cycle start (day)",
@@ -4179,7 +4175,7 @@
         "en": "Derived from the close by the issuer's rule: no statement prints this pay-by yet.",
         "es": "Derivada del cierre según la regla del emisor: ningún estado de cuenta imprime aún esta fecha."
       },
-      "colFacturadoUsd": {
+      "colFacturadoForeign": {
         "en": "Billed in foreign currency",
         "es": "Facturado en moneda extranjera"
       },

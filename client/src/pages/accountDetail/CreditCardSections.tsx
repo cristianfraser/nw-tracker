@@ -6,7 +6,7 @@ import type {
   CcInstallmentMonthBreakdown,
   CcInstallmentPurchaseComputed,
 } from "../../types";
-import { formatCardBillingPesos } from "../../formatNative";
+import { formatCardBilling } from "../../formatNative";
 import { cn } from "../../cn";
 import { Trans, useTranslation } from "../../i18n";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -60,7 +60,7 @@ function CreditCardInstallmentsSection({
           <Trans
             i18nKey="account.creditCard.monthCuotasBreakdownLine"
             values={{
-              amount: formatCardBillingPesos(b.amount),
+              amount: formatCardBilling(b.amount, ledger.billing_currency),
               current: b.installment_index + 1,
               total:
                 b.installment_count ??
@@ -91,14 +91,14 @@ function CreditCardInstallmentsSection({
       key: "total",
       header: t("account.creditCard.colMonthCuotaTotal"),
       className: "mono",
-      cell: (row) => formatCardBillingPesos(row.total),
+      cell: (row) => formatCardBilling(row.total, ledger.billing_currency),
     },
     {
       key: "debtAfter",
       header: t("account.creditCard.colDebtAfterPayment"),
       className: "mono muted",
       cardClassName: "muted",
-      cell: (row) => formatCardBillingPesos(row.debt_after),
+      cell: (row) => formatCardBilling(row.debt_after, ledger.billing_currency),
     },
     // On the card the breakdown is a section of its own under a bare label (`cardTail`), and
     // only when the month has cuotas.
@@ -137,13 +137,13 @@ function CreditCardInstallmentsSection({
           <div className="cards">
             <div className="card">
               <div className="label">{t("account.creditCard.totalRemainingLabel")}</div>
-              <div className="value mono">{formatCardBillingPesos(ledger.totals.total_remaining_principal)}</div>
+              <div className="value mono">{formatCardBilling(ledger.totals.total_remaining_principal, ledger.billing_currency)}</div>
             </div>
             <div className="card">
               <div className="label">{t("account.creditCard.nextMonthWithCharges")}</div>
               <div className={cn("value", "mono", styles.cardValueSecondary)}>
                 {ledger.totals.next_calendar_month
-                  ? `${formatYearMonthLabel(ledger.totals.next_calendar_month)} · ${formatCardBillingPesos(ledger.totals.next_calendar_month_total ?? 0)}`
+                  ? `${formatYearMonthLabel(ledger.totals.next_calendar_month)} · ${formatCardBilling(ledger.totals.next_calendar_month_total ?? 0, ledger.billing_currency)}`
                   : "—"}
               </div>
             </div>
@@ -161,6 +161,7 @@ function CreditCardInstallmentsSection({
                 facturacionProxy={ledger.facturacion_proxy}
                 proxyTickers={ledger.proxy_tickers}
                 pendingCuotaPurchases={ledger.pending_cuota_purchases}
+                billingCurrency={ledger.billing_currency}
               />
             </PageGridTile>
           ) : null}
@@ -173,6 +174,7 @@ function CreditCardInstallmentsSection({
               accountId={accountId}
               hasLedger={hasLedger}
               emptyLabel={loading ? null : t("account.creditCard.activePurchasesEmpty")}
+              billingCurrency={ledger.billing_currency}
             />
           </PageGridTile>
 

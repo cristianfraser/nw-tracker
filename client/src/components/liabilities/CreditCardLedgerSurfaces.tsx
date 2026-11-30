@@ -128,6 +128,7 @@ export function CreditCardHistorialSurface({
           openBillingMonth={ccLedger.open_billing_month}
           dailyRows={dailyRows}
           period={prefs.period}
+          billingCurrency={ccLedger.billing_currency}
           loading={loading || (isDaily && (dailyRows == null || daily.loading))}
         />
       )}
@@ -163,7 +164,7 @@ export function CreditCardDetalleSurface({
         </SurfaceHeading>
         <SurfaceControls period={period} onPeriodChange={prefs.setPeriod} periodOptions={MONTH_YEAR} />
       </div>
-      <CreditCardDetallePorMesTable rows={rows} period={period} />
+      <CreditCardDetallePorMesTable rows={rows} period={period} billingCurrency={ccLedger.billing_currency} />
     </PageGridTile>
   );
 }

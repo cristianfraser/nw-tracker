@@ -5,17 +5,20 @@ import { sumLineAmountsClp } from "../../ccExpenseLineBuckets";
 import { CreditCardExpenseLinesTable } from "./CreditCardExpenseLinesTable";
 import type { FacturacionModalBucket } from "./buildFacturacionModalBucket";
 import { isFacturacionModalBucketEmpty } from "./buildFacturacionModalBucket";
-import { formatCardBillingPesos } from "../../formatNative";
+import { formatCardBilling } from "../../formatNative";
 
 export function CreditCardFacturacionModalSections({
   bucket,
   categories,
   unit,
+  billingCurrency,
 }: {
   bucket: FacturacionModalBucket;
   categories: readonly CcExpenseCategoryDto[];
   /** The unit the facturación's lines were requested in (the shown payload's). */
   unit: string;
+  /** The card's `billing_currency`: the section totals are in the card's frame. */
+  billingCurrency: string;
 }) {
   const { t } = useTranslation();
   const gastosSum = useMemo(() => sumLineAmountsClp(bucket.gastos), [bucket.gastos]);
@@ -35,12 +38,13 @@ export function CreditCardFacturacionModalSections({
         {t("expenses.creditCard.modalSectionGastos")}
         {bucket.gastos.length > 0 ? (
           <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
-            {formatCardBillingPesos(gastosSum)}
+            {formatCardBilling(gastosSum, billingCurrency)}
           </span>
         ) : null}
       </h3>
       <CreditCardExpenseLinesTable
         unit={unit}
+        billingCurrency={billingCurrency}
         lines={bucket.gastos}
         categories={categories}
         emptyLabel={t("expenses.creditCard.modalSectionEmpty")}
@@ -51,12 +55,13 @@ export function CreditCardFacturacionModalSections({
         {t("accountDetail.creditCard.facturacionModalSectionFinancing")}
         {bucket.costeFinanciero.length > 0 ? (
           <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
-            {formatCardBillingPesos(costeFinancieroSum)}
+            {formatCardBilling(costeFinancieroSum, billingCurrency)}
           </span>
         ) : null}
       </h3>
       <CreditCardExpenseLinesTable
         unit={unit}
+        billingCurrency={billingCurrency}
         lines={bucket.costeFinanciero}
         categories={categories}
         emptyLabel={t("expenses.creditCard.modalSectionEmpty")}
@@ -67,12 +72,13 @@ export function CreditCardFacturacionModalSections({
         {t("expenses.creditCard.modalSectionAbonos")}
         {bucket.abonos.length > 0 ? (
           <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
-            {formatCardBillingPesos(abonosSum)}
+            {formatCardBilling(abonosSum, billingCurrency)}
           </span>
         ) : null}
       </h3>
       <CreditCardExpenseLinesTable
         unit={unit}
+        billingCurrency={billingCurrency}
         lines={bucket.abonos}
         categories={categories}
         emptyLabel={t("expenses.creditCard.modalSectionEmpty")}

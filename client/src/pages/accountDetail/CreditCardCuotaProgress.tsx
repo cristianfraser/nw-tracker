@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent } from "react";
 import type { CcCuotaProgress, CcCuotaProgressCuota } from "../../types";
-import { formatCardBillingPesos } from "../../formatNative";
+import { formatCardBilling } from "../../formatNative";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { cn } from "../../cn";
 import { AnchoredPopover } from "../../components/ui/AnchoredPopover";
@@ -20,7 +20,7 @@ const STATUS_KEY: Record<CcCuotaProgressCuota["status"], string> = {
  * compare by length. A mouse hover shows the schedule in the app's hover card under the bar; touch
  * and keyboard read it from the row's «Cuotas» tool. The server states the cuotas; this only draws.
  */
-export function CreditCardCuotaProgress({ progress }: { progress: CcCuotaProgress }) {
+export function CreditCardCuotaProgress({ progress, billingCurrency }: { progress: CcCuotaProgress; billingCurrency: string }) {
   const { t } = useTranslation();
   const barRef = useRef<HTMLDivElement>(null);
   const { open, setOpen, schedule, cancel } = useHoverCard();
@@ -58,14 +58,14 @@ export function CreditCardCuotaProgress({ progress }: { progress: CcCuotaProgres
         onMouseEnter={cancel}
         onMouseLeave={() => schedule(false)}
       >
-        <CuotaScheduleTable progress={progress} />
+        <CuotaScheduleTable progress={progress} billingCurrency={billingCurrency} />
       </AnchoredPopover>
     </>
   );
 }
 
 /** The plan cuota by cuota (number, facturación, amount, status and the close that billed it) and its total. */
-export function CuotaScheduleTable({ progress }: { progress: CcCuotaProgress }) {
+export function CuotaScheduleTable({ progress, billingCurrency }: { progress: CcCuotaProgress; billingCurrency: string }) {
   const { t } = useTranslation();
   const total = progress.cuotas.length;
   return (
@@ -85,7 +85,7 @@ export function CuotaScheduleTable({ progress }: { progress: CcCuotaProgress }) 
               {c.index}/{total}
             </td>
             <td>{formatYearMonthLabel(c.billing_month)}</td>
-            <td className={styles.num}>{formatCardBillingPesos(c.amount)}</td>
+            <td className={styles.num}>{formatCardBilling(c.amount, billingCurrency)}</td>
             <td>
               {t(STATUS_KEY[c.status])}
               {c.statement_date ? <span className={styles.statementDate}>{c.statement_date}</span> : null}
@@ -96,7 +96,7 @@ export function CuotaScheduleTable({ progress }: { progress: CcCuotaProgress }) 
       <tfoot>
         <tr>
           <td colSpan={2}>{t("account.creditCard.cuotaProgress.total")}</td>
-          <td className={styles.num}>{formatCardBillingPesos(progress.total)}</td>
+          <td className={styles.num}>{formatCardBilling(progress.total, billingCurrency)}</td>
           <td />
         </tr>
       </tfoot>
