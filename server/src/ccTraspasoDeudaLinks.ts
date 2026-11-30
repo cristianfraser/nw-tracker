@@ -8,7 +8,7 @@
  * cargo at the bank's own conversion. No cash moves and the card's total debt is unchanged, so the
  * pair must net to exactly zero — valuing the abono at a looked-up rate instead leaves a residue in
  * the owed walk. The link row stores the hard conversion; `normalizedPostCloseLines` values a
- * linked abono at minus what its cargo is booked at.
+ * linked abono at minus what its cargo is booked at in the card's billing frame.
  *
  * Links are derived state (movement_mirror_merges' cousin for statement lines): rebuilt per
  * account on every PDF statement import — line replacement cascades old rows away, so the
@@ -20,7 +20,7 @@
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
 import { debtFrameAmount, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
@@ -134,8 +134,8 @@ export function computeCcTraspasoDeudaPairsForAccount(accountId: number): CcTras
       statement_date: statementDate,
       to_line_id: to.id,
       to_currency: to.currency,
-      // Pesos are whole; another currency keeps the amount its line prints.
-      to_amount: isHomeCurrency(to.currency) ? Math.round(to.amount) : to.amount,
+      // To the coin of its currency (pesos are whole), as its line prints it.
+      to_amount: roundToCurrency(to.amount, to.currency),
       from_line_id: from.id,
       from_currency: from.currency,
       from_amount: Math.abs(from.amount),
@@ -153,29 +153,37 @@ export function relinkCcTraspasoDeudaLinksForAccount(accountId: number): { links
       insLink.run(accountId, p.to_line_id, p.to_currency, p.to_amount, p.from_line_id, p.from_currency, p.from_amount);
     }
   })();
-  // The memoized post-close line stream bakes linked CLP values in.
+  // The memoized post-close line stream bakes the linked frame values in.
   return { links: pairs.length };
 }
 
 /**
- * The pesos a traspaso's cargo is booked at: its amount when the card's main statement is in pesos,
- * otherwise that amount in the statement frame of its facturación (`frameDateIso`: the pay-by − 1,
- * `balanceUsdFxDateIso`) — what the owed walk values the cargo line itself at, so the pair nets to
- * zero. Throws when that rate is not on file.
+ * What a traspaso's cargo is booked at in the card's billing frame `frame` (`cardBillingCurrency`):
+ * its amount, to the frame's coin, when the cargo is in the frame currency; otherwise that amount in
+ * the statement frame of its facturación (`frameDateIso`: the pay-by − 1, `balanceUsdFxDateIso`) —
+ * what the owed walk values the cargo line itself at, so the pair nets to zero. Throws when that
+ * rate is not on file.
  */
-export function traspasoToLegClp(to: { amount: number; currency: string }, frameDateIso: string | null, what: string): number {
-  if (isHomeCurrency(to.currency)) return Math.round(to.amount);
-  return debtFrameAmount(to.amount, to.currency, HOME_CURRENCY, frameDateIso, REAL_DEBT_FRAME_RATES, what);
+export function traspasoToLegInFrame(
+  to: { amount: number; currency: string },
+  frame: string,
+  frameDateIso: string | null,
+  what: string
+): number {
+  if (to.currency === frame) return roundToCurrency(to.amount, frame);
+  return debtFrameAmount(to.amount, to.currency, frame, frameDateIso, REAL_DEBT_FRAME_RATES, what);
 }
 
 /**
- * Booked pesos of the cargo by abono line id, for the abonos in `currency` — the owed walk values
- * a linked abono at minus this. `frameDateOf` gives the statement-frame day of a facturación by
- * its statement date; it is read only for a card whose main statement is not in pesos.
+ * What the cargo is booked at in the billing frame `frame`, by abono line id, for the abonos in
+ * `currency` — the owed walk values a linked abono at minus this. `frameDateOf` gives the
+ * statement-frame day of a facturación by its statement date; it is read only for a cargo in
+ * another currency than the frame.
  */
-export function ccTraspasoLinkedClpByForeignLineId(
+export function ccTraspasoLinkedFrameByForeignLineId(
   accountId: number,
   currency: string,
+  frame: string,
   frameDateOf: (statementDate: string) => string | null
 ): Map<number, number> {
   const rows = listLinksForAccount.all(accountId, currency) as {
@@ -187,9 +195,10 @@ export function ccTraspasoLinkedClpByForeignLineId(
   return new Map(
     rows.map((r) => [
       r.from_line_id,
-      traspasoToLegClp(
+      traspasoToLegInFrame(
         { amount: r.to_amount, currency: r.to_currency },
-        isHomeCurrency(r.to_currency) ? null : frameDateOf(r.statement_date),
+        frame,
+        r.to_currency === frame ? null : frameDateOf(r.statement_date),
         `traspaso deuda ${r.statement_date} (account ${accountId})`
       ),
     ])

@@ -5,8 +5,8 @@
  * (`ccOwedByCurrency`), which reaches the statement reconcile that imports the other writers.
  */
 import { db } from "./db.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
-import { ccOwedByCurrency, foreignOwedIn } from "./ccOwedByCurrency.js";
+import { roundToCurrency } from "./displayUnits.js";
+import { ccOwedByCurrency, ccOwedTotalIn } from "./ccOwedByCurrency.js";
 import type { CcOpenBucketLine } from "./ccFeedCuotaPurchases.js";
 import { classifyUnlistedLines, pairBucketWithFeed } from "./ccFeedMirror.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
@@ -101,7 +101,7 @@ export function planCupoGap(
 } {
   const { currency } = opts;
   const owed = ccOwedByCurrency(accountId, chileDayOf(opts.observedAt));
-  const appOwed = isHomeCurrency(currency) ? owed.clp.total : foreignOwedIn(owed, currency).total;
+  const appOwed = ccOwedTotalIn(owed, currency);
   const residualNow = roundToCurrency(appOwed - opts.bankUsed, currency) || 0;
   const report: CcCupoGapReport = {
     currency,

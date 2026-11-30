@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { postCloseLiveBalanceAdjustmentClp, unbilledAtMonthEndAdjustments } from "./ccBillingBalances.js";
+import { postCloseLiveBalanceAdjustmentFrame, unbilledAtMonthEndAdjustments } from "./ccBillingBalances.js";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
 
 /**
@@ -8,7 +8,7 @@ import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
  * month-end (billed on a later statement) adjusts that month's balance. Payments are negative CLP
  * so a card paid off within its own closing cycle drops that month, not the next.
  */
-describe("postCloseLiveBalanceAdjustmentClp", () => {
+describe("postCloseLiveBalanceAdjustmentFrame", () => {
   const created: number[] = [];
 
   afterEach(() => {
@@ -52,15 +52,15 @@ describe("postCloseLiveBalanceAdjustmentClp", () => {
     addLine(sid, "2026-07-10", "IGNORED PRE-CLOSE", 99_999); // before close → excluded
     addLine(sid, "2026-08-02", "IGNORED NEXT MONTH", 88_888); // after month-end → excluded
 
-    const adj = postCloseLiveBalanceAdjustmentClp(id, "2026-07-26", "2026-07-31");
+    const adj = postCloseLiveBalanceAdjustmentFrame(id, "2026-07-26", "2026-07-31");
     expect(adj).toBe(30_000 - 500_000);
   });
 
   it("returns 0 when the window is empty or inverted", () => {
     const id = masterId();
     if (id == null) return;
-    expect(postCloseLiveBalanceAdjustmentClp(id, "2026-07-31", "2026-07-26")).toBe(0);
-    expect(postCloseLiveBalanceAdjustmentClp(id, "", "2026-07-31")).toBe(0);
+    expect(postCloseLiveBalanceAdjustmentFrame(id, "2026-07-31", "2026-07-26")).toBe(0);
+    expect(postCloseLiveBalanceAdjustmentFrame(id, "", "2026-07-31")).toBe(0);
   });
 });
 

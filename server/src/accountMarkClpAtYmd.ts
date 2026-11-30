@@ -7,7 +7,8 @@ import { deptoAccountMarkClpAtYmd } from "./deptoLedgerFromMovements.js";
 import { cryptoCoinCumulativeThroughDate } from "./cryptoValuation.js";
 import { fintualGoalUnitsFromMovementsThroughDate } from "./fintualGoalUnits.js";
 import { afpCuotasCumulativeThroughDate as afpCuotas } from "./afpUnoValuation.js";
-import { postCloseLiveBalanceAdjustmentClp } from "./ccBillingBalances.js";
+import { postCloseLiveBalanceAdjustmentFrame } from "./ccBillingBalances.js";
+import { assertCardFrameIsHome } from "./cards/cardCurrencies.js";
 import { storedMarkValueWithFlowCarry } from "./storedMarkFlowCarry.js";
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
 import { clpCashBalanceClpAt } from "./clpCashAccounts.js";
@@ -173,11 +174,15 @@ function historicalQtyMarkUncached(profile: AccountProfile, asOfYmd: string): Qt
       if (!Number.isFinite(cc.value_clp)) {
         throw new Error(`accountMarkClpAtYmd: card ${accountId} owes a non-finite amount on ${asOfYmd}`);
       }
+      if (cc.as_of_date < asOfYmd) {
+        // A stored peso row plus the evidence's frame values: pesos only while the frame is pesos.
+        assertCardFrameIsHome(accountId, "accountMarkClpAtYmd peso anchor carry");
+      }
       const value_clp =
         cc.as_of_date < asOfYmd
           ? Math.round(
               cc.value_clp +
-                postCloseLiveBalanceAdjustmentClp(accountId, cc.as_of_date, asOfYmd, {
+                postCloseLiveBalanceAdjustmentFrame(accountId, cc.as_of_date, asOfYmd, {
                   includeInstallmentPurchases: true,
                 })
             )

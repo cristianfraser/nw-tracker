@@ -6,10 +6,13 @@
  * Per currency (docs/holdings-cards-plan.md, docs/any-currency-plan.md C3): the anchors
  * (`cc_owed_anchors`) and the evidence are kept in the currency the bank states them in — pesos,
  * dollars to the cent, any other currency to its smallest coin — and the value in pesos is each
- * sub-balance converted at the date's rate (`convertCurrency`, debt side: a foreign debt at the buy
- * rate; a currency the card is in credit in at the asset side). An unpaid foreign debt therefore
- * follows the peso until it is paid. A card with no per-currency anchor (no plan
- * ledger: the anchor writer never ran for it) walks its CLP `valuations` rows as peso anchors.
+ * sub-balance converted on its own at the date's rate (`convertCurrency`, debt side: a foreign debt
+ * at the buy rate; a currency the card is in credit in at the asset side; a peso sub-balance as it
+ * is). An unpaid foreign debt therefore follows the peso until it is paid. The value is pesos
+ * whatever the card's billing frame: it is what the `valuations` cache and `accountMarkClpAtYmd`
+ * hold (docs/card-billing-frame-plan.md). A card with no per-currency anchor (no plan ledger: the
+ * anchor writer never ran for it) walks its CLP `valuations` rows as peso anchors — only a card
+ * whose billing frame is pesos, for whom those values are its peso sub-balance.
  *
  * Today used to be valued by the live billing formula instead (facturado + cupo en cuotas −
  * cuota a pagar next mes). That is a different framing of the same debt, so the whole gap
@@ -31,18 +34,26 @@ import {
   sumCcOwed,
   type CcOwedNative,
 } from "./ccBillingBalances.js";
-import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { assertCardFrameIsHome, cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { convertCurrency, convertFlow, type CurrencyCode } from "./rates.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import { convertValue } from "./valueConvert.js";
 import { assertValuationCurrency } from "./valuationValue.js";
 
 export type CcOwedWalkMark = { value_clp: number; as_of_date: string };
+
+/**
+ * The currency of a card's VALUE on a date (`ccOwedNativeValueClp`, the walk marks): pesos, because
+ * the card's `valuations` rows and `accountMarkClpAtYmd` are a peso cache by design — not its
+ * billing frame (docs/card-billing-frame-plan.md, «The card's `valuations` rows stay one peso row
+ * per anchor date»).
+ */
+const CARD_VALUE_CURRENCY: CurrencyCode = HOME_CURRENCY; // convention-ok: the card's value cache (valuations, accountMarkClpAtYmd) is pesos by design
 
 /** Owed per currency on a date, with the anchor the walk started from. */
 export type CcOwedByCurrencyMark = { owed: CcOwedNative; as_of_date: string };
@@ -53,8 +64,12 @@ const stmtNativeAnchorDateBefore = db.prepare(
 const stmtNativeAnchorDateOnOrBefore = db.prepare(
   `SELECT MAX(as_of_date) AS d FROM cc_owed_anchors WHERE account_id = ? AND as_of_date <= ?`
 );
+// The frame first, then pesos, dollars and the rest by code: a peso card's maps keep the order
+// they always had (pesos, dollars, …).
+const ANCHOR_CURRENCY_ORDER_SQL = `CASE WHEN currency = @frame THEN 0 WHEN currency = 'clp' THEN 1 WHEN currency = 'usd' THEN 2 ELSE 3 END, currency`;
 const stmtNativeAnchorRows = db.prepare(
-  `SELECT currency, amount FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`
+  `SELECT currency, amount FROM cc_owed_anchors WHERE account_id = @account_id AND as_of_date = @as_of_date
+   ORDER BY ${ANCHOR_CURRENCY_ORDER_SQL}`
 );
 const stmtHasNativeAnchors = db.prepare(`SELECT 1 FROM cc_owed_anchors WHERE account_id = ? LIMIT 1`);
 const stmtClpAnchorBefore = db.prepare(
@@ -73,12 +88,24 @@ export function ccHasNativeOwedAnchors(accountId: number): boolean {
   return stmtHasNativeAnchors.get(accountId) != null;
 }
 
-function nativeAnchorAt(accountId: number, date: string): CcOwedNative {
-  const out = emptyCcOwed();
-  for (const r of stmtNativeAnchorRows.all(accountId, date) as { currency: string; amount: number }[]) {
+function nativeAnchorAt(accountId: number, frame: string, date: string): CcOwedNative {
+  const out = emptyCcOwed(frame);
+  for (const r of stmtNativeAnchorRows.all({ account_id: accountId, as_of_date: date, frame }) as {
+    currency: string;
+    amount: number;
+  }[]) {
     addToCcOwed(out, r.currency, r.amount);
   }
   return out;
+}
+
+/**
+ * A card with no per-currency anchors walks its peso `valuations` rows as anchors of its peso
+ * sub-balance. That holds only for a card whose billing frame is pesos: for any other a peso
+ * valuation is its value, not a sub-balance it owes, so this throws naming the card.
+ */
+function assertPesoValuationAnchors(accountId: number, where: string): void {
+  assertCardFrameIsHome(accountId, `${where} (its peso valuations read as anchors: it has no per-currency anchor)`);
 }
 
 /**
@@ -92,6 +119,7 @@ export function ccOwedByCurrencyAtYmd(
   opts?: { strictlyBefore?: boolean }
 ): CcOwedByCurrencyMark | null {
   const strict = opts?.strictlyBefore ?? asOfYmd >= chileCalendarTodayYmd();
+  const frame = cardBillingCurrency(accountId);
   if (ccHasNativeOwedAnchors(accountId)) {
     const d = (
       (strict ? stmtNativeAnchorDateBefore : stmtNativeAnchorDateOnOrBefore).get(accountId, asOfYmd) as {
@@ -99,25 +127,29 @@ export function ccOwedByCurrencyAtYmd(
       }
     ).d;
     if (d == null) return null;
-    const anchor = nativeAnchorAt(accountId, d);
+    const anchor = nativeAnchorAt(accountId, frame, d);
     const adj = postCloseNativeAdjustment(accountId, d, asOfYmd, { includeInstallmentPurchases: true });
-    return { owed: sumCcOwed(anchor, adj), as_of_date: d };
+    return { owed: sumCcOwed(frame, anchor, adj), as_of_date: d };
   }
   const row = (strict ? stmtClpAnchorBefore : stmtClpAnchorOnOrBefore).get(accountId, asOfYmd) as
     | { as_of_date: string; value_clp: number; currency: string }
     | undefined;
   if (!row) return null;
-  assertValuationCurrency(row.currency, "clp", "ccOwedByCurrencyAtYmd");
+  assertPesoValuationAnchors(accountId, "ccOwedByCurrencyAtYmd");
+  assertValuationCurrency(row.currency, frame, "ccOwedByCurrencyAtYmd");
   if (!Number.isFinite(row.value_clp)) return null;
   const adj = postCloseNativeAdjustment(accountId, row.as_of_date, asOfYmd, {
     includeInstallmentPurchases: true,
   });
-  return { owed: sumCcOwed({ clp: row.value_clp }, adj), as_of_date: row.as_of_date };
+  return { owed: sumCcOwed(frame, { [frame]: row.value_clp }, adj), as_of_date: row.as_of_date };
 }
 
-/** Pesos per unit a card's sub-balance in `currency` is valued at on `ymd`: the buy rate for a debt, the sell rate for a credit. */
+/**
+ * Pesos per unit a card's sub-balance in `currency` is valued at on `ymd`: the buy rate for a debt,
+ * the sell rate for a credit; 1 for a peso sub-balance.
+ */
 export function ccOwedRateClp(currency: CurrencyCode, owed: number, ymd: string): number | null {
-  return convertCurrency(1, currency, "clp", ymd, { side: owed < 0 ? "asset" : "debt" });
+  return convertCurrency(1, currency, CARD_VALUE_CURRENCY, ymd, { side: owed < 0 ? "asset" : "debt" });
 }
 
 /** {@link ccOwedRateClp} for the dollar sub-balance. */
@@ -125,18 +157,39 @@ export function ccUsdOwedRateClp(usdOwed: number, ymd: string): number | null {
   return ccOwedRateClp("usd", usdOwed, ymd);
 }
 
-/** A per-currency owed in pesos at `ymd`'s rate. Null when a foreign sub-balance has no rate on file. */
-export function ccOwedNativeValueClp(owed: Readonly<CcOwedNative>, ymd: string): number | null {
-  let sum = ccOwedIn(owed, "clp");
-  let foreign = false;
+/** Pesos per unit of a sub-balance of `qty` in `currency` (`ccOwedRateClp` at a date); null when not on file. */
+export type CcOwedRateLookup = (currency: CurrencyCode, qty: number) => number | null;
+
+/**
+ * The pure core of {@link ccOwedNativeValueClp}: every non-zero sub-balance converted on its own at
+ * `rateOf` — no currency is special, a peso one converts at 1 —, the sum to the peso. Null when a
+ * sub-balance has no rate.
+ */
+export function ccOwedValueClpWith(owed: Readonly<CcOwedNative>, rateOf: CcOwedRateLookup): number | null {
+  let sum = 0;
   for (const [c, qty] of Object.entries(owed)) {
-    if (c === "clp" || qty === 0) continue;
-    const rate = ccOwedRateClp(c, qty, ymd);
+    if (qty === 0) continue;
+    const rate = rateOf(c, qty);
     if (rate == null) return null;
     sum += qty * rate;
-    foreign = true;
   }
-  return foreign ? Math.round(sum) : sum;
+  return roundToCurrency(sum, CARD_VALUE_CURRENCY);
+}
+
+/** {@link ccOwedValueClpWith}, throwing `what` and the sub-balances that have no rate instead of null. */
+export function ccOwedValueClpOrThrowWith(owed: Readonly<CcOwedNative>, rateOf: CcOwedRateLookup, what: string): number {
+  const v = ccOwedValueClpWith(owed, rateOf);
+  if (v != null) return v;
+  const unrated = Object.entries(owed)
+    .filter(([c, q]) => q !== 0 && rateOf(c, q) == null)
+    .map(([c, q]) => `${q} ${c}`)
+    .join(", ");
+  throw new Error(`${what}: no rate into ${CARD_VALUE_CURRENCY} to value ${unrated} of card debt`);
+}
+
+/** A per-currency owed in pesos at `ymd`'s rate (the card's value). Null when a sub-balance has no rate on file. */
+export function ccOwedNativeValueClp(owed: Readonly<CcOwedNative>, ymd: string): number | null {
+  return ccOwedValueClpWith(owed, (c, qty) => ccOwedRateClp(c, qty, ymd));
 }
 
 /** Owed in pesos at `asOfYmd` (see {@link ccOwedByCurrencyAtYmd}); `as_of_date` is the anchor's. */
@@ -194,7 +247,7 @@ export function ccRevaluationCostByDate(accountId: number, unit: CurrencyCode): 
   const past = pastRevaluation(accountId, unit, today);
   const out = new Map(past.byDate);
   if (past.lastPast != null) {
-    const cur: CcOwedNative = ccOwedByCurrencyAtYmd(accountId, today)?.owed ?? emptyCcOwed();
+    const cur: CcOwedNative = ccOwedByCurrencyAtYmd(accountId, today)?.owed ?? emptyCcOwed(cardBillingCurrency(accountId));
     const term = revaluationTerm(unit, past.lastPast, cur, past.lastPastDay!, today, past.paymentsByDay.get(today));
     if (term != null && term !== 0) out.set(today, term);
   }
@@ -261,21 +314,25 @@ type RevaluationPast = {
   paymentsByDay: Map<string, RealRatePayments>;
 };
 
-/** The card's walk anchors per currency: the native ones, else its CLP `valuations` rows as peso anchors. */
+/**
+ * The card's walk anchors per currency: the native ones, else its CLP `valuations` rows as peso
+ * anchors (a card whose billing frame is pesos only — see `assertPesoValuationAnchors`).
+ */
 function walkAnchorsBefore(accountId: number, today: string): { as_of_date: string; owed: CcOwedNative }[] {
+  const frame = cardBillingCurrency(accountId);
   if (ccHasNativeOwedAnchors(accountId)) {
     const rows = db
       .prepare(
         `SELECT as_of_date, currency, SUM(amount) AS amount FROM cc_owed_anchors
-         WHERE account_id = ? AND as_of_date < ? GROUP BY as_of_date, currency
-         ORDER BY as_of_date, CASE currency WHEN 'clp' THEN 0 WHEN 'usd' THEN 1 ELSE 2 END, currency`
+         WHERE account_id = @account_id AND as_of_date < @today GROUP BY as_of_date, currency
+         ORDER BY as_of_date, ${ANCHOR_CURRENCY_ORDER_SQL}`
       )
-      .all(accountId, today) as { as_of_date: string; currency: string; amount: number }[];
+      .all({ account_id: accountId, today, frame }) as { as_of_date: string; currency: string; amount: number }[];
     const out: { as_of_date: string; owed: CcOwedNative }[] = [];
     for (const r of rows) {
       let last = out.at(-1);
       if (last?.as_of_date !== r.as_of_date) {
-        last = { as_of_date: r.as_of_date, owed: emptyCcOwed() };
+        last = { as_of_date: r.as_of_date, owed: emptyCcOwed(frame) };
         out.push(last);
       }
       addToCcOwed(last.owed, r.currency, r.amount);
@@ -287,11 +344,12 @@ function walkAnchorsBefore(accountId: number, today: string): { as_of_date: stri
       `SELECT as_of_date, value, currency FROM valuations WHERE account_id = ? AND as_of_date < ? ORDER BY as_of_date`
     )
     .all(accountId, today) as { as_of_date: string; value: number; currency: string }[];
+  if (rows.length > 0) assertPesoValuationAnchors(accountId, "ccRevaluationCostByDate");
   return rows
     .filter((r) => Number.isFinite(r.value))
     .map((r) => {
-      assertValuationCurrency(r.currency, "clp", "ccRevaluationCostByDate peso anchors");
-      return { as_of_date: r.as_of_date, owed: { clp: r.value, usd: 0 } };
+      assertValuationCurrency(r.currency, frame, "ccRevaluationCostByDate peso anchors");
+      return { as_of_date: r.as_of_date, owed: { [frame]: r.value } };
     });
 }
 
@@ -312,6 +370,7 @@ function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments>
 /** Every day from the first anchor through yesterday, swept once: the walk per currency per day, then its revaluation. */
 function buildRevaluation(accountId: number, unit: CurrencyCode, today: string): RevaluationPast {
   const byDate = new Map<string, number>();
+  const frame = cardBillingCurrency(accountId);
   const anchors = walkAnchorsBefore(accountId, today);
   if (anchors.length === 0) return { byDate, lastPastDay: null, lastPast: null, paymentsByDay: new Map() };
   const entries = [...normalizedPostCloseLines(accountId), ...normalizedInstallmentPurchaseEvents(accountId)]
@@ -330,7 +389,7 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
     const end = i + 1 < anchors.length ? isoAddDays(anchors[i + 1]!.as_of_date, -1) : yesterday;
     while (entryIdx < entries.length && entries[entryIdx]!.iso <= a.as_of_date) entryIdx++;
     const seen = new Set<string>();
-    const adj: CcOwedNative = emptyCcOwed();
+    const adj: CcOwedNative = emptyCcOwed(frame);
     let j = entryIdx;
     for (let d = a.as_of_date; d <= end; d = isoAddDays(d, 1)) {
       if (d > a.as_of_date) {
@@ -343,7 +402,7 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
           j++;
         }
       }
-      const owed: CcOwedNative = emptyCcOwed();
+      const owed: CcOwedNative = emptyCcOwed(frame);
       for (const c of new Set([...Object.keys(a.owed), ...Object.keys(adj)])) {
         owed[c] = roundToCurrency(ccOwedIn(a.owed, c) + roundToCurrency(ccOwedIn(adj, c), c), c);
       }

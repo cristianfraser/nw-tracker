@@ -7,7 +7,7 @@ import { insertLines } from "./cards/lineWrites.js";
 import { annulOpenBucketLines } from "./ccAnnulledPurchases.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
-import { postCloseLiveBalanceAdjustmentClp, normalizedPostCloseLines } from "./ccBillingBalances.js";
+import { postCloseLiveBalanceAdjustmentFrame, normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { ccFinancingCostClpByDate } from "./ccFinancingCostDaily.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
@@ -103,7 +103,7 @@ describe("annulled purchases: readers", () => {
     // The peso frame of the evidence nets exactly: both legs at the purchase day's rate.
     const entries = normalizedPostCloseLines(accountId).filter((e) => e.key.startsWith("annulled|"));
     expect(entries).toHaveLength(2);
-    expect(entries[0]!.clp! + entries[1]!.clp!).toBe(0);
+    expect(entries[0]!.frame_value! + entries[1]!.frame_value!).toBe(0);
   });
 
   it("billing readers never see it: statement-less evidence, no financing cost, no facturado change", () => {
@@ -124,19 +124,19 @@ describe("annulled purchases: readers", () => {
     // The card's P/L is its cost of financing: the purchase and its annulment are flows.
     expect([...ccFinancingCostClpByDate(accountId).values()].reduce((a, b) => a + b, 0)).toBe(0);
     // A month-end window sees the purchase (owed), and the annulment inside the same window cancels it.
-    expect(postCloseLiveBalanceAdjustmentClp(accountId, ANCHOR, "2026-11-03")).toBe(80_000 + 12_000);
-    expect(postCloseLiveBalanceAdjustmentClp(accountId, ANCHOR, "2026-11-30")).toBe(12_000);
+    expect(postCloseLiveBalanceAdjustmentFrame(accountId, ANCHOR, "2026-11-03")).toBe(80_000 + 12_000);
+    expect(postCloseLiveBalanceAdjustmentFrame(accountId, ANCHOR, "2026-11-30")).toBe(12_000);
   });
 
   it("the cupo check's app side counts it only while purchase_date <= asOf < annulled_on", () => {
     insertAnnulled();
     insertAnnulled({ currency: "usd", amount: 10, merchant: "VITEST USD SHOP" });
     const at = (day: string) => ccOwedByCurrency(accountId, day);
-    expect(at("2026-11-01").clp.open_cycle_lines).toBe(0);
-    expect(at(PURCHASE).clp.open_cycle_lines).toBe(80_000);
-    expect(at(PURCHASE).clp.total).toBe(80_000);
+    expect(at("2026-11-01").frame.open_cycle_lines).toBe(0);
+    expect(at(PURCHASE).frame.open_cycle_lines).toBe(80_000);
+    expect(at(PURCHASE).frame.total).toBe(80_000);
     expect(at("2026-11-04").foreign.usd?.open_cycle_lines).toBe(10);
-    expect(at(ANNULLED).clp.open_cycle_lines).toBe(0);
+    expect(at(ANNULLED).frame.open_cycle_lines).toBe(0);
     expect(at(ANNULLED).foreign.usd?.total ?? 0).toBe(0);
   });
 

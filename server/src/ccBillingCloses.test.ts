@@ -12,7 +12,7 @@ import { ccInstallmentsDbApiPayload, ccLedgerMonthEndIso, liveCreditCardOutstand
 import { ccInstallmentDebtDailyClp } from "./ccInstallmentDebtDaily.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
-import { ccLedgerStatementClosingPointsClp } from "./ccCreditCardValuations.js";
+import { ccLedgerStatementClosingPointsFrame } from "./ccCreditCardValuations.js";
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { openAndLatestClosedFacturacion } from "./dashboardCcUpcomingPayments.js";
@@ -710,7 +710,7 @@ describe("credit-card close evidence", () => {
     const november = rows.find((r) => r.billing_month === "2026-11")!;
     expect(november).toMatchObject({ projected: true, cupo_en_cuotas: 30_000, balance_total: 30_000 });
     // The stored month-end anchors read the statement frame, unchanged by the overlay.
-    const anchors = new Map(ccLedgerStatementClosingPointsClp(accountId)!.map((p) => [p.as_of_date, p.value_clp]));
+    const anchors = new Map(ccLedgerStatementClosingPointsFrame(accountId)!.map((p) => [p.as_of_date, p.value]));
     expect(anchors.get("2026-09-30")).toBe(Math.round(september.balance_statement));
   });
 

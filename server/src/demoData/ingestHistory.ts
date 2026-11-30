@@ -23,7 +23,7 @@
  */
 import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
-import { ccOwedByCurrency, foreignOwedIn } from "../ccOwedByCurrency.js";
+import { ccOwedByCurrency, ccOwedTotalIn } from "../ccOwedByCurrency.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "../chileDate.js";
 import type { DailyRunStep } from "../dailyRunLog.js";
 import { withAppMessageJob } from "../appMessages.js";
@@ -140,8 +140,8 @@ function nightlyBankChecks(ids: Map<Acct, number>, person: Person, ymd: Ymd, obs
         status: "present",
         observed_at: observedAt.toISOString(),
         rows: [
-          row("clp", Math.round(owed.clp.total), cupos.get("clp") ?? 0),
-          row("usd", Math.round(foreignOwedIn(owed, "usd").total * 100) / 100, cupos.get("usd") ?? 0),
+          row("clp", Math.round(ccOwedTotalIn(owed, "clp")), cupos.get("clp") ?? 0),
+          row("usd", Math.round(ccOwedTotalIn(owed, "usd") * 100) / 100, cupos.get("usd") ?? 0),
         ],
       },
       new Map(owed.close_iso ? [[bankAccount, { close_iso: owed.close_iso }]] : [])

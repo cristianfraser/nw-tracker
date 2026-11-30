@@ -43,8 +43,8 @@ export function ccSection3FinancingClpByDate(accountId: number): Map<string, num
     if (seen.has(l.key)) continue;
     seen.add(l.key);
     if (!l.financing) continue;
-    if (l.clp == null || !Number.isFinite(l.clp) || l.clp === 0) continue;
-    byDate.set(l.iso, (byDate.get(l.iso) ?? 0) + l.clp);
+    if (l.frame_value == null || !Number.isFinite(l.frame_value) || l.frame_value === 0) continue;
+    byDate.set(l.iso, (byDate.get(l.iso) ?? 0) + l.frame_value);
   }
   for (const plan of ccInstallmentInterestForAccount(accountId)) {
     byDate.set(plan.iso, (byDate.get(plan.iso) ?? 0) + plan.interest_clp);

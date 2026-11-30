@@ -73,7 +73,7 @@ function owedFrame(clpLines: number, usdLines: number): CcOwedByCurrency {
     account_id: 1,
     last_closed_billing_month: "2026-10",
     close_iso: "2026-10-26",
-    clp: { ...clp, total: clp.facturado + clp.installment_remainder + clpLines },
+    frame: { currency: "clp", ...clp, total: clp.facturado + clp.installment_remainder + clpLines },
     foreign: { usd: { facturado: 300, open_cycle_lines: usdLines, total: 300 + usdLines } },
   };
 }

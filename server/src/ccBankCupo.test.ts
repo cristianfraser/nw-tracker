@@ -190,7 +190,7 @@ describe("bank cupo check", () => {
     expect(owed).toMatchObject({
       last_closed_billing_month: "2026-09",
       close_iso: "2026-09-24",
-      clp: { facturado: 1_500_000, installment_remainder: 400_000, remaining_cuotas: 5, open_cycle_lines: 20_000, total: BANK_CLP_USED },
+      frame: { currency: "clp", facturado: 1_500_000, installment_remainder: 400_000, remaining_cuotas: 5, open_cycle_lines: 20_000, total: BANK_CLP_USED },
       foreign: { usd: { facturado: 900, open_cycle_lines: 12.34, total: 912.34 } },
     });
 
@@ -292,8 +292,8 @@ describe("bank cupo check", () => {
       observed_at: "2026-10-02T00:59:40.000Z",
       plastic_last4: LAST4,
       cupo_total: 50_000_000,
-      cupo_utilizado: owed.clp.total,
-      cupo_disponible: 50_000_000 - owed.clp.total,
+      cupo_utilizado: owed.frame.total,
+      cupo_disponible: 50_000_000 - owed.frame.total,
       feed_close_iso: null,
     };
     expect(judgeBankCupo(snapshot, owed)).toMatchObject({ status: "ok", diff: 0, tolerance: 0 });

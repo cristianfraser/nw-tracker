@@ -56,11 +56,11 @@ export function planPrepaymentCreditLines(accountId: number): Map<number, number
 /** The owed walk's event for each prepaid plan: its principal leaves the plan frame on the payoff day. */
 export function planPrepaymentPayoffEvents(
   accountId: number
-): { iso: string; key: string; clp: number; currency: "clp"; amount: number; statement_date: null }[] {
+): { iso: string; key: string; frame_value: number; currency: "clp"; amount: number; statement_date: null }[] {
   return planPrepaymentRows(accountId).map((r) => ({
     iso: r.paid_on,
     key: `inst-prepay|${r.purchase_id}`,
-    clp: -r.amount_clp,
+    frame_value: -r.amount_clp,
     currency: "clp" as const, // convention-ok: Chilean cuota plans are pesos only
     amount: -r.amount_clp,
     statement_date: null,

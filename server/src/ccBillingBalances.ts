@@ -9,7 +9,7 @@ import {
   debtFramePerUnit,
   type DebtFrameRates,
 } from "./ccExpenseAmountClp.js";
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { assertPlanStorageCurrency, cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
 import {
   billedOneShotLines,
   debtEventLines,
@@ -24,7 +24,7 @@ import {
 import { normalizeTransactionDateIso, resolveInstallmentPayByIso } from "./ccInstallmentPayBy.js";
 import { annulledPurchaseRowsForAccount } from "./ccAnnulledPurchasesRead.js";
 import { planPrepaymentPayoffEvents } from "./ccPlanPrepaymentsRead.js";
-import { ccTraspasoLinkedClpByForeignLineId } from "./ccTraspasoDeudaLinks.js";
+import { ccTraspasoLinkedFrameByForeignLineId } from "./ccTraspasoDeudaLinks.js";
 import { foreignBilledFromStatementLines } from "./ccForeignStatementBilled.js";
 import { db } from "./db.js";
 import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
@@ -173,7 +173,8 @@ function isFinancingChargeLine(r: { id: number; kind: string | null }): boolean 
 }
 
 /**
- * Net CLP of owed-changing events whose date falls AFTER a billing month's statement close
+ * Net change, in the card's billing frame (`cardBillingCurrency`; each entry's `frame_value`), of
+ * owed-changing events whose date falls AFTER a billing month's statement close
  * and ON/BEFORE the calendar month-end — i.e. activity that belongs to the live end-of-month
  * balance but is billed on a later statement: revolving charges (+) and payments (−, incl.
  * header-only pagados synthesized below). Per-month cuota billing lines stay excluded:
@@ -192,18 +193,18 @@ function isFinancingChargeLine(r: { id: number; kind: string | null }): boolean 
  * end-of-month liability (e.g. a card paid off within its own closing cycle drops that month,
  * not the next). The statement anchor keeps the series drift-free across missing periods.
  */
-export function postCloseLiveBalanceAdjustmentClp(
+export function postCloseLiveBalanceAdjustmentFrame(
   accountId: number,
   closeIso: string,
   monthEndIso: string,
   opts?: { includeInstallmentPurchases?: boolean }
 ): number {
-  return postCloseLiveBalanceAdjustmentsClp(accountId, [{ closeIso, monthEndIso }], opts)[0]!;
+  return postCloseLiveBalanceAdjustmentsFrame(accountId, [{ closeIso, monthEndIso }], opts)[0]!;
 }
 
 /**
  * Normalized non-installment line stream for post-close windows (the line's date — transaction,
- * else posting — dedupe key, signed CLP), memoized in the account's `cc_billing_parts` cache
+ * else posting — dedupe key, signed amount in its currency and in the billing frame), memoized in the account's `cc_billing_parts` cache
  * family — dropped with the card's billing detail by the change log. Daily owed-on-date evaluates
  * one window per session, so the scan must not re-run per date.
  *
@@ -218,10 +219,10 @@ export type PostCloseStreamEntry = {
   /**
    * The entry in the card's billing frame (`cardBillingCurrency`; a foreign amount at its
    * facturación's pay-by − 1), rounded to the frame's coin: what the evidence showed it cost — the
-   * financing P/L reads it. Named `clp` until its readers (the owed walk, the financing cost) move
-   * to the frame. Values read {@link amount} in {@link currency} instead.
+   * financing P/L and the frame sums (`postCloseLiveBalanceAdjustmentFrame`) read it. Null when the
+   * foreign amount has no rate. A VALUE on a date reads {@link amount} in {@link currency} instead.
    */
-  clp: number | null;
+  frame_value: number | null;
   /** The currency the evidence is stated in: a line, payment, header leg or traspaso leg in its own currency. */
   currency: string;
   /** Signed debt-positive amount in {@link currency} (dollars to the cent); null when unreadable. */
@@ -296,12 +297,12 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     // pair is one debt reclassification and must net to exactly zero, never an fx estimate.
     // Unlinked traspaso legs (web-paste pastes, twin statement not imported) keep the fx
     // conversion below until the PDF import links the real pair.
-    const traspasoClpByLineIdByCurrency = new Map<string, Map<number, number>>();
-    const linkedTraspasoClp = (lineId: number, currency: string): number | undefined => {
-      let byLine = traspasoClpByLineIdByCurrency.get(currency);
+    const traspasoFrameByLineIdByCurrency = new Map<string, Map<number, number>>();
+    const linkedTraspasoFrame = (lineId: number, currency: string): number | undefined => {
+      let byLine = traspasoFrameByLineIdByCurrency.get(currency);
       if (!byLine) {
-        byLine = ccTraspasoLinkedClpByForeignLineId(accountId, currency, fxDateFor);
-        traspasoClpByLineIdByCurrency.set(currency, byLine);
+        byLine = ccTraspasoLinkedFrameByForeignLineId(accountId, currency, frame, fxDateFor);
+        traspasoFrameByLineIdByCurrency.set(currency, byLine);
       }
       return byLine.get(lineId);
     };
@@ -318,17 +319,17 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       const financing = isFinancingChargeLine(r) ? { financing: true } : {};
       if (r.currency === frame) {
         const v = native != null ? roundToCurrency(native.amount, frame) : null;
-        lines.push({ iso, key, clp: v, currency: r.currency, amount: v, ...financing, statement_date: r.statement_date });
+        lines.push({ iso, key, frame_value: v, currency: r.currency, amount: v, ...financing, statement_date: r.statement_date });
         continue;
       }
       // A foreign line: its frame value in the debt frame of its facturación — of the facturación it
-      // paid when it is a payment —, or its traspaso's booked pesos.
-      const linkedClp = linkedTraspasoClp(r.id, r.currency);
+      // paid when it is a payment —, or what its traspaso's cargo is booked at.
+      const linkedFrame = linkedTraspasoFrame(r.id, r.currency);
       const payment = native != null && native.amount < 0 && isCardPaymentLine(r);
       const paidStatementDate = payment ? paidFacturacionStatementDate(r.currency, iso) : null;
-      const clp =
-        linkedClp != null
-          ? -linkedClp
+      const frameValue =
+        linkedFrame != null
+          ? -linkedFrame
           : cardLineFrameAmountAtStoredRate(
               { installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null },
               frame,
@@ -337,7 +338,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       lines.push({
         iso,
         key,
-        clp,
+        frame_value: frameValue,
         currency: r.currency,
         amount: native?.amount ?? null,
         ...financing,
@@ -366,13 +367,13 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       if (!Number.isFinite(amtAbs) || amtAbs === 0) continue;
       const pagoIso = requireHeaderPagoIso(s.statement_date, s.pago_iso);
       const covered = lines.some(
-        (l) => l.iso === pagoIso && l.clp != null && Math.abs(l.clp + amtAbs) < 1
+        (l) => l.iso === pagoIso && l.frame_value != null && Math.abs(l.frame_value + amtAbs) < 1
       );
       if (covered) continue;
       lines.push({
         iso: pagoIso,
         key: `hdr-pago|${pagoIso}|${amtAbs}`,
-        clp: -amtAbs,
+        frame_value: -amtAbs,
         currency: frame,
         amount: -amtAbs,
         statement_date: s.statement_date,
@@ -398,7 +399,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       lines.push({
         iso: g.paid_on,
         key: `hdr-leg|${g.statement_close_iso}|${inFrame ? "" : `${g.currency}|`}${g.paid_on}|${g.amount}`,
-        clp: v != null ? -v : null,
+        frame_value: v != null ? -v : null,
         currency: g.currency,
         amount: -g.amount,
         statement_date: statementDate,
@@ -412,7 +413,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     // derived flow carries both and the card's P/L stays 0. A foreign amount is valued at the
     // purchase day's debt rate into the frame on both legs so the pair nets to exactly zero there.
     for (const a of annulledPurchaseRowsForAccount(accountId)) {
-      const clp =
+      const frameValue =
         a.currency === frame
           ? roundToCurrency(a.amount, frame)
           : (() => {
@@ -425,7 +426,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       lines.push({
         iso: a.purchase_date,
         key: `annulled|${a.id}|purchase`,
-        clp,
+        frame_value: frameValue,
         currency: a.currency,
         amount: a.amount,
         statement_date: null,
@@ -435,7 +436,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
         lines.push({
           iso: a.annulled_on,
           key: `annulled|${a.id}|annulment`,
-          clp: -clp,
+          frame_value: -frameValue,
           currency: a.currency,
           amount: -a.amount,
           statement_date: null,
@@ -458,20 +459,20 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
  */
 export function normalizedInstallmentPurchaseEvents(
   accountId: number
-): { iso: string; key: string; clp: number; currency: string; amount: number; statement_date: null }[] {
+): { iso: string; key: string; frame_value: number; currency: string; amount: number; statement_date: null }[] {
   return getAggregationCached(
     cacheKeyCcBillingPart(accountId, `instpurchase_events`),
     () => {
       const frame = cardBillingCurrency(accountId);
       assertPlanStorageCurrency(accountId, frame);
       const purchases = planPurchaseEvents(accountId);
-      const events: { iso: string; key: string; clp: number; currency: string; amount: number; statement_date: null }[] = [];
+      const events: { iso: string; key: string; frame_value: number; currency: string; amount: number; statement_date: null }[] = [];
       for (const pu of purchases) {
         const iso = normalizeTransactionDateIso(pu.purchase_date);
         if (!iso) continue;
         const amt = roundToCurrency(pu.total_amount_clp, frame);
         if (!Number.isFinite(amt) || amt === 0) continue;
-        events.push({ iso, key: `inst-purchase|${pu.id}`, clp: amt, currency: frame, amount: amt, statement_date: null });
+        events.push({ iso, key: `inst-purchase|${pu.id}`, frame_value: amt, currency: frame, amount: amt, statement_date: null });
       }
       // A plan the bank paid off at once leaves the plan frame on that day; its prepayment line is
       // billed (`ccPlanPrepaymentsRead.ts`).
@@ -482,11 +483,11 @@ export function normalizedInstallmentPurchaseEvents(
 }
 
 /**
- * Batch form of {@link postCloseLiveBalanceAdjustmentClp}: one (memoized) line scan for the
+ * Batch form of {@link postCloseLiveBalanceAdjustmentFrame}: one (memoized) line scan for the
  * account, reused across every (close, month-end] window — the detalle builder calls this
  * once per account instead of re-scanning all lines per billing month.
  */
-function postCloseLiveBalanceAdjustmentsClp(
+function postCloseLiveBalanceAdjustmentsFrame(
   accountId: number,
   windows: readonly { closeIso: string; monthEndIso: string }[],
   opts?: { includeInstallmentPurchases?: boolean }
@@ -509,7 +510,7 @@ function postCloseLiveBalanceAdjustmentsClp(
       if (l.iso <= w.closeIso || l.iso > w.monthEndIso) continue;
       if (seen.has(l.key)) continue;
       seen.add(l.key);
-      if (l.clp != null) sum += l.clp;
+      if (l.frame_value != null) sum += l.frame_value;
     }
     return sum;
   });
@@ -522,23 +523,24 @@ function postCloseLiveBalanceAdjustmentsClp(
  * keeps its debt-frame value.
  */
 function statementFrameEntry(e: PostCloseStreamEntry, frame: string, rates: DebtFrameRates | undefined): number | null {
-  if (rates == null) return e.clp;
+  if (rates == null) return e.frame_value;
   if (e.currency === frame) return e.amount;
   const rate = rates.get(e.currency);
-  if (rate == null) return e.clp;
+  if (rate == null) return e.frame_value;
   return e.amount == null ? null : roundToCurrency(e.amount * rate, frame);
 }
 
 /**
- * What a card owes per currency (docs/any-currency-plan.md, Phase C3): one entry per currency it
- * owes in — pesos always (first), any other currency once an anchor or a line names it — each to
- * that currency's smallest coin. A currency with no entry owes 0.
+ * What a card owes per currency (docs/any-currency-plan.md, Phase C3;
+ * docs/card-billing-frame-plan.md): one entry per currency it owes in — its billing frame
+ * (`cardBillingCurrency`) always, first; any other currency once an anchor or a line names it —
+ * each to that currency's smallest coin. A currency with no entry owes 0.
  */
 export type CcOwedNative = Record<string, number>;
 
-/** An owed of nothing: pesos 0. */
-export function emptyCcOwed(): CcOwedNative {
-  return { clp: 0 };
+/** An owed of nothing: the frame currency's 0, its one entry. */
+export function emptyCcOwed(frame: string): CcOwedNative {
+  return { [frame]: 0 };
 }
 
 /** What `owed` owes in `currency` (0 when it has no entry). */
@@ -551,23 +553,24 @@ export function addToCcOwed(owed: CcOwedNative, currency: string, amount: number
   owed[currency] = (owed[currency] ?? 0) + amount;
 }
 
-/** Each entry of `owed` rounded to its currency's smallest coin (pesos first, then in entry order). */
-export function roundCcOwed(owed: Readonly<CcOwedNative>): CcOwedNative {
-  const out: CcOwedNative = emptyCcOwed();
+/** Each entry of `owed` rounded to its currency's smallest coin (`frame` first, then in entry order). */
+export function roundCcOwed(frame: string, owed: Readonly<CcOwedNative>): CcOwedNative {
+  const out: CcOwedNative = emptyCcOwed(frame);
   for (const [c, v] of Object.entries(owed)) out[c] = roundToCurrency(v, c);
   return out;
 }
 
-/** The sum of two owed maps, each entry rounded (pesos first, then `a`'s currencies, then `b`'s). */
-export function sumCcOwed(a: Readonly<CcOwedNative>, b: Readonly<CcOwedNative>): CcOwedNative {
-  const out: CcOwedNative = emptyCcOwed();
+/** The sum of two owed maps, each entry rounded (`frame` first, then `a`'s currencies, then `b`'s). */
+export function sumCcOwed(frame: string, a: Readonly<CcOwedNative>, b: Readonly<CcOwedNative>): CcOwedNative {
+  const out: CcOwedNative = emptyCcOwed(frame);
   for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) out[c] = roundToCurrency(ccOwedIn(a, c) + ccOwedIn(b, c), c);
   return out;
 }
 
 /**
  * The native change of what a card owes in `(fromIso, toIso]`, per currency: the same evidence and
- * dedupe as {@link postCloseLiveBalanceAdjustmentsClp}, each entry in the currency it is stated in.
+ * dedupe as {@link postCloseLiveBalanceAdjustmentsFrame}, each entry in the currency it is stated in
+ * (the card's frame first).
  * `includeInstallmentPurchases` as there (the walk passes it).
  */
 export function postCloseNativeAdjustment(
@@ -576,7 +579,8 @@ export function postCloseNativeAdjustment(
   toIso: string,
   opts?: { includeInstallmentPurchases?: boolean }
 ): CcOwedNative {
-  const out: CcOwedNative = emptyCcOwed();
+  const frame = cardBillingCurrency(accountId);
+  const out: CcOwedNative = emptyCcOwed(frame);
   if (!fromIso || !toIso || fromIso >= toIso) return out;
   const lines: readonly PostCloseStreamEntry[] = opts?.includeInstallmentPurchases
     ? [...normalizedPostCloseLines(accountId), ...normalizedInstallmentPurchaseEvents(accountId)]
@@ -589,7 +593,7 @@ export function postCloseNativeAdjustment(
     if (l.amount == null) continue;
     addToCcOwed(out, l.currency, l.amount);
   }
-  return roundCcOwed(out);
+  return roundCcOwed(frame, out);
 }
 
 /**
@@ -605,7 +609,7 @@ export function postCloseNativeAdjustment(
  * stale bucket by the open one); a line on several statement versions counts as billed by the
  * earliest. A backdated line carries its statement's close as its date (`normalizedPostCloseLines`),
  * so it is billed by then and never counts here. The daily walk's window starts at its anchor's date, not at a close
- * (`postCloseLiveBalanceAdjustmentsClp`).
+ * (`postCloseLiveBalanceAdjustmentsFrame`).
  */
 export function unbilledAtMonthEndAdjustments(
   accountId: number,
@@ -674,7 +678,7 @@ export function incrementalChargesForBillingMonth(
 export function installmentPurchasesAfter(accountId: number, afterIso: string): number {
   let sum = 0;
   for (const e of normalizedInstallmentPurchaseEvents(accountId)) {
-    if (e.iso > afterIso) sum += e.clp;
+    if (e.iso > afterIso) sum += e.frame_value;
   }
   return sum;
 }
@@ -729,15 +733,16 @@ export function openMonthForeignFacturado(
 /**
  * The credits of an open facturación (refunds, notas de crédito — negative one-shot lines that
  * are not payments, divisas abonos or traspasos de deuda), positive, per currency (the card's
- * billing frame and dollars always present, any other currency a line is in): what its facturado
+ * billing frame first and each of its foreign currencies always present — `cardForeignCurrencies`
+ * —, any other currency a line is in): what its facturado
  * nets ({@link openMonthForeignFacturado} for a foreign currency, the open-cycle charge sum for the frame)
  * that a card's still-owed reckoning applies to the previous facturación first, as the bank
  * does (`dashboardCcUpcomingPayments.ts`).
  */
 export function openFacturacionCredits(accountId: number, billingMonth: string): Record<string, number> {
   const frame = cardBillingCurrency(accountId);
-  // The dollar entry is always present: «Próximos pagos» (`dashboardCcUpcomingPayments.ts`) reads it.
-  const credits: Record<string, number> = { [frame]: 0, usd: 0 };
+  const credits: Record<string, number> = { [frame]: 0 };
+  for (const c of cardForeignCurrencies(accountId, frame)) credits[c] = 0;
   withCcOneShotScanCache(() => {
     for (const stmtDate of statementDatesForFacturacion(accountId, billingMonth)) {
       for (const r of billedOneShotLines(accountId, stmtDate)) {

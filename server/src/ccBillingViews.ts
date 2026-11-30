@@ -44,7 +44,7 @@ import type { CcInstallmentMonthRow } from "./cards/planTypes.js";
 import { ddMmYyyyFromIso, parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
 /**
  * A detalle row in the STATEMENT frame — what the billing-detail bundle builds and every internal
- * reader consumes: the month-end valuation anchors (`ccLedgerStatementClosingPointsClp`), the
+ * reader consumes: the month-end valuation anchors (`ccLedgerStatementClosingPointsFrame`), the
  * stored `cc_billing_month_metrics` snapshot, the «Cupo» card and the historial's billing-frame
  * fallback. A closed month's billed cuotas ride inside its facturado and its cupo is the plan
  * remainder after its close; facturado + cupo = balance. The month frame the table shows

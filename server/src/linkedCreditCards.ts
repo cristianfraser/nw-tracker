@@ -3,7 +3,8 @@ import { db } from "./db.js";
 import { groupAccountIds, nettedGroup } from "./navTreeModel.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { historyTierMemo, historyTrimByDay } from "./cacheRegistry.js";
-import { postCloseLiveBalanceAdjustmentClp } from "./ccBillingBalances.js";
+import { postCloseLiveBalanceAdjustmentFrame } from "./ccBillingBalances.js";
+import { assertCardFrameIsHome } from "./cards/cardCurrencies.js";
 import { creditCardBillingBalanceTotalClpAsOf } from "./ccCreditCardValuations.js";
 import { planCount } from "./cards/purchases.js";
 import { ccHasNativeOwedAnchors, ccOwedClpAtYmd } from "./ccOwedWalk.js";
@@ -73,14 +74,15 @@ function linkedCreditCardBalanceTotalClpAsOf(
   }
   const anchor = latestValuationRowFromAscRows(valuationRowsAsc, asOfYmd);
   if (anchor != null) {
-    return anchor.as_of_date < asOfYmd
-      ? Math.round(
-          anchor.value_clp +
-            postCloseLiveBalanceAdjustmentClp(masterId, anchor.as_of_date, asOfYmd, {
-              includeInstallmentPurchases: true,
-            })
-        )
-      : anchor.value_clp;
+    if (anchor.as_of_date >= asOfYmd) return anchor.value_clp;
+    // The peso anchor plus the evidence's frame values: pesos only while the frame is pesos.
+    assertCardFrameIsHome(masterId, "linkedCreditCards peso anchor carry");
+    return Math.round(
+      anchor.value_clp +
+        postCloseLiveBalanceAdjustmentFrame(masterId, anchor.as_of_date, asOfYmd, {
+          includeInstallmentPurchases: true,
+        })
+    );
   }
   if (planCount(masterId) > 0) {
     const billing = creditCardBillingBalanceTotalClpAsOf(masterId, asOfYmd);

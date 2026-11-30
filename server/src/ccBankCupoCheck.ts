@@ -1,18 +1,22 @@
 import type { CurrencyCode } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
-import { ccOwedByCurrency, foreignOwedIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, ccOwedTotalIn, foreignOwedIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
 /**
  * A stored verdict's owed figures. Every stored detail keeps its foreign side per currency
- * (`owed.foreign`; migration 341 rewrote the details that carried the dollars under `owed.usd`),
- * so one without it throws.
+ * (`owed.foreign`; migration 341 rewrote the details that carried the dollars under `owed.usd`) and
+ * its billing-frame side with its currency (`owed.frame`; migration 395 rewrote the details that
+ * carried the pesos under `owed.clp`), so one without either throws.
  */
 function storedOwed(snapshotId: number, detail: CheckDetail): CcOwedByCurrency | null {
   const owed = detail.owed;
   if (owed != null && owed.foreign == null) {
     throw new Error(`cc_bank_cupo_checks: the stored verdict of snapshot ${snapshotId} has no per-currency foreign owed (owed.foreign)`);
+  }
+  if (owed != null && owed.frame?.currency == null) {
+    throw new Error(`cc_bank_cupo_checks: the stored verdict of snapshot ${snapshotId} has no billing-frame owed (owed.frame)`);
   }
   return owed;
 }
@@ -49,8 +53,9 @@ export type BankCupoJudgement = {
   app_owed: number | null;
   diff: number | null;
   /**
-   * 0 when judged: pesos and dollars are compared exactly. A verdict stored before 2026-11-12
-   * carries the old allowance of a peso per unbilled cuota, which the report still prints.
+   * 0 when judged: every currency is compared exactly, to its coin. A verdict stored before
+   * 2026-11-12 carries the old allowance of a peso per unbilled cuota (on the frame side), which the
+   * report still prints.
    */
   tolerance: number | null;
   reason: string | null;
@@ -75,23 +80,13 @@ export function judgeBankCupo(snapshot: BankCupoSnapshot, owed: CcOwedByCurrency
         `${owed.close_iso ?? "none"}`,
     };
   }
-  if (isHomeCurrency(snapshot.currency)) {
-    // `|| 0`: the rounding can yield −0, which would be stored and compared as a distinct value.
-    const diff = Math.round(owed.clp.total - snapshot.cupo_utilizado) || 0;
-    return {
-      status: diff === 0 ? "ok" : "mismatch",
-      app_owed: owed.clp.total,
-      diff,
-      tolerance: 0,
-      reason: null,
-    };
-  }
+  // The card's billing frame side when the snapshot is in the frame currency, else that foreign side.
+  const appOwed = ccOwedTotalIn(owed, snapshot.currency);
   // `|| 0`: the rounding can yield −0, which would be stored and compared as a distinct value.
-  const foreign = foreignOwedIn(owed, snapshot.currency);
-  const diff = roundToCurrency(foreign.total - snapshot.cupo_utilizado, snapshot.currency) || 0;
+  const diff = roundToCurrency(appOwed - snapshot.cupo_utilizado, snapshot.currency) || 0;
   return {
     status: diff === 0 ? "ok" : "mismatch",
-    app_owed: foreign.total,
+    app_owed: appOwed,
     diff,
     tolerance: 0,
     reason: null,
@@ -265,18 +260,20 @@ export function formatBankCupoReport(
       continue;
     }
     const verdict = v.status === "ok" ? "ok" : "MISMATCH";
-    const tolerance = isHomeCurrency(s.currency) && v.tolerance ? ` (tolerance ${fmtAmount(v.tolerance, "clp")})` : "";
+    const o = v.owed;
+    const onFrame = o != null && s.currency === o.frame.currency;
+    // The old allowance was a coin per unbilled cuota, on the frame side only.
+    const tolerance = onFrame && v.tolerance ? ` (tolerance ${fmtAmount(v.tolerance, s.currency)})` : "";
     lines.push(
       `  ${cur}: bank ${bank} · app ${fmtAmount(v.app_owed, s.currency)} · ${fmtSigned(v.diff, s.currency)}${tolerance} ${verdict}`
     );
-    const o = v.owed;
     if (!o) continue;
     const month = o.last_closed_billing_month ? `${o.last_closed_billing_month}, close ${o.close_iso}` : "no close yet";
     lines.push(
-      isHomeCurrency(s.currency)
-        ? `     app = facturado ${fmtAmount(o.clp.facturado, "clp")} (${month}) + cuotas por facturar ` +
-            `${fmtAmount(o.clp.installment_remainder, "clp")} (${o.clp.remaining_cuotas}) + later lines ` +
-            `${fmtAmount(o.clp.open_cycle_lines, "clp")}`
+      onFrame
+        ? `     app = facturado ${fmtAmount(o.frame.facturado, s.currency)} (${month}) + cuotas por facturar ` +
+            `${fmtAmount(o.frame.installment_remainder, s.currency)} (${o.frame.remaining_cuotas}) + later lines ` +
+            `${fmtAmount(o.frame.open_cycle_lines, s.currency)}`
         : `     app = facturado ${fmtAmount(foreignOwedIn(o, s.currency).facturado, s.currency)} (${month}) + later lines ` +
             `${fmtAmount(foreignOwedIn(o, s.currency).open_cycle_lines, s.currency)}`
     );

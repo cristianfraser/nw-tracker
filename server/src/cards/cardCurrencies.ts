@@ -64,6 +64,36 @@ export function cardBillingCurrency(accountId: number): string {
 }
 
 /**
+ * The foreign currencies a card bills in: its issuer's statement currencies other than its billing
+ * frame (`frame`, {@link cardBillingCurrency}) and every currency its own statements carry — the
+ * currencies its facturaciones need a rate for, and the foreign sides an owed map seeds. Sorted,
+ * dollars first (the card table's order).
+ */
+export function cardForeignCurrencies(accountId: number, frame: string): string[] {
+  const set = new Set<string>(cardCurrencies(accountId));
+  for (const r of stmtStatementCurrencies.all(accountId) as { currency: string }[]) set.add(r.currency);
+  set.delete(frame);
+  return [...set].sort((a, b) => (a === "usd" ? -1 : b === "usd" ? 1 : a.localeCompare(b)));
+}
+
+const stmtStatementCurrencies = db.prepare(`SELECT DISTINCT currency FROM cc_statements WHERE account_id = ?`);
+
+/**
+ * Throws unless the card's billing frame is the home currency. A frame figure (a billing balance, a
+ * post-close sum of frame values) is the card's value in pesos — what the `valuations` cache and
+ * `accountMarkClpAtYmd` hold — only then; a card in another frame goes through its per-currency
+ * walk (`ccOwedWalk.ts`) instead. `where` names the reader.
+ */
+export function assertCardFrameIsHome(accountId: number, where: string): void {
+  const frame = cardBillingCurrency(accountId);
+  if (frame === HOME_CURRENCY) return;
+  throw new Error(
+    `${where}: card ${accountId} bills in ${frame.toUpperCase()} — a figure in its billing frame is not its value in ` +
+      `${HOME_CURRENCY.toUpperCase()}; value it through its per-currency walk`
+  );
+}
+
+/**
  * The billing frame of the payloads that do not take the card yet (wave 2 of
  * docs/card-billing-frame-plan.md); they move to {@link cardBillingCurrency} and this goes in wave 3.
  */

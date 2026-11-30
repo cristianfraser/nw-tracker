@@ -17,9 +17,10 @@
  */
 import { db } from "../src/db.js";
 import { accountBucketKindSlug } from "../src/accountBucket.js";
-import { normalizedPostCloseLines, type CcOwedNative } from "../src/ccBillingBalances.js";
+import { ccOwedIn, normalizedPostCloseLines, type CcOwedNative } from "../src/ccBillingBalances.js";
+import { assertCardFrameIsHome } from "../src/cards/cardCurrencies.js";
 import {
-  ccLedgerStatementClosingPointsClp,
+  ccLedgerStatementClosingPointsFrame,
   ccLedgerStatementClosingPointsNative,
   upsertCreditCardValuationsFromLedger,
   writeCcOwedAnchor,
@@ -51,7 +52,7 @@ function usdEvidence(accountId: number, fromIso: string, toIso: string): { usd: 
     seen.add(e.key);
     if (e.currency !== "usd") continue;
     if (e.amount != null) usd += e.amount;
-    if (e.clp != null) oldClp += e.clp;
+    if (e.frame_value != null) oldClp += e.frame_value;
   }
   return { usd, oldClp };
 }
@@ -64,6 +65,8 @@ try {
         console.log(`#${a.id} ${a.name}: no plan ledger — CLP rows stay the walk's anchors`);
         continue;
       }
+      // The old walk this splits was the peso frame's: a card in another frame has none to split.
+      assertCardFrameIsHome(a.id, "restamp-cc-owed-anchors");
       const before = new Map(
         (
           db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ?`).all(a.id) as {
@@ -73,7 +76,7 @@ try {
         ).map((r) => [r.as_of_date, r.value])
       );
       const native = ccLedgerStatementClosingPointsNative(a.id) ?? [];
-      const oldFrame = new Map((ccLedgerStatementClosingPointsClp(a.id) ?? []).map((p) => [p.as_of_date, p.value_clp]));
+      const oldFrame = new Map((ccLedgerStatementClosingPointsFrame(a.id) ?? []).map((p) => [p.as_of_date, p.value]));
       const monthEnds = native.map((p) => p.as_of_date).sort();
       const nativeByDate = new Map(native.map((p) => [p.as_of_date, p.owed]));
 
@@ -86,9 +89,9 @@ try {
           owed = { clp: Math.round(value), usd: 0 };
         } else {
           const mOwed = nativeByDate.get(m)!;
-          const mOldUsdClp = (oldFrame.get(m) ?? 0) - mOwed.clp;
+          const mOldUsdClp = (oldFrame.get(m) ?? 0) - ccOwedIn(mOwed, "clp");
           const ev = usdEvidence(a.id, m, date);
-          const usd = Math.round((mOwed.usd + ev.usd) * 100) / 100;
+          const usd = Math.round((ccOwedIn(mOwed, "usd") + ev.usd) * 100) / 100;
           owed = { clp: Math.round(value - mOldUsdClp - ev.oldClp), usd };
         }
         writeCcOwedAnchor(a.id, date, owed);
@@ -112,7 +115,7 @@ try {
           maxDate = r.as_of_date;
         }
       }
-      const usdDates = native.filter((p) => p.owed.usd !== 0).length;
+      const usdDates = native.filter((p) => ccOwedIn(p.owed, "usd") !== 0).length;
       grandChanged += changed;
       console.log(
         `#${a.id} ${a.name}: ${native.length} month-end anchors (${usdDates} owing dollars), ` +

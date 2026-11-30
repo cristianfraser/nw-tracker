@@ -108,7 +108,7 @@ describe("converting one of two identical purchases to cuotas", () => {
     expect([...supersededOneShotLineIds(accountId)].sort((a, b) => a - b)).toEqual([big, small].sort((a, b) => a - b));
     // So does the cupo frame (the glance and the bank cupo check): the twins as lines, the converted
     // purchases only in the plans' remainder.
-    const owed = ccOwedByCurrency(accountId, chileCalendarTodayYmd()).clp;
+    const owed = ccOwedByCurrency(accountId, chileCalendarTodayYmd()).frame;
     expect(owed.open_cycle_lines).toBe(140_000 + 30_000);
     expect(owed.total).toBe(owed.facturado + owed.installment_remainder + 140_000 + 30_000);
   });

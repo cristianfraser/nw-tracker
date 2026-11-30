@@ -297,7 +297,8 @@ describe("the open cycle of a euro card", () => {
   });
 
   it("counts the open cycle's credit in euros", () => {
-    expect(openFacturacionCredits(cardId, openMonth)).toEqual({ clp: 0, usd: 0, eur: 10 });
+    // The frame's entry and each foreign currency of the card (no dollars: the issuer bills none).
+    expect(openFacturacionCredits(cardId, openMonth)).toEqual({ clp: 0, eur: 10 });
   });
 
   it("the cupo check adds the open cycle's euros", () => {

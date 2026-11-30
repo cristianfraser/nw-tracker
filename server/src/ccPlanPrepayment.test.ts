@@ -167,7 +167,7 @@ describe("a plan the bank prepaid", () => {
     feed([notaRow(), prepagoRow()]);
     clearAggregationCache();
 
-    const cupo = ccOwedByCurrency(accountId, "2026-11-14").clp;
+    const cupo = ccOwedByCurrency(accountId, "2026-11-14").frame;
     expect(cupo.facturado).toBe(FACTURADO);
     expect(cupo.installment_remainder).toBe(0);
     expect(cupo.open_cycle_lines).toBe(0);

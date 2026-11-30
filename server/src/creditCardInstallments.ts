@@ -1,5 +1,4 @@
-import { CARD_BILLING_CURRENCY } from "./cards/cardCurrencies.js";
-import { isHomeCurrency } from "./displayUnits.js";
+import { CARD_BILLING_CURRENCY, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
 import { cacheKeyCcLedgerAccount } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -54,7 +53,8 @@ export type CcInstallmentsTotals = {
 };
 
 /**
- * Credit line snapshot for the card's summary cards: the configured CLP cupo, the balance
+ * Credit line snapshot for the card's summary cards: the configured cupo in the card's billing
+ * frame (`cardBillingCurrency`), the balance
  * used on the open billing month (else the latest closed statement), and what is left.
  * Computed here so the account page and the Pasivos group page show the same numbers.
  */
@@ -69,7 +69,7 @@ export type CcCupoSnapshot = {
 
 /** Statement frame on purpose: the open month's rolled balance is what the bank's cupo is used by. */
 export function ccCupoSnapshot(
-  totalClp: number | null,
+  total: number | null,
   rows: readonly Pick<CcBillingDetailStatementRow, "billing_month" | "as_of_kind" | "balance_statement">[],
   openBillingMonth: string | null
 ): CcCupoSnapshot {
@@ -83,11 +83,11 @@ export function ccCupoSnapshot(
     );
   const row = openRow ?? latestStatement;
   const used = row?.balance_statement ?? null;
-  const total = totalClp != null && Number.isFinite(totalClp) ? totalClp : null;
+  const totalFrame = total != null && Number.isFinite(total) ? total : null;
   return {
-    total,
+    total: totalFrame,
     used,
-    available: total != null && used != null ? total - used : null,
+    available: totalFrame != null && used != null ? totalFrame - used : null,
     billing_month: row?.billing_month ?? null,
   };
 }
@@ -97,8 +97,9 @@ function ccCupoSnapshotForAccount(
   rows: readonly CcBillingDetailStatementRow[],
   openBillingMonth: string | null
 ): CcCupoSnapshot {
-  const cupoClp = getCreditCardAccountConfig(accountId).cupo.find((c) => isHomeCurrency(c.currency))?.value ?? null;
-  return ccCupoSnapshot(cupoClp, rows, openBillingMonth);
+  const frame = cardBillingCurrency(accountId);
+  const cupo = getCreditCardAccountConfig(accountId).cupo.find((c) => c.currency === frame)?.value ?? null;
+  return ccCupoSnapshot(cupo, rows, openBillingMonth);
 }
 
 export type CcInstallmentsMeta = {

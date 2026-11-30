@@ -5,7 +5,7 @@ import {
   listCcPaymentPairings,
   type CcPaymentPairing,
 } from "./ccPaymentMirrorEvidence.js";
-import { ccTraspasoLinkedClpByForeignLineId, traspasoToLegClp } from "./ccTraspasoDeudaLinks.js";
+import { ccTraspasoLinkedFrameByForeignLineId, traspasoToLegInFrame } from "./ccTraspasoDeudaLinks.js";
 import { currencyMinorDigits, HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
@@ -13,8 +13,6 @@ import { traspasoForeignLegs } from "./cards/purchases.js";
 import { convertCurrency } from "./rates.js";
 import { debtFramePerUnit } from "./ccExpenseAmountClp.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { ccIssuerBySlug } from "./ccIssuers.js";
-import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -174,8 +172,10 @@ export function foreignDebtPaymentsForAccount(accountId: number, currency: strin
     if (!date_iso) {
       throw new Error(`traspaso link ${r.link_id}: unparsable ${code} line date ${JSON.stringify(r.transaction_date)}`);
     }
-    const clp = traspasoToLegClp(
+    // Wave 2b (docs/card-billing-frame-plan.md decision 6) moves `ForeignDebtPayment.clp` to the frame.
+    const clp = traspasoToLegInFrame(
       { amount: r.to_amount, currency: r.to_currency },
+      HOME_CURRENCY,
       isHomeCurrency(r.to_currency) ? null : balanceUsdFxDateIso(accountId, r.statement_date),
       `traspaso link ${r.link_id}`
     );
@@ -216,7 +216,7 @@ export function foreignPaymentLineClpResolver(
     const paired = r.currency === currency ? divisasByKey.get(r.key) : undefined;
     if (paired) divisasByLine.set(r.id, paired);
   }
-  const traspasoClpByLine = ccTraspasoLinkedClpByForeignLineId(accountId, currency, (statementDate) =>
+  const traspasoClpByLine = ccTraspasoLinkedFrameByForeignLineId(accountId, currency, HOME_CURRENCY, (statementDate) =>
     balanceUsdFxDateIso(accountId, statementDate)
   );
   const sorted = sortedByDistinctClose(facturaciones);
@@ -238,20 +238,8 @@ export function foreignPaymentLineClpResolver(
   };
 }
 
-/**
- * The foreign currencies a card bills in: its issuer's statement currencies other than its billing
- * frame (`frame`, `cardBillingCurrency`) and every currency its own statements carry — the
- * currencies its facturaciones need a rate for. Sorted, dollars first (the card table's order).
- */
-export function cardForeignCurrencies(accountId: number, frame: string): string[] {
-  const { primary, secondary } = ccIssuerBySlug(ccIssuerSlugForMasterAccount(accountId))!.statement_currencies;
-  const set = new Set<string>([primary, ...secondary]);
-  for (const r of stmtStatementCurrencies.all(accountId) as { currency: string }[]) set.add(r.currency);
-  set.delete(frame);
-  return [...set].sort((a, b) => (a === "usd" ? -1 : b === "usd" ? 1 : a.localeCompare(b)));
-}
-
-const stmtStatementCurrencies = db.prepare(`SELECT DISTINCT currency FROM cc_statements WHERE account_id = ?`);
+/** Moved to `cards/cardCurrencies.ts` (the owed map seeds its foreign sides with it); re-exported for its readers here. */
+export { cardForeignCurrencies } from "./cards/cardCurrencies.js";
 
 /** Whether the card ever billed in `currency` — only then do its facturaciones need a rate for it. */
 export function accountHasStatementsIn(accountId: number, currency: string): boolean {

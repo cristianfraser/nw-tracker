@@ -15,9 +15,10 @@
 import { db } from "../src/db.js";
 import { accountBucketKindSlug } from "../src/accountBucket.js";
 import {
-  ccLedgerStatementClosingPointsClp,
+  ccLedgerStatementClosingPointsFrame,
   upsertCreditCardValuationsFromLedger,
 } from "../src/ccCreditCardValuations.js";
+import { assertCardFrameIsHome } from "../src/cards/cardCurrencies.js";
 import { chileCalendarTodayYmd } from "../src/chileDate.js";
 
 const apply = process.argv.includes("--apply");
@@ -46,7 +47,9 @@ for (const a of accounts) {
     .prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`)
     .all(a.id) as { as_of_date: string; value: number }[];
   const storedByDate = new Map(stored.map((r) => [r.as_of_date, Math.round(r.value)]));
-  const pts = ccLedgerStatementClosingPointsClp(a.id) ?? [];
+  // The stored peso values compare with the frame's points only while the frame is pesos.
+  assertCardFrameIsHome(a.id, "restamp-cc-anchor-frame");
+  const pts = (ccLedgerStatementClosingPointsFrame(a.id) ?? []).map((p) => ({ as_of_date: p.as_of_date, value_clp: p.value }));
 
   const changes: string[] = [];
   for (const p of pts) {

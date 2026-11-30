@@ -159,7 +159,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
   const closedOwed = owedOf(latestClosed);
 
   // Sides: the billing currency, then every currency with a configured cupo or something used in it.
-  const usedBy = new Map<string, number>([[billing, inp.owed.clp.total]]);
+  const usedBy = new Map<string, number>([[billing, inp.owed.frame.total]]);
   for (const [c, f] of Object.entries(inp.owed.foreign)) usedBy.set(c, f.total);
   const cupoBy = new Map(inp.cupos.map((c) => [c.currency, c.value]));
   const sideCurrencies = [billing];
@@ -223,14 +223,14 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
       `Account ${inp.accountId}: glance segment ${negative.kind} ${negative.billing_month} is negative (${negative.amount})`
     );
   }
-  const usedBilling = inp.owed.clp.total;
+  const usedBilling = inp.owed.frame.total;
   const segSum = segAmounts.reduce((s, x) => s + x.amount, 0);
   if (segSum !== usedBilling) {
     throw new Error(
       `Account ${inp.accountId}: the glance segments add up to ${segSum} (previous unpaid ${previousUnpaid}, ` +
         `purchases ${purchases}, cuotas ${segSum - previousUnpaid - purchases}) but the cupo frame uses ${usedBilling} ` +
-        `(closed facturado ${inp.owed.clp.facturado}, later lines ${inp.owed.clp.open_cycle_lines}, ` +
-        `plan remainder ${inp.owed.clp.installment_remainder})`
+        `(closed facturado ${inp.owed.frame.facturado}, later lines ${inp.owed.frame.open_cycle_lines}, ` +
+        `plan remainder ${inp.owed.frame.installment_remainder})`
     );
   }
 

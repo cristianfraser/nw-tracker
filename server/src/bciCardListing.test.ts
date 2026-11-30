@@ -166,7 +166,7 @@ describe("the Lider BCI card's unbilled listing", () => {
     expect(owed.close_iso).toBeNull();
     const ref = `${REF}-cupo.json`;
     const applied = applyListing(
-      listing([listingCard(LAST4, lines(), null, "bci")], balances(owed.clp.total, `${TODAY}T15:00:00.000Z`)),
+      listing([listingCard(LAST4, lines(), null, "bci")], balances(owed.frame.total, `${TODAY}T15:00:00.000Z`)),
       ref
     );
     expect(applied.bank_cupo).toMatchObject({ status: "recorded", snapshots: 2 });

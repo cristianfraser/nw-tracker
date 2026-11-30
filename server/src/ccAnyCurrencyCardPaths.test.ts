@@ -197,13 +197,13 @@ for (const fx of FIXTURES) {
     it("reads the post-close evidence in its own currency: the financing kind, the paid facturación's rate, the header leg", () => {
       const lines = normalizedPostCloseLines(cardId);
       const interest = lines.find((l) => l.key === `${NOTE}-a-interest`)!;
-      expect(interest).toMatchObject({ currency: fx.currency, amount: 10, clp: 10 * fx.rateA, financing: true });
+      expect(interest).toMatchObject({ currency: fx.currency, amount: 10, frame_value: 10 * fx.rateA, financing: true });
       expect(lines.find((l) => l.key === `${NOTE}-a-purchase`)!.financing).toBeUndefined();
       // The payment sits on the second statement and paid the first: valued at the first's debt frame.
       const payment = lines.find((l) => l.key === `${NOTE}-b-payment`)!;
-      expect(payment).toMatchObject({ currency: fx.currency, amount: -150, clp: -150 * fx.rateA });
+      expect(payment).toMatchObject({ currency: fx.currency, amount: -150, frame_value: -150 * fx.rateA });
       const leg = lines.find((l) => l.key.startsWith("hdr-leg|"))!;
-      expect(leg).toMatchObject({ iso: days.leg, currency: fx.currency, amount: -30, clp: -30 * fx.rateA });
+      expect(leg).toMatchObject({ iso: days.leg, currency: fx.currency, amount: -30, frame_value: -30 * fx.rateA });
     });
 
     it("stores the billing snapshot per currency", () => {
@@ -302,8 +302,8 @@ for (const fx of FIXTURES) {
         const lines = normalizedPostCloseLines(cardId);
         const to = lines.find((l) => l.key === `${NOTE}-traspaso-to`)!;
         const from = lines.find((l) => l.key === `${NOTE}-traspaso-from`)!;
-        expect(to.clp).toBe(Math.round(toAmount * fx.rateB));
-        expect(from).toMatchObject({ currency: other, amount: -fromAmount, clp: -to.clp! });
+        expect(to.frame_value).toBe(Math.round(toAmount * fx.rateB));
+        expect(from).toMatchObject({ currency: other, amount: -fromAmount, frame_value: -to.frame_value! });
         // A conversion far from the stored rate of the close is two unrelated lines.
         db.prepare(`UPDATE cc_statement_lines SET amount = ? WHERE id = ?`).run(toAmount * 2, toLine);
         expect(() => computeCcTraspasoDeudaPairsForAccount(cardId)).toThrow(/implied rate .* is more than a factor of/);

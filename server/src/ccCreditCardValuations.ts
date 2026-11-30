@@ -1,7 +1,9 @@
 
 import { accountBucketKindSlug } from "./accountBucket.js";
-import { ccOwedByCurrencyAtYmd, ccOwedNativeValueClp } from "./ccOwedWalk.js";
+import { ccOwedByCurrencyAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
 import { addToCcOwed, ccOwedIn, emptyCcOwed, type CcOwedNative } from "./ccBillingBalances.js";
+import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -28,26 +30,22 @@ const insertNativeAnchor = db.prepare(
   `INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, ?, ?, ?)`
 );
 
-/** Replace a card's per-currency anchor on a date (a peso row always; a row per other currency it owes). */
+/**
+ * Replace a card's per-currency anchor on a date: a row in its billing frame currency
+ * (`cardBillingCurrency`) always, even at zero, then a row per other currency it owes something in.
+ */
 export function writeCcOwedAnchor(accountId: number, asOfDate: string, owed: Readonly<CcOwedNative>): void {
+  const frame = cardBillingCurrency(accountId);
   deleteNativeAnchor.run(accountId, asOfDate);
-  insertNativeAnchor.run(accountId, asOfDate, "clp", ccOwedIn(owed, "clp"));
+  insertNativeAnchor.run(accountId, asOfDate, frame, ccOwedIn(owed, frame));
   for (const [c, v] of Object.entries(owed)) {
-    if (c !== "clp" && v !== 0) insertNativeAnchor.run(accountId, asOfDate, c, v);
+    if (c !== frame && v !== 0) insertNativeAnchor.run(accountId, asOfDate, c, v);
   }
 }
 
-/** The pesos an owed is valued at on its date; throws when a foreign sub-balance has no rate. */
+/** The pesos an owed is valued at on its date (the card's value); throws naming the sub-balances with no rate. */
 export function ccOwedValueClpOrThrow(accountId: number, asOfDate: string, owed: Readonly<CcOwedNative>): number {
-  const v = ccOwedNativeValueClp(owed, asOfDate);
-  if (v == null) {
-    const foreign = Object.entries(owed)
-      .filter(([c, q]) => c !== "clp" && q !== 0)
-      .map(([c, q]) => `${q} ${c}`)
-      .join(", ");
-    throw new Error(`Account ${accountId} ${asOfDate}: no rate into pesos to value ${foreign} of card debt`);
-  }
-  return v;
+  return ccOwedValueClpOrThrowWith(owed, (c, q) => ccOwedRateClp(c, q, asOfDate), `Account ${accountId} ${asOfDate}`);
 }
 
 /**
@@ -60,9 +58,10 @@ export function revalueCcOwedAnchorValuations(accountId: number): number {
       `SELECT as_of_date, currency, amount FROM cc_owed_anchors WHERE account_id = ? ORDER BY as_of_date`
     )
     .all(accountId) as { as_of_date: string; currency: string; amount: number }[];
+  const frame = cardBillingCurrency(accountId);
   const byDate = new Map<string, CcOwedNative>();
   for (const r of rows) {
-    const o = byDate.get(r.as_of_date) ?? emptyCcOwed();
+    const o = byDate.get(r.as_of_date) ?? emptyCcOwed(frame);
     addToCcOwed(o, r.currency, r.amount);
     byDate.set(r.as_of_date, o);
   }
@@ -84,6 +83,9 @@ export function revalueCcOwedAnchorValuations(accountId: number): number {
   return changed;
 }
 
+// The card's VALUE in pesos at the row's date (`ccOwedValueClpOrThrow`), whatever its billing frame:
+// a cache the group charts, the mark triggers and `accountMarkClpAtYmd` read, not a billing figure
+// (docs/card-billing-frame-plan.md, «The card's `valuations` rows stay one peso row per anchor date»).
 const upsertValuationMonth = db.prepare(`
   INSERT INTO valuations (account_id, as_of_date, value, currency)
   VALUES (@account_id, @as_of_date, @value_clp, 'clp')
@@ -104,14 +106,21 @@ function latestBillingDetailRow(
   return detail.find((r) => !r.projected && r.billing_month <= cutoff);
 }
 
+/**
+ * The latest billing balance total as the card's value in pesos (the readers of a card's value
+ * with no walk on file). It is a figure in the card's billing frame, so a card whose frame is not
+ * pesos throws (`assertCardFrameIsHome`).
+ */
 export function latestCreditCardBillingBalanceTotalClp(accountId: number): number | null {
   if (!hasBillingLedger(accountId)) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
+  assertCardFrameIsHome(accountId, "latestCreditCardBillingBalanceTotalClp");
   return Math.round(row.balance_statement);
 }
 
+/** {@link latestCreditCardBillingBalanceTotalClp} with its row's `as_of_date`. */
 export function latestCreditCardBillingBalanceTotalClpAndAsOfDate(
   accountId: number
 ): { value_clp: number; as_of_date: string } | null {
@@ -119,6 +128,7 @@ export function latestCreditCardBillingBalanceTotalClpAndAsOfDate(
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
+  assertCardFrameIsHome(accountId, "latestCreditCardBillingBalanceTotalClpAndAsOfDate");
   return {
     value_clp: Math.round(row.balance_statement),
     as_of_date: row.as_of_date,
@@ -126,7 +136,8 @@ export function latestCreditCardBillingBalanceTotalClpAndAsOfDate(
 }
 
 /**
- * Billing-detail balance total as of a calendar date.
+ * Billing-detail balance total as of a calendar date, as the card's value in pesos (a frame figure:
+ * a card whose billing frame is not pesos throws, `assertCardFrameIsHome`).
  * Uses the latest `billing_month` <= month(`asOfYmd`) to avoid pulling future-filled months.
  */
 export function creditCardBillingBalanceTotalClpAsOf(
@@ -140,6 +151,7 @@ export function creditCardBillingBalanceTotalClpAsOf(
   if (detail.length === 0) return null;
   const row = detail.find((r) => r.billing_month <= asOfMonth);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
+  assertCardFrameIsHome(accountId, "creditCardBillingBalanceTotalClpAsOf");
   return {
     value_clp: Math.round(row.balance_statement),
     as_of_date: row.as_of_date,
@@ -147,15 +159,16 @@ export function creditCardBillingBalanceTotalClpAsOf(
 }
 
 /**
- * Month-end valuation points: **balance total** per billing month (Detalle por mes / summary card),
- * not cupo en cuotas alone. A plan month the detalle has no row for (one after the last statement
- * whose close the bank has not published, once the calendar has moved the open month past it) is
- * valued at its cupo en cuotas by the detalle's own rule (`ccCupoFrame`): the plan remainder after
- * the month, the live figure only for the open facturación — never for the calendar month.
+ * Month-end points in the card's billing frame (`cardBillingCurrency`): **balance total** per
+ * billing month (Detalle por mes / summary card), not cupo en cuotas alone. A plan month the
+ * detalle has no row for (one after the last statement whose close the bank has not published,
+ * once the calendar has moved the open month past it) is valued at its cupo en cuotas by the
+ * detalle's own rule (`ccCupoFrame`): the plan remainder after the month, the live figure only for
+ * the open facturación — never for the calendar month. Each to the frame's coin.
  */
-export function ccLedgerStatementClosingPointsClp(
+export function ccLedgerStatementClosingPointsFrame(
   accountId: number
-): { as_of_date: string; value_clp: number }[] | null {
+): { as_of_date: string; value: number }[] | null {
   if (!hasBillingLedger(accountId)) return null;
   const { payload, detail } = billingDetailCacheForAccount(accountId);
   const ledgerMonths = payload?.months ?? [];
@@ -167,20 +180,22 @@ export function ccLedgerStatementClosingPointsClp(
     ]),
   ].sort((a, b) => a.localeCompare(b));
   if (months.length === 0) return null;
+  const billing = cardBillingCurrency(accountId);
   // Built only when a month needs it (rare: every month usually has its detalle row).
-  let frame: CcCupoFrame | null = null;
+  let cupo: CcCupoFrame | null = null;
   const cupoEnCuotas = (ym: string): number =>
-    (frame ??= ccCupoFrame(accountId, payload ? planScheduleMonths(payload) : [])).cupoEnCuotas(ym);
+    (cupo ??= ccCupoFrame(accountId, payload ? planScheduleMonths(payload) : [])).cupoEnCuotas(ym);
   return months.map((ym) => ({
     as_of_date: ccLedgerMonthEndIso(ym),
-    value_clp: Math.round(balanceByMonth.get(ym) ?? cupoEnCuotas(ym)),
+    value: roundToCurrency(balanceByMonth.get(ym) ?? cupoEnCuotas(ym), billing),
   }));
 }
 
 /**
- * {@link ccLedgerStatementClosingPointsClp} per currency: the same months and the same statement
- * frame, split into its pesos and dollars (`ccStatementOwedByCurrencyByMonth`). The month-end
- * anchors the owed walk starts from.
+ * {@link ccLedgerStatementClosingPointsFrame} per currency: the same months and the same statement
+ * frame, split into the billing frame currency and each foreign side
+ * (`ccStatementOwedByCurrencyByMonth`, frame first). A month the split has no row for is its cupo en
+ * cuotas, all in the frame. The month-end anchors the owed walk starts from.
  */
 export function ccLedgerStatementClosingPointsNative(
   accountId: number
@@ -194,17 +209,18 @@ export function ccLedgerStatementClosingPointsNative(
     ...new Set([...ledgerMonths.map((h) => h.month), ...detail.map((d) => d.billing_month)]),
   ].sort((a, b) => a.localeCompare(b));
   if (months.length === 0) return null;
-  let frame: CcCupoFrame | null = null;
+  const billing = cardBillingCurrency(accountId);
+  let cupo: CcCupoFrame | null = null;
   return months.map((ym) => ({
     as_of_date: ccLedgerMonthEndIso(ym),
-    owed:
-      owedByMonth.get(ym) ??
-      { clp: Math.round((frame ??= ccCupoFrame(accountId, scheduleMonths)).cupoEnCuotas(ym)), usd: 0 },
+    owed: owedByMonth.get(ym) ?? {
+      [billing]: roundToCurrency((cupo ??= ccCupoFrame(accountId, scheduleMonths)).cupoEnCuotas(ym), billing),
+    },
   }));
 }
 
 /**
- * The month-end dates of {@link ccLedgerStatementClosingPointsClp} for many CC accounts (the
+ * The month-end dates of {@link ccLedgerStatementClosingPointsFrame} for many CC accounts (the
  * chart grid's card closes): the ledger and detalle months, read from the billing detail's base,
  * which no dollar rate enters.
  */

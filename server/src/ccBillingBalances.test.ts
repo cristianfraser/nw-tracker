@@ -33,7 +33,7 @@ describe("normalizedPostCloseLines", () => {
     insertLine.run(statementId, "03/09/2026", "05/09/2026", "VITEST BOTH DATES", 10_000, "vitest-both");
     // A line that prints only its posting date used to drop out of the owed walk altogether.
     insertLine.run(statementId, null, "07/09/2026", "VITEST POSTING ONLY", 20_000, "vitest-posting");
-    const lines = normalizedPostCloseLines(accountId).map((l) => [l.key, l.iso, l.clp]);
+    const lines = normalizedPostCloseLines(accountId).map((l) => [l.key, l.iso, l.frame_value]);
     expect(lines).toEqual([
       ["vitest-both", "2026-09-03", 10_000],
       ["vitest-posting", "2026-09-07", 20_000],
