@@ -326,8 +326,6 @@ function applyCardListing(
   const close = closes.get(card.account.number);
   const applied = close ? applyFeedClose(accountId, close, lines, sourceRef) : null;
   const feedClose = applied?.close ?? null;
-  // Before the lines: a plan makes its purchase row import as an installment overlap.
-  const plansCreated = createPlansForFeedCuotaPurchases(accountId, lines, sourceRef);
   // Before the lines: a purchase the bank lists again (read against the bucket as it is); once the
   // lines are written, the row that stands for it takes the annulment's flow and the annulment goes.
   const relisted = findRelistedAnnulments(accountId, lines);
@@ -344,6 +342,8 @@ function applyCardListing(
   );
   const relistedAnnulments = settleRelistedAnnulments(accountId, relisted, lastLineIdBefore, stampsSinceSeq);
   if (relistedAnnulments.some((r) => r.outcome !== "left_standing")) noteCardLineWritten(accountId);
+  // After the lines: a cuota purchase's plan is made over its own line, which stays under it.
+  const plansCreated = createPlansForFeedCuotaPurchases(accountId, lines, sourceRef);
   const tagged = tagFeedCuotaPurchaseLines(accountId, lines);
   const planPrepayments = recordPlanPrepayments(accountId, lines, prepaymentMatches);
   // A close with nothing to write (no movements, or only repeats) changed the facturación state

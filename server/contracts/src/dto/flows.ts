@@ -535,7 +535,7 @@ export interface FlowCcExpenseLineRow {
   pieces_remainder?: true;
   /** A plan's own line: the plan, and who owns it (`manual`: editable; `statement`: printed). */
   installment_purchase_id?: number;
-  installment_source?: "manual" | "statement";
+  installment_source?: "manual" | "feed" | "statement";
   /** The flow the line is (what an assignment hangs off; server `withExpenseLineFlowIds`). */
   flow_id?: number;
   // The line's shape (server `expenseLineShapes.ts`, the pipeline's last step): the client picks these.

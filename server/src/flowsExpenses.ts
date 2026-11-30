@@ -58,7 +58,7 @@ import {
   userDeclinedAutoCategoryForPurchase,
 } from "./ccAdditionalCardExpenseMatch.js";
 
-import { accountIdForLine, convertedLineIds, expenseEvidenceLines, planRows, supersededOneShotLineIds } from "./cards/purchases.js";
+import { accountIdForLine, convertedLineIds, expenseEvidenceLines, feedCreatedPlanIds, planRows, supersededOneShotLineIds } from "./cards/purchases.js";
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
 import { db } from "./db.js";
 
@@ -982,7 +982,11 @@ function withInstallmentPlans(lines: readonly ExpenseLineOriginated[]): ExpenseL
     return key?.kind === "installment" ? key.purchaseId : null;
   };
   if (!lines.some((l) => (l.source === "cc" && l.statement_line_id < 0) || convertedRowPlan(l) != null)) return [...lines];
-  const sourceById = new Map(planRows().map((p) => [p.id, p.source === "manual" ? ("manual" as const) : ("statement" as const)]));
+  // A plan the card feed created is the bank's, like a statement's: not the user's to edit or undo.
+  const fromFeed = feedCreatedPlanIds();
+  const sourceById = new Map(
+    planRows().map((p) => [p.id, p.source !== "manual" ? ("statement" as const) : fromFeed.has(p.id) ? ("feed" as const) : ("manual" as const)])
+  );
   return lines.map((l) => {
     const converted = convertedRowPlan(l);
     if (l.source !== "cc" || (l.statement_line_id >= 0 && converted == null)) return l;

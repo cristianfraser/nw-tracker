@@ -15,7 +15,7 @@ import {
   sourceLinesOfPlans,
 } from "./ccCrossImportDedupe.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
-import { planOfConvertedLine } from "./cards/purchases.js";
+import { feedCreatedPlanIds, planOfConvertedLine } from "./cards/purchases.js";
 import {
   noteCardLineEvidence,
   noteCardLineFinancingLinks,
@@ -128,6 +128,7 @@ export function updateManualCcInstallmentPurchase(
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be edited");
+  if (feedCreatedPlanIds().has(purchaseId)) throw new InputError("the bank's listing states this purchase's cuotas: it cannot be edited");
   // A plan converted from a line (its line on its flow) takes its day, principal and merchant from
   // the line: only the count is the plan's own.
   if (
@@ -285,7 +286,12 @@ export function setStatementLineCuotas(accountId: number, lineId: number, cuotas
   return plan;
 }
 
-export function deleteManualCcInstallmentPurchase(accountId: number, purchaseId: number): void {
+export function deleteManualCcInstallmentPurchase(
+  accountId: number,
+  purchaseId: number,
+  /** `bankVoided`: the bank annulled the purchase itself, so a plan its feed stated goes with it. */
+  opts?: { bankVoided?: true }
+): void {
   const row = db
     .prepare(
       `SELECT id, source, purchase_date FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
@@ -293,6 +299,10 @@ export function deleteManualCcInstallmentPurchase(accountId: number, purchaseId:
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be deleted");
+  // The next listing would create it again: a purchase the bank lists in cuotas stays in cuotas.
+  if (!opts?.bankVoided && feedCreatedPlanIds().has(purchaseId)) {
+    throw new InputError("the bank's listing states this purchase is in cuotas: it cannot be turned back into one charge");
+  }
   // Undo of a conversion too: the line the plan overlaid is live again, on the purchase's flow with
   // what was filed on it.
   withCardLineSession(accountId, "manual installment plan delete", () => {

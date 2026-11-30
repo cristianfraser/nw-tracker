@@ -73,7 +73,7 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
   }
 
   return cardLineWrite(accountId, `annulling statement line ${lineId}`, () => {
-    if (convertedInto != null) deleteManualCcInstallmentPurchase(accountId, convertedInto);
+    if (convertedInto != null) deleteManualCcInstallmentPurchase(accountId, convertedInto, { bankVoided: true });
     const { plan, annulled } = annulOpenBucketLines(accountId, [lineId], { annulledOn, basis: "manual", evidence: null });
     applyLinePlan(accountId, `annulling statement line ${lineId}`, plan);
     return annulled[0]!;
