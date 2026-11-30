@@ -3,9 +3,8 @@
  * and «Upcoming payments», composed from the two group pages' own payloads so every figure is one
  * those pages show, in the display unit:
  *
- * - the cards' owed = the credit-card group's lanes' owed per currency (`ccGroupLanes.ts`), each
- *   currency at today's debt rate (`billingCurrencyConverter`, the conversion a card's glance totals
- *   its sides with);
+ * - the cards' owed = the credit-card group's lanes' `total.owed_total` (`ccGroupLanes.ts`, already
+ *   in the unit), so the head and the lanes' total row cannot differ;
  * - the loans' balance = the mortgage group's glance (`mortgageGroupGlance.ts`);
  * - the financing-cost strip = the mortgage glance's strip plus the cards' dashboard rows (a card's
  *   P/L is its cost of financing, the same row its page's strip reads); a leg either group lacks is
@@ -23,7 +22,6 @@ import type {
   LiabilitiesUpcomingMonthDto,
   LiabilitiesUpcomingPartDto,
 } from "nw-tracker-contracts/dto";
-import { billingCurrencyConverter } from "./ccGlance.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
@@ -100,9 +98,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
   if (cardIds.length > 0) {
     const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, unit);
     if (lanes.unit !== unit) throw new Error(`liabilities glance: the lanes are in ${lanes.unit}, the page in ${unit}`);
-    const toUnit = billingCurrencyConverter(today, unit);
-    const owed = lanes.total.owed.reduce((a, o) => a + toUnit(o.amount, o.currency), 0);
-    cards = { slug: CREDIT_CARD_GROUP_SLUG, owed: roundToCurrency(owed, unit), share: 0, count: lanes.cards.length };
+    cards = { slug: CREDIT_CARD_GROUP_SLUG, owed: lanes.total.owed_total, share: 0, count: lanes.cards.length };
     strip = cardsStrip(cardIds, unit);
     const cardOf = new Map(lanes.cards.map((c) => [c.account_id, c]));
     for (const um of lanes.upcoming_months) {

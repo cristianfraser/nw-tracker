@@ -434,7 +434,7 @@ function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOpt
 }
 
 /** A member's frame amounts in the display unit: each figure at the mid rate of its own day. */
-type MemberConverter = {
+export type MemberConverter = {
   /** Rounded to the unit's smallest coin; `ymd` after today reads today's rate. */
   amount: (v: number, ymd: string) => number;
   nullable: (v: number | null, ymd: string) => number | null;
@@ -442,7 +442,7 @@ type MemberConverter = {
   rate: (v: number | null, ymd: string) => number | null;
 };
 
-function memberConverter(accountId: number, frame: string, unit: string, today: string): MemberConverter {
+export function memberConverter(accountId: number, frame: string, unit: string, today: string): MemberConverter {
   const mid = (v: number, ymd: string): number => {
     const day = ymd < today ? ymd : today;
     const out = convertCurrency(v, frame, unit, day, { side: "mid" });
@@ -476,7 +476,7 @@ function facturacionRateDay(row: CcFacturacionRow, today: string): string {
  * one). Card-only parts (purchases, cuota months, the glance, the proxy) are dropped: the group
  * page reads them from each card's own page.
  */
-function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today: string): CcLedgerResponse {
+export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today: string): CcLedgerResponse {
   const c = memberConverter(ledger.account_id, ledger.billing_currency, unit, today);
   const facturaciones = ledger.facturaciones ?? [];
   const factByMonth = new Map(facturaciones.map((f) => [f.billing_month, f] as const));
@@ -520,11 +520,12 @@ function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today: strin
       return {
         ...f,
         facturado: c.nullable(f.facturado, day),
-        facturado_foreign: f.facturado_foreign.map((x) => ({
-          ...x,
-          billing_amount: c.nullable(x.billing_amount, day),
-          rate: c.rate(x.rate, day),
-        })),
+        // An amount already in the unit is its own figure at rate 1, not its statement-frame conversion.
+        facturado_foreign: f.facturado_foreign.map((x) =>
+          x.currency === unit
+            ? { ...x, billing_amount: x.amount, rate: 1 }
+            : { ...x, billing_amount: c.nullable(x.billing_amount, day), rate: c.rate(x.rate, day) }
+        ),
         facturado_total: c.nullable(f.facturado_total, day),
         cuota_a_pagar: c.nullable(f.cuota_a_pagar, day),
         deuda_en_cuotas: c.nullable(f.deuda_en_cuotas, day),
@@ -651,6 +652,26 @@ export function creditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: 
   );
 }
 
+/**
+ * The members merged in `unit`: a member whose frame is the unit is merged as it is, any other is
+ * converted first (`memberLedgerInUnit`); the sums are rounded to the unit's coin.
+ */
+export function mergeMembersInUnit(
+  ledgers: CcLedgerResponse[],
+  unit: string,
+  today: string,
+  opts?: CcHistorialChartOptions
+): CcLedgerResponse {
+  if (ledgers.every((l) => l.billing_currency === unit)) return mergeCreditCardLedgers(ledgers, opts);
+  return roundedToUnit(
+    mergeLedgerRows(
+      ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today))),
+      opts
+    ),
+    unit
+  );
+}
+
 function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: string): CcGroupLedgerResponse {
   const masterIds = resolveCcMasterAccountIds(portfolioGroupSlug);
   if (masterIds.length === 0) {
@@ -662,15 +683,7 @@ function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: st
   const opts: CcHistorialChartOptions = {
     linesForMonths: (months) => ccHistorialLinesAtMonthEndsInUnit(members, months, today, unit),
   };
-  const merged = ledgers.every((l) => l.billing_currency === unit)
-    ? mergeCreditCardLedgers(ledgers, opts)
-    : roundedToUnit(
-        mergeLedgerRows(
-          ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today))),
-          opts
-        ),
-        unit
-      );
+  const merged = mergeMembersInUnit(ledgers, unit, today, opts);
   if (merged.billing_currency !== unit) {
     throw new Error(`credit-card group ledger ${portfolioGroupSlug}: merged in ${merged.billing_currency}, asked for ${unit}`);
   }

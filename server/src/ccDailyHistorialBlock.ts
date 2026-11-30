@@ -8,10 +8,11 @@
  * so the two grains agree on membership. Absent when no member has an installment schedule (as
  * before: those cards draw no daily historial).
  *
- * In the series' unit: the owed lines come from the series itself; the plan debt, the plan tail
- * and the bars are built in each card's billing frame and converted at each point's day at the
- * debt side, as a card's owed converts (a day with no rate on file reads null; the tail's future
- * days read today's rate). A group converts each member from its own frame (its card payload's
+ * In the series' unit: the owed lines come from the series itself; the plan debt and the plan tail
+ * are built in each card's billing frame and converted at each point's day at the debt side, as a
+ * card's owed converts (a day with no rate on file throws; the tail's future days read today's
+ * rate). The bars convert as the group's monthly bars do: each card's bar at the stored mid on
+ * its own close day, then summed. A group converts each member from its own frame (its card payload's
  * `billing_currency`); a card's own block is still built in pesos (wave 2 of
  * docs/card-billing-frame-plan.md). The `_clp`-suffixed keys (`plan_debt`, `facturado_*_clp`)
  * are the historial chart's shared shape and hold the series' unit; `facturado_foreign` stays the
@@ -39,9 +40,10 @@ import {
   type CcFacturadoBarSegments,
   type CcHistorialChartPoint,
 } from "./creditCardChartSeries.js";
-import { resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
+import { memberConverter, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import type { BucketDailySeries } from "./dailySeries.js";
+import { roundToCurrency } from "./displayUnits.js";
 import type { CurrencyCode } from "./rates.js";
 
 export type CcDailyHistorialBlock = {
@@ -63,30 +65,63 @@ export type CcDailyHistorialBlock = {
 /** A frame amount the card owes (or billed) in `unit` on `ymd` (`cardFrameOwedIn`; as it is in its own frame). */
 const frameOwedIn = cardFrameOwedIn;
 
-function tailPointIn(p: CcPlanTailPoint, frame: CurrencyCode, unit: CurrencyCode): CcPlanTailPoint {
-  if (unit === frame) return p;
-  const plan = frameOwedIn(p.plan_debt, frame, unit, p.as_of_date);
-  const balance = frameOwedIn(p.balance, frame, unit, p.as_of_date);
-  if (plan == null || balance == null) {
-    throw new Error(`CC plan tail ${p.as_of_date}: no ${frame}→${unit} rate`);
-  }
-  return { as_of_date: p.as_of_date, plan_debt: plan, balance };
+/** {@link frameOwedIn} that throws when a figure has no rate on file for its day (an absent figure stays null). */
+function frameOwedStrict(v: number | null, frame: CurrencyCode, unit: CurrencyCode, ymd: string): number | null {
+  if (v == null) return null;
+  const out = frameOwedIn(v, frame, unit, ymd);
+  if (out == null || !Number.isFinite(out)) throw new Error(`CC plan debt ${ymd}: no ${frame}→${unit} rate`);
+  return out;
 }
 
-/** A bar's segments in `unit` on `ymd`: one rate per bar (the debt side, what it billed), so the segments still add up. */
-function barSegmentsIn<T extends CcFacturadoBarSegments>(b: T, frame: CurrencyCode, unit: CurrencyCode, ymd: string): T {
-  if (unit === frame) return b;
+/** @internal exported for tests */
+export function tailPointIn(p: CcPlanTailPoint, frame: CurrencyCode, unit: CurrencyCode): CcPlanTailPoint {
+  if (unit === frame) return p;
   return {
-    ...b,
-    facturado_cuotas: frameOwedIn(b.facturado_cuotas, frame, unit, ymd, "debt"),
-    facturado_rest: frameOwedIn(b.facturado_rest, frame, unit, ymd, "debt"),
-    facturado_foreign_total: frameOwedIn(b.facturado_foreign_total, frame, unit, ymd, "debt"),
-    facturado_total: frameOwedIn(b.facturado_total, frame, unit, ymd, "debt"),
+    as_of_date: p.as_of_date,
+    plan_debt: frameOwedStrict(p.plan_debt, frame, unit, p.as_of_date)!,
+    balance: frameOwedStrict(p.balance, frame, unit, p.as_of_date)!,
   };
 }
 
-function barIn(b: CcFacturacionBarPoint, frame: CurrencyCode, unit: CurrencyCode): CcFacturacionBarPoint {
-  return barSegmentsIn(b, frame, unit, b.as_of_date);
+/**
+ * A card's bar in `unit`, as the group's monthly bars convert it (`memberConverter`): each segment
+ * at the stored mid of the card's own close day, rounded to the unit's coin. A missing rate throws.
+ */
+function barAtMid<T extends CcFacturadoBarSegments>(b: T, accountId: number, frame: CurrencyCode, unit: CurrencyCode, closeYmd: string): T {
+  if (unit === frame) return b;
+  const c = memberConverter(accountId, frame, unit, chileCalendarTodayYmd());
+  return {
+    ...b,
+    facturado_cuotas: c.nullable(b.facturado_cuotas, closeYmd),
+    facturado_rest: c.nullable(b.facturado_rest, closeYmd),
+    facturado_foreign_total: c.nullable(b.facturado_foreign_total, closeYmd),
+    facturado_total: c.nullable(b.facturado_total, closeYmd),
+  };
+}
+
+/** The summed bars of the members that bill in `frame`, each card converted at its own close, then summed per month. */
+export function framedFacturacionBars(
+  cards: readonly { accountId: number; points: CcHistorialChartPoint[]; closeIsoForMonth: (m: string) => string }[],
+  frame: CurrencyCode,
+  unit: CurrencyCode
+): CcFacturacionBarPoint[] {
+  return facturacionBarsOnMonthCloseDates(
+    cards.map((card) => ({
+      closeIsoForMonth: card.closeIsoForMonth,
+      points: card.points.map((p) => barAtMid(p, card.accountId, frame, unit, card.closeIsoForMonth(p.month))),
+    }))
+  );
+}
+
+function roundBars(bars: CcFacturacionBarPoint[], unit: CurrencyCode): CcFacturacionBarPoint[] {
+  const rn = (v: number | null) => (v == null ? null : roundToCurrency(v, unit));
+  return bars.map((b) => ({
+    ...b,
+    facturado_cuotas: rn(b.facturado_cuotas),
+    facturado_rest: rn(b.facturado_rest),
+    facturado_foreign_total: rn(b.facturado_foreign_total),
+    facturado_total: rn(b.facturado_total),
+  }));
 }
 
 /**
@@ -97,12 +132,13 @@ function barIn(b: CcFacturacionBarPoint, frame: CurrencyCode, unit: CurrencyCode
  */
 function facturacionBarCards(
   masterIds: readonly number[]
-): { points: CcHistorialChartPoint[]; closeIsoForMonth: (billingMonth: string) => string }[] {
+): { accountId: number; points: CcHistorialChartPoint[]; closeIsoForMonth: (billingMonth: string) => string }[] {
   return masterIds.map((accountId) => {
     const bundle = billingDetailCacheForAccount(accountId);
     const closeByMonth = new Map(bundle.facturaciones.map((f) => [f.billing_month, f.close_date_iso] as const));
     let statements: readonly CcStatementRow[] | undefined;
     return {
+      accountId,
       points: buildCcHistorialChartSeries(
         bundle.payload?.installment_history_months ?? [],
         bundle.detail,
@@ -118,18 +154,13 @@ function facturacionBarCards(
   });
 }
 
-/** Every master's bars, summed per billing month and placed on the month's latest master close. */
-function facturacionBarsForMasters(masterIds: readonly number[]): CcFacturacionBarPoint[] {
-  return facturacionBarsOnMonthCloseDates(facturacionBarCards(masterIds));
-}
-
 /**
  * Build the block for the given masters over `series` (built with `includeAccounts: true`, in any
  * unit), every master billing in `frame`. A master with no line in the series — a nav-omitted
  * retired master the config still lists — adds nothing to `cc_owed`; its (settled) plan still
  * walks the debt/tail sums.
  */
-function blockForFrame(
+export function blockForFrame(
   masterIds: readonly number[],
   series: BucketDailySeries,
   frame: CurrencyCode
@@ -138,19 +169,18 @@ function blockForFrame(
   const dates = series.points.map((p) => p.as_of_date);
   const debtFrame = ccInstallmentDebtDailyClpForAccounts(masterIds, dates);
   if (!debtFrame) return null;
-  const debt = debtFrame.map((v, i) => frameOwedIn(v, frame, unit, dates[i]!));
+  const debt = debtFrame.map((v, i) => frameOwedStrict(v, frame, unit, dates[i]!));
   const todayYmd = dates.at(-1) ?? chileCalendarTodayYmd();
   const tailFrame = ccInstallmentPlanTailClpForAccounts(masterIds, todayYmd);
   const tail = tailFrame ? tailFrame.map((p) => tailPointIn(p, frame, unit)) : null;
   const firstYmd = dates[0] ?? todayYmd;
-  const bars = facturacionBarsForMasters(masterIds)
-    .filter((b) => b.as_of_date >= firstYmd)
-    .map((b) => barIn(b, frame, unit));
+  const bars = framedFacturacionBars(facturacionBarCards(masterIds), frame, unit)
+    .filter((b) => b.as_of_date >= firstYmd);
   return {
     cc_owed: owedLine(masterIds, series),
     cc_installment_debt: debt,
     ...(tail ? { cc_plan_tail: tail } : {}),
-    cc_facturacion_bars: bars,
+    cc_facturacion_bars: unit === frame ? bars : roundBars(bars, unit),
   };
 }
 
@@ -180,7 +210,7 @@ export function ccDailyHistorialBlockForMasters(
  * tail converted on its own (the tails over one shared grid), each card's bars at its own close
  * before they are summed per billing month.
  */
-function blockForFrames(
+export function blockForFrames(
   byFrame: ReadonlyMap<CurrencyCode, number[]>,
   series: BucketDailySeries
 ): CcDailyHistorialBlock | null {
@@ -191,18 +221,18 @@ function blockForFrames(
   const gridEnd = ccInstallmentPlanEndYmd(allIds);
   const debts: (number | null)[][] = [];
   const tails: CcPlanTailPoint[][] = [];
-  const barCards: ReturnType<typeof facturacionBarCards> = [];
+  const barCards: { points: CcHistorialChartPoint[]; closeIsoForMonth: (m: string) => string }[] = [];
   for (const [frame, ids] of byFrame) {
     const debtFrame = ccInstallmentDebtDailyClpForAccounts(ids, dates);
-    if (debtFrame) debts.push(debtFrame.map((v, i) => frameOwedIn(v, frame, unit, dates[i]!)));
+    if (debtFrame) debts.push(debtFrame.map((v, i) => frameOwedStrict(v, frame, unit, dates[i]!)));
     const tailFrame = gridEnd > todayYmd ? ccInstallmentPlanTailClpForAccounts(ids, todayYmd, gridEnd) : null;
     if (tailFrame) tails.push(tailFrame.map((p) => tailPointIn(p, frame, unit)));
-    for (const card of facturacionBarCards(ids)) {
-      barCards.push({
+    barCards.push(
+      ...facturacionBarCards(ids).map((card) => ({
         closeIsoForMonth: card.closeIsoForMonth,
-        points: card.points.map((p) => barSegmentsIn(p, frame, unit, card.closeIsoForMonth(p.month))),
-      });
-    }
+        points: card.points.map((p) => barAtMid(p, card.accountId, frame, unit, card.closeIsoForMonth(p.month))),
+      }))
+    );
   }
   if (debts.length === 0) return null;
   const firstYmd = dates[0] ?? todayYmd;
@@ -210,7 +240,7 @@ function blockForFrames(
     cc_owed: owedLine(allIds, series),
     cc_installment_debt: sumNullableDailySeries(debts, dates.length),
     ...(tails.length > 0 ? { cc_plan_tail: sumCcPlanTails(tails) } : {}),
-    cc_facturacion_bars: facturacionBarsOnMonthCloseDates(barCards).filter((b) => b.as_of_date >= firstYmd),
+    cc_facturacion_bars: roundBars(facturacionBarsOnMonthCloseDates(barCards), unit).filter((b) => b.as_of_date >= firstYmd),
   };
 }
 

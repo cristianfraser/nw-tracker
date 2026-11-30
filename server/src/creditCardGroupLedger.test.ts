@@ -6,6 +6,8 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
   creditCardGroupLedgerResponse,
   mergeCreditCardLedgers,
+  mergeMembersInUnit,
+  memberLedgerInUnit,
   resolveCcMasterAccountIds,
 } from "./creditCardGroupLedger.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -365,5 +367,70 @@ describe("creditCardGroupLedgerResponse", () => {
         expect(current.balance_total).toBeCloseTo(values.reduce((a, v) => a + v, 0), 1);
       }
     }
+  });
+});
+
+describe("a group whose members bill in different currencies", () => {
+  const closeIso = "2025-01-20";
+  const row = (facturado: number, foreign: CcFacturacionRow["facturado_foreign"]): CcFacturacionRow => ({
+    billing_month: "2025-01",
+    close_date: closeIso,
+    close_date_iso: closeIso,
+    pay_by: null,
+    pay_by_iso: null,
+    pay_by_source: null,
+    facturado,
+    facturado_foreign: foreign,
+    facturado_total: facturado,
+    cuota_a_pagar: facturado / 2,
+    deuda_en_cuotas: null,
+    is_open_month: false,
+    is_provisional_close: false,
+    is_next_cycle: false,
+    close_date_source: "statement" as const,
+    provisional_estimate_total: null,
+  });
+  const today = "2026-11-30";
+  const midClpToUsd = (v: number) => roundToCurrency(convertCurrency(v, "clp", "usd", closeIso, { side: "mid" })!, "usd");
+
+  it("leaves the member in the unit untouched, converts the other at its close's mid and sums", () => {
+    const inUnit = ledgerStub({
+      account_id: 1,
+      billing_currency: "usd",
+      facturaciones: [row(300, usdForeign(null, null))],
+      totals: { total_remaining_principal: 1_000, next_calendar_month: null, next_calendar_month_total: null },
+    });
+    const peso = ledgerStub({
+      account_id: 2,
+      billing_currency: "clp",
+      facturaciones: [row(900_000, usdForeign(null, null))],
+      totals: { total_remaining_principal: 2_000_000, next_calendar_month: null, next_calendar_month_total: null },
+    });
+    const merged = mergeMembersInUnit([inUnit, peso], "usd", today);
+    expect(merged.billing_currency).toBe("usd");
+    const f = merged.facturaciones![0]!;
+    expect(f.facturado).toBeCloseTo(300 + midClpToUsd(900_000), 6);
+    expect(f.cuota_a_pagar).toBeCloseTo(150 + midClpToUsd(450_000), 6);
+    expect(f.facturado_total).toBe(f.facturado);
+    expect(merged.totals.total_remaining_principal).toBeCloseTo(
+      1_000 + roundToCurrency(convertCurrency(2_000_000, "clp", "usd", today, { side: "mid" })!, "usd"),
+      6
+    );
+    // The member in the unit is not converted on its way in.
+    const alone = mergeMembersInUnit([inUnit, ledgerStub({ account_id: 3, billing_currency: "usd" })], "usd", today);
+    expect(alone.facturaciones![0]!.facturado).toBe(300);
+  });
+
+  it("carries a foreign amount that is the unit at its own value and rate 1", () => {
+    const peso = ledgerStub({
+      account_id: 2,
+      billing_currency: "clp",
+      facturaciones: [row(900_000, usdForeign(50, 45_000, 900))],
+    });
+    const out = memberLedgerInUnit(peso, "usd", today).facturaciones![0]!;
+    expect(out.facturado_foreign[0]).toMatchObject({ currency: "usd", amount: 50, billing_amount: 50, rate: 1 });
+    const eur = memberLedgerInUnit(peso, "eur", today).facturaciones![0]!;
+    expect(eur.facturado_foreign[0]!.billing_amount).not.toBe(50);
+    expect(eur.facturado_foreign[0]!.rate).not.toBe(1);
   });
 });

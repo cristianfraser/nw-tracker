@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { addCalendarMonths } from "nw-tracker-contracts";
-import { billingCurrencyConverter } from "./ccGlance.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
@@ -25,8 +24,8 @@ describe("liabilities glance", () => {
       expect(lanes.unit).toBe(unit);
       expect(lanes.cards.length).toBeGreaterThan(0);
       const g = (await buildLiabilitiesGlance(LIABILITIES_ROOT_SLUG, unit))!;
-      const toUnit = billingCurrencyConverter(today, unit);
-      const owed = roundToCurrency(lanes.total.owed.reduce((a, o) => a + toUnit(o.amount, o.currency), 0), unit);
+      // The head reads the lanes' total row as it is: the two can never differ.
+      const owed = lanes.total.owed_total;
       // The cards are everything owed: their share is whole (none when they owe nothing).
       expect(g.cards).toEqual({ slug: CREDIT_CARD_GROUP_SLUG, owed, share: owed > 0 ? 1 : 0, count: lanes.cards.length });
       expect(g.mortgage).toBeNull();
