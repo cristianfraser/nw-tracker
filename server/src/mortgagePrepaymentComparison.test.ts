@@ -106,17 +106,17 @@ describe("mortgage prepayment comparison", () => {
     const id = seed();
     expect(listMortgageExtraPayments(id).map((p) => [p.date, p.extra_clp, p.amortization_clp])).toEqual([
       ["2025-06-01", 1_000_000, 1_000_000],
-      // A prepago outside a cuota is above the minimum in full; only its amortization pays the loan down.
-      ["2025-08-01", 5_040_000, 5_000_000],
+      // A prepago's accrued interest would have been paid anyway: only its principal is above the minimum.
+      ["2025-08-01", 5_000_000, 5_000_000],
     ]);
   });
 
-  it("a prepago's bank charge is part of what was paid above the minimum, and pays nothing down", () => {
+  it("a prepago's bank charge is part of what was paid above the minimum, and pays nothing down; its interest is not", () => {
     const id = seed(true);
     expect(listMortgageExtraPayments(id).at(-1)).toEqual({
       date: "2025-09-01",
       cuota: "prepago 2",
-      extra_clp: 2_040_000,
+      extra_clp: 2_030_000,
       amortization_clp: 2_000_000,
     });
   });
@@ -140,7 +140,7 @@ describe("mortgage prepayment comparison", () => {
     }
     // The loan's rate beats the bare UF: prepaying came out ahead, so Δ (prepaid − invested) is positive.
     expect(r.rows.find((row) => row.cuota === "1")!.delta!).toBeGreaterThan(0);
-    expect(r.totals.extra).toBe(6_040_000);
+    expect(r.totals.extra).toBe(6_000_000);
     expect(r.totals.delta).toBeCloseTo(r.totals.prepaid_value! - r.totals.invested_value!, 6);
     expect(r.totals.irr_annualized).toBe(true);
     expect(r.totals.delta_pct).toBeCloseTo(r.totals.delta! / r.totals.prepaid_value!, 10);

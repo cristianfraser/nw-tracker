@@ -1415,7 +1415,7 @@
       "colBalance": "saldo",
       "colMin": "mín",
       "compareWith": "Comparar prepagos con",
-      "prepayDeltaTitle": "Lo pagado sobre el mínimo, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago parte atrás por sus intereses y comisión: el lado invertido hace crecer el pago completo, el prepagado solo la amortización.",
+      "prepayDeltaTitle": "Lo pagado sobre el mínimo, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago (sus intereses ya estaban devengados y se habrían pagado igual), así que uno con comisión parte atrás por ella.",
       "prepagoNumber": "P{{n}}",
       "registerPayment": "Registrar pago",
       "paymentsCount": "{{count}} pagos",
