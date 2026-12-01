@@ -4,7 +4,7 @@
  * captures taken before and after a change compare with `diff -r` (or `--diff` below).
  *
  *   npx tsx scripts/capture-card-payloads.ts --db=<absolute path to a COPY> --out=<dir> [--now=<ISO instant>] [--stacks]
- *   npx tsx scripts/capture-card-payloads.ts --diff <dirA> <dirB> [--renames=<json file>]
+ *   npx tsx scripts/capture-card-payloads.ts --diff <dirA> <dirB> [--reshape=<module>] [--renames=<json file>]
  *
  * Captured (each in CLP, USD and EUR where the builder takes a unit): per card master (every
  * `credit_card_master|…` account, superseded ones included) the account detail bundle (monthly and
@@ -38,14 +38,24 @@
  * `--diff`: lists the payload files that differ between two capture directories and, per file, the
  * first differing JSON paths. `--renames=<file>` is a flat JSON object `{ "<old key>": "<new key>" }`
  * applied to every object key of dirA before comparing, so a later wave that renames DTO keys can
- * still compare against an older baseline. Exit code 1 when anything differs.
+ * still compare against an older baseline. `--reshape=<module>` names a TS/JS module (kept under
+ * `scripts/parity-reshape/`; `identity.ts` is the example) whose default export
+ * `(payloadPath: string, json: unknown) => unknown` is applied to every payload of dirA first
+ * (`payloadPath` is the file's path under the capture, e.g. `cards/12/billing-detail.json`), so a
+ * wave that changes a payload's shape (e.g. `facturado` + `facturado_foreign[]` → `streams[]`)
+ * compares against a baseline taken before it; the renames apply after the reshape. Without the
+ * flag nothing is reshaped. Exit code 1 when anything differs.
+ *
+ * `--db` and `--out` are guarded by `scripts/lib/copyDbScript.ts`, shared with
+ * `replay-cc-statement-reconcile.ts` and `report-cc-stream-census.ts`.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
+import { cliArg, prepareCopyDbEnvironment, requireOutDirOutsideRepo } from "./lib/copyDbScript.js";
 
 const argv = process.argv.slice(2);
-const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const arg = (name: string) => cliArg(argv, name);
 
 // ── Canonical JSON ────────────────────────────────────────────────────────────────────────────
 
@@ -129,13 +139,26 @@ function diffPaths(a: unknown, b: unknown, at: string, out: string[], max: numbe
   }
 }
 
-function runDiff(): never {
+/** A `--reshape` module's default export: maps one payload of dirA (by its path under the capture) onto the newer shape. */
+type Reshape = (payloadPath: string, json: unknown) => unknown;
+
+async function loadReshape(file: string): Promise<Reshape> {
+  const mod = (await import(pathToFileURL(path.resolve(file)).href)) as { default?: unknown };
+  if (typeof mod.default !== "function") throw new Error(`--reshape=${file}: the module has no default-exported function`);
+  return mod.default as Reshape;
+}
+
+async function runDiff(): Promise<never> {
   const i = argv.indexOf("--diff");
   const dirA = argv[i + 1];
   const dirB = argv[i + 2];
-  if (!dirA || !dirB || dirA.startsWith("--") || dirB.startsWith("--")) throw new Error("--diff <dirA> <dirB> [--renames=<json file>]");
+  if (!dirA || !dirB || dirA.startsWith("--") || dirB.startsWith("--")) {
+    throw new Error("--diff <dirA> <dirB> [--reshape=<module>] [--renames=<json file>]");
+  }
   const renamesFile = arg("renames");
   const renames = renamesFile ? (JSON.parse(fs.readFileSync(renamesFile, "utf8")) as Record<string, string>) : {};
+  const reshapeFile = arg("reshape");
+  const reshape = reshapeFile ? await loadReshape(reshapeFile) : null;
   const filesA = new Set(listFiles(dirA));
   const filesB = new Set(listFiles(dirB));
   const all = [...new Set([...filesA, ...filesB])].sort();
@@ -161,7 +184,7 @@ function runDiff(): never {
       continue;
     }
     const rawA = JSON.parse(fs.readFileSync(path.join(dirA, f), "utf8"));
-    const a = canonical(renameKeys(rawA, renames));
+    const a = canonical(renameKeys(reshape ? reshape(f, rawA) : rawA, renames));
     const b = canonical(JSON.parse(fs.readFileSync(path.join(dirB, f), "utf8")));
     const errA = errorOf(rawA);
     const errB = errorOf(b);
@@ -179,7 +202,11 @@ function runDiff(): never {
     console.log(`differs: ${f}`);
     for (const p of paths) console.log(`    ${p}`);
   }
-  console.log(`${all.length} file(s) compared, ${differing} differ${Object.keys(renames).length > 0 ? ` (${Object.keys(renames).length} key rename(s) applied to A)` : ""}`);
+  const appliedToA = [
+    ...(reshape ? [`reshape ${reshapeFile}`] : []),
+    ...(Object.keys(renames).length > 0 ? [`${Object.keys(renames).length} key rename(s)`] : []),
+  ];
+  console.log(`${all.length} file(s) compared, ${differing} differ${appliedToA.length > 0 ? ` (${appliedToA.join(", then ")} applied to A)` : ""}`);
   console.log(`${errorsA.length} error payload(s) in A, ${errorsB.length} in B`);
   for (const f of errorsA.filter((x) => !errorsBoth.includes(x))) console.log(`  error in A only: ${f}`);
   for (const f of newErrors) console.log(`  error in B only: ${f}`);
@@ -190,75 +217,13 @@ function runDiff(): never {
   process.exit(differing === 0 && newErrors.length === 0 ? 0 : 1);
 }
 
-if (argv.includes("--diff")) runDiff();
+if (argv.includes("--diff")) await runDiff();
 
 // ── Capture mode: guards, environment and clock before anything loads db.ts ────────────────────
 
-const dbArg = arg("db");
-if (!dbArg) throw new Error("--db=<absolute path to a COPY of a database> is required");
-if (!fs.existsSync(dbArg)) throw new Error(`no database at ${path.resolve(dbArg)}`);
-const dbFile = fs.realpathSync(dbArg);
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const dataDir = path.resolve(scriptDir, "../data");
-const protectedDbs = ["nw-tracker.db", "nw-tracker.test.db"].map((n) => path.join(dataDir, n)).filter((f) => fs.existsSync(f));
-const dbStat = fs.statSync(dbFile);
-const dbBase = path.basename(dbFile);
-if (
-  protectedDbs.some((f) => fs.realpathSync(f) === dbFile || (fs.statSync(f).dev === dbStat.dev && fs.statSync(f).ino === dbStat.ino)) ||
-  dbBase === "nw-tracker.db" ||
-  /^nw-tracker\.test.*\.db$/.test(dbBase)
-) {
-  throw new Error(`${dbFile} is a real or test database: run on a copy`);
-}
-const outArg = arg("out");
-if (!outArg) throw new Error("--out=<dir> is required");
-const outDir = path.resolve(outArg);
-// The captures hold personal data and the repository is public: never write inside the working tree.
-const repoRoot = path.resolve(scriptDir, "../..");
-{
-  let probe = outDir;
-  while (!fs.existsSync(probe)) probe = path.dirname(probe);
-  const realOut = path.join(fs.realpathSync(probe), path.relative(probe, outDir));
-  const rel = path.relative(fs.realpathSync(repoRoot), realOut);
-  if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) throw new Error(`${outDir} is inside the repository working tree: write the capture elsewhere`);
-}
-if (fs.existsSync(outDir) && fs.readdirSync(outDir).length > 0) throw new Error(`${outDir} is not empty`);
-
-process.env.NW_TRACKER_TEST_DB = dbFile;
-process.env.BACKGROUND_JOBS_ENABLED = "0";
-
 const nowArg = arg("now");
-if (nowArg != null) {
-  const instant = Date.parse(nowArg);
-  if (!Number.isFinite(instant)) throw new Error(`--now=${nowArg}: not an ISO instant`);
-  freezeClock(instant);
-}
-
-/**
- * Every `new Date()` and `Date.now()` answers `instant` from here on (what Vitest's
- * `vi.setSystemTime` does in tests); dates built from arguments, `Date.UTC` and `Date.parse` are
- * the real ones. Timers keep real time.
- */
-function freezeClock(instant: number): void {
-  const RealDate = Date;
-  class FrozenDate extends RealDate {
-    constructor(...args: unknown[]) {
-      if (args.length === 0) super(instant);
-      else super(...(args as [string | number | Date]));
-    }
-    static override now(): number {
-      return instant;
-    }
-    static [Symbol.hasInstance](v: unknown): boolean {
-      return v instanceof RealDate;
-    }
-  }
-  globalThis.Date = FrozenDate as DateConstructor;
-}
-
-globalThis.fetch = (async (input: unknown) => {
-  throw new Error(`network disabled in capture-card-payloads (${String(input)})`);
-}) as typeof fetch;
+const outDir = requireOutDirOutsideRepo(arg("out"), { requireEmpty: true });
+prepareCopyDbEnvironment({ dbArg: arg("db"), label: "capture-card-payloads", now: nowArg });
 
 // ── Builders (loaded after the environment is set) ─────────────────────────────────────────────
 
