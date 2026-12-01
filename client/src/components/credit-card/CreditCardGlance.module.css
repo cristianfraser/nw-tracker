@@ -80,6 +80,8 @@
 
 /* The cupo cell: an inner grid [bar | figure], every currency's bar on the same start and end. */
 .cupo {
+  /* Every currency's bar is one height. */
+  --cupo-bar-h: 12px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   column-gap: 12px;
@@ -117,7 +119,7 @@
    (CcGlanceCupoBar) fills it, segments to scale over the box's full width. */
 .bar {
   grid-column: 1;
-  height: 18px;
+  height: var(--cupo-bar-h);
   background: var(--surface2);
 }
 
@@ -207,7 +209,7 @@
 .thinBar {
   grid-column: 1;
   align-self: center;
-  height: 4px;
+  height: var(--cupo-bar-h);
   margin-top: 12px;
   background: var(--surface2);
 }
