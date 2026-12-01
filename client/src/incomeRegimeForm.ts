@@ -1,10 +1,11 @@
 /**
- * The income-regime form: its text-field state and the request body it becomes. Typed numbers go
- * through `parseNumberInput`; the server checks everything that needs the database or the payroll
- * parameters (the AFP, the line kinds), and its messages are shown as returned.
+ * The income-regime form: its text-field state and the request body it becomes, for either payroll
+ * (`jurisdiction`: a Chilean monthly liquidación, or a US W-2 job paid every 14 days). Typed numbers
+ * go through `parseNumberInput`; the server checks everything that needs the database or the payroll
+ * parameters (the AFP, the line kinds, the EIN's form), and its messages are shown as returned.
  */
-import type { ClIncomeRegimeBody, IncomeRegimeLineBody } from "nw-tracker-contracts/requests/incomeRegimes";
-import type { ClIncomeRegimeDraftDto, IncomeRegimePrefillDto } from "nw-tracker-contracts/dto";
+import type { IncomeRegimeBody, IncomeRegimeLineBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type { IncomeRegimeDraftDto, IncomeRegimePrefillDto, UsRegimeElectionsDto } from "nw-tracker-contracts/dto";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { formatNumberInput, parseNumberInput } from "./format";
 
@@ -46,12 +47,20 @@ export interface RegimeFormLine {
   currency: string;
 }
 
+/** The currency a US W-2 salary is paid in: the US federal payroll's. */
+export const US_REGIME_CURRENCY = "usd"; // convention-ok: a US W-2 payroll pays dollars
+
+export type RegimeJurisdiction = "cl" | "us";
+
 export interface RegimeForm {
+  jurisdiction: RegimeJurisdiction;
   employerName: string;
+  /** The employer's RUT (Chile, optional) or EIN (US, required). */
   employerRut: string;
   contractType: "indefinite" | "fixed_term";
   startsOn: string;
   endsOn: string;
+  /** Monthly for a Chilean regime, annual for a US one. */
   baseSalaryText: string;
   gratification: "legal" | "none";
   pensionFund: string;
@@ -59,14 +68,30 @@ export interface RegimeForm {
   healthPlanText: string;
   /** The plan's currency as stored (UF for a new plan; a peso plan stays pesos). */
   healthPlanCurrency: string;
-  /** The regime's currency as stored (pesos). */
+  /** The regime's currency as stored (pesos for Chile, dollars for the US). */
   currency: string;
   lines: RegimeFormLine[];
+  /** US only: a pay date of the schedule (every 14 days from it). */
+  payAnchorDate: string;
+  w4Status: UsRegimeElectionsDto["w4_filing_status"];
+  /** US only: rates typed as percents of gross, cafeteria amounts per pay period. */
+  k401PctText: string;
+  matchPctText: string;
+  medicalText: string;
+  dentalVisionText: string;
+  hsaText: string;
 }
 
 /** The form fields an error is shown under (`lines` errors name their row). */
 export type RegimeFormField =
   | "employer_name"
+  | "employer_rut"
+  | "pay_anchor_date"
+  | "us_elections.retirement_401k_rate"
+  | "us_elections.employer_match_rate"
+  | "us_elections.medical"
+  | "us_elections.dental_vision"
+  | "us_elections.hsa"
   | "starts_on"
   | "ends_on"
   | "base_salary"
@@ -77,9 +102,10 @@ export type RegimeFormField =
 
 export type RegimeFormErrors = Partial<Record<RegimeFormField, string>>;
 
-export type RegimeFormResult = { ok: true; body: ClIncomeRegimeBody } | { ok: false; errors: RegimeFormErrors };
+export type RegimeFormResult = { ok: true; body: IncomeRegimeBody } | { ok: false; errors: RegimeFormErrors };
 
 export const emptyRegimeForm = (): RegimeForm => ({
+  jurisdiction: "cl",
   employerName: "",
   employerRut: "",
   contractType: "indefinite",
@@ -93,7 +119,20 @@ export const emptyRegimeForm = (): RegimeForm => ({
   healthPlanCurrency: DEFAULT_HEALTH_PLAN_CURRENCY,
   currency: HOME_CURRENCY,
   lines: [],
+  payAnchorDate: "",
+  w4Status: "single",
+  k401PctText: "0",
+  matchPctText: "0",
+  medicalText: "0",
+  dentalVisionText: "0",
+  hsaText: "0",
 });
+
+/** The form under another payroll: the fields both share stay, the salary's currency follows. */
+export function withJurisdiction(form: RegimeForm, jurisdiction: RegimeJurisdiction): RegimeForm {
+  if (form.jurisdiction === jurisdiction) return form;
+  return { ...form, jurisdiction, currency: jurisdiction === "us" ? US_REGIME_CURRENCY : HOME_CURRENCY };
+}
 
 export function newRegimeLine(side: RegimeLineSide): RegimeFormLine {
   return { side, kind: REGIME_LINE_KINDS[side][0], taxable: side === "haber", label: "", amountText: "", currency: HOME_CURRENCY };
@@ -104,9 +143,34 @@ export function kindForSide(side: RegimeLineSide, kind: string): string {
   return (REGIME_LINE_KINDS[side] as readonly string[]).includes(kind) ? kind : REGIME_LINE_KINDS[side][0];
 }
 
+/** A rate stored as a fraction of gross, typed as a percent. */
+const percentText = (fraction: number) => formatNumberInput(Math.round(fraction * 1_000_000) / 10_000);
+
 /** The form of a stored regime (edit) or of the payslip prefill (new); the prefill may lack the AFP. */
-export function regimeToForm(r: ClIncomeRegimeDraftDto | IncomeRegimePrefillDto): RegimeForm {
+export function regimeToForm(r: IncomeRegimeDraftDto | IncomeRegimePrefillDto): RegimeForm {
+  if (r.jurisdiction === "us") {
+    const e = r.us_elections;
+    return {
+      ...emptyRegimeForm(),
+      jurisdiction: "us",
+      employerName: r.employer_name,
+      employerRut: r.employer_rut,
+      startsOn: r.starts_on,
+      endsOn: r.ends_on ?? "",
+      baseSalaryText: formatNumberInput(r.base_salary),
+      currency: r.currency,
+      payAnchorDate: r.pay_anchor_date,
+      w4Status: e.w4_filing_status,
+      k401PctText: percentText(e.retirement_401k_rate),
+      matchPctText: percentText(e.employer_match_rate),
+      medicalText: formatNumberInput(e.medical),
+      dentalVisionText: formatNumberInput(e.dental_vision),
+      hsaText: formatNumberInput(e.hsa),
+    };
+  }
   return {
+    ...emptyRegimeForm(),
+    jurisdiction: "cl",
     employerName: r.employer_name,
     employerRut: r.employer_rut ?? "",
     contractType: r.contract_type,
@@ -139,6 +203,23 @@ function positiveAmount(text: string, t: (key: string) => string): { value: numb
   return { value: parsed.value };
 }
 
+/** A typed amount that may be zero (an empty field reads as required): its value, or the message. */
+function notNegativeAmount(text: string, t: (key: string) => string): { value: number } | { error: string } {
+  const parsed = parseNumberInput(text);
+  if (!parsed.ok) return { error: parsed.message };
+  if (parsed.value == null) return { error: t("incomeRegime.errors.required") };
+  if (!(parsed.value >= 0)) return { error: t("incomeRegime.errors.notNegative") };
+  return { value: parsed.value };
+}
+
+/** A typed percent between 0 and 100: its value as a fraction of one, or the message. */
+function percentFraction(text: string, t: (key: string) => string): { value: number } | { error: string } {
+  const amount = notNegativeAmount(text, t);
+  if ("error" in amount) return amount;
+  if (amount.value > 100) return { error: t("incomeRegime.errors.percent") };
+  return { value: Math.round(amount.value * 10_000) / 1_000_000 };
+}
+
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The request body of a form, or the per-field messages of what the form itself can tell. */
@@ -149,6 +230,7 @@ export function regimeFormToBody(form: RegimeForm, t: (key: string) => string): 
   if (form.endsOn !== "" && !ISO_DAY.test(form.endsOn)) {
     errors.ends_on = t("incomeRegime.errors.date");
   }
+  if (form.jurisdiction === "us") return usRegimeFormToBody(form, errors, t);
   if (form.pensionFund.trim() === "") errors.pension_fund = t("incomeRegime.errors.required");
 
   const base = positiveAmount(form.baseSalaryText, t);
@@ -200,10 +282,52 @@ export function regimeFormToBody(form: RegimeForm, t: (key: string) => string): 
   };
 }
 
-/** The form field a server message names («pension_fund: …», «lines[1].amount …»), or null. */
+/** A US W-2 form's body: the EIN, the anchor pay date, the annual salary in dollars and the elections. */
+function usRegimeFormToBody(form: RegimeForm, errors: RegimeFormErrors, t: (key: string) => string): RegimeFormResult {
+  if (form.employerRut.trim() === "") errors.employer_rut = t("incomeRegime.errors.required");
+  if (!ISO_DAY.test(form.payAnchorDate)) errors.pay_anchor_date = t("incomeRegime.errors.required");
+  const base = positiveAmount(form.baseSalaryText, t);
+  if ("error" in base) errors.base_salary = base.error;
+  const k401 = percentFraction(form.k401PctText, t);
+  if ("error" in k401) errors["us_elections.retirement_401k_rate"] = k401.error;
+  const match = percentFraction(form.matchPctText, t);
+  if ("error" in match) errors["us_elections.employer_match_rate"] = match.error;
+  const medical = notNegativeAmount(form.medicalText, t);
+  if ("error" in medical) errors["us_elections.medical"] = medical.error;
+  const dental = notNegativeAmount(form.dentalVisionText, t);
+  if ("error" in dental) errors["us_elections.dental_vision"] = dental.error;
+  const hsa = notNegativeAmount(form.hsaText, t);
+  if ("error" in hsa) errors["us_elections.hsa"] = hsa.error;
+  if ("error" in base || "error" in k401 || "error" in match || "error" in medical || "error" in dental || "error" in hsa || Object.keys(errors).length > 0) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    body: {
+      jurisdiction: "us",
+      employer_name: form.employerName.trim(),
+      employer_rut: form.employerRut.trim(),
+      starts_on: form.startsOn,
+      ends_on: form.endsOn === "" ? null : form.endsOn,
+      pay_anchor_date: form.payAnchorDate,
+      base_salary: base.value,
+      currency: form.currency,
+      us_elections: {
+        w4_filing_status: form.w4Status,
+        retirement_401k_rate: k401.value,
+        employer_match_rate: match.value,
+        medical: medical.value,
+        dental_vision: dental.value,
+        hsa: hsa.value,
+      },
+    },
+  };
+}
+
+/** The form field a server message names («pension_fund: …», «lines[1].amount …», «us_elections.hsa …»), or null. */
 export function serverErrorField(message: string): RegimeFormField | null {
   const m =
-    /^(employer_name|starts_on|ends_on|base_salary|pension_fund|health_plan_amount|health_plan_currency|lines\[\d+\]\.(?:label|amount))\b/.exec(
+    /^(employer_name|employer_rut|starts_on|ends_on|pay_anchor_date|base_salary|pension_fund|health_plan_amount|health_plan_currency|us_elections\.(?:retirement_401k_rate|employer_match_rate|medical|dental_vision|hsa)|lines\[\d+\]\.(?:label|amount))\b/.exec(
       message
     );
   if (!m) return null;

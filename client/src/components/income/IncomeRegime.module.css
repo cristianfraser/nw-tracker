@@ -101,3 +101,19 @@
 .fieldError {
   margin: 0.2rem 0 0;
 }
+
+/* A US regime's pays of the month: one per line, its gross and deductions under its net. */
+.pays {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pays li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}

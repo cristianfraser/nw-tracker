@@ -43,7 +43,7 @@
  */
 import { addDaysIso } from "nw-tracker-contracts";
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
-import { activeRegimesForMonth, isClRegime, listIncomeRegimes, payslipGroupsForMonth, payslipOnFileForRegime, regimePaysMonth, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
+import { activeRegimesForMonth, isClRegime, listIncomeRegimes, payslipGroupsForMonth, payslipOnFileForRegime, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
 import type { RegimeSimulationErrorCode } from "nw-tracker-contracts/dto/incomeRegimes";
 import { noteMatchesPayrollEmployer } from "./payrollWorkEarningsLinking.js";
 import { RegimeSimulationError, type SimulatedPayslip } from "./simulatedPayslip.js";
@@ -129,11 +129,26 @@ function creditAmountIn(line: ProjectionIncomeLine, currency: string): number | 
   return currency === "usd" ? line.amount_usd : null; // convention-ok: an income line carries a dollar account's own dollars in amount_usd
 }
 
-type NetToMatch = { key: string; order: number; employer_name: string; net: number; currency: string; from: string | null };
+type NetToMatch = {
+  key: string;
+  order: number;
+  employer_name: string;
+  net: number;
+  currency: string;
+  from: string | null;
+  /** A US pay's date: a credit nearer it in days is its pay before an earlier pay of the same regime. Null for a Chilean payslip. */
+  pay_date: string | null;
+};
 
-/** Which items (by key) the month's credits pay: greedy, closest amount first, then the item's order. */
+const DAY_MS = 86_400_000;
+
+/**
+ * Which items (by key) the month's credits pay: greedy, nearest a US pay's date first (one regime's
+ * pays share a net, so the date tells them apart; 0 for a Chilean payslip), then the closest amount,
+ * then the item's order.
+ */
 function assignNetCredits(items: readonly NetToMatch[], credits: readonly ProjectionIncomeLine[]): Set<string> {
-  const pairs: { key: string; order: number; movementId: number; distance: number }[] = [];
+  const pairs: { key: string; order: number; movementId: number; distance: number; days: number }[] = [];
   for (const it of items) {
     for (const c of credits) {
       if (it.from != null && c.received_on < it.from) continue;
@@ -142,11 +157,12 @@ function assignNetCredits(items: readonly NetToMatch[], credits: readonly Projec
       const distance = Math.abs(amount - it.net);
       const named = noteMatchesPayrollEmployer("", c.description, it.employer_name);
       if (distance <= it.net * NET_RECEIVED_ANY_TOLERANCE || (named && distance <= it.net * NET_RECEIVED_NAMED_TOLERANCE)) {
-        pairs.push({ key: it.key, order: it.order, movementId: c.movement_id, distance });
+        const days = it.pay_date == null ? 0 : Math.abs(Date.parse(c.received_on) - Date.parse(it.pay_date)) / DAY_MS;
+        pairs.push({ key: it.key, order: it.order, movementId: c.movement_id, distance, days });
       }
     }
   }
-  pairs.sort((a, b) => a.distance - b.distance || a.order - b.order || a.movementId - b.movementId);
+  pairs.sort((a, b) => a.days - b.days || a.distance - b.distance || a.order - b.order || a.movementId - b.movementId);
   const paid = new Set<string>();
   const used = new Set<number>();
   for (const p of pairs) {
@@ -186,7 +202,8 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
 
   // US regimes: one item per pay date landing in the month and not on file.
   for (const regime of listIncomeRegimes()) {
-    if (isClRegime(regime) || !regimePaysMonth(regime, month)) continue;
+    // No days gate: a pay scheduled on the start may land in the month before it (a holiday).
+    if (isClRegime(regime)) continue;
     try {
       for (const pay of usRegimePaysOfMonth(regime, month)) {
         if (!pay.on_file) pending.push({ jurisdiction: "us", regime, currency: regime.currency, stub: pay.stub });
@@ -207,6 +224,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
       net: p.jurisdiction === "cl" ? p.payslip.net : p.stub.net,
       currency: p.currency,
       from: p.jurisdiction === "cl" ? null : addDaysIso(p.stub.payDate, -US_NET_RECEIVED_EARLY_DAYS),
+      pay_date: p.jurisdiction === "cl" ? null : p.stub.payDate,
     })),
     incomeLines.filter((l) => l.received_on.slice(0, 7) === month)
   );

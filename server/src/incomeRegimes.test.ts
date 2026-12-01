@@ -474,6 +474,24 @@ describe("a US regime's projection, one item per pay", () => {
     expect(currentMonthIncomeProjection("2025-07-20", [pesos])!.items.filter((i) => i.net_received)).toEqual([]);
   });
 
+  it("a credit is the pay of its own date, even when an earlier pay of the regime nets the same", () => {
+    const tx = createIncomeRegime(US_2025);
+    const { second } = stubs2025();
+    const items = currentMonthIncomeProjection("2025-07-20", [usCredit("2025-07-18", second.net)])!.items.filter((i) => i.regime_id === tx.id);
+    expect(items.map((i) => [i.expected_on, i.net_received])).toEqual([
+      ["2025-07-03", false],
+      ["2025-07-18", true],
+    ]);
+  });
+
+  it("projects a pay scheduled on the start that lands in the month before it", () => {
+    // January 1, 2025 is a bank holiday: the first pay lands on December 31, 2024.
+    const tx = createIncomeRegime({ ...US_2025, starts_on: "2025-01-01", pay_anchor_date: "2025-01-01" });
+    const items = currentMonthIncomeProjection("2024-12-20", [])!.items.filter((i) => i.regime_id === tx.id);
+    expect(items.map((i) => [i.jurisdiction, i.expected_on])).toEqual([["us", "2024-12-31"]]);
+    expect(regimeMonthSimulation(tx, tx.id, "2024-12")).toMatchObject({ expected_on: "2024-12-31", us_pays: [{ pay_date: "2024-12-31", on_file: false }] });
+  });
+
   it("a stub on file within three days of a pay is that pay, and the next one continues from it", () => {
     const tx = createIncomeRegime(US_2025);
     const { first, second } = stubs2025();

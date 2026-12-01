@@ -5719,6 +5719,37 @@
       "indefinite": { "en": "Indefinite contract", "es": "Contrato indefinido" },
       "fixed_term": { "en": "Fixed-term contract", "es": "Contrato a plazo fijo" }
     },
+    "jurisdiction": { "en": "Payroll", "es": "Nómina" },
+    "jurisdictionOption": {
+      "cl": { "en": "Chile (monthly liquidación)", "es": "Chile (liquidación mensual)" },
+      "us": { "en": "United States (W-2, biweekly)", "es": "Estados Unidos (W-2, quincenal)" }
+    },
+    "jurisdictionFact": { "us": { "en": "US W-2 job", "es": "Empleo W-2 en EE. UU." } },
+    "employerEin": { "en": "Employer EIN", "es": "EIN del empleador" },
+    "payAnchorDate": { "en": "A pay date", "es": "Una fecha de pago" },
+    "payAnchorHint": {
+      "en": "A scheduled pay date (as scheduled, before any holiday move): the job pays every 14 days from it.",
+      "es": "Una fecha de pago programada (la del calendario, antes de moverla por un feriado): el empleo paga cada 14 días desde ella."
+    },
+    "annualSalary": { "en": "Annual salary (USD)", "es": "Sueldo anual (USD)" },
+    "annualSalaryFact": { "en": "Annual salary", "es": "Sueldo anual" },
+    "usPayRule": { "en": "Paid every 14 days from {{date}}", "es": "Pago cada 14 días desde el {{date}}" },
+    "w4Status": { "en": "W-4 filing status", "es": "Estado civil del W-4" },
+    "w4Option": {
+      "single": { "en": "Single", "es": "Soltero" },
+      "married_jointly": { "en": "Married filing jointly", "es": "Casado, declaración conjunta" }
+    },
+    "retirement401kPct": { "en": "401(k) deferral (% of gross)", "es": "Aporte 401(k) (% del bruto)" },
+    "employerMatchPct": { "en": "Employer match (% of gross)", "es": "Aporte del empleador (% del bruto)" },
+    "perPeriodHint": { "en": "Per pay period, in dollars.", "es": "Por período de pago, en dólares." },
+    "medical": { "en": "Medical", "es": "Seguro médico" },
+    "dentalVision": { "en": "Dental and vision", "es": "Dental y visión" },
+    "hsa": { "en": "HSA", "es": "HSA" },
+    "usPays": { "en": "Pays this month", "es": "Pagos de este mes" },
+    "usPayOnFile": { "en": "{{date}}: pay stub on file", "es": "{{date}}: liquidación registrada" },
+    "usPayNet": { "en": "{{date}}: net {{net}}", "es": "{{date}}: líquido {{net}}" },
+    "usPayDetail": { "en": "gross {{gross}} · deductions {{deductions}}", "es": "bruto {{gross}} · descuentos {{deductions}}" },
+    "noUsPayThisMonth": { "en": "No pay date this month", "es": "Sin fecha de pago este mes" },
     "titleNew": { "en": "New income regime", "es": "Nuevo régimen de ingresos" },
     "titleEdit": { "en": "Edit income regime", "es": "Editar régimen de ingresos" },
     "prefillHint": {
@@ -5773,7 +5804,9 @@
     "errors": {
       "required": { "en": "Required", "es": "Obligatorio" },
       "positive": { "en": "Must be greater than zero", "es": "Debe ser mayor que cero" },
-      "date": { "en": "Not a valid day", "es": "Día no válido" }
+      "date": { "en": "Not a valid day", "es": "Día no válido" },
+      "percent": { "en": "Between 0 and 100", "es": "Entre 0 y 100" },
+      "notNegative": { "en": "Must not be negative", "es": "No puede ser negativo" }
     }
   },
   "income": {

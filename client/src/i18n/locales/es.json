@@ -1891,6 +1891,36 @@
       "indefinite": "Contrato indefinido",
       "fixed_term": "Contrato a plazo fijo"
     },
+    "jurisdiction": "Nómina",
+    "jurisdictionOption": {
+      "cl": "Chile (liquidación mensual)",
+      "us": "Estados Unidos (W-2, quincenal)"
+    },
+    "jurisdictionFact": {
+      "us": "Empleo W-2 en EE. UU."
+    },
+    "employerEin": "EIN del empleador",
+    "payAnchorDate": "Una fecha de pago",
+    "payAnchorHint": "Una fecha de pago programada (la del calendario, antes de moverla por un feriado): el empleo paga cada 14 días desde ella.",
+    "annualSalary": "Sueldo anual (USD)",
+    "annualSalaryFact": "Sueldo anual",
+    "usPayRule": "Pago cada 14 días desde el {{date}}",
+    "w4Status": "Estado civil del W-4",
+    "w4Option": {
+      "single": "Soltero",
+      "married_jointly": "Casado, declaración conjunta"
+    },
+    "retirement401kPct": "Aporte 401(k) (% del bruto)",
+    "employerMatchPct": "Aporte del empleador (% del bruto)",
+    "perPeriodHint": "Por período de pago, en dólares.",
+    "medical": "Seguro médico",
+    "dentalVision": "Dental y visión",
+    "hsa": "HSA",
+    "usPays": "Pagos de este mes",
+    "usPayOnFile": "{{date}}: liquidación registrada",
+    "usPayNet": "{{date}}: líquido {{net}}",
+    "usPayDetail": "bruto {{gross}} · descuentos {{deductions}}",
+    "noUsPayThisMonth": "Sin fecha de pago este mes",
     "titleNew": "Nuevo régimen de ingresos",
     "titleEdit": "Editar régimen de ingresos",
     "prefillHint": "Valores tomados de tu última liquidación; corrige lo que haya cambiado.",
@@ -1939,7 +1969,9 @@
     "errors": {
       "required": "Obligatorio",
       "positive": "Debe ser mayor que cero",
-      "date": "Día no válido"
+      "date": "Día no válido",
+      "percent": "Entre 0 y 100",
+      "notNegative": "No puede ser negativo"
     }
   },
   "income": {

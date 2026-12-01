@@ -9,6 +9,7 @@ import {
   regimeFormToBody,
   regimeToForm,
   serverErrorField,
+  withJurisdiction,
   type RegimeForm,
 } from "./incomeRegimeForm";
 
@@ -207,5 +208,73 @@ describe("payslip segments", () => {
     const segs = [{ regime_id: 1 }, { regime_id: 2 }];
     expect(isLastSegmentRegime(segs, 2)).toBe(true);
     expect(isLastSegmentRegime(segs, 1)).toBe(false);
+  });
+});
+
+describe("a US W-2 regime's form", () => {
+  function usFilled(): RegimeForm {
+    return {
+      ...withJurisdiction(emptyRegimeForm(), "us"),
+      employerName: " Northwind Labs ",
+      employerRut: " 89-0000001 ",
+      startsOn: "2024-04-15",
+      payAnchorDate: "2024-04-19",
+      baseSalaryText: "130000",
+      k401PctText: "6",
+      matchPctText: "4",
+      medicalText: "100",
+      dentalVisionText: "10",
+      hsaText: "50",
+    };
+  }
+
+  it("builds the body: the EIN, the anchor, the annual salary in dollars, rates as fractions", () => {
+    expect(regimeFormToBody(usFilled(), t)).toEqual({
+      ok: true,
+      body: {
+        jurisdiction: "us",
+        employer_name: "Northwind Labs",
+        employer_rut: "89-0000001",
+        starts_on: "2024-04-15",
+        ends_on: null,
+        pay_anchor_date: "2024-04-19",
+        base_salary: 130_000,
+        currency: "usd",
+        us_elections: { w4_filing_status: "single", retirement_401k_rate: 0.06, employer_match_rate: 0.04, medical: 100, dental_vision: 10, hsa: 50 },
+      },
+    });
+  });
+
+  it("round-trips a stored US regime into the body it came from", () => {
+    const r = regimeFormToBody(usFilled(), t);
+    if (!r.ok || r.body.jurisdiction !== "us") throw new Error("expected a US body");
+    const form = regimeToForm({ ...r.body, ends_on: null, pay_period: "biweekly", pay_day_rule: "anchor" });
+    expect(regimeFormToBody(form, t)).toEqual(r);
+  });
+
+  it("names what it refuses: the EIN, the anchor, a percent over 100, a negative amount", () => {
+    const r = regimeFormToBody({ ...usFilled(), employerRut: "", payAnchorDate: "", k401PctText: "101", hsaText: "-1" }, t);
+    expect(r).toEqual({
+      ok: false,
+      errors: {
+        employer_rut: "incomeRegime.errors.required",
+        pay_anchor_date: "incomeRegime.errors.required",
+        "us_elections.retirement_401k_rate": "incomeRegime.errors.percent",
+        "us_elections.hsa": "incomeRegime.errors.notNegative",
+      },
+    });
+  });
+
+  it("keeps the shared fields across a payroll switch, the currency following it", () => {
+    const us = usFilled();
+    const cl = withJurisdiction(us, "cl");
+    expect(cl).toMatchObject({ jurisdiction: "cl", employerName: us.employerName, startsOn: us.startsOn, currency: "clp" });
+    expect(withJurisdiction(cl, "us").currency).toBe("usd");
+  });
+
+  it("reads the US fields a server message names", () => {
+    expect(serverErrorField("employer_rut: a US employer is named by its EIN (NN-NNNNNNN)")).toBe("employer_rut");
+    expect(serverErrorField("pay_anchor_date must not be before starts_on")).toBe("pay_anchor_date");
+    expect(serverErrorField("us_elections.employer_match_rate must be a fraction between 0 and 1")).toBe("us_elections.employer_match_rate");
   });
 });

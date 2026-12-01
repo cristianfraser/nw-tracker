@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@crfrsr/ui";
-import type { ClIncomeRegimeViewDto } from "nw-tracker-contracts/dto";
+import type { IncomeRegimeViewDto } from "nw-tracker-contracts/dto";
 import { DEMO_BUILD } from "../../dashboardPath";
 import { formatMoney } from "../../format";
 import { formatIncomeRegimePesos } from "../../formatNative";
@@ -13,11 +13,13 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { loadableClass } from "../ui/Loadable";
 import { IncomeRegimeDialog } from "./IncomeRegimeDialog";
 import { SimulatedPayslipView } from "./SimulatedPayslipView";
+import { UsRegimePaysView } from "./UsRegimePaysView";
 import styles from "./IncomeRegime.module.css";
 
 /**
  * «Régimen de ingresos»: the salaried jobs declared as income regimes, each with the current
- * month's simulated payslip, and the form to declare, edit or delete one. One rendering at every
+ * month's simulation — a Chilean regime's payslip, a US W-2 regime's pays of the month — and the
+ * form to declare, edit or delete one. One rendering at every
  * width (the rows wrap). The write actions are not drawn on the read-only demo.
  */
 export function IncomeRegimeTile() {
@@ -25,21 +27,19 @@ export function IncomeRegimeTile() {
   const query = useIncomeRegimes();
   const { data } = query;
   const remove = useDeleteIncomeRegimeMutation();
-  const [dialog, setDialog] = useState<{ regime: ClIncomeRegimeViewDto | null } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ClIncomeRegimeViewDto | null>(null);
+  const [dialog, setDialog] = useState<{ regime: IncomeRegimeViewDto | null } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<IncomeRegimeViewDto | null>(null);
   const canWrite = !DEMO_BUILD;
-  // The form declares Chilean regimes; a US regime is listed and edited from its own form
-  // (docs/us-income-regime-plan.md, W4).
-  const regimes = (data?.regimes ?? []).filter((r): r is ClIncomeRegimeViewDto => r.jurisdiction === "cl");
+  const regimes = data?.regimes ?? [];
   const loading = queryShowsLoading(query);
   const loadError = queryLoadError(query);
   const loadErrorText = loadError ? (loadError instanceof Error ? loadError.message : t("common.loadFailed")) : null;
 
-  const openDialog = (regime: ClIncomeRegimeViewDto | null) => {
+  const openDialog = (regime: IncomeRegimeViewDto | null) => {
     remove.reset();
     setDialog({ regime });
   };
-  const askDelete = (r: ClIncomeRegimeViewDto) => {
+  const askDelete = (r: IncomeRegimeViewDto) => {
     remove.reset();
     setDeleteTarget(r);
   };
@@ -76,28 +76,47 @@ export function IncomeRegimeTile() {
                 </div>
               ) : null}
             </div>
-            <ul className={`muted ${styles.facts}`}>
-              <li>{t(`incomeRegime.contract.${r.contract_type}`)}</li>
-              <li>
-                {t("incomeRegime.baseSalaryFact")} <span className="mono">{formatIncomeRegimePesos(r.base_salary)}</span>
-              </li>
-              <li>{t("incomeRegime.payDayRule")}</li>
-              <li>
-                {r.starts_on}
-                {r.ends_on ? ` → ${r.ends_on}` : ""}
-              </li>
-              {r.health_plan_amount != null && r.health_plan_currency ? (
-                <li>{formatMoney({ value: r.health_plan_amount, currency: r.health_plan_currency })}</li>
-              ) : null}
-            </ul>
-            {r.simulated && !isLastSegmentRegime(r.simulated.segments, r.id) ? (
-              <p className="muted">{t("incomeRegime.paidInOnePayslip")}</p>
-            ) : r.simulated ? (
-              <SimulatedPayslipView payslip={r.simulated} expectedOn={r.expected_on} />
-            ) : r.simulation_error ? (
-              <p className="muted">{regimeSimulationErrorLine(t, r.simulation_error.code)}</p>
+            {r.jurisdiction === "us" ? (
+              <>
+                <ul className={`muted ${styles.facts}`}>
+                  <li>{t("incomeRegime.jurisdictionFact.us")}</li>
+                  <li>
+                    {t("incomeRegime.annualSalaryFact")} <span className="mono">{formatMoney({ value: r.base_salary, currency: r.currency })}</span>
+                  </li>
+                  <li>{t("incomeRegime.usPayRule", { date: r.pay_anchor_date })}</li>
+                  <li>
+                    {r.starts_on}
+                    {r.ends_on ? ` → ${r.ends_on}` : ""}
+                  </li>
+                </ul>
+                <UsRegimePaysView pays={r.us_pays ?? []} error={r.simulation_error} />
+              </>
             ) : (
-              <p className="muted">{t("incomeRegime.noSalaryThisMonth")}</p>
+              <>
+                <ul className={`muted ${styles.facts}`}>
+                  <li>{t(`incomeRegime.contract.${r.contract_type}`)}</li>
+                  <li>
+                    {t("incomeRegime.baseSalaryFact")} <span className="mono">{formatIncomeRegimePesos(r.base_salary)}</span>
+                  </li>
+                  <li>{t("incomeRegime.payDayRule")}</li>
+                  <li>
+                    {r.starts_on}
+                    {r.ends_on ? ` → ${r.ends_on}` : ""}
+                  </li>
+                  {r.health_plan_amount != null && r.health_plan_currency ? (
+                    <li>{formatMoney({ value: r.health_plan_amount, currency: r.health_plan_currency })}</li>
+                  ) : null}
+                </ul>
+                {r.simulated && !isLastSegmentRegime(r.simulated.segments, r.id) ? (
+                  <p className="muted">{t("incomeRegime.paidInOnePayslip")}</p>
+                ) : r.simulated ? (
+                  <SimulatedPayslipView payslip={r.simulated} expectedOn={r.expected_on} />
+                ) : r.simulation_error ? (
+                  <p className="muted">{regimeSimulationErrorLine(t, r.simulation_error.code)}</p>
+                ) : (
+                  <p className="muted">{t("incomeRegime.noSalaryThisMonth")}</p>
+                )}
+              </>
             )}
           </div>
         ))}

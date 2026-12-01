@@ -47,10 +47,18 @@ export function usRegimePaysOfMonth(regime: UsRegimeTerms, periodMonth: string):
   if (dates.length === 0) return [];
   const year = Number(periodMonth.slice(0, 4));
   const onFile = usPayStubsOfEmployer(regime.employer_rut, year);
+  // A pay near New Year may have its stub dated in the other year: it still is that pay.
+  const month = Number(periodMonth.slice(5, 7));
+  const nearYearEdge = [
+    ...(month === 1 ? usPayStubsOfEmployer(regime.employer_rut, year - 1) : []),
+    ...(month === 12 ? usPayStubsOfEmployer(regime.employer_rut, year + 1) : []),
+  ];
   const simulated: UsW2Stub[] = [];
   return dates.map((date): UsRegimePay => {
     const paidMs = Date.parse(date.paid);
-    if (onFile.some((s) => Math.abs(Date.parse(s.payDate) - paidMs) <= US_STUB_ON_FILE_DAYS * DAY_MS)) return { date, on_file: true, stub: null };
+    if ([...onFile, ...nearYearEdge].some((s) => Math.abs(Date.parse(s.payDate) - paidMs) <= US_STUB_ON_FILE_DAYS * DAY_MS)) {
+      return { date, on_file: true, stub: null };
+    }
     if (!US_TAX_YEARS[year]) throw new RegimeSimulationError("no_us_tax_year", `income regime: the US law table lists no ${year} (pay date ${date.paid})`);
     const e = regime.us_elections;
     const stub = simulateUsPayStub({

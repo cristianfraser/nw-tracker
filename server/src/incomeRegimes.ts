@@ -662,8 +662,9 @@ function usRegimeMonthSimulation(regime: UsIncomeRegimeDraft, periodMonth: strin
  * pays of the month (`usRegimeMonthSimulation`).
  */
 export function regimeMonthSimulation(regime: IncomeRegimeDraft, selfId: number | null, periodMonth: string): RegimeMonthSimulation | null {
-  if (!regimePaysMonth(regime, periodMonth)) return null;
+  // A US regime's pays decide its month: one scheduled on its start may land in the month before it.
   if (!isClRegime(regime)) return usRegimeMonthSimulation(regime, periodMonth);
+  if (!regimePaysMonth(regime, periodMonth)) return null;
   // The projection's own grouping over every stored Chilean regime, the draft in its stored self's place.
   const self: PayslipGroupRegime = { ...regime, id: selfId };
   const stored: PayslipGroupRegime[] = listClIncomeRegimes().filter((o) => o.id !== selfId);

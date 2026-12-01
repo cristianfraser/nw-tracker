@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input } from "@crfrsr/ui";
 import type {
   IncomeRegimePrefillDto,
-  ClIncomeRegimeViewDto,
   IncomeRegimeViewDto,
   PayslipPrefillErrorDto,
   RegimeSimulationErrorDto,
+  UsRegimePayDto,
 } from "nw-tracker-contracts/dto";
 import { useTranslation } from "../../i18n";
 import { payslipPrefillErrorText, regimeSimulationErrorLine } from "../../incomeRegimeErrors";
@@ -20,6 +20,7 @@ import {
   regimeFormToBody,
   regimeToForm,
   serverErrorField,
+  withJurisdiction,
   type RegimeForm,
   type RegimeFormField,
   type RegimeFormLine,
@@ -27,16 +28,24 @@ import {
 } from "../../incomeRegimeForm";
 import { Modal } from "../ui/Modal";
 import { SimulatedPayslipView } from "./SimulatedPayslipView";
+import { UsRegimePaysView } from "./UsRegimePaysView";
 import styles from "./IncomeRegime.module.css";
 
 const PREVIEW_DELAY_MS = 500;
 
-type Preview = { simulated: IncomeRegimeViewDto["simulated"]; expectedOn: string | null; error: RegimeSimulationErrorDto | null };
+type Preview = {
+  simulated: IncomeRegimeViewDto["simulated"];
+  expectedOn: string | null;
+  error: RegimeSimulationErrorDto | null;
+  usPays: UsRegimePayDto[] | null;
+};
 
 /**
- * Declares or edits an income regime. A new one starts from the contract values of the latest
- * payslip on file (`prefill`); the preview below the form is the server's simulated payslip of the
- * current month for the values typed so far. Validation messages of a refused preview or save are
+ * Declares or edits an income regime of either payroll: a Chilean monthly liquidación, or a US
+ * W-2 job paid every 14 days (the payroll picker heads the form; the fields follow it). A new one
+ * starts from the contract values of the latest Chilean payslip on file (`prefill`); the preview
+ * below the form is the server's simulation of the current month for the values typed so far (a
+ * Chilean payslip, or the US job's pays of the month). Validation messages of a refused preview or save are
  * shown as the server returns them (under the field they name); typed errors (no parameters, no
  * rate…) are worded by code.
  */
@@ -50,7 +59,7 @@ export function IncomeRegimeDialog({
 }: {
   open: boolean;
   /** The regime to edit; null = a new one. */
-  regime: ClIncomeRegimeViewDto | null;
+  regime: IncomeRegimeViewDto | null;
   prefill: IncomeRegimePrefillDto | null;
   /** Why the latest payslip gave no prefill; null when it did or there is none. */
   prefillError: PayslipPrefillErrorDto | null;
@@ -97,7 +106,7 @@ export function IncomeRegimeDialog({
       simulate.mutate(regime ? { ...r.body, id: regime.id } : r.body, {
         onSuccess: (res) => {
           if (seq !== requestSeq.current) return;
-          setPreview({ simulated: res.simulated, expectedOn: res.expected_on, error: res.simulation_error });
+          setPreview({ simulated: res.simulated, expectedOn: res.expected_on, error: res.simulation_error, usPays: res.us_pays });
           setPreviewError(null);
         },
         onError: (e) => {
@@ -141,6 +150,18 @@ export function IncomeRegimeDialog({
   };
 
   const planInPesos = form.healthPlanCurrency !== DEFAULT_HEALTH_PLAN_CURRENCY;
+  const isUs = form.jurisdiction === "us";
+  // Only a Chilean regime needs a published AFP rate to be saved.
+  const blockedByFunds = !isUs && pensionFunds.length === 0;
+  const textField = (field: RegimeFormField, label: string, value: string, onChange: (v: string) => void, hint?: string) => (
+    <div>
+      <Field label={label}>
+        <Input type="text" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+      {hint ? <p className="muted">{hint}</p> : null}
+      {shown(field)}
+    </div>
+  );
 
   return (
     <Modal
@@ -155,149 +176,208 @@ export function IncomeRegimeDialog({
         ) : !regime && prefill ? (
           <p className="muted">{t("incomeRegime.prefillHint")}</p>
         ) : null}
-        {pensionFunds.length === 0 ? <p className="muted">{t("incomeRegime.noPensionFunds")}</p> : null}
+        <Field label={t("incomeRegime.jurisdiction")}>
+          <select value={form.jurisdiction} onChange={(e) => {
+              save.reset();
+              const jurisdiction = e.target.value as RegimeForm["jurisdiction"];
+              setForm((f) => withJurisdiction(f, jurisdiction));
+            }}>
+            <option value="cl">{t("incomeRegime.jurisdictionOption.cl")}</option>
+            <option value="us">{t("incomeRegime.jurisdictionOption.us")}</option>
+          </select>
+        </Field>
+        {blockedByFunds ? <p className="muted">{t("incomeRegime.noPensionFunds")}</p> : null}
         <Field label={t("incomeRegime.employer")}>
           <Input type="text" value={form.employerName} onChange={(e) => set({ employerName: e.target.value })} />
         </Field>
         {shown("employer_name")}
-        <Field label={t("incomeRegime.employerRut")}>
+        <Field label={t(isUs ? "incomeRegime.employerEin" : "incomeRegime.employerRut")}>
           <Input type="text" value={form.employerRut} onChange={(e) => set({ employerRut: e.target.value })} />
         </Field>
-        <Field label={t("incomeRegime.contractType")}>
-          <select
-            value={form.contractType}
-            onChange={(e) => set({ contractType: e.target.value as RegimeForm["contractType"] })}
-          >
-            <option value="indefinite">{t("incomeRegime.contract.indefinite")}</option>
-            <option value="fixed_term">{t("incomeRegime.contract.fixed_term")}</option>
-          </select>
-        </Field>
-        <div className={styles.pair}>
-          <div>
-            <Field label={t("incomeRegime.startsOn")}>
-              <Input type="date" value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
-            </Field>
-            {shown("starts_on")}
-          </div>
-          <div>
-            <Field label={t("incomeRegime.endsOn")}>
-              <Input type="date" value={form.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
-            </Field>
-            <p className="muted">{t("incomeRegime.endsOnHint")}</p>
-            {shown("ends_on")}
-          </div>
-        </div>
-        <Field label={t("incomeRegime.baseSalary")}>
-          <Input
-            type="text"
-            inputMode="decimal"
-            value={form.baseSalaryText}
-            onChange={(e) => set({ baseSalaryText: e.target.value })}
-          />
-        </Field>
-        {shown("base_salary")}
-        <Field label={t("incomeRegime.gratification")}>
-          <select
-            value={form.gratification}
-            onChange={(e) => set({ gratification: e.target.value as RegimeForm["gratification"] })}
-          >
-            <option value="legal">{t("incomeRegime.gratificationOption.legal")}</option>
-            <option value="none">{t("incomeRegime.gratificationOption.none")}</option>
-          </select>
-        </Field>
-        <Field label={t("incomeRegime.pensionFund")}>
-          <select value={form.pensionFund} onChange={(e) => set({ pensionFund: e.target.value })}>
-            <option value="">{t("incomeRegime.pensionFundPick")}</option>
-            {fundOptions.map((k) => (
-              <option key={k} value={k}>
-                {afpDisplayName(k)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {shown("pension_fund")}
-        <div className={styles.pair}>
-          <Field label={t("incomeRegime.health")}>
-            <select value={form.healthMode} onChange={(e) => set({ healthMode: e.target.value as RegimeForm["healthMode"] })}>
-              <option value="legal">{t("incomeRegime.healthOption.legal")}</option>
-              <option value="plan">{t("incomeRegime.healthOption.plan")}</option>
-            </select>
-          </Field>
-          {form.healthMode === "plan" ? (
-            <div>
-              <Field label={t(planInPesos ? "incomeRegime.healthPlanPesos" : "incomeRegime.healthPlanUf")}>
-                <Input
-                  type="text"
-                  inputMode="decimal"
-                  value={form.healthPlanText}
-                  onChange={(e) => set({ healthPlanText: e.target.value })}
-                />
-              </Field>
-              {shown("health_plan_amount")}
+        {shown("employer_rut")}
+        {isUs ? (
+          <>
+            <div className={styles.pair}>
+              <div>
+                <Field label={t("incomeRegime.startsOn")}>
+                  <Input type="date" value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
+                </Field>
+                {shown("starts_on")}
+              </div>
+              <div>
+                <Field label={t("incomeRegime.endsOn")}>
+                  <Input type="date" value={form.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
+                </Field>
+                <p className="muted">{t("incomeRegime.endsOnHint")}</p>
+                {shown("ends_on")}
+              </div>
             </div>
-          ) : null}
-        </div>
-
-        <h4>{t("incomeRegime.extraLines")}</h4>
-        {form.lines.map((l, i) => (
-          <div key={i} className={styles.lineRow}>
-            <Field label={t("incomeRegime.lineSide")}>
-              <select
-                value={l.side}
-                onChange={(e) => {
-                  const side = e.target.value as RegimeLineSide;
-                  setLine(i, { side, kind: kindForSide(side, l.kind), taxable: side === "haber" ? l.taxable : false });
-                }}
-              >
-                <option value="haber">{t("incomeRegime.side.haber")}</option>
-                <option value="descuento">{t("incomeRegime.side.descuento")}</option>
+            <div>
+              <Field label={t("incomeRegime.payAnchorDate")}>
+                <Input type="date" value={form.payAnchorDate} onChange={(e) => set({ payAnchorDate: e.target.value })} />
+              </Field>
+              <p className="muted">{t("incomeRegime.payAnchorHint")}</p>
+              {shown("pay_anchor_date")}
+            </div>
+            {textField("base_salary", t("incomeRegime.annualSalary"), form.baseSalaryText, (v) => set({ baseSalaryText: v }))}
+            <Field label={t("incomeRegime.w4Status")}>
+              <select value={form.w4Status} onChange={(e) => set({ w4Status: e.target.value as RegimeForm["w4Status"] })}>
+                <option value="single">{t("incomeRegime.w4Option.single")}</option>
+                <option value="married_jointly">{t("incomeRegime.w4Option.married_jointly")}</option>
               </select>
             </Field>
-            <Field label={t("incomeRegime.lineKind")}>
-              <select value={l.kind} onChange={(e) => setLine(i, { kind: e.target.value })}>
-                {REGIME_LINE_KINDS[l.side].map((k) => (
+            <div className={styles.pair}>
+              {textField("us_elections.retirement_401k_rate", t("incomeRegime.retirement401kPct"), form.k401PctText, (v) => set({ k401PctText: v }))}
+              {textField("us_elections.employer_match_rate", t("incomeRegime.employerMatchPct"), form.matchPctText, (v) => set({ matchPctText: v }))}
+            </div>
+            <p className="muted">{t("incomeRegime.perPeriodHint")}</p>
+            <div className={styles.pair}>
+              {textField("us_elections.medical", t("incomeRegime.medical"), form.medicalText, (v) => set({ medicalText: v }))}
+              {textField("us_elections.dental_vision", t("incomeRegime.dentalVision"), form.dentalVisionText, (v) => set({ dentalVisionText: v }))}
+              {textField("us_elections.hsa", t("incomeRegime.hsa"), form.hsaText, (v) => set({ hsaText: v }))}
+            </div>
+          </>
+        ) : (
+          <>
+            <Field label={t("incomeRegime.contractType")}>
+              <select
+                value={form.contractType}
+                onChange={(e) => set({ contractType: e.target.value as RegimeForm["contractType"] })}
+              >
+                <option value="indefinite">{t("incomeRegime.contract.indefinite")}</option>
+                <option value="fixed_term">{t("incomeRegime.contract.fixed_term")}</option>
+              </select>
+            </Field>
+            <div className={styles.pair}>
+              <div>
+                <Field label={t("incomeRegime.startsOn")}>
+                  <Input type="date" value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
+                </Field>
+                {shown("starts_on")}
+              </div>
+              <div>
+                <Field label={t("incomeRegime.endsOn")}>
+                  <Input type="date" value={form.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
+                </Field>
+                <p className="muted">{t("incomeRegime.endsOnHint")}</p>
+                {shown("ends_on")}
+              </div>
+            </div>
+            <Field label={t("incomeRegime.baseSalary")}>
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={form.baseSalaryText}
+                onChange={(e) => set({ baseSalaryText: e.target.value })}
+              />
+            </Field>
+            {shown("base_salary")}
+            <Field label={t("incomeRegime.gratification")}>
+              <select
+                value={form.gratification}
+                onChange={(e) => set({ gratification: e.target.value as RegimeForm["gratification"] })}
+              >
+                <option value="legal">{t("incomeRegime.gratificationOption.legal")}</option>
+                <option value="none">{t("incomeRegime.gratificationOption.none")}</option>
+              </select>
+            </Field>
+            <Field label={t("incomeRegime.pensionFund")}>
+              <select value={form.pensionFund} onChange={(e) => set({ pensionFund: e.target.value })}>
+                <option value="">{t("incomeRegime.pensionFundPick")}</option>
+                {fundOptions.map((k) => (
                   <option key={k} value={k}>
-                    {t(`incomeRegime.kind.${k}`)}
+                    {afpDisplayName(k)}
                   </option>
                 ))}
               </select>
             </Field>
-            <div>
-              <Field label={t("incomeRegime.lineLabel")}>
-                <Input type="text" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} />
+            {shown("pension_fund")}
+            <div className={styles.pair}>
+              <Field label={t("incomeRegime.health")}>
+                <select value={form.healthMode} onChange={(e) => set({ healthMode: e.target.value as RegimeForm["healthMode"] })}>
+                  <option value="legal">{t("incomeRegime.healthOption.legal")}</option>
+                  <option value="plan">{t("incomeRegime.healthOption.plan")}</option>
+                </select>
               </Field>
-              {shown(`lines[${i}].label`)}
+              {form.healthMode === "plan" ? (
+                <div>
+                  <Field label={t(planInPesos ? "incomeRegime.healthPlanPesos" : "incomeRegime.healthPlanUf")}>
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={form.healthPlanText}
+                      onChange={(e) => set({ healthPlanText: e.target.value })}
+                    />
+                  </Field>
+                  {shown("health_plan_amount")}
+                </div>
+              ) : null}
             </div>
-            <div>
-              <Field label={t("incomeRegime.lineAmount")}>
-                <Input
-                  type="text"
-                  inputMode="decimal"
-                  value={l.amountText}
-                  onChange={(e) => setLine(i, { amountText: e.target.value })}
-                />
-              </Field>
-              {shown(`lines[${i}].amount`)}
+
+            <h4>{t("incomeRegime.extraLines")}</h4>
+            {form.lines.map((l, i) => (
+              <div key={i} className={styles.lineRow}>
+                <Field label={t("incomeRegime.lineSide")}>
+                  <select
+                    value={l.side}
+                    onChange={(e) => {
+                      const side = e.target.value as RegimeLineSide;
+                      setLine(i, { side, kind: kindForSide(side, l.kind), taxable: side === "haber" ? l.taxable : false });
+                    }}
+                  >
+                    <option value="haber">{t("incomeRegime.side.haber")}</option>
+                    <option value="descuento">{t("incomeRegime.side.descuento")}</option>
+                  </select>
+                </Field>
+                <Field label={t("incomeRegime.lineKind")}>
+                  <select value={l.kind} onChange={(e) => setLine(i, { kind: e.target.value })}>
+                    {REGIME_LINE_KINDS[l.side].map((k) => (
+                      <option key={k} value={k}>
+                        {t(`incomeRegime.kind.${k}`)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div>
+                  <Field label={t("incomeRegime.lineLabel")}>
+                    <Input type="text" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} />
+                  </Field>
+                  {shown(`lines[${i}].label`)}
+                </div>
+                <div>
+                  <Field label={t("incomeRegime.lineAmount")}>
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={l.amountText}
+                      onChange={(e) => setLine(i, { amountText: e.target.value })}
+                    />
+                  </Field>
+                  {shown(`lines[${i}].amount`)}
+                </div>
+                {l.side === "haber" ? (
+                  <label className={styles.check}>
+                    <input type="checkbox" checked={l.taxable} onChange={(e) => setLine(i, { taxable: e.target.checked })} />
+                    {t("incomeRegime.taxable")}
+                  </label>
+                ) : null}
+                <Button variant="secondary" onClick={() => set({ lines: form.lines.filter((_, j) => j !== i) })}>
+                  {t("incomeRegime.removeLine")}
+                </Button>
+              </div>
+            ))}
+            <div className={styles.actions}>
+              <Button variant="secondary" onClick={() => set({ lines: [...form.lines, newRegimeLine("haber")] })}>
+                {t("incomeRegime.addLine")}
+              </Button>
             </div>
-            {l.side === "haber" ? (
-              <label className={styles.check}>
-                <input type="checkbox" checked={l.taxable} onChange={(e) => setLine(i, { taxable: e.target.checked })} />
-                {t("incomeRegime.taxable")}
-              </label>
-            ) : null}
-            <Button variant="secondary" onClick={() => set({ lines: form.lines.filter((_, j) => j !== i) })}>
-              {t("incomeRegime.removeLine")}
-            </Button>
-          </div>
-        ))}
-        <div className={styles.actions}>
-          <Button variant="secondary" onClick={() => set({ lines: [...form.lines, newRegimeLine("haber")] })}>
-            {t("incomeRegime.addLine")}
-          </Button>
-        </div>
+          </>
+        )}
 
         <h4>{t("incomeRegime.preview")}</h4>
-        {preview?.simulated ? (
+        {preview?.usPays ? (
+          <UsRegimePaysView pays={preview.usPays} error={preview.error} />
+        ) : preview?.simulated ? (
           <SimulatedPayslipView payslip={preview.simulated} expectedOn={preview.expectedOn} />
         ) : preview?.error ? (
           <p className="muted">{regimeSimulationErrorLine(t, preview.error.code)}</p>
@@ -309,7 +389,7 @@ export function IncomeRegimeDialog({
 
         {generalError ? <p className="error">{generalError}</p> : null}
         <div className={styles.actions}>
-          <Button disabled={save.isPending || pensionFunds.length === 0} onClick={onSave}>
+          <Button disabled={save.isPending || blockedByFunds} onClick={onSave}>
             {save.isPending ? t("incomeRegime.saving") : t("incomeRegime.save")}
           </Button>
           <Button variant="secondary" onClick={onClose}>

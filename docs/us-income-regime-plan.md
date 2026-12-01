@@ -1,6 +1,6 @@
 # Income regimes beyond Chile: a US W-2 regime and per-pay-date projections
 
-Status: W1–W3 built (2026-12-01); W4–W5 not started.
+Status: W1–W4 built (2026-12-01); W5 not started.
 
 ## Why
 
@@ -183,8 +183,18 @@ the projection, as decided.
    month with three pays and the transfer month are covered by the rules, not by their own test;
    the overview's conversion of a dollar item has no test of its own (the payload reads the real
    today, and the law table ends in 2026).
-4. **W4 — client.** The form per jurisdiction, the regimes list showing a month's stubs, the home
-   flows card reading the expected figures as today.
+4. **W4 — client. Built.** The dialog's payroll picker and US fields (`incomeRegimeForm.ts`:
+   `withJurisdiction`, the US body with rates as fractions, the US fields a server message names),
+   the tile listing every regime with a US one's pays (`UsRegimePaysView`), i18n in both languages;
+   tested in `incomeRegimeForm.test.ts` and in the browser on a copy of the demo build (declared,
+   previewed, saved, edited back; the overview's two December pays). The home flows card reads the
+   expected figures as before.
+   **Review fixes (independent review of W1–W3):** a credit is the pay of its own date first (one
+   regime's pays can net the same); a pay landing in the month before the regime's start (a holiday
+   on the start) is projected (no days gate for US regimes); a stub dated across New Year still
+   counts as on file; the anchor hint says the scheduled date. Left as is: one malformed US stub on
+   file fails the projection whole (fail fast, the project's rule), and the demo's pay dates now
+   include a pay scheduled just after the build day that lands on or before it (money that landed).
 5. **W5 — demo.** The declared US regime and the invariant above; `.claude/rules/demo-ops.md` and
    `expenses.md` updated.
 
