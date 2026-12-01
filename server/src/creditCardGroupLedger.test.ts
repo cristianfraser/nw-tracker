@@ -14,16 +14,16 @@ import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
 import { addMonths } from "./periodReturns.js";
 import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
-import { usdForeign } from "./test/facturadoForeign.js";
+import { usdOtherStream } from "./test/facturadoOtherStream.js";
 
 /** A card's row as its payload serves it, from a row whose cuotas are all its frame stream's (`servedFacturaciones`). */
 function served(row: CcFacturacionRow, frame: string): CcFacturacionServedRow {
-  const { facturado, facturado_foreign, ...rest } = row;
+  const { facturado, facturado_other_streams, ...rest } = row;
   return {
     ...rest,
     streams: [
       { currency: frame, facturado, cuota_a_pagar: row.cuota_a_pagar, deuda_en_cuotas: row.deuda_en_cuotas, billing_amount: facturado, rate: null, rate_source: null },
-      ...facturado_foreign
+      ...facturado_other_streams
         .filter((f) => f.amount != null || f.billing_amount != null || f.rate != null)
         .map((f) => ({ currency: f.currency, facturado: f.amount, cuota_a_pagar: null, deuda_en_cuotas: null, billing_amount: f.billing_amount, rate: f.rate, rate_source: f.rate_source })),
     ],
@@ -100,7 +100,7 @@ describe("mergeCreditCardLedgers", () => {
           pay_by_iso: null,
           pay_by_source: null,
           facturado: 100_000,
-          facturado_foreign: usdForeign(null, null),
+          facturado_other_streams: usdOtherStream(null, null),
           facturado_total: 100_000,
           cuota_a_pagar: 50_000,
           deuda_en_cuotas: 120_000,
@@ -129,7 +129,7 @@ describe("mergeCreditCardLedgers", () => {
           pay_by_iso: null,
           pay_by_source: null,
           facturado: 80_000,
-          facturado_foreign: usdForeign(null, null),
+          facturado_other_streams: usdOtherStream(null, null),
           facturado_total: 80_000,
           cuota_a_pagar: 20_000,
           deuda_en_cuotas: null,
@@ -170,7 +170,7 @@ describe("mergeCreditCardLedgers", () => {
       pay_by_iso: null,
       pay_by_source: null,
       facturado: null,
-      facturado_foreign: [],
+      facturado_other_streams: [],
       facturado_total: null,
       cuota_a_pagar: null,
       deuda_en_cuotas: null,
@@ -191,8 +191,8 @@ describe("mergeCreditCardLedgers", () => {
     expect(dollars.facturaciones![0]!.streams[0]).toMatchObject({ currency: "usd", facturado: 1680.38, cuota_a_pagar: 0.3 });
     // A peso group: the members' dollar sides summed in dollars, to the cent.
     const pesos = mergeCreditCardLedgers([
-      ledgerStub({ account_id: 1, facturaciones: [served(row({ facturado: 1_000, facturado_foreign: usdForeign(1643.28, 1_500_000), facturado_total: 1_501_000 }), "clp")] }),
-      ledgerStub({ account_id: 2, facturaciones: [served(row({ facturado: 2_000, facturado_foreign: usdForeign(37.1, 34_000), facturado_total: 36_000 }), "clp")] }),
+      ledgerStub({ account_id: 1, facturaciones: [served(row({ facturado: 1_000, facturado_other_streams: usdOtherStream(1643.28, 1_500_000), facturado_total: 1_501_000 }), "clp")] }),
+      ledgerStub({ account_id: 2, facturaciones: [served(row({ facturado: 2_000, facturado_other_streams: usdOtherStream(37.1, 34_000), facturado_total: 36_000 }), "clp")] }),
     ]);
     expect(pesos.facturaciones![0]!.streams.slice(1)).toEqual([
       { currency: "usd", facturado: 1680.38, cuota_a_pagar: null, deuda_en_cuotas: null, billing_amount: 1_534_000, rate: null, rate_source: null },
@@ -442,7 +442,7 @@ describe("a group whose members bill in different currencies", () => {
   const today = chileCalendarTodayYmd();
   const billingMonth = addMonths(today.slice(0, 7), -3);
   const closeIso = `${billingMonth}-20`;
-  const row = (facturado: number, foreign: CcFacturacionRow["facturado_foreign"]): CcFacturacionRow => ({
+  const row = (facturado: number, otherStreams: CcFacturacionRow["facturado_other_streams"]): CcFacturacionRow => ({
     billing_month: billingMonth,
     close_date: closeIso,
     close_date_iso: closeIso,
@@ -450,7 +450,7 @@ describe("a group whose members bill in different currencies", () => {
     pay_by_iso: null,
     pay_by_source: null,
     facturado,
-    facturado_foreign: foreign,
+    facturado_other_streams: otherStreams,
     facturado_total: facturado,
     cuota_a_pagar: facturado / 2,
     deuda_en_cuotas: null,
@@ -466,13 +466,13 @@ describe("a group whose members bill in different currencies", () => {
     const inUnit = ledgerStub({
       account_id: 1,
       billing_currency: "usd",
-      facturaciones: [served(row(300, usdForeign(null, null)), "usd")],
+      facturaciones: [served(row(300, usdOtherStream(null, null)), "usd")],
       totals: { total_remaining_principal: 1_000, next_calendar_month: null, next_calendar_month_total: null },
     });
     const peso = ledgerStub({
       account_id: 2,
       billing_currency: "clp",
-      facturaciones: [served(row(900_000, usdForeign(null, null)), "clp")],
+      facturaciones: [served(row(900_000, usdOtherStream(null, null)), "clp")],
       totals: { total_remaining_principal: 2_000_000, next_calendar_month: null, next_calendar_month_total: null },
     });
     const merged = mergeMembersInUnit([inUnit, peso], "usd", today);
@@ -495,7 +495,7 @@ describe("a group whose members bill in different currencies", () => {
     const peso = ledgerStub({
       account_id: 2,
       billing_currency: "clp",
-      facturaciones: [served(row(900_000, usdForeign(50, 45_000, 900)), "clp")],
+      facturaciones: [served(row(900_000, usdOtherStream(50, 45_000, 900)), "clp")],
     });
     const out = memberLedgerInUnit(peso, "usd", today).facturaciones![0]!;
     expect(out.streams).toHaveLength(1);
@@ -514,7 +514,7 @@ describe("a group whose members bill in different currencies", () => {
 
   it("a dollar stream with cuotas and «deuda en cuotas» counts its own dollars in the row's totals in dollars", () => {
     // 900.000 pesos of which 300.000 cuotas and 1.000.000 owed in pesos; US$50 billed at 900 of which US$20 cuotas and US$100 owed (90.000 in the frame).
-    const base = row(900_000, usdForeign(50, 45_000, 900));
+    const base = row(900_000, usdOtherStream(50, 45_000, 900));
     const served1: CcFacturacionServedRow = {
       ...served({ ...base, facturado_total: 945_000, cuota_a_pagar: 318_000, deuda_en_cuotas: 1_090_000 }, "clp"),
       streams: [

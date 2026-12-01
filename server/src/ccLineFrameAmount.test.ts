@@ -7,7 +7,7 @@ import {
   debtCardLineFrameAmount,
   debtFrameAmount,
   debtFramePerUnit,
-} from "./ccExpenseAmountClp.js";
+} from "./ccLineFrameAmount.js";
 
 /** Rate days this file owns (far before any generated history), removed afterwards. */
 const FX_DAY = "1998-03-10";
@@ -81,7 +81,7 @@ describe("the statement debt frame", () => {
     expect(() => debtFrameAmount(10, "usd", "clp", null, "test amount")).toThrow(/no USD\/CLP rate/);
   });
 
-  it("a debt sum's line is null only when it bills nothing; a foreign line with no rate throws", () => {
+  it("a debt sum's line is null only when it bills nothing; a non-frame line with no rate throws", () => {
     const line = (amount: number, currency: string) => ({ installment_flag: 0, amount, currency, cuota_amount: null });
     expect(debtCardLineFrameAmount(line(0, "usd"), "clp", NO_RATE_DAY, "test line")).toBeNull();
     expect(debtCardLineFrameAmount(line(1500, "clp"), "clp", NO_RATE_DAY, "test line")).toBe(1500);

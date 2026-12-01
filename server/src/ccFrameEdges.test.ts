@@ -254,7 +254,7 @@ describe("the reconcile picks rules by statement layout, not by billing frame", 
   }
 });
 
-describe("the feed-close cross-check compares a foreign side's lines, never a frame statement's", () => {
+describe("the feed-close cross-check compares another stream's lines, never a frame statement's", () => {
   function withFeedClose(card: number, amounts: Record<string, number>, body: () => void): void {
     const billingMonth = CLOSE_2.slice(0, 7);
     const closeIso = CLOSE_2;

@@ -37,7 +37,7 @@ function AmountsJoined({ amounts, billing }: { amounts: readonly CcGlanceAmountD
       {amounts.map((a, i) => (
         <Fragment key={a.currency}>
           {i > 0 ? " + " : null}
-          <span className={a.currency === billing ? undefined : styles.foreign}>
+          <span className={a.currency === billing ? undefined : styles.otherStream}>
             {formatMoney({ value: a.amount, currency: a.currency })}
           </span>
         </Fragment>
@@ -290,7 +290,7 @@ function UsedOfTotal({ side, accent }: { side: CcGlanceSideDto; accent: boolean 
   const { t } = useTranslation();
   return (
     <>
-      <b className={accent ? styles.foreign : undefined}>{formatMoney({ value: side.used, currency: side.currency })}</b>
+      <b className={accent ? styles.otherStream : undefined}>{formatMoney({ value: side.used, currency: side.currency })}</b>
       {side.total != null ? (
         <>
           {" "}

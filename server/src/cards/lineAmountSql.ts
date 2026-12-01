@@ -6,6 +6,9 @@
  * peso line's pesos are its amount (dollars NULL), a dollar line's pesos 0 and its dollars its
  * amount; a line in any other currency reads NULL in all four. A reader that handles any currency
  * reads `amount` / `currency` / `cuota_amount` directly.
+ *
+ * Kept by name: these are literally pesos and dollars (two fixed slots), not a frame or a stream;
+ * they go as their readers move to `amount` + `currency`.
  */
 
 /** `alias.` or nothing. */

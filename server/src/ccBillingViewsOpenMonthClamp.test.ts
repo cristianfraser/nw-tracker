@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
-import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoOtherStreamIn } from "./ccBillingViews.js";
 import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
 import { insertLines } from "./cards/lineWrites.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
@@ -53,7 +53,7 @@ describe("the open-month clamp is display only", () => {
     const june = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-06")!;
     expect(june.is_open_month).toBe(true);
     expect(june.facturado).toBe(0);
-    expect(facturadoForeignIn(june, "usd")!.amount).toBe(0);
+    expect(facturadoOtherStreamIn(june, "usd")!.amount).toBe(0);
     expect(june.facturado_total).toBe(0);
     const juneRow = buildBillingDetailByMonthWithOwed(accountId, []).rows.find((r) => r.billing_month === "2026-06")!;
     expect(juneRow.total_facturado).toBe(0);

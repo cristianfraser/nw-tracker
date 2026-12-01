@@ -29,7 +29,7 @@ function OwedSplit({ owed, plain }: { owed: readonly CcGlanceAmountDto[]; plain:
       {owed.map((a, i) => (
         <Fragment key={a.currency}>
           {i > 0 ? " + " : null}
-          <span className={plain.has(a.currency) ? undefined : styles.foreign}>
+          <span className={plain.has(a.currency) ? undefined : styles.otherStream}>
             {formatMoney({ value: a.amount, currency: a.currency })}
           </span>
         </Fragment>

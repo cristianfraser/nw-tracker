@@ -6,9 +6,9 @@
  * Per currency (docs/holdings-cards-plan.md, docs/any-currency-plan.md C3): the anchors
  * (`cc_owed_anchors`) and the evidence are kept in the currency the bank states them in — pesos,
  * dollars to the cent, any other currency to its smallest coin — and the value in pesos is each
- * sub-balance converted on its own at the date's rate (`convertCurrency`, debt side: a foreign debt
+ * sub-balance converted on its own at the date's rate (`convertCurrency`, debt side: a non-frame debt
  * at the buy rate; a currency the card is in credit in at the asset side; a peso sub-balance as it
- * is). An unpaid foreign debt therefore follows the peso until it is paid. The value is pesos
+ * is). An unpaid non-frame debt therefore follows the peso until it is paid. The value is pesos
  * whatever the card's billing frame: it is what the `valuations` cache and `accountMarkClpAtYmd`
  * hold (docs/card-billing-frame-plan.md). A card with no per-currency anchor (no plan ledger: the
  * anchor writer never ran for it) walks its CLP `valuations` rows as peso anchors — only a card
@@ -34,7 +34,7 @@ import {
   sumCcOwed,
   type CcOwedNative,
 } from "./ccBillingBalances.js";
-import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { assertCardFrameIsHome, cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -72,6 +72,7 @@ const stmtNativeAnchorRows = db.prepare(
    ORDER BY ${ANCHOR_CURRENCY_ORDER_SQL}`
 );
 const stmtHasNativeAnchors = db.prepare(`SELECT 1 FROM cc_owed_anchors WHERE account_id = ? LIMIT 1`);
+// Kept: the peso `valuations` rows are the card's value cache (one peso row per anchor date).
 const stmtClpAnchorBefore = db.prepare(
   `SELECT as_of_date, value AS value_clp, currency FROM valuations
    WHERE account_id = ? AND as_of_date < ?
@@ -224,20 +225,20 @@ function isoAddDays(iso: string, days: number): string {
  * owes in another currency than `unit`, re-valued from the previous day's rate to this day's —
  * `owed_c(d−1) · (R_c(d) − R_c(d−1))`, `R_c` the rate of currency `c` into `unit` at the side the
  * sub-balance is valued at (debt while owed, asset while in credit; a day the side flips uses
- * each day's own). In pesos that is every foreign sub-balance (the peso one is the unit); in
+ * each day's own). In pesos that is every non-frame sub-balance (the peso one is the unit); in
  * dollars the peso one and any other (the dollars are dollars). With the value `V(d) = Σ_c owed_c(d) · R_c(d)`,
  * `V(d) − V(d−1)` is the day's evidence at the day's rate plus this term, so the card's derived
  * flow (`−ΔV + cost`) is the evidence and its P/L carries the revaluation.
  *
  * **A dollar payment counts at the pesos actually paid** (in any unit but dollars, where the
  * dollars are the payment): where a payment of the
- * dollar debt has its real rate on file (`foreignDebtPaymentsForAccount`: the divisas purchase paired
+ * dollar debt has its real rate on file (`streamDebtPaymentsForAccount`: the divisas purchase paired
  * with it, a traspaso de deuda's peso leg, the traced cost of dollars paid from a USD cash
  * account), the payment day's term adds `pesos paid − dollars paid · R(d)`: the paid dollars are
  * revalued to the real rate instead of the day's, so their fx P/L that day is
  * `dollars · (real rate − R(d−1))` and the payment's flow is the pesos paid. A facturación's
  * whole currency P/L is then the pesos paid less its charges' pesos when made. In general the
- * payment counts at what left for it (`ForeignDebtPayment.paid`, in the currency it left in: the
+ * payment counts at what left for it (`StreamDebtPayment.paid`, in the currency it left in: the
  * card's frame), converted into `unit` as a flow of the day. A payment with no real rate on file
  * (one that left in the debt's own currency) keeps the day's.
  *
@@ -276,8 +277,8 @@ function subBalanceRate(c: CurrencyCode, unit: CurrencyCode, qty: number, day: s
 }
 
 /**
- * Per foreign currency, what was paid of it that day with a real rate on file, by the currency the
- * money left in: the amount of the debt paid and what left for it (`ForeignDebtPayment.paid`).
+ * Per non-frame currency, what was paid of it that day with a real rate on file, by the currency the
+ * money left in: the amount of the debt paid and what left for it (`StreamDebtPayment.paid`).
  */
 type RealRatePayments = Map<string, Map<string, { amount: number; paid: number }>>;
 
@@ -362,7 +363,7 @@ function walkAnchorsBefore(accountId: number, today: string): { as_of_date: stri
 }
 
 /**
- * The payments of each foreign debt with a real rate on file (`foreignDebtPaymentsForAccount`), per
+ * The payments of each non-frame debt with a real rate on file (`streamDebtPaymentsForAccount`), per
  * day: what left for each, in the card's frame. A payment whose money left in another currency
  * (the debt's own, or pesos buying euros for a dollar card) states no rate into the frame
  * (decision 6 of docs/card-billing-frame-plan.md) and keeps the day's.
@@ -371,7 +372,7 @@ function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments>
   const out = new Map<string, RealRatePayments>();
   const frame = cardBillingCurrency(accountId);
   for (const { currency } of cardStreams(accountId).filter((s) => !s.frame)) {
-    for (const p of foreignDebtPaymentsForAccount(accountId, currency, frame)) {
+    for (const p of streamDebtPaymentsForAccount(accountId, currency, frame)) {
       if (p.paid.currency !== frame) continue;
       const day = out.get(p.date_iso) ?? new Map();
       const byPaid = day.get(currency) ?? new Map<string, { amount: number; paid: number }>();

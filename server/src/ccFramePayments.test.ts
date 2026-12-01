@@ -3,7 +3,7 @@ import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.j
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
-import { facturacionForeignRates, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { facturacionStreamRates, streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { cardOwedInFrameAtYmd } from "./ccInstallmentDebtDaily.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
@@ -18,7 +18,7 @@ function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_
     pay_by_iso: null,
     pay_by_source: null,
     facturado: null,
-    facturado_foreign: [],
+    facturado_other_streams: [],
     facturado_total: null,
     cuota_a_pagar: null,
     deuda_en_cuotas: null,
@@ -195,15 +195,15 @@ describe("a dollar card's euro side paid with euros bought with pesos", () => {
   });
 
   it("is listed as a euro debt payment with the pesos that left", () => {
-    expect(foreignDebtPaymentsForAccount(card, "eur")).toEqual([
+    expect(streamDebtPaymentsForAccount(card, "eur")).toEqual([
       { date_iso: "2097-03-05", amount: 100, paid: { amount: 108_000, currency: "clp" } },
     ]);
   });
 
   it("states no paid rate into the dollar frame", () => {
-    const rates = facturacionForeignRates(
+    const rates = facturacionStreamRates(
       [{ billing_month: "2097-02", close_date_iso: "2097-02-24", pay_by_iso: "2097-03-21" }],
-      foreignDebtPaymentsForAccount(card, "eur"),
+      streamDebtPaymentsForAccount(card, "eur"),
       { frame: "usd", todayYmd: TODAY, payByRate: () => 1.08, liveRate: () => 1.1 }
     );
     expect(rates.get("2097-02")).toEqual({ frame_per_unit: 1.1, source: "live", paid_amount: 0 });
@@ -218,7 +218,7 @@ describe("a dollar card's euro side paid with euros bought with pesos", () => {
       pay_by_iso: "2097-03-21",
       pay_by_source: "statement",
       facturado: 0,
-      facturado_foreign: [{ currency: "eur", amount: 100, billing_amount: 110, rate: 1.1, rate_source: "live" }],
+      facturado_other_streams: [{ currency: "eur", amount: 100, billing_amount: 110, rate: 1.1, rate_source: "live" }],
       facturado_total: 110,
     });
     expect(upcomingPaymentRows([closed], payments, TODAY, "usd", noRate)).toEqual([]);

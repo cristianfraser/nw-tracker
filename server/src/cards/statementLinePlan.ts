@@ -78,7 +78,7 @@ export type PlanLineColumns = BucketSettlementLine & {
   nro_cuota_total: number | null;
   parser_row_id: string | null;
   /** The figure the plan matchers read (`listOneShotLinesForAccount`), in the line's `currency`: one-shot, positive, else null. */
-  plan_match_amount_clp: number | null;
+  plan_match_amount: number | null;
 };
 
 /** A card line on file. */
@@ -172,7 +172,7 @@ export type CardStatementLinePlanInput = {
   planted_payments: PlantedPaymentRow[];
   prepayment_roles: [number, PlanPrepaymentLineRole][];
   /** Peso refunds of prepaid plans whose credit is not on file yet (`cc_plan_prepayments.credit_line_id` null). */
-  pending_prepayment_credits_clp: number[];
+  pending_prepayment_credits: number[];
 };
 
 // ── output ───────────────────────────────────────────────────────────────────────────────────────
@@ -408,8 +408,8 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       }
       const iso = line.date_iso;
       // A plan on file in the line's currency (a plan is a contract in its statement's currency).
-      if (!line.installment_flag && line.plan_match_amount_clp != null) {
-        const planOnFile = findPlanAmong(input.plans_before, line.merchant, iso, line.plan_match_amount_clp, line.currency);
+      if (!line.installment_flag && line.plan_match_amount != null) {
+        const planOnFile = findPlanAmong(input.plans_before, line.merchant, iso, line.plan_match_amount, line.currency);
         if (planOnFile) {
           skips.set(refOf(doc), { doc, why: "plan_on_file", plan_id: planOnFile.id });
           return;
@@ -456,13 +456,13 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
 
   // 3. One-shot lines a plan supersedes.
   const oneShots = [...live.values()]
-    .filter((l) => !l.installment_flag && l.plan_match_amount_clp != null && l.plan_match_amount_clp > 0)
+    .filter((l) => !l.installment_flag && l.plan_match_amount != null && l.plan_match_amount > 0)
     .sort((a, b) => a.id - b.id)
     .map((l) => ({
       statement_line_id: l.id,
       merchant: l.merchant,
       purchase_date_iso: linePurchaseIso(l),
-      amount_clp: l.plan_match_amount_clp!,
+      amount_clp: l.plan_match_amount!,
       currency: l.currency,
     }));
   const superseded = supersededLinesLessPlanSources(
@@ -557,7 +557,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         if (!l) throw new Error(`statement-line planner: line ${id} is not on the ledger the settlement reads`);
         return l.kind;
       },
-      pendingPrepaymentCreditsClp: input.pending_prepayment_credits_clp,
+      pendingPrepaymentCredits: input.pending_prepayment_credits,
     });
     for (const t of settlement.taggedOntoPlan) {
       const p = input.plans_after.find((x) => x.id === t.planId)!;

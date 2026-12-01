@@ -8,7 +8,7 @@ import {
   type CcCardPayment,
   type CcCardPayments,
 } from "./dashboardCcUpcomingPayments.js";
-import { usdForeign } from "./test/facturadoForeign.js";
+import { usdOtherStream } from "./test/facturadoOtherStream.js";
 
 function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_month">): CcFacturacionRow {
   return {
@@ -18,7 +18,7 @@ function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_
     pay_by_iso: null,
     pay_by_source: null,
     facturado: null,
-    facturado_foreign: usdForeign(null, null),
+    facturado_other_streams: usdOtherStream(null, null),
     facturado_total: null,
     cuota_a_pagar: null,
     deuda_en_cuotas: null,
@@ -49,7 +49,7 @@ const october = fact({
   pay_by_iso: "2026-11-10",
   pay_by_source: "statement",
   facturado: 2_000_000,
-  facturado_foreign: usdForeign(300, 300_000),
+  facturado_other_streams: usdOtherStream(300, 300_000),
   facturado_total: 2_300_000,
 });
 const november = fact({
@@ -59,7 +59,7 @@ const november = fact({
   pay_by_iso: "2026-12-10",
   pay_by_source: "derived",
   facturado: 400_000,
-  facturado_foreign: usdForeign(50, 50_000),
+  facturado_other_streams: usdOtherStream(50, 50_000),
   facturado_total: 450_000,
   is_open_month: true,
 });
@@ -178,8 +178,8 @@ describe("upcoming card payments", () => {
     const eurSide = (amount: number | null, usd: number | null) => [
       { currency: "eur", amount, billing_amount: usd, rate: usd == null ? null : EUR_USD, rate_source: null },
     ];
-    const octoberUsd = { ...october, facturado: 2_000, facturado_foreign: eurSide(300, 330), facturado_total: 2_330 };
-    const novemberUsd = { ...november, facturado: 400.25, facturado_foreign: eurSide(50.1, 55.11), facturado_total: 455.36 };
+    const octoberUsd = { ...october, facturado: 2_000, facturado_other_streams: eurSide(300, 330), facturado_total: 2_330 };
+    const novemberUsd = { ...november, facturado: 400.25, facturado_other_streams: eurSide(50.1, 55.11), facturado_total: 455.36 };
     const usdCard = [octoberUsd, novemberUsd];
     const usdPays = (usd: CcCardPayment[], eur: CcCardPayment[]): CcCardPayments => ({
       paid: { usd, eur },

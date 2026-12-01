@@ -143,7 +143,7 @@ export function loadCardStatementLinePlanInput(
     cuota_purchase_kind: r.cuota_purchase_kind,
     kind: requireStoredCardLineKind(r.kind, r.id),
     statement_close: closeKey(r.statement_date, r.statement_currency),
-    plan_match_amount_clp: planAmount.get(r.id) ?? null,
+    plan_match_amount: planAmount.get(r.id) ?? null,
     arrival: arrivalOf(r.flow_id),
     // Only a replaced line can fan out (its signature decides it).
     assignment_signature: replacedStatementIds.has(r.statement_id)
@@ -189,9 +189,9 @@ export function loadCardStatementLinePlanInput(
   }
 
   const prepayment_roles: [number, PlanPrepaymentLineRole][] = [];
-  const pending_prepayment_credits_clp: number[] = [];
+  const pending_prepayment_credits: number[] = [];
   for (const r of planPrepaymentRows(accountId)) {
-    if (r.credit_line_id == null) pending_prepayment_credits_clp.push(r.amount);
+    if (r.credit_line_id == null) pending_prepayment_credits.push(r.amount);
     if (r.line_id != null) prepayment_roles.push([r.line_id, "prepayment"]);
     if (r.credit_line_id != null) prepayment_roles.push([r.credit_line_id, "credit"]);
   }
@@ -208,7 +208,7 @@ export function loadCardStatementLinePlanInput(
       lines: lines.map((line) => {
         const columns = storedLineColumns(statement, line);
         // In the line's own currency: a plan matches a line only in its currency.
-        const oneShotClp = line.installment == null && line.amount != null ? roundToCurrency(line.amount, line.currency) : null;
+        const oneShotAmount = line.installment == null && line.amount != null ? roundToCurrency(line.amount, line.currency) : null;
         return {
           id: 0,
           transaction_date: columns.transaction_date,
@@ -221,7 +221,7 @@ export function loadCardStatementLinePlanInput(
           nro_cuota_current: columns.nro_cuota_current,
           nro_cuota_total: columns.nro_cuota_total,
           parser_row_id: columns.parser_row_id,
-          plan_match_amount_clp: oneShotClp != null && oneShotClp > 0 ? oneShotClp : null,
+          plan_match_amount: oneShotAmount != null && oneShotAmount > 0 ? oneShotAmount : null,
           raw_dedupe_keys: canonicalLineDedupeKeys(cardGroup, line),
           amount_clp: storedCardLineAmounts(line).amount_clp,
           date_iso: line.transaction_date ?? line.posting_date ?? null,
@@ -248,7 +248,7 @@ export function loadCardStatementLinePlanInput(
     annulments: listAnnulledPurchases(accountId).map((a) => ({ ...a, arrival: arrivalOf(a.flow_id) })),
     planted_payments: listPlantedPaymentLines(accountId),
     prepayment_roles,
-    pending_prepayment_credits_clp,
+    pending_prepayment_credits,
   };
 }
 

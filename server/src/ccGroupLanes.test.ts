@@ -376,7 +376,7 @@ describe("ccGroupLanesFromInputs", () => {
       pay_by_iso: null,
       pay_by_source: null,
       facturado: null,
-      facturado_foreign: [],
+      facturado_other_streams: [],
       facturado_total: null,
       cuota_a_pagar: null,
       deuda_en_cuotas: null,
@@ -388,10 +388,10 @@ describe("ccGroupLanesFromInputs", () => {
       ...over,
     });
     const eur = (amount: number) => [{ currency: "eur", amount, billing_amount: amount * 1.1, rate: 1.1, rate_source: null }];
-    const open = fact({ billing_month: "2026-12", close_date_iso: "2026-12-20", pay_by_iso: "2027-01-05", pay_by_source: "derived", facturado: 120, facturado_foreign: eur(0), facturado_total: 120, is_open_month: true });
+    const open = fact({ billing_month: "2026-12", close_date_iso: "2026-12-20", pay_by_iso: "2027-01-05", pay_by_source: "derived", facturado: 120, facturado_other_streams: eur(0), facturado_total: 120, is_open_month: true });
     const rows = upcomingPaymentRows(
       [
-        fact({ billing_month: "2026-11", close_date_iso: "2026-11-20", pay_by_iso: "2026-12-05", pay_by_source: "statement", facturado: 200, facturado_foreign: eur(100), facturado_total: 310 }),
+        fact({ billing_month: "2026-11", close_date_iso: "2026-11-20", pay_by_iso: "2026-12-05", pay_by_source: "statement", facturado: 200, facturado_other_streams: eur(100), facturado_total: 310 }),
         open,
       ],
       { paid: { usd: [], eur: [] }, open_credits: { usd: 0, eur: 0 }, open_net: facturacionRowFigures(open, "usd") },

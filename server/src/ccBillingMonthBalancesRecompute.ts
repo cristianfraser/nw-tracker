@@ -54,7 +54,7 @@ const updateBalanceFromDetalle = db.prepare(`
 /**
  * Rebuilds one card's stored `cc_billing_month_metrics` snapshot: a row per statement slot, as
  * of its close, and — while no statement closes it — the open facturación's row, as of today.
- * Facturado is per currency, the slot's own (`facturadoByCurrencyForStatementSlot`); a foreign
+ * Facturado is per currency, the slot's own (`facturadoByCurrencyForStatementSlot`); a non-frame
  * `saldo_total` is that currency's statement's printed deuda total. Cupo en cuotas and saldo total
  * (under the card's billing frame currency, `cardBillingCurrency`) are the detalle row
  * the card page shows for that month (`billingDetailCacheForAccount`), so the snapshot cannot
@@ -76,7 +76,7 @@ export function recomputeCcBillingMonthBalances(accountId: number): number {
     const primary = primaryStatementOfSlot(accountId, slot);
     if (!primary?.statement_date_iso) continue;
     const asOfIso = primary.statement_date_iso;
-    // Each currency the slot has a statement in: what it billed, and a foreign statement's printed
+    // Each currency the slot has a statement in: what it billed, and a non-frame statement's printed
     // deuda total. Only positive figures are stored.
     const positive = (v: number | null | undefined): number | null => (v != null && v > 0 ? v : null);
     const facturado: Record<string, number | null> = {};

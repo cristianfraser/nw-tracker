@@ -18,7 +18,7 @@
  */
 import { accountInactiveByValuationTail } from "../accountValuationTailInactive.js";
 
-import { liveCreditCardOutstandingClp } from "../ccInstallmentLedgerDb.js";
+import { liveCreditCardOutstanding } from "../ccInstallmentLedgerDb.js";
 import { listCcStatementsForAccount } from "../ccStatementsDb.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { db } from "../db.js";
@@ -106,7 +106,7 @@ export function cardStoppedBilling(accountId: number): boolean {
  */
 function liveOutstandingInAnyStream(accountId: number): number {
   for (const currency of cardPlanCurrencies(accountId)) {
-    const live = liveCreditCardOutstandingClp(accountId, currency) ?? 0;
+    const live = liveCreditCardOutstanding(accountId, currency) ?? 0;
     if (live !== 0) return live;
   }
   return 0;

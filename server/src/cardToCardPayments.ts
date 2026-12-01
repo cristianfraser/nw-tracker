@@ -7,7 +7,7 @@
  * (`finances_facturado` flow links: its principal — the printed one for an interest plan, else its
  * total, the figure the matcher sums — on its purchase day; a plan is in its own card's frame). A
  * part in another currency than the paid card's frame throws (a cross-currency card→card transfer
- * is not a payment `foreignDebtPaymentsForAccount` can price; docs/card-billing-frame-plan.md
+ * is not a payment `streamDebtPaymentsForAccount` can price; docs/card-billing-frame-plan.md
  * decision 7).
  *
  * Derived state, rebuilt by {@link syncCardToCardPaymentTransfers}: a missing transfer is written,

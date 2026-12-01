@@ -49,7 +49,7 @@ export function cardCurrencies(accountId: number): string[] {
  * The card's billing frame currency (docs/card-billing-frame-plan.md): what its facturaciones,
  * cuota plans, month detail, historial and cupo figures are totalled in — the card's own currency,
  * its issuer's primary statement currency. A line, statement or payment in it counts as it is
- * (rounded to its coin); any other currency is a foreign side, converted into the frame at its own
+ * (rounded to its coin); any other currency is another stream, converted into the frame at its own
  * rate. It belongs to the card and never changes with the display unit. Served as
  * `billing_currency` beside those figures.
  */

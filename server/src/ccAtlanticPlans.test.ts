@@ -6,7 +6,7 @@ import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { ccFinancingCostByDateInUnit } from "./ccFinancingCostDaily.js";
 import { ccInstallmentDebtDailyFrame, ccHistorialLinesAtMonthEndsFrame } from "./ccInstallmentDebtDaily.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
-import { installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
+import { installmentRemainderAfterFacturacion } from "./ccInstallmentLedgerDb.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
 import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
@@ -229,8 +229,8 @@ describe("cuota plans on a dollar card", () => {
     expect(row(C3).cuota_a_pagar_next_mes).toBe(127.26);
     // The bank's «saldo capital cuotas» after that close counts principal (A's 300 less 3 × 75
     // billed, B's 150 less 50); today plan C, bought in the open cycle, is all ahead too.
-    expect(installmentRemainderAfterFacturacionClp(card, ym(C3), C3, "usd").amount_clp).toBe(175);
-    expect(installmentRemainderAfterFacturacionClp(card, ym(C3), TODAY, "usd").amount_clp).toBe(265.31);
+    expect(installmentRemainderAfterFacturacion(card, ym(C3), C3, "usd").amount_clp).toBe(175);
+    expect(installmentRemainderAfterFacturacion(card, ym(C3), TODAY, "usd").amount_clp).toBe(265.31);
   });
 
   it("books the plan's interest as a financing cost on the purchase day, in the frame and in other units", () => {

@@ -15,13 +15,13 @@ export function payByFxDateIso(payByIso: string): string {
 /**
  * FX date for valuing a card's charges in another currency than its billing frame as DEBT — the
  * owed walk, month-end anchors, the detalle / stored balances, open-month sums, payments and
- * financing charges: the facturación pay-by date minus one day. A foreign charge settles at pay-by,
+ * financing charges: the facturación pay-by date minus one day. A non-frame charge settles at pay-by,
  * so this locks the rate once that date passes (and floats on the latest rate before it), instead
  * of drifting with the statement-close rate. What a facturación SHOWS it cost (its row, the
- * historial bars, its expense lines) is the rate actually paid instead — `ccFacturacionForeignRate.ts`.
+ * historial bars, its expense lines) is the rate actually paid instead — `ccFacturacionStreamRate.ts`.
  * Import dedupe/matching keeps the raw statement-date FX (it only compares amounts).
  */
-export function balanceUsdFxDateIso(accountId: number, statementDate: string): string | null {
+export function debtFrameFxDateIso(accountId: number, statementDate: string): string | null {
   const meta = stmtPayByMetaByDate.get(accountId, statementDate) as
     | { pay_by: string | null; period_to: string | null }
     | undefined;

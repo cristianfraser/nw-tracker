@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
-import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoOtherStreamIn } from "./ccBillingViews.js";
+import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { ccPaymentEvidenceKey, listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { createPanelAccount } from "./createPanelAccount.js";
@@ -11,7 +11,7 @@ import { linePesos, lineAmount, withLineMoney } from "./lineMoney.js";
 
 /**
  * A card that bills in euros, read back (docs/any-currency-plan.md C3, docs/card-billing-frame-plan.md):
- * euros are its billing frame, so its facturación row bills them as they are (no foreign side, no
+ * euros are its billing frame, so its facturación row bills them as they are (no other stream, no
  * paid rate: a payment from a euro cash account is a frame payment), its expense line is a euro line
  * worth the day's rate in pesos, its ABONO DE DIVISAS is payment evidence keyed in euros, and the
  * statement frame is all euros.
@@ -90,20 +90,20 @@ afterAll(() => {
 });
 
 describe("a euro card's facturaciones", () => {
-  it("bills in euros, its own frame: no foreign currency", () => {
+  it("bills in euros, its own frame: no non-frame currency", () => {
     expect(cardBillingCurrency(cardId)).toBe("eur");
     expect(cardStreams(cardId)).toEqual([{ accountId: cardId, currency: cardBillingCurrency(cardId), frame: true }]);
   });
 
-  it("has no foreign debt payment in euros: a euro payment pays its frame", () => {
-    expect(() => foreignDebtPaymentsForAccount(cardId, "eur")).toThrow(/EUR is card \d+'s billing frame, not a foreign side/);
+  it("has no non-frame debt payment in euros: a euro payment pays its frame", () => {
+    expect(() => streamDebtPaymentsForAccount(cardId, "eur")).toThrow(/EUR is card \d+'s billing frame, not another stream/);
   });
 
   it("bills the facturación's euros as its facturado, with no paid rate", () => {
     const row = buildFacturaciones(cardId, []).find((f) => f.close_date_iso === days.close)!;
     expect(row.facturado).toBe(200);
-    expect(row.facturado_foreign).toEqual([]);
-    expect(facturadoForeignIn(row, "eur")).toBeNull();
+    expect(row.facturado_other_streams).toEqual([]);
+    expect(facturadoOtherStreamIn(row, "eur")).toBeNull();
     expect(row.facturado_total).toBe(200);
   });
 

@@ -20,7 +20,7 @@ import { noteCardLineEvidence, withCardLineSession } from "./cards/lineWriteSess
 import { cardStatementKey, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { dayWithinWindow, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { debtFrameAmount } from "./ccExpenseAmountClp.js";
+import { debtFrameAmount } from "./ccLineFrameAmount.js";
 
 const findStmtId = db.prepare(
   `SELECT id FROM cc_statements

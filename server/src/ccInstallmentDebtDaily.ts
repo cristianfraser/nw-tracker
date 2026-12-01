@@ -18,7 +18,7 @@ import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
   facturacionPlanCuotasByStream,
-  facturadoForeignIn,
+  facturadoOtherStreamIn,
   facturadoFromOpenMonthStatementLines,
   pendingCuotaPurchaseLines,
   type CcFacturacionRow,
@@ -66,10 +66,10 @@ function tenthOfNextMonthIso(billingMonth: string): string | null {
  * What the card owes on `ymd` in its billing frame `frame`. A peso-frame card reads its value in
  * pesos (`accountMarkClpAtYmd`: the stored row, the live billing total) and nothing else — its
  * historial's one path. Any other frame reads its owed sub-balances on that day
- * (`ccOwedByCurrencyAtYmd`): the frame one as it is, each foreign one at that day's rate into the
+ * (`ccOwedByCurrencyAtYmd`): the frame one as it is, each non-frame one at that day's rate into the
  * frame (debt side while owed, asset side while in credit; live today), the sum to the frame's coin
  * — so a dollar card's dollars need no peso rate. Null when the card has no value on the day (a
- * non-peso card: no anchor on or before it); a foreign side with no rate on file throws.
+ * non-peso card: no anchor on or before it); another stream with no rate on file throws.
  */
 export function cardOwedInFrameAtYmd(accountId: number, ymd: string, frame: string): number | null {
   if (isHomeCurrency(frame)) {
@@ -85,7 +85,7 @@ export function cardOwedInFrameAtYmd(accountId: number, ymd: string, frame: stri
 /**
  * Owed sub-balances valued in `frame` at `ymd`'s rate: the frame one as it is, every other at the
  * debt side (asset side when in credit), the sum to the frame's coin — `ccOwedValueClpWith` with the
- * frame in place of pesos. Null when a foreign sub-balance has no rate.
+ * frame in place of pesos. Null when a non-frame sub-balance has no rate.
  */
 function ccOwedValueInFrame(owed: Readonly<Record<string, number>>, frame: string, ymd: string, accountId: number): number {
   const v = ccOwedValueInWith(owed, frame, (c, qty) =>
@@ -95,7 +95,7 @@ function ccOwedValueInFrame(owed: Readonly<Record<string, number>>, frame: strin
     const missing = Object.entries(owed)
       .filter(([c, qty]) => qty !== 0 && c !== frame && convertCurrency(1, c, frame, ymd, { side: qty < 0 ? "asset" : "debt" }) == null)
       .map(([c]) => `${c.toUpperCase()}/${frame.toUpperCase()}`);
-    throw new Error(`CC historial ${ymd}: card ${accountId} owes a foreign side with no ${missing.join(", ")} rate on or before ${ymd}`);
+    throw new Error(`CC historial ${ymd}: card ${accountId} owes another stream with no ${missing.join(", ")} rate on or before ${ymd}`);
   }
   return v;
 }
@@ -173,7 +173,7 @@ function ccInstallmentDebtEvents(
     const monthInput = (billingMonth: string, cuota: number): CuotaRetirementMonth => {
       const f = factByMonth.get(billingMonth);
       const closed = f != null && !f.is_open_month && !f.is_next_cycle;
-      const facturado = !closed ? null : currency === frame ? (f.facturado ?? null) : (facturadoForeignIn(f, currency)?.amount ?? null);
+      const facturado = !closed ? null : currency === frame ? (f.facturado ?? null) : (facturadoOtherStreamIn(f, currency)?.amount ?? null);
       return {
         month: billingMonth,
         cuota: Number.isFinite(cuota) && cuota > 0 ? roundToCurrency(cuota, currency) : 0,

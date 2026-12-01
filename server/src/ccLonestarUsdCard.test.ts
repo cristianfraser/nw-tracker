@@ -178,10 +178,10 @@ describe("a USD-only card of a US issuer", () => {
     expect(closed).toBeDefined();
     expect(closed!.pay_by_iso).toBe(PAY_BY_2);
     expect(closed!.pay_by_source).toBe("statement");
-    // Billed in its own frame: the dollars are the facturado, with no foreign entry.
+    // Billed in its own frame: the dollars are the facturado, with no other-stream entry.
     expect(closed!.facturado).toBeCloseTo(100, 2);
     expect(closed!.facturado_total).toBeCloseTo(100, 2);
-    expect(closed!.facturado_foreign).toEqual([]);
+    expect(closed!.facturado_other_streams).toEqual([]);
     const open = rows.find((r) => r.is_open_month);
     expect(open).toBeDefined();
     expect(open!.pay_by_source).toBe("derived");

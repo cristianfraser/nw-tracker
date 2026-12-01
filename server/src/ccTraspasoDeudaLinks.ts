@@ -19,7 +19,7 @@
 
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
-import { debtFrameAmount } from "./ccExpenseAmountClp.js";
+import { debtFrameAmount } from "./ccLineFrameAmount.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -160,7 +160,7 @@ export function relinkCcTraspasoDeudaLinksForAccount(accountId: number): { links
 /**
  * What a traspaso's cargo is booked at in the card's billing frame `frame` (`cardBillingCurrency`):
  * its amount, to the frame's coin, when the cargo is in the frame currency; otherwise that amount in
- * the statement frame of its facturación (`frameDateIso`: the pay-by − 1, `balanceUsdFxDateIso`) —
+ * the statement frame of its facturación (`frameDateIso`: the pay-by − 1, `debtFrameFxDateIso`) —
  * what the owed walk values the cargo line itself at, so the pair nets to zero. Throws when that
  * rate is not on file.
  */
@@ -180,7 +180,7 @@ export function traspasoToLegInFrame(
  * statement-frame day of a facturación by its statement date; it is read only for a cargo in
  * another currency than the frame.
  */
-export function ccTraspasoLinkedFrameByForeignLineId(
+export function ccTraspasoLinkedFrameByOtherStreamLineId(
   accountId: number,
   currency: string,
   frame: string,

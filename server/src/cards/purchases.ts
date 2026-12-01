@@ -13,7 +13,7 @@
  * ({@link expenseEvidenceLines}), 4 plans ({@link planRows}, {@link ledgerPlans},
  * {@link ledgerPlanCuotas}, {@link planPrintedCuotaLines}, {@link lineForPayment} — the plan ↔ line
  * join on `parser_row_id` stays inside), 5 payment evidence ({@link framePaymentLines},
- * {@link foreignDebtAbonoLines}, {@link traspasoForeignLegs}), 6 is a filter on 1 and 3 by kind, 7 the
+ * {@link otherStreamDebtAbonoLines}, {@link traspasoOtherStreamLegs}), 6 is a filter on 1 and 3 by kind, 7 the
  * search the matchers of other domains run ({@link findLines}). {@link effectivePurchases} returns
  * each purchase once. Readers that own rows (writers, import identity, re-key movers) still read the
  * tables; the guard test (`purchasesRawTableGuard.test.ts`) lists them.
@@ -938,9 +938,9 @@ export function paymentLinesInStream(accountId: number, currency: string): CardP
 
 // Matched by the LINE's currency (a line is in its statement's currency, migration 319, so its
 // statement's too): an ABONO DE DIVISAS in the open bucket of its currency is pairable the day the
-// feed delivers it. Traspaso-linked abonos are not payments: they reclassify foreign debt onto the
+// feed delivers it. Traspaso-linked abonos are not payments: they reclassify non-frame debt onto the
 // frame side of the same card, no cash moved.
-const stmtForeignAbonoLines = db.prepare(
+const stmtOtherStreamAbonoLines = db.prepare(
   `SELECT l.id AS line_id, s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name,
           l.transaction_date, l.amount AS amount, l.currency, l.merchant
    FROM cc_statement_lines l
@@ -953,19 +953,19 @@ const stmtForeignAbonoLines = db.prepare(
 );
 
 /**
- * The ABONO DE DIVISAS lines (foreign debt paid with bought currency), traspaso legs left out, each
+ * The ABONO DE DIVISAS lines (non-frame debt paid with bought currency), traspaso legs left out, each
  * in its own currency (`amount` signed as stored). Payment lines by their stored kind; the kind
  * does not say which payment, so the divisas abono among them is still told by its wording (a
- * foreign PAGO / MONTO CANCELADO is not one).
+ * non-frame PAGO / MONTO CANCELADO is not one).
  */
-export function foreignDebtAbonoLines(accountId?: number): (CardPaymentLine & { currency: string })[] {
+export function otherStreamDebtAbonoLines(accountId?: number): (CardPaymentLine & { currency: string })[] {
   const frameOf = cardFrameMemo();
-  return (stmtForeignAbonoLines.all({ account_id: accountId ?? null }) as (CardPaymentLine & { currency: string })[]).filter(
+  return (stmtOtherStreamAbonoLines.all({ account_id: accountId ?? null }) as (CardPaymentLine & { currency: string })[]).filter(
     (r) => r.currency !== frameOf(r.account_id) && isCcUsdDebtAbonoMerchant(r.merchant)
   );
 }
 
-const stmtTraspasoForeignLegs = db.prepare(
+const stmtTraspasoOtherStreamLegs = db.prepare(
   `SELECT t.id AS link_id, l.transaction_date, s.statement_date, t.to_amount, t.to_currency, t.from_amount AS amount
    FROM cc_traspaso_deuda_links t
    INNER JOIN cc_statement_lines l ON l.id = t.from_line_id
@@ -974,7 +974,7 @@ const stmtTraspasoForeignLegs = db.prepare(
 );
 
 /** A traspaso de deuda out of a currency: the abono's date and statement, its amount, and what the bank booked it at on the main statement. */
-export type TraspasoForeignLeg = {
+export type TraspasoOtherStreamLeg = {
   link_id: number;
   transaction_date: string | null;
   statement_date: string;
@@ -987,8 +987,8 @@ export type TraspasoForeignLeg = {
  * Each traspaso de deuda of the card out of `currency` onto its main statement: the abono's date,
  * its amount in `currency` and the amount, in the main statement's currency, the bank moved it at.
  */
-export function traspasoForeignLegs(accountId: number, currency: string): TraspasoForeignLeg[] {
-  return stmtTraspasoForeignLegs.all(accountId, currency) as TraspasoForeignLeg[];
+export function traspasoOtherStreamLegs(accountId: number, currency: string): TraspasoOtherStreamLeg[] {
+  return stmtTraspasoOtherStreamLegs.all(accountId, currency) as TraspasoOtherStreamLeg[];
 }
 
 // ---------------------------------------------------------------------------------------------

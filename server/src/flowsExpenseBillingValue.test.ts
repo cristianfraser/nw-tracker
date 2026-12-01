@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardLineBillingValue, foreignAtFacturacionRate } from "./flowsExpenses.js";
+import { cardLineBillingValue, otherStreamAtFacturacionRate } from "./flowsExpenses.js";
 import { facturacionLineTotals } from "./flowsExpenseLineLists.js";
 
 /** A one-shot statement line in its own currency. */
@@ -10,7 +10,7 @@ describe("a card line's billing value in a dollar frame", () => {
   const eurRate = { frame_per_unit: 1.0853, source: "paid" as const };
   const toFrame = (amount: number, currency: string) => {
     if (currency !== "eur") throw new Error(`no ${currency} rate in this test`);
-    return foreignAtFacturacionRate(amount, eurRate);
+    return otherStreamAtFacturacionRate(amount, eurRate);
   };
 
   it("is a dollar line's own amount", () => {

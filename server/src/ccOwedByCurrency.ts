@@ -1,10 +1,10 @@
 import { ymCompare } from "./calendarMonth.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { facturacionNetByStream } from "./ccBillingViews.js";
-import { cardLineNativeAmount } from "./ccExpenseAmountClp.js";
+import { cardLineNativeAmount } from "./ccLineFrameAmount.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency, cardNonFramePlanCurrencies, cardStreams } from "./cards/cardCurrencies.js";
-import { installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
+import { installmentRemainderAfterFacturacion } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { findLines, supersededOneShotLineIds } from "./cards/purchases.js";
 import { closeDateForBillingMonth, lastClosedBillingMonthForAccount, lastPdfBillingMonthForAccount } from "./cards/facturacion.js";
@@ -179,10 +179,10 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
   for (const [currency, amount] of annulledOwedAtYmd(accountId, asOfIso)) lines.push({ currency, amount });
 
   // The plan remainder per stream, each in its currency (a plan is a contract in its statement's).
-  const remainder = installmentRemainderAfterFacturacionClp(accountId, lastClosed, asOfIso, frame);
+  const remainder = installmentRemainderAfterFacturacion(accountId, lastClosed, asOfIso, frame);
   const otherRemainders = new Map<string, { amount: number; cuotas: number }>();
   for (const currency of cardNonFramePlanCurrencies(accountId)) {
-    const r = installmentRemainderAfterFacturacionClp(accountId, lastClosed, asOfIso, currency);
+    const r = installmentRemainderAfterFacturacion(accountId, lastClosed, asOfIso, currency);
     otherRemainders.set(currency, { amount: r.amount_clp, cuotas: r.cuotas });
   }
 

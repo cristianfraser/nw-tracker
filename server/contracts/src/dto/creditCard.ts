@@ -40,11 +40,11 @@ export type CcUpcomingPaymentRowDto = {
   close_date_source: CcCloseSource;
   pay_by_iso: string;
   pay_by_source: "statement" | "derived";
-  /** What is still owed, in the card's billing frame (each foreign part left at today's mid). */
+  /** What is still owed, in the card's billing frame (each non-frame part left at today's mid). */
   amount: Money;
   /** What is still owed per currency the facturación bills in (each to its smallest coin): what the display unit converts. */
   owed: Record<string, number>;
-  /** The facturación's total in the card's billing frame (its foreign parts at the facturación's rate). */
+  /** The facturación's total in the card's billing frame (its non-frame parts at the facturación's rate). */
   billed: Money;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
@@ -492,7 +492,7 @@ export type CcGlanceDto = {
   billing_currency: string;
   open: {
     billing_month: string;
-    /** In the billing currency, foreign amounts at their rate. */
+    /** In the billing currency, non-frame amounts at their rate. */
     total: number;
     /** Per currency side, billing currency first. */
     amounts: CcGlanceAmountDto[];

@@ -1,45 +1,45 @@
 import { isForeignCashAccountIn } from "./foreignCashAccounts.js";
-import { balanceUsdFxDateIso, payByFxDateIso } from "./ccBillingBalances.js";
+import { debtFrameFxDateIso, payByFxDateIso } from "./ccBillingBalances.js";
 import {
   listCcPaymentEvidenceRows,
   listCcPaymentPairings,
   type CcPaymentPairing,
 } from "./ccPaymentMirrorEvidence.js";
-import { ccTraspasoLinkedFrameByForeignLineId, traspasoToLegInFrame } from "./ccTraspasoDeudaLinks.js";
+import { ccTraspasoLinkedFrameByOtherStreamLineId, traspasoToLegInFrame } from "./ccTraspasoDeudaLinks.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
-import { traspasoForeignLegs } from "./cards/purchases.js";
+import { traspasoOtherStreamLegs } from "./cards/purchases.js";
 import { convertCurrency } from "./rates.js";
-import { debtFramePerUnit } from "./ccExpenseAmountClp.js";
+import { debtFramePerUnit } from "./ccLineFrameAmount.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 /**
- * Per foreign currency a card bills in (docs/any-currency-plan.md C3), into the card's billing
+ * Per non-frame currency a card bills in (docs/any-currency-plan.md C3), into the card's billing
  * frame (`cardBillingCurrency`): `paid` = the rate the facturación's debt in that currency was
  * actually paid at, in frame units; `live` = still unpaid and its pay-by is ahead, so today's rate;
  * `pay_by` = its pay-by passed with no payment on file (an older facturación paid by means the data
  * does not record), valued like its debt (pay-by − 1).
  */
-export type FacturacionForeignRateSource = "paid" | "pay_by" | "live";
+export type FacturacionStreamRateSource = "paid" | "pay_by" | "live";
 
-export type FacturacionForeignRate = {
-  /** Units of the card's frame currency per unit of the foreign currency. */
+export type FacturacionStreamRate = {
+  /** Units of the card's frame currency per unit of the non-frame currency. */
   frame_per_unit: number;
-  source: FacturacionForeignRateSource;
-  /** Amount, in the foreign currency, of the payments behind a `paid` rate (0 otherwise). */
+  source: FacturacionStreamRateSource;
+  /** Amount, in the non-frame currency, of the payments behind a `paid` rate (0 otherwise). */
   paid_amount: number;
 };
 
 /**
- * One payment of a card's debt in a foreign currency: the amount it paid of that debt, and what
+ * One payment of a card's debt in a non-frame currency: the amount it paid of that debt, and what
  * actually left for it (`paid`, in the currency it left in — docs/card-billing-frame-plan.md
  * decision 6). It gives the facturación a paid rate only when `paid` is in the card's frame.
  */
-export type ForeignDebtPayment = { date_iso: string; amount: number; paid: { amount: number; currency: string } };
+export type StreamDebtPayment = { date_iso: string; amount: number; paid: { amount: number; currency: string } };
 
 type FacturacionWindowRow = {
   billing_month: string;
@@ -75,7 +75,7 @@ function facturacionPaidOn<T extends FacturacionWindowRow>(sorted: readonly T[],
 }
 
 /**
- * The rate each facturación SHOWS its charges in one foreign currency at, in the card's frame
+ * The rate each facturación SHOWS its charges in one non-frame currency at, in the card's frame
  * (`opts.frame`) — its row, the historial bars and its expense lines (the facturación modal), so
  * the lines add up to the row. A payment of that debt belongs to the facturación whose close it
  * follows ({@link facturacionPaidOn}); it states a real rate only when what left for it was in the
@@ -84,11 +84,11 @@ function facturacionPaidOn<T extends FacturacionWindowRow>(sorted: readonly T[],
  * included), else the pay-by − 1 debt rate. Pure: the payments and rates (frame units per unit)
  * come in from the caller.
  */
-export function facturacionForeignRates(
+export function facturacionStreamRates(
   facturaciones: readonly FacturacionWindowRow[],
-  payments: readonly ForeignDebtPayment[],
+  payments: readonly StreamDebtPayment[],
   opts: { frame: string; todayYmd: string; payByRate: (payByIso: string) => number; liveRate: () => number }
-): Map<string, FacturacionForeignRate> {
+): Map<string, FacturacionStreamRate> {
   const sorted = sortedByDistinctClose(facturaciones);
   const paidByMonth = new Map<string, { frame: number; amount: number }>();
   for (const p of payments) {
@@ -103,7 +103,7 @@ export function facturacionForeignRates(
     paidByMonth.set(f.billing_month, paid);
   }
   let live: number | null = null;
-  const out = new Map<string, FacturacionForeignRate>();
+  const out = new Map<string, FacturacionStreamRate>();
   for (const f of sorted) {
     const paid = paidByMonth.get(f.billing_month);
     if (paid && paid.amount > 0) {
@@ -118,7 +118,7 @@ export function facturacionForeignRates(
   return out;
 }
 
-// A divisas purchase: a `pago_tarjeta` whose counter leg is the foreign amount the card was
+// A divisas purchase: a `pago_tarjeta` whose counter leg is the non-frame amount the card was
 // credited, whatever currency its from-leg left in (the card's frame, or any other).
 const stmtDivisasPayments = db.prepare(
   `SELECT id, occurred_on AS date_iso, amount AS paid_amount, currency AS paid_currency, counter_amount AS amount
@@ -135,7 +135,7 @@ const stmtForeignCashPayments = db.prepare(
 );
 
 /**
- * A card's payments of its debt in `currency` (any foreign side of its billing frame `frame`), each
+ * A card's payments of its debt in `currency` (any other stream of its billing frame `frame`), each
  * with what actually left for it (`paid`):
  * - the divisas purchases paired with its ABONO DE DIVISAS lines (`pago_tarjeta` transfers with a
  *   counter leg in `currency`): the amount that left, in the currency it left in — the frame's
@@ -144,21 +144,21 @@ const stmtForeignCashPayments = db.prepare(
  *   (docs/card-billing-frame-plan.md decision 6);
  * - the payments made in `currency` from a foreign cash account holding it (`pago_tarjeta` in the
  *   currency with no counter leg): on a peso frame, the pesos that money cost (traced by
- *   `foreignCashCostLots.ts`); on any other frame, the foreign amount itself — the tracer prices
+ *   `foreignCashCostLots.ts`); on any other frame, the non-frame amount itself — the tracer prices
  *   tax lots in pesos, which is no rate into another frame, so the day's rate applies
  *   (docs/card-billing-frame-plan.md decision 6);
  * - the traspasos de deuda out of it (the bank moving that debt onto the card's main statement at
  *   its own rate, `cc_traspaso_deuda_links`): the cargo leg in the frame.
  */
-export function foreignDebtPaymentsForAccount(
+export function streamDebtPaymentsForAccount(
   accountId: number,
   currency: string,
   frame: string = cardBillingCurrency(accountId)
-): ForeignDebtPayment[] {
+): StreamDebtPayment[] {
   if (currency === frame) {
-    throw new Error(`foreignDebtPaymentsForAccount: ${frame.toUpperCase()} is card ${accountId}'s billing frame, not a foreign side`);
+    throw new Error(`streamDebtPaymentsForAccount: ${frame.toUpperCase()} is card ${accountId}'s billing frame, not another stream`);
   }
-  const out: ForeignDebtPayment[] = [];
+  const out: StreamDebtPayment[] = [];
   const code = currency.toUpperCase();
   for (const r of stmtDivisasPayments.all(accountId, currency) as {
     id: number;
@@ -182,7 +182,7 @@ export function foreignDebtPaymentsForAccount(
   }[];
   if (cashPayments.length > 0) {
     // The tracer's cost is in pesos (the home currency): a real rate into the frame only when the
-    // frame is pesos. On another frame each payment states the foreign amount that left.
+    // frame is pesos. On another frame each payment states the non-frame amount that left.
     const tracedCostIsFrame = isHomeCurrency(frame);
     const costs = tracedCostIsFrame ? foreignOutflowPesoCostByMovement() : null;
     const scale = 10 ** currencyMinorDigits(currency);
@@ -203,7 +203,7 @@ export function foreignDebtPaymentsForAccount(
       out.push({ date_iso: r.date_iso, amount: r.amount, paid: { amount: cost.clp, currency: frame } });
     }
   }
-  for (const r of traspasoForeignLegs(accountId, currency)) {
+  for (const r of traspasoOtherStreamLegs(accountId, currency)) {
     const date_iso = parseDdMmYyToIso(String(r.transaction_date ?? ""));
     if (!date_iso) {
       throw new Error(`traspaso link ${r.link_id}: unparsable ${code} line date ${JSON.stringify(r.transaction_date)}`);
@@ -211,7 +211,7 @@ export function foreignDebtPaymentsForAccount(
     const frameAmount = traspasoToLegInFrame(
       { amount: r.to_amount, currency: r.to_currency },
       frame,
-      r.to_currency === frame ? null : balanceUsdFxDateIso(accountId, r.statement_date),
+      r.to_currency === frame ? null : debtFrameFxDateIso(accountId, r.statement_date),
       `traspaso link ${r.link_id}`
     );
     out.push({ date_iso, amount: r.amount, paid: { amount: frameAmount, currency: frame } });
@@ -219,11 +219,11 @@ export function foreignDebtPaymentsForAccount(
   return out;
 }
 
-/** A card line that pays its debt in a foreign currency, with its amount in that currency. */
-export type CcForeignPaymentLine = { statement_line_id: number; date_iso: string | null; amount: number };
+/** A card line that pays its debt in a non-frame currency, with its amount in that currency. */
+export type CcStreamPaymentLine = { statement_line_id: number; date_iso: string | null; amount: number };
 
 /**
- * What a foreign payment line in `currency` (a settlement credit, `isSettlementCreditLine` in `ccForeignStatementBilled.ts`)
+ * What a non-frame payment line in `currency` (a settlement credit, `isSettlementCreditLine` in `ccStreamStatementBilled.ts`)
  * shows in the card's billing frame (`cardBillingCurrency`): what was actually paid for it. It is
  * printed on the statement after the facturación it pays, so the rate of the facturación whose
  * statement prints it is the wrong one. In order:
@@ -240,12 +240,12 @@ export type CcForeignPaymentLine = { statement_line_id: number; date_iso: string
  *   per unit), rounded to the frame's coin.
  * A line that fits none — no date, or dated before the card's first close — throws.
  */
-export function foreignPaymentLineFrameResolver(
+export function streamPaymentLineFrameResolver(
   accountId: number,
   currency: string,
   facturaciones: readonly FacturacionWindowRow[],
   facturacionRate: (billingMonth: string) => number
-): (line: CcForeignPaymentLine) => number {
+): (line: CcStreamPaymentLine) => number {
   const frame = cardBillingCurrency(accountId);
   const divisasByLine = new Map<number, CcPaymentPairing>();
   // Pairings are peso transfers: their amount is a frame amount only on a peso frame.
@@ -261,8 +261,8 @@ export function foreignPaymentLineFrameResolver(
       if (paired) divisasByLine.set(r.id, paired);
     }
   }
-  const traspasoFrameByLine = ccTraspasoLinkedFrameByForeignLineId(accountId, currency, frame, (statementDate) =>
-    balanceUsdFxDateIso(accountId, statementDate)
+  const traspasoFrameByLine = ccTraspasoLinkedFrameByOtherStreamLineId(accountId, currency, frame, (statementDate) =>
+    debtFrameFxDateIso(accountId, statementDate)
   );
   const sorted = sortedByDistinctClose(facturaciones);
   return (line) => {
@@ -291,19 +291,19 @@ export function accountHasStatementsIn(accountId: number, currency: string): boo
 const stmtHasStatementIn = db.prepare(`SELECT 1 FROM cc_statements WHERE account_id = ? AND currency = ? LIMIT 1`);
 
 /**
- * {@link facturacionForeignRates} over the account's own payments in `currency`, at `now`'s Chile
+ * {@link facturacionStreamRates} over the account's own payments in `currency`, at `now`'s Chile
  * date, into the card's billing frame (`cardBillingCurrency`).
  */
-export function facturacionForeignRatesForAccount(
+export function facturacionStreamRatesForAccount(
   accountId: number,
   currency: string,
   facturaciones: readonly FacturacionWindowRow[],
   now: Date = new Date()
-): Map<string, FacturacionForeignRate> {
+): Map<string, FacturacionStreamRate> {
   const todayYmd = chileWallClockAt(now).ymd;
   const frame = cardBillingCurrency(accountId);
   const pair = `${currency.toUpperCase()}/${frame.toUpperCase()}`;
-  return facturacionForeignRates(facturaciones, foreignDebtPaymentsForAccount(accountId, currency, frame), {
+  return facturacionStreamRates(facturaciones, streamDebtPaymentsForAccount(accountId, currency, frame), {
     frame,
     todayYmd,
     payByRate: (payByIso) => {

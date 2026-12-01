@@ -26,6 +26,9 @@ function loadRules(): CcStatementLineRules {
 
 const RULES = loadRules();
 
+// Kept: the clp / usd in these names are the rules file's keys (frozen with the parser version) and
+// name the peso and dollar statements' sections, a document-layout fact, not a card stream.
+
 export const CC_PAYMENT_MERCHANTS: ReadonlySet<string> = new Set(RULES.payment_merchants);
 export const CC_USD_DEBT_ABONO_MERCHANT = RULES.usd_debt_abono_merchant;
 export const CC_TRASPASO_DEUDA_TOKENS: readonly string[] = RULES.traspaso_deuda_tokens;

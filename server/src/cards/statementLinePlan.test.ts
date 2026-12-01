@@ -357,7 +357,7 @@ describe("planCardStatementLines (pure)", () => {
       nro_cuota_current: 0,
       nro_cuota_total: 0,
       parser_row_id: `web:${id}`,
-      plan_match_amount_clp: amount > 0 ? amount : null,
+      plan_match_amount: amount > 0 ? amount : null,
       dedupe_key: `web:${id}`,
       cuota_purchase_kind: null,
       statement_close: "2026-06-20\tclp",
@@ -398,7 +398,7 @@ describe("planCardStatementLines (pure)", () => {
             nro_cuota_current: 0,
             nro_cuota_total: 0,
             parser_row_id: `st:${i}`,
-            plan_match_amount_clp: d.amount > 0 ? d.amount : null,
+            plan_match_amount: d.amount > 0 ? d.amount : null,
             raw_dedupe_keys: [`st:${i}`, `k|${d.iso}|${d.merchant}|${d.amount}`],
             amount_clp: d.amount,
             date_iso: d.iso,
@@ -421,7 +421,7 @@ describe("planCardStatementLines (pure)", () => {
       annulments: [],
       planted_payments: [],
       prepayment_roles: [],
-      pending_prepayment_credits_clp: [],
+      pending_prepayment_credits: [],
     };
   }
 

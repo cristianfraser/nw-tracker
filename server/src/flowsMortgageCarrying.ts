@@ -72,14 +72,14 @@ export function sumMortgageCarryingBy(
 
 /**
  * The live rates the expense lines priced dollars at: an unpaid facturación whose pay-by is still
- * ahead shows its dollars at today's rate (`usd_rate_source: live`, `ccFacturacionForeignRate.ts`), read
+ * ahead shows its dollars at today's rate (`usd_rate_source: live`, `ccFacturacionStreamRate.ts`), read
  * from the cards' billing-detail bundles — which a live-quote tick rebuilds.
  */
 function liveUsdRatesFingerprint(): string {
   const parts: string[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
     for (const row of billingDetailCacheForAccount(accountId).facturaciones) {
-      for (const f of row.facturado_foreign) {
+      for (const f of row.facturado_other_streams) {
         if (f.rate_source === "live") parts.push(`${accountId}:${row.billing_month}:${f.currency}:${f.rate}`);
       }
     }

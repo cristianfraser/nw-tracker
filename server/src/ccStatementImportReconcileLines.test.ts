@@ -148,7 +148,7 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
     ]);
   });
 
-  it("does not list a foreign statement with no printed total whose close the card feed states", () => {
+  it("does not list a non-frame statement with no printed total whose close the card feed states", () => {
     // Same shape a month later: the feed's SALDO INICIAL for that close holds what its lines bill
     // (`assertFeedClosesMatchStatements`, run by the same write).
     const doc = "vitest-lines 2036-08-22 estado de cuenta tarjeta usd 4242.pdf";

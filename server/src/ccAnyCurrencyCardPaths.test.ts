@@ -3,7 +3,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { listCcBillingMonthBalances, normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillingCloses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
-import { buildBillingDetailByMonth, buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
+import { buildBillingDetailByMonth, buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoOtherStreamIn } from "./ccBillingViews.js";
 import { recordManualCardPayment } from "./ccManualPayments.js";
 import { computeCcTraspasoDeudaPairsForAccount, relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { convertCurrency } from "./rates.js";
@@ -174,12 +174,12 @@ for (const fx of FIXTURES) {
       const rows = buildFacturaciones(cardId, []);
       const a = rows.find((r) => r.billing_month === monthA)!;
       const b = rows.find((r) => r.billing_month === monthB)!;
-      // The card's currency is its billing frame: the facturado itself, no foreign entry.
+      // The card's currency is its billing frame: the facturado itself, no other-stream entry.
       expect(a.facturado).toBe(200);
       expect(b.facturado).toBe(80);
       expect(a.facturado_total).toBe(200);
-      expect(a.facturado_foreign).toEqual([]);
-      expect(facturadoForeignIn(a, fx.currency)).toBeNull();
+      expect(a.facturado_other_streams).toEqual([]);
+      expect(facturadoOtherStreamIn(a, fx.currency)).toBeNull();
     });
 
     it("keeps a facturación's statement frame in the card's own currency, unconverted", () => {
@@ -228,7 +228,7 @@ for (const fx of FIXTURES) {
       const row = buildFacturaciones(cardId, []).find((r) => r.close_date_iso === days.feedClose)!;
       expect(row.is_provisional_close).toBe(true);
       expect(row.facturado).toBe(55);
-      expect(row.facturado_foreign).toEqual([]);
+      expect(row.facturado_other_streams).toEqual([]);
       db.prepare(`DELETE FROM cc_feed_billing_closes WHERE account_id = ?`).run(cardId);
       clearAggregationCache();
     });

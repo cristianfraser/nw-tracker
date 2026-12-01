@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
-import { openFacturacionCredits, openMonthForeignFacturado } from "./ccBillingBalances.js";
+import { openFacturacionCredits, openMonthOtherStreamsFacturado } from "./ccBillingBalances.js";
 import { judgeBankCupo } from "./ccBankCupoCheck.js";
 import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
@@ -216,12 +216,12 @@ describe("a euro card imported through the card statement import", () => {
     const rows = billingDetailCacheForAccount(cardId).facturaciones;
     const first = rows.find((r) => r.close_date_iso === CLOSE_1)!;
     const second = rows.find((r) => r.close_date_iso === CLOSE_2)!;
-    // Euros are the card's frame: the facturado itself, with no foreign entry.
+    // Euros are the card's frame: the facturado itself, with no other-stream entry.
     expect(first.facturado).toBeCloseTo(300, 2);
     expect(first.facturado_total).toBeCloseTo(300, 2);
-    expect(first.facturado_foreign).toEqual([]);
+    expect(first.facturado_other_streams).toEqual([]);
     expect(second.facturado).toBeCloseTo(100, 2);
-    expect(second.facturado_foreign).toEqual([]);
+    expect(second.facturado_other_streams).toEqual([]);
     expect(rows.filter((r) => r.is_open_month)).toHaveLength(1);
   });
 
@@ -286,11 +286,11 @@ describe("the open cycle of a euro card", () => {
     clearAggregationCache();
   });
 
-  it("bills the open cycle's euros as its facturado, with no foreign side", () => {
-    expect(openMonthForeignFacturado(cardId, openMonth).size).toBe(0);
+  it("bills the open cycle's euros as its facturado, with no other stream", () => {
+    expect(openMonthOtherStreamsFacturado(cardId, openMonth).size).toBe(0);
     const open = billingDetailCacheForAccount(cardId).facturaciones.find((r) => r.is_open_month)!;
     expect(open.facturado).toBeCloseTo(30, 2);
-    expect(open.facturado_foreign).toEqual([]);
+    expect(open.facturado_other_streams).toEqual([]);
     expect(open.facturado_total).toBeCloseTo(30, 2);
   });
 

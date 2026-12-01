@@ -18,7 +18,7 @@ import { cardStoppedBilling } from "./lifecycle.js";
  *
  * Only the walk is read: stored anchors and evidence, never a live rate. The card's displayed
  * balance (`latestCreditCardDisplayedBalance`) is not a fallback: it reads the billing-detail
- * bundle, which prices unpaid foreign amounts at the live rate, and this runs inside
+ * bundle, which prices unpaid non-frame amounts at the live rate, and this runs inside
  * `dbStateMemo`, whose builds may read no live input.
  */
 function cardOwesNothingToday(accountId: number): boolean {

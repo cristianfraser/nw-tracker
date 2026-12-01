@@ -4,7 +4,7 @@ import { roundToCurrency } from "./displayUnits.js";
 /**
  * Units of the card's frame currency per unit of `currency`, for valuing it as card debt in the
  * statement frame: 1 for the frame itself; else the stored mid of the pair on or before
- * `fxDateIso` (the facturación's pay-by − 1, `balanceUsdFxDateIso`) through `rates.ts` — what the
+ * `fxDateIso` (the facturación's pay-by − 1, `debtFrameFxDateIso`) through `rates.ts` — what the
  * document is priced at, never a live rate. Null when no rate is on file. One path for every
  * currency and every frame.
  */
@@ -38,8 +38,8 @@ export function debtFrameAmount(
 
 /**
  * What a statement line bills in a statement-frame DEBT sum, in the card's frame currency: a frame
- * line as stored, a foreign amount through {@link debtFrameAmount} (the facturación's pay-by − 1).
- * Null only when the line bills nothing (a missing or zero amount); a foreign amount with no rate
+ * line as stored, a non-frame amount through {@link debtFrameAmount} (the facturación's pay-by − 1).
+ * Null only when the line bills nothing (a missing or zero amount); a non-frame amount with no rate
  * throws. Import dedupe and line matching keep {@link cardLineFrameAmountAtStoredRate}, which never
  * throws.
  */
@@ -84,7 +84,7 @@ export function cardLineNativeAmount(row: CcLineNativeInput): { amount: number; 
 
 /**
  * What a statement line bills in `frame`: a frame line's amount as stored (rounded to the frame's
- * coin), or its foreign amount through `toFrame(amount, currency)` (only called with a finite,
+ * coin), or its non-frame amount through `toFrame(amount, currency)` (only called with a finite,
  * non-zero amount).
  */
 export function cardLineFrameAmountWith(

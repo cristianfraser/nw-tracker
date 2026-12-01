@@ -8,7 +8,7 @@ import { billingMonthForManualLedgerPurchase, pdfClosedBillingMonthsForAccount }
 import { settleBucketsOfStatementsNotComing } from "./bucketsNotComing.js";
 import { withCardLineSession } from "./lineWriteSession.js";
 import { ccOwedByCurrency, owedStreamIn } from "../ccOwedByCurrency.js";
-import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "../ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoOtherStreamIn } from "../ccBillingViews.js";
 
 /**
  * A month that closes with its dollar statement proven not coming (the bank closed a later
@@ -139,8 +139,8 @@ describe("a bucket whose statement is not coming", () => {
 
     // June's row bills no dollars from the bucket (no statement in them); the open month counts the line.
     const byMonth = new Map(buildFacturaciones(accountId, []).map((f) => [f.billing_month, f]));
-    expect(facturadoForeignIn(byMonth.get("2026-06")!, "usd")!.amount).toBeNull();
-    expect(facturadoForeignIn(byMonth.get(openBm)!, "usd")!.amount).toBe(12.5);
+    expect(facturadoOtherStreamIn(byMonth.get("2026-06")!, "usd")!.amount).toBeNull();
+    expect(facturadoOtherStreamIn(byMonth.get(openBm)!, "usd")!.amount).toBe(12.5);
 
     // The month-end anchors count it once: owed at June's and July's month-ends (billed by August),
     // and in August's open roll.

@@ -5,7 +5,7 @@
 import { db } from "./db.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
-import { statementLinesBilled } from "./ccForeignStatementBilled.js";
+import { statementLinesBilled } from "./ccStreamStatementBilled.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { FEED_CLOSE_COLUMNS_SQL, feedBillingCloseForMonth, feedCloseFromDbRow, type CcFeedBillingClose } from "./cards/facturacion.js";
@@ -149,7 +149,7 @@ export function feedCrossCheckComparesStatement(
  * The SALDO INICIAL row is the statement's «Monto total facturado» by definition — verified on the
  * July 2026 ·0901 close in both currencies (9xx.xxx CLP, US$xxx,xx on the feed and on the PDFs) —
  * and it is dated at the statement's close. A disagreement means one of the two parses is wrong.
- * A foreign-side statement with no printed total (the JSON USD side's all-null header) is compared by
+ * A non-frame-side statement with no printed total (the JSON USD side's all-null header) is compared by
  * what its lines bill (`statementLinesBilled`, the figure its facturación row shows): a line
  * read in the wrong direction (the 09/10/2026 MONTO CANCELADO came in as a positive charge)
  * fails here. Which statements it compares, and through which figure, is

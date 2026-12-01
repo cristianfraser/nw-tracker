@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
-  balanceUsdFxDateIso,
+  debtFrameFxDateIso,
   incrementalChargesForBillingMonth,
-  openMonthForeignFacturado,
+  openMonthOtherStreamsFacturado,
 } from "./ccBillingBalances.js";
 import { paymentAbonosForBillingMonth } from "./ccBillingViews.js";
 import { storedPairRate } from "./rates.js";
@@ -14,7 +14,7 @@ import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
  * Manually-entered USD purchases in the open cycle must surface as their own US$ facturado
  * component (so the chart shows the CLP + US$ stacked bars), not get lumped into facturado_clp.
  */
-describe("openMonthForeignFacturado (dollars)", () => {
+describe("openMonthOtherStreamsFacturado (dollars)", () => {
   const stmts: number[] = [];
   afterEach(() => {
     for (const sid of stmts.splice(0)) {
@@ -23,7 +23,7 @@ describe("openMonthForeignFacturado (dollars)", () => {
     }
   });
 
-  it("sums open-cycle foreign (amount_usd, no CLP) lines in USD and CLP, leaving CLP lines out", () => {
+  it("sums open-cycle non-frame (amount_usd, no CLP) lines in USD and CLP, leaving CLP lines out", () => {
     const master = db
       .prepare(`SELECT id FROM accounts WHERE notes = ?`)
       .get(VITEST_SANTANDER_CC_MASTER_NOTES) as { id: number } | undefined;
@@ -46,15 +46,15 @@ describe("openMonthForeignFacturado (dollars)", () => {
         )
         .run(sid, merchant, usd ?? clp, usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd-${merchant}`);
 
-    // `amount_clp = 0` is what the importer actually stores for a foreign line (the CSV cell is
+    // `amount_clp = 0` is what the importer actually stores for a non-frame line (the CSV cell is
     // empty and `Number("") === 0`); NULL only arises from the one-off web-paste USD backfill.
     // Both shapes mean "no CLP amount" and must count toward the US$ split.
-    addLine("ANTHROPIC USD", 0, 100); // foreign USD charge, importer shape
-    addLine("APPLE USD", null, 50); // foreign USD charge, backfill shape
+    addLine("ANTHROPIC USD", 0, 100); // non-frame USD charge, importer shape
+    addLine("APPLE USD", null, 50); // non-frame USD charge, backfill shape
     addLine("JUMBO CLP", 30_000, null); // domestic CLP charge → excluded
 
-    const res = { usd: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.frame ?? 0 };
-    // Only the two foreign lines (100 + 50), never the CLP 3x.xxx, count toward the USD split.
+    const res = { usd: openMonthOtherStreamsFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthOtherStreamsFacturado(master.id, billingMonth).get("usd")?.frame ?? 0 };
+    // Only the two non-frame lines (100 + 50), never the CLP 3x.xxx, count toward the USD split.
     expect(res.usd).toBe(150);
     expect(res.clp).toBeGreaterThan(0); // 150 USD × FX
   });
@@ -82,20 +82,20 @@ describe("openMonthForeignFacturado (dollars)", () => {
         )
         .run(sid, merchant, usd ?? clp, usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd2-${merchant}`);
 
-    addLine("ANTHROPIC USD", 0, 100); // foreign charge → in the split
+    addLine("ANTHROPIC USD", 0, 100); // non-frame charge → in the split
     addLine("APPLE REFUND USD", 0, -10); // refund = negative consumption → nets in the split
     addLine("ABONO DE DIVISAS", 0, -697.63); // payment of the PRIOR USD facturación → excluded
     addLine("JUMBO CLP", 30_000, null); // domestic charge → CLP side only
     addLine("PAGO", -923_815, null); // payment of the PRIOR CLP facturación → excluded
 
     const fx = storedPairRate("usd", "clp", 
-      balanceUsdFxDateIso(master.id, "20/10/2026")
+      debtFrameFxDateIso(master.id, "20/10/2026")
     )?.mid;
     expect(fx).toBeGreaterThan(0);
     const usdClp = (usd: number) => Math.round(usd * fx!);
 
     // USD split: charges + refunds only — never the divisas abono (was −US$xxx,xx on ·0781 2026-08).
-    const res = { usd: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthForeignFacturado(master.id, billingMonth).get("usd")?.frame ?? 0 };
+    const res = { usd: openMonthOtherStreamsFacturado(master.id, billingMonth).get("usd")?.amount ?? 0, clp: openMonthOtherStreamsFacturado(master.id, billingMonth).get("usd")?.frame ?? 0 };
     expect(res.usd).toBeCloseTo(90, 6);
     expect(res.clp).toBe(usdClp(100) + usdClp(-10));
 

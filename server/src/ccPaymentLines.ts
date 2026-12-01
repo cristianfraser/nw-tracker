@@ -28,20 +28,20 @@ export type StoredLineKindRef = { id: number; kind: string | null };
 
 /**
  * A stored line that pays the card: its kind is `card_payment` (PAGO, MONTO CANCELADO, ABONO and
- * the foreign side's ABONO DE DIVISAS, decided once when the line was written). A traspaso de
+ * the other stream's ABONO DE DIVISAS, decided once when the line was written). A traspaso de
  * deuda leg is `card_debt_transfer`, never a payment.
  */
 export function isCardPaymentLine(line: StoredLineKindRef): boolean {
   return requireStoredCardLineKind(line.kind, line.id) === "card_payment";
 }
 
-/** A stored traspaso de deuda leg (foreign debt moved onto the peso side; no cash moved). */
+/** A stored traspaso de deuda leg (non-frame debt moved onto the peso side; no cash moved). */
 export function isCardDebtTransferLine(line: StoredLineKindRef): boolean {
   return requireStoredCardLineKind(line.kind, line.id) === "card_debt_transfer";
 }
 
 /**
- * A stored payment line that is the foreign side's «ABONO DE DIVISAS». The stored kind has one
+ * A stored payment line that is the other stream's «ABONO DE DIVISAS». The stored kind has one
  * value for every payment, so which payment it is still comes from the wording: the readers that
  * must tell the two apart (the facturado derived from a closed statement's lines, which nets a
  * divisas abono and leaves a named payment out; the divisas pairing evidence) ask here.

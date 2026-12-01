@@ -10,7 +10,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
 import { pageChartPlan } from "./groupChartBuckets.js";
 import { orderGroupTabRowsBucketMajor } from "./groupTabOrdering.js";
-import { liveCreditCardOutstandingClp } from "./ccInstallmentLedgerDb.js";
+import { liveCreditCardOutstanding } from "./ccInstallmentLedgerDb.js";
 import { getLiabilitiesNavRootNode, getNavChartGroupNodeBySlug, getNetWorthNavGroupNodeWithLiabilities } from "./navTree.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
@@ -253,7 +253,7 @@ describe("«owes nothing» is a positive finding of the owed walk", () => {
     }
     valuation(settled, today, 0);
     clearAggregationCache();
-    expect(liveCreditCardOutstandingClp(settled, "clp")).toBe(0);
+    expect(liveCreditCardOutstanding(settled, "clp")).toBe(0);
     expect(cardStoppedBilling(settled)).toBe(true);
     // Memoized under `dbStateMemo`, which throws if the build reads a live input.
     expect(() => cardIdleSettled(settled)).not.toThrow();

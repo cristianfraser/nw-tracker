@@ -50,7 +50,7 @@ import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { rankByDistance } from "./matching/pairing.js";
 import { convertCurrency } from "./rates.js";
-import { foreignPaymentAmountLabel } from "./ccPaymentMirrorEvidence.js";
+import { streamPaymentAmountLabel } from "./ccPaymentMirrorEvidence.js";
 import { InputError } from "./inputError.js";
 
 /**
@@ -403,7 +403,7 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
       const isForeign = !isHomeCurrency(cand.evidence.currency);
       const transferClp = isForeign ? Math.round(Math.abs(cand.out.amount_clp)) : cand.evidence.amount_clp;
       const note = isForeign
-        ? `Pago tarjeta espejo (divisas: cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${foreignPaymentAmountLabel(cand.evidence.amount_foreign!, cand.evidence.currency)} ${cand.evidence.pago_iso})`
+        ? `Pago tarjeta espejo (divisas: cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${streamPaymentAmountLabel(cand.evidence.amount_foreign!, cand.evidence.currency)} ${cand.evidence.pago_iso})`
         : `Pago tarjeta espejo (cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${cand.evidence.pago_iso})`;
       const transferId = insertMovement({
         fromAccountId: cand.out.account_id,

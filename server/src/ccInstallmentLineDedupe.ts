@@ -1,4 +1,4 @@
-import { cardLineFrameAmountAtStoredRate } from "./ccExpenseAmountClp.js";
+import { cardLineFrameAmountAtStoredRate } from "./ccLineFrameAmount.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { sameCoin } from "./matching/money.js";
 
@@ -20,7 +20,7 @@ export type CcStatementLineForInstallmentTotals = {
   cuota_amount: number | null;
   nro_cuota_current?: number | null;
   nro_cuota_total?: number | null;
-  /** Statement close (ISO): a foreign line's pesos on dedupe comparisons. */
+  /** Statement close (ISO): a non-frame line's pesos on dedupe comparisons. */
   fx_date_iso?: string | null;
 };
 
@@ -82,7 +82,7 @@ export function isUnindexedInstallmentResumenLine(
   return tot != null && Number(tot) > 0;
 }
 
-export function installmentCuotaAmountClp(
+export function installmentCuotaFrameAmount(
   row: CcStatementLineForInstallmentTotals
 ): number | null {
   const amount = cardLineFrameAmountAtStoredRate(row, cardBillingCurrency(row.account_id), row.fx_date_iso ?? null);
@@ -107,13 +107,13 @@ export function redundantInstallmentSummaryLineIds(
   }
 
   for (const [accountId, accountLines] of byAccount) {
-    // Cuotas are compared in the card's frame (`installmentCuotaAmountClp`).
+    // Cuotas are compared in the card's frame (`installmentCuotaFrameAmount`).
     const frame = cardBillingCurrency(accountId);
     const canonical: { stem: string; cuota: number }[] = [];
     for (const ln of accountLines) {
       if (ln.installment_flag !== 1) continue;
       if (isInstallmentContractSummaryMerchant(ln.merchant)) continue;
-      const cuota = installmentCuotaAmountClp(ln);
+      const cuota = installmentCuotaFrameAmount(ln);
       if (cuota == null || cuota <= 0) continue;
       canonical.push({
         stem: merchantStemForInstallmentDedupe(ln.merchant),
@@ -126,7 +126,7 @@ export function redundantInstallmentSummaryLineIds(
         isInstallmentContractSummaryMerchant(ln.merchant) ||
         isUnindexedInstallmentResumenLine(ln);
       if (!isSummary) continue;
-      const cuota = installmentCuotaAmountClp(ln);
+      const cuota = installmentCuotaFrameAmount(ln);
       if (cuota == null || cuota <= 0) continue;
       const stem = merchantStemForInstallmentDedupe(ln.merchant);
       // The summary bills the very cuota its canonical line prints on the statement: to the coin.

@@ -8,10 +8,10 @@ import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import {
-  installmentRemainderAfterFacturacionClp,
-  installmentRemainderByFacturacionClp,
+  installmentRemainderAfterFacturacion,
+  installmentRemainderByFacturacion,
 } from "./ccInstallmentLedgerDb.js";
-import { usdForeign } from "./test/facturadoForeign.js";
+import { usdOtherStream } from "./test/facturadoOtherStream.js";
 
 function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_month">): CcFacturacionRow {
   return {
@@ -21,7 +21,7 @@ function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_
     pay_by_iso: null,
     pay_by_source: null,
     facturado: null,
-    facturado_foreign: usdForeign(null, null),
+    facturado_other_streams: usdOtherStream(null, null),
     facturado_total: null,
     cuota_a_pagar: null,
     deuda_en_cuotas: null,
@@ -45,7 +45,7 @@ const october = fact({
   pay_by_iso: "2026-11-10",
   pay_by_source: "statement",
   facturado: 2_000_000,
-  facturado_foreign: usdForeign(300, 300_000),
+  facturado_other_streams: usdOtherStream(300, 300_000),
   facturado_total: 2_300_000,
 });
 const november = fact({
@@ -55,7 +55,7 @@ const november = fact({
   pay_by_iso: "2026-12-10",
   pay_by_source: "derived",
   facturado: 900_000,
-  facturado_foreign: usdForeign(50, 50_000),
+  facturado_other_streams: usdOtherStream(50, 50_000),
   facturado_total: 950_000,
   cuota_a_pagar: 300_000,
   is_open_month: true,
@@ -239,8 +239,8 @@ describe("ccGlanceFromInputs", () => {
     const g = ccGlanceFromInputs(
       inputs({
         facturaciones: [
-          { ...october, facturado_foreign: [], facturado_total: 2_000_000 },
-          { ...november, facturado_foreign: [], facturado_total: 900_000 },
+          { ...october, facturado_other_streams: [], facturado_total: 2_000_000 },
+          { ...november, facturado_other_streams: [], facturado_total: 900_000 },
         ],
         payments: { paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }] }, open_credits: { clp: 0 } },
         owed: withStream(owedFrame(600_000 - 2_000_000, 0), owedStream("usd", { facturado: 0, open_cycle_lines: 0, total: 0 })),
@@ -309,7 +309,7 @@ describe("ccGlanceFromInputs", () => {
 
     it("another currency's side, mirrored", () => {
       // October's US$300 unpaid; November: a US$120 refund in dollars (nets −US$120), pesos as before.
-      const novemberCredit = { ...november, facturado_foreign: usdForeign(0, 0), facturado_total: 900_000 };
+      const novemberCredit = { ...november, facturado_other_streams: usdOtherStream(0, 0), facturado_total: 900_000 };
       const inp = inputs({
         facturaciones: [october, novemberCredit],
         payments: { paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }], usd: [] }, open_credits: { clp: 0, usd: 120 } },
@@ -324,7 +324,7 @@ describe("ccGlanceFromInputs", () => {
 
     it("another currency's side with cuota plans: the credit nets the previous part, the cuotas stay", () => {
       // October's US$300 unpaid; November: a US$120 refund and a US$40 dollar cuota (nets −US$80); US$40 more in December.
-      const novemberCredit = { ...november, facturado_foreign: usdForeign(40, 40_000), facturado_total: 940_000 };
+      const novemberCredit = { ...november, facturado_other_streams: usdOtherStream(40, 40_000), facturado_total: 940_000 };
       const inp = inputs({
         facturaciones: [october, novemberCredit],
         payments: { paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }], usd: [] }, open_credits: { clp: 0, usd: 120 } },
@@ -357,8 +357,8 @@ describe("ccGlanceFromInputs", () => {
     const eurSide = (amount: number, usd: number) => [
       { currency: "eur", amount, billing_amount: usd, rate: 1.1, rate_source: "paid" as const },
     ];
-    const octoberUsd = { ...october, facturado: 2_000, facturado_foreign: eurSide(300, 330), facturado_total: 2_330 };
-    const novemberUsd = { ...november, facturado: 900, facturado_foreign: eurSide(50, 55), facturado_total: 955, cuota_a_pagar: 300 };
+    const octoberUsd = { ...october, facturado: 2_000, facturado_other_streams: eurSide(300, 330), facturado_total: 2_330 };
+    const novemberUsd = { ...november, facturado: 900, facturado_other_streams: eurSide(50, 55), facturado_total: 955, cuota_a_pagar: 300 };
     const owedUsd = (usdLines: number, eurLines: number): CcOwedByCurrency => {
       const usd = { facturado: 2_000, installment_remainder: 600, remaining_cuotas: 6, open_cycle_lines: usdLines };
       return {
@@ -447,8 +447,8 @@ describe("ccGlanceFromInputs", () => {
       const g = ccGlanceFromInputs(
         usdInputs({
           facturaciones: [
-            { ...october, facturado: 1643.28, facturado_foreign: [], facturado_total: 1643.28 },
-            { ...november, facturado: 37.1, facturado_foreign: [], facturado_total: 37.1, cuota_a_pagar: null },
+            { ...october, facturado: 1643.28, facturado_other_streams: [], facturado_total: 1643.28 },
+            { ...november, facturado: 37.1, facturado_other_streams: [], facturado_total: 37.1, cuota_a_pagar: null },
           ],
           payments: { paid: { usd: [] }, open_credits: { usd: 0 } },
           owed: {
@@ -485,9 +485,9 @@ describe("buildCcGlanceForAccount (Vitest person)", () => {
       expect(side.segments!.reduce((s, x) => s + x.amount, 0)).toBe(side.used);
       const today = chileCalendarTodayYmd();
       const owed = ccOwedByCurrency(accountId, today);
-      const byMonth = installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today, g.billing_currency);
+      const byMonth = installmentRemainderByFacturacion(accountId, owed.last_closed_billing_month, today, g.billing_currency);
       expect(byMonth.reduce((s, m) => s + m.amount_clp, 0)).toBe(
-        installmentRemainderAfterFacturacionClp(accountId, owed.last_closed_billing_month, today, g.billing_currency).amount_clp
+        installmentRemainderAfterFacturacion(accountId, owed.last_closed_billing_month, today, g.billing_currency).amount_clp
       );
     }
     expect(built.length).toBeGreaterThan(0);

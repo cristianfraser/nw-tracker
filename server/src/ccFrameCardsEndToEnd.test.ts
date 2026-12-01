@@ -4,7 +4,7 @@ import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { judgeBankCupo } from "./ccBankCupoCheck.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
-import { buildBillingDetailByMonthWithOwed, facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, facturadoOtherStreamIn, type CcFacturacionRow } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
@@ -334,13 +334,13 @@ describe("a card accepts only the currencies its issuer declares", () => {
 
 for (const c of FRAME_CARDS) {
   describe(`${c.label} through the real import`, () => {
-    it("bills its facturaciones in its own currency, with no foreign entry", () => {
+    it("bills its facturaciones in its own currency, with no other-stream entry", () => {
       const first = rowOf(c.id, CLOSE_1);
       const second = rowOf(c.id, CLOSE_2);
-      expect([first.facturado, first.facturado_total, first.facturado_foreign]).toEqual([F1, F1, []]);
-      expect([second.facturado, second.facturado_total, second.facturado_foreign]).toEqual([F2, F2, []]);
+      expect([first.facturado, first.facturado_total, first.facturado_other_streams]).toEqual([F1, F1, []]);
+      expect([second.facturado, second.facturado_total, second.facturado_other_streams]).toEqual([F2, F2, []]);
       const open = billingDetailCacheForAccount(c.id).facturaciones.find((r) => r.is_open_month)!;
-      expect([open.facturado, open.facturado_foreign]).toEqual([CAFE, []]);
+      expect([open.facturado, open.facturado_other_streams]).toEqual([CAFE, []]);
     });
 
     it("details each month in its own currency", () => {
@@ -521,14 +521,14 @@ describe("a dollar card with a euro side (atlantic)", () => {
   it("bills the euros paid from the dollar account at the rate that was paid", () => {
     const row = rowOf(atlantic, CLOSE_1);
     expect(row.facturado).toBe(50);
-    expect(facturadoForeignIn(row, "eur")).toEqual({ currency: "eur", amount: 100, billing_amount: 108, rate: 1.08, rate_source: "paid" });
+    expect(facturadoOtherStreamIn(row, "eur")).toEqual({ currency: "eur", amount: 100, billing_amount: 108, rate: 1.08, rate_source: "paid" });
     expect(row.facturado_total).toBe(158);
   });
 
   it("bills the euros paid with euros at no paid rate: the pay-by's while it has passed, else today's", () => {
     const row = rowOf(atlantic, CLOSE_2);
     expect(row.facturado).toBe(20);
-    const eur = facturadoForeignIn(row, "eur")!;
+    const eur = facturadoOtherStreamIn(row, "eur")!;
     expect(eur.amount).toBe(40);
     expect(eur.rate_source).not.toBe("paid");
     const payByPassed = row.pay_by_iso! < TODAY;

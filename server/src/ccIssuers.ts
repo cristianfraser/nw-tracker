@@ -218,7 +218,7 @@ export const CC_ISSUERS = [
   },
   {
     // A fictional bank for tests (docs/card-billing-frame-plan.md): a card billed in dollars with a
-    // euro side and cuota plans — the case of a foreign side and a plan inside a non-peso frame. Its
+    // euro side and cuota plans — the case of another stream and a plan inside a non-peso frame. Its
     // other rules copy Lonestar's: a fixed close, the next cycle the day after, due 25 days later,
     // no listing.
     slug: "atlantic",

@@ -52,8 +52,8 @@ const { cardBillingCurrency } = await import("../src/cards/cardCurrencies.js");
 const { isCorpusPdfSourceKind, isJsonStatementSourceKind, isListingSourceKind } = await import("../src/ccStatementSourceKind.js");
 const { billedOneShotLines, linesOfClose, supersededOneShotLineIds } = await import("../src/cards/purchases.js");
 const { isCardPaymentLine, isDivisasAbonoPaymentLine } = await import("../src/ccPaymentLines.js");
-const { debtCardLineFrameAmount } = await import("../src/ccExpenseAmountClp.js");
-const { balanceUsdFxDateIso } = await import("../src/ccBillingBalances.js");
+const { debtCardLineFrameAmount } = await import("../src/ccLineFrameAmount.js");
+const { debtFrameFxDateIso } = await import("../src/ccBillingBalances.js");
 const { redundantInstallmentSummaryLineIds, isInstallmentContractSummaryMerchant } = await import("../src/ccInstallmentLineDedupe.js");
 const { statementDatesForFacturacion } = await import("../src/cards/facturacionByStatementDate.js");
 const { billingMonthForManualLedgerPurchase } = await import("../src/cards/facturacion.js");
@@ -233,7 +233,7 @@ for (const s of statements) {
   };
   try {
     // The pre-S2 frame branch (`facturadoFromStatement`, before `streamStatementFacturado`), split into the frame statements' part and the twins'.
-    const fxDateIso = balanceUsdFxDateIso(s.account_id, s.statement_date);
+    const fxDateIso = debtFrameFxDateIso(s.account_id, s.statement_date);
     let own = 0;
     let twin = 0;
     for (const r of billedOneShotLines(s.account_id, s.statement_date)) {
@@ -381,7 +381,7 @@ for (const accountId of masters) {
     let error = pendingError;
     try {
       for (const date of statementDatesForFacturacion(accountId, open)) {
-        const fx = balanceUsdFxDateIso(accountId, date);
+        const fx = debtFrameFxDateIso(accountId, date);
         for (const r of billedOneShotLines(accountId, date)) addLine(sides, accountId, r, fx);
       }
       subtractPending(sides, open);
@@ -397,7 +397,7 @@ for (const accountId of masters) {
     const sides: Sides = {};
     let error: string | null = null;
     try {
-      const fx = balanceUsdFxDateIso(accountId, s.statement_date);
+      const fx = debtFrameFxDateIso(accountId, s.statement_date);
       const rows = db
         .prepare(`SELECT id, kind, merchant, amount, currency FROM cc_statement_lines WHERE statement_id = ? AND installment_flag = 0`)
         .all(s.id) as { id: number; kind: string | null; merchant: string | null; amount: number | null; currency: string }[];

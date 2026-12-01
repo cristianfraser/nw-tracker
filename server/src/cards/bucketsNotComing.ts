@@ -102,9 +102,9 @@ function settleOne(
 ): boolean {
   const byId = new Map(lines.map((l) => [l.id, l]));
   const prepaymentRoles = new Map<number, PlanPrepaymentLineRole>();
-  const pendingPrepaymentCreditsClp: number[] = [];
+  const pendingPrepaymentCredits: number[] = [];
   for (const r of planPrepaymentRows(accountId)) {
-    if (r.credit_line_id == null) pendingPrepaymentCreditsClp.push(r.amount);
+    if (r.credit_line_id == null) pendingPrepaymentCredits.push(r.amount);
     if (r.line_id != null) prepaymentRoles.set(r.line_id, "prepayment");
     if (r.credit_line_id != null) prepaymentRoles.set(r.credit_line_id, "credit");
   }
@@ -122,7 +122,7 @@ function settleOne(
     planCoversOneShot: (merchant, iso, amount, currency) => findPlanForOneShotLine(accountId, merchant, iso, amount, currency) != null,
     documentPlans: [],
     lineKind: (id) => requireStoredCardLineKind(byId.get(id)?.kind, id),
-    pendingPrepaymentCreditsClp,
+    pendingPrepaymentCredits,
   });
   if (plan.toDelete.length === 0 && plan.toMove.length === 0) return false;
 

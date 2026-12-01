@@ -4,7 +4,7 @@ import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
-  facturacionForeignRateWithSourceResolver,
+  facturacionStreamRateWithSourceResolver,
   facturacionRowPlanCuotasByStream,
   nonFramePlanStreams,
   planCuotasByStream,
@@ -321,12 +321,12 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
       expect(facturacionRowPlanCuotasByStream(peso, row(close))).toEqual(new Map([["clp", 100_000], ["usd", usd]]));
       expect(row(close).cuota_a_pagar).toBe(total);
       // The dollar cuotas at the rate the row shows its dollars at, as inside its dollar billing amount.
-      const usdSide = row(close).facturado_foreign.find((f) => f.currency === "usd")!;
+      const usdSide = row(close).facturado_other_streams.find((f) => f.currency === "usd")!;
       expect(usdSide.rate).toBe(CLP_PER_USD);
       expect(row(close).cuota_a_pagar! - 100_000).toBe(Math.round(usd * usdSide.rate!));
     }
     // The dollar statement's facturado (its lines, its cuotas included) is the dollar side.
-    expect(row(C3).facturado_foreign.find((f) => f.currency === "usd")!.amount).toBe(127.55);
+    expect(row(C3).facturado_other_streams.find((f) => f.currency === "usd")!.amount).toBe(127.55);
     expect(row(C3).facturado).toBe(100_000);
   });
 
@@ -478,7 +478,7 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
 
   it("builds the dollar plans' expense lines in dollars, their billing value in pesos at the facturación's rate", () => {
     const lines = buildFlowsExpenseLines([peso]);
-    const rate = facturacionForeignRateWithSourceResolver(peso, "usd", billingDetailCacheForAccount(peso).facturaciones);
+    const rate = facturacionStreamRateWithSourceResolver(peso, "usd", billingDetailCacheForAccount(peso).facturaciones);
     const scheduled = lines.filter((l) => l.statement_line_id < 0 && l.line_role === "installment_cuota" && l.amount?.currency === "usd");
     expect(scheduled.map((l) => [l.merchant, l.billing_month, l.amount!.value]).sort()).toEqual([
       ["CAMERA VITEST", M0, 50.01],
@@ -559,7 +559,7 @@ describe("(B) a dollar card with a euro plan on its euro statements", () => {
     const lines = buildFlowsExpenseLines([atlantic]);
     const scheduled = lines.filter((l) => l.statement_line_id < 0 && l.line_role === "installment_cuota" && l.merchant === "BIKE EURO VITEST");
     expect(scheduled.map((l) => [l.billing_month, l.amount])).toEqual([[M0, { value: 80.12, currency: "eur" }]]);
-    const r = facturacionForeignRateWithSourceResolver(atlantic, "eur", billingDetailCacheForAccount(atlantic).facturaciones)(M0);
+    const r = facturacionStreamRateWithSourceResolver(atlantic, "eur", billingDetailCacheForAccount(atlantic).facturaciones)(M0);
     expect(scheduled[0]!.billing_value).toEqual({ value: roundToCurrency(80.12 * r.frame_per_unit, "usd"), currency: "usd" });
   });
 });

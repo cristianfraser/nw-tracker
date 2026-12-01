@@ -6,7 +6,7 @@ import {
   type CcHistorialChartPoint,
 } from "./creditCardChartSeries.js";
 import { facturacionBarPartsOf, type CcBillingDetailStatementRow, type CcFacturacionBarParts, type CcFacturacionRow } from "./ccBillingViews.js";
-import { usdForeign } from "./test/facturadoForeign.js";
+import { usdOtherStream } from "./test/facturadoOtherStream.js";
 
 const makeDetalle = (
   billing_month: string,
@@ -32,11 +32,11 @@ const makeFacturacion = (billing_month: string, overrides: Partial<CcFacturacion
   return {
     billing_month,
     facturado_total: row.facturado_total,
-    streams_total: (row.facturado ?? 0) + row.facturado_foreign.reduce((a, f) => a + (f.billing_amount ?? 0), 0),
+    streams_total: (row.facturado ?? 0) + row.facturado_other_streams.reduce((a, f) => a + (f.billing_amount ?? 0), 0),
     frame_facturado: row.facturado,
     frame_cuotas: row.cuota_a_pagar,
     cuotas: row.cuota_a_pagar,
-    others: row.facturado_foreign.map((f) => ({ currency: f.currency, amount: f.amount, billing_amount: f.billing_amount })),
+    others: row.facturado_other_streams.map((f) => ({ currency: f.currency, amount: f.amount, billing_amount: f.billing_amount })),
   };
 };
 
@@ -51,7 +51,7 @@ const makeFacturacionRow = (
   pay_by_source: null,
   pay_by_iso: null,
   facturado: null,
-  facturado_foreign: usdForeign(null, null),
+  facturado_other_streams: usdOtherStream(null, null),
   facturado_total: null,
   cuota_a_pagar: null,
   deuda_en_cuotas: null,
@@ -88,7 +88,7 @@ describe("buildCcHistorialChartSeries", () => {
       [
         makeFacturacion("2025-07", {
           facturado: 2_503_795,
-          facturado_foreign: usdForeign(84.77, 80_000),
+          facturado_other_streams: usdOtherStream(84.77, 80_000),
           facturado_total: 2_583_795,
           cuota_a_pagar: 50_000,
         }),
@@ -219,7 +219,7 @@ describe("buildCcHistorialChartSeries", () => {
       buildCcHistorialChartSeries(
         [],
         [makeDetalle("2025-07")],
-        [makeFacturacion("2025-07", { facturado_foreign: usdForeign(10, 9_000), cuota_a_pagar: 50_000 })]
+        [makeFacturacion("2025-07", { facturado_other_streams: usdOtherStream(10, 9_000), cuota_a_pagar: 50_000 })]
       )
     ).toThrow(/no facturado in the card's billing frame/);
   });
@@ -233,7 +233,7 @@ describe("buildCcHistorialChartSeries", () => {
       [
         makeFacturacion("2026-03", {
           facturado: 1_234.56,
-          facturado_foreign: [{ currency: "eur", amount: 40, billing_amount: 43.12, rate: 1.078, rate_source: "paid" }],
+          facturado_other_streams: [{ currency: "eur", amount: 40, billing_amount: 43.12, rate: 1.078, rate_source: "paid" }],
           facturado_total: 1_277.68,
           cuota_a_pagar: 200.5,
         }),
@@ -440,7 +440,7 @@ describe("facturacionBarPartsOf: a bar adds up to its row's total", () => {
   it("a stream whose cuotas are in the row's total (a dollar statement billed them) is in the bar", () => {
     const row = makeFacturacionRow("2026-05", {
       facturado: 500_000,
-      facturado_foreign: usdForeign(25, 22_500, 900, "paid"),
+      facturado_other_streams: usdOtherStream(25, 22_500, 900, "paid"),
       facturado_total: 522_500,
       cuota_a_pagar: 218_000,
     });
@@ -455,7 +455,7 @@ describe("facturacionBarPartsOf: a bar adds up to its row's total", () => {
     // cuotas are not in facturado_total — and not in the bar either.
     const row = makeFacturacionRow("2026-05", {
       facturado: 500_000,
-      facturado_foreign: usdForeign(null, null, 900, "pay_by"),
+      facturado_other_streams: usdOtherStream(null, null, 900, "pay_by"),
       facturado_total: 500_000,
       cuota_a_pagar: 218_000,
     });
@@ -468,7 +468,7 @@ describe("facturacionBarPartsOf: a bar adds up to its row's total", () => {
   it("throws when the row's total is not its streams'", () => {
     const row = makeFacturacionRow("2026-05", {
       facturado: 500_000,
-      facturado_foreign: usdForeign(25, 22_500, 900, "paid"),
+      facturado_other_streams: usdOtherStream(25, 22_500, 900, "paid"),
       facturado_total: 522_501,
       cuota_a_pagar: 218_000,
     });

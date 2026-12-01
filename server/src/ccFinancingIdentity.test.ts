@@ -9,7 +9,7 @@ import { isClpSection3FinancingChargeMerchant, isUsdSection3FinancingChargeMerch
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { snapshotTables } from "./test/snapshotTables.js";
-import { balanceUsdFxDateIso } from "./ccBillingBalances.js";
+import { debtFrameFxDateIso } from "./ccBillingBalances.js";
 import { ccSection3FinancingFrameByDate } from "./ccFinancingCostDaily.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
@@ -30,7 +30,7 @@ function statementSection3ChargesClp(accountId: number, billingMonth: string): n
       if (st.currency === "usd") {
         const amt = line.amount_usd ?? 0;
         if (!isUsdSection3FinancingChargeMerchant(line.merchant, amt) || amt <= 0) continue;
-        const fx = storedPairRate("usd", "clp", balanceUsdFxDateIso(accountId, st.statement_date));
+        const fx = storedPairRate("usd", "clp", debtFrameFxDateIso(accountId, st.statement_date));
         if (!fx || !(fx.mid > 0)) throw new Error(`no USD/CLP rate for the ${st.statement_date} charges`);
         sum += Math.round(amt * fx.mid);
       } else {

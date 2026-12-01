@@ -2,8 +2,8 @@ import { cacheKeyCcBillingDetail, cacheKeyCcBillingDetailBase } from "./cacheFam
 import { getAggregationCached } from "./cacheRegistry.js";
 import {
   buildBillingDetailByMonth,
-  buildFacturacionesWithoutForeignRates,
-  withFacturacionForeignRates,
+  buildFacturacionesWithoutStreamRates,
+  withFacturacionStreamRates,
   type CcBillingDetailStatementRow,
   type CcFacturacionRow,
 } from "./ccBillingViews.js";
@@ -60,7 +60,7 @@ export function billingDetailCacheForAccount(accountId: number): CcLedgerBilling
     return {
       payload: base.payload,
       detail: base.detail,
-      facturaciones: withFacturacionForeignRates(accountId, base.facturaciones),
+      facturaciones: withFacturacionStreamRates(accountId, base.facturaciones),
     } satisfies CcLedgerBillingBundle;
   });
 }
@@ -73,7 +73,7 @@ export function billingDetailBaseForAccount(accountId: number): CcLedgerBillingB
       return {
         payload: null,
         detail: buildBillingDetailByMonth(accountId, []),
-        facturaciones: buildFacturacionesWithoutForeignRates(accountId, []),
+        facturaciones: buildFacturacionesWithoutStreamRates(accountId, []),
       } satisfies CcLedgerBillingBundle;
     }
     const { payload, streams } = ccInstallmentsDbApiPayloadWithStreams(accountId);
@@ -81,7 +81,7 @@ export function billingDetailBaseForAccount(accountId: number): CcLedgerBillingB
     return {
       payload,
       detail: buildBillingDetailByMonth(accountId, allScheduleMonths),
-      facturaciones: buildFacturacionesWithoutForeignRates(accountId, allScheduleMonths),
+      facturaciones: buildFacturacionesWithoutStreamRates(accountId, allScheduleMonths),
     } satisfies CcLedgerBillingBundle;
   });
 }

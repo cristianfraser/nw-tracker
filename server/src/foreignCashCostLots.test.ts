@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
-import { facturacionForeignRatesForAccount, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { facturacionStreamRatesForAccount, streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { ensureChildAssetGroupId } from "./assetGroupTree.js";
 import { db } from "./db.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
@@ -171,15 +171,15 @@ describe("foreignOutflowPesoCostByMovement", () => {
     // The buy two days later spends what the request left of 10-05 plus all of 10-07's dollars.
     expect(costs.get(soxq)!.clp).toBeCloseTo(900_000 - reservedClp + 500_000, 6);
 
-    expect(foreignDebtPaymentsForAccount(card, "usd")).toEqual([
+    expect(streamDebtPaymentsForAccount(card, "usd")).toEqual([
       { date_iso: "2097-10-09", amount: 940, paid: { amount: costs.get(payment)!.clp, currency: "clp" } },
     ]);
     // In a frame other than pesos the traced peso cost is no rate (docs/card-billing-frame-plan.md
     // decision 6): the payment states the dollars that left, so the day's rate values it.
-    expect(foreignDebtPaymentsForAccount(card, "usd", "eur")).toEqual([
+    expect(streamDebtPaymentsForAccount(card, "usd", "eur")).toEqual([
       { date_iso: "2097-10-09", amount: 940, paid: { amount: 940, currency: "usd" } },
     ]);
-    const rates = facturacionForeignRatesForAccount(card, "usd", [
+    const rates = facturacionStreamRatesForAccount(card, "usd", [
       { billing_month: "2097-09", close_date_iso: "2097-09-24", pay_by_iso: "2097-10-10" },
     ]);
     expect(rates.get("2097-09")!.source).toBe("paid");

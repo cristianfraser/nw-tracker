@@ -7,7 +7,7 @@ import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 /**
  * A stored verdict's owed figures. Every stored detail keeps its owed per stream with the frame's
  * currency (`owed.frame_currency`, `owed.streams`; migration 400 rewrote the details that kept a
- * `frame` block and `foreign` entries, after 341 and 395 rewrote older ones), so one without them throws.
+ * `frame` block and `non-frame` entries, after 341 and 395 rewrote older ones), so one without them throws.
  */
 function storedOwed(snapshotId: number, detail: CheckDetail): CcOwedByCurrency | null {
   const owed = detail.owed;
@@ -26,7 +26,7 @@ function storedOwed(snapshotId: number, detail: CheckDetail): CcOwedByCurrency |
  * The two sides share the bank's identity (utilizado = SALDO INICIAL + saldo capital cuotas +
  * unbilled feed rows), so they agree to the cent in dollars and to the peso in pesos: the app's
  * saldo capital cuotas is each plan's printed principal less the cuotas already billed, which is
- * the bank's (`installmentRemainderAfterFacturacionClp`). Any difference is a real one. A snapshot whose feed states another close
+ * the bank's (`installmentRemainderAfterFacturacion`). Any difference is a real one. A snapshot whose feed states another close
  * than the app's latest is not comparable (`indeterminate`): the two sides would frame the debt
  * across different facturaciones.
  */

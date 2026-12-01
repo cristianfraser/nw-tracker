@@ -213,13 +213,13 @@ export function cuotaProgressForPurchase(
     if (!prev) byIndex.set(k, p);
   }
   const cuotas: CcCuotaProgressCuota[] = [];
-  let paid_clp = 0;
-  let billed_clp = 0;
-  let pending_clp = 0;
+  let paidSum = 0;
+  let billedSum = 0;
+  let pendingSum = 0;
   let paid_count = 0;
   for (let i = 1; i <= n; i++) {
     const row = byIndex.get(i);
-    const amount_clp = row?.amount ?? plan.cuotaAmounts[i - 1] ?? 0;
+    const cuotaAmount = row?.amount ?? plan.cuotaAmounts[i - 1] ?? 0;
     const billing_month = (row ? paymentBillingMonth(row) : null) ?? installmentDueYm(plan.firstDueYm, i - 1);
     const pay_by_date = row ? normalizeTransactionDateIso(row.pay_by_date) : null;
     const status: CcCuotaProgressCuota["status"] =
@@ -229,25 +229,25 @@ export function cuotaProgressForPurchase(
           : "billed"
         : "pending";
     if (status === "paid") {
-      paid_clp += amount_clp;
+      paidSum += cuotaAmount;
       paid_count += 1;
-    } else if (status === "billed") billed_clp += amount_clp;
-    else pending_clp += amount_clp;
+    } else if (status === "billed") billedSum += cuotaAmount;
+    else pendingSum += cuotaAmount;
     cuotas.push({
       index: i,
       billing_month,
       pay_by_date,
       statement_date: row ? normalizeTransactionDateIso(row.statement_date) : null,
-      amount: amount_clp,
+      amount: cuotaAmount,
       status,
     });
   }
   const r = (x: number) => roundToCurrency(x, plan.currency);
   return {
-    total: r(paid_clp + billed_clp + pending_clp),
-    paid: r(paid_clp),
-    billed: r(billed_clp),
-    pending: r(pending_clp),
+    total: r(paidSum + billedSum + pendingSum),
+    paid: r(paidSum),
+    billed: r(billedSum),
+    pending: r(pendingSum),
     paid_count,
     cuotas,
   };
@@ -889,7 +889,7 @@ export function creditCardInstallmentPaymentsByBillingMonth(accountId: number, c
  * Month-end remaining installment principal by calendar month (YYYY-MM).
  * Same series as historial de cuotas and valorización (scheduled plan saldo).
  */
-export function installmentRemainingClpByCalendarMonth(accountId: number, currency: string): Map<string, number> {
+export function installmentRemainingByCalendarMonth(accountId: number, currency: string): Map<string, number> {
   if (planCount(accountId) === 0) return new Map();
   const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   return scheduledTotalRemainingByMonth(schedulePurchases, paymentsByPurchase, accountId);
@@ -898,7 +898,7 @@ export function installmentRemainingClpByCalendarMonth(accountId: number, curren
 /**
  * The principal no close has billed yet after facturación `billingMonth`, over every plan bought
  * through `purchasedThroughIso` — the bank's «saldo capital cuotas» frame. Unlike
- * {@link installmentRemainingClpByCalendarMonth} there is no calendar month-end cut: a plan bought
+ * {@link installmentRemainingByCalendarMonth} there is no calendar month-end cut: a plan bought
  * in the open cycle bills after the last close whatever calendar month it was bought in.
  *
  * A plan with a cuota left to bill contributes its principal less the cuotas already billed (a
@@ -912,7 +912,7 @@ export function installmentRemainingClpByCalendarMonth(accountId: number, curren
  * those shares are added back. `cuotas` counts the unbilled cuotas. A null `billingMonth` (no
  * facturación closed yet) leaves every cuota unbilled.
  */
-export function installmentRemainderAfterFacturacionClp(
+export function installmentRemainderAfterFacturacion(
   accountId: number,
   billingMonth: string | null,
   purchasedThroughIso: string,
@@ -924,13 +924,13 @@ export function installmentRemainderAfterFacturacionClp(
 }
 
 /**
- * {@link installmentRemainderAfterFacturacionClp} split by the facturación that bills it: after
+ * {@link installmentRemainderAfterFacturacion} split by the facturación that bills it: after
  * `billingMonth`, one entry per later billing month with an unbilled cuota, in month order, each
  * the principal that month's close retires — the remainder after the previous month less the
  * remainder after it, the same rule read twice, so the entries add up to the remainder after
  * `billingMonth` exactly (the last month leaves 0).
  */
-export function installmentRemainderByFacturacionClp(
+export function installmentRemainderByFacturacion(
   accountId: number,
   billingMonth: string | null,
   purchasedThroughIso: string,
@@ -1015,7 +1015,7 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
 }
 
 /** One stream's live outstanding installment principal (cupo utilizado en cuotas), in `currency`. */
-export function liveCreditCardOutstandingClp(accountId: number, currency: string): number | null {
+export function liveCreditCardOutstanding(accountId: number, currency: string): number | null {
   if (planCount(accountId) === 0) return null;
   const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   const nowYm = currentCalendarYm();
@@ -1028,7 +1028,7 @@ export function liveCreditCardOutstandingClp(accountId: number, currency: string
 }
 
 /** One stream's facturado from its ledger purchases billing on `billingMonth` (one cuota per purchase), in `currency`. */
-export function ledgerFacturadoClpForBillingMonth(
+export function ledgerFacturadoForBillingMonth(
   accountId: number,
   billingMonth: string,
   currency: string
@@ -1394,7 +1394,7 @@ function streamInstallmentSchedule(accountId: number, currency: string): CcInsta
     const planSlotsConsumed =
       sched?.planSlotsConsumed ?? planInstallmentsConsumed(pr, payList, nowYm, split, printedPrincipal);
     const nextIndex = planSlotsConsumed;
-    const cuota_clp =
+    const nextCuota =
       nextIndex < cuotaAmounts.length
         ? (cuotaAmounts[nextIndex] ?? cuotaAmounts[cuotaAmounts.length - 1] ?? 0)
         : cuotaAmounts.length > 0
@@ -1446,7 +1446,7 @@ function streamInstallmentSchedule(accountId: number, currency: string): CcInsta
       principal,
       installment_count: pr.cuotas_totales,
       installments_paid,
-      cuota: cuota_clp,
+      cuota: nextCuota,
       first_due_month,
       purchase_month: parseYearMonth(pr.purchase_date.slice(0, 7)),
       purchase_date: pr.purchase_date,
@@ -1456,7 +1456,7 @@ function streamInstallmentSchedule(accountId: number, currency: string): CcInsta
       next_due_month,
       next_installment_index,
       last_paid_month,
-      upcoming_cuota: cuota_clp,
+      upcoming_cuota: nextCuota,
       payment_statements,
       cuota_progress,
     });

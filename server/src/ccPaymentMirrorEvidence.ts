@@ -19,17 +19,17 @@
  * Reads the payment lines through the purchases module (view 5) and the statement headers itself.
  */
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
-import { framePaymentLines, foreignDebtAbonoLines } from "./cards/purchases.js";
+import { framePaymentLines, otherStreamDebtAbonoLines } from "./cards/purchases.js";
 import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
-/** The currency of the card debt a payment pays: the card's billing frame or one of its foreign sides. */
+/** The currency of the card debt a payment pays: the card's billing frame or one of its other streams. */
 export type CcPaymentEvidenceCurrency = string;
 
-/** `US$12.50`, `EUR 40.50`: a foreign payment's amount as the evidence labels print it. */
-export function foreignPaymentAmountLabel(amount: number, currency: string): string {
+/** `US$12.50`, `EUR 40.50`: a non-frame payment's amount as the evidence labels print it. */
+export function streamPaymentAmountLabel(amount: number, currency: string): string {
   const digits = amount.toFixed(currencyMinorDigits(currency));
   return currency === "usd" ? `US$${digits}` : `${currency.toUpperCase()} ${digits}`; // convention-ok: dollars keep their legacy path (fx_daily rates, US$ labels) for byte parity, docs/any-currency-plan.md C3
 }
@@ -95,7 +95,7 @@ const stmtHeaderLegs = db.prepare(
  * (`headerPaymentEvents`) and the dated legs of undated ones (`cc_header_payment_legs`, in their own
  * currency) — the same payment lines
  * (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
- * `listStreamPaymentEventsForAccount` — and the foreign sides' ABONO DE DIVISAS lines. Every line
+ * `listStreamPaymentEventsForAccount` — and the other streams' ABONO DE DIVISAS lines. Every line
  * comes before every header, so a reader keeping the first row per key prefers the line; a header a
  * payment line of its own statement and currency carries is not listed at all (one payment, one
  * row, whatever date each prints).
@@ -132,11 +132,11 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       label: (r.merchant ?? "PAGO").trim(),
     });
   }
-  for (const r of foreignDebtAbonoLines(accountId)) {
+  for (const r of otherStreamDebtAbonoLines(accountId)) {
     const iso = normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
-    const foreign = Math.abs(r.amount);
-    if (foreign === 0) continue;
+    const abono = Math.abs(r.amount);
+    if (abono === 0) continue;
     push({
       kind: "line",
       id: r.line_id,
@@ -146,8 +146,8 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       cc_account_name: r.account_name,
       pago_iso: iso,
       currency: r.currency,
-      amount: foreign,
-      label: `${(r.merchant ?? "ABONO DE DIVISAS").trim()} ${foreignPaymentAmountLabel(foreign, r.currency)}`,
+      amount: abono,
+      label: `${(r.merchant ?? "ABONO DE DIVISAS").trim()} ${streamPaymentAmountLabel(abono, r.currency)}`,
     });
   }
   // The payments the lines above carry, by statement (`statementPaymentKey`): a header payment a body
@@ -207,7 +207,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       amount: r.amount,
       label:
         r.currency !== frameOf(r.account_id)
-          ? `ABONO DE DIVISAS ${foreignPaymentAmountLabel(r.amount, r.currency)} (header leg)`
+          ? `ABONO DE DIVISAS ${streamPaymentAmountLabel(r.amount, r.currency)} (header leg)`
           : "MONTO CANCELADO (header leg)",
     });
   }
@@ -260,7 +260,7 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
     counter_currency: string | null;
     flow_kind: string | null;
   }[]) {
-    const foreign = r.counter_currency != null;
+    const divisas = r.counter_currency != null;
     if (
       r.flow_kind !== "pago_tarjeta" ||
       r.account_id != null ||
@@ -268,18 +268,18 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
       !isHomeCurrency(r.currency) ||
       !(r.amount > 0) ||
       (r.counter_currency != null && isHomeCurrency(r.counter_currency)) ||
-      (foreign && !(r.counter_amount != null && r.counter_amount > 0))
+      (divisas && !(r.counter_amount != null && r.counter_amount > 0))
     ) {
       throw new Error(
         `movement_mirror_merges ${r.transfer_movement_id}: card evidence on a transfer that is not a ` +
-          `pago_tarjeta payment into a card in pesos (with the foreign amount for a divisas payment)`
+          `pago_tarjeta payment into a card in pesos (with the bought currency's amount for a divisas payment)`
       );
     }
     const identity: CcPaymentIdentity = {
       cc_account_id: r.to_account_id,
       pago_iso: r.occurred_on,
-      currency: foreign ? r.counter_currency! : r.currency,
-      amount: foreign ? r.counter_amount! : Math.round(r.amount),
+      currency: divisas ? r.counter_currency! : r.currency,
+      amount: divisas ? r.counter_amount! : Math.round(r.amount),
     };
     const key = ccPaymentEvidenceKey(identity);
     const other = byKey.get(key);
@@ -303,7 +303,7 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
 
 /** `transfer 123 (card 45, 2026-01-02, US$10.00)` — for error messages and reports. */
 export function describeCcPaymentPairing(p: CcPaymentPairing): string {
-  const amount = isHomeCurrency(p.currency) ? `$${p.amount}` : foreignPaymentAmountLabel(p.amount, p.currency);
+  const amount = isHomeCurrency(p.currency) ? `$${p.amount}` : streamPaymentAmountLabel(p.amount, p.currency);
   return `transfer ${p.transfer_movement_id} (card ${p.cc_account_id}, ${p.pago_iso}, ${amount})`;
 }
 

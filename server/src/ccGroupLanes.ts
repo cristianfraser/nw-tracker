@@ -11,7 +11,7 @@
  * - payments: «Próximos pagos»' rows (`upcomingPaymentRows`, `dashboardCcUpcomingPayments.ts`), what
  *   each facturación still owes — the latest closed one less payments and the credits the bank
  *   applies to it, the open one net of what the closed one carries (credits given back, an
- *   overpayment taken off), a foreign amount at today's mid; a row owing nothing is not there;
+ *   overpayment taken off), a non-frame amount at today's mid; a row owing nothing is not there;
  * - later cuotas: the card's «Cuotas por facturación» (`months` of the card payload), each
  *   facturación's billed cuotas (interest included) on its pay-by.
  *

@@ -74,7 +74,7 @@
   color: var(--text);
 }
 
-.foreign {
+.otherStream {
   color: var(--accent);
 }
 
@@ -139,7 +139,7 @@
   color: var(--text);
 }
 
-.figure b.foreign {
+.figure b.otherStream {
   color: var(--accent);
 }
 

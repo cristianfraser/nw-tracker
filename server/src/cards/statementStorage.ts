@@ -27,6 +27,8 @@ import {
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
 import { canonicalCcLineDedupeKeys } from "../ccDedupeKey.js";
 
+// Kept: the peso and dollar slots below are the fingerprint's stored hash format (its keys and
+// order are hashed); renaming them would re-fingerprint, and re-import, every stored statement.
 /**
  * The line's pesos and dollars as the legacy columns read them (`amount_clp` 0, `amount_usd` null
  * when absent; migration 319 derives them from `amount` + `currency`). A line in another currency

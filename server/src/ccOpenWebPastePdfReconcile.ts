@@ -85,7 +85,7 @@ export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlem
    * `credit_line_id` null): a statement credit of that amount is the plan's NOTA, never another
    * bucket credit's.
    */
-  pendingPrepaymentCreditsClp: readonly number[];
+  pendingPrepaymentCredits: readonly number[];
 };
 
 /** What the statement does to the bucket ({@link planBucketSettlement}). */
@@ -276,7 +276,7 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   // payments, traspaso legs and a prepaid plan's pending nota are not candidates.
   const window = MATCH_WINDOWS.feed_mirror.daysAfter;
   const severalCandidates: number[] = [];
-  const pendingPrepaymentCredits = new Set(input.pendingPrepaymentCreditsClp.map((a) => -a));
+  const pendingPrepaymentCredits = new Set(input.pendingPrepaymentCredits.map((a) => -a));
   const creditRights = statementLines.filter(
     (s) =>
       !used.has(s.line.id) &&

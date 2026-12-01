@@ -8,7 +8,7 @@ import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillin
 import { billingMonthContainingPurchase, billingMonthForLedgerPurchase, billingMonthForManualLedgerPurchase, isProvisionallyClosedBillingMonth, lastClosedBillingMonthForAccount, lastPdfBillingMonthForAccount, pdfClosedBillingMonthsForAccount, statementCloseDdMmYyyyForBillingMonth, targetBillingMonthForManualImports } from "./cards/facturacion.js";
 import { feedLineBillingMonths } from "./cardUnbilledMovementsApply.js";
 import { importCcListingLines } from "./accountImports.js";
-import { ccInstallmentsDbApiPayload, ccLedgerMonthEndIso, liveCreditCardOutstandingClp } from "./ccInstallmentLedgerDb.js";
+import { ccInstallmentsDbApiPayload, ccLedgerMonthEndIso, liveCreditCardOutstanding } from "./ccInstallmentLedgerDb.js";
 import { ccInstallmentDebtDailyFrame } from "./ccInstallmentDebtDaily.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
@@ -16,7 +16,7 @@ import { ccLedgerStatementClosingPointsFrame } from "./ccCreditCardValuations.js
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { openAndLatestClosedFacturacion } from "./dashboardCcUpcomingPayments.js";
-import { statementLinesBilled } from "./ccForeignStatementBilled.js";
+import { statementLinesBilled } from "./ccStreamStatementBilled.js";
 import { applyListing, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { importStatementOnFile } from "./test/statementOnFile.js";
 import { facturacionMonthByStatementDate, statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
@@ -26,7 +26,7 @@ import { listCcBillingMonthBalances } from "./ccBillingBalances.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { listingStatements, webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
-import { facturadoForeignIn } from "./ccBillingViews.js";
+import { facturadoOtherStreamIn } from "./ccBillingViews.js";
 
 /**
  * Synthetic Santander card modelled on the September 2026 close: the August statement announces
@@ -422,11 +422,11 @@ describe("credit-card close evidence", () => {
       close_date_iso: "2026-09-24",
       close_date_source: "feed",
       facturado: 1_892_666,
-      facturado_foreign: [{ currency: "usd", amount: 577.34 }],
+      facturado_other_streams: [{ currency: "usd", amount: 577.34 }],
       provisional_estimate_total: 15_000,
     });
-    expect(september.facturado_total).toBe(1_892_666 + (facturadoForeignIn(september, "usd")!.billing_amount ?? 0));
-    expect(facturadoForeignIn(september, "usd")!.billing_amount).toBeGreaterThan(0);
+    expect(september.facturado_total).toBe(1_892_666 + (facturadoOtherStreamIn(september, "usd")!.billing_amount ?? 0));
+    expect(facturadoOtherStreamIn(september, "usd")!.billing_amount).toBeGreaterThan(0);
     const october = facturaciones.find((f) => f.billing_month === "2026-10")!;
     expect(october).toMatchObject({ is_open_month: true, is_provisional_close: false, close_date_source: "estimated" });
 
@@ -675,7 +675,7 @@ describe("credit-card close evidence", () => {
     const october = detail.find((d) => d.billing_month === "2026-10")!;
     expect(september).toMatchObject({ provisional: true, cuota_a_pagar_next_mes: 30_000, cupo_statement: 60_000 });
     expect(september.balance_statement).toBe((september.total_facturado ?? 0) + 60_000);
-    expect(liveCreditCardOutstandingClp(accountId, "clp")).toBe(90_000);
+    expect(liveCreditCardOutstanding(accountId, "clp")).toBe(90_000);
     expect(october.cupo_statement).toBe(60_000);
   });
 
@@ -1127,7 +1127,7 @@ describe("credit-card close evidence", () => {
     const ledger = ccInstallmentsDbApiPayload(accountId);
     const september = buildFacturaciones(accountId, ledger.months).find((f) => f.billing_month === "2026-09")!;
     expect(september.is_open_month).toBe(false);
-    expect(facturadoForeignIn(september, "usd")!.amount).toBeCloseTo(20.93, 2);
+    expect(facturadoOtherStreamIn(september, "usd")!.amount).toBeCloseTo(20.93, 2);
 
     const clp = insertStatement({
       source: "vitest 2026-09-24 clp.pdf",
@@ -1178,8 +1178,8 @@ describe("credit-card close evidence", () => {
     expect(feedCloseStatementMismatches(accountId)).toEqual([]);
     const ledger = ccInstallmentsDbApiPayload(accountId);
     const september = buildFacturaciones(accountId, ledger.months).find((f) => f.billing_month === "2026-09")!;
-    expect(facturadoForeignIn(september, "usd")!.amount).toBeCloseTo(30.52, 2);
-    expect(september.facturado_total).toBe(10_000 + facturadoForeignIn(september, "usd")!.billing_amount!);
+    expect(facturadoOtherStreamIn(september, "usd")!.amount).toBeCloseTo(30.52, 2);
+    expect(september.facturado_total).toBe(10_000 + facturadoOtherStreamIn(september, "usd")!.billing_amount!);
 
     // A payment read as a charge (a dollar MONTO CANCELADO read as positive) disagrees.
     db.prepare(`UPDATE cc_statement_lines SET amount = 50 WHERE id = ? AND currency = 'usd'`).run(payment);

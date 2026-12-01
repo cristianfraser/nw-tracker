@@ -47,7 +47,7 @@ export type CcImportFlowItem = {
   /** ISO transaction (fallback posting) date; raw text when unparseable. */
   occurred_on: string;
   description: string;
-  /** Null when the line carries no CLP amount (e.g. USD-pasted / foreign lines). */
+  /** Null when the line carries no CLP amount (e.g. USD-pasted / non-frame lines). */
   amount_clp: number | null;
   amount_usd: number | null;
   installment: boolean;

@@ -1,9 +1,9 @@
 import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
-import { facturadoForeignIn, facturacionNetByStream, type CcFacturacionRow } from "./ccBillingViews.js";
+import { facturadoOtherStreamIn, facturacionNetByStream, type CcFacturacionRow } from "./ccBillingViews.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
-import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -25,16 +25,16 @@ export type CcUpcomingPaymentRow = {
   currency: string;
   /**
    * What is still owed on the facturación, in the card's frame: its frame amount less the frame
-   * payments made since its close, plus each foreign side less its payments, left at today's rate.
+   * payments made since its close, plus each other stream less its payments, left at today's rate.
    */
   amount: number;
   /**
    * What is still owed per currency the facturación bills in, each to its smallest coin and ≥ 0.
    * `amount` is their frame total; a display unit converts each one (`upcomingMonthsInUnit`),
-   * never a foreign side through the frame.
+   * never another stream through the frame.
    */
   owed: Record<string, number>;
-  /** The facturación's total in the card's frame (its foreign sides at their rate), as its facturaciones row shows it. */
+  /** The facturación's total in the card's frame (its other streams at their rate), as its facturaciones row shows it. */
   billed: number;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
@@ -72,7 +72,7 @@ export type CcUpcomingPaymentsBlock = {
 export type CcCardPayment = { date_iso: string; amount: number };
 
 /**
- * A card's payments per debt currency (its frame, and each foreign currency it owes in), the
+ * A card's payments per debt currency (its frame, and each non-frame currency it owes in), the
  * credits of its open facturación per currency (refunds, notas de crédito: positive totals, see
  * `openFacturacionCredits`) and what that open facturación's cycle nets to per currency, a credit
  * included (`facturacionNetByStream`; its row shows each stream clamped at zero, which would drop
@@ -90,10 +90,10 @@ function paidAfter(payments: readonly CcCardPayment[] | undefined, closeIso: str
   return sum;
 }
 
-/** The foreign sides a row of the card can owe in (any currency but its frame): its rows' entries, its payments' and credits'. */
+/** The other streams a row of the card can owe in (any currency but its frame): its rows' entries, its payments' and credits'. */
 function foreignCurrenciesOf(facturaciones: readonly CcFacturacionRow[], payments: CcCardPayments, frame: string): string[] {
   const out = new Set<string>();
-  for (const f of facturaciones) for (const e of f.facturado_foreign) out.add(e.currency);
+  for (const f of facturaciones) for (const e of f.facturado_other_streams) out.add(e.currency);
   for (const c of [...Object.keys(payments.paid), ...Object.keys(payments.open_credits), ...Object.keys(payments.open_net)]) out.add(c);
   out.delete(frame);
   return [...out];
@@ -129,7 +129,7 @@ export function openAndLatestClosedFacturacion<T extends Pick<CcFacturacionRow, 
  * its clamped displayed facturado) already nets its credits, so it gets back the ones the closed one used and loses what payments and credits put above the
  * closed one's amount (a credit the bank carries into the cycle). A closed facturación still owing
  * after its pay-by stays, marked overdue, until the next close bills it. Everything is in the card's
- * billing frame `frame` (`cardBillingCurrency`): a foreign currency still owed is valued at
+ * billing frame `frame` (`cardBillingCurrency`): a non-frame currency still owed is valued at
  * `liveRate(currency)` (what it costs today, frame units per unit). Plan-only projected months are
  * not facturaciones rows, so they never appear.
  */
@@ -154,9 +154,9 @@ export function upcomingPaymentRows(
     }
     return roundToCurrency(amount * rate, frame);
   };
-  // The row's frame amount is `facturado`; every other currency is a foreign side.
+  // The row's frame amount is `facturado`; every other currency is another stream.
   const billedIn = (f: CcFacturacionRow, currency: string): number =>
-    currency === frame ? (f.facturado ?? 0) : (facturadoForeignIn(f, currency)?.amount ?? 0);
+    currency === frame ? (f.facturado ?? 0) : (facturadoOtherStreamIn(f, currency)?.amount ?? 0);
   const out: CcUpcomingPaymentRow[] = [];
   const push = (f: CcFacturacionRow, owedBy: ReadonlyMap<string, number>): void => {
     const owed: Record<string, number> = {};
@@ -241,8 +241,8 @@ export function ccUpcomingPaymentsFromCards(
 /**
  * A card's payments: the frame payments the card's own lines and statement headers show
  * (`listCcPaymentEvidenceRows` in the card's frame currency, one per payment — a line and the
- * header naming the same payment share a key), each foreign side's debt payments
- * (`foreignDebtPaymentsForAccount`: divisas purchases, payments from a cash account in that
+ * header naming the same payment share a key), each other stream's debt payments
+ * (`streamDebtPaymentsForAccount`: divisas purchases, payments from a cash account in that
  * currency, traspasos de deuda) and the open facturación's credits.
  */
 export function cardPayments(accountId: number, facturaciones: readonly CcFacturacionRow[]): CcCardPayments {
@@ -256,7 +256,7 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
   }
   const paid: Record<string, CcCardPayment[]> = { [frame]: framePaid };
   for (const { currency } of cardStreams(accountId).filter((s) => !s.frame)) {
-    paid[currency] = foreignDebtPaymentsForAccount(accountId, currency, frame).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
+    paid[currency] = streamDebtPaymentsForAccount(accountId, currency, frame).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
   }
   const { open } = openAndLatestClosedFacturacion(facturaciones);
   const open_credits = open ? openFacturacionCredits(accountId, open.billing_month) : {};
@@ -303,7 +303,7 @@ export function buildDashboardCcUpcomingPayments(): CcUpcomingPaymentsBlock {
 }
 
 /**
- * The rate a foreign amount still owed is valued at in the card's frame `frame`: today's mid (live
+ * The rate a non-frame amount still owed is valued at in the card's frame `frame`: today's mid (live
  * while the fx day is open), through `rates.ts` — frame units per unit of `currency`.
  */
 export function upcomingPaymentLiveRate(today: string, frame: string): (currency: string) => number {

@@ -78,10 +78,10 @@ import {
   cardLineFrameAmountWith,
   cardLineNativeAmount,
   type CcLineNativeInput,
-} from "./ccExpenseAmountClp.js";
-import { facturacionPayByIsoResolver, facturacionForeignRateWithSourceResolver } from "./ccBillingViews.js";
-import { foreignPaymentLineFrameResolver, type CcForeignPaymentLine } from "./ccFacturacionForeignRate.js";
-import { isSettlementCreditLine } from "./ccForeignStatementBilled.js";
+} from "./ccLineFrameAmount.js";
+import { facturacionPayByIsoResolver, facturacionStreamRateWithSourceResolver } from "./ccBillingViews.js";
+import { streamPaymentLineFrameResolver, type CcStreamPaymentLine } from "./ccFacturacionStreamRate.js";
+import { isSettlementCreditLine } from "./ccStreamStatementBilled.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import { loadCheckingExpenseRefunds } from "./checkingExpenseRefunds.js";
 import { movementDescription } from "./bankRowFacts.js";
@@ -251,7 +251,7 @@ export function resolveExpenseMonth(
 /**
  * What a card statement line bills in its card's frame (`frame`), as the facturación counts it: a
  * line in the frame currency its own amount; a foreign one through `toFrame` (its facturación's
- * rate, {@link foreignAtFacturacionRate}, or what a foreign payment cost), rounded to the frame's
+ * rate, {@link otherStreamAtFacturacionRate}, or what a foreign payment cost), rounded to the frame's
  * coin; with how the frame figure was reached. Null when the line bills nothing. Pure.
  */
 export function cardLineBillingValue(
@@ -270,7 +270,7 @@ export function cardLineBillingValue(
 }
 
 /** A foreign amount at its facturación's rate (frame units per unit), unrounded, with the rate's source. */
-export function foreignAtFacturacionRate(
+export function otherStreamAtFacturacionRate(
   amount: number,
   rate: { frame_per_unit: number; source: LineRateSource }
 ): { value: number; rate_source: LineRateSource } {
@@ -372,30 +372,30 @@ export function buildCcExpenseLines(
   // A line in a foreign currency shows at the rate its facturación's debt in that currency was
   // paid (today's while unpaid) — the rate the facturación's row carries — so the facturación
   // modal's lines add up to its row.
-  const foreignRateResolvers = new Map<string, ReturnType<typeof facturacionForeignRateWithSourceResolver>>();
-  const foreignRateWithSourceFor = (accountId: number, currency: string, billingMonth: string) => {
+  const streamRateResolvers = new Map<string, ReturnType<typeof facturacionStreamRateWithSourceResolver>>();
+  const streamRateWithSourceFor = (accountId: number, currency: string, billingMonth: string) => {
     const k = `${accountId}|${currency}`;
-    let resolve = foreignRateResolvers.get(k);
+    let resolve = streamRateResolvers.get(k);
     if (!resolve) {
-      resolve = facturacionForeignRateWithSourceResolver(accountId, currency, billingDetailCacheForAccount(accountId).facturaciones);
-      foreignRateResolvers.set(k, resolve);
+      resolve = facturacionStreamRateWithSourceResolver(accountId, currency, billingDetailCacheForAccount(accountId).facturaciones);
+      streamRateResolvers.set(k, resolve);
     }
     return resolve(billingMonth);
   };
   // A foreign payment pays the facturación before the statement that prints it, so it shows what
-  // was actually paid for it in the card's frame instead (`foreignPaymentLineFrameResolver`).
-  const foreignPaymentFrameResolvers = new Map<string, (line: CcForeignPaymentLine) => number>();
-  const foreignPaymentFrameFor = (accountId: number, currency: string, line: CcForeignPaymentLine): number => {
+  // was actually paid for it in the card's frame instead (`streamPaymentLineFrameResolver`).
+  const streamPaymentFrameResolvers = new Map<string, (line: CcStreamPaymentLine) => number>();
+  const streamPaymentFrameFor = (accountId: number, currency: string, line: CcStreamPaymentLine): number => {
     const k = `${accountId}|${currency}`;
-    let resolve = foreignPaymentFrameResolvers.get(k);
+    let resolve = streamPaymentFrameResolvers.get(k);
     if (!resolve) {
-      resolve = foreignPaymentLineFrameResolver(
+      resolve = streamPaymentLineFrameResolver(
         accountId,
         currency,
         billingDetailCacheForAccount(accountId).facturaciones,
-        (billingMonth) => foreignRateWithSourceFor(accountId, currency, billingMonth).frame_per_unit
+        (billingMonth) => streamRateWithSourceFor(accountId, currency, billingMonth).frame_per_unit
       );
-      foreignPaymentFrameResolvers.set(k, resolve);
+      streamPaymentFrameResolvers.set(k, resolve);
     }
     return resolve(line);
   };
@@ -432,14 +432,14 @@ export function buildCcExpenseLines(
     const frame = cardBillingCurrency(row.account_id);
     const billed = cardLineBillingValue(row, frame, (foreign, currency) => {
       if (isSettlementCreditLine({ id: row.statement_line_id, kind: row.kind, amount: foreign })) {
-        const value = foreignPaymentFrameFor(row.account_id, currency, {
+        const value = streamPaymentFrameFor(row.account_id, currency, {
           statement_line_id: row.statement_line_id,
           date_iso: purchaseOn,
           amount: foreign,
         });
         return { value, rate_source: "paid" };
       }
-      return foreignAtFacturacionRate(foreign, foreignRateWithSourceFor(row.account_id, currency, billingMonth));
+      return otherStreamAtFacturacionRate(foreign, streamRateWithSourceFor(row.account_id, currency, billingMonth));
     });
 
     if (billed == null) continue;
@@ -664,7 +664,7 @@ export function buildCcExpenseLines(
  * is a contract in its statement's currency) in the frame: the plan line builders state a plan
  * line's money in its plan's currency (`planLineMoney`, its `billing_value` in that currency); its
  * figure in the card's frame is that amount at its facturación's rate for that stream — the rate the
- * facturación's row shows (`facturacionForeignRateWithSourceResolver`), so the modal's lines add up to
+ * facturación's row shows (`facturacionStreamRateWithSourceResolver`), so the modal's lines add up to
  * the row as a statement line of that stream does —, and on a peso frame its pesos are that figure
  * too (a statement line's rule). Every other line as it is.
  *
@@ -680,12 +680,12 @@ function withPlanLinesInFrame(lines: FlowCcExpenseLineRowDraft[]): FlowCcExpense
     if (frame == null) frames.set(accountId, (frame = cardBillingCurrency(accountId)));
     return frame;
   };
-  const resolvers = new Map<string, ReturnType<typeof facturacionForeignRateWithSourceResolver>>();
+  const resolvers = new Map<string, ReturnType<typeof facturacionStreamRateWithSourceResolver>>();
   const rateOf = (accountId: number, currency: string, billingMonth: string) => {
     const k = `${accountId}|${currency}`;
     let resolve = resolvers.get(k);
     if (!resolve) {
-      resolve = facturacionForeignRateWithSourceResolver(accountId, currency, billingDetailCacheForAccount(accountId).facturaciones);
+      resolve = facturacionStreamRateWithSourceResolver(accountId, currency, billingDetailCacheForAccount(accountId).facturaciones);
       resolvers.set(k, resolve);
     }
     return resolve(billingMonth);
@@ -1367,7 +1367,7 @@ export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: rea
           : {
               value: roundToCurrency(
                 planTotal *
-                  facturacionForeignRateWithSourceResolver(l.account_id, own, billingDetailCacheForAccount(l.account_id).facturaciones)(l.billing_month)
+                  facturacionStreamRateWithSourceResolver(l.account_id, own, billingDetailCacheForAccount(l.account_id).facturaciones)(l.billing_month)
                     .frame_per_unit,
                 frame
               ),

@@ -9,7 +9,7 @@ import { snapshotTables } from "./test/snapshotTables.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
-import { installmentPlanBreakdownByMonth, installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
+import { installmentPlanBreakdownByMonth, installmentRemainderAfterFacturacion } from "./ccInstallmentLedgerDb.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { aggregateGastosFromLines, countsTowardGastosMes } from "./flowsExpensesGastos.js";
 import { latestMovementRows } from "./latestMovements.js";
@@ -163,7 +163,7 @@ describe("a plan the bank prepaid", () => {
 
   it("the card owes what the bank's cupo identity gives: the plan leaves the remainder, the prepayment and the refund net to zero", () => {
     addPlan();
-    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-10", "2026-11-14", "clp").amount_clp).toBe(PRINCIPAL);
+    expect(installmentRemainderAfterFacturacion(accountId, "2026-10", "2026-11-14", "clp").amount_clp).toBe(PRINCIPAL);
     feed([notaRow(), prepagoRow()]);
     clearAggregationCache();
 

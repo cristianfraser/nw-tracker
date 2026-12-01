@@ -1,6 +1,6 @@
 import { billingLinesOfStatement, supersededOneShotLineIds } from "./cards/purchases.js";
 import { isCardDebtSettlementKind, requireStoredCardLineKind } from "./cards/lineKinds.js";
-import { balanceUsdFxDateIso } from "./cards/debtFxDate.js";
+import { debtFrameFxDateIso } from "./cards/debtFxDate.js";
 import { isInstallmentContractSummaryMerchant, redundantInstallmentSummaryLineIds } from "./ccInstallmentLineDedupe.js";
 import { currencyMinorDigits } from "./displayUnits.js";
 
@@ -52,7 +52,7 @@ export function statementOwnBilling(statementId: number, currency: string): Stat
   if (rows.length === 0) return { amount: 0, lines: 0 };
   const { account_id: accountId, statement_date: statementDate } = rows[0]!;
   const superseded = supersededOneShotLineIds(accountId);
-  const fxDateIso = balanceUsdFxDateIso(accountId, statementDate);
+  const fxDateIso = debtFrameFxDateIso(accountId, statementDate);
   const redundant = redundantInstallmentSummaryLineIds(
     rows.map((r) => ({
       statement_line_id: r.id,

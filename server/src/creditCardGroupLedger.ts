@@ -472,7 +472,7 @@ export type MemberConverter = {
   /** Rounded to the unit's smallest coin; `ymd` after today reads today's rate. */
   amount: (v: number, ymd: string) => number;
   nullable: (v: number | null, ymd: string) => number | null;
-  /** A rate (frame units per foreign unit) as unit per foreign unit, unrounded. */
+  /** A rate (frame units per non-frame unit) as unit per non-frame unit, unrounded. */
   rate: (v: number | null, ymd: string) => number | null;
 };
 
@@ -807,7 +807,7 @@ function assertGroupRowsAddUp(rows: readonly CcFacturacionServedRow[] | undefine
 
 /**
  * A merge with its sums rounded to the smallest coin of its currency `unit` (each member's figures
- * are, their float sums need not be: 185,85 summed from cents reads 185,85000000000002). A foreign
+ * are, their float sums need not be: 185,85 summed from cents reads 185,85000000000002). A non-frame
  * amount rounds to its own currency's coin, rates stay as they are.
  */
 function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse {

@@ -3,14 +3,14 @@ import { db } from "./db.js";
 import { cardStreamIn, cardStreams } from "./cards/cardCurrencies.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
-  balanceUsdFxDateIso,
+  debtFrameFxDateIso,
   openCycleChargesByStream,
   openFacturacionCredits,
   streamStatementFacturado,
 } from "./ccBillingBalances.js";
-import { debtFrameAmount, debtFramePerUnit } from "./ccExpenseAmountClp.js";
+import { debtFrameAmount, debtFramePerUnit } from "./ccLineFrameAmount.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
-import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoOtherStreamIn } from "./ccBillingViews.js";
 import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
 import { ccOwedByCurrency, owedStreamIn } from "./ccOwedByCurrency.js";
 import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
@@ -134,7 +134,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
       amount: 10_000,
       frame: 10_000,
     });
-    const rate = debtFramePerUnit("usd", "clp", balanceUsdFxDateIso(accountId, period.date))!;
+    const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
     expect(rate).toBeGreaterThan(0);
     expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
       currency: "usd",
@@ -161,7 +161,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     });
     const usdBilled = streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd));
     expect(usdBilled.amount).toBe(30.52);
-    const rate = debtFramePerUnit("usd", "clp", balanceUsdFxDateIso(accountId, period.date))!;
+    const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
     expect(usdBilled.frame).toBe(roundToCurrency(30.52 * rate, "clp"));
   });
 
@@ -170,7 +170,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     insertLine(usd, { date: "05/09/2026", merchant: "NOTA DE CREDITO", amount: -50, currency: "usd" });
     // The previous facturación's payment is no part of what this one billed.
     insertLine(usd, { date: "06/09/2026", merchant: "MONTO CANCELADO", amount: -20, currency: "usd" });
-    const rate = debtFramePerUnit("usd", "clp", balanceUsdFxDateIso(accountId, period.date))!;
+    const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
     expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
       currency: "usd",
       amount: -50,
@@ -187,7 +187,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     // The facturación row shows both credits; the month's statement-frame balance carries them.
     const september = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-09")!;
     expect(september.facturado).toBe(-5_000);
-    expect(facturadoForeignIn(september, "usd")!.amount).toBe(-50);
+    expect(facturadoOtherStreamIn(september, "usd")!.amount).toBe(-50);
   });
 
   it("a statement with no billing line of its own and no plan reads null, and a statement of another stream throws", () => {
@@ -242,7 +242,7 @@ describe("the open month per stream", () => {
     const june = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-06")!;
     expect(june.is_open_month).toBe(true);
     expect(june.facturado).toBe(8_500);
-    expect(facturadoForeignIn(june, "usd")!.amount).toBe(12.5);
+    expect(facturadoOtherStreamIn(june, "usd")!.amount).toBe(12.5);
   });
 
   it("«Próximos pagos» reckons the open row from what its cycle nets: a dollar refund in the open cycle lowers the closed bill once", () => {
@@ -253,7 +253,7 @@ describe("the open month per stream", () => {
     const june = facturaciones.find((f) => f.billing_month === "2026-06")!;
     // The row shows the dollars billed so far clamped at zero; what the cycle nets is the refund.
     expect(june.is_open_month).toBe(true);
-    expect(facturadoForeignIn(june, "usd")!.amount).toBe(0);
+    expect(facturadoOtherStreamIn(june, "usd")!.amount).toBe(0);
     const payments = cardPayments(accountId, facturaciones);
     expect(payments.open_credits.usd).toBe(50);
     expect(payments.open_net.usd).toBe(-50);
@@ -268,7 +268,7 @@ describe("the open month per stream", () => {
     expect(openCycleChargesByStream(accountId, "2026-06").get("usd")!.native).toBe(-20);
     const june = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-06")!;
     expect(june.facturado).toBe(8_500);
-    expect(facturadoForeignIn(june, "usd")!.amount).toBe(0);
+    expect(facturadoOtherStreamIn(june, "usd")!.amount).toBe(0);
     expect(june.facturado_total).toBe(8_500);
     // The credit is the open cycle's, for the still-owed reckoning.
     expect(openFacturacionCredits(accountId, "2026-06")).toEqual({ clp: 0, usd: 20 });
@@ -307,10 +307,10 @@ describe("a provisional close the app estimated", () => {
     const june = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-06")!;
     expect(june.is_provisional_close).toBe(true);
     expect(june.facturado).toBe(8_500);
-    expect(facturadoForeignIn(june, "usd")!.amount).toBe(0);
+    expect(facturadoOtherStreamIn(june, "usd")!.amount).toBe(0);
     expect(june.facturado_total).toBe(8_500);
 
-    const credit = debtFrameAmount(-20, "usd", "clp", balanceUsdFxDateIso(accountId, JUNE_CLOSE), "vitest");
+    const credit = debtFrameAmount(-20, "usd", "clp", debtFrameFxDateIso(accountId, JUNE_CLOSE), "vitest");
     expect(credit).toBeLessThan(0);
     const { rows, owedByMonth } = buildBillingDetailByMonthWithOwed(accountId, []);
     const juneRow = rows.find((r) => r.billing_month === "2026-06")!;

@@ -13,12 +13,12 @@
  *   utilizado» identity (closed facturado + unbilled plan principal + later lines), and the
  *   configured cupo per currency (`credit_card_cupos`); the bank's own snapshot is evidence for the
  *   nightly check and never drawn here;
- * - the plan remainder by billing month (`installmentRemainderByFacturacionClp`) per stream, each in
+ * - the plan remainder by billing month (`installmentRemainderByFacturacion`) per stream, each in
  *   its currency (a plan is a contract in its statement's currency): one cuota segment per month on
  *   the side of the plans' currency, the open month first.
  *
  * The billing currency is the card's frame (`cardBillingCurrency`): its figures count as they are,
- * every other currency is a foreign side.
+ * every other currency is another stream.
  *
  * A side's segments (the billing currency's always, another side's when its stream has cuota plans or
  * it uses something, docs/card-statement-streams-plan.md §B) are the previous facturación's unpaid
@@ -37,7 +37,7 @@ import {
 import {
   facturacionRowPlanCuotasByStream,
   pendingCuotaPurchasesByStream,
-  facturadoForeignIn,
+  facturadoOtherStreamIn,
   nextCycleOneShotNet,
   type CcFacturacionRow,
   type CcPendingCuotaPurchase,
@@ -45,7 +45,7 @@ import {
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { getCreditCardAccountConfig } from "./ccAccountConfig.js";
 import { ccOwedByCurrency, owedFrameStream, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
-import { installmentRemainderByFacturacionClp } from "./ccInstallmentLedgerDb.js";
+import { installmentRemainderByFacturacion } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -127,10 +127,10 @@ export type CcGlanceInputs = {
   today: string;
   facturaciones: readonly CcFacturacionRow[];
   payments: CcCardPayments;
-  /** Today's mid, billing-currency units per unit (what «Próximos pagos» values a foreign amount still owed at). */
+  /** Today's mid, billing-currency units per unit (what «Próximos pagos» values a non-frame amount still owed at). */
   liveRate: (currency: string) => number;
   owed: CcOwedByCurrency;
-  /** The frame stream's unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacionClp`), in the billing currency. */
+  /** The frame stream's unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacion`), in the billing currency. */
   remainderByMonth: readonly { billing_month: string; amount: number }[];
   /**
    * The plan cuotas the open facturación bills per stream, each in its currency
@@ -264,10 +264,10 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     return side;
   });
 
-  const foreignAmounts = (f: CcFacturacionRow): CcGlanceAmount[] =>
+  const otherStreamAmounts = (f: CcFacturacionRow): CcGlanceAmount[] =>
     sideCurrencies
       .filter((c) => c !== billing)
-      .map((c) => ({ currency: c, amount: roundToCurrency(facturadoForeignIn(f, c)?.amount ?? 0, c) }));
+      .map((c) => ({ currency: c, amount: roundToCurrency(facturadoOtherStreamIn(f, c)?.amount ?? 0, c) }));
 
   let previous: CcGlance["previous"] = null;
   if (latestClosed) {
@@ -303,7 +303,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     open: {
       billing_month: open.billing_month,
       total: open.facturado_total,
-      amounts: [{ currency: billing, amount: open.facturado }, ...foreignAmounts(open)],
+      amounts: [{ currency: billing, amount: open.facturado }, ...otherStreamAmounts(open)],
       close_iso: open.close_date_iso,
       days_to_close: daysBetweenIso(inp.today, open.close_date_iso),
     },
@@ -434,7 +434,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     payments: cardPayments(accountId, facturaciones),
     liveRate: upcomingPaymentLiveRate(today, billingCurrency),
     owed,
-    remainderByMonth: installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today, billingCurrency).map((m) => ({
+    remainderByMonth: installmentRemainderByFacturacion(accountId, owed.last_closed_billing_month, today, billingCurrency).map((m) => ({
       billing_month: m.billing_month,
       amount: m.amount_clp,
     })),
@@ -442,7 +442,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     streamRemainders: new Map(
       cardNonFramePlanCurrencies(accountId).map((currency) => [
         currency,
-        installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today, currency).map((m) => ({
+        installmentRemainderByFacturacion(accountId, owed.last_closed_billing_month, today, currency).map((m) => ({
           billing_month: m.billing_month,
           amount: m.amount_clp,
         })),
