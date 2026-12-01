@@ -862,9 +862,17 @@ export {
   useSaveExpenseLinePiecesMutation,
   useSaveManualExpenseMutation,
   useDeleteManualExpenseMutation,
+  useSaveIncomeRegimeMutation,
+  useDeleteIncomeRegimeMutation,
+  useSimulateIncomeRegimeMutation,
   useLinkCardRefundMutation,
   useUnlinkCardRefundMutation,
 } from "./mutations";
+
+/** The declared income regimes, each with the current month's simulated payslip, and the new-regime prefill. */
+export function useIncomeRegimes() {
+  return useQuery({ queryKey: queryKeys.incomeRegimes(), queryFn: () => api.incomeRegimes() });
+}
 
 function portfolioGroupCcLedgerOptions(slug: string | undefined, unit: DisplayUnit) {
   return {

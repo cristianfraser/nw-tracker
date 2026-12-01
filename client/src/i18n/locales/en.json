@@ -637,7 +637,10 @@
     },
     "flows": {
       "title": "Flows",
-      "lastMonth": "Last month",
+      "currentMonth": "Current month",
+      "expectedHint": "Includes the expected salary that has not arrived yet.",
+      "expectedSr": "(expected)",
+      "projectionError": "The expected salary could not be estimated; check the income regime.",
       "last12Months": "Last 12 months"
     },
     "allocation": {
@@ -1701,6 +1704,14 @@
     "overview": {
       "title": "Overview",
       "chartTitle": "Flows and P/L",
+      "expensesExpectedTag": "Expenses (with the expected salary)",
+      "depositsExpectedTag": "Deposits (with the expected salary)",
+      "incomeExpectedTag": "Income (with the expected salary)",
+      "expectedHint": "Includes the expected salary that has not arrived yet.",
+      "expectedSalary": "Expected salary on {{date}}: {{net}} net ({{employer}})",
+      "expectedSalaryError": "The salary of {{employer}} could not be estimated: {{message}}",
+      "expectedSalaryLate": "Expected salary on {{date}}, late: {{net}} net ({{employer}})",
+      "expectedSalaryReceived": "Salary received, payslip pending: {{amount}} in deductions still expected ({{employer}})",
       "chartEmpty": "No flow data.",
       "income": "Income",
       "expenses": "Expenses",
@@ -1759,6 +1770,93 @@
       "amountMin": "Min amount",
       "amountMax": "Max amount",
       "amountCurrency": "Amount currency"
+    }
+  },
+  "incomeRegime": {
+    "title": "Income regime",
+    "add": "Add regime",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": "Delete the income regime of {{employer}}?",
+    "empty": "Declare your salaried job and the app simulates its payslip: it feeds the expected income of the current month on the dashboard and the flows pages.",
+    "simulatedFor": "Simulated payslip of {{month}}, expected on {{day}}",
+    "earnings": "Earnings",
+    "deductions": "Deductions",
+    "gross": "Gross pay",
+    "deductionsTotal": "Total deductions",
+    "net": "Net pay",
+    "simulationErrors": {
+      "no_parameters": "The payroll indicators (Previred) needed to estimate it are missing.",
+      "no_pension_rate": "The AFP has no published rate in the indicators.",
+      "no_uf": "There is no UF value for the pay day.",
+      "unsupported_currency": "The regime's currency cannot be simulated."
+    },
+    "prefillErrors": {
+      "no_base_salary": "The latest payslip has no base salary.",
+      "line_without_kind": "The latest payslip has a line that cannot be classified.",
+      "plan_without_uf": "The latest payslip has a health plan but no UF value to price it."
+    },
+    "deleteTitle": "Delete income regime",
+    "healthPlanPesos": "Plan price (pesos)",
+    "simulationError": "The payslip could not be estimated:",
+    "noPensionFunds": "No AFP rates are on file yet, so a regime cannot be saved.",
+    "pensionFundPick": "Choose an AFP",
+    "noSalaryThisMonth": "No salary this month",
+    "baseSalaryFact": "Base salary",
+    "payDayRule": "Paid on the last business day of the month",
+    "contract": {
+      "indefinite": "Indefinite contract",
+      "fixed_term": "Fixed-term contract"
+    },
+    "titleNew": "New income regime",
+    "titleEdit": "Edit income regime",
+    "prefillHint": "Values taken from your latest payslip; correct whatever has changed.",
+    "employer": "Employer",
+    "employerRut": "Employer RUT (optional)",
+    "contractType": "Contract",
+    "startsOn": "Starts on",
+    "endsOn": "Ends on (optional)",
+    "endsOnHint": "Optional: when the contract ends.",
+    "baseSalary": "Base salary",
+    "gratification": "Gratification",
+    "gratificationOption": {
+      "legal": "Legal",
+      "none": "None"
+    },
+    "pensionFund": "AFP",
+    "health": "Health",
+    "healthOption": {
+      "legal": "Legal 7 %",
+      "plan": "Plan in UF"
+    },
+    "healthPlanUf": "Plan price (UF)",
+    "extraLines": "Extra lines",
+    "lineSide": "Type",
+    "side": {
+      "haber": "Earning",
+      "descuento": "Deduction"
+    },
+    "lineKind": "Kind",
+    "kind": {
+      "bonus": "Bonus",
+      "allowance": "Allowance",
+      "life_insurance_benefit": "Life insurance benefit",
+      "voluntary_pension": "Voluntary pension (APV)",
+      "life_insurance": "Life insurance"
+    },
+    "lineLabel": "Label",
+    "lineAmount": "Amount",
+    "taxable": "Taxable",
+    "removeLine": "Remove",
+    "addLine": "Add line",
+    "preview": "Preview",
+    "previewPending": "Complete the form to see the simulated payslip.",
+    "saving": "Saving…",
+    "save": "Save",
+    "errors": {
+      "required": "Required",
+      "positive": "Must be greater than zero",
+      "date": "Not a valid day"
     }
   },
   "income": {

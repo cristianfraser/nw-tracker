@@ -49,5 +49,8 @@ export const formatReceiptPesos = (n: number): string => formatClp(n); // conven
 /** A USD/CLP rate: pesos per dollar. */
 export const formatPesosPerDollar = (n: number): string => formatClp(n); // convention-ok: a USD/CLP rate is pesos per dollar
 
+/** A simulated payslip's lines and totals: a Chilean liquidación is stated in pesos. */
+export const formatIncomeRegimePesos = (n: number): string => formatClp(n); // convention-ok: a simulated liquidación is stated in pesos
+
 /** An import preview's dollar leg, as the document states it. */
 export const formatImportDollars = (n: number): string => formatUsdFine(n); // convention-ok: the imported document's dollars

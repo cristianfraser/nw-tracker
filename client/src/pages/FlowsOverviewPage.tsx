@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { FlowsOverviewChart } from "../components/charts/FlowsOverviewChart";
+import { flowsOverviewChartPoint } from "../components/charts/flowsIncomeLine";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { FlowsOverviewPeriodList } from "../components/flows/FlowsOverviewPeriodList";
 import { loadableClass } from "../components/ui/Loadable";
@@ -92,13 +93,7 @@ export function FlowsOverviewPage() {
 
   const chartPoints = useMemo(
     () =>
-      chartRows.map((r) => ({
-        as_of_date: r.as_of_date,
-        income: r.income,
-        expenses: -r.expenses,
-        deposits: r.deposits,
-        pl: r.pl,
-      })),
+      chartRows.map(flowsOverviewChartPoint),
     [chartRows]
   );
 
@@ -166,6 +161,7 @@ export function FlowsOverviewPage() {
           months={monthRows}
           granularity={tableGranularity}
           displayUnit={unit}
+          incomeProjection={overview.data?.income_projection ?? null}
           loading={loading}
         />
       </PageGridTile>

@@ -9,6 +9,12 @@ import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
+import type { IncomeRegimeBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type {
+  IncomeRegimeSimulateResponse,
+  IncomeRegimesResponse,
+  IncomeRegimeViewDto,
+} from "nw-tracker-contracts/dto";
 import { reloadForOutdatedApiVersion, reloadStaleTabAfterFailedRead } from "./clientBuild";
 import i18n from "./i18n";
 import type { DisplayUnit } from "./queries/keys";
@@ -806,6 +812,14 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  incomeRegimes: () => j<IncomeRegimesResponse>("/api/income/regimes"),
+  simulateIncomeRegime: (body: IncomeRegimeBody) =>
+    j<IncomeRegimeSimulateResponse>("/api/income/regimes/simulate", { method: "POST", body: JSON.stringify(body) }),
+  createIncomeRegime: (body: IncomeRegimeBody) =>
+    j<IncomeRegimeViewDto>("/api/income/regimes", { method: "POST", body: JSON.stringify(body) }),
+  updateIncomeRegime: (id: number, body: IncomeRegimeBody) =>
+    j<IncomeRegimeViewDto>(`/api/income/regimes/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteIncomeRegime: (id: number) => j<void>(`/api/income/regimes/${id}`, { method: "DELETE" }),
   createManualExpense: (body: FlowsReq.ManualExpenseRequest) =>
     j<{ id: number }>("/api/flows/expenses/manual", { method: "POST", body: JSON.stringify(body) }),
   updateManualExpense: (id: number, body: FlowsReq.ManualExpenseRequest) =>

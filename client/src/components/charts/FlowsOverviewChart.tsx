@@ -19,20 +19,25 @@ import {
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { FLOWS_OVERVIEW_COLORS } from "../flows/flowsOverviewColors";
+import {
+  DEPOSITS_ESTIMATE_KEY,
+  DEPOSITS_KEY,
+  EXPENSES_ESTIMATE_KEY,
+  EXPENSES_KEY,
+  INCOME_DASHED_KEY,
+  INCOME_SOLID_KEY,
+  splitIncomeLine,
+  type FlowsOverviewChartPoint,
+} from "./flowsIncomeLine";
+
+export type { FlowsOverviewChartPoint };
 
 const EXPENSES_COLOR = FLOWS_OVERVIEW_COLORS.expenses;
 const DEPOSITS_COLOR = FLOWS_OVERVIEW_COLORS.deposits;
 const PL_COLOR = FLOWS_OVERVIEW_COLORS.pl;
 const INCOME_COLOR = FLOWS_OVERVIEW_COLORS.income;
-
-/** `expenses` is pre-negated and stacks below the axis; `deposits` and `pl` stack above. */
-export type FlowsOverviewChartPoint = {
-  as_of_date: string;
-  income: number;
-  expenses: number;
-  deposits: number;
-  pl: number;
-};
+/** A projected point's expenses and deposits bars: visibly an estimate. */
+const ESTIMATE_FILL_OPACITY = 0.45;
 
 export function FlowsOverviewChart({
   title,
@@ -77,6 +82,8 @@ export function FlowsOverviewChart({
     [points, xAxisGranularity]
   );
 
+  const lineData = useMemo(() => splitIncomeLine(points), [points]);
+
   if (!points.length) {
     return (
       <div className="chart-grid__col">
@@ -91,13 +98,33 @@ export function FlowsOverviewChart({
       <ChartPanelTitleRow title={title} titleAs="h2" controls={controls} />
       <div className={loadableClass(loading, "chart-box line-chart-focus-wrap")}>
         <AppComposedChart
-          data={points as FlowsOverviewChartPoint[]}
+          data={lineData}
           // The shown payload's unit: a held payload turning into the new unit's tweens like data arriving.
           animationKey={displayUnit}
           stackOffset="sign"
           tooltip={{
             formatValue: (v) => formatFlowMoney(v, displayUnit),
             formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),
+            // One row per figure: the solid series, or the dashed / estimate one on a projected point (named for it).
+            mapPayload: (payload) =>
+              payload.filter((e) => {
+                const point = e.payload as FlowsOverviewChartPoint | undefined;
+                if (e.dataKey === INCOME_DASHED_KEY) return point?.income_projected === true;
+                if (e.dataKey === INCOME_SOLID_KEY) return e.value != null;
+                if (e.dataKey === EXPENSES_KEY) return point?.expenses_projected !== true;
+                if (e.dataKey === EXPENSES_ESTIMATE_KEY) return point?.expenses_projected === true;
+                if (e.dataKey === DEPOSITS_KEY) return point?.deposits_projected !== true;
+                if (e.dataKey === DEPOSITS_ESTIMATE_KEY) return point?.deposits_projected === true;
+                return true;
+              }),
+            formatName: (e) =>
+              e.dataKey === INCOME_DASHED_KEY
+                ? t("flows.overview.incomeExpectedTag")
+                : e.dataKey === EXPENSES_ESTIMATE_KEY
+                  ? t("flows.overview.expensesExpectedTag")
+                  : e.dataKey === DEPOSITS_ESTIMATE_KEY
+                    ? t("flows.overview.depositsExpectedTag")
+                    : String(e.name ?? e.dataKey ?? ""),
             cursor: true,
           }}
         >
@@ -124,18 +151,37 @@ export function FlowsOverviewChart({
               formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
             />
             <Bar
-              dataKey="expenses"
+              dataKey={EXPENSES_KEY}
               name={t("flows.overview.expenses")}
               fill={EXPENSES_COLOR}
               stackId="flows"
               maxBarSize={22}
             />
+            {/* A projected point's expenses and deposits are an estimate: the same stack at a lower fill opacity (a series prop, so it holds in the hand-drawn styles too). */}
             <Bar
-              dataKey="deposits"
+              dataKey={EXPENSES_ESTIMATE_KEY}
+              name={t("flows.overview.expenses")}
+              fill={EXPENSES_COLOR}
+              fillOpacity={ESTIMATE_FILL_OPACITY}
+              stackId="flows"
+              maxBarSize={22}
+              legendType="none"
+            />
+            <Bar
+              dataKey={DEPOSITS_KEY}
               name={t("flows.overview.deposits")}
               fill={DEPOSITS_COLOR}
               stackId="flows"
               maxBarSize={22}
+            />
+            <Bar
+              dataKey={DEPOSITS_ESTIMATE_KEY}
+              name={t("flows.overview.deposits")}
+              fill={DEPOSITS_COLOR}
+              fillOpacity={ESTIMATE_FILL_OPACITY}
+              stackId="flows"
+              maxBarSize={22}
+              legendType="none"
             />
             <Bar
               dataKey="pl"
@@ -146,11 +192,22 @@ export function FlowsOverviewChart({
             />
             <Line
               type="monotone"
-              dataKey="income"
+              dataKey={INCOME_SOLID_KEY}
               name={t("flows.overview.income")}
               stroke={INCOME_COLOR}
               strokeWidth={2}
               dot={false}
+            />
+            {/* The projected part of the income: the segment into it, dashed (a lone point gets a dot). */}
+            <Line
+              type="monotone"
+              dataKey={INCOME_DASHED_KEY}
+              name={t("flows.overview.income")}
+              stroke={INCOME_COLOR}
+              strokeWidth={2}
+              strokeDasharray="4 4"
+              dot={points.length === 1 ? { r: 3, fill: INCOME_COLOR, stroke: INCOME_COLOR } : false}
+              legendType="none"
             />
         </AppComposedChart>
       </div>

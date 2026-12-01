@@ -1,7 +1,7 @@
 /**
  * Flows overview (`GET /api/flows/overview`): per calendar month (and per calendar day for the
  * Diario chart) what came in, what was spent, where the rest went, plus full-history totals and
- * the closed months the home card reads. Built from the same sources as the flows pages — the
+ * the recent periods the home card reads. Built from the same sources as the flows pages — the
  * income payload, the expense lines and their gastos views, the deposit events — plus the
  * checking ledger, so the /flows overview and the home dashboard only pick rows.
  *
@@ -38,10 +38,19 @@
  * - pl: market P/L of the deposit accounts outside checking (`flowsOverviewPl.ts`), with the
  *   property's mortgage carrying added back (it is in expenses already);
  * - investments_change = deposits + contributions_outside_payslip + pl;
- * - net_worth_change = savings + contributions_outside_payslip + pl + cash_fx.
+ * - net_worth_change = savings + contributions_outside_payslip + pl + cash_fx;
+ * - projected_income / projected_expenses / projected_deposits: what a declared income regime is
+ *   still expected to pay in the month in progress (`incomeProjection.ts`: the simulated payslip's
+ *   net pay until it lands, its deductions until the payslip is on file; projected deposits are its
+ *   payroll savings only — an APV is income, its real deposit counts it). An estimate, 0 on every
+ *   other month and on day rows, never part of the legs above: nothing beside a measured balance
+ *   reads it. expected_income / expected_expenses / expected_savings / expected_deposits are the
+ *   real figure plus its projected part: what the headline surfaces show (the home card, the
+ *   period rows' headline, the charts' income line, dashed over the projected part).
  */
 import { lineAmount } from "./lineMoney.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
+import type { RegimeSimulationErrorCode } from "nw-tracker-contracts/dto/incomeRegimes";
 import { monthEndUtcYmd, ymCompare } from "./calendarMonth.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { gastosSumMonthForLine, type CcInstallmentGastosMode } from "./ccExpensePeriodMonth.js";
@@ -85,6 +94,7 @@ import { addCalendarMonths } from "nw-tracker-contracts";
 import { roundToCurrency } from "./displayUnits.js";
 import { lineValueIn } from "./lineMoney.js";
 import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpenseLines.js";
+import { currentMonthIncomeProjection, type IncomeProjection } from "./incomeProjection.js";
 
 export type FlowsOverviewRow = {
   /** YYYY-MM (month rows) or YYYY-MM-DD (day rows). */
@@ -116,6 +126,20 @@ export type FlowsOverviewRow = {
   investments_change: number;
   /** savings + contributions_outside_payslip + pl + cash_fx. */
   net_worth_change: number;
+  /** Income still expected in the month in progress (see the module comment); 0 elsewhere. */
+  projected_income: number;
+  /** The part of `projected_income` that will be gastos (the simulated payslip's spending deductions). */
+  projected_expenses: number;
+  /** The part of `projected_income` that will be deposits (its savings deductions). */
+  projected_deposits: number;
+  /** income + projected_income. */
+  expected_income: number;
+  /** expenses + projected_expenses. */
+  expected_expenses: number;
+  /** expected_income − expected_expenses. */
+  expected_savings: number;
+  /** deposits + projected_deposits. */
+  expected_deposits: number;
 };
 
 export type FlowsOverviewTotals = Omit<FlowsOverviewRow, "period_month" | "as_of_date">;
@@ -129,16 +153,47 @@ export type FlowsOverviewPayload = {
   /** Full history (Σ of `months`). */
   totals: FlowsOverviewTotals;
   /**
-   * Closed months only (Chile clock): the last calendar month before today's and the twelve
-   * ending with it; zeros when nothing moved. The month in progress is left out — its salary
-   * lands on the last business day, so it reads as a deficit until then.
+   * The month in progress (Chile clock, through today) and the twelve months ending with it (the
+   * month in progress and the eleven whole months before it); zeros when nothing moved. Until its
+   * salary lands the month in progress reads its income from the projection (`expected_*`).
    */
-  closed: { last_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow };
+  recent: { current_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow };
+  /** The month in progress' expected salaries still projected, in the unit; null when none. */
+  income_projection: FlowsOverviewIncomeProjection | null;
   /**
    * Day rows (Diario), only when `days` was asked: days that carry something, oldest first,
    * from the window's first day (`days` = 0: full history).
    */
   days: FlowsOverviewRow[] | null;
+};
+
+/** One expected salary of the month in progress, amounts in the payload's unit. */
+export type FlowsOverviewProjectedSalary = {
+  regime_id: number;
+  employer_name: string;
+  /** The expected pay day. */
+  expected_on: string;
+  /** Past its pay day with no salary credit and no payslip. */
+  late: boolean;
+  /** The salary credit is in the bank; only the payslip's deductions are still projected. */
+  net_received: boolean;
+  /** The simulated payslip's gross, deductions and net pay. */
+  gross: number;
+  deductions: number;
+  net: number;
+  /** What of it is still projected (the row's `projected_*` are the sums of these). */
+  income: number;
+  expenses: number;
+  deposits: number;
+};
+
+/** A regime of the month the data cannot simulate (`RegimeSimulationError`): left out of `salaries`. */
+export type FlowsOverviewProjectionError = { regime_id: number; employer_name: string; code: RegimeSimulationErrorCode; message: string };
+
+export type FlowsOverviewIncomeProjection = {
+  period_month: string;
+  salaries: FlowsOverviewProjectedSalary[];
+  errors: FlowsOverviewProjectionError[];
 };
 
 /** The parts of the income payload the overview reads. */
@@ -167,6 +222,9 @@ export type FlowsOverviewCardPayment = { occurred_on: string; amount: number };
 
 type Bucket = {
   income: number;
+  projectedIncome: number;
+  projectedExpenses: number;
+  projectedDeposits: number;
   expenses: number;
   deposits: number;
   contributionsOutsidePayslip: number;
@@ -178,7 +236,7 @@ type Bucket = {
 };
 
 function emptyBucket(): Bucket {
-  return { income: 0, expenses: 0, deposits: 0, contributionsOutsidePayslip: 0, cardSpent: 0, cardPaid: 0, cashChange: 0, cashFx: 0, pl: 0 };
+  return { income: 0, projectedIncome: 0, projectedExpenses: 0, projectedDeposits: 0, expenses: 0, deposits: 0, contributionsOutsidePayslip: 0, cardSpent: 0, cardPaid: 0, cashChange: 0, cashFx: 0, pl: 0 };
 }
 
 function bucketMap(): { map: Map<string, Bucket>; touch: (key: string) => Bucket } {
@@ -618,8 +676,13 @@ export function derivedFlowsOverviewFields(p: {
   cash_change: number;
   cash_fx: number;
   pl: number;
+  projected_income: number;
+  projected_expenses: number;
+  projected_deposits: number;
 }): FlowsOverviewTotals {
   const savings = p.income - p.expenses;
+  const expectedIncome = p.income + p.projected_income;
+  const expectedExpenses = p.expenses + p.projected_expenses;
   return {
     income: p.income,
     expenses: p.expenses,
@@ -635,6 +698,13 @@ export function derivedFlowsOverviewFields(p: {
     pl: p.pl,
     investments_change: p.deposits + p.contributions_outside_payslip + p.pl,
     net_worth_change: savings + p.contributions_outside_payslip + p.pl + p.cash_fx,
+    projected_income: p.projected_income,
+    projected_expenses: p.projected_expenses,
+    projected_deposits: p.projected_deposits,
+    expected_income: expectedIncome,
+    expected_expenses: expectedExpenses,
+    expected_savings: expectedIncome - expectedExpenses,
+    expected_deposits: p.deposits + p.projected_deposits,
   };
 }
 
@@ -653,6 +723,9 @@ function rowFromBucket(periodKey: string, asOfDate: string, b: Bucket, unit: Gas
       cash_change: round(b.cashChange),
       cash_fx: round(b.cashFx),
       pl: round(b.pl),
+      projected_income: round(b.projectedIncome),
+      projected_expenses: round(b.projectedExpenses),
+      projected_deposits: round(b.projectedDeposits),
     }),
   };
 }
@@ -684,6 +757,8 @@ export type FlowsOverviewMonthInputs = {
   checkingValueByDay: ReadonlyMap<string, number>;
   /** The checking accounts' fx leg per Chile day in the unit (`checkingCashByDay`); a day not listed moved nothing. */
   cashFxByDay: ReadonlyMap<string, number>;
+  /** What the month in progress is still expected to receive, in the unit (the sums of the projection's salaries). */
+  projection?: { income: number; expenses: number; deposits: number } | null;
 };
 
 /** Month rows, oldest first, through Chile today (future cuota months stay on the expenses page). */
@@ -748,6 +823,13 @@ export function aggregateFlowsOverviewMonths(
   for (const point of inputs.plMonthly) touch(point.as_of_date.slice(0, 7)).pl += point.total;
   // The month's fx leg is its days' (the day map ends today, like the cash change's window).
   for (const [day, fx] of inputs.cashFxByDay) if (fx !== 0) touch(day.slice(0, 7)).cashFx += fx;
+
+  if (inputs.projection) {
+    const current = touch(todayYm);
+    current.projectedIncome += inputs.projection.income;
+    current.projectedExpenses += inputs.projection.expenses;
+    current.projectedDeposits += inputs.projection.deposits;
+  }
 
   const months = [...byMonth.keys()].sort(ymCompare);
   if (months.length === 0) return [];
@@ -866,7 +948,10 @@ export function aggregateFlowsOverviewDays(
 
 /** Σ of rows (unrounded beyond the rows' own rounding); the derived fields re-derived from the sums. */
 export function flowsOverviewTotals(rows: readonly FlowsOverviewRow[]): FlowsOverviewTotals {
-  const t = { income: 0, expenses: 0, deposits: 0, contributions_outside_payslip: 0, card_spent: 0, card_paid: 0, cash_change: 0, cash_fx: 0, pl: 0 };
+  const t = {
+    income: 0, expenses: 0, deposits: 0, contributions_outside_payslip: 0, card_spent: 0, card_paid: 0, cash_change: 0, cash_fx: 0, pl: 0,
+    projected_income: 0, projected_expenses: 0, projected_deposits: 0,
+  };
   for (const row of rows) {
     t.income += row.income;
     t.expenses += row.expenses;
@@ -877,29 +962,70 @@ export function flowsOverviewTotals(rows: readonly FlowsOverviewRow[]): FlowsOve
     t.cash_change += row.cash_change;
     t.cash_fx += row.cash_fx;
     t.pl += row.pl;
+    t.projected_income += row.projected_income;
+    t.projected_expenses += row.projected_expenses;
+    t.projected_deposits += row.projected_deposits;
   }
   return derivedFlowsOverviewFields(t);
 }
 
-/** The last closed month's row and the Σ of the twelve closed months ending with it (zeros when none). */
-export function flowsOverviewClosed(
+/**
+ * The row of the month in progress and the Σ of the twelve months ending with it — the month in
+ * progress and the eleven whole months before it (zeros when none).
+ */
+export function flowsOverviewRecent(
   months: readonly FlowsOverviewRow[],
   todayYmd: string
-): FlowsOverviewPayload["closed"] {
-  const lastYm = addCalendarMonths(todayYmd.slice(0, 7), -1);
-  const firstYm = addCalendarMonths(lastYm, -11);
-  const lastMonth =
-    months.find((r) => r.period_month === lastYm) ?? {
-      period_month: lastYm,
-      as_of_date: monthEndUtcYmd(lastYm),
+): FlowsOverviewPayload["recent"] {
+  const currentYm = todayYmd.slice(0, 7);
+  const firstYm = addCalendarMonths(currentYm, -11);
+  const currentMonth =
+    months.find((r) => r.period_month === currentYm) ?? {
+      period_month: currentYm,
+      as_of_date: monthEndUtcYmd(currentYm),
       ...flowsOverviewTotals([]),
     };
   const window = months.filter(
-    (r) => ymCompare(r.period_month, firstYm) >= 0 && ymCompare(r.period_month, lastYm) <= 0
+    (r) => ymCompare(r.period_month, firstYm) >= 0 && ymCompare(r.period_month, currentYm) <= 0
   );
   return {
-    last_month: { ...lastMonth },
-    last_12_months: { period_month: lastYm, as_of_date: monthEndUtcYmd(lastYm), ...flowsOverviewTotals(window) },
+    current_month: { ...currentMonth },
+    last_12_months: { period_month: currentYm, as_of_date: monthEndUtcYmd(currentYm), ...flowsOverviewTotals(window) },
+  };
+}
+
+/**
+ * The month in progress' projection in the unit: each peso figure as a peso income credit of today
+ * reads (`incomeLineLegs`: dollars at the buy rate on or before today, other units at the mid),
+ * rounded to the unit's coin.
+ */
+function incomeProjectionInUnit(
+  projection: IncomeProjection | null,
+  unit: GastosUnit,
+  todayYmd: string
+): FlowsOverviewIncomeProjection | null {
+  if (!projection) return null;
+  const inUnit = (pesos: number, what: string) =>
+    roundToCurrency(
+      requireFlowLegsInUnit(incomeLineLegs({ amount_clp: pesos, amount_usd: null, received_on: todayYmd }), todayYmd, unit, `income projection ${what}`),
+      unit
+    );
+  return {
+    period_month: projection.period_month,
+    salaries: projection.items.map((item) => ({
+      regime_id: item.regime_id,
+      employer_name: item.employer_name,
+      expected_on: item.expected_on,
+      late: item.late,
+      net_received: item.net_received,
+      gross: inUnit(item.payslip.gross, "gross"),
+      deductions: inUnit(item.payslip.deductions, "deductions"),
+      net: inUnit(item.payslip.net, "net"),
+      income: inUnit(item.income, "income"),
+      expenses: inUnit(item.expenses, "expenses"),
+      deposits: inUnit(item.deposits, "deposits"),
+    })),
+    errors: projection.errors.map((e) => ({ regime_id: e.regime_id, employer_name: e.employer_name, code: e.code, message: e.message })),
   };
 }
 
@@ -1024,6 +1150,13 @@ export function buildFlowsOverviewPayload(
       unit
     );
     const cardPayments = src.cardPayments.map((p) => ({ occurred_on: p.occurred_on, amount: cardPaymentInUnit(p, unit) }));
+    const incomeProjection = incomeProjectionInUnit(currentMonthIncomeProjection(today, src.income.lines), unit, today);
+    const projection = incomeProjection
+      ? incomeProjection.salaries.reduce(
+          (sum, s) => ({ income: sum.income + s.income, expenses: sum.expenses + s.expenses, deposits: sum.deposits + s.deposits }),
+          { income: 0, expenses: 0, deposits: 0 }
+        )
+      : null;
     const months = aggregateFlowsOverviewMonths(
       {
         income: src.income,
@@ -1036,6 +1169,7 @@ export function buildFlowsOverviewPayload(
         cardPayments,
         checkingValueByDay: cash.value,
         cashFxByDay: cash.fx,
+        projection,
       },
       installmentMode,
       unit,
@@ -1068,7 +1202,8 @@ export function buildFlowsOverviewPayload(
       installment_mode: installmentMode,
       months,
       totals: flowsOverviewTotals(months),
-      closed: flowsOverviewClosed(months, today),
+      recent: flowsOverviewRecent(months, today),
+      income_projection: incomeProjection,
       days: dayRows,
     };
   });

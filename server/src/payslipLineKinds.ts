@@ -208,3 +208,41 @@ export function splitPensionLine(pensionAmount: number, taxableBase: number): { 
   const mandatory = Math.round(taxableBase * MANDATORY_PENSION_RATE);
   return { mandatory, commission: pensionAmount - mandatory };
 }
+
+/**
+ * The expense category of a deduction that is spending (`payslipExpenseLines.ts`): health, the
+ * Isapre top-up and life insurance «Salud», taxes «Impuestos», a transfer fee «Comisiones». The
+ * AFP line's commission part is «Comisiones AFP» (`PAYSLIP_PENSION_COMMISSION_CATEGORY`).
+ */
+export const PAYSLIP_EXPENSE_CATEGORY_BY_KIND: Partial<Record<PayslipLineKind, string>> = {
+  health: "healthcare",
+  health_additional: "healthcare",
+  life_insurance: "healthcare",
+  income_tax: "taxes",
+  transfer_fee: "fees",
+  federal_income_tax: "taxes",
+  social_security_tax: "taxes",
+  medicare_tax: "taxes",
+  health_premium: "healthcare",
+  dental_vision: "healthcare",
+};
+
+/** The category of the AFP line's commission (the line less the mandatory 10 %). */
+export const PAYSLIP_PENSION_COMMISSION_CATEGORY = "pension_fees";
+
+/**
+ * Where a payslip's savings deduction went: an account only payroll funds (the AFP, the AFC, a
+ * 401(k), an HSA: `PAYROLL_FUNDED_KINDS`, whose inflows never pass through checking) or a voluntary
+ * pension account (an APV, which checking can fund too, so its deposits are ordinary ones).
+ */
+export type PayslipSavingsDestination = "payroll_account" | "voluntary_account";
+
+/** The savings deductions by kind (of the AFP line, only its mandatory 10 % part). */
+export const PAYSLIP_SAVINGS_DESTINATION_BY_KIND: Partial<Record<PayslipLineKind, PayslipSavingsDestination>> = {
+  pension: "payroll_account",
+  unemployment: "payroll_account",
+  retirement_401k_pretax: "payroll_account",
+  retirement_401k_roth: "payroll_account",
+  hsa: "payroll_account",
+  voluntary_pension: "voluntary_account",
+};

@@ -1,3 +1,4 @@
+import type { RegimeSimulationErrorCode } from "./incomeRegimes.js";
 import type { PaymentProcessorSlug } from "./paymentProcessors.js";
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { FxConversionWarning, DisplayUnitCode } from "./core.js";
@@ -127,6 +128,61 @@ export interface FlowsOverviewRow {
   investments_change: number;
   /** savings + contributions_outside_payslip + pl + cash_fx. */
   net_worth_change: number;
+  /**
+   * Income a declared income regime is still expected to pay in the month in progress (the
+   * simulated payslip's net pay until it lands, its deductions until the payslip is on file). An
+   * estimate: 0 on every other month and on day rows, and never part of the legs above.
+   */
+  projected_income: number;
+  /** The part of `projected_income` that will be expenses (the payslip's spending deductions). */
+  projected_expenses: number;
+  /** The part of `projected_income` that will be deposits (its savings deductions). */
+  projected_deposits: number;
+  /** income + projected_income: what the headline surfaces show. */
+  expected_income: number;
+  /** expenses + projected_expenses. */
+  expected_expenses: number;
+  /** expected_income − expected_expenses. */
+  expected_savings: number;
+  /** deposits + projected_deposits. */
+  expected_deposits: number;
+}
+
+/** One expected salary of the month in progress, amounts in the payload's unit. */
+export interface FlowsOverviewProjectedSalary {
+  regime_id: number;
+  employer_name: string;
+  /** The expected pay day (YYYY-MM-DD). */
+  expected_on: string;
+  /** Past its pay day with no salary credit and no payslip. */
+  late: boolean;
+  /** The salary credit is in the bank; only the payslip's deductions are still projected. */
+  net_received: boolean;
+  /** The simulated payslip's gross, deductions and net pay. */
+  gross: number;
+  deductions: number;
+  net: number;
+  /** What of it is still projected (the month row's `projected_*` are the sums of these). */
+  income: number;
+  expenses: number;
+  deposits: number;
+}
+
+/** A regime of the month the server could not simulate (no parameters, no AFP rate, no UF…): left out of `salaries`. */
+export interface FlowsOverviewProjectionError {
+  regime_id: number;
+  employer_name: string;
+  /** What the client words (i18n by code). */
+  code: RegimeSimulationErrorCode;
+  /** The server's diagnostic, in English. */
+  message: string;
+}
+
+export interface FlowsOverviewIncomeProjection {
+  period_month: string;
+  salaries: FlowsOverviewProjectedSalary[];
+  /** Regimes left out because they could not be simulated; empty when none. */
+  errors: FlowsOverviewProjectionError[];
 }
 
 export type FlowsOverviewTotals = Omit<FlowsOverviewRow, "period_month" | "as_of_date">;
@@ -145,8 +201,13 @@ export interface FlowsOverviewResponse {
   months: FlowsOverviewRow[];
   /** Full history. */
   totals: FlowsOverviewTotals;
-  /** Closed months only: the last calendar month and the twelve ending with it (Chile clock). */
-  closed: { last_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow };
+  /**
+   * The month in progress (Chile clock, through today) and the twelve months ending with it: the
+   * month in progress and the eleven whole months before it.
+   */
+  recent: { current_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow };
+  /** The month in progress' expected salaries still projected; null when none. */
+  income_projection: FlowsOverviewIncomeProjection | null;
   /** Day rows inside the requested `days` window (days that carry something); null when not asked. */
   days: FlowsOverviewRow[] | null;
 }

@@ -19,26 +19,22 @@ import { db } from "./db.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
 import { normalizeCcExpenseMerchantKey } from "./ccExpenseCategories.js";
-import { splitPensionLine, type PayrollJurisdiction, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
+import {
+  PAYSLIP_EXPENSE_CATEGORY_BY_KIND,
+  PAYSLIP_PENSION_COMMISSION_CATEGORY,
+  PAYSLIP_SAVINGS_DESTINATION_BY_KIND,
+  splitPensionLine,
+  type PayrollJurisdiction,
+  type PayslipLineKind,
+  type PayslipLineSide,
+  type PayslipSavingsDestination,
+} from "./payslipLineKinds.js";
 import { usPayslipClpPerUsd } from "./payrollUsdRate.js";
 import { withLineMoney } from "./lineMoney.js";
 import type { LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 
 /** `statement_line_id` of a payslip line: payslip id × this + the line's position (unique, positive). */
 export const PAYSLIP_EXPENSE_LINE_ID_FACTOR = 1000;
-
-const CATEGORY_BY_KIND: Partial<Record<PayslipLineKind, string>> = {
-  health: "healthcare",
-  health_additional: "healthcare",
-  life_insurance: "healthcare",
-  income_tax: "taxes",
-  transfer_fee: "fees",
-  federal_income_tax: "taxes",
-  social_security_tax: "taxes",
-  medicare_tax: "taxes",
-  health_premium: "healthcare",
-  dental_vision: "healthcare",
-};
 
 type PayslipRow = {
   id: number;
@@ -129,10 +125,10 @@ export function loadPayslipExpenseLineDrafts(): FlowCcExpenseLineRowDraft[] {
     let label = l.label;
     if (l.kind === "pension") {
       amount = splitPayslipPensionLine(d).commission;
-      category = "pension_fees";
+      category = PAYSLIP_PENSION_COMMISSION_CATEGORY;
       label = "Comisión AFP";
     } else {
-      category = CATEGORY_BY_KIND[l.kind];
+      category = PAYSLIP_EXPENSE_CATEGORY_BY_KIND[l.kind];
     }
     if (!category || amount <= 0) continue;
     const amountClp = Math.round(amount * pesosPerUnit);
@@ -167,21 +163,7 @@ export function loadPayslipExpenseLineDrafts(): FlowCcExpenseLineRowDraft[] {
   return out;
 }
 
-/**
- * Where a payslip's savings deduction went: an account only payroll funds (the AFP, the AFC, a
- * 401(k), an HSA: `PAYROLL_FUNDED_KINDS`, whose inflows never pass through checking) or a voluntary
- * pension account (an APV, which checking can fund too, so its deposits are ordinary ones).
- */
-export type PayslipSavingsDestination = "payroll_account" | "voluntary_account";
-
-const SAVINGS_DESTINATION_BY_KIND: Partial<Record<PayslipLineKind, PayslipSavingsDestination>> = {
-  pension: "payroll_account",
-  unemployment: "payroll_account",
-  retirement_401k_pretax: "payroll_account",
-  retirement_401k_roth: "payroll_account",
-  hsa: "payroll_account",
-  voluntary_pension: "voluntary_account",
-};
+export type { PayslipSavingsDestination };
 
 /** A payslip deduction that is saving, with its money (`lineValueIn` reads it in any unit). */
 export type PayslipSavingsLine = {
@@ -207,7 +189,7 @@ export function loadPayslipSavingsLines(): PayslipSavingsLine[] {
   const drafts: (PayslipSavingsLine & { amount_clp: number; amount_usd: number | null; amount_usd_at_expense: number | null })[] = [];
   for (const d of loadPayslipDeductions()) {
     const { payslip: p, line: l, day, pesosPerUnit } = d;
-    const destination = SAVINGS_DESTINATION_BY_KIND[l.kind];
+    const destination = PAYSLIP_SAVINGS_DESTINATION_BY_KIND[l.kind];
     if (!destination) continue;
     let amount = l.amount;
     if (l.kind === "pension") {

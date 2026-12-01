@@ -37,6 +37,15 @@ export const resources = {
   expenseLinePieces: (): Invalidation[] => [{ queryKey: queryKeys.expenseLinePiecesAll() }],
   deposits: (): Invalidation[] => [{ queryKey: queryKeys.flowsDeposits() }],
   income: (): Invalidation[] => [{ queryKey: queryKeys.income() }],
+  /**
+   * A declared income regime: the regimes list, the income page, the flows overview (its
+   * projected income) and the home bundle's flows card.
+   */
+  incomeRegimes: (): Invalidation[] => [
+    { queryKey: queryKeys.income() },
+    { queryKey: queryKeys.flowsExpenses() },
+    { queryKey: queryKeys.dashboardAll() },
+  ],
   /** Every año tributario's draft (a rent mark or a place's DFL-2 flag moves its codes). */
   taxReturn: (): Invalidation[] => [{ queryKey: queryKeys.taxReturnAll() }],
   /** A declared residency period: the list, and every año tributario's regime. */

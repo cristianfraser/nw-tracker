@@ -637,7 +637,10 @@
     },
     "flows": {
       "title": "Flujos",
-      "lastMonth": "Último mes",
+      "currentMonth": "Mes actual",
+      "expectedHint": "Incluye el sueldo esperado que aún no llega.",
+      "expectedSr": "(esperado)",
+      "projectionError": "No se pudo estimar el sueldo esperado; revisa el régimen de ingresos.",
       "last12Months": "Últimos 12 meses"
     },
     "allocation": {
@@ -1701,6 +1704,14 @@
     "overview": {
       "title": "Resumen",
       "chartTitle": "Flujos y PL",
+      "expensesExpectedTag": "Gastos (con el sueldo esperado)",
+      "depositsExpectedTag": "Depósitos (con el sueldo esperado)",
+      "incomeExpectedTag": "Ingresos (con el sueldo esperado)",
+      "expectedHint": "Incluye el sueldo esperado que aún no llega.",
+      "expectedSalary": "Sueldo esperado el {{date}}: {{net}} líquido ({{employer}})",
+      "expectedSalaryError": "No se pudo estimar el sueldo de {{employer}}: {{message}}",
+      "expectedSalaryLate": "Sueldo esperado el {{date}}, atrasado: {{net}} líquido ({{employer}})",
+      "expectedSalaryReceived": "Sueldo recibido; falta la liquidación: {{amount}} en descuentos ({{employer}})",
       "chartEmpty": "Sin datos de flujos.",
       "income": "Ingresos",
       "expenses": "Gastos",
@@ -1759,6 +1770,93 @@
       "amountMin": "Monto mín.",
       "amountMax": "Monto máx.",
       "amountCurrency": "Moneda del monto"
+    }
+  },
+  "incomeRegime": {
+    "title": "Régimen de ingresos",
+    "add": "Agregar régimen",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "deleteConfirm": "¿Eliminar el régimen de ingresos de {{employer}}?",
+    "empty": "Declara tu trabajo con sueldo y la app simula su liquidación: alimenta el ingreso esperado del mes en curso en el inicio y en las páginas de flujos.",
+    "simulatedFor": "Liquidación simulada de {{month}}, esperada el {{day}}",
+    "earnings": "Haberes",
+    "deductions": "Descuentos",
+    "gross": "Total haberes",
+    "deductionsTotal": "Total descuentos",
+    "net": "Líquido a pagar",
+    "simulationErrors": {
+      "no_parameters": "Faltan los indicadores previsionales (Previred) para estimar.",
+      "no_pension_rate": "La AFP no tiene tasa publicada en los indicadores.",
+      "no_uf": "No hay UF para la fecha de pago.",
+      "unsupported_currency": "La moneda del régimen no se puede simular."
+    },
+    "prefillErrors": {
+      "no_base_salary": "La última liquidación no tiene sueldo base.",
+      "line_without_kind": "La última liquidación tiene una línea que no se puede clasificar.",
+      "plan_without_uf": "La última liquidación tiene un plan de salud pero no el valor de la UF para calcularlo."
+    },
+    "deleteTitle": "Eliminar régimen de ingresos",
+    "healthPlanPesos": "Precio del plan (pesos)",
+    "simulationError": "No se pudo estimar la liquidación:",
+    "noPensionFunds": "Aún no hay tasas de AFP registradas, por eso no se puede guardar un régimen.",
+    "pensionFundPick": "Elige una AFP",
+    "noSalaryThisMonth": "Sin sueldo este mes",
+    "baseSalaryFact": "Sueldo base",
+    "payDayRule": "Pago el último día hábil del mes",
+    "contract": {
+      "indefinite": "Contrato indefinido",
+      "fixed_term": "Contrato a plazo fijo"
+    },
+    "titleNew": "Nuevo régimen de ingresos",
+    "titleEdit": "Editar régimen de ingresos",
+    "prefillHint": "Valores tomados de tu última liquidación; corrige lo que haya cambiado.",
+    "employer": "Empleador",
+    "employerRut": "RUT del empleador (opcional)",
+    "contractType": "Contrato",
+    "startsOn": "Desde",
+    "endsOn": "Hasta (opcional)",
+    "endsOnHint": "Opcional: cuándo termina el contrato.",
+    "baseSalary": "Sueldo base",
+    "gratification": "Gratificación",
+    "gratificationOption": {
+      "legal": "Legal",
+      "none": "Sin gratificación"
+    },
+    "pensionFund": "AFP",
+    "health": "Salud",
+    "healthOption": {
+      "legal": "7 % legal",
+      "plan": "Plan en UF"
+    },
+    "healthPlanUf": "Precio del plan (UF)",
+    "extraLines": "Líneas adicionales",
+    "lineSide": "Tipo",
+    "side": {
+      "haber": "Haber",
+      "descuento": "Descuento"
+    },
+    "lineKind": "Clase",
+    "kind": {
+      "bonus": "Bono",
+      "allowance": "Asignación",
+      "life_insurance_benefit": "Beneficio seguro de vida",
+      "voluntary_pension": "Ahorro previsional voluntario",
+      "life_insurance": "Seguro de vida"
+    },
+    "lineLabel": "Descripción",
+    "lineAmount": "Monto",
+    "taxable": "Imponible",
+    "removeLine": "Quitar",
+    "addLine": "Agregar línea",
+    "preview": "Vista previa",
+    "previewPending": "Completa el formulario para ver la liquidación simulada.",
+    "saving": "Guardando…",
+    "save": "Guardar",
+    "errors": {
+      "required": "Obligatorio",
+      "positive": "Debe ser mayor que cero",
+      "date": "Día no válido"
     }
   },
   "income": {

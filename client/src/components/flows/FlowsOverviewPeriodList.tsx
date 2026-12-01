@@ -4,7 +4,8 @@ import { flowPeriodLabel, formatFlowMoney } from "../../flowsDisplay";
 import { rollupFlowsOverviewRowsByYear } from "../../flowsOverviewRows";
 import { useTranslation } from "../../i18n";
 import type { DisplayUnit } from "../../queries/keys";
-import type { FlowsOverviewRow, FlowsOverviewTotals } from "../../types";
+import type { FlowsOverviewIncomeProjection, FlowsOverviewRow, FlowsOverviewTotals } from "../../types";
+import { regimeSimulationErrorText } from "../../incomeRegimeErrors";
 import { ChevronIcon } from "../ui/ChevronIcon";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
 import rows from "../income/IncomeRows.module.css";
@@ -65,6 +66,22 @@ const SUMS: readonly { headKey: string; lines: readonly SumLine[]; total: SumLin
   },
 ];
 
+/** The figure a row's chip shows: income, expenses and deposits are the expected ones (real plus the projected part), P/L real. */
+function headline(row: FlowsOverviewTotals, series: FlowsOverviewSeries): number {
+  if (series === "income") return row.expected_income;
+  if (series === "expenses") return row.expected_expenses;
+  if (series === "deposits") return row.expected_deposits;
+  return row.pl;
+}
+
+/** Whether a series' chip includes a projected part (an estimate: italic, with a hint). */
+function headlineProjected(row: FlowsOverviewTotals, series: FlowsOverviewSeries): boolean {
+  if (series === "income") return row.projected_income !== 0;
+  if (series === "expenses") return row.projected_expenses !== 0;
+  if (series === "deposits") return row.projected_deposits !== 0;
+  return false;
+}
+
 function onKeyActivate(e: KeyboardEvent, run: () => void) {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
@@ -107,12 +124,15 @@ export function FlowsOverviewPeriodList({
   months,
   granularity,
   displayUnit,
+  incomeProjection = null,
   loading,
 }: {
   /** The server's month rows, oldest first; null until the payload arrives. */
   months: readonly FlowsOverviewRow[] | null;
   granularity: "month" | "year";
   displayUnit: DisplayUnit;
+  /** The month in progress' expected salaries (the payload's `income_projection`). */
+  incomeProjection?: FlowsOverviewIncomeProjection | null;
   loading?: boolean;
 }) {
   const { t } = useTranslation();
@@ -136,6 +156,28 @@ export function FlowsOverviewPeriodList({
       return next;
     });
   const scaleOf = (list: readonly FlowsOverviewRow[]) => Math.max(0, ...list.map(flowsOverviewBarExtent));
+
+  /** What the month's projection still expects, one muted line per salary (the sums below stay real). */
+  function expectedLines(period: string): ReactNode {
+    if (!incomeProjection || incomeProjection.period_month !== period) return null;
+    const salaryLines = incomeProjection.salaries.map((sal) => (
+      <p key={sal.regime_id} className={cn("muted", styles.expectedNote)}>
+        {sal.net_received
+          ? t("flows.overview.expectedSalaryReceived", { amount: money(sal.deductions), employer: sal.employer_name })
+          : t(sal.late ? "flows.overview.expectedSalaryLate" : "flows.overview.expectedSalary", {
+              date: sal.expected_on,
+              net: money(sal.net),
+              employer: sal.employer_name,
+            })}
+      </p>
+    ));
+    const errorLines = incomeProjection.errors.map((err) => (
+      <p key={`error-${err.regime_id}`} className={cn("muted", styles.expectedNote)}>
+        {t("flows.overview.expectedSalaryError", { employer: err.employer_name, message: regimeSimulationErrorText(t, err.code) })}
+      </p>
+    ));
+    return [...salaryLines, ...errorLines];
+  }
 
   function sums(row: FlowsOverviewTotals): ReactNode {
     return (
@@ -163,11 +205,14 @@ export function FlowsOverviewPeriodList({
       const open = openKeys.has(key);
       const period = flowPeriodLabel(row.period_month, grain);
       // The row's figures carry no labels of their own, so its accessible name says what each is.
-      const rowLabel = t("flows.overview.rowLabel", {
+      const baseLabel = t("flows.overview.rowLabel", {
         period,
         total: money(row.net_worth_change),
-        parts: FLOWS_OVERVIEW_SERIES.map((s) => `${t(SERIES_LABEL_KEY[s])} ${money(row[s])}`).join(", "),
+        parts: FLOWS_OVERVIEW_SERIES.map((s) => `${t(SERIES_LABEL_KEY[s])} ${money(headline(row, s))}`).join(", "),
       });
+      const rowLabel = FLOWS_OVERVIEW_SERIES.some((s) => headlineProjected(row, s))
+        ? `${baseLabel}; ${t("flows.overview.expectedHint")}`
+        : baseLabel;
       const yearMonths =
         open && grain === "year" ? (months ?? []).filter((m) => m.period_month.startsWith(key)).reverse() : [];
       return (
@@ -185,12 +230,19 @@ export function FlowsOverviewPeriodList({
             <OverviewBar row={row} scale={scale} className={rows.mBar} />
             <span className={cn(rows.parts, rows.mParts, rows.small)}>
               {/* Every series on every row, a zero included: the four amounts keep their places. */}
-              {FLOWS_OVERVIEW_SERIES.map((s) => (
-                <span key={s} className={rows.nowrap} title={t(SERIES_LABEL_KEY[s])}>
-                  <SeriesMark series={s} />
-                  <span className="mono">{money(row[s])}</span>
-                </span>
-              ))}
+              {FLOWS_OVERVIEW_SERIES.map((s) => {
+                const estimated = headlineProjected(row, s);
+                return (
+                  <span
+                    key={s}
+                    className={rows.nowrap}
+                    title={estimated ? `${t(SERIES_LABEL_KEY[s])} · ${t("flows.overview.expectedHint")}` : t(SERIES_LABEL_KEY[s])}
+                  >
+                    <SeriesMark series={s} />
+                    <span className={cn("mono", estimated && styles.estimate)}>{money(headline(row, s))}</span>
+                  </span>
+                );
+              })}
             </span>
             <span
               className={cn("mono", rows.num, rows.strong, rows.mTotal)}
@@ -204,6 +256,7 @@ export function FlowsOverviewPeriodList({
           </div>
           {open ? (
             <div className={rows.sub}>
+              {grain === "month" ? expectedLines(row.period_month) : null}
               {sums(row)}
               {grain === "year" ? (
                 <div className={cn(rows.list, rows.months)}>{rowsOf(yearMonths, "month", scaleOf(yearMonths))}</div>

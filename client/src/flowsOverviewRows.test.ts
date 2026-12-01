@@ -13,9 +13,10 @@ function row(
     card_paid?: number;
     cash_change: number;
     cash_fx?: number;
+    projected_income?: number;
   }
 ): FlowsOverviewRow {
-  const { income, expenses, deposits, pl = 0, card_spent = 0, card_paid = 0, cash_change, cash_fx = 0 } = legs;
+  const { income, expenses, deposits, pl = 0, card_spent = 0, card_paid = 0, cash_change, cash_fx = 0, projected_income = 0 } = legs;
   const savings = income - expenses;
   return {
     period_month,
@@ -34,6 +35,13 @@ function row(
     pl,
     investments_change: deposits + 10 + pl,
     net_worth_change: savings + 10 + pl + cash_fx,
+    projected_income,
+    projected_expenses: 0,
+    projected_deposits: 0,
+    expected_income: income + projected_income,
+    expected_expenses: expenses,
+    expected_savings: income + projected_income - expenses,
+    expected_deposits: deposits,
   };
 }
 
@@ -65,6 +73,13 @@ describe("flows overview rows", () => {
       pl: 4,
       investments_change: 74,
       net_worth_change: 417,
+      projected_income: 0,
+      projected_expenses: 0,
+      projected_deposits: 0,
+      expected_income: 500,
+      expected_expenses: 110,
+      expected_savings: 390,
+      expected_deposits: 50,
     });
     // The year's derived fields equal the sums of its months'.
     const sum = (k: keyof FlowsOverviewRow) => months.slice(1).reduce((s, r) => s + (r[k] as number), 0);
@@ -78,6 +93,12 @@ describe("flows overview rows", () => {
     const t = flowsOverviewRangeTotals(months.slice(1));
     const { period_month: _p, as_of_date: _a, ...year } = rollupFlowsOverviewRowsByYear(months.slice(1))[0]!;
     expect(t).toEqual(year);
+  });
+
+  it("carries the projected and expected figures through years and range totals", () => {
+    const withProjection = [row("2026-10", { income: 100, expenses: 50, deposits: 0, cash_change: 0 }), row("2026-11", { income: 10, expenses: 5, deposits: 0, cash_change: 0, projected_income: 90 })];
+    expect(rollupFlowsOverviewRowsByYear(withProjection)[0]!.projected_income).toBe(90);
+    expect(flowsOverviewRangeTotals(withProjection).expected_income).toBe(200);
   });
 
   it("sums the server's derived figures as they are, never re-deriving them", () => {

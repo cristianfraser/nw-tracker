@@ -726,6 +726,8 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "broker_instruments",
   "flow_event_times",
   "fintual_goal_navs",
+  "income_regimes",
+  "income_regime_lines",
 ];
 
 /**
