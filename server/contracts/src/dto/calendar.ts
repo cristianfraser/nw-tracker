@@ -1,7 +1,17 @@
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { DisplayUnitCode } from "./core.js";
 import type { Money } from "./flows.js";
-import type { UpcomingPaymentDetailDto } from "./creditCard.js";
+
+/**
+ * What an upcoming payment is beyond its name, as «Próximos pagos» and the calendar read it (the
+ * facturación month, a cuota, a bill's month, a declared payment's text). Here, not with the card
+ * DTOs (which re-export it), so the tile's DTO can name calendar events without an import cycle.
+ */
+export type UpcomingPaymentDetailDto =
+  | { kind: "billing_month"; month: string }
+  | { kind: "cuota"; n: number; count: number | null }
+  | { kind: "bill_month"; month: string }
+  | { kind: "text"; text: string };
 
 /**
  * What a calendar event is (server `calendar/calendarEvents.ts`, the only place events are made;

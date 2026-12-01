@@ -7,12 +7,17 @@
  * payment does; one past the block's horizon is left to the calendar. A month with only money
  * coming in is added (total 0, no items). Only events with an amount: a later month's pay day alone
  * is the calendar's.
+ *
+ * The same way each month lists its `notes`: the calendar's card closes (`cardCloseEvents`, the bill
+ * so far) and deliveries (`deliveryEvents`; one past its day sits in the current month, as on the
+ * calendar), neither in the month's total. The tile's rows beyond its payments are the calendar's
+ * events, picked by kind here, so a kind the tile shows cannot read differently on the two.
  */
-import type { CalendarEventDto, UpcomingIncomingDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
+import type { CalendarEventDto, UpcomingIncomingDto, UpcomingNoteDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
 import type { CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
-import { pendingArrivalEvents, salaryEvents, type CalendarEvent } from "./calendarEvents.js";
+import { cardCloseEvents, deliveryEvents, pendingArrivalEvents, salaryEvents, type CalendarEvent } from "./calendarEvents.js";
 import { calendarEventsInUnit, compareCalendarEvents } from "./calendarPayload.js";
 
 export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, unit: CurrencyCode): UpcomingPaymentsDto {
@@ -22,48 +27,75 @@ export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, 
   const events: CalendarEvent[] = [...salaryEvents(today, range).events, ...pendingArrivalEvents(today, range)].filter(
     (e) => e.amount != null
   );
-  const byMonth = new Map<string, CalendarEventDto[]>();
-  for (const e of calendarEventsInUnit(events, unit, today)) {
-    const month = e.status === "late" || e.date < today ? currentMonth : e.date.slice(0, 7);
-    if (month > lastMonth) continue;
-    const list = byMonth.get(month) ?? [];
-    list.push(e);
-    byMonth.set(month, list);
-  }
+  const byMonth = groupByMonth(calendarEventsInUnit(events, unit, today), today, lastMonth);
+  const notesByMonth = groupByMonth(
+    calendarEventsInUnit([...cardCloseEvents(today, range), ...deliveryEvents(today, range)], unit, today),
+    today,
+    lastMonth
+  );
   const incomingOf = (month: string): UpcomingIncomingDto[] =>
     (byMonth.get(month) ?? []).sort(compareCalendarEvents).map(incomingDto);
+  const notesOf = (month: string): UpcomingNoteDto[] =>
+    (notesByMonth.get(month) ?? []).sort(compareCalendarEvents).map((e) => noteDto(e, today));
   const months = block.months.map((m) => {
     const incoming = incomingOf(m.pay_month);
-    return { ...m, incoming, order: mergedOrder(m.items, incoming) };
+    const notes = notesOf(m.pay_month);
+    return { ...m, incoming, notes, order: mergedOrder(m.items, incoming, notes, today) };
   });
-  for (const month of byMonth.keys()) {
+  for (const month of new Set([...byMonth.keys(), ...notesByMonth.keys()])) {
     if (!months.some((m) => m.pay_month === month)) {
       const incoming = incomingOf(month);
-      months.push({ pay_month: month, total: 0, items: [], incoming, order: mergedOrder([], incoming) });
+      const notes = notesOf(month);
+      months.push({ pay_month: month, total: 0, items: [], incoming, notes, order: mergedOrder([], incoming, notes, today) });
     }
   }
   months.sort((a, b) => a.pay_month.localeCompare(b.pay_month));
   return { ...block, months };
 }
 
+/** Events by the tile's month: a late one, or one past its day (a delivery), in the current month. */
+function groupByMonth(events: CalendarEventDto[], today: string, lastMonth: string): Map<string, CalendarEventDto[]> {
+  const byMonth = new Map<string, CalendarEventDto[]>();
+  for (const e of events) {
+    const month = e.status === "late" || e.date < today ? today.slice(0, 7) : e.date.slice(0, 7);
+    if (month > lastMonth) continue;
+    byMonth.set(month, [...(byMonth.get(month) ?? []), e]);
+  }
+  return byMonth;
+}
+
+/** A note as the tile draws it: on the day the calendar shows it (a delivery past its day, on today). */
+function noteDto(e: CalendarEventDto, today: string): UpcomingNoteDto {
+  if (e.kind !== "card_close" && e.kind !== "delivery") throw new Error(`upcoming notes: event ${e.key} is a ${e.kind}`);
+  return { ...e, kind: e.kind, date: e.date < today ? today : e.date };
+}
+
 type UpcomingMonth = UpcomingPaymentsDto["months"][number];
 
 /**
  * A month's rows in one list, by the calendar's rule: what is past due first (an overdue payment, a
- * late arrival or salary), then by day, money in before payments on the same day; payments keep the
- * order «Próximos pagos» gave them among themselves.
+ * late arrival or salary), then by day — a delivery past its day on today, as the calendar places
+ * it —, money in, then payments, then notes on the same day; each kind keeps the order it came in.
  */
-export function mergedOrder(items: UpcomingMonth["items"], incoming: UpcomingIncomingDto[]): UpcomingMonth["order"] {
-  type Row = { kind: "payment" | "incoming"; key: string; pastDue: boolean; date: string; index: number };
+export function mergedOrder(
+  items: UpcomingMonth["items"],
+  incoming: UpcomingIncomingDto[],
+  notes: UpcomingNoteDto[] = [],
+  today = ""
+): UpcomingMonth["order"] {
+  type Row = { kind: "payment" | "incoming" | "note"; key: string; pastDue: boolean; date: string; index: number };
   const rows: Row[] = [
     ...items.map((it, index) => ({ kind: "payment" as const, key: it.key, pastDue: it.overdue, date: it.due_iso, index })),
     ...incoming.map((it, index) => ({ kind: "incoming" as const, key: it.key, pastDue: it.status === "late", date: it.date, index })),
+    ...notes.map((it, index) => ({ kind: "note" as const, key: it.key, pastDue: false, date: today !== "" && it.date < today ? today : it.date, index })),
   ];
+  const kindRank = { incoming: 0, payment: 1, note: 2 } as const;
   rows.sort(
     (a, b) =>
       Number(b.pastDue) - Number(a.pastDue) ||
       a.date.localeCompare(b.date) ||
-      (a.kind === b.kind ? a.index - b.index : a.kind === "incoming" ? -1 : 1)
+      kindRank[a.kind] - kindRank[b.kind] ||
+      a.index - b.index
   );
   return rows.map(({ kind, key }) => ({ kind, key }));
 }

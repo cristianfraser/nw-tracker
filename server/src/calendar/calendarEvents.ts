@@ -171,7 +171,7 @@ function accountName(accountId: number): string {
  * Each card that still bills: its open facturación's close with the bill so far (the cached row the
  * card page shows), then the close of every later month through the window, with no amount.
  */
-function cardCloseEvents(today: string, range: CalendarRange): CalendarEvent[] {
+export function cardCloseEvents(today: string, range: CalendarRange): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   const lastMonth = range.to.slice(0, 7);
   for (const accountId of listCreditCardMasterAccountIds()) {

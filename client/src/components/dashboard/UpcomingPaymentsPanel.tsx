@@ -9,10 +9,13 @@ import type {
   CcUpcomingPaymentRowDto,
   Money,
   UpcomingIncomingDto,
+  UpcomingNoteDto,
   UpcomingPaymentDetailDto,
   UpcomingPaymentItemDto,
   UpcomingPaymentsDto,
 } from "../../types";
+import { calendarEventDetailText } from "../../calendarEventText";
+import { PackageIcon } from "../icons/PackageIcon";
 import { PageGridTile } from "../layout/PageGridTile";
 import { HeadingLink } from "../ui/HeadingLink";
 import { loadableClass } from "../ui/Loadable";
@@ -235,6 +238,51 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
 }
 
 /**
+ * What else the calendar has that day (`notes`, calendar events): a card's close, with the bill so
+ * far, muted and never in the month's total; goods on their way, with a parcel. The name links like
+ * a payment's; the detail is on hover.
+ */
+function NoteLine({ item }: { item: UpcomingNoteDto }) {
+  const { t } = useTranslation();
+  const { day, suffix } = dayOfMonthLabelParts(item.date);
+  const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date) : null;
+  const kindWord = t(`calendar.kinds.${item.kind}`);
+  const hint = [kindWord, item.name, detail].filter((s) => s != null).join(" · ");
+  const label = (
+    <span title={hint} className={styles.noteLabel}>
+      {item.kind === "delivery" ? <PackageIcon size={11} className={styles.noteIcon} /> : null}
+      {kindWord} · {item.name}
+    </span>
+  );
+  return (
+    <div className={`${styles.paymentLine} ${styles.noteLine}`}>
+      <dt className="muted">
+        {item.route_path ? (
+          <Link to={item.route_path} className="text-link">
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+      </dt>
+      <dd className={styles.due}>
+        <span className="muted" title={item.date_certainty === "fixed" ? item.date : `≈ ${item.date}`}>
+          <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
+          {suffix}
+        </span>
+      </dd>
+      <dd className={styles.amount}>
+        {item.amount != null ? (
+          <span className={`mono muted ${styles.estimate}`} title={t("calendar.closeBillSoFar")}>
+            {formatMoney(item.amount)}
+          </span>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
+/**
  * «Próximos pagos» on the home dashboard: what is due, grouped by the month it is due in — the
  * cards' facturaciones, the mortgage cuota, gastos comunes, contribuciones and declared payments —
  * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
@@ -309,6 +357,11 @@ function UpcomingMonthCards({
                 const item = month.incoming.find((i) => i.key === row.key);
                 if (!item) throw new Error(`upcoming payments: incoming row ${row.key} not in its month`);
                 return <IncomingLine key={item.key} item={item} unit={unit} />;
+              }
+              if (row.kind === "note") {
+                const item = month.notes.find((i) => i.key === row.key);
+                if (!item) throw new Error(`upcoming payments: note row ${row.key} not in its month`);
+                return <NoteLine key={item.key} item={item} />;
               }
               const item = month.items.find((i) => i.key === row.key);
               if (!item) throw new Error(`upcoming payments: payment row ${row.key} not in its month`);

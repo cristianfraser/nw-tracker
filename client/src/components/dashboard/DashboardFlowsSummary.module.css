@@ -263,3 +263,20 @@
   margin-inline: calc(-1 * var(--inset-start, 0px)) calc(-1 * var(--inset-end, 0px));
   padding-inline: var(--inset-start, 0px) var(--inset-end, 0px);
 }
+
+/* A note (a card's close, a delivery): quieter than a payment; a delivery leads with a parcel. */
+.noteLine dt,
+.noteLine .amount {
+  opacity: 0.75;
+}
+
+.noteLabel {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+.noteIcon {
+  flex: none;
+  align-self: center;
+}

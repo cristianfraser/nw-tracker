@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { mergedOrder, withUpcomingIncoming } from "./upcomingIncoming.js";
-import type { UpcomingIncomingDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
+import type { UpcomingIncomingDto, UpcomingNoteDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { getAccountColorRgb } from "../chartColorRgb.js";
@@ -195,5 +195,26 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
     );
     expect(order.map((r) => r.key)).toEqual(["card-old", "arrival-late", "card-10", "arrival-11", "div-11", "hoa-20", "salary-30"]);
     expect(order.find((r) => r.key === "salary-30")!.kind).toBe("incoming");
+  });
+
+  it("puts a month's card closes and deliveries in the tile as notes, after the day's payments and outside its total", () => {
+    const base = buildUpcomingPayments(TODAY, "clp");
+    const tile = withUpcomingIncoming(base, TODAY, "clp");
+    const calendarKeys = new Set(buildCalendarEvents(TODAY, calendarRange(MONTH, UPCOMING_PAYMENTS_HORIZON_MONTHS, TODAY)).events.map((e) => e.key));
+    let closes = 0;
+    for (const m of tile.months) {
+      for (const n of m.notes) {
+        expect(["card_close", "delivery"]).toContain(n.kind);
+        expect(calendarKeys.has(n.key), n.key).toBe(true);
+        if (n.kind === "card_close") closes += 1;
+      }
+      expect(m.order.filter((r) => r.kind === "note").map((r) => r.key).sort()).toEqual(m.notes.map((n) => n.key).sort());
+      expect(m.total).toBe(base.months.find((b) => b.pay_month === m.pay_month)?.total ?? 0);
+    }
+    expect(closes).toBeGreaterThan(0);
+    const note = (key: string, date: string) => ({ key, date }) as unknown as UpcomingNoteDto;
+    const payment = (key: string, due: string) => ({ key, due_iso: due, overdue: false }) as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
+    const order = mergedOrder([payment("card-10", "2026-12-10")], [], [note("close-10", "2026-12-10"), note("parcel-late", "2026-12-03")], "2026-12-05");
+    expect(order.map((r) => r.key)).toEqual(["parcel-late", "card-10", "close-10"]);
   });
 });
