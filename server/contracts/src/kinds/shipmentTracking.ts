@@ -25,7 +25,12 @@ export const shipmentTrackingKind = defineIngestKind({
             tracking_ref: z.string().regex(/^[A-Za-z0-9-]{4,40}$/),
             /** When the reader asked, ISO UTC. */
             read_at: z.iso.datetime(),
-            status: z.enum(["expected", "in_transit", "delivered", "exception"]),
+            /**
+             * The carrier's status in the app's terms; `unknown` = a code the reader has no mapping
+             * for yet: the read still carries its estimated arrival, and the shipment's state is left
+             * as it was.
+             */
+            status: z.enum(["expected", "in_transit", "delivered", "exception", "unknown"]),
             /** The carrier's own status code, as read. */
             status_code: z.string().trim().min(1).max(60),
             /** The estimated arrival as a Chile day (or days); null when the carrier states none. */

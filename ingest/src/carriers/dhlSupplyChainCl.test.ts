@@ -19,10 +19,18 @@ describe("DHL Supply Chain Chile reader", () => {
     expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({ status: "delivered", status_code: "DELIVERED", eta: null, delivered_on: "2096-12-01" });
   });
 
-  it("throws on an unknown status code, no order, several orders or another shape", () => {
+  it("reads a status code it does not map as unknown, keeping its code and arrival", () => {
     const a = answer();
-    a.orders[0] = { ...a.orders[0], status_code: "LOST_IN_SPACE" };
-    expect(() => parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toThrow(/unknown status_code «LOST_IN_SPACE»/);
+    a.orders[0] = { ...a.orders[0], status_code: "OUT_FOR_DELIVERY" };
+    expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({
+      status: "unknown",
+      status_code: "OUT_FOR_DELIVERY",
+      eta: { from: "2096-12-01", to: "2096-12-01" },
+      delivered_on: null,
+    });
+  });
+
+  it("throws on no order, several orders or another shape", () => {
     expect(() => parseDhlSupplyChainClAnswer("SYNTH0000001", { orders: [] })).toThrow(/no order found/);
     expect(() => parseDhlSupplyChainClAnswer("SYNTH0000001", { orders: [answer().orders[0], answer().orders[0]] })).toThrow(/2 orders/);
     expect(() => parseDhlSupplyChainClAnswer("SYNTH0000001", { results: [] })).toThrow(/without an orders list/);

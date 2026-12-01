@@ -357,8 +357,11 @@ function fintualPesoRetiroRequest(goalRaw: string, snippet: string, date: string
  * Fintual's «Solicitud de retiro cancelada»: «El retiro de fondos de tu objetivo "<goal>" que
  * solicitaste el <d> de <month> a las <hh:mm> de $ <amount> ha quedado cancelado Número de Orden:
  * <n> Fecha de Orden: <weekday> <dd> de <month> de <yyyy> <hh:mm> GMT -03:00». The order date
- * carries the year and offset; the title's day and minute must be the same, else the request
- * minute is left out (incomplete).
+ * carries the year; the title's day and minute must be the same, else the request minute is left
+ * out (incomplete). The instant is that Chile wall-clock minute under Santiago's own offset
+ * (`chileWallClockIso`, as the request mail's), never the printed «GMT …», which may stay −03:00
+ * through Chile's winter: the two mails must name the same instant for the cancellation to find
+ * its request.
  */
 function fintualRetiroCancellation(snippet: string): Partial<BrokerEmailEvent> {
   const out: Partial<BrokerEmailEvent> = { currency: "clp" };
@@ -383,9 +386,8 @@ function fintualRetiroCancellation(snippet: string): Partial<BrokerEmailEvent> {
       monthFromSpanishName(title[3]!) === month &&
       Number(title[4]) === Number(orderDate[4]) &&
       title[5] === orderDate[5];
-    if (ymd && sameMinute) {
-      out.requested_at = `${ymd}T${orderDate[4]!.padStart(2, "0")}:${orderDate[5]}:00${orderDate[6]}${orderDate[7]!.padStart(2, "0")}:${orderDate[8]}`;
-    }
+    const at = ymd && sameMinute ? chileWallClockIso(ymd, Number(orderDate[4]), Number(orderDate[5])) : null;
+    if (at) out.requested_at = at;
   }
   return out;
 }

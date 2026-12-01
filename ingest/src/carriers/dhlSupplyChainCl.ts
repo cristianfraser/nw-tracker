@@ -2,8 +2,10 @@
  * DHL Supply Chain Chile (Apple Store Chile's carrier), read through the public JSON its tracking
  * page reads (docs/deliveries-plan.md §1.3): `GET mysctrackandtrace.dhl.com/cv/orders/v2/pub` with
  * the reference number, no cookie, no key. Not a published API: an answer of another shape, more
- * or fewer than one order, or a status code not listed here throws, so a change on DHL's side fails
- * the step instead of guessing.
+ * or fewer than one order throws, so a change on DHL's side fails the step instead of guessing. DHL
+ * publishes no list of its status codes: a code not listed here reads as `unknown` (the state is not
+ * guessed — the shipment keeps the one it has) while its estimated arrival is still read, and the
+ * step names the code as a notice so it can be mapped.
  *
  * Only what the calendar needs leaves this module: the status (mapped), the carrier's code, the
  * estimated arrival as a Chile day (the instant moved by its own stated offset) and, when
@@ -64,8 +66,7 @@ export function parseDhlSupplyChainClAnswer(trackingRef: string, body: unknown):
   if (!isObject(order)) fail(trackingRef, "order is not an object");
   const code = order.status_code;
   if (typeof code !== "string" || code.length === 0) fail(trackingRef, "order without a status_code");
-  const status = STATUS[code];
-  if (!status) fail(trackingRef, `unknown status_code «${code}»`);
+  const status: CarrierRead["status"] = STATUS[code] ?? "unknown";
   const eta =
     order.estimated_time_of_arrival == null
       ? null

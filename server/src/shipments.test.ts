@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
 import { readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
 import { deliveryEvents } from "./calendar/calendarEvents.js";
 import { db } from "./db.js";
@@ -10,6 +10,7 @@ import { receiveIngest } from "./ingestHandlers.js";
 import { registerShipmentRoutes } from "./routes/shipments.js";
 import {
   listOpenShipments,
+  shipmentLabelKey,
   setShipmentDateByHand,
   shipmentCarrierConditionKey,
   shipmentsToTrack,
@@ -165,6 +166,12 @@ describe("purchase.shipments: store and courier mails", () => {
     expect(openCarrierQuestions(speaker)).toBe(0);
   });
 
+  it("matches a shipping mail's items to their shipment on the words, not the exact text", () => {
+    expect(shipmentLabelKey("HomePod mini 2 – Color medianoche Cant. 1")).toBe(shipmentLabelKey("Homepod Mini 2 - Color Medianoche"));
+    expect(shipmentLabelKey("Cable USB-C x 2")).toBe(shipmentLabelKey("cable usb c"));
+    expect(shipmentLabelKey("Vitest speaker")).not.toBe(shipmentLabelKey("Vitest cable"));
+  });
+
   it("asks once which carrier a number with no known carrier belongs to, and resolves it when set", async () => {
     const key = orderKey();
     send(storeMail(key, { store: "apple_store", order_ref: key, shipments: [{ shipment_ref: "1", label: "Vitest lamp", date: { from: "2096-05-04", to: "2096-05-04", precision: "day" }, carrier: null, carrier_printed: "VITEST FREIGHT SA", tracking_ref: "VTUNKNOWN01" }] }));
@@ -196,7 +203,7 @@ describe("shipment.tracking: the carrier readers", () => {
     const due = (now: string, today: string) => shipmentsToTrack(new Date(now), today).shipments.some((s) => s.shipment_id === id);
     expect(due("2096-06-02T12:00:00Z", "2096-06-02")).toBe(true);
 
-    const read = (at: string, o: { status: "expected" | "in_transit" | "delivered"; eta: { from: string; to: string } | null; delivered_on?: string }) =>
+    const read = (at: string, o: { status: "expected" | "in_transit" | "delivered" | "unknown"; eta: { from: string; to: string } | null; delivered_on?: string }) =>
       receiveIngest(
         "shipment.tracking",
         {
@@ -217,6 +224,21 @@ describe("shipment.tracking: the carrier readers", () => {
     // The same estimate again adds nothing.
     read("2096-06-03T13:00:00Z", { status: "in_transit", eta: { from: "2096-06-09", to: "2096-06-09" } });
     expect((db.prepare(`SELECT COUNT(*) AS n FROM shipment_date_readings WHERE shipment_id = ?`).get(id) as { n: number }).n).toBe(2);
+    // A date set by hand stands while the carrier keeps its own date…
+    // (set between the carrier's reads: a hand date is read «now»)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2096-06-03T13:30:00Z"));
+    setShipmentDateByHand(id, "2096-06-11");
+    vi.useRealTimers();
+    read("2096-06-03T14:00:00Z", { status: "in_transit", eta: { from: "2096-06-09", to: "2096-06-09" } });
+    expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({ date_from: "2096-06-11", source: "hand" });
+    // …and gives way when the carrier states another one.
+    read("2096-06-03T15:00:00Z", { status: "in_transit", eta: { from: "2096-06-08", to: "2096-06-08" } });
+    expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({ date_from: "2096-06-08", source: "carrier" });
+    // A status code the reader does not map changes no state; its date still counts.
+    read("2096-06-03T16:00:00Z", { status: "unknown", eta: { from: "2096-06-07", to: "2096-06-07" } });
+    expect(stateOf(id)).toMatchObject({ state: "in_transit" });
+    expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({ date_from: "2096-06-07" });
     read("2096-06-09T15:00:00Z", { status: "delivered", eta: null, delivered_on: "2096-06-09" });
     expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-06-09", closed_by: "carrier" });
     expect(due("2096-06-10T15:00:00Z", "2096-06-10")).toBe(false);

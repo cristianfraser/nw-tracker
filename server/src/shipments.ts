@@ -10,8 +10,9 @@
  *   transit, «delivered» / «cancelled» close it (a closed shipment never reopens).
  * - **Carrier reads** (`shipment.tracking`, `applyShipmentTracking`): the shipments a reader should
  *   read come from `shipmentsToTrack` (hourly while in transit or due within two days, else daily;
- *   none 30 days past its latest date); an estimated arrival that differs from the latest reading
- *   is a reading, a delivered status closes it.
+ *   none 30 days past its latest date); an estimated arrival that differs from the carrier's own
+ *   previous one is a reading (so a date set by hand stands until the carrier changes its date), a
+ *   delivered status closes it, a status the reader does not map changes no state.
  * - **By hand** (`routes/shipments.ts`): a date (a `hand` reading), delivered, cancelled, carrier
  *   and number, tracking off.
  * - **Which carrier?** A shipment with a tracking number and no carrier the app reads raises one
@@ -24,6 +25,7 @@
 import {
   CARRIER_SLUGS,
   addDaysIso,
+  foldAccents,
   type CarrierSlug,
   type PurchaseShipmentsApplyDetails,
   type PurchaseShipmentsPayload,
@@ -87,6 +89,20 @@ export const SHIPMENT_CARRIER_TITLE = "Which carrier is this?";
 
 const isOpen = (s: { state: ShipmentState }) => s.state === "expected" || s.state === "in_transit";
 
+/**
+ * A shipment label as compared between a store's mails: accents, case, punctuation, dashes and a
+ * printed quantity («Cant. 1», «x 2», «Cantidad: 1») set aside, spaces collapsed. Apple's processing
+ * and shipping mails print the same item in different blocks; the words must still be the same.
+ */
+export function shipmentLabelKey(label: string): string {
+  return foldAccents(label)
+    .toLowerCase()
+    .replace(/\b(?:cant\.?|cantidad:?|qty:?)\s*\d+\b/g, " ")
+    .replace(/\bx\s*\d+\b/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
 function loadShipment(id: number): ShipmentRow | undefined {
   return db.prepare(`SELECT * FROM shipments WHERE id = ?`).get(id) as ShipmentRow | undefined;
 }
@@ -100,6 +116,16 @@ function latestReading(shipmentId: number): ReadingRow | undefined {
     .prepare(
       `SELECT source, read_at, date_from, date_to, precision FROM shipment_date_readings
        WHERE shipment_id = ? ORDER BY read_at DESC, id DESC LIMIT 1`
+    )
+    .get(shipmentId) as ReadingRow | undefined;
+}
+
+/** The latest reading the carrier itself gave, whatever came after it. */
+function latestCarrierReading(shipmentId: number): ReadingRow | undefined {
+  return db
+    .prepare(
+      `SELECT source, read_at, date_from, date_to, precision FROM shipment_date_readings
+       WHERE shipment_id = ? AND source = 'carrier' ORDER BY read_at DESC, id DESC LIMIT 1`
     )
     .get(shipmentId) as ReadingRow | undefined;
 }
@@ -199,7 +225,8 @@ export function applyPurchaseShipments(
     let created = false;
     if (ps.shipment_ref != null) s = existing.find((x) => x.shipment_ref === ps.shipment_ref);
     else {
-      const byLabel = existing.filter((x) => x.label === ps.label);
+      const key = ps.label == null ? null : shipmentLabelKey(ps.label);
+      const byLabel = key == null ? [] : existing.filter((x) => shipmentLabelKey(x.label) === key);
       s = byLabel.length === 1 ? byLabel[0] : byLabel.length === 0 && existing.length === 1 ? existing[0] : undefined;
       if (!s && existing.length > 0) {
         const message = `order ${p.order_key}: no single shipment holds «${ps.label}» (on file: ${existing.map((x) => `«${x.label}»`).join(", ")})`;
@@ -290,7 +317,9 @@ export function applyShipmentTracking(p: ShipmentTrackingPayload): ShipmentTrack
     db.prepare(`UPDATE shipments SET tracked_at = ? WHERE id = ?`).run(readAt, s.id);
     let reading = false;
     if (r.eta != null && isOpen(s)) {
-      const latest = latestReading(s.id);
+      // Compared with the carrier's own last date (before its first read, with the latest of any
+      // source): a date set by hand after a carrier read stands until the carrier states another one.
+      const latest = latestCarrierReading(s.id) ?? latestReading(s.id);
       if (!latest || latest.date_from !== r.eta.from || latest.date_to !== r.eta.to) {
         reading = addReading(s.id, {
           source: "carrier",

@@ -25,10 +25,13 @@ async function main(): Promise<number> {
   if (shipments.length === 0) return 0;
   const payload: ShipmentTrackingPayload = { reads: [], failures: [] };
   const problems: string[] = [];
+  const notices: string[] = [];
   for (const s of shipments) {
     try {
       const read = await CARRIER_READERS[s.carrier](s.tracking_ref);
       payload.reads.push({ shipment_id: s.shipment_id, carrier: s.carrier, tracking_ref: s.tracking_ref, ...read });
+      // A status code the reader does not map yet: its date still counts, its state is not guessed.
+      if (read.status === "unknown") notices.push(`${s.carrier}: status code «${read.status_code}» is not mapped yet (shipment ${s.shipment_id})`);
       log(`  shipment ${s.shipment_id} (${s.carrier}): ${read.status_code}${read.eta ? `, arriving ${read.eta.from}` : ""}${read.delivered_on ? `, delivered ${read.delivered_on}` : ""}`);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
@@ -47,11 +50,16 @@ async function main(): Promise<number> {
     const d = result.details as ShipmentTrackingApplyDetails | undefined;
     const readings = d?.applied.filter((a) => a.reading).length ?? 0;
     log(`server: ${result.status}; ${d?.applied.length ?? 0} read(s) applied, ${readings} new date reading(s)`);
-    reportStepResult({ inserted: readings, ...(problems.length > 0 ? { problems: problems.slice(0, 20) } : {}) });
+    reportStepResult({
+      inserted: readings,
+      ...(problems.length > 0 ? { problems: problems.slice(0, 20) } : {}),
+      ...(notices.length > 0 ? { notices: [...new Set(notices)].slice(0, 20) } : {}),
+    });
   } catch (err) {
     problems.push(`FAILED: ${describeIngestFailure(err)}`);
     reportStepResult({ problems: problems.slice(0, 20) });
   }
+  for (const n of notices) log(n);
   for (const p of problems) log(p);
   return problems.length > 0 ? 1 : 0;
 }

@@ -221,3 +221,17 @@ describe("Fintual retiro cancellation", () => {
     expect(brokerNotificationsFromScan(scan, "fintual").map((n) => n.kind)).toEqual(["withdrawal_cancelled", "withdrawal_requested"]);
   });
 });
+
+describe("Fintual retiro cancellation in Chile's winter", () => {
+  it("reads the request minute under Santiago's own offset, whatever offset the mail prints", () => {
+    const e = classifyBrokerEmail(
+      mail(
+        "Solicitud de retiro cancelada",
+        cancellation({ day: "15", time: "12:47" }, "miércoles 15 de julio de 2026 12:47 GMT -03:00").replace(/noviembre/g, "julio"),
+        "2026-07-15T18:00:00.000Z"
+      )
+    );
+    // July is winter in Santiago (−04:00): the instant the request mail names for 12:47.
+    expect(e.requested_at).toBe("2026-07-15T12:47:00-04:00");
+  });
+});
