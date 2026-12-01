@@ -18,7 +18,9 @@ import {
 import {
   buildCcHistorialChartSeries,
   overlayBillingDetailMonthLines,
+  type CcFacturadoBarSegments,
   type CcHistorialChartOptions,
+  type CcHistorialChartPoint,
   type CcHistorialMonthLines,
 } from "./creditCardChartSeries.js";
 import { ccHistorialLinesAtMonthEndsInUnit } from "./ccInstallmentDebtDaily.js";
@@ -501,17 +503,16 @@ function facturacionRateDay(row: CcFacturacionServedRow, today: string): string 
 }
 
 /**
- * One member's ledger in the display unit, ready to merge: its facturaciones, month detail and
- * historial bars at each billing month's day (its facturación's close once closed, else today: an
- * open or projected month; a month with no facturación, its statement-frame date), its plan
- * history at the month's end, its cuotas ahead and cupo at today's mid (live where `rates.ts` has
- * one). Card-only parts (purchases, cuota months, the glance, the proxy) are dropped: the group
- * page reads them from each card's own page.
+ * A member's facturaciones and historial in the display unit (`memberLedgerInUnit`), with the
+ * converter and the day each billing month converts at. A month with a facturación draws the bar
+ * its converted row builds (`memberFacturacionInUnit`: the same per-stream figures, so the bar adds
+ * up to the row's `facturado_total` exactly); any other month (projected, detail only) converts its
+ * frame bar on the month's day.
  */
-export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today: string): CcLedgerResponse {
+function memberInUnit(ledger: CcLedgerResponse, unit: string, today: string) {
   const c = memberConverter(ledger.account_id, ledger.billing_currency, unit, today);
-  const facturaciones = ledger.facturaciones ?? [];
-  const factByMonth = new Map(facturaciones.map((f) => [f.billing_month, f] as const));
+  const frameRows = ledger.facturaciones ?? [];
+  const factByMonth = new Map(frameRows.map((f) => [f.billing_month, f] as const));
   const detailByMonth = new Map((ledger.billing_detail_by_month ?? []).map((d) => [d.billing_month, d] as const));
   const monthDay = (month: string): string => {
     const fact = factByMonth.get(month);
@@ -521,6 +522,54 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
     const end = ccLedgerMonthEndIso(month);
     return end < today ? end : today;
   };
+  const barByMonth = new Map<string, CcFacturadoBarSegments>();
+  const facturaciones: CcFacturacionServedRow[] = frameRows.map((f) => {
+    const day = facturacionRateDay(f, today);
+    const { bar, ...row } = memberFacturacionInUnit(ledger.account_id, f, ledger.billing_currency, unit, {
+      amount: (v) => c.amount(v, day),
+      rate: (v) => c.rate(v, day),
+    });
+    barByMonth.set(f.billing_month, bar);
+    return { ...f, ...row, provisional_estimate_total: c.nullable(f.provisional_estimate_total, day) };
+  });
+  const historial_chart: CcHistorialChartPoint[] | undefined = ledger.historial_chart?.map((p) => {
+    const day = monthDay(p.month);
+    const bar = barByMonth.get(p.month);
+    return {
+      ...p,
+      ...(bar ?? {
+        facturado_cuotas: c.nullable(p.facturado_cuotas, day),
+        facturado_rest: c.nullable(p.facturado_rest, day),
+        other_streams_total: c.nullable(p.other_streams_total, day),
+        other_streams: p.other_streams,
+        facturado_total: c.nullable(p.facturado_total, day),
+      }),
+      cupo_en_cuotas: c.nullable(p.cupo_en_cuotas, day),
+      balance_total: c.nullable(p.balance_total, day),
+    };
+  });
+  return { c, monthDay, facturaciones, historial_chart };
+}
+
+/**
+ * A member's historial points in the display unit, their bars as the group's monthly bars draw them
+ * (`memberInUnit`): what the group's day-period block stacks on each close.
+ */
+export function memberHistorialInUnit(ledger: CcLedgerResponse, unit: string, today: string): CcHistorialChartPoint[] {
+  if (ledger.billing_currency === unit) return ledger.historial_chart ?? [];
+  return memberInUnit(ledger, unit, today).historial_chart ?? [];
+}
+
+/**
+ * One member's ledger in the display unit, ready to merge: its facturaciones, month detail and
+ * historial bars at each billing month's day (its facturación's close once closed, else today: an
+ * open or projected month; a month with no facturación, its statement-frame date), its plan
+ * history at the month's end, its cuotas ahead and cupo at today's mid (live where `rates.ts` has
+ * one). Card-only parts (purchases, cuota months, the glance, the proxy) are dropped: the group
+ * page reads them from each card's own page.
+ */
+export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today: string): CcLedgerResponse {
+  const { c, monthDay, facturaciones, historial_chart } = memberInUnit(ledger, unit, today);
   const {
     purchases: _purchases,
     purchases_completed: _completed,
@@ -548,17 +597,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
       next_calendar_month: ledger.totals.next_calendar_month,
       next_calendar_month_total: c.nullable(ledger.totals.next_calendar_month_total, today),
     },
-    facturaciones: facturaciones.map((f) => {
-      const day = facturacionRateDay(f, today);
-      return {
-        ...f,
-        ...memberFacturacionInUnit(ledger.account_id, f, ledger.billing_currency, unit, {
-          amount: (v) => c.amount(v, day),
-          rate: (v) => c.rate(v, day),
-        }),
-        provisional_estimate_total: c.nullable(f.provisional_estimate_total, day),
-      };
-    }),
+    facturaciones,
     billing_detail_by_month: ledger.billing_detail_by_month?.map((d) => {
       const day = monthDay(d.billing_month);
       return {
@@ -583,18 +622,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
           : {}),
       };
     }),
-    historial_chart: ledger.historial_chart?.map((p) => {
-      const day = monthDay(p.month);
-      return {
-        ...p,
-        facturado_cuotas: c.nullable(p.facturado_cuotas, day),
-        facturado_rest: c.nullable(p.facturado_rest, day),
-        other_streams_total: c.nullable(p.other_streams_total, day),
-        facturado_total: c.nullable(p.facturado_total, day),
-        cupo_en_cuotas: c.nullable(p.cupo_en_cuotas, day),
-        balance_total: c.nullable(p.balance_total, day),
-      };
-    }),
+    historial_chart,
     cupo:
       ledger.cupo == null
         ? ledger.cupo
@@ -623,7 +651,7 @@ function memberFacturacionInUnit(
   frame: string,
   unit: string,
   c: { amount: (v: number) => number; rate: (v: number | null) => number | null }
-): Pick<CcFacturacionServedRow, "streams" | "facturado_total" | "cuota_a_pagar" | "deuda_en_cuotas"> {
+): Pick<CcFacturacionServedRow, "streams" | "facturado_total" | "cuota_a_pagar" | "deuda_en_cuotas"> & { bar: CcFacturadoBarSegments } {
   const [own, ...rest] = f.streams;
   if (own?.currency !== frame) throw new Error(`credit-card group ledger: a facturación's first stream is in ${own?.currency}, its card bills in ${frame}`);
   const nullable = (v: number | null) => (v == null ? null : c.amount(v));
@@ -679,11 +707,81 @@ function memberFacturacionInUnit(
   ];
   const total = (frameTotal: number | null, parts: readonly (number | null)[]): number | null =>
     frameTotal == null ? null : sumInCurrency(parts.map((v) => v ?? 0), unit);
+  const facturado_total = total(f.facturado_total, streams.map((st) => st.billing_amount));
+
+  // Every other stream's cuotas in the frame, one by one: the remainder when one stream owes them,
+  // else each at the rate the row shows it at, which must add up to the remainder.
+  const othersOwing = others.filter((st) => st.cuota_a_pagar != null);
+  const otherCuotaInFrame = new Map<string, number>();
+  if (othersOwing.length === 1) {
+    otherCuotaInFrame.set(othersOwing[0]!.currency, othersCuotaInFrame);
+  } else if (othersOwing.length > 1) {
+    for (const st of othersOwing) {
+      otherCuotaInFrame.set(
+        st.currency,
+        st.rate != null
+          ? roundToCurrency(st.cuota_a_pagar! * st.rate, frame)
+          : planStreamAmountInFrame(accountId, st.currency, st.cuota_a_pagar!, f.billing_month, `${ctx} ${st.currency.toUpperCase()} cuotas`, frame)
+      );
+    }
+    const sum = sumInCurrency([...otherCuotaInFrame.values()], frame);
+    if (sum !== othersCuotaInFrame) {
+      throw new Error(`${ctx}: its other streams' cuotas add up to ${sum} in the frame, the row counts ${othersCuotaInFrame}`);
+    }
+  }
+
+  // The historial bar in the unit, from the same per-stream unit figures as the row: «Facturado» the
+  // frame stream's non-cuota part, «cuotas» every billing stream's cuotas, «otras monedas» each other
+  // stream's (the stream in the unit at its own figures) non-cuota part. Its cuotas cancel out, so its
+  // total is Σ the streams' billing amounts in the unit — the row's `facturado_total`.
+  const cuotaParts: number[] = [];
+  let frameRest: number | null = null;
+  if (own.billing_amount != null) {
+    const cuotaU = nullable(own.cuota_a_pagar) ?? 0;
+    cuotaParts.push(cuotaU);
+    frameRest = sumInCurrency([c.amount(own.billing_amount), -cuotaU], unit);
+  }
+  const otherBars: { currency: string; amount: number | null; inUnit: number | null }[] = [];
+  for (const st of rest) {
+    if (st.facturado == null && st.billing_amount == null) continue;
+    const nativeCuota = st.cuota_a_pagar ?? 0;
+    const amount = st.facturado == null || nativeCuota === 0 ? st.facturado : roundToCurrency(st.facturado - nativeCuota, st.currency);
+    let inUnitPart: number | null = null;
+    if (st.currency === unit) {
+      if (st.facturado != null) {
+        cuotaParts.push(nativeCuota);
+        inUnitPart = amount;
+      }
+    } else if (st.billing_amount != null) {
+      const cuotaU = otherCuotaInFrame.has(st.currency) ? c.amount(otherCuotaInFrame.get(st.currency)!) : 0;
+      cuotaParts.push(cuotaU);
+      inUnitPart = sumInCurrency([c.amount(st.billing_amount), -cuotaU], unit);
+    }
+    otherBars.push({ currency: st.currency, amount, inUnit: inUnitPart });
+  }
+  const cuotas = sumInCurrency(cuotaParts, unit);
+  const otherParts = otherBars.map((o) => o.inUnit).filter((v): v is number => v != null);
+  const otherAmounts = otherBars.filter((o) => o.amount != null).map((o) => ({ currency: o.currency, amount: o.amount! }));
+  const segments = {
+    facturado_cuotas: cuotas > 0 ? cuotas : null,
+    facturado_rest: frameRest,
+    other_streams_total: otherParts.length > 0 ? sumInCurrency(otherParts, unit) : null,
+  };
+  const present = [segments.facturado_cuotas, segments.facturado_rest, segments.other_streams_total].filter((v): v is number => v != null);
+  const bar: CcFacturadoBarSegments = {
+    ...segments,
+    other_streams: otherAmounts.length > 0 ? otherAmounts : null,
+    facturado_total: present.length > 0 ? sumInCurrency(present, unit) : null,
+  };
+  if (facturado_total != null && (bar.facturado_total ?? 0) !== facturado_total) {
+    throw new Error(`${ctx}: its bar adds up to ${bar.facturado_total} in ${unit}, its row bills ${facturado_total}`);
+  }
   return {
     streams,
-    facturado_total: total(f.facturado_total, streams.map((st) => st.billing_amount)),
+    facturado_total,
     cuota_a_pagar: total(f.cuota_a_pagar, [first.cuota_a_pagar, othersCuotaInFrame === 0 ? 0 : c.amount(othersCuotaInFrame)]),
     deuda_en_cuotas: total(f.deuda_en_cuotas, [first.deuda_en_cuotas, othersDeudaInFrame === 0 ? 0 : c.amount(othersDeudaInFrame)]),
+    bar,
   };
 }
 
@@ -798,11 +896,41 @@ export function mergeMembersInUnit(
   today: string,
   opts?: CcHistorialChartOptions
 ): CcLedgerResponse {
-  if (ledgers.every((l) => l.billing_currency === unit)) return mergeCreditCardLedgers(ledgers, opts);
-  return mergeLedgerRows(
-    ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today))),
-    opts
-  );
+  const members = ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today)));
+  const merged = ledgers.every((l) => l.billing_currency === unit) ? mergeCreditCardLedgers(ledgers, opts) : mergeLedgerRows(members, opts);
+  assertGroupBarsAddUp(members, merged.facturaciones, unit, "credit-card group ledger");
+  return merged;
+}
+
+/**
+ * A merged facturación's «Total facturado» is its members' bars: Σ of the bars of the members that
+ * bill the month (each member's bar adds up to its row) = the merged row's `facturado_total`. The
+ * group's bar also stacks a member the plan only projects there (no row), which the row leaves out.
+ */
+function assertGroupBarsAddUp(
+  members: readonly CcLedgerResponse[],
+  rows: readonly CcFacturacionServedRow[] | undefined,
+  unit: string,
+  ctx: string
+): void {
+  for (const row of rows ?? []) {
+    if (row.facturado_total == null) continue;
+    const bars: number[] = [];
+    let drawn = true;
+    for (const m of members) {
+      const own = m.facturaciones?.find((f) => f.billing_month === row.billing_month);
+      if (own?.facturado_total == null) continue;
+      // A member that draws no historial at all has no bar to hold to its row.
+      if (m.historial_chart == null) drawn = false;
+      const point = m.historial_chart?.find((p) => p.month === row.billing_month);
+      bars.push(point?.facturado_total ?? 0);
+    }
+    if (!drawn) continue;
+    const sum = sumInCurrency(bars, unit);
+    if (sum !== row.facturado_total) {
+      throw new Error(`${ctx}: facturación ${row.billing_month}'s members' bars add up to ${sum} in ${unit}, its total is ${row.facturado_total}`);
+    }
+  }
 }
 
 function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: string): CcGroupLedgerResponse {

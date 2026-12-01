@@ -15,8 +15,8 @@
  * the owed lines come from the series itself; the plan debt and the plan tail are built in each
  * card's billing frame and converted at each point's day at the debt side, as a card's owed
  * converts (a day with no rate on file throws; the tail's future days read today's rate); the bars
- * convert as the group's monthly bars do: each card's bar at the stored mid on its own close day,
- * then summed. A group converts each member from its own frame (its card payload's
+ * are the group's monthly bars: each card's bar in the unit as its group row builds it (per stream,
+ * at the stored mid on its own close day), then summed. A group converts each member from its own frame (its card payload's
  * `billing_currency`). `other_streams` stays each stream's own amounts. Either block names
  * the currency its figures are in (`cc_currency`).
  */
@@ -39,10 +39,9 @@ import {
   buildCcHistorialChartSeries,
   facturacionBarsOnMonthCloseDates,
   type CcFacturacionBarPoint,
-  type CcFacturadoBarSegments,
   type CcHistorialChartPoint,
 } from "./creditCardChartSeries.js";
-import { memberConverter, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
+import { memberHistorialInUnit, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import type { BucketDailySeries } from "./dailySeries.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -88,32 +87,27 @@ export function tailPointIn(p: CcPlanTailPoint, frame: CurrencyCode, unit: Curre
 }
 
 /**
- * A card's bar in `unit`, as the group's monthly bars convert it (`memberConverter`): each segment
- * at the stored mid of the card's own close day, rounded to the unit's coin. A missing rate throws.
+ * A card's monthly points in `unit` with its bars as the group's monthly bars draw them
+ * (`memberHistorialInUnit`: a facturación's bar built per stream like its row, so it adds up to the
+ * row's total in the unit; a month with no facturación converted at its day's mid). A missing rate throws.
  */
-function barAtMid<T extends CcFacturadoBarSegments>(b: T, accountId: number, frame: CurrencyCode, unit: CurrencyCode, closeYmd: string): T {
-  if (unit === frame) return b;
-  const c = memberConverter(accountId, frame, unit, chileCalendarTodayYmd());
-  return {
-    ...b,
-    facturado_cuotas: c.nullable(b.facturado_cuotas, closeYmd),
-    facturado_rest: c.nullable(b.facturado_rest, closeYmd),
-    other_streams_total: c.nullable(b.other_streams_total, closeYmd),
-    facturado_total: c.nullable(b.facturado_total, closeYmd),
-  };
+function cardPointsInUnit(
+  card: { accountId: number; points: CcHistorialChartPoint[] },
+  frame: CurrencyCode,
+  unit: CurrencyCode
+): CcHistorialChartPoint[] {
+  if (unit === frame) return card.points;
+  return memberHistorialInUnit(creditCardInstallmentsResponse(card.accountId), unit, chileCalendarTodayYmd());
 }
 
-/** The summed bars of the members that bill in `frame`, each card converted at its own close, then summed per month. */
+/** The summed bars of the members that bill in `frame`, each card in `unit` (`cardPointsInUnit`), then summed per month. */
 export function framedFacturacionBars(
   cards: readonly { accountId: number; points: CcHistorialChartPoint[]; closeIsoForMonth: (m: string) => string }[],
   frame: CurrencyCode,
   unit: CurrencyCode
 ): CcFacturacionBarPoint[] {
   return facturacionBarsOnMonthCloseDates(
-    cards.map((card) => ({
-      closeIsoForMonth: card.closeIsoForMonth,
-      points: card.points.map((p) => barAtMid(p, card.accountId, frame, unit, card.closeIsoForMonth(p.month))),
-    }))
+    cards.map((card) => ({ closeIsoForMonth: card.closeIsoForMonth, points: cardPointsInUnit(card, frame, unit) }))
   );
 }
 
@@ -246,7 +240,7 @@ export function blockForFrames(
     barCards.push(
       ...facturacionBarCards(ids).map((card) => ({
         closeIsoForMonth: card.closeIsoForMonth,
-        points: card.points.map((p) => barAtMid(p, card.accountId, frame, unit, card.closeIsoForMonth(p.month))),
+        points: cardPointsInUnit(card, frame, unit),
       }))
     );
   }

@@ -23,7 +23,10 @@ import { insertLines } from "./cards/lineWrites.js";
 import { planRows } from "./cards/purchases.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { db } from "./db.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
+import { memberLedgerInUnit, mergeMembersInUnit } from "./creditCardGroupLedger.js";
+import { framedFacturacionBars } from "./ccDailyHistorialBlock.js";
+import type { CcFacturacionServedRow } from "./ccBillingViews.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { convertCurrency } from "./rates.js";
@@ -617,6 +620,59 @@ describe("(E) the served shape: every stream of a facturación is one object (S3
       "CAMERA VITEST": "usd",
     });
     expect(creditCardInstallmentsResponse(atlantic).by_currency.map((st) => st.currency)).toEqual(["eur"]);
+  });
+});
+
+describe("(F) the group ledger in a display unit: a bar adds up to its row", () => {
+  const GROUP_UNITS = ["usd", "eur"] as const;
+  const billedRows = (rows: readonly CcFacturacionServedRow[] | undefined) => (rows ?? []).filter((r) => r.facturado_total != null);
+
+  it("builds each member's bar from its row's per-stream figures: bar total = row total, every month, exactly", () => {
+    for (const unit of GROUP_UNITS) {
+      for (const card of [peso, atlantic]) {
+        const member = memberLedgerInUnit(creditCardInstallmentsResponse(card), unit, TODAY);
+        const rows = billedRows(member.facturaciones);
+        expect(rows.length).toBeGreaterThanOrEqual(4);
+        for (const row of rows) {
+          const point = member.historial_chart!.find((p) => p.month === row.billing_month)!;
+          expect(point.facturado_total, `${card} ${unit} ${row.billing_month}`).toBe(row.facturado_total);
+        }
+      }
+    }
+    // In dollars the peso card's dollar stream keeps its own dollars: C3's US$127,55 of cuotas beside
+    // the peso cuotas at C3's mid; nothing else billed, so the rest and the other streams are zero.
+    const usd = memberLedgerInUnit(creditCardInstallmentsResponse(peso), "usd", TODAY);
+    const c3 = usd.historial_chart!.find((p) => p.month === ym(C3))!;
+    const pesoCuotas = roundToCurrency(convertCurrency(100_000, "clp", "usd", C3, { side: "mid" })!, "usd");
+    expect(c3).toMatchObject({
+      facturado_cuotas: sumInCurrency([pesoCuotas, 127.55], "usd"),
+      facturado_rest: 0,
+      other_streams_total: 0,
+      other_streams: [{ currency: "usd", amount: 0 }],
+    });
+  });
+
+  it("merges the members' bars: the group's bar = the merged row's total on every month both cards bill", () => {
+    for (const unit of GROUP_UNITS) {
+      const merged = mergeMembersInUnit([creditCardInstallmentsResponse(peso), creditCardInstallmentsResponse(atlantic)], unit, TODAY);
+      const rows = billedRows(merged.facturaciones);
+      expect(rows.length).toBeGreaterThanOrEqual(4);
+      for (const row of rows) {
+        const point = merged.historial_chart!.find((p) => p.month === row.billing_month)!;
+        expect(sumInCurrency([point.facturado_total!], unit), `${unit} ${row.billing_month}`).toBe(row.facturado_total);
+      }
+    }
+  });
+
+  it("stacks the same bars in the day-period block", () => {
+    for (const unit of GROUP_UNITS) {
+      const member = memberLedgerInUnit(creditCardInstallmentsResponse(peso), unit, TODAY);
+      const bars = framedFacturacionBars([{ accountId: peso, points: [], closeIsoForMonth: (m) => `${m}-15` }], "clp", unit);
+      for (const row of billedRows(member.facturaciones)) {
+        const bar = bars.find((b) => b.as_of_date === `${row.billing_month}-15`)!;
+        expect(sumInCurrency([bar.facturado_total!], unit), `${unit} ${row.billing_month}`).toBe(row.facturado_total);
+      }
+    }
   });
 });
 

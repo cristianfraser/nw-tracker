@@ -380,6 +380,10 @@ function sideSegments(
     }
   }
   for (let i = segAmounts.length - 1; i >= 0; i--) if (segAmounts[i]!.amount === 0) segAmounts.splice(i, 1);
+  // Known open case (left throwing on purpose): an open-cycle credit larger than the previous
+  // facturación's unpaid part, on a side with cuotas billing in the open month, leaves a negative
+  // «purchases» segment here; on the frame side the same state reads cupo used below zero, which the
+  // segments-vs-used check below refuses. Both sides throw; nothing nets the excess credit yet.
   const negative = segAmounts.find((x) => x.amount < 0);
   if (negative) {
     throw new Error(
