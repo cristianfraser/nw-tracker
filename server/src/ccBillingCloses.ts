@@ -111,6 +111,37 @@ export function recordFeedBillingClose(
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * The figure the feed cross-check ({@link feedCloseStatementMismatches}) compares with the SALDO
+ * INICIAL for a statement: its printed «Monto total facturado» when it prints one; else, for a
+ * statement whose lines alone are what it billed, those lines (`foreignBilledFromStatementLines`);
+ * else none — the statement is not compared. A statement in the card's billing frame bills more than
+ * its lines: its cuota lines store their purchase's total, and the billed cuotas come from the plan
+ * ledger (`facturadoFromStatement`'s frame branch), so its lines are no reading of its billed total.
+ */
+export function feedCrossCheckBilledReading(
+  accountId: number,
+  statement: { currency: string; monto_facturado: number | null }
+): "printed_total" | "lines" | null {
+  if (statement.monto_facturado != null) return "printed_total";
+  return statement.currency === cardBillingCurrency(accountId) ? null : "lines";
+}
+
+/**
+ * Whether the feed cross-check compares this statement: the card feed observed its close (same
+ * day), showed its currency, and {@link feedCrossCheckBilledReading} has a figure for it. Asked
+ * before the statement is stored (the import reconcile), with the figures it will be stored with.
+ */
+export function feedCrossCheckComparesStatement(
+  accountId: number,
+  statement: { billing_month: string; close_iso: string | null; currency: string; monto_facturado: number | null }
+): boolean {
+  const close = feedBillingCloseForMonth(accountId, statement.billing_month);
+  if (close == null || statement.close_iso == null || close.close_date !== statement.close_iso) return false;
+  if (close.saldo_inicial[statement.currency] == null) return false;
+  return feedCrossCheckBilledReading(accountId, statement) != null;
+}
+
+/**
  * Where a feed-observed close disagrees with the imported statement of the same facturación.
  *
  * The SALDO INICIAL row is the statement's «Monto total facturado» by definition — verified on the
@@ -119,8 +150,8 @@ export function recordFeedBillingClose(
  * A foreign-side statement with no printed total (the JSON USD side's all-null header) is compared by
  * what its lines bill (`foreignBilledFromStatementLines`, the figure its facturación row shows): a line
  * read in the wrong direction (the 09/10/2026 MONTO CANCELADO came in as a positive charge)
- * fails here. A statement in the card's billing frame (`cardBillingCurrency`) with no printed total is
- * not compared; a foreign side's with none is compared through its lines.
+ * fails here. Which statements it compares, and through which figure, is
+ * {@link feedCrossCheckBilledReading}.
  */
 export function feedCloseStatementMismatches(
   accountId: number,
@@ -141,12 +172,12 @@ export function feedCloseStatementMismatches(
         problems.push(`${label} closes ${stClose}, the feed's SALDO INICIAL is dated ${close.close_date}`);
         continue;
       }
+      const reading = feedCrossCheckBilledReading(accountId, st);
       const printed =
-        st.monto_facturado ??
-        (st.currency === cardBillingCurrency(accountId) ? null : foreignBilledFromStatementLines(st.id, st.currency));
+        reading === "printed_total" ? st.monto_facturado : reading === "lines" ? foreignBilledFromStatementLines(st.id, st.currency) : null;
       const observed = close.saldo_inicial[st.currency];
-      // Nothing to compare: a statement with no printed total, or a currency the feed did not
-      // show (its tab failed, or the card never billed in it).
+      // Nothing to compare: a statement the cross-check has no billed figure for, or a currency the
+      // feed did not show (its tab failed, or the card never billed in it).
       if (printed == null || observed == null) continue;
       if (Math.abs(printed - observed) > billedTolerance(st.currency)) {
         problems.push(`${label} bills ${printed}, the feed's SALDO INICIAL for that close is ${observed}`);

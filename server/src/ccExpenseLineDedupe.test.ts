@@ -38,6 +38,7 @@ describe("ccExpenseLineDedupe", () => {
             transaction_date,
             dedupe_key,
             installment_flag: "false",
+            parser_layout: "wide_master_simple",
           },
         ])[0]!.lines[0]!
       );

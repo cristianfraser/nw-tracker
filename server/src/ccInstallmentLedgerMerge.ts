@@ -45,6 +45,7 @@ import {
 } from "nw-tracker-contracts";
 import { noteCardLineEvidence, noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWriteSession.js";
 import { planTruncatedMerchantDuplicateRemoval } from "./ccTruncatedMerchantDedupe.js";
+import { settleBucketsOfStatementsNotComing, type CcBucketsNotComingResult } from "./cards/bucketsNotComing.js";
 import { planRecurringPendingReplacement, type RecurringPendingResult } from "./ccRecurringPendingLines.js";
 import { replacePlantedPaymentLinesFromImport, type PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
 
@@ -704,6 +705,8 @@ export type CcAccountImportMergeResult = {
 };
 
 export type CcBucketPassesResult = {
+  /** Buckets of a currency whose statement is not coming, settled by the bucket rule (`cards/bucketsNotComing.ts`). */
+  statements_not_coming: CcBucketsNotComingResult;
   /** `shorter → fuller` pairs whose cut / pending re-listing was removed. */
   truncated_merchant_dedupe: string[];
   planted_payments: PlantedPaymentMatchResult;
@@ -711,7 +714,8 @@ export type CcBucketPassesResult = {
 };
 
 /**
- * The bucket passes, after every import's lines are on file (a statement's too): the shorter
+ * The bucket passes, after every import's lines are on file (a statement's too): a bucket of a
+ * currency whose statement is not coming, settled as its statement would (`cards/bucketsNotComing.ts`), the shorter
  * re-listing of a purchase the bucket also holds in full (`ccTruncatedMerchantDedupe.ts`), a planted
  * payment the bank's own line now lists (`ccPlantedPayments.ts`; only a listing import carries the
  * bank's line), an automatic payment's pending listing its posted line replaces
@@ -722,6 +726,7 @@ export function runBucketPasses(
   statements: readonly CardCanonicalStatement[],
   listingBatchKind: string | null
 ): CcBucketPassesResult {
+  const statementsNotComing = settleBucketsOfStatementsNotComing(accountId);
   const truncated = planTruncatedMerchantDuplicateRemoval(accountId);
   applyCardLinePlan(accountId, truncated);
   const planted = listingBatchKind
@@ -731,6 +736,7 @@ export function runBucketPasses(
   const recurring = planRecurringPendingReplacement(accountId);
   applyCardLinePlan(accountId, recurring.plan);
   return {
+    statements_not_coming: statementsNotComing,
     truncated_merchant_dedupe: truncated.removed_pairs,
     planted_payments: planted.result,
     recurring_pending: recurring.result,

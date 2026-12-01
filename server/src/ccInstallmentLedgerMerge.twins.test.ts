@@ -49,6 +49,7 @@ function twinCuotaRows(opts: {
     row_id: rowId,
     canonical_row_id: rowId,
     is_duplicate_across_statements: "false",
+    parser_layout: "wide_master_installment",
   })) as ParsedRecord[];
 }
 

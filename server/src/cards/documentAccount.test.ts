@@ -7,7 +7,7 @@ import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMast
 /** A one-line parsed statement naming its plastic (or only its file name). */
 function statement(card_last4: string, source_pdf: string) {
   return parsedStatements([
-    { card_group: "A", source_pdf, statement_date: "20/08/2026", card_last4, merchant: "X", amount_clp: "1" },
+    { card_group: "A", source_pdf, statement_date: "20/08/2026", card_last4, merchant: "X", amount_clp: "1", parser_layout: "wide_master_simple" },
   ])[0]!;
 }
 

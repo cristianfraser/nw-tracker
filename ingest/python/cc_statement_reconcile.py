@@ -74,14 +74,23 @@ def statement_layout_family(layout: str) -> str:
 
 
 def rows_layout_family(rows: List[Dict[str, Any]]) -> str:
-    """The family of the document a statement's parsed rows were read from: every row's parser layout
-    names the same one (rows of two documents under one statement raise)."""
-    families = {
-        statement_layout_family(card_statement_layout(str(r.get("parser_layout") or r.get("layout") or "")))
-        for r in rows
-    }
+    """The family of the document a statement's parsed rows were read from: the family every row's
+    parser layout names (`documentLayoutFamily` in `server/contracts/src/cards/canonicalLine.ts`; both
+    assert `server/contracts/data/ccDocumentLayoutFamilyCases.json`). A row with no parser layout, or
+    rows naming two families, raises: the statement is withheld (the import would refuse it)."""
+    return document_layout_family([str(r.get("parser_layout") or r.get("layout") or "") for r in rows])
+
+
+def document_layout_family(parser_layouts: List[str]) -> str:
+    """`documentLayoutFamily`: the one family the layouts name; an empty layout or two families raise."""
+    families = set()
+    for raw in parser_layouts:
+        layout = raw.strip()
+        if layout == "":
+            raise ValueError("card statement row: no parser layout (every parser row states one)")
+        families.add(statement_layout_family(card_statement_layout(layout)))
     if len(families) != 1:
-        raise ValueError(f"statement rows name {len(families)} document families ({sorted(families)})")
+        raise ValueError(f"card statement rows name {len(families)} document families ({', '.join(sorted(families))})")
     return next(iter(families))
 
 

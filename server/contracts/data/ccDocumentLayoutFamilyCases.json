@@ -1,0 +1,8 @@
+[
+  { "name": "national rows of both national layouts", "layouts": ["wide_master_simple", "compact_de_simple", "compact_payment_abono"], "family": "national" },
+  { "name": "international rows", "layouts": ["international_usd", "international_usd"], "family": "international" },
+  { "name": "rows of two families are refused", "layouts": ["wide_master_simple", "international_usd"], "family": null },
+  { "name": "rows with no layout are refused", "layouts": ["", ""], "family": null },
+  { "name": "one row with no layout among national rows is refused", "layouts": ["wide_master_simple", "", "compact_de_simple"], "family": null },
+  { "name": "a blank layout counts as none", "layouts": ["international_usd", "  "], "family": null }
+]

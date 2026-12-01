@@ -175,6 +175,35 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
     expect(result.keep_rows.unverified_lines).toEqual([]);
   });
 
+  it("lists a frame statement with no printed total as unverified even when the card feed states its close", () => {
+    // The feed's cross-check has no billed figure for a peso statement that prints none (its lines
+    // are not its billed total: cuota lines store their purchase's total), so nothing verified it.
+    const doc = "vitest-lines 2036-10-22 estado de cuenta tarjeta 4242.pdf";
+    recordFeedBillingClose(accountId, { close_iso: "2036-10-22", saldo_inicial: { clp: 10_000 }, source_file: "vitest-feed.json" });
+    const records: ParsedRecord[] = [
+      {
+        card_group: "santander",
+        source_pdf: doc,
+        statement_date: "22/10/2036",
+        period_from: "23/09/2036",
+        period_to: "22/10/2036",
+        transaction_date: "05/10/2036",
+        merchant: "TIENDA UNO",
+        amount_clp: "10000",
+        installment_flag: "false",
+        dedupe_key: "vitest-lines-clp-nototal-0",
+        row_id: "vitest-lines-clp-nototal-r0",
+        currency: "clp",
+        parser_layout: "wide_master_simple",
+      },
+    ];
+    const result = importStatementDocuments(accountId, parsedStatements(records));
+    expect(result.keep_rows.wrote).toBe(true);
+    expect(result.keep_rows.unverified_lines).toEqual([
+      { statement: doc, currency: "clp", billing_month: "2036-10", reason: "the statement prints no total" },
+    ]);
+  });
+
   it("checks TOTAL OPERACIONES even when the billed total is not positive", () => {
     // A period whose payments left the card in credit: monto ≤ 0, operaciones still printed.
     const doc = "vitest-lines 2036-09-22 estado de cuenta tarjeta 4242.pdf";

@@ -31,6 +31,7 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "migrationHooks/cardLineDates370.ts": "raw: migration 370 hook (checks the padded line days, re-states their evidence)",
   "migrationHooks/planKeysPerPurchase388.ts": "raw: migration 388 hook (one flow per plan: hand-made plans by id, statement twins split)",
   "migrationHooks/openBucketPerCurrency398.ts": "raw: migration 398 hook (open-bucket lines moved to the bucket of their currency)",
+  "migrationHooks/movedCardLineEvidence399.ts": "raw: migration 399 hook (restates the moved lines' evidence and flows)",
   "ccOpenWebPasteRepair.ts": "raw: a moved bucket line's currency (the bucket of its currency)",
   "flows/flowFirstSeenWindowRepair.ts": "raw: the arrival-stamp repair (which flows record only statement cuota lines)",
   "migrationHooks/statementLineAmount319.ts": "raw: migration 319 hook (rebuilds the line table with amount + currency; was under cards/)",

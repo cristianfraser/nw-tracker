@@ -16,6 +16,7 @@
  * Nothing invalidates a cache by hand: the write-log triggers see the tables (docs/cache-registry.md).
  * Planners (dedupe, mirror, planted, recurring, reconcile) only plan; the funnel applies their plans.
  */
+import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
@@ -177,6 +178,7 @@ export function insertLines(
       planted_payments: { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null } as PlantedPaymentMatchResult,
       installment_first_due_nudges: [] as CcInstallmentFirstDueNudge[],
       truncated_merchant_dedupe: [] as string[],
+      statements_not_coming: { settled: [], annulled: [], moved: [], folded_onto_plan: [], removed_without_pair: [] } as CcBucketsNotComingResult,
       recurring_pending: { replaced: [], ambiguous: [], removed_from_date: null } as RecurringPendingResult,
       parse_errors: parsed.errors,
     };
@@ -216,6 +218,7 @@ export function insertLines(
       ledger: merged.ledger,
       installment_first_due_nudges: firstDueNudges,
       truncated_merchant_dedupe: merged.bucket.truncated_merchant_dedupe,
+      statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.bucket.planted_payments,
       recurring_pending: merged.bucket.recurring_pending,
       grocery_branch_learning: merged.grocery_branch_learning,
@@ -236,6 +239,7 @@ export function insertLines(
       overlap_removed: merged.overlap_removed ?? 0,
       installment_first_due_nudges: firstDueNudges,
       truncated_merchant_dedupe: merged.bucket.truncated_merchant_dedupe,
+      statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.bucket.planted_payments,
       recurring_pending: merged.bucket.recurring_pending,
       grocery_branch_learning: merged.grocery_branch_learning,

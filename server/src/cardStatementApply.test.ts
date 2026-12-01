@@ -276,6 +276,38 @@ describe("applyCardStatement", () => {
       expect(changesNow()).toEqual(mark);
     });
 
+    it("a dollar statement over its own dollar bucket is imported and settles it, never read as a stale echo of it", () => {
+      // The dollar bucket keeps the config close (the 20th), never the bank's real close.
+      const usdBucket = Number(
+        db
+          .prepare(
+            `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency) VALUES (?, 'A', ?, '20/09/2026', ?, 'compact', 'usd')`
+          )
+          .run(accountId, openWebPasteSourcePdf("2026-09", "usd"), LAST4).lastInsertRowid
+      );
+      const cloud = bucketLine(usdBucket, "05/09/2026", "VITEST CLOUD", 12.5, "usd", null);
+      const written = applyCardStatement(payload());
+      expect(written.statements.map((s) => [s.currency, s.outcome])).toEqual([
+        ["clp", "written"],
+        ["usd", "written"],
+      ]);
+      expect(rowOf(cloud)!.source_pdf).toBe("statement_json");
+      expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount_clp: 0, amount_usd: 12.5 }]);
+    });
+
+    it("skips a dollar statement whose every line an earlier real statement already billed", () => {
+      const earlier = db
+        .prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND statement_date = '25/08/2026' AND currency = 'usd'`)
+        .get(accountId) as { id: number };
+      bucketLine(earlier.id, "05/09/2026", "VITEST CLOUD", 12.5, "usd", null);
+      const report = applyCardStatement(payload());
+      expect(report.statements.map((s) => [s.currency, s.outcome])).toEqual([
+        ["clp", "written"],
+        ["usd", "skipped"],
+      ]);
+      expect(linesOf("usd")).toEqual([]);
+    });
+
     it("a corrected statement writes only what differs: the unchanged lines stay, the changed one is restated in place", () => {
       applyCardStatement(payload());
       const idOf = (merchant: string) =>

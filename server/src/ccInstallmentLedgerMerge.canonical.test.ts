@@ -40,6 +40,7 @@ describe("mergeInstallmentLedgerFromStatements canonical fingerprint", () => {
       period_to: "25/03/2025",
       source_pdf: "vitest-merge-a.pdf",
       nro_cuota_current: "1",
+      parser_layout: "wide_master_installment",
     };
 
     const rows = [
@@ -91,6 +92,7 @@ describe("mergeInstallmentLedgerFromStatements canonical fingerprint", () => {
         source_pdf: "import:santander-json|clp|26/10/2096",
         canonical_row_id: "canon-cuota-cero",
         row_id: "row-cuota-cero",
+        parser_layout: "wide_master_installment",
       },
     ] as ParsedRecord[];
     mergeInstallmentLedgerFromStatements(masterId, parsedStatements(rows));

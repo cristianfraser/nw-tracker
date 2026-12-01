@@ -4,6 +4,7 @@ import type { CardParsedStatementsPayload } from "../kinds/cardParsedStatements.
 import {
   cardStatementKey,
   cardStatementLayout,
+  documentLayoutFamily,
   type CardCanonicalLine,
   type CardCanonicalStatement,
   type CardCanonicalStatementHeader,
@@ -157,7 +158,7 @@ export function canonicalLineFromParsedRow(row: Row, statementCurrency: string):
 
 /** Parser rows, as records keyed by column → canonical statements (see the module comment). */
 export function canonicalStatementsFromParsedRecords(records: readonly Row[]): CardCanonicalStatement[] {
-  const byKey = new Map<string, { statement: CardCanonicalStatement; signature: string }>();
+  const byKey = new Map<string, { statement: CardCanonicalStatement; signature: string; parserLayouts: string[] }>();
   for (const row of records) {
     const first = {
       document: cell(row, "source_pdf"),
@@ -172,6 +173,7 @@ export function canonicalStatementsFromParsedRecords(records: readonly Row[]): C
       const currency = rowCurrency(row);
       entry = {
         signature,
+        parserLayouts: [],
         statement: {
           ...first,
           period_from: textOrNull(row, "period_from"),
@@ -189,7 +191,17 @@ export function canonicalStatementsFromParsedRecords(records: readonly Row[]): C
     } else if (entry.signature !== signature) {
       throw new Error(`CC statement import (${first.document}): its lines disagree on the statement's own fields`);
     }
+    entry.parserLayouts.push(cell(row, "parser_layout"));
     entry.statement.lines.push(canonicalLineFromParsedRow(row, entry.statement.currency));
+  }
+  // One document, one family: its rows must agree (the parser withholds a statement whose rows
+  // do not; one that arrives anyway is refused here, before anything is written).
+  for (const e of byKey.values()) {
+    try {
+      documentLayoutFamily(e.parserLayouts);
+    } catch (err) {
+      throw new Error(`CC statement import (${e.statement.document}): ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
   return [...byKey.values()].map((e) => e.statement);
 }

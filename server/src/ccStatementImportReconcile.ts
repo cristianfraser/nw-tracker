@@ -1,7 +1,7 @@
 import { canonicalCcLineDedupeKeys } from "./ccDedupeKey.js";
 import { ccIssuerBySlug, ccIssuerForParserLayout, type CcIssuer } from "./ccIssuers.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
-import { feedBillingCloseForMonth } from "./cards/facturacion.js";
+import { feedCrossCheckComparesStatement } from "./ccBillingCloses.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { merchantsMatchForCrossDedupe } from "./cards/purchases.js";
 import {
@@ -920,15 +920,15 @@ export function assertCcImportReconcilesOrThrow(
           currency: headerCurrency,
           family: statementLayoutFamily(statement.layout),
         };
-        // A statement that prints no total is held to the card feed's SALDO INICIAL for its close
-        // and currency (`assertFeedClosesMatchStatements`, run by the same write over what its
-        // lines bill, in every currency): that feed close is the check its lines get.
-        const feedClose = feedBillingCloseForMonth(accountId, billingMonth);
-        const statementCloseIso = parseDdMmYyToIso(statement.period_to ?? "") ?? parseDdMmYyToIso(statement.close);
-        const heldToFeedClose =
-          feedClose != null &&
-          feedClose.close_date === statementCloseIso &&
-          feedClose.saldo_inicial[headerCurrency] != null;
+        // A statement the card feed's cross-check compares with its SALDO INICIAL
+        // (`assertFeedClosesMatchStatements`, run by the same write) is verified by it; one it does
+        // not compare (no feed close, or no billed figure to compare) keeps its unverified reason.
+        const heldToFeedClose = feedCrossCheckComparesStatement(accountId, {
+          billing_month: billingMonth,
+          close_iso: parseDdMmYyToIso(statement.period_to ?? "") ?? parseDdMmYyToIso(statement.close),
+          currency: headerCurrency,
+          monto_facturado: header?.monto_facturado ?? null,
+        });
         const noTotals = (): void => {
           results.push({
             billing_month: billingMonth,

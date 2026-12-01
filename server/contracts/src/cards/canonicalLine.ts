@@ -185,6 +185,26 @@ export function statementLayoutFamily(layout: string): CardStatementLayoutFamily
   throw new Error(`card statement layout «${layout}»: no document family (compact, wide, international_usd)`);
 }
 
+/**
+ * The document family of a statement read from its parsed rows: the family every row's parser
+ * layout names. A row with no parser layout, or rows naming two families, is no document the
+ * reconcile can read and throws: the parser withholds such a statement, the import refuses it.
+ * Python's `rows_layout_family` (`ingest/python/cc_statement_reconcile.py`) is the same rule; both
+ * assert `server/contracts/data/ccDocumentLayoutFamilyCases.json`.
+ */
+export function documentLayoutFamily(parserLayouts: readonly string[]): CardStatementLayoutFamily {
+  const families = new Set<CardStatementLayoutFamily>();
+  for (const raw of parserLayouts) {
+    const layout = raw.trim();
+    if (layout === "") throw new Error("card statement row: no parser layout (every parser row states one)");
+    families.add(statementLayoutFamily(cardStatementLayout(layout)));
+  }
+  if (families.size !== 1) {
+    throw new Error(`card statement rows name ${families.size} document families (${[...families].sort().join(", ")})`);
+  }
+  return [...families][0]!;
+}
+
 /** `2026-07-23` → `23/7/2026` (unpadded). */
 export function unpaddedCardLineDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);

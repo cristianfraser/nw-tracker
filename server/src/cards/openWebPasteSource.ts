@@ -2,7 +2,7 @@
  * The source name of a card's open bucket: one per billing month and card currency,
  * `import:web-paste|open|<YYYY-MM>|<currency>` (docs/card-statement-streams-plan.md D; migration
  * 398 renamed the one-per-month buckets). Built and read only here (a leaf, no database:
- * `ccOpenWebPasteRepair.ts` re-exports it, the migration hook imports it). The stored kind
+ * `ccOpenWebPasteRepair.ts` re-exports it; migration 398's hook keeps its own frozen copy). The stored kind
  * (`cc_statements.source_kind`, migration 274) reads `listing_open` off the prefix.
  */
 export const OPEN_WEB_PASTE_SOURCE_PREFIX = "import:web-paste|open|";

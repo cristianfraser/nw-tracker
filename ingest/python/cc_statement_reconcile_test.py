@@ -475,6 +475,7 @@ class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
 
 
 SECTION_SUM_CASES = SCRIPT_DIR.parent.parent / "server" / "contracts" / "data" / "ccParsedSectionSumCases.json"
+LAYOUT_FAMILY_CASES = SCRIPT_DIR.parent.parent / "server" / "contracts" / "data" / "ccDocumentLayoutFamilyCases.json"
 
 
 class SharedSectionSumCasesTest(unittest.TestCase):
@@ -502,6 +503,21 @@ class SharedSectionSumCasesTest(unittest.TestCase):
             for key, expected in case["sums"].items():
                 with self.subTest(case=case["name"], key=key):
                     self.assertAlmostEqual(sums[key], expected, places=6)
+
+    def test_document_layout_family_cases(self) -> None:
+        """The table `documentLayoutFamily` asserts too (`canonicalLine.test.ts`)."""
+        import json
+
+        cases = json.loads(LAYOUT_FAMILY_CASES.read_text(encoding="utf-8"))
+        self.assertTrue(cases)
+        for case in cases:
+            rows = [{"parser_layout": layout} for layout in case["layouts"]]
+            with self.subTest(case=case["name"]):
+                if case["family"] is None:
+                    with self.assertRaises(ValueError):
+                        mod.rows_layout_family(rows)
+                else:
+                    self.assertEqual(mod.rows_layout_family(rows), case["family"])
 
     def test_rows_of_two_document_families_are_refused(self) -> None:
         rows = [_row("TIENDA UNO", "1000", "wide_master_simple"), _row("TIENDA DOS", "1,00", "international_usd", "usd")]

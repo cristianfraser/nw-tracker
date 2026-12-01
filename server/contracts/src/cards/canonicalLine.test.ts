@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readCaseFile } from "../formats/caseFile.js";
 import {
   cardStatementLayout,
+  documentLayoutFamily,
   fingerprintCardLineDate,
   STORED_CARD_LINE_DATE_PATTERN,
   statementLayoutFamily,
@@ -35,6 +36,7 @@ describe("canonical card line: the parser's rows", () => {
       installment_flag: "false",
       statement_monto_facturado: "1.234",
       statement_next_period_to: "1/9/2026",
+      parser_layout: "wide_master_simple",
       ...over,
     });
     const [a, b] = canonicalStatementsFromParsedRecords([row({}), row({ source_pdf: "b.pdf" }), row({ merchant: "Y" })]);
@@ -75,5 +77,32 @@ describe("canonical card line: the parser's rows", () => {
     expect(statementLayoutFamily("international_usd")).toBe("international");
     expect(statementLayoutFamily(cardStatementLayout("ocr_compact"))).toBe("national");
     expect(() => statementLayoutFamily("compact_de_simple")).toThrow(/no document family/);
+  });
+});
+
+type FamilyCase = { name: string; layouts: string[]; family: "national" | "international" | null };
+
+/** The same table is asserted by `ingest/python/cc_statement_reconcile_test.py` (`rows_layout_family`). */
+describe("a document's layout family, from its rows (shared case table)", () => {
+  it.each(readCaseFile<FamilyCase[]>("ccDocumentLayoutFamilyCases.json"))("$name", (c) => {
+    if (c.family == null) expect(() => documentLayoutFamily(c.layouts)).toThrow();
+    else expect(documentLayoutFamily(c.layouts)).toBe(c.family);
+  });
+
+  it("refuses at import a statement whose rows name two families", () => {
+    const row = (layout: string, i: number): Record<string, string> => ({
+      card_group: "santander",
+      source_pdf: "vitest-family.pdf",
+      statement_date: "22/07/2036",
+      transaction_date: "05/07/2036",
+      merchant: `TIENDA ${i}`,
+      amount_clp: "1000",
+      installment_flag: "false",
+      currency: "clp",
+      parser_layout: layout,
+    });
+    expect(() => canonicalStatementsFromParsedRecords([row("wide_master_simple", 0), row("international_usd", 1)])).toThrow(
+      /vitest-family\.pdf.*2 document families/
+    );
   });
 });

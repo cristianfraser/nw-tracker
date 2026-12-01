@@ -1,12 +1,13 @@
 import type { Database as DatabaseType } from "better-sqlite3";
-import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "../cards/openWebPasteSource.js";
 
 /**
  * Migration 398 hook (docs/card-statement-streams-plan.md S1): one open bucket per card currency and
  * billing month. A card kept ONE open bucket per month (`import:web-paste|open|<YYYY-MM>`, in the
  * card's primary statement currency) holding the open cycle's lines of every currency; now a line
- * lives in the bucket of its own currency, `import:web-paste|open|<YYYY-MM>|<currency>`
- * (`openWebPasteSourcePdf`, the one place the name is built).
+ * lives in the bucket of its own currency, `import:web-paste|open|<YYYY-MM>|<currency>`. The name's
+ * format is frozen here as it stood at 398 (`bucketName398` / `parseBucket398`), never read from the
+ * live builder (`cards/openWebPasteSource.ts`), so a later change of that format cannot change what
+ * this migration does on a database still below 398.
  *
  * 1. Every open bucket's `source_pdf` is renamed to carry its own currency (the generated
  *    `source_kind` still reads `listing_open` off the prefix, migration 274).
@@ -28,8 +29,25 @@ import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "../cards/openWeb
  * amount or currency, and the flow triggers fire on line insert and delete only.
  *
  * Idempotent: a renamed bucket parses as one, and a store with no mixed bucket moves nothing (a
- * fresh database has no buckets). Pure (no `db` import): takes the handle.
+ * fresh database has no buckets). Pure (no `db` import, no live code): takes the handle.
  */
+const BUCKET_PREFIX_398 = "import:web-paste|open|";
+const BUCKET_RE_398 = /^import:web-paste\|open\|(\d{4}-\d{2})\|([a-z]{3,})$/;
+
+function bucketName398(billingMonth: string, currency: string): string {
+  if (!/^\d{4}-\d{2}$/.test(billingMonth)) throw new Error(`open bucket: billing month «${billingMonth}» is not YYYY-MM`);
+  if (!/^[a-z]{3,}$/.test(currency)) throw new Error(`open bucket: currency «${currency}» is not a lowercase code`);
+  return `${BUCKET_PREFIX_398}${billingMonth}|${currency}`;
+}
+
+function parseBucket398(sourcePdf: string): { month: string; currency: string } | null {
+  const t = sourcePdf.trim();
+  if (!t.startsWith(BUCKET_PREFIX_398)) return null;
+  const m = BUCKET_RE_398.exec(t);
+  if (!m) throw new Error(`open bucket «${t}» does not name its month and currency (import:web-paste|open|<YYYY-MM>|<currency>)`);
+  return { month: m[1]!, currency: m[2]! };
+}
+
 export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: number; siblings: number; moved: number } {
   type LineRow = {
     id: number;
@@ -77,11 +95,11 @@ export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: numbe
   for (const b of selBuckets.all() as Bucket[]) {
     const old = /^import:web-paste\|open\|(\d{4}-\d{2})$/.exec(b.source_pdf.trim());
     if (old) {
-      rename.run(openWebPasteSourcePdf(old[1]!, b.currency), b.id);
+      rename.run(bucketName398(old[1]!, b.currency), b.id);
       renamed += 1;
       continue;
     }
-    const parsed = parseOpenWebPasteBucket(b.source_pdf);
+    const parsed = parseBucket398(b.source_pdf);
     if (!parsed || parsed.currency !== b.currency) {
       throw new Error(`migration 398: open bucket ${b.id} «${b.source_pdf}» is neither the old nor the new name of a ${b.currency} bucket`);
     }
@@ -105,8 +123,8 @@ export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: numbe
   for (const line of before) {
     const b = buckets.get(line.statement_id)!;
     if (line.currency === b.currency) continue;
-    const month = parseOpenWebPasteBucket(b.source_pdf)!.month;
-    const name = openWebPasteSourcePdf(month, line.currency);
+    const month = parseBucket398(b.source_pdf)!.month;
+    const name = bucketName398(month, line.currency);
     const found = findSibling.get(b.account_id, b.card_group, name, b.statement_date) as { id: number; currency: string } | undefined;
     let to: number;
     if (found) {

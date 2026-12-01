@@ -36,6 +36,7 @@ import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import { db } from "./db.js";
+import { LISTING_SOURCE_KINDS_SQL } from "./ccStatementSourceKind.js";
 
 import { ccJsonStatementLineBaseKey, ccSha1Hex16, dedupeKeysByOccurrence } from "./ccDedupeKey.js";
 import {
@@ -326,13 +327,16 @@ export function secondaryStatementIsStaleEcho(
 ): boolean {
   if (lines.length === 0) return false;
   const digits = currencyMinorDigits(currency);
-  // The target close's own lines are excluded so a JSON-owned rewrite never reads as an echo.
+  // Statements only: an open bucket of the currency holds the very lines the statement bills (dated
+  // on the config close, never the bank's), and its settlement is the statement's job. The target
+  // close's own lines are excluded so a JSON-owned rewrite never reads as an echo.
   const existing = db
     .prepare(
       `SELECT l.transaction_date, l.merchant, l.amount
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND s.currency = ? AND l.currency = s.currency AND l.amount IS NOT NULL
+         AND s.source_kind NOT IN ${LISTING_SOURCE_KINDS_SQL}
          AND s.statement_date != ?`
     )
     .all(accountId, currency, padCcStatementDate(statementDate)) as {
