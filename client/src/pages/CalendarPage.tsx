@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
 import { cn } from "../cn";
+import { incomeKindColor } from "../components/income/incomeColors";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { Loadable } from "../components/ui/Loadable";
 import { MonthGrid, type MonthGridHalf } from "../components/ui/MonthGrid";
@@ -24,7 +25,7 @@ const CELL_MARKS = 4;
 
 /**
  * An event's mark, the same on its day's cell and on its line: a dot in its item's colour (the
- * server's `color_rgb`, neutral without one), a ring for a card close, a diamond for money in
+ * server's `color_rgb`; a salary the income kind's), a ring for a card close, a diamond for money in
  * (hollow for a pay day with no amount), a red ring around a payment past its date, a tick for a
  * payment made.
  */
@@ -39,7 +40,16 @@ function EventMark({ event }: { event: CalendarEventDto }) {
   const shape =
     event.kind === "card_close" ? styles.markClose : event.direction === "in" ? (event.amount == null ? styles.markInHollow : styles.markIn) : null;
   const pastDue = event.status === "overdue" || event.status === "late";
-  const style = { "--mark": event.color_rgb == null ? "var(--muted)" : `rgb(${event.color_rgb})` } as CSSProperties;
+  // No colour from the server: a salary reads in the income page's salary colour, money in white, the rest neutral.
+  const color =
+    event.color_rgb != null
+      ? `rgb(${event.color_rgb})`
+      : event.kind === "salary"
+        ? incomeKindColor("salary")
+        : event.direction === "in"
+          ? "var(--text)"
+          : "var(--muted)";
+  const style = { "--mark": color } as CSSProperties;
   return <i className={cn(styles.mark, shape, pastDue && styles.markPastDue)} style={style} aria-hidden="true" />;
 }
 

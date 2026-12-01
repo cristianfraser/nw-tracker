@@ -221,12 +221,12 @@ button.cell {
 .markIn,
 .markInHollow {
   border-radius: 1px;
-  background: var(--text);
+  background: var(--mark);
   transform: rotate(45deg) scale(0.86);
 }
 
 .markInHollow {
-  border: 1.5px solid var(--text);
+  border: 1.5px solid var(--mark);
   background: none;
 }
 

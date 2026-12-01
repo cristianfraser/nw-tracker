@@ -31,7 +31,7 @@ import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
 import { cardStoppedBilling } from "../cards/lifecycle.js";
-import { getAccountColorRgb } from "../chartColorRgb.js";
+import { getAccountColorRgb, placeColorRgb, recurringPaymentColorRgb } from "../chartColorRgb.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
@@ -124,7 +124,7 @@ export function upcomingItemEvent(it: UpcomingPaymentItem, today: string): Calen
     name: it.name,
     detail: it.detail,
     route_path: it.route_path,
-    color_rgb: it.account_id == null ? null : getAccountColorRgb(it.account_id),
+    color_rgb: it.account_id == null ? it.color_rgb : getAccountColorRgb(it.account_id),
     source: { type: "upcoming_payment", ref: it.key },
   };
 }
@@ -147,7 +147,7 @@ function automaticChargeEvent(o: AutomaticRecurringOccurrence, today: string): C
     name: o.name,
     detail: o.detail == null ? null : { kind: "text", text: o.detail },
     route_path: null,
-    color_rgb: null,
+    color_rgb: recurringPaymentColorRgb(o.recurring_payment_id),
     source: { type: "upcoming_payment", ref: o.key },
   };
 }
@@ -468,7 +468,7 @@ function recurringPaidEvent(o: AutomaticRecurringOccurrence, kind: CalendarEvent
       name: o.name,
       detail: o.detail == null ? null : { kind: "text", text: o.detail },
       route_path: null,
-      color_rgb: null,
+      color_rgb: recurringPaymentColorRgb(o.recurring_payment_id),
     },
     o.key
   );
@@ -563,7 +563,7 @@ export function paidEvents(
                 ? null
                 : { kind: "cuota", n: cuota + 1, count: CONTRIBUCIONES_DUE_MONTHS.length },
           route_path: realEstatePlaceRoutePath(place.slug),
-          color_rgb: null,
+          color_rgb: placeColorRgb(place.id, place.property_account_id),
         },
         String(slot.expense_entry_id)
       )

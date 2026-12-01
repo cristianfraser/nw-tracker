@@ -13,6 +13,7 @@
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import type { Money, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { db } from "./db.js";
+import { placeColorRgb, recurringPaymentColorRgb } from "./chartColorRgb.js";
 import { placeBillPesosSql, requirePlaceBillPesos } from "./placeBillAmount.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { convertCurrency, type CurrencyCode } from "./rates.js";
@@ -107,6 +108,8 @@ export type UpcomingPaymentItem = {
   route_path: string | null;
   /** The account the payment is of (a card, a loan), whose colour marks it on the calendar; null for a place's bill and a declared payment. */
   account_id: number | null;
+  /** The colour of a payment of no account: its place's (`placeColorRgb`), its declared payment's (`recurringPaymentColorRgb`); null with `account_id`. */
+  color_rgb: string | null;
 };
 
 /**
@@ -162,8 +165,8 @@ export type AutomaticRecurringOccurrence = {
  */
 export type UpcomingPaymentsBlock = UpcomingPaymentsDto;
 
-type ItemDraft = Omit<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path" | "account_id"> &
-  Partial<Pick<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path" | "account_id">>;
+type ItemDraft = Omit<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path" | "account_id" | "color_rgb"> &
+  Partial<Pick<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path" | "account_id" | "color_rgb">>;
 
 function item(d: ItemDraft): UpcomingPaymentItem {
   return {
@@ -176,6 +179,7 @@ function item(d: ItemDraft): UpcomingPaymentItem {
     wip: false,
     route_path: null,
     account_id: null,
+    color_rgb: null,
     ...d,
   };
 }
@@ -297,7 +301,7 @@ export function mortgageUpcomingItems(
 // Gastos comunes
 
 /** A tracked place (`expense_accounts`) and its real-estate expenses page. */
-export type UpcomingPlace = { id: number; label: string; route_path: string };
+export type UpcomingPlace = { id: number; label: string; route_path: string; /** `placeColorRgb`. */ color_rgb: string };
 
 /** The real-estate expenses page of one place. */
 export function realEstatePlaceRoutePath(slug: string): string {
@@ -340,6 +344,7 @@ export function hoaUpcomingItems(
         kind: "hoa",
         name: place.label,
         route_path: place.route_path,
+        color_rgb: place.color_rgb,
         due_iso: due,
         due_kind: "by",
         amount: statement?.amount ?? latest.amount,
@@ -434,6 +439,7 @@ export function contribucionesUpcomingItems(
           kind: "contribuciones",
           name: place.label,
           route_path: place.route_path,
+          color_rgb: place.color_rgb,
           due_iso: due,
           due_kind: "by",
           amount: amount,
@@ -505,13 +511,17 @@ function mortgageInput(
   };
 }
 
-type PlaceRow = { id: number; label: string; slug: string };
+type PlaceRow = { id: number; label: string; slug: string; property_account_id: number | null };
 
 function upcomingPlace(row: PlaceRow): UpcomingPlace {
-  return { id: row.id, label: row.label, route_path: realEstatePlaceRoutePath(row.slug) };
+  return {
+    id: row.id,
+    label: row.label,
+    route_path: realEstatePlaceRoutePath(row.slug),
+    color_rgb: placeColorRgb(row.id, row.property_account_id),
+  };
 }
 
-/** An account's detail page. */
 /** What a loan's payments are named by: the tracked place whose property it pays for, else the loan account's name. */
 export function mortgagePaymentName(propertyAccountId: number, mortgageId: number): string {
   const account = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(mortgageId) as { name: string } | undefined;
@@ -522,6 +532,7 @@ export function mortgagePaymentName(propertyAccountId: number, mortgageId: numbe
   return place?.label ?? account.name;
 }
 
+/** An account's detail page. */
 /** An account page's route (the card or mortgage a payment links to). */
 export function accountRoutePath(accountId: number): string {
   return `/account/${accountId}`;
@@ -530,11 +541,11 @@ export function accountRoutePath(accountId: number): string {
 function hoaPlaces(): { place: UpcomingPlace; statements: HoaStatement[]; paid: Set<string> }[] {
   const mapping = db
     .prepare(
-      `SELECT u.provider, u.service_account, a.id, a.label, a.slug
+      `SELECT u.provider, u.service_account, a.id, a.label, a.slug, a.property_account_id
        FROM utility_service_accounts u JOIN expense_accounts a ON a.id = u.expense_account_id
        WHERE a.active_to IS NULL`
     )
-    .all() as { provider: string; service_account: string; id: number; label: string; slug: string }[];
+    .all() as { provider: string; service_account: string; id: number; label: string; slug: string; property_account_id: number | null }[];
   const placeFor = new Map(
     mapping.map((m) => [`${m.provider}|${normalizeCheckDigitId(m.service_account)}`, upcomingPlace(m)])
   );
@@ -571,7 +582,7 @@ function hoaPlaces(): { place: UpcomingPlace; statements: HoaStatement[]; paid: 
 
 function ownedPlaces(): { place: UpcomingPlace; payments: ContribucionesPayment[] }[] {
   const places = db
-    .prepare(`SELECT id, label, slug FROM expense_accounts WHERE property_account_id IS NOT NULL AND active_to IS NULL`)
+    .prepare(`SELECT id, label, slug, property_account_id FROM expense_accounts WHERE property_account_id IS NOT NULL AND active_to IS NULL`)
     .all() as PlaceRow[];
   const payments = db.prepare(
     `SELECT e.id, e.spent_on, ${placeBillPesosSql("e")} AS amount FROM expense_entries e
@@ -620,6 +631,7 @@ function recurringItem(o: RecurringOccurrence): UpcomingPaymentItem {
     key: `recurring|${o.entry.id}|${o.due_iso}`,
     kind: "recurring",
     name: o.entry.name,
+    color_rgb: recurringPaymentColorRgb(o.entry.id),
     detail: o.entry.detail == null ? null : { kind: "text", text: o.entry.detail },
     due_iso: o.due_iso,
     due_kind: "by",

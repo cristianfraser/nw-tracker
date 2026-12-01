@@ -56,6 +56,19 @@ export function prettyRgbTripletForAccountId(accountId: number): string {
   return `${72 + ((accountId * 73) % 156)},${72 + ((accountId * 47) % 156)},${72 + ((accountId * 91) % 156)}`;
 }
 
+/**
+ * A tracked place's colour (its bills on the calendar): its property account's when it is owned,
+ * else a stable one of its own.
+ */
+export function placeColorRgb(placeId: number, propertyAccountId: number | null): string {
+  return propertyAccountId != null ? getAccountColorRgb(propertyAccountId) : prettyRgbTripletForAccountId(placeId + 211);
+}
+
+/** A declared payment's stable colour (its occurrences on the calendar). */
+export function recurringPaymentColorRgb(recurringPaymentId: number): string {
+  return prettyRgbTripletForAccountId(recurringPaymentId + 503);
+}
+
 const accountColorStmt = db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`);
 
 export function getAccountColorRgb(accountId: number): string {

@@ -57,14 +57,16 @@ describe("calendar payload", () => {
     for (const e of calendar.overdue) expect(e.status).toBe("overdue");
   });
 
-  it("colours an event by its account: a card's close and payment, a loan's cuota", () => {
+  it("colours an event by what it is of: a card's close and payment, a loan's cuota, a place's bill, a declared payment", () => {
     const calendar = buildCalendarPayloadFor("clp", MONTH, UPCOMING_PAYMENTS_HORIZON_MONTHS, TODAY);
     const events = calendar.months.flatMap((m) => m.days.flatMap((d) => d.events));
     const closes = events.filter((e) => e.kind === "card_close");
     expect(closes.length).toBeGreaterThan(0);
     for (const e of closes) expect(e.color_rgb).toBe(getAccountColorRgb(Number(e.source.ref.split("|")[0])));
     for (const e of events) {
-      if (e.kind === "card_payment" || e.kind === "mortgage") expect(e.color_rgb, e.key).not.toBeNull();
+      if (e.kind === "card_payment" || e.kind === "mortgage" || e.kind === "bill" || e.kind === "declared_payment" || e.kind === "automatic_charge") {
+        expect(e.color_rgb, e.key).not.toBeNull();
+      }
       if (e.kind === "salary" || e.kind === "delivery") expect(e.color_rgb, e.key).toBeNull();
     }
   });
