@@ -328,6 +328,12 @@ button.cell {
   color: var(--muted);
 }
 
+/* A holiday's line: the off-red of its day's cell. */
+.holiday,
+.holiday .kind {
+  color: color-mix(in srgb, var(--negative) 55%, var(--muted));
+}
+
 /* A phone: the kind goes above the name. */
 @media (max-width: 599px) {
   .event {
