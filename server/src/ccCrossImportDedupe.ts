@@ -5,7 +5,6 @@ import {
   merchantsMatchForCrossDedupe,
   oneShotLinesSupersededByPlans,
   purchaseDateIsoFromLine,
-  type CardPlanForMatching,
 } from "./cards/purchases.js";
 import { db } from "./db.js";
 import { compareArrival, flowArrival, recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
@@ -469,7 +468,7 @@ export function planOneShotLinesForInstallmentPurchase(accountId: number, purcha
       `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
        FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
     )
-    .get(purchaseId, accountId) as CardPlanForMatching | undefined;
+    .get(purchaseId, accountId) as { id: number } | undefined;
   if (!purchase) return { deleteLineIds: [], carry: [] };
   const lineIds = findOneShotLinesOfPlan(accountId, purchase);
   return { deleteLineIds: lineIds, carry: [], foldOntoPlans: lineIds.map((fromLineId) => ({ fromLineId, planId: purchase.id })) };

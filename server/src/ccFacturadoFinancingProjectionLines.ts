@@ -10,7 +10,13 @@ import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
 import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { planLineMoney } from "./cards/planLineMoney.js";
+import { planRow } from "./cards/purchases.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
+import { ccInstallmentInterestForAccount, ccInstallmentPrintedPrincipalByPlan } from "./ccInstallmentInterest.js";
+import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
+import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
+import type { CcCuotaSplit } from "./ccIssuers.js";
 import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLineTypes.js";
 
 
@@ -199,13 +205,86 @@ function makeProjectedLine(
 }
 
 /**
+ * Resolver for the interest a link's financing purchase (a plan's key, on the financing card) bills on
+ * top of its principal, in the plan's currency; injectable so the projection stays a pure function of
+ * its inputs in tests.
+ */
+export type FinancingInterestResolver = (financingAccountId: number, purchaseKey: string) => number;
+
+/**
+ * What one plan's cuotas bill on top of its principal, to the coin: Σ its cuotas − its principal as
+ * printed (`printedPrincipal`, the principal every cuota line of it states; else its stored total).
+ * A cuota the statements printed counts at its printed amount; a cuota not printed yet at the plan's
+ * own split (`split`, the issuer's) of the principal — of the stored total for a plan printed with a
+ * rate above zero, whose total is its cuotas with their interest (`ccInstallmentInterest.ts`). So a
+ * plan without interest bills exactly its principal, whichever cuotas are printed, even when its
+ * stored total is a coin off the printed principal: never a coin of «interest».
+ */
+export function planFinancingInterest(plan: {
+  total: number;
+  printedPrincipal: number | null;
+  cuotas: number;
+  /** The printed cuota amounts by cuota number (1..N). */
+  printedByIndex: ReadonlyMap<number, number>;
+  ratePositive: boolean;
+  split: CcCuotaSplit;
+  currency: string;
+}): number {
+  const principal = plan.printedPrincipal ?? plan.total;
+  const projected = splitPrincipalIntoCuotaAmounts(
+    plan.ratePositive ? plan.total : principal,
+    plan.cuotas,
+    currencyMinorDigits(plan.currency),
+    plan.split
+  );
+  let sum = 0;
+  for (let i = 1; i <= plan.cuotas; i++) sum += plan.printedByIndex.get(i) ?? projected[i - 1]!;
+  return roundToCurrency(sum - principal, plan.currency);
+}
+
+/** The interest of the plans a financing purchase key names ({@link planFinancingInterest} each); throws when it names no plan. */
+export function financingPurchaseInterest(financingAccountId: number, purchaseKey: string): number {
+  const planIds = (resolveExpenseKey(db, purchaseKey)?.rows ?? [])
+    .filter((r) => r.table === "cc_installment_purchases")
+    .map((r) => r.id);
+  if (planIds.length === 0) throw new Error(`financing purchase ${purchaseKey} on card ${financingAccountId} names no cuota plan`);
+  const printedPrincipal = ccInstallmentPrintedPrincipalByPlan(financingAccountId).principal;
+  const rated = new Set(ccInstallmentInterestForAccount(financingAccountId).map((p) => p.purchase_id));
+  const split = ccCuotaSplitForAccount(financingAccountId);
+  const selPrinted = db.prepare(
+    `SELECT cuota_current, amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`
+  );
+  let interest = 0;
+  for (const id of planIds) {
+    const plan = planRow(id);
+    if (plan.account_id !== financingAccountId) {
+      throw new Error(`financing purchase ${purchaseKey}: plan ${id} is on card ${plan.account_id}, not ${financingAccountId}`);
+    }
+    const printedByIndex = new Map(
+      (selPrinted.all(id) as { cuota_current: number; amount: number }[]).map((r) => [r.cuota_current, r.amount])
+    );
+    interest += planFinancingInterest({
+      total: plan.total_amount,
+      printedPrincipal: printedPrincipal.get(id) ?? null,
+      cuotas: plan.cuotas_totales,
+      printedByIndex,
+      ratePositive: rated.has(id),
+      split,
+      currency: plan.currency,
+    });
+  }
+  return interest;
+}
+
+/**
  * Tag financed / financing lines with `gastos_scope` and append `split_only` projected cuota lines.
  * Returns a new array; input lines are copied (never mutated). No links → input returned as-is.
  */
 export function applyCcFacturadoFinancingProjection(
   lines: readonly ExpenseLineRefundLinked[],
   links: CcFacturadoFinancingLink[] = listCcFacturadoFinancingLinks(),
-  facturadoFor: FacturadoFrameResolver = statementFacturadoInFrameForBillingMonth
+  facturadoFor: FacturadoFrameResolver = statementFacturadoInFrameForBillingMonth,
+  interestFor: FinancingInterestResolver = financingPurchaseInterest
 ): ExpenseLineProjected[] {
   if (links.length === 0) return [...lines];
 
@@ -269,11 +348,11 @@ export function applyCcFacturadoFinancingProjection(
       billingCardOf.set(m, card);
     }
     const n = months.length;
-    const totalCuotas = financingCuotaIdx.reduce((s, i) => s + amt(lines[i]!), 0);
-    // Interest = what the cuotas add on top of the facturado they paid, to the coin: a plan without
-    // interest bills its principal exactly (the issuer's split lets the last cuota absorb the
-    // remainder, `splitPrincipalIntoCuotaAmounts`), so any gap above zero is interest; a facturado
-    // only partly financed (gap < 0) has no cost to show.
+    // Interest = what the financing plans bill on top of their principal, plan by plan, to the coin
+    // (`planFinancingInterest`: printed cuotas as printed, the rest by the plan's split, less the
+    // principal as printed) — never the cuota lines against the facturado, where a plan whose stored
+    // total is a coin off its printed principal read as a peso of interest. Shown once the financed
+    // month has a closed statement.
     const facturado = facturadoFor(link.financed_account_id, link.financed_billing_month);
     // A facturado paid partly in one charge (the matcher's `charges`, migration 297): the cuotas
     // financed only the rest, so each financed purchase spreads that share and keeps the remainder
@@ -288,7 +367,13 @@ export function applyCcFacturadoFinancingProjection(
       }
       financedShare = (facturado - paidOutright) / facturado;
     }
-    const gap = facturado == null ? 0 : roundToCurrency(totalCuotas - (facturado - paidOutright), frame);
+    const gap =
+      facturado == null
+        ? 0
+        : roundToCurrency(
+            link.financing.reduce((s, f) => s + interestFor(f.account_id, f.purchase_key), 0),
+            frame
+          );
 
     for (const i of financedIdx) scopeByIndex.set(i, "total_only");
     for (const i of financingAllIdx) scopeByIndex.set(i, "excluded");

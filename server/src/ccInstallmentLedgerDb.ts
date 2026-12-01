@@ -265,17 +265,19 @@ function cuotasPayPrincipal(sum: number, pr: PurchaseRow, printedPrincipal: numb
 }
 
 /**
- * An unindexed row (a «03 CUOTAS COMERC» summary, no cuota number) bills the plan's last cuota when
- * it completes the contract: the indexed cuotas reach N − 1, it is on or after their latest
- * statement, and with them it pays the principal exactly ({@link cuotasPayPrincipal}). A «00/N»
- * preamble bills nothing.
+ * An unindexed row (a «03 CUOTAS COMERC» summary, no cuota number) IS the plan's cuota N when it
+ * completes the contract: the indexed cuotas reach N − 1 and it is on or after their latest
+ * statement — whatever its amount. It is the bank's own last line for the purchase (the ledger merge
+ * already matched it to the plan), and its amount says nothing more: an interest plan's last cuota
+ * carries interest (its cuotas never sum to the principal), and a plan's stored total can be a coin
+ * off the principal its cuotas were split from (or its statements print none). Matching its amount
+ * against the principal left such a plan at N − 1 for good — a phantom last cuota in «deuda en
+ * cuotas», scheduled in the past. A «00/N» preamble comes before cuota 1 and bills nothing.
  */
 function unindexedPaymentCompletesContract(
-  pr: PurchaseRow,
   p: PaymentRow,
   payList: PaymentRow[],
   installmentCount: number,
-  printedPrincipal: number | null,
   referenceYm: string
 ): boolean {
   if (p.cuota_current != null && p.cuota_current > 0) return false;
@@ -295,21 +297,15 @@ function unindexedPaymentCompletesContract(
       maxIndexedStmtYm = ym;
     }
   }
-  if (maxIndexedStmtYm != null && ymCompare(stmtYm, maxIndexedStmtYm) < 0) return false;
-
-  const indexedSum = indexed.reduce((sum, row) => {
-    const ym = paymentBillingMonth(row);
-    if (!ym || ymCompare(ym, referenceYm) > 0) return sum;
-    return sum + row.amount;
-  }, 0);
-  return cuotasPayPrincipal(indexedSum + p.amount, pr, printedPrincipal);
+  return maxIndexedStmtYm == null || ymCompare(stmtYm, maxIndexedStmtYm) >= 0;
 }
 
 /**
  * Installments settled through prior statements (PAGADAS): the highest cuota number billed through
- * the reference month. The plan is settled (all N) when its cuota N is billed, or when its billed
- * cuotas pay its principal exactly ({@link cuotasPayPrincipal}: an unindexed summary row billing the
- * last cuota) — never within a band, which settled a plan whose last cuota is small a cuota early.
+ * the reference month. The plan is settled (all N) when its cuota N is billed, when an unindexed
+ * summary row completes the contract ({@link unindexedPaymentCompletesContract}), or when its billed
+ * cuotas pay its principal exactly ({@link cuotasPayPrincipal}) — never within a band, which settled a
+ * plan whose last cuota is small a cuota early.
  * `printedPrincipal`: the principal the plan's statements print (`ccInstallmentPrintedPrincipalByPlan`),
  * null when none does.
  */
@@ -329,11 +325,8 @@ export function ledgerInstallmentsPaid(
     if (ymCompare(stmtYm, nowYm) <= 0) return sum + p.amount;
     return sum;
   }, 0);
-  const unindexedSettled = payList.reduce((sum, p) => {
-    if (!unindexedPaymentCompletesContract(pr, p, payList, pr.cuotas_totales, printedPrincipal, nowYm)) return sum;
-    return sum + p.amount;
-  }, 0);
-  if (cuotasPayPrincipal(totalPaid + unindexedSettled, pr, printedPrincipal)) return pr.cuotas_totales;
+  if (payList.some((p) => unindexedPaymentCompletesContract(p, payList, pr.cuotas_totales, nowYm))) return pr.cuotas_totales;
+  if (cuotasPayPrincipal(totalPaid, pr, printedPrincipal)) return pr.cuotas_totales;
 
   let paid = 0;
   for (const p of progress) {

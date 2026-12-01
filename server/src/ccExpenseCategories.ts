@@ -20,7 +20,8 @@ import {
   type ExpenseKey,
 } from "./expenseKeys.js";
 import { printedCuotaFitsPlan } from "./cards/cuotaSplit.js";
-import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
+import { ccCuotaSplitRuleForAccount } from "./ccIssuerForAccount.js";
+import { identityPlanTotalForCuotaLine, identityPlanTotals } from "./cards/planIdentityTotals.js";
 import { sameCoin } from "./matching/money.js";
 import { lineCuotaClpSql } from "./cards/lineAmountSql.js";
 import { cardPlanCurrency } from "./cards/cardCurrencies.js";
@@ -635,7 +636,7 @@ function cuotaAmountMatches(
   }
   if (sameCoin(anchor, row, HOME_CURRENCY)) return true;
   if (plan.total == null || !isHomeCurrency(cardPlanCurrency(plan.accountId))) return false;
-  const split = ccCuotaSplitForAccount(plan.accountId);
+  const split = ccCuotaSplitRuleForAccount(plan.accountId);
   const printedCuotas = plan.planId == null ? [] : printedCuotasOfPlan(plan.planId);
   const facts = { total: plan.total, cuotas: plan.cuotas, split, printedCuotas };
   const digits = currencyMinorDigits(HOME_CURRENCY);
@@ -694,12 +695,15 @@ export type StatementLineCuota = { amount: number | null | undefined; currency: 
  *
  * 1. the line's own ledger payment row (`cc_installment_payments.parser_row_id`, written when the
  *    statement was matched to the ledger) — exact;
- * 2. identity, when every plan that matches carries one total
+ * 2. identity, when every statement plan that matches carries one total
  *    (by identity: date, merchant, cuota count) — twin plans of identical purchases share it;
- * 3. among same-identity plans of different totals, the unique plan of which the line's printed cuota
- *    is one cuota, read in the line's own currency, which must be the plan's (the card's frame): one
- *    of the amounts the issuer's split of its total gives (the regular cuota or the last), or one of
- *    the cuotas statements printed for it — to the coin (`printedCuotaFitsPlan`).
+ * 3. among same-identity statement plans of different totals, the unique plan of which the line's
+ *    printed cuota is one cuota, read in the line's own currency, which must be the plan's (the
+ *    card's frame): one of the cuotas statements printed for it, or of the amounts the issuer's split
+ *    of its total gives — to the coin (`printedCuotaFitsPlan`).
+ *
+ * Tiers 2 and 3 are `cards/planIdentityTotals.ts`, which the key resolver (`flowKeyResolve.ts`)
+ * reads too: one candidate set (statement plans only; a plan not from a statement answers to its id).
  *
  * Null otherwise → the legacy no-total key. Every caller that stamps `installment_total_clp` on a
  * statement line must go through here, so the stamped total and the resolved key agree.
@@ -718,24 +722,13 @@ export function installmentLedgerTotalForStatementLine(args: {
   if (viaPayment != null) return viaPayment;
   const merchantKey = normalizeCcExpenseMerchantKey(args.merchant);
   if (!args.purchaseDateIso || !merchantKey) return null;
-  const totals = installmentLedgerTotalsForIdentity(
-    args.accountId,
-    args.purchaseDateIso,
-    cuotas,
-    merchantKey
+  const totals = identityPlanTotals(
+    db,
+    { accountId: args.accountId, purchaseIso: args.purchaseDateIso, cuotasTotales: cuotas, merchantKey },
+    currencyMinorDigits
   );
-  if (totals.length === 1) return totals[0]!.total;
-  const cuota = args.lineCuota.amount;
-  if (totals.length > 1 && cuota != null && Number.isFinite(cuota) && cuota > 0) {
-    const split = ccCuotaSplitForAccount(args.accountId);
-    const byCuota = totals.filter(
-      (t) =>
-        t.currency === args.lineCuota.currency &&
-        printedCuotaFitsPlan({ total: t.total, cuotas, split, printedCuotas: t.printed_cuotas }, cuota, currencyMinorDigits(t.currency))
-    );
-    if (byCuota.length === 1) return byCuota[0]!.total;
-  }
-  return null;
+  const picked = identityPlanTotalForCuotaLine(totals, args.lineCuota, cuotas, ccCuotaSplitRuleForAccount(args.accountId), currencyMinorDigits);
+  return picked?.total ?? null;
 }
 
 /**
@@ -779,40 +772,6 @@ function ledgerPlanViaPaymentRow(accountId: number, parserRowId: string | null |
     );
   }
   return { id: plan.id, source: plan.source, twin_index: plan.twin_index, total_amount: plan.total_amount, currency: plan.currency };
-}
-
-/**
- * Distinct ledger totals among the plans sharing an installment identity (account/date/cuotas/
- * merchant). Twin plans of identical purchases (migration 187) share one total; their twin index
- * tells their keys apart (`#twin:<n>`).
- */
-function installmentLedgerTotalsForIdentity(
-  accountId: number,
-  purchaseDateIso: string,
-  cuotasTotales: number,
-  merchantKey: string
-): { total: number; currency: string; printed_cuotas: number[] }[] {
-  const rows = db
-    .prepare(
-      `SELECT id, total_amount, currency, merchant FROM cc_installment_purchases
-       WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
-       ORDER BY id`
-    )
-    .all(accountId, purchaseDateIso, cuotasTotales) as {
-    id: number;
-    total_amount: number;
-    currency: string;
-    merchant: string | null;
-  }[];
-  const byTotal = new Map<string, { total: number; currency: string; printed_cuotas: number[] }>();
-  for (const r of rows) {
-    if (normalizeCcExpenseMerchantKey(r.merchant) !== merchantKey) continue;
-    const total = roundToCurrency(r.total_amount, r.currency);
-    const entry = byTotal.get(`${r.currency}|${total}`) ?? { total, currency: r.currency, printed_cuotas: [] };
-    entry.printed_cuotas.push(...printedCuotasOfPlan(r.id));
-    byTotal.set(`${r.currency}|${total}`, entry);
-  }
-  return [...byTotal.values()];
 }
 
 /** The cuota amounts the statements printed for a plan (its indexed `cc_installment_payments`), in its currency. */

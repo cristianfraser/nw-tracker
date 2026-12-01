@@ -12,13 +12,13 @@ import {
   stableInstallmentHPurchaseKeyFromLedgerArgs,
 } from "./ccExpenseCategories.js";
 import { prepaidPlanIds } from "./ccPlanPrepaymentsRead.js";
-import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
+import { ccCuotaSplitRuleForAccount } from "./ccIssuerForAccount.js";
 import {
   isInstallmentContractSummaryMerchant,
   isUnindexedInstallmentResumenLine,
   merchantStemForInstallmentDedupe,
 } from "./ccInstallmentLineDedupe.js";
-import { dedupeInstallmentPurchaseLedgerRows, planRows, withOwnLines } from "./cards/purchases.js";
+import { dedupeInstallmentPurchaseLedgerRows, planRows, printedCuotasByPlanForAccount, withOwnLines } from "./cards/purchases.js";
 import type { FlowCcExpenseLineBeforeNotes } from "./ccExpensePurchaseNotes.js";
 import { draftFrameAmount, draftFrameCurrency, moneyOfPlanLine, planLineMoney } from "./cards/planLineMoney.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
@@ -38,6 +38,8 @@ export type InstallmentPurchaseRow = {
   source: string;
   /** The line the plan was converted from (on its flow): the plan's purchase, by id. */
   own_line_ids?: readonly number[];
+  /** The distinct cuotas statements printed for the plan (`printedCuotasByPlanForAccount`). */
+  printed_cuotas: readonly number[];
 };
 
 function purchaseOnIso(raw: string): string {
@@ -83,7 +85,10 @@ function installmentTotalDedupeKey(ln: FlowCcExpenseLineBeforeNotes): string | n
 
 function loadInstallmentPurchases(accountIds: number[]): InstallmentPurchaseRow[] {
   if (accountIds.length === 0) return [];
-  const rows: InstallmentPurchaseRow[] = accountIds.flatMap((a) => withOwnLines(a, planRows([a])));
+  const rows: InstallmentPurchaseRow[] = accountIds.flatMap((a) => {
+    const printed = printedCuotasByPlanForAccount(a);
+    return withOwnLines(a, planRows([a])).map((pr) => ({ ...pr, printed_cuotas: printed.get(pr.id) ?? [] }));
+  });
   return dedupeInstallmentPurchaseLedgerRows(rows);
 }
 
@@ -131,7 +136,9 @@ function plainPurchaseLineAmountBlocksInstallmentMatch(
   ln: FlowCcExpenseLineBeforeNotes,
   /** The plan's total, in the line's card frame (a plan is in it). */
   installmentTotal: number,
-  cuotasTotal: number | null
+  cuotasTotal: number | null,
+  /** The cuotas statements printed for the plan(s) of that total ({@link printedCuotasOfPlansLike}). */
+  printedCuotas: readonly number[]
 ): boolean {
   if (ln.line_role !== "purchase") return false;
   if (isInstallmentContractSummaryMerchant(ln.merchant)) return false;
@@ -141,8 +148,30 @@ function plainPurchaseLineAmountBlocksInstallmentMatch(
     cuotasTotal,
     draftFrameAmount(ln),
     draftFrameCurrency(ln),
-    ccCuotaSplitForAccount(ln.account_id)
+    ccCuotaSplitRuleForAccount(ln.account_id),
+    printedCuotas
   );
+}
+
+/**
+ * The cuotas statements printed for the plans a total row or synthetic stands for: the plans of its
+ * purchase identity (account, day, count, merchant) and total, in the card's frame.
+ */
+function printedCuotasOfPlansLike(
+  purchases: readonly InstallmentPurchaseRow[],
+  target: FlowCcExpenseLineBeforeNotes
+): number[] {
+  const total = frameKeyAmount(target);
+  return purchases
+    .filter(
+      (pr) =>
+        pr.account_id === target.account_id &&
+        purchaseOnIso(pr.purchase_date) === target.purchase_on &&
+        pr.cuotas_totales === target.nro_cuota_total &&
+        planKeyTotalIn(pr.total_amount, pr.currency) === total &&
+        merchantsMatchForCrossDedupe(pr.merchant, target.merchant)
+    )
+    .flatMap((pr) => pr.printed_cuotas);
 }
 
 function findMatchingCuotaLine(
@@ -325,7 +354,8 @@ function buildSyntheticRow(opts: {
 
 function representativeScore(
   ln: FlowCcExpenseLineBeforeNotes,
-  synth: FlowCcExpenseLineBeforeNotes
+  synth: FlowCcExpenseLineBeforeNotes,
+  synthPrintedCuotas: readonly number[]
 ): number {
   if (ln.statement_line_id <= 0) return 0;
   if (ln.line_role === "installment_purchase_total") return 0;
@@ -346,7 +376,7 @@ function representativeScore(
   if (purchaseAmountsMatch(draftFrameAmount(ln), draftFrameAmount(synth), draftFrameCurrency(ln))) return 60;
   // Promote a first-cuota-amount purchase line, but never an unrelated same-merchant/same-day
   // sibling whose amount matches neither the principal nor a cuota (that is a different purchase).
-  if (!plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftFrameAmount(synth), synth.nro_cuota_total)) {
+  if (!plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftFrameAmount(synth), synth.nro_cuota_total, synthPrintedCuotas)) {
     return 40;
   }
   return 0;
@@ -354,8 +384,10 @@ function representativeScore(
 
 function findRepresentativeLineIndex(
   lines: readonly FlowCcExpenseLineBeforeNotes[],
-  synth: FlowCcExpenseLineBeforeNotes
+  synth: FlowCcExpenseLineBeforeNotes,
+  purchases: readonly InstallmentPurchaseRow[]
 ): number {
+  const synthPrintedCuotas = printedCuotasOfPlansLike(purchases, synth);
   let bestIdx = -1;
   let bestScore = 0;
   for (let i = 0; i < lines.length; i++) {
@@ -363,7 +395,7 @@ function findRepresentativeLineIndex(
     if (ln.line_role === "installment_cuota" && (ln.nro_cuota_current ?? 0) > 0) {
       continue;
     }
-    const score = representativeScore(ln, synth);
+    const score = representativeScore(ln, synth, synthPrintedCuotas);
     if (score > bestScore) {
       bestScore = score;
       bestIdx = i;
@@ -426,7 +458,7 @@ function inferInstallmentPurchaseKey(
 ): string | null {
   for (const pr of purchases) {
     if (!purchaseLineMatchesInstallmentPurchase(ln, pr)) continue;
-    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, pr.total_amount, pr.cuotas_totales)) {
+    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, pr.total_amount, pr.cuotas_totales, pr.printed_cuotas)) {
       continue;
     }
     return installmentPurchaseIdentityKey(
@@ -441,7 +473,8 @@ function inferInstallmentPurchaseKey(
 
 function purchaseLineSupersededByExistingTotal(
   ln: FlowCcExpenseLineBeforeNotes,
-  totals: readonly FlowCcExpenseLineBeforeNotes[]
+  totals: readonly FlowCcExpenseLineBeforeNotes[],
+  purchases: readonly InstallmentPurchaseRow[]
 ): boolean {
   if (ln.line_role !== "purchase") return false;
   for (const total of totals) {
@@ -449,7 +482,14 @@ function purchaseLineSupersededByExistingTotal(
     if (ln.account_id !== total.account_id) continue;
     if (ln.purchase_on !== total.purchase_on) continue;
     if (!merchantsMatchForCrossDedupe(ln.merchant, total.merchant)) continue;
-    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftFrameAmount(total), total.nro_cuota_total)) {
+    if (
+      plainPurchaseLineAmountBlocksInstallmentMatch(
+        ln,
+        draftFrameAmount(total),
+        total.nro_cuota_total,
+        printedCuotasOfPlansLike(purchases, total)
+      )
+    ) {
       continue;
     }
     return true;
@@ -463,7 +503,7 @@ function shouldDropPurchaseLineForInstallmentTotal(
   purchases: readonly InstallmentPurchaseRow[],
   totals: readonly FlowCcExpenseLineBeforeNotes[]
 ): boolean {
-  if (purchaseLineSupersededByExistingTotal(ln, totals)) return true;
+  if (purchaseLineSupersededByExistingTotal(ln, totals, purchases)) return true;
   if (ln.line_role !== "purchase") return false;
   const key = inferInstallmentPurchaseKey(ln, purchases);
   if (key && totalKeys.has(key)) return true;
@@ -738,7 +778,7 @@ export function mergeInstallmentPurchaseTotalsIntoLines(
       continue;
     }
 
-    const repIdx = findRepresentativeLineIndex(result, synth);
+    const repIdx = findRepresentativeLineIndex(result, synth, purchases);
     if (repIdx >= 0) {
       result[repIdx] = promoteLineToInstallmentPurchaseTotal(result[repIdx]!, synth);
     } else {

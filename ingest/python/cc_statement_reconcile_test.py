@@ -282,15 +282,68 @@ class BciOperacionesExcessTest(unittest.TestCase):
             _row("SERVICIO TRES (T)", "70000", "bci_lider_operaciones", key="c"),
         ]
 
-    def test_lines_over_the_subtotal_fail_inside_the_three_percent_band(self) -> None:
+    def test_lines_over_the_subtotal_fail(self) -> None:
         result = self._result([*self._rows(), _row("TIENDA CUATRO (T)", "2000", "bci_lider_operaciones", key="d")])
         excess = next(c for c in result.checks if c.code == "operaciones_excess")
         self.assertFalse(excess.ok)
         self.assertEqual(excess.delta, 2000.0)
-        self.assertTrue(next(c for c in result.checks if c.code == "operaciones").ok)
+        # No banded operaciones check passes it beside: the 3 % band hid whole lines.
+        self.assertFalse(any(c.code == "operaciones" for c in result.checks))
+        # BCI's monto is operaciones + section 3, to the peso (the import's identity).
+        self.assertFalse(next(c for c in result.checks if c.code == "monto_facturado").ok)
+        self.assertFalse(result.ok)
+
+    def test_bci_monto_is_operaciones_plus_section_3(self) -> None:
+        check = next(c for c in self._result(self._rows()).checks if c.code == "monto_facturado")
+        self.assertTrue(check.ok)
+        self.assertEqual(check.actual, 100000.0)
 
     def test_the_printed_lines_pass(self) -> None:
         self.assertTrue(next(c for c in self._result(self._rows()).checks if c.code == "operaciones_excess").ok)
+
+
+class ExactIdentitiesTest(unittest.TestCase):
+    """Every identity holds to the coin, as the import's (synthetic)."""
+
+    SOURCE = "2036-12-22 estado de cuenta tarjeta 4141.pdf"
+    FULL = "\n".join(
+        [
+            "MONTO FACTURADO A PAGAR (PERIODO ANTERIOR)                 $ 30.000",
+            "MONTO PAGADO PERIODO ANTERIOR                              $ -30.000",
+            "1. TOTAL OPERACIONES                                       $ 62.000",
+            "SANTIAGO        02/12/2036 TIENDA UNO                      $ 50.000",
+            "SANTIAGO        03/12/2036 TIENDA DEMO                     $ 12.000",
+            "MONTO TOTAL FACTURADO A PAGAR                              $ 61.950",
+        ]
+    )
+
+    def _result(self, rows):
+        return mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, self.FULL, parse_clp, parse_usd, layout_text=self.FULL)
+
+    def _purchases(self):
+        return [_row("TIENDA UNO", "50000", "wide_master_simple", key="a"), _row("TIENDA DEMO", "12000", "wide_master_simple", key="b")]
+
+    def test_santander_monto_holds_with_every_section_3_line(self) -> None:
+        rows = [*self._purchases(), _row("NOTA DE CREDITO", "-50", "wide_master_simple", key="c")]
+        check = next(c for c in self._result(rows).checks if c.code == "monto_facturado")
+        self.assertTrue(check.ok)
+
+    def test_a_dropped_section_3_credit_fails_the_monto(self) -> None:
+        # Fifty pesos off a total of 61.950: inside the old 2,5 % band, refused by the import.
+        check = next(c for c in self._result(self._purchases()).checks if c.code == "monto_facturado")
+        self.assertFalse(check.ok)
+        self.assertEqual(check.delta, 50.0)
+
+    def test_section_3_equal_to_the_previous_payment_is_not_dropped(self) -> None:
+        # The removed «cargos ≈ pagado» adjustment: section 3 counts as parsed.
+        parsed = {"parsed_cargos_abonos": 300000.0}
+        self.assertEqual(mod._cargos_for_clp_billing(parsed, {"pdf_monto_pagado_anterior": -300000.0}), 300000.0)
+
+    def test_dollar_identities_hold_to_the_cent(self) -> None:
+        self.assertTrue(mod._same_coin(705.5, 705.50, "usd"))
+        self.assertFalse(mod._same_coin(705.49, 705.5, "usd"))
+        self.assertTrue(mod._same_coin(30.1 * 3, 90.3, "usd"))
+        self.assertFalse(mod._same_coin(61_949, 61_950, "clp"))
 
 
 class Section4CuotasTest(unittest.TestCase):

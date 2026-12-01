@@ -53,7 +53,10 @@ export type CcListingFeedBatchKind = "cc_santander_fetch" | "cc_lider_fetch";
  * always keeps its printed amount): every cuota the principal ÷ N rounded down
  * (`floor_last_absorbs`) or half up (`round_half_up_last_absorbs`), the last cuota taking what is
  * left. Santander rounds half up — 30 of its 32 finished plans on 2026-11-12 (120.006 in 12 would bill
- * 11 × 10.001 + 9.995); the default for an issuer not checked is floor.
+ * 11 × 10.001 + 9.995); replayed 2026-12-01 over every plan with printed cuotas, 24 of its 64 tell
+ * the two rules apart and all 24 are half up. BCI rounds half up too: 2 of its 5 plans tell the rules
+ * apart (split from the principal the statements print), both half up, none floor. The default for
+ * an issuer not checked is floor, and the matchers do not trust it (`cuota_split_evidenced`).
  */
 export type CcCuotaSplit = "floor_last_absorbs" | "round_half_up_last_absorbs";
 
@@ -66,6 +69,12 @@ type CcIssuerDef = {
   /** The issuer offers cuota products: a card of an issuer without them has its statements as the whole evidence. */
   installments: boolean;
   cuota_split: CcCuotaSplit;
+  /**
+   * Whether the stored statements evidence `cuota_split` (plans whose printed cuotas tell floor from
+   * half up, all one way). The cuota matchers match a cuota of an issuer whose split is not evidenced
+   * by either rule (`printedCuotaFitsPlan`): an unverified default is never the only way a cuota fits.
+   */
+  cuota_split_evidenced: boolean;
   /**
    * A feed or a web paste lists the open cycle before its statement closes (Santander, BCI); an
    * issuer without one shows nothing of the current cycle until its statement.
@@ -117,6 +126,7 @@ export const CC_ISSUERS = [
     statement_currencies: { primary: "clp", secondary: ["usd"] },
     installments: true,
     cuota_split: "round_half_up_last_absorbs",
+    cuota_split_evidenced: true,
     unbilled_listing: true,
     listing_feed: { names_card_by: "contract_number", batch_kind: "cc_santander_fetch" },
     sort_order: 0,
@@ -133,7 +143,8 @@ export const CC_ISSUERS = [
     display_brand: "Lider",
     statement_currencies: { primary: "clp", secondary: ["usd"] },
     installments: true,
-    cuota_split: "floor_last_absorbs",
+    cuota_split: "round_half_up_last_absorbs",
+    cuota_split_evidenced: true,
     unbilled_listing: true,
     listing_feed: { names_card_by: "card_last4", batch_kind: "cc_lider_fetch" },
     sort_order: 10,
@@ -151,6 +162,7 @@ export const CC_ISSUERS = [
     statement_currencies: { primary: "clp", secondary: ["usd"] },
     installments: true,
     cuota_split: "floor_last_absorbs",
+    cuota_split_evidenced: false,
     unbilled_listing: false,
     listing_feed: null,
     sort_order: 20,
@@ -171,6 +183,7 @@ export const CC_ISSUERS = [
     statement_currencies: { primary: "usd", secondary: [] },
     installments: false,
     cuota_split: "floor_last_absorbs",
+    cuota_split_evidenced: false,
     unbilled_listing: false,
     listing_feed: null,
     sort_order: 30,
@@ -191,6 +204,7 @@ export const CC_ISSUERS = [
     statement_currencies: { primary: "eur", secondary: [] },
     installments: false,
     cuota_split: "floor_last_absorbs",
+    cuota_split_evidenced: false,
     unbilled_listing: false,
     listing_feed: null,
     sort_order: 40,
@@ -212,6 +226,7 @@ export const CC_ISSUERS = [
     statement_currencies: { primary: "usd", secondary: ["eur"] },
     installments: true,
     cuota_split: "floor_last_absorbs",
+    cuota_split_evidenced: false,
     unbilled_listing: false,
     listing_feed: null,
     sort_order: 50,
@@ -235,6 +250,13 @@ export function ccMasterImportKeyPrefix(slug: CcIssuerSlug): string {
 
 export function ccIssuerBySlug(slug: string): (typeof CC_ISSUERS)[number] | null {
   return CC_ISSUERS.find((i) => i.slug === slug) ?? null;
+}
+
+/** An issuer's cuota split as the matchers read it (`printedCuotaFitsPlan`): its rule and whether statements evidence it. */
+export function cuotaSplitRuleOfIssuer(slug: string): { split: CcCuotaSplit; evidenced: boolean } {
+  const issuer = ccIssuerBySlug(slug);
+  if (!issuer) throw new Error(`unknown card issuer «${slug}»`);
+  return { split: issuer.cuota_split, evidenced: issuer.cuota_split_evidenced };
 }
 
 /** A stored issuer: one of `CC_ISSUERS`, else it throws (an issuer the code has no rules for). */

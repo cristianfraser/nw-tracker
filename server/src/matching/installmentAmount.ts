@@ -5,8 +5,7 @@
  */
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
 import { pesoScaledCardThreshold } from "../cards/planScale.js";
-import { printedCuotaFitsPlan } from "../cards/cuotaSplit.js";
-import type { CcCuotaSplit } from "../ccIssuers.js";
+import { printedCuotaFitsPlan, type CcCuotaSplitRule } from "../cards/cuotaSplit.js";
 import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
 
 /**
@@ -29,19 +28,23 @@ export function purchaseAmountsMatch(a: number, b: number, currency: string): bo
  * Whether `amount` is a plan's full principal (`total`) or one cuota of it, all in `currency`. The
  * bank's site lists a purchase at its total when bought and later as the per-cuota charge that will
  * post, so a line of either size belongs to the plan. The principal agrees within the listing band
- * ({@link purchaseAmountsMatch}); a cuota is one the issuer's split of the total gives (`split`: the
- * regular cuota or the last), to the coin — the bank posts exactly that cuota.
+ * ({@link purchaseAmountsMatch}); a cuota is one of the plan's cuotas to the coin
+ * (`printedCuotaFitsPlan`): a cuota the statements printed for it (`printedCuotas`: an interest
+ * plan's, or one split from a principal a coin off the stored total), else one the issuer's split of
+ * the total gives (`split`; either split when the issuer's is not evidenced) — a plan no statement has
+ * printed yet is matched by its split alone.
  */
 export function amountIsPrincipalOrOneCuota(
   total: number,
   cuotas: number | null | undefined,
   amount: number,
   currency: string,
-  split: CcCuotaSplit
+  split: CcCuotaSplitRule,
+  printedCuotas: readonly number[]
 ): boolean {
   if (purchaseAmountsMatch(total, amount, currency)) return true;
   if (cuotas && cuotas > 1 && Number.isFinite(total) && total > 0 && Number.isFinite(amount) && amount > 0) {
-    return printedCuotaFitsPlan({ total, cuotas, split, printedCuotas: [] }, amount, currencyMinorDigits(currency));
+    return printedCuotaFitsPlan({ total, cuotas, split, printedCuotas }, amount, currencyMinorDigits(currency));
   }
   return false;
 }

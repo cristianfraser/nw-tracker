@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyCcFacturadoFinancingProjection,
+  planFinancingInterest,
   statementFacturadoInFrameForBillingMonth,
 } from "./ccFacturadoFinancingProjectionLines.js";
 import { db } from "./db.js";
@@ -101,7 +102,7 @@ const MONTHS = ["2026-07", "2026-08", "2026-09"];
 /** June Lider facturado (L1 supermarket + L2 restaurants) paid via two 3-cuota Santander purchases. */
 function buildScenario(): { lines: FlowCcExpenseLineRow[]; links: CcFacturadoFinancingLink[] } {
   const L1 = 1_200_000;
-  const L2 = 1_267_034;
+  const L2 = 1_267_500;
   const lines: FlowCcExpenseLineRow[] = [
     ccLine({ statement_line_id: 11, amount_clp: L1, category_slug: "supermarket", purchase_key: "line-pr:11" }),
     ccLine({ statement_line_id: 12, amount_clp: L2, category_slug: "restaurants", purchase_key: "line-pr:12" }),
@@ -125,11 +126,18 @@ function buildScenario(): { lines: FlowCcExpenseLineRow[]; links: CcFacturadoFin
   return { lines, links };
 }
 
-const F = 1_200_000 + 1_267_034; // 2.xxx.xxx
+const F = 1_200_000 + 1_267_500; // 2.xxx.xxx
 const T = 3 * 420_000 + 3 * 430_000; // 2.xxx.xxx
 const GAP = T - F; // 8x.xxx
 /** The financed month's closed statement: its facturado is exactly the two financed lines. */
 const FACTURADO = () => F;
+/** What each financing plan bills on top of its principal (the plans' own figure, `planFinancingInterest`): A financed L1, B financed L2. */
+const INTEREST: Record<string, number> = { instA: 3 * 420_000 - 1_200_000, instB: 3 * 430_000 - 1_267_500 };
+const interestOf = (_card: number, key: string) => {
+  const v = INTEREST[key];
+  if (v == null) throw new Error(`no plan for ${key}`);
+  return v;
+};
 const CATS = ["supermarket", "restaurants", "bills"];
 
 function monthGastos(rows: { period_month: string; gastos_mes: number }[], m: string): number {
@@ -139,7 +147,7 @@ function monthGastos(rows: { period_month: string; gastos_mes: number }[], m: st
 describe("ccFacturadoFinancingProjection", () => {
   it("tags financed as total_only and financing as excluded", () => {
     const { lines, links } = buildScenario();
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const financed = out.filter((l) => l.statement_line_id === 11 || l.statement_line_id === 12);
     expect(financed.every((l) => l.gastos_scope === "total_only")).toBe(true);
     const financing = out.filter((l) => l.purchase_key === "instA" || l.purchase_key === "instB");
@@ -149,7 +157,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("emits split_only projected lines: L_i/n per month + gap bills, summing to T", () => {
     const { lines, links } = buildScenario();
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     // 2 expenses × 3 months + gap × 3 months
     expect(projected.length).toBe(9);
@@ -157,7 +165,7 @@ describe("ccFacturadoFinancingProjection", () => {
       projected.filter((l) => l.category_slug === slug).reduce((s, l) => s + l.amount_clp, 0);
     // Face value preserved per expense; gap captured as bills.
     expect(byCat("supermarket")).toBe(1_200_000);
-    expect(byCat("restaurants")).toBe(1_267_034);
+    expect(byCat("restaurants")).toBe(1_267_500);
     expect(byCat("bills")).toBe(GAP);
     expect(projected.reduce((s, l) => s + l.amount_clp, 0)).toBe(T);
     // All dated in the cuota months as installment cuotas.
@@ -169,12 +177,12 @@ describe("ccFacturadoFinancingProjection", () => {
     const { lines, links } = buildScenario();
     lines[1] = ccLine({
       statement_line_id: 12,
-      amount_clp: 1_267_034,
+      amount_clp: 1_267_500,
       category_slug: "restaurants",
       category_unique: true,
       purchase_key: "line-pr:12",
     });
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
 
     const slicesOf = (sourceLineId: number) =>
@@ -191,13 +199,13 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("projected slices carry the source amount as their plan-style total; gap lines none", () => {
     const { lines, links } = buildScenario();
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     const slicesOf = (sourceLineId: number) =>
       projected.filter((l) => l.category_statement_line_id === sourceLineId);
     expect(slicesOf(11).length).toBe(3);
     expect(slicesOf(11).every((l) => l.installment_total_clp === 1_200_000)).toBe(true);
-    expect(slicesOf(12).every((l) => l.installment_total_clp === 1_267_034)).toBe(true);
+    expect(slicesOf(12).every((l) => l.installment_total_clp === 1_267_500)).toBe(true);
     const gapLines = projected.filter((l) => l.purchase_key.startsWith("financing-proj-gap:"));
     expect(gapLines.length).toBe(3);
     expect(gapLines.every((l) => l.installment_total_clp == null)).toBe(true);
@@ -205,7 +213,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("projected slices are billed by the financing card, each under its own financed card", () => {
     const { lines, links } = buildScenario();
-    const projected = applyCcFacturadoFinancingProjection(lines, links, FACTURADO).filter(
+    const projected = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf).filter(
       (l) => l.gastos_scope === "split_only" && l.line_role === "installment_cuota"
     );
     expect(projected.length).toBeGreaterThan(0);
@@ -214,7 +222,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("total mode: facturado in June, financing suppressed", () => {
     const { lines, links } = buildScenario();
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const { by_month } = aggregateGastosFromLines(out, CATS, "total");
     expect(monthGastos(by_month, "2026-06")).toBe(F);
     for (const m of MONTHS) expect(monthGastos(by_month, m)).toBe(0);
@@ -222,7 +230,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("cuotas mode: facturado spread across cuota months, June empty, total = T", () => {
     const { lines, links } = buildScenario();
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const { by_month } = aggregateGastosFromLines(out, CATS, "split");
     expect(monthGastos(by_month, "2026-06")).toBe(0);
     const spread = MONTHS.map((m) => monthGastos(by_month, m));
@@ -233,11 +241,11 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("mortgage line in the facturado keeps its carrying/amortization split across cuotas", () => {
     // June facturado: hipotecario line (1.xxx.xxx = 2xx.xxx carrying + 1.500.000 amortization)
-    // + supermarket 767.034. Financed by the same two 3-cuota Santander purchases (T = 2.xxx.xxx).
+    // + supermarket 767.500. Financed by the same two 3-cuota Santander purchases (T = 2.xxx.xxx).
     const MORT = 1_700_000;
     const CARRY = 200_000;
     const AMORT = 1_500_000;
-    const SUPER = 767_034;
+    const SUPER = 767_500;
     const lines: FlowCcExpenseLineRow[] = [
       ccLine({
         statement_line_id: 21,
@@ -275,7 +283,7 @@ describe("ccFacturadoFinancingProjection", () => {
       },
     ];
 
-    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     const mortgageProj = projected.filter((l) => l.expense_deposit_links != null);
     expect(mortgageProj.length).toBe(3);
@@ -298,7 +306,7 @@ describe("ccFacturadoFinancingProjection", () => {
       { ...links[0]!, financing: [{ account_id: FINANCING, purchase_key: "instA" }], charges: [{ account_id: FINANCING, flow_id: 1, amount: MORT + SUPER - 1_200_000, currency: "clp" }] },
     ];
     const own = lines.filter((l) => l.purchase_key !== "instB");
-    const pout = applyCcFacturadoFinancingProjection(own, partial, FACTURADO);
+    const pout = applyCcFacturadoFinancingProjection(own, partial, FACTURADO, interestOf);
     const pproj = pout.filter((l) => l.gastos_scope === "split_only" && l.expense_deposit_links != null);
     expect(pproj.length).toBe(4);
     expect(sum(pproj.map((l) => l.expense_deposit_links![0]!.carrying_clp))).toBe(CARRY);
@@ -310,7 +318,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
   it("no closed statement for the financed month → no interest gap line", () => {
     const { lines, links } = buildScenario();
-    const out = applyCcFacturadoFinancingProjection(lines, links, () => null);
+    const out = applyCcFacturadoFinancingProjection(lines, links, () => null, interestOf);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     expect(projected.length).toBe(6);
     expect(projected.some((l) => l.purchase_key.startsWith("financing-proj-gap:"))).toBe(false);
@@ -318,12 +326,13 @@ describe("ccFacturadoFinancingProjection", () => {
     expect(MONTHS.reduce((s, m) => s + monthGastos(by_month, m), 0)).toBe(F);
   });
 
-  it("cuotas the financed card billed that month are not interest; any peso above the facturado is", () => {
-    // ·0101 August 2026: facturado 1.xxx.xxx = purchases 1.xxx.xxx + 3x.xxx of the card's own
-    // cuotas; paid by one 3-cuota Santander purchase whose cuotas sum to the facturado.
-    const PURCHASES = 1_566_160;
-    const FACT = 1_598_924;
-    const build = (cuotaAmounts: number[]) => {
+  it("interest is the plans' own, not the cuota lines against the facturado", () => {
+    // A facturado of 1.500.000 = purchases 1.470.000 + 30.000 of the card's own cuotas, paid by one
+    // 3-cuota plan of 1.500.000 principal: its lines bill a peso above the facturado (a stored total a
+    // coin above the printed principal), yet the plan bills its principal — no interest line.
+    const PURCHASES = 1_470_000;
+    const FACT = 1_500_000;
+    const build = (cuotaAmounts: number[], interest: number) => {
       const lines: FlowCcExpenseLineRow[] = [
         ccLine({ statement_line_id: 31, amount_clp: PURCHASES, category_slug: "supermarket", purchase_key: "line-pr:31" }),
       ];
@@ -331,22 +340,17 @@ describe("ccFacturadoFinancingProjection", () => {
       const links: CcFacturadoFinancingLink[] = [
         { id: 2, financed_account_id: FINANCED, financed_billing_month: "2026-06", financing: [{ account_id: FINANCING, purchase_key: "instC" }] },
       ];
-      return applyCcFacturadoFinancingProjection(lines, links, () => FACT);
+      return applyCcFacturadoFinancingProjection(lines, links, () => FACT, () => interest);
     };
     const gapOf = (out: FlowCcExpenseLineRow[]) =>
       out.filter((l) => l.purchase_key.startsWith("financing-proj-gap:")).reduce((s, l) => s + l.amount_clp, 0);
 
-    // Σ cuotas == facturado: no gap, the projected months carry the purchases only.
-    const exact = build([532_975, 532_975, 532_974]);
+    const exact = build([500_000, 500_000, 500_001], 0);
     expect(gapOf(exact)).toBe(0);
     const { by_month } = aggregateGastosFromLines(exact, CATS, "split");
     expect(MONTHS.reduce((s, m) => s + monthGastos(by_month, m), 0)).toBe(PURCHASES);
-    // A plan without interest bills its principal exactly (its last cuota absorbs the split's
-    // remainder), so one peso above the facturado is interest, carried as bills.
-    expect(gapOf(build([532_975, 532_975, 532_975]))).toBe(1);
-    expect(gapOf(build([532_976, 532_976, 532_976]))).toBe(4);
-    // Partly financed (Σ cuotas < facturado): nothing to show.
-    expect(gapOf(build([500_000, 500_000, 500_000]))).toBe(0);
+    // A plan with interest: its interest, as bills.
+    expect(gapOf(build([510_000, 510_000, 510_000], 30_000))).toBe(30_000);
   });
 
   it("no links → lines unchanged", () => {
@@ -371,7 +375,7 @@ describe("ccFacturadoFinancingProjection", () => {
     ];
     // instB is not this link's: drop it from the scenario.
     const own = lines.filter((l) => l.purchase_key !== "instB");
-    const out = applyCcFacturadoFinancingProjection(own, links, FACTURADO);
+    const out = applyCcFacturadoFinancingProjection(own, links, FACTURADO, interestOf);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     const sum = (ls: FlowCcExpenseLineRow[]) => ls.reduce((s, l) => s + l.amount_clp, 0);
     const kept = projected.filter((l) => l.billing_month === "2026-06");
@@ -424,7 +428,7 @@ describe("ccFacturadoFinancingProjection on a dollar card", () => {
       },
     ];
     // The financed statement billed exactly the two lines: 246,70; the cuotas paid 255,00.
-    const out = applyCcFacturadoFinancingProjection(lines, links, () => 246.7);
+    const out = applyCcFacturadoFinancingProjection(lines, links, () => 246.7, (_c, k) => ({ usdA: 6, usdB: 2.3 })[k]!);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     expect(projected.length).toBe(9);
     const usd = (l: FlowCcExpenseLineRow) => l.billing_value!.value;
@@ -451,7 +455,7 @@ describe("ccFacturadoFinancingProjection on a dollar card", () => {
     const links: CcFacturadoFinancingLink[] = [
       { id: 3, financed_account_id: USD_FINANCED, financed_billing_month: "2026-06", financing: [{ account_id: FINANCING, purchase_key: "pesoA" }] },
     ];
-    expect(() => applyCcFacturadoFinancingProjection(lines, links, () => 120)).toThrow(/pays a USD facturado/);
+    expect(() => applyCcFacturadoFinancingProjection(lines, links, () => 120, () => 0)).toThrow(/pays a USD facturado/);
   });
 });
 
@@ -469,18 +473,48 @@ describe("statementFacturadoInFrameForBillingMonth", () => {
     const add = (src: string, date: string, currency: string, total: number | null, cardGroup = "A") =>
       ids.push(Number(ins.run(accountId, cardGroup, src, date, currency, total).lastInsertRowid));
     try {
-      add(`${tag}.pdf`, "25/08/2026", "clp", 1_598_924);
+      add(`${tag}.pdf`, "25/08/2026", "clp", 1_234_567);
       // Second physical copy of the same statement (filed under another card slot, as the
       // 0113/legacy corpus is): same total, must collapse rather than double.
-      add(`${tag}.pdf`, "25/08/2026", "clp", 1_598_924, "B");
+      add(`${tag}.pdf`, "25/08/2026", "clp", 1_234_567, "B");
       add(`${tag}-usd.pdf`, "25/08/2026", "usd", 100);
       add(`import:web-paste|open|2026-09|${tag}`, "20/09/2026", "clp", 999);
-      expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-08")).toBe(1_598_924);
+      expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-08")).toBe(1_234_567);
       expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-09")).toBeNull();
-      add(`${tag}-conflict.pdf`, "26/08/2026", "clp", 1_600_000);
+      add(`${tag}-conflict.pdf`, "26/08/2026", "clp", 1_240_000);
       expect(() => statementFacturadoInFrameForBillingMonth(accountId, "2026-08")).toThrow(/different monto_facturado/);
     } finally {
       for (const id of ids) db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(id);
     }
+  });
+});
+
+describe("planFinancingInterest", () => {
+  const base = { cuotas: 3, ratePositive: false, currency: "clp" } as const;
+
+  it("a stored total a coin above the printed principal, every cuota printed: no interest", () => {
+    // Printed principal 100.001 half up: 33.334 ×2 + 33.333; stored 100.002.
+    const printed = new Map([[1, 33_334], [2, 33_334], [3, 33_333]]);
+    for (const split of ["round_half_up_last_absorbs", "floor_last_absorbs"] as const) {
+      expect(planFinancingInterest({ ...base, total: 100_002, printedPrincipal: 100_001, printedByIndex: printed, split })).toBe(0);
+    }
+  });
+
+  it("printed and projected cuotas mixed, under each split rule: no interest", () => {
+    // Printed principal 100.001, stored total 100.002 (a coin above it); cuota 1 printed.
+    for (const split of ["round_half_up_last_absorbs", "floor_last_absorbs"] as const) {
+      const first = split === "round_half_up_last_absorbs" ? 33_334 : 33_333;
+      const printedByIndex = new Map([[1, first]]);
+      expect(planFinancingInterest({ ...base, total: 100_002, printedPrincipal: 100_001, printedByIndex, split })).toBe(0);
+      // No statement printed anything yet: the stored total is the principal.
+      expect(planFinancingInterest({ ...base, total: 100_002, printedPrincipal: null, printedByIndex: new Map(), split })).toBe(0);
+    }
+  });
+
+  it("an interest plan: its cuotas less the printed principal, unprinted cuotas from its stored total", () => {
+    // Principal 90.000; cuotas of 31.500 (total 94.500); one printed.
+    const printedByIndex = new Map([[1, 31_500]]);
+    const plan = { ...base, total: 94_500, printedPrincipal: 90_000, printedByIndex, ratePositive: true, split: "floor_last_absorbs" as const };
+    expect(planFinancingInterest(plan)).toBe(4_500);
   });
 });

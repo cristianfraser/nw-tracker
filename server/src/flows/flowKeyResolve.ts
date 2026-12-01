@@ -7,8 +7,8 @@ import {
   type CheckingPortion,
   type ExpenseKey,
 } from "../expenseKeys.js";
-import { requireCcIssuerSlug, ccIssuerBySlug } from "../ccIssuers.js";
-import { printedCuotaFitsPlan } from "../cards/cuotaSplit.js";
+import { cuotaSplitRuleOfIssuer, requireCcIssuerSlug } from "../ccIssuers.js";
+import { identityPlanTotalForCuotaLine, identityPlanTotals } from "../cards/planIdentityTotals.js";
 import { CARTOLA_KEY_COLUMNS_SQL, cartolaKeyParts, minorDigitsReader, type CartolaKeyRow } from "./cartolaRowKey.js";
 
 /**
@@ -224,44 +224,25 @@ function rowsForInstallmentH(dbi: DatabaseType, key: Extract<ExpenseKey, { kind:
     ];
   }
   // The line builder falls back to the identity-only key only when it finds no plan total for the
-  // line: no payment row, and the identity's plans carry no single total its printed cuota picks.
-  const totals = [...new Set(plans.map(keyTotal))];
+  // line: no payment row, and no single total of the identity's statement plans its printed cuota
+  // picks — the builder's own rule and candidate set (`identityPlanTotalForCuotaLine`).
+  const totals = identityPlanTotals(
+    dbi,
+    { accountId: key.accountId, purchaseIso: key.purchaseIso, cuotasTotales: key.cuotasTotal, merchantKey: key.merchantKey },
+    digits
+  );
   if (totals.length === 1) return [];
   const paid = dbi.prepare(`SELECT 1 FROM cc_installment_payments WHERE parser_row_id = ? LIMIT 1`);
-  const split = () => {
-    const row = dbi.prepare(`SELECT issuer FROM credit_card_account_config WHERE account_id = ?`).get(key.accountId) as
-      | { issuer: string | null }
-      | undefined;
-    return ccIssuerBySlug(requireCcIssuerSlug(row?.issuer, `card account ${key.accountId}`))!.cuota_split;
-  };
-  const printedCuotas = (planId: number) =>
-    (
-      dbi.prepare(`SELECT amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`).all(planId) as {
-        amount: number;
-      }[]
-    ).map((r) => r.amount);
+  const issuer = dbi.prepare(`SELECT issuer FROM credit_card_account_config WHERE account_id = ?`).get(key.accountId) as
+    | { issuer: string | null }
+    | undefined;
+  const split = cuotaSplitRuleOfIssuer(requireCcIssuerSlug(issuer?.issuer, `card account ${key.accountId}`));
   return linesWhere(dbi, `s.account_id = ? AND l.installment_flag = 1 AND l.nro_cuota_total = ?`, key.accountId, key.cuotasTotal)
     .filter((l) => lineIso(l) === key.purchaseIso && normalizeMerchantText(l.merchant) === key.merchantKey)
     .filter((l) => !hasRealParserRow(l.parser_row_id) || paid.get(String(l.parser_row_id).trim()) == null)
-    .filter((l) => {
-      // The printed cuota picks a total only in the plans' own currency (the card's frame), by the
-      // line builder's rule (`installmentLedgerTotalForStatementLine`, tier 3): one of the cuotas of
-      // the plans of that total — the issuer's split of it, or a cuota statements printed for them.
-      const v = l.cuota_amount;
-      if (totals.length < 2 || v == null || !(v > 0)) return true;
-      const fits = plans.filter((p, i) => {
-        if (p.currency !== l.currency || plans.findIndex((q) => keyTotal(q) === keyTotal(p)) !== i) return false;
-        const sameTotal = plans.filter((q) => keyTotal(q) === keyTotal(p));
-        const facts = {
-          total: p.total_amount,
-          cuotas: key.cuotasTotal,
-          split: split(),
-          printedCuotas: sameTotal.flatMap((q) => printedCuotas(q.id)),
-        };
-        return printedCuotaFitsPlan(facts, v, digits(p.currency));
-      });
-      return fits.length !== 1;
-    })
+    .filter(
+      (l) => identityPlanTotalForCuotaLine(totals, { amount: l.cuota_amount, currency: l.currency }, key.cuotasTotal, split, digits) == null
+    )
     .map((l) => ({ table: "cc_statement_lines", id: l.id }));
 }
 

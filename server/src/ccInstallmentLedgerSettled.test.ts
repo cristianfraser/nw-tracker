@@ -51,13 +51,16 @@ describe("plan settlement is exact", () => {
     expect(ledgerInstallmentsPaid(plan(4_500, 3), pays, "2036-03")).toBe(2);
   });
 
-  it("a summary row completing the contract settles it when the cuotas pay the printed principal exactly", () => {
+  it("a summary row completing the contract is its cuota N, whatever its amount", () => {
     // The stored total is a peso above the principal the statements print beside the cuotas
-    // (34.935 = 3 × 11.645); the cuotas pay the printed principal to the peso.
+    // (34.935 = 3 × 11.645): the summary row after cuota N − 1 settles it, printed principal or not.
     const pays = [billed("2036-02", 11_645, 1, 3), billed("2036-03", 11_645, 2, 3), billed("2036-04", 11_645, null, 3)];
     expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", 34_935)).toBe(3);
-    // Against the stored total alone the summary row is one more cuota, not the contract's end.
-    expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", null)).toBe(2);
+    expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", null)).toBe(3);
+    // A printed principal that disagrees changes nothing either.
+    expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", 34_000)).toBe(3);
+    // Before its statement the plan is at N − 1.
+    expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-03", "floor_last_absorbs", null)).toBe(2);
     // A plan billed in full by its cuota lines settles at its cuota N, a peso short or not.
     const indexed = [billed("2036-02", 11_645, 1, 3), billed("2036-03", 11_645, 2, 3), billed("2036-04", 11_645, 3, 3)];
     expect(ledgerInstallmentsPaid(plan(34_936, 3), indexed, "2036-04", "floor_last_absorbs", 34_935)).toBe(3);
@@ -68,5 +71,22 @@ describe("plan settlement is exact", () => {
     const pays = [billed("2036-02", 10_500, 1, 3), billed("2036-03", 10_500, 2, 3), billed("2036-04", 10_500, 3, 3)];
     expect(ledgerInstallmentsPaid(plan(30_000, 3), pays, "2036-03", "floor_last_absorbs", 30_000)).toBe(2);
     expect(ledgerInstallmentsPaid(plan(30_000, 3), pays, "2036-04", "floor_last_absorbs", 30_000)).toBe(3);
+  });
+
+  it("an interest plan whose last cuota is an unindexed summary row settles at it", () => {
+    // Principal 30.000 in 3 with interest: cuotas of 10.500; the last arrives unindexed. Σ ≠ principal
+    // and no split of 30.000 gives 10.500, yet the row completes the contract.
+    const pays = [billed("2036-02", 10_500, 1, 3), billed("2036-03", 10_500, 2, 3), billed("2036-04", 10_500, null, 3)];
+    expect(ledgerInstallmentsPaid(plan(30_000, 3), pays, "2036-03", "floor_last_absorbs", 30_000)).toBe(2);
+    expect(ledgerInstallmentsPaid(plan(30_000, 3), pays, "2036-04", "floor_last_absorbs", 30_000)).toBe(3);
+  });
+
+  it("an unindexed row completes nothing before cuota N − 1 or before the latest indexed statement", () => {
+    // Only cuota 1 of 3 indexed: a summary row is no cuota 3.
+    const early = [billed("2036-02", 10_000, 1, 3), billed("2036-03", 10_000, null, 3)];
+    expect(ledgerInstallmentsPaid(plan(30_000, 3), early, "2036-03", "floor_last_absorbs", null)).toBe(1);
+    // A summary row on a statement before cuota N − 1's is not the contract's end.
+    const before = [billed("2036-02", 10_000, 1, 3), billed("2036-03", 9_000, null, 3), billed("2036-04", 10_000, 2, 3)];
+    expect(ledgerInstallmentsPaid(plan(30_000, 3), before, "2036-04", "floor_last_absorbs", null)).toBe(2);
   });
 });

@@ -208,27 +208,60 @@ describe("ccStatementImportReconcile", () => {
     expect(result.ok).toBe(true);
   });
 
+  /**
+   * The stored copy prints only its monto; the incoming document carries the rolling figures (the
+   * previous period's monto and payment, TOTAL OPERACIONES), which the merge takes. The identity is
+   * the previous monto + operaciones + section 3 + the payment, to the peso: a section-3 credit the
+   * parse drops fails it (before c0a84c19 this case omitted such a credit and passed within the
+   * monto band).
+   */
   it("uses CSV rolling headers when DB anchor only has monto facturado", () => {
     const dbAnchor = {
-      monto_facturado: 736_499,
+      monto_facturado: 619_950,
       compras_cargos: null,
-      source_pdf: "2020-12-22 estado de cuenta tarjeta 4141.pdf",
+      source_pdf: "2036-12-22 estado de cuenta tarjeta 9999.pdf",
     };
     const csvHeader = {
-      monto_facturado: 736_499,
+      monto_facturado: 619_950,
       compras_cargos: null,
-      source_pdf: "2020-12-22 estado de cuenta tarjeta 4141.pdf",
-      monto_facturado_anterior: 452_984,
-      monto_pagado_anterior: -887_426,
-      pdf_total_operaciones: 1_170_941,
+      source_pdf: "2036-12-22 estado de cuenta tarjeta 9999.pdf",
+      monto_facturado_anterior: 300_000,
+      monto_pagado_anterior: -300_000,
+      pdf_total_operaciones: 620_000,
     };
     const header = mergeImportReconcileHeader(dbAnchor, csvHeader)!;
-    const rows = [
-      line({ amount_clp: 930_991, merchant: "FPAY" }),
-      line({ amount_clp: 239_950, merchant: "TIENDA DEMO", dedupe_key: "dk2", row_id: "r2" }),
+    expect(header.monto_facturado_anterior).toBe(300_000);
+    expect(header.monto_pagado_anterior).toBe(-300_000);
+    expect(header.pdf_total_operaciones).toBe(620_000);
+    const purchases = [
+      line({ amount_clp: 500_000, merchant: "TIENDA UNO" }),
+      line({ amount_clp: 120_000, merchant: "TIENDA DEMO", dedupe_key: "dk2", row_id: "r2" }),
     ];
-    const result = reconcileBillingMonthMovements("2020-12", rows, header);
-    expect(result.ok).toBe(true);
+    const credit = line({ amount_clp: -50, merchant: "NOTA DE CREDITO", dedupe_key: "dk3", row_id: "r3" });
+    expect(reconcileBillingMonthMovements("2036-12", [...purchases, credit], header).ok).toBe(true);
+    const dropped = reconcileBillingMonthMovements("2036-12", purchases, header);
+    expect(dropped.ok).toBe(false);
+    expect(dropped.checks.find((c) => c.code === "monto_facturado")?.delta).toBe(50);
+  });
+
+  it("the incoming document's monto wins over the stored copy's, and is the one reconciled", () => {
+    const stored = { monto_facturado: 10_000, compras_cargos: null, source_pdf: "2036-05-20 estado de cuenta tarjeta 9999.pdf" };
+    const incoming = { monto_facturado: 12_000, compras_cargos: null, source_pdf: "2036-05-20 estado de cuenta tarjeta 9999.pdf" };
+    const header = mergeImportReconcileHeader(stored, incoming)!;
+    expect(header.monto_facturado).toBe(12_000);
+    const rows = [line({ amount_clp: 12_000 })];
+    const result = reconcileBillingMonthMovements("2036-05", rows, header);
+    expect(result.checks.find((c) => c.code === "monto_facturado")).toMatchObject({ ok: true, expected: 12_000 });
+    // The stored copy's figure would have refused the corrected re-send.
+    expect(reconcileBillingMonthMovements("2036-05", rows, stored).ok).toBe(false);
+  });
+
+  it("an incoming document that prints no monto falls back to the stored copy's", () => {
+    const stored = { monto_facturado: 10_000, compras_cargos: null, source_pdf: "2036-05-20 estado de cuenta tarjeta 9999.pdf" };
+    const incoming = { monto_facturado: null, compras_cargos: null, source_pdf: "2036-05-20 estado de cuenta tarjeta 9999.pdf" };
+    const header = mergeImportReconcileHeader(stored, incoming)!;
+    expect(header.monto_facturado).toBe(10_000);
+    expect(reconcileBillingMonthMovements("2036-05", [line({ amount_clp: 10_000 })], header).checks.find((c) => c.code === "monto_facturado")?.ok).toBe(true);
   });
 
   it("reconciles each source pdf separately when consolidated account shares a billing month", () => {

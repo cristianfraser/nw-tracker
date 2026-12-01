@@ -19,9 +19,23 @@ from dataclasses import asdict, dataclass, field
 from statement_values import parse_dd_mm_yy_to_iso
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-# Tolerances for pdftotext rounding
-TOL_CLP = 1
-TOL_USD = 0.02
+# Every identity holds to the statement currency's coin — a peso, a cent — never within a band: the
+# same comparisons the import makes (`server/src/ccStatementImportReconcile.ts`), so a statement the
+# import would refuse is withheld here, at parse time, and fails only itself. Replayed 2026-12-01 over
+# the corpus: no reconciled statement needed a band.
+_MINOR_DIGITS = {"clp": 0, "usd": 2}
+
+
+def _minor(amount: float, currency: str) -> int:
+    """An amount in the currency's smallest coin (whole pesos, cents)."""
+    return int(round(float(amount) * 10 ** _MINOR_DIGITS[currency]))
+
+
+def _same_coin(a: Optional[float], b: Optional[float], currency: str) -> bool:
+    """`a` and `b` agree to the currency's smallest coin."""
+    if a is None or b is None:
+        return False
+    return _minor(a, currency) == _minor(b, currency)
 
 
 def _installment_cuota_counts_toward_operaciones(row: Dict[str, Any]) -> bool:
@@ -752,38 +766,11 @@ def merge_section_totals_into_meta(
     return meta
 
 
-def _close_enough(a: Optional[float], b: Optional[float], tol: float) -> bool:
-    if a is None or b is None:
-        return False
-    return abs(a - b) <= tol
-
-
-def _close_enough_operaciones(
-    actual: Optional[float], expected: Optional[float], currency: str
-) -> bool:
-    if actual is None or expected is None:
-        return False
-    tol = _tolerance(currency, expected)
-    pct = 0.15 if currency == "usd" else 0.03
-    if currency == "usd":
-        floor = 35.0
-    else:
-        floor = min(5000.0, max(500.0, abs(expected) * pct))
-    band = max(tol, floor, abs(expected) * pct)
-    return abs(actual - expected) <= band
-
-
-def _close_enough_cargos(
-    actual: Optional[float], expected: Optional[float], currency: str
-) -> bool:
-    if actual is None or expected is None:
-        return False
-    if _close_enough_operaciones(actual, expected, currency):
+def _same_cargos(actual: Optional[float], expected: Optional[float], currency: str) -> bool:
+    if _same_coin(actual, expected, currency):
         return True
     # USD section-3 PDF totals are negative; occasional line-sign inversion in parse.
-    if currency == "usd":
-        return _close_enough_operaciones(-actual, expected, currency)
-    return False
+    return currency == "usd" and actual is not None and _same_coin(-actual, expected, currency)
 
 
 @dataclass
@@ -824,31 +811,16 @@ class ReconcileResult:
         return ";".join(parts)
 
 
-def _tolerance(currency: str, expected: float) -> float:
-    base = TOL_USD if currency == "usd" else float(TOL_CLP)
-    return max(base, abs(expected) * (0.02 if currency == "usd" else 0.005))
-
-
 def _cargos_for_clp_billing(
     parsed: Dict[str, float], pdf_totals: Dict[str, Optional[float]]
 ) -> float:
-    """Section-3 charges only (mid-period MONTO CANCELADO is billed separately)."""
-    return _adjust_parsed_cargos_for_header_payment(parsed, pdf_totals)
+    """Section-3 charges only (mid-period MONTO CANCELADO is billed separately), as parsed.
 
-
-def _adjust_parsed_cargos_for_header_payment(
-    parsed: Dict[str, float], pdf_totals: Dict[str, Optional[float]]
-) -> float:
-    """Drop cargos that duplicate MONTO PAGADO PERÍODO ANTERIOR (already in saldo final)."""
-    cargos = float(parsed.get("parsed_cargos_abonos") or 0)
-    pagado = pdf_totals.get("pdf_monto_pagado_anterior")
-    if pagado is None:
-        return cargos
-    if abs(cargos) > 0 and abs(abs(cargos) - abs(float(pagado))) <= max(
-        TOL_CLP, abs(float(pagado)) * 0.01
-    ):
-        return 0.0
-    return cargos
+    No «cargos equal the previous payment» adjustment: it was never met over the corpus (no stored or
+    parsed statement's section 3 equals its MONTO PAGADO PERÍODO ANTERIOR, exactly or within 1 %;
+    2026-12-01), and the import has none.
+    """
+    return float(parsed.get("parsed_cargos_abonos") or 0)
 
 
 def _clp_rolling_billed(
@@ -903,31 +875,6 @@ def _clp_billed_from_parsed_and_pdf(
 ) -> float:
     best, _second = _clp_billed_candidates_from_parsed_and_pdf(parsed, pdf_totals)
     return best
-
-
-def _has_clp_mid_period_payment_adjustments(
-    pdf_totals: Dict[str, Optional[float]],
-) -> bool:
-    pagado = pdf_totals.get("pdf_monto_pagado_anterior")
-    if pagado is not None and abs(float(pagado)) > 0:
-        return True
-    saldo = pdf_totals.get("pdf_saldo_anterior")
-    if saldo is not None and float(saldo) < 0:
-        return True
-    return False
-
-
-def _operaciones_facturado_double_count(
-    parsed: Dict[str, float], pdf_totals: Dict[str, Optional[float]]
-) -> bool:
-    op_pdf = pdf_totals.get("pdf_total_operaciones")
-    monto = pdf_totals.get("pdf_monto_facturado")
-    if op_pdf is None or monto is None:
-        return False
-    op_parsed = float(parsed.get("parsed_operaciones") or 0)
-    return abs(op_parsed - float(op_pdf) - float(monto)) <= max(
-        TOL_CLP, abs(float(monto)) * 0.01
-    )
 
 
 def reconcile_statement_required(source_pdf: str, full: str = "") -> bool:
@@ -1054,12 +1001,10 @@ def reconcile_statement(
                 issue_codes.append(f"missing_{code}")
             return
         delta = (actual or 0) - expected
-        if code == "operaciones":
-            ok = _close_enough_operaciones(actual, expected, currency)
-        elif code == "cargos_abonos":
-            ok = _close_enough_cargos(actual, expected, currency)
+        if code == "cargos_abonos":
+            ok = _same_cargos(actual, expected, currency)
         else:
-            ok = _close_enough(actual, expected, _tolerance(currency, expected))
+            ok = _same_coin(actual, expected, currency)
         checks.append(
             ReconcileCheck(
                 code=code,
@@ -1072,29 +1017,20 @@ def reconcile_statement(
         if not ok:
             issue_codes.append(code)
 
-    op_expected = pdf_totals.get("pdf_total_operaciones")
-    if currency == "usd" and pdf_totals.get("pdf_compras_cargos") is not None:
-        op_expected = pdf_totals.get("pdf_compras_cargos")
     monto_pdf = pdf_totals.get("pdf_monto_facturado")
     santander_clp = currency == "clp" and not is_bci_lider_statement(full)
-    mid_period_adj = _has_clp_mid_period_payment_adjustments(pdf_totals)
-    facturado_double = _operaciones_facturado_double_count(parsed, pdf_totals)
-    op_required = True
-    if santander_clp and (
-        mid_period_adj or facturado_double or (monto_pdf is not None and float(monto_pdf) > 0)
-    ):
-        op_required = not mid_period_adj and not facturado_double
-    if is_bci_lider_statement(full) and op_expected is None:
+    ocr_flat = "\n" not in full.strip() and len(full) > 400
+    if is_bci_lider_statement(full) and op_pdf is None:
         # BCI subtotal lines missing from the extracted text — cannot anchor the
         # operaciones sum, so fail loud instead of passing with zero checks.
         add_check("operaciones", None, parsed.get("parsed_operaciones"), required=True)
-    if op_required and op_expected is not None and float(op_expected) >= 0:
-        add_check(
-            "operaciones",
-            op_expected,
-            parsed.get("parsed_operaciones"),
-            required=True,
-        )
+    usd_operaciones = pdf_totals.get("pdf_compras_cargos")
+    if usd_operaciones is None:
+        usd_operaciones = op_pdf
+    if currency == "usd" and usd_operaciones is not None and float(usd_operaciones) >= 0:
+        # The parsed operaciones are the printed compras to the cent (the import's
+        # `header_compras_vs_operaciones`). A peso statement's operaciones are held below, both ways.
+        add_check("operaciones", usd_operaciones, parsed.get("parsed_operaciones"), required=True)
     # The parsed lines are the printed «TOTAL OPERACIONES» to the peso on a peso statement read
     # from its text (Santander, and BCI's operaciones subtotal), refunds the line rules set aside
     # netted back. The check above is off whenever the period had a payment (nearly always) and
@@ -1102,13 +1038,13 @@ def reconcile_statement(
     # «PAGOS.FLOW.CL …» (2020-12 → 2023-09, `operaciones_shortfall`) and read seven lines of a
     # 2026-10 statement twice (`operaciones_excess`). An OCR'd scan (flat text, no line breaks) is
     # exempt — its known gaps are OCR's. Same rule as the import's `operaciones_lines`.
-    ocr_flat = "\n" not in full.strip() and len(full) > 400
     if currency == "clp" and op_pdf is not None and float(op_pdf) >= 0 and not ocr_flat:
         parsed_op = float(parsed.get("parsed_operaciones") or 0) + float(
             parsed.get("parsed_operaciones_credits") or 0
         )
         gap = parsed_op - float(op_pdf)
-        for code, ok in (("operaciones_shortfall", gap >= -TOL_CLP), ("operaciones_excess", gap <= TOL_CLP)):
+        gap_coins = _minor(gap, currency)
+        for code, ok in (("operaciones_shortfall", gap_coins >= 0), ("operaciones_excess", gap_coins <= 0)):
             checks.append(
                 ReconcileCheck(
                     code=code,
@@ -1129,7 +1065,9 @@ def reconcile_statement(
         new_plans = [r for r in active_rows if _is_new_plan_row(r)]
         parsed_section4 = sum(_parse_cuota_from_row(r, parse_clp, parse_usd) for r in new_plans)
         gap = parsed_section4 - float(section4)
-        ok4 = abs(gap) <= TOL_CLP * max(1, len(new_plans))
+        # Each 00/N row prints its first cuota as the section does; a peso per row is the import's
+        # absence of this check (it has none), never a reason to pass a lost or doubled row.
+        ok4 = abs(_minor(gap, currency)) <= max(1, len(new_plans))
         checks.append(
             ReconcileCheck(code="section4_cuotas", ok=ok4, expected=float(section4), actual=parsed_section4, delta=gap)
         )
@@ -1167,24 +1105,20 @@ def reconcile_statement(
     # Section 4 total is only "new installment" charges; parsed rows include all active cuotas.
     # Skip strict cuotas check until section-boundary parsing exists.
 
+    # The parsed operaciones against the printed compras, to the coin (the import's
+    # `header_compras_vs_operaciones`): a statement whose lines were all lost still prints its compras.
     compras = pdf_totals.get("pdf_compras_cargos") or meta.get("statement_compras_cargos")
-    if (
-        compras is not None
-        and pdf_totals.get("pdf_total_operaciones") is not None
-        and float(compras) >= 0
-        and float(pdf_totals["pdf_total_operaciones"]) >= 0
-    ):
+    if compras is not None and float(compras) > 0 and not (currency == "clp" and ocr_flat):
         compras_f = float(compras)
-        op_pdf = float(pdf_totals["pdf_total_operaciones"])
-        delta = compras_f - op_pdf
-        ok = _close_enough_operaciones(compras_f, op_pdf, currency)
+        parsed_op = float(parsed.get("parsed_operaciones") or 0)
+        ok = _same_coin(parsed_op, compras_f, currency)
         checks.append(
             ReconcileCheck(
                 code="header_compras_vs_operaciones",
                 ok=ok,
-                expected=op_pdf,
-                actual=compras_f,
-                delta=delta,
+                expected=compras_f,
+                actual=parsed_op,
+                delta=compras_f - parsed_op,
             )
         )
         if not ok:
@@ -1223,7 +1157,9 @@ def reconcile_statement(
                     traspaso = float(parse_usd(m.group(1)) or 0)
             expected_deuda = float(saldo) + float(abono) + float(compras_c) + float(traspaso)
             delta = expected_deuda - float(deuda)
-            ok = abs(delta) <= _tolerance("usd", float(deuda))
+            # A card can bill interest and fees (section 3) on top of the purchases.
+            cargos_usd = float(parsed.get("parsed_cargos_abonos") or 0)
+            ok = _same_coin(expected_deuda, deuda, "usd") or _same_coin(expected_deuda + cargos_usd, deuda, "usd")
             checks.append(
                 ReconcileCheck(
                     code="usd_balance",
@@ -1237,34 +1173,62 @@ def reconcile_statement(
             if not ok:
                 issue_codes.append("usd_balance")
 
-    # BCI Monto Total Facturado is a balance identity (saldo anterior − pagos + compras
-    # + new-plan first cuotas), not operaciones+cargos — skip until modeled; the
-    # operaciones subsection check above already anchors row completeness.
-    if (
-        currency == "clp"
-        and monto_pdf is not None
-        and float(monto_pdf) > 0
-        and not is_bci_lider_statement(full)
-    ):
-        expected_billed = _clp_billed_from_parsed_and_pdf(parsed, pdf_totals)
-        detail = (
-            "operaciones+cargos(+saldo) vs Monto Total Facturado"
-        )
-        delta = expected_billed - float(monto_pdf)
-        monto_tol = _tolerance("clp", float(monto_pdf))
-        monto_tol = max(monto_tol, abs(float(monto_pdf)) * 0.025)
-        ok_billed = abs(delta) <= monto_tol
+    if currency == "clp" and monto_pdf is not None and float(monto_pdf) > 0 and not ocr_flat:
+        if is_bci_lider_statement(full):
+            # BCI: parsed operaciones + section 3 = Monto Total Facturado.
+            expected_billed = float(parsed.get("parsed_operaciones") or 0) + float(
+                parsed.get("parsed_cargos_abonos") or 0
+            )
+            detail = "operaciones+cargos vs Monto Total Facturado"
+            ok_billed = _same_coin(expected_billed, monto_pdf, currency)
+        else:
+            # Santander: one of the bank's identities, built from the parsed lines, equals it.
+            expected_billed = _clp_billed_from_parsed_and_pdf(parsed, pdf_totals)
+            detail = "operaciones+cargos(+saldo_anterior | +payments | +previous period) vs Monto Total Facturado"
+            ok_billed = _same_coin(expected_billed, monto_pdf, currency)
         checks.append(
             ReconcileCheck(
                 code="monto_facturado",
                 ok=ok_billed,
                 expected=float(monto_pdf),
                 actual=expected_billed,
-                delta=delta,
+                delta=expected_billed - float(monto_pdf),
                 detail=detail,
             )
         )
         if not ok_billed:
+            issue_codes.append("monto_facturado")
+
+    if currency == "usd" and monto_pdf is not None and float(monto_pdf) > 0:
+        # The import's dollar monto: the period's compras (the parsed operaciones when none is
+        # printed), with or without the prior balance and its payment, a traspaso and section 3.
+        saldo_m = float(pdf_totals.get("pdf_saldo_anterior") or 0)
+        abono_m = float(pdf_totals.get("pdf_abono") or 0)
+        compras_pdf_m = pdf_totals.get("pdf_compras_cargos")
+        compras_m = float(compras_pdf_m) if compras_pdf_m is not None else float(parsed.get("parsed_operaciones") or 0)
+        traspaso_m = float(parsed.get("parsed_traspaso_nacional") or 0)
+        cargos_m = float(parsed.get("parsed_cargos_abonos") or 0)
+        candidates = [
+            compras_m,
+            compras_m + saldo_m + abono_m,
+            compras_m + traspaso_m,
+            compras_m + saldo_m + abono_m + traspaso_m,
+            compras_m + cargos_m,
+            compras_m + cargos_m + saldo_m + abono_m,
+        ]
+        best = min(candidates, key=lambda c: abs(c - float(monto_pdf)))
+        ok_m = any(_same_coin(c, monto_pdf, "usd") for c in candidates)
+        checks.append(
+            ReconcileCheck(
+                code="monto_facturado",
+                ok=ok_m,
+                expected=float(monto_pdf),
+                actual=best,
+                delta=best - float(monto_pdf),
+                detail="compras, or compras+saldo+abono, vs monto facturado",
+            )
+        )
+        if not ok_m:
             issue_codes.append("monto_facturado")
 
     if not checks:

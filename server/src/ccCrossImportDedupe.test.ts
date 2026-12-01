@@ -5,12 +5,12 @@ import { merchantsMatchForCrossDedupe, planMatchesOneShotLine } from "./cards/pu
 describe("ccCrossImportDedupe", () => {
   it("matches merchant stems across paste and manual labels", () => {
     expect(
-      merchantsMatchForCrossDedupe("MERCADOPAGO*MIBICIO", "MERCADOPAGO*MIBICIO")
+      merchantsMatchForCrossDedupe("MERCADOPAGO*TIENDAEJ", "MERCADOPAGO*TIENDAEJ")
     ).toBe(true);
     expect(
       merchantsMatchForCrossDedupe(
-        "MERCADOPAGO*MIBICIO",
-        "MERCADOPAGO*MIBICIO 12 CUOTAS"
+        "MERCADOPAGO*TIENDAEJ",
+        "MERCADOPAGO*TIENDAEJ 12 CUOTAS"
       )
     ).toBe(true);
     expect(
@@ -19,9 +19,9 @@ describe("ccCrossImportDedupe", () => {
   });
 
   it("matches purchase total to one-shot line amount within tolerance", () => {
-    expect(purchaseAmountsMatch(492_000, 492_000, "clp")).toBe(true);
-    expect(purchaseAmountsMatch(492_000, 491_500, "clp")).toBe(true);
-    expect(purchaseAmountsMatch(492_000, 480_000, "clp")).toBe(false);
+    expect(purchaseAmountsMatch(480_000, 480_000, "clp")).toBe(true);
+    expect(purchaseAmountsMatch(480_000, 479_500, "clp")).toBe(true);
+    expect(purchaseAmountsMatch(480_000, 460_000, "clp")).toBe(false);
   });
 
   it("scales the absolute floor to the currency: 500 pesos, 0,50 of a dollar", () => {
@@ -38,28 +38,29 @@ describe("ccCrossImportDedupe", () => {
     const purchase = {
       id: 1,
       purchase_date: "2026-05-19",
-      total_amount: 492_000,
+      total_amount: 480_000,
       currency: "clp",
       cuotas_totales: 12,
-      merchant: "MERCADOPAGO*MIBICIO",
+      merchant: "MERCADOPAGO*TIENDAEJ",
       twin_index: 0,
       source: "pdf",
-      cuota_split: "round_half_up_last_absorbs" as const,
+      cuota_split: { split: "round_half_up_last_absorbs" as const, evidenced: true },
+      printed_cuotas: [],
     };
     expect(
       planMatchesOneShotLine(
         purchase,
-        "MERCADOPAGO*MIBICIO",
+        "MERCADOPAGO*TIENDAEJ",
         "2026-05-19",
-        492_000
+        480_000
       )
     ).toBe(true);
     expect(
       planMatchesOneShotLine(
         purchase,
-        "MERCADOPAGO*MIBICIO",
+        "MERCADOPAGO*TIENDAEJ",
         "2026-05-20",
-        492_000
+        480_000
       )
     ).toBe(false);
     expect(
@@ -67,34 +68,35 @@ describe("ccCrossImportDedupe", () => {
         purchase,
         "JUMBO COSTANERA",
         "2026-05-19",
-        492_000
+        480_000
       )
     ).toBe(false);
   });
 
   it("matches a re-imported single cuota against the converted installment", () => {
-    // BCI Lider website first lists a purchase as the full total (9x.xxx, 6 cuotas), then
-    // re-lists it as the per-cuota charge (9x.xxx / 6 ≈ 1x.xxx). Both must dedupe.
+    // BCI Lider website first lists a purchase as the full total (principal, 6 cuotas), then
+    // re-lists it as the per-cuota charge (one cuota of its split). Both must dedupe.
     const purchase = {
       id: 2,
       purchase_date: "2026-06-28",
-      total_amount: 92_918,
+      total_amount: 90_005,
       currency: "clp",
       cuotas_totales: 6,
-      merchant: "TGR",
+      merchant: "TIENDA DEMO",
       twin_index: 0,
       source: "pdf",
-      cuota_split: "round_half_up_last_absorbs" as const,
+      cuota_split: { split: "round_half_up_last_absorbs" as const, evidenced: true },
+      printed_cuotas: [],
     };
     expect(
-      planMatchesOneShotLine(purchase, "TGR", "2026-06-28", 92_918)
+      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 90_005)
     ).toBe(true);
     expect(
-      planMatchesOneShotLine(purchase, "TGR", "2026-06-28", 15_486)
+      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 15_001)
     ).toBe(true);
     // Unrelated amount at the same merchant/date is still a distinct purchase.
     expect(
-      planMatchesOneShotLine(purchase, "TGR", "2026-06-28", 30_000)
+      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 30_000)
     ).toBe(false);
   });
 });

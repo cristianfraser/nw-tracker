@@ -19,7 +19,7 @@ import {
 } from "../ccInstallmentLedgerMerge.js";
 import { canonicalLineDedupeKeys, storedCardLineAmounts, storedLineColumns } from "./statementStorage.js";
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
-import { ccCuotaSplitForAccount } from "../ccIssuerForAccount.js";
+import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
 import {
   dedupeInstallmentPurchaseLedgerRows,
   installmentPurchaseLedgerDedupeKey,
@@ -173,7 +173,22 @@ export function loadCardStatementLinePlanInput(
     if (fingerprints.has(fp)) continue;
     fingerprints.add(fp);
     // A plan a statement brings is a statement plan.
-    documentPlans.push({ ...plan, id: nextPlanId++, source: "pdf", currency: facts.currency, cuota_split: ccCuotaSplitForAccount(accountId) });
+    // Its printed cuotas are the chain's indexed cuota lines (what the ledger merge will store as its payments).
+    const printed_cuotas = [
+      ...new Set(
+        facts.sorted
+          .filter((r) => (r.line.installment?.number ?? 0) >= 1 && r.line.installment?.cuota_amount != null)
+          .map((r) => r.line.installment!.cuota_amount!)
+      ),
+    ].sort((a, b) => a - b);
+    documentPlans.push({
+      ...plan,
+      id: nextPlanId++,
+      source: "pdf",
+      currency: facts.currency,
+      cuota_split: ccCuotaSplitRuleForAccount(accountId),
+      printed_cuotas,
+    });
   }
 
   const prepayment_roles: [number, PlanPrepaymentLineRole][] = [];

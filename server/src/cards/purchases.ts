@@ -23,8 +23,8 @@
  */
 import type { Database } from "better-sqlite3";
 import type { CcCuotaPurchaseKind } from "../ccCuotaPurchaseKinds.js";
-import type { CcCuotaSplit } from "../ccIssuers.js";
-import { ccCuotaSplitForAccount } from "../ccIssuerForAccount.js";
+import type { CcCuotaSplitRule } from "./cuotaSplit.js";
+import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
 import { db } from "../db.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
@@ -56,8 +56,14 @@ export type CardPlanForMatching = {
    * ({@link dedupeInstallmentPurchaseLedgerRows}).
    */
   source: string;
-  /** How the card's issuer splits the plan into cuotas (`CcIssuerDef.cuota_split`): which amounts are one of its cuotas. */
-  cuota_split: CcCuotaSplit;
+  /** How the card's issuer splits the plan into cuotas (`CcIssuerDef.cuota_split`, and whether it is evidenced): which amounts are one of its cuotas. */
+  cuota_split: CcCuotaSplitRule;
+  /**
+   * Every distinct cuota the statements printed for the plan (its indexed `cc_installment_payments`,
+   * in its currency; {@link printedCuotasByPlanForAccount}): a re-listed cuota equal to one of them is
+   * the plan's, whatever the split says (an interest plan's cuotas, a principal a coin off the total).
+   */
+  printed_cuotas: readonly number[];
   /**
    * The renderings ({@link oneShotLineRendering}) of the one-shot lines the plan already took: their
    * evidence stays on its flow as history (`foldLineFlowOntoPlan`), so a later pass does not hand
@@ -158,11 +164,33 @@ export function plansForLineMatchingOnFile(accountId: number): CardPlanForMatchi
       `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, source
        FROM cc_installment_purchases WHERE account_id = ?`
     )
-    .all(accountId) as Omit<CardPlanForMatching, "cuota_split">[];
+    .all(accountId) as Omit<CardPlanForMatching, "cuota_split" | "printed_cuotas">[];
   if (rows.length === 0) return [];
   // A plan is on a card master, whose issuer splits it.
-  const cuota_split = ccCuotaSplitForAccount(accountId);
-  return withOwnLines(accountId, withTakenRenderings(accountId, rows.map((r) => ({ ...r, cuota_split }))));
+  const cuota_split = ccCuotaSplitRuleForAccount(accountId);
+  const printed = printedCuotasByPlanForAccount(accountId);
+  return withOwnLines(
+    accountId,
+    withTakenRenderings(accountId, rows.map((r) => ({ ...r, cuota_split, printed_cuotas: printed.get(r.id) ?? [] })))
+  );
+}
+
+/**
+ * The distinct cuota amounts the statements printed for each plan of the account (its indexed
+ * `cc_installment_payments`: cuota 1..N, never a 00/N preamble or an unindexed summary row), in the
+ * plan's currency, ascending.
+ */
+export function printedCuotasByPlanForAccount(accountId: number): Map<number, number[]> {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT c.purchase_id, c.amount FROM cc_installment_payments c
+       JOIN cc_installment_purchases p ON p.id = c.purchase_id
+       WHERE p.account_id = ? AND c.cuota_current >= 1 ORDER BY c.purchase_id, c.amount`
+    )
+    .all(accountId) as { purchase_id: number; amount: number }[];
+  const out = new Map<number, number[]>();
+  for (const r of rows) out.set(r.purchase_id, [...(out.get(r.purchase_id) ?? []), r.amount]);
+  return out;
 }
 
 /** The account's plans, one per statement identity, as the line matchers read them. */
@@ -211,7 +239,7 @@ export function planOfConvertedLine(lineId: number): number | null {
  * plan's flow (every other path deletes the line a plan supersedes once its flow folds in), and that
  * line is the plan's purchase, whatever else on the card prints the same facts.
  */
-export function withOwnLines<P extends Omit<CardPlanForMatching, "cuota_split">>(accountId: number, plans: readonly P[]): P[] {
+export function withOwnLines<P extends Omit<CardPlanForMatching, "cuota_split" | "printed_cuotas">>(accountId: number, plans: readonly P[]): P[] {
   const rows = db
     .prepare(
       `SELECT p.id AS plan_id, l.id AS line_id
@@ -330,7 +358,9 @@ export function planMatchesOneShotLine(
   purchaseDateIso: string | null,
   amountClp: number
 ): boolean {
-  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp, plan.currency, plan.cuota_split)) return false;
+  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp, plan.currency, plan.cuota_split, plan.printed_cuotas)) {
+    return false;
+  }
   if (!merchantsMatchForCrossDedupe(plan.merchant, merchant)) return false;
   if (purchaseDateIso && plan.purchase_date !== purchaseDateIso) return false;
   return true;
@@ -459,7 +489,7 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
  * supersede that fall to this plan ({@link oneShotLinesSupersededAmong}), so a genuine twin purchase
  * beside the plan's stays.
  */
-export function findOneShotLinesOfPlan(accountId: number, plan: CardPlanForMatching): number[] {
+export function findOneShotLinesOfPlan(accountId: number, plan: { id: number }): number[] {
   const plans = listPlansForLineMatching(accountId);
   if (!plans.some((p) => p.id === plan.id)) throw new Error(`plan ${plan.id} is not on account ${accountId}`);
   const ids: number[] = [];
