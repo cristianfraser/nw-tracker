@@ -165,16 +165,12 @@
 
 /* One lane: the rail at --rail-y, today dashed across it, the events on it, every label on one of
    two lines (kind over the rail, amount under it). The rail sits in the middle, on the row's centre
-   line beside the card name and figures. While any lane of the list has a second-tier event, every
-   lane grows to hold one, so the rows stay one height. */
+   line beside the card name and figures. One height: a label with no room is hidden, never moved to
+   another line. */
 .lane {
   --rail-y: 50%;
   position: relative;
   height: 3.1rem;
-}
-
-.lane.laneTwoTiers {
-  height: 6.2rem;
 }
 
 .rail {
@@ -229,16 +225,37 @@
   transform: translateX(calc(-100% + 5px));
 }
 
-/* A second tier, for an event no side of which keeps clear of the one before it: its dot on the
-   rail, its amount and kind under the first tier's amount line (that order in the markup). */
-.tier1 {
-  top: calc(var(--rail-y) - 5px);
-  height: auto;
-  justify-content: flex-start;
+/* A label with no clear side: hidden, its width kept for the layout; the dot stays, and its card
+   says what the event is. */
+.labelHidden em,
+.labelHidden b {
+  visibility: hidden;
 }
 
-.tier1 i {
-  margin-bottom: calc(1.6rem - 5px);
+/* The dot is a button (its hover / tap card names the event), its hit area larger than the dot. */
+.event .dotButton {
+  position: relative;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.event .dotButton::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.eventCard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: normal;
+}
+
+.eventCardSub {
+  color: var(--muted);
+  font-size: 0.72rem;
 }
 
 .dot,
@@ -287,10 +304,6 @@
   .lane {
     --rail-y: 1.55rem;
     height: 4.1rem;
-  }
-
-  .lane.laneTwoTiers {
-    height: 5.7rem;
   }
 
   .laneTicks {

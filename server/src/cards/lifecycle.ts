@@ -11,7 +11,8 @@
  * - `active`.
  *
  * Each former notion reads its own part with its old truth table: the operational master list
- * ({@link cardSuperseded}), the Pasivos nav ({@link cardNavRetired}), the detalle and every
+ * ({@link cardSuperseded}), the Pasivos nav ({@link cardNavRetired}; a card that stopped billing
+ * and owes nothing leaves it too, `cardIdleSettled` in `idleSettled.ts`), the detalle and every
  * open-month reader ({@link cardStoppedBilling}), the chart tail rule ({@link CARD_CHART_INACTIVE}:
  * no state hides a card's chart).
  */

@@ -4875,6 +4875,14 @@
         "en": "What the card owes in the display unit, at today's rate",
         "es": "Lo que debe la tarjeta en la unidad elegida, al tipo de cambio de hoy"
       },
+      "eventLabel": {
+        "en": "{{kind}} {{date}}: {{amount}}",
+        "es": "{{kind}} {{date}}: {{amount}}"
+      },
+      "eventBill": {
+        "en": "{{month}} bill",
+        "es": "Facturación {{month}}"
+      },
       "noCards": {
         "en": "No card is billing.",
         "es": "Ninguna tarjeta está facturando."

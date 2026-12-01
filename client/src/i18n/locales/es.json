@@ -1635,6 +1635,8 @@
       "estimateHint": "La facturación abierta hasta hoy: puede cambiar antes del cierre",
       "cupoOf": "de {{total}}",
       "owedInUnitHint": "Lo que debe la tarjeta en la unidad elegida, al tipo de cambio de hoy",
+      "eventLabel": "{{kind}} {{date}}: {{amount}}",
+      "eventBill": "Facturación {{month}}",
       "noCards": "Ninguna tarjeta está facturando.",
       "upcomingTitle": "Próximos pagos",
       "upcomingEmpty": "Nada por pagar.",

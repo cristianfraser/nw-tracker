@@ -408,8 +408,8 @@ export function getLiabilitiesNavRootNode(): NavTreeNodeDto | null {
  * The Pasivos root with its subtree (`liability_groups`, not portfolio items): its members are its
  * children's, retired cards included.
  */
-function withLiabilitiesChildren(node: NavTreeNodeDto): NavTreeNodeDto {
-  const children = getLiabilitiesNavChildren();
+function withLiabilitiesChildren(node: NavTreeNodeDto, options: NavTreeBuildOptions = {}): NavTreeNodeDto {
+  const children = getLiabilitiesNavChildren(options);
   const memberIds = new Set(node.member_account_ids ?? []);
   for (const child of children) for (const id of child.member_account_ids ?? []) memberIds.add(id);
   return { ...node, children, member_account_ids: [...memberIds].sort((a, b) => a - b) };
@@ -418,13 +418,15 @@ function withLiabilitiesChildren(node: NavTreeNodeDto): NavTreeNodeDto {
 /**
  * The net-worth tree with its Pasivos node holding its subtree (the sidebar's `net_worth` keeps a
  * childless stub): the panel's groups table and tree, where the Pasivos groups' colours are set.
+ * With `includeChartInactiveAccounts` (the panel) the Pasivos subtree keeps every card in its group
+ * — retired, idle and superseded ones — as a leaf (`getLiabilitiesNavChildren`).
  */
 export function getNetWorthNavGroupNodeWithLiabilities(options: NavTreeBuildOptions = {}): NavTreeNodeDto | null {
   const nw = getNetWorthNavGroupNode(options);
   if (!nw) return null;
   const visit = (node: NavTreeNodeDto): NavTreeNodeDto =>
     node.group_kind === "liability_group" && node.account_id == null
-      ? withLiabilitiesChildren(node)
+      ? withLiabilitiesChildren(node, options)
       : { ...node, children: node.children.map(visit) };
   return visit(nw);
 }

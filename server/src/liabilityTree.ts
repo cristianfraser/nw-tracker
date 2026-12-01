@@ -1,6 +1,8 @@
 import { accountChartInactive } from "./accountChartInactive.js";
 import { colorRgbOfLargestBalanceAccount, getAccountColorRgb, rgbTripletToCss } from "./chartColorRgb.js";
-import { cardHasGroupLane, cardNavRetired } from "./cards/lifecycle.js";
+import { cardIdleSettled } from "./cards/idleSettled.js";
+import { cardHasGroupLane, cardNavRetired, cardSuperseded, supersededTargetLast4 } from "./cards/lifecycle.js";
+import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
 import { db } from "./db.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 
@@ -52,13 +54,57 @@ function pruneEmptyLiabilityNavGroups(nodes: NavTreeNodeDto[]): NavTreeNodeDto[]
     .filter((n) => n.account_id != null || n.children.length > 0);
 }
 
+/** The panel tree's options: keep every account (chart-inactive ones, retired, idle and superseded cards). */
+export type LiabilityTreeOptions = { includeChartInactiveAccounts?: boolean };
+
+function accountLeaf(
+  group: LiabilityGroupRow,
+  accountId: number,
+  accountMeta: Map<number, { name: string; color_rgb: string }>
+): NavTreeNodeDto {
+  const meta = accountMeta.get(accountId);
+  const color_rgb = meta?.color_rgb ?? getAccountColorRgb(accountId);
+  return {
+    node_id: `liab-acc.${accountId}`,
+    slug: `liability_account_${accountId}`,
+    label: meta?.name ?? `Account ${accountId}`,
+    label_i18n_key: null,
+    route_path: `/account/${accountId}`,
+    active_prefix: null,
+    nav_end: true,
+    show_leaf_hyphen: true,
+    account_id: accountId,
+    portfolio_group_id: null,
+    expense_account_id: null,
+    expense_account_slug: null,
+    // A card leaf names its asset group, as card leaves always have (placeholder pages read it).
+    asset_group_slug: group.liability_kind === "credit_card" ? "credit_cards" : "liabilities",
+    kind_slug: null,
+    dashboard_bucket_slug: null,
+    exclude_from_parent_total: false,
+    investment_glance: false,
+    cash_glance: false,
+    // A card leaf says whether the group page's lanes draw it, so their pending frame has its row.
+    ...(group.liability_kind === "credit_card" ? { has_cc_lane: cardHasGroupLane(accountId) } : {}),
+    api_group: null,
+    api_subgroup: group.liability_kind,
+    color_rgb,
+    color: rgbTripletToCss(color_rgb),
+    group_kind: "bucket",
+    children: [],
+  };
+}
+
 function buildLiabilityNode(
   group: LiabilityGroupRow,
   itemsByGroup: Map<number, LiabilityItemRow[]>,
   groupsById: Map<number, LiabilityGroupRow>,
-  accountMeta: Map<number, { name: string; color_rgb: string }>
+  accountMeta: Map<number, { name: string; color_rgb: string }>,
+  options: LiabilityTreeOptions,
+  extraLeavesByGroup: ReadonlyMap<number, readonly number[]>
 ): NavTreeNodeDto {
   const items = itemsByGroup.get(group.id) ?? [];
+  const keepAll = options.includeChartInactiveAccounts === true;
   const children: NavTreeNodeDto[] = [];
   const memberIds = new Set<number>();
   const pushGroupChild = (node: NavTreeNodeDto) => {
@@ -69,45 +115,23 @@ function buildLiabilityNode(
   for (const item of items) {
     if (item.item_kind === "group" && item.child_group_id != null) {
       const child = groupsById.get(item.child_group_id);
-      if (child) pushGroupChild(buildLiabilityNode(child, itemsByGroup, groupsById, accountMeta));
+      if (child) {
+        pushGroupChild(buildLiabilityNode(child, itemsByGroup, groupsById, accountMeta, options, extraLeavesByGroup));
+      }
     } else if (item.item_kind === "account" && item.account_id != null) {
       memberIds.add(item.account_id);
-      if (accountChartInactive(item.account_id)) continue;
-      // A retired card stays a member (group charts and totals keep its history) but leaves the nav.
-      if (cardNavRetired(item.account_id)) continue;
-      const meta = accountMeta.get(item.account_id);
-      const color_rgb = meta?.color_rgb ?? getAccountColorRgb(item.account_id);
-      children.push({
-        node_id: `liab-acc.${item.account_id}`,
-        slug: `liability_account_${item.account_id}`,
-        label: meta?.name ?? `Account ${item.account_id}`,
-        label_i18n_key: null,
-        route_path: `/account/${item.account_id}`,
-        active_prefix: null,
-        nav_end: true,
-        show_leaf_hyphen: true,
-        account_id: item.account_id,
-        portfolio_group_id: null,
-        expense_account_id: null,
-        expense_account_slug: null,
-        // A card leaf names its asset group, as card leaves always have (placeholder pages read it).
-        asset_group_slug: group.liability_kind === "credit_card" ? "credit_cards" : "liabilities",
-        kind_slug: null,
-        dashboard_bucket_slug: null,
-        exclude_from_parent_total: false,
-        investment_glance: false,
-        cash_glance: false,
-        // A card leaf says whether the group page's lanes draw it, so their pending frame has its row.
-        ...(group.liability_kind === "credit_card" ? { has_cc_lane: cardHasGroupLane(item.account_id) } : {}),
-        api_group: null,
-        api_subgroup: group.liability_kind,
-        color_rgb,
-        color: rgbTripletToCss(color_rgb),
-        group_kind: "bucket",
-        children: [],
-      });
+      if (!keepAll) {
+        if (accountChartInactive(item.account_id)) continue;
+        // A retired card, and one that stopped billing and owes nothing, stays a member (group
+        // charts and totals keep its history) but leaves the nav.
+        const isCard = group.liability_kind === "credit_card";
+        if (isCard && (cardNavRetired(item.account_id) || cardIdleSettled(item.account_id))) continue;
+      }
+      children.push(accountLeaf(group, item.account_id, accountMeta));
     }
   }
+  // The panel's tree also shows the group's superseded cards (no group item: tracked on a successor).
+  for (const accountId of extraLeavesByGroup.get(group.id) ?? []) children.push(accountLeaf(group, accountId, accountMeta));
 
   // An explicit colour wins; otherwise the largest member's, as for a portfolio group.
   const groupColor = group.color_rgb ?? colorRgbOfLargestBalanceAccount([...memberIds]);
@@ -142,8 +166,49 @@ function buildLiabilityNode(
   };
 }
 
-/** Pasivos > tarjeta de crédito / hipoteca > accounts (DB-driven liability_groups). */
-export function getLiabilitiesNavChildren(): NavTreeNodeDto[] {
+/**
+ * The superseded card masters (no group item: their statements are tracked on a successor), each
+ * under the group that holds its successor (followed down a chain of successors), else the first
+ * credit-card group: where the control panel's tree shows them.
+ */
+function supersededCardLeavesByGroup(
+  groups: readonly LiabilityGroupRow[],
+  items: readonly LiabilityItemRow[]
+): Map<number, number[]> {
+  const groupOfAccount = new Map<number, number>();
+  for (const item of items) if (item.item_kind === "account" && item.account_id != null) groupOfAccount.set(item.account_id, item.group_id);
+  const firstCardGroup = groups.find((g) => g.liability_kind === "credit_card");
+  const masters = db
+    .prepare(`SELECT id FROM accounts WHERE import_key LIKE 'credit_card_master|%' ORDER BY import_key`)
+    .all() as { id: number }[];
+  const out = new Map<number, number[]>();
+  for (const { id } of masters) {
+    if (!cardSuperseded(id) || groupOfAccount.has(id)) continue;
+    let groupId: number | undefined;
+    const seen = new Set<number>([id]);
+    for (let at = id; groupId == null; ) {
+      const last4 = supersededTargetLast4(at);
+      const next = last4 == null ? null : resolveMasterAccountIdForCardLast4(last4);
+      if (next == null || seen.has(next)) break;
+      seen.add(next);
+      groupId = groupOfAccount.get(next);
+      at = next;
+    }
+    groupId ??= firstCardGroup?.id;
+    if (groupId == null) throw new Error(`Superseded card ${id}: no credit-card liability group to show it under`);
+    const list = out.get(groupId) ?? [];
+    list.push(id);
+    out.set(groupId, list);
+  }
+  return out;
+}
+
+/**
+ * Pasivos > tarjeta de crédito / hipoteca > accounts (DB-driven liability_groups). The nav leaves
+ * out chart-inactive accounts, retired cards and cards that stopped billing and owe nothing; with
+ * `includeChartInactiveAccounts` (the control panel) every account is a leaf, superseded cards too.
+ */
+export function getLiabilitiesNavChildren(options: LiabilityTreeOptions = {}): NavTreeNodeDto[] {
   const groups = loadLiabilityGroups();
   const items = loadLiabilityItems();
   const groupsById = new Map(groups.map((g) => [g.id, g]));
@@ -153,11 +218,14 @@ export function getLiabilitiesNavChildren(): NavTreeNodeDto[] {
     arr.push(item);
     itemsByGroup.set(item.group_id, arr);
   }
+  const extraLeavesByGroup =
+    options.includeChartInactiveAccounts === true ? supersededCardLeavesByGroup(groups, items) : new Map<number, number[]>();
 
   const accountIds = new Set<number>();
   for (const item of items) {
     if (item.account_id != null) accountIds.add(item.account_id);
   }
+  for (const ids of extraLeavesByGroup.values()) for (const id of ids) accountIds.add(id);
 
   const accountMeta = new Map<
     number,
@@ -183,7 +251,7 @@ export function getLiabilitiesNavChildren(): NavTreeNodeDto[] {
   }
 
   const roots = groups.filter((g) => g.parent_id == null);
-  return roots.map((g) => buildLiabilityNode(g, itemsByGroup, groupsById, accountMeta));
+  return roots.map((g) => buildLiabilityNode(g, itemsByGroup, groupsById, accountMeta, options, extraLeavesByGroup));
 }
 
 export {

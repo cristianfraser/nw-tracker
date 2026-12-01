@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { formatMoney, formatPct } from "../../format";
@@ -11,7 +11,10 @@ import type {
   CcGroupLanesResponse,
 } from "../../types";
 import styles from "./CreditCardGroupLanes.module.css";
-import { laneLabelLayout, type LaneLabelPlacement } from "./laneLabelLayout";
+import { HoverPopover } from "../ui/HoverPopover";
+import { laneEventRank, laneLabelLayout, type LaneLabelPlacement } from "./laneLabelLayout";
+
+const BLANK = "\u00a0";
 
 /** Owed per currency (the server's list: the plain currency first, another only when owed), the others in the accent colour after « + ». */
 function OwedSplit({ owed, plain }: { owed: readonly CcGlanceAmountDto[]; plain: ReadonlySet<string> }) {
@@ -33,7 +36,8 @@ function OwedSplit({ owed, plain }: { owed: readonly CcGlanceAmountDto[]; plain:
  * The owed figure: the display unit's value on top. A lane whose card bills in another currency
  * sends that value (`inUnit`), and what the card owes in its own currencies goes under it; a lane
  * already in the unit (and the total row) shows `owedTotal`, with its split per currency under it
- * only when there is more than one.
+ * only when there is more than one. The second line is always there (blank when it has nothing to
+ * say), so every row is one height whatever its card owes, and the nav's frame is that height too.
  */
 function OwedCell({
   owedTotal,
@@ -57,11 +61,7 @@ function OwedCell({
       ) : (
         <b>{formatMoney({ value: owedTotal, currency })}</b>
       )}
-      {converted || owed.length > 1 ? (
-        <span className={styles.split}>
-          <OwedSplit owed={owed} plain={plain} />
-        </span>
-      ) : null}
+      <span className={styles.split}>{converted || owed.length > 1 ? <OwedSplit owed={owed} plain={plain} /> : BLANK}</span>
     </span>
   );
 }
@@ -86,8 +86,6 @@ function CupoCell({ cupo, currency, withTotal }: { cupo: CcGroupLaneCardDto["cup
   );
 }
 
-const BLANK = "\u00a0";
-
 const ALIGN_CLASS = { center: undefined, start: styles.alignStart, end: styles.alignEnd } as const;
 
 /** A tick label near an end of the axis ends (or, the first, starts) at its day, inside the lane. */
@@ -96,29 +94,20 @@ function tickClass(share: number): string | undefined {
 }
 
 function samePlacements(a: readonly LaneLabelPlacement[] | null, b: readonly LaneLabelPlacement[]): boolean {
-  return a != null && a.length === b.length && a.every((p, i) => p.align === b[i]!.align && p.tier === b[i]!.tier);
+  return a != null && a.length === b.length && a.every((p, i) => p.align === b[i]!.align && p.hidden === b[i]!.hidden);
 }
 
 /**
  * A card's lane: the shared date axis with today marked and each event on its day — a close
  * (ring) and the pay-bys (filled), kind over the dot, amount under it. The labels are placed in
- * pixels (`laneLabelLayout`, from the lane's width and each label's measured width, again when the
- * lane resizes): centred, or turned to one side to stay inside the lane and clear of a near
- * neighbour, so every amount stays on one line; only an event with no side clear drops to a second
- * tier. The lane reports whether it needs that tier (`onTwoTiers`), and the list makes every lane
- * that tall (`twoTiers`) so its rows stay one height (layout only).
+ * pixels (`laneLabelLayout`, from the lane's width, each label's measured width and its rank, again
+ * when the lane resizes): centred, or turned to one side to stay inside the lane and clear of a near
+ * neighbour, so every amount stays on one line. The lane is one height: a label with no clear side
+ * is hidden (the lower rank gives way: an amount due on a closed bill, then the close, then an open
+ * bill's estimate). Every dot is a button whose hover / tap card (`HoverPopover`) states the event's
+ * kind, date, bill and amount, so a hidden label stays reachable on every device.
  */
-function Lane({
-  card,
-  axis,
-  twoTiers,
-  onTwoTiers,
-}: {
-  card: CcGroupLaneCardDto;
-  axis: CcGroupLanesResponse["axis"];
-  twoTiers: boolean;
-  onTwoTiers: (accountId: number, needs: boolean) => void;
-}) {
+function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResponse["axis"] }) {
   const { t, i18n } = useTranslation();
   const color = `rgb(${card.color_rgb})`;
   const laneRef = useRef<HTMLDivElement>(null);
@@ -142,6 +131,7 @@ function Lane({
       const next = laneLabelLayout(
         events.map((ev) => Number(ev.dataset.share) * laneWidth),
         widths,
+        events.map((ev) => Number(ev.dataset.rank)),
         laneWidth
       );
       setPlacements((prev) => (samePlacements(prev, next) ? prev : next));
@@ -159,12 +149,6 @@ function Lane({
       ro?.disconnect();
     };
   }, [eventsKey, card.billing_currency, i18n.language]);
-  const needsTwoTiers = placements?.some((p) => p.tier === 1) ?? false;
-  const accountId = card.account_id;
-  useLayoutEffect(() => {
-    onTwoTiers(accountId, needsTwoTiers);
-    return () => onTwoTiers(accountId, false);
-  }, [accountId, needsTwoTiers, onTwoTiers]);
   const kindLabel = (e: CcGroupLaneEventDto) =>
     e.kind === "close"
       ? t("accountDetail.creditCard.glance.closes")
@@ -172,38 +156,45 @@ function Lane({
         ? t("groupPage.creditCardLanes.overdue")
         : t("accountDetail.creditCard.glance.payBy");
   return (
-    <div ref={laneRef} className={cn(styles.lane, twoTiers && styles.laneTwoTiers)}>
+    <div ref={laneRef} className={styles.lane}>
       <div className={styles.rail} />
       <div className={styles.today} style={{ left: `${axis.today_share * 100}%` }} />
       {card.events.map((e, i) => {
         const placed = placements?.[i];
-        const tier1 = placed?.tier === 1;
-        const amount = (
-          <b className="mono">
-            {e.estimate ? "≈" : ""}
-            {formatMoney({ value: e.amount, currency: card.billing_currency })}
-          </b>
-        );
+        const amount = `${e.estimate ? "≈" : ""}${formatMoney({ value: e.amount, currency: card.billing_currency })}`;
+        const label = t("groupPage.creditCardLanes.eventLabel", { kind: kindLabel(e), date: e.iso, amount });
         return (
           <span
             key={`${e.kind}-${e.billing_month}`}
             data-lane-event
             data-share={e.share}
+            data-rank={laneEventRank(e)}
             className={cn(
               styles.event,
               placed && ALIGN_CLASS[placed.align],
-              tier1 && styles.tier1,
+              placed?.hidden && styles.labelHidden,
               e.kind === "pay_by" && e.days < 0 && styles.overdue
             )}
             style={{ left: `${e.share * 100}%`, "--lane-color": color } as CSSProperties}
-            title={`${e.iso} · ${formatMonthShortLabel(e.billing_month)}${e.estimate ? ` · ${t("groupPage.creditCardLanes.estimateHint")}` : ""}`}
           >
-            {/* First tier: kind over the dot, amount under it; second tier: the dot, then amount and
-                kind under the first tier's amount line. */}
-            {tier1 ? null : <em>{kindLabel(e)}</em>}
-            <i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />
-            {amount}
-            {tier1 ? <em>{kindLabel(e)}</em> : null}
+            {/* The labels are what the dot's button names; a hidden one keeps its width for the layout. */}
+            <em aria-hidden>{kindLabel(e)}</em>
+            <HoverPopover
+              className={styles.dotButton}
+              ariaLabel={label}
+              trigger={<i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />}
+            >
+              <span className={styles.eventCard}>
+                <span>{label}</span>
+                <span className={styles.eventCardSub}>
+                  {t("groupPage.creditCardLanes.eventBill", { month: formatMonthShortLabel(e.billing_month) })}
+                </span>
+                {e.estimate ? <span className={styles.eventCardSub}>{t("groupPage.creditCardLanes.estimateHint")}</span> : null}
+              </span>
+            </HoverPopover>
+            <b className="mono" aria-hidden>
+              {amount}
+            </b>
           </span>
         );
       })}
@@ -221,8 +212,8 @@ function Lane({
 /**
  * A card's row in the nav frame: its name, swatch and link as the loaded row draws them; the sub
  * line, the owed and cupo figures and the lane's events blank, each in the element the loaded row
- * puts there, so the row is the loaded row's height at every width (on a phone, a card owing in
- * one currency in the display unit draws its owed figure on one line, 17px shorter).
+ * puts there, so the row is the loaded row's height at every width (the owed figure is two lines
+ * in every row, loaded or framed).
  */
 function FramedRow({ card }: { card: CcGroupLaneCardDto }) {
   return (
@@ -234,8 +225,7 @@ function FramedRow({ card }: { card: CcGroupLaneCardDto }) {
         </Link>
         <span className={styles.sub}>{BLANK}</span>
       </span>
-      {/* The owed figure keeps its second line (the card's own currencies under the unit's value,
-          or its two sides): on a phone the cupo sits under it, so that line sets the row's height. */}
+      {/* The owed figure's two lines, as every loaded row draws them. */}
       <span className={cn(styles.owed, "mono")}>
         <b>{BLANK}</b>
         <span className={styles.split}>{BLANK}</span>
@@ -264,7 +254,7 @@ function FramedRow({ card }: { card: CcGroupLaneCardDto }) {
  *
  * `framed`: `data` is the nav tree's frame (`emptyCcGroupLanes` with the group's node), drawn while
  * the first payload loads — each card's name, colour and link, every figure blank at the loaded
- * row's height (the sub line, the owed and cupo lines, the lane's two tiers), so the rows fill in
+ * row's height (the sub line, the owed figure's two lines, the cupo line, the lane), so the rows fill in
  * where they stand when the payload lands.
  */
 export function CreditCardGroupLanes({
@@ -278,18 +268,6 @@ export function CreditCardGroupLanes({
 }) {
   const { t } = useTranslation();
   const unit = data.unit;
-  // The cards whose lane needs a second tier: while any does, every lane is that tall.
-  const [twoTierCards, setTwoTierCards] = useState<ReadonlySet<number>>(() => new Set());
-  const onTwoTiers = useCallback((accountId: number, needs: boolean) => {
-    setTwoTierCards((prev) => {
-      if (prev.has(accountId) === needs) return prev;
-      const next = new Set(prev);
-      if (needs) next.add(accountId);
-      else next.delete(accountId);
-      return next;
-    });
-  }, []);
-  const twoTiers = twoTierCards.size > 0;
   const n = data.cards.length;
   const frames = new Set(data.cards.map((c) => c.billing_currency));
   if (n === 0 && !loading) return <p className="muted">{t("groupPage.creditCardLanes.noCards")}</p>;
@@ -324,7 +302,7 @@ export function CreditCardGroupLanes({
           </span>
           {/* Blank, the total's owed keeps its per-currency line (a card owing in two currencies). */}
           {n === 0 || framed ? (
-            <span className={styles.owed}>
+            <span className={cn(styles.owed, "mono")}>
               <b>{BLANK}</b>
               <span className={styles.split}>{BLANK}</span>
             </span>
@@ -352,7 +330,7 @@ export function CreditCardGroupLanes({
                     {card.name}
                   </Link>
                   <span className={styles.sub}>
-                    {card.previous == null ? null : card.previous.paid ? (
+                    {card.previous == null ? BLANK : card.previous.paid ? (
                       <span className={styles.paid}>
                         ✓ {t("groupPage.creditCardLanes.paidMonth", { month: formatMonthShortLabel(card.previous.billing_month) })}
                       </span>
@@ -370,7 +348,7 @@ export function CreditCardGroupLanes({
                 />
                 <CupoCell cupo={card.cupo} currency={card.billing_currency} withTotal={false} />
                 <span className={styles.laneCol}>
-                  <Lane card={card} axis={data.axis} twoTiers={twoTiers} onTwoTiers={onTwoTiers} />
+                  <Lane card={card} axis={data.axis} />
                 </span>
               </div>
             ))}
