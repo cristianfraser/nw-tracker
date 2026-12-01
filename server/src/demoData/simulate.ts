@@ -2530,6 +2530,19 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     /* purchases in cuotas on the US card (its issuer's plan product) */
     if (usCard && usCardOpen(month)) for (const p of us.usCardPlans) if (monthOf(p.date) === month) cardPlanAbroad(usCard.key, p);
 
+    /* purchases partly returned: the purchase, then the store's credit (both one-offs, out of the band's average) */
+    if (usCard && usCardOpen(month)) {
+      for (const r of us.usCardReturns) {
+        if (r.refund.usd >= r.usd || r.refund.date <= r.date) throw new Error(`demo: the return of ${r.merchant} must refund part of it, after it`);
+        if (monthOf(r.date) === month) usSpend(r.date, r.merchant, r.category, r.usd, true);
+        if (monthOf(r.refund.date) === month && r.refund.date <= today) {
+          const usd = cents(r.refund.usd);
+          cardPurchase({ card: usCard.key, date: r.refund.date, merchant: r.merchant, category: r.category, currency: "usd", amount: -usd });
+          usExpenseByMonth.set(month, cents((usExpenseByMonth.get(month) ?? 0) + usd));
+        }
+      }
+    }
+
     /* the euro card: the Portuguese course, the stays in Europe and their one-offs, the purchases in cuotas */
     if (us.europe && euCard && euCardOpen(month)) {
       const eu = us.europe;

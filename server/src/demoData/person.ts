@@ -225,9 +225,24 @@ export type UsLife = {
    * principal in dollars, the count and the issuer's fixed monthly rate (0: no interest).
    */
   usCardPlans: CardPlanAbroad[];
+  /**
+   * Purchases on the US card he partly returned: the store's credit lands on a later day and
+   * prints no reference to its purchase, so the generator links the two as the user would
+   * (`card_refund_links`).
+   */
+  usCardReturns: UsCardReturn[];
+  /**
+   * A purchase the bank voided before billing it (null: none): listed in the open cycle a few days
+   * before `today`, dropped from «por facturar» today and marked «Anulada por el banco»
+   * (`cc_annulled_purchases`, basis `manual`). It never reaches the story's money.
+   */
+  usCardAnnulment: { merchant: string; category: string; usd: number } | null;
   /** The euro card and what he spends on it (null: none). */
   europe: EuropeChapter | null;
 };
+
+/** A one-shot purchase on the US card and the store's partial refund of it. */
+export type UsCardReturn = { date: Ymd; merchant: string; category: string; usd: number; refund: { date: Ymd; usd: number } };
 
 /** A purchase in cuotas on a card of the US chapter, in the card's currency. */
 export type CardPlanAbroad = { date: Ymd; merchant: string; category: string; amount: number; cuotas: number; monthlyRatePct: number };
@@ -316,6 +331,12 @@ const US_LIFE: UsLife = {
     // Camping gear for the winter: six cuotas, no interest; bought in the November cycle, cuota 1 bills in December.
     { date: "2026-11-07", merchant: "REI AUSTIN", category: "hobbies", amount: 1_349, cuotas: 6, monthlyRatePct: 0 },
   ],
+  // A desk and two chairs; one chair went back, refunded twelve days later (the next cycle).
+  usCardReturns: [
+    { date: "2026-09-12", merchant: "CRATE AND BARREL AUSTIN", category: "others", usd: 418.37, refund: { date: "2026-09-24", usd: 129.99 } },
+  ],
+  // Concert tickets the seller cancelled before the bank billed them.
+  usCardAnnulment: { merchant: "TICKETMASTER AUSTIN", category: "fun", usd: 186.5 },
   europe: EUROPE,
 };
 
@@ -754,6 +775,11 @@ export type Person = {
   /** Days of generated ingest history (scheduler runs, run messages, bank checks) before today. */
   ingestHistoryDays: number;
   /**
+   * The months whose supermarket card charges (Lider, Jumbo) left a receipt on file: Lider's mailed
+   * boleta, a photo of Jumbo's paper one (`groceryReceipts.ts`); null: none.
+   */
+  groceryReceipts: { from: Month; to: Month } | null;
+  /**
    * The tax residency he declares, oldest first (docs/demo-app-features-plan.md §1): the F22 reads it
    * — Chile the whole year, a non-resident year under the Impuesto Adicional, or the departure year
    * split at the declared day. Empty: a Chilean tax resident throughout, undeclared.
@@ -807,6 +833,8 @@ export const DEMO_PERSON: Person = {
   // (US$345k–575k) leaves room on both sides.
   netWorthTargetUsd: 460_000,
   ingestHistoryDays: 45,
+  // His last year in Santiago, before the move.
+  groceryReceipts: { from: "2023-04", to: "2024-03" },
   // Born in Chile; the move to Austin is the declared change (the first US stub is 2024-04-19). The
   // PFIC side of the story (the money-market fund, the IPSA ETF) stays as it is: Form 8621
   // mark-to-market is wave R2's work.
@@ -891,6 +919,8 @@ export function testPerson(today: Ymd): Person {
     netWorthTargetUsd: null,
     // A few nights only: the suite exercises the writer without paying for weeks of runs.
     ingestHistoryDays: 3,
+    // Two months, so the suite exercises the receipt writer.
+    groceryReceipts: { from: back(3), to: back(2) },
     // Undeclared: a Chilean tax resident, as every F22 fixture of the suite assumes.
     taxResidency: [],
   };

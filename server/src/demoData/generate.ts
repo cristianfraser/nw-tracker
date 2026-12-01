@@ -111,6 +111,8 @@ import {
 import { DEMO_US_BANK_ISSUER } from "../taxFacts/payers.js";
 import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invariants.js";
 import { writeIngestHistory } from "./ingestHistory.js";
+import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
+import { writeGroceryReceipts } from "./groceryReceipts.js";
 import {
   aprilSettlementsFromTaxModules,
   settlementDifferences,
@@ -717,6 +719,9 @@ function seedCategoryRules(ledger: Ledger, ids: Map<Acct, number>): void {
   if (ledger.person.cards.length > 0) {
     for (const [merchant, slug] of ledger.categoryByMerchant) setExpenseCategoryRule(normalizeCcExpenseMerchantKey(merchant), null, cat(slug));
   }
+  // The annulled purchase is no story spending (`cardStories.ts`), so no ledger line set its rule.
+  const annulled = ledger.person.us?.usCardAnnulment;
+  if (annulled) setExpenseCategoryRule(normalizeCcExpenseMerchantKey(annulled.merchant), null, cat(annulled.category));
   if (ids.has("checking") || ids.has("vista")) {
     for (const [desc, slug] of ledger.categoryByCheckingDescription) setExpenseCategoryRule(normalizeCcExpenseMerchantKey(desc), null, cat(slug));
   }
@@ -878,6 +883,9 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
 
   for (const c of person.cards) recomputeCcBillingMonthBalances(ids.get(`card:${c.key}` as Acct)!);
   seedCategoryRules(ledger, ids);
+  // After the rules: a credit still «sin categoría» takes its purchase's when linked.
+  linkDemoCardRefunds(ledger, ids);
+  writeGroceryReceipts(ledger, market);
   ensureAccountSyncSourcesSeeded();
   seedNavTree();
   applyColors(ids);
@@ -915,7 +923,16 @@ function writeLife(
 
   const cards = applyCanonicalCardStatements(renderCardStatements(ledger), { dryRun: false, full: true });
   if (cards.problems.length) throw new Error(`demo: card statements: ${cards.problems.join("; ")}`);
-  for (const o of renderOpenCycle(ledger)) importCcListingLines(ids.get(`card:${o.card.key}`)!, o.listing, "cc_web_paste");
+  const openCycle = renderOpenCycle(ledger);
+  // The purchase the bank voids today is listed with the rest of its card's open cycle first.
+  const annulment = demoAnnulmentLine(ledger, today);
+  if (annulment) {
+    const listed = openCycle.find((o) => o.card.key === annulment.card.key);
+    if (listed) listed.listing.lines.push(annulment.line);
+    else openCycle.push({ card: annulment.card, listing: { lines: [annulment.line], errors: [] } });
+  }
+  for (const o of openCycle) importCcListingLines(ids.get(`card:${o.card.key}`)!, o.listing, "cc_web_paste");
+  if (annulment) markDemoAnnulment(ids, annulment, today);
 
   const candidates = listCcPaymentMirrorCandidates().filter((c) => !c.blocked);
   if (candidates.length > 0) convertCcPaymentMirrors(candidates.map((c) => ({ out_movement_id: c.out.movement_id, statement_line_id: c.evidence.statement_line_id, statement_id: c.evidence.statement_id })));

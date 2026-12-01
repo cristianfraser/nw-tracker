@@ -193,6 +193,8 @@ export function renderCardStatements(ledger: Ledger): CardCanonicalStatement[] {
 function abroadStatement(s: CardStatement, card: CardDef): CardCanonicalStatement {
   const document = `import:demo-statement|${card.last4}|${s.currency}|${s.close}`;
   const fees = s.lines.filter((l) => l.fee).reduce((a, l) => a + l.amount, 0);
+  // A store's credit (a returned purchase) is an abono beside the payment, never netted into compras.
+  const credits = -s.lines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0);
   const coin = (n: number) => Math.round(n * 100) / 100;
   const section = "international_usd";
   let i = 0;
@@ -273,9 +275,9 @@ function abroadStatement(s: CardStatement, card: CardDef): CardCanonicalStatemen
     header: {
       ...EMPTY_CARD_STATEMENT_HEADER,
       saldo_anterior: coin(s.saldoAnterior),
-      abono: coin(-s.paidPrevious),
+      abono: coin(-s.paidPrevious - credits),
       // The purchases and the cuotas billed; the issuer's own charges (a yearly fee) beside them.
-      compras_cargos: coin(s.facturado - fees),
+      compras_cargos: coin(s.facturado - fees + credits),
       deuda_total: coin(s.saldoAnterior - s.paidPrevious + s.facturado),
       monto_facturado: coin(s.facturado),
       next_period_from: ddmmyyyy(s.close),

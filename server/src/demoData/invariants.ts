@@ -2,6 +2,7 @@
  * What must hold after a synthetic database is generated. A failure throws (the build fails; the live demo
  * keeps its previous version). The report is printed by the generate script.
  */
+import { LISTING_SOURCE_KINDS_SQL } from "../ccStatementSourceKind.js";
 import { foreignCashBalanceAt } from "../foreignCashAccounts.js";
 import type { EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
 import { db } from "../db.js";
@@ -572,8 +573,8 @@ function checkProperties(ledger: Ledger, ids: Map<Acct, number>, market: MarketR
 
 /**
  * The cards of the US chapter (the dollar card and the euro card), each in its issuer's one
- * currency: every statement bills exactly its charges (the purchases, the issuer's fees and the
- * cuotas it prints, a 00/N row billing nothing) and carries the previous one's payment as a line,
+ * currency: every statement bills exactly its charges (the purchases less a store's credits, the
+ * issuer's fees and the cuotas it prints, a 00/N row billing nothing) and carries the previous one's payment as a line,
  * and every payment is a transfer from US checking to the card on the payment day for the payment
  * (the euro card's in dollars, its counter leg the euros paid).
  */
@@ -592,10 +593,10 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     const statements = db
       .prepare(
         `SELECT s.id, s.statement_date, s.monto_facturado,
-                COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.amount > 0), 0) AS charges,
+                COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
                 COALESCE((SELECT SUM(l.cuota_amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
                 (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
-           FROM cc_statements s WHERE s.account_id = ?`
+           FROM cc_statements s WHERE s.account_id = ? AND s.source_kind NOT IN ${LISTING_SOURCE_KINDS_SQL}`
       )
       .all(cardId) as { id: number; statement_date: string; monto_facturado: number; charges: number; cuotas: number; lines: number }[];
     const story = ledger.statements.filter((s) => s.card === card.key);
@@ -609,7 +610,7 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     const paymentLines = db
       .prepare(
         `SELECT l.transaction_date AS day, l.amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-          WHERE s.account_id = ? AND l.currency = ? AND l.installment_flag = 0 AND l.amount < 0`
+          WHERE s.account_id = ? AND l.currency = ? AND l.installment_flag = 0 AND l.kind = 'card_payment'`
       )
       .all(cardId, frame) as { day: string; amount: number }[];
     // What reached the card in its own currency: the transfer's amount, or its counter leg (the euros a dollar autopay bought).
