@@ -61,6 +61,12 @@
   scroll-margin-top: calc(var(--market-ticker-height) + 0.75rem);
 }
 
+/* What names a holiday (its day number, its line): the cell edge's red, whitened to a soft rose
+   that sits between a plain day's grey and today's white. */
+.monthTile {
+  --holiday-ink: color-mix(in oklch, var(--negative) 38%, color-mix(in oklch, var(--text) 70%, var(--muted)));
+}
+
 .monthHeading {
   display: flex;
   flex-wrap: wrap;
@@ -150,9 +156,9 @@ button.cell {
   background: color-mix(in srgb, var(--negative) 10%, var(--surface));
 }
 
-/* Its number in the edge's red, whitened so it reads. */
+/* Its number in the holiday ink. */
 .cellHoliday .number {
-  color: color-mix(in srgb, var(--negative) 40%, var(--text));
+  color: var(--holiday-ink);
 }
 
 .cellPast {
@@ -333,10 +339,10 @@ button.cell {
   color: var(--muted);
 }
 
-/* A holiday's line: the off-red of its day's cell. */
+/* A holiday's line: the ink of its day's number. */
 .holiday,
 .holiday .kind {
-  color: color-mix(in srgb, var(--negative) 55%, var(--muted));
+  color: var(--holiday-ink);
 }
 
 /* A phone: the kind goes above the name. */
