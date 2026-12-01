@@ -10,11 +10,12 @@
  * - salary: the month in progress from the flows overview's cached income projection (never a
  *   second simulation), later months as the pay day alone from the declared regimes;
  * - holidays: the Chile table (`chileHolidayKey`);
- * - arrivals: `pendingArrivalEvents`, empty until pending arrivals exist (plan phase C2).
+ * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`).
  *
  * Amounts stay in their own currency; `calendarPayload.ts` converts them into the display unit.
  */
-import type { CalendarCertainty, CalendarEventDto, CalendarEventKind, CalendarEventStatus } from "nw-tracker-contracts/dto";
+import type { CalendarCertainty, CalendarEventDto, CalendarEventKind, CalendarEventStatus, PendingArrivalDto } from "nw-tracker-contracts/dto";
+import { listPendingArrivals } from "../pendingArrivals.js";
 import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
@@ -199,7 +200,7 @@ const SALARY_OVERVIEW_UNIT = HOME_CURRENCY;
  * window carry each expected payslip's pay day alone. Returns the events and how many salaries of
  * the month in progress could not be simulated.
  */
-function salaryEvents(today: string, range: CalendarRange): { events: CalendarEvent[]; errors: number } {
+export function salaryEvents(today: string, range: CalendarRange): { events: CalendarEvent[]; errors: number } {
   const events: CalendarEvent[] = [];
   const currentMonth = today.slice(0, 7);
   let errors = 0;
@@ -287,12 +288,38 @@ function holidayEvents(today: string, range: CalendarRange): CalendarEvent[] {
 }
 
 /**
- * Money requested and not landed yet (docs/calendar-plan.md §2.3). No source yet: phase C2 adds
- * `pendingArrivals.ts` (`listPendingArrivals(today)`) and maps each pending arrival here — kind
- * `arrival`, direction `in`, `expected_on` as its date, status `late` past it.
+ * Money requested and not landed yet (docs/calendar-plan.md §2.3), from `listPendingArrivals`, the
+ * one reader: kind `arrival`, direction `in`, on its expected day (a late one is placed on today by
+ * the payload). The day is `expected` when the source states it, else `estimated`; the amount
+ * `expected`, or `estimated` when the source says it may still vary. Named by the account it lands
+ * in, linking to it, with where it comes from (the goal as printed) as its detail.
  */
-export function pendingArrivalEvents(_today: string, _range: CalendarRange): CalendarEvent[] {
-  return [];
+export function pendingArrivalEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  return listPendingArrivals(today)
+    .filter((a) => a.status === "late" || a.expected_on <= range.to)
+    .map((a) => pendingArrivalEvent(a, today));
+}
+
+export function pendingArrivalEvent(a: PendingArrivalDto, today: string): CalendarEvent {
+  const routeAccount = a.to_account_id ?? a.from_account_id;
+  return {
+    key: `arrival|${a.id}`,
+    kind: "arrival",
+    date: a.expected_on,
+    date_kind: "on",
+    date_certainty: a.expected_on_stated ? "expected" : "estimated",
+    direction: "in",
+    amount: a.amount,
+    owed_by_currency: null,
+    amount_certainty: a.amount_final ? "expected" : "estimated",
+    counts_in_totals: true,
+    status: a.status === "late" ? "late" : statusOfDate(a.expected_on, today),
+    // Named by the account it lands in, «from <goal>» beside it; with no account, by where it comes from.
+    name: a.to_account_id == null ? a.from_label : accountName(a.to_account_id),
+    detail: a.to_account_id == null ? null : { kind: "arrival", from_label: a.from_label },
+    route_path: routeAccount == null ? null : accountRoutePath(routeAccount),
+    source: { type: "pending_arrival", ref: String(a.id) },
+  };
 }
 
 export type CalendarEvents = {

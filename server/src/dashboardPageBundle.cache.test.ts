@@ -28,6 +28,9 @@ vi.mock("./upcomingPayments.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./upcomingPayments.js")>()),
   buildUpcomingPayments: vi.fn(() => []),
 }));
+vi.mock("./calendar/upcomingIncoming.js", () => ({
+  withUpcomingIncoming: vi.fn((block: unknown) => block),
+}));
 vi.mock("./fxCoverage.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./fxCoverage.js")>()),
   buildFxCoverageWithConversionWarnings: vi.fn(() => ({})),

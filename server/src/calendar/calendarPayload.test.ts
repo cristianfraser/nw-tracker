@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { addCalendarMonths } from "nw-tracker-contracts";
+import { afterEach, describe, expect, it } from "vitest";
+import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
+import { db } from "../db.js";
+import { withUpcomingIncoming } from "./upcomingIncoming.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { InputError } from "../inputError.js";
 import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
@@ -72,9 +74,48 @@ describe("calendar payload", () => {
     );
   });
 
-  it("carries no arrival until pending arrivals have a source", () => {
-    const range = calendarRange(MONTH, 6, TODAY);
-    expect(pendingArrivalEvents(TODAY, range)).toEqual([]);
-    expect(buildCalendarEvents(TODAY, range).events.some((e) => e.kind === "arrival")).toBe(false);
+});
+
+describe("calendar and «Próximos pagos»: pending arrivals", () => {
+  const REF = "<vitest-cal-arrival-";
+  function insertArrival(tag: string, o: { amount: number; expectedOn: string; final: boolean }): number {
+    db.prepare(
+      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_label, amount, currency, amount_final, expected_on, expected_on_stated, state)
+       VALUES ('manual', ?, ?, 'vitest Cal Goal', ?, 'clp', ?, ?, 1, 'pending')`
+    ).run(`${REF}${tag}>`, `${TODAY}T12:00:00Z`, o.amount, o.final ? 1 : 0, o.expectedOn);
+    return (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
+  }
+  afterEach(() => {
+    db.prepare(`DELETE FROM pending_arrivals WHERE source_ref LIKE ?`).run(`${REF}%`);
+  });
+
+  it("makes each pending arrival an event: money in, on its day, late ones on today", () => {
+    const soon = insertArrival("soon", { amount: 123_456, expectedOn: addDaysIso(TODAY, 3), final: true });
+    const late = insertArrival("late", { amount: 7_890, expectedOn: addDaysIso(TODAY, -2), final: false });
+    const range = calendarRange(MONTH, 2, TODAY);
+    const events = new Map(pendingArrivalEvents(TODAY, range).map((e) => [e.key, e]));
+    const s = events.get(`arrival|${soon}`)!;
+    expect(s).toMatchObject({ kind: "arrival", direction: "in", date: addDaysIso(TODAY, 3), amount: { value: 123_456, currency: "clp" } });
+    expect(s.amount_certainty).toBe("expected");
+    const l = events.get(`arrival|${late}`)!;
+    expect(l.status).toBe("late");
+    expect(l.amount_certainty).toBe("estimated");
+
+    const calendar = buildCalendarPayloadFor("clp", MONTH, 2, TODAY);
+    const todayDay = calendar.months[0]!.days.find((d) => d.date === TODAY)!;
+    expect(todayDay.events.map((e) => e.key)).toContain(`arrival|${late}`);
+    expect(calendar.overdue.map((e) => e.key)).not.toContain(`arrival|${late}`);
+  });
+
+  it("lists arrivals in the home tile's month as incoming, outside the month's total", () => {
+    const soon = insertArrival("tile", { amount: 50_000, expectedOn: TODAY, final: true });
+    const base = buildUpcomingPayments(TODAY, "clp");
+    const tile = withUpcomingIncoming(base, TODAY, "clp");
+    const month = tile.months.find((m) => m.pay_month === MONTH)!;
+    expect(month.incoming.map((i) => i.key)).toContain(`arrival|${soon}`);
+    expect(month.incoming.find((i) => i.key === `arrival|${soon}`)).toMatchObject({ kind: "arrival", status: "today", amount_in_unit: 50_000 });
+    const baseTotal = base.months.find((m) => m.pay_month === MONTH)?.total ?? 0;
+    expect(month.total).toBe(baseTotal);
+    expect(buildCalendarEvents(TODAY, calendarRange(MONTH, 1, TODAY)).events.some((e) => e.key === `arrival|${soon}`)).toBe(true);
   });
 });

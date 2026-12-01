@@ -600,8 +600,12 @@
       "kindHoaShort": "GG. CC.",
       "billingMonthHint": "Facturación {{month}}",
       "kindContribuciones": "Contribuciones",
-      "showMore": "Ver más",
-      "kindMortgage": "Dividendo"
+      "kindMortgage": "Dividendo",
+      "showCalendar": "Ver calendario",
+      "incomingLateHint": "Esperado el {{date}} y aún no llega.",
+      "incomingExpectedHint": "Esperado el {{date}}.",
+      "incomingEstimatedHint": "Estimado: el monto aún puede variar.",
+      "incomingLabel": "Por recibir"
     },
     "chartGranularityLabel": "Período:",
     "rangeLabel": "Rango:",
@@ -691,6 +695,7 @@
     }
   },
   "calendar": {
+    "arrivalFrom": "desde {{label}}",
     "title": "Calendario",
     "toPay": "Por pagar",
     "arriving": "Por recibir",

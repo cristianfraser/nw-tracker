@@ -36,7 +36,7 @@ const KIND_ORDER: Record<CalendarEventKind, number> = {
   holiday: 9,
 };
 
-function compareEvents(a: CalendarEventDto, b: CalendarEventDto): number {
+export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto): number {
   const urgent = (e: CalendarEventDto) => (e.status === "overdue" || e.status === "late" ? 0 : 1);
   const inFirst = (e: CalendarEventDto) => (e.direction === "in" ? 0 : 1);
   return (
@@ -123,7 +123,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     let monthOut = 0;
     let monthIn = 0;
     for (let day = `${month}-01`; day <= last; day = addDaysIso(day, 1)) {
-      const dayEvents = (byDay.get(day) ?? []).sort(compareEvents);
+      const dayEvents = (byDay.get(day) ?? []).sort(compareCalendarEvents);
       let out = 0;
       let inn = 0;
       for (const e of dayEvents) {
@@ -158,7 +158,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     today,
     months: outMonths,
     next_seven_days: { out_total: roundToCurrency(weekOut, unit), in_total: roundToCurrency(weekIn, unit) },
-    overdue: overdue.sort(compareEvents),
+    overdue: overdue.sort(compareCalendarEvents),
     income_projection_errors: built.income_projection_errors,
   };
 }

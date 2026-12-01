@@ -5,7 +5,7 @@ import type { UpcomingPaymentDetailDto } from "./creditCard.js";
 
 /**
  * What a calendar event is (server `calendar/calendarEvents.ts`, the only place events are made;
- * docs/calendar-plan.md §2.1). `document` is reserved for a later phase; `arrival` has no source yet.
+ * docs/calendar-plan.md §2.1). `document` is reserved for a later phase.
  */
 export type CalendarEventKind =
   /** A facturación's pay-by, what it still owes. */

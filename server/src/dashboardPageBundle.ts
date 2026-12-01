@@ -10,6 +10,8 @@ import { buildFxCoverageWithConversionWarnings, type FxCoverage } from "./fxCove
 import { clearFxConversionWarnings } from "./fxConversionWarnings.js";
 import { timeHeavy, timeHeavyAsync, HeavyWork } from "./heavyWork.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
+import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 
 export type { FxCoverage };
 
@@ -58,14 +60,19 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
   );
   await nextMacrotask();
   return withPortfolioGroupIndex(() => {
-    const upcomingPayments = buildUpcomingPayments(undefined, unit);
+    const today = chileCalendarTodayYmd();
+    const upcoming = buildUpcomingPayments(today, unit);
+    // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Read
+    // before the money coming in is added: that reads the flows overview (the expected salary), a
+    // cached payload whose conversions would otherwise reach this bundle's warnings only when it is
+    // built fresh.
+    const fxCoverage = buildFxCoverageWithConversionWarnings(unit);
     return {
       dash,
       ts: tsRaw,
-      // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency.
-      fx_coverage: buildFxCoverageWithConversionWarnings(unit),
+      fx_coverage: fxCoverage,
       inversionesPerf,
-      upcoming_payments: upcomingPayments,
+      upcoming_payments: withUpcomingIncoming(upcoming, today, unit),
     };
   });
 }

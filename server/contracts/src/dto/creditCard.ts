@@ -113,6 +113,27 @@ export type AutomaticRecurringDto = {
  * is stated in (`amount`) and in the bundle's display unit (`*_in_unit`, at today's mid rate); a
  * month's `total` sums its bills in the display unit.
  */
+/**
+ * Money expected in, beside «Próximos pagos»' payments (server `calendar/upcomingIncoming.ts`): a
+ * calendar event of kind `arrival` or `salary` (the same key, day and amount as on the calendar).
+ */
+export interface UpcomingIncomingDto {
+  key: string;
+  kind: "arrival" | "salary";
+  /** The day it is expected (ISO). */
+  date: string;
+  /** `late`: past its day and not arrived. */
+  status: "upcoming" | "today" | "tomorrow" | "late";
+  /** Where it comes from: the goal as the source printed it, or the employer. */
+  name: string;
+  amount: Money;
+  amount_in_unit: number;
+  /** `estimated`: the amount may still vary (a simulated salary, a retiro to the broker balance). */
+  amount_certainty: "fixed" | "expected" | "estimated";
+  date_certainty: "fixed" | "expected" | "estimated";
+  route_path: string | null;
+}
+
 export type UpcomingPaymentsDto = {
   /** `DTO_SCHEMA_VERSIONS.upcoming_payments`: the client stores this payload under that version. */
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["upcoming_payments"];
@@ -120,9 +141,11 @@ export type UpcomingPaymentsDto = {
   unit: DisplayUnitCode;
   /**
    * Pay months with something due within the server's horizon, oldest first; empty = nothing to
-   * show. `total`: Σ of the items' `amount_in_unit`, in `unit`.
+   * show. `total`: Σ of the items' `amount_in_unit`, in `unit` (what is due; `incoming` is never in it).
+   * `incoming`: money expected in that month (arrivals still pending, the month in progress'
+   * expected salary), as the calendar builds them; a late one sits in the current month.
    */
-  months: { pay_month: string; total: number; items: UpcomingPaymentItemDto[] }[];
+  months: { pay_month: string; total: number; items: UpcomingPaymentItemDto[]; incoming: UpcomingIncomingDto[] }[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];
 };

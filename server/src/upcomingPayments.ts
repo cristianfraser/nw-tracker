@@ -723,6 +723,8 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
   return months.map((m) => ({
     pay_month: m.pay_month,
     total: m.total_in_unit,
+    // Money coming in is added by the home bundle (`calendar/upcomingIncoming.ts`).
+    incoming: [],
     items: m.items.map((it) => {
       const { amount, bounds_clp, bounds_in_unit, card, ...rest } = it;
       let cardDto: UpcomingPaymentsDto["months"][number]["items"][number]["card"] = null;

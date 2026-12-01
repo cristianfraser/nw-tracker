@@ -5,13 +5,19 @@ import { useTranslation } from "../../i18n";
 import { formatCurrency, formatMoney } from "../../format";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabel";
-import type { CcUpcomingPaymentRowDto, Money, UpcomingPaymentDetailDto, UpcomingPaymentItemDto, UpcomingPaymentsDto } from "../../types";
+import type {
+  CcUpcomingPaymentRowDto,
+  Money,
+  UpcomingIncomingDto,
+  UpcomingPaymentDetailDto,
+  UpcomingPaymentItemDto,
+  UpcomingPaymentsDto,
+} from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
-import { Modal } from "../ui/Modal";
 import styles from "./DashboardFlowsSummary.module.css";
 
-/** Pay months shown on the dashboard; «Show more» opens the server's whole horizon in a modal. */
+/** Pay months shown on the dashboard; the calendar (`/calendar`) shows every month. */
 const COLLAPSED_MONTHS = 2;
 
 /**
@@ -173,12 +179,67 @@ function ItemLabel({ item }: { item: UpcomingPaymentItemDto }) {
 }
 
 /**
+ * Money expected in beside the month's payments (an arrival still pending, the expected salary):
+ * «+» before its amount, never in the month's total. A late one keeps its full date, in red; an
+ * estimated amount reads in italics.
+ */
+function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string }) {
+  const { t } = useTranslation();
+  const late = item.status === "late";
+  const { day, suffix } = dayOfMonthLabelParts(item.date);
+  const dateHint = late
+    ? t("dashboard.ccUpcoming.incomingLateHint", { date: item.date })
+    : t("dashboard.ccUpcoming.incomingExpectedHint", { date: item.date });
+  const estimated = item.amount_certainty === "estimated";
+  const label = (
+    <span title={t(`calendar.kinds.${item.kind}`)}>
+      {t(`calendar.kinds.${item.kind}`)} · {item.name}
+    </span>
+  );
+  return (
+    <div className={styles.paymentLine} aria-label={t("dashboard.ccUpcoming.incomingLabel")}>
+      <dt className="muted">
+        {item.route_path ? (
+          <Link to={item.route_path} className="text-link">
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+      </dt>
+      <dd className={styles.due}>
+        {late ? (
+          <span style={{ color: "var(--negative)" }} title={dateHint}>
+            {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
+          </span>
+        ) : (
+          <span className="muted" title={dateHint}>
+            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className="mono">{day}</span>
+            {suffix}
+          </span>
+        )}
+      </dd>
+      {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} /> : null}
+      <dd className={styles.amount}>
+        <span
+          className={estimated ? `mono ${styles.estimate}` : "mono"}
+          title={withUnitHint(estimated ? t("dashboard.ccUpcoming.incomingEstimatedHint") : undefined, item.amount, item.amount_in_unit, unit)}
+        >
+          +{formatMoney(item.amount)}
+        </span>
+      </dd>
+    </div>
+  );
+}
+
+/**
  * «Próximos pagos» on the home dashboard: what is due, grouped by the month it is due in — the
  * cards' facturaciones, the mortgage cuota, gastos comunes, contribuciones and declared payments —
  * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
  * beside its name, its payments below with the date and amount on the right. The first two months
  * show, in a tile with a minimum height (`.upcomingTile`) so the panel does not grow when the data
- * lands or a month lists a payment more; «Show more» opens the whole horizon in a modal. The bills read in their own currency whatever the
+ * lands or a month lists a payment more; «Show more» links to the calendar, which shows every month. Each month also lists the
+ * money expected in (`incoming`: pending arrivals, the expected salary) with a «+», outside its total. The bills read in their own currency whatever the
  * display unit; in another unit the hover adds each amount in it (in the payload's own `unit`). The
  * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
  * `data` is the bundle's block as the page shows it (held across a unit switch or a remount, dimmed,
@@ -195,7 +256,6 @@ export function UpcomingPaymentsPanel({
   error: unknown;
 }) {
   const { t } = useTranslation();
-  const [modalOpen, setModalOpen] = useState(false);
   const { displayUnit } = useDisplayPreferences();
   const data = shown;
   const unit = data?.unit ?? displayUnit;
@@ -215,18 +275,10 @@ export function UpcomingPaymentsPanel({
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
       <UpcomingMonthCards months={allMonths.slice(0, COLLAPSED_MONTHS)} unit={unit} loading={loading || data == null} />
       {allMonths.length > COLLAPSED_MONTHS ? (
-        <button type="button" className={styles.toggle} aria-haspopup="dialog" onClick={() => setModalOpen(true)}>
-          {t("dashboard.ccUpcoming.showMore")}
-        </button>
+        <Link to="/calendar" className={styles.toggle}>
+          {t("dashboard.ccUpcoming.showCalendar")}
+        </Link>
       ) : null}
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={t("dashboard.ccUpcoming.title")}
-        closeAriaLabel={t("common.close")}
-      >
-        {modalOpen ? <UpcomingMonthCards months={allMonths} unit={unit} loading={loading} /> : null}
-      </Modal>
     </PageGridTile>
   );
 }
@@ -251,6 +303,9 @@ function UpcomingMonthCards({
             <span className="mono">{formatCurrency(month.total, unit)}</span>
           </div>
           <dl className={styles.lines}>
+            {month.incoming.map((item) => (
+              <IncomingLine key={item.key} item={item} unit={unit} />
+            ))}
             {month.items.map((item) => (
               <div key={item.key} className={styles.paymentLine}>
                 <dt className="muted">

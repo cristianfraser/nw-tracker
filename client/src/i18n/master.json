@@ -1659,13 +1659,29 @@
         "en": "Contribuciones",
         "es": "Contribuciones"
       },
-      "showMore": {
-        "en": "Show more",
-        "es": "Ver más"
-      },
       "kindMortgage": {
         "en": "Mortgage",
         "es": "Dividendo"
+      },
+      "showCalendar": {
+        "en": "Open the calendar",
+        "es": "Ver calendario"
+      },
+      "incomingLateHint": {
+        "en": "Expected on {{date}} and not arrived yet.",
+        "es": "Esperado el {{date}} y aún no llega."
+      },
+      "incomingExpectedHint": {
+        "en": "Expected on {{date}}.",
+        "es": "Esperado el {{date}}."
+      },
+      "incomingEstimatedHint": {
+        "en": "An estimate: the amount may still vary.",
+        "es": "Estimado: el monto aún puede variar."
+      },
+      "incomingLabel": {
+        "en": "Coming in",
+        "es": "Por recibir"
       }
     },
     "chartGranularityLabel": {
@@ -1900,6 +1916,10 @@
     }
   },
   "calendar": {
+    "arrivalFrom": {
+      "en": "from {{label}}",
+      "es": "desde {{label}}"
+    },
     "title": {
       "en": "Calendar",
       "es": "Calendario"

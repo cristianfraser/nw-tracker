@@ -600,8 +600,12 @@
       "kindHoaShort": "HOA",
       "billingMonthHint": "Statement {{month}}",
       "kindContribuciones": "Contribuciones",
-      "showMore": "Show more",
-      "kindMortgage": "Mortgage"
+      "kindMortgage": "Mortgage",
+      "showCalendar": "Open the calendar",
+      "incomingLateHint": "Expected on {{date}} and not arrived yet.",
+      "incomingExpectedHint": "Expected on {{date}}.",
+      "incomingEstimatedHint": "An estimate: the amount may still vary.",
+      "incomingLabel": "Coming in"
     },
     "chartGranularityLabel": "Period:",
     "rangeLabel": "Range:",
@@ -691,6 +695,7 @@
     }
   },
   "calendar": {
+    "arrivalFrom": "from {{label}}",
     "title": "Calendar",
     "toPay": "To pay",
     "arriving": "Arriving",
