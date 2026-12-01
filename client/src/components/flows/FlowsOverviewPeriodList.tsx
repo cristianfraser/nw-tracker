@@ -162,7 +162,7 @@ export function FlowsOverviewPeriodList({
   function expectedLines(period: string): ReactNode {
     if (!incomeProjection || incomeProjection.period_month !== period) return null;
     const salaryLines = incomeProjection.salaries.map((sal) => (
-      <p key={sal.regime_id} className={cn("muted", styles.expectedNote)}>
+      <p key={`${sal.regime_id}|${sal.expected_on}`} className={cn("muted", styles.expectedNote)}>
         {sal.net_received
           ? t("flows.overview.expectedSalaryReceived", { amount: money(sal.deductions), employer: sal.employer_name })
           : t(sal.late ? "flows.overview.expectedSalaryLate" : "flows.overview.expectedSalary", {
@@ -170,8 +170,8 @@ export function FlowsOverviewPeriodList({
               net: money(sal.net),
               employer: sal.employer_name,
             })}
-        {payslipSegmentsNote(t, sal.segments) ? ` · ${payslipSegmentsNote(t, sal.segments)}` : null}
-        {sal.days_paid < FULL_PAYROLL_MONTH_DAYS ? ` · ${t("incomeRegime.partialMonth", { days: sal.days_paid })}` : null}
+        {sal.segments && payslipSegmentsNote(t, sal.segments) ? ` · ${payslipSegmentsNote(t, sal.segments)}` : null}
+        {sal.days_paid != null && sal.days_paid < FULL_PAYROLL_MONTH_DAYS ? ` · ${t("incomeRegime.partialMonth", { days: sal.days_paid })}` : null}
       </p>
     ));
     const errorLines = incomeProjection.errors.map((err) => (

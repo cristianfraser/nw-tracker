@@ -57,6 +57,8 @@ import { gastosSumMonthForLine, type CcInstallmentGastosMode } from "./ccExpense
 import { buildFlowsCheckingIncomePayload, incomeLineLegs, type FlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { flowDepositRowsInUnit, isPreTaxDepositRow, type FlowDepositRow } from "./flowsDeposits.js";
 import { requireFlowLegsInUnit } from "./flowLegs.js";
+import { convertFlow } from "./rates.js";
+import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import {
   cuotaPayByIsoByAccountBillingMonth,
   listCreditCardMasterAccountIds,
@@ -170,17 +172,21 @@ export type FlowsOverviewPayload = {
 
 /** One expected salary of the month in progress, amounts in the payload's unit. */
 export type FlowsOverviewProjectedSalary = {
+  /** The payroll: `cl` one employer's monthly payslip, `us` one biweekly pay of a US W-2 regime. */
+  jurisdiction: "cl" | "us";
   /** The regime in force at pay day (the last of `regime_ids`). */
   regime_id: number;
-  /** Every regime of the employer the month's one payslip pays, in start order. */
+  /** Every regime of the employer the month's one payslip pays, in start order (a US pay: its regime). */
   regime_ids: number[];
   employer_name: string;
-  /** The expected pay day: the month's last Chile bank day (its last calendar day when the first regime starts after it). */
+  /** The expected pay day: a Chilean payslip's is the month's last Chile bank day (its last calendar day when the first regime starts after it); a US pay's is its pay date. */
   expected_on: string;
-  /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money). */
-  days_paid: number;
-  /** Its contracts and their days, in start order. */
-  segments: SimulatedPayslipSegment[];
+  /** The currency the pay is simulated in (the amounts are in the payload's unit). */
+  currency: string;
+  /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money); null for a US pay. */
+  days_paid: number | null;
+  /** Its contracts and their days, in start order; null for a US pay. */
+  segments: SimulatedPayslipSegment[] | null;
   /** Past its pay day with no salary credit and no payslip. */
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */
@@ -1003,9 +1009,10 @@ export function flowsOverviewRecent(
 }
 
 /**
- * The month in progress' projection in the unit: each peso figure as a peso income credit of today
- * reads (`incomeLineLegs`: dollars at the buy rate on or before today, other units at the mid),
- * rounded to the unit's coin.
+ * The month in progress' projection in the unit: a peso item's figures as a peso income credit of
+ * today reads (`incomeLineLegs`: dollars at the buy rate on or before today, other units at the mid),
+ * an item in another currency (a US pay, in dollars) as a flow of today in that currency
+ * (`convertFlow`); each rounded to the unit's coin.
  */
 function incomeProjectionInUnit(
   projection: IncomeProjection | null,
@@ -1013,28 +1020,32 @@ function incomeProjectionInUnit(
   todayYmd: string
 ): FlowsOverviewIncomeProjection | null {
   if (!projection) return null;
-  const inUnit = (pesos: number, what: string) =>
+  const inUnit = (value: number, currency: string, what: string) =>
     roundToCurrency(
-      requireFlowLegsInUnit(incomeLineLegs({ amount_clp: pesos, amount_usd: null, received_on: todayYmd }), todayYmd, unit, `income projection ${what}`),
+      isHomeCurrency(currency)
+        ? requireFlowLegsInUnit(incomeLineLegs({ amount_clp: value, amount_usd: null, received_on: todayYmd }), todayYmd, unit, `income projection ${what}`)
+        : convertFlow(value, currency, unit, todayYmd),
       unit
     );
   return {
     period_month: projection.period_month,
     salaries: projection.items.map((item) => ({
+      jurisdiction: item.jurisdiction,
       regime_id: item.regime_id,
       regime_ids: item.regime_ids,
       employer_name: item.employer_name,
       expected_on: item.expected_on,
-      days_paid: item.payslip.days_paid,
-      segments: item.payslip.segments,
+      currency: item.currency,
+      days_paid: item.jurisdiction === "cl" ? item.payslip.days_paid : null,
+      segments: item.jurisdiction === "cl" ? item.payslip.segments : null,
       late: item.late,
       net_received: item.net_received,
-      gross: inUnit(item.payslip.gross, "gross"),
-      deductions: inUnit(item.payslip.deductions, "deductions"),
-      net: inUnit(item.payslip.net, "net"),
-      income: inUnit(item.income, "income"),
-      expenses: inUnit(item.expenses, "expenses"),
-      deposits: inUnit(item.deposits, "deposits"),
+      gross: inUnit(item.gross, item.currency, "gross"),
+      deductions: inUnit(item.deductions, item.currency, "deductions"),
+      net: inUnit(item.net, item.currency, "net"),
+      income: inUnit(item.income, item.currency, "income"),
+      expenses: inUnit(item.expenses, item.currency, "expenses"),
+      deposits: inUnit(item.deposits, item.currency, "deposits"),
     })),
     errors: projection.errors.map((e) => ({ regime_id: e.regime_id, employer_name: e.employer_name, code: e.code, message: e.message })),
   };

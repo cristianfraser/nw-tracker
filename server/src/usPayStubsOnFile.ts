@@ -20,13 +20,14 @@ function einDigits(ein: string): string {
  * employer's stubs on file earlier in the pay date's year (`usPayrollYtdFromStubs`).
  */
 export function usPayrollYtdOnFile(ein: string, payDate: string): UsPayrollYtd {
+  return usPayrollYtdFromStubs(usPayStubsOfEmployer(ein, Number(payDate.slice(0, 4))), payDate);
+}
+
+/** The employer's US stubs on file in `year` (its EIN compared by digits), oldest pay date first. */
+export function usPayStubsOfEmployer(ein: string, year: number): UsW2Stub[] {
   const digits = einDigits(ein);
   if (!digits) throw new Error(`US pay stubs: «${ein}» is not an EIN`);
-  const { stubs } = loadUsPayStubsOfYear(Number(payDate.slice(0, 4)));
-  return usPayrollYtdFromStubs(
-    stubs.filter((s) => einDigits(s.ein) === digits),
-    payDate
-  );
+  return loadUsPayStubsOfYear(year).stubs.filter((s) => einDigits(s.ein) === digits);
 }
 
 type StubRow = {

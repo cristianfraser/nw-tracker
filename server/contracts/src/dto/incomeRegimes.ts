@@ -9,7 +9,7 @@
  * the parameters month used, no UF for the pay day, a currency the simulation does not read, no
  * minimum wage stored on or before the month for a payslip with a legal gratification.
  */
-export type RegimeSimulationErrorCode = "no_parameters" | "no_pension_rate" | "no_uf" | "unsupported_currency" | "no_minimum_wage";
+export type RegimeSimulationErrorCode = "no_parameters" | "no_pension_rate" | "no_uf" | "unsupported_currency" | "no_minimum_wage" | "no_us_tax_year";
 
 /** Why the newest payslip cannot be read as a regime: no base-salary line, a line without its kind, an Isapre plan without the payslip's UF. */
 export type PayslipPrefillErrorCode = "no_base_salary" | "line_without_kind" | "plan_without_uf";
@@ -138,15 +138,42 @@ export interface SimulatedPayslipDto {
 /**
  * A regime with the current month's simulated payslip (null when the regime pays no salary this
  * month, or cannot be simulated): its employer's one payslip of the month, the same on every regime
- * of that employer paying days of it. A US regime's stubs are not simulated yet (all three null;
- * docs/us-income-regime-plan.md, W3).
+ * of that employer paying days of it. A US regime has no monthly payslip: `simulated` is null and
+ * `us_pays` lists its biweekly pays of the month, `expected_on` the first one's day.
  */
+/** One line of a simulated US pay stub, in the regime's currency (`memo`: the employer's match, outside the sums). */
+export interface SimulatedUsPayStubLineDto {
+  side: "haber" | "descuento" | "memo";
+  kind: string;
+  label: string;
+  amount: number;
+}
+
+/** A simulated US pay stub, in `currency` (the regime's), to the cent. */
+export interface SimulatedUsPayStubDto {
+  currency: string;
+  gross: number;
+  deductions: number;
+  net: number;
+  lines: SimulatedUsPayStubLineDto[];
+}
+
+/** One biweekly pay of a US regime in the month: on file (its stub is the real one, `stub` null) or simulated. */
+export interface UsRegimePayDto {
+  /** The day the deposit lands (the US bank business day on or before the scheduled date). */
+  pay_date: string;
+  on_file: boolean;
+  stub: SimulatedUsPayStubDto | null;
+}
+
 export type RegimeMonthSimulationDto = {
   simulated: SimulatedPayslipDto | null;
   /** The current month's expected pay day of the employer's payslip; null when the regime pays no salary this month. */
   expected_on: string | null;
   /** Why this month's data cannot simulate the regime; null otherwise. */
   simulation_error: RegimeSimulationErrorDto | null;
+  /** A US regime's pays landing this month, oldest first (empty when none); null for a Chilean regime. */
+  us_pays: UsRegimePayDto[] | null;
 };
 export type ClIncomeRegimeViewDto = ClIncomeRegimeDto & RegimeMonthSimulationDto;
 export type UsIncomeRegimeViewDto = UsIncomeRegimeDto & RegimeMonthSimulationDto;
@@ -172,8 +199,4 @@ export interface IncomeRegimesResponse {
  * `POST /api/income/regimes/simulate`: the current month's payslip of the body's regime combined with
  * the other stored regimes of its employer (all but the body's `id`, the regime being edited), nothing stored.
  */
-export interface IncomeRegimeSimulateResponse {
-  simulated: SimulatedPayslipDto | null;
-  expected_on: string | null;
-  simulation_error: RegimeSimulationErrorDto | null;
-}
+export type IncomeRegimeSimulateResponse = RegimeMonthSimulationDto;

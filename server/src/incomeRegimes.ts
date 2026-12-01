@@ -49,6 +49,8 @@ import { legalHealthClp, payslipHaberIsTaxable, type ClPayslipLineKind, type Pay
 import { RegimeSimulationError, simulatePayslip, type SimulatedPayslip, type SimulatedRegimeLine, type SimulatedSegment } from "./simulatedPayslip.js";
 import { ufProjector } from "./ufProjection.js";
 import { US_FILING_STATUSES, type UsFilingStatus } from "./usLegalParameters.js";
+import { usBiweeklyPayDates } from "./usBankCalendar.js";
+import { usRegimePaysOfMonth } from "./usRegimePays.js";
 import { employerMatchTokens } from "./payrollWorkEarningsLinking.js";
 
 export type IncomeRegimeLine = SimulatedRegimeLine & { position: number };
@@ -609,30 +611,69 @@ export function simulatePayslipGroup(group: PayslipGroup<PayslipGroupRegime>, pe
 
 /** A month's payslip of a regime's employer, or why the data cannot simulate it. */
 export type RegimeMonthSimulation = {
-  /** The employer's payslip of the month (null when it cannot be simulated). */
+  /** The employer's payslip of the month (null when it cannot be simulated, and for a US regime). */
   simulated: SimulatedPayslip | null;
   expected_on: string;
   simulation_error: { code: RegimeSimulationError["code"]; message: string } | null;
+  /** A US regime's pays of the month, oldest first; null for a Chilean regime. */
+  us_pays: UsRegimePayView[] | null;
 };
+
+/** A US pay as the regime view shows it: the deposit day, and the simulated stub unless one is on file. */
+export type UsRegimePayView = {
+  pay_date: string;
+  on_file: boolean;
+  stub: { currency: string; gross: number; deductions: number; net: number; lines: { side: PayslipLineSide; kind: string; label: string; amount: number }[] } | null;
+};
+
+/**
+ * A US regime's month: its pays landing in the month (`usRegimePaysOfMonth`), expected on the first
+ * one's day; null when none lands in it. A pay the law table cannot simulate is the error.
+ */
+function usRegimeMonthSimulation(regime: UsIncomeRegimeDraft, periodMonth: string): RegimeMonthSimulation | null {
+  const dates = usBiweeklyPayDates(regime.pay_anchor_date, `${periodMonth}-01`, monthEndUtcYmd(periodMonth), regime.ends_on);
+  if (dates.length === 0) return null;
+  const expectedOn = dates[0]!.paid;
+  try {
+    const pays = usRegimePaysOfMonth(regime, periodMonth).map(
+      (p): UsRegimePayView => ({
+        pay_date: p.date.paid,
+        on_file: p.on_file,
+        stub: p.stub && {
+          currency: regime.currency,
+          gross: p.stub.gross,
+          deductions: p.stub.deductions,
+          net: p.stub.net,
+          lines: p.stub.lines.map((l) => ({ side: l.side, kind: l.kind, label: l.label, amount: l.amount })),
+        },
+      })
+    );
+    return { simulated: null, expected_on: expectedOn, simulation_error: null, us_pays: pays };
+  } catch (e) {
+    if (!(e instanceof RegimeSimulationError)) throw e;
+    return { simulated: null, expected_on: expectedOn, simulation_error: { code: e.code, message: e.message }, us_pays: [] };
+  }
+}
 
 /**
  * The month's payslip a regime (stored or a draft) is part of: the regime with the OTHER stored
  * regimes of its employer paying days of the month (every one but `selfId`, the stored regime the
- * draft is). Null when the regime pays no day of the month, and for a US regime until its stubs are
- * simulated per pay date (docs/us-income-regime-plan.md, W3).
+ * draft is). Null when the regime pays no day of the month. A US regime has no monthly payslip: its
+ * pays of the month (`usRegimeMonthSimulation`).
  */
 export function regimeMonthSimulation(regime: IncomeRegimeDraft, selfId: number | null, periodMonth: string): RegimeMonthSimulation | null {
-  if (!isClRegime(regime) || !regimePaysMonth(regime, periodMonth)) return null;
+  if (!regimePaysMonth(regime, periodMonth)) return null;
+  if (!isClRegime(regime)) return usRegimeMonthSimulation(regime, periodMonth);
   // The projection's own grouping over every stored Chilean regime, the draft in its stored self's place.
   const self: PayslipGroupRegime = { ...regime, id: selfId };
   const stored: PayslipGroupRegime[] = listClIncomeRegimes().filter((o) => o.id !== selfId);
   const group = payslipGroupsForMonth([...stored, self], periodMonth).find((g) => g.regimes.includes(self))!;
   const expectedOn = groupExpectedPayDay(group.regimes, periodMonth);
   try {
-    return { simulated: simulatePayslipGroup(group, periodMonth), expected_on: expectedOn, simulation_error: null };
+    return { simulated: simulatePayslipGroup(group, periodMonth), expected_on: expectedOn, simulation_error: null, us_pays: null };
   } catch (e) {
     if (!(e instanceof RegimeSimulationError)) throw e;
-    return { simulated: null, expected_on: expectedOn, simulation_error: { code: e.code, message: e.message } };
+    return { simulated: null, expected_on: expectedOn, simulation_error: { code: e.code, message: e.message }, us_pays: null };
   }
 }
 

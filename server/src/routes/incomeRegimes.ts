@@ -23,7 +23,7 @@ const currentMonth = () => chileCalendarTodayYmd().slice(0, 7);
 
 /** A month's simulation as the routes serve it: all null when the regime pays no salary this month. */
 function simulationResponse(sim: RegimeMonthSimulation | null): IncomeRegimeSimulateResponse {
-  return sim ?? { simulated: null, expected_on: null, simulation_error: null };
+  return sim ?? { simulated: null, expected_on: null, simulation_error: null, us_pays: null };
 }
 
 /** The newest payslip's values for a new regime, or why it cannot be read as one. */

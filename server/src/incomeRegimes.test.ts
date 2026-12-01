@@ -6,7 +6,7 @@ import { payrollParametersKind } from "nw-tracker-contracts";
 import { cacheKeyFlowsInputs, cacheKeyFlowsOverview } from "./cacheFamilies.js";
 import { aggregationCacheHasForTest, clearAggregationCache, ensureCacheFresh, getAggregationCached } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { currentMonthIncomeProjection, type ProjectionIncomeLine } from "./incomeProjection.js";
+import { currentMonthIncomeProjection, type ClIncomeProjectionItem, type IncomeProjectionItem, type ProjectionIncomeLine } from "./incomeProjection.js";
 import {
   activeRegimesForMonth,
   createIncomeRegime,
@@ -27,6 +27,10 @@ import {
   type UsIncomeRegimeInput,
 } from "./incomeRegimes.js";
 import { InputError } from "./inputError.js";
+import { employmentPayslipsKind } from "nw-tracker-contracts";
+import { applyEmploymentPayslips } from "./payslipsApply.js";
+import { overrideFxDaily } from "./test/fxDailyFixture.js";
+import { emptyUsPayrollYtd, simulateUsPayStub, type SimulatedUsPayStub } from "./usSimulatedPayStub.js";
 import { applyPayrollParameters, type PayrollParametersRow } from "./payrollParametersApply.js";
 import { registerIncomeRegimeRoutes } from "./routes/incomeRegimes.js";
 import { RegimeSimulationError } from "./simulatedPayslip.js";
@@ -61,6 +65,31 @@ const US: UsIncomeRegimeInput = {
   currency: "usd",
   us_elections: { w4_filing_status: "single", retirement_401k_rate: 0.06, employer_match_rate: 0.04, medical: 100, dental_vision: 10, hsa: 50 },
 };
+
+/** The same job in 2025, a year the US law table lists: Fridays every 14 days from January 3 (July 4 among them). */
+const US_2025: UsIncomeRegimeInput = {
+  ...US,
+  employer_name: `${EMPLOYER} TX`,
+  employer_rut: "89-0000003",
+  starts_on: "2025-01-01",
+  pay_anchor_date: "2025-01-03",
+};
+
+/** July 2025's two pays of `US_2025` with nothing on file: July 4 lands on the 3rd, then the 18th. */
+function stubs2025(): { first: SimulatedUsPayStub; second: SimulatedUsPayStub } {
+  const e = US_2025.us_elections;
+  const elections = {
+    w4: e.w4_filing_status,
+    retirement401kRate: e.retirement_401k_rate,
+    employerMatchRate: e.employer_match_rate,
+    medical: e.medical,
+    dentalVision: e.dental_vision,
+    hsa: e.hsa,
+  };
+  const first = simulateUsPayStub({ payDate: "2025-07-03", frequency: "biweekly", annualSalary: US_2025.base_salary, supplemental: 0, elections, ytd: emptyUsPayrollYtd(2025) });
+  const second = simulateUsPayStub({ payDate: "2025-07-18", frequency: "biweekly", annualSalary: US_2025.base_salary, supplemental: 0, elections, ytd: first.ytd });
+  return { first, second };
+}
 
 const electionRows = (regimeId: number) =>
   (db.prepare(`SELECT COUNT(*) AS n FROM income_regime_us_elections WHERE regime_id = ?`).get(regimeId) as { n: number }).n;
@@ -375,10 +404,117 @@ describe("US W-2 regimes", () => {
     expect(inputError(() => createIncomeRegime({ ...US, employer_name: name, employer_rut: "89-0000009" })).message).toMatch(/^employer_rut/);
   });
 
-  it("stays out of the monthly payslips until its stubs are projected (W3)", () => {
+  it("has no monthly payslip: its view lists its pays, or why they cannot be simulated", () => {
     const us = createIncomeRegime(US);
     expect(activeRegimesForMonth("2097-06").map((r) => r.id)).not.toContain(us.id);
-    expect(regimeMonthSimulation(us, us.id, "2097-06")).toBeNull();
+    // 2097 is no year of the US law table.
+    expect(regimeMonthSimulation(us, us.id, "2097-06")).toMatchObject({ simulated: null, simulation_error: { code: "no_us_tax_year" }, us_pays: [] });
+    const tx = createIncomeRegime(US_2025);
+    expect(regimeMonthSimulation(tx, tx.id, "2025-07")).toMatchObject({
+      simulated: null,
+      expected_on: "2025-07-03",
+      simulation_error: null,
+      us_pays: [
+        { pay_date: "2025-07-03", on_file: false, stub: { currency: "usd", net: stubs2025().first.net } },
+        { pay_date: "2025-07-18", on_file: false, stub: { currency: "usd", net: stubs2025().second.net } },
+      ],
+    });
+  });
+});
+
+describe("a US regime's projection, one item per pay", () => {
+  const e = US_2025.us_elections;
+  const parts = (s: SimulatedUsPayStub) => ({
+    expenses: Math.round((s.federal + s.socialSecurity + s.medicare + s.medical + s.dentalVision) * 100) / 100,
+    deposits: Math.round((s.k401 + s.hsa) * 100) / 100,
+  });
+  const usCredit = (received_on: string, amount_usd: number): ProjectionIncomeLine => ({
+    movement_id: 900_000 + Math.round(amount_usd * 100),
+    received_on,
+    description: "EXAMPLE TX PAYROLL",
+    amount_clp: 999_999,
+    amount_usd,
+  });
+
+  it("projects each pay landing in the month, in dollars, late past its own pay date", () => {
+    const tx = createIncomeRegime(US_2025);
+    const { first, second } = stubs2025();
+    const p = currentMonthIncomeProjection("2025-07-10", [])!;
+    expect(p.errors).toEqual([]);
+    const items = p.items.filter((i) => i.regime_id === tx.id);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      jurisdiction: "us",
+      currency: "usd",
+      regime_ids: [tx.id],
+      expected_on: "2025-07-03",
+      late: true,
+      net_received: false,
+      gross: first.gross,
+      deductions: first.deductions,
+      net: first.net,
+      income: Math.round((first.net + first.deductions) * 100) / 100,
+      ...parts(first),
+    });
+    expect(items[1]).toMatchObject({ expected_on: "2025-07-18", late: false, net: second.net, ...parts(second) });
+    // The second pay continues the first's year to date (the 401(k) limit and the FICA wages run on).
+    expect(second.k401).toBe(Math.round(second.gross * e.retirement_401k_rate * 100) / 100);
+  });
+
+  it("a credit held in dollars clears its pay; a peso credit of the same figure does not", () => {
+    const tx = createIncomeRegime(US_2025);
+    const { first } = stubs2025();
+    const paid = currentMonthIncomeProjection("2025-07-20", [usCredit("2025-07-03", first.net)])!.items.filter((i) => i.regime_id === tx.id);
+    expect(paid.map((i) => [i.expected_on, i.net_received, i.late])).toEqual([
+      ["2025-07-03", true, false],
+      ["2025-07-18", false, true],
+    ]);
+    expect(paid[0]!.income).toBe(first.deductions);
+    const pesos: ProjectionIncomeLine = { ...usCredit("2025-07-03", first.net), amount_clp: first.net, amount_usd: null };
+    expect(currentMonthIncomeProjection("2025-07-20", [pesos])!.items.filter((i) => i.net_received)).toEqual([]);
+  });
+
+  it("a stub on file within three days of a pay is that pay, and the next one continues from it", () => {
+    const tx = createIncomeRegime(US_2025);
+    const { first, second } = stubs2025();
+    const restoreFx = overrideFxDaily([["2025-07-02", 950]]);
+    try {
+      applyEmploymentPayslips(
+        employmentPayslipsKind.payload.parse({
+          parser_version: "vitest",
+          payslips: [
+            {
+              jurisdiction: "us",
+              pay_period: "biweekly",
+              document: "vitest-income-regimes/us-2025-07-02.pdf",
+              period_month: "2025-07",
+              pay_date: "2025-07-02",
+              period_start: "2025-06-16",
+              period_end: "2025-06-29",
+              employer: { name: US_2025.employer_name, ein: US_2025.employer_rut },
+              kind: "salary",
+              w4: { filing_status: "single" },
+              gross_pay: first.gross,
+              total_deductions: first.deductions,
+              net_pay: first.net,
+              lines: first.lines.map((l, position) => ({ position, side: l.side, label: l.label, amount: l.amount })),
+            },
+          ],
+        })
+      );
+      const items = currentMonthIncomeProjection("2025-07-10", [])!.items.filter((i) => i.regime_id === tx.id);
+      expect(items.map((i) => [i.expected_on, i.net])).toEqual([["2025-07-18", second.net]]);
+    } finally {
+      restoreFx();
+    }
+  });
+
+  it("reports a pay in a year the US law does not list, beside the Chilean payslip", () => {
+    const cl = regime();
+    const us = createIncomeRegime(US);
+    const p = currentMonthIncomeProjection("2097-06-10", [])!;
+    expect(p.items.map((i) => [i.jurisdiction, i.regime_id])).toEqual([["cl", cl.id]]);
+    expect(p.errors).toEqual([expect.objectContaining({ regime_id: us.id, code: "no_us_tax_year" })]);
   });
 });
 
@@ -393,7 +529,13 @@ describe("current month's income projection", () => {
     received_on,
     description,
     amount_clp,
+    amount_usd: null,
   });
+  /** The item as the Chilean payslip it is (throws on a US pay). */
+  const clItem = (i: IncomeProjectionItem | undefined): ClIncomeProjectionItem => {
+    if (i?.jurisdiction !== "cl") throw new Error("expected a Chilean projection item");
+    return i;
+  };
   const insertPayslip = (employer_name: string, employer_rut: string | null = null, doc = PAYSLIP_DOC) =>
     db
       .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, employer_rut, earning_type, liquido, source_pdf) VALUES (?, ?, ?, 'salary', ?, ?)`)
@@ -407,16 +549,17 @@ describe("current month's income projection", () => {
   it("projects the whole simulated salary before anything arrives", () => {
     const r = regime();
     const p = currentMonthIncomeProjection("2097-06-10", [])!;
-    expect(p).toMatchObject({ period_month: MONTH, income: NET + EXPENSES + DEPOSITS, expenses: EXPENSES, deposits: DEPOSITS, errors: [] });
+    expect(p).toMatchObject({ period_month: MONTH, errors: [] });
     expect(p.items).toHaveLength(1);
+    expect(p.items[0]).toMatchObject({ jurisdiction: "cl", currency: "clp", income: NET + EXPENSES + DEPOSITS, expenses: EXPENSES, deposits: DEPOSITS });
     expect(p.items[0]).toMatchObject({ regime_id: r.id, employer_name: EMPLOYER, expected_on: PAY_DAY, late: false, net_received: false });
-    expect(p.items[0]!.payslip.net).toBe(NET);
+    expect(clItem(p.items[0]).payslip.net).toBe(NET);
   });
 
   it("an APV is projected income, never a projected deposit", () => {
     regime({ lines: [{ side: "descuento", kind: "voluntary_pension", label: "APV", amount: 20_000, currency: "clp" }] });
     const p = currentMonthIncomeProjection("2097-06-10", [])!;
-    expect(p.items[0]!.payslip).toMatchObject({ net: NET - 20_000, voluntary_savings: 20_000, payroll_savings: DEPOSITS });
+    expect(clItem(p.items[0]).payslip).toMatchObject({ net: NET - 20_000, voluntary_savings: 20_000, payroll_savings: DEPOSITS });
     expect(p.items[0]).toMatchObject({ income: NET + EXPENSES + DEPOSITS, expenses: EXPENSES, deposits: DEPOSITS });
   });
 
@@ -479,8 +622,7 @@ describe("current month's income projection", () => {
     expect(p.items.map((i) => i.employer_name)).toEqual([EMPLOYER, `${EMPLOYER} DOS`]);
     // The fixed term: no unemployment (6.000 less deposits, 6.000 more net).
     expect(p.items[1]).toMatchObject({ income: NET + 6_000 + EXPENSES + DEPOSITS - 6_000, expenses: EXPENSES, deposits: DEPOSITS - 6_000 });
-    expect(p.income).toBe(p.items[0]!.income + p.items[1]!.income);
-    expect(p.deposits).toBe(DEPOSITS + DEPOSITS - 6_000);
+    expect(p.items[0]!.deposits + p.items[1]!.deposits).toBe(DEPOSITS + DEPOSITS - 6_000);
   });
 
   describe("a regime ending on the 7th of the month in progress", () => {
@@ -495,7 +637,7 @@ describe("current month's income projection", () => {
       const r = ending();
       const item = currentMonthIncomeProjection("2097-06-05", [])!.items[0]!;
       expect(item).toMatchObject({ regime_id: r.id, expected_on: PAY_DAY, late: false, net_received: false });
-      expect(item.payslip).toMatchObject({ days_paid: 7, gross: 233_333, net: P_NET, pay_day: PAY_DAY });
+      expect(clItem(item).payslip).toMatchObject({ days_paid: 7, gross: 233_333, net: P_NET, pay_day: PAY_DAY });
       expect(item).toMatchObject({ income: P_NET + P_EXPENSES + P_DEPOSITS, expenses: P_EXPENSES, deposits: P_DEPOSITS });
     });
 
@@ -535,12 +677,13 @@ describe("current month's income projection", () => {
       expect(p.items).toHaveLength(1);
       const item = p.items[0]!;
       expect(item).toMatchObject({ regime_id: indefinite.id, regime_ids: [fixed.id, indefinite.id], employer_name: EMPLOYER, expected_on: PAY_DAY, late: false });
-      expect(item.payslip).toMatchObject({ days_paid: 30, gross: 1_000_000, net: C_NET });
-      expect(item.payslip.segments).toEqual([
+      expect(clItem(item).payslip).toMatchObject({ days_paid: 30, gross: 1_000_000, net: C_NET });
+      expect(clItem(item).payslip.segments).toEqual([
         { regime_id: fixed.id, contract_type: "fixed_term", days_paid: 7 },
         { regime_id: indefinite.id, contract_type: "indefinite", days_paid: 23 },
       ]);
-      expect(p).toMatchObject({ income: C_NET + C_EXPENSES + C_DEPOSITS, expenses: C_EXPENSES, deposits: C_DEPOSITS, errors: [] });
+      expect(p.errors).toEqual([]);
+      expect(item).toMatchObject({ income: C_NET + C_EXPENSES + C_DEPOSITS, expenses: C_EXPENSES, deposits: C_DEPOSITS });
     });
 
     it("one credit near the combined net clears it; the month's payslip clears it whole", () => {
@@ -556,7 +699,7 @@ describe("current month's income projection", () => {
       regime({ contract_type: "fixed_term", ends_on: "2097-06-07" });
       regime({ employer_name: `${EMPLOYER} OTRO`, starts_on: "2097-06-08" });
       const p = currentMonthIncomeProjection("2097-06-10", [])!;
-      expect(p.items.map((i) => [i.employer_name, i.payslip.days_paid, i.regime_ids.length])).toEqual([
+      expect(p.items.map((i) => [i.employer_name, clItem(i).payslip.days_paid, i.regime_ids.length])).toEqual([
         [EMPLOYER, 7, 1],
         [`${EMPLOYER} OTRO`, 23, 1],
       ]);
@@ -584,7 +727,7 @@ describe("current month's income projection", () => {
     // Only errors: still a projection, so the reader can say why.
     deleteIncomeRegime(ok.id);
     const alone = currentMonthIncomeProjection("2097-06-10", [])!;
-    expect(alone).toMatchObject({ items: [], income: 0, errors: [{ regime_id: broken.id }] });
+    expect(alone).toMatchObject({ items: [], errors: [{ regime_id: broken.id }] });
     // No parameters on or before the month at all.
     deleteIncomeRegime(broken.id);
     regime({ starts_on: "1990-01-01", ends_on: "1990-12-31" });

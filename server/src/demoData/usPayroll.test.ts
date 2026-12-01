@@ -35,12 +35,14 @@ const JOB: UsW2Job = {
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b * 100, 0)) / 100;
 
 describe("the demo's US payroll", () => {
-  it("pays every 14 days, the business day before when the market is closed", () => {
-    const dates = usPayDates(JOB, "2025-07-31");
+  it("pays every 14 days, the bank business day before when the banks are closed", () => {
+    const dates = usPayDates(JOB, "2026-12-31");
     expect(dates[0]).toEqual({ nominal: "2024-04-19", paid: "2024-04-19" });
     expect(dates.every((d, i) => i === 0 || Date.parse(d.nominal) - Date.parse(dates[i - 1]!.nominal) === 14 * 86_400_000)).toBe(true);
-    // Good Friday 2025 (2025-04-18) is a payday the market is closed: paid on Thursday.
-    expect(dates.find((d) => d.nominal === "2025-04-18")).toEqual({ nominal: "2025-04-18", paid: "2025-04-17" });
+    // Good Friday 2025 (2025-04-18): the market is closed, the banks are open — paid that day.
+    expect(dates.find((d) => d.nominal === "2025-04-18")).toEqual({ nominal: "2025-04-18", paid: "2025-04-18" });
+    // Christmas 2026 is a Friday payday: paid on Thursday.
+    expect(dates.find((d) => d.nominal === "2026-12-25")).toEqual({ nominal: "2026-12-25", paid: "2026-12-24" });
   });
 
   it("raises the salary each April after the first year", () => {

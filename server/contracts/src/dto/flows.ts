@@ -150,17 +150,27 @@ export interface FlowsOverviewRow {
 
 /** One expected salary of the month in progress, amounts in the payload's unit. */
 export interface FlowsOverviewProjectedSalary {
+  /**
+   * The payroll: `cl` one employer's monthly payslip, `us` one biweekly pay of a US W-2 regime
+   * (several in a month, each its own entry).
+   */
+  jurisdiction: "cl" | "us";
   /** The regime in force at pay day (the last of `regime_ids`). */
   regime_id: number;
-  /** Every regime of the employer the month's one payslip pays, in start order. */
+  /** Every regime of the employer the month's one payslip pays, in start order (a US pay: its regime). */
   regime_ids: number[];
   employer_name: string;
-  /** The expected pay day (YYYY-MM-DD): the month's last Chile bank day; the month's last calendar day when the first regime starts after it. */
+  /**
+   * The expected pay day (YYYY-MM-DD): a Chilean payslip's is the month's last Chile bank day (the
+   * month's last calendar day when the first regime starts after it); a US pay's is its pay date.
+   */
   expected_on: string;
-  /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money). */
-  days_paid: number;
-  /** Its contracts and their days, in start order (e.g. 7 fixed-term + 23 indefinite). */
-  segments: SimulatedPayslipSegmentDto[];
+  /** The currency the pay is simulated in (the amounts below are in the payload's unit). */
+  currency: string;
+  /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money); null for a US pay. */
+  days_paid: number | null;
+  /** Its contracts and their days, in start order (e.g. 7 fixed-term + 23 indefinite); null for a US pay. */
+  segments: SimulatedPayslipSegmentDto[] | null;
   /** Past its pay day with no salary credit and no payslip. */
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */

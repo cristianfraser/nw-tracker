@@ -1865,6 +1865,7 @@
       "no_pension_rate": "La AFP no tiene tasa publicada en los indicadores.",
       "no_uf": "No hay UF para la fecha de pago.",
       "no_minimum_wage": "Falta el sueldo mínimo en los indicadores previsionales (Previred) para calcular la gratificación.",
+      "no_us_tax_year": "Aún no están cargadas las tablas de impuestos de EE. UU. para el año de esta fecha de pago, así que no se puede estimar la liquidación.",
       "unsupported_currency": "La moneda del régimen no se puede simular."
     },
     "prefillErrors": {

@@ -1,6 +1,6 @@
 # Income regimes beyond Chile: a US W-2 regime and per-pay-date projections
 
-Status: W1 and W2 built (2026-12-01); W3–W5 not started.
+Status: W1–W3 built (2026-12-01); W4–W5 not started.
 
 ## Why
 
@@ -171,10 +171,18 @@ the projection, as decided.
    regimes only and a US regime's view carries no simulation; until W4 the client lists Chilean
    regimes only. Rehearsed on a demo build at migration 403 with a stored Chilean regime and a
    line: carried with its id and timestamp, `foreign_key_check` clean.
-3. **W3 — projection.** Per-pay-date items, currency-aware matching, on-file and late rules,
-   overview conversion, error code. Gate: `incomeProjection` tests for a month with two and three
-   pay dates, a received net, a stub on file, a transfer month with a `cl` and a `us` regime of one
-   employer.
+3. **W3 — projection. Built.** `usBankCalendar.ts` (the Federal Reserve's holidays by rule,
+   `usPayDateOn`, `usBiweeklyPayDates`; the demo's stubs moved onto it, so Good Friday is now a pay
+   day and Christmas 2026 is paid on the 24th), `usRegimePays.ts` (a regime's pays of a month, on
+   file within 3 days or simulated from the year to date), `incomeProjection.ts` items per pay in
+   their own currency (no projection-level sums), credits matched in their own currency from the
+   pay date − 2 days, `no_us_tax_year`; the overview converts each item (DTO v5) and the calendar
+   shows each pay (v3); a US regime's view lists its month's `us_pays`. Tests: the calendar rules,
+   two pays of July 2025 (July 4 landing on the 3rd), a dollar credit clearing one and a peso
+   credit not, a stub on file, a year the law table lacks beside a Chilean payslip. Not built: a
+   month with three pays and the transfer month are covered by the rules, not by their own test;
+   the overview's conversion of a dollar item has no test of its own (the payload reads the real
+   today, and the law table ends in 2026).
 4. **W4 — client.** The form per jurisdiction, the regimes list showing a month's stubs, the home
    flows card reading the expected figures as today.
 5. **W5 — demo.** The declared US regime and the invariant above; `.claude/rules/demo-ops.md` and

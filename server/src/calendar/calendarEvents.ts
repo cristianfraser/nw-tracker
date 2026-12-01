@@ -28,7 +28,8 @@ import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.j
 import { db } from "../db.js";
 import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
-import { groupExpectedPayDay, listClIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
+import { groupExpectedPayDay, isClRegime, listClIncomeRegimes, listIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
+import { usBiweeklyPayDates } from "../usBankCalendar.js";
 import { chileHolidayKey } from "../marketHolidays.js";
 import { ufProjector } from "../ufProjection.js";
 import {
@@ -212,7 +213,8 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
       errors = projection.errors.length;
       for (const s of projection.salaries) {
         if (s.net_received) continue;
-        const key = `salary|${s.regime_ids.join(",")}|${projection.period_month}`;
+        // A Chilean payslip is one per month; a US regime pays every 14 days, each pay its own event.
+        const key = `salary|${s.regime_ids.join(",")}|${s.jurisdiction === "us" ? s.expected_on : projection.period_month}`;
         events.push({
           key,
           kind: "salary",
@@ -233,32 +235,38 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
       }
     }
   }
-  // The Chilean regimes' monthly payslips; US regimes' pay dates join with their projection
-  // (docs/us-income-regime-plan.md, W3).
+  // Later months: each Chilean employer's payslip day, and each US regime's pay dates.
   const regimes = listClIncomeRegimes();
+  const payDay = (key: string, date: string, name: string): CalendarEvent => ({
+    key,
+    kind: "salary",
+    date,
+    date_kind: "on",
+    date_certainty: "expected",
+    direction: "in",
+    amount: null,
+    owed_by_currency: null,
+    amount_certainty: null,
+    counts_in_totals: false,
+    status: statusOfDate(date, today),
+    name,
+    detail: { kind: "pay_day" },
+    route_path: null,
+    source: { type: "income_regime", ref: key },
+  });
+  const laterFrom = `${addCalendarMonths(currentMonth, 1)}-01`;
+  const laterOn = laterFrom > range.from ? laterFrom : range.from;
+  for (const r of listIncomeRegimes()) {
+    if (isClRegime(r) || laterOn > range.to) continue;
+    for (const d of usBiweeklyPayDates(r.pay_anchor_date, laterOn, range.to, r.ends_on)) events.push(payDay(`salary|${r.id}|${d.paid}`, d.paid, r.employer_name));
+  }
   if (regimes.length === 0) return { events, errors };
   for (let month = addCalendarMonths(currentMonth, 1); month <= range.to.slice(0, 7); month = addCalendarMonths(month, 1)) {
     if (month < range.from.slice(0, 7)) continue;
     for (const group of payslipGroupsForMonth(regimes, month)) {
       const date = groupExpectedPayDay(group.regimes, month);
       const key = `salary|${group.regimes.map((r) => r.id).join(",")}|${month}`;
-      events.push({
-        key,
-        kind: "salary",
-        date,
-        date_kind: "on",
-        date_certainty: "expected",
-        direction: "in",
-        amount: null,
-        owed_by_currency: null,
-        amount_certainty: null,
-        counts_in_totals: false,
-        status: statusOfDate(date, today),
-        name: group.regimes[group.regimes.length - 1]!.employer_name,
-        detail: { kind: "pay_day" },
-        route_path: null,
-        source: { type: "income_regime", ref: key },
-      });
+      events.push(payDay(key, date, group.regimes[group.regimes.length - 1]!.employer_name));
     }
   }
   return { events, errors };

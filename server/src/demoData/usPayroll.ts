@@ -5,7 +5,7 @@
  * regime projects with, so every generated stub checks clean and a projection equals the stub the
  * story writes next. Pure: dates and dollars in, stubs out.
  */
-import { isNyseTradingDay } from "../marketHolidays.js";
+import { usBiweeklyPayDates, type UsPayDate } from "../usBankCalendar.js";
 import { payslipLineKind } from "../payslipLineKinds.js";
 import { emptyUsPayrollYtd, simulateUsPayStub, type UsPayrollYtd } from "../usSimulatedPayStub.js";
 import { usW2sFromStubLines, type UsW2, type UsW2Stub } from "../usW2.js";
@@ -40,22 +40,15 @@ export type UsPayStub = {
   lines: UsPayStubLine[];
 };
 
-/** A scheduled pay date and the day it was paid (the business day before when the market is closed). */
-export type UsPayDate = { nominal: Ymd; paid: Ymd };
+export type { UsPayDate };
 
 /**
- * Pay dates from the job's first through `through` (inclusive): every 14 days; a date the market
- * is closed (a bank holiday on a Friday, July 4) is paid the business day before.
+ * Pay dates from the job's first through `through` (inclusive): every 14 days, each paid on the US
+ * banks' business day on or before it (`usBiweeklyPayDates`, the Federal Reserve's calendar: July 4
+ * on a Friday is paid Thursday, Good Friday is a bank day).
  */
 export function usPayDates(job: UsW2Job, through: Ymd): UsPayDate[] {
-  const out: UsPayDate[] = [];
-  const end = job.to == null ? through : `${job.to}-31` < through ? `${job.to}-31` : through;
-  for (let d = job.firstPayDate; d <= end; d = addDays(d, 14)) {
-    let paid = d;
-    while (!isNyseTradingDay(paid)) paid = addDays(paid, -1);
-    out.push({ nominal: d, paid });
-  }
-  return out;
+  return usBiweeklyPayDates(job.firstPayDate, addDays(job.firstPayDate, -7), through, job.to == null ? null : `${job.to}-31`);
 }
 
 /**

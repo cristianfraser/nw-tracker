@@ -1865,6 +1865,7 @@
       "no_pension_rate": "The AFP has no published rate in the indicators.",
       "no_uf": "There is no UF value for the pay day.",
       "no_minimum_wage": "The minimum wage is missing from the Previred indicators, so gratification cannot be computed.",
+      "no_us_tax_year": "The US tax tables for this pay date's year are not loaded yet, so the pay stub cannot be estimated.",
       "unsupported_currency": "The regime's currency cannot be simulated."
     },
     "prefillErrors": {

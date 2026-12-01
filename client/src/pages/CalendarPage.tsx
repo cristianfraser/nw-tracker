@@ -31,7 +31,7 @@ function detailText(t: TFunction, detail: CalendarEventDetail, date: string): st
     case "pay_day":
       return t("calendar.payDay");
     case "salary":
-      return detail.days_paid < 30 ? t("calendar.salaryPartial", { days: detail.days_paid }) : null;
+      return detail.days_paid != null && detail.days_paid < 30 ? t("calendar.salaryPartial", { days: detail.days_paid }) : null;
     case "arrival":
       return t("calendar.arrivalFrom", { label: detail.from_label });
     case "delivery":

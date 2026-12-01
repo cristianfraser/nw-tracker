@@ -44,7 +44,7 @@ export type CalendarEventDetail =
   /** The pay day of a later month: its amount is not projected. */
   | { kind: "pay_day" }
   /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */
-  | { kind: "salary"; days_paid: number }
+  | { kind: "salary"; /** The days a Chilean payslip pays (30 = a full month); null for a US biweekly pay. */ days_paid: number | null }
   | { kind: "arrival"; from_label: string }
   /**
    * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), the

@@ -29,11 +29,26 @@
  *
  * A payslip the month's data cannot simulate (`RegimeSimulationError`) is reported in `errors` once,
  * under the regime in force at pay day, and left out; the rest of the projection stands.
+ *
+ * **A US W-2 regime projects each pay date** (docs/us-income-regime-plan.md, W3; `usRegimePays.ts`):
+ * one item per biweekly pay landing in the month that no stub on file is, its stub simulated in the
+ * regime's currency (dollars). The same two steps replace it, per pay: a credit held in its currency
+ * (the income line's own dollars, never a converted amount) on or after its pay date − {@link
+ * US_NET_RECEIVED_EARLY_DAYS} days, within the same tolerances; or the stub on file. Its deductions
+ * split as a real stub's (`payslipExpenseLines.ts`): taxes and health premiums are expenses, the
+ * 401(k) and HSA deferrals the deposits. A regime whose pay falls in a year the US law table does
+ * not list is reported in `errors` once.
+ *
+ * Each item states its figures in its own currency; the flows overview converts each one.
  */
-import { activeRegimesForMonth, payslipGroupsForMonth, payslipOnFileForRegime, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
+import { addDaysIso } from "nw-tracker-contracts";
+import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
+import { activeRegimesForMonth, isClRegime, listIncomeRegimes, payslipGroupsForMonth, payslipOnFileForRegime, regimePaysMonth, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
 import type { RegimeSimulationErrorCode } from "nw-tracker-contracts/dto/incomeRegimes";
 import { noteMatchesPayrollEmployer } from "./payrollWorkEarningsLinking.js";
 import { RegimeSimulationError, type SimulatedPayslip } from "./simulatedPayslip.js";
+import { usRegimePaysOfMonth, usStubDeductionParts } from "./usRegimePays.js";
+import type { SimulatedUsPayStub } from "./usSimulatedPayStub.js";
 
 // The simulated payslip's types live beside the simulation (one module the store and the projection
 // both read without a cycle); they are part of this module's interface.
@@ -50,11 +65,13 @@ export const NET_RECEIVED_NAMED_TOLERANCE = 0.2;
 /** A credit that names nobody clears a regime's net pay only this close to it (a payroll processor's transfer). */
 export const NET_RECEIVED_ANY_TOLERANCE = 0.02;
 
-/** One employer's expected salary of the month in progress (its one payslip), and what of it is still projected (pesos). */
-export type IncomeProjectionItem = {
-  /** The regime in force at pay day (the payslip's last segment). */
+/** A US pay's credit counts from this many days before its pay date (a direct deposit landing early). */
+export const US_NET_RECEIVED_EARLY_DAYS = 2;
+
+type ProjectionItemCommon = {
+  /** The regime in force at pay day (a Chilean payslip's last segment; a US pay's regime). */
   regime_id: number;
-  /** Every regime the payslip pays, in start order. */
+  /** Every regime the payslip pays, in start order (a US pay: its regime). */
   regime_ids: number[];
   employer_name: string;
   period_month: string;
@@ -63,7 +80,11 @@ export type IncomeProjectionItem = {
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */
   net_received: boolean;
-  payslip: SimulatedPayslip;
+  /** The currency every figure of the item is in (the regime's). */
+  currency: string;
+  gross: number;
+  deductions: number;
+  net: number;
   /**
    * Still projected: income (net pay unless received, plus every deduction), the gastos part and
    * the deposits part (the payroll savings only; an APV is income, never a projected deposit).
@@ -73,101 +94,169 @@ export type IncomeProjectionItem = {
   deposits: number;
 };
 
+/** One employer's expected Chilean payslip of the month in progress. */
+export type ClIncomeProjectionItem = ProjectionItemCommon & { jurisdiction: "cl"; payslip: SimulatedPayslip };
+/** One expected pay of a US W-2 regime in the month in progress. */
+export type UsIncomeProjectionItem = ProjectionItemCommon & { jurisdiction: "us"; stub: SimulatedUsPayStub };
+export type IncomeProjectionItem = ClIncomeProjectionItem | UsIncomeProjectionItem;
+
 /** An employer's payslip of the month the data cannot simulate, left out of the projection (named by the regime in force at pay day). */
 export type IncomeProjectionError = { regime_id: number; employer_name: string; code: RegimeSimulationErrorCode; message: string };
 
-/** The month in progress' projection in pesos: its items and their sums, and the regimes that could not be simulated. */
+/** The month in progress' projection: its items, each in its own currency, and the regimes that could not be simulated. */
 export type IncomeProjection = {
   period_month: string;
   items: IncomeProjectionItem[];
-  income: number;
-  expenses: number;
-  deposits: number;
   errors: IncomeProjectionError[];
 };
 
 /** A checking credit as the projection reads it (the income payload's lines). */
-export type ProjectionIncomeLine = { movement_id: number; received_on: string; description: string; amount_clp: number };
+export type ProjectionIncomeLine = {
+  movement_id: number;
+  received_on: string;
+  description: string;
+  amount_clp: number;
+  /** The credit's own dollars on a dollar account; null for a peso credit. */
+  amount_usd: number | null;
+  /** A credit in a third currency: its own amount. */
+  native?: { currency: string; amount: number };
+};
 
-/** Which payslip (by its regime in force at pay day) each month's credit pays: greedy, closest amount first, then the lower regime id. */
-function assignNetCredits(
-  regimes: readonly { id: number; employer_name: string; net: number }[],
-  credits: readonly ProjectionIncomeLine[]
-): Set<number> {
-  const pairs: { regimeId: number; movementId: number; distance: number }[] = [];
-  for (const r of regimes) {
+/** The credit's own amount in `currency`, or null when the credit is not held in it (never a converted amount). */
+function creditAmountIn(line: ProjectionIncomeLine, currency: string): number | null {
+  if (isHomeCurrency(currency)) return line.amount_usd == null && line.native == null ? line.amount_clp : null;
+  if (line.native) return line.native.currency === currency ? line.native.amount : null;
+  return currency === "usd" ? line.amount_usd : null; // convention-ok: an income line carries a dollar account's own dollars in amount_usd
+}
+
+type NetToMatch = { key: string; order: number; employer_name: string; net: number; currency: string; from: string | null };
+
+/** Which items (by key) the month's credits pay: greedy, closest amount first, then the item's order. */
+function assignNetCredits(items: readonly NetToMatch[], credits: readonly ProjectionIncomeLine[]): Set<string> {
+  const pairs: { key: string; order: number; movementId: number; distance: number }[] = [];
+  for (const it of items) {
     for (const c of credits) {
-      const distance = Math.abs(c.amount_clp - r.net);
-      const named = noteMatchesPayrollEmployer("", c.description, r.employer_name);
-      if (distance <= r.net * NET_RECEIVED_ANY_TOLERANCE || (named && distance <= r.net * NET_RECEIVED_NAMED_TOLERANCE)) {
-        pairs.push({ regimeId: r.id, movementId: c.movement_id, distance });
+      if (it.from != null && c.received_on < it.from) continue;
+      const amount = creditAmountIn(c, it.currency);
+      if (amount == null) continue;
+      const distance = Math.abs(amount - it.net);
+      const named = noteMatchesPayrollEmployer("", c.description, it.employer_name);
+      if (distance <= it.net * NET_RECEIVED_ANY_TOLERANCE || (named && distance <= it.net * NET_RECEIVED_NAMED_TOLERANCE)) {
+        pairs.push({ key: it.key, order: it.order, movementId: c.movement_id, distance });
       }
     }
   }
-  pairs.sort((a, b) => a.distance - b.distance || a.regimeId - b.regimeId || a.movementId - b.movementId);
-  const paid = new Set<number>();
+  pairs.sort((a, b) => a.distance - b.distance || a.order - b.order || a.movementId - b.movementId);
+  const paid = new Set<string>();
   const used = new Set<number>();
   for (const p of pairs) {
-    if (paid.has(p.regimeId) || used.has(p.movementId)) continue;
-    paid.add(p.regimeId);
+    if (paid.has(p.key) || used.has(p.movementId)) continue;
+    paid.add(p.key);
     used.add(p.movementId);
   }
   return paid;
 }
 
+type Pending =
+  | { jurisdiction: "cl"; regimes: { id: number; employer_name: string }[]; currency: string; payslip: SimulatedPayslip }
+  | { jurisdiction: "us"; regime: { id: number; employer_name: string }; currency: string; stub: SimulatedUsPayStub };
+
 /**
  * The projection of the month of `todayYmd`: null when no regime expects a salary this month (or
- * every expected salary's payslip is on file) and none failed to simulate.
+ * every expected salary is on file) and none failed to simulate.
  */
-export function currentMonthIncomeProjection(
-  todayYmd: string,
-  incomeLines: readonly ProjectionIncomeLine[]
-): IncomeProjection | null {
+export function currentMonthIncomeProjection(todayYmd: string, incomeLines: readonly ProjectionIncomeLine[]): IncomeProjection | null {
   const month = todayYmd.slice(0, 7);
+  const pending: Pending[] = [];
+  const errors: IncomeProjectionError[] = [];
+
+  // Chilean regimes: one payslip per employer and month.
   const groups = payslipGroupsForMonth(activeRegimesForMonth(month), month);
   const payslips = regimeSalaryPayslipsOfMonth(month);
-  const simulated: { regimes: (typeof groups)[number]["regimes"]; payslip: SimulatedPayslip }[] = [];
-  const errors: IncomeProjectionError[] = [];
   for (const group of groups) {
     if (group.regimes.some((r) => payslipOnFileForRegime(r, payslips, groups.length))) continue;
     const inForce = group.regimes.at(-1)!;
     try {
-      simulated.push({ regimes: group.regimes, payslip: simulatePayslipGroup(group, month) });
+      pending.push({ jurisdiction: "cl", regimes: group.regimes, currency: inForce.currency, payslip: simulatePayslipGroup(group, month) });
     } catch (e) {
       if (!(e instanceof RegimeSimulationError)) throw e;
       errors.push({ regime_id: inForce.id, employer_name: inForce.employer_name, code: e.code, message: e.message });
     }
   }
+
+  // US regimes: one item per pay date landing in the month and not on file.
+  for (const regime of listIncomeRegimes()) {
+    if (isClRegime(regime) || !regimePaysMonth(regime, month)) continue;
+    try {
+      for (const pay of usRegimePaysOfMonth(regime, month)) {
+        if (!pay.on_file) pending.push({ jurisdiction: "us", regime, currency: regime.currency, stub: pay.stub });
+      }
+    } catch (e) {
+      if (!(e instanceof RegimeSimulationError)) throw e;
+      errors.push({ regime_id: regime.id, employer_name: regime.employer_name, code: e.code, message: e.message });
+    }
+  }
+
+  const keyOf = (p: Pending) => (p.jurisdiction === "cl" ? `cl|${p.regimes.at(-1)!.id}` : `us|${p.regime.id}|${p.stub.payDate}`);
+  const regimeIdOf = (p: Pending) => (p.jurisdiction === "cl" ? p.regimes.at(-1)!.id : p.regime.id);
   const paid = assignNetCredits(
-    simulated.map((s) => ({ id: s.regimes.at(-1)!.id, employer_name: s.regimes.at(-1)!.employer_name, net: s.payslip.net })),
+    pending.map((p) => ({
+      key: keyOf(p),
+      order: regimeIdOf(p),
+      employer_name: p.jurisdiction === "cl" ? p.regimes.at(-1)!.employer_name : p.regime.employer_name,
+      net: p.jurisdiction === "cl" ? p.payslip.net : p.stub.net,
+      currency: p.currency,
+      from: p.jurisdiction === "cl" ? null : addDaysIso(p.stub.payDate, -US_NET_RECEIVED_EARLY_DAYS),
+    })),
     incomeLines.filter((l) => l.received_on.slice(0, 7) === month)
   );
-  const items: IncomeProjectionItem[] = simulated.map(({ regimes, payslip }) => {
-    const inForce = regimes.at(-1)!;
-    const netReceived = paid.has(inForce.id);
-    const deposits = payslip.payroll_savings;
-    const expenses = payslip.expense_deductions;
+
+  const items: IncomeProjectionItem[] = pending.map((p): IncomeProjectionItem => {
+    const netReceived = paid.has(keyOf(p));
+    if (p.jurisdiction === "cl") {
+      const inForce = p.regimes.at(-1)!;
+      const { payslip } = p;
+      return {
+        jurisdiction: "cl",
+        regime_id: inForce.id,
+        regime_ids: p.regimes.map((r) => r.id),
+        employer_name: inForce.employer_name,
+        period_month: month,
+        expected_on: payslip.pay_day,
+        late: !netReceived && todayYmd > payslip.pay_day,
+        net_received: netReceived,
+        currency: p.currency,
+        gross: payslip.gross,
+        deductions: payslip.deductions,
+        net: payslip.net,
+        income: (netReceived ? 0 : payslip.net) + payslip.expense_deductions + payslip.payroll_savings + payslip.voluntary_savings,
+        expenses: payslip.expense_deductions,
+        deposits: payslip.payroll_savings,
+        payslip,
+      };
+    }
+    const { stub } = p;
+    const parts = usStubDeductionParts(stub);
     return {
-      regime_id: inForce.id,
-      regime_ids: regimes.map((r) => r.id),
-      employer_name: inForce.employer_name,
+      jurisdiction: "us",
+      regime_id: p.regime.id,
+      regime_ids: [p.regime.id],
+      employer_name: p.regime.employer_name,
       period_month: month,
-      expected_on: payslip.pay_day,
-      late: !netReceived && todayYmd > payslip.pay_day,
+      expected_on: stub.payDate,
+      late: !netReceived && todayYmd > stub.payDate,
       net_received: netReceived,
-      payslip,
-      income: (netReceived ? 0 : payslip.net) + payslip.expense_deductions + payslip.payroll_savings + payslip.voluntary_savings,
-      expenses,
-      deposits,
+      currency: p.currency,
+      gross: stub.gross,
+      deductions: stub.deductions,
+      net: stub.net,
+      income: Math.round(((netReceived ? 0 : stub.net) + stub.deductions) * 100) / 100,
+      expenses: parts.expenses,
+      deposits: parts.savings,
+      stub,
     };
   });
+  items.sort((a, b) => a.expected_on.localeCompare(b.expected_on) || a.regime_id - b.regime_id);
   if (items.length === 0 && errors.length === 0) return null;
-  return {
-    period_month: month,
-    items,
-    income: items.reduce((s, i) => s + i.income, 0),
-    expenses: items.reduce((s, i) => s + i.expenses, 0),
-    deposits: items.reduce((s, i) => s + i.deposits, 0),
-    errors,
-  };
+  return { period_month: month, items, errors };
 }
