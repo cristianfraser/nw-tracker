@@ -150,9 +150,9 @@ button.cell {
   background: color-mix(in srgb, var(--negative) 10%, var(--surface));
 }
 
-/* Its number in the edge's dim red, a step stronger so it reads. */
+/* Its number in the edge's red, lighter than the edge so it reads. */
 .cellHoliday .number {
-  color: color-mix(in srgb, var(--negative) 45%, var(--surface));
+  color: color-mix(in srgb, var(--negative) 65%, var(--surface));
 }
 
 .cellPast {
