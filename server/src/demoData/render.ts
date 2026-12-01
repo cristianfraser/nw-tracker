@@ -30,7 +30,7 @@ import { ccIssuerBySlug } from "../ccIssuers.js";
 import { isHomeCurrency } from "../displayUnits.js";
 import type { CcListingParseResult } from "../ccWebPasteParse.js";
 import type { BankListingFacts } from "../movementListingFacts.js";
-import { AFC_RATES_PCT, afpEmployerRatePct, AFP_NAMES, afpWorkerRatePct, pensionCapUf, unemploymentCapUf } from "../legalParameters.js";
+import { AFC_RATES_PCT, afpEmployerRatePct, AFP_NAMES, afpWorkerRatePct, minimumWageClp, pensionCapUf, unemploymentCapUf } from "../legalParameters.js";
 import type { MarketReader } from "./market.js";
 import { addMonths, daysInMonth, MONTH_NAMES_ES, monthOf, type CardDef, type Month, type Ymd, ymd } from "./person.js";
 import { BRANCH, type BankRow, type CardStatement, type Ledger } from "./simulate.js";
@@ -495,6 +495,7 @@ export function renderPayrollParameters(ledger: Ledger, market: MarketReader): P
         afp_employer_rate: afpEmployerRatePct(m),
         afc_worker_rate: AFC_RATES_PCT.worker,
         afc_employer_rate: AFC_RATES_PCT.employer,
+        minimum_wage: minimumWageClp(year),
       };
     }),
   };

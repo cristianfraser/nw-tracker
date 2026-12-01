@@ -66,6 +66,8 @@ import { runFlowFirstSeen310 } from "./migrationHooks/flowFirstSeen310.js";
 import { runFlowFirstSeenTime367 } from "./migrationHooks/flowFirstSeenTime367.js";
 import { runFlowEventTimes368 } from "./migrationHooks/flowEventTimes368.js";
 import { runFintualGoalNavs378 } from "./migrationHooks/fintualGoalNavs378.js";
+import { runIncomeRegimes398 } from "./migrationHooks/incomeRegimes398.js";
+import { runPayrollMinimumWage399 } from "./migrationHooks/payrollMinimumWage399.js";
 import { runAnnulledPurchasesHold380 } from "./migrationHooks/annulledPurchasesHold380.js";
 import { runCardLineDates370 } from "./migrationHooks/cardLineDates370.js";
 import { runEvidenceListingFacts371 } from "./migrationHooks/evidenceListingFacts371.js";
@@ -87,9 +89,9 @@ import { runVendorCatalog363 } from "./migrationHooks/vendorCatalog363.js";
 import { runVendorCatalog386 } from "./migrationHooks/vendorCatalog386.js";
 import { runPlanKeysPerPurchase388 } from "./migrationHooks/planKeysPerPurchase388.js";
 import { runPlanAmountCurrency396 } from "./migrationHooks/planAmountCurrency396.js";
-import { runOpenBucketPerCurrency398 } from "./migrationHooks/openBucketPerCurrency398.js";
-import { runMovedCardLineEvidence399 } from "./migrationHooks/movedCardLineEvidence399.js";
-import { runCupoCheckDetailStreams400 } from "./migrationHooks/cupoCheckDetailStreams400.js";
+import { runOpenBucketPerCurrency400 } from "./migrationHooks/openBucketPerCurrency400.js";
+import { runMovedCardLineEvidence401 } from "./migrationHooks/movedCardLineEvidence401.js";
+import { runCupoCheckDetailStreams402 } from "./migrationHooks/cupoCheckDetailStreams402.js";
 import { runWriteLogColumns397 } from "./migrationHooks/writeLogColumns397.js";
 import { runCcListingIssuer326 } from "./migrationHooks/ccListingIssuer326.js";
 import { runPlantedChargeLines328 } from "./migrationHooks/ccPlantedCharges328.js";
@@ -468,14 +470,16 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "397_write_log_missed_columns.sql": (dbi) => {
     runWriteLogColumns397(dbi);
   },
-  "398_open_bucket_per_currency.sql": (dbi) => {
-    runOpenBucketPerCurrency398(dbi);
+  "398_income_regimes.sql": runIncomeRegimes398,
+  "399_payroll_minimum_wage.sql": runPayrollMinimumWage399,
+  "400_open_bucket_per_currency.sql": (dbi) => {
+    runOpenBucketPerCurrency400(dbi);
   },
-  "399_card_line_evidence_states_its_money.sql": (dbi) => {
-    runMovedCardLineEvidence399(dbi);
+  "401_card_line_evidence_states_its_money.sql": (dbi) => {
+    runMovedCardLineEvidence401(dbi);
   },
-  "400_cc_bank_cupo_check_detail_streams.sql": (dbi) => {
-    runCupoCheckDetailStreams400(dbi);
+  "402_cc_bank_cupo_check_detail_streams.sql": (dbi) => {
+    runCupoCheckDetailStreams402(dbi);
   },
   "363_vendor_catalog_checking_names.sql": runVendorCatalog363,
 };

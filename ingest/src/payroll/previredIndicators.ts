@@ -2,8 +2,10 @@
  * Previred's monthly «Indicadores Previsionales» (one PDF per payroll month, from its public
  * archive): the month's UF and UTM, the taxable caps for pension/health and unemployment insurance
  * (in UF), each AFP's rate charged to the worker (10 % + its commission) and, from August 2025, the
- * employer's share into the worker's account, and the unemployment-insurance rates of an indefinite
- * contract. Read from `pdftotext -layout`; a field the document does not yield fails the read.
+ * employer's share into the worker's account, the unemployment-insurance rates of an indefinite
+ * contract and the month's minimum wage for dependent workers («Rentas Mínimas Imponibles → Trab.
+ * Dependientes e Independientes»; when a header line states the new minimum wage too, the two must
+ * agree). Read from `pdftotext -layout`; a field the document does not yield fails the read.
  */
 import { parseChileanNumber } from "nw-tracker-contracts";
 import fs from "node:fs";
@@ -52,6 +54,8 @@ export type PreviredIndicators = {
   /** Indefinite contract: worker and employer unemployment-insurance rates (percent). */
   afc_worker_rate: number;
   afc_employer_rate: number;
+  /** The month's minimum taxable pay for a dependent worker (the minimum wage), pesos. */
+  minimum_wage: number;
 };
 
 function pct(raw: string): number {
@@ -115,6 +119,8 @@ export function parsePreviredIndicators(text: string): PreviredIndicators {
   const afcM = /Plazo\s+Indefinido\s+(\d+,\d+)\s*%\s*R\.I\.\s+(\d+,\d+)\s*%\s*R\.I\./i.exec(text);
   if (!afcM) throw new Error(`previred ${periodMonth}: no indefinite-contract unemployment rates`);
 
+  const minimumWage = previredMinimumWage(text, periodMonth);
+
   return {
     period_month: periodMonth,
     uf,
@@ -125,7 +131,32 @@ export function parsePreviredIndicators(text: string): PreviredIndicators {
     afp_employer_rate: employerRate,
     afc_worker_rate: pct(afcM[2]!),
     afc_employer_rate: pct(afcM[1]!),
+    minimum_wage: minimumWage,
   };
+}
+
+/**
+ * The «Rentas Mínimas Imponibles» block's «Trab. Dependientes e Independientes: $553.553» (one figure,
+ * however often it is printed). Some months also announce it in a header line («Sueldo Mínimo Trab.
+ * Dependientes e Independientes: $ 553.553», «Trabajadores Dependientes e Independientes: $ 539.000»):
+ * that one must agree.
+ */
+function previredMinimumWage(text: string, periodMonth: string): number {
+  const block = new Set<number>();
+  const header = new Set<number>();
+  for (const m of text.matchAll(/(Sueldo\s+M[ií]nimo\s+)?Trab(\.|ajadores)\s+Dependientes\s+e\s+Independientes\s*:\s*\$\s*([\d.]+)(?![\d,])/gi)) {
+    const amount = chileanAmount(m[3]!);
+    if (m[1] != null || m[2]!.toLowerCase() === "ajadores") header.add(amount);
+    else block.add(amount);
+  }
+  if (block.size === 0) throw new Error(`previred ${periodMonth}: no minimum wage in «Rentas Mínimas Imponibles»`);
+  if (block.size > 1) throw new Error(`previred ${periodMonth}: several minimum wages in «Rentas Mínimas Imponibles»: ${[...block].join(", ")}`);
+  const wage = [...block][0]!;
+  for (const h of header) {
+    if (h !== wage) throw new Error(`previred ${periodMonth}: the header's minimum wage ${h} ≠ the «Rentas Mínimas Imponibles» ${wage}`);
+  }
+  if (!Number.isInteger(wage) || !(wage > 0)) throw new Error(`previred ${periodMonth}: minimum wage ${wage} is not whole pesos`);
+  return wage;
 }
 
 export function previredIndicatorsDir(): string {

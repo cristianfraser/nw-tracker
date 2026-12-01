@@ -1,13 +1,13 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 
 /**
- * Migration 398 hook (docs/card-statement-streams-plan.md S1): one open bucket per card currency and
+ * Migration 400 hook (docs/card-statement-streams-plan.md S1): one open bucket per card currency and
  * billing month. A card kept ONE open bucket per month (`import:web-paste|open|<YYYY-MM>`, in the
  * card's primary statement currency) holding the open cycle's lines of every currency; now a line
  * lives in the bucket of its own currency, `import:web-paste|open|<YYYY-MM>|<currency>`. The name's
- * format is frozen here as it stood at 398 (`bucketName398` / `parseBucket398`), never read from the
+ * format is frozen here as it stood at 400 (`bucketName400` / `parseBucket400`), never read from the
  * live builder (`cards/openWebPasteSource.ts`), so a later change of that format cannot change what
- * this migration does on a database still below 398.
+ * this migration does on a database still below 400.
  *
  * 1. Every open bucket's `source_pdf` is renamed to carry its own currency (the generated
  *    `source_kind` still reads `listing_open` off the prefix, migration 274).
@@ -31,24 +31,24 @@ import type { Database as DatabaseType } from "better-sqlite3";
  * Idempotent: a renamed bucket parses as one, and a store with no mixed bucket moves nothing (a
  * fresh database has no buckets). Pure (no `db` import, no live code): takes the handle.
  */
-const BUCKET_PREFIX_398 = "import:web-paste|open|";
-const BUCKET_RE_398 = /^import:web-paste\|open\|(\d{4}-\d{2})\|([a-z]{3,})$/;
+const BUCKET_PREFIX_400 = "import:web-paste|open|";
+const BUCKET_RE_400 = /^import:web-paste\|open\|(\d{4}-\d{2})\|([a-z]{3,})$/;
 
-function bucketName398(billingMonth: string, currency: string): string {
+function bucketName400(billingMonth: string, currency: string): string {
   if (!/^\d{4}-\d{2}$/.test(billingMonth)) throw new Error(`open bucket: billing month «${billingMonth}» is not YYYY-MM`);
   if (!/^[a-z]{3,}$/.test(currency)) throw new Error(`open bucket: currency «${currency}» is not a lowercase code`);
-  return `${BUCKET_PREFIX_398}${billingMonth}|${currency}`;
+  return `${BUCKET_PREFIX_400}${billingMonth}|${currency}`;
 }
 
-function parseBucket398(sourcePdf: string): { month: string; currency: string } | null {
+function parseBucket400(sourcePdf: string): { month: string; currency: string } | null {
   const t = sourcePdf.trim();
-  if (!t.startsWith(BUCKET_PREFIX_398)) return null;
-  const m = BUCKET_RE_398.exec(t);
+  if (!t.startsWith(BUCKET_PREFIX_400)) return null;
+  const m = BUCKET_RE_400.exec(t);
   if (!m) throw new Error(`open bucket «${t}» does not name its month and currency (import:web-paste|open|<YYYY-MM>|<currency>)`);
   return { month: m[1]!, currency: m[2]! };
 }
 
-export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: number; siblings: number; moved: number } {
+export function runOpenBucketPerCurrency400(dbi: DatabaseType): { renamed: number; siblings: number; moved: number } {
   type LineRow = {
     id: number;
     statement_id: number;
@@ -95,13 +95,13 @@ export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: numbe
   for (const b of selBuckets.all() as Bucket[]) {
     const old = /^import:web-paste\|open\|(\d{4}-\d{2})$/.exec(b.source_pdf.trim());
     if (old) {
-      rename.run(bucketName398(old[1]!, b.currency), b.id);
+      rename.run(bucketName400(old[1]!, b.currency), b.id);
       renamed += 1;
       continue;
     }
-    const parsed = parseBucket398(b.source_pdf);
+    const parsed = parseBucket400(b.source_pdf);
     if (!parsed || parsed.currency !== b.currency) {
-      throw new Error(`migration 398: open bucket ${b.id} «${b.source_pdf}» is neither the old nor the new name of a ${b.currency} bucket`);
+      throw new Error(`migration 400: open bucket ${b.id} «${b.source_pdf}» is neither the old nor the new name of a ${b.currency} bucket`);
     }
   }
 
@@ -123,12 +123,12 @@ export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: numbe
   for (const line of before) {
     const b = buckets.get(line.statement_id)!;
     if (line.currency === b.currency) continue;
-    const month = parseBucket398(b.source_pdf)!.month;
-    const name = bucketName398(month, line.currency);
+    const month = parseBucket400(b.source_pdf)!.month;
+    const name = bucketName400(month, line.currency);
     const found = findSibling.get(b.account_id, b.card_group, name, b.statement_date) as { id: number; currency: string } | undefined;
     let to: number;
     if (found) {
-      if (found.currency !== line.currency) throw new Error(`migration 398: bucket ${found.id} «${name}» is in ${found.currency}`);
+      if (found.currency !== line.currency) throw new Error(`migration 400: bucket ${found.id} «${name}» is in ${found.currency}`);
       to = found.id;
     } else {
       to = Number(
@@ -149,8 +149,8 @@ export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: numbe
       `SELECT COUNT(*) AS n FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.currency <> s.currency`
     )
     .get() as { n: number };
-  if (mixed.n > 0) throw new Error(`migration 398: ${mixed.n} card line(s) left in another currency than their statement's`);
-  if (lineCount() !== linesBefore) throw new Error(`migration 398: card line count changed (${linesBefore} → ${lineCount()})`);
+  if (mixed.n > 0) throw new Error(`migration 400: ${mixed.n} card line(s) left in another currency than their statement's`);
+  if (lineCount() !== linesBefore) throw new Error(`migration 400: card line count changed (${linesBefore} → ${lineCount()})`);
   const after = new Map(bucketLines().map((l) => [l.id, l]));
   for (const l of before) {
     const a = after.get(l.id);
@@ -162,11 +162,11 @@ export function runOpenBucketPerCurrency398(dbi: DatabaseType): { renamed: numbe
       a.kind === l.kind &&
       a.currency === l.currency &&
       a.amount === l.amount;
-    if (!same) throw new Error(`migration 398: open-bucket line ${l.id} changed or left the open buckets`);
+    if (!same) throw new Error(`migration 400: open-bucket line ${l.id} changed or left the open buckets`);
   }
-  if (after.size !== before.length) throw new Error(`migration 398: ${after.size - before.length} line(s) joined the open buckets`);
+  if (after.size !== before.length) throw new Error(`migration 400: ${after.size - before.length} line(s) joined the open buckets`);
   if (renamed > 0 || moved > 0) {
-    console.log(`[migration 398] open buckets: ${renamed} renamed with their currency, ${siblings} sibling bucket(s) created, ${moved} line(s) moved`);
+    console.log(`[migration 400] open buckets: ${renamed} renamed with their currency, ${siblings} sibling bucket(s) created, ${moved} line(s) moved`);
   }
   return { renamed, siblings, moved };
 }

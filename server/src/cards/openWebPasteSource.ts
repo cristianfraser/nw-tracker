@@ -1,8 +1,8 @@
 /**
  * The source name of a card's open bucket: one per billing month and card currency,
  * `import:web-paste|open|<YYYY-MM>|<currency>` (docs/card-statement-streams-plan.md D; migration
- * 398 renamed the one-per-month buckets). Built and read only here (a leaf, no database:
- * `ccOpenWebPasteRepair.ts` re-exports it; migration 398's hook keeps its own frozen copy). The stored kind
+ * 400 renamed the one-per-month buckets). Built and read only here (a leaf, no database:
+ * `ccOpenWebPasteRepair.ts` re-exports it; migration 400's hook keeps its own frozen copy). The stored kind
  * (`cc_statements.source_kind`, migration 274) reads `listing_open` off the prefix.
  */
 export const OPEN_WEB_PASTE_SOURCE_PREFIX = "import:web-paste|open|";
@@ -23,7 +23,7 @@ export function isOpenWebPasteSource(sourcePdf: string | null | undefined): bool
 
 /**
  * An open bucket's month and currency; null for any other source. A source with the bucket prefix
- * that does not name both (the one-per-month form migration 398 renamed) throws.
+ * that does not name both (the one-per-month form migration 400 renamed) throws.
  */
 export function parseOpenWebPasteBucket(sourcePdf: string | null | undefined): { month: string; currency: string } | null {
   const t = String(sourcePdf ?? "").trim();

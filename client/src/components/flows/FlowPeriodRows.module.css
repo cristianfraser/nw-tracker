@@ -84,3 +84,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* An income figure that includes an expected salary: in italics, like the upcoming payments' estimates. */
+.estimate {
+  font-style: italic;
+}
+
+/* The line naming what a month still expects, above its sums. */
+.expectedNote {
+  margin: 0 0 0.4rem;
+}

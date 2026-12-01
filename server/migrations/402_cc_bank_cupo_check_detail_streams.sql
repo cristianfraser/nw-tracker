@@ -3,6 +3,6 @@
 -- `frame` block (with its `currency`) and every other stream as an entry of a `foreign` object. The
 -- current shape (`ccOwedByCurrency.ts`) is `frame_currency` + `streams`, one object per stream, the
 -- frame's first, the others by code, each with its plan remainder and cuota count (0 without plans).
--- The paired POST_MIGRATION_HOOKS entry (server/src/migrationHooks/cupoCheckDetailStreams400.ts)
+-- The paired POST_MIGRATION_HOOKS entry (server/src/migrationHooks/cupoCheckDetailStreams402.ts)
 -- rewrites every old row once; a row already in the new shape is left alone and any other shape
 -- throws. No table changes.

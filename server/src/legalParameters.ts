@@ -191,8 +191,19 @@ export const GRATIFICATION_RATE = 0.25;
 export const GRATIFICATION_CAP_MINIMUM_WAGES_PER_YEAR = 4.75;
 
 export function monthlyGratificationClp(baseClp: number, year: number): number {
-  return Math.min(Math.round(baseClp * GRATIFICATION_RATE), Math.round((GRATIFICATION_CAP_MINIMUM_WAGES_PER_YEAR * minimumWageClp(year)) / 12));
+  return gratificationWithMinimumWage(baseClp, minimumWageClp(year));
 }
+
+/**
+ * The legal gratification of a month's base with the cap from a given minimum wage (the month's own,
+ * as Previred states it): min(round(25 % × base), round(4,75 × minimum wage ÷ 12)).
+ */
+export function gratificationWithMinimumWage(baseClp: number, minimumWage: number): number {
+  return Math.min(Math.round(baseClp * GRATIFICATION_RATE), Math.round((GRATIFICATION_CAP_MINIMUM_WAGES_PER_YEAR * minimumWage) / 12));
+}
+
+/** The payroll month: every month counts 30 days for pay (a partial month pays its days ÷ 30). */
+export const PAYROLL_MONTH_DAYS = 30;
 
 /* ------------------------------ independent work ------------------------------ */
 

@@ -21,6 +21,13 @@ const FIELDS = [
   "pl",
   "investments_change",
   "net_worth_change",
+  "projected_income",
+  "projected_expenses",
+  "projected_deposits",
+  "expected_income",
+  "expected_expenses",
+  "expected_savings",
+  "expected_deposits",
 ] as const satisfies readonly (keyof FlowsOverviewTotals)[];
 
 // A field added to the DTO and not listed here fails to compile.

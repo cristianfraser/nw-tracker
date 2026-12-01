@@ -17,7 +17,7 @@ import {
   payslipSavingsCounted,
   buildFlowsIncomeAggregates,
   buildFlowsOverviewPayload,
-  flowsOverviewClosed,
+  flowsOverviewRecent,
   flowsOverviewTotals,
   type FlowsOverviewDepositRow,
   type FlowsOverviewIncome,
@@ -27,6 +27,9 @@ import { addCalendarMonths } from "nw-tracker-contracts";
 import { lineMoneyFromBuilderFields, lineValueIn } from "./lineMoney.js";
 import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpenseLines.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
+import { incomeLineLegs } from "./flowsCheckingInflows.js";
+import { requireFlowLegsInUnit } from "./flowLegs.js";
+import { createIncomeRegime, deleteIncomeRegime, regimeDaysPaid, regimePensionFunds, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
 
 const TODAY = "2024-04-15";
 const CHECKING_ID = 20;
@@ -381,7 +384,7 @@ describe("aggregateFlowsOverviewMonths", () => {
     expect(days).toEqual([expect.objectContaining({ as_of_date: "2024-03-05", income: 2_000_000 })]);
   });
 
-  it("totals and the closed month / last twelve months come from the month rows", () => {
+  it("totals and the current month / last twelve months come from the month rows", () => {
     const rows = months({
       lines: [mortgageLine()],
       gastosByMonth: MORTGAGE_MARCH,
@@ -392,17 +395,117 @@ describe("aggregateFlowsOverviewMonths", () => {
     expect(totals.pl).toBe(25_000);
     expect(totals.savings).toBe(totals.income - totals.expenses);
     expect(totals.net_worth_change).toBe(totals.savings + totals.contributions_outside_payslip + totals.pl);
-    // April (today's month) is in progress: only March and the months before it count.
-    const closed = flowsOverviewClosed(rows, TODAY);
-    expect(closed.last_month).toMatchObject({ period_month: "2024-03", income: 2_000_000 });
-    expect(closed.last_12_months).toEqual({
-      period_month: "2024-03",
-      as_of_date: "2024-03-31",
-      ...flowsOverviewTotals(rows.filter((r) => r.period_month <= "2024-03")),
+    // April (today's month) is in progress and counts: it is the current month.
+    const recent = flowsOverviewRecent(rows, TODAY);
+    expect(recent.current_month).toMatchObject({ period_month: "2024-04", pl: 25_000 });
+    expect(recent.last_12_months).toEqual({
+      period_month: "2024-04",
+      as_of_date: "2024-04-30",
+      ...flowsOverviewTotals(rows.filter((r) => r.period_month <= "2024-04")),
     });
-    expect(closed.last_12_months.pl).toBe(0);
-    const empty = flowsOverviewClosed([], TODAY);
-    expect(empty.last_month).toMatchObject({ period_month: "2024-03", as_of_date: "2024-03-31", savings: 0, cash_unexplained: 0 });
+    expect(recent.last_12_months.pl).toBe(25_000);
+    const empty = flowsOverviewRecent([], TODAY);
+    expect(empty.current_month).toMatchObject({ period_month: "2024-04", as_of_date: "2024-04-30", savings: 0, cash_unexplained: 0, projected_income: 0, expected_income: 0 });
+    expect(empty.last_12_months).toMatchObject({ period_month: "2024-04", income: 0, expected_income: 0 });
+  });
+
+  describe("income projection", () => {
+    const PROJECTION = { income: 2_400_000, expenses: 300_000, deposits: 250_000 };
+    // April carries some real income and gastos already.
+    const aprilIncome = (): FlowsOverviewIncome => {
+      const income = incomePayload();
+      income.lines.push({
+        movement_id: 2,
+        account_id: 20,
+        account_label: "Cuenta corriente",
+        received_on: "2024-04-10",
+        amount_clp: 500_000,
+        amount_usd: null,
+        description: "TRANSFERENCIA",
+        source: "checking",
+      });
+      return income;
+    };
+    const aprilGastos = [gastosMonth("2024-04", 100_000)];
+    const april = (rows: ReturnType<typeof months>) => rows.find((r) => r.period_month === "2024-04")!;
+
+    it("adds the projection to today's month only, as expected_*, leaving every real leg as it was", () => {
+      const base = months({ income: aprilIncome(), gastosByMonth: aprilGastos });
+      const proj = months({ income: aprilIncome(), gastosByMonth: aprilGastos, projection: PROJECTION });
+      expect(april(base).income).toBe(500_000);
+      expect(april(base).expenses).toBeGreaterThan(0);
+      const a = april(proj);
+      expect(a).toMatchObject({ projected_income: 2_400_000, projected_expenses: 300_000, projected_deposits: 250_000 });
+      expect(a.expected_income).toBe(a.income + 2_400_000);
+      expect(a.expected_expenses).toBe(a.expenses + 300_000);
+      expect(a.expected_savings).toBe(a.expected_income - a.expected_expenses);
+      expect(a.expected_deposits).toBe(a.deposits + 250_000);
+      for (const k of ["income", "expenses", "savings", "deposits", "cash_unexplained", "net_worth_change", "investments_change"] as const) {
+        expect(a[k]).toBe(april(base)[k]);
+      }
+      expect(proj.length).toBe(base.length);
+      for (const r of proj.filter((r) => r.period_month !== "2024-04")) {
+        expect(r).toMatchObject({ projected_income: 0, projected_expenses: 0, projected_deposits: 0 });
+        expect(r.expected_income).toBe(r.income);
+        expect(r.expected_expenses).toBe(r.expenses);
+        expect(r.expected_savings).toBe(r.savings);
+        expect(r.expected_deposits).toBe(r.deposits);
+        expect(r).toEqual(base.find((b) => b.period_month === r.period_month));
+      }
+    });
+
+    it("opens today's month row when nothing else happened in it yet", () => {
+      const rows = months({ projection: PROJECTION });
+      expect(april(rows)).toMatchObject({
+        income: 0,
+        expenses: 0,
+        projected_income: 2_400_000,
+        expected_income: 2_400_000,
+        expected_expenses: 300_000,
+        expected_savings: 2_100_000,
+        expected_deposits: 250_000,
+      });
+    });
+
+    it("recent: the current month plus the eleven before it, summing the projection", () => {
+      const rows = months({ income: aprilIncome(), gastosByMonth: aprilGastos, projection: PROJECTION });
+      const recent = flowsOverviewRecent(rows, TODAY);
+      expect(recent.current_month).toEqual(april(rows));
+      expect(recent.last_12_months.period_month).toBe("2024-04");
+      expect(recent.last_12_months).toMatchObject({
+        projected_income: 2_400_000,
+        projected_expenses: 300_000,
+        projected_deposits: 250_000,
+        income: 2_500_000,
+        expected_income: 2_500_000 + 2_400_000,
+      });
+      expect(recent.last_12_months.expected_savings).toBe(recent.last_12_months.expected_income - recent.last_12_months.expected_expenses);
+      expect(recent.last_12_months.expected_deposits).toBe(recent.last_12_months.deposits + 250_000);
+    });
+
+    it("recent windows: an older month and a month after today are excluded", () => {
+      const row = (ym: string, income: number) => ({ period_month: ym, as_of_date: monthEndUtcYmd(ym), ...flowsOverviewTotals([]), income, expected_income: income });
+      const rows = [row("2023-04", 1), row("2023-05", 10), row("2024-04", 100), row("2024-05", 1000)];
+      const recent = flowsOverviewRecent(rows, TODAY);
+      expect(recent.last_12_months.income).toBe(110);
+      expect(recent.current_month.income).toBe(100);
+    });
+
+    it("day rows carry no projection: projected_* are 0 and expected_* equal the real figures", () => {
+      const days = aggregateFlowsOverviewDays(
+        { income: aprilIncome(), lines: [], cuotaPayByIso: {}, deposits: marchDeposits, plDaily: [], ...DAY_EXTRA },
+        "split",
+        "clp"
+      );
+      expect(days.length).toBeGreaterThan(0);
+      for (const d of days) {
+        expect(d).toMatchObject({ projected_income: 0, projected_expenses: 0, projected_deposits: 0 });
+        expect(d.expected_income).toBe(d.income);
+        expect(d.expected_expenses).toBe(d.expenses);
+        expect(d.expected_savings).toBe(d.savings);
+        expect(d.expected_deposits).toBe(d.deposits);
+      }
+    });
   });
 });
 
@@ -839,13 +942,15 @@ describe("buildFlowsOverviewPayload", () => {
     });
   }
 
-  it("serves month rows with consistent totals and the closed periods, day rows on request", () => {
+  it("serves month rows with consistent totals and the recent periods, day rows on request", () => {
     const today = chileCalendarTodayYmd();
     const p = buildFlowsOverviewPayload("clp", "split", 30);
     expect(p.totals).toEqual(flowsOverviewTotals(p.months));
-    const lastYm = addCalendarMonths(today.slice(0, 7), -1);
-    expect(p.closed.last_month.period_month).toBe(lastYm);
-    expect(p.closed.last_12_months.period_month).toBe(lastYm);
+    const currentYm = today.slice(0, 7);
+    expect(p.recent.current_month.period_month).toBe(currentYm);
+    expect(p.recent.last_12_months.period_month).toBe(currentYm);
+    // No income regime is declared in the test database.
+    expect(p.income_projection).toBeNull();
     for (const r of [...p.months, ...p.days!]) {
       expect(r.savings).toBe(r.income - r.expenses);
       expect(r.cash_unexplained).toBe(r.cash_change - (r.savings - r.deposits + r.card_spent - r.card_paid + r.cash_fx));
@@ -895,5 +1000,43 @@ describe("buildFlowsOverviewPayload", () => {
     for (const [day, fx] of cash.fx) byMonth.set(day.slice(0, 7), (byMonth.get(day.slice(0, 7)) ?? 0) + fx);
     for (const r of clp.months) expect(r.cash_fx).toBe(Math.round(byMonth.get(r.period_month) ?? 0));
     expect(clp.totals.cash_fx).toBe(clp.months.reduce((s, r) => s + r.cash_fx, 0));
+  });
+});
+
+describe("buildFlowsOverviewPayload with a declared income regime", () => {
+  const EMPLOYER = "VITEST OVERVIEW REGIMEN SPA";
+
+  it("serves the month in progress' projection in every unit, each peso figure read as a peso credit of today", () => {
+    const today = chileCalendarTodayYmd();
+    const month = today.slice(0, 7);
+    // Precondition: no payslip of this month is on file (with one regime active, any would clear it).
+    expect(regimeSalaryPayslipsOfMonth(month)).toEqual([]);
+    const regime = createIncomeRegime({
+      employer_name: EMPLOYER,
+      starts_on: `${month}-01`,
+      contract_type: "indefinite",
+      base_salary: 1_000_000,
+      currency: "clp",
+      gratification: "none",
+      pension_fund: regimePensionFunds()[0]!,
+    });
+    try {
+      const pesos = simulatePayslipGroup({ regimes: [regime], days: [regimeDaysPaid(regime, month)] }, month);
+      for (const unit of ["clp", "usd", "eur"] as const) {
+        const p = buildFlowsOverviewPayload(unit, "split", null);
+        expect(p.income_projection, unit).not.toBeNull();
+        expect(p.income_projection!.errors).toEqual([]);
+        const salary = p.income_projection!.salaries.find((s) => s.regime_id === regime.id)!;
+        const inUnit = (x: number) =>
+          roundToCurrency(requireFlowLegsInUnit(incomeLineLegs({ amount_clp: x, amount_usd: null, received_on: today }), today, unit, "test"), unit);
+        expect(salary.net, unit).toBe(inUnit(pesos.net));
+        expect(salary.deposits, unit).toBe(inUnit(pesos.payroll_savings));
+        expect(salary.net, unit).toBeGreaterThan(0);
+        if (unit === "clp") expect(salary.net).toBe(pesos.net);
+        expect(p.recent.current_month.projected_income, unit).toBe(salary.income);
+      }
+    } finally {
+      deleteIncomeRegime(regime.id);
+    }
   });
 });

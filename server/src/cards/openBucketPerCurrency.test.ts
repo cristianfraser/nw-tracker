@@ -10,12 +10,12 @@ import { recordPlantedPaymentLine } from "../ccPlantedPayments.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "../ccWebPasteParse.js";
 import { markAnnulledPurchaseManually } from "../ccAnnulledPurchaseManual.js";
 import { statementSlotsByBillingMonth } from "../ccBillingStatementSlots.js";
-import { runOpenBucketPerCurrency398 } from "../migrationHooks/openBucketPerCurrency398.js";
+import { runOpenBucketPerCurrency400 } from "../migrationHooks/openBucketPerCurrency400.js";
 
 /**
  * One open bucket per card currency and billing month (docs/card-statement-streams-plan.md S1):
  * every listing source files a line in the bucket of its own currency, the repair moves keep it
- * there, a line is in its statement's currency at write, and migration 398 moved the lines of the
+ * there, a line is in its statement's currency at write, and migration 400 moved the lines of the
  * one-per-month buckets.
  */
 
@@ -35,7 +35,7 @@ describe("the open bucket's name", () => {
     expect(openWebPasteSourcePdf("2026-06", "usd")).toBe("import:web-paste|open|2026-06|usd");
     expect(parseOpenWebPasteBucket("import:web-paste|open|2026-06|usd")).toEqual({ month: "2026-06", currency: "usd" });
     expect(parseOpenWebPasteBucket("vitest 2026-06-20 clp.pdf")).toBeNull();
-    // The one-per-month name migration 398 renamed is no bucket name any more.
+    // The one-per-month name migration 400 renamed is no bucket name any more.
     expect(() => parseOpenWebPasteBucket("import:web-paste|open|2026-06")).toThrow(/month and currency/);
     expect(() => openWebPasteSourcePdf("2026-6", "clp")).toThrow();
   });
@@ -236,10 +236,10 @@ describe("a dollar-primary card with a euro line (issuer atlantic)", () => {
   });
 });
 
-describe("migration 398 hook: open-bucket lines move to the bucket of their currency", () => {
+describe("migration 400 hook: open-bucket lines move to the bucket of their currency", () => {
   let accountId = 0;
   beforeEach(() => {
-    accountId = createTempCardMaster({ issuer: "santander", last4: "7397", key: "vitest-open-bucket-398" });
+    accountId = createTempCardMaster({ issuer: "santander", last4: "7397", key: "vitest-open-bucket-400" });
   });
   afterEach(() => deleteTempCardMaster(accountId));
 
@@ -260,10 +260,10 @@ describe("migration 398 hook: open-bucket lines move to the bucket of their curr
             `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
              VALUES (?, '05/03/2031', ?, ?, ?, 0, ?, ?, 'vitest')`
           )
-          .run(legacy, merchant, amount, currency, `vitest-398-${merchant}`, `web:vitest-398-${merchant}`).lastInsertRowid
+          .run(legacy, merchant, amount, currency, `vitest-400-${merchant}`, `web:vitest-400-${merchant}`).lastInsertRowid
       );
-    const peso = line("MERCADO 398", 5_000, "clp");
-    const cloud = line("CLOUD 398", 9.99, "usd");
+    const peso = line("MERCADO 400", 5_000, "clp");
+    const cloud = line("CLOUD 400", 9.99, "usd");
     const abono = line("ABONO DE DIVISAS", -20, "usd");
     const flowOf = (id: number) => (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
     // Filed on the dollar line: an arrival stamp, a per-line category override; the abono is a planted payment.
@@ -291,7 +291,7 @@ describe("migration 398 hook: open-bucket lines move to the bucket of their curr
         .get(id);
     const before = [peso, cloud, abono].map(snapshot);
 
-    const r = runOpenBucketPerCurrency398(db);
+    const r = runOpenBucketPerCurrency400(db);
     expect(r).toMatchObject({ siblings: 1, moved: 2 });
     expect(r.renamed).toBeGreaterThanOrEqual(1);
     expect([peso, cloud, abono].map(snapshot)).toEqual(before);
@@ -301,11 +301,11 @@ describe("migration 398 hook: open-bucket lines move to the bucket of their curr
     expect(on(cloud)).toEqual({ source_pdf: "import:web-paste|open|2031-03|usd", currency: "usd", statement_date: "20/03/2031", source_kind: "listing_open" });
     expect(on(abono)).toEqual(on(cloud));
     // Run again: nothing to rename or move.
-    expect(runOpenBucketPerCurrency398(db)).toEqual({ renamed: 0, siblings: 0, moved: 0 });
+    expect(runOpenBucketPerCurrency400(db)).toEqual({ renamed: 0, siblings: 0, moved: 0 });
     expect([peso, cloud, abono].map(snapshot)).toEqual(before);
   });
 
   it("a store with no one-per-month bucket and no mixed bucket is left as it is", () => {
-    expect(runOpenBucketPerCurrency398(db)).toEqual({ renamed: 0, siblings: 0, moved: 0 });
+    expect(runOpenBucketPerCurrency400(db)).toEqual({ renamed: 0, siblings: 0, moved: 0 });
   });
 });

@@ -1,7 +1,10 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { cn } from "../../cn";
 import { useStructuralValue } from "../../useStructuralValue";
 import { HeadingLink } from "../ui/HeadingLink";
 import { FlowsOverviewChart } from "../charts/lazyCharts";
+import { flowsOverviewChartPoint } from "../charts/flowsIncomeLine";
 import { PageGridTile } from "../layout/PageGridTile";
 import { dashboardTileSmallSpan, dashboardTileWideSpan } from "../../dashboardLayout";
 import { SurfaceControls } from "../ui/SurfaceControls";
@@ -43,6 +46,8 @@ type SummaryLine = {
   /** Stands for the label on the line; the label stays as its title (hover) and for screen readers. */
   icon: ComponentType<IconProps>;
   value: (row: FlowsOverviewRow) => number;
+  /** The value includes a projected part (an expected salary that has not arrived): drawn as an estimate. */
+  estimated?: (row: FlowsOverviewRow) => boolean;
   /** Drawn as a signed ▲/▼ delta, like the cards' P/L. */
   delta: boolean;
   /** Opens a section: a divider above. */
@@ -56,10 +61,14 @@ type SummaryLine = {
  * in investments and net worth.
  */
 const SUMMARY_LINES: readonly SummaryLine[] = [
-  { id: "income", icon: BanknoteIcon, labelKey: "flows.overview.income", value: (r) => r.income, delta: false },
-  { id: "expenses", icon: ShoppingBagIcon, labelKey: "flows.overview.expenses", value: (r) => r.expenses, delta: false },
-  { id: "savings", icon: PiggyBankIcon, labelKey: "flows.overview.savings", value: (r) => r.savings, delta: true, section: true },
-  { id: "deposits", icon: CoinsIcon, labelKey: "flows.overview.deposits", value: (r) => r.deposits, delta: false },
+  { id: "income", icon: BanknoteIcon, labelKey: "flows.overview.income", value: (r) => r.expected_income, estimated: (r) => r.projected_income !== 0, delta: false },
+  { id: "expenses", icon: ShoppingBagIcon, labelKey: "flows.overview.expenses", value: (r) => r.expected_expenses, estimated: (r) => r.projected_expenses !== 0, delta: false },
+  { id: "savings", icon: PiggyBankIcon, labelKey: "flows.overview.savings", value: (r) => r.expected_savings,
+    estimated: (r) => r.projected_income !== 0 || r.projected_expenses !== 0,
+    delta: true,
+    section: true,
+  },
+  { id: "deposits", icon: CoinsIcon, labelKey: "flows.overview.deposits", value: (r) => r.expected_deposits, estimated: (r) => r.projected_deposits !== 0, delta: false },
   {
     id: "cards",
     icon: CreditCardIcon,
@@ -80,9 +89,10 @@ const SUMMARY_LINES: readonly SummaryLine[] = [
 ];
 
 /**
- * Home dashboard «Flujos» summary: the last closed month and the twelve closed months ending
- * with it, as the server states them (`closed` of `GET /api/flows/overview` — the month in
- * progress would read as a deficit until its salary lands). Two cards of a 4-up `.cards` block,
+ * Home dashboard «Flujos» summary: the month in progress and the twelve months ending with it, as
+ * the server states them (`recent` of `GET /api/flows/overview`). Income, expenses, savings and
+ * deposits read the expected figures (real plus what a declared income regime still has to pay),
+ * italic with a hint while a projected part is in them; every other line is real. Two cards of a 4-up `.cards` block,
  * so they take the same quarter width and dividers as the strip cards — a `cards--pair` block,
  * so on a phone they stay side by side instead of stacking; its own tile, so the
  * big-desktop rail can hold it apart from the chart (`DashboardFlowsChart`). Both halves read the
@@ -93,15 +103,17 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
   const { installmentMode } = useCcInstallmentGastosMode();
   // Held across a unit or mode switch (dimmed, in its own unit).
   const overview = useHeldFlowsOverview("home.flowsPeriods", displayUnit, installmentMode, undefined);
-  const closed = overview.data?.closed;
+  const recent = overview.data?.recent;
+  // A regime of the month the server could not simulate: its salary is missing from the expected figures.
+  const projectionFailed = (overview.data?.income_projection?.errors.length ?? 0) > 0;
   // The shown payload's unit, never a guess.
   const unit = overview.data?.unit ?? displayUnit;
-  const loading = closed == null || overview.loading;
+  const loading = recent == null || overview.loading;
   const error = overview.error;
 
   const periods = [
-    { labelKey: "dashboard.flows.lastMonth", row: closed?.last_month ?? ZERO_ROW },
-    { labelKey: "dashboard.flows.last12Months", row: closed?.last_12_months ?? ZERO_ROW },
+    { labelKey: "dashboard.flows.currentMonth", row: recent?.current_month ?? ZERO_ROW },
+    { labelKey: "dashboard.flows.last12Months", row: recent?.last_12_months ?? ZERO_ROW },
   ] as const;
 
   return (
@@ -119,13 +131,17 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
             <dl className={styles.lines}>
               {SUMMARY_LINES.map((line) => {
                 const value = line.value(row);
+                const estimated = line.estimated?.(row) === true;
                 return (
                   <div key={line.id} className={line.section ? styles.lineSection : styles.line}>
                     <dt title={t(line.labelKey)}>
                       <line.icon size={18} strokeWidth={2.25} className={styles.icon} />
                       <span className="visually-hidden">{t(line.labelKey)}</span>
                     </dt>
-                    <dd className={line.delta ? undefined : "mono"}>
+                    <dd
+                      className={cn(line.delta ? undefined : "mono", estimated && styles.estimate)}
+                      title={estimated ? t("dashboard.flows.expectedHint") : undefined}
+                    >
                       {line.delta ? (
                         <DeltaMetricFlow
                           delta={value}
@@ -140,6 +156,7 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
                       ) : (
                         formatFlowMoney(value, unit)
                       )}
+                      {estimated ? <span className="visually-hidden"> {t("dashboard.flows.expectedSr")}</span> : null}
                     </dd>
                   </div>
                 );
@@ -149,6 +166,11 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
         ))}
       </div>
       )}
+      {projectionFailed ? (
+        <p className="muted">
+          <Link to="/flows/income">{t("dashboard.flows.projectionError")}</Link>
+        </p>
+      ) : null}
     </PageGridTile>
   );
 }
@@ -185,13 +207,7 @@ export function DashboardFlowsChart({
       range,
       rollupFlowsOverviewRowsByYear
     );
-    return rows.map((r) => ({
-      as_of_date: r.as_of_date,
-      income: r.income,
-      expenses: -r.expenses,
-      deposits: r.deposits,
-      pl: r.pl,
-    }));
+    return rows.map(flowsOverviewChartPoint);
   }, [data, granularity, range]);
   const chartPoints = useStructuralValue(builtChartPoints);
 

@@ -54,9 +54,10 @@ const monthAfter = (ymd: string) => {
 };
 const monthEndOf = (ymd: string) => addDays(`${monthAfter(ymd)}-01`, -1);
 
-// Two closes on consecutive month-ends, the later on last month's last day, and the open cycle
-// this month. Both closes are month-ends on every day of the year, so the month-end anchors fall on
-// the closes (the same day a month earlier clamps 30 November to 30 October).
+// Two closes on consecutive month-ends, the later on last month's last day, before today, and the
+// open cycle this month. Each close is a month-end anchor day on every day of the year (the owed
+// walk has no value on a day before its first anchor, so a close on e.g. the 30th of a 31-day month
+// reads null; the same day a month earlier clamps 30 November to 30 October).
 const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
 const CLOSE_1 = addDays(`${CLOSE_2.slice(0, 7)}-01`, -1);
 const PAYMENT_DAY = addDays(CLOSE_1, 10);

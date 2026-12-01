@@ -6,7 +6,7 @@ import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
 /**
  * A stored verdict's owed figures. Every stored detail keeps its owed per stream with the frame's
- * currency (`owed.frame_currency`, `owed.streams`; migration 400 rewrote the details that kept a
+ * currency (`owed.frame_currency`, `owed.streams`; migration 402 rewrote the details that kept a
  * `frame` block and `non-frame` entries, after 341 and 395 rewrote older ones), so one without them throws.
  */
 function storedOwed(snapshotId: number, detail: CheckDetail): CcOwedByCurrency | null {

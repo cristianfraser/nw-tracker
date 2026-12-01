@@ -11,6 +11,8 @@ const FIELDS = ["uf", "utm", "pension_cap_uf", "unemployment_cap_uf", "afp_emplo
 export type PayrollParametersRow = Record<(typeof FIELDS)[number], number> & {
   period_month: string;
   afp_worker_rates: Record<string, number>;
+  /** The month's minimum wage for dependent workers (pesos); null on a month stored before migration 399 and not read again. */
+  minimum_wage: number | null;
 };
 
 export function applyPayrollParameters(payload: PayrollParametersPayload): PayrollParametersApplyDetails {
@@ -18,11 +20,12 @@ export function applyPayrollParameters(payload: PayrollParametersPayload): Payro
   const select = db.prepare(`SELECT * FROM payroll_parameters WHERE period_month = ?`);
   const selectRates = db.prepare(`SELECT afp, worker_rate FROM payroll_afp_rates WHERE period_month = ?`);
   const upsert = db.prepare(
-    `INSERT INTO payroll_parameters (period_month, uf, utm, pension_cap_uf, unemployment_cap_uf, afp_employer_rate, afc_worker_rate, afc_employer_rate, document)
-     VALUES (@period_month, @uf, @utm, @pension_cap_uf, @unemployment_cap_uf, @afp_employer_rate, @afc_worker_rate, @afc_employer_rate, @document)
+    `INSERT INTO payroll_parameters (period_month, uf, utm, pension_cap_uf, unemployment_cap_uf, afp_employer_rate, afc_worker_rate, afc_employer_rate, minimum_wage, document)
+     VALUES (@period_month, @uf, @utm, @pension_cap_uf, @unemployment_cap_uf, @afp_employer_rate, @afc_worker_rate, @afc_employer_rate, @minimum_wage, @document)
      ON CONFLICT(period_month) DO UPDATE SET uf = excluded.uf, utm = excluded.utm, pension_cap_uf = excluded.pension_cap_uf,
        unemployment_cap_uf = excluded.unemployment_cap_uf, afp_employer_rate = excluded.afp_employer_rate,
        afc_worker_rate = excluded.afc_worker_rate, afc_employer_rate = excluded.afc_employer_rate,
+       minimum_wage = COALESCE(excluded.minimum_wage, payroll_parameters.minimum_wage),
        document = excluded.document, updated_at = datetime('now')`
   );
   const deleteRates = db.prepare(`DELETE FROM payroll_afp_rates WHERE period_month = ?`);
@@ -33,12 +36,15 @@ export function applyPayrollParameters(payload: PayrollParametersPayload): Payro
       if (!stored) details.added.push(m.period_month);
       else {
         for (const f of FIELDS) if (stored[f] !== m[f]) details.changed.push(`${m.period_month}: ${f} ${stored[f]} → ${m[f]}`);
+        if (m.minimum_wage != null && stored.minimum_wage !== m.minimum_wage) {
+          details.changed.push(`${m.period_month}: minimum_wage ${stored.minimum_wage ?? "—"} → ${m.minimum_wage}`);
+        }
         const oldRates = Object.fromEntries((selectRates.all(m.period_month) as { afp: string; worker_rate: number }[]).map((r) => [r.afp, r.worker_rate]));
         for (const [afp, rate] of Object.entries(m.afp_worker_rates)) {
           if (oldRates[afp] !== rate) details.changed.push(`${m.period_month}: ${afp} ${oldRates[afp] ?? "—"} → ${rate}`);
         }
       }
-      upsert.run(m);
+      upsert.run({ ...m, minimum_wage: m.minimum_wage ?? null });
       deleteRates.run(m.period_month);
       for (const [afp, rate] of Object.entries(m.afp_worker_rates)) insertRate.run(m.period_month, afp, rate);
     }

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 import { api } from "../api";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
+import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   ManualExpenseInput,
   FlowCcExpenseLineRow,
@@ -742,6 +743,35 @@ export function useSaveManualExpenseMutation() {
       void invalidateResources(queryClient, resources.expenseLines());
     },
   });
+}
+
+/** Declares (no id) or edits an income regime; the projection on the flows surfaces refetches. */
+export function useSaveIncomeRegimeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { id: number | null; body: IncomeRegimeBody }): Promise<void> => {
+      if (vars.id == null) await api.createIncomeRegime(vars.body);
+      else await api.updateIncomeRegime(vars.id, vars.body);
+    },
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.incomeRegimes());
+    },
+  });
+}
+
+export function useDeleteIncomeRegimeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.deleteIncomeRegime(id),
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.incomeRegimes());
+    },
+  });
+}
+
+/** The live preview: a form's regime as the current month's simulated payslip; nothing is stored. */
+export function useSimulateIncomeRegimeMutation() {
+  return useMutation({ mutationFn: (body: IncomeRegimeSimulateBody) => api.simulateIncomeRegime(body) });
 }
 
 export function useDeleteManualExpenseMutation() {

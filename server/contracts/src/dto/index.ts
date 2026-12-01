@@ -19,3 +19,4 @@ export * from "./wealthPercentile.js";
 export * from "./taxReturn.js";
 export * from "./usage.js";
 export * from "./groceries.js";
+export * from "./incomeRegimes.js";

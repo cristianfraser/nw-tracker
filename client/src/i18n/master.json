@@ -1783,9 +1783,18 @@
         "en": "Flows",
         "es": "Flujos"
       },
-      "lastMonth": {
-        "en": "Last month",
-        "es": "Último mes"
+      "currentMonth": {
+        "en": "Current month",
+        "es": "Mes actual"
+      },
+      "expectedHint": {
+        "en": "Includes the expected salary that has not arrived yet.",
+        "es": "Incluye el sueldo esperado que aún no llega."
+      },
+      "expectedSr": { "en": "(expected)", "es": "(esperado)" },
+      "projectionError": {
+        "en": "The expected salary could not be estimated; check the income regime.",
+        "es": "No se pudo estimar el sueldo esperado; revisa el régimen de ingresos."
       },
       "last12Months": {
         "en": "Last 12 months",
@@ -5101,6 +5110,38 @@
         "en": "Flows and P/L",
         "es": "Flujos y PL"
       },
+      "expensesExpectedTag": {
+        "en": "Expenses (with the expected salary)",
+        "es": "Gastos (con el sueldo esperado)"
+      },
+      "depositsExpectedTag": {
+        "en": "Deposits (with the expected salary)",
+        "es": "Depósitos (con el sueldo esperado)"
+      },
+      "incomeExpectedTag": {
+        "en": "Income (with the expected salary)",
+        "es": "Ingresos (con el sueldo esperado)"
+      },
+      "expectedHint": {
+        "en": "Includes the expected salary that has not arrived yet.",
+        "es": "Incluye el sueldo esperado que aún no llega."
+      },
+      "expectedSalary": {
+        "en": "Expected salary on {{date}}: {{net}} net ({{employer}})",
+        "es": "Sueldo esperado el {{date}}: {{net}} líquido ({{employer}})"
+      },
+      "expectedSalaryError": {
+        "en": "The salary of {{employer}} could not be estimated: {{message}}",
+        "es": "No se pudo estimar el sueldo de {{employer}}: {{message}}"
+      },
+      "expectedSalaryLate": {
+        "en": "Expected salary on {{date}}, late: {{net}} net ({{employer}})",
+        "es": "Sueldo esperado el {{date}}, atrasado: {{net}} líquido ({{employer}})"
+      },
+      "expectedSalaryReceived": {
+        "en": "Salary received, payslip pending: {{amount}} in deductions still expected ({{employer}})",
+        "es": "Sueldo recibido; falta la liquidación: {{amount}} en descuentos ({{employer}})"
+      },
       "chartEmpty": {
         "en": "No flow data.",
         "es": "Sin datos de flujos."
@@ -5321,6 +5362,148 @@
         "en": "Amount currency",
         "es": "Moneda del monto"
       }
+    }
+  },
+  "incomeRegime": {
+    "title": { "en": "Income regime", "es": "Régimen de ingresos" },
+    "add": { "en": "Add regime", "es": "Agregar régimen" },
+    "edit": { "en": "Edit", "es": "Editar" },
+    "delete": { "en": "Delete", "es": "Eliminar" },
+    "deleteConfirm": {
+      "en": "Delete the income regime of {{employer}}?",
+      "es": "¿Eliminar el régimen de ingresos de {{employer}}?"
+    },
+    "empty": {
+      "en": "Declare your salaried job and the app simulates its payslip: it feeds the expected income of the current month on the dashboard and the flows pages.",
+      "es": "Declara tu trabajo con sueldo y la app simula su liquidación: alimenta el ingreso esperado del mes en curso en el inicio y en las páginas de flujos."
+    },
+    "simulatedFor": {
+      "en": "Simulated payslip of {{month}}, expected on {{day}}",
+      "es": "Liquidación simulada de {{month}}, esperada el {{day}}"
+    },
+    "earnings": { "en": "Earnings", "es": "Haberes" },
+    "deductions": { "en": "Deductions", "es": "Descuentos" },
+    "gross": { "en": "Gross pay", "es": "Total haberes" },
+    "deductionsTotal": { "en": "Total deductions", "es": "Total descuentos" },
+    "net": { "en": "Net pay", "es": "Líquido a pagar" },
+    "simulationErrors": {
+      "no_parameters": {
+        "en": "The payroll indicators (Previred) needed to estimate it are missing.",
+        "es": "Faltan los indicadores previsionales (Previred) para estimar."
+      },
+      "no_pension_rate": {
+        "en": "The AFP has no published rate in the indicators.",
+        "es": "La AFP no tiene tasa publicada en los indicadores."
+      },
+      "no_uf": {
+        "en": "There is no UF value for the pay day.",
+        "es": "No hay UF para la fecha de pago."
+      },
+      "no_minimum_wage": {
+        "en": "The minimum wage is missing from the Previred indicators, so gratification cannot be computed.",
+        "es": "Falta el sueldo mínimo en los indicadores previsionales (Previred) para calcular la gratificación."
+      },
+      "unsupported_currency": {
+        "en": "The regime's currency cannot be simulated.",
+        "es": "La moneda del régimen no se puede simular."
+      }
+    },
+    "prefillErrors": {
+      "no_base_salary": {
+        "en": "The latest payslip has no base salary.",
+        "es": "La última liquidación no tiene sueldo base."
+      },
+      "line_without_kind": {
+        "en": "The latest payslip has a line that cannot be classified.",
+        "es": "La última liquidación tiene una línea que no se puede clasificar."
+      },
+      "plan_without_uf": {
+        "en": "The latest payslip has a health plan but no UF value to price it.",
+        "es": "La última liquidación tiene un plan de salud pero no el valor de la UF para calcularlo."
+      }
+    },
+    "deleteTitle": { "en": "Delete income regime", "es": "Eliminar régimen de ingresos" },
+    "healthPlanPesos": { "en": "Plan price (pesos)", "es": "Precio del plan (pesos)" },
+    "simulationError": {
+      "en": "The payslip could not be estimated:",
+      "es": "No se pudo estimar la liquidación:"
+    },
+    "noPensionFunds": {
+      "en": "No AFP rates are on file yet, so a regime cannot be saved.",
+      "es": "Aún no hay tasas de AFP registradas, por eso no se puede guardar un régimen."
+    },
+    "pensionFundPick": { "en": "Choose an AFP", "es": "Elige una AFP" },
+    "noSalaryThisMonth": { "en": "No salary this month", "es": "Sin sueldo este mes" },
+    "baseSalaryFact": { "en": "Base salary", "es": "Sueldo base" },
+    "payDayRule": { "en": "Pay day rule: last business day of the month", "es": "Regla de pago: último día hábil del mes" },
+    "segmentDays": {
+      "indefinite": { "en": "{{days}} days indefinite", "es": "{{days}} días indefinido" },
+      "fixed_term": { "en": "{{days}} days fixed term", "es": "{{days}} días plazo fijo" }
+    },
+    "paidInOnePayslip": {
+      "en": "Paid in one payslip with the contract in force.",
+      "es": "Se paga en una sola liquidación con el contrato vigente."
+    },
+    "partialMonth": { "en": "Partial month: {{days}} of 30 days", "es": "Mes parcial: {{days}} de 30 días" },
+    "contract": {
+      "indefinite": { "en": "Indefinite contract", "es": "Contrato indefinido" },
+      "fixed_term": { "en": "Fixed-term contract", "es": "Contrato a plazo fijo" }
+    },
+    "titleNew": { "en": "New income regime", "es": "Nuevo régimen de ingresos" },
+    "titleEdit": { "en": "Edit income regime", "es": "Editar régimen de ingresos" },
+    "prefillHint": {
+      "en": "Values taken from your latest payslip; correct whatever has changed.",
+      "es": "Valores tomados de tu última liquidación; corrige lo que haya cambiado."
+    },
+    "employer": { "en": "Employer", "es": "Empleador" },
+    "employerRut": { "en": "Employer RUT (optional)", "es": "RUT del empleador (opcional)" },
+    "contractType": { "en": "Contract", "es": "Contrato" },
+    "startsOn": { "en": "Starts on", "es": "Desde" },
+    "endsOn": { "en": "Ends on (optional)", "es": "Hasta (opcional)" },
+    "endsOnHint": { "en": "Optional: when the contract ends.", "es": "Opcional: cuándo termina el contrato." },
+    "baseSalary": { "en": "Base salary", "es": "Sueldo base" },
+    "gratification": { "en": "Gratification", "es": "Gratificación" },
+    "gratificationOption": {
+      "legal": { "en": "Legal", "es": "Legal" },
+      "none": { "en": "None", "es": "Sin gratificación" }
+    },
+    "pensionFund": { "en": "AFP", "es": "AFP" },
+    "health": { "en": "Health", "es": "Salud" },
+    "healthOption": {
+      "legal": { "en": "Legal 7 %", "es": "7 % legal" },
+      "plan": { "en": "Plan in UF", "es": "Plan en UF" }
+    },
+    "healthPlanUf": { "en": "Plan price (UF)", "es": "Precio del plan (UF)" },
+    "extraLines": { "en": "Extra lines", "es": "Líneas adicionales" },
+    "lineSide": { "en": "Type", "es": "Tipo" },
+    "side": {
+      "haber": { "en": "Earning", "es": "Haber" },
+      "descuento": { "en": "Deduction", "es": "Descuento" }
+    },
+    "lineKind": { "en": "Kind", "es": "Clase" },
+    "kind": {
+      "bonus": { "en": "Bonus", "es": "Bono" },
+      "allowance": { "en": "Allowance", "es": "Asignación" },
+      "life_insurance_benefit": { "en": "Life insurance benefit", "es": "Beneficio seguro de vida" },
+      "voluntary_pension": { "en": "Voluntary pension (APV)", "es": "Ahorro previsional voluntario" },
+      "life_insurance": { "en": "Life insurance", "es": "Seguro de vida" }
+    },
+    "lineLabel": { "en": "Label", "es": "Descripción" },
+    "lineAmount": { "en": "Amount", "es": "Monto" },
+    "taxable": { "en": "Taxable", "es": "Imponible" },
+    "removeLine": { "en": "Remove", "es": "Quitar" },
+    "addLine": { "en": "Add line", "es": "Agregar línea" },
+    "preview": { "en": "Preview", "es": "Vista previa" },
+    "previewPending": {
+      "en": "Complete the form to see the simulated payslip.",
+      "es": "Completa el formulario para ver la liquidación simulada."
+    },
+    "saving": { "en": "Saving…", "es": "Guardando…" },
+    "save": { "en": "Save", "es": "Guardar" },
+    "errors": {
+      "required": { "en": "Required", "es": "Obligatorio" },
+      "positive": { "en": "Must be greater than zero", "es": "Debe ser mayor que cero" },
+      "date": { "en": "Not a valid day", "es": "Día no válido" }
     }
   },
   "income": {

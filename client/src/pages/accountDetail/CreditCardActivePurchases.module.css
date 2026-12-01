@@ -111,7 +111,8 @@
   justify-content: center;
 }
 
-/* The largest plan fills the track; the strip ends where the info and the bar end. */
+/* The largest plan fills the track, which is only the scale (nothing drawn); the strip ends
+   where the info and the bar end. */
 .track {
   grid-area: money;
   justify-self: end;
@@ -120,8 +121,6 @@
   width: var(--money-track-max);
   max-width: 100%;
   height: 3px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--surface2) 60%, transparent);
 }
 
 /* Wide, the strip stands a little apart from the cuota bar above it. */

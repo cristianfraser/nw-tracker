@@ -1,7 +1,7 @@
--- A card line's evidence and flow state its own money (follow-up of migration 398). The insert
+-- A card line's evidence and flow state its own money (follow-up of migration 400). The insert
 -- trigger states a line in its statement's currency (its amount when the line is in it, else 0), so
 -- a dollar line filed on the one-per-month peso bucket was stated as 0 pesos (a dollar credit as a
--- charge); 398 moved those lines by statement_id and the flow triggers fire on insert and delete
--- only. The paired POST_MIGRATION_HOOKS entry (server/src/migrationHooks/movedCardLineEvidence399.ts)
+-- charge); 400 moved those lines by statement_id and the flow triggers fire on insert and delete
+-- only. The paired POST_MIGRATION_HOOKS entry (server/src/migrationHooks/movedCardLineEvidence401.ts)
 -- restates every line evidence row that states other money than the trigger states for the line as
 -- it is filed now, and refreshes its flow as the app's restate path does. No table changes.

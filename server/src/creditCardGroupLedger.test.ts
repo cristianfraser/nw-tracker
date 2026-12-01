@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CcBillingDetailMonthRow, CcFacturacionRow, CcFacturacionServedRow } from "./ccBillingViews.js";
 import type { CcHistorialChartPoint } from "./creditCardChartSeries.js";
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
@@ -10,8 +10,8 @@ import {
   memberLedgerInUnit,
   resolveCcMasterAccountIds,
 } from "./creditCardGroupLedger.js";
+import { db } from "./db.js";
 import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
-import { addMonths } from "./periodReturns.js";
 import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { usdOtherStream } from "./test/facturadoOtherStream.js";
@@ -436,14 +436,25 @@ describe("creditCardGroupLedgerResponse", () => {
 });
 
 describe("a group whose members bill in different currencies", () => {
-  // The stub's close reads the base's stored rates, so it sits inside the market the Vitest person
-  // carries whatever day the base was generated (about 22 months up to that day): the 20th three
-  // months back.
   const today = chileCalendarTodayYmd();
-  const billingMonth = addMonths(today.slice(0, 7), -3);
-  const closeIso = `${billingMonth}-20`;
+  const closeIso = "2025-01-20";
+  // The generated test person's market starts a fixed span before the day the test DB was built, so
+  // it slides forward and no longer covers this close: the test owns the rate rows it converts at.
+  const ownedRateTables: string[] = [];
+  beforeAll(() => {
+    for (const [table, column, value] of [
+      ["fx_daily", "clp_per_usd", 950],
+      ["eur_daily", "clp_per_eur", 1_030],
+    ] as const) {
+      const r = db.prepare(`INSERT OR IGNORE INTO ${table} (date, ${column}) VALUES (?, ?)`).run(closeIso, value);
+      if (r.changes > 0) ownedRateTables.push(table);
+    }
+  });
+  afterAll(() => {
+    for (const table of ownedRateTables) db.prepare(`DELETE FROM ${table} WHERE date = ?`).run(closeIso);
+  });
   const row = (facturado: number, otherStreams: CcFacturacionRow["facturado_other_streams"]): CcFacturacionRow => ({
-    billing_month: billingMonth,
+    billing_month: "2025-01",
     close_date: closeIso,
     close_date_iso: closeIso,
     pay_by: null,

@@ -717,6 +717,13 @@ export function forwardFillTotalsToChartDates(
  * forward-fills on-or-before onto the host's dates, so a source whose value lands mid-month
  * (Fintual snapshots fall on flow/sync days) still counts at the host's month-end. Filtering
  * to the host's dates here instead would drop that point and carry the previous month.
+ *
+ * The source's live value is also read on Chile today. A source chart keeps one row per month
+ * (`densifyMonthlyValuationPoints`), so while the current month-end is on its grid the live
+ * value is dated there, after today, and a host date of today (a card's live point) would carry
+ * the previous month-end. A source with no point of its own today has its point after today
+ * read on today as well (a card source keeps its live point on today and its projected
+ * month-end apart, `patchLiveLastPointOnOrBeforeToday`).
  */
 function groupTabValuationTotalFromBuilt(
   built: BuiltGroupValuationTimeseries
@@ -748,6 +755,12 @@ function groupTabValuationTotalFromBuilt(
       out.set(d, v);
     }
   }
+  const today = chileCalendarTodayYmd();
+  const afterToday = [...out.keys()].filter((d) => d > today);
+  if (afterToday.length > 1) {
+    throw new Error(`reference source ${built.group_slug}: ${afterToday.length} chart points after today (${afterToday.join(", ")})`);
+  }
+  if (afterToday.length === 1 && !out.has(today)) out.set(today, out.get(afterToday[0]!)!);
   return out;
 }
 

@@ -118,6 +118,8 @@ export const queryKeys = {
   incomePage: (unit: DisplayUnit) => withEntity(["income", unit] as const, 1),
   /** Under `income()`, so every income invalidation reaches it. */
   incomeRentPlaces: () => ["income", "rentPlaces"] as const,
+  /** The declared income regimes with the current month's simulated payslip (under `income()`). */
+  incomeRegimes: () => ["income", "regimes"] as const,
   /** Bare `flowsDeposits()` is the prefix every deposits invalidation uses. */
   flowsDeposits: () => ["flowsDeposits"] as const,
   /** The /flows/deposits page in a unit (one entity: held across a unit switch). */

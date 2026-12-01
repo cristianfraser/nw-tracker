@@ -1,13 +1,13 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 
 /**
- * Migration 399 hook: a card line's evidence and flow state its own money.
+ * Migration 401 hook: a card line's evidence and flow state its own money.
  *
  * The card-line insert triggers (`flow_cc_statement_lines_ai`, migration 319) state a line's evidence
  * and flow in its STATEMENT's currency: its amount when the line is in that currency, else 0. A
- * dollar line filed on the one-per-month peso bucket before migration 398 was therefore stated as
+ * dollar line filed on the one-per-month peso bucket before migration 400 was therefore stated as
  * «0 pesos», its flow too, and a dollar credit's flow read as a charge (the trigger's sign test saw
- * 0). Migration 398 moved those lines to the dollar bucket by `statement_id`; the flow triggers fire
+ * 0). Migration 400 moved those lines to the dollar bucket by `statement_id`; the flow triggers fire
  * on insert and delete only, so the moved lines kept that shape, while a line written since states
  * its dollars.
  *
@@ -23,15 +23,15 @@ import type { Database as DatabaseType } from "better-sqlite3";
  *
  * Scoped by the condition, not by ids, so it is correct on any database (a fresh one has nothing to
  * restate). Throws, rolling back, when a line is still in another currency than its statement's
- * (migration 398's invariant), when an affected flow holds pieces (their amounts are in the flow's
+ * (migration 400's invariant), when an affected flow holds pieces (their amounts are in the flow's
  * currency, which this would change), or when anything is left unstated. The SQL is frozen here as
- * the triggers and `refreshFlowFromEvidence` stood at 399. Pure: takes the handle. Idempotent.
+ * the triggers and `refreshFlowFromEvidence` stood at 401. Pure: takes the handle. Idempotent.
  */
-export function runMovedCardLineEvidence399(dbi: DatabaseType): { lines: number; flows: number } {
+export function runMovedCardLineEvidence401(dbi: DatabaseType): { lines: number; flows: number } {
   const mixed = dbi
     .prepare(`SELECT COUNT(*) AS n FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.currency <> s.currency`)
     .get() as { n: number };
-  if (mixed.n > 0) throw new Error(`migration 399: ${mixed.n} card line(s) in another currency than their statement's (migration 398 left them)`);
+  if (mixed.n > 0) throw new Error(`migration 401: ${mixed.n} card line(s) in another currency than their statement's (migration 400 left them)`);
 
   // What the insert trigger states for the line as it is filed now.
   const STATED_AMOUNT = `(CASE WHEN l.currency = s.currency THEN l.amount ELSE 0 END)`;
@@ -49,13 +49,13 @@ export function runMovedCardLineEvidence399(dbi: DatabaseType): { lines: number;
   const pieces = dbi.prepare(`SELECT COUNT(*) AS n FROM flow_parts WHERE flow_id = ?`);
   for (const f of flows) {
     const n = (pieces.get(f) as { n: number }).n;
-    if (n > 0) throw new Error(`migration 399: flow ${f} holds ${n} piece(s) in its currency; restating its money would change what they mean`);
+    if (n > 0) throw new Error(`migration 401: flow ${f} holds ${n} piece(s) in its currency; restating its money would change what they mean`);
   }
 
   const restate = dbi.prepare(`UPDATE flow_evidence SET stated_amount = ?, stated_currency = ? WHERE id = ?`);
   for (const a of affected) restate.run(a.amount, a.currency, a.evidence_id);
 
-  // `refreshFlowFromEvidence` as it stood at 399.
+  // `refreshFlowFromEvidence` as it stood at 401.
   const best = dbi.prepare(
     `SELECT source_row_id, stated_on, stated_amount, stated_currency, stated_description FROM flow_evidence
      WHERE flow_id = ? AND source_table = 'cc_statement_lines' AND stated_on IS NOT NULL AND stated_amount IS NOT NULL
@@ -65,7 +65,7 @@ export function runMovedCardLineEvidence399(dbi: DatabaseType): { lines: number;
   // The insert trigger's direction: a credit flows from the unknown party into the card, a charge out of it.
   const accountOf = dbi.prepare(`SELECT s.account_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`);
   const unknownParty = dbi.prepare(`SELECT id FROM outside_parties WHERE source = 'system' AND name_key = 'unknown'`).get() as { id: number } | undefined;
-  if (!unknownParty) throw new Error(`migration 399: the system party «unknown» is missing`);
+  if (!unknownParty) throw new Error(`migration 401: the system party «unknown» is missing`);
   const otherEvidence = dbi.prepare(
     `SELECT COUNT(*) AS n FROM flow_evidence WHERE flow_id = ? AND source_table <> 'cc_statement_lines' AND source_table NOT LIKE 'restated:%'`
   );
@@ -84,7 +84,7 @@ export function runMovedCardLineEvidence399(dbi: DatabaseType): { lines: number;
   }
 
   const left = dbi.prepare(affectedSql).all();
-  if (left.length > 0) throw new Error(`migration 399: ${left.length} card line evidence row(s) still state other money than their line`);
-  console.log(`[migration 399] card lines restated: ${affected.length} evidence row(s), ${flows.length} flow(s)`);
+  if (left.length > 0) throw new Error(`migration 401: ${left.length} card line evidence row(s) still state other money than their line`);
+  console.log(`[migration 401] card lines restated: ${affected.length} evidence row(s), ${flows.length} flow(s)`);
   return { lines: affected.length, flows: flows.length };
 }
