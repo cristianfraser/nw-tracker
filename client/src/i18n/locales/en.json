@@ -701,6 +701,8 @@
     "nextSevenDays": "Next 7 days",
     "empty": "Nothing coming up",
     "paid": "Paid",
+    "cuotasOnly": "cuotas · Statement {{month}}",
+    "cuotasOnlyHint": "Only the cuotas already scheduled for this statement; its purchases are not known yet",
     "monthEmpty": "Nothing this month",
     "monthsAria": "Months",
     "dayEvents": "{{date}}: {{count}} events",

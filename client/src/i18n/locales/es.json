@@ -701,6 +701,8 @@
     "nextSevenDays": "Próximos 7 días",
     "empty": "Nada próximo",
     "paid": "Pagado",
+    "cuotasOnly": "cuotas · Facturación {{month}}",
+    "cuotasOnlyHint": "Solo las cuotas ya programadas para esta facturación; sus compras aún no se conocen",
     "monthEmpty": "Nada este mes",
     "monthsAria": "Meses",
     "dayEvents": "{{date}}: {{count}} eventos",

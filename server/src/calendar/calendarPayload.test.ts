@@ -10,7 +10,8 @@ import { InputError } from "../inputError.js";
 import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
 import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
-import { buildCalendarEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
+import { buildCalendarEvents, laterCuotaEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
+import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 
 const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
@@ -94,6 +95,24 @@ describe("calendar payload", () => {
     }
     // A window that does not hold the month in progress has none.
     expect(paidEvents(lastDay, { from: `${MONTH}-01`, to: `${MONTH}-28` }, collected)).toEqual([]);
+  });
+
+  it("puts a later facturación's scheduled cuotas on its pay-by, as an estimate, and never on a month the card already has a bill in", () => {
+    const horizonEnd = `${addCalendarMonths(MONTH, UPCOMING_PAYMENTS_HORIZON_MONTHS - 1)}-28`;
+    const later = laterCuotaEvents(TODAY, { from: `${MONTH}-01`, to: horizonEnd });
+    const upcoming = buildCalendarEvents(TODAY, { from: `${MONTH}-01`, to: horizonEnd }).events;
+    for (const e of later) {
+      expect(e.kind).toBe("card_payment");
+      expect(e.amount_certainty).toBe("estimated");
+      expect(e.detail?.kind).toBe("cuotas_only");
+      const [accountId, month] = e.source.ref.split("|");
+      const row = creditCardInstallmentsResponse(Number(accountId)).months.find((m) => m.month === month)!;
+      expect(e.amount).toEqual({ value: row.total, currency: creditCardInstallmentsResponse(Number(accountId)).billing_currency });
+      expect(e.date).toBe(row.pay_by_date);
+      // The card's own «Próximos pagos» rows (closed and open facturación) are other billing months.
+      expect(upcoming.some((u) => u.key === `card|${accountId}|${month}`), e.key).toBe(false);
+    }
+    expect(new Set(later.map((e) => e.key)).size).toBe(later.length);
   });
 
   it("names Chile's holidays on their days", () => {

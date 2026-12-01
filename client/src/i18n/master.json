@@ -1940,6 +1940,14 @@
       "en": "Paid",
       "es": "Pagado"
     },
+    "cuotasOnly": {
+      "en": "cuotas · Statement {{month}}",
+      "es": "cuotas · Facturación {{month}}"
+    },
+    "cuotasOnlyHint": {
+      "en": "Only the cuotas already scheduled for this statement; its purchases are not known yet",
+      "es": "Solo las cuotas ya programadas para esta facturación; sus compras aún no se conocen"
+    },
     "monthEmpty": {
       "en": "Nothing this month",
       "es": "Nada este mes"

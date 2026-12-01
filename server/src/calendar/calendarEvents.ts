@@ -7,6 +7,10 @@
  * - card closes: each active card's open facturación row from the cached billing detail (its close
  *   and the bill so far), then the close of every later month through the window
  *   (`closeDateForBillingMonth`), certainty by where the close comes from;
+ * - later cuotas (`laterCuotaEvents`): for each facturación after a card's open one, the cuotas
+ *   already scheduled to bill in it («Cuotas por facturación», the rows the card group's lanes
+ *   read), on its pay-by, as an estimate — never on the closed or the open facturación, whose
+ *   amounts already hold their cuotas;
  * - salary: the month in progress from the flows overview's cached income projection (never a
  *   second simulation), later months as the pay day alone from the declared regimes;
  * - holidays: the Chile table (`chileHolidayKey`);
@@ -28,6 +32,7 @@ import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
 import { cardStoppedBilling } from "../cards/lifecycle.js";
 import { getAccountColorRgb } from "../chartColorRgb.js";
+import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
 import { db } from "../db.js";
@@ -204,6 +209,48 @@ function cardCloseEvents(today: string, range: CalendarRange): CalendarEvent[] {
     for (let month = next; month <= lastMonth; month = addCalendarMonths(month, 1)) {
       const close = closeDateForBillingMonth(accountId, month);
       push(month, close.close_iso, close.source, null);
+    }
+  }
+  return out;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Each billing card's facturaciones after its open one: the cuotas already scheduled to bill in
+ * each (`months` of the card payload, «Cuotas por facturación», in the card's frame), on its
+ * pay-by — the rule of the card group's lanes (`ccGroupLanes.ts` `laterCuotas`). An estimate and a
+ * floor: what the card will bill beside them is not known. A card with no open facturación has none.
+ */
+export function laterCuotaEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  for (const accountId of listCreditCardMasterAccountIds()) {
+    if (cardStoppedBilling(accountId)) continue;
+    const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(accountId).facturaciones);
+    if (!open) continue;
+    const ledger = creditCardInstallmentsResponse(accountId);
+    for (const m of ledger.months) {
+      if (m.month <= open.billing_month || !(m.total > 0)) continue;
+      if (!ISO_DAY.test(m.pay_by_date)) throw new Error(`calendar: card ${accountId} cuota month ${m.month} pay-by «${m.pay_by_date}» is not a day`);
+      if (m.pay_by_date < today || m.pay_by_date < range.from || m.pay_by_date > range.to) continue;
+      out.push({
+        key: `card_cuotas|${accountId}|${m.month}`,
+        kind: "card_payment",
+        date: m.pay_by_date,
+        date_kind: "by",
+        date_certainty: "estimated",
+        direction: "out",
+        amount: { value: m.total, currency: ledger.billing_currency },
+        owed_by_currency: null,
+        amount_certainty: "estimated",
+        counts_in_totals: true,
+        status: statusOfDate(m.pay_by_date, today),
+        name: accountName(accountId),
+        detail: { kind: "cuotas_only", month: m.month },
+        route_path: accountRoutePath(accountId),
+        color_rgb: getAccountColorRgb(accountId),
+        source: { type: "card_cuota_schedule", ref: `${accountId}|${m.month}` },
+      });
     }
   }
   return out;
@@ -555,6 +602,7 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
   }
   events.push(...paidEvents(today, range, collected));
   events.push(...cardCloseEvents(today, range));
+  events.push(...laterCuotaEvents(today, range));
   const salary = salaryEvents(today, range);
   events.push(...salary.events);
   events.push(...pendingArrivalEvents(today, range));

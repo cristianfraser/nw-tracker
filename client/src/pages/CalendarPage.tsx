@@ -58,6 +58,8 @@ function detailText(t: TFunction, detail: CalendarEventDetail, date: string): st
       return detail.text;
     case "pay_day":
       return t("calendar.payDay");
+    case "cuotas_only":
+      return t("calendar.cuotasOnly", { month: formatYearMonthLabel(detail.month) });
     case "salary":
       return detail.days_paid != null && detail.days_paid < 30 ? t("calendar.salaryPartial", { days: detail.days_paid }) : null;
     case "arrival":
@@ -85,6 +87,7 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
   if (event.amount == null) return null;
   const hints: string[] = [];
   if (event.kind === "card_close") hints.push(t("calendar.closeBillSoFar"));
+  if (event.detail?.kind === "cuotas_only") hints.push(t("calendar.cuotasOnlyHint"));
   if (event.amount_certainty === "estimated") hints.push(t("calendar.estimatedHint"));
   if (event.amount_certainty === "expected") hints.push(t("calendar.expectedHint"));
   if (event.amount.currency !== unit && event.amount_in_unit != null) hints.push(`≈ ${formatCurrency(event.amount_in_unit, unit)}`);

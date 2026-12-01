@@ -46,6 +46,11 @@ export type CalendarEventDetail =
   | UpcomingPaymentDetailDto
   /** The pay day of a later month: its amount is not projected. */
   | { kind: "pay_day" }
+  /**
+   * A later facturación (after the open one) of a card: the amount is only the cuotas already
+   * scheduled to bill in it (`month`, its billing month), a floor, since its purchases are not known yet.
+   */
+  | { kind: "cuotas_only"; month: string }
   /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */
   | { kind: "salary"; /** The days a Chilean payslip pays (30 = a full month); null for a US biweekly pay. */ days_paid: number | null }
   | { kind: "arrival"; from_label: string }
@@ -59,6 +64,8 @@ export type CalendarEventDetail =
 export type CalendarEventSourceType =
   | "upcoming_payment"
   | "card_facturacion"
+  /** A later facturación's scheduled cuotas («Cuotas por facturación»). */
+  | "card_cuota_schedule"
   | "income_projection"
   | "income_regime"
   | "pending_arrival"
