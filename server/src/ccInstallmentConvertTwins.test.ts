@@ -189,7 +189,8 @@ describe("converting one of two identical purchases to cuotas", () => {
     // is a broken store, refused.
     expect(() => setStatementLineCuotas(accountId, dollars, 3)).toThrow(/is in USD, its statement in CLP/);
 
-    // A card whose issuer has no cuota products (a US card).
+    // A dollar card that sells in cuotas (the US card): its dollar line converts into a dollar plan,
+    // split to the cent by its issuer's rule.
     const usCard = createTempCardMaster({ issuer: "lonestar", last4: "6363", key: "vitest-twin-convert-us" });
     try {
       const statement = Number(
@@ -208,7 +209,14 @@ describe("converting one of two identical purchases to cuotas", () => {
           )
           .run(statement, MERCHANT).lastInsertRowid
       );
-      expect(() => setStatementLineCuotas(usCard, line, 3)).toThrow(/no purchases in cuotas/);
+      const plan = setStatementLineCuotas(usCard, line, 3)!;
+      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
+        total_amount: 30,
+        currency: "usd",
+        cuotas_totales: 3,
+      });
+      expect(() => setStatementLineCuotas(usCard, line, 4)).not.toThrow();
+      setStatementLineCuotas(usCard, line, null);
     } finally {
       deleteTempCardMaster(usCard);
       db.prepare(`DELETE FROM flows WHERE from_account_id = ? OR to_account_id = ?`).run(usCard, usCard);

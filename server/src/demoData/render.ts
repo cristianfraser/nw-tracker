@@ -4,8 +4,10 @@
  *
  * - monthly cartolas (cuenta vista, cuenta corriente) → `bank_account.statements`;
  * - this month's «últimos movimientos» listing of the cuenta corriente → `bank_account.movements`;
- * - every closed facturación, pesos and dollars → the statement parser's rows, read into canonical
- *   card statements as the parser's output is, and the open cycle as the card feed would list it;
+ * - every closed facturación of a Chilean card, pesos and dollars → the statement parser's rows,
+ *   read into canonical card statements as the parser's output is, and the open cycle as the card
+ *   feed would list it; the US chapter's cards (a dollar and a euro card, cuotas in cents) →
+ *   canonical statements directly, as their issuers' documents would be read;
  * - liquidaciones → `employment.payslips`, with the month's Previred parameters → `payroll.parameters`.
  */
 import type {
@@ -18,9 +20,15 @@ import type {
 } from "nw-tracker-contracts";
 import {
   CARD_PARSED_STATEMENT_COLUMNS,
+  EMPTY_CARD_STATEMENT_HEADER,
   canonicalStatementsFromParsedRecords,
+  cardLineKind,
+  type CardCanonicalLine,
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
+import { ccIssuerBySlug } from "../ccIssuers.js";
+import { legacyAmountColumn } from "../cards/statementStorage.js";
+import { isHomeCurrency } from "../displayUnits.js";
 import type { CcListingParseResult } from "../ccWebPasteParse.js";
 import type { BankListingFacts } from "../movementListingFacts.js";
 import { AFC_RATES_PCT, afpEmployerRatePct, AFP_NAMES, afpWorkerRatePct, pensionCapUf, unemploymentCapUf } from "../legalParameters.js";
@@ -163,9 +171,121 @@ function emptyRecord(): ParsedRecord {
  * parser's output is read (`canonicalStatementsFromParsedRecords`): canonical statements.
  */
 export function renderCardStatements(ledger: Ledger): CardCanonicalStatement[] {
-  const out: ParsedRecord[] = [];
-  for (const s of ledger.statements) out.push(...statementRecords(s, ledger.person.cards));
-  return canonicalStatementsFromParsedRecords(out);
+  const out: CardCanonicalStatement[] = [];
+  for (const s of ledger.statements) {
+    const card = ledger.person.cards.find((c) => c.key === s.card)!;
+    const issuer = ccIssuerBySlug(card.issuer);
+    if (!issuer) throw new Error(`demo: unknown card issuer ${card.issuer}`);
+    // A card billing in pesos prints what the statement parser reads (its CSV carries pesos and
+    // dollars in whole pesos and cents only); a card of another frame is read in its own currency.
+    if (isHomeCurrency(issuer.statement_currencies.primary)) out.push(...canonicalStatementsFromParsedRecords(statementRecords(s, ledger.person.cards)));
+    else out.push(abroadStatement(s, card));
+  }
+  return out;
+}
+
+/**
+ * A statement of a card of the US chapter (the dollar and the euro card), as its issuer's document
+ * is read: the international layout, the header's billed total (its purchases, fees and the cuotas
+ * it bills), every purchase and fee, each plan's cuota line (the plan's price as its amount, the
+ * cuota and the plan's total, its rate; a 00/N row before cuota 1 bills), and the previous
+ * statement's payment.
+ */
+function abroadStatement(s: CardStatement, card: CardDef): CardCanonicalStatement {
+  const document = `import:demo-statement|${card.last4}|${s.currency}|${s.close}`;
+  const fees = s.lines.filter((l) => l.fee).reduce((a, l) => a + l.amount, 0);
+  const coin = (n: number) => Math.round(n * 100) / 100;
+  const section = "international_usd";
+  let i = 0;
+  const line = (day: Ymd, merchant: string, amount: number, installment: CardCanonicalLine["installment"], rawSuffix = ""): CardCanonicalLine => {
+    const id = `demo|${card.last4}|${s.currency}|${s.close}|${i++}`;
+    const slot = legacyAmountColumn(s.currency);
+    return {
+      kind: cardLineKind({
+        installment_flag: installment != null,
+        merchant,
+        // The classifier's two slots, as `cc_line_kind_native` feeds them: a dollar line its dollars,
+        // any other its amount as the peso slot (which only decides the sign and the peso rule).
+        amount_clp: slot === "amount_usd" ? 0 : amount,
+        amount_usd: slot === "amount_usd" ? amount : null,
+        statement_currency: s.currency,
+      }),
+      transaction_date: day,
+      posting_date: null,
+      printed_transaction_date: ddmmyyyy(day),
+      printed_posting_date: null,
+      merchant,
+      description: merchant,
+      place: null,
+      country: null,
+      currency: s.currency,
+      amount,
+      origin_amount: null,
+      installment,
+      origin_card_last4: null,
+      cuota_purchase: null,
+      document: {
+        line_id: id,
+        dedupe_key: id,
+        section,
+        raw_text: `${ddmmyyyy(day)} ${merchant}${rawSuffix}`,
+        duplicate_across_statements: false,
+        baseline_match: null,
+      },
+    };
+  };
+  const lines: CardCanonicalLine[] = s.lines.map((l) => line(l.date, l.merchant, l.amount, null));
+  for (const c of s.cuotas) {
+    const p = c.plan;
+    if (p.currency !== s.currency) throw new Error(`demo: a ${p.currency} plan on the ${s.currency} statement ${document}`);
+    // The 00/N row prints the cuota the plan will bill (cuota 1).
+    const cuota = p.cuotaAmounts[Math.max(1, c.n) - 1]!;
+    lines.push(
+      line(
+        p.purchaseDate,
+        p.merchant,
+        p.principal,
+        {
+          number: c.n,
+          count: p.cuotas,
+          cuota_amount: cuota,
+          total_amount: p.total,
+          interest_rate_text: p.rateText,
+          cuota_type: null,
+          plan_id: `demo|plan|${p.id}`,
+        },
+        ` ${String(c.n).padStart(2, "0")}/${String(p.cuotas).padStart(2, "0")}`
+      )
+    );
+  }
+  if (s.paidPrevious > 0 && s.paidPreviousDate) {
+    lines.push(line(s.paidPreviousDate, card.issuer === "lonestar" ? "AUTOPAY PAYMENT" : "PAYMENT - THANK YOU", -s.paidPrevious, null));
+  }
+  if (lines.length === 0) throw new Error(`demo: statement ${document} has no lines`);
+  return {
+    document,
+    card_group: "A",
+    close: ddmmyyyy(s.close),
+    period_from: ddmmyyyy(s.periodFrom),
+    period_to: ddmmyyyy(s.close),
+    pay_by: ddmmyyyy(s.payBy),
+    card_last4: card.last4,
+    card_product: card.displayName,
+    currency: s.currency,
+    layout: section,
+    header: {
+      ...EMPTY_CARD_STATEMENT_HEADER,
+      saldo_anterior: coin(s.saldoAnterior),
+      abono: coin(-s.paidPrevious),
+      // The purchases and the cuotas billed; the issuer's own charges (a yearly fee) beside them.
+      compras_cargos: coin(s.facturado - fees),
+      deuda_total: coin(s.saldoAnterior - s.paidPrevious + s.facturado),
+      monto_facturado: coin(s.facturado),
+      next_period_from: ddmmyyyy(s.close),
+      next_period_to: ddmmyyyy(s.nextClose),
+    },
+    lines,
+  };
 }
 
 function statementRecords(s: CardStatement, cards: readonly CardDef[]): ParsedRecord[] {
@@ -233,13 +353,14 @@ function statementRecords(s: CardStatement, cards: readonly CardDef[]): ParsedRe
     // Like every parsed installment layout: the line prints the plan's principal («Monto
     // operación») as its amount and the cuota in the cuota field (cards.md «A 00/N row stores its
     // principal»); the ledger reads a plan's principal from its printed cuota lines.
-    r.amount_clp = String(c.plan.totalClp);
+    if (c.plan.currency !== "clp" || c.n < 1) throw new Error(`demo: the peso statement ${source} prints a ${c.plan.currency} plan's ${c.n}/${c.plan.cuotas}`); // convention-ok: the parser's rows carry peso cuotas only
+    r.amount_clp = String(c.plan.principal);
     r.nro_cuota_current = String(c.n);
     r.nro_cuota_total = String(c.plan.cuotas);
-    r.valor_cuota_mensual_clp = String(c.plan.cuotaClp);
-    r.monto_origen_operacion_clp = String(c.plan.totalClp);
-    r.monto_total_a_pagar_clp = String(c.plan.totalClp);
-    r.interest_rate_text = "0,00%";
+    r.valor_cuota_mensual_clp = String(c.plan.cuotaAmounts[c.n - 1]);
+    r.monto_origen_operacion_clp = String(c.plan.principal);
+    r.monto_total_a_pagar_clp = String(c.plan.total);
+    r.interest_rate_text = c.plan.rateText;
     r.tipo_cuota = "CUOTA COMERCIO";
     r.row_id = r.dedupe_key = id();
     r.canonical_row_id = `demo|plan|${c.plan.id}`;

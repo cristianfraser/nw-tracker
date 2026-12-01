@@ -22,9 +22,20 @@ import { buildF22Draft } from "../f22/draft.js";
 import { CHILE_US_TREATY_FIRST_INCOME_YEAR } from "../legalParameters.js";
 import { accountIdsInPortfolioGroup } from "../portfolioGroupTree.js";
 import { optionContractsThroughDate } from "../optionPosition.js";
-import { MONEY_MARKET_SERIES_KEY, mortgageBalanceUf } from "./simulate.js";
+import { MONEY_MARKET_SERIES_KEY, cardClose, cardPayBy, mortgageBalanceUf } from "./simulate.js";
 import type { MarketReader } from "./market.js";
-import { addDays, type Ymd } from "./person.js";
+import { addDays, addMonths, type Ymd } from "./person.js";
+import { cardBillingCurrency } from "../cards/cardCurrencies.js";
+import { cardStoppedBilling } from "../cards/lifecycle.js";
+import { cuotaSplitRuleOfIssuer } from "../ccIssuers.js";
+import { printedCuotaFitsPlan, splitPrincipalIntoCuotaAmounts } from "../cards/cuotaSplit.js";
+import { ccInstallmentsDbApiPayload } from "../ccInstallmentLedgerDb.js";
+import { ccInstallmentInterestForAccount } from "../ccInstallmentInterest.js";
+import { currencyMinorDigits } from "../displayUnits.js";
+import { ccBilledCuotasIdentity } from "../../scripts/lib/ccBilledCuotasIdentity.js";
+import { groupDailySeriesResponse } from "../groupDailySeriesResponse.js";
+import { buildLatestMovements } from "../latestMovements.js";
+import { cardPaymentMoney, loadCardPaymentTransfers } from "../latestCardPayments.js";
 import type { Acct, Ledger } from "./simulate.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { buildCcGlanceForAccount } from "../ccGlance.js";
@@ -48,8 +59,10 @@ export type DemoDbReport = {
   payslips: { contract: number; contractor: number; us: number; linked: number; unmatched: number };
   /** Each property: its loan's cuotas on file, the cuota card lines linked, the rents marked. */
   properties: { key: string; equityClp: number; loanClp: number; cuotas: number; linkedCardLines: number; rents: number; bills: number }[];
-  /** The US card: statements, lines, payments. */
-  usCard: { statements: number; lines: number; payments: number } | null;
+  /** The US chapter's cards (the dollar and the euro card): statements, lines, payments, plans. */
+  abroadCards: { card: string; currency: string; statements: number; lines: number; payments: number; plans: number }[];
+  /** The story's plans checked against the ledger, every card. */
+  plansChecked: number;
   /** The largest month of the flows overview's «sin explicar» after the story's own conversion costs (CLP). */
   cashUnexplainedWorstClp: number;
   /** The US chapter: the US checking account's statement rows and its gastos lines, and the savings account's balance. */
@@ -132,7 +145,8 @@ export function assertDemoInvariants(
   const usReport = checkUsChapter(ledger, ids, today, problems);
   const savingsFundClp = checkSavingsFund(ledger, ids, market, today, problems);
   const properties = checkProperties(ledger, ids, market, today, problems);
-  const usCard = checkUsCard(ledger, ids, problems);
+  const abroadCards = checkAbroadCards(ledger, ids, problems);
+  const plansChecked = checkCardPlans(ledger, ids, today, problems);
   const cashUnexplainedWorstClp = checkCashExplained(problems);
   const returns = checkReturnsAcrossTheBorder(ledger, today, problems);
   checkOptionsWheel(ledger, ids, today, problems);
@@ -179,7 +193,8 @@ export function assertDemoInvariants(
     us: usReport,
     savingsFundClp,
     properties,
-    usCard,
+    abroadCards,
+    plansChecked,
     cashUnexplainedWorstClp,
     returns,
   };
@@ -556,61 +571,91 @@ function checkProperties(ledger: Ledger, ids: Map<Acct, number>, market: MarketR
 }
 
 /**
- * The US card: every statement bills exactly its charges (the purchases plus the issuer's fees) and
- * carries the previous one's payment as a line, and every payment is a dollar transfer from US
- * checking to the card on the payment day, for the payment.
+ * The cards of the US chapter (the dollar card and the euro card), each in its issuer's one
+ * currency: every statement bills exactly its charges (the purchases, the issuer's fees and the
+ * cuotas it prints, a 00/N row billing nothing) and carries the previous one's payment as a line,
+ * and every payment is a transfer from US checking to the card on the payment day for the payment
+ * (the euro card's in dollars, its counter leg the euros paid).
  */
-function checkUsCard(ledger: Ledger, ids: Map<Acct, number>, problems: string[]): DemoDbReport["usCard"] {
-  const card = ledger.person.cards.find((c) => c.issuer === "lonestar");
-  if (!card) return null;
-  const cardId = ids.get(`card:${card.key}`)!;
-  const usId = ids.get("usChecking");
-  if (usId == null) {
-    problems.push("a US card without a US checking account");
-    return null;
+function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: string[]): DemoDbReport["abroadCards"] {
+  const out: DemoDbReport["abroadCards"] = [];
+  for (const card of ledger.person.cards) {
+    if (card.issuer !== "lonestar" && card.issuer !== "euronova") continue;
+    const label = `${card.displayName}`;
+    const cardId = ids.get(`card:${card.key}`)!;
+    const usId = ids.get("usChecking");
+    if (usId == null) {
+      problems.push(`${label}: no US checking account to pay it`);
+      continue;
+    }
+    const frame = cardBillingCurrency(cardId);
+    const statements = db
+      .prepare(
+        `SELECT s.id, s.statement_date, s.monto_facturado,
+                COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.amount > 0), 0) AS charges,
+                COALESCE((SELECT SUM(l.cuota_amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
+                (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
+           FROM cc_statements s WHERE s.account_id = ?`
+      )
+      .all(cardId) as { id: number; statement_date: string; monto_facturado: number; charges: number; cuotas: number; lines: number }[];
+    const story = ledger.statements.filter((s) => s.card === card.key);
+    if (statements.length !== story.length) problems.push(`${label}: ${story.length} statements closed, ${statements.length} on file`);
+    if (story.some((s) => s.currency !== frame)) problems.push(`${label}: a statement in another currency than its frame ${frame}`);
+    for (const s of statements) {
+      if (Math.abs(s.monto_facturado - s.charges - s.cuotas) > 0.005) {
+        problems.push(`${label} ${s.statement_date}: billed ${s.monto_facturado}, its charges ${s.charges} and cuotas ${s.cuotas}`);
+      }
+    }
+    const paymentLines = db
+      .prepare(
+        `SELECT l.transaction_date AS day, l.amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+          WHERE s.account_id = ? AND l.currency = ? AND l.installment_flag = 0 AND l.amount < 0`
+      )
+      .all(cardId, frame) as { day: string; amount: number }[];
+    // What reached the card in its own currency: the transfer's amount, or its counter leg (the euros a dollar autopay bought).
+    const transfers = db
+      .prepare(
+        `SELECT occurred_on AS day, CASE WHEN currency = ? THEN amount ELSE counter_amount END AS amount
+           FROM movements WHERE from_account_id = ? AND to_account_id = ? AND flow_kind = 'pago_tarjeta' AND (currency = ? OR counter_currency = ?)`
+      )
+      .all(frame, usId, cardId, frame, frame) as { day: string; amount: number }[];
+    const otherPayments = (
+      db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE to_account_id = ? AND (from_account_id IS NULL OR from_account_id <> ?)`).get(cardId, usId) as { n: number }
+    ).n;
+    if (otherPayments > 0) problems.push(`${label}: ${otherPayments} movement(s) into the card from elsewhere than US checking`);
+    // A statement line prints its day as dd/mm/yyyy, a movement as ISO.
+    const iso = (day: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(day) ? `${day.slice(6, 10)}-${day.slice(3, 5)}-${day.slice(0, 2)}` : day);
+    const key = (day: string, amount: number) => `${iso(day)}|${Math.round(Math.abs(amount) * 100)}`;
+    const paid = new Set(transfers.map((t) => key(t.day, t.amount)));
+    const unpaired = paymentLines.filter((l) => !paid.has(key(l.day, l.amount)));
+    if (unpaired.length > 0) problems.push(`${label}: ${unpaired.length} payment line(s) with no transfer from US checking (${unpaired.slice(0, 3).map((u) => `${u.day} ${u.amount}`).join(", ")})`);
+    const settledInStory = story.filter((s) => s.paidPrevious > 0).length;
+    if (paymentLines.length !== settledInStory) problems.push(`${label}: ${settledInStory} payments in the story, ${paymentLines.length} payment lines`);
+    // A payment made after the last close is the next statement's line; every other one is printed.
+    const lastClose = story.map((s) => s.close).sort().at(-1) ?? null;
+    const printed = new Set(paymentLines.map((l) => key(l.day, l.amount)));
+    const unprinted = transfers.filter((t) => !printed.has(key(t.day, t.amount)) && (lastClose == null || t.day <= lastClose));
+    if (unprinted.length > 0) problems.push(`${label}: ${unprinted.length} transfer(s) from US checking no statement prints (${unprinted.slice(0, 3).map((u) => `${u.day} ${u.amount}`).join(", ")})`);
+    checkSingleFrameCard(cardId, label, frame, problems);
+    out.push({
+      card: card.key,
+      currency: frame,
+      statements: statements.length,
+      lines: statements.reduce((a, s) => a + s.lines, 0),
+      payments: transfers.length,
+      plans: ledger.plans.filter((p) => p.card === card.key).length,
+    });
   }
-  const statements = db
-    .prepare(
-      `SELECT s.id, s.statement_date, s.monto_facturado, s.compras_cargos,
-              COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = 'usd' AND l.amount > 0), 0) AS charges,
-              (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
-         FROM cc_statements s WHERE s.account_id = ? AND s.currency = 'usd'`
-    )
-    .all(cardId) as { id: number; statement_date: string; monto_facturado: number; compras_cargos: number; charges: number; lines: number }[];
-  const story = ledger.statements.filter((s) => s.card === card.key);
-  if (statements.length !== story.length) problems.push(`US card: ${story.length} statements closed, ${statements.length} on file`);
-  for (const s of statements) {
-    if (Math.abs(s.monto_facturado - s.charges) > 0.005) problems.push(`US card ${s.statement_date}: billed US$ ${s.monto_facturado}, its charges US$ ${s.charges}`);
-  }
-  const paymentLines = db
-    .prepare(
-      `SELECT l.transaction_date AS day, l.amount AS usd FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-        WHERE s.account_id = ? AND l.currency = 'usd' AND l.amount < 0`
-    )
-    .all(cardId) as { day: string; usd: number }[];
-  const transfers = db
-    .prepare(`SELECT occurred_on AS day, amount AS usd FROM movements WHERE from_account_id = ? AND to_account_id = ? AND flow_kind = 'pago_tarjeta' AND currency = 'usd'`)
-    .all(usId, cardId) as { day: string; usd: number }[];
-  // A statement line prints its day as dd/mm/yyyy, a movement as ISO.
-  const iso = (day: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(day) ? `${day.slice(6, 10)}-${day.slice(3, 5)}-${day.slice(0, 2)}` : day);
-  const key = (day: string, usd: number) => `${iso(day)}|${Math.round(Math.abs(usd) * 100)}`;
-  const paid = new Set(transfers.map((t) => key(t.day, t.usd)));
-  const unpaired = paymentLines.filter((l) => !paid.has(key(l.day, l.usd)));
-  if (unpaired.length > 0) problems.push(`US card: ${unpaired.length} payment line(s) with no transfer from US checking (${unpaired.slice(0, 3).map((u) => `${u.day} ${u.usd}`).join(", ")})`);
-  const settledInStory = story.filter((s) => s.paidPrevious > 0).length;
-  if (paymentLines.length !== settledInStory) problems.push(`US card: ${settledInStory} payments in the story, ${paymentLines.length} payment lines`);
-  checkUsCardFrame(cardId, problems);
-  return { statements: statements.length, lines: statements.reduce((a, s) => a + s.lines, 0), payments: transfers.length };
+  return out;
 }
 
 /**
- * The US card bills in dollars, its frame (docs/card-billing-frame-plan.md): its facturaciones,
- * cupo, lane and upcoming payments are in dollars, and no peso side appears in its payloads or its
+ * A card that bills in one currency, its frame (docs/card-billing-frame-plan.md): its facturaciones,
+ * cupo, lane and upcoming payments are in it, and no other side appears in its payloads or its
  * stored billing rows (its peso `valuations` are its value, not a billing figure).
  */
-function checkUsCardFrame(cardId: number, problems: string[]): void {
-  const frame = "usd"; // convention-ok: the demo's US card bills in dollars, its issuer's primary currency
-  const fail = (what: string) => problems.push(`US card frame: ${what}`);
+function checkSingleFrameCard(cardId: number, label: string, frame: string, problems: string[]): void {
+  const fail = (what: string) => problems.push(`${label} frame: ${what}`);
   const ledger = creditCardInstallmentsResponse(cardId);
   if (ledger.billing_currency !== frame) fail(`billing currency ${ledger.billing_currency}`);
   for (const f of ledger.facturaciones ?? []) {
@@ -621,7 +666,7 @@ function checkUsCardFrame(cardId: number, problems: string[]): void {
   }
   const cupos = db.prepare(`SELECT currency FROM credit_card_cupos WHERE account_id = ?`).all(cardId) as { currency: string }[];
   if (cupos.map((c) => c.currency).join() !== frame) fail(`cupos in ${cupos.map((c) => c.currency).join(",") || "none"}`);
-  if (ledger.cupo?.total == null || ledger.cupo.used == null) fail("no cupo in dollars on its payload");
+  if (ledger.cupo?.total == null || ledger.cupo.used == null) fail(`no cupo in ${frame} on its payload`);
   const glance = buildCcGlanceForAccount(cardId);
   if (glance == null || glance.billing_currency !== frame || glance.sides.some((s) => s.currency !== frame)) {
     fail(`glance sides ${glance?.sides.map((s) => s.currency).join(",") ?? "none"}`);
@@ -646,6 +691,128 @@ function checkUsCardFrame(cardId: number, problems: string[]): void {
   for (const table of ["cc_owed_anchors", "cc_billing_month_metrics"]) {
     const other = db.prepare(`SELECT DISTINCT currency FROM ${table} WHERE account_id = ? AND currency <> ?`).all(cardId, frame) as { currency: string }[];
     if (other.length > 0) fail(`${table} rows in ${other.map((r) => r.currency).join(",")}`);
+  }
+}
+
+/** The net-worth daily series' window the invariants build (the US chapter's cards' whole history). */
+const NET_WORTH_SERIES_DAYS = 1_100;
+/** «Últimos movimientos» as the home page asks for it. */
+const LATEST_MOVEMENTS_LIMIT = 100;
+
+/**
+ * Every card's purchases in cuotas, whatever its currency: each plan of the story is one plan on
+ * file in its currency with the story's count, price and total; every cuota a statement printed fits
+ * its plan by the issuer's split of the total (exactly, `printedCuotaFitsPlan` with no printed
+ * cuotas to lean on); the cuotas each closed facturación's statements bill are the ledger's cuota a
+ * pagar of that stream (`ccBilledCuotasIdentity`, nothing unexplained); a plan whose last cuota has
+ * billed is settled and a live one has the story's cuotas left; an interest plan's interest is the
+ * story's (Σ cuotas − price, in its currency); the card's glance and its lane on the credit-card
+ * group build in pesos, dollars and euros; and the net-worth daily series builds in each.
+ */
+function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, problems: string[]): number {
+  let checked = 0;
+  for (const card of ledger.person.cards) {
+    const cardId = ids.get(`card:${card.key}`)!;
+    const label = card.displayName;
+    // A plan is on file once a statement prints it (its 00/N row, else cuota 1): one bought in an
+    // open cycle is the next statement's.
+    const story = ledger.plans.filter((p) => p.card === card.key && (p.preambleClose ?? p.firstClose) <= today);
+    const rows = db
+      .prepare(`SELECT id, merchant, purchase_date, total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE account_id = ?`)
+      .all(cardId) as { id: number; merchant: string; purchase_date: string; total_amount: number; currency: string; cuotas_totales: number }[];
+    if (rows.length !== story.length) problems.push(`${label}: ${story.length} plans in the story, ${rows.length} on file`);
+    const split = cuotaSplitRuleOfIssuer(card.issuer);
+    const payload = ccInstallmentsDbApiPayload(cardId);
+    const interest = new Map(ccInstallmentInterestForAccount(cardId).map((i) => [i.purchase_id, i]));
+    for (const p of story) {
+      const row = rows.find((r) => r.merchant === p.merchant && r.purchase_date === p.purchaseDate);
+      if (!row) {
+        problems.push(`${label}: plan ${p.merchant} ${p.purchaseDate} not on file`);
+        continue;
+      }
+      checked++;
+      const coin = 10 ** currencyMinorDigits(p.currency);
+      const same = (a: number, b: number) => Math.round(a * coin) === Math.round(b * coin);
+      if (row.currency !== p.currency || row.cuotas_totales !== p.cuotas || !same(row.total_amount, p.total)) {
+        problems.push(`${label} ${p.merchant}: on file ${row.currency} ${row.total_amount} in ${row.cuotas_totales}, story ${p.currency} ${p.total} in ${p.cuotas}`);
+      }
+      const printed = db
+        .prepare(`SELECT cuota_current, amount, currency FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`)
+        .all(row.id) as { cuota_current: number; amount: number; currency: string }[];
+      const issuerSplit = splitPrincipalIntoCuotaAmounts(p.total, p.cuotas, currencyMinorDigits(p.currency), split.split);
+      for (const c of printed) {
+        const fits = printedCuotaFitsPlan({ total: p.total, cuotas: p.cuotas, split, printedCuotas: [] }, c.amount, currencyMinorDigits(p.currency));
+        if (!split.evidenced || !fits || c.currency !== p.currency || !same(c.amount, issuerSplit[c.cuota_current - 1]!)) {
+          problems.push(
+            `${label} ${p.merchant}: cuota ${c.cuota_current} printed ${c.currency} ${c.amount}, the issuer's ${split.evidenced ? "" : "unevidenced "}split (${split.split}) gives ${issuerSplit[c.cuota_current - 1]}`
+          );
+        }
+      }
+      const billedByToday = p.cuotaAmounts.filter((_, i) => cardCloseOfCuota(p, i + 1) <= today).length;
+      // A plan with cuotas still to bill is active; one whose last cuota billed is completed once
+      // that facturación's pay-by has passed (earlier when its payment is on file: either list until then).
+      const settled = billedByToday === p.cuotas;
+      const finalPayBy = cardPayBy(cardOf(p), cardCloseOfCuota(p, p.cuotas));
+      const active = payload.purchases.find((x) => x.purchase_db_id === row.id);
+      const completed = payload.purchases_completed.find((x) => x.purchase_db_id === row.id);
+      const plan = active ?? completed;
+      if (!plan) problems.push(`${label} ${p.merchant}: in neither of the card's plan lists`);
+      else if (!settled && !active) problems.push(`${label} ${p.merchant}: cuotas left to bill, not among the active plans`);
+      else if (settled && today >= finalPayBy && !completed) problems.push(`${label} ${p.merchant}: its last facturación's pay-by ${finalPayBy} passed, not among the completed plans`);
+      else if (plan.installments_paid !== billedByToday || plan.remaining_installments !== p.cuotas - billedByToday) {
+        problems.push(`${label} ${p.merchant}: ${plan.installments_paid} cuotas billed and ${plan.remaining_installments} left on file, ${billedByToday} billed by today in the story`);
+      } else if (settled && plan.remaining_principal !== 0) {
+        problems.push(`${label} ${p.merchant}: settled in the story, ${plan.remaining_principal} left on file`);
+      }
+      const storyInterest = Math.round((p.total - p.principal) * coin) / coin;
+      const onFile = interest.get(row.id);
+      if (storyInterest > 0 && billedByToday > 0 ? onFile == null || !same(onFile.interest, storyInterest) : onFile != null) {
+        problems.push(`${label} ${p.merchant}: interest ${onFile ? onFile.interest : "none"} on file, ${storyInterest} in the story`);
+      }
+    }
+    const unexplained = ccBilledCuotasIdentity(cardId).filter((m) => Math.abs(m.unexplained) > 0);
+    for (const m of unexplained.slice(0, 5)) {
+      problems.push(`${label} ${m.billing_month}${m.currency ? ` (${m.currency})` : ""}: statements bill ${m.billed} in cuotas, the ledger ${m.cuota_a_pagar}`);
+    }
+    if (cardStoppedBilling(cardId)) continue;
+    if (buildCcGlanceForAccount(cardId) == null) problems.push(`${label}: no glance`);
+    for (const unit of ["clp", "usd", "eur"] as const) { // convention-ok: the demo's lanes are checked in every core display unit
+      const lane = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, unit).cards.find((c) => c.account_id === cardId);
+      if (lane == null) problems.push(`${label}: no lane on the credit-card group in ${unit}`);
+      else if (lane.billing_currency !== cardBillingCurrency(cardId)) problems.push(`${label}: lane in ${lane.billing_currency} (unit ${unit})`);
+    }
+  }
+  // Every card payment as «Últimos movimientos» states it (the list shows the latest only).
+  for (const t of loadCardPaymentTransfers()) {
+    try {
+      cardPaymentMoney(t);
+    } catch (e) {
+      problems.push(`card payment ${t.movement_id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  // What the cards feed outside the card pages: the net-worth series nets the cards from their
+  // opening (a card billing in another currency than pesos, before its first anchor too), and
+  // «Últimos movimientos» lists the card payments (a dollar autopay buying a euro card's euros).
+  for (const unit of ["clp", "usd", "eur"] as const) { // convention-ok: the payloads are checked in every core display unit
+    for (const [what, build] of [
+      ["net-worth daily series", () => groupDailySeriesResponse("net_worth", unit, NET_WORTH_SERIES_DAYS, false)],
+      ["latest movements", () => buildLatestMovements(LATEST_MOVEMENTS_LIMIT, unit)],
+    ] as const) {
+      try {
+        build();
+      } catch (e) {
+        problems.push(`${what} in ${unit}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  }
+  return checked;
+
+  function cardOf(p: Ledger["plans"][number]) {
+    return ledger.person.cards.find((c) => c.key === p.card)!;
+  }
+  /** The close that bills cuota `n` of a plan: one card close a month from its first. */
+  function cardCloseOfCuota(p: Ledger["plans"][number], n: number): Ymd {
+    return cardClose(cardOf(p), addMonths(p.firstClose.slice(0, 7), n - 1));
   }
 }
 

@@ -162,6 +162,14 @@ describe("foreignCashTaxDisposalsFromRows", () => {
     }
   });
 
+  it("dollars paying a card in euros (a euro counter leg) are used: realized at the dollar's observado", () => {
+    const euroCard = row({ id: 14, occurred_on: "2026-07-03", from_account_id: USD, to_account_id: CARD, flow_kind: "pago_tarjeta", amount: 110, currency: "usd", counter_amount: 100, counter_currency: "eur" });
+    for (const [posture, tag] of [["oficio_2573", "realized"], ["oficio_2390", "realized"], ["none", "deferred"]] as const) {
+      const { disposals } = run([...ROWS, euroCard], { posture });
+      expect(disposals.find((x) => x.movementId === 14)).toMatchObject({ units: 110, proceeds: 108_900, cost: 103_400, tag });
+    }
+  });
+
   it("throws on a movement it does not know", () => {
     const odd = row({ id: 9, occurred_on: "2026-03-06", from_account_id: USD, to_account_id: CARD, flow_kind: null, amount: 5, currency: "eur", counter_amount: 5, counter_currency: "usd" });
     expect(() => run([...ROWS, odd])).toThrow(/movement 9/);

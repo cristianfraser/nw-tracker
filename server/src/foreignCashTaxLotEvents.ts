@@ -31,8 +31,9 @@
  *   «utilizarlos»), deferred under none — and acquires the second at ITS observado × amount under
  *   either cost option (no pesos were paid for it);
  * - `stock_buy` disposes at the observado: realized under 2573, deferred under 2390 and none;
- * - `pago_tarjeta` and any other outflow to an account outside the scope disposes at the observado:
- *   realized under 2573 and 2390, deferred under none;
+ * - `pago_tarjeta` and any other outflow to an account outside the scope disposes at the observado
+ *   (a counter leg in a third currency included: a euro card paid with dollars): realized under
+ *   2573 and 2390, deferred under none;
  * - a reconversion to pesos (a from-leg in the currency with a CLP counter leg) disposes at the
  *   observado, realized unless none;
  * - a `cash_fee` single-leg row disposes at ZERO proceeds, tagged `fee`: the money is lost and its
@@ -86,7 +87,9 @@ function classifyOutflow(o: ForeignWalkOutflow, scope: ReadonlyMap<number, strin
   if (transfer && row.currency === o.currency && row.counter_currency != null && isHomeCurrency(row.counter_currency)) {
     return posture === "none" ? "deferred" : "realized";
   }
-  if (transfer && row.to_account_id != null && !scope.has(row.to_account_id) && row.counter_currency == null) {
+  // Paid to an account outside the scope; its receiving leg may state a third currency when the
+  // from-leg is this currency (a euro card paid with dollars: the bank bought the euros, the dollars are used).
+  if (transfer && row.to_account_id != null && !scope.has(row.to_account_id) && (row.counter_currency == null || row.currency === o.currency)) {
     return posture === "none" ? "deferred" : "realized";
   }
   if (!transfer && row.account_id === o.accountId && row.flow_kind === "cash_fee") return "fee";

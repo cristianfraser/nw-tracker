@@ -227,6 +227,7 @@ function createAccounts(person: Person): Map<Acct, number> {
     const cupoAmounts: Record<string, number> = {
       clp: c.key === "main" ? 8_000_000 : 12_000_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
       usd: c.key === "main" ? 3_000 : 6_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
+      eur: 4_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
     };
     const cupo = db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`);
     for (const currency of [issuer.statement_currencies.primary, ...issuer.statement_currencies.secondary]) {
@@ -428,8 +429,8 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           toAccountId: id(m.to),
           amount: m.amount,
           currency: m.currency,
-          counterAmount: m.counterUsd ?? m.counterClp ?? null,
-          counterCurrency: m.counterUsd != null ? "usd" : m.counterClp != null ? "clp" : null,
+          counterAmount: m.counter?.amount ?? m.counterUsd ?? m.counterClp ?? null,
+          counterCurrency: m.counter?.currency ?? (m.counterUsd != null ? "usd" : m.counterClp != null ? "clp" : null),
           occurredOn: m.date,
           note: m.note,
           unitsDelta: m.units ?? null,
@@ -773,6 +774,7 @@ function applyColors(ids: Map<Acct, number>): void {
     ["card:main", "75,153,189"],
     ["card:second", "180,120,60"],
     ["card:us", "190,30,45"],
+    ["card:eu", "30,90,170"],
   ];
   for (const [key, rgb] of colors) {
     const id = ids.get(key);

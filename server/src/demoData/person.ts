@@ -220,6 +220,80 @@ export type UsLife = {
   wireFeeUsd: number;
   /** A flight home every December. */
   decemberTripUsd: number;
+  /**
+   * Purchases in cuotas on the US card (its issuer's plan product, `CC_ISSUERS` `lonestar`): the
+   * principal in dollars, the count and the issuer's fixed monthly rate (0: no interest).
+   */
+  usCardPlans: CardPlanAbroad[];
+  /** The euro card and what he spends on it (null: none). */
+  europe: EuropeChapter | null;
+};
+
+/** A purchase in cuotas on a card of the US chapter, in the card's currency. */
+export type CardPlanAbroad = { date: Ymd; merchant: string; category: string; amount: number; cuotas: number; monthlyRatePct: number };
+
+/**
+ * The euro card (`CC_ISSUERS` `euronova`, a European travel card): opened for five weeks of remote
+ * work from Lisbon in the summer of 2025 and kept for what he pays in euros since — a Portuguese
+ * course billed monthly, a week in Italy in September 2026 and the purchases he spread in cuotas.
+ * It bills in euros only; its statement is paid in full on the due day from US checking (the bank
+ * buys the euros, `EURONOVA AUTOPAY`).
+ */
+export type EuropeChapter = {
+  /** The card (`CardDef.key`), one of `Person.cards`. */
+  card: CardDef["key"];
+  /** The Portuguese course, billed monthly from `from`. */
+  subscription: { merchant: string; category: string; eur: number; day: number; from: Month };
+  /** Stays abroad: every day in [from, to] a few charges drawn from `merchants` (a ticket in euros each). */
+  stays: { from: Ymd; to: Ymd; merchants: { name: string; category: string; ticket: number; perDay: number }[] }[];
+  /** One-off charges (flights, a rental): in euros. */
+  oneOffs: { date: Ymd; merchant: string; category: string; eur: number }[];
+  /** Purchases in cuotas (in euros). */
+  plans: CardPlanAbroad[];
+  /** What the US bank charges over the day's EUR/USD mid on each payment (a share: 0,01 = 1 %). */
+  autopayMarkup: number;
+};
+
+const EUROPE: EuropeChapter = {
+  card: "eu",
+  subscription: { merchant: "LINGOTUTOR PORTUGUES", category: "subscriptions", eur: 14.9, day: 12, from: "2025-06" },
+  stays: [
+    {
+      from: "2025-06-09",
+      to: "2025-07-13",
+      merchants: [
+        { name: "PINGO DOCE LISBOA", category: "supermarket", ticket: 24, perDay: 0.5 },
+        { name: "PASTELARIA VERSAILLES LISBOA", category: "food", ticket: 9, perDay: 0.4 },
+        { name: "TIME OUT MARKET LISBOA", category: "food", ticket: 31, perDay: 0.25 },
+        { name: "CARRIS METRO LISBOA", category: "transportation", ticket: 7.5, perDay: 0.3 },
+        { name: "BOLT.EU LISBOA", category: "transportation", ticket: 8.4, perDay: 0.2 },
+        { name: "SECOND HOME COWORK LISBOA", category: "others", ticket: 25, perDay: 0.3 },
+      ],
+    },
+    {
+      from: "2026-09-12",
+      to: "2026-09-19",
+      merchants: [
+        { name: "CONAD FIRENZE", category: "supermarket", ticket: 19, perDay: 0.5 },
+        { name: "TRATTORIA MARIO FIRENZE", category: "food", ticket: 42, perDay: 0.7 },
+        { name: "GALLERIA DEGLI UFFIZI", category: "fun", ticket: 25, perDay: 0.2 },
+        { name: "TRENITALIA", category: "transportation", ticket: 29, perDay: 0.3 },
+      ],
+    },
+  ],
+  oneOffs: [
+    { date: "2025-06-05", merchant: "AIRBNB * LISBOA", category: "fun", eur: 2_480 },
+    { date: "2026-08-21", merchant: "HOTEL BRUNELLESCHI FIRENZE", category: "fun", eur: 1_165.6 },
+  ],
+  plans: [
+    // The flight to Lisbon: six cuotas, no interest (paid off by December 2025).
+    { date: "2025-05-20", merchant: "TAP AIR PORTUGAL", category: "fun", amount: 1_186.4, cuotas: 6, monthlyRatePct: 0 },
+    // A camera bought there: ten cuotas at 0,99 % a month (paid off in April 2026).
+    { date: "2025-06-18", merchant: "FNAC CHIADO LISBOA", category: "others", amount: 1_349.9, cuotas: 10, monthlyRatePct: 0.99 },
+    // The flights to Italy: twelve cuotas, no interest (billing until the next autumn).
+    { date: "2026-08-29", merchant: "ITA AIRWAYS", category: "fun", amount: 1_074.45, cuotas: 12, monthlyRatePct: 0 },
+  ],
+  autopayMarkup: 0.01,
 };
 
 const US_LIFE: UsLife = {
@@ -232,6 +306,17 @@ const US_LIFE: UsLife = {
   cashBand: CHECKING_BAND,
   wireFeeUsd: 25,
   decemberTripUsd: 1_350,
+  usCardPlans: [
+    // A television over the first holidays in Austin: six cuotas, no interest (paid off in June 2025).
+    { date: "2024-11-29", merchant: "BEST BUY 00512 AUSTIN", category: "others", amount: 1_299.99, cuotas: 6, monthlyRatePct: 0 },
+    // A mattress: three cuotas, no interest.
+    { date: "2025-03-08", merchant: "MATTRESS FIRM AUSTIN", category: "others", amount: 899.99, cuotas: 3, monthlyRatePct: 0 },
+    // A work laptop: twelve cuotas at 1,25 % a month (billing until March 2027).
+    { date: "2026-02-20", merchant: "DELL TECHNOLOGIES", category: "others", amount: 2_149, cuotas: 12, monthlyRatePct: 1.25 },
+    // Camping gear for the winter: six cuotas, no interest; bought in the November cycle, cuota 1 bills in December.
+    { date: "2026-11-07", merchant: "REI AUSTIN", category: "hobbies", amount: 1_349, cuotas: 6, monthlyRatePct: 0 },
+  ],
+  europe: EUROPE,
 };
 
 /** Dad's monthly allowance while studying (to the cuenta vista). */
@@ -457,12 +542,13 @@ const ONE_OFFS: OneOff[] = [
 ];
 
 /**
- * The cards: a main card with the first contract, a second one with the first dollar job, and a US
- * card a few months after the move (dollars only, its yearly fee billed in the month it opened).
+ * The cards: a main card with the first contract, a second one with the first dollar job, a US
+ * card a few months after the move (dollars only, its yearly fee billed in the month it opened) and
+ * a euro card for the European stays (euros only, `EuropeChapter`).
  */
 export type CardDef = {
-  key: "main" | "second" | "us";
-  issuer: "santander" | "bci" | "lonestar";
+  key: "main" | "second" | "us" | "eu";
+  issuer: "santander" | "bci" | "lonestar" | "euronova";
   last4: string;
   displayName: string;
   from: Month;
@@ -474,6 +560,8 @@ const CARDS: CardDef[] = [
   { key: "main", issuer: "santander", last4: "4417", displayName: "Visa Platinum 4417", from: "2018-05", closeDay: 22 },
   { key: "second", issuer: "bci", last4: "8823", displayName: "Mastercard Black 8823", from: "2022-11", closeDay: 25 },
   { key: "us", issuer: "lonestar", last4: "7316", displayName: "Lonestar Rewards 7316", from: "2024-07", closeDay: 15, annualFeeUsd: 95 },
+  // The euro card (`EuropeChapter`): opened before the Lisbon stay, closing on the 8th.
+  { key: "eu", issuer: "euronova", last4: "5281", displayName: "Euronova Travel 5281", from: "2025-05", closeDay: 8 },
 ];
 
 /**

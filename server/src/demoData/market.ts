@@ -239,6 +239,8 @@ function syntheticUnoRows(lastDay: Ymd): SpAfpFundUnitRow[] {
 
 export type MarketReader = {
   fx(day: Ymd): number;
+  /** Dollars per euro: the stored EUR/USD mid on or before `day`. */
+  eurUsd(day: Ymd): number;
   uf(day: Ymd): number;
   /** The UTM of a month. */
   utm(month: Month): number;
@@ -282,6 +284,11 @@ export function dbMarketReader(): MarketReader {
     fx(day) {
       const r = storedPairRate("usd", "clp", day)?.mid;
       if (r == null) throw new Error(`demo: no fx on or before ${day}`);
+      return r;
+    },
+    eurUsd(day) {
+      const r = storedPairRate("eur", "usd", day)?.mid;
+      if (r == null) throw new Error(`demo: no EUR/USD on or before ${day}`);
       return r;
     },
     uf(day) {

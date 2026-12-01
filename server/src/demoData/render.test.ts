@@ -11,10 +11,14 @@ const plan: InstallmentPlan = {
   purchaseDate: "2025-11-07",
   merchant: "DEMO TEST STORE",
   category: "Tecnología",
-  totalClp: 2_700_000,
+  currency: "clp", // convention-ok: a peso plan of a Chilean card
+  principal: 2_700_000,
+  total: 2_700_000,
   cuotas: 12,
-  cuotaClp: 225_000,
+  cuotaAmounts: Array.from({ length: 12 }, () => 225_000),
+  rateText: "0,00%",
   firstClose: "2025-11-22",
+  preambleClose: null,
 };
 
 function statement(close: string, n: number): CardStatement {
@@ -31,7 +35,7 @@ function statement(close: string, n: number): CardStatement {
     paidPrevious: 0,
     paidPreviousDate: null,
     paidPreviousViaDivisas: false,
-    facturado: plan.cuotaClp,
+    facturado: plan.cuotaAmounts[0]!,
   };
 }
 

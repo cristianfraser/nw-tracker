@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardPaymentEvidence, cardPaymentMoney, type CardPaymentTransfer } from "./latestCardPayments.js";
 import { isPaymentLine } from "./expensePaymentNames.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 
 const PAID = 9101;
 const PAYING = 9102;
@@ -66,5 +67,20 @@ describe("cardPaymentMoney", () => {
       amount: { value: 950_000, currency: "clp" },
       values: { clp: { value: 950_000, rate_source: "native" }, usd: { value: 1_000, rate_source: "paid" } },
     });
+  });
+
+  it("states a dollar autopay of a euro card in the dollars that left, the euros the card got and pesos at the day's mid", () => {
+    const money = cardPaymentMoney(
+      transfer({ movement_id: 4, occurred_on: chileCalendarAddDays(chileCalendarTodayYmd(), -30), amount: 110, currency: "usd", counter_amount: 100, counter_currency: "eur" })
+    );
+    expect(money.amount).toEqual({ value: 110, currency: "usd" });
+    expect(money.values.usd).toEqual({ value: 110, rate_source: "native" });
+    expect(money.values.eur).toEqual({ value: 100, rate_source: "paid" });
+    expect(money.values.clp?.rate_source).toBe("day");
+    expect(money.values.clp!.value).toBeGreaterThan(110);
+  });
+
+  it("refuses a counter leg in the from-leg's own currency", () => {
+    expect(() => cardPaymentMoney(transfer({ movement_id: 5, amount: 110, currency: "usd", counter_amount: 110, counter_currency: "usd" }))).toThrow(/movement 5/);
   });
 });

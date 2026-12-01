@@ -4,7 +4,8 @@ import { groupAccountIds, nettedGroup } from "./navTreeModel.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { historyTierMemo, historyTrimByDay } from "./cacheRegistry.js";
 import { postCloseLiveBalanceAdjustmentFrame } from "./ccBillingBalances.js";
-import { assertCardFrameIsHome } from "./cards/cardCurrencies.js";
+import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import { creditCardBillingBalanceTotalClpAsOf } from "./ccCreditCardValuations.js";
 import { planCount } from "./cards/purchases.js";
 import { ccHasNativeOwedAnchors, ccOwedClpAtYmd } from "./ccOwedWalk.js";
@@ -84,7 +85,10 @@ function linkedCreditCardBalanceTotalClpAsOf(
         })
     );
   }
-  if (planCount(masterId) > 0) {
+  // Before its first anchor a peso card reads its billing balance (a peso frame figure is its peso
+  // value); a card billing in another currency has no peso figure there, its walk being its value
+  // (none before the walk's first anchor, as for a card without plans).
+  if (planCount(masterId) > 0 && isHomeCurrency(cardBillingCurrency(masterId))) {
     const billing = creditCardBillingBalanceTotalClpAsOf(masterId, asOfYmd);
     if (billing != null && Number.isFinite(billing.value_clp)) return billing.value_clp;
   }

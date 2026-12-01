@@ -12,7 +12,7 @@
  * to the previous Chile business day» is the closest (16 of 23 on the current card, the other
  * seven one day earlier than predicted, never later); CMR printed close + 16 days (the 30th);
  * the fictional US issuer (Lonestar) close + 25 days, the US norm (CARD Act: at least 21 days
- * between the statement mailing and the due date).
+ * between the statement mailing and the due date); the fictional euro issuer (Euronova) likewise.
  */
 export type CcDerivedPayByRule =
   | { kind: "next_month_day"; day: number; prior_business_day: boolean }
@@ -177,34 +177,41 @@ export const CC_ISSUERS = [
   {
     // A fictional US bank (the demo's US chapter): USD only, one monthly statement closing on a
     // fixed day of the month, the next cycle starting the day after, due 25 days after the close.
-    // No cuotas (a US card has none), no feed, no paste.
+    // Its «pay over time» plan product sells a purchase in equal monthly cuotas (a fixed monthly
+    // rate on some): the statement of the purchase's cycle prints it as 00/N and cuota 1 bills at
+    // the next close; the principal split down to the cent, the last cuota absorbing the rest —
+    // the demo's generator prints its plans by that rule (`demoData/simulate.ts`), which is the
+    // issuer's whole evidence. No feed, no paste.
     slug: "lonestar",
     display_brand: "Lonestar",
     statement_currencies: { primary: "usd", secondary: [] },
-    installments: false,
+    installments: true,
     cuota_split: "floor_last_absorbs",
-    cuota_split_evidenced: false,
+    cuota_split_evidenced: true,
     unbilled_listing: false,
     listing_feed: null,
     sort_order: 30,
     derived_pay_by: { kind: "close_plus_days", days: 25 },
     web_paste: { card_group: "LONESTAR", sign: "charges_positive" },
     close_day_offset_days: 1,
-    first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
+    first_cuota: { cuota_comercio: "next_cycle", precio_contado: "next_cycle" },
     parser_layout_prefixes: [],
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },
   {
     // A fictional European bank (docs/any-currency-plan.md, Phase C3): a card that bills in euros
-    // only, held by tests as the case of a card in a third currency. Its rules copy Lonestar's —
-    // a fixed close, the next cycle the day after, due 25 days later, no cuotas, no listing.
+    // only — the demo's euro card (its US chapter's European stays) and the tests' case of a card
+    // in a third currency. A fixed close, the next cycle the day after, due 25 days later, no
+    // listing. It sells in cuotas: cuota 1 bills at the close of the purchase's own cycle, the
+    // principal split half up to the cent, the last cuota absorbing the rest — the demo's generator
+    // prints its plans by that rule (`demoData/simulate.ts`), which is the issuer's whole evidence.
     slug: "euronova",
     display_brand: "Euronova",
     statement_currencies: { primary: "eur", secondary: [] },
-    installments: false,
-    cuota_split: "floor_last_absorbs",
-    cuota_split_evidenced: false,
+    installments: true,
+    cuota_split: "round_half_up_last_absorbs",
+    cuota_split_evidenced: true,
     unbilled_listing: false,
     listing_feed: null,
     sort_order: 40,

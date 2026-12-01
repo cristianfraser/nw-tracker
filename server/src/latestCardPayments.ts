@@ -67,14 +67,23 @@ export function loadCardPaymentTransfers(): CardPaymentTransfer[] {
 
 /** The transfer in its own currency and in each display unit. */
 export function cardPaymentMoney(t: CardPaymentTransfer): { amount: Money; values: Record<string, LineUnitValue> } {
-  if (isHomeCurrency(t.currency) && t.counter_currency != null && !isHomeCurrency(t.counter_currency) && t.counter_amount != null) {
-    // A divisas purchase: the pesos that left, the foreign amount the card was credited.
-    return {
-      amount: { value: t.amount, currency: t.currency },
-      values: { [t.currency]: { value: t.amount, rate_source: "native" }, [t.counter_currency]: { value: t.counter_amount, rate_source: "paid" } },
+  if (t.counter_currency != null) {
+    if (t.counter_amount == null || t.counter_currency === t.currency) {
+      throw new Error(`pago_tarjeta movement ${t.movement_id}: counter leg ${t.counter_currency} ${t.counter_amount}`);
+    }
+    // The card's currency bought for the payment (a divisas purchase: pesos for dollars; a dollar
+    // autopay buying a euro card's euros): what left in its own currency, what the card was
+    // credited, and pesos at the day's mid when neither leg is pesos.
+    const values: Record<string, LineUnitValue> = {
+      [t.currency]: { value: t.amount, rate_source: "native" },
+      [t.counter_currency]: { value: t.counter_amount, rate_source: "paid" },
     };
+    if (!isHomeCurrency(t.currency) && !isHomeCurrency(t.counter_currency)) {
+      const clpRaw = referenceAmountAtMid(t.amount, t.currency, HOME_CURRENCY, t.occurred_on);
+      if (clpRaw != null) values[HOME_CURRENCY] = { value: Math.round(clpRaw), rate_source: "day" };
+    }
+    return { amount: { value: t.amount, currency: t.currency }, values };
   }
-  if (t.counter_currency != null) throw new Error(`pago_tarjeta movement ${t.movement_id}: unexpected counter leg ${t.counter_currency}`);
   if (isHomeCurrency(t.currency)) {
     const usd = clpToUsdAtDate(t.amount, t.occurred_on);
     return {

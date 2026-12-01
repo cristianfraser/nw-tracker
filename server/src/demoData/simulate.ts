@@ -28,6 +28,7 @@ import { MORTGAGE_CUOTA_DAY } from "../mortgageCuotaDay.js";
 import { afpDisplaySeriesKey } from "../afpUnoSeries.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
 import { derivedPayByIso } from "../ccInstallmentPayBy.js";
+import { splitPrincipalIntoCuotaAmounts } from "../cards/cuotaSplit.js";
 import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
 import { occSymbol } from "../optionContracts.js";
 import { isWheelSaleMonth, pickWheelUnderlying, planWheelTrade, wheelOutcome, wheelTradeDayOf } from "./optionsWheel.js";
@@ -41,6 +42,7 @@ import {
   monthsBetween,
   ymd,
   type CardDef,
+  type CardPlanAbroad,
   type ContractJob,
   type ContractorJob,
   type House,
@@ -141,6 +143,8 @@ export type DirectMovement =
       counterUsd?: number;
       /** A dollar sale (USD from-leg): the pesos the to-leg received. */
       counterClp?: number;
+      /** A to-leg in a third currency (the euro card's autopay: the euros its statement was paid with). */
+      counter?: { amount: number; currency: string };
       units?: number;
       /** Units the to-leg receives when it differs (an AFP fund switch). */
       counterUnits?: number;
@@ -167,12 +171,15 @@ export type OptionContractStory = {
   resolvedOn: Ymd | null;
 };
 
+/** The currencies the demo's cards bill in: the Chilean cards pesos and dollars, the US card dollars, the euro card euros. */
+export type CardCurrency = "clp" | "usd" | "eur"; // convention-ok: the demo story's cards bill in pesos, dollars and euros
+
 export type CardLine = {
   card: CardDef["key"];
   date: Ymd;
   merchant: string;
   category: string;
-  currency: "clp" | "usd"; // convention-ok: the demo story's money is in pesos and dollars
+  currency: CardCurrency;
   amount: number;
   cuotas?: number;
   /** The issuer's own charge (a yearly fee): the statement bills it apart from the purchases. */
@@ -185,23 +192,33 @@ export type InstallmentPlan = {
   purchaseDate: Ymd;
   merchant: string;
   category: string;
-  totalClp: number;
+  /** The plan's currency: its card's statement it bills on. */
+  currency: CardCurrency;
+  /** The price of what was bought (the line's «monto operación»). */
+  principal: number;
+  /** What the cuotas add up to: the principal plus the plan's interest. */
+  total: number;
   cuotas: number;
-  cuotaClp: number;
+  /** Each cuota as its statement prints it (cuota 1 first): the issuer's split of the total. */
+  cuotaAmounts: number[];
+  /** The plan's monthly rate as printed («0,00%», «1,25 %»). */
+  rateText: string;
   /** Close (statement date) of the cycle that bills cuota 1. */
   firstClose: Ymd;
+  /** The close of the purchase's cycle when its statement prints the plan as 00/N before cuota 1 bills (null: cuota 1 bills there). */
+  preambleClose: Ymd | null;
 };
 
 export type CardStatement = {
   card: CardDef["key"];
-  currency: "clp" | "usd"; // convention-ok: the demo story's money is in pesos and dollars
+  currency: CardCurrency;
   close: Ymd;
   periodFrom: Ymd;
   payBy: Ymd;
   nextClose: Ymd;
   /** One-shot lines (purchases, credits) dated inside the cycle. */
   lines: CardLine[];
-  /** Cuotas billed this cycle. */
+  /** Cuotas billed this cycle (n = 0: a plan's 00/N row, billing nothing yet). */
   cuotas: { plan: InstallmentPlan; n: number }[];
   /** The previous facturado and what paid it (printed in the header / as a line). */
   saldoAnterior: number;
@@ -724,7 +741,18 @@ class Book {
    * `usBank.description` on the US checking statement (a row the transfer explains).
    */
   transfer(
-    t: { from: Acct; to: Acct; date: Ymd; clp?: number; usd?: number; units?: number; flowKind?: string | null; note: string },
+    t: {
+      from: Acct;
+      to: Acct;
+      date: Ymd;
+      clp?: number;
+      usd?: number;
+      units?: number;
+      /** The to-leg in a third currency (a card's euros); the from-leg is then the dollars or pesos alone. */
+      counter?: { amount: number; currency: string };
+      flowKind?: string | null;
+      note: string;
+    },
     bank?: { account: "vista" | "checking"; description: string; side: "from" | "to" },
     usBank?: { description: string; side: "from" | "to" }
   ) {
@@ -739,6 +767,7 @@ class Book {
     };
     cashLeg(t.from, -1);
     cashLeg(t.to, 1);
+    if (t.counter && clp != null && usd != null) throw new Error(`demo: transfer ${t.note} names pesos, dollars and a third currency`);
     // Selling dollars (a USD account sends, a peso account receives): the dollars are the from-leg.
     const usdSale = clp != null && usd != null && isCash(t.from) && USD_CASH.has(t.from);
     this.direct.push({
@@ -750,6 +779,7 @@ class Book {
       currency: usdSale ? "usd" : clp != null ? "clp" : "usd",
       counterUsd: !usdSale && clp != null && usd != null ? usd : undefined,
       counterClp: usdSale ? clp : undefined,
+      counter: t.counter ? { amount: cents(t.counter.amount), currency: t.counter.currency } : undefined,
       units: t.units,
       flowKind: t.flowKind ?? null,
       note: t.note,
@@ -791,8 +821,10 @@ function isCash(a: Acct): a is CashAcct {
 type CardCycleState = {
   /** Purchases dated in [periodFrom, close) of each future close, by close date. */
   pendingByClose: Map<Ymd, CardLine[]>;
-  prevFacturado: { clp: number; usd: number };
-  paid: { clp: { amount: number; date: Ymd } | null; usd: { amount: number; date: Ymd; viaDivisas: boolean } | null };
+  /** The last statement's facturado, per statement currency. */
+  prevFacturado: Partial<Record<CardCurrency, number>>;
+  /** What paid it, per statement currency (a dollar statement paid by buying dollars: `viaDivisas`). */
+  paid: Partial<Record<CardCurrency, { amount: number; date: Ymd; viaDivisas: boolean } | null>>;
 };
 
 export function simulate(person: Person, market: MarketReader, today: Ymd, options: SimulateOptions = {}): Ledger {
@@ -840,10 +872,30 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     return h;
   };
   const carFor = (month: Month) => CARS.find((c) => month >= c.from && (c.to == null || month <= c.to)) ?? null;
-  /** The Chilean cards open in `month` (the US card is the US chapter's: `usCard`). */
-  const activeCards = (month: Month): CardDef[] => CARDS.filter((c) => month >= c.from && c.issuer !== "lonestar");
+  /**
+   * The cards of the US chapter: the US card and the euro card bill in their issuer's one currency
+   * (dollars, euros) and are paid from US checking; their spending is the US chapter's.
+   */
+  const isAbroadCard = (c: CardDef) => c.issuer === "lonestar" || c.issuer === "euronova";
+  /** The Chilean cards open in `month` (the cards of the US chapter: `usCard`, `euCard`). */
+  const activeCards = (month: Month): CardDef[] => CARDS.filter((c) => month >= c.from && !isAbroadCard(c));
   const usCard = CARDS.find((c) => c.issuer === "lonestar") ?? null;
   const usCardOpen = (month: Month) => usCard != null && month >= usCard.from;
+  const euCard = person.us?.europe ? CARDS.find((c) => c.key === person.us!.europe!.card) ?? null : null;
+  if (person.us?.europe && euCard?.issuer !== "euronova") throw new Error("demo: the euro card is not a Euronova card of the person's");
+  const euCardOpen = (month: Month) => euCard != null && month >= euCard.from;
+  /** The currencies a card's statements are printed in, its issuer's primary first (`CC_ISSUERS`). */
+  const cardCurrencies = (card: CardDef): CardCurrency[] => {
+    const issuer = ccIssuerBySlug(card.issuer);
+    if (!issuer) throw new Error(`demo: unknown card issuer ${card.issuer}`);
+    return [issuer.statement_currencies.primary, ...issuer.statement_currencies.secondary] as CardCurrency[];
+  };
+  /** A card-currency amount in dollars on `day` (the US chapter's books are in dollars). */
+  const inUsd = (amount: number, currency: CardCurrency, day: Ymd): number => {
+    if (currency === "usd") return amount; // convention-ok: the US chapter's books are in dollars
+    if (currency === "eur") return amount * market.eurUsd(day); // convention-ok: the euro card's charges, in the US chapter's dollars
+    throw new Error(`demo: a ${currency} amount in the US chapter's dollars`);
+  };
   const lenderMerchants = new Set(HOUSES.map((h) => h.lender.merchant));
   const housesOwned = (month: Month) => HOUSES.filter((h) => month >= h.month);
   const hasCheckingOn = (day: Ymd) => monthOf(day) >= person.checkingFrom;
@@ -873,7 +925,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
   const defer = (day: Ymd, run: () => void) => {
     if (day <= today) deferred.push({ day, run });
   };
-  for (const c of CARDS) cards.set(c.key, { pendingByClose: new Map(), prevFacturado: { clp: 0, usd: 0 }, paid: { clp: null, usd: null } });
+  for (const c of CARDS) cards.set(c.key, { pendingByClose: new Map(), prevFacturado: {}, paid: {} });
 
   const ufBase = market.uf(`${REAL_BASE_MONTH}-01`);
   /** Real (early-2016) CLP → nominal CLP on `day`. */
@@ -902,7 +954,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
   const closeForPurchase = (card: CardDef, day: Ymd): Ymd => {
     const m = monthOf(day);
     const c = cardClose(card, m);
-    const closeDayBillsThis = card.issuer === "lonestar";
+    const closeDayBillsThis = isAbroadCard(card);
     return day < c || (closeDayBillsThis && day === c) ? c : cardClose(card, addMonths(m, 1));
   };
   const cardPurchase = (line: CardLine) => {
@@ -916,11 +968,11 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     const list = st.pendingByClose.get(close) ?? [];
     list.push(line);
     st.pendingByClose.set(close, list);
-    // The US card's spending is the US chapter's (its band, its wire), never the Chilean months'.
-    if (card.issuer === "lonestar") {
-      if (line.currency !== "usd") throw new Error(`demo: ${line.merchant} in pesos on the US card`); // convention-ok: the demo story's money is in pesos and dollars
+    if (!cardCurrencies(card).includes(line.currency)) throw new Error(`demo: ${line.merchant} in ${line.currency} on card ${card.key}`);
+    // The US chapter's cards' spending is the US chapter's (its band, its wire), never the Chilean months'.
+    if (isAbroadCard(card)) {
       const m = monthOf(line.date);
-      usExpenseByMonth.set(m, cents((usExpenseByMonth.get(m) ?? 0) + line.amount));
+      usExpenseByMonth.set(m, cents((usExpenseByMonth.get(m) ?? 0) + inUsd(line.amount, line.currency, line.date)));
     } else addExpense(line.date, line.currency === "usd" ? line.amount * market.fx(line.date) : line.amount); // convention-ok: the demo story's money is in pesos and dollars
   };
   const cardPlan = (card: CardDef["key"], day: Ymd, merchant: string, category: string, totalClp: number, cuotas: number) => {
@@ -932,14 +984,59 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       purchaseDate: day,
       merchant,
       category,
-      totalClp: cuotaClp * cuotas,
+      currency: "clp", // convention-ok: the Chilean cards' plans are in pesos
+      principal: cuotaClp * cuotas,
+      total: cuotaClp * cuotas,
       cuotas,
-      cuotaClp,
+      cuotaAmounts: Array.from({ length: cuotas }, () => cuotaClp),
+      rateText: "0,00%",
       firstClose: closeForPurchase(cardOf(card), day),
+      preambleClose: null,
     };
     catByMerchant.set(merchant, category);
     plans.push(plan);
-    addExpense(day, plan.totalClp);
+    addExpense(day, plan.total);
+  };
+  /**
+   * A purchase in cuotas on a card of the US chapter, as its issuer sells them (`CC_ISSUERS`): in
+   * the card's currency, at a fixed monthly rate (an annuity cuota rounded to the cent, the total N
+   * of them) or none (the total is the price); each cuota the issuer's split of the total (to the
+   * cent, the last absorbing the rest); cuota 1 at the close of the purchase's cycle, or at the
+   * next one with the purchase's statement printing it as 00/N. The whole price is a one-off of the
+   * month it was bought (the band's average leaves it out); the cuotas reach US checking through
+   * the statements the autopay pays.
+   */
+  const cardPlanAbroad = (key: CardDef["key"], p: CardPlanAbroad) => {
+    if (p.date > today) return;
+    const card = cardOf(key);
+    if (!isAbroadCard(card)) throw new Error(`demo: a plan abroad on the Chilean card ${key}`);
+    const issuer = ccIssuerBySlug(card.issuer)!;
+    if (!issuer.installments) throw new Error(`demo: ${card.issuer} sells no cuotas`);
+    const currency = cardCurrencies(card)[0]!;
+    const principal = cents(p.amount);
+    const r = p.monthlyRatePct / 100;
+    const total = r === 0 ? principal : cents(cents((principal * r) / (1 - Math.pow(1 + r, -p.cuotas))) * p.cuotas);
+    const cuotaAmounts = splitPrincipalIntoCuotaAmounts(total, p.cuotas, 2, issuer.cuota_split);
+    const purchaseClose = closeForPurchase(card, p.date);
+    const nextCycle = issuer.first_cuota.cuota_comercio === "next_cycle";
+    const rateText = `${p.monthlyRatePct.toFixed(2).replace(".", ",")} %`;
+    const plan: InstallmentPlan = {
+      id: `${key}|${p.date}|${p.merchant}`,
+      card: key,
+      purchaseDate: p.date,
+      merchant: p.merchant,
+      category: p.category,
+      currency,
+      principal,
+      total,
+      cuotas: p.cuotas,
+      cuotaAmounts,
+      rateText,
+      firstClose: nextCycle ? cardClose(card, addMonths(monthOf(purchaseClose), 1)) : purchaseClose,
+      preambleClose: nextCycle ? purchaseClose : null,
+    };
+    catByMerchant.set(p.merchant, p.category);
+    plans.push(plan);
   };
 
   /* ------------------------- lifestyle (the ratchet) ------------------------- */
@@ -1714,11 +1811,13 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     }
 
     /* ---------- the US chapter (after the month's Chilean card payments: the wire covers them) ---------- */
-    // The US card's autopay runs before the month's US spending; its close after it (the spending
-    // dated before the close is on the statement).
+    // The autopays of the US chapter's cards run before the month's US spending; their closes after
+    // it (the spending dated before a close is on its statement).
     if (usCard && usCardOpen(month)) payPreviousStatements(usCard, month);
+    if (euCard && euCardOpen(month)) payPreviousStatements(euCard, month);
     if (US) runUsMonth(month, r);
     if (usCard && usCardOpen(month)) closeCycle(usCard, month);
+    if (euCard && euCardOpen(month)) closeCycle(euCard, month);
 
     /* ---------- contractor dollars → pesos ---------- */
     if (book.bal.checkingUsd > 0) {
@@ -2094,8 +2193,8 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
   for (const card of activeCards(lastMonth)) {
     const st = cards.get(card.key)!;
     const lines = [...st.pendingByClose.values()].flat().filter((l) => l.date <= today);
-    const paidClp = st.paid.clp;
-    const paidUsd = st.paid.usd;
+    const paidClp = st.paid.clp ?? null;
+    const paidUsd = st.paid.usd ?? null;
     const payment =
       paidClp || paidUsd
         ? { clp: paidClp?.amount ?? 0, usd: paidUsd?.amount ?? 0, date: (paidClp ?? paidUsd)!.date, usdViaDivisas: paidUsd?.viaDivisas ?? false }
@@ -2139,7 +2238,8 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
   /**
    * Pays last month's statements of `card` (their pay-by falls in this month, before this close):
    * pesos from checking; dollars from the dollar account when it holds them, else bought from the
-   * peso account; the US card by autopay from US checking on its due date.
+   * peso account; the US card by autopay from US checking on its due date; the euro card likewise,
+   * the bank buying the euros at the day's EUR/USD mid plus its markup.
    */
   function payPreviousStatements(card: CardDef, month: Month): void {
     const st = cards.get(card.key)!;
@@ -2154,12 +2254,29 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
         st.paid.usd = { amount: s.facturado, date: payDay, viaDivisas: false };
         continue;
       }
+      if (card.issuer === "euronova") {
+        let payDay = s.payBy;
+        while (!isNyseTradingDay(payDay)) payDay = addDays(payDay, -1);
+        if (payDay > today) continue;
+        const usd = cents(s.facturado * market.eurUsd(payDay) * (1 + US!.europe!.autopayMarkup));
+        book.transfer({
+          from: "usChecking",
+          to: `card:${card.key}`,
+          date: payDay,
+          usd,
+          counter: { amount: s.facturado, currency: s.currency },
+          flowKind: "pago_tarjeta",
+          note: `EURONOVA AUTOPAY ${card.displayName}`,
+        });
+        st.paid[s.currency] = { amount: s.facturado, date: payDay, viaDivisas: false };
+        continue;
+      }
       const payDay = businessDayOnOrBefore(addDays(s.payBy, -2));
       if (payDay > today) continue;
       if (s.currency === "clp") { // convention-ok: the demo story's money is in pesos and dollars
         ensureClp(payDay, s.facturado);
         book.bankRow("checking", payDay, `PAGO TARJETA CREDITO ${card.last4}`, -s.facturado);
-        st.paid.clp = { amount: s.facturado, date: payDay };
+        st.paid.clp = { amount: s.facturado, date: payDay, viaDivisas: false };
       } else if (book.lowestFrom("checkingUsd", payDay) >= s.facturado + 1) {
         // A dollar account pays the dollar debt directly.
         book.transfer({ from: "checkingUsd", to: `card:${card.key}`, date: payDay, usd: s.facturado, flowKind: "pago_tarjeta", note: `Pago tarjeta ${card.last4} USD` });
@@ -2190,23 +2307,23 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     const periodFrom = cardClose(card, addMonths(month, -1));
     const lines = st.pendingByClose.get(close) ?? [];
     st.pendingByClose.delete(close);
+    // Cuota n of each plan billing this close; a plan printed as 00/N first shows here with n = 0.
     const cuotas = plans
-      .filter((p) => p.card === card.key && p.firstClose <= close)
-      .map((p) => ({ plan: p, n: monthsBetween(monthOf(p.firstClose), month) + 1 }))
-      .filter((x) => x.n >= 1 && x.n <= x.plan.cuotas);
-    for (const currency of ["clp", "usd"] as const) { // convention-ok: the demo story's money is in pesos and dollars
+      .filter((p) => p.card === card.key && (p.preambleClose ?? p.firstClose) <= close)
+      .map((p) => ({ plan: p, n: p.preambleClose === close ? 0 : monthsBetween(monthOf(p.firstClose), month) + 1 }))
+      .filter((x) => x.n >= 0 && x.n <= x.plan.cuotas && (x.n > 0 || x.plan.preambleClose === close));
+    const currencies = cardCurrencies(card);
+    const stray = lines.find((l) => !currencies.includes(l.currency)) ?? cuotas.find((c) => !currencies.includes(c.plan.currency))?.plan;
+    if (stray) throw new Error(`demo: a ${stray.currency} line on card ${card.last4}, which bills in ${currencies.join(", ")}`);
+    for (const currency of currencies) {
       const ls = lines.filter((l) => l.currency === currency);
-      const cs = currency === "clp" ? cuotas : []; // convention-ok: the demo story's money is in pesos and dollars
-      if (card.issuer === "lonestar" && currency === "clp") { // convention-ok: the demo story's money is in pesos and dollars
-        if (ls.length + cs.length > 0) throw new Error(`demo: peso lines on the US card ${card.last4}`);
-        continue;
-      }
-      const facturado =
-        currency === "clp" // convention-ok: the demo story's money is in pesos and dollars
-          ? ls.reduce((a, l) => a + l.amount, 0) + cs.reduce((a, c) => a + c.plan.cuotaClp, 0)
-          : cents(ls.reduce((a, l) => a + l.amount, 0));
-      if (ls.length === 0 && cs.length === 0 && st.prevFacturado[currency] === 0) continue;
-      const paid = st.paid[currency];
+      const cs = cuotas.filter((c) => c.plan.currency === currency);
+      // A statement bills its lines and the cuotas it prints (a 00/N row bills nothing yet).
+      const billed = ls.reduce((a, l) => a + l.amount, 0) + cs.reduce((a, c) => a + (c.n > 0 ? c.plan.cuotaAmounts[c.n - 1]! : 0), 0);
+      const facturado = currency === "clp" ? billed : cents(billed); // convention-ok: a peso statement counts whole pesos, any other cents
+      const prevFacturado = st.prevFacturado[currency] ?? 0;
+      if (ls.length === 0 && cs.length === 0 && prevFacturado === 0) continue;
+      const paid = st.paid[currency] ?? null;
       statements.push({
         card: card.key,
         currency,
@@ -2216,10 +2333,10 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
         nextClose: cardClose(card, addMonths(month, 1)),
         lines: ls,
         cuotas: cs,
-        saldoAnterior: st.prevFacturado[currency],
+        saldoAnterior: prevFacturado,
         paidPrevious: paid?.amount ?? 0,
         paidPreviousDate: paid?.date ?? null,
-        paidPreviousViaDivisas: paid != null && "viaDivisas" in paid ? paid.viaDivisas : false,
+        paidPreviousViaDivisas: paid?.viaDivisas ?? false,
         facturado,
       });
       st.prevFacturado[currency] = facturado;
@@ -2227,13 +2344,23 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     }
   }
   /**
-   * What the US card will take from US checking that the book does not hold yet: the purchases not
-   * billed (inside the month's US chapter the cycle closing this month is still open, and last
-   * month's statement is already paid).
+   * What the US chapter's cards will take from US checking that the book does not hold yet, in
+   * dollars: the purchases not billed (inside the month's US chapter the cycle closing this month is
+   * still open, and last month's statement is already paid) and the cuotas this month's close bills.
    */
   function usCardOwedUsd(month: Month): number {
-    if (!usCard || !usCardOpen(month)) return 0;
-    return cents([...cards.get(usCard.key)!.pendingByClose.values()].flat().reduce((a, l) => a + l.amount, 0));
+    let owed = 0;
+    for (const card of [usCard, euCard]) {
+      if (card == null || month < card.from) continue;
+      for (const l of [...cards.get(card.key)!.pendingByClose.values()].flat()) owed += inUsd(l.amount, l.currency, l.date);
+      const close = cardClose(card, month);
+      for (const p of plans) {
+        if (p.card !== card.key || p.firstClose > close) continue;
+        const n = monthsBetween(monthOf(p.firstClose), month) + 1;
+        if (n >= 1 && n <= p.cuotas) owed += inUsd(p.cuotaAmounts[n - 1]!, p.currency, close);
+      }
+    }
+    return cents(owed);
   }
 
   /**
@@ -2400,6 +2527,32 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       }
     }
     if (mo === 12) usSpend(ymd(month, 5), "UNITED AIRLINES", "fun", grown(us.decemberTripUsd, ymd(month, 5)), true);
+
+    /* purchases in cuotas on the US card (its issuer's plan product) */
+    if (usCard && usCardOpen(month)) for (const p of us.usCardPlans) if (monthOf(p.date) === month) cardPlanAbroad(usCard.key, p);
+
+    /* the euro card: the Portuguese course, the stays in Europe and their one-offs, the purchases in cuotas */
+    if (us.europe && euCard && euCardOpen(month)) {
+      const eu = us.europe;
+      const rs = r("europe");
+      const euSpend = (day: Ymd, merchant: string, category: string, eur: number, oneOff: boolean) => {
+        if (day > today) return;
+        const amount = cents(eur);
+        if (amount <= 0) return;
+        cardPurchase({ card: euCard.key, date: day, merchant, category, currency: "eur", amount }); // convention-ok: the euro card bills in euros
+        // A stay's charges and one-offs stay out of the band's running average, as the US trips do.
+        if (oneOff) usExpenseByMonth.set(month, cents((usExpenseByMonth.get(month) ?? 0) - inUsd(amount, "eur", day))); // convention-ok: the euro card bills in euros
+      };
+      if (month >= eu.subscription.from) euSpend(ymd(month, eu.subscription.day), eu.subscription.merchant, eu.subscription.category, eu.subscription.eur, false);
+      for (const stay of eu.stays) {
+        for (let d = stay.from; d <= stay.to; d = addDays(d, 1)) {
+          if (monthOf(d) !== month) continue;
+          for (const x of stay.merchants) if (rs.chance(x.perDay)) euSpend(d, x.name, x.category, x.ticket * rs.jitter(1, 0.35), true);
+        }
+      }
+      for (const o of eu.oneOffs) if (monthOf(o.date) === month) euSpend(o.date, o.merchant, o.category, o.eur, true);
+      for (const p of eu.plans) if (monthOf(p.date) === month) cardPlanAbroad(euCard.key, p);
+    }
 
     /* the Roth IRA: the year's contribution, bought straight into SPY */
     if (us.roth && mo === us.roth.month && year >= us.roth.fromYear) {
