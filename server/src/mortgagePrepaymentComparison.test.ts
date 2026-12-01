@@ -9,6 +9,7 @@ import {
   type DeptoDividendosPaymentRow,
 } from "./deptoDividendosLedger.js";
 import {
+  computeMortgageGroupPrepaymentComparison,
   computeMortgagePrepaymentComparison,
   listMortgageExtraPayments,
 } from "./mortgagePrepaymentComparison.js";
@@ -24,7 +25,7 @@ function cleanup(): void {
   db.prepare(`DELETE FROM accounts WHERE name = ?`).run(NAME);
 }
 
-function seed(withChargedPrepago = false): number {
+function seed(withChargedPrepago = false, withPrincipalColumnPrepago = false): number {
   cleanup();
   const leaf = (slug: string) => (db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number }).id;
   const account = (group: string, importKey: string) =>
@@ -75,10 +76,12 @@ function seed(withChargedPrepago = false): number {
     date: string,
     cuota: string,
     extra: number | null,
-    opts: { leg?: string; prepagoInterest?: number; prepagoCharge?: number } = {}
+    opts: { leg?: string; prepagoInterest?: number; prepagoCharge?: number; principal?: number } = {}
   ) => {
     const prepago = opts.prepagoInterest != null;
-    const amount = prepago ? (extra ?? 0) + opts.prepagoInterest! + (opts.prepagoCharge ?? 0) : 1;
+    const amount = prepago
+      ? (extra ?? 0) + (opts.principal ?? 0) + opts.prepagoInterest! + (opts.prepagoCharge ?? 0)
+      : 1;
     const mid = Number(
       db
         .prepare(
@@ -87,15 +90,25 @@ function seed(withChargedPrepago = false): number {
         .run(accountId, amount, date, prepago ? "prepago_parcial_hipotecario" : null).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO loan_payments (movement_id, loan_account_id, leg, origin, cuota, loan_currency, payment_currency, extra_principal, interest, prepayment_charge)
-       VALUES (?, ?, ?, 'manual', ?, 'uf', 'clp', ?, ?, ?)`
-    ).run(mid, accountId, opts.leg ?? "loan", cuota, extra, opts.prepagoInterest ?? null, opts.prepagoCharge ?? null);
+      `INSERT INTO loan_payments (movement_id, loan_account_id, leg, origin, cuota, loan_currency, payment_currency, principal, extra_principal, interest, prepayment_charge)
+       VALUES (?, ?, ?, 'manual', ?, 'uf', 'clp', ?, ?, ?, ?)`
+    ).run(
+      mid,
+      accountId,
+      opts.leg ?? "loan",
+      cuota,
+      opts.principal ?? null,
+      extra,
+      opts.prepagoInterest ?? null,
+      opts.prepagoCharge ?? null
+    );
   };
   // The synthetic test DB prints the UF on the 1st of each month only.
   pay("2025-06-01", "1", 1_000_000);
   pay("2025-07-01", "2", 0);
   pay("2025-08-01", "prepago 1", 5_000_000, { prepagoInterest: 40_000 });
   if (withChargedPrepago) pay("2025-09-01", "prepago 2", 2_000_000, { prepagoInterest: 10_000, prepagoCharge: 30_000 });
+  if (withPrincipalColumnPrepago) pay("2025-10-01", "prepago 3", null, { principal: 1_500_000, prepagoInterest: 5_000 });
   return accountId;
 }
 
@@ -119,6 +132,28 @@ describe("mortgage prepayment comparison", () => {
       extra_clp: 2_030_000,
       amortization_clp: 2_000_000,
     });
+  });
+
+  it("a prepago's principal pays the loan down whichever column holds it", () => {
+    const id = seed(false, true);
+    expect(listMortgageExtraPayments(id).at(-1)).toEqual({
+      date: "2025-10-01",
+      cuota: "prepago 3",
+      extra_clp: 1_500_000,
+      amortization_clp: 1_500_000,
+    });
+  });
+
+  it("the mortgage group's merged list reads Δ from the side of what was done, as each loan's", () => {
+    const id = seed();
+    const now = new Date("2026-09-01T15:00:00Z");
+    const one = computeMortgagePrepaymentComparison({ accountId: id, benchmark: getBenchmark("uf")!, unit: "clp", now })!;
+    const group = computeMortgageGroupPrepaymentComparison({ accountIds: [id], benchmark: getBenchmark("uf")!, unit: "clp", now })!;
+    // The loan's rate beats the bare UF: prepaying came out ahead, positive on both lists.
+    expect(group.totals.delta).toBeGreaterThan(0);
+    expect(group.totals.delta).toBeCloseTo(group.totals.prepaid_value! - group.totals.invested_value!, 6);
+    expect(group.totals.delta).toBeCloseTo(one.totals.delta!, 6);
+    expect(group.rows.map((r) => r.delta)).toEqual(one.rows.map((r) => r.delta));
   });
 
   it("prepaid grows at the loan's own rate over the UF; invested in UF alone trails it by that rate", () => {

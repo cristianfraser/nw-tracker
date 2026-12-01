@@ -132,9 +132,11 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
           `mortgage prepago ${r.cuota} (movement ${r.movement_id}): its parts add up to ${paid}, the payment is ${r.amount}`
         );
       }
-      const extra = (r.amortizacion_clp ?? 0) + amortization + (r.prepayment_charge_clp ?? 0);
+      // Its principal pays the loan down whichever column holds it.
+      const principal = (r.amortizacion_clp ?? 0) + amortization;
+      const extra = principal + (r.prepayment_charge_clp ?? 0);
       if (!(extra > 0)) continue;
-      out.push({ date: r.date, cuota: r.cuota, extra_clp: extra, amortization_clp: amortization });
+      out.push({ date: r.date, cuota: r.cuota, extra_clp: extra, amortization_clp: principal });
       continue;
     }
     if (!(amortization > 0)) continue;
