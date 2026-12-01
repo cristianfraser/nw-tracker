@@ -5,7 +5,7 @@ import { ColorMarker } from "../ui/ColorMarker";
 import { Link } from "react-router-dom";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
-import { formatMoney, formatPct } from "../../format";
+import { currencyFormatInfo, formatMoney, formatPct } from "../../format";
 import type {
   GroupGlanceCashDto,
   GroupGlanceDto,
@@ -476,14 +476,14 @@ function GlanceRow({
         pct={row.month_pct}
         figure={figures?.month ?? null}
         className={styles.month}
-        empty={sold}
+        empty={sold && periodIsQuiet(figures?.month ?? null)}
       />
       <PeriodCell
         label={t("groupPage.investmentGlance.col.year")}
         pct={row.year_pct}
         figure={figures?.year ?? null}
         className={styles.year}
-        empty={sold}
+        empty={sold && periodIsQuiet(figures?.year ?? null)}
       />
       <PeriodCell
         label={t("groupPage.investmentGlance.col.total")}
@@ -493,6 +493,17 @@ function GlanceRow({
       />
     </div>
   );
+}
+
+/**
+ * A period in which a row had neither P/L nor aportes: a sold row shows it as one «—», so a row
+ * sold before the period reads empty, while one sold inside it shows what the period did.
+ */
+function periodIsQuiet(figure: GroupGlancePeriodFigureDto | null): boolean {
+  // Under half the currency's smallest coin prints as 0 (a residue of the sums, not a figure).
+  const nil = (m: Money | null | undefined) =>
+    m == null || Math.abs(m.value) < 0.5 * 10 ** -currencyFormatInfo(m.currency).minorDigits;
+  return nil(figure?.pl) && nil(figure?.deposits);
 }
 
 /** A pending period cell: the loaded cell's lines (label, %, P/L, aportes rule), each blank. */
