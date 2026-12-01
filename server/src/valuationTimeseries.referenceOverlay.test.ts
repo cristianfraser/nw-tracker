@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { getGroupValuationTimeseries } from "./valuationTimeseries.js";
+import { forwardFillTotalsToChartDates, getGroupValuationTimeseries } from "./valuationTimeseries.js";
 
 /**
  * Monthly chart-host overlays read each source group on-or-before, so a source whose value
@@ -116,5 +116,35 @@ describe("chart-host reference overlays — source dates that are not host dates
     const built = getGroupValuationTimeseries("liabilities", "clp");
     const line = (built.accounts_in_group?.lines ?? []).find((l) => l.dataKey === DATA_KEY);
     expect(line?.valueSeriesType).toBe("reference");
+  });
+});
+
+describe("a source's live point on a host that plots today", () => {
+  // The source's monthly grid labels the current month at its month-end (its live value); the
+  // Pasivos host plots today too (the cards' today stamps) and that point must read the live value,
+  // not the previous month-end's — on the 1st and mid-month alike.
+  const source = new Map([
+    ["2026-10-31", 100],
+    ["2026-11-30", 200],
+    ["2026-12-31", 210],
+  ]);
+  it("reads the live value on today's point and on the month-end after it", () => {
+    for (const today of ["2026-12-01", "2026-12-15"]) {
+      const out = forwardFillTotalsToChartDates(source, ["2026-10-31", "2026-11-30", today, "2026-12-31"], today);
+      expect([...out.entries()]).toEqual([
+        ["2026-10-31", 100],
+        ["2026-11-30", 200],
+        [today, 210],
+        ["2026-12-31", 210],
+      ]);
+    }
+  });
+  it("carries past points on or before: on a month-end today is the source's own point", () => {
+    const onMonthEnd = new Map([...source].filter(([d]) => d <= "2026-11-30"));
+    const out = forwardFillTotalsToChartDates(onMonthEnd, ["2026-11-15", "2026-11-30"], "2026-11-30");
+    expect([...out.entries()]).toEqual([
+      ["2026-11-15", 100],
+      ["2026-11-30", 200],
+    ]);
   });
 });

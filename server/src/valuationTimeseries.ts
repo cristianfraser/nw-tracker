@@ -683,17 +683,26 @@ function convertDashboardPortfolioGroupTotals(
   return { datesAsc: clp.datesAsc, totalsBySlug };
 }
 
-/** Carry each source group’s last valuation on or before each chart date (month-ends may differ). */
-function forwardFillTotalsToChartDates(
+/**
+ * Carry each source group’s last valuation on or before each chart date (month-ends may differ).
+ * A source's point dated after today is its live value (a monthly grid labels the current month
+ * at its month-end), so it counts from today on: a host that also plots today itself (the
+ * Pasivos chart does, from the cards' today stamps) reads the source's live value there, not
+ * the previous month-end's.
+ */
+export function forwardFillTotalsToChartDates(
   srcByDate: Map<string, number>,
-  datesAsc: string[]
+  datesAsc: string[],
+  todayYmd: string
 ): Map<string, number> {
+  const effective = (d: string) => (d > todayYmd ? todayYmd : d);
+  // Date order is effective-date order too; among dates folded onto today the latest comes last and wins.
   const sortedSrcDates = [...srcByDate.keys()].sort();
   let j = 0;
   let last: number | undefined;
   const out = new Map<string, number>();
   for (const d of datesAsc) {
-    while (j < sortedSrcDates.length && sortedSrcDates[j]! <= d) {
+    while (j < sortedSrcDates.length && effective(sortedSrcDates[j]!) <= d) {
       const v = srcByDate.get(sortedSrcDates[j]!);
       if (v != null && Number.isFinite(v)) last = v;
       j += 1;
@@ -827,7 +836,7 @@ function appendChartHostReferenceOverlays(
       const key = referenceSourceKey(link);
       if (!totalsBySource.has(key)) {
         const raw = referenceLinkSourceTotalsByDate(link, unit);
-        totalsBySource.set(key, forwardFillTotalsToChartDates(raw, datesAsc));
+        totalsBySource.set(key, forwardFillTotalsToChartDates(raw, datesAsc, chileCalendarTodayYmd()));
       }
     }
   }
