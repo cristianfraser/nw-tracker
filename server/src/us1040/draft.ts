@@ -51,7 +51,6 @@ import type { DateWindow } from "../dateWindow.js";
 import { residencyForIncomeYear } from "../taxResidency.js";
 import { computeF1040Lines, f1040YearHasLine, type F1040Inputs, type F1040Line, type F1040Lines } from "./identities.js";
 import { filedF1040, filedF1040TaxYears, type FiledF1040 } from "./filed.js";
-import type { PayslipLineKind, PayslipLineSide } from "../payslipLineKinds.js";
 import {
   US_TAX_YEARS,
   usDividendWithholdingRateForChileanResident,
@@ -61,7 +60,8 @@ import {
   type UsTaxYearParameters,
 } from "../usLegalParameters.js";
 import { usBankInterestForYear } from "../usBankAccounts.js";
-import { usW2sFromStubLines, type UsW2, type UsW2Stub } from "../usW2.js";
+import { usW2sFromStubLines, type UsW2 } from "../usW2.js";
+import { loadUsPayStubsOfYear } from "../usPayStubsOnFile.js";
 import { dualStatusStatement, usResidencyOfYear, type DualStatusStatement, type UsResidencyOfYear } from "./dualStatus.js";
 import {
   foreignAccountsReport,
@@ -247,15 +247,6 @@ export function usReturnStatusForYear(taxYear: number): UsReturnStatus {
   return { drafted: true, residency };
 }
 
-type StubRow = {
-  id: number;
-  source_pdf: string;
-  pay_date: string | null;
-  employer_name: string;
-  employer_rut: string | null;
-  w4_filing_status: UsFilingStatus | null;
-};
-
 function currentYear(todayYmd: string): number {
   return Number(todayYmd.slice(0, 4));
 }
@@ -279,39 +270,6 @@ export function availableUsTaxYears(todayYmd: string = chileWallClockNow().ymd):
   const first = firstUsPayYear();
   if (first != null) for (let y = first; y <= currentYear(todayYmd); y++) years.add(y);
   return [...years].sort((a, b) => b - a);
-}
-
-export function loadStubs(taxYear: number): { stubs: UsW2Stub[]; statuses: Set<UsFilingStatus>; firstPayDate: string | null } {
-  const heads = db
-    .prepare(
-      `SELECT id, source_pdf, pay_date, employer_name, employer_rut, w4_filing_status FROM payroll_work_earnings
-        WHERE jurisdiction = 'us' AND pay_date LIKE ? ORDER BY pay_date, id`
-    )
-    .all(`${taxYear}-%`) as StubRow[];
-  const lineRows = db
-    .prepare(
-      `SELECT l.payslip_id, l.side, l.kind, l.amount FROM payslip_lines l
-         JOIN payroll_work_earnings p ON p.id = l.payslip_id
-        WHERE p.jurisdiction = 'us' AND p.pay_date LIKE ? ORDER BY l.payslip_id, l.position`
-    )
-    .all(`${taxYear}-%`) as { payslip_id: number; side: PayslipLineSide; kind: PayslipLineKind | null; amount: number }[];
-  const linesById = new Map<number, UsW2Stub["lines"][number][]>();
-  for (const l of lineRows) {
-    if (l.kind == null) throw new Error(`1040: payslip ${l.payslip_id} has a line without a kind`);
-    const list = linesById.get(l.payslip_id) ?? [];
-    list.push({ side: l.side, kind: l.kind, amount: l.amount });
-    linesById.set(l.payslip_id, list);
-  }
-  const statuses = new Set<UsFilingStatus>();
-  const stubs = heads.map((h): UsW2Stub => {
-    if (h.employer_rut == null) throw new Error(`1040: US payslip ${h.source_pdf} has no employer EIN`);
-    if (h.w4_filing_status == null) throw new Error(`1040: US payslip ${h.source_pdf} has no W-4 filing status`);
-    statuses.add(h.w4_filing_status);
-    const lines = linesById.get(h.id);
-    if (!lines) throw new Error(`1040: US payslip ${h.source_pdf} has no lines`);
-    return { ref: h.source_pdf, payDate: h.pay_date!, employer: h.employer_name, ein: h.employer_rut, lines };
-  });
-  return { stubs, statuses, firstPayDate: heads[0]?.pay_date ?? null };
 }
 
 /** The W-4 filing status of the latest stub before the year (an open year with no stub yet). */
@@ -414,7 +372,7 @@ function composeDraft(taxYear: number, todayYmd: string, memo: Map<number, F1040
   const residency = status.residency;
   const lawYear = lawYearFor(taxYear, provisional);
   const law = usTaxYear(lawYear);
-  const { stubs, statuses } = loadStubs(taxYear);
+  const { stubs, statuses } = loadUsPayStubsOfYear(taxYear);
   if (statuses.size > 1) throw new Error(`1040 ${taxYear}: the stubs carry several W-4 filing statuses (${[...statuses].join(", ")})`);
   const filingStatus = statuses.size === 1 ? [...statuses][0]! : latestFilingStatusBefore(taxYear);
   const dual = residency.kind === "dual_status";

@@ -1,21 +1,13 @@
 /**
- * A US W-2 job's pay stubs, as the employer's payroll provider computes them: biweekly, federal
- * withholding by Pub. 15-T's percentage method for the W-4 posture plus the flat supplemental rate
- * on a bonus, Social Security and Medicare on the FICA wages with the employer's year-to-date wages,
- * a pre-tax 401(k) deferral (capped at the year's limit) with the employer's match, and the medical,
- * dental/vision and HSA deductions of a cafeteria plan. The formulas are the app's own US law
- * (`usLegalParameters.ts`) in the order the payslip checks read a stub (`payslipChecks.ts`), so
- * every generated stub checks clean. Pure: dates and dollars in, stubs out.
+ * A US W-2 job's pay stubs in the demo story: its pay dates (biweekly from the first), the salary
+ * in effect (yearly raises), the yearly bonus, and the year-to-date state carried from stub to stub.
+ * The stub itself is the app's US simulator (`usSimulatedPayStub.ts`), the one a declared US income
+ * regime projects with, so every generated stub checks clean and a projection equals the stub the
+ * story writes next. Pure: dates and dollars in, stubs out.
  */
 import { isNyseTradingDay } from "../marketHolidays.js";
-import {
-  usMedicareTax,
-  usPercentageMethodWithholding,
-  usSocialSecurityTax,
-  usSupplementalWithholding,
-  usTaxYear,
-} from "../usLegalParameters.js";
 import { payslipLineKind } from "../payslipLineKinds.js";
+import { emptyUsPayrollYtd, simulateUsPayStub, type UsPayrollYtd } from "../usSimulatedPayStub.js";
 import { usW2sFromStubLines, type UsW2, type UsW2Stub } from "../usW2.js";
 import { addDays, monthOf, monthsBetween, type UsW2Job, type Ymd } from "./person.js";
 
@@ -80,65 +72,45 @@ export function usAnnualSalary(job: UsW2Job, payDate: Ymd): number {
   return Math.round(salary);
 }
 
-/** Year-to-date state the next stub needs (per calendar year of the pay date). */
-export type UsPayrollYtd = { year: number; ficaWages: number; supplemental: number; deferrals: number };
+export type { UsPayrollYtd };
 
+/** A fresh year-to-date state: the first stub of each year resets it (`usPayStub`). */
 export function newUsPayrollYtd(): UsPayrollYtd {
-  return { year: 0, ficaWages: 0, supplemental: 0, deferrals: 0 };
+  return emptyUsPayrollYtd(0);
 }
 
 /**
- * One stub. The bonus rides on the first check of its month (scheduled on or before the 14th),
- * from the job's second year; `ytd` is updated in place.
+ * One stub, by the app's US simulator (`usSimulatedPayStub.ts`). The bonus rides on the first check
+ * of its month (scheduled on or before the 14th), from the job's second year; `ytd` is updated in
+ * place (reset at each new pay year).
  */
 export function usPayStub(job: UsW2Job, date: UsPayDate, ytd: UsPayrollYtd): UsPayStub {
   const payDate = date.paid;
   const year = Number(payDate.slice(0, 4));
-  if (ytd.year !== year) Object.assign(ytd, { year, ficaWages: 0, supplemental: 0, deferrals: 0 });
+  if (ytd.year !== year) Object.assign(ytd, emptyUsPayrollYtd(year));
   const salary = usAnnualSalary(job, payDate);
-  const regular = cents(salary / 26);
   const bonusDue =
     job.bonus != null &&
     Number(payDate.slice(5, 7)) === job.bonus.month &&
     Number(date.nominal.slice(8, 10)) <= 14 &&
     monthsBetween(job.from, monthOf(payDate)) >= 11;
   const bonus = bonusDue ? cents(salary * (job.bonus!.fractionByYear?.[year] ?? job.bonus!.fraction)) : 0;
-  const gross = cents(regular + bonus);
-  const k401 = cents(Math.min(gross * job.retirement401kRate, Math.max(0, usTaxYear(year).elective401kLimit - ytd.deferrals)));
-  const match = k401 > 0 ? cents(gross * job.employerMatchRate) : 0;
-  const medical = job.medicalUsd;
-  const dentalVision = job.dentalVisionUsd;
-  const hsa = job.hsaUsd;
-  const cafeteria = cents(medical + dentalVision + hsa);
-  const ficaWages = cents(gross - cafeteria);
-  const socialSecurity = usSocialSecurityTax(ficaWages, ytd.ficaWages, year);
-  const medicare = usMedicareTax(ficaWages, ytd.ficaWages, year);
-  // Pre-tax deductions come out of regular wages first (as the payslip checks read a stub).
-  const regularTaxable = cents(regular - k401 - cafeteria);
-  const supplementalTaxable = cents(bonus + Math.min(0, regularTaxable));
-  const federal = cents(
-    usPercentageMethodWithholding(Math.max(0, regularTaxable), job.payFrequency, job.w4FilingStatus, year) +
-      usSupplementalWithholding(supplementalTaxable, ytd.supplemental, year)
-  );
-  ytd.ficaWages = cents(ytd.ficaWages + ficaWages);
-  ytd.supplemental = cents(ytd.supplemental + supplementalTaxable);
-  ytd.deferrals = cents(ytd.deferrals + k401);
-
-  const deductions = cents(federal + socialSecurity + medicare + k401 + medical + dentalVision + hsa);
-  const lines: UsPayStubLine[] = [{ side: "haber", label: "Regular Pay", amount: regular }];
-  if (bonus > 0) lines.push({ side: "haber", label: "Bonus", amount: bonus });
-  lines.push(
-    { side: "descuento", label: "Federal Income Tax", amount: federal },
-    { side: "descuento", label: "Social Security", amount: socialSecurity },
-    { side: "descuento", label: "Medicare", amount: medicare }
-  );
-  if (k401 > 0) lines.push({ side: "descuento", label: "401(k)", amount: k401 });
-  lines.push(
-    { side: "descuento", label: "Medical", amount: medical },
-    { side: "descuento", label: "Dental", amount: dentalVision },
-    { side: "descuento", label: "HSA", amount: hsa }
-  );
-  if (match > 0) lines.push({ side: "memo", label: "401(k) Employer Match", amount: match });
+  const s = simulateUsPayStub({
+    payDate,
+    frequency: job.payFrequency,
+    annualSalary: salary,
+    supplemental: bonus,
+    elections: {
+      w4: job.w4FilingStatus,
+      retirement401kRate: job.retirement401kRate,
+      employerMatchRate: job.employerMatchRate,
+      medical: job.medicalUsd,
+      dentalVision: job.dentalVisionUsd,
+      hsa: job.hsaUsd,
+    },
+    ytd,
+  });
+  Object.assign(ytd, s.ytd);
   // The two weeks worked: Monday to the Sunday five days before the scheduled pay date.
   const periodEnd = addDays(date.nominal, -5);
   return {
@@ -146,20 +118,20 @@ export function usPayStub(job: UsW2Job, date: UsPayDate, ytd: UsPayrollYtd): UsP
     payDate,
     periodStart: addDays(periodEnd, -13),
     periodEnd,
-    regular,
-    bonus,
-    federal,
-    socialSecurity,
-    medicare,
-    k401,
-    match,
-    medical,
-    dentalVision,
-    hsa,
-    gross,
-    deductions,
-    net: cents(gross - deductions),
-    lines,
+    regular: s.regular,
+    bonus: s.supplemental,
+    federal: s.federal,
+    socialSecurity: s.socialSecurity,
+    medicare: s.medicare,
+    k401: s.k401,
+    match: s.match,
+    medical: s.medical,
+    dentalVision: s.dentalVision,
+    hsa: s.hsa,
+    gross: s.gross,
+    deductions: s.deductions,
+    net: s.net,
+    lines: s.lines.map((l) => ({ side: l.side, label: l.label, amount: l.amount })),
   };
 }
 

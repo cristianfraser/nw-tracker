@@ -65,9 +65,23 @@ const CAFETERIA = new Set<PayslipLineKind>(["health_premium", "dental_vision", "
 /** A deduction that enters no box (the RSU offset: the vested shares delivered, not a pre-tax deduction). */
 const NO_BOX_DEDUCTIONS = new Set<PayslipLineKind>(["rsu_offset"]);
 
-/** One stub's contribution to the boxes; throws on a line that is not a US W-2 kind. */
-function stubBoxes(s: UsW2Stub) {
-  const b = { gross: 0, cafeteria: 0, pretax401k: 0, roth401k: 0, hsa: 0, federal: 0, socialSecurity: 0, medicare: 0 };
+/** One stub's sums by W-2 role: earnings, the cafeteria plan, deferrals, taxes withheld. */
+export type UsStubWageParts = {
+  gross: number;
+  /** Earnings paid as supplemental wages (a bonus, RSUs): withheld at the flat rate. */
+  supplemental: number;
+  cafeteria: number;
+  pretax401k: number;
+  roth401k: number;
+  hsa: number;
+  federal: number;
+  socialSecurity: number;
+  medicare: number;
+};
+
+/** A stub's {@link UsStubWageParts}; throws on a line that is not a US W-2 kind. */
+export function usStubWageParts(s: UsW2Stub): UsStubWageParts {
+  const b: UsStubWageParts = { gross: 0, supplemental: 0, cafeteria: 0, pretax401k: 0, roth401k: 0, hsa: 0, federal: 0, socialSecurity: 0, medicare: 0 };
   for (const l of s.lines) {
     if (l.side === "memo") {
       if (l.kind !== "employer_401k_match") throw new Error(`W-2: ${s.ref}: memo line of kind ${l.kind}`);
@@ -76,6 +90,7 @@ function stubBoxes(s: UsW2Stub) {
     if (l.side === "haber") {
       if (!EARNINGS.has(l.kind)) throw new Error(`W-2: ${s.ref}: earning of kind ${l.kind} is not a US W-2 earning`);
       b.gross += l.amount;
+      if (l.kind !== "wages") b.supplemental += l.amount;
       continue;
     }
     if (CAFETERIA.has(l.kind)) {
@@ -125,7 +140,7 @@ export function usW2sFromStubLines(stubs: readonly UsW2Stub[], lawYearFor: (year
     } else if (w.employer !== s.employer) {
       throw new Error(`W-2: EIN ${s.ein} names two employers in ${year} («${w.employer}», «${s.employer}»)`);
     }
-    const b = stubBoxes(s);
+    const b = usStubWageParts(s);
     const ficaWages = b.gross - b.cafeteria;
     w.stubs += 1;
     w.wages = cents(w.wages + b.gross - b.pretax401k - b.cafeteria);
