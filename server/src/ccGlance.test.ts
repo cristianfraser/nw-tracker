@@ -315,6 +315,35 @@ describe("ccGlanceFromInputs", () => {
         ["cuotas", 100],
       ]);
     });
+
+    it("cents whose float sum is off by an ulp still add up to the used cupo", () => {
+      // 1643.28 + 37.1 is 1680.3799999999999 in floating point; the cupo frame states 1680.38.
+      expect(1643.28 + 37.1).not.toBe(1680.38);
+      const g = ccGlanceFromInputs(
+        usdInputs({
+          facturaciones: [
+            { ...october, facturado: 1643.28, facturado_foreign: [], facturado_total: 1643.28 },
+            { ...november, facturado: 37.1, facturado_foreign: [], facturado_total: 37.1, cuota_a_pagar: null },
+          ],
+          payments: { paid: { usd: [] }, open_credits: { usd: 0 } },
+          owed: {
+            account_id: 1,
+            last_closed_billing_month: "2026-10",
+            close_iso: "2026-10-26",
+            frame: { currency: "usd", facturado: 1643.28, installment_remainder: 0, remaining_cuotas: 0, open_cycle_lines: 37.1, total: 1680.38 },
+            foreign: {},
+          },
+          remainderByMonth: [],
+          cupos: [{ currency: "usd", value: 6_000 }],
+        })
+      )!;
+      expect(g.sides).toHaveLength(1);
+      expect(g.sides[0]!.used).toBe(1680.38);
+      expect(g.sides[0]!.segments!.map((s) => [s.kind, s.amount])).toEqual([
+        ["previous", 1643.28],
+        ["purchases", 37.1],
+      ]);
+    });
   });
 });
 

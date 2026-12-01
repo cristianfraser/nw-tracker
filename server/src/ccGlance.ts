@@ -181,7 +181,9 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
   const taggedCuotaPurchases = inp.pendingCuotaPurchases
     .filter((p) => lastClosed == null || p.billing_month > lastClosed)
     .reduce((s, p) => s + p.amount, 0);
-  const purchases = (openOwed[billing] ?? 0) - (open.cuota_a_pagar ?? 0) + taggedCuotaPurchases;
+  // Sums of amounts in a currency with cents carry float noise: every step rounds to the frame's coin.
+  const toCoin = (v: number): number => roundToCurrency(v, billing);
+  const purchases = toCoin((openOwed[billing] ?? 0) - (open.cuota_a_pagar ?? 0) + taggedCuotaPurchases);
   const cuotaMonths = inp.remainderByMonth.filter((m) => m.amount !== 0);
   const segAmounts: Omit<CcGlanceSegment, "share">[] = [];
   if (previousUnpaid !== 0 && latestClosed) {
@@ -207,8 +209,8 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
       const seg = segAmounts.find((s) => s.kind === kind && (kind === "previous" || s.billing_month === open.billing_month));
       if (!seg || credit === 0) continue;
       const used = Math.min(seg.amount, credit);
-      seg.amount -= used;
-      credit -= used;
+      seg.amount = toCoin(seg.amount - used);
+      credit = toCoin(credit - used);
     }
     if (credit !== 0) {
       throw new Error(
@@ -224,7 +226,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     );
   }
   const usedBilling = inp.owed.frame.total;
-  const segSum = segAmounts.reduce((s, x) => s + x.amount, 0);
+  const segSum = toCoin(segAmounts.reduce((s, x) => s + x.amount, 0));
   if (segSum !== usedBilling) {
     throw new Error(
       `Account ${inp.accountId}: the glance segments add up to ${segSum} (previous unpaid ${previousUnpaid}, ` +
