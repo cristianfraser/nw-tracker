@@ -57,14 +57,14 @@ export function formatDayWeekdayLabel(ymd: string): string {
 }
 
 /**
- * `2026-12-07` → `L` / `M`: the day's weekday as one letter (the calendar's day column). Takes the
- * ISO weekday (1 = Monday … 7 = Sunday) the server sends with the day, or reads it from the date.
+ * `2026-12-07` → `lun` / `Mon`: the day's weekday as the month grids head their columns
+ * (`common.weekdayShort`; the calendar's day column).
  */
-export function formatWeekdayInitial(ymd: string): string {
+export function formatWeekdayShort(ymd: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd.trim());
-  if (!m) throw new Error(`formatWeekdayInitial: not an ISO date: ${ymd}`);
+  if (!m) throw new Error(`formatWeekdayShort: not an ISO date: ${ymd}`);
   const weekday = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
-  return i18n.t(`calendar.weekdayInitial.${weekday}`);
+  return i18n.t(`common.weekdayShort.${weekday}`);
 }
 
 function monthShort(month1: number): string {

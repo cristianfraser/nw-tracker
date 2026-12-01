@@ -230,6 +230,21 @@ button.cell {
   background: none;
 }
 
+/* Goods on their way: a parcel, larger than a dot so it reads, in the neutral grey. */
+.markDelivery {
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+
+/* In a cell it fits the dots' row. */
+.marks .markDelivery {
+  width: 9px;
+  height: 9px;
+}
+
 /* A payment made: a tick, no colour. */
 .markPaid {
   width: auto;
@@ -263,15 +278,17 @@ button.cell {
 /* A day: its date column (number, weekday initial, «today») beside its lines. */
 .day {
   display: grid;
-  grid-template-columns: 3.25rem minmax(0, 1fr);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.375rem 0;
   border-bottom: 1px solid var(--hairline);
 }
 
+/* Packed at the top: a day with several lines must not spread «today» down to its middle. */
 .date {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   align-items: baseline;
   gap: 0 0.3rem;
 }

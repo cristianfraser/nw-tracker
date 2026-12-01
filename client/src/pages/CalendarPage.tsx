@@ -4,13 +4,14 @@ import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
 import { cn } from "../cn";
+import { PackageIcon } from "../components/icons/PackageIcon";
 import { incomeKindColor } from "../components/income/incomeColors";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { Loadable } from "../components/ui/Loadable";
 import { MonthGrid, type MonthGridHalf } from "../components/ui/MonthGrid";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatCurrency, formatMoney } from "../format";
-import { formatDayMonthShortLabel, formatWeekdayInitial, formatYearMonthLabel } from "../formatDateLabel";
+import { formatDayMonthShortLabel, formatWeekdayShort, formatYearMonthLabel } from "../formatDateLabel";
 import { useTranslation } from "../i18n";
 import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarEventDetail, CalendarEventDto, CalendarMonthDto } from "../types";
@@ -27,9 +28,12 @@ const CELL_MARKS = 4;
  * An event's mark, the same on its day's cell and on its line: a dot in its item's colour (the
  * server's `color_rgb`; a salary the income kind's), a ring for a card close, a diamond for money in
  * (hollow for a pay day with no amount), a red ring around a payment past its date, a tick for a
- * payment made.
+ * payment made, a parcel for goods on their way.
  */
 function EventMark({ event }: { event: CalendarEventDto }) {
+  if (event.kind === "delivery") {
+    return <PackageIcon size={11} className={cn(styles.mark, styles.markDelivery)} />;
+  }
   if (event.status === "paid") {
     return (
       <i className={cn(styles.mark, styles.markPaid)} aria-hidden="true">
@@ -160,7 +164,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
 const dayRowId = (date: string) => `calendar-day-${date}`;
 const monthTileId = (month: string) => `calendar-month-${month}`;
 
-/** A day: its number and weekday initial («today» / «tomorrow» beside it), its holiday, its events. */
+/** A day: its number and short weekday («today» / «tomorrow» under them), its holiday, its events. */
 function DayRow({
   day,
   today,
@@ -185,7 +189,7 @@ function DayRow({
     >
       <div className={styles.date} title={day.date}>
         <span className={cn("mono", styles.dayNumber)}>{day.date.slice(8, 10)}</span>
-        <span className={styles.weekday}>{formatWeekdayInitial(day.date)}</span>
+        <span className={styles.weekday}>{formatWeekdayShort(day.date)}</span>
         {when ? <span className={styles.when}>{when}</span> : null}
       </div>
       <ul className={styles.events}>

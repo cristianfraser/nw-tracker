@@ -738,15 +738,6 @@
       "unconfirmed": "not confirmed",
       "unconfirmedHint": "Past its date with no delivery confirmed"
     },
-    "weekdayInitial": {
-      "0": "S",
-      "1": "M",
-      "2": "T",
-      "3": "W",
-      "4": "T",
-      "5": "F",
-      "6": "S"
-    },
     "holidays": {
       "new_year": "New Year's Day",
       "good_friday": "Good Friday",
