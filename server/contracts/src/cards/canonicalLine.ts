@@ -25,10 +25,13 @@ export const cardCanonicalInstallmentSchema = z
     /** The cuota this line bills (null: a «00/N» purchase row, bought this cycle). */
     number: z.number().int().nullable(),
     count: z.number().int().nullable(),
-    /** The monthly cuota in pesos. */
-    cuota_amount: z.number().int().nullable(),
-    /** The plan's principal as the document prints it (its total to pay, or the operation's amount). */
-    total_amount: z.number().int().nullable(),
+    /** The monthly cuota, in the line's `currency` (a dollar plan's cuota carries cents). */
+    cuota_amount: z.number().nullable(),
+    /**
+     * The plan's principal as the document prints it (its total to pay, or the operation's amount),
+     * in the line's `currency`.
+     */
+    total_amount: z.number().nullable(),
     interest_rate_text: z.string().nullable(),
     cuota_type: z.string().nullable(),
     /** The document's identity for the plan (the parser's canonical row id), when it names one. */
@@ -64,6 +67,7 @@ export const cardCanonicalLineSchema = z
         kind: z.enum(["cuota_comercio", "precio_contado"]),
         cuota_count: z.number().int().positive().nullable(),
         count_source: z.enum(["stamp_tax", "feed_type"]).nullable(),
+        // convention-ok: the Santander feed's stamp tax (Chilean decree-law 3475) is pesos by source
         stamp_tax_clp: z.number().int().nullable(),
       })
       .strict()

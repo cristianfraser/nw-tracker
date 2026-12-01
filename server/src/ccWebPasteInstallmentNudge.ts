@@ -88,7 +88,7 @@ function nudgeInSession(accountId: number, parsedLines: readonly CcListingLine[]
     if (detail.source !== "manual") continue;
     if (detail.payment_count > 0) continue;
 
-    if (line.cuota_purchase && purchaseAmountsMatch(match.total_amount_clp, amountClp)) {
+    if (line.cuota_purchase && purchaseAmountsMatch(match.total_amount, amountClp)) {
       const target = firstCuotaBillingMonth(
         ccIssuerSlugForMasterAccount(accountId),
         line.cuota_purchase.kind,

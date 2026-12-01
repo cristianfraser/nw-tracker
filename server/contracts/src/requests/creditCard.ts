@@ -4,8 +4,11 @@ import { z } from "zod";
 /** `PATCH /api/accounts/:id/cc-purchases/:purchaseId`: a manual plan's fields (null = unchanged). */
 export const ccPurchasePatchSchema = z.object({
   purchase_date: z.string().nullish(),
-  /** A manual plan is entered in the card's billing pesos. */
-  total_amount_clp: z.number().nullish(),
+  /**
+   * The plan's total in its own currency — the card's billing frame (`billing_currency`), at most
+   * to that currency's coin (the route refuses finer decimals).
+   */
+  total_amount: z.number().nullish(),
   cuotas_totales: z.number().nullish(),
   merchant: z.string().nullish(),
   description: z.string().nullish(),

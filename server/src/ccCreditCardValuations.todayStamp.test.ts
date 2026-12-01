@@ -25,9 +25,9 @@ let ccId: number | null = null;
 function seedPlan(purchaseDate: string): void {
   db.prepare(
     `INSERT INTO cc_installment_purchases (
-       account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+       account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
        merchant, description_merged, source
-     ) VALUES (?, 'A', ?, ?, 600000, 6, 'VITEST TODAY STAMP', 'VITEST TODAY STAMP', 'pdf')`
+     ) VALUES (?, 'A', ?, ?, 600000, 'clp', 6, 'VITEST TODAY STAMP', 'VITEST TODAY STAMP', 'pdf')`
   ).run(ccId, `${PREFIX}-plan`, purchaseDate);
   clearAggregationCache();
 }

@@ -63,7 +63,7 @@ describe("projected future billing months", () => {
 
     createManualCcInstallmentPurchase(accountId, {
       purchase_date: chileDate.chileCalendarTodayYmd(),
-      total_amount_clp: 600_000,
+      total_amount: 600_000,
       cuotas_totales: 6,
       merchant: "Vitest projected billing months",
     });
@@ -441,7 +441,7 @@ describe("buildFacturaciones", () => {
 
       const created = createManualCcInstallmentPurchase(master.id, {
         purchase_date: purchaseDate,
-        total_amount_clp: principal,
+        total_amount: principal,
         cuotas_totales: cuotas,
         merchant: "Test manual facturado",
       });
@@ -467,7 +467,7 @@ describe("buildFacturaciones", () => {
 
       const created = createManualCcInstallmentPurchase(master.id, {
         purchase_date: "2026-03-15",
-        total_amount_clp: 60_000,
+        total_amount: 60_000,
         cuotas_totales: 4,
         merchant: "Test manual Mar open bucket",
       });

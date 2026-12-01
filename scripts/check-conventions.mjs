@@ -229,7 +229,9 @@ if (fs.existsSync(MIGRATIONS_DIR)) {
  *  8. currency-formatter: formatClp / formatUsd / formatUsdFine in
  *     client/src/components or client/src/pages — format through the unit (formatCurrency,
  *     formatMoney), never a formatter named after one currency; a figure one currency by its nature
- *     (an F22 code, a card's billing pesos, a receipt) uses its named wrapper in client/src/formatNative.ts.
+ *     (an F22 code, a receipt, a cartola) uses its named wrapper in client/src/formatNative.ts.
+ *     A card's billing frame is its issuer's primary currency, not pesos by nature: its figures format
+ *     in the frame currency the payload names (`billing_currency`).
  *  9. unit-literal-compare: `unit === "clp"`, `currency !== "usd"` (an identifier containing
  *     unit/currency against a currency literal), outside rates.ts / valueConvert.ts / displayUnits.ts.
  * 10. currency-list-literal: an array literal of two or more currency codes (`["clp", "usd"]`),

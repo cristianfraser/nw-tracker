@@ -24,7 +24,7 @@ function view(accountId: number, lineId: number) {
   const debt = debtEventLines(accountId)
     .filter((l) => l.id === lineId)
     .map((l) => ({ id: l.id, amount: l.amount_clp }));
-  const plans = planPurchaseEvents(accountId).filter((p) => p.total_amount_clp === 456_789);
+  const plans = planPurchaseEvents(accountId).filter((p) => p.total_amount === 456_789);
   return { expense, debt, plans: plans.length };
 }
 
@@ -75,7 +75,7 @@ describe("convert a card line to cuotas, change the count, remove the plan (bug 
 
     updateManualCcInstallmentPurchase(accountId, planId, { cuotas_totales: 6 });
     expect((db.prepare(`SELECT cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(planId) as { cuotas_totales: number }).cuotas_totales).toBe(6);
-    expect(() => updateManualCcInstallmentPurchase(accountId, planId, { total_amount_clp: 1 })).toThrow(/takes its date, amount and merchant/);
+    expect(() => updateManualCcInstallmentPurchase(accountId, planId, { total_amount: 1 })).toThrow(/takes its date, amount and merchant/);
 
     deleteManualCcInstallmentPurchase(accountId, planId);
     expect(view(accountId, lineId)).toEqual(before);

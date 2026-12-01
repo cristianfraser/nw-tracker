@@ -102,7 +102,7 @@ const stmtHeaderLegs = db.prepare(
  * (`cardBillingCurrency`), the dated header payments of the frame's statements and the dated legs
  * of undated ones (`cc_header_payment_legs`, in their own currency) — the same payment lines
  * (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
- * `listClpCcPaymentEventsForAccount` — then the foreign sides' ABONO DE DIVISAS lines. Lines come
+ * `listFramePaymentEventsForAccount` — then the foreign sides' ABONO DE DIVISAS lines. Lines come
  * before headers, so a reader keeping the first row per key prefers the line.
  */
 export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidenceRow[] {

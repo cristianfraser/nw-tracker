@@ -24,8 +24,8 @@ function plan(canonical: string, source: "manual" | "pdf", twin = 0): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source, twin_index)
-         VALUES (?, 'santander', ?, '2026-05-05', 60000, 6, 'VITEST MIG388 SHOP', ?, ?)`
+        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, twin_index)
+         VALUES (?, 'santander', ?, '2026-05-05', 60000, 'clp', 6, 'VITEST MIG388 SHOP', ?, ?)`
       )
       .run(card, canonical, source, twin).lastInsertRowid
   );
@@ -52,7 +52,7 @@ describe("migration 388", () => {
     const id = plan("vitest-mig388-manual", "manual");
     db.prepare(`UPDATE flows SET legacy_key = ? WHERE id = ?`).run(identityKey(), flowOf(id));
 
-    runPlanKeysPerPurchase388(db, [card]);
+    runPlanKeysPerPurchase388(db, [card], "total_amount");
 
     expect(keyOf(flowOf(id))).toBe(`installment:${id}`);
   });
@@ -66,7 +66,7 @@ describe("migration 388", () => {
       category
     );
 
-    runPlanKeysPerPurchase388(db, [card]);
+    runPlanKeysPerPurchase388(db, [card], "total_amount");
 
     expect(flowOf(first)).not.toBe(flowOf(second));
     expect(keyOf(flowOf(first))).toBe(identityKey());
@@ -81,6 +81,6 @@ describe("migration 388", () => {
     const category = (listCcExpenseCategories() as { id: number; slug: string }[]).find((c) => c.slug === "supermarket")!.id;
     db.prepare(`INSERT INTO flow_parts (flow_id, kind, seq, amount, category_id) VALUES (?, 'piece', 1, 1000, ?)`).run(flowOf(first), category);
 
-    expect(() => runPlanKeysPerPurchase388(db, [card])).toThrow(/flow_parts/);
+    expect(() => runPlanKeysPerPurchase388(db, [card], "total_amount")).toThrow(/flow_parts/);
   });
 });

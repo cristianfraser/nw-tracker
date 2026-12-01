@@ -57,14 +57,14 @@ type PlanRow = {
   canonical_row_id: string;
   twin_index: number;
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
 };
 
 function plansFor(accountId: number, merchant: string): PlanRow[] {
   return db
     .prepare(
-      `SELECT id, canonical_row_id, twin_index, purchase_date, total_amount_clp, cuotas_totales
+      `SELECT id, canonical_row_id, twin_index, purchase_date, total_amount, cuotas_totales
        FROM cc_installment_purchases WHERE account_id = ? AND merchant = ? ORDER BY twin_index`
     )
     .all(accountId, merchant) as PlanRow[];
@@ -111,7 +111,7 @@ describe("same-statement twin installment purchases", () => {
     const plans = plansFor(accountId, merchant);
     expect(plans.map((p) => p.twin_index)).toEqual([0, 1, 2]);
     for (const p of plans) {
-      expect(p).toMatchObject({ purchase_date: "2025-01-10", total_amount_clp: 60_000, cuotas_totales: 3 });
+      expect(p).toMatchObject({ purchase_date: "2025-01-10", total_amount: 60_000, cuotas_totales: 3 });
     }
     expect(plans.map((p) => statementPaymentRowIds(p.id))).toEqual([
       ["vt-jan-c", "vt-feb-b"],

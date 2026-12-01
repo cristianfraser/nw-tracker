@@ -287,7 +287,7 @@ describe("ccFacturadoFinancingProjection", () => {
 
     // Partly paid outright: the mortgage parts keep their split, part in June and part in cuotas.
     const partial: CcFacturadoFinancingLink[] = [
-      { ...links[0]!, financing: [{ account_id: FINANCING, purchase_key: "instA" }], charges: [{ account_id: FINANCING, flow_id: 1, amount_clp: MORT + SUPER - 1_200_000 }] },
+      { ...links[0]!, financing: [{ account_id: FINANCING, purchase_key: "instA" }], charges: [{ account_id: FINANCING, flow_id: 1, amount: MORT + SUPER - 1_200_000, currency: "clp" }] },
     ];
     const own = lines.filter((l) => l.purchase_key !== "instB");
     const pout = applyCcFacturadoFinancingProjection(own, partial, FACTURADO);
@@ -358,7 +358,7 @@ describe("ccFacturadoFinancingProjection", () => {
         financed_account_id: FINANCED,
         financed_billing_month: "2026-06",
         financing: [{ account_id: FINANCING, purchase_key: "instA" }],
-        charges: [{ account_id: FINANCING, flow_id: 1, amount_clp: F - financedPrincipal }],
+        charges: [{ account_id: FINANCING, flow_id: 1, amount: F - financedPrincipal, currency: "clp" }],
       },
     ];
     // instB is not this link's: drop it from the scenario.

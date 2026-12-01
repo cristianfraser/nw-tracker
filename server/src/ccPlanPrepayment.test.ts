@@ -70,7 +70,7 @@ describe("a plan the bank prepaid", () => {
   function addPlan(over: Partial<{ total: number; merchant: string; date: string }> = {}): number {
     return createManualCcInstallmentPurchase(accountId, {
       purchase_date: over.date ?? PURCHASE,
-      total_amount_clp: over.total ?? PRINCIPAL,
+      total_amount: over.total ?? PRINCIPAL,
       cuotas_totales: 6,
       merchant: over.merchant ?? "VITEST MERCADO",
       card_group: "santander",
@@ -148,7 +148,7 @@ describe("a plan the bank prepaid", () => {
     const first = feed([notaRow(), prepagoRow()]);
     expect(first.plan_prepayments).toHaveLength(1);
     const [row] = planPrepaymentRows(accountId);
-    expect(row).toMatchObject({ purchase_id: planId, paid_on: PAID, amount_clp: PRINCIPAL });
+    expect(row).toMatchObject({ purchase_id: planId, paid_on: PAID, amount: PRINCIPAL, currency: "clp" });
     expect(row!.line_id).not.toBeNull();
     expect(row!.credit_line_id).not.toBeNull();
     expect(row!.line_id).not.toBe(row!.credit_line_id);
@@ -248,8 +248,8 @@ describe("a plan the bank prepaid", () => {
     it("a plan with a cuota already billed is not a candidate", () => {
       const planId = addPlan();
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount_clp, cuota_current, cuota_total, source_pdf)
-         VALUES (?, '2026-11-10', '23/10/2026', 11880, 1, 6, 'vitest 2026-10-23 clp.pdf')`
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount, currency, cuota_current, cuota_total, source_pdf)
+         VALUES (?, '2026-11-10', '23/10/2026', 11880, 'clp', 1, 6, 'vitest 2026-10-23 clp.pdf')`
       ).run(planId);
       expect(() => feed([prepagoRow()])).toThrow(/matches 0 plans/);
       untouched();

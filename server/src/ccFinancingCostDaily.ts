@@ -22,7 +22,7 @@
  * reconciliation, and the "aportes acum." companions — paying your own card moves wealth
  * between two accounts of one bucket, it does not add or remove any.
  */
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -97,11 +97,10 @@ export function financingChargesByDateInUnit(input: {
   return byDate;
 }
 
-/** The plans' interest of a card, a frame amount (`assertPlanStorageCurrency`: pesos until wave 4). */
-function planInterestInFrame(accountId: number, frame: string): { iso: string; interest: number }[] {
+/** The plans' interest of a card, a frame amount (the plan rows state the frame, `planPrintedCuotaLines`). */
+function planInterestInFrame(accountId: number): { iso: string; interest: number }[] {
   const plans = ccInstallmentInterestForAccount(accountId);
-  if (plans.length > 0) assertPlanStorageCurrency(accountId, frame);
-  return plans.map((p) => ({ iso: p.iso, interest: p.interest_clp }));
+  return plans.map((p) => ({ iso: p.iso, interest: p.interest }));
 }
 
 /**
@@ -119,7 +118,7 @@ export function ccSection3FinancingFrameByDate(accountId: number): Map<string, n
 /** {@link financingChargesByDateInUnit} over the card's own evidence and plans. */
 function ccChargesByDateInUnit(accountId: number, unit: CurrencyCode, throughYmd: string | null = null): Map<string, number> {
   const frame = cardBillingCurrency(accountId);
-  const plans = planInterestInFrame(accountId, frame);
+  const plans = planInterestInFrame(accountId);
   return financingChargesByDateInUnit({
     lines: normalizedPostCloseLines(accountId),
     plans,

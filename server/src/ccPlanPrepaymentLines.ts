@@ -46,7 +46,7 @@ function planTotalLineByCredit<L extends PrepaymentStepLine>(lines: readonly L[]
         t.line_role === "installment_purchase_total" &&
         t.account_id === plan.account_id &&
         t.purchase_on === String(plan.purchase_date).slice(0, 10) &&
-        Math.round(t.amount_clp) === Math.round(plan.total_amount_clp) &&
+        Math.round(t.amount_clp) === Math.round(plan.total_amount) &&
         merchantsMatchForCrossDedupe(t.merchant, plan.merchant)
     );
     // No (or an ambiguous) purchase line to net against: the credit stays an ordinary refund.

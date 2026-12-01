@@ -25,7 +25,7 @@ import type { Database } from "better-sqlite3";
 import type { CcCuotaPurchaseKind } from "../ccCuotaPurchaseKinds.js";
 import { db } from "../db.js";
 import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
-import { cardBillingCurrency } from "./cardCurrencies.js";
+import { cardBillingCurrency, cardPlanCurrency, requirePlanCurrency } from "./cardCurrencies.js";
 import {
   isInstallmentContractSummaryMerchant,
   merchantStemForInstallmentDedupe,
@@ -41,7 +41,7 @@ import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql, lineCuotaUsdSql } 
 export type CardPlanForMatching = {
   id: number;
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -84,14 +84,14 @@ export type CardOneShotLine = {
  */
 export function installmentPurchaseLedgerDedupeKey(pr: {
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
 }): string {
   return [
     pr.purchase_date,
-    String(pr.total_amount_clp),
+    String(pr.total_amount),
     String(pr.cuotas_totales),
     merchantStemForInstallmentDedupe(pr.merchant),
     String(pr.twin_index),
@@ -108,7 +108,7 @@ export function dedupeInstallmentPurchaseLedgerRows<
   T extends {
     id: number;
     purchase_date: string;
-    total_amount_clp: number;
+    total_amount: number;
     cuotas_totales: number;
     merchant: string | null;
     twin_index: number;
@@ -148,7 +148,7 @@ export function dedupeInstallmentPurchaseLedgerRows<
 export function plansForLineMatchingOnFile(accountId: number): CardPlanForMatching[] {
   const rows = db
     .prepare(
-      `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index, source
+      `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, source
        FROM cc_installment_purchases WHERE account_id = ?`
     )
     .all(accountId) as CardPlanForMatching[];
@@ -313,7 +313,7 @@ export function planMatchesOneShotLine(
   purchaseDateIso: string | null,
   amountClp: number
 ): boolean {
-  if (!amountIsPrincipalOrOneCuota(plan.total_amount_clp, plan.cuotas_totales, amountClp)) return false;
+  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp)) return false;
   if (!merchantsMatchForCrossDedupe(plan.merchant, merchant)) return false;
   if (purchaseDateIso && plan.purchase_date !== purchaseDateIso) return false;
   return true;
@@ -538,7 +538,8 @@ export type PlanPaymentMonthInput = {
   statement_date: string | null;
   statement_period_month: string | null;
   period_to_join: string | null;
-  amount_clp: number;
+  /** The cuota, in the plan's currency. */
+  amount: number;
   cuota_current: number | null;
 };
 
@@ -573,7 +574,7 @@ export function purchaseFirstDueYm(
   }
 
   const preambleOnly = payList.filter(
-    (p) => p.amount_clp > 0 && (p.cuota_current == null || p.cuota_current <= 0)
+    (p) => p.amount > 0 && (p.cuota_current == null || p.cuota_current <= 0)
   );
   if (withCuota.length === 0 && preambleOnly.length > 0) {
     // Cuota 1 bills the statement after the latest 00/N preamble, so the anchor is the
@@ -934,7 +935,9 @@ export type CardPlanRow = {
   account_id: number;
   canonical_row_id: string;
   purchase_date: string;
-  total_amount_clp: number;
+  /** The plan's total, in `currency` — the card's billing frame (migration 396). */
+  total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -944,21 +947,44 @@ export type CardPlanRow = {
   flow_id: number | null;
 };
 
-const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
   merchant, twin_index, source, first_due_month, flow_id`;
+
+/**
+ * Plan rows (or their cuotas) as frame figures: each row's currency must be its card's plan
+ * currency (`requirePlanCurrency`), checked once per card. `what` names the reader.
+ */
+export function assertPlanRowsInFrame<T extends { account_id: number; currency: string }>(rows: T[], what: string): T[] {
+  const frames = new Map<number, string>();
+  for (const r of rows) {
+    let frame = frames.get(r.account_id);
+    if (frame == null) {
+      frame = cardPlanCurrency(r.account_id);
+      frames.set(r.account_id, frame);
+    }
+    requirePlanCurrency(r.account_id, r.currency, what, frame);
+  }
+  return rows;
+}
 
 /** The plans of these cards (by card, then id), or of every card (by id). */
 export function planRows(accountIds?: readonly number[]): CardPlanRow[] {
   if (accountIds == null) {
-    return db.prepare(`SELECT ${PLAN_COLUMNS} FROM cc_installment_purchases ORDER BY id`).all() as CardPlanRow[];
+    return assertPlanRowsInFrame(
+      db.prepare(`SELECT ${PLAN_COLUMNS} FROM cc_installment_purchases ORDER BY id`).all() as CardPlanRow[],
+      "planRows"
+    );
   }
   if (accountIds.length === 0) return [];
-  return db
-    .prepare(
-      `SELECT ${PLAN_COLUMNS} FROM cc_installment_purchases
+  return assertPlanRowsInFrame(
+    db
+      .prepare(
+        `SELECT ${PLAN_COLUMNS} FROM cc_installment_purchases
        WHERE account_id IN (${accountIds.map(() => "?").join(",")}) ORDER BY account_id, id`
-    )
-    .all(...accountIds) as CardPlanRow[];
+      )
+      .all(...accountIds) as CardPlanRow[],
+    "planRows"
+  );
 }
 
 /** One plan by id; throws when it does not exist. */
@@ -967,7 +993,7 @@ export function planRow(planId: number): CardPlanRow {
     | CardPlanRow
     | undefined;
   if (!row) throw new Error(`cc_installment_purchases ${planId} not found`);
-  return row;
+  return assertPlanRowsInFrame([row], "planRow")[0]!;
 }
 
 /** A plan's stored cuota (`cc_installment_payments`) with the plan it belongs to. */
@@ -977,29 +1003,32 @@ export type CardPlanCuota = {
   pay_by_date: string;
   statement_date: string | null;
   statement_period_month: string | null;
-  amount_clp: number;
+  /** The cuota, in `currency` (the plan's: the card's billing frame). */
+  amount: number;
+  currency: string;
   cuota_current: number | null;
   cuota_total: number | null;
   purchase_date: string;
   merchant: string | null;
-  total_amount_clp: number;
+  total_amount: number;
 };
 
 /** The billed cuotas (positive amount) of these cards' plans, by pay-by then id. */
 export function planCuotas(accountIds: readonly number[]): CardPlanCuota[] {
   if (accountIds.length === 0) return [];
-  return db
+  const rows = db
     .prepare(
       `SELECT p.id AS payment_id, pr.account_id, p.pay_by_date, p.statement_date, p.statement_period_month,
-              p.amount_clp, p.cuota_current, p.cuota_total,
-              pr.purchase_date, pr.merchant, pr.total_amount_clp
+              p.amount, p.currency, p.cuota_current, p.cuota_total,
+              pr.purchase_date, pr.merchant, pr.total_amount
        FROM cc_installment_payments p
        JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
        WHERE pr.account_id IN (${accountIds.map(() => "?").join(",")})
-         AND p.amount_clp > 0
+         AND p.amount > 0
        ORDER BY p.pay_by_date, p.id`
     )
     .all(...accountIds) as CardPlanCuota[];
+  return assertPlanRowsInFrame(rows, "planCuotas");
 }
 
 /**
@@ -1095,10 +1124,10 @@ export function debtEventLines(accountId: number): DebtEventLine[] {
 }
 
 /** The card's plans as debt events: the whole contract on its purchase day (cupo is consumed then). */
-export function planPurchaseEvents(accountId: number): { id: number; purchase_date: string; total_amount_clp: number }[] {
+export function planPurchaseEvents(accountId: number): { id: number; purchase_date: string; total_amount: number }[] {
   return planRows([accountId])
-    .filter((p) => p.purchase_date != null && p.total_amount_clp != null)
-    .map((p) => ({ id: p.id, purchase_date: p.purchase_date, total_amount_clp: p.total_amount_clp }));
+    .filter((p) => p.purchase_date != null && p.total_amount != null)
+    .map((p) => ({ id: p.id, purchase_date: p.purchase_date, total_amount: p.total_amount }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1295,7 +1324,9 @@ export type LedgerPlan = {
   canonical_row_id: string;
   card_group: string;
   purchase_date: string;
-  total_amount_clp: number;
+  /** The plan's total, in `currency` — the card's billing frame (migration 396). */
+  total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   description_merged: string | null;
@@ -1317,23 +1348,26 @@ export type LedgerPlanCuota = {
   /** `period_to` of the statement whose line carries this cuota (joined by `parser_row_id`). */
   period_to_join: string | null;
   source_pdf: string | null;
-  amount_clp: number;
+  /** The cuota, in `currency` (the plan's: the card's billing frame). */
+  amount: number;
+  currency: string;
   cuota_current: number | null;
   cuota_total: number | null;
 };
 
 /** The card's plans in purchase order. */
 export function ledgerPlans(accountId: number): LedgerPlan[] {
-  return db
+  const rows = db
     .prepare(
-      `SELECT id, canonical_row_id, card_group, purchase_date, total_amount_clp, cuotas_totales,
+      `SELECT id, account_id, canonical_row_id, card_group, purchase_date, total_amount, currency, cuotas_totales,
               merchant, description_merged, matched_baseline_purchase_id, source, first_due_month,
               twin_index
        FROM cc_installment_purchases
        WHERE account_id = ?
        ORDER BY purchase_date, id`
     )
-    .all(accountId) as LedgerPlan[];
+    .all(accountId) as (LedgerPlan & { account_id: number })[];
+  return assertPlanRowsInFrame(rows, "ledgerPlans").map(({ account_id: _a, ...p }) => p);
 }
 
 /** How many plans the card has (every source). */
@@ -1349,10 +1383,10 @@ export function planCount(accountId: number): number {
  * (the line found through `parser_row_id`, on the same card).
  */
 export function ledgerPlanCuotas(accountId: number): LedgerPlanCuota[] {
-  return db
+  const rows = db
     .prepare(
       `SELECT p.id, p.purchase_id, p.pay_by_date, p.statement_date, p.statement_period_month,
-              p.source_pdf, p.amount_clp, p.cuota_current, p.cuota_total, s.period_to AS period_to_join
+              p.source_pdf, p.amount, p.currency, p.cuota_current, p.cuota_total, s.period_to AS period_to_join, pr.account_id
        FROM cc_installment_payments p
        JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
        LEFT JOIN cc_statement_lines l ON l.parser_row_id IS NOT NULL AND l.parser_row_id != ''
@@ -1361,52 +1395,70 @@ export function ledgerPlanCuotas(accountId: number): LedgerPlanCuota[] {
        WHERE pr.account_id = ?
        ORDER BY p.pay_by_date, p.id`
     )
-    .all(accountId) as LedgerPlanCuota[];
+    .all(accountId) as (LedgerPlanCuota & { account_id: number })[];
+  return assertPlanRowsInFrame(rows, "ledgerPlanCuotas").map(({ account_id: _a, ...p }) => p);
 }
 
 /**
  * Each priced plan's printed cuota lines (the lines behind its stored cuotas): the principal the
- * statement prints for the plan and its printed rate. The interest of a plan reads them.
+ * statement prints for the plan — in the plan's currency, read from a line in that currency (a line
+ * in another currency states no principal of the plan's) — and its printed rate. The interest of a
+ * plan reads them.
  */
-export function planPrintedCuotaLines(
-  accountId: number
-): { purchase_id: number; purchase_date: string; total_amount_clp: number; principal_clp: number | null; rate_text: string | null }[] {
-  return db
-    .prepare(
-      `SELECT ip.id AS purchase_id, ip.purchase_date, ip.total_amount_clp,
-              ${lineAmountClpSql("l")} AS principal_clp, l.interest_rate_text AS rate_text
+export function planPrintedCuotaLines(accountId: number): {
+  purchase_id: number;
+  purchase_date: string;
+  total_amount: number;
+  currency: string;
+  principal: number | null;
+  rate_text: string | null;
+}[] {
+  return assertPlanRowsInFrame(
+    db
+      .prepare(
+        `SELECT ip.id AS purchase_id, ip.account_id, ip.purchase_date, ip.total_amount, ip.currency,
+              CASE WHEN l.currency = ip.currency THEN l.amount END AS principal, l.interest_rate_text AS rate_text
        FROM cc_installment_purchases ip
        JOIN cc_installment_payments p ON p.purchase_id = ip.id
        JOIN cc_statement_lines l ON l.parser_row_id = p.parser_row_id
-       WHERE ip.account_id = ? AND ip.total_amount_clp IS NOT NULL
+       WHERE ip.account_id = ? AND ip.total_amount IS NOT NULL
        ORDER BY ip.id`
-    )
-    .all(accountId) as {
-    purchase_id: number;
-    purchase_date: string;
-    total_amount_clp: number;
-    principal_clp: number | null;
-    rate_text: string | null;
-  }[];
+      )
+      .all(accountId) as {
+      purchase_id: number;
+      account_id: number;
+      purchase_date: string;
+      total_amount: number;
+      currency: string;
+      principal: number | null;
+      rate_text: string | null;
+    }[],
+    "planPrintedCuotaLines"
+  ).map(({ account_id: _a, ...r }) => r);
 }
 
-/** The card's one-shot credits (negative pesos) with their statement's period: nota candidates. */
+/**
+ * The card's one-shot credits in its billing frame `frame` (negative amounts, a plan's currency) with
+ * their statement's period: nota candidates.
+ */
 export function oneShotCreditLines(
-  accountId: number
-): { merchant: string | null; amount_clp: number; occurred: string | null; stmt_period_to: string | null; stmt_statement_date: string | null }[] {
+  accountId: number,
+  frame: string
+): { merchant: string | null; amount: number; occurred: string | null; stmt_period_to: string | null; stmt_statement_date: string | null }[] {
   return db
     .prepare(
-      `SELECT l.merchant, ${lineAmountClpSql("l")} AS amount_clp, COALESCE(l.transaction_date, l.posting_date) AS occurred,
+      `SELECT l.merchant, l.amount, COALESCE(l.transaction_date, l.posting_date) AS occurred,
               s.period_to AS stmt_period_to, s.statement_date AS stmt_statement_date
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ?
          AND l.installment_flag = 0
-         AND ${lineAmountClpSql("l")} < 0`
+         AND l.currency = ?
+         AND l.amount < 0`
     )
-    .all(accountId) as {
+    .all(accountId, frame) as {
     merchant: string | null;
-    amount_clp: number;
+    amount: number;
     occurred: string | null;
     stmt_period_to: string | null;
     stmt_statement_date: string | null;

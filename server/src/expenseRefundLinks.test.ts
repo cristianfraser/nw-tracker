@@ -34,7 +34,7 @@ describe("refunds linked to their purchase", () => {
     const addPlan = (merchant: string) =>
       createManualCcInstallmentPurchase(accountId, {
         purchase_date: PURCHASE,
-        total_amount_clp: PRINCIPAL,
+        total_amount: PRINCIPAL,
         cuotas_totales: 6,
         merchant,
         card_group: "santander",

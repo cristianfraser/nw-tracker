@@ -54,7 +54,7 @@ app.patch("/api/accounts/:id/cc-purchases/:purchaseId", writeHandler((req, res) 
   const body = parseBody(ccPurchasePatchSchema, req);
   updateManualCcInstallmentPurchase(id, purchaseId, {
     purchase_date: body.purchase_date ?? undefined,
-    total_amount_clp: body.total_amount_clp ?? undefined,
+    total_amount: body.total_amount ?? undefined,
     cuotas_totales: body.cuotas_totales ?? undefined,
     merchant: body.merchant ?? undefined,
     description: body.description ?? undefined,

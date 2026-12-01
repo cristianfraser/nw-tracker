@@ -14,7 +14,7 @@ import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import type { CcExpenseLineRole } from "./ccExpensePeriodMonth.js";
-import { planCuotas } from "./cards/purchases.js";
+import { planCuotas, type CardPlanCuota } from "./cards/purchases.js";
 import { purchaseMonthFromLine } from "./ccExpensePeriodMonth.js";
 
 const PAYMENT_LINE_ID_OFFSET = 2_000_000_000;
@@ -97,18 +97,8 @@ export function installmentCuotaSlotCovered(
   return false;
 }
 
-type PaymentRow = {
-  payment_id: number;
-  account_id: number;
-  pay_by_date: string;
-  statement_date: string | null;
-  amount_clp: number;
-  cuota_current: number | null;
-  cuota_total: number | null;
-  purchase_date: string;
-  merchant: string | null;
-  total_amount_clp: number;
-};
+/** A plan's stored cuota (`planCuotas`), in its plan's currency — built into peso lines, so a peso card's. */
+type PaymentRow = CardPlanCuota;
 
 /**
  * Installment cuota lines from `cc_installment_payments` when statement PDF lines are missing
@@ -142,7 +132,7 @@ export function buildInstallmentPaymentGastosLines(
     const purchaseOn =
       row.purchase_date.length >= 10 ? row.purchase_date.slice(0, 10) : row.purchase_date;
     const merchantKey = normalizeCcExpenseMerchantKey(row.merchant);
-    const amount = Math.round(row.amount_clp);
+    const amount = Math.round(row.amount);
 
     if (
       installmentCuotaSlotCovered(
@@ -171,7 +161,7 @@ export function buildInstallmentPaymentGastosLines(
             accountId: row.account_id,
             purchaseDateIso: purchaseOn,
             cuotasTotales: row.cuota_total,
-            totalAmountClp: row.total_amount_clp,
+            totalAmountClp: row.total_amount,
             merchant: row.merchant,
           }) ?? fallbackKey
         : fallbackKey;
@@ -222,7 +212,7 @@ export function buildInstallmentPaymentGastosLines(
       amount_usd_at_expense: expenseGastosAmountUsdAtDate(amount, null, purchaseOn ?? payByIso),
       merchant: row.merchant,
       installment_flag: 1,
-      installment_total_clp: row.total_amount_clp,
+      installment_total_clp: row.total_amount,
       nro_cuota_current: row.cuota_current,
       nro_cuota_total: row.cuota_total,
       merchant_key: merchantKey,

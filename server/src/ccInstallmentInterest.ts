@@ -2,8 +2,10 @@
  * Interest a card charges inside an installment plan's cuotas — a cost of financing like the
  * section-3 charges, so the card's P/L counts it (`ccFinancingCostClpByDate`).
  *
- * A plan's `total_amount_clp` is the sum of its printed cuotas; each statement cuota line prints
- * the purchase's principal (`amount_clp`) and the plan's rate (`interest_rate_text`). The interest
+ * A plan's `total_amount` is the sum of its printed cuotas; each statement cuota line prints
+ * the purchase's principal (its `amount`, in the plan's currency — the card's billing frame) and the
+ * plan's rate (`interest_rate_text`). Every figure here is in the plan's currency, rounded to its
+ * coin (`roundToCurrency`: whole pesos on a peso card, cents on a dollar one). The interest
  * is total − principal, read only when the statement prints a rate above zero: a 0% plan's total
  * can sit a few pesos off its principal from cuota rounding (BCI rounds each cuota up), which is
  * not interest. A plan no statement has printed yet (hand-entered, or created from the card feed,
@@ -19,15 +21,18 @@ import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { closeDateForBillingMonth } from "./cards/facturacion.js";
 import { db } from "./db.js";
 import { planPrintedCuotaLines } from "./cards/purchases.js";
+import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { cardPlanCurrency } from "./cards/cardCurrencies.js";
 import { parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
 
 export type CcInstallmentInterest = {
   purchase_id: number;
   /** ISO purchase date. */
   iso: string;
-  principal_clp: number;
-  total_clp: number;
-  interest_clp: number;
+  /** In the plan's currency (the card's billing frame), as are `total` and `interest`. */
+  principal: number;
+  total: number;
+  interest: number;
   rate_text: string;
 };
 
@@ -41,24 +46,25 @@ export function printedInstallmentRatePct(text: string): number {
 type LineRow = {
   purchase_id: number;
   purchase_date: string;
-  total_amount_clp: number;
-  principal_clp: number | null;
+  total_amount: number;
+  currency: string;
+  principal: number | null;
   rate_text: string | null;
 };
 
 /** The one principal a plan's printed cuota lines state (each line prints it); throws when they disagree. */
-function principalOfPrintedCuotaLines(purchaseId: number, lines: readonly { principal_clp: number | null }[]): number {
-  const principals = new Set(lines.map((l) => l.principal_clp));
-  if (principals.size !== 1 || lines[0]!.principal_clp == null) {
+function principalOfPrintedCuotaLines(purchaseId: number, lines: readonly { principal: number | null }[]): number {
+  const principals = new Set(lines.map((l) => l.principal));
+  if (principals.size !== 1 || lines[0]!.principal == null) {
     throw new Error(`installment plan ${purchaseId}: its cuota lines print different principals`);
   }
-  return lines[0]!.principal_clp!;
+  return lines[0]!.principal!;
 }
 
 /**
  * The principal the bank holds for each plan of the account its statements have printed: every
- * cuota line prints it (`amount_clp`, «Monto operación»). It is the bank's «saldo capital cuotas»
- * base, which is not always `total_amount_clp`: BCI stores «Total a pagar» = N × cuota, a few
+ * cuota line prints it (its `amount`, «Monto operación», in the plan's currency). It is the bank's «saldo capital cuotas»
+ * base, which is not always `total_amount`: BCI stores «Total a pagar» = N × cuota, a few
  * pesos above the principal (say a principal of 17.993 billed as 18 × 1.000 = 18.000), and an interest
  * plan's total carries its interest. A plan no statement has printed is absent (its principal is
  * its total). A plan whose lines disagree is listed by id in `conflicting` for the reader to refuse.
@@ -68,16 +74,17 @@ export function ccInstallmentPrintedPrincipalByPlan(accountId: number): {
   conflicting: Set<number>;
 } {
   return getAggregationCached(cacheKeyCcBillingPart(accountId, `inst_printed_principal`), () => {
-    const byPlan = new Map<number, { principal_clp: number | null }[]>();
+    const byPlan = new Map<number, { principal: number | null; currency: string }[]>();
     for (const r of planPrintedCuotaLines(accountId)) {
       byPlan.set(r.purchase_id, [...(byPlan.get(r.purchase_id) ?? []), r]);
     }
     const principal = new Map<number, number>();
     const conflicting = new Set<number>();
     for (const [purchaseId, lines] of byPlan) {
-      const stated = new Set(lines.map((l) => l.principal_clp));
-      if (stated.size === 1 && lines[0]!.principal_clp != null) principal.set(purchaseId, Math.round(lines[0]!.principal_clp));
-      else conflicting.add(purchaseId);
+      const stated = new Set(lines.map((l) => l.principal));
+      if (stated.size === 1 && lines[0]!.principal != null) {
+        principal.set(purchaseId, roundToCurrency(lines[0]!.principal, lines[0]!.currency));
+      } else conflicting.add(purchaseId);
     }
     return { principal, conflicting };
   });
@@ -99,8 +106,9 @@ export function ccInstallmentInterestForAccount(accountId: number): CcInstallmen
         throw new Error(`installment plan ${purchaseId}: its statements print both a zero and a positive rate`);
       }
       const principal = principalOfPrintedCuotaLines(purchaseId, lines);
-      const total = Math.round(lines[0]!.total_amount_clp);
-      const interest = total - Math.round(principal);
+      const currency = lines[0]!.currency;
+      const total = roundToCurrency(lines[0]!.total_amount, currency);
+      const interest = roundToCurrency(total - roundToCurrency(principal, currency), currency);
       if (!(interest > 0)) {
         throw new Error(
           `installment plan ${purchaseId}: printed rate ${positive[0]!.rate_text} but total ${total} ` +
@@ -112,9 +120,9 @@ export function ccInstallmentInterestForAccount(accountId: number): CcInstallmen
       out.push({
         purchase_id: purchaseId,
         iso,
-        principal_clp: Math.round(principal),
-        total_clp: total,
-        interest_clp: interest,
+        principal: roundToCurrency(principal, currency),
+        total,
+        interest,
         rate_text: positive[0]!.rate_text!,
       });
     }
@@ -129,22 +137,24 @@ export function ccInstallmentInterestForAccount(accountId: number): CcInstallmen
  * billed yet. The bank's owed counts a plan's principal from the purchase and each cuota's interest
  * once billed, so the «deuda en cuotas» walk adds the principal on the purchase date
  * (`listSchedulePurchaseEvents`) and these events after; the retirement still removes whole cuotas,
- * so principal + interest − cuotas nets to zero.
+ * so principal + interest − cuotas nets to zero. Amounts in the plans' currency (the card's billing
+ * frame), split in its smallest coin.
  */
 export function ccInstallmentInterestBillingEvents(
   accountId: number,
   onlyPurchaseIds?: ReadonlySet<number>
-): { iso: string; clp: number }[] {
+): { iso: string; amount: number }[] {
   const plans = ccInstallmentInterestForAccount(accountId).filter(
     (p) => onlyPurchaseIds == null || onlyPurchaseIds.has(p.purchase_id)
   );
   if (plans.length === 0) return [];
+  const coin = 10 ** currencyMinorDigits(cardPlanCurrency(accountId));
   const rowsStmt = db.prepare(
     `SELECT cuota_current, cuota_total, statement_date, statement_period_month
      FROM cc_installment_payments
      WHERE purchase_id = ? AND cuota_current IS NOT NULL AND cuota_current >= 1`
   );
-  const out: { iso: string; clp: number }[] = [];
+  const out: { iso: string; amount: number }[] = [];
   for (const plan of plans) {
     const rows = rowsStmt.all(plan.purchase_id) as {
       cuota_current: number;
@@ -165,7 +175,8 @@ export function ccInstallmentInterestBillingEvents(
       closeByCuota.set(r.cuota_current, iso);
     }
     for (let k = 1; k <= n; k++) {
-      const share = Math.round((plan.interest_clp * k) / n) - Math.round((plan.interest_clp * (k - 1)) / n);
+      const minor = Math.round(plan.interest * coin);
+      const share = (Math.round((minor * k) / n) - Math.round((minor * (k - 1)) / n)) / coin;
       if (share === 0) continue;
       const iso =
         closeByCuota.get(k) ??
@@ -173,7 +184,7 @@ export function ccInstallmentInterestBillingEvents(
           accountId,
           addCalendarMonths(anchor.statement_period_month, k - anchor.cuota_current)
         ).close_iso;
-      out.push({ iso, clp: share });
+      out.push({ iso, amount: share });
     }
   }
   return out;

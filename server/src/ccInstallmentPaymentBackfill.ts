@@ -1,4 +1,5 @@
-import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
+import { requirePlanCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 
 const SYNTH_PARSER_PREFIX = "synthetic:cuota-";
@@ -6,13 +7,15 @@ const SYNTH_PARSER_PREFIX = "synthetic:cuota-";
 type PurchaseRow = {
   id: number;
   purchase_date: string;
-  total_amount_clp: number;
+  /** In `currency`, the plan's (its card's billing frame). */
+  total_amount: number;
+  currency: string;
   cuotas_totales: number;
 };
 
 type PaymentRow = {
   pay_by_date: string;
-  amount_clp: number;
+  amount: number;
   cuota_current: number | null;
   cuota_total: number | null;
   parser_row_id: string | null;
@@ -41,11 +44,11 @@ function interpolatePayBy(aIso: string, bIso: string, frac: number): string {
   return formatIsoUtcMidnight(Math.round(ta + (tb - ta) * f));
 }
 
-function medianPositive(nums: number[]): number {
+function medianPositive(nums: number[], currency: string): number {
   const a = nums.filter((n) => n > 0).sort((x, y) => x - y);
   if (a.length === 0) return 0;
   const mid = Math.floor(a.length / 2);
-  return a.length % 2 === 1 ? a[mid]! : Math.round((a[mid - 1]! + a[mid]!) / 2);
+  return a.length % 2 === 1 ? a[mid]! : roundToCurrency((a[mid - 1]! + a[mid]!) / 2, currency);
 }
 
 /**
@@ -59,39 +62,39 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
   if (planIds.length === 0) return { inserted: 0 };
   const delSynth = db.prepare(`DELETE FROM cc_installment_payments WHERE purchase_id = ? AND parser_row_id LIKE ?`);
   const selPurchase = db.prepare(
-    `SELECT id, account_id, purchase_date, total_amount_clp, cuotas_totales FROM cc_installment_purchases WHERE id = ?`
+    `SELECT id, account_id, purchase_date, total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`
   );
   const purchases: PurchaseRow[] = [];
   for (const id of [...new Set(planIds)].sort((a, b) => a - b)) {
     const pr = selPurchase.get(id) as (PurchaseRow & { account_id: number }) | undefined;
     if (!pr) throw new Error(`installment gap fill: plan ${id} not found`);
-    assertPlanWriteCurrency(pr.account_id, "installment gap fill");
+    requirePlanCurrency(pr.account_id, pr.currency, `installment gap fill (plan ${id})`);
     delSynth.run(id, `${SYNTH_PARSER_PREFIX}%`);
     purchases.push(pr);
   }
 
   const selPay = db.prepare(
-    `SELECT pay_by_date, amount_clp, cuota_current, cuota_total, parser_row_id
+    `SELECT pay_by_date, amount, cuota_current, cuota_total, parser_row_id
      FROM cc_installment_payments WHERE purchase_id = ? ORDER BY pay_by_date, id`
   );
 
   const ins = db.prepare(
     `INSERT INTO cc_installment_payments (
-       purchase_id, pay_by_date, statement_date, source_pdf, amount_clp, cuota_current, cuota_total, parser_row_id
-     ) VALUES (@purchase_id, @pay_by_date, @statement_date, @source_pdf, @amount_clp, @cuota_current, @cuota_total, @parser_row_id)`
+       purchase_id, pay_by_date, statement_date, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+     ) VALUES (@purchase_id, @pay_by_date, @statement_date, @source_pdf, @amount, @currency, @cuota_current, @cuota_total, @parser_row_id)`
   );
 
   let inserted = 0;
 
   for (const pr of purchases) {
     const rows = selPay.all(pr.id) as PaymentRow[];
-    const byCuota = new Map<number, { pay_by_date: string; amount_clp: number }>();
+    const byCuota = new Map<number, { pay_by_date: string; amount: number }>();
     for (const r of rows) {
       const c = r.cuota_current;
       if (c == null || c <= 0) continue;
       const cur = byCuota.get(c);
       if (!cur || r.pay_by_date < cur.pay_by_date) {
-        byCuota.set(c, { pay_by_date: r.pay_by_date, amount_clp: r.amount_clp });
+        byCuota.set(c, { pay_by_date: r.pay_by_date, amount: r.amount });
       }
     }
     if (byCuota.size === 0) continue;
@@ -99,9 +102,8 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
     const M = Math.min(pr.cuotas_totales, Math.max(...[...byCuota.keys()]));
     if (M <= 0) continue;
 
-    const knownAmts = [...byCuota.values()].map((v) => v.amount_clp);
-    let amt = medianPositive(knownAmts);
-    if (amt <= 0) amt = Math.max(1, Math.round(pr.total_amount_clp / pr.cuotas_totales));
+    const knownAmts = [...byCuota.values()].map((v) => v.amount);
+    const amt = medianPositive(knownAmts, pr.currency);
 
     const usedPayBy = new Set(rows.map((r) => r.pay_by_date));
 
@@ -164,7 +166,8 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
         pay_by_date: payBy,
         statement_date: null,
         source_pdf: "synthetic-gap-fill",
-        amount_clp: amt,
+        amount: amt,
+        currency: pr.currency,
         cuota_current: k,
         cuota_total: pr.cuotas_totales,
         parser_row_id: `${SYNTH_PARSER_PREFIX}${k}`,

@@ -863,10 +863,10 @@ function withInterestPlanPrincipals<L extends ReceiptCandidateLine & { account_i
     if (!byPlan) {
       byPlan = new Map();
       for (const p of ccInstallmentInterestForAccount(accountId)) {
-        const key = `${p.iso}|${p.total_clp}`;
+        const key = `${p.iso}|${p.total}`;
         const seen = byPlan.get(key);
-        if (seen != null && seen !== p.principal_clp) throw new Error(`two interest plans on ${p.iso} for ${p.total_clp} print different principals`);
-        byPlan.set(key, p.principal_clp);
+        if (seen != null && seen !== p.principal) throw new Error(`two interest plans on ${p.iso} for ${p.total} print different principals`);
+        byPlan.set(key, p.principal);
       }
       principalByAccount.set(accountId, byPlan);
     }

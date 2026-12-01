@@ -255,15 +255,15 @@ describe("card statement-line planner", () => {
     const planId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-           VALUES (?, 'santander', 'vitest-kr-prepaid', '2026-03-05', 120000, 6, 'MUEBLES DEL SUR', 'manual')`
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           VALUES (?, 'santander', 'vitest-kr-prepaid', '2026-03-05', 120000, 'clp', 6, 'MUEBLES DEL SUR', 'manual')`
         )
         .run(accountId).lastInsertRowid
     );
     const prepayment = bucketLine("2026-06-10", "MP *MERCADOPAGO NT", 80_000);
     const credit = bucketLine("2026-06-10", "MP *MERCADOPAGO NT", -80_000);
     db.prepare(
-      `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_clp, line_id, credit_line_id) VALUES (?, ?, '2026-06-10', 80000, ?, ?)`
+      `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency, line_id, credit_line_id) VALUES (?, ?, '2026-06-10', 80000, 'clp', ?, ?)`
     ).run(planId, accountId, prepayment, credit);
     const sts = [statement([line("2026-06-10", "PREPAGO EN CUOTAS", 80_000)])];
     const { plan } = planFor(sts);
@@ -399,6 +399,7 @@ describe("planCardStatementLines (pure)", () => {
       ],
       plans_before: [],
       plans_after: [],
+      plan_currency: "clp",
       plan_source_lines: [],
       closed_months: [
         {

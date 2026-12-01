@@ -17,7 +17,7 @@ describe("installmentPurchaseShowsActive", () => {
         statement_period_month: "2026-05",
         period_to_join: null,
         source_pdf: "may.pdf",
-        amount_clp: 10_000,
+        amount: 10_000, currency: "clp",
         cuota_current: 3,
         cuota_total: null,
       },
@@ -45,7 +45,7 @@ describe("installmentPurchaseShowsActive", () => {
       statement_period_month: null,
       period_to_join: null,
       source_pdf: null,
-      amount_clp: 10_000,
+      amount: 10_000, currency: "clp",
       cuota_total: null,
     };
     // pypdf glued MCC digits onto the year: «13/05/2511» is 13/05/25, not the year 2511.
@@ -110,8 +110,8 @@ describe("ccInstallmentsDbApiPayload active-through-pay-by", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, NULL, 'pdf')`
     ).run(master.id, canonicalId, "2026-03-01", 30_000, 3, "VITEST FINAL", "VITEST FINAL");
     const pid = (
       db.prepare(
@@ -122,8 +122,8 @@ describe("ccInstallmentsDbApiPayload active-through-pay-by", () => {
 
     const insPay = db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_clp, cuota_current, cuota_total, parser_row_id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+       ) VALUES (?, ?, ?, ?, ?, ?, 'clp', ?, ?, NULL)`
     );
     insPay.run(pid, "2026-04-25", "24/04/2026", "2026-04", "apr.pdf", 10_000, 1, 3);
     insPay.run(pid, "2026-05-25", "24/05/2026", "2026-05", "may.pdf", 10_000, 2, 3);

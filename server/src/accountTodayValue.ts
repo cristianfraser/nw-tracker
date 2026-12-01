@@ -13,7 +13,7 @@ import { accountProfileOptional, type AccountProfile } from "./accountProfile.js
 import { equityChartZeroClpAtYmd, equityTodayNativeValue } from "./brokerageEquityMtm.js";
 import { checkingMovementBalanceLive } from "./checkingCartolaBalances.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
-import { cardValueInUnit } from "./cardValueInUnit.js";
+import { cardNativeValueInUnit } from "./cardValueInUnit.js";
 import type { CurrencyCode } from "./rates.js";
 import { convertValue, type ValueSide } from "./valueConvert.js";
 import { storedMarkValueWithFlowCarry } from "./storedMarkFlowCarry.js";
@@ -272,7 +272,7 @@ export function todayValueInUnit(
   if (isHomeCurrency(unit)) return v.value_clp;
   const today = now ? chileWallClockAt(now).ymd : chileCalendarTodayYmd();
   if (accountProfileOptional(accountId)?.quantity.kind === "card") {
-    return cardValueInUnit(accountId, v.native_value, today, unit, now);
+    return cardNativeValueInUnit(accountId, { value: v.native_value, currency: v.native_currency }, today, unit, now);
   }
   return convertValue(v.native_value, v.native_currency, unit, today, v.side, now);
 }

@@ -39,7 +39,7 @@ type PurchaseMeta = {
   purchase_date: string;
   merchant: string | null;
   cuotas_totales: number;
-  total_amount_clp: number;
+  total_amount: number;
 };
 
 function loadPurchaseMetaByCanonicalId(accountIds: number[]): Map<string, PurchaseMeta> {
@@ -111,7 +111,7 @@ export function buildInstallmentPlanGastosLines(
             accountId,
             purchaseDateIso: purchaseOn,
             cuotasTotales: cuotaTotal,
-            totalAmountClp: purchase.total_amount_clp,
+            totalAmountClp: purchase.total_amount,
             merchant,
           }) ??
           buildExpenseKey({
@@ -165,7 +165,7 @@ export function buildInstallmentPlanGastosLines(
           amount_usd_at_expense: expenseGastosAmountUsdAtDate(amount, null, purchaseOn ?? occurredOn),
           merchant,
           installment_flag: 1,
-          installment_total_clp: purchase.total_amount_clp,
+          installment_total_clp: purchase.total_amount,
           nro_cuota_current: cuotaCurrent,
           nro_cuota_total: cuotaTotal,
           merchant_key: merchantKey,

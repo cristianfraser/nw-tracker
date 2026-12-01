@@ -7,7 +7,7 @@ import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { ccStatementOwedByCurrencyByMonth, facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
-import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
+import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { writeCcOwedAnchor } from "./ccCreditCardValuations.js";
@@ -40,9 +40,9 @@ import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
  * dollar-only card (`lonestar`) and a euro-only card (`euronova`) read every billing figure in their
  * own currency with no peso side, while their value in pesos, dollars and euros is the owed walk
  * converted at the date's rate; a dollar card with a euro side (`atlantic`) splits its statement
- * frame, rates its euro facturaciones into dollars, books the euro side's fx move as P/L and still
- * refuses a cuota plan (plan storage is pesos until wave 4); a credit-card group holding a peso, a
- * dollar and a euro card totals them in each display unit.
+ * frame, rates its euro facturaciones into dollars, books the euro side's fx move as P/L and writes
+ * its cuota plans in its dollars (wave 4; the full plan walk is `ccAtlanticPlans.test.ts`); a
+ * credit-card group holding a peso, a dollar and a euro card totals them in each display unit.
  */
 
 const TODAY = chileCalendarTodayYmd();
@@ -563,49 +563,62 @@ describe("a dollar card with a euro side (atlantic)", () => {
     }
   });
 
-  it("refuses a cuota plan at every plan writer: the ledger merge, the prepayment writer and the payment backfill", () => {
+  it("writes a cuota plan in its frame at every plan writer, and refuses one in another currency", () => {
     const k = `${NOTE}|atlantic-plan`;
-    const cuota: CardCanonicalLine = {
-      ...line("usd", addDays(CLOSE_2, -3), "PLAN STORE VITEST", 100, "card_purchase", `${k}|0`),
-      installment: { number: 1, count: 3, cuota_amount: 100, total_amount: 300, interest_rate_text: null, cuota_type: null, plan_id: `${k}|plan` },
-    };
-    const stmt = statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency: "usd", close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100, lines: [cuota] });
-    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt])).toThrow(/installment ledger merge \(plan insert\): card \d+ bills in USD .* need wave 4/);
+    const cuota = (currency: string, n: number): CardCanonicalLine => ({
+      ...line(currency, addDays(CLOSE_2, -3), "PLAN STORE VITEST", 100.01, "card_purchase", `${k}|${currency}|${n}`),
+      installment: { number: n, count: 3, cuota_amount: 100.01, total_amount: 300.03, interest_rate_text: null, cuota_type: null, plan_id: `${k}|${currency}|plan` },
+    });
+    const stmt = (currency: string) =>
+      statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100.01, lines: [cuota(currency, 1)] });
+    // The euro side's cuota line is no contract of a dollar card: refused, nothing written.
+    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")])).toThrow(
+      /installment ledger merge \(plan .*\): card \d+ bills in USD — a cuota plan amount in EUR is not in its frame/
+    );
     expect(planRows([atlantic])).toEqual([]);
 
-    const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200, raw_line: "vitest", plan_prepayment: true as const };
-    const fakePlan = { id: -1, account_id: atlantic, canonical_row_id: k, purchase_date: CLOSE_1, total_amount_clp: 300, cuotas_totales: 3, merchant: "PLAN STORE VITEST", twin_index: 0, source: "pdf", first_due_month: null, flow_id: null };
-    expect(() => recordPlanPrepayments(atlantic, [feed], [{ feed, plan: fakePlan }])).toThrow(/recordPlanPrepayments: card \d+ bills in USD .* need wave 4/);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_plan_prepayments WHERE account_id = ?`).get(atlantic)).toEqual({ n: 0 });
-
-    // A plan row on file (bad stored state): the gap fill refuses before writing a cuota.
-    const planId = Number(
-      db
-        .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-           VALUES (?, 'ATLANTIC', ?, ?, 300, 3, 'PLAN STORE VITEST', 'pdf')`
-        )
-        .run(atlantic, `${k}|raw`, CLOSE_1).lastInsertRowid
-    );
+    const merged = mergeInstallmentLedgerFromStatements(atlantic, [stmt("usd")]);
+    const planIds = merged.chain_plans.map((c) => c.plan_id);
     try {
-      expect(() => backfillMissingInstallmentPaymentsForPlans([planId])).toThrow(/installment gap fill: card \d+ bills in USD .* need wave 4/);
-      expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_payments WHERE purchase_id = ?`).get(planId)).toEqual({ n: 0 });
+      expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency, p.cuotas_totales])).toEqual([[300.03, "usd", 3]]);
+      expect(db.prepare(`SELECT amount, currency FROM cc_installment_payments WHERE purchase_id = ?`).all(planIds[0])).toEqual([
+        { amount: 100.01, currency: "usd" },
+      ]);
+      // The feed's prepayment of a dollar plan is a dollar row: written in the plan's currency.
+      const plan = planRows([atlantic])[0]!;
+      const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200.02, raw_line: "vitest", plan_prepayment: true as const };
+      recordPlanPrepayments(atlantic, [feed], [{ feed, plan }]);
+      expect(db.prepare(`SELECT amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
+      // A plan row on file in another currency than the card's frame (bad stored state): the gap
+      // fill and the plan readers refuse it.
+      db.prepare(`UPDATE cc_installment_purchases SET currency = 'clp' WHERE id = ?`).run(plan.id);
+      expect(() => backfillMissingInstallmentPaymentsForPlans([plan.id])).toThrow(/installment gap fill \(plan \d+\): card \d+ bills in USD — a cuota plan amount in CLP/);
+      expect(() => planRows([atlantic])).toThrow(/planRows: card \d+ bills in USD — a cuota plan amount in CLP/);
     } finally {
-      db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(planId);
+      for (const id of planIds) db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
       clearAggregationCache();
     }
   });
 
-  it("refuses a cuota plan: plan storage is pesos until wave 4", () => {
-    expect(() =>
-      createManualCcInstallmentPurchase(atlantic, {
-        purchase_date: OPEN_DAY,
-        total_amount_clp: 300,
-        cuotas_totales: 3,
-        merchant: "VITEST PLAN",
-      })
-    ).toThrow(/createManualCcInstallmentPurchase: card \d+ bills in USD .* need wave 4/);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_purchases WHERE account_id = ?`).get(atlantic)).toEqual({ n: 0 });
+  it("writes a hand-made plan in the card's dollars and converts only a dollar line to cuotas", () => {
+    const { id } = createManualCcInstallmentPurchase(atlantic, {
+      purchase_date: OPEN_DAY,
+      total_amount: 300.5,
+      cuotas_totales: 3,
+      merchant: "VITEST PLAN",
+    });
+    try {
+      expect(db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({ total_amount: 300.5, currency: "usd" });
+    } finally {
+      db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
+      clearAggregationCache();
+    }
+    // The euro hotel line is a foreign side: no contract of this card.
+    const hotel = db
+      .prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = 'HOTEL VITEST'`)
+      .get(atlantic) as { id: number };
+    expect(() => setStatementLineCuotas(atlantic, hotel.id, 3)).toThrow(/only a charge in the card's billing currency can be paid in cuotas/);
+    expect(planRows([atlantic])).toEqual([]);
   });
 });
 
@@ -655,7 +668,7 @@ describe("a card-to-card payment across billing frames", () => {
     const linkId = Number(
       db.prepare(`INSERT INTO cc_facturado_financing_links (financed_account_id, financed_billing_month) VALUES (?, '2035-07')`).run(pesoCard).lastInsertRowid
     );
-    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_clp) VALUES (?, ?, ?, 94)`).run(linkId, flow, usdCard);
+    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount, currency) VALUES (?, ?, ?, 94, 'clp')`).run(linkId, flow, usdCard);
     try {
       const message = new RegExp(`facturado payment ${linkId}: charge flow ${flow} is a USD charge — a card-to-card payment is in the paid card's frame currency \\(CLP\\) only`);
       expect(() => expectedCardToCardParts()).toThrow(message);

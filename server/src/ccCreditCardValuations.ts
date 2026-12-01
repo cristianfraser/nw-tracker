@@ -3,7 +3,7 @@ import { accountBucketKindSlug } from "./accountBucket.js";
 import { ccOwedByCurrencyAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
 import { addToCcOwed, ccOwedIn, emptyCcOwed, type CcOwedNative } from "./ccBillingBalances.js";
 import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -16,13 +16,19 @@ import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 
 /**
- * Whether month-end anchors can be written from the billing detail: the card has a plan ledger, or
- * its issuer has no cuota products (`CC_ISSUERS[…].installments`), so its statements are the
- * whole evidence. Any other statements-only master (the retired CMR card) keeps its script-written
- * anchors.
+ * Whether month-end anchors can be written from the billing detail: the card has a plan ledger, its
+ * issuer has no cuota products (`CC_ISSUERS[…].installments`), so its statements are the whole
+ * evidence, or its billing frame is not the home currency. A peso statements-only master of an
+ * issuer that sells cuotas (the retired CMR card) keeps its script-written peso valuations; a card
+ * in another frame cannot (a peso valuation is no anchor of its per-currency walk,
+ * `assertCardFrameIsHome`), so without this it would be missing from net worth until its first plan.
  */
 function hasBillingLedger(accountId: number): boolean {
-  return planCount(accountId) > 0 || !ccIssuerBySlug(ccIssuerSlugForMasterAccount(accountId))!.installments;
+  return (
+    planCount(accountId) > 0 ||
+    !ccIssuerBySlug(ccIssuerSlugForMasterAccount(accountId))!.installments ||
+    !isHomeCurrency(cardBillingCurrency(accountId))
+  );
 }
 
 const deleteNativeAnchor = db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`);

@@ -67,8 +67,8 @@ beforeAll(() => {
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-         VALUES (?, 'santander', 'vitest-owed-walk-plan', ?, 60000, 6, 'PLAN VITEST', 'manual')`
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+         VALUES (?, 'santander', 'vitest-owed-walk-plan', ?, 60000, 'clp', 6, 'PLAN VITEST', 'manual')`
       )
       .run(ccId, addDaysIso(TODAY, -60)).lastInsertRowid
   );

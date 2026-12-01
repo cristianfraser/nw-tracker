@@ -30,16 +30,16 @@ function plan(total: number, cuotaLinePrid: string, cuota: number): number {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
            cuotas_totales, merchant, description_merged, source)
-         VALUES (?, 'A', ?, '2026-06-05', ?, 3, 'TIENDA CUOTAS VITEST', 'TIENDA CUOTAS VITEST', 'pdf')`
+         VALUES (?, 'A', ?, '2026-06-05', ?, 'clp', 3, 'TIENDA CUOTAS VITEST', 'TIENDA CUOTAS VITEST', 'pdf')`
       )
       .run(ccId, `${PREFIX}-${total}`, total).lastInsertRowid
   );
   db.prepare(
     `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf,
-       amount_clp, cuota_current, cuota_total, parser_row_id)
-     VALUES (?, '2026-08-10', '24/07/2026', '2026-07', ?, ?, 1, 3, ?)`
+       amount, currency, cuota_current, cuota_total, parser_row_id)
+     VALUES (?, '2026-08-10', '24/07/2026', '2026-07', ?, ?, 'clp', 1, 3, ?)`
   ).run(id, `${PREFIX}-jul.pdf`, cuota, `${PREFIX}-${cuotaLinePrid}`);
   return id;
 }

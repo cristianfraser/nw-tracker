@@ -6,7 +6,7 @@ const PR = {
   canonical_row_id: "x",
   card_group: "A",
   purchase_date: "2026-05-27",
-  total_amount_clp: 223_930,
+  total_amount: 223_930, currency: "clp",
   cuotas_totales: 12,
   merchant: "CLINICA ARCAYA",
   description_merged: null,
@@ -16,7 +16,7 @@ const PR = {
   twin_index: 0,
 };
 
-function pay(overrides: { amount_clp: number; cuota_current: number | null; cuota_total: number | null }) {
+function pay(overrides: { amount: number; cuota_current: number | null; cuota_total: number | null , currency: "clp"}) {
   return {
     id: 1,
     purchase_id: 1,
@@ -33,7 +33,7 @@ function pay(overrides: { amount_clp: number; cuota_current: number | null; cuot
 describe("ledgerInstallmentsPaid", () => {
   it("counts a truly unindexed payment when its amount matches a plan slot", () => {
     // No cuota index at all (current AND total null): the slot-amount match applies.
-    const pays = [pay({ amount_clp: 18_661, cuota_current: null, cuota_total: null })];
+    const pays = [pay({ amount: 18_661, currency: "clp", cuota_current: null, cuota_total: null })];
     expect(ledgerInstallmentsPaid(PR, pays, "2026-07")).toBe(1);
     expect(planInstallmentsConsumed(PR, pays, "2026-07")).toBe(1);
   });
@@ -41,7 +41,7 @@ describe("ledgerInstallmentsPaid", () => {
   it("skips cuota-00/N preamble rows (cuota_current null, cuota_total known)", () => {
     // Lider plan-summary preamble: informational, not an actual payment — even when the
     // amount coincides with a cuota slot (semantics from 2026-06-28, e5048c1).
-    const pays = [pay({ amount_clp: 18_661, cuota_current: null, cuota_total: 12 })];
+    const pays = [pay({ amount: 18_661, currency: "clp", cuota_current: null, cuota_total: 12 })];
     expect(ledgerInstallmentsPaid(PR, pays, "2026-07")).toBe(0);
     expect(planInstallmentsConsumed(PR, pays, "2026-07")).toBe(0);
   });

@@ -65,7 +65,7 @@ describe("a ledger rebuild", () => {
     db.prepare(`DELETE FROM flow_first_seen WHERE flow_id = ?`).run(flow);
     db.prepare(`INSERT INTO flow_first_seen (flow_id, first_seen_on, first_seen_at, first_seen_seq) VALUES (?, '2026-05-06', NULL, NULL)`).run(flow);
     db.prepare(`INSERT INTO flow_notes (flow_id, portion, piece_seq, account_id, notes, updated_at) VALUES (?, 'gastos', -1, ?, 'filed on the plan', datetime('now'))`).run(flow, card);
-    db.prepare(`INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_clp) VALUES (?, ?, '2026-05-20', 60000)`).run(id, card);
+    db.prepare(`INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency) VALUES (?, ?, '2026-05-20', 60000, 'clp')`).run(id, card);
 
     mergeInstallmentLedgerFromStatements(card, statements, { replaceLedger: true });
 
@@ -82,7 +82,7 @@ describe("a ledger rebuild", () => {
     const gone = "VITEST REBUILD GONE";
     importStatements([cuotaRow("gone", gone, "07/05/26", 90_000)]);
     const goneId = planId(gone)!;
-    db.prepare(`INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_clp) VALUES (?, ?, '2026-05-20', 90000)`).run(goneId, card);
+    db.prepare(`INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency) VALUES (?, ?, '2026-05-20', 90000, 'clp')`).run(goneId, card);
 
     expect(() => mergeInstallmentLedgerFromStatements(card, keep, { replaceLedger: true })).toThrow(
       new RegExp(`plan ${goneId} .*cc_plan_prepayments`)
@@ -156,7 +156,7 @@ describe("a ledger rebuild", () => {
     const oldFlow = planFlow(oldId);
     stampFlow(oldFlow, "2026-05-06");
     noteOn(oldFlow, "filed on the old plan");
-    db.prepare(`INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_clp) VALUES (?, ?, '2026-05-20', 60000)`).run(oldId, card);
+    db.prepare(`INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency) VALUES (?, ?, '2026-05-20', 60000, 'clp')`).run(oldId, card);
 
     // The parser now reads the same purchase with another total and another canonical row id.
     const reread = { ...cuotaRow("loose", "VITEST REBUILD LOOSE", "05/05/26", 60_006), canonical_row_id: "vitest-rebuild-loose-plan-2" };
@@ -179,7 +179,7 @@ describe("a ledger rebuild", () => {
     noteOn(planFlow(planId("VITEST REBUILD G3")!), "filed");
     const result = mergeInstallmentLedgerFromStatements(card, keep, { replaceLedger: true });
     expect(result.stale_plans_retired_with_assignments).toEqual([
-      expect.objectContaining({ merchant: "VITEST REBUILD G3", total_amount_clp: 90_000 }),
+      expect.objectContaining({ merchant: "VITEST REBUILD G3", total_amount: 90_000 }),
     ]);
   });
 
@@ -188,10 +188,10 @@ describe("a ledger rebuild", () => {
     importStatements([cuotaRow("n2", "VITEST REBUILD N2", "06/05/26", 30_000)]);
     const snapshot = () => ({
       plans: db
-        .prepare(`SELECT id, flow_id, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, first_due_month, source FROM cc_installment_purchases WHERE account_id = ? ORDER BY id`)
+        .prepare(`SELECT id, flow_id, canonical_row_id, purchase_date, total_amount, cuotas_totales, first_due_month, source FROM cc_installment_purchases WHERE account_id = ? ORDER BY id`)
         .all(card),
       payments: db
-        .prepare(`SELECT p.purchase_id, p.pay_by_date, p.amount_clp, p.cuota_current FROM cc_installment_payments p JOIN cc_installment_purchases pr ON pr.id = p.purchase_id WHERE pr.account_id = ? ORDER BY p.id`)
+        .prepare(`SELECT p.purchase_id, p.pay_by_date, p.amount, p.cuota_current FROM cc_installment_payments p JOIN cc_installment_purchases pr ON pr.id = p.purchase_id WHERE pr.account_id = ? ORDER BY p.id`)
         .all(card),
       stamps: db
         .prepare(`SELECT f.flow_id, f.first_seen_on FROM flow_first_seen f JOIN cc_installment_purchases pr ON pr.flow_id = f.flow_id WHERE pr.account_id = ? ORDER BY f.flow_id`)

@@ -16,12 +16,18 @@ import type { Database as DatabaseType } from "better-sqlite3";
  *
  * Pure (no `db` import — the module graph is still initializing); keys are built here, as they were
  * spelled when the migration was written. `onlyAccounts` limits the work to those cards (a test's own
- * fixtures); the migration runs it over every card.
+ * fixtures); the migration runs it over every card. `planTotalColumn` names the plan's total as the
+ * database holds it: `total_amount_clp` when the migration runs (before 396), `total_amount` for a
+ * test running it on a current database.
  */
-export function runPlanKeysPerPurchase388(dbi: DatabaseType, onlyAccounts?: readonly number[]): void {
+export function runPlanKeysPerPurchase388(
+  dbi: DatabaseType,
+  onlyAccounts?: readonly number[],
+  planTotalColumn: "total_amount_clp" | "total_amount" = "total_amount_clp"
+): void {
   const scope = onlyAccounts == null ? "" : ` AND account_id IN (${onlyAccounts.map(Number).join(",") || "NULL"})`;
   keyHandMadePlansById(dbi, scope);
-  splitStatementTwinFlows(dbi, scope);
+  splitStatementTwinFlows(dbi, scope, planTotalColumn);
 }
 
 const WHOLE_FLOW_PIECE = -1;
@@ -67,7 +73,7 @@ const ONE_PURCHASE_TABLES: readonly { table: string; column: string }[] = [
   { table: "card_refund_links", column: "purchase_flow_id" },
 ];
 
-function splitStatementTwinFlows(dbi: DatabaseType, scope: string): void {
+function splitStatementTwinFlows(dbi: DatabaseType, scope: string, planTotalColumn: string): void {
   const shared = dbi
     .prepare(
       `SELECT flow_id FROM cc_installment_purchases WHERE flow_id IS NOT NULL${scope} GROUP BY flow_id HAVING COUNT(*) > 1 ORDER BY flow_id`
@@ -76,7 +82,7 @@ function splitStatementTwinFlows(dbi: DatabaseType, scope: string): void {
   for (const { flow_id: flowId } of shared) {
     const plans = dbi
       .prepare(
-        `SELECT id, source, twin_index, account_id, purchase_date, total_amount_clp, cuotas_totales, merchant
+        `SELECT id, source, twin_index, account_id, purchase_date, ${planTotalColumn} AS total_amount_clp, cuotas_totales, merchant
          FROM cc_installment_purchases WHERE flow_id = ? ORDER BY twin_index, id`
       )
       .all(flowId) as {

@@ -217,7 +217,7 @@ function main() {
       gapFilled = ledger.gapFilled;
       for (const r of ledger.stale_plans_retired_with_assignments) {
         console.warn(
-          `# account ${accountId}: plan ${r.plan_id} («${r.merchant ?? "?"}», ${r.purchase_date}, ${r.total_amount_clp}) ` +
+          `# account ${accountId}: plan ${r.plan_id} («${r.merchant ?? "?"}», ${r.purchase_date}, ${r.total_amount}) ` +
             `is no longer in the statements and no plan takes over what was filed on it (its flow is retired)`
         );
       }

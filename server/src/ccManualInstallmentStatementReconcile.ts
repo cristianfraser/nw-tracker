@@ -1,3 +1,4 @@
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { db } from "./db.js";
 import { adoptFlow } from "./flows/flowAdoption.js";
@@ -20,7 +21,6 @@ import { cardStatementKey, type CardCanonicalStatement } from "nw-tracker-contra
 import { dayWithinWindow, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { debtFrameAmount, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 
 const findStmtId = db.prepare(
   `SELECT id FROM cc_statements
@@ -28,7 +28,7 @@ const findStmtId = db.prepare(
 );
 
 const listManualPurchases = db.prepare(
-  `SELECT id, card_group, purchase_date, total_amount_clp, cuotas_totales, merchant
+  `SELECT id, card_group, purchase_date, total_amount, cuotas_totales, merchant
    FROM cc_installment_purchases
    WHERE account_id = ? AND source = 'manual'`
 );
@@ -46,13 +46,13 @@ type ReconcilePlan = {
   source: string;
   twin_index: number;
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   merchant: string | null;
 };
 
 const selPlansPaidByLine = db.prepare(
-  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, p.total_amount_clp, p.cuotas_totales, p.merchant
+  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, p.total_amount, p.cuotas_totales, p.merchant
    FROM cc_installment_payments pay
    JOIN cc_installment_purchases p ON p.id = pay.purchase_id
    WHERE pay.parser_row_id = ?`
@@ -84,12 +84,13 @@ type InstallmentLine = {
 };
 
 /**
- * The statement's cuota lines with their contract figures in pesos, the currency a plan is stored
- * in (`cc_installment_purchases.total_amount_clp`): a peso line's own amount and cuota, a line in
- * any other currency at the stored close of the statement's date (`debtFrameAmount` — amounts are only
- * compared here), which throws when no rate is on file.
+ * The statement's cuota lines with their contract figures in the card's billing frame, the currency
+ * a plan states (`cc_installment_purchases.total_amount` + `currency`): a frame line's own amount
+ * and cuota, a line in any other currency at the stored close of the statement's date
+ * (`debtFrameAmount` — amounts are only compared here), which throws when no rate is on file. The
+ * `_clp` field names are the legacy view's: the figures are in `frame`.
  */
-function installmentLinesForStatement(statementId: number, statementDate: string): InstallmentLine[] {
+function installmentLinesForStatement(statementId: number, statementDate: string, frame: string): InstallmentLine[] {
   const rows = listInstallmentLinesForStatement.all(statementId) as (Omit<InstallmentLine, "amount_clp" | "valor_cuota_mensual_clp"> & {
     amount: number | null;
     currency: string;
@@ -97,9 +98,9 @@ function installmentLinesForStatement(statementId: number, statementDate: string
   })[];
   return rows.map(({ amount, currency, cuota_amount, ...line }) => {
     const pesos = (v: number | null): number | null =>
-      v == null || isHomeCurrency(currency)
+      v == null || currency === frame
         ? v
-        : debtFrameAmount(v, currency, HOME_CURRENCY, parseDdMmYyToIso(statementDate), REAL_DEBT_FRAME_RATES, `card line ${line.id} (statement ${statementDate})`);
+        : debtFrameAmount(v, currency, frame, parseDdMmYyToIso(statementDate), REAL_DEBT_FRAME_RATES, `card line ${line.id} (statement ${statementDate})`);
     return { ...line, amount_clp: pesos(amount), valor_cuota_mensual_clp: pesos(cuota_amount) };
   });
 }
@@ -118,17 +119,17 @@ const delUniqueByKey = { run: (account: number, key: string) => deleteFlowCatego
 
 
 const findPdfPlansForLineIdentity = db.prepare(
-  `SELECT id, source, twin_index, purchase_date, total_amount_clp, cuotas_totales, merchant
+  `SELECT id, source, twin_index, purchase_date, total_amount, cuotas_totales, merchant
    FROM cc_installment_purchases
    WHERE account_id = ? AND source <> 'manual'
-     AND date(purchase_date) = date(?) AND cuotas_totales = ? AND total_amount_clp = ?`
+     AND date(purchase_date) = date(?) AND cuotas_totales = ? AND total_amount = ?`
 );
 
 /** Statement plans with a manual plan's identity (same total and count, date ±2 days). */
 const findPdfPlansForManualIdentity = db.prepare(
   `SELECT id, purchase_date, merchant
    FROM cc_installment_purchases
-   WHERE account_id = ? AND source = 'pdf' AND cuotas_totales = ? AND total_amount_clp = ?
+   WHERE account_id = ? AND source = 'pdf' AND cuotas_totales = ? AND total_amount = ?
      AND abs(julianday(purchase_date) - julianday(?)) <= 2`
 );
 
@@ -207,7 +208,7 @@ function pdfPurchaseKeyForMatchedLine(
         source: string;
         twin_index: number;
         purchase_date: string;
-        total_amount_clp: number;
+        total_amount: number;
         cuotas_totales: number;
         merchant: string | null;
       }[]
@@ -287,7 +288,7 @@ function contractAmountClpFromLine(line: {
 function manualMatchesInstallmentLine(
   manual: {
     purchase_date: string;
-    total_amount_clp: number;
+    total_amount: number;
     cuotas_totales: number;
     merchant: string | null;
   },
@@ -305,7 +306,7 @@ function manualMatchesInstallmentLine(
   const lineNt = line.nro_cuota_total;
   if (lineNt != null && lineNt > 0 && manual.cuotas_totales !== lineNt) return false;
   const contractAmt = contractAmountClpFromLine(line);
-  if (!purchaseAmountsMatch(manual.total_amount_clp, contractAmt)) return false;
+  if (!purchaseAmountsMatch(manual.total_amount, contractAmt)) return false;
 
   // Manual entry vs statement posting skews by a day or two (weekend/posting lag), so with
   // merchant, contract amount and cuota count already matched above, tolerate ±2 days.
@@ -314,7 +315,7 @@ function manualMatchesInstallmentLine(
 
   const cur = line.nro_cuota_current;
   const isContractResumen = cur == null || cur === 0;
-  return isContractResumen && purchaseAmountsMatch(manual.total_amount_clp, contractAmt);
+  return isContractResumen && purchaseAmountsMatch(manual.total_amount, contractAmt);
 }
 
 function resolveCategoryIdForManualPurchase(accountId: number, manualKey: string | null): number | null {
@@ -350,7 +351,7 @@ export type CcManualInstallmentReconcileMatch = {
   manual_id: number;
   manual_merchant: string | null;
   manual_purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   statement_id: number;
   statement_source_pdf: string;
@@ -447,7 +448,7 @@ export function reconcileManualInstallmentPurchasesForStatements(
       id: number;
       card_group: string;
       purchase_date: string;
-      total_amount_clp: number;
+      total_amount: number;
       cuotas_totales: number;
       merchant: string | null;
     }[];
@@ -473,7 +474,7 @@ export function reconcileManualInstallmentPurchasesForStatements(
       if (!st || st.account_id !== accountId) continue;
       if (isListingSourceKind(st.source_kind)) continue;
 
-      const lines = installmentLinesForStatement(stmtId, st.statement_date);
+      const lines = installmentLinesForStatement(stmtId, st.statement_date, cardBillingCurrency(accountId));
 
       for (const manual of manuals) {
         if (consumedManualIds.has(manual.id)) continue;
@@ -513,7 +514,7 @@ export function reconcileManualInstallmentPurchasesForStatements(
           manual_id: manual.id,
           manual_merchant: manual.merchant,
           manual_purchase_date: manual.purchase_date,
-          total_amount_clp: manual.total_amount_clp,
+          total_amount: manual.total_amount,
           cuotas_totales: manual.cuotas_totales,
           statement_id: st.id,
           statement_source_pdf: st.source_pdf,
@@ -573,13 +574,13 @@ export function reconcileManualInstallmentPurchasesForStatements(
       const pdfPlans = findPdfPlansForManualIdentity.all(
         accountId,
         manual.cuotas_totales,
-        manual.total_amount_clp,
+        manual.total_amount,
         manual.purchase_date
       ) as { id: number; purchase_date: string; merchant: string | null }[];
       for (const p of pdfPlans) {
         duplicates.push(
           `manual #${manual.id} «${manual.merchant ?? ""}» ${manual.purchase_date} ↔ statement #${p.id} ` +
-            `«${p.merchant ?? ""}» ${p.purchase_date} (${manual.total_amount_clp} in ${manual.cuotas_totales})`
+            `«${p.merchant ?? ""}» ${p.purchase_date} (${manual.total_amount} in ${manual.cuotas_totales})`
         );
       }
     }

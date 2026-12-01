@@ -6,20 +6,50 @@
  *
  * A card holds sub-balances per currency (`ccOwedByCurrencyAtYmd`): each converts on its own,
  * at the debt side while owed and the asset side while in credit, so a card in USD reads its
- * dollars as dollars, never pesos ÷ a rate. `valueClp` is the card's VALUE in pesos on `ymd` (the
- * same sub-balances at the date's rate, as `accountMarkClpAtYmd` gives it — a peso quantity whatever
- * the card's billing frame): it is the answer when the unit is pesos, and a card with no walk on
- * file has that peso quantity alone, converted as one.
+ * dollars as dollars, never pesos ÷ a rate. The value handed in is the card's value on `ymd` as a
+ * quantity in a stated currency (`CardValue`): it is the answer when the unit is that currency and
+ * the walk is not needed, and a card with no walk on file has that quantity alone, converted from
+ * its own currency — a dollar card's billing total in dollars, a peso mark in pesos. A bare number
+ * is read only as pesos (`cardValueInUnit`): a dollar figure read as pesos was the bug the stated
+ * currency closes.
  */
 import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { convertValue } from "./valueConvert.js";
 import type { CurrencyCode } from "./rates.js";
 
+/** A card's value on a date as a quantity in its currency. */
+export type CardValue = { readonly value: number; readonly currency: CurrencyCode };
+
 function subBalanceIn(qty: number, from: CurrencyCode, unit: CurrencyCode, ymd: string, now?: Date): number | null {
   return convertValue(qty, from, unit, ymd, qty < 0 ? "asset" : "debt", now);
 }
 
+export function cardNativeValueInUnit(
+  accountId: number,
+  v: CardValue,
+  ymd: string,
+  unit: CurrencyCode,
+  now?: Date
+): number | null {
+  // A peso value is already the card's value in pesos (each sub-balance at the date's rate).
+  if (isHomeCurrency(unit) && isHomeCurrency(v.currency)) return v.value;
+  const mark = ccOwedByCurrencyAtYmd(accountId, ymd);
+  // No walk on file: the value handed in is the only quantity there is, converted from its own currency.
+  if (mark == null) return subBalanceIn(v.value, v.currency, unit, ymd, now);
+  let sum = 0;
+  for (const [c, qty] of Object.entries(mark.owed)) {
+    const x = subBalanceIn(qty, c, unit, ymd, now);
+    if (x == null) return null;
+    sum += x;
+  }
+  return sum;
+}
+
+/**
+ * {@link cardNativeValueInUnit} for a value handed in as pesos — the card's value cache
+ * (`valuations`, `accountMarkClpAtYmd`) is a peso quantity whatever the card's billing frame.
+ */
 export function cardValueInUnit(
   accountId: number,
   valueClp: number,
@@ -27,18 +57,7 @@ export function cardValueInUnit(
   unit: CurrencyCode,
   now?: Date
 ): number | null {
-  // The peso value is already the card's value in pesos (each sub-balance at the date's rate).
-  if (isHomeCurrency(unit)) return valueClp;
-  const mark = ccOwedByCurrencyAtYmd(accountId, ymd);
-  // No walk on file: the peso value is the only quantity there is — a peso quantity, not a frame one.
-  if (mark == null) return subBalanceIn(valueClp, HOME_CURRENCY, unit, ymd, now); // convention-ok: the card's value cache is pesos by design
-  let sum = 0;
-  for (const [c, qty] of Object.entries(mark.owed)) {
-    const v = subBalanceIn(qty, c, unit, ymd, now);
-    if (v == null) return null;
-    sum += v;
-  }
-  return sum;
+  return cardNativeValueInUnit(accountId, { value: valueClp, currency: HOME_CURRENCY }, ymd, unit, now);
 }
 
 /**

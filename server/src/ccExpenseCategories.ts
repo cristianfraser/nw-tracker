@@ -365,19 +365,19 @@ function resolveInstallmentPurchaseIdsFromKey(
     // to its id instead (`planPurchaseKey`).
     const rows = db
       .prepare(
-        `SELECT id, merchant, total_amount_clp FROM cc_installment_purchases
+        `SELECT id, merchant, total_amount FROM cc_installment_purchases
          WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
            AND source <> 'manual' AND twin_index = ?`
       )
       .all(accountId, key.purchaseIso, key.cuotasTotal, key.twin ?? 0) as {
       id: number;
       merchant: string | null;
-      total_amount_clp: number;
+      total_amount: number;
     }[];
     return rows
       .filter((r) => normalizeCcExpenseMerchantKey(r.merchant) === key.merchantKey)
       // When the key carries a total, disambiguate same-identity purchases by amount.
-      .filter((r) => key.totalClp == null || Math.round(r.total_amount_clp) === key.totalClp)
+      .filter((r) => key.totalClp == null || Math.round(r.total_amount) === key.totalClp)
       .map((r) => r.id);
   }
   return [];
@@ -489,7 +489,7 @@ export type CcStatementLineExpenseCtx = {
   posting_date: string | null;
   nro_cuota_total: number | null;
   valor_cuota_mensual_clp: number | null;
-  /** Ledger `total_amount_clp` for the installment purchase (disambiguates same-identity purchases). */
+  /** Ledger `total_amount` for the installment purchase (disambiguates same-identity purchases). */
   installment_total_clp: number | null;
   parser_row_id: string | null;
   /** The plan the line was matched to at import (its payment row), when it has one. */
@@ -497,7 +497,7 @@ export type CcStatementLineExpenseCtx = {
 };
 
 /** The plan a statement cuota line was matched to (`cc_installment_payments.parser_row_id`). */
-type LedgerPlanOfLine = { id: number; source: string; twin_index: number; total_amount_clp: number };
+type LedgerPlanOfLine = { id: number; source: string; twin_index: number; total_amount: number };
 
 /**
  * Canonical `installment-h:` key. Includes the ledger total so two purchases that share
@@ -540,7 +540,7 @@ export function planPurchaseKey(
     source: string;
     purchase_date: string;
     cuotas_totales: number;
-    total_amount_clp: number;
+    total_amount: number;
     merchant: string | null;
     twin_index?: number;
   }
@@ -550,7 +550,7 @@ export function planPurchaseKey(
     accountId,
     purchaseDateIso: plan.purchase_date.length >= 10 ? plan.purchase_date.slice(0, 10) : plan.purchase_date,
     cuotasTotales: plan.cuotas_totales,
-    totalAmountClp: plan.total_amount_clp,
+    totalAmountClp: plan.total_amount,
     merchant: plan.merchant,
     twinIndex: plan.twin_index,
   });
@@ -615,7 +615,7 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
   if (!row) return null;
   const ledger_plan = row.installment_flag === 1 ? ledgerPlanViaPaymentRow(row.account_id, row.parser_row_id) : null;
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
-  const installment_total_clp = ledger_plan != null ? Math.round(ledger_plan.total_amount_clp) : installmentLedgerTotalForCtx(row);
+  const installment_total_clp = ledger_plan != null ? Math.round(ledger_plan.total_amount) : installmentLedgerTotalForCtx(row);
   return { ...row, installment_total_clp, ledger_plan };
 }
 
@@ -636,7 +636,7 @@ function installmentLedgerTotalForCtx(
 }
 
 /**
- * Ledger `total_amount_clp` for an installment STATEMENT line, the value that puts the total
+ * Ledger `total_amount` for an installment STATEMENT line, the value that puts the total
  * segment into its `installment-h:` key. Three tiers, so two same-identity plans (same
  * account/date/cuotas/merchant, different amount — a facturado paid as two POS transactions on
  * the same day) still stamp the with-total key their plan-derived cuotas already carry:
@@ -691,7 +691,7 @@ function installmentLedgerTotalViaPaymentRow(
   parserRowId: string | null | undefined
 ): number | null {
   const plan = ledgerPlanViaPaymentRow(accountId, parserRowId);
-  return plan == null ? null : Math.round(plan.total_amount_clp);
+  return plan == null ? null : Math.round(plan.total_amount);
 }
 
 /** The plan a statement cuota line was matched to at import; see {@link installmentLedgerTotalViaPaymentRow}. */
@@ -700,7 +700,7 @@ function ledgerPlanViaPaymentRow(accountId: number, parserRowId: string | null |
   if (!prid || prid.startsWith("synthetic:")) return null;
   const rows = db
     .prepare(
-      `SELECT DISTINCT p.id, p.account_id, p.total_amount_clp, p.source, p.twin_index
+      `SELECT DISTINCT p.id, p.account_id, p.total_amount, p.source, p.twin_index
        FROM cc_installment_payments pay
        JOIN cc_installment_purchases p ON p.id = pay.purchase_id
        WHERE pay.parser_row_id = ?`
@@ -720,7 +720,7 @@ function ledgerPlanViaPaymentRow(accountId: number, parserRowId: string | null |
       `cc_installment_payments.parser_row_id ${prid} maps to plan ${plan.id} on account ${plan.account_id}, but the statement line is on account ${accountId}`
     );
   }
-  return { id: plan.id, source: plan.source, twin_index: plan.twin_index, total_amount_clp: plan.total_amount_clp };
+  return { id: plan.id, source: plan.source, twin_index: plan.twin_index, total_amount: plan.total_amount };
 }
 
 /**
@@ -736,19 +736,19 @@ function installmentLedgerTotalsForIdentity(
 ): number[] {
   const rows = db
     .prepare(
-      `SELECT total_amount_clp, merchant FROM cc_installment_purchases
+      `SELECT total_amount, merchant FROM cc_installment_purchases
        WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
        ORDER BY id`
     )
     .all(accountId, purchaseDateIso, cuotasTotales) as {
-    total_amount_clp: number;
+    total_amount: number;
     merchant: string | null;
   }[];
   return [
     ...new Set(
       rows
         .filter((r) => normalizeCcExpenseMerchantKey(r.merchant) === merchantKey)
-        .map((r) => Math.round(r.total_amount_clp))
+        .map((r) => Math.round(r.total_amount))
     ),
   ];
 }
@@ -789,7 +789,7 @@ export function installmentPurchaseSiblingStatementLines(statementLineId: number
   const plans = new Map<number, number>();
   for (const c of candidates) {
     const p = planIdOfParserRow(c.parser_row_id);
-    if (p != null) plans.set(p, Math.round((stmtPlanTotal.get(p) as { total_amount_clp: number }).total_amount_clp));
+    if (p != null) plans.set(p, Math.round((stmtPlanTotal.get(p) as { total_amount: number }).total_amount));
   }
   if (new Set(plans.values()).size > 1) {
     return { line_ids: [statementLineId], ambiguous_plan_ids: [...plans.keys()].sort((a, b) => a - b) };
@@ -812,7 +812,7 @@ const stmtLineOfParserRow = db.prepare(
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.parser_row_id = ?`
 );
-const stmtPlanTotal = db.prepare(`SELECT total_amount_clp FROM cc_installment_purchases WHERE id = ?`);
+const stmtPlanTotal = db.prepare(`SELECT total_amount FROM cc_installment_purchases WHERE id = ?`);
 const stmtInstallmentLinesByCuotaCount = db.prepare(
   `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.parser_row_id,
           ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp
@@ -1088,7 +1088,7 @@ function statementLineIdsForManualInstallmentHPurchaseKey(purchaseKey: string): 
 export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetFacts {
   const pr = db
     .prepare(
-      `SELECT id, account_id, source, purchase_date, cuotas_totales, total_amount_clp, merchant FROM cc_installment_purchases WHERE id = ?`
+      `SELECT id, account_id, source, purchase_date, cuotas_totales, total_amount, merchant FROM cc_installment_purchases WHERE id = ?`
     )
     .get(purchaseId) as
     | {
@@ -1097,7 +1097,7 @@ export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetF
         source: string;
         purchase_date: string;
         cuotas_totales: number;
-        total_amount_clp: number;
+        total_amount: number;
         merchant: string | null;
       }
     | undefined;

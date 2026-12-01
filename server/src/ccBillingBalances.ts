@@ -9,7 +9,7 @@ import {
   debtFramePerUnit,
   type DebtFrameRates,
 } from "./ccExpenseAmountClp.js";
-import { assertPlanStorageCurrency, cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardForeignCurrencies, requirePlanCurrency } from "./cards/cardCurrencies.js";
 import {
   billedOneShotLines,
   debtEventLines,
@@ -450,8 +450,8 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
 
 /**
  * Installment purchases as owed events: +full contract value on the purchase date (cupo is
- * consumed at purchase), in the card's billing frame (a plan is a contract in the frame;
- * `assertPlanStorageCurrency`). Consumed only by the daily owed walk / daily CC netting between
+ * consumed at purchase), in the card's billing frame (a plan is a contract in the frame: its rows
+ * state it, `planRows` / `requirePlanCurrency`). Consumed only by the daily owed walk / daily CC netting between
  * stored anchors — anchors already carry outstanding cuota principal (cupo-based), and the
  * walk resets at every anchor, so there is no double count. The superseded one-shot lines
  * are dropped from the line stream (they duplicate these contracts) and a nota-cancelled
@@ -464,19 +464,20 @@ export function normalizedInstallmentPurchaseEvents(
     cacheKeyCcBillingPart(accountId, `instpurchase_events`),
     () => {
       const frame = cardBillingCurrency(accountId);
-      assertPlanStorageCurrency(accountId, frame);
       const purchases = planPurchaseEvents(accountId);
       const events: { iso: string; key: string; frame_value: number; currency: string; amount: number; statement_date: null }[] = [];
       for (const pu of purchases) {
         const iso = normalizeTransactionDateIso(pu.purchase_date);
         if (!iso) continue;
-        const amt = roundToCurrency(pu.total_amount_clp, frame);
+        const amt = roundToCurrency(pu.total_amount, frame);
         if (!Number.isFinite(amt) || amt === 0) continue;
         events.push({ iso, key: `inst-purchase|${pu.id}`, frame_value: amt, currency: frame, amount: amt, statement_date: null });
       }
       // A plan the bank paid off at once leaves the plan frame on that day; its prepayment line is
       // billed (`ccPlanPrepaymentsRead.ts`).
-      events.push(...planPrepaymentPayoffEvents(accountId));
+      for (const e of planPrepaymentPayoffEvents(accountId)) {
+        events.push({ ...e, currency: requirePlanCurrency(accountId, e.currency, `plan prepayment ${e.key}`, frame) });
+      }
       return events;
     }
   );
@@ -849,7 +850,6 @@ export function facturadoFromStatement(
       // The statement's own facturación (`billingMonthForCcStatement`, stamped by the loader).
       const billingMonth = stmt.billing_month;
       if (billingMonth) {
-        assertPlanStorageCurrency(accountId, frame);
         v = ledgerFacturadoClpForBillingMonth(accountId, billingMonth);
       }
     }

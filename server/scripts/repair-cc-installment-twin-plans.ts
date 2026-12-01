@@ -43,7 +43,7 @@ type PlanSnap = {
   twin_index: number;
   canonical_row_id: string;
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   merchant: string | null;
   dedupe_key: string | null;
@@ -55,7 +55,7 @@ type PaymentSnap = {
   purchase_id: number;
   pay_by_date: string;
   statement_period_month: string | null;
-  amount_clp: number;
+  amount: number;
   cuota_current: number | null;
   parser_row_id: string | null;
 };
@@ -71,7 +71,7 @@ function snapshot(accountId: number): Snapshot {
   const plans = new Map<number, PlanSnap>();
   for (const p of db
     .prepare(
-      `SELECT id, twin_index, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant,
+      `SELECT id, twin_index, canonical_row_id, purchase_date, total_amount, cuotas_totales, merchant,
               dedupe_key, parser_row_id_sample, source_pdf_sample
        FROM cc_installment_purchases WHERE account_id = ?`
     )
@@ -81,7 +81,7 @@ function snapshot(accountId: number): Snapshot {
   const payments = new Map<string, PaymentSnap>();
   for (const pay of db
     .prepare(
-      `SELECT pay.purchase_id, pay.pay_by_date, pay.statement_period_month, pay.amount_clp,
+      `SELECT pay.purchase_id, pay.pay_by_date, pay.statement_period_month, pay.amount,
               pay.cuota_current, pay.parser_row_id
        FROM cc_installment_payments pay
        JOIN cc_installment_purchases p ON p.id = pay.purchase_id
@@ -97,13 +97,13 @@ function snapshot(accountId: number): Snapshot {
     valuations.set(v.as_of_date, v.value);
   }
   const unexplainedByMonth = new Map(
-    ccBilledCuotasIdentity(accountId).map((m) => [m.billing_month, m.unexplained_clp] as const)
+    ccBilledCuotasIdentity(accountId).map((m) => [m.billing_month, m.unexplained] as const)
   );
   return { plans, payments, valuations, unexplainedByMonth };
 }
 
 function describePlan(p: PlanSnap): string {
-  return `#${p.id} twin ${p.twin_index}  ${p.purchase_date}  ${fmt(p.total_amount_clp)} × ${p.cuotas_totales}  ${p.merchant ?? ""}`;
+  return `#${p.id} twin ${p.twin_index}  ${p.purchase_date}  ${fmt(p.total_amount)} × ${p.cuotas_totales}  ${p.merchant ?? ""}`;
 }
 
 function reportDiff(before: Snapshot, after: Snapshot): void {

@@ -297,12 +297,12 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     ]);
     const plan = db
       .prepare(
-        `SELECT p.source, p.first_due_month, f.kind, f.cuotas_source, f.stamp_tax_clp
+        `SELECT p.source, p.first_due_month, f.kind, f.cuotas_source, f.stamp_tax, f.stamp_tax_currency
          FROM cc_installment_purchases p JOIN cc_feed_installment_plans f ON f.purchase_id = p.id
          WHERE p.account_id = ?`
       )
       .get(accountId);
-    expect(plan).toEqual({ source: "manual", first_due_month: "2026-10", kind: "cuota_comercio", cuotas_source: "stamp_tax", stamp_tax_clp: 79 });
+    expect(plan).toEqual({ source: "manual", first_due_month: "2026-10", kind: "cuota_comercio", cuotas_source: "stamp_tax", stamp_tax: 79, stamp_tax_currency: "clp" });
     // The plan is made over the purchase's own line, which stays under it (the movement).
     expect(lineExists(municipalidad)).toBe(true);
     expect(
@@ -443,8 +443,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // Santander bills a cuota comercio's first cuota at the close AFTER its cycle — not the manual
     // guess (the purchase's own cycle, September).
     expect(
-      db.prepare(`SELECT first_due_month, cuotas_totales, total_amount_clp FROM cc_installment_purchases WHERE id = ?`).get(plan.id)
-    ).toEqual({ first_due_month: "2026-10", cuotas_totales: 4, total_amount_clp: 120_000 });
+      db.prepare(`SELECT first_due_month, cuotas_totales, total_amount FROM cc_installment_purchases WHERE id = ?`).get(plan.id)
+    ).toEqual({ first_due_month: "2026-10", cuotas_totales: 4, total_amount: 120_000 });
     expect(pendingCuotaPurchaseLines(accountId)).toEqual([]);
     // The plan takes the same contract over on the same day: the cuota line does not move.
     expect(ccInstallmentDebtDailyFrame(accountId, ["2026-09-09", "2026-09-10", "2026-09-30"])).toEqual(walkBefore);
@@ -456,9 +456,9 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
              merchant, description_merged, source, first_due_month
-           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1598924, 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
+           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1598924, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
         )
         .run(accountId, CARD_GROUP).lastInsertRowid
     );

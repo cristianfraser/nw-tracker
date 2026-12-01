@@ -26,7 +26,7 @@ export type InstallmentPurchaseRow = {
   id: number;
   account_id: number;
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -92,7 +92,7 @@ function installmentTotalSlotsByKey(
       purchaseOnIso(pr.purchase_date),
       pr.cuotas_totales,
       normalizeCcExpenseMerchantKey(pr.merchant)
-    )}:${Math.round(pr.total_amount_clp)}`;
+    )}:${Math.round(pr.total_amount)}`;
     const twins = twinsByKey.get(key) ?? new Set<number>();
     twins.add(pr.twin_index);
     twinsByKey.set(key, twins);
@@ -138,8 +138,8 @@ function findMatchingCuotaLine(
   // account/date/cuotas/merchant but differ by amount (e.g. two same-day EXPRESS PLAZA 3-cuotas buys)
   // are only distinguishable here by `installment_total_clp` — cuota drafts have no purchase_key yet —
   // so this stops one purchase's total line from inheriting the other's category / Único state.
-  if (pr.total_amount_clp != null && Number.isFinite(pr.total_amount_clp)) {
-    const wantTotal = Math.round(pr.total_amount_clp);
+  if (pr.total_amount != null && Number.isFinite(pr.total_amount)) {
+    const wantTotal = Math.round(pr.total_amount);
     const exact = cuotaLines.find(
       (ln) =>
         ln.line_role === "installment_cuota" &&
@@ -408,7 +408,7 @@ function inferInstallmentPurchaseKey(
 ): string | null {
   for (const pr of purchases) {
     if (!purchaseLineMatchesInstallmentPurchase(ln, pr)) continue;
-    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, pr.total_amount_clp, pr.cuotas_totales)) {
+    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, pr.total_amount, pr.cuotas_totales)) {
       continue;
     }
     return installmentPurchaseIdentityKey(
@@ -498,7 +498,7 @@ export function buildInstallmentPurchaseTotalLines(
               accountId: pr.account_id,
               purchaseDateIso: purchaseOn,
               cuotasTotales: pr.cuotas_totales,
-              totalAmountClp: pr.total_amount_clp,
+              totalAmountClp: pr.total_amount,
               merchant: pr.merchant,
             })
           : null) ?? syntheticPurchaseKey(pr.account_id, purchaseOn, pr.cuotas_totales, merchantKey);
@@ -551,7 +551,7 @@ export function buildInstallmentPurchaseTotalLines(
         accountId: pr.account_id,
         purchaseOn,
         purchaseMonth,
-        amountClp: pr.total_amount_clp,
+        amountClp: pr.total_amount,
         merchant,
         merchantKey,
         cuotasTotales: pr.cuotas_totales,

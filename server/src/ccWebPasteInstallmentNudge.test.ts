@@ -78,7 +78,7 @@ describe("applyWebPasteInstallmentFirstDueNudges", () => {
     // Manual plan with LIDER-style merchant so the pasted (longer) merchant matches by prefix.
     const { id } = createManualCcInstallmentPurchase(accountId, {
       purchase_date: purchaseDate,
-      total_amount_clp: 90_000,
+      total_amount: 90_000,
       cuotas_totales: 6,
       merchant: "VITEST NUDGE LIDER DOMICILIO VENTAS",
     });
@@ -118,14 +118,14 @@ describe("applyWebPasteInstallmentFirstDueNudges", () => {
 
     const { id } = createManualCcInstallmentPurchase(accountId, {
       purchase_date: purchaseDate,
-      total_amount_clp: 60_000,
+      total_amount: 60_000,
       cuotas_totales: 6,
       merchant: "VITEST NUDGE PAID",
     });
     trackPurchase(id);
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_clp, cuota_current, cuota_total, parser_row_id)
-       VALUES (?, ?, ?, 1, 6, ?)`
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id)
+       VALUES (?, ?, ?, 'clp', 1, 6, ?)`
     ).run(id, `${openBm}-05`, 10_000, `vitest-nudge-pay-${Date.now()}`);
 
     const nudges = applyWebPasteInstallmentFirstDueNudges(accountId, [
@@ -151,9 +151,9 @@ describe("applyWebPasteInstallmentFirstDueNudges", () => {
     const r = db
       .prepare(
         `INSERT INTO cc_installment_purchases (
-           account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+           account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
            cuotas_totales, merchant, source
-         ) VALUES (?, 'A', ?, ?, ?, ?, ?, 'pdf')`
+         ) VALUES (?, 'A', ?, ?, ?, 'clp', ?, ?, 'pdf')`
       )
       .run(accountId, canonical, purchaseDate, 90_000, 6, "VITEST NUDGE PDF");
     const id = trackPurchase(Number(r.lastInsertRowid));
@@ -182,7 +182,7 @@ describe("applyWebPasteInstallmentFirstDueNudges", () => {
 
     const { id } = createManualCcInstallmentPurchase(accountId, {
       purchase_date: olderRange.period_to,
-      total_amount_clp: 90_000,
+      total_amount: 90_000,
       cuotas_totales: 6,
       merchant: "VITEST NUDGE OLD CYCLE",
     });
@@ -201,7 +201,7 @@ describe("purchaseFirstDueYm precedence", () => {
     canonical_row_id: "x",
     card_group: "A",
     purchase_date: "2026-06-05",
-    total_amount_clp: 90_000,
+    total_amount: 90_000, currency: "clp",
     cuotas_totales: 6,
     merchant: "TGR",
     description_merged: null,
@@ -226,7 +226,7 @@ describe("purchaseFirstDueYm precedence", () => {
         statement_period_month: "2026-07",
         period_to_join: null,
         source_pdf: "jul.pdf",
-        amount_clp: 15_000,
+        amount: 15_000, currency: "clp",
         cuota_current: 1,
         cuota_total: 6,
       },

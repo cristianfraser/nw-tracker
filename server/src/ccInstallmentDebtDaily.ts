@@ -8,7 +8,7 @@
  * / credit-card group pages.
  *
  * In the card's billing frame (`cardBillingCurrency`, docs/card-billing-frame-plan.md): plans are
- * contracts in the frame (their tables hold pesos until wave 4, `assertPlanStorageCurrency`), a
+ * contracts in the frame (each plan row states it, migration 396), a
  * pending cuota purchase is its principal in the frame, and «saldo total» is the card's owed
  * sub-balances valued in the frame on the day ({@link cardOwedInFrameAtYmd}) — never its value in
  * pesos.
@@ -22,14 +22,14 @@ import {
 } from "./ccBillingViews.js";
 import {
   computeCuotaRetirements,
-  listClpCcPaymentEventsForAccount,
+  listFramePaymentEventsForAccount,
   type CuotaRetirementMonth,
 } from "./ccCuotaRetirement.js";
 import { planPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
 import { planRows } from "./cards/purchases.js";
 import { ccLedgerMonthEndIso, listSchedulePurchaseEvents } from "./ccInstallmentLedgerDb.js";
 import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, requirePlanCurrency } from "./cards/cardCurrencies.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import {
   buildCcInstallmentDebtDailySeries,
@@ -37,7 +37,7 @@ import {
   type CcPlanDebtEvent,
 } from "./creditCardChartSeries.js";
 import { cardFrameOwedIn, cardValueInUnit } from "./cardValueInUnit.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 
 /** Future daily point of the installment plan simulation (the card's billing frame; past today, one per calendar day). */
@@ -127,8 +127,7 @@ function ccInstallmentDebtEvents(
   accountId: number
 ): { frame: string; events: CcPlanDebtEvent[]; facturaciones: CcFacturacionRow[] } | null {
   const frame = cardBillingCurrency(accountId);
-  // Plan amounts enter here: the plan tables hold pesos until wave 4.
-  assertPlanStorageCurrency(accountId, frame);
+  // Plan amounts enter here, in the frame: the plan readers refuse a row in another currency.
   const purchases = listSchedulePurchaseEvents(accountId);
   // A feed-typed cuota purchase whose count is not known yet is installment debt from its purchase
   // date like any contract, held flat: without a count no cuota can be scheduled or retired. When
@@ -144,7 +143,8 @@ function ccInstallmentDebtEvents(
   for (const r of planPrepaymentRows(accountId)) {
     const purchaseIso = purchaseDayByPlan.get(r.purchase_id);
     if (!purchaseIso) throw new Error(`prepaid plan ${r.purchase_id} has no purchase day`);
-    pending.push({ iso: purchaseIso, amount: r.amount_clp }, { iso: r.paid_on, amount: -r.amount_clp });
+    requirePlanCurrency(accountId, r.currency, `plan prepayment of plan ${r.purchase_id}`, frame);
+    pending.push({ iso: purchaseIso, amount: r.amount }, { iso: r.paid_on, amount: -r.amount });
   }
   if (purchases.length === 0 && pending.length === 0) return null;
   const { detail, facturaciones } = billingDetailCacheForAccount(accountId);
@@ -153,8 +153,7 @@ function ccInstallmentDebtEvents(
   // Retirement months: every detail month (cuota drops) plus facturación-only months
   // (payment capacity — a zero-cuota facturado still absorbs its own payment so the
   // attribution cannot spill it onto a later month's cuotas). The retirement reads the card's
-  // peso payments (`ccCuotaRetirement.ts`, wave 4's): only a card with plans has cuotas to
-  // retire, and its frame is pesos by the plan-storage assertion above.
+  // payments in its frame (`ccCuotaRetirement.ts`), the currency its plans state.
   const months: CuotaRetirementMonth[] = [];
   const seen = new Set<string>();
   const monthInput = (billingMonth: string, cuota: number): CuotaRetirementMonth => {
@@ -162,10 +161,10 @@ function ccInstallmentDebtEvents(
     const closed = f != null && !f.is_open_month && !f.is_next_cycle;
     return {
       month: billingMonth,
-      cuota_clp: Number.isFinite(cuota) && cuota > 0 ? Math.round(cuota) : 0,
+      cuota: Number.isFinite(cuota) && cuota > 0 ? roundToCurrency(cuota, frame) : 0,
       pay_by_iso: f?.pay_by_iso ?? tenthOfNextMonthIso(billingMonth),
       close_iso: closed ? (f.close_date_iso ?? null) : null,
-      facturado_clp: closed ? (f.facturado ?? null) : null,
+      facturado: closed ? (f.facturado ?? null) : null,
     };
   };
   for (const d of detail) {
@@ -176,9 +175,9 @@ function ccInstallmentDebtEvents(
     if (!seen.has(f.billing_month)) months.push(monthInput(f.billing_month, 0));
   }
 
-  const { drops } = computeCuotaRetirements(months, listClpCcPaymentEventsForAccount(accountId));
+  const { drops } = computeCuotaRetirements(months, listFramePaymentEventsForAccount(accountId), currencyMinorDigits(frame));
   const events: CcPlanDebtEvent[] = [...purchases.map((p) => ({ ...p })), ...pending];
-  for (const d of drops) events.push({ iso: d.iso, amount: -d.clp });
+  for (const d of drops) events.push({ iso: d.iso, amount: -d.amount });
   return { frame, events, facturaciones };
 }
 

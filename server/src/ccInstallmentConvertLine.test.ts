@@ -87,12 +87,12 @@ describe("convertStatementLineToInstallmentPurchase", () => {
 
     const purchases = db
       .prepare(
-        `SELECT id, total_amount_clp FROM cc_installment_purchases
+        `SELECT id, total_amount FROM cc_installment_purchases
          WHERE account_id = ? AND canonical_row_id LIKE 'manual-%'`
       )
-      .all(accountId) as { id: number; total_amount_clp: number }[];
+      .all(accountId) as { id: number; total_amount: number }[];
     expect(purchases).toHaveLength(1);
-    expect(purchases[0].total_amount_clp).toBe(1_267_034);
+    expect(purchases[0].total_amount).toBe(1_267_034);
     // The plan knows its line by the line on its flow.
     expect(sourceLinesOfPlans(accountId).get(purchases[0].id)).toBe(lineA);
 
@@ -139,13 +139,13 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     // them into a single total.
     createManualCcInstallmentPurchase(accountId, {
       purchase_date: "2026-06-30",
-      total_amount_clp: 1_200_000,
+      total_amount: 1_200_000,
       cuotas_totales: 3,
       merchant: "ZZ Convert Collision L",
     });
     createManualCcInstallmentPurchase(accountId, {
       purchase_date: "2026-06-30",
-      total_amount_clp: 1_267_034,
+      total_amount: 1_267_034,
       cuotas_totales: 3,
       merchant: "ZZ Convert Collision L",
     });

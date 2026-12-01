@@ -1,4 +1,4 @@
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
 import { cacheKeyCcLedgerAccount } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -242,8 +242,7 @@ function buildCreditCardInstallmentsResponse(
 
   if (bundle.payload != null) {
     // The cuota payload (months, totals, debt after, active purchases) is plan amounts: frame
-    // amounts by definition, held in the plan tables' pesos until wave 4.
-    assertPlanStorageCurrency(accountId, frame);
+    // amounts by definition, each plan row stating the frame.
     const db = bundle.payload;
     const billingDetail = bundle.detail;
     const facturaciones = bundle.facturaciones;

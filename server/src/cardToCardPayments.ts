@@ -32,7 +32,7 @@
  * checking payment mirror (`ccPaymentMirrors.ts`), so a same-pesos checking debit cannot pair with it.
  */
 import { roundToCurrency } from "./displayUnits.js";
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { mergeFlowInto } from "./flows/flowIdentity.js";
@@ -147,7 +147,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
   const principalOf = (accountId: number, planId: number): number | undefined => {
     let m = principalByAccount.get(accountId);
     if (!m) {
-      m = new Map(ccInstallmentInterestForAccount(accountId).map((i) => [i.purchase_id, i.principal_clp]));
+      m = new Map(ccInstallmentInterestForAccount(accountId).map((i) => [i.purchase_id, i.principal]));
       principalByAccount.set(accountId, m);
     }
     return m.get(planId);
@@ -159,9 +159,8 @@ export function expectedCardToCardParts(): CardToCardPart[] {
     for (const p of plansByKey.get(`${f.account_id}|${f.purchase_key}`) ?? []) {
       if (seenPlans.has(`${f.financing_link_id}|${p.id}`)) continue;
       seenPlans.add(`${f.financing_link_id}|${p.id}`);
-      // A plan is in its card's frame (the plan tables hold pesos until wave 4).
-      assertPlanStorageCurrency(p.account_id);
-      const planCurrency = frameOf(p.account_id);
+      // A plan is in its card's frame: its row states it (`planRows` refuses any other).
+      const planCurrency = p.currency;
       const paidFrame = frameOf(link.financed_account_id);
       if (planCurrency !== paidFrame) {
         throw new Error(
@@ -176,7 +175,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
         part_ref: p.id,
         from_account_id: p.account_id,
         to_account_id: link.financed_account_id,
-        amount: roundToCurrency(principalOf(p.account_id, p.id) ?? p.total_amount_clp, planCurrency),
+        amount: roundToCurrency(principalOf(p.account_id, p.id) ?? p.total_amount, planCurrency),
         currency: planCurrency,
         occurred_on: normalizeTransactionDateIso(p.purchase_date)!,
       });

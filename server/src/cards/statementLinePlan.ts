@@ -161,6 +161,8 @@ export type CardStatementLinePlanInput = {
   /** The plans before the write (`listPlansForLineMatching`) and after the ledger merge (with the document's). */
   plans_before: CardPlanForMatching[];
   plans_after: CardPlanForMatching[];
+  /** The currency the card's plans are contracts in (its billing frame, `cardPlanCurrency`). */
+  plan_currency: string;
   /** Plan id → the line it was converted from. */
   plan_source_lines: [number, number][];
   closed_months: PlanClosedMonth[];
@@ -237,7 +239,7 @@ export type CardPlanRemove = {
    * `covered_by_plan` by a plan the documents bring (a cuota-tagged bucket line): the plan's facts,
    * since its id is only known once the ledger merge writes it.
    */
-  plan_facts?: Pick<CardPlanForMatching, "purchase_date" | "total_amount_clp" | "cuotas_totales" | "merchant" | "twin_index">;
+  plan_facts?: Pick<CardPlanForMatching, "purchase_date" | "total_amount" | "cuotas_totales" | "merchant" | "twin_index">;
   /**
    * Why a pairing that could have kept the row's flow did not: its re-import identity group has
    * another count of document lines (`counts_differ`), or a second-chance pairing found several
@@ -542,6 +544,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       planted,
       prepaymentRoles,
       cuotaPurchaseKind: (id) => live.get(id)?.cuota_purchase_kind ?? null,
+      planCurrency: input.plan_currency,
       planCoversOneShot: (merchant, iso, amount) => findPlanAmong(input.plans_after, merchant, iso, amount) != null,
       documentPlans: input.plans_after.filter((p) => !planIdsBefore.has(p.id) && !plansTaken.has(p.id)),
       lineKind: (id) => {
@@ -964,7 +967,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         ? {
             plan_facts: {
               purchase_date: tagged.purchase_date,
-              total_amount_clp: tagged.total_amount_clp,
+              total_amount: tagged.total_amount,
               cuotas_totales: tagged.cuotas_totales,
               merchant: tagged.merchant,
               twin_index: tagged.twin_index,

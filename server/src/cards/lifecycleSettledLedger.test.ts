@@ -44,8 +44,8 @@ describe("cardStoppedBilling with an installment ledger", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', ?, NULL, NULL, NULL, '2020-01-05', 30000, ?, 'VITEST INACTIVE', 'VITEST INACTIVE', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', ?, NULL, NULL, NULL, '2020-01-05', 30000, 'clp', ?, 'VITEST INACTIVE', 'VITEST INACTIVE', NULL, 'pdf')`
     ).run(accountId, canonicalId, totalCuotas);
     const pid = (
       db.prepare(
@@ -55,8 +55,8 @@ describe("cardStoppedBilling with an installment ledger", () => {
     insertedPurchaseIds.push(pid);
     const ins = db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_clp, cuota_current, cuota_total, parser_row_id
-       ) VALUES (?, ?, ?, ?, 'vitest-inactive.pdf', 10000, ?, ?, NULL)`
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+       ) VALUES (?, ?, ?, ?, 'vitest-inactive.pdf', 10000, 'clp', ?, ?, NULL)`
     );
     for (let k = 1; k <= paidCuotas; k++) {
       const mm = String(k).padStart(2, "0");

@@ -1,5 +1,5 @@
 import type { ListingOrder } from "nw-tracker-contracts";
-import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
+import { requirePlanCurrency } from "./cards/cardCurrencies.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { compareArrival, flowArrival, recordPlanFlowFirstSeen, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
@@ -21,7 +21,6 @@ import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPayme
 import { resolveInstallmentPayByIso } from "./ccInstallmentPayBy.js";
 import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
 import { importCcStatementsMerge } from "./ccStatementsImport.js";
-import { storedCardLineAmounts } from "./cards/statementStorage.js";
 import { reconcileManualInstallmentPurchasesAfterStatementImport } from "./ccManualInstallmentStatementReconcile.js";
 import { assertFeedClosesMatchStatements } from "./ccBillingCloses.js";
 import { assertOneStatementPerFacturacion } from "./cards/facturacion.js";
@@ -57,8 +56,9 @@ export function statementLineRefs(statements: readonly CardCanonicalStatement[])
   return statements.flatMap((statement) => statement.lines.map((line) => ({ statement, line })));
 }
 
-function installmentContractAmountClp({ line }: CardStatementLineRef): number {
-  return Math.max(storedCardLineAmounts(line).amount_clp, line.installment?.total_amount ?? 0);
+/** The plan's principal a cuota line states, in the line's own currency (the plan's). */
+function installmentContractAmount({ line }: CardStatementLineRef): number {
+  return Math.max(line.amount, line.installment?.total_amount ?? 0);
 }
 
 /** The statement rows of one installment plan: cuota N on one statement, N+1 on the next. */
@@ -75,7 +75,7 @@ function makeLoanKey(ref: CardStatementLineRef): string | null {
   const { statement, line } = ref;
   const cg = ccCardGroupOrDefault(statement.card_group);
   const iso = line.transaction_date;
-  const amt = installmentContractAmountClp(ref);
+  const amt = installmentContractAmount(ref);
   const nt = line.installment?.count ?? null;
   if (!iso || amt <= 0 || nt == null || nt <= 0) return null;
   const merch =
@@ -112,7 +112,7 @@ export function groupInstallmentLoanChains(
     const { statement, line } = ref;
     if (!line.installment) continue;
     if (isInstallmentContractSummaryMerchant(line.merchant)) continue;
-    if (installmentContractAmountClp(ref) <= 0) continue;
+    if (installmentContractAmount(ref) <= 0) continue;
     const loanKey = makeLoanKey(ref);
     if (!loanKey) continue;
     const bucketKey = [loanKey, statement.document, statement.close, String(line.installment.number ?? "")].join("\t");
@@ -154,7 +154,9 @@ export function loanChainPlanFacts(chain: CcInstallmentLoanChain): {
   sorted: CardStatementLineRef[];
   first: CardStatementLineRef;
   purchase_date: string;
-  total_amount_clp: number;
+  /** In `currency`, the currency the chain's lines are in (one currency per chain, else it throws). */
+  total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -171,16 +173,23 @@ export function loanChainPlanFacts(chain: CcInstallmentLoanChain): {
   let maxCuotas = 0;
   for (const r of sorted) {
     if (isInstallmentContractSummaryMerchant(r.line.merchant)) continue;
-    maxTotal = Math.max(maxTotal, installmentContractAmountClp(r));
+    maxTotal = Math.max(maxTotal, installmentContractAmount(r));
     const nt = r.line.installment?.count ?? null;
     if (nt != null && nt > 0) maxCuotas = Math.max(maxCuotas, nt);
   }
   if (maxCuotas <= 0) return null;
+  const currencies = new Set(sorted.map((r) => r.line.currency));
+  if (currencies.size !== 1) {
+    throw new Error(
+      `installment plan ${chain.canonical_row_id}: its cuota lines are in ${[...currencies].join(", ")} — one plan is one currency`
+    );
+  }
   return {
     sorted,
     first,
     purchase_date: purchaseDate,
-    total_amount_clp: maxTotal,
+    total_amount: maxTotal,
+    currency: first.line.currency,
     cuotas_totales: maxCuotas,
     merchant: first.line.merchant || null,
     twin_index: chain.twin_index,
@@ -255,7 +264,7 @@ export type CcInstallmentLedgerMergeResult = {
   chain_plans: { fingerprint: string; plan_id: number }[];
 };
 
-export type RetiredStalePlan = { plan_id: number; merchant: string | null; purchase_date: string; total_amount_clp: number };
+export type RetiredStalePlan = { plan_id: number; merchant: string | null; purchase_date: string; total_amount: number };
 
 export type CcInstallmentLedgerMergeOpts = {
   /**
@@ -280,7 +289,7 @@ export type CcInstallmentLedgerMergeOpts = {
 type StalePlan = {
   id: number;
   purchase_date: string;
-  total_amount_clp: number;
+  total_amount: number;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -320,7 +329,7 @@ function removeStaleStatementPlans(
   const stale = (
     db
       .prepare(
-        `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index, dedupe_key, flow_id
+        `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, dedupe_key, flow_id
          FROM cc_installment_purchases p WHERE account_id = ? AND source != 'manual'
            AND NOT (p.source_pdf_sample IN (SELECT value FROM json_each(?))
              OR EXISTS (SELECT 1 FROM cc_installment_payments y WHERE y.purchase_id = p.id AND y.source_pdf IN (SELECT value FROM json_each(?))))
@@ -331,7 +340,7 @@ function removeStaleStatementPlans(
   if (stale.length === 0) return { retired_with_assignments: [], earliest_removed_on: null };
 
   const sel = db.prepare(
-    `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index, dedupe_key
+    `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, dedupe_key
      FROM cc_installment_purchases WHERE id = ?`
   );
   const keptByIdentity = new Map<string, number>();
@@ -360,7 +369,7 @@ function removeStaleStatementPlans(
   if (referenced.length > 0) {
     throw new Error(
       `ledger rebuild refused for account ${accountId}: ${referenced.length} plan(s) the statements no longer state carry a record that names them by id — ` +
-        referenced.map((x) => `plan ${x.p.id} («${x.p.merchant ?? "?"}», ${x.p.purchase_date}, ${x.p.total_amount_clp}): ${x.refs.join(", ")}`).join("; ") +
+        referenced.map((x) => `plan ${x.p.id} («${x.p.merchant ?? "?"}», ${x.p.purchase_date}, ${x.p.total_amount}): ${x.refs.join(", ")}`).join("; ") +
         `. If the statements are right and the plan is gone, delete its prepayment record ` +
         `(DELETE FROM cc_plan_prepayments WHERE purchase_id = <plan id>) and run again; if the parse lost the plan, fix the parse first. Nothing was written.`
     );
@@ -379,7 +388,7 @@ function removeStaleStatementPlans(
       const now = flowArrival(flow);
       if (arrival.kind === "stamped" && (now.kind !== "stamped" || compareArrival(arrival, now) < 0)) setFlowArrival(flow, arrival);
     } else if (p.flow_id != null && flowHoldsAssignments(p.flow_id, db)) {
-      retired.push({ plan_id: p.id, merchant: p.merchant, purchase_date: p.purchase_date, total_amount_clp: p.total_amount_clp });
+      retired.push({ plan_id: p.id, merchant: p.merchant, purchase_date: p.purchase_date, total_amount: p.total_amount });
     }
     db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(p.id);
   }
@@ -409,11 +418,11 @@ function mergeInstallmentLedgerInSession(
   const insP = db.prepare(
     `INSERT INTO cc_installment_purchases (
        account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-       purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source,
+       purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source,
        twin_index
      ) VALUES (
        @account_id, @card_group, @canonical_row_id, @dedupe_key, @parser_row_id_sample, @source_pdf_sample,
-       @purchase_date, @total_amount_clp, @cuotas_totales, @merchant, @description_merged, @matched_baseline_purchase_id, 'pdf',
+       @purchase_date, @total_amount, @currency, @cuotas_totales, @merchant, @description_merged, @matched_baseline_purchase_id, 'pdf',
        @twin_index
      )
      ON CONFLICT(account_id, card_group, canonical_row_id) DO UPDATE SET
@@ -422,9 +431,9 @@ function mergeInstallmentLedgerInSession(
        parser_row_id_sample = COALESCE(excluded.parser_row_id_sample, parser_row_id_sample),
        source_pdf_sample = COALESCE(excluded.source_pdf_sample, source_pdf_sample),
        purchase_date = excluded.purchase_date,
-       total_amount_clp = CASE WHEN cc_installment_purchases.source = 'manual'
-         THEN COALESCE(NULLIF(cc_installment_purchases.total_amount_clp, 0), excluded.total_amount_clp)
-         ELSE excluded.total_amount_clp END,
+       total_amount = CASE WHEN cc_installment_purchases.source = 'manual'
+         THEN COALESCE(NULLIF(cc_installment_purchases.total_amount, 0), excluded.total_amount)
+         ELSE excluded.total_amount END,
        cuotas_totales = CASE WHEN cc_installment_purchases.source = 'manual'
          THEN COALESCE(NULLIF(cc_installment_purchases.cuotas_totales, 0), excluded.cuotas_totales)
          ELSE excluded.cuotas_totales END,
@@ -435,15 +444,16 @@ function mergeInstallmentLedgerInSession(
 
   const insPay = db.prepare(
     `INSERT INTO cc_installment_payments (
-       purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_clp, cuota_current, cuota_total, parser_row_id
+       purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
      ) VALUES (
-       @purchase_id, @pay_by_date, @statement_date, @statement_period_month, @source_pdf, @amount_clp, @cuota_current, @cuota_total, @parser_row_id
+       @purchase_id, @pay_by_date, @statement_date, @statement_period_month, @source_pdf, @amount, @currency, @cuota_current, @cuota_total, @parser_row_id
      )
      ON CONFLICT(purchase_id, pay_by_date) DO UPDATE SET
        statement_date = excluded.statement_date,
        statement_period_month = excluded.statement_period_month,
        source_pdf = excluded.source_pdf,
-       amount_clp = excluded.amount_clp,
+       amount = excluded.amount,
+       currency = excluded.currency,
        cuota_current = excluded.cuota_current,
        cuota_total = excluded.cuota_total,
        parser_row_id = excluded.parser_row_id`
@@ -468,11 +478,11 @@ function mergeInstallmentLedgerInSession(
     if (earliestChangedOn == null || day < earliestChangedOn) earliestChangedOn = day;
   };
   let retiredStale: RetiredStalePlan[] = [];
-  const selPlanFacts = db.prepare(`SELECT purchase_date, total_amount_clp, cuotas_totales FROM cc_installment_purchases WHERE id = ?`);
+  const selPlanFacts = db.prepare(`SELECT purchase_date, total_amount, cuotas_totales FROM cc_installment_purchases WHERE id = ?`);
   /** A plan on file the rebuild restates: when its date or amounts change, both days are evidence. */
   const noteChangedRow = (row: { id: number }, date: string, total: number, cuotas: number) => {
-    const old = selPlanFacts.get(row.id) as { purchase_date: string; total_amount_clp: number; cuotas_totales: number };
-    if (old.purchase_date === date && old.total_amount_clp === total && old.cuotas_totales === cuotas) return;
+    const old = selPlanFacts.get(row.id) as { purchase_date: string; total_amount: number; cuotas_totales: number };
+    if (old.purchase_date === date && old.total_amount === total && old.cuotas_totales === cuotas) return;
     noteChangedDay(old.purchase_date);
     noteChangedDay(date);
   };
@@ -489,13 +499,13 @@ function mergeInstallmentLedgerInSession(
     const purchaseIdByFingerprint = new Map<string, number>();
     for (const row of db
       .prepare(
-        `SELECT id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index
+        `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index
          FROM cc_installment_purchases WHERE account_id = ?`
       )
       .all(accountId) as {
       id: number;
       purchase_date: string;
-      total_amount_clp: number;
+      total_amount: number;
       cuotas_totales: number;
       merchant: string | null;
       twin_index: number;
@@ -510,7 +520,9 @@ function mergeInstallmentLedgerInSession(
       const loanKey = agg.loan_key;
       const facts = loanChainPlanFacts(agg);
       if (!facts) continue;
-      const { sorted, first, purchase_date: purchaseDate, total_amount_clp: maxTotal, cuotas_totales: maxCuotas } = facts;
+      const { sorted, first, purchase_date: purchaseDate, total_amount: maxTotal, cuotas_totales: maxCuotas } = facts;
+      // A plan is a contract in its card's billing frame: a chain in another currency is refused.
+      const currency = requirePlanCurrency(accountId, facts.currency, `installment ledger merge (plan ${agg.canonical_row_id})`);
 
       // Parser-provided baseline match (the Python parser matched it against the archived
       // installments CSV at parse time) — trusted as-is; runtime never re-reads cfraser CSVs.
@@ -520,7 +532,7 @@ function mergeInstallmentLedgerInSession(
       const merchant = first.line.merchant || null;
       const fingerprint = installmentPurchaseLedgerDedupeKey({
         purchase_date: purchaseDate,
-        total_amount_clp: maxTotal,
+        total_amount: maxTotal,
         cuotas_totales: maxCuotas,
         merchant,
         twin_index: agg.twin_index,
@@ -529,7 +541,6 @@ function mergeInstallmentLedgerInSession(
       if (pid == null) {
         const onFile = selId.get(accountId, agg.card_group, agg.canonical_row_id) != null;
         if (replaceLedger && onFile) noteChangedRow(selId.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number }, purchaseDate, maxTotal, maxCuotas);
-        assertPlanWriteCurrency(accountId, "installment ledger merge (plan insert)");
         insP.run({
           account_id: accountId,
           card_group: agg.card_group,
@@ -538,7 +549,8 @@ function mergeInstallmentLedgerInSession(
           parser_row_id_sample: first.line.document.line_id,
           source_pdf_sample: first.statement.document.trim() || null,
           purchase_date: purchaseDate,
-          total_amount_clp: maxTotal,
+          total_amount: maxTotal,
+          currency,
           cuotas_totales: maxCuotas,
           merchant,
           description_merged: first.line.description,
@@ -562,11 +574,10 @@ function mergeInstallmentLedgerInSession(
         if (!onFile) createdPlanIds.add(pid);
       } else {
         if (replaceLedger) noteChangedRow({ id: pid }, purchaseDate, maxTotal, maxCuotas);
-        assertPlanWriteCurrency(accountId, "installment ledger merge (plan update)");
         db.prepare(
           `UPDATE cc_installment_purchases SET
              purchase_date = @purchase_date,
-             total_amount_clp = @total_amount_clp,
+             total_amount = @total_amount,
              cuotas_totales = @cuotas_totales,
              merchant = COALESCE(NULLIF(merchant, ''), @merchant),
              description_merged = COALESCE(NULLIF(description_merged, ''), @description_merged),
@@ -578,7 +589,7 @@ function mergeInstallmentLedgerInSession(
         ).run({
           id: pid,
           purchase_date: purchaseDate,
-          total_amount_clp: maxTotal,
+          total_amount: maxTotal,
           cuotas_totales: maxCuotas,
           merchant,
           description_merged: first.line.description,
@@ -633,14 +644,14 @@ function mergeInstallmentLedgerInSession(
         const ct = inst.count;
         const cuota_total = ct != null && ct > 0 ? ct : maxCuotas;
 
-        assertPlanWriteCurrency(accountId, "installment ledger merge (cuota payment)");
         insPay.run({
           purchase_id: pid,
           pay_by_date: payBy,
           statement_date: statement.close.trim() || null,
           statement_period_month: billingMonthForCcStatement({ statement_date: statement.close, period_to: statement.period_to }),
           source_pdf: statement.document.trim() || null,
-          amount_clp: cuotaAmt,
+          amount: cuotaAmt,
+          currency,
           cuota_current,
           cuota_total,
           parser_row_id: line.document.line_id,

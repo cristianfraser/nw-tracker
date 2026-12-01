@@ -3,9 +3,10 @@
  * facturación module's (`cards/facturacion.ts`).
  */
 import { db } from "./db.js";
-import { currencySmallestCoin, isHomeCurrency } from "./displayUnits.js";
+import { currencySmallestCoin } from "./displayUnits.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
 import { foreignBilledFromStatementLines } from "./ccForeignStatementBilled.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { FEED_CLOSE_COLUMNS_SQL, feedBillingCloseForMonth, feedCloseFromDbRow, type CcFeedBillingClose } from "./cards/facturacion.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -115,10 +116,11 @@ export function recordFeedBillingClose(
  * The SALDO INICIAL row is the statement's «Monto total facturado» by definition — verified on the
  * July 2026 ·0901 close in both currencies (9xx.xxx CLP, US$xxx,xx on the feed and on the PDFs) —
  * and it is dated at the statement's close. A disagreement means one of the two parses is wrong.
- * A foreign statement with no printed total (the JSON USD side's all-null header) is compared by
+ * A foreign-side statement with no printed total (the JSON USD side's all-null header) is compared by
  * what its lines bill (`foreignBilledFromStatementLines`, the figure its facturación row shows): a line
  * read in the wrong direction (the 09/10/2026 MONTO CANCELADO came in as a positive charge)
- * fails here. A peso statement with no printed total is not compared.
+ * fails here. A statement in the card's billing frame (`cardBillingCurrency`) with no printed total is
+ * not compared; a foreign side's with none is compared through its lines.
  */
 export function feedCloseStatementMismatches(
   accountId: number,
@@ -140,7 +142,8 @@ export function feedCloseStatementMismatches(
         continue;
       }
       const printed =
-        st.monto_facturado ?? (isHomeCurrency(st.currency) ? null : foreignBilledFromStatementLines(st.id, st.currency));
+        st.monto_facturado ??
+        (st.currency === cardBillingCurrency(accountId) ? null : foreignBilledFromStatementLines(st.id, st.currency));
       const observed = close.saldo_inicial[st.currency];
       // Nothing to compare: a statement with no printed total, or a currency the feed did not
       // show (its tab failed, or the card never billed in it).

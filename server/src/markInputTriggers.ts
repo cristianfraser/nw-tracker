@@ -547,8 +547,24 @@ const SPECS_377: readonly TriggerSpec[] = SPECS_334.map((s) =>
   s.table === "fund_unit_daily" ? { ...s, watch: [...s.watch, "cert_scratch"] } : s
 );
 
+/**
+ * Migration 396 (frozen): a plan, its cuotas and its prepayment state an amount and its currency
+ * (`total_amount` / `amount` + `currency`) instead of a peso-named column; the hook rewrote the
+ * installed triggers in place (`migrationHooks/planAmountCurrency396.ts`), to these watch lists.
+ */
+const PLAN_AMOUNT_COLUMNS_396: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  cc_installment_purchases: { total_amount_clp: ["total_amount", "currency"] },
+  cc_installment_payments: { amount_clp: ["amount", "currency"] },
+  cc_plan_prepayments: { amount_clp: ["amount", "currency"] },
+};
+
+const SPECS_396: readonly TriggerSpec[] = SPECS_377.map((s) => {
+  const renames = PLAN_AMOUNT_COLUMNS_396[s.table];
+  return renames ? { ...s, watch: s.watch.flatMap((c) => renames[c] ?? [c]) } : s;
+});
+
 /** The newest mark specs: what the database logs now, and the trim rule of each logged table. */
-export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = SPECS_377;
+export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = SPECS_396;
 
 /** Migration 377 hook: the `fund_unit_daily` triggers over its new column (only that table's, as in 332). */
 export function runMarkInputChangeTriggers377(dbi: DatabaseType): void {
@@ -653,6 +669,8 @@ const DROPPED_LOGGED_TABLES: ReadonlySet<string> = new Set([
   "mortgage_sheet_imports",
   // The billing-month snapshot went long (migration 320: cc_billing_month_metrics).
   "cc_billing_month_balances",
+  // Never written (migration 396).
+  "cc_billing_facturado_placeholders",
 ]);
 
 export const WRITE_LOGGED_TABLES: readonly string[] = [

@@ -28,7 +28,7 @@ describe("ccCrossImportDedupe", () => {
     const purchase = {
       id: 1,
       purchase_date: "2026-05-19",
-      total_amount_clp: 492_000,
+      total_amount: 492_000,
       cuotas_totales: 12,
       merchant: "MERCADOPAGO*MIBICIO",
       twin_index: 0,
@@ -66,7 +66,7 @@ describe("ccCrossImportDedupe", () => {
     const purchase = {
       id: 2,
       purchase_date: "2026-06-28",
-      total_amount_clp: 92_918,
+      total_amount: 92_918,
       cuotas_totales: 6,
       merchant: "TGR",
       twin_index: 0,

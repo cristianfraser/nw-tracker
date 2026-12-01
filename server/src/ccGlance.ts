@@ -14,7 +14,7 @@
  *   configured cupo per currency (`credit_card_cupos`); the bank's own snapshot is evidence for the
  *   nightly check and never drawn here;
  * - the plan remainder by billing month (`installmentRemainderByFacturacionClp`, a frame amount:
- *   `assertPlanStorageCurrency`): one cuota segment per month, the open month first.
+ *   the plan rows state the card's frame): one cuota segment per month, the open month first.
  *
  * The billing currency is the card's frame (`cardBillingCurrency`): its figures count as they are,
  * every other currency is a foreign side.
@@ -46,7 +46,7 @@ import { installmentRemainderByFacturacionClp } from "./ccInstallmentLedgerDb.js
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { convertCurrency } from "./rates.js";
 
 export type CcGlanceAmount = { currency: string; amount: number };
@@ -327,9 +327,6 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
   const today = chileCalendarTodayYmd();
   const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;
   const owed = ccOwedByCurrency(accountId, today);
-  // The plan remainder is a frame amount: the plan tables hold pesos until wave 4, so a plan on a
-  // card in another frame throws here.
-  assertPlanStorageCurrency(accountId, billingCurrency);
   return ccGlanceFromInputs({
     accountId,
     billingCurrency,

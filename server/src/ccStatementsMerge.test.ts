@@ -109,9 +109,9 @@ describe("importCcStatementsMerge", () => {
       const purchase = db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
              cuotas_totales, merchant, source
-           ) VALUES (?, 'santander', 'vitest-cc-merge-overlap-canonical', '2026-05-19', 492000, 12, 'Overlap fixture merchant', 'manual')`
+           ) VALUES (?, 'santander', 'vitest-cc-merge-overlap-canonical', '2026-05-19', 492000, 'clp', 12, 'Overlap fixture merchant', 'manual')`
         )
         .run(accountId);
       purchaseId = Number(purchase.lastInsertRowid);

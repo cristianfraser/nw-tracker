@@ -3,18 +3,20 @@ import { cancelledInstallmentPurchaseIdsForAccount } from "../../src/ccInstallme
 import { isStatementSourceKind } from "../../src/ccStatementSourceKind.js";
 import { listCcStatementsForAccount } from "../../src/ccStatementsDb.js";
 import { db } from "../../src/db.js";
-import { lineCuotaClpSql } from "../../src/cards/lineAmountSql.js";
+import { roundToCurrency } from "../../src/displayUnits.js";
+import { cardBillingCurrency } from "../../src/cards/cardCurrencies.js";
 
+/** Every figure in the card's billing frame (`cardBillingCurrency`), the currency its plans state. */
 export type CcBilledCuotasMonth = {
   billing_month: string;
-  /** Σ printed cuotas (installment lines with cuota ≥ 1) on the facturación's CLP statements. */
-  billed_clp: number;
+  /** Σ printed cuotas (installment lines in the frame with cuota ≥ 1) on the facturación's frame statements. */
+  billed: number;
   /** The ledger's cuota a pagar for the facturación (plan schedule). */
   cuota_a_pagar: number;
   /** Cuotas of nota-cancelled plans billed that month: printed, but out of the schedule by design. */
-  cancelled_clp: number;
+  cancelled: number;
   /** billed − cuota a pagar − cancelled; 0 when the ledger carries every plan the statement bills. */
-  unexplained_clp: number;
+  unexplained: number;
 };
 
 /**
@@ -23,15 +25,16 @@ export type CcBilledCuotasMonth = {
  * once for several identical purchases) shows up as an unexplained residual.
  */
 export function ccBilledCuotasIdentity(accountId: number): CcBilledCuotasMonth[] {
+  const frame = cardBillingCurrency(accountId);
   const sumPrintedCuotas = db.prepare(
-    `SELECT COALESCE(SUM(${lineCuotaClpSql("")}), 0) AS clp FROM cc_statement_lines
-     WHERE statement_id = ? AND installment_flag = 1 AND nro_cuota_current >= 1`
+    `SELECT COALESCE(SUM(cuota_amount), 0) AS billed FROM cc_statement_lines
+     WHERE statement_id = ? AND currency = ? AND installment_flag = 1 AND nro_cuota_current >= 1`
   );
   const billedByMonth = new Map<string, number>();
   for (const st of listCcStatementsForAccount(accountId)) {
-    if (st.currency === "usd" || !st.billing_month || !isStatementSourceKind(st.source_kind)) continue;
-    const { clp } = sumPrintedCuotas.get(st.id) as { clp: number };
-    billedByMonth.set(st.billing_month, (billedByMonth.get(st.billing_month) ?? 0) + clp);
+    if (st.currency !== frame || !st.billing_month || !isStatementSourceKind(st.source_kind)) continue;
+    const { billed } = sumPrintedCuotas.get(st.id, frame) as { billed: number };
+    billedByMonth.set(st.billing_month, roundToCurrency((billedByMonth.get(st.billing_month) ?? 0) + billed, frame));
   }
 
   const cancelledByMonth = new Map<string, number>();
@@ -39,13 +42,13 @@ export function ccBilledCuotasIdentity(accountId: number): CcBilledCuotasMonth[]
   if (cancelledIds.length > 0) {
     const rows = db
       .prepare(
-        `SELECT statement_period_month AS ym, SUM(amount_clp) AS clp FROM cc_installment_payments
+        `SELECT statement_period_month AS ym, SUM(amount) AS amount FROM cc_installment_payments
          WHERE purchase_id IN (${cancelledIds.map(() => "?").join(",")})
            AND (parser_row_id IS NULL OR parser_row_id NOT LIKE 'synthetic:%')
          GROUP BY statement_period_month`
       )
-      .all(...cancelledIds) as { ym: string | null; clp: number }[];
-    for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, r.clp);
+      .all(...cancelledIds) as { ym: string | null; amount: number }[];
+    for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, roundToCurrency(r.amount, frame));
   }
 
   return billingDetailCacheForAccount(accountId)
@@ -56,10 +59,10 @@ export function ccBilledCuotasIdentity(accountId: number): CcBilledCuotasMonth[]
       const cancelled = cancelledByMonth.get(f.billing_month) ?? 0;
       return {
         billing_month: f.billing_month,
-        billed_clp: billed,
+        billed,
         cuota_a_pagar: cuotaAPagar,
-        cancelled_clp: cancelled,
-        unexplained_clp: billed - cuotaAPagar - cancelled,
+        cancelled,
+        unexplained: roundToCurrency(billed - cuotaAPagar - cancelled, frame),
       };
     })
     .sort((a, b) => a.billing_month.localeCompare(b.billing_month));

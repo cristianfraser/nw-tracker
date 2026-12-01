@@ -22,19 +22,19 @@ const fmt = (n: number) => n.toLocaleString("es-CL");
 let unexplained = 0;
 for (const accountId of accountIds) {
   const months = ccBilledCuotasIdentity(accountId);
-  const cancelled = months.filter((m) => m.cancelled_clp !== 0);
-  const bad = months.filter((m) => m.unexplained_clp !== 0);
+  const cancelled = months.filter((m) => m.cancelled !== 0);
+  const bad = months.filter((m) => m.unexplained !== 0);
   console.log(
     `account ${accountId}: ${months.length} closed facturaciones, ` +
       `${cancelled.length} with nota-cancelled cuotas, ${bad.length} unexplained`
   );
   for (const m of cancelled) {
-    console.log(`  ${m.billing_month}  nota-cancelled cuotas ${fmt(m.cancelled_clp)} (by design)`);
+    console.log(`  ${m.billing_month}  nota-cancelled cuotas ${fmt(m.cancelled)} (by design)`);
   }
   for (const m of bad) {
     console.log(
-      `  ${m.billing_month}  billed ${fmt(m.billed_clp)}  cuota a pagar ${fmt(m.cuota_a_pagar)}` +
-        `  UNEXPLAINED ${fmt(m.unexplained_clp)}`
+      `  ${m.billing_month}  billed ${fmt(m.billed)}  cuota a pagar ${fmt(m.cuota_a_pagar)}` +
+        `  UNEXPLAINED ${fmt(m.unexplained)}`
     );
   }
   unexplained += bad.length;

@@ -18,7 +18,7 @@ import { historyTierMemo, historyTrimByDay } from "./cacheRegistry.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import { holdingPriceAt, instrumentNativeValue, type InstrumentHolding } from "./holdingPrices.js";
 import { accountProfileOptional, type AccountProfile, type Holding } from "./accountProfile.js";
-import { cardValueInUnit } from "./cardValueInUnit.js";
+import { cardNativeValueInUnit } from "./cardValueInUnit.js";
 import { optionContractsThroughDate } from "./optionPosition.js";
 import type { CurrencyCode } from "./rates.js";
 import { convertValue, type ValueSide } from "./valueConvert.js";
@@ -315,7 +315,7 @@ export function qtyMarkValueIn(
 ): number | null {
   const native = qtyMarkNativeValue(mark, ymd, now);
   if (!native) return null;
-  if (accountProfileOptional(accountId)?.quantity.kind === "card") return cardValueInUnit(accountId, native.value, ymd, unit, now);
+  if (accountProfileOptional(accountId)?.quantity.kind === "card") return cardNativeValueInUnit(accountId, native, ymd, unit, now);
   const out = convertValue(native.value, native.currency, unit, ymd, side, now);
   if (out == null && mark.asset.kind === "coin") {
     throw new Error(

@@ -55,7 +55,7 @@ import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.
 const findContractCanonical = db.prepare(
   `SELECT canonical_row_id, merchant FROM cc_installment_purchases
    WHERE account_id = ? AND card_group = ? AND purchase_date = ?
-     AND cuotas_totales = ? AND total_amount_clp = ?`
+     AND cuotas_totales = ? AND total_amount = ?`
 );
 
 /**

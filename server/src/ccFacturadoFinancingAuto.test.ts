@@ -58,8 +58,8 @@ function plan(key: string, iso: string, total: number, merchant = "RECAUDACION E
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-         VALUES (?, 'A', ?, ?, ?, 3, ?, 'manual')`
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+         VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, 'manual')`
       )
       .run(financing, `${TAG}|${key}`, iso, total, `${merchant} ${key}`).lastInsertRowid
   );
@@ -297,7 +297,7 @@ describe("facturado paid with purchases on another card", () => {
     const records = listCcFacturadoFinancingLinks().filter((l) => l.financed_account_id === financed);
     const may = records.find((r) => r.financed_billing_month === "2036-05")!;
     expect(may.financing).toHaveLength(1);
-    expect(may.charges?.map((c) => c.amount_clp)).toEqual([1_000_000]);
+    expect(may.charges?.map((c) => c.amount)).toEqual([1_000_000]);
     expect(records.some((r) => r.financed_billing_month === "2036-08")).toBe(false);
 
     const transfer = getCcExpenseCategoryBySlug("checking_internal_transfer")!;

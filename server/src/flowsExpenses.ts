@@ -2,7 +2,7 @@ import { requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
 import { convertCurrency } from "./rates.js";
 import { currencySmallestCoin, roundToCurrency, isHomeCurrency, HOME_CURRENCY } from "./displayUnits.js";
-import { assertFrameIsPlanStorage, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 import type {
   FlowCcExpenseLineRow as WireExpenseLine,
@@ -601,7 +601,7 @@ export function buildCcExpenseLines(
 
       amount_usd: amountUsd,
 
-      ...(row.statement_currency === "usd" && row.amount_orig != null // convention-ok: the statement prints an origin amount only on dollar statements, labeled pesos or dollars
+      ...(row.statement_currency === "usd" && row.amount_orig != null // convention-ok: the Santander international (dollar) statement prints an original-currency amount (ccOriginCurrency.ts); no other statement does
         ? { amount_orig: row.amount_orig, amount_orig_currency: origCurrencyLabel(row.orig_currency) }
         : {}),
 
@@ -1243,10 +1243,11 @@ export function markFinancingCostLines<L extends ExpenseLineProjected>(
  * Every card line states its value in its card's billing frame (`billing_value`) and a cuota line
  * its plan's total there (`installment_total`). A statement line (and its pieces) carries the value
  * its builder computed; every other card line — a plan's cuotas and «Total» row, a financed
- * purchase's slices — is built from the peso-named card storage (the plan tables, the facturado
- * financing), which is a frame figure only while the frame is that storage's currency
- * (`assertFrameIsPlanStorage`). On a peso frame a line's pesos ARE its frame value: a step that
- * changed one without the other throws here. Non-card lines have no billing figure.
+ * purchase's slices — is built in pesos by the plan line builders (`amount_clp`,
+ * `installment_total_clp`, from the plan rows and the facturado financing), which is a frame figure
+ * only on a card whose frame is pesos (`assertCardFrameIsHome`): a plan line of a card in another
+ * frame throws here. On a peso frame a line's pesos ARE its frame value: a step that changed one
+ * without the other throws here. Non-card lines have no billing figure.
  */
 export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: readonly L[]): (L & Pick<ExpenseLineBilled, "installment_total">)[] {
   const frames = new Map<number, string>();
@@ -1270,11 +1271,11 @@ export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: rea
         throw new Error(`${what}: billing value ${billing.value} ≠ its pesos ${l.amount_clp} on a peso frame (a step changed one without the other)`);
       }
     } else {
-      assertFrameIsPlanStorage(l.account_id, what, frame);
+      assertCardFrameIsHome(l.account_id, what);
       billing = { value: l.amount_clp, currency: frame };
     }
     const installment_total =
-      planTotal == null ? null : { value: planTotal, currency: assertFrameIsPlanStorage(l.account_id, `${what} plan total`, frame) };
+      planTotal == null ? null : (assertCardFrameIsHome(l.account_id, `${what} plan total`), { value: planTotal, currency: frame });
     return { ...l, billing_value: billing, installment_total };
   });
 }

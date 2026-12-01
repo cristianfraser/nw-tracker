@@ -18,7 +18,7 @@ describe("ledgerInstallmentsPaid", () => {
       canonical_row_id: "mk-webpay-test",
       card_group: "A",
       purchase_date: "2025-02-10",
-      total_amount_clp: 1_200_000,
+      total_amount: 1_200_000, currency: "clp",
       cuotas_totales: 12,
       merchant: "MK WEBPAY.CL",
       description_merged: "MK WEBPAY.CL",
@@ -36,7 +36,7 @@ describe("ledgerInstallmentsPaid", () => {
       statement_period_month: stmtMonthFromPayBy(`2025-${String(idx + 2).padStart(2, "0")}-25`),
       period_to_join: null,
       source_pdf: null,
-      amount_clp: 100_000,
+      amount: 100_000, currency: "clp",
       cuota_current: idx + 1,
       cuota_total: null,
     }));
@@ -48,7 +48,7 @@ describe("ledgerInstallmentsPaid", () => {
       statement_period_month: "2026-01",
       period_to_join: null,
       source_pdf: null,
-      amount_clp: 100_000,
+      amount: 100_000, currency: "clp",
       cuota_current: null,
       cuota_total: null,
     });
@@ -84,14 +84,14 @@ describe("ccInstallmentsDbApiPayload", () => {
     const insPurchase = db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, NULL, 'pdf')`
     );
     insPurchase.run(master.id, "dup-1", "2025-02-26", 120_000, 3, "VITEST DUP", "VITEST DUP");
     insPurchase.run(master.id, "dup-2", "2025-02-26", 120_000, 3, "VITEST DUP", "VITEST DUP");
     const rows = db
       .prepare(
-        `SELECT id, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, twin_index, source
+        `SELECT id, canonical_row_id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, source
          FROM cc_installment_purchases
          WHERE account_id = ? AND canonical_row_id IN ('dup-1','dup-2') ORDER BY id`
       )
@@ -100,7 +100,7 @@ describe("ccInstallmentsDbApiPayload", () => {
       source: string;
       canonical_row_id: string;
       purchase_date: string;
-      total_amount_clp: number;
+      total_amount: number;
       cuotas_totales: number;
       merchant: string | null;
       twin_index: number;
@@ -122,8 +122,8 @@ describe("ccInstallmentsDbApiPayload", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, NULL, 'pdf')`
     ).run(master.id, "cancelled-1", "2025-02-07", 54_990, 6, "MP MERCADO LIBRE", "MP MERCADO LIBRE");
     const pid = (
       db.prepare(

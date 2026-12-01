@@ -15,8 +15,9 @@ import type { FlowSourceTable } from "./flowKeyResolve.js";
  * migration that reinstalls the trigger it changes. Pure: no `db` import (it loads with `db.ts`).
  *
  * The manual-expense and income-entry triggers are the exception: migration 316 installed its own
- * text for them (see the comment on `manualFlowValues`), so `currentFlowInsertTriggerSql` is the
- * installed trigger only for `movements`, `cc_statement_lines` and `cc_installment_purchases`.
+ * text for them (see the comment on `manualFlowValues`), and migration 396 rewrote the plan's in
+ * place (see `planFlowValues`), so `currentFlowInsertTriggerSql` is the installed trigger only for
+ * `movements` and `cc_statement_lines`.
  */
 
 const UNKNOWN_PARTY = `(SELECT id FROM outside_parties WHERE source = 'system' AND name_key = 'unknown')`;
@@ -73,6 +74,12 @@ function lineFlowValues(a: string): string {
     abs(COALESCE(${amount}, 0)), (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id), NULL, NULL, ${a}.merchant`;
 }
 
+/*
+ * A plan's values as migrations 279–395 knew the table (`total_amount_clp`, always pesos). Migration
+ * 396 gave it `total_amount` + `currency` and rewrote the installed insert trigger to read them
+ * (`migrationHooks/planAmountCurrency396.ts`); a later migration that re-installs that trigger must
+ * write its own values, not reuse these.
+ */
 function planFlowValues(a: string): string {
   return `'card_purchase', ${a}.account_id, NULL, NULL, ${UNKNOWN_PARTY}, ${a}.purchase_date, ${a}.total_amount_clp, 'clp',
     NULL, NULL, ${a}.merchant`;

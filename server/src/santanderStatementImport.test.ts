@@ -192,8 +192,8 @@ describe("santanderStatementImport", () => {
     if (id == null) return;
     db.prepare(
       `INSERT INTO cc_installment_purchases
-         (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-       VALUES (?, 'vitest-json', 'VITEST-JSON-R1', '2026-04-01', 60000, 6, 'MUEBLES VITEST', 'pdf')`
+         (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+       VALUES (?, 'vitest-json', 'VITEST-JSON-R1', '2026-04-01', 60000, 'clp', 6, 'MUEBLES VITEST', 'pdf')`
     ).run(id);
     expect(resolveJsonCuotaCanonicalRowId(id, "vitest-json", "2026-04-01", 60_000, 6, "MUEBLES VITEST")).toBe(
       "VITEST-JSON-R1"

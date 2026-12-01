@@ -11,7 +11,7 @@ const plan = (over: Partial<CardPlanForMatching> = {}): CardPlanForMatching => (
   source: "pdf",
   id: 1,
   purchase_date: "2026-06-30",
-  total_amount_clp: 300_000,
+  total_amount: 300_000,
   cuotas_totales: 3,
   merchant: "TIENDA EJEMPLO",
   twin_index: 0,
@@ -48,7 +48,7 @@ describe("purchases: a plan's first cuota month", () => {
     statement_date: null,
     statement_period_month: null,
     period_to_join: null,
-    amount_clp: 10_000,
+    amount: 10_000, currency: "clp",
     cuota_current: null,
     ...over,
   });

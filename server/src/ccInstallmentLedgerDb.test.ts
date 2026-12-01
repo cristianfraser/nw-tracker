@@ -29,7 +29,7 @@ describe("filterLedgerPurchasesForSchedule", () => {
         canonical_row_id: "a",
         card_group: "A",
         purchase_date: "2024-12-03",
-        total_amount_clp: 109_990,
+        total_amount: 109_990, currency: "clp",
         cuotas_totales: 12,
         merchant: "APPLE.COM CL APPLE N/CUOTAS PRECIO",
         description_merged: null,
@@ -43,7 +43,7 @@ describe("filterLedgerPurchasesForSchedule", () => {
         canonical_row_id: "b",
         card_group: "A",
         purchase_date: "2024-12-03",
-        total_amount_clp: 109_990,
+        total_amount: 109_990, currency: "clp",
         cuotas_totales: 12,
         merchant: "APPLE.COM CL APPLE",
         description_merged: null,
@@ -64,7 +64,7 @@ describe("filterLedgerPurchasesForSchedule", () => {
         canonical_row_id: "latam",
         card_group: "A",
         purchase_date: "2025-01-20",
-        total_amount_clp: 1_856_030,
+        total_amount: 1_856_030, currency: "clp",
         cuotas_totales: 3,
         merchant: "LATAM.COM XP INTER TRES CUOTAS PREC",
         description_merged: null,
@@ -88,8 +88,8 @@ describe("installment ledger cupo (synthetic)", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', 'cupo-synth', NULL, NULL, NULL, ?, ?, ?, 'VITEST CUPO', 'VITEST CUPO', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', 'cupo-synth', NULL, NULL, NULL, ?, ?, 'clp', ?, 'VITEST CUPO', 'VITEST CUPO', NULL, 'pdf')`
     // The 1st: never after today, so the walk to today counts it whatever the date.
     ).run(accountId, `${nowYm}-01`, 1_200_000, 3);
   }
@@ -146,9 +146,9 @@ describe("installment ledger cupo (synthetic)", () => {
       // A plan that finished billing in May: the timeline runs on to the current month only.
       db.prepare(
         `INSERT INTO cc_installment_purchases (
-           account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+           account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
            merchant, description_merged, source
-         ) VALUES (?, 'A', 'cupo-synth', '2026-03-05', 300000, 3, 'VITEST CUPO', 'VITEST CUPO', 'pdf')`
+         ) VALUES (?, 'A', 'cupo-synth', '2026-03-05', 300000, 'clp', 3, 'VITEST CUPO', 'VITEST CUPO', 'pdf')`
       ).run(accountId);
       const months = [...installmentRemainingClpByCalendarMonth(accountId).keys()];
       expect(months.at(-1)).toBe("2026-09");

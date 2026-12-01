@@ -6,7 +6,6 @@ import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments
 import { facturacionForeignRates, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
 import { cardOwedInFrameAtYmd } from "./ccInstallmentDebtDaily.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
-import { assertPlanStorageCurrency, assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
 // Cards billed in dollars: `cardBillingCurrency` answers the issuer's primary currency.
@@ -100,19 +99,24 @@ describe("a card billed in dollars (frame usd)", () => {
     }
   });
 
-  it("refuses to write a cuota plan, though the card has none yet", () => {
-    // The read guard says nothing while no plan row exists; the write guard throws before any.
-    expect(() => assertPlanStorageCurrency(card)).not.toThrow();
-    expect(() => assertPlanWriteCurrency(card, "vitest")).toThrow(/bills in USD .* need wave 4/);
-    expect(() =>
-      createManualCcInstallmentPurchase(card, {
-        purchase_date: "2097-03-01",
-        total_amount_clp: 300,
-        cuotas_totales: 3,
-        merchant: "VITEST PLAN",
-      })
-    ).toThrow(/createManualCcInstallmentPurchase: card \d+ bills in USD/);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_purchases WHERE account_id = ?`).get(card)).toEqual({ n: 0 });
+  it("writes a hand-made cuota plan in the card's dollars, to the cent and no finer", () => {
+    const { id } = createManualCcInstallmentPurchase(card, {
+      purchase_date: "2097-03-01",
+      total_amount: 300.05,
+      cuotas_totales: 3,
+      merchant: "VITEST PLAN",
+    });
+    try {
+      expect(db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({
+        total_amount: 300.05,
+        currency: "usd",
+      });
+      expect(() =>
+        createManualCcInstallmentPurchase(card, { purchase_date: "2097-03-01", total_amount: 300.055, cuotas_totales: 3, merchant: "VITEST PLAN" })
+      ).toThrow(/more decimals than USD/);
+    } finally {
+      db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
+    }
   });
 });
 

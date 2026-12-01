@@ -12,7 +12,7 @@ import {
   type CcOwedNative,
 } from "./ccBillingBalances.js";
 import { cardLineNativeAmount, debtCardLineFrameAmount, debtFrameAmount, debtFramePerUnit, debtFrameRates, REAL_DEBT_FRAME_RATES, type DebtFrameRates } from "./ccExpenseAmountClp.js";
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import {
   accountHasStatementsIn,
   cardForeignCurrencies,
@@ -281,11 +281,10 @@ export type CcCupoFrame = {
 
 /**
  * The cupo frame of one card, in its billing frame (`cardBillingCurrency`; plan amounts are in it
- * by definition, `assertPlanStorageCurrency`). `ledgerMonths` is the plan schedule by facturación,
+ * by definition: each plan row states it, the plan readers refusing any other). `ledgerMonths` is the plan schedule by facturación,
  * full history (the detalle's cuota-a-pagar source): what a provisional close billed is read from it.
  */
 export function ccCupoFrame(accountId: number, ledgerMonths: readonly CcInstallmentMonthRow[]): CcCupoFrame {
-  assertPlanStorageCurrency(accountId);
   const inactive = cardStoppedBilling(accountId);
   // Closed at the bank, statement pending: a row even without bucket lines, statement-framed.
   const provisionalMonths = inactive
@@ -732,9 +731,15 @@ export function buildBillingDetailByMonth(
 
 /**
  * The uniform stand-in rates of the split passes, in frame units per foreign unit: multiples of
- * 100, so a currency counted to the cent converts exactly in any frame counted to the cent or coarser.
+ * 100 (10^SPLIT_RATE_EXACT_DIGITS), so an amount of a foreign currency with d minor digits converts
+ * to an exact multiple of 10^(2 − d) frame units — a whole frame coin, no rounding, exactly while d
+ * is at most the frame's minor digits + 2 (a cent-counted currency in a peso frame; up to four
+ * digits in a cent-counted frame). {@link splitStatementFrameByCurrency} throws on a currency with
+ * more.
  */
 export const SPLIT_RATES = [900, 1000, 1100] as const;
+/** Every {@link SPLIT_RATES} rate is a multiple of 10 to this power. */
+const SPLIT_RATE_EXACT_DIGITS = 2;
 
 /** One foreign currency's pass of the split: the balances by month with it at 900 and at 1100. */
 export type StatementFrameSplitLeg = {
@@ -758,6 +763,16 @@ export function splitStatementFrameByCurrency(
   what: string
 ): Map<string, CcOwedNative> {
   const frameScale = 10 ** currencyMinorDigits(frame);
+  for (const leg of legs) {
+    const digits = currencyMinorDigits(leg.currency);
+    if (digits > currencyMinorDigits(frame) + SPLIT_RATE_EXACT_DIGITS) {
+      throw new Error(
+        `${what}: ${leg.currency.toUpperCase()} is counted in ${digits} minor digits — at the split's stand-in rates ` +
+          `(${SPLIT_RATES.join(" / ")}) its amounts do not convert exactly into ${frame.toUpperCase()} ` +
+          `(${currencyMinorDigits(frame)} minor digits), so the statement frame cannot be split by currency`
+      );
+    }
+  }
   const coins = (v: number): number => Math.round(v * frameScale);
   const out = new Map<string, CcOwedNative>();
   for (const [month, bMid] of mid) {

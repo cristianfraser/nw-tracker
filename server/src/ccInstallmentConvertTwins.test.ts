@@ -176,7 +176,7 @@ describe("converting one of two identical purchases to cuotas", () => {
     ]);
   });
 
-  it("only a peso charge on a card that sells in cuotas converts", () => {
+  it("only a charge in the card's billing currency, on a card that sells in cuotas, converts", () => {
     const dollars = Number(
       db
         .prepare(
@@ -186,7 +186,7 @@ describe("converting one of two identical purchases to cuotas", () => {
         .run(bucket, MERCHANT).lastInsertRowid
     );
     // (The row does not offer it either: `expenseLineShapes.test.ts`.)
-    expect(() => setStatementLineCuotas(accountId, dollars, 3)).toThrow(/only a peso charge/);
+    expect(() => setStatementLineCuotas(accountId, dollars, 3)).toThrow(/only a charge in the card's billing currency/);
 
     // A card whose issuer has no cuota products (a US card).
     const usCard = createTempCardMaster({ issuer: "lonestar", last4: "6363", key: "vitest-twin-convert-us" });

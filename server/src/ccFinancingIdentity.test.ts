@@ -93,7 +93,7 @@ describe("card financing identity", () => {
         derived += Math.round(byMonth.get(bm) ?? 0);
         printed += statementSection3ChargesClp(accountId, bm);
       }
-      for (const plan of ccInstallmentInterestForAccount(accountId)) printed += plan.interest_clp;
+      for (const plan of ccInstallmentInterestForAccount(accountId)) printed += plan.interest;
       expect({ accountId, diff: derived - printed }).toEqual({ accountId, diff: 0 });
     }
   });

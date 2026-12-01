@@ -226,7 +226,7 @@ export type FlowCcExpenseLineRow = {
 
   line_role: CcExpenseLineRole;
 
-  /** Ledger total_amount_clp for installment lines (disambiguates same-identity purchase_keys). */
+  /** Ledger total_amount for installment lines (disambiguates same-identity purchase_keys). */
   installment_total_clp?: number | null;
 
   /** Installment-mode scope override (facturado-financing projection); default `both`. */

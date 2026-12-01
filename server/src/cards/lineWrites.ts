@@ -17,6 +17,7 @@
  * Planners (dedupe, mirror, planted, recurring, reconcile) only plan; the funnel applies their plans.
  */
 import { db } from "../db.js";
+import { cardBillingCurrency } from "./cardCurrencies.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
 import { keepingCcPaymentEvidence } from "../ccPaymentMirrorEvidence.js";
@@ -82,14 +83,18 @@ registerCardLineWriteFrame(CARD_LINE_WRITE_FRAME);
 export function plantFinancingPayment(accountId: number, parsed: CcListingParseResult): void {
   const planted = insertLines(accountId, parsed, "cc_financing_payment");
   const cardGroup = creditCardMasterMetaForAccount(accountId).cardGroup;
+  // A facturado-financing PAGO pays a facturado, which is in the paid card's billing frame.
+  const frame = cardBillingCurrency(accountId);
   for (const line of parsed.lines) {
-    if (line.currency !== "clp" || line.amount >= 0) { // convention-ok: a facturado-financing PAGO is in pesos (the facturado it pays)
-      throw new Error(`Account ${accountId}: a planted financing PAGO must be a peso credit`);
+    if (line.currency !== frame || line.amount >= 0) {
+      throw new Error(
+        `Account ${accountId}: a planted financing PAGO must be a credit in the card's billing frame (${frame.toUpperCase()})`
+      );
     }
     recordPlantedPaymentLine(
       accountId,
       "cc_financing_payment",
-      { currency: "clp", amount: -line.amount, paid_on: line.transaction_date }, // convention-ok: a facturado-financing PAGO is in pesos
+      { currency: line.currency, amount: -line.amount, paid_on: line.transaction_date },
       webPasteLineDedupeKey(cardGroup, line),
       planted.inserted > 0
     );

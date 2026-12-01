@@ -490,17 +490,17 @@ describe("facturación proxy on a card ledger", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
              merchant, description_merged, source
-           ) VALUES (?, 'santander', 'vitest-proxy-plan', '2026-07-28', 30000, 3, 'VITEST PLAN', 'VITEST PLAN', 'pdf')`
+           ) VALUES (?, 'santander', 'vitest-proxy-plan', '2026-07-28', 30000, 'clp', 3, 'VITEST PLAN', 'VITEST PLAN', 'pdf')`
         )
         .run(accountId).lastInsertRowid
     );
     db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_clp,
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency,
          cuota_current, cuota_total
-       ) VALUES (?, '2026-09-10', '25/08/2026', '2026-08', ?, 10000, 1, 3)`
+       ) VALUES (?, '2026-09-10', '25/08/2026', '2026-08', ?, 10000, 'clp', 1, 3)`
     ).run(planId, AUG_SOURCE);
   });
 

@@ -1,5 +1,6 @@
 import { InputError } from "./inputError.js";
-import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
+import { cardPlanCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccCardGroupOrDefault, ccIssuerBySlug } from "./ccIssuers.js";
 import { db } from "./db.js";
@@ -25,16 +26,29 @@ import {
 import { firstCuotaBillingMonth, type CcCuotaPurchaseKind } from "./ccCuotaPurchaseKinds.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
-import { lineAmountClpSql } from "./cards/lineAmountSql.js";
 
 export type ManualCcPurchaseInput = {
   purchase_date: string;
-  total_amount_clp: number;
+  /** In the card's plan currency (its billing frame, `cardPlanCurrency`), at most to its coin. */
+  total_amount: number;
   cuotas_totales: number;
   merchant?: string;
   description?: string;
   card_group?: string;
 };
+
+/**
+ * A plan total typed or taken from a line, in the card's plan currency: positive and stated to the
+ * currency's coin at most (a peso total in whole pesos, a dollar total in cents) — anything finer is
+ * an input error, never rounded away.
+ */
+function planTotalInCurrency(amount: number, currency: string): number {
+  if (!Number.isFinite(amount) || amount <= 0) throw new InputError("principal and cuotas must be positive");
+  if (roundToCurrency(amount, currency) !== amount) {
+    throw new InputError(`the total has more decimals than ${currency.toUpperCase()} is counted in`);
+  }
+  return amount;
+}
 
 function parsePurchaseDateIso(raw: string): string | null {
   const t = String(raw ?? "").trim();
@@ -57,11 +71,11 @@ export function createManualCcInstallmentPurchase(
 ): { id: number; canonical_row_id: string; pieces_dropped: CardLinePiecesDropped[] } {
   const purchaseDate = parsePurchaseDateIso(input.purchase_date);
   if (!purchaseDate) throw new InputError("invalid purchase_date");
-  const principal = Math.trunc(input.total_amount_clp);
+  // A plan is a contract in the card's billing frame: written in that currency.
+  const currency = cardPlanCurrency(accountId);
+  const principal = planTotalInCurrency(input.total_amount, currency);
   const cuotas = Math.trunc(input.cuotas_totales);
-  if (principal <= 0 || cuotas <= 0) throw new InputError("principal and cuotas must be positive");
-
-  assertPlanWriteCurrency(accountId, "createManualCcInstallmentPurchase");
+  if (cuotas <= 0) throw new InputError("principal and cuotas must be positive");
   const canonical = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const cardGroup = ccCardGroupOrDefault(input.card_group);
   const merchant = String(input.merchant ?? input.description ?? "Compra manual").trim() || "Compra manual";
@@ -70,9 +84,9 @@ export function createManualCcInstallmentPurchase(
     const r = db
       .prepare(
         `INSERT INTO cc_installment_purchases (
-           account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+           account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
            cuotas_totales, merchant, description_merged, source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual')`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`
       )
       .run(
         accountId,
@@ -80,6 +94,7 @@ export function createManualCcInstallmentPurchase(
         canonical,
         purchaseDate,
         principal,
+        currency,
         cuotas,
         merchant,
         input.description?.trim() || null
@@ -133,13 +148,12 @@ export function updateManualCcInstallmentPurchase(
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be edited");
-  assertPlanWriteCurrency(accountId, "updateManualCcInstallmentPurchase");
   if (feedCreatedPlanIds().has(purchaseId)) throw new InputError("the bank's listing states this purchase's cuotas: it cannot be edited");
   // A plan converted from a line (its line on its flow) takes its day, principal and merchant from
   // the line: only the count is the plan's own.
   if (
     sourceLinesOfPlans(accountId).has(purchaseId) &&
-    (patch.purchase_date != null || patch.total_amount_clp != null || patch.merchant != null)
+    (patch.purchase_date != null || patch.total_amount != null || patch.merchant != null)
   ) {
     throw new InputError("a plan converted from a card line takes its date, amount and merchant from the line");
   }
@@ -155,9 +169,9 @@ export function updateManualCcInstallmentPurchase(
     fields.push("purchase_date = ?");
     params.push(iso);
   }
-  if (patch.total_amount_clp != null) {
-    fields.push("total_amount_clp = ?");
-    params.push(Math.trunc(patch.total_amount_clp));
+  if (patch.total_amount != null) {
+    fields.push("total_amount = ?");
+    params.push(planTotalInCurrency(patch.total_amount, cardPlanCurrency(accountId)));
   }
   if (patch.cuotas_totales != null) {
     fields.push("cuotas_totales = ?");
@@ -184,7 +198,7 @@ export function updateManualCcInstallmentPurchase(
 }
 
 const selStatementLineForConvert = db.prepare(`
-  SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${lineAmountClpSql("l")} AS amount_clp,
+  SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency,
          l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id
@@ -205,7 +219,8 @@ export function convertStatementLineToInstallmentPurchase(
         merchant: string | null;
         transaction_date: string | null;
         posting_date: string | null;
-        amount_clp: number | null;
+        amount: number | null;
+        currency: string;
         installment_flag: number;
         cuota_purchase_kind: CcCuotaPurchaseKind | null;
         account_id: number;
@@ -216,12 +231,16 @@ export function convertStatementLineToInstallmentPurchase(
   if (!line) throw new InputError("statement line not found");
   if (line.account_id !== accountId) throw new InputError("line does not belong to this account");
   if (line.installment_flag !== 0) throw new InputError("line is already an installment line");
-  // A plan is billed in pesos, on a card whose issuer sells in cuotas.
+  // A plan is a contract in the card's billing frame, on a card whose issuer sells in cuotas: only a
+  // charge in that currency converts.
   const issuerSlug = ccIssuerSlugForMasterAccount(accountId);
   const issuer = ccIssuerBySlug(issuerSlug);
   if (!issuer) throw new Error(`card ${accountId}: unknown issuer «${issuerSlug}»`);
   if (!issuer.installments) throw new InputError("this card has no purchases in cuotas");
-  if (!line.amount_clp || line.amount_clp <= 0) throw new InputError("only a peso charge can be paid in cuotas");
+  const amount = line.amount;
+  if (line.currency !== cardPlanCurrency(accountId) || amount == null || amount <= 0) {
+    throw new InputError("only a charge in the card's billing currency can be paid in cuotas");
+  }
 
   const purchaseDateIso =
     parseDdMmYyToIso(line.transaction_date ?? "") ??
@@ -250,7 +269,7 @@ export function convertStatementLineToInstallmentPurchase(
       accountId,
       {
         purchase_date: purchaseDateIso,
-        total_amount_clp: line.amount_clp!,
+        total_amount: amount,
         cuotas_totales: cuotas,
         merchant: line.merchant ?? undefined,
         card_group: line.card_group ?? undefined,

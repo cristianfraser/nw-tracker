@@ -19,24 +19,50 @@
  * under its frame (`recomputeCcBillingMonthBalances`), and the ordinary writer runs. No real card
  * qualifies; it repairs a generated (demo / dev) database without regenerating it.
  *
- * Report-first: without `--apply` the whole transaction is rolled back after printing.
+ * Report-first: without `--apply` the whole transaction is rolled back after printing. The report
+ * names, per non-peso card, every date left with only a peso `valuations` row (no anchor of its
+ * per-currency walk on that date): such a row is no anchor of that card's walk.
  *
- *   npx tsx scripts/restamp-cc-owed-anchors.ts [--apply]   (from server/)
+ * It opens whatever database db.ts resolves, and importing db.ts applies pending migrations even
+ * in report mode. Point it at a database explicitly:
+ *
+ *   NW_TRACKER_TEST_DB=<file under server/data/ or absolute path> npx tsx scripts/restamp-cc-owed-anchors.ts [--apply]
+ *
+ * (from server/; the non-peso repair is for generated demo / dev databases). It refuses to run
+ * without `NW_TRACKER_TEST_DB` unless `--primary` is given: the peso-anchor restamp on the primary
+ * database (.claude/rules/cards.md) is a legitimate operation, but it must be asked for by name.
+ *
+ *   npx tsx scripts/restamp-cc-owed-anchors.ts --primary [--apply]
  */
-import { db } from "../src/db.js";
-import { accountBucketKindSlug } from "../src/accountBucket.js";
-import { ccOwedIn, normalizedPostCloseLines, type CcOwedNative } from "../src/ccBillingBalances.js";
-import { cardBillingCurrency } from "../src/cards/cardCurrencies.js";
-import { recomputeCcBillingMonthBalances } from "../src/ccBillingMonthBalancesRecompute.js";
-import { HOME_CURRENCY } from "../src/displayUnits.js";
-import {
+import type { CcOwedNative } from "../src/ccBillingBalances.js";
+
+const primary = process.argv.includes("--primary");
+if (!process.env.NW_TRACKER_TEST_DB && !primary) {
+  console.error(
+    "restamp-cc-owed-anchors: set NW_TRACKER_TEST_DB=<database> to choose the database, or pass --primary to run on the " +
+      "primary database (importing db.ts applies its pending migrations, even in report mode)."
+  );
+  process.exit(2);
+}
+if (process.env.NW_TRACKER_TEST_DB && primary) {
+  console.error("restamp-cc-owed-anchors: --primary and NW_TRACKER_TEST_DB both given — pick one database.");
+  process.exit(2);
+}
+
+// Imported only after the database check: importing db.ts opens the database and migrates it.
+const { db } = await import("../src/db.js");
+const { accountBucketKindSlug } = await import("../src/accountBucket.js");
+const { ccOwedIn, normalizedPostCloseLines } = await import("../src/ccBillingBalances.js");
+const { cardBillingCurrency } = await import("../src/cards/cardCurrencies.js");
+const { recomputeCcBillingMonthBalances } = await import("../src/ccBillingMonthBalancesRecompute.js");
+const { HOME_CURRENCY } = await import("../src/displayUnits.js");
+const {
   ccLedgerStatementClosingPointsFrame,
   ccLedgerStatementClosingPointsNative,
   upsertCreditCardValuationsFromLedger,
   writeCcOwedAnchor,
-} from "../src/ccCreditCardValuations.js";
-import { planCount } from "../src/cards/purchases.js";
-
+} = await import("../src/ccCreditCardValuations.js");
+const { planCount } = await import("../src/cards/purchases.js");
 
 const apply = process.argv.includes("--apply");
 
@@ -123,12 +149,26 @@ function repairNonPesoFrameCard(a: { id: number; name: string }, frame: string):
   recomputeCcBillingMonthBalances(a.id);
   upsertCreditCardValuationsFromLedger(a.id);
   const v = valuationChanges(a.id, before);
+  // A peso valuation on a date with no anchor is no anchor of this card's per-currency walk: named, not touched.
+  const pesoOnly = (
+    db
+      .prepare(
+        `SELECT v.as_of_date FROM valuations v
+         WHERE v.account_id = ? AND NOT EXISTS (
+           SELECT 1 FROM cc_owed_anchors o WHERE o.account_id = v.account_id AND o.as_of_date = v.as_of_date
+         ) ORDER BY v.as_of_date`
+      )
+      .all(a.id) as { as_of_date: string }[]
+  ).map((r) => r.as_of_date);
   console.log(
     `#${a.id} ${a.name}: frame ${frame.toUpperCase()} — ${pesoAnchors.length} empty peso anchor row(s) dropped; ` +
       `anchors ${anchorsBefore} → ${currencyCounts("cc_owed_anchors", a.id)}; ` +
       `month metrics ${metricsBefore} → ${currencyCounts("cc_billing_month_metrics", a.id)}; ` +
       `valuations changed ${v.changed}/${v.total}` +
-      (v.changed ? `, largest ${Math.round(v.maxAbs).toLocaleString("en")} on ${v.maxDate}` : "")
+      (v.changed ? `, largest ${Math.round(v.maxAbs).toLocaleString("en")} on ${v.maxDate}` : "") +
+      (pesoOnly.length
+        ? `; ${pesoOnly.length} date(s) left with only a peso valuations row (no anchor): ${pesoOnly.join(", ")}`
+        : "")
   );
   return v.changed;
 }

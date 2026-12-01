@@ -48,8 +48,8 @@ describe("appendProjectedBillingDetailRows pay-frame", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', 'payframe-plan', NULL, NULL, NULL, '2030-01-05', 30000, 3, 'VITEST PAYFRAME', 'VITEST PAYFRAME', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', 'payframe-plan', NULL, NULL, NULL, '2030-01-05', 30000, 'clp', 3, 'VITEST PAYFRAME', 'VITEST PAYFRAME', NULL, 'pdf')`
     ).run(master.id);
     const pid = (
       db.prepare(
@@ -59,8 +59,8 @@ describe("appendProjectedBillingDetailRows pay-frame", () => {
     insertedPurchaseIds.push(pid);
     db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_clp, cuota_current, cuota_total, parser_row_id
-       ) VALUES (?, '2030-02-10', '20/01/2030', '2030-01', 'vitest-payframe.pdf', 10000, 1, 3, NULL)`
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+       ) VALUES (?, '2030-02-10', '20/01/2030', '2030-01', 'vitest-payframe.pdf', 10000, 'clp', 1, 3, NULL)`
     ).run(pid);
 
     const payload = ccInstallmentsDbApiPayload(master.id);

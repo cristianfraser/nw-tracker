@@ -122,7 +122,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       id: 1,
       account_id: 32,
       purchase_date: "2024-12-12",
-      total_amount_clp: 149_970,
+      total_amount: 149_970,
       cuotas_totales: 3,
       merchant: "8 BITS",
       twin_index: 0,

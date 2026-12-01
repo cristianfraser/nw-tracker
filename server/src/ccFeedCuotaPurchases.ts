@@ -14,8 +14,12 @@
  *  - Count unknown → the line stays (what is owed is the full principal from the purchase date
  *    either way) but is tagged `cuota_purchase_kind`, which keeps it out of the facturación's
  *    billed estimate and counts it as installment debt until the statement's plan supersedes it.
+ *
+ * The cuota kinds, their stamp tax («IMPTO. DECRETO LEY 3475», `cuotaCountFromStampTax`) and the
+ * rows they apply to are native to the Santander feed: Chilean cuota products, billed in pesos. The
+ * plan itself is written in its card's plan currency (`createManualCcInstallmentPurchase`), which
+ * the peso-only rows here meet on a peso card.
  */
-import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
@@ -123,9 +127,11 @@ export type CcFeedPlanCreated = {
 
 const insProvenance = db.prepare(
   `INSERT INTO cc_feed_installment_plans
-     (purchase_id, account_id, kind, cuotas_source, stamp_tax_clp, feed_file)
-   VALUES (?, ?, ?, ?, ?, ?)`
+     (purchase_id, account_id, kind, cuotas_source, stamp_tax, stamp_tax_currency, feed_file)
+   VALUES (?, ?, ?, ?, ?, ?, ?)`
 );
+// convention-ok: the Santander feed's stamp tax (decree-law 3475) is pesos by source
+const FEED_STAMP_TAX_CURRENCY = "clp";
 const updFirstDue = db.prepare(`UPDATE cc_installment_purchases SET first_due_month = ? WHERE id = ?`);
 
 /**
@@ -174,10 +180,9 @@ function createPlansInSession(
       billingMonthContainingPurchase(accountId, line.transaction_date)
     );
     const plan = db.transaction(() => {
-      assertPlanWriteCurrency(accountId, "feed cuota plans");
       const p = createManualCcInstallmentPurchase(accountId, {
         purchase_date: line.transaction_date,
-        total_amount_clp: principal,
+        total_amount: principal,
         cuotas_totales: cp.cuota_count!,
         merchant: line.merchant,
         card_group: meta.cardGroup,
@@ -189,6 +194,7 @@ function createPlansInSession(
         cp.kind,
         cp.count_source === "stamp_tax" ? "stamp_tax" : "feed_type",
         cp.stamp_tax_clp,
+        FEED_STAMP_TAX_CURRENCY,
         feedFile
       );
       return p;

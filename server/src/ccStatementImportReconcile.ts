@@ -135,8 +135,16 @@ function installmentCuotaCountsTowardOperaciones(row: CcReconcileRow): boolean {
   return (row.nro_cuota_current ?? 0) >= 1;
 }
 
+/**
+ * The statement's currency (a statement's rows carry one), which picks its layout's rules: pesos
+ * are the Chilean issuers' national statement layout (TOTAL OPERACIONES, the Santander and BCI
+ * «Monto Total Facturado» identities, cuota sections); any other currency — a Chilean card's
+ * international side, or the primary statement of a card billed in dollars or euros — follows the
+ * international layout (saldo + abono + compras = deuda). It is the layout, not the card's billing
+ * frame: a dollar-primary card's statement is an international one.
+ */
 function reconcileCurrencyFromRows(rows: readonly CcReconcileRow[]): string {
-  return rows.find((r) => !isHomeCurrency(r.currency))?.currency ?? "clp";
+  return rows.find((r) => !isHomeCurrency(r.currency))?.currency ?? "clp"; // convention-ok: the Chilean issuers' national statement layout is in pesos; no foreign row = that layout
 }
 
 function cuotaAmountClp(row: CcReconcileRow): number {
@@ -172,7 +180,7 @@ export function sumParsedSectionsClp(rows: readonly CcReconcileRow[]): CcParsedS
   let operacionesCredits = 0;
 
   for (const row of rows) {
-    if (row.currency !== "clp") continue; // convention-ok: the parsed-PDF reconcile rules are the Chilean statements' peso and dollar sections
+    if (row.currency !== "clp") continue; // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
     const dk = reconcileMovementDedupeKey(row);
     if (dk) {
       if (seenDedupe.has(dk)) continue;
@@ -354,7 +362,7 @@ export function reconcileBillingMonthMovements(
   const reconcileIssuer = reconcileIssuerForRows(facturadoRows);
   const bciLider = reconcileIssuer.slug === "bci";
 
-  if (currency === "clp" && opPdf != null) { // convention-ok: the parsed-PDF reconcile rules are the Chilean statements' peso and dollar sections
+  if (currency === "clp" && opPdf != null) { // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
     const actual = parsed.parsed_operaciones + parsed.parsed_operaciones_credits;
     add({
       code: "operaciones_lines",
@@ -367,7 +375,7 @@ export function reconcileBillingMonthMovements(
     });
   }
 
-  if (currency === "clp" && monto != null && monto > 0) { // convention-ok: the parsed-PDF reconcile rules are the Chilean statements' peso and dollar sections
+  if (currency === "clp" && monto != null && monto > 0) { // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
     if (bciLider) {
       const billed = parsed.parsed_operaciones + parsed.parsed_cargos_abonos;
       const tol = Math.max(TOL_CLP, Math.abs(monto) * reconcileIssuer.monto_facturado_tolerance_pct);
@@ -554,7 +562,7 @@ function isPaymentReconcileRow(row: CcReconcileRow): boolean {
 
 function reconcilePaymentRowsMatch(a: CcReconcileRow, b: CcReconcileRow): boolean {
   if (a.installment_flag || b.installment_flag) return false;
-  if (a.currency !== "clp" || b.currency !== "clp") return false; // convention-ok: the parsed-PDF reconcile rules are the Chilean statements' peso and dollar sections
+  if (a.currency !== "clp" || b.currency !== "clp") return false; // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
   if (!isPaymentReconcileRow(a) || !isPaymentReconcileRow(b)) return false;
   const absA = Math.abs(a.amount_clp);
   const absB = Math.abs(b.amount_clp);
@@ -563,7 +571,7 @@ function reconcilePaymentRowsMatch(a: CcReconcileRow, b: CcReconcileRow): boolea
 
 export function reconcilePurchaseRowsMatch(a: CcReconcileRow, b: CcReconcileRow): boolean {
   if (a.installment_flag || b.installment_flag) return false;
-  if (a.currency !== "clp" || b.currency !== "clp") return false; // convention-ok: the parsed-PDF reconcile rules are the Chilean statements' peso and dollar sections
+  if (a.currency !== "clp" || b.currency !== "clp") return false; // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
   const crossSource = Boolean(a.from_web_paste) !== Boolean(b.from_web_paste);
   if (isPaymentReconcileRow(a) || isPaymentReconcileRow(b)) {
     if (!crossSource) {
@@ -985,7 +993,7 @@ export function assertCcImportReconcilesOrThrow(
           continue;
         }
         if (
-          headerCurrency === "clp" && // convention-ok: the parsed-PDF reconcile rules are the Chilean statements' peso and dollar sections
+          headerCurrency === "clp" && // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
           (header.monto_facturado ?? 0) <= 0 &&
           (header.compras_cargos ?? 0) <= 0 &&
           header.pdf_total_operaciones == null

@@ -1,7 +1,7 @@
 import { loadMergedDepositInflowEventsBankDated } from "./accountDeposits.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { listClpCcPaymentEventsForAccount } from "./ccCuotaRetirement.js";
+import { listFramePaymentEventsForAccount } from "./ccCuotaRetirement.js";
 import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { db } from "./db.js";
@@ -273,10 +273,10 @@ describe("an undated header payment's legs", () => {
         [stmtId, 400_000, 0, false],
         [stmtId, 600_000, 0, false],
       ]);
-      const events = listClpCcPaymentEventsForAccount(ccId).filter((e) => e.iso.startsWith("2037-06"));
+      const events = listFramePaymentEventsForAccount(ccId).filter((e) => e.iso.startsWith("2037-06"));
       expect(events).toEqual([
-        { iso: "2037-06-03", clp: 400_000 },
-        { iso: "2037-06-10", clp: 600_000 },
+        { iso: "2037-06-03", amount: 400_000 },
+        { iso: "2037-06-10", amount: 600_000 },
       ]);
     } finally {
       db.prepare(`DELETE FROM movements WHERE id IN (?, ?)`).run(d1, d2);
@@ -775,10 +775,10 @@ describe("CLP payment evidence (mirror pairing and cuota retirement)", () => {
       expect(abonoCand?.blocked).toBe(false);
       expect(myCandidates().find((c) => c.out.movement_id === pagoPrefixOutId)).toBeUndefined();
 
-      const august = listClpCcPaymentEventsForAccount(ccId).filter(
+      const august = listFramePaymentEventsForAccount(ccId).filter(
         (e) => e.iso >= "2037-08-01" && e.iso <= "2037-08-31"
       );
-      expect(august).toEqual([{ iso: "2037-08-05", clp: 314159 }]);
+      expect(august).toEqual([{ iso: "2037-08-05", amount: 314159 }]);
     } finally {
       db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id = ?`).run(statementId);
       db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statementId);
@@ -799,7 +799,7 @@ describe("CLP payment evidence (mirror pairing and cuota retirement)", () => {
     );
     clearAggregationCache();
     try {
-      expect(() => listClpCcPaymentEventsForAccount(ccId!)).toThrow(/invalid monto_pagado_anterior_date/);
+      expect(() => listFramePaymentEventsForAccount(ccId!)).toThrow(/invalid monto_pagado_anterior_date/);
       expect(() => listCcPaymentMirrorCandidates()).toThrow(/invalid monto_pagado_anterior_date/);
     } finally {
       db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statementId);

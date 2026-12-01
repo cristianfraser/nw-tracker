@@ -8,7 +8,7 @@ import {
 import type { ExpenseDepositLinkDto } from "./expenseLineTypes.js";
 import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
 import { db } from "./db.js";
-import { assertFrameIsPlanStorage, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLineTypes.js";
 
@@ -186,9 +186,9 @@ export function applyCcFacturadoFinancingProjection(
   let nextSyntheticId = PROJECTION_SYNTHETIC_ID_BASE;
 
   for (const link of links) {
-    // The projection splits pesos (cuotas, charges and lines as the peso-named storage holds them)
-    // against the financed card's facturado: that is one frame only while it is the storage's.
-    assertFrameIsPlanStorage(link.financed_account_id, `financing link ${link.id} (financed card)`);
+    // The projection splits the expense lines' pesos (`amount_clp`) against the financed card's
+    // facturado and the charges, which are in that card's frame: one currency only on a peso card.
+    assertCardFrameIsHome(link.financed_account_id, `financing link ${link.id} (financed card)`);
     const financingKeys = new Set(
       link.financing.map((f) => `${f.account_id}|${f.purchase_key}`)
     );
@@ -242,7 +242,7 @@ export function applyCcFacturadoFinancingProjection(
     // A facturado paid partly in one charge (the matcher's `charges`, migration 297): the cuotas
     // financed only the rest, so each financed purchase spreads that share and keeps the remainder
     // in its own month, and interest is what the cuotas add on top of the financed principal.
-    const paidOutright = (link.charges ?? []).reduce((s, c) => s + c.amount_clp, 0);
+    const paidOutright = (link.charges ?? []).reduce((s, c) => s + c.amount, 0);
     let financedShare = 1;
     if (paidOutright > 0) {
       if (facturado == null || facturado <= paidOutright) {

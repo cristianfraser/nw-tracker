@@ -86,7 +86,7 @@ export function withExpenseLineShapes<L extends ShapeLine>(
       // Only a line of the open cycle (the card feed or a paste) or one the bank lists in cuotas without
       // the count asks for a cuota count; a statement's one-shot line is settled as printed (user
       // decision 2026-11-08, the pre-F12 rule).
-      // A plan is billed in pesos (`total_amount_clp`), on a card whose issuer sells in cuotas.
+      // A plan is billed in pesos (`total_amount`), on a card whose issuer sells in cuotas.
       can_make_installment:
         isPlainCardPurchase(line) &&
         (line.cuota_purchase_kind != null || line.web_paste === true) &&

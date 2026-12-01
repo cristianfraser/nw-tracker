@@ -1,5 +1,5 @@
 import { db } from "./db.js";
-import { assertFrameIsPlanStorage } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, requirePlanCurrency } from "./cards/cardCurrencies.js";
 import { expenseKeySql } from "./expenseKeys.js";
 import { keyTarget, targetParams } from "./flows/flowKeyedAssignments.js";
 
@@ -17,11 +17,11 @@ export type CcFacturadoFinancingLink = {
    * The purchases that paid part (or all) of the facturado in one charge (migration 297), by flow;
    * empty for a link made by hand. The plans financed the facturado less their sum.
    */
-  charges?: { account_id: number; flow_id: number; amount_clp: number }[];
+  charges?: { account_id: number; flow_id: number; amount: number; currency: string }[];
 };
 
 const selCharges = db.prepare(
-  `SELECT financing_link_id AS link_id, account_id, flow_id, amount_clp
+  `SELECT financing_link_id AS link_id, account_id, flow_id, amount, currency
      FROM cc_facturado_payment_charges ORDER BY rowid`
 );
 
@@ -58,9 +58,9 @@ export function listCcFacturadoFinancingLinks(): CcFacturadoFinancingLink[] {
     byLink.set(row.link_id, list);
   }
   const chargesByLink = new Map<number, NonNullable<CcFacturadoFinancingLink["charges"]>>();
-  for (const c of selCharges.all() as { link_id: number; account_id: number; flow_id: number; amount_clp: number }[]) {
+  for (const c of selCharges.all() as { link_id: number; account_id: number; flow_id: number; amount: number; currency: string }[]) {
     const list = chargesByLink.get(c.link_id) ?? [];
-    list.push({ account_id: c.account_id, flow_id: c.flow_id, amount_clp: c.amount_clp });
+    list.push({ account_id: c.account_id, flow_id: c.flow_id, amount: c.amount, currency: c.currency });
     chargesByLink.set(c.link_id, list);
   }
   return links.map((l) => ({
@@ -119,16 +119,15 @@ export function upsertCcFacturadoFinancingLink(args: {
 }
 
 const insCharge = db.prepare(
-  `INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_clp) VALUES (?, ?, ?, ?)`
+  `INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount, currency) VALUES (?, ?, ?, ?, ?)`
 );
 
 /**
  * Records how a facturado was paid, as the matcher found it (`ccFacturadoFinancingAuto.ts`): its
  * link row, the plans as its financing purchases and the one-shot charges by flow. Refuses a
  * facturado already recorded — a match is made once and never rewritten. A charge is an amount in
- * the paid card's frame (`currency`); `cc_facturado_payment_charges.amount_clp` is peso-named
- * storage until wave 4 of docs/card-billing-frame-plan.md, so the paid card's frame must be that
- * storage's currency and every charge in it, or nothing is written.
+ * the paid card's frame (`currency`, stored with it): a charge in any other currency pays no
+ * facturado of that card, and nothing is written.
  */
 export function recordCcFacturadoPayment(args: {
   financedAccountId: number;
@@ -138,13 +137,9 @@ export function recordCcFacturadoPayment(args: {
 }): { id: number } {
   if (!/^\d{4}-\d{2}$/.test(args.financedBillingMonth)) throw new Error("financed_billing_month must be YYYY-MM");
   if (args.charges.length > 0) {
-    const frame = assertFrameIsPlanStorage(args.financedAccountId, `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}`);
+    const frame = cardBillingCurrency(args.financedAccountId);
     for (const c of args.charges) {
-      if (c.currency !== frame) {
-        throw new Error(
-          `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}: a ${c.currency.toUpperCase()} charge pays a ${frame.toUpperCase()} facturado`
-        );
-      }
+      requirePlanCurrency(args.financedAccountId, c.currency, `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}`, frame);
     }
   }
   if (args.plans.length + args.charges.length === 0) throw new Error("a facturado payment needs at least one purchase");
@@ -157,7 +152,7 @@ export function recordCcFacturadoPayment(args: {
     for (const f of args.plans) {
       insLinkPurchase.run(...targetParams(keyTarget(f.purchase_key, true)), row.id, f.account_id);
     }
-    for (const c of args.charges) insCharge.run(row.id, c.flow_id, c.account_id, c.amount);
+    for (const c of args.charges) insCharge.run(row.id, c.flow_id, c.account_id, c.amount, c.currency);
     return row.id;
   });
   return { id: run() };

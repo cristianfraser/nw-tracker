@@ -66,9 +66,9 @@ describe("bank cupo check", () => {
   function insertPlan(purchaseIso: string, total: number, cuotas: number, firstDue: string): void {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
          merchant, source, first_due_month
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?)`
+       ) VALUES (?, ?, ?, ?, ?, 'clp', ?, ?, 'manual', ?)`
     ).run(accountId, CARD_GROUP, `vitest-bank-cupo-${purchaseIso}`, purchaseIso, total, cuotas, `VITEST PLAN ${purchaseIso}`, firstDue);
   }
 
@@ -251,8 +251,8 @@ describe("bank cupo check", () => {
         db
           .prepare(
             `INSERT INTO cc_installment_purchases (
-               account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pdf')`
+               account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source
+             ) VALUES (?, ?, ?, ?, ?, 'clp', ?, ?, 'pdf')`
           )
           .run(accountId, CARD_GROUP, `vitest-bank-cupo-${key}`, iso, total, count, `VITEST ${key}`).lastInsertRowid
       );
@@ -263,9 +263,9 @@ describe("bank cupo check", () => {
          VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`
       ).run(statementId, `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`, `VITEST ${key}`, principal, cuota, count, rate, rowId);
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_clp, cuota_current, cuota_total,
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total,
            parser_row_id, statement_date, statement_period_month)
-         VALUES (?, '2026-09-10', ?, 1, ?, ?, '25/08/2026', '2026-08')`
+         VALUES (?, '2026-09-10', ?, 'clp', 1, ?, ?, '25/08/2026', '2026-08')`
       ).run(id, cuota, count, rowId);
     };
     // Santander bills each cuota half up (120.006 / 12 = 10.000,5 → 10.001); the split rounded down
@@ -300,11 +300,22 @@ describe("bank cupo check", () => {
   });
 
   it("splits Santander's unprinted cuotas half up, every other issuer's down", () => {
-    expect(splitPrincipalIntoCuotaAmounts(120_006, 12, "round_half_up_last_absorbs")).toEqual([
+    expect(splitPrincipalIntoCuotaAmounts(120_006, 12, 0, "round_half_up_last_absorbs")).toEqual([
       ...Array(11).fill(10_001),
       9_995,
     ]);
-    expect(splitPrincipalIntoCuotaAmounts(120_006, 12)).toEqual([...Array(11).fill(10_000), 10_006]);
+    expect(splitPrincipalIntoCuotaAmounts(120_006, 12, 0)).toEqual([...Array(11).fill(10_000), 10_006]);
+  });
+
+  it("splits a dollar plan in cents: the same rules in the currency's smallest coin", () => {
+    // 1.000,01 / 3 = 333,336… → 333,33 down (333,34 last) or 333,34 half up (333,33 last).
+    expect(splitPrincipalIntoCuotaAmounts(1000.01, 3, 2)).toEqual([333.33, 333.33, 333.35]);
+    expect(splitPrincipalIntoCuotaAmounts(1000.01, 3, 2, "round_half_up_last_absorbs")).toEqual([333.34, 333.34, 333.33]);
+    // A total no cent divides evenly still adds back to the total, to the cent.
+    const cuotas = splitPrincipalIntoCuotaAmounts(250.05, 12, 2);
+    expect(cuotas.slice(0, 11)).toEqual(Array(11).fill(20.83));
+    expect(cuotas[11]).toBe(20.92);
+    expect(Math.round(cuotas.reduce((s, c) => s + c, 0) * 100)).toBe(25_005);
   });
 
   it("imports a row the listing shows twice as two charges, which the bank's cupo counts too", () => {

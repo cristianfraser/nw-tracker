@@ -14,8 +14,8 @@ function insertPlan(key: string, date: string, total: number, count: number): nu
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-         VALUES (?, 'A', ?, ?, ?, ?, ?, 'pdf')`
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+         VALUES (?, 'A', ?, ?, ?, 'clp', ?, ?, 'pdf')`
       )
       .run(accountId, `${TAG}|${key}`, date, total, count, `${TAG} ${key}`).lastInsertRowid
   );
@@ -38,8 +38,8 @@ function insertCuotaLine(planId: number, key: string, statementDate: string, n: 
   ).run(st, `${TAG} ${key}`, principal, cuota, n, rate, rowId);
   db.prepare(
     `INSERT INTO cc_installment_payments
-       (purchase_id, pay_by_date, amount_clp, cuota_current, cuota_total, parser_row_id, statement_date, statement_period_month)
-     VALUES (?, ?, ?, ?, 3, ?, ?, ?)`
+       (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id, statement_date, statement_period_month)
+     VALUES (?, ?, ?, 'clp', ?, 3, ?, ?, ?)`
   ).run(planId, `2037-0${n}-10`, cuota, n, rowId, statementDate, `${statementDate.slice(6, 10)}-${statementDate.slice(3, 5)}`);
 }
 
@@ -81,9 +81,9 @@ describe("installment interest", () => {
       {
         purchase_id: planIds.rated,
         iso: "2036-11-08",
-        principal_clp: 295_141,
-        total_clp: 323_698,
-        interest_clp: 28_557,
+        principal: 295_141,
+        total: 323_698,
+        interest: 28_557,
         rate_text: "3,09 %",
       },
     ]);
@@ -98,10 +98,10 @@ describe("installment interest", () => {
     // 2x.xxx over 3 cuotas: 9.519 + 9.519 + 9.519; cuotas 1 and 2 at their printed closes.
     const interest = ccInstallmentInterestBillingEvents(accountId).filter(mine);
     expect(interest.slice(0, 2)).toEqual([
-      { iso: "2036-12-22", clp: 9_519 },
-      { iso: "2037-01-24", clp: 9_519 },
+      { iso: "2036-12-22", amount: 9_519 },
+      { iso: "2037-01-24", amount: 9_519 },
     ]);
-    expect(interest.reduce((t, e) => t + e.clp, 0)).toBe(28_557);
+    expect(interest.reduce((t, e) => t + e.amount, 0)).toBe(28_557);
   });
 
   it("is the card's financing cost on the purchase date", () => {

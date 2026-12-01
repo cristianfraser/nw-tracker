@@ -86,6 +86,7 @@ import { runVendorCatalog335 } from "./migrationHooks/vendorCatalog335.js";
 import { runVendorCatalog363 } from "./migrationHooks/vendorCatalog363.js";
 import { runVendorCatalog386 } from "./migrationHooks/vendorCatalog386.js";
 import { runPlanKeysPerPurchase388 } from "./migrationHooks/planKeysPerPurchase388.js";
+import { runPlanAmountCurrency396 } from "./migrationHooks/planAmountCurrency396.js";
 import { runCcListingIssuer326 } from "./migrationHooks/ccListingIssuer326.js";
 import { runPlantedChargeLines328 } from "./migrationHooks/ccPlantedCharges328.js";
 import { runExpenseAmountCurrency316 } from "./migrationHooks/expenseAmountCurrency316.js";
@@ -459,6 +460,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "385_category_rule_origin.sql": runCategoryRuleOrigin385,
   "386_vendor_catalog_isapre_colmena.sql": runVendorCatalog386,
   "388_plan_keys_per_purchase.sql": runPlanKeysPerPurchase388,
+  "396_cc_plan_amount_currency.sql": runPlanAmountCurrency396,
   "363_vendor_catalog_checking_names.sql": runVendorCatalog363,
 };
 
@@ -480,6 +482,7 @@ const FOREIGN_KEYS_OFF_MIGRATIONS = new Set([
   "316_expense_amount_currency.sql",
   "319_cc_statement_line_amount_currency.sql",
   "321_cc_card_amounts_by_currency.sql",
+  "396_cc_plan_amount_currency.sql",
 ]);
 
 type ForeignKeyViolation = { table: string; rowid: number | null; parent: string; fkid: number };

@@ -32,8 +32,8 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant)
-           VALUES (?, 'A', ?, ?, ?, ?, 'VITEST GAP FILL')`
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant)
+           VALUES (?, 'A', ?, ?, ?, 'clp', ?, 'VITEST GAP FILL')`
         )
         .run(accountId, `vitest-gap-${++seq}`, purchaseDate, total, cuotas).lastInsertRowid
     );
@@ -43,14 +43,14 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
 
   function payment(planId: number, payBy: string, amount: number, cuota: number | null, total: number | null = null): void {
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_clp, cuota_current, cuota_total, parser_row_id) VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
     ).run(planId, payBy, amount, cuota, total, `vitest-real-${planId}-${payBy}`);
   }
 
   const rows = (planId: number) =>
     db
-      .prepare(`SELECT pay_by_date, amount_clp, cuota_current, cuota_total, parser_row_id, source_pdf FROM cc_installment_payments WHERE purchase_id = ? ORDER BY cuota_current, pay_by_date`)
-      .all(planId) as { pay_by_date: string; amount_clp: number; cuota_current: number | null; cuota_total: number; parser_row_id: string; source_pdf: string | null }[];
+      .prepare(`SELECT pay_by_date, amount, cuota_current, cuota_total, parser_row_id, source_pdf FROM cc_installment_payments WHERE purchase_id = ? ORDER BY cuota_current, pay_by_date`)
+      .all(planId) as { pay_by_date: string; amount: number; cuota_current: number | null; cuota_total: number; parser_row_id: string; source_pdf: string | null }[];
 
   it("fills the cuotas before the first one printed, spread from the purchase day", () => {
     const p = plan("2087-01-01", 60_000, 6);
@@ -59,7 +59,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
     // Noon 2087-01-01 → noon 2087-03-10 is 68 days: cuota 1 at 68/3 = 22 d 16 h (01-24 04:00 UTC),
     // cuota 2 at 45 d 8 h (02-15 20:00 UTC).
     // Only up to the last cuota printed (M = 3): 4..6 are not invented.
-    expect(rows(p).map((r) => [r.cuota_current, r.pay_by_date, r.amount_clp, r.parser_row_id])).toEqual([
+    expect(rows(p).map((r) => [r.cuota_current, r.pay_by_date, r.amount, r.parser_row_id])).toEqual([
       [1, "2087-01-24", 10_000, "synthetic:cuota-1"],
       [2, "2087-02-15", 10_000, "synthetic:cuota-2"],
       [3, "2087-03-10", 10_000, `vitest-real-${p}-2087-03-10`],
@@ -76,7 +76,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
     expect(backfillMissingInstallmentPaymentsForPlans([p])).toEqual({ inserted: 2 });
     // 01-10 → 04-10 is 90 days: cuota 2 at 30 days (02-09, taken → 02-10), cuota 3 at 60 days (03-11).
     // Amount: median of 9.000 and 11.000 = 10.000.
-    expect(rows(p).filter((r) => r.parser_row_id.startsWith("synthetic:")).map((r) => [r.cuota_current, r.pay_by_date, r.amount_clp])).toEqual([
+    expect(rows(p).filter((r) => r.parser_row_id.startsWith("synthetic:")).map((r) => [r.cuota_current, r.pay_by_date, r.amount])).toEqual([
       [2, "2087-02-10", 10_000],
       [3, "2087-03-11", 10_000],
     ]);
@@ -120,7 +120,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
       [3, "2087-01-03"],
     ]);
     // At the printed cuota's amount, not 90.000 / 3 = 30.000.
-    expect(rows(p)[0]!.amount_clp).toBe(10_000);
+    expect(rows(p)[0]!.amount).toBe(10_000);
   });
 
   it("does nothing for no plans and refuses a plan that does not exist", () => {

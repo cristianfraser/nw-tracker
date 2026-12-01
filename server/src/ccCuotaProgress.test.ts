@@ -9,7 +9,7 @@ const row = (cuota: number, statementMonth: string, amount: number, opts?: { sta
   statement_period_month: statementMonth,
   period_to_join: null,
   source_pdf: "x.pdf",
-  amount_clp: amount,
+  amount, currency: "clp",
   cuota_current: cuota,
   cuota_total: 6,
 });
@@ -24,6 +24,7 @@ describe("cuotaProgressForPurchase", () => {
       firstDueYm: "2026-05",
       cuotaAmounts: [82_000, 82_000, 82_000, 82_000, 82_000, 82_000],
       installmentsPaid: 5,
+      currency: "clp",
     };
     const pays = [
       row(1, "2026-05", 82_000, { statement: "25/05/2026", payBy: "2026-06-09" }),
@@ -56,6 +57,7 @@ describe("cuotaProgressForPurchase", () => {
       firstDueYm: "2026-08",
       cuotaAmounts: [400_000, 400_000, 400_000],
       installmentsPaid: 1,
+      currency: "clp",
     };
     const pays = [row(1, "2026-08", 400_000), row(2, "2026-09", 400_002, { payBy: "2026-11-10" })];
     const p = cuotaProgressForPurchase(plan, pays, paidByToday);
@@ -68,7 +70,7 @@ describe("cuotaProgressForPurchase", () => {
 
   it("a cuota the schedule counts billed stays billed until its facturación is paid (2026-10-28)", () => {
     // The October statement printed the last cuota (close 26/10, pay-by 10/11): billed, not paid.
-    const plan = { installmentCount: 2, firstDueYm: "2026-09", cuotaAmounts: [82_000, 82_000], installmentsPaid: 2 };
+    const plan = { installmentCount: 2, firstDueYm: "2026-09", cuotaAmounts: [82_000, 82_000], installmentsPaid: 2, currency: "clp" };
     const pays = [
       row(1, "2026-09", 82_000, { statement: "24/09/2026", payBy: "2026-10-09" }),
       row(2, "2026-10", 82_000, { statement: "26/10/2026", payBy: "2026-11-10" }),
@@ -80,7 +82,7 @@ describe("cuotaProgressForPurchase", () => {
   });
 
   it("collapses a duplicate statement copy of a cuota, and throws on a differing twin or an index above N", () => {
-    const plan = { installmentCount: 2, firstDueYm: "2026-01", cuotaAmounts: [10, 10], installmentsPaid: 1 };
+    const plan = { installmentCount: 2, firstDueYm: "2026-01", cuotaAmounts: [10, 10], installmentsPaid: 1, currency: "clp" };
     const dup = [row(1, "2026-01", 10), { ...row(1, "2026-01", 10), id: 99, pay_by_date: "2026-02-10" }];
     expect(cuotaProgressForPurchase(plan, dup, paidByToday).cuotas).toHaveLength(2);
     expect(() =>

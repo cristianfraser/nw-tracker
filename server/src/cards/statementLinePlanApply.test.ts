@@ -194,7 +194,7 @@ describe("statement-line plan applied", () => {
   const annulledFacts = () =>
     db.prepare(`SELECT merchant, amount, currency, purchase_date, annulled_on FROM cc_annulled_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
   const planFacts = () =>
-    db.prepare(`SELECT purchase_date, total_amount_clp, cuotas_totales, merchant FROM cc_installment_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
+    db.prepare(`SELECT purchase_date, total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
 
   it("a listing line the statement bills is restated in place: same ledger, same row, flow and stamp; the listing stays as history", () => {
     const listed = bucketLine("2026-06-03", "FARMACIA CENTRAL", 8_500, { stamp: "2026-06-03T12:00:00.000Z" });
@@ -233,7 +233,7 @@ describe("statement-line plan applied", () => {
       [PDF_CLP, "ELECTRO HOGAR", 100_000, 1],
     ]);
     expect(annulledFacts()).toEqual([{ merchant: "TIENDA ONLINE", amount: 84_800, currency: "clp", purchase_date: "2026-06-10", annulled_on: "2026-06-19" }]);
-    expect(planFacts()).toEqual([{ purchase_date: "2026-06-08", total_amount_clp: 300_000, cuotas_totales: 3, merchant: "ELECTRO HOGAR" }]);
+    expect(planFacts()).toEqual([{ purchase_date: "2026-06-08", total_amount: 300_000, cuotas_totales: 3, merchant: "ELECTRO HOGAR" }]);
     // The statement's one-shot line is a new arrival; its cuota line arrives with no stamp.
     expect(r.insertedStamped).toEqual([true, false]);
   });

@@ -2,7 +2,7 @@ import { ymCompare } from "./calendarMonth.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardLineNativeAmount } from "./ccExpenseAmountClp.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { assertPlanStorageCurrency, cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
 import { installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { findLines, supersededOneShotLineIds } from "./cards/purchases.js";
@@ -172,8 +172,7 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
   // until it dropped it from the listing (`cc_annulled_purchases`).
   for (const [currency, amount] of annulledOwedAtYmd(accountId, asOfIso)) lines.push({ currency, amount });
 
-  // The plan remainder is plan storage (pesos until wave 4 of docs/card-billing-frame-plan.md).
-  assertPlanStorageCurrency(accountId, frame);
+  // The plan remainder is in the frame (the plan rows state it).
   const remainder = installmentRemainderAfterFacturacionClp(accountId, lastClosed, asOfIso);
 
   return assembleCcOwedByCurrency({

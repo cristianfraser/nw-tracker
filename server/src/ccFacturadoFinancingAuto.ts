@@ -66,7 +66,7 @@ import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { generalRuleCategoryIdReaching } from "./expenseCategoryRules.js";
 import { db } from "./db.js";
-import { assertPlanStorageCurrency, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { findLines, planRows } from "./cards/purchases.js";
 import { ddMmYyyyFromIso, foldAccents, parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -176,14 +176,13 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   const masters = new Set(listCreditCardMasterAccountIds());
   const out: FacturadoPayment[] = [];
   const allPlans = planRows();
-  const plans = allPlans.filter((p) => p.total_amount_clp > 0 && masters.has(p.account_id));
+  const plans = allPlans.filter((p) => p.total_amount > 0 && masters.has(p.account_id));
   const principalByPlan = new Map<number, number>();
   const planCurrency = new Map<number, string>();
   for (const accountId of new Set(plans.map((p) => p.account_id))) {
-    // A plan's amounts are its card's frame's; the plan tables hold pesos until wave 4.
-    assertPlanStorageCurrency(accountId);
+    // A plan's amounts are its card's frame's (`planRows` refuses a row in another currency).
     planCurrency.set(accountId, cardBillingCurrency(accountId));
-    for (const i of ccInstallmentInterestForAccount(accountId)) principalByPlan.set(i.purchase_id, i.principal_clp);
+    for (const i of ccInstallmentInterestForAccount(accountId)) principalByPlan.set(i.purchase_id, i.principal);
   }
   for (const p of plans) {
     const iso = normalizeTransactionDateIso(p.purchase_date);
@@ -194,7 +193,7 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       kind: "plan",
       account_id: p.account_id,
       iso,
-      principal: principalByPlan.get(p.id) ?? roundToCurrency(p.total_amount_clp, planCurrency.get(p.account_id)!),
+      principal: principalByPlan.get(p.id) ?? roundToCurrency(p.total_amount, planCurrency.get(p.account_id)!),
       currency: planCurrency.get(p.account_id)!,
       merchant: String(p.merchant ?? ""),
       plan_id: p.id,

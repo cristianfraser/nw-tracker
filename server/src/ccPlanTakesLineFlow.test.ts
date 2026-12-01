@@ -162,7 +162,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     fileOnLine(later, categories[1]!.id, "later note", null);
     fileOnLine(earlier, categories[0]!.id, "earlier note", bigGroup);
 
-    const plan = createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-06", total_amount_clp: 72_000, cuotas_totales: 6, merchant });
+    const plan = createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-06", total_amount: 72_000, cuotas_totales: 6, merchant });
 
     expect(lineExists(later)).toBe(false);
     expect(lineExists(earlier)).toBe(false);
@@ -178,7 +178,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     const line = listedLine(merchant, "07/05/2026", 30_000, "c");
     db.prepare(`INSERT INTO cc_expense_line_categories (statement_line_id, category_id) VALUES (?, ?)`).run(line, categories[1]!.id);
 
-    const plan = createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-07", total_amount_clp: 30_000, cuotas_totales: 3, merchant });
+    const plan = createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-07", total_amount: 30_000, cuotas_totales: 3, merchant });
 
     for (const row of planRows(plan.id)) expect(row.category_slug).toBe(categories[1]!.slug);
     const n = db
@@ -192,7 +192,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     const line = listedLine(merchant, "08/05/2026", 30_000, "d");
     replaceExpenseLinePieces("cc", line, [{ amount: 10_000, category_slug: categories[0]!.slug }]);
     expect(() =>
-      createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-08", total_amount_clp: 30_000, cuotas_totales: 3, merchant })
+      createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-08", total_amount: 30_000, cuotas_totales: 3, merchant })
     ).toThrow(InputError);
     expect(lineExists(line)).toBe(true);
     expect(db.prepare(`SELECT 1 FROM cc_installment_purchases WHERE account_id = ? AND merchant = ?`).get(accountId, merchant)).toBeUndefined();
@@ -282,8 +282,8 @@ describe("a one-shot line its cuota plan replaces", () => {
     // The statement's plan of the same purchase: keyed by its identity, it is not the converted
     // plan's (keyed by its id), so it has a flow of its own.
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-       VALUES (?, 'santander', 'vitest-plan-flow-twin', '2026-05-12', 72000, 3, ?, 'pdf')`
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+       VALUES (?, 'santander', 'vitest-plan-flow-twin', '2026-05-12', 72000, 'clp', 3, ?, 'pdf')`
     ).run(accountId, merchant);
 
     deleteManualCcInstallmentPurchase(accountId, plan.id);
@@ -381,8 +381,8 @@ describe("a cuota-tagged bucket line the statement's plan prints under another m
     // The chain's canonical row is on file under another merchant and day: the planner reads the
     // statement's plan as new, the upsert keeps the row's merchant, so it fingerprints otherwise.
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source)
-       VALUES (?, 'santander', 'vitest-plan-flow-cuota-plan', '2026-04-01', 60000, 6, ?, 'pdf')`
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+       VALUES (?, 'santander', 'vitest-plan-flow-cuota-plan', '2026-04-01', 60000, 'clp', 6, ?, 'pdf')`
     ).run(accountId, onFile);
     const line = listedLine(`${PREFIX} MP *ELECTRO`, "05/05/2026", 60_000, "t2");
     db.prepare(`UPDATE cc_statement_lines SET cuota_purchase_kind = 'cuota_comercio' WHERE id = ?`).run(line);
@@ -403,7 +403,7 @@ describe("a genuine twin purchase beside a plan's", () => {
     const a = listedLine(merchant, "11/05/2026", 20_000, "g1");
     const b = listedLine(merchant, "11/05/2026", 20_000, "g2");
 
-    createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-11", total_amount_clp: 20_000, cuotas_totales: 2, merchant });
+    createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-11", total_amount: 20_000, cuotas_totales: 2, merchant });
 
     expect(lineExists(a)).toBe(false);
     expect(lineExists(b)).toBe(true);
@@ -413,7 +413,7 @@ describe("a genuine twin purchase beside a plan's", () => {
   });
 
   it("the matcher: one line per plan and rendering, in line order; twin plans take one each", () => {
-    const plan = (id: number, twin = 0) => ({ id, purchase_date: "2026-05-11", total_amount_clp: 20_000, cuotas_totales: 2, merchant: "SHOP", twin_index: twin, source: "pdf" });
+    const plan = (id: number, twin = 0) => ({ id, purchase_date: "2026-05-11", total_amount: 20_000, cuotas_totales: 2, merchant: "SHOP", twin_index: twin, source: "pdf" });
     const line = (id: number, merchant = "SHOP", amount = 20_000) => ({ statement_line_id: id, merchant, purchase_date_iso: "2026-05-11", amount_clp: amount });
     const one = oneShotLinesSupersededAmong([line(3), line(2), line(4, "SHOP 1234"), line(5, "SHOP", 10_000)], [plan(1)]);
     expect([...one.keys()].sort()).toEqual([2, 4, 5]);

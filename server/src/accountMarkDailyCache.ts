@@ -6,7 +6,7 @@ import {
 } from "./accountMarkClpAtYmd.js";
 import { accountValueAt } from "./accountValue.js";
 import { accountHolding, isCardAccount } from "./holdings.js";
-import { cardValueInUnit } from "./cardValueInUnit.js";
+import { cardNativeValueInUnit } from "./cardValueInUnit.js";
 import { ensureCacheFresh, historyTierMemo } from "./cacheRegistry.js";
 import {
   getMarkSeries,
@@ -191,7 +191,7 @@ function cellsInUnit(
     }
     if (isCard) {
       // The one seam for a card's value in a unit (`cardValueInUnit.ts`).
-      const v = cardValueInUnit(account.account_id, native, ymd, unit);
+      const v = cardNativeValueInUnit(account.account_id, { value: native, currency }, ymd, unit);
       out[i] = v != null && Number.isFinite(v) ? v : null;
       continue;
     }

@@ -15,14 +15,16 @@ export type PlanPrepaymentRow = {
   purchase_id: number;
   account_id: number;
   paid_on: string;
-  amount_clp: number;
+  /** The principal paid off, in `currency` (the plan's: its card's billing frame). */
+  amount: number;
+  currency: string;
   /** The bucket (later statement) line of the prepayment itself; null once that line is gone. */
   line_id: number | null;
   /** The refund credit paired with the same plan; null when none was paired. */
   credit_line_id: number | null;
 };
 
-const COLUMNS = `purchase_id, account_id, paid_on, amount_clp, line_id, credit_line_id`;
+const COLUMNS = `purchase_id, account_id, paid_on, amount, currency, line_id, credit_line_id`;
 
 export function planPrepaymentRows(accountId: number): PlanPrepaymentRow[] {
   return db
@@ -53,16 +55,19 @@ export function planPrepaymentCreditLines(accountId: number): Map<number, number
   return out;
 }
 
-/** The owed walk's event for each prepaid plan: its principal leaves the plan frame on the payoff day. */
+/**
+ * The owed walk's event for each prepaid plan: its principal leaves the plan frame on the payoff
+ * day, in the plan's currency — the card's billing frame, so its frame value is the amount itself.
+ */
 export function planPrepaymentPayoffEvents(
   accountId: number
-): { iso: string; key: string; frame_value: number; currency: "clp"; amount: number; statement_date: null }[] {
+): { iso: string; key: string; frame_value: number; currency: string; amount: number; statement_date: null }[] {
   return planPrepaymentRows(accountId).map((r) => ({
     iso: r.paid_on,
     key: `inst-prepay|${r.purchase_id}`,
-    frame_value: -r.amount_clp,
-    currency: "clp" as const, // convention-ok: Chilean cuota plans are pesos only
-    amount: -r.amount_clp,
+    frame_value: -r.amount,
+    currency: r.currency,
+    amount: -r.amount,
     statement_date: null,
   }));
 }

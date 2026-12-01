@@ -305,8 +305,8 @@ describe("ccExpenseCategories", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount_clp, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 54990, 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 54990, 'clp', 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', NULL, 'pdf')`
     ).run(master.id);
     const pid = (
       db.prepare(
@@ -676,7 +676,7 @@ function createMerchantPropagationFixture(tag: string): {
 
     const created = createManualCcInstallmentPurchase(master.id, {
       purchase_date: "2026-05-10",
-      total_amount_clp: 50_000,
+      total_amount: 50_000,
       cuotas_totales: 10,
       merchant: "TEST_MANUAL_CC_CONSOLIDATED_CAT",
     });
@@ -729,9 +729,9 @@ describe("installment statement lines resolve their plan total for the purchase 
     const merchant = "RECAUDACION VITEST TWIN";
     const insPlan = db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
          merchant, description_merged, source
-       ) VALUES (?, 'A', ?, ?, ?, 3, ?, ?, 'pdf')`
+       ) VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, ?, 'pdf')`
     );
     // Twins: same account/date/cuotas/merchant, different totals (a facturado paid as two POS
     // transactions). A lone plan on another date checks the plain identity tier.
@@ -755,8 +755,8 @@ describe("installment statement lines resolve their plan total for the purchase 
       // Tier 1: the line's own payment row names plan A.
       const viaPayment = line(1_200_000, 400_000, "30/06/2026", `${tag}-prid-a`);
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_clp, cuota_current, cuota_total, parser_row_id, statement_period_month)
-         VALUES (?, '2026-09-10', 400000, 1, 3, ?, '2026-08')`
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id, statement_period_month)
+         VALUES (?, '2026-09-10', 400000, 'clp', 1, 3, ?, '2026-08')`
       ).run(planA, `${tag}-prid-a`);
       // Tier 3: no payment row, but the printed cuota (1.xxx.xxx ÷ 3) singles out plan B.
       const viaCuota = line(1_267_034, 422_345, "30/06/2026", `${tag}-prid-b`);
@@ -811,9 +811,9 @@ describe("installment statement lines resolve their plan total for the purchase 
     const merchant = "VITEST TWIN SAME TOTAL";
     const insPlan = db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
          merchant, description_merged, source, twin_index
-       ) VALUES (?, 'A', ?, '2025-01-10', 60000, 3, ?, ?, 'pdf', ?)`
+       ) VALUES (?, 'A', ?, '2025-01-10', 60000, 'clp', 3, ?, ?, 'pdf', ?)`
     );
     const plans = [0, 1, 2].map((twin) =>
       Number(insPlan.run(accountId, `${tag}-${twin}`, merchant, merchant, twin).lastInsertRowid)

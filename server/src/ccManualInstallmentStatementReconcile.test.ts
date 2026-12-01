@@ -68,9 +68,9 @@ describe("reconcileManualInstallmentPurchasesForStatements", () => {
     const rMan = db
       .prepare(
         `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
          cuotas_totales, merchant, description_merged, source
-       ) VALUES (?, 'A', ?, '2026-03-10', ?, ?, ?, NULL, 'manual')`
+       ) VALUES (?, 'A', ?, '2026-03-10', ?, 'clp', ?, ?, NULL, 'manual')`
       )
       .run(accountId, canon, totalClp, cuotas, merchant);
     const purchaseId = Number(rMan.lastInsertRowid);
@@ -148,18 +148,18 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
     // purchase-key migration derives its modern key from this row.
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
          cuotas_totales, merchant, source
-       ) VALUES (?, 'A', 'vitest-pdf-twin', '2026-06-25', 544574, 12, 'MP     *MERCADO LIBRE', 'pdf')`
+       ) VALUES (?, 'A', 'vitest-pdf-twin', '2026-06-25', 544574, 'clp', 12, 'MP     *MERCADO LIBRE', 'pdf')`
     ).run(accountId);
 
     const manualId = Number(
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
              cuotas_totales, merchant, source
-           ) VALUES (?, 'santander', 'vitest-manual-twin', '2026-06-26', 544574, 12, 'MP *MERCADO', 'manual')`
+           ) VALUES (?, 'santander', 'vitest-manual-twin', '2026-06-26', 544574, 'clp', 12, 'MP *MERCADO', 'manual')`
         )
         .run(accountId).lastInsertRowid
     );
@@ -326,17 +326,17 @@ describe("reconcile against a «compras en cuotas en el período» row (00/N, e-
     ).run(statementId, lineAmountClp);
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
          cuotas_totales, merchant, source
-       ) VALUES (?, 'A', 'vitest-preamble-pdf', '2026-08-28', 300000, 3, 'ZTIENDA PREAMBLE SPA', 'pdf')`
+       ) VALUES (?, 'A', 'vitest-preamble-pdf', '2026-08-28', 300000, 'clp', 3, 'ZTIENDA PREAMBLE SPA', 'pdf')`
     ).run(accountId);
     const manualId = Number(
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount_clp,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
              cuotas_totales, merchant, source
-           ) VALUES (?, 'santander', 'vitest-preamble-manual', '2026-08-28', 300000, 3, 'ZTIENDA PREAMBL', 'manual')`
+           ) VALUES (?, 'santander', 'vitest-preamble-manual', '2026-08-28', 300000, 'clp', 3, 'ZTIENDA PREAMBL', 'manual')`
         )
         .run(accountId).lastInsertRowid
     );

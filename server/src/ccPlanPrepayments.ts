@@ -14,7 +14,8 @@
  * purchase and the payoff, a refund credit still unpaired): it is the purchase's refund in gastos,
  * under the plan's category.
  */
-import { assertPlanWriteCurrency } from "./cards/cardCurrencies.js";
+import { requirePlanCurrency } from "./cards/cardCurrencies.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { ledgerPlanCuotas, planRows, type CardPlanRow } from "./cards/purchases.js";
 import { noteCardLineEvidence, noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
@@ -63,7 +64,7 @@ export function matchPlanPrepayments(accountId: number, lines: readonly CcListin
     const amount = pesos(feed);
     // Already recorded by an earlier listing of the same row.
     const already = paired.find(
-      (r) => r.paid_on === feed.transaction_date && r.amount_clp === amount && merchantsSame(planById.get(r.purchase_id)?.merchant, feed.merchant)
+      (r) => r.paid_on === feed.transaction_date && r.amount === amount && merchantsSame(planById.get(r.purchase_id)?.merchant, feed.merchant)
     );
     if (already) continue;
     const candidates = plans.filter(
@@ -71,7 +72,7 @@ export function matchPlanPrepayments(accountId: number, lines: readonly CcListin
         !taken.has(p.id) &&
         !billedPlanIds.has(p.id) &&
         String(p.purchase_date).slice(0, 10) <= feed.transaction_date &&
-        Math.round(p.total_amount_clp) === amount &&
+        Math.round(p.total_amount) === amount &&
         merchantsSame(p.merchant, feed.merchant)
     );
     if (candidates.length !== 1) {
@@ -88,7 +89,7 @@ export function matchPlanPrepayments(accountId: number, lines: readonly CcListin
 }
 
 const insPrepayment = db.prepare(
-  `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_clp, line_id) VALUES (?, ?, ?, ?, ?)`
+  `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency, line_id) VALUES (?, ?, ?, ?, ?, ?)`
 );
 const updLine = db.prepare(`UPDATE cc_plan_prepayments SET line_id = ? WHERE purchase_id = ?`);
 const updCredit = db.prepare(`UPDATE cc_plan_prepayments SET credit_line_id = ? WHERE purchase_id = ?`);
@@ -128,8 +129,10 @@ export function recordPlanPrepayments(
 
     for (const { feed, plan } of matches) {
       const hit = lineFor(feed, takenLines, 1);
-      assertPlanWriteCurrency(accountId, "recordPlanPrepayments");
-      insPrepayment.run(plan.id, accountId, feed.transaction_date, pesos(feed), hit?.id ?? null);
+      // The prepayment pays the plan off in the plan's currency (its card's frame); the feed row is
+      // a peso debit, so only a peso plan pairs.
+      const currency = requirePlanCurrency(accountId, feed.currency, `plan prepayment of plan ${plan.id}`, plan.currency);
+      insPrepayment.run(plan.id, accountId, feed.transaction_date, roundToCurrency(Math.abs(feed.amount), currency), currency, hit?.id ?? null);
       if (hit) takenLines.add(hit.id);
       // The plan leaves every anchor's remainder from its purchase day on.
       noteCardLineEvidence(accountId, String(plan.purchase_date).slice(0, 10));
@@ -140,7 +143,7 @@ export function recordPlanPrepayments(
       if (r.line_id != null) continue;
       const plan = planById.get(r.purchase_id);
       const feed = prepayments.find(
-        (f) => f.transaction_date === r.paid_on && pesos(f) === r.amount_clp && merchantsSame(plan?.merchant, f.merchant)
+        (f) => f.transaction_date === r.paid_on && pesos(f) === r.amount && merchantsSame(plan?.merchant, f.merchant)
       );
       const hit = feed ? lineFor(feed, takenLines, 1) : undefined;
       if (hit) {
@@ -158,7 +161,7 @@ export function recordPlanPrepayments(
         const plan = planById.get(r.purchase_id);
         return (
           r.credit_line_id == null &&
-          r.amount_clp === pesos(feed) &&
+          r.amount === pesos(feed) &&
           plan != null &&
           String(plan.purchase_date).slice(0, 10) <= feed.transaction_date &&
           feed.transaction_date <= r.paid_on &&
@@ -184,7 +187,7 @@ export function recordPlanPrepayments(
       merchant: planOf(r.purchase_id)?.merchant ?? null,
       purchase_date: String(planOf(r.purchase_id)?.purchase_date ?? "").slice(0, 10),
       paid_on: r.paid_on,
-      amount_clp: r.amount_clp,
+      amount_clp: r.amount,
       line_id: r.line_id,
       credit_line_id: r.credit_line_id,
     }));

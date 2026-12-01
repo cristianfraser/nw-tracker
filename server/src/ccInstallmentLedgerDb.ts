@@ -16,9 +16,9 @@ export { dedupeInstallmentPurchaseLedgerRows, installmentPurchaseLedgerDedupeKey
 import { sortActivePurchases, sortCuotaLinesInActiveOrder } from "./ccActivePurchaseOrder.js";
 import { withActivePurchaseBars } from "./ccActivePurchaseBars.js";
 import {
-  clpFacturadoByCloseIso,
   computeCuotaRetirements,
-  listClpCcPaymentEventsForAccount,
+  frameFacturadoByCloseIso,
+  listFramePaymentEventsForAccount,
 } from "./ccCuotaRetirement.js";
 import { derivedPayByIso, normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { ccCuotaSplitForAccount, ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
@@ -51,7 +51,8 @@ import {
   ccInstallmentPrintedPrincipalByPlan,
 } from "./ccInstallmentInterest.js";
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
-import { assertPlanStorageCurrency } from "./cards/cardCurrencies.js";
+import { cardPlanCurrency } from "./cards/cardCurrencies.js";
+import { currencyMinorDigits, currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 
 type PurchaseRow = LedgerPlan;
 
@@ -172,7 +173,7 @@ function indexedInstallmentPaymentStatements(payList: PaymentRow[]) {
     statement_date: p.statement_date,
     source_pdf: p.source_pdf,
     cuota_current: p.cuota_current,
-    amount: p.amount_clp,
+    amount: p.amount,
   }));
 }
 
@@ -186,7 +187,7 @@ function indexedInstallmentPaymentStatements(payList: PaymentRow[]) {
  * (a duplicate statement copy) — a differing twin, or an index above N, is bad data and throws.
  */
 export function cuotaProgressForPurchase(
-  plan: { installmentCount: number; firstDueYm: string; cuotaAmounts: number[]; installmentsPaid: number },
+  plan: { installmentCount: number; firstDueYm: string; cuotaAmounts: number[]; installmentsPaid: number; currency: string },
   payList: PaymentRow[],
   facturacionPaid: (billingMonth: string, payByIso: string | null) => boolean
 ): CcCuotaProgress {
@@ -198,9 +199,9 @@ export function cuotaProgressForPurchase(
       throw new Error(`cuotaProgressForPurchase: purchase ${p.purchase_id} prints cuota ${k} of a ${n}-cuota plan`);
     }
     const prev = byIndex.get(k);
-    if (prev && prev.amount_clp !== p.amount_clp) {
+    if (prev && prev.amount !== p.amount) {
       throw new Error(
-        `cuotaProgressForPurchase: purchase ${p.purchase_id} prints cuota ${k} twice with different amounts (${prev.amount_clp} vs ${p.amount_clp})`
+        `cuotaProgressForPurchase: purchase ${p.purchase_id} prints cuota ${k} twice with different amounts (${prev.amount} vs ${p.amount})`
       );
     }
     if (!prev) byIndex.set(k, p);
@@ -212,7 +213,7 @@ export function cuotaProgressForPurchase(
   let paid_count = 0;
   for (let i = 1; i <= n; i++) {
     const row = byIndex.get(i);
-    const amount_clp = row?.amount_clp ?? plan.cuotaAmounts[i - 1] ?? 0;
+    const amount_clp = row?.amount ?? plan.cuotaAmounts[i - 1] ?? 0;
     const billing_month = (row ? paymentBillingMonth(row) : null) ?? installmentDueYm(plan.firstDueYm, i - 1);
     const pay_by_date = row ? normalizeTransactionDateIso(row.pay_by_date) : null;
     const status: CcCuotaProgressCuota["status"] =
@@ -235,18 +236,33 @@ export function cuotaProgressForPurchase(
       status,
     });
   }
+  const r = (x: number) => roundToCurrency(x, plan.currency);
   return {
-    total: paid_clp + billed_clp + pending_clp,
-    paid: paid_clp,
-    billed: billed_clp,
-    pending: pending_clp,
+    total: r(paid_clp + billed_clp + pending_clp),
+    paid: r(paid_clp),
+    billed: r(billed_clp),
+    pending: r(pending_clp),
     paid_count,
     cuotas,
   };
 }
 
+/** Float slack when comparing amounts already rounded to a coin. */
+const PLAN_AMOUNT_EPS = 1e-9;
+
+/**
+ * How far below its principal the billed cuotas of a plan may sum and still settle it: 0,1 % of the
+ * principal, at least 2.000 coins of a currency counted in whole units (pesos) or 2 units of one
+ * counted in cents (dollars, euros) — about the same money.
+ */
+function planSettledTolerance(principal: number, currency: string): number {
+  const floor = currencyMinorDigits(currency) === 0 ? 2000 : 2;
+  return Math.max(floor, roundToCurrency(principal * 0.001, currency));
+}
+
 /** Unindexed row counts toward full principal only when it completes the contract (not «00/N» preamble). */
 function unindexedPaymentCompletesContract(
+  pr: PurchaseRow,
   p: PaymentRow,
   payList: PaymentRow[],
   installmentCount: number,
@@ -275,10 +291,9 @@ function unindexedPaymentCompletesContract(
   const indexedSum = indexed.reduce((sum, row) => {
     const ym = paymentBillingMonth(row);
     if (!ym || ymCompare(ym, referenceYm) > 0) return sum;
-    return sum + row.amount_clp;
+    return sum + row.amount;
   }, 0);
-  const tol = Math.max(2000, Math.round(principal * 0.001));
-  return indexedSum + p.amount_clp >= principal - tol;
+  return indexedSum + p.amount >= principal - planSettledTolerance(principal, pr.currency);
 }
 
 /**
@@ -293,21 +308,20 @@ export function ledgerInstallmentsPaid(
   split?: CcCuotaSplit
 ): number {
   const nowYm = referenceYm ?? currentCalendarYm();
-  const principal = pr.total_amount_clp;
+  const principal = pr.total_amount;
   const progress = installmentProgressPayments(payList);
   const totalPaid = payList.reduce((sum, p) => {
     if (p.cuota_current == null || p.cuota_current <= 0) return sum;
     const stmtYm = paymentBillingMonth(p);
     if (!stmtYm) return sum;
-    if (ymCompare(stmtYm, nowYm) <= 0) return sum + p.amount_clp;
+    if (ymCompare(stmtYm, nowYm) <= 0) return sum + p.amount;
     return sum;
   }, 0);
   const unindexedSettled = payList.reduce((sum, p) => {
-    if (!unindexedPaymentCompletesContract(p, payList, pr.cuotas_totales, principal, nowYm)) return sum;
-    return sum + p.amount_clp;
+    if (!unindexedPaymentCompletesContract(pr, p, payList, pr.cuotas_totales, principal, nowYm)) return sum;
+    return sum + p.amount;
   }, 0);
-  const tol = Math.max(2000, Math.round(principal * 0.001));
-  if (totalPaid + unindexedSettled >= principal - tol) return pr.cuotas_totales;
+  if (totalPaid + unindexedSettled >= principal - planSettledTolerance(principal, pr.currency)) return pr.cuotas_totales;
 
   let paid = 0;
   for (const p of progress) {
@@ -325,9 +339,9 @@ export function ledgerInstallmentsPaid(
     if (p.cuota_current == null && (p.cuota_total ?? 0) > 0) continue;
     const stmtYm = paymentBillingMonth(p);
     if (!stmtYm || ymCompare(stmtYm, nowYm) > 0) continue;
-    if (p.amount_clp <= 0) continue;
+    if (p.amount <= 0) continue;
     for (let i = 0; i < cuotaAmounts.length; i++) {
-      if (Math.abs(cuotaAmounts[i]! - p.amount_clp) <= 1) {
+      if (Math.abs(cuotaAmounts[i]! - p.amount) <= currencySmallestCoin(pr.currency) + PLAN_AMOUNT_EPS) {
         paid = Math.max(paid, i + 1);
         break;
       }
@@ -356,29 +370,33 @@ export function planInstallmentsConsumed(
  */
 export function cuotaAmountsForPurchase(pr: PurchaseRow, payList: PaymentRow[], split?: CcCuotaSplit): number[] {
   const n = pr.cuotas_totales;
-  const amounts = splitPrincipalIntoCuotaAmounts(pr.total_amount_clp, n, split);
+  const amounts = splitPrincipalIntoCuotaAmounts(pr.total_amount, n, currencyMinorDigits(pr.currency), split);
   for (const p of installmentProgressPayments(payList)) {
     const k = p.cuota_current!;
-    if (k >= 1 && k <= n) amounts[k - 1] = p.amount_clp;
+    if (k >= 1 && k <= n) amounts[k - 1] = p.amount;
   }
   return amounts;
 }
 
 /**
- * Split principal into `n` cuotas by the issuer's rule: each cuota principal ÷ n rounded down
+ * Split principal into `n` cuotas by the issuer's rule, in the plan currency's smallest coin
+ * (`minorDigits`: 0 for pesos, 2 for dollars): each cuota principal ÷ n rounded down to the coin
  * (`floor_last_absorbs`, the default) or half up (`round_half_up_last_absorbs`, Santander), the
- * last cuota absorbing what is left.
+ * last cuota absorbing what is left. In pesos that is whole-peso arithmetic; in dollars, cents.
  */
 export function splitPrincipalIntoCuotaAmounts(
   principal: number,
   installmentCount: number,
+  minorDigits: number,
   split: CcCuotaSplit = "floor_last_absorbs"
 ): number[] {
   if (installmentCount <= 0 || principal <= 0) return [];
-  const share = principal / installmentCount;
+  const coin = 10 ** minorDigits;
+  const minor = Math.round(principal * coin);
+  const share = minor / installmentCount;
   const base = split === "round_half_up_last_absorbs" ? Math.floor(share + 0.5) : Math.floor(share);
-  const out = Array.from({ length: installmentCount }, () => base);
-  out[installmentCount - 1] = principal - base * (installmentCount - 1);
+  const out = Array.from({ length: installmentCount }, () => base / coin);
+  out[installmentCount - 1] = (minor - base * (installmentCount - 1)) / coin;
   return out;
 }
 
@@ -399,7 +417,7 @@ function buildPurchaseInstallmentSchedule(
   accountId?: number
 ): PurchaseInstallmentSchedule | null {
   const n = pr.cuotas_totales;
-  if (n <= 0 || pr.total_amount_clp <= 0) return null;
+  if (n <= 0 || pr.total_amount <= 0) return null;
   const firstDueYm = purchaseFirstDueYm(pr, payList, accountId);
   const split = accountId != null ? ccCuotaSplitForAccount(accountId) : undefined;
   const installmentsPaid = ledgerInstallmentsPaid(pr, payList, referenceYm, split);
@@ -433,7 +451,7 @@ function scheduledCuotaDueInMonth(
   for (let i = start; i < sched.cuotaAmounts.length; i++) {
     if (installmentDueYm(sched.firstDueYm, i) === ym) sum += sched.cuotaAmounts[i]!;
   }
-  return sum;
+  return roundToCurrency(sum, sched.purchase.currency);
 }
 
 /** Outstanding principal on the plan (unbilled / unpaid cuotas from next slot). */
@@ -442,7 +460,7 @@ function scheduledOutstandingPrincipal(sched: PurchaseInstallmentSchedule): numb
   for (let i = sched.planSlotsConsumed; i < sched.cuotaAmounts.length; i++) {
     sum += sched.cuotaAmounts[i]!;
   }
-  return sum;
+  return roundToCurrency(sum, sched.purchase.currency);
 }
 
 /** End-of-month plan balance: cuotas with due month after `ym` (full plan for historial). */
@@ -454,7 +472,13 @@ function scheduledRemainingPrincipalAfterYm(sched: PurchaseInstallmentSchedule, 
       sum += sched.cuotaAmounts[i]!;
     }
   }
-  return sum;
+  return roundToCurrency(sum, sched.purchase.currency);
+}
+
+/** A sum over the card's schedules rounded to their (one) plan currency's coin; no schedule: as is. */
+function roundPlanSum(total: number, schedules: ReadonlyMap<number, PurchaseInstallmentSchedule>): number {
+  const first = schedules.values().next().value;
+  return first ? roundToCurrency(total, first.purchase.currency) : total;
 }
 
 function buildSchedulesByPurchaseId(
@@ -512,6 +536,7 @@ function scheduledPaymentsPlanDueByMonth(
     for (const sched of schedules.values()) {
       total += scheduledCuotaDueInMonth(sched, ym);
     }
+    total = roundPlanSum(total, schedules);
     if (total > 0) out.set(ym, total);
   }
   return out;
@@ -569,7 +594,7 @@ function scheduledTotalRemainingByMonth(
     for (const sched of schedules.values()) {
       total += scheduledRemainingPrincipalAfterYm(sched, ym);
     }
-    out.set(ym, total);
+    out.set(ym, roundPlanSum(total, schedules));
   }
   return out;
 }
@@ -586,7 +611,7 @@ export function assertNoDuplicateInstallmentPurchaseFingerprints(
     | "id"
     | "canonical_row_id"
     | "purchase_date"
-    | "total_amount_clp"
+    | "total_amount"
     | "cuotas_totales"
     | "merchant"
     | "twin_index"
@@ -680,28 +705,26 @@ function loadLedgerPurchasesAndPayments(accountId: number): {
 
 /**
  * Schedule purchases as daily plan-debt events in the card's billing frame (plans are contracts
- * in the frame; the plan tables hold pesos until wave 4 of docs/card-billing-frame-plan.md,
- * `assertPlanStorageCurrency`): +the contract value on the purchase date — its principal for a
+ * in the frame: their rows state it, `ledgerPlans`): +the contract value on the purchase date — its principal for a
  * plan the statements print with interest, whose interest then bills cuota by cuota at each
  * statement close (`ccInstallmentInterestBillingEvents`), as the bank counts it.
  */
 export function listSchedulePurchaseEvents(accountId: number): { iso: string; amount: number }[] {
-  assertPlanStorageCurrency(accountId);
   const { schedulePurchases } = loadLedgerPurchasesAndPayments(accountId);
   const interest = new Map(ccInstallmentInterestForAccount(accountId).map((p) => [p.purchase_id, p] as const));
   const scheduled = schedulePurchases.filter(
     (p) =>
       /^\d{4}-\d{2}-\d{2}$/.test(String(p.purchase_date ?? "")) &&
-      Number.isFinite(p.total_amount_clp) &&
-      p.total_amount_clp > 0
+      Number.isFinite(p.total_amount) &&
+      p.total_amount > 0
   );
   const events: { iso: string; amount: number }[] = scheduled.map((p) => ({
     iso: String(p.purchase_date),
-    amount: interest.get(p.id)?.principal_clp ?? Math.round(p.total_amount_clp),
+    amount: interest.get(p.id)?.principal ?? roundToCurrency(p.total_amount, p.currency),
   }));
   const scheduledIds = new Set(scheduled.map((p) => p.id));
   if ([...interest.keys()].some((id) => scheduledIds.has(id))) {
-    events.push(...ccInstallmentInterestBillingEvents(accountId, scheduledIds).map((e) => ({ iso: e.iso, amount: e.clp })));
+    events.push(...ccInstallmentInterestBillingEvents(accountId, scheduledIds));
   }
   return events;
 }
@@ -723,7 +746,7 @@ type NotaCreditRow = {
   statementYm: string | null;
 };
 
-type CancellablePurchase = Pick<PurchaseRow, "id" | "purchase_date" | "total_amount_clp"> & {
+type CancellablePurchase = Pick<PurchaseRow, "id" | "purchase_date" | "total_amount"> & {
   /** Statement month (YYYY-MM) of the plan's first billed row (cuota 00/1). */
   firstBilledYm?: string | null;
 };
@@ -745,7 +768,7 @@ export function cancelledInstallmentPurchaseIdsByNotaCredit(opts: {
   const cancelled = new Set<number>();
   const usedCreditIdx = new Set<number>();
   const purchases = [...opts.purchases]
-    .filter((p) => p.total_amount_clp > 0)
+    .filter((p) => p.total_amount > 0)
     .sort((a, b) => purchaseDateIso(a.purchase_date).localeCompare(purchaseDateIso(b.purchase_date)));
   const credits = [...opts.notaCredits]
     .filter((c) => c.amountAbs >= NOTA_DE_CREDITO_MATCH_MIN_CLP)
@@ -757,7 +780,7 @@ export function cancelledInstallmentPurchaseIdsByNotaCredit(opts: {
     for (let i = 0; i < credits.length; i++) {
       if (usedCreditIdx.has(i)) continue;
       const c = credits[i]!;
-      if (c.amountAbs !== purchase.total_amount_clp) continue;
+      if (c.amountAbs !== purchase.total_amount) continue;
 
       const byTransactionDate =
         c.occurredIso > pDate &&
@@ -805,17 +828,20 @@ function purchaseFirstBilledYm(payList: readonly PaymentRow[]): string | null {
 
 function loadCancelledInstallmentPurchaseIds(
   accountId: number,
-  purchasesRaw: readonly Pick<PurchaseRow, "id" | "purchase_date" | "total_amount_clp">[],
+  purchasesRaw: readonly Pick<PurchaseRow, "id" | "purchase_date" | "total_amount">[],
   paymentsByPurchase: ReadonlyMap<number, PaymentRow[]>
 ): Set<number> {
-  const notaRows = oneShotCreditLines(accountId);
+  // No plan, nothing to cancel (and no frame to read: the ledger is read for any account).
+  if (purchasesRaw.length === 0) return new Set();
+  const frame = cardPlanCurrency(accountId);
+  const notaRows = oneShotCreditLines(accountId, frame);
   const notaCredits: NotaCreditRow[] = [];
   for (const row of notaRows) {
     if (!isNotaDeCreditoMerchant(row.merchant)) continue;
     const occurredIso = normalizeTransactionDateIso(row.occurred);
     if (!occurredIso || !/^\d{4}-\d{2}-\d{2}$/.test(occurredIso)) continue;
     notaCredits.push({
-      amountAbs: Math.abs(Math.round(row.amount_clp)),
+      amountAbs: Math.abs(roundToCurrency(row.amount, frame)),
       occurredIso,
       statementYm: statementPeriodMonthFromParsedRow({
         period_to: row.stmt_period_to,
@@ -894,7 +920,7 @@ export function installmentRemainderByFacturacionClp(
   let before = read(billingMonth).amount_clp;
   for (const month of months) {
     const after = read(month).amount_clp;
-    out.push({ billing_month: month, amount_clp: before - after });
+    out.push({ billing_month: month, amount_clp: roundToCurrency(before - after, cardPlanCurrency(accountId)) });
     before = after;
   }
   if (before !== 0) {
@@ -915,6 +941,8 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
   );
   const printed = ccInstallmentPrintedPrincipalByPlan(accountId);
   const interestByPlan = new Map(ccInstallmentInterestForAccount(accountId).map((p) => [p.purchase_id, p]));
+  const currency = cardPlanCurrency(accountId);
+  const coin = 10 ** currencyMinorDigits(currency);
   const read = (billingMonth: string | null): { amount_clp: number; cuotas: number } => {
     let amount = 0;
     let cuotas = 0;
@@ -924,11 +952,11 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
       let billedInterest = 0;
       let unbilled = 0;
       const n = sched.cuotaAmounts.length;
-      const interest = interestByPlan.get(pr.id)?.interest_clp ?? 0;
+      const interestMinor = Math.round((interestByPlan.get(pr.id)?.interest ?? 0) * coin);
       for (let i = 0; i < n; i++) {
         if (billingMonth && ymCompare(installmentDueYm(sched.firstDueYm, i), billingMonth) <= 0) {
           billed += sched.cuotaAmounts[i]!;
-          billedInterest += Math.round((interest * (i + 1)) / n) - Math.round((interest * i) / n);
+          billedInterest += (Math.round((interestMinor * (i + 1)) / n) - Math.round((interestMinor * i) / n)) / coin;
         } else {
           unbilled += 1;
         }
@@ -937,8 +965,8 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
       if (printed.conflicting.has(pr.id)) {
         throw new Error(`installment plan ${pr.id}: its cuota lines print different principals`);
       }
-      const principal = printed.principal.get(pr.id) ?? Math.round(pr.total_amount_clp);
-      const remainder = principal - billed + billedInterest;
+      const principal = printed.principal.get(pr.id) ?? roundToCurrency(pr.total_amount, currency);
+      const remainder = roundToCurrency(principal - billed + billedInterest, currency);
       if (remainder <= 0) {
         throw new Error(
           `installment plan ${pr.id}: ${unbilled} cuota(s) left to bill but its billed cuotas (${billed}) ` +
@@ -948,7 +976,7 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
       amount += remainder;
       cuotas += unbilled;
     }
-    return { amount_clp: Math.round(amount), cuotas };
+    return { amount_clp: roundToCurrency(amount, currency), cuotas };
   };
   const unbilledMonths = (billingMonth: string | null): string[] => {
     const months = new Set<string>();
@@ -973,7 +1001,7 @@ export function liveCreditCardOutstandingClp(accountId: number): number | null {
   for (const sched of schedules.values()) {
     total += scheduledOutstandingPrincipal(sched);
   }
-  return total;
+  return roundPlanSum(total, schedules);
 }
 
 /** Facturado CLP from manual/PDF ledger purchases billing on `billingMonth` (one cuota per purchase). */
@@ -999,7 +1027,7 @@ export function ledgerFacturadoClpForBillingMonth(
     if (idx >= sched.cuotaAmounts.length) continue;
     sum += sched.cuotaAmounts[idx]!;
   }
-  return Math.round(sum);
+  return roundToCurrency(sum, cardPlanCurrency(accountId));
 }
 
 /**
@@ -1066,8 +1094,6 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     next_calendar_month: string | null;
   };
 } {
-  // The payload's money figures are frame amounts: the plan tables hold pesos until wave 4.
-  assertPlanStorageCurrency(accountId);
   const { purchasesRaw, paymentsByPurchase, cancelledPurchaseIds: nota_cancelled_ids, prepaidPurchaseIds, schedulePurchases } =
     loadLedgerPurchasesAndPayments(accountId);
   // Neither has a cuota left to show: «Compras activas» lists neither.
@@ -1083,7 +1109,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
   const progressPlans = new Map<number, Parameters<typeof cuotaProgressForPurchase>[0]>();
   for (const pr of purchasesRaw) {
     const payList = paymentsByPurchase.get(pr.id) ?? [];
-    const principal = pr.total_amount_clp;
+    const principal = pr.total_amount;
     const sched = schedules.get(pr.id);
     const split = ccCuotaSplitForAccount(accountId);
     const installments_paid =
@@ -1103,7 +1129,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
 
     const remaining_principal = sched
       ? scheduledOutstandingPrincipal(sched)
-      : Math.max(0, principal - installmentProgressPayments(payList).reduce((s, x) => s + x.amount_clp, 0));
+      : Math.max(0, roundToCurrency(principal - installmentProgressPayments(payList).reduce((s, x) => s + x.amount, 0), pr.currency));
 
     const remaining_installments = Math.max(0, pr.cuotas_totales - installments_paid);
 
@@ -1116,6 +1142,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
         firstDueYm: first_due_month,
         cuotaAmounts,
         installmentsPaid: installments_paid,
+        currency: pr.currency,
       });
     }
     const cuota_progress: CcCuotaProgress | null = null;
@@ -1207,29 +1234,31 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
 
   // Suffix sums over the full plan: debt left after each facturación's cuotas are paid.
   const allPlanMonths = [...payByMonth.keys()].sort(ymCompare);
+  const planCurrency = cardPlanCurrency(accountId);
   const debtAfterByMonth = new Map<string, number>();
   {
     let acc = 0;
     for (let i = allPlanMonths.length - 1; i >= 0; i--) {
       const m = allPlanMonths[i]!;
       debtAfterByMonth.set(m, acc);
-      acc += payByMonth.get(m) ?? 0;
+      acc = roundToCurrency(acc + (payByMonth.get(m) ?? 0), planCurrency);
     }
   }
 
-  const facturadoByClose = clpFacturadoByCloseIso(accountId);
+  const facturadoByClose = frameFacturadoByCloseIso(accountId);
   const { retired_on_by_month } = computeCuotaRetirements(
     allPlanMonths.map((month) => {
       const closeIso = closeIsoByMonth.get(month) ?? null;
       return {
         month,
-        cuota_clp: payByMonth.get(month) ?? 0,
+        cuota: payByMonth.get(month) ?? 0,
         pay_by_iso: payByEvidenceByMonth.get(month) ?? derivedPayByForMonth(month),
         close_iso: closeIso,
-        facturado_clp: closeIso != null ? (facturadoByClose.get(closeIso) ?? null) : null,
+        facturado: closeIso != null ? (facturadoByClose.get(closeIso) ?? null) : null,
       };
     }),
-    listClpCcPaymentEventsForAccount(accountId)
+    listFramePaymentEventsForAccount(accountId),
+    currencyMinorDigits(planCurrency)
   );
 
   const months: CcInstallmentCalendarMonthRow[] = allPlanMonths
@@ -1237,7 +1266,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
       // Listed in the «Compras activas» order, so the two tables read the plans the same way.
       const breakdown = sortCuotaLinesInActiveOrder(breakdownByMonth.get(month) ?? [], computed);
       const total_clp = payByMonth.get(month) ?? 0;
-      const breakdownSum = breakdown.reduce((s, b) => s + b.amount, 0);
+      const breakdownSum = roundToCurrency(breakdown.reduce((s, b) => s + b.amount, 0), planCurrency);
       if (breakdown.length > 0 && breakdownSum !== total_clp) {
         throw new Error(
           `installment month breakdown mismatch for account ${accountId} month ${month}: breakdown=${breakdownSum} total=${total_clp}`
@@ -1295,6 +1324,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
   const activeBars = withActivePurchaseBars(sortActivePurchases(computed.filter(purchaseIsActive)));
   const purchases_active = activeBars.purchases;
   for (const c of purchases_active) total_remaining_principal += c.remaining_principal;
+  total_remaining_principal = roundToCurrency(total_remaining_principal, planCurrency);
 
   const purchases_completed = computed
     .filter((c) => !cancelledPurchaseIds.has(c.purchase_db_id ?? -1) && !purchaseIsActive(c))

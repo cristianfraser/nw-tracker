@@ -163,7 +163,7 @@ export function loadCardStatementLinePlanInput(
     const plan = {
       id: 0,
       purchase_date: facts.purchase_date,
-      total_amount_clp: facts.total_amount_clp,
+      total_amount: facts.total_amount,
       cuotas_totales: facts.cuotas_totales,
       merchant: facts.merchant,
       twin_index: facts.twin_index,
@@ -178,7 +178,7 @@ export function loadCardStatementLinePlanInput(
   const prepayment_roles: [number, PlanPrepaymentLineRole][] = [];
   const pending_prepayment_credits_clp: number[] = [];
   for (const r of planPrepaymentRows(accountId)) {
-    if (r.credit_line_id == null) pending_prepayment_credits_clp.push(r.amount_clp);
+    if (r.credit_line_id == null) pending_prepayment_credits_clp.push(r.amount);
     if (r.line_id != null) prepayment_roles.push([r.line_id, "prepayment"]);
     if (r.credit_line_id != null) prepayment_roles.push([r.credit_line_id, "credit"]);
   }
@@ -233,6 +233,7 @@ export function loadCardStatementLinePlanInput(
     incoming,
     plans_before: listPlansForLineMatching(accountId),
     plans_after: dedupeInstallmentPurchaseLedgerRows([...rawPlans, ...documentPlans]),
+    plan_currency: frame,
     plan_source_lines: [...sourceLinesOfPlans(accountId)],
     closed_months: afterHeaders.closedMonths,
     open_billing_month: afterHeaders.openBillingMonth,

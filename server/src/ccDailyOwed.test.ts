@@ -125,8 +125,8 @@ describe("CC per-day owed-on-date", () => {
     const purchaseId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_clp, cuotas_totales, merchant, source, dedupe_key)
-           VALUES (?, 'santander', 'vitest-daily-owed-purchase', '2026-04-22', 300000, 3, 'VITEST CUOTAS', 'manual', 'vitest-daily-owed-purchase')`
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, dedupe_key)
+           VALUES (?, 'santander', 'vitest-daily-owed-purchase', '2026-04-22', 300000, 'clp', 3, 'VITEST CUOTAS', 'manual', 'vitest-daily-owed-purchase')`
         )
         .run(accountId).lastInsertRowid
     );

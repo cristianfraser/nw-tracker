@@ -184,14 +184,14 @@ function rowsForInstallmentH(dbi: DatabaseType, key: Extract<ExpenseKey, { kind:
   const plans = (
     dbi
       .prepare(
-        `SELECT id, merchant, total_amount_clp FROM cc_installment_purchases
+        `SELECT id, merchant, total_amount FROM cc_installment_purchases
          WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
            AND source <> 'manual' AND twin_index = ? ORDER BY id`
       )
-      .all(key.accountId, key.purchaseIso, key.cuotasTotal, key.twin ?? 0) as { id: number; merchant: string | null; total_amount_clp: number }[]
+      .all(key.accountId, key.purchaseIso, key.cuotasTotal, key.twin ?? 0) as { id: number; merchant: string | null; total_amount: number }[]
   ).filter((p) => normalizeMerchantText(p.merchant) === key.merchantKey);
   if (key.totalClp != null) {
-    const matched = plans.filter((p) => Math.round(p.total_amount_clp) === key.totalClp);
+    const matched = plans.filter((p) => Math.round(p.total_amount) === key.totalClp);
     if (matched.length === 0) return [];
     const ids = matched.map((p) => p.id);
     const lines = dbi
@@ -208,7 +208,7 @@ function rowsForInstallmentH(dbi: DatabaseType, key: Extract<ExpenseKey, { kind:
   }
   // The line builder falls back to the identity-only key only when it finds no plan total for the
   // line: no payment row, and the identity's plans carry no single total its printed cuota picks.
-  const totals = [...new Set(plans.map((p) => Math.round(p.total_amount_clp)))];
+  const totals = [...new Set(plans.map((p) => Math.round(p.total_amount)))];
   if (totals.length === 1) return [];
   const paid = dbi.prepare(`SELECT 1 FROM cc_installment_payments WHERE parser_row_id = ? LIMIT 1`);
   return linesWhere(dbi, `s.account_id = ? AND l.installment_flag = 1 AND l.nro_cuota_total = ?`, key.accountId, key.cuotasTotal)

@@ -307,7 +307,7 @@ describe("card ledger caches", () => {
 
     const { id } = createManualCcInstallmentPurchase(masterId!, {
       purchase_date: chileCalendarTodayYmd(),
-      total_amount_clp: 120_000,
+      total_amount: 120_000,
       cuotas_totales: 3,
       merchant: "VITEST LEDGER CACHE",
     });
