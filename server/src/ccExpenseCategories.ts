@@ -25,7 +25,7 @@ import { identityPlanTotalForCuotaLine, identityPlanTotals } from "./cards/planI
 import { sameCoin } from "./matching/money.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
 import { planRows } from "./cards/purchases.js";
-import { HOME_CURRENCY, currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
 /** Where a charge a document shows is a subscription's lands when nothing else categorizes it. */
@@ -504,7 +504,7 @@ export type CcStatementLineExpenseCtx = {
   /** The line's printed cuota, in its own currency (null when the line carries none to compare). */
   line_cuota: StatementLineCuota | null;
   /** Ledger `total_amount` for the installment purchase (disambiguates same-identity purchases), in `currency`. */
-  installment_total_clp: number | null;
+  installment_plan_total: number | null;
   /** The line's currency (its statement's: a plan's total is in its cuota lines' currency); set with a total. */
   currency?: string;
   parser_row_id: string | null;
@@ -623,7 +623,7 @@ export function stableCcExpensePurchaseKeyFromCtx(ctx: CcStatementLineExpenseCtx
         accountId: ctx.account_id,
         purchaseDateIso: purchaseIso,
         cuotasTotales: ctx.nro_cuota_total,
-        totalAmount: ctx.installment_total_clp,
+        totalAmount: ctx.installment_plan_total,
         // The plan's total is in the plan's currency: its cuota lines' (their statement's).
         totalCurrency: ctx.ledger_plan?.currency ?? ctx.currency,
         merchant: ctx.merchant,
@@ -654,13 +654,13 @@ function purchaseDateIsoFromLine(ctx: CcStatementLineExpenseCtx): string | null 
 
 /**
  * Whether a candidate line's printed cuota (`row`) is a cuota of the plan whose cuota line printed
- * `anchor`, each in its line's currency. Lines in two currencies never match. Cuotas are compared in
- * pesos only, the rule this matcher has always read: two lines of one other currency are not told
- * apart by their cuota. Two peso cuotas match when they are the same cuota to the peso, or — the anchor's
- * plan total known (`plan.total`) and the plan a peso plan (`plan.currency`) — both cuotas of that plan
- * (`printedCuotaFitsPlan`): amounts the issuer's split of its total gives (the regular cuota or the
- * last, which absorbs up to N − 1 pesos of remainder) or cuotas statements printed for the anchor's
- * plan (`plan.planId`; an interest plan's cuotas are no split of its total). Never a band.
+ * `anchor`, each in its line's currency. Lines in two currencies never match. One rule for every
+ * currency: two cuotas match when they are the same cuota to the currency's smallest coin, or — the
+ * anchor's plan total known (`plan.total`) and the plan in the lines' currency (`plan.currency`) —
+ * both cuotas of that plan (`printedCuotaFitsPlan`, counted in that currency's minor digits): amounts
+ * the issuer's split of its total gives (the regular cuota or the last, which absorbs up to N − 1
+ * coins of remainder) or cuotas statements printed for the anchor's plan (`plan.planId`; an interest
+ * plan's cuotas are no split of its total). Never a band.
  */
 function cuotaAmountMatches(
   anchorCuota: StatementLineCuota | null,
@@ -669,18 +669,18 @@ function cuotaAmountMatches(
 ): boolean {
   if (anchorCuota == null) return rowCuota.amount == null;
   if (anchorCuota.currency !== rowCuota.currency) return false;
-  if (!isHomeCurrency(anchorCuota.currency)) return true;
+  const currency = anchorCuota.currency;
   const anchor = anchorCuota.amount ?? null;
   const row = rowCuota.amount ?? null;
   if (anchor == null || row == null || !Number.isFinite(anchor) || !Number.isFinite(row) || anchor <= 0 || row <= 0) {
     return anchor === row;
   }
-  if (sameCoin(anchor, row, HOME_CURRENCY)) return true;
-  if (plan.total == null || plan.currency == null || !isHomeCurrency(plan.currency)) return false;
+  if (sameCoin(anchor, row, currency)) return true;
+  if (plan.total == null || plan.currency !== currency) return false;
   const split = ccCuotaSplitRuleForAccount(plan.accountId);
   const printedCuotas = plan.planId == null ? [] : printedCuotasOfPlan(plan.planId);
   const facts = { total: plan.total, cuotas: plan.cuotas, split, printedCuotas };
-  const digits = currencyMinorDigits(HOME_CURRENCY);
+  const digits = currencyMinorDigits(currency);
   return printedCuotaFitsPlan(facts, anchor, digits) && printedCuotaFitsPlan(facts, row, digits);
 }
 
@@ -695,7 +695,7 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
        WHERE l.id = ?`
     )
     .get(statementLineId) as
-    | (Omit<CcStatementLineExpenseCtx, "installment_total_clp" | "line_cuota"> & { cuota_amount: number | null; currency: string })
+    | (Omit<CcStatementLineExpenseCtx, "installment_plan_total" | "line_cuota"> & { cuota_amount: number | null; currency: string })
     | undefined;
   if (!row) return null;
   const { cuota_amount, ...rest } = row;
@@ -703,16 +703,16 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
   const ctx = { ...rest, line_cuota: { amount: cuota_amount, currency } };
   const ledger_plan = ctx.installment_flag === 1 ? ledgerPlanViaPaymentRow(ctx.account_id, ctx.parser_row_id) : null;
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
-  const installment_total_clp =
+  const installment_plan_total =
     ledger_plan != null
       ? roundToCurrency(ledger_plan.total_amount, ledger_plan.currency)
       : installmentLedgerTotalForCtx(ctx, { amount: cuota_amount, currency });
-  return { ...ctx, installment_total_clp, ledger_plan };
+  return { ...ctx, installment_plan_total, ledger_plan };
 }
 
 /** Ledger total for a statement cuota line — see {@link installmentLedgerTotalForStatementLine}. */
 function installmentLedgerTotalForCtx(
-  ctx: Omit<CcStatementLineExpenseCtx, "installment_total_clp">,
+  ctx: Omit<CcStatementLineExpenseCtx, "installment_plan_total">,
   lineCuota: StatementLineCuota
 ): number | null {
   if (ctx.installment_flag !== 1) return null;
@@ -971,13 +971,13 @@ function listInstallmentSiblingCandidatesByIdentity(
       posting_date: row.posting_date,
       nro_cuota_total: cuotasTotal,
       line_cuota: { amount: row.cuota_amount, currency: row.currency },
-      installment_total_clp: null,
+      installment_plan_total: null,
       parser_row_id: null,
     };
     if (purchaseDateIsoFromLine(rowCtx) !== purchaseIso) continue;
     if (!cuotaAmountMatches(anchorCuota, { amount: row.cuota_amount, currency: row.currency }, {
         accountId: ctx.account_id,
-        total: ctx.installment_total_clp,
+        total: ctx.installment_plan_total,
         currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null,
         cuotas: cuotasTotal,
         planId: ctx.ledger_plan?.id ?? null,
@@ -1000,7 +1000,7 @@ function listInstallmentHHeuristicStatementLineIds(
   merchantKey: string,
   anchorCuota: StatementLineCuota | null,
   applyCuotaAmountFilter: boolean,
-  /** The anchor line's plan total (`installment_total_clp`) and plan, when known. */
+  /** The anchor line's plan total (`installment_plan_total`) and plan, when known. */
   anchorPlan: { total: number | null; currency: string | null; planId: number | null } = { total: null, currency: null, planId: null }
 ): number[] {
   const heuristicCtx: CcStatementLineExpenseCtx = {
@@ -1011,7 +1011,7 @@ function listInstallmentHHeuristicStatementLineIds(
     posting_date: null,
     nro_cuota_total: nroTotal,
     line_cuota: anchorCuota,
-    installment_total_clp: null,
+    installment_plan_total: null,
     parser_row_id: null,
   };
   const candidates = db
@@ -1105,7 +1105,7 @@ export function listStatementLineIdsForPurchaseKey(
       key.merchantKey,
       ctx.line_cuota,
       true,
-      { total: ctx.installment_total_clp, currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null, planId: ctx.ledger_plan?.id ?? null }
+      { total: ctx.installment_plan_total, currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null, planId: ctx.ledger_plan?.id ?? null }
     );
     if (out.length > 0) return out;
     return listInstallmentPurchaseSiblingStatementLineIds(statementLineId);

@@ -778,10 +778,10 @@ describe("installment statement lines resolve their plan total for the purchase 
         `installment-h:${accountId}:2026-07-01:3:500000:${merchant}`
       );
       // The stamped total agrees with the key on every tier.
-      expect(loadCcStatementLineExpenseCtx(viaPayment)?.installment_total_clp).toBe(1_200_000);
-      expect(loadCcStatementLineExpenseCtx(viaCuota)?.installment_total_clp).toBe(1_267_034);
-      expect(loadCcStatementLineExpenseCtx(ambiguous)?.installment_total_clp).toBeNull();
-      expect(loadCcStatementLineExpenseCtx(lone)?.installment_total_clp).toBe(500_000);
+      expect(loadCcStatementLineExpenseCtx(viaPayment)?.installment_plan_total).toBe(1_200_000);
+      expect(loadCcStatementLineExpenseCtx(viaCuota)?.installment_plan_total).toBe(1_267_034);
+      expect(loadCcStatementLineExpenseCtx(ambiguous)?.installment_plan_total).toBeNull();
+      expect(loadCcStatementLineExpenseCtx(lone)?.installment_plan_total).toBe(500_000);
       // The flows builder's call shape (ISO date, raw row fields) resolves the same way.
       expect(
         installmentLedgerTotalForStatementLine({
@@ -838,7 +838,7 @@ describe("installment statement lines resolve their plan total for the purchase 
       expect(resolveCcExpensePurchaseKey(lineId)).toBe(
         `installment-h:${accountId}:2025-01-10:3:60000:${merchant}`
       );
-      expect(loadCcStatementLineExpenseCtx(lineId)?.installment_total_clp).toBe(60_000);
+      expect(loadCcStatementLineExpenseCtx(lineId)?.installment_plan_total).toBe(60_000);
     } finally {
       db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id = ?`).run(sid);
       db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(sid);

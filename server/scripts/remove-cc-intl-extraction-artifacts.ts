@@ -73,7 +73,7 @@ function artifactRule(line: LineRow): ArtifactRule | null {
 const rows = db
   .prepare(
     `SELECT l.id, s.account_id, s.id AS statement_id, s.source_pdf, s.statement_date,
-            l.transaction_date, l.merchant, l.country, l.amount_orig, l.orig_currency, CASE WHEN l.currency = s.currency THEN l.amount END AS amount
+            l.transaction_date, l.merchant, l.country, l.amount_orig, l.orig_currency, l.amount
      FROM cc_statement_lines l
      JOIN cc_statements s ON s.id = l.statement_id
      WHERE s.currency = 'usd' AND s.source_pdf NOT LIKE 'import:%'

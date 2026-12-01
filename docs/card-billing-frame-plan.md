@@ -51,7 +51,7 @@ storage.
 | Area | Files | Class | What assumes pesos |
 |---|---|---|---|
 | Debt-frame conversion | `ccExpenseAmountClp.ts` | L | `debtFrameClpPerUnit` returns 1 for the home currency and converts everything else into `HOME_CURRENCY` at the stored mid; `cardLineAmountClpWith`; whole-peso `Math.round` |
-| Statement lines, legacy view | `cards/lineAmountSql.ts`, `cards/purchases.ts:733-849` | L | `lineAmountClpSql` (dollar line = 0, other = NULL), `s.currency='clp'` statement and payment queries, `l.currency <> 'clp'` |
+| Statement lines, legacy view | `cards/lineAmountSql.ts` (since removed: card code reads a line's `amount` + `currency`), `cards/purchases.ts:733-849` | L | `lineAmountClpSql` (dollar line = 0, other = NULL), `s.currency='clp'` statement and payment queries, `l.currency <> 'clp'` |
 | Post-close stream, balances | `ccBillingBalances.ts` | L | `normalizedPostCloseLines` (`clp` per entry; header-only payments read `currency='clp'` statements), `statementFrameEntryClp`, `openMonthForeignFacturado` (skips home lines), `openFacturacionCredits` (`{clp:0, usd:0}`), `facturadoFromStatement` (home vs foreign branch), `CcOwedNative` (`clp` key always present) |
 | Stored month snapshot | `ccBillingBalances.ts:823-873`, `ccBillingMonthBalancesRecompute.ts:39-46,81` | L | `cupo_utilizado` / `saldo_total` always written under `'clp'`; accessors `facturado_clp`, `saldo_total_clp`, `cupo_utilizado_clp` |
 | Facturaciones, month detail | `ccBillingViews.ts` | L | `slotFacturado`, `facturadoTotalClpForStatementSlot`, `applyFacturacionForeignRates` (`billing_amount = amount × clp_per_unit`), `openFacturacionRow` (`facturado = total − foreignClp`), `provisionalFacturado`, `paymentAbonosClpForBillingMonth`, `nextCycleOneShotNetClp`, the detail builder; the open-month clamp at `:447` clamps a sum that already mixes currencies |
@@ -223,7 +223,7 @@ answers pesos; every site below takes the frame instead of asking `isHomeCurrenc
 for every card, Lonestar's wrong figures included.
 
 - 2a (one owner, first): `ccExpenseAmountClp.ts` → frame conversion (`debtFrameAmount`,
-  `debtFramePerUnit`, `cardLineFrameAmount`), `cards/lineAmountSql.ts` readers that mean «the
+  `debtFramePerUnit`, `cardLineFrameAmount`), `cards/lineAmountSql.ts` (since removed) readers that mean «the
   frame's lines», `ccBillingBalances.ts`, `ccBillingViews.ts` (including the split and the
   open-month clamp, applied per currency), `ccBillingMonthBalancesRecompute.ts`,
   `ccOwedByCurrency.ts` (`frame` block + `foreign`), `ccOwedWalk.ts` and

@@ -732,13 +732,25 @@ const CARD_LINE_COLUMNS = `l.id AS line_id, s.id AS statement_id, s.account_id, 
 // View 7 — the merchant / amount search for the matchers of other domains
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * An exact amount filter: the stored amount in the line's own currency, which only means something
+ * with that currency named, so `amount` requires `currency`.
+ */
+type FindLinesAmount =
+  | {
+      /** Lines in this currency only (the line's own `currency`). */
+      currency?: string;
+      amount?: undefined;
+    }
+  | {
+      currency: string;
+      /** Exact stored amount, in `currency`. */
+      amount: number;
+    };
+
 /** What {@link findLines} filters on; every field narrows, none set means every line. */
-export type FindLinesQuery = {
+export type FindLinesQuery = FindLinesAmount & {
   accountId?: number;
-  /** Lines in this currency only (the line's own `currency`). */
-  currency?: string;
-  /** Exact stored amount, in the line's own currency (pair it with `currency`). */
-  amount?: number;
   /** Sign of the line's stored amount in its own currency: `positive` > 0, `negative` < 0. */
   amountSign?: "positive" | "negative";
   /** Lines in their card's billing frame currency only (`cardBillingCurrency`): their amount is a frame amount. */
@@ -1220,7 +1232,7 @@ export type BilledLine = {
   merchant: string | null;
   statement_currency: string;
   installment_flag: number;
-  /** What the line stores, in its own currency (a third currency reads NULL in the four above). */
+  /** What the line stores, in its own currency (`currency`). */
   amount: number | null;
   currency: string;
   cuota_amount: number | null;

@@ -27,52 +27,27 @@ import {
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
 import { canonicalCcLineDedupeKeys } from "../ccDedupeKey.js";
 
-// Kept: the peso and dollar slots below are the fingerprint's stored hash format (its keys and
-// order are hashed); renaming them would re-fingerprint, and re-import, every stored statement.
+// Kept: the peso and dollar slots below are stored formats (the fingerprint hashes their keys and
+// order); renaming them would re-fingerprint, and re-import, every stored statement.
 /**
- * The line's pesos and dollars as the legacy columns read them (`amount_clp` 0, `amount_usd` null
- * when absent; migration 319 derives them from `amount` + `currency`). A line in another currency
- * has neither: callers that compare pesos or dollars read nothing for it.
+ * A line's amount in the legacy two-slot view (the generated columns migration 319 derived from
+ * `amount` + `currency` and 324 dropped): a peso line's pesos with dollars NULL, a dollar line 0 pesos
+ * and its dollars. A line in any other currency has neither; its peso slot is `otherCurrencyPesoSlot`,
+ * which each stored format fixes: 0 in the import fingerprint (`storedLineColumnsForFingerprint`, which
+ * adds the line's own currency and amount beside it), NULL in the feed mirror's report rows
+ * (`removed_by_mirror`, an ingest contract field). Money readers read `amount` + `currency`.
  */
-export function storedCardLineAmounts(line: Pick<CardCanonicalLine, "currency" | "amount">): {
-  amount_clp: number;
-  amount_usd: number | null;
-} {
+export function legacyAmountSlots<A extends number | null, P extends 0 | null>(
+  line: { amount: A; currency: string },
+  otherCurrencyPesoSlot: P
+): { amount_clp: A | 0 | P; amount_usd: A | null } {
   switch (legacyAmountColumn(line.currency)) {
     case "amount_clp":
       return { amount_clp: line.amount, amount_usd: null };
     case "amount_usd":
       return { amount_clp: 0, amount_usd: line.amount };
     default:
-      return { amount_clp: 0, amount_usd: null };
-  }
-}
-
-/**
- * A STORED line's amounts in the legacy two-slot view, from its `amount` + `currency` +
- * `cuota_amount` (the values the generated columns read until migration 324): a peso line's pesos
- * and cuota (dollars NULL), a dollar line 0 pesos, its dollars and a peso cuota of 0, a line in
- * any other currency NULL in all three.
- *
- * Kept by name for three readers only, each a stored or wire format: the fingerprint recomputed
- * from stored rows (`storedStatementFingerprint`, the 292 hash), the re-import identity
- * (`ccLineIdentity`, `flows/cardLineAdoption.ts`), whose amount part is these slots — so a line
- * in a third currency carries no amount there; reading `amount` instead would change which lines
- * of such a card pair on a re-import —, and the feed mirror's report rows (`removed_by_mirror`, an
- * ingest contract field). Money readers read `amount` + `currency`.
- */
-export function legacySlotsOfStoredLine(line: { amount: number | null; currency: string; cuota_amount: number | null }): {
-  amount_clp: number | null;
-  amount_usd: number | null;
-  valor_cuota_mensual_clp: number | null;
-} {
-  switch (legacyAmountColumn(line.currency)) {
-    case "amount_clp":
-      return { amount_clp: line.amount, amount_usd: null, valor_cuota_mensual_clp: line.cuota_amount };
-    case "amount_usd":
-      return { amount_clp: 0, amount_usd: line.amount, valor_cuota_mensual_clp: 0 };
-    default:
-      return { amount_clp: null, amount_usd: null, valor_cuota_mensual_clp: null };
+      return { amount_clp: otherCurrencyPesoSlot, amount_usd: null };
   }
 }
 
@@ -181,7 +156,7 @@ export function assertStoredCardLineDates(row: { transaction_date: string | null
  */
 function storedLineColumnsForFingerprint(statement: CardCanonicalStatement, line: CardCanonicalLine) {
   const inst = line.installment;
-  const { amount_clp, amount_usd } = storedCardLineAmounts(line);
+  const { amount_clp, amount_usd } = legacyAmountSlots(line, 0);
   return {
     transaction_date: fingerprintCardLineDate(line.printed_transaction_date, line.transaction_date),
     posting_date: fingerprintCardLineDate(line.printed_posting_date, line.posting_date),
@@ -212,7 +187,7 @@ export function canonicalLineDedupeKeys(cardGroup: string, line: CardCanonicalLi
     dateIso: line.transaction_date ?? line.posting_date,
     merchant: line.merchant,
     // A line in another currency than pesos or dollars keys on its own amount (the peso slot is 0).
-    amountClp: legacyAmountColumn(line.currency) != null ? storedCardLineAmounts(line).amount_clp : line.amount,
+    amountClp: legacyAmountColumn(line.currency) != null ? legacyAmountSlots(line, 0).amount_clp : line.amount,
     documentKey: line.document.dedupe_key,
   });
 }
@@ -309,6 +284,36 @@ export function storedStatementFingerprint(
   h.update(head).update("\n");
   for (const line of body) h.update(line).update("\n");
   return h.digest("hex").slice(0, 32);
+}
+
+/** A stored `cc_statement_lines` row as the fingerprint reads it (the stored columns it hashes). */
+export type StoredLineRowForFingerprint = Omit<StoredLineForFingerprint, "amount_clp" | "amount_usd" | "valor_cuota_mensual_clp" | "other_currency_amount"> & {
+  amount: number;
+  currency: string;
+  cuota_amount: number | null;
+};
+
+/**
+ * The fingerprint of a statement from its stored rows, for a writer that changed a stored statement's
+ * lines outside the import (a script): each row read back into the import's hash input
+ * (`storedLineColumnsForFingerprint`) — the two slots with a third currency's peso slot 0 and its own
+ * currency and amount beside, the cuota as the line stores it (0 when it stores none). The days are
+ * hashed as stored; the import hashes them as printed (`fingerprintCardLineDate`), so a statement
+ * whose stored days differ from its printed ones re-imports once.
+ */
+export function storedStatementFingerprintOfRows(
+  statement: Record<(typeof STATEMENT_FINGERPRINT_COLUMNS)[number], unknown>,
+  rows: readonly StoredLineRowForFingerprint[]
+): string {
+  return storedStatementFingerprint(
+    statement,
+    rows.map(({ amount, currency, cuota_amount, ...rest }) => ({
+      ...rest,
+      ...legacyAmountSlots({ amount, currency }, 0),
+      valor_cuota_mensual_clp: cuota_amount ?? 0,
+      ...(legacyAmountColumn(currency) != null ? {} : { other_currency_amount: `${currency}:${amount}` }),
+    }))
+  );
 }
 
 /**

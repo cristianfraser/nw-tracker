@@ -43,7 +43,12 @@ import { attributeToCard, gapBillingMonths, itemsWithLumpInBucket, monthDistance
 import { billingMonthContainingPurchase, closeDateForBillingMonth } from "../src/cards/facturacion.js";
 import { cardLineWrite, replaceStatementLines } from "../src/cards/lineWrites.js";
 import { noteCardLineEvidence } from "../src/cards/lineWriteSession.js";
-import { canonicalLineDedupeKeys, legacySlotsOfStoredLine, storedLineColumns, storedStatementFingerprint } from "../src/cards/statementStorage.js";
+import {
+  canonicalLineDedupeKeys,
+  storedLineColumns,
+  storedStatementFingerprintOfRows,
+  type StoredLineRowForFingerprint,
+} from "../src/cards/statementStorage.js";
 import { statementKeysOf } from "../src/ccInstallmentLedgerMerge.js";
 import { isListingSourceKind } from "../src/ccStatementSourceKind.js";
 import { listCcStatementLinesForStatement, listCcStatementsForAccount, type CcStatementRow } from "../src/ccStatementsDb.js";
@@ -399,7 +404,7 @@ console.log(
   `Statements: ${toWrite.length} written, earlier estimates of the same months replaced (${toWrite.reduce((s, w) => s + w.receipts.length, 0)} line(s)); ${toItemize.length} rebuilt statement(s) itemized (${toItemize.reduce((s, w) => s + w.receipts.length, 0)} line(s)).`
 );
 
-/** The statement's fingerprint from its stored rows (the 292 rule), after its lines changed. */
+/** The statement's fingerprint from its stored rows (`storedStatementFingerprintOfRows`), after its lines changed. */
 function refreshStoredFingerprint(statementId: number): void {
   const statement = db
     .prepare(
@@ -415,15 +420,9 @@ function refreshStoredFingerprint(statementId: number): void {
               interest_rate_text, tipo_cuota, parser_row_id, raw_line, origin_card_last4
        FROM cc_statement_lines WHERE statement_id = ?`
     )
-    .all(statementId)
-    .map((row) => {
-      // The hash format's two slots (`legacySlotsOfStoredLine`), not the stored amount + currency.
-      const { amount, currency, cuota_amount, ...rest } = row as Record<string, unknown> & { amount: number | null; currency: string; cuota_amount: number | null };
-      const { amount_clp, amount_usd, valor_cuota_mensual_clp } = legacySlotsOfStoredLine({ amount, currency, cuota_amount });
-      return { ...rest, amount_clp, amount_usd, valor_cuota_mensual_clp } as Record<string, unknown>;
-    });
+    .all(statementId) as StoredLineRowForFingerprint[];
   db.prepare(`UPDATE cc_statements SET import_fingerprint = ? WHERE id = ?`).run(
-    storedStatementFingerprint(statement as Parameters<typeof storedStatementFingerprint>[0], lines as Parameters<typeof storedStatementFingerprint>[1]),
+    storedStatementFingerprintOfRows(statement as Parameters<typeof storedStatementFingerprintOfRows>[0], lines),
     statementId
   );
 }

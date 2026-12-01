@@ -37,7 +37,7 @@ import { daysBetweenIso } from "nw-tracker-contracts";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
-import { legacySlotsOfStoredLine } from "./cards/statementStorage.js";
+import { legacyAmountSlots } from "./cards/statementStorage.js";
 import { sameCoin } from "./matching/money.js";
 import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -231,7 +231,8 @@ export function classifyUnlistedLines(
 }
 
 export function mirrorRemovedRow(l: CcOpenBucketLine): CcFeedMirrorRemoved {
-  const report = legacySlotsOfStoredLine({ amount: l.amount, currency: l.currency, cuota_amount: null });
+  // The report's two slots are an ingest contract field: a third currency reads NULL in both.
+  const report = legacyAmountSlots({ amount: l.amount, currency: l.currency }, null);
   return {
     id: l.id,
     date: bucketLinePurchaseIso(l) ?? String(l.transaction_date ?? ""),

@@ -23,7 +23,8 @@ import { statementLineDateIso } from "../ccInstallmentPayBy.js";
 import { adoptFlow, flowExists, rowFlowId } from "./flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
-import { legacySlotsOfStoredLine } from "../cards/statementStorage.js";
+import { legacyAmountColumn, legacyAmountSlots } from "../cards/statementStorage.js";
+import { currencyMinorDigits } from "../displayUnits.js";
 
 export type CcLineIdentitySource = {
   account_id: number;
@@ -82,18 +83,26 @@ export function merchantLettersAndDigits(merchant: string | null): string {
 }
 
 /**
- * A line's re-import identity. Its amount part is the stored line's legacy two-slot view
- * (`legacySlotsOfStoredLine`: pesos, dollar cents), kept as it was: a line in a third currency
- * carries no amount in it, and reading `amount` there would change which of its lines pair.
+ * A line's re-import identity, recomputed on every run (never stored). Its amount part names the
+ * line's amount in every currency: a peso or dollar line in the legacy two-slot view
+ * (`legacyAmountSlots`: pesos, then dollar cents — the identities those lines always had, so their
+ * re-imports pair exactly as before), a line in any other currency as `<currency>:<minor units>` in
+ * the peso slot, so two same-day lines of one merchant at different amounts never share an identity.
  */
 export function ccLineIdentity(row: CcLineIdentitySource): string {
-  const slots = legacySlotsOfStoredLine({ amount: row.amount, currency: row.line_currency, cuota_amount: null });
+  const slots = legacyAmountSlots({ amount: row.amount, currency: row.line_currency }, null);
   const usdCents = slots.amount_usd == null ? "" : String(Math.round(slots.amount_usd * 100));
+  const amountPart =
+    legacyAmountColumn(row.line_currency) != null
+      ? (slots.amount_clp ?? "")
+      : row.amount == null
+        ? ""
+        : `${row.line_currency}:${Math.round(row.amount * 10 ** currencyMinorDigits(row.line_currency))}`;
   return [
     row.account_id,
     row.currency,
     statementLineDateIso(row) ?? "",
-    slots.amount_clp ?? "",
+    amountPart,
     usdCents,
     row.installment_flag,
     row.nro_cuota_current ?? "",
