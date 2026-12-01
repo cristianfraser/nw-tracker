@@ -209,7 +209,6 @@
   font-style: italic;
 }
 
-/* «Show more» / «Show less»: a button under the months that reads as text, underlined on hover. */
 .periodTitle {
   font-size: var(--font-size-card-label);
   color: var(--muted);
