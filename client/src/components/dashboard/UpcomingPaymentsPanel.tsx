@@ -14,6 +14,7 @@ import type {
   UpcomingPaymentsDto,
 } from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
+import { HeadingLink } from "../ui/HeadingLink";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./DashboardFlowsSummary.module.css";
 
@@ -264,7 +265,9 @@ export function UpcomingPaymentsPanel({
   if (error != null) {
     return (
       <PageGridTile id="cc-upcoming" className={styles.upcomingTile}>
-        <h2>{t("dashboard.ccUpcoming.title")}</h2>
+        <h2>
+          <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
+        </h2>
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       </PageGridTile>
     );
@@ -272,7 +275,9 @@ export function UpcomingPaymentsPanel({
   const allMonths = data?.months ?? [];
   return (
     <PageGridTile id="cc-upcoming" className={styles.upcomingTile}>
-      <h2>{t("dashboard.ccUpcoming.title")}</h2>
+      <h2>
+          <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
+        </h2>
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
       <UpcomingMonthCards months={allMonths.slice(0, COLLAPSED_MONTHS)} unit={unit} loading={loading || data == null} />
       {allMonths.length > COLLAPSED_MONTHS ? (
