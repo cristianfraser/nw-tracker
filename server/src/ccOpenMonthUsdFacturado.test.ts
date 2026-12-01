@@ -31,7 +31,7 @@ describe("openMonthForeignFacturado (dollars)", () => {
 
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency)
-       VALUES (?, 'santander', 'import:web-paste|open|2026-09', '20/09/2026', '21/08/2026', '20/09/2026', 'clp')`
+       VALUES (?, 'santander', 'import:web-paste|open|2026-09|clp', '20/09/2026', '21/08/2026', '20/09/2026', 'clp')`
     ).run(master.id);
     const sid = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     stmts.push(sid);
@@ -67,7 +67,7 @@ describe("openMonthForeignFacturado (dollars)", () => {
 
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency)
-       VALUES (?, 'santander', 'import:web-paste|open|2026-10', '20/10/2026', '21/09/2026', '20/10/2026', 'clp')`
+       VALUES (?, 'santander', 'import:web-paste|open|2026-10|clp', '20/10/2026', '21/09/2026', '20/10/2026', 'clp')`
     ).run(master.id);
     const sid = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     stmts.push(sid);

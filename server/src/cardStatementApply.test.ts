@@ -241,15 +241,17 @@ describe("applyCardStatement", () => {
     });
 
     it("restates the bucket lines it bills in place, writes only its own new lines, and a second send writes nothing", () => {
-      const bucket = Number(
-        db
-          .prepare(
-            `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency) VALUES (?, 'A', ?, '24/09/2026', ?, 'compact', 'clp')`
-          )
-          .run(accountId, openWebPasteSourcePdf("2026-09"), LAST4).lastInsertRowid
-      );
-      const mercado = bucketLine(bucket, "05/09/2026", "VITEST MERCADO", 12_000, "clp", "2026-09-05T15:00:00.000Z");
-      const cloud = bucketLine(bucket, "05/09/2026", "VITEST CLOUD", 12.5, "usd", null);
+      // One open bucket per card currency.
+      const bucket = (currency: "clp" | "usd") =>
+        Number(
+          db
+            .prepare(
+              `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency) VALUES (?, 'A', ?, '24/09/2026', ?, 'compact', ?)`
+            )
+            .run(accountId, openWebPasteSourcePdf("2026-09", currency), LAST4, currency).lastInsertRowid
+        );
+      const mercado = bucketLine(bucket("clp"), "05/09/2026", "VITEST MERCADO", 12_000, "clp", "2026-09-05T15:00:00.000Z");
+      const cloud = bucketLine(bucket("usd"), "05/09/2026", "VITEST CLOUD", 12.5, "usd", null);
       const before = [rowOf(mercado)!, rowOf(cloud)!];
 
       const written = applyCardStatement(payload());

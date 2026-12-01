@@ -56,7 +56,7 @@ describe("repairMisplacedOpenWebPasteBuckets", () => {
              account_id, card_group, source_pdf, statement_date, card_last4, layout, currency
            ) VALUES (?, 'santander', ?, '20/05/2026', '4242', 'compact', 'clp')`
         )
-        .run(accountId, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+        .run(accountId, openWebPasteSourcePdf("2026-05", "clp")).lastInsertRowid
     );
     const preClose = insertBucketLine(stale, "15/05/2026", "ACME STORE");
     // Santander's next cycle starts ON the close day: the 20th already bills in June.

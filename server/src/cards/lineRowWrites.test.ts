@@ -72,7 +72,7 @@ describe("restateCardLineRow / foldCardLineFlowInto", () => {
   beforeEach(() => {
     card = createTempCardMaster({ issuer: "santander", last4: "9955", key: "vitest-line-row-writes" });
     other = createTempCardMaster({ issuer: "santander", last4: "9956", key: "vitest-line-row-writes-other" });
-    bucket = statement(card, "import:web-paste|open|2026-09", "20/09/2026");
+    bucket = statement(card, "import:web-paste|open|2026-09|clp", "20/09/2026");
     pdf = statement(card, "vitest line-row-writes 2026-09-24 clp.pdf", "24/09/2026");
   });
 

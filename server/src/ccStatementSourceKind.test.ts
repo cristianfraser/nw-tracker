@@ -16,7 +16,7 @@ const CASES: [string, CcStatementSourceKind][] = [
   ["import:cmr|2020-01", "statement_other"],
   ["import:estimate|usd|2017-07", "statement_other"],
   ["", "statement_other"],
-  ["import:web-paste|open|2026-09", "listing_open"],
+  ["import:web-paste|open|2026-09|clp", "listing_open"],
   ["import:web-paste|vitest-other", "listing_other"],
 ];
 

@@ -92,12 +92,20 @@ describe("card statement-line planner", () => {
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
            VALUES (?, 'santander', ?, ?, ?, 'compact', ?)`
         )
-        .run(accountId, openWebPasteSourcePdf(billingMonth), `20/${billingMonth.slice(5)}/${billingMonth.slice(0, 4)}`, LAST4, currency)
+        .run(accountId, openWebPasteSourcePdf(billingMonth, currency), `20/${billingMonth.slice(5)}/${billingMonth.slice(0, 4)}`, LAST4, currency)
           .lastInsertRowid
     );
   }
 
-  /** A listing line in the open bucket (padded day, as stored). */
+  /** The open bucket of the line's currency (one per card currency). */
+  function bucketOf(currency: "clp" | "usd"): number {
+    if (currency === "clp") return bucketId;
+    const src = openWebPasteSourcePdf("2026-06", currency);
+    const on = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?`).get(accountId, src) as { id: number } | undefined;
+    return on?.id ?? insertBucket("2026-06", currency);
+  }
+
+  /** A listing line in the open bucket of its currency (padded day, as stored). */
   function bucketLine(
     iso: string,
     merchant: string,
@@ -112,7 +120,7 @@ describe("card statement-line planner", () => {
           `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
-        .run(opts.id ?? null, bucketId, `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
+        .run(opts.id ?? null, bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
     );
     if (opts.stamp) {
       const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
@@ -365,7 +373,7 @@ describe("planCardStatementLines (pure)", () => {
       document_plans_new: 0,
       statements: [
         { id: 20, key: "santander\tst.pdf\t20/06/2026", source_kind: "statement_pdf", currency: "clp", bucket_billing_month: null },
-        { id: 10, key: "santander\timport:web-paste|open|2026-06\t20/06/2026", source_kind: "listing_open", currency: "clp", bucket_billing_month: "2026-06" },
+        { id: 10, key: "santander\timport:web-paste|open|2026-06|clp\t20/06/2026", source_kind: "listing_open", currency: "clp", bucket_billing_month: "2026-06" },
       ],
       json_superseded_statement_ids: [],
       replaced_statement_ids: [],
@@ -404,7 +412,6 @@ describe("planCardStatementLines (pure)", () => {
       closed_months: [
         {
           billing_month: "2026-06",
-          fully_closed: true,
           statement_currencies: ["clp"],
           closed_period: { from: "2026-05-21", to: "2026-06-20" },
           next_start: "2026-06-20",

@@ -43,7 +43,7 @@ beforeEach(() => {
         `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
          VALUES (?, 'santander', ?, '20/05/2026', '6262', 'compact', 'clp')`
       )
-      .run(accountId, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+      .run(accountId, openWebPasteSourcePdf("2026-05", "clp")).lastInsertRowid
   );
 });
 afterEach(() => {
@@ -197,7 +197,7 @@ describe("converting one of two identical purchases to cuotas", () => {
             `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
              VALUES (?, 'lonestar', ?, '20/05/2026', '6363', 'compact', 'usd')`
           )
-          .run(usCard, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+          .run(usCard, openWebPasteSourcePdf("2026-05", "usd")).lastInsertRowid
       );
       const line = Number(
         db

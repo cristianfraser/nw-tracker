@@ -146,7 +146,7 @@ describe("importSyncDocumentFilePath", () => {
   });
 
   it("returns null for web-paste statement sources", () => {
-    expect(resolveCcStatementPdfPath("import:web-paste|open|2026-05", { usd: false })).toBeNull();
+    expect(resolveCcStatementPdfPath("import:web-paste|open|2026-05|clp", { usd: false })).toBeNull();
   });
 
   it("returns null for screenshot cartola labels", () => {

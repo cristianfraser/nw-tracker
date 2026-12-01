@@ -128,10 +128,10 @@ describe("ccStatementFingerprint", () => {
 
   it("never skips a web-paste bucket", () => {
     const accountId = fixtureAccountId();
-    const records = [rec({ source_pdf: "import:web-paste|open|2026-08" })];
+    const records = [rec({ source_pdf: "import:web-paste|open|2026-08|clp" })];
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency, import_fingerprint)
-       VALUES (?, 'vitest-fp', 'import:web-paste|open|2026-08', '20/08/2026', '20/07/2026', '20/08/2026', 'clp', ?)`
+       VALUES (?, 'vitest-fp', 'import:web-paste|open|2026-08|clp', '20/08/2026', '20/07/2026', '20/08/2026', 'clp', ?)`
     ).run(accountId, fingerprint(records));
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 

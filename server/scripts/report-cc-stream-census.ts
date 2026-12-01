@@ -57,7 +57,7 @@ const { redundantInstallmentSummaryLineIds, isInstallmentContractSummaryMerchant
 const { statementDatesForFacturacion } = await import("../src/cards/facturacionByStatementDate.js");
 const { billingMonthForManualLedgerPurchase } = await import("../src/cards/facturacion.js");
 const { pendingCuotaPurchaseLines } = await import("../src/ccBillingViews.js");
-const { parseOpenWebPasteBillingMonth } = await import("../src/cards/openWebPasteSource.js");
+const { OPEN_WEB_PASTE_SOURCE_PREFIX, parseOpenWebPasteBillingMonth } = await import("../src/cards/openWebPasteSource.js");
 const { isHomeCurrency } = await import("../src/displayUnits.js");
 
 const out: string[] = [];
@@ -443,7 +443,7 @@ json.f = { cuota_lines: cuotaLines, plans: plansF };
 
 // ── (g) where an open bucket's document string is stored ──────────────────────────────────────
 say();
-const NEEDLE = "import:web-paste|open|";
+const NEEDLE = OPEN_WEB_PASTE_SOURCE_PREFIX;
 const gRows: { table: string; column: string; rows: number }[] = [];
 const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all() as { name: string }[];
 for (const { name } of tables) {

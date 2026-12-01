@@ -101,7 +101,7 @@ export type PlanStatement = {
   key: string;
   source_kind: string;
   currency: string;
-  /** Its open-bucket month (`parseOpenWebPasteBillingMonth`), else null. */
+  /** Its open-bucket month (`parseOpenWebPasteBucket`), else null. */
   bucket_billing_month: string | null;
 };
 
@@ -130,7 +130,6 @@ export type PlanDocStatement = {
 /** A closed facturación the import settles, with its facts as the headers leave them. */
 export type PlanClosedMonth = {
   billing_month: string;
-  fully_closed: boolean;
   statement_currencies: string[];
   closed_period: { from: string; to: string } | null;
   next_start: string;
@@ -155,8 +154,11 @@ export type CardStatementLinePlanInput = {
   replaced_statement_ids: number[];
   /** Every card line of the account, by id. */
   file_lines: PlanFileLine[];
-  /** Bucket lines the bucket repair moves: line id → the bucket statement it lands in (an id of `statements`, or a new bucket's negative id). */
-  bucket_repair_moves: { line_id: number; to_statement_id: number; to_billing_month: string }[];
+  /**
+   * Bucket lines the bucket repair moves: line id → the bucket statement it lands in (an id of
+   * `statements`, or a new bucket's negative id), the bucket of the line's own currency.
+   */
+  bucket_repair_moves: { line_id: number; to_statement_id: number; to_billing_month: string; to_currency: string }[];
   incoming: PlanDocStatement[];
   /** The plans before the write (`listPlansForLineMatching`) and after the ledger merge (with the document's). */
   plans_before: CardPlanForMatching[];
@@ -480,9 +482,11 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
   }
 
   // The bucket repair: misplaced bucket lines move to the bucket of their cycle.
-  const bucketStatements = new Map<number, { billingMonth: string; sourceKind: string }>();
+  const bucketStatements = new Map<number, { billingMonth: string; currency: string; sourceKind: string }>();
   for (const st of input.statements) {
-    if (st.bucket_billing_month) bucketStatements.set(st.id, { billingMonth: st.bucket_billing_month, sourceKind: st.source_kind });
+    if (st.bucket_billing_month) {
+      bucketStatements.set(st.id, { billingMonth: st.bucket_billing_month, currency: st.currency, sourceKind: st.source_kind });
+    }
   }
   const movedLines = new Map<number, string>();
   for (const m of input.bucket_repair_moves) {
@@ -491,7 +495,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     l.statement_id = m.to_statement_id;
     movedLines.set(m.line_id, m.to_billing_month);
     if (!bucketStatements.has(m.to_statement_id)) {
-      bucketStatements.set(m.to_statement_id, { billingMonth: m.to_billing_month, sourceKind: "listing_open" });
+      bucketStatements.set(m.to_statement_id, { billingMonth: m.to_billing_month, currency: m.to_currency, sourceKind: "listing_open" });
     }
   }
 
@@ -530,12 +534,12 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       .sort((a, b) => a.billingMonth.localeCompare(b.billingMonth) || a.order - b.order)
       .map((b) => ({
         billingMonth: b.billingMonth,
+        currency: b.currency,
         sourceKind: b.sourceKind,
         lines: [...live.values()].filter((l) => l.statement_id === b.id).sort(lineOrder),
       }));
     const settlement = planBucketSettlement<LiveLine>({
       billingMonth: month.billing_month,
-      fullyClosed: month.fully_closed,
       statementCurrencies: new Set(month.statement_currencies),
       closedPeriod: month.closed_period,
       nextStart: month.next_start,
@@ -593,9 +597,14 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     for (const id of settlement.toMove) {
       const l = live.get(id)!;
       if (!input.open_billing_month) throw new Error(`statement-line planner: no open facturación to move line ${id} into`);
-      const target = [...bucketStatements.entries()].find(([, b]) => b.billingMonth === input.open_billing_month)?.[0];
-      const to = target ?? openBucketId;
-      if (target == null) bucketStatements.set(openBucketId, { billingMonth: input.open_billing_month, sourceKind: "listing_open" });
+      // The open month's bucket of the line's own currency (a new one per currency this close opens).
+      const target = [...bucketStatements.entries()].find(
+        ([, b]) => b.billingMonth === input.open_billing_month && b.currency === l.currency
+      )?.[0];
+      const to = target ?? openBucketId--;
+      if (target == null) {
+        bucketStatements.set(to, { billingMonth: input.open_billing_month, currency: l.currency, sourceKind: "listing_open" });
+      }
       l.statement_id = to;
       movedLines.set(id, input.open_billing_month);
     }
@@ -620,7 +629,6 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         });
       }
     }
-    openBucketId -= 1;
   }
 
   // 5. What a replaced statement gave up, against its document lines.

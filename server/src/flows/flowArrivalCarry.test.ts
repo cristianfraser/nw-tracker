@@ -78,7 +78,7 @@ describe("a card statement closing over its open bucket", () => {
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
            VALUES (?, 'santander', ?, '20/05/2026', '5150', 'compact', 'clp')`
         )
-        .run(accountId, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+        .run(accountId, openWebPasteSourcePdf("2026-05", "clp")).lastInsertRowid
     );
     const insertBucketLine = (day: string, merchant: string, amount: number) =>
       db
@@ -188,7 +188,7 @@ describe("a statement close writing the plan of a cuota purchase first listed as
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
            VALUES (?, 'santander', ?, '20/05/2026', '5152', 'compact', 'clp')`
         )
-        .run(accountId, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+        .run(accountId, openWebPasteSourcePdf("2026-05", "clp")).lastInsertRowid
     );
     // The purchases as the listing showed them, at their full price: one from before the stamps,
     // one stamped when it was listed.

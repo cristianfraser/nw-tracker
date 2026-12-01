@@ -27,7 +27,7 @@ describe("folding display-duplicate card lines into their kept twin", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
-           VALUES (?, 'santander', 'import:web-paste|open|2026-05', '20/05/2026', '6262', 'compact', 'clp')`
+           VALUES (?, 'santander', 'import:web-paste|open|2026-05|clp', '20/05/2026', '6262', 'compact', 'clp')`
         )
         .run(card).lastInsertRowid
     );

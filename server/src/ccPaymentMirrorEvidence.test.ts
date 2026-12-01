@@ -156,7 +156,7 @@ describe("converted card payments across statement writes", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, currency)
-           VALUES (?, 'santander', 'import:web-paste|open|2037-12', '22/12/2037', ?, 'clp')`
+           VALUES (?, 'santander', 'import:web-paste|open|2037-12|clp', '22/12/2037', ?, 'clp')`
         )
         .run(cardId, LAST4).lastInsertRowid
     );

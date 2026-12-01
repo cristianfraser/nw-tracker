@@ -278,7 +278,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("turns known-count cuota purchases into plans, tags the rest, and bills neither in full", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     // Already on file as one-shots (a paste cut the names at 15 characters).
     const municipalidad = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD D", 29_990);
     const neumaticos = insertBucketLine(sept, "2026-09-05", "FULLNEUMATICO Q", 189_990);
@@ -330,7 +330,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("a feed-created plan keeps its line as the purchase's row; the bank's cuotas are not the user's to undo", () => {
-    insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const planId = feed(septemberLines()).accounts[0]!.plans_created[0]!.purchase_id;
     const line = (
       db
@@ -358,7 +358,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("a feed plan over a split line reports the dropped pieces; only a hand-made plan may be deleted", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const split = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD DE MAIPU", 29_990);
     const plain = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
     replaceExpenseLinePieces("cc", split, [{ amount: 10_000, category_slug: "supermarket" }]);
@@ -378,7 +378,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("carries a cuota purchase of unknown count as installment debt from its date, flat until its plan", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
     expect(feed(septemberLines()).accounts[0]!.cuota_lines_tagged).toBe(1);
     expect(pendingCuotaPurchaseLines(accountId)).toEqual([
@@ -419,7 +419,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("asks for the count: the line carries its type, and entering it pins the first cuota by type", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
     const imported = feed([
       // No same-day stamp tax: the count of this cuota comercio is unknown.
@@ -481,7 +481,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("removes what the bank no longer lists from the current cycle, and nothing else", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const voided = insertBucketLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436); // restated below
     const settled = insertBucketLine(sept, "2026-09-07", "SEG AUTO SANTANDER", 29_436);
     const truncated = insertBucketLine(sept, "2026-09-09", "ALMACENES BILBA", 2_200); // pasted, 15 chars
@@ -490,13 +490,15 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const restated = insertBucketLine(sept, "2026-09-11", "PAYU *UBER TRIP", 10_499);
     const payment = insertBucketLine(sept, "2026-09-08", "PAGO", -3_476_163); // planted from a receipt
     const lastCycle = insertBucketLine(sept, "2026-08-20", "OLD CYCLE PURCHASE", 5_000); // before the close
+    // The dollar line sits on the month's dollar bucket, which no peso proof reaches.
+    const septUsd = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
     const usdLine = Number(
       db
         .prepare(
           `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
            VALUES (?, '10/9/2026', 'APPLE.COM/BILL', 13.79, 'usd', 0, 'vitest-usd', 'vitest')`
         )
-        .run(sept).lastInsertRowid
+        .run(septUsd).lastInsertRowid
     );
 
     const imported = feed(
@@ -523,7 +525,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("a purchase the bank lists under another name stays the row the app first saw", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     // Written from the store's receipt under the store's name, the afternoon of the purchase.
     const fromReceipt = insertBucketLine(sept, "2026-09-10", "EXPRESS VITEST, SANTIAGO", 17_616);
     recordCardLineFlowFirstSeen(fromReceipt, "2026-09-10");
@@ -549,7 +551,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("carries nothing when two listed rows could be the restated purchase", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const fromReceipt = insertBucketLine(sept, "2026-09-10", "EXPRESS VITEST, SANTIAGO", 17_616);
     recordCardLineFlowFirstSeen(fromReceipt, "2026-09-10");
     const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(fromReceipt) as { flow_id: number }).flow_id;
@@ -602,7 +604,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // dollar slide listing all its rows but no SALDO INICIAL, the product summary stating the
     // utilizado the listed rows add up to. An earlier night recorded the close with both totals.
     feed([], { sourceRef: "card-movements-vitest-identity-0.json" });
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "usd" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
     const stale = insertUsdBucketLine(sept, "2026-09-16", "APPLE.COM/BILL", 13.22);
     const kept = insertUsdBucketLine(sept, "2026-09-12", "APPLE.COM/BILL", 13.28);
     const usdLines = [
@@ -637,7 +639,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   });
 
   it("refuses to mirror a feed that lost more rows than voids explain", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const ids: number[] = [];
     for (let i = 1; i <= 13; i++) ids.push(insertBucketLine(sept, "2026-09-10", `COMERCIO ${i}`, 1_000 + i));
     expect(() => feed([listingLine("2026-09-15", "OTRO COMERCIO", 5_000)], { usd: false })).toThrow(

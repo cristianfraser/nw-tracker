@@ -159,7 +159,7 @@ describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (we
       .prepare(
         `INSERT INTO cc_statements (
            account_id, card_group, source_pdf, statement_date, card_last4, layout, currency
-         ) VALUES (?, 'santander', 'import:web-paste|open|2026-09', '20/09/2026', '0000', 'compact', 'clp')`
+         ) VALUES (?, 'santander', 'import:web-paste|open|2026-09|clp', '20/09/2026', '0000', 'compact', 'clp')`
       )
       .run(accountId);
     statementId = Number(r.lastInsertRowid);

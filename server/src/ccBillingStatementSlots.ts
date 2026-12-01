@@ -28,29 +28,19 @@ export function primaryStatementOfSlot(accountId: number, slot: CcStatementSlotB
 }
 
 /**
- * True when every required currency (`requiredStatementCurrenciesForAccount`) has an imported
- * statement (not web-paste) in this billing month's slot. What a statement import may settle in
- * the open buckets: each currency's statement settles its own, all together settle everything.
- * Not the close rule — a month whose secondary statement is not coming also closes
- * (`pdfClosedBillingMonthsForAccount`), but its lines in that currency still wait for a statement.
+ * A billing month's statements by currency. The open buckets of a month (one per card currency,
+ * `openWebPasteSourcePdf`) stand in the slot as ONE statement, the primary currency's: the
+ * open-month sums read every bucket's lines by their shared statement date, as they did when one
+ * primary bucket held every currency, so another currency's bucket takes no slot of its own
+ * (docs/card-statement-streams-plan.md S1; the per-stream open month is S2).
  */
-export function hasEveryStatementTwinForBillingMonth(
-  slot: CcStatementSlotByCurrency | undefined,
-  requiredCurrencies: ReadonlySet<string>
-): boolean {
-  if (!slot) return false;
-  for (const currency of requiredCurrencies) {
-    const st = slot.get(currency);
-    if (!st || !isStatementSourceKind(st.source_kind)) return false;
-  }
-  return requiredCurrencies.size > 0;
-}
-
 export function statementSlotsByBillingMonth(accountId: number): Map<string, CcStatementSlotByCurrency> {
   const byMonth = new Map<string, CcStatementSlotByCurrency>();
+  const primary = ccIssuerBySlug(ccIssuerSlugForMasterAccount(accountId))!.statement_currencies.primary;
   for (const st of listCcStatementsForAccount(accountId)) {
     const bm = st.billing_month;
     if (!bm) continue;
+    if (st.source_kind === "listing_open" && st.currency !== primary) continue;
     let slot = byMonth.get(bm);
     if (!slot) {
       slot = new Map();

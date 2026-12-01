@@ -143,7 +143,7 @@ describe("ccTraspasoDeudaLinks", () => {
   it("ignores web-paste bucket legs entirely", () => {
     const id = masterId();
     if (id == null) return;
-    const pasteStmt = newStatement(id, "20/08/2026", "usd", "import:web-paste|open|2026-08");
+    const pasteStmt = newStatement(id, "20/08/2026", "usd", "import:web-paste|open|2026-08|usd");
     addLine(pasteStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -176.7 });
 
     expect(computeCcTraspasoDeudaPairsForAccount(id)).toEqual([]);

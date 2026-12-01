@@ -29,6 +29,7 @@ import { requestExpenseLinkSync } from "../expenseLinkSync.js";
 import "../expenseAssignmentWrites.js";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { mergeListingStatements } from "../ccInstallmentLedgerMerge.js";
+import { ensurePrimaryOpenBucketsBeside } from "../ccOpenWebPasteRepair.js";
 import { importStatementDocuments, type StatementDocumentsImportResult } from "./statementLinePlanApply.js";
 import type { CcImportFlowItem, SkippedCcImportFlowItem } from "../ccStatementsImport.js";
 import {
@@ -194,6 +195,8 @@ export function insertLines(
       listingBatchKind: batchKind,
       ...(opts?.listingOrder ? { listingOrder: opts.listingOrder } : {}),
     });
+    // A bucket in another currency than the card's primary has its month's primary bucket beside it.
+    ensurePrimaryOpenBucketsBeside(accountId, statements.map((st) => st.document));
 
     // A pasted line that re-lists a manual plan's upcoming cuota is import-skipped as an overlap,
     // but it is evidence of the plan's real first-cuota month. Pin it (write-once) so the open

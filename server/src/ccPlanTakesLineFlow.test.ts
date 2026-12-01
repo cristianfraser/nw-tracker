@@ -42,7 +42,7 @@ beforeEach(() => {
         `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
          VALUES (?, 'santander', ?, '20/05/2026', '6161', 'compact', 'clp')`
       )
-      .run(accountId, openWebPasteSourcePdf("2026-05")).lastInsertRowid
+      .run(accountId, openWebPasteSourcePdf("2026-05", "clp")).lastInsertRowid
   );
   bigGroup = createCcExpenseBigGroup(`${PREFIX} trip ${Date.now()}`).slug;
   const all = listCcExpenseCategories() as { id: number; slug: string }[];

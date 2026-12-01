@@ -424,7 +424,7 @@ describe("facturación proxy on a card ledger", () => {
   }
 
   function bucket(billingMonth: string, date: string): number {
-    return insertStatement({ source: `import:web-paste|open|${billingMonth}`, date });
+    return insertStatement({ source: `import:web-paste|open|${billingMonth}|clp`, date });
   }
 
   /** [billing_month, pay_by_date] of each withdrawal of a lot. */

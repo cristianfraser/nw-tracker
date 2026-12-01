@@ -512,7 +512,7 @@ describe("ccStatementImportReconcile", () => {
       expect(
         assertCcImportReconcilesOrThrow(
           accountId,
-          parsedStatements([record("import:web-paste|open|2026-05", "vitest-wp-only-paste")])
+          parsedStatements([record("import:web-paste|open|2026-05|clp", "vitest-wp-only-paste")])
         )
       ).toEqual([]);
       // The same line arriving on the statement itself breaks its printed total.

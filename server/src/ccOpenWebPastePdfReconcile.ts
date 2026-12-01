@@ -52,8 +52,7 @@ export type StatementLineForMatching<L extends BucketSettlementLine = BucketSett
 /** Everything {@link planBucketSettlement} reads, once the statement's lines are on file. */
 export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlementLine> = {
   billingMonth: string;
-  /** Every statement currency of the month is in (else only the statements' own currencies settle). */
-  fullyClosed: boolean;
+  /** The currencies of the month's statements: each settles the open buckets of its own currency only. */
   statementCurrencies: ReadonlySet<string>;
   /** Inclusive period of the month's statements; null when none prints one (exact matches only). */
   closedPeriod: { from: string; to: string } | null;
@@ -61,8 +60,8 @@ export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlem
   nextStart: string;
   /** The month's statement lines, one-shot only, in the reconcile's order (statement, then day text and id). */
   statementLines: readonly StatementLineForMatching<L>[];
-  /** The open buckets of this month and later, by month; each bucket's lines in its order. */
-  buckets: readonly { billingMonth: string; sourceKind: string; lines: readonly L[] }[];
+  /** The open buckets of this month and later, by month; each bucket's currency and lines in its order. */
+  buckets: readonly { billingMonth: string; currency: string; sourceKind: string; lines: readonly L[] }[];
   planted: ReadonlyMap<number, PlantedPaymentRow>;
   prepaymentRoles: ReadonlyMap<number, PlanPrepaymentLineRole>;
   /** A bucket line's `cuota_purchase_kind` tag. */
@@ -92,7 +91,6 @@ export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlem
 
 /** What the statement does to the bucket ({@link planBucketSettlement}). */
 export type BucketSettlementPlan = {
-  fullyClosed: boolean;
   statementCurrencies: ReadonlySet<string>;
   closedPeriod: { from: string; to: string } | null;
   /** Bucket lines the statement settles, deleted (the annulled ones included). */
@@ -154,15 +152,14 @@ export type BucketSettlementPlan = {
  * settled when the statement carries them after all. Falls back to exact matching alone when the
  * statement lacks a parseable period.
  *
- * Before the month is fully closed (one twin in, the other pending) only the lines in the
- * statement's own currency are settled; the rest wait for their statement.
+ * A statement settles only the buckets of its own currency (one bucket per card currency and month,
+ * `openWebPasteSourcePdf`): each currency's bucket waits for that currency's statement.
  *
  * The statement-line planner (`cards/statementLinePlan.ts`) runs it on the lines as the import will
  * leave them.
  */
 export function planBucketSettlement<L extends BucketSettlementLine>(input: BucketSettlementInput<L>): BucketSettlementPlan {
-  const { fullyClosed, statementCurrencies, closedPeriod, nextStart, statementLines, billingMonth } = input;
-  const settles = (line: L): boolean => fullyClosed || statementCurrencies.has(bucketLineCurrency(line));
+  const { statementCurrencies, closedPeriod, nextStart, statementLines, billingMonth } = input;
   const used = new Set<number>();
   const settledBy: BucketSettlementPlan["settledBy"] = [];
   const plantedConfirmations: { lineId: number; merchant: string }[] = [];
@@ -195,9 +192,12 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   };
   for (const bucket of input.buckets) {
     if (bucket.billingMonth.localeCompare(billingMonth) < 0) continue;
+    if (!statementCurrencies.has(bucket.currency)) continue;
     const laterBucket = bucket.billingMonth !== billingMonth;
     for (const line of bucket.lines) {
-      if (!settles(line)) continue;
+      if (bucketLineCurrency(line) !== bucket.currency) {
+        throw new Error(`bucket settlement: line ${line.id} is in ${line.currency}, its bucket in ${bucket.currency}`);
+      }
       const purchaseIso = linePurchaseIso(line);
       if (laterBucket) {
         // Routed past this close by the feed or the per-line router: only the statement itself
@@ -312,7 +312,6 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   const taggedOntoPlan = planPairs.pairs.map((p) => ({ fromLineId: p.left.line.id, planId: p.right.id }));
   severalCandidates.push(...planPairs.ambiguous.map((a) => a.left.line.id));
   return {
-    fullyClosed,
     statementCurrencies,
     closedPeriod,
     toDelete,

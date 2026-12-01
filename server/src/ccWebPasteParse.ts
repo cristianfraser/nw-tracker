@@ -24,7 +24,8 @@ import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccIssuerBySlug, ccIssuerForWebPasteCardGroup } from "./ccIssuers.js";
 import { ccImportFlowItemFromLine, ccStatementLabel, type CcImportFlowItem } from "./ccStatementsImport.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
-import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
+import { requireCardCurrency } from "./cards/cardCurrencies.js";
+import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 
 /**
  * One line of a card's listing of movements not billed yet — the nightly feed, a pasted table, a
@@ -178,8 +179,8 @@ export type CcListingStatementsOpts = {
 };
 
 /**
- * Listing lines → the canonical statements of the card's open buckets (one per facturación month:
- * `import:web-paste|open|<month>`, closing on the month's config close), each line with its
+ * Listing lines → the canonical statements of the card's open buckets (one per facturación month and
+ * line currency: `openWebPasteSourcePdf`, closing on the month's config close), each line with its
  * occurrence-indexed one-shot key and its kind. The previous facturación's «SALDO INICIAL» row and
  * the bank's cuota-billing re-listings are reported, never filed.
  */
@@ -196,16 +197,18 @@ export function listingStatements(
 } {
   const openBillingMonth = targetBillingMonthForManualImports(accountId, cardLast4);
   const statementsOnFile = listCcStatementsForAccount(accountId);
-  // The bucket is a statement in the currency of the card's main statement; a line in another of
-  // the issuer's currencies sits on it as a foreign line (its own `amount` + `currency`).
-  const bucketCurrency = cardPrimaryStatementCurrency(accountId);
-  /** One open-period bucket per billing month (append on re-import via dedupe_key). */
+  /**
+   * One open-period bucket per billing month and line currency (append on re-import via
+   * dedupe_key): a line lives in the bucket of its own currency, the open form of that currency's
+   * statement (`openWebPasteSourcePdf`).
+   */
   const bucketFor = new Map<string, CardCanonicalStatement>();
-  const bucket = (billingMonth: string): CardCanonicalStatement => {
-    let b = bucketFor.get(billingMonth);
+  const bucket = (billingMonth: string, currency: string): CardCanonicalStatement => {
+    const document = openWebPasteSourcePdf(billingMonth, currency);
+    let b = bucketFor.get(document);
     if (!b) {
       b = {
-        document: `import:web-paste|open|${billingMonth}`,
+        document,
         card_group: cardGroup,
         close: statementCloseDdMmYyyyForBillingMonth(accountId, billingMonth),
         period_from: null,
@@ -213,14 +216,12 @@ export function listingStatements(
         pay_by: null,
         card_last4: cardLast4,
         card_product: null,
-        // A charge in another currency lands on the bucket as a foreign line: its own amount is
-        // authoritative and its pesos are derived at read time (`ccExpenseAmountClp.ts`).
-        currency: bucketCurrency,
+        currency,
         layout: "compact",
         header: EMPTY_CARD_STATEMENT_HEADER,
         lines: [],
       };
-      bucketFor.set(billingMonth, b);
+      bucketFor.set(document, b);
     }
     return b;
   };
@@ -245,7 +246,7 @@ export function listingStatements(
       lineMonths?.[i] ??
       opts?.targetBillingMonth ??
       billingMonthForPurchaseFromOpen(accountId, line.transaction_date, openBillingMonth, statementsOnFile);
-    const statement = bucket(billingMonth);
+    const statement = bucket(billingMonth, line.currency);
     const dedupe_key = dedupeKeys[i]!;
     const amount = listingLineStoredAmount(line);
     const merchant = line.merchant.trim();
@@ -257,7 +258,7 @@ export function listingStatements(
         // any other its amount as the peso slot (which only decides the sign and the peso rule).
         amount_clp: legacyAmountColumn(line.currency) === "amount_usd" ? 0 : amount,
         amount_usd: legacyAmountColumn(line.currency) === "amount_usd" ? amount : null,
-        statement_currency: bucketCurrency,
+        statement_currency: statement.currency,
       }),
       transaction_date: line.transaction_date,
       posting_date: null,
@@ -282,7 +283,7 @@ export function listingStatements(
         baseline_match: null,
       },
     };
-    const label = ccStatementLabel(statement.close, bucketCurrency);
+    const label = ccStatementLabel(statement.close, statement.currency);
     // The previous facturación's total, not a purchase (the feed reads it as the observed close).
     if (isCcSaldoInicialMerchant(line.merchant)) {
       skipped_saldo_inicial.push(ccImportFlowItemFromLine(canonical, label));

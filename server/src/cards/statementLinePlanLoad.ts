@@ -40,11 +40,9 @@ import {
   pdfClosedBillingMonthsFromImport,
   type PlanPrepaymentLineRole,
 } from "../ccOpenWebPastePdfReconcile.js";
-import { hasEveryStatementTwinForBillingMonth, statementSlotsByBillingMonth } from "../ccBillingStatementSlots.js";
 import {
   billingMonthForManualLedgerPurchase,
   nextPeriodStartIsoForBillingMonth,
-  requiredStatementCurrenciesForAccount,
   targetBillingMonthForManualImports,
 } from "./facturacion.js";
 import { misplacedBucketLineTarget, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth } from "../ccOpenWebPasteRepair.js";
@@ -316,10 +314,6 @@ function readFactsAfterHeaders(
         const pdfStatements = after.filter((st) => st.billing_month === bm && isStatementSourceKind(st.source_kind));
         return {
           billing_month: bm,
-          fully_closed: hasEveryStatementTwinForBillingMonth(
-            statementSlotsByBillingMonth(accountId).get(bm),
-            requiredStatementCurrenciesForAccount(accountId)
-          ),
           statement_currencies: [...new Set(pdfStatements.map((st) => st.currency))],
           closed_period: closedPeriodIsoRange(pdfStatements),
           next_start: nextPeriodStartIsoForBillingMonth(accountId, bm, after).iso,
@@ -338,15 +332,17 @@ function readFactsAfterHeaders(
         for (const line of listCcStatementLinesForStatement(st.id)) {
           const target = misplacedBucketLineTarget(accountId, line, bucketBm, nextStart, repairOpenBm, after);
           if (target == null) continue;
-          const existing = after.find(
-            (s) => s.card_group === meta.cardGroup && s.source_pdf === openWebPasteSourcePdf(target)
-          );
-          let to = existing?.id ?? newBucketIds.get(target);
+          // The target month's bucket of the line's own currency.
+          const document = openWebPasteSourcePdf(target, line.currency);
+          const existing = after.find((s) => s.card_group === meta.cardGroup && s.source_pdf === document);
+          let to = existing?.id ?? newBucketIds.get(document);
           if (to == null) {
             to = -(newBucketIds.size + 1);
-            newBucketIds.set(target, to);
+            newBucketIds.set(document, to);
           }
-          if (to !== st.id) bucketRepairMoves.push({ line_id: line.id, to_statement_id: to, to_billing_month: target });
+          if (to !== st.id) {
+            bucketRepairMoves.push({ line_id: line.id, to_statement_id: to, to_billing_month: target, to_currency: line.currency });
+          }
         }
       }
       out = {

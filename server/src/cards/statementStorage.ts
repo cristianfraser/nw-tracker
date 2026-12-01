@@ -92,8 +92,19 @@ export function storedStatementColumns(statement: CardCanonicalStatement) {
   };
 }
 
-/** The ledger's `cc_statement_lines` columns of a canonical line (dedupe key and ids apart). */
+/**
+ * The ledger's `cc_statement_lines` columns of a canonical line (dedupe key and ids apart). Every
+ * line writer goes through it, so it holds the one-currency rule: a line is in its statement's
+ * currency, for every statement kind (an open bucket is one card currency's,
+ * `openWebPasteSourcePdf`); anything else throws before a row is written.
+ */
 export function storedLineColumns(statement: CardCanonicalStatement, line: CardCanonicalLine) {
+  if (line.currency !== statement.currency) {
+    throw new Error(
+      `card line in ${line.currency} on the ${statement.currency} statement ${statement.document} (${statement.close}): ` +
+        `a line is in its statement's currency`
+    );
+  }
   const inst = line.installment;
   return {
     ...storedLineColumnsForFingerprint(statement, line),

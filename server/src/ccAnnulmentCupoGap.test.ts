@@ -86,7 +86,7 @@ describe("planCupoGap", () => {
   }
 
   function september(): void {
-    const bucket = insertStatement("import:web-paste|open|2026-09", "20/09/2026");
+    const bucket = insertStatement("import:web-paste|open|2026-09|clp", "20/09/2026");
     tienda = insertLine(bucket, "2026-09-03", "VITEST TIENDA", 10_000);
     voided = insertLine(bucket, "2026-09-10", "VITEST VOIDED STORE", 71_300);
   }

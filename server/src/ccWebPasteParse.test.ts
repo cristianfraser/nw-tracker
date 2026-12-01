@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { ccOneShotDedupeKey } from "./ccDedupeKey.js";
 import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
-import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
+import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "./ccOpenWebPasteRepair.js";
 import {
   creditCardMasterMetaForAccount,
   isCcCuotaBillingReferenceMerchant,
   listingStatements,
+  webPasteListingDedupeKeys,
   webPasteLinesFromPastedListing,
 } from "./ccWebPasteParse.js";
 
@@ -49,7 +50,7 @@ describe("listingStatements", () => {
     const openBm = billingMonthForManualLedgerPurchase(master.id);
     expect(openBm).toBeTruthy();
     const { statements } = listingStatements(master.id, "santander", "4242", lines);
-    expect(statements[0]?.document).toBe(openWebPasteSourcePdf(openBm!));
+    expect(statements[0]?.document).toBe(openWebPasteSourcePdf(openBm!, "clp"));
     expect(statements[0]?.close).toMatch(/^\d{1,2}\/\d{1,2}\/\d{4}$/);
   });
 
@@ -75,11 +76,32 @@ describe("listingStatements", () => {
     const lines = pasted([["2026-06-30", "ANTHROPIC* CLAU", -99.28, "usd"]]);
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);
     const l = statements[0]!.lines.find((x) => x.merchant === "ANTHROPIC* CLAU")!;
-    expect(statements[0]!.currency).toBe("clp"); // the peso bucket carries the dollar line
+    expect(statements[0]!.currency).toBe("usd"); // the dollar line sits on the dollar bucket
     expect(l.currency).toBe("usd");
     expect(l.amount).toBe(99.28); // Santander charge → positive
     // The web table prints no origin amount, and the import labels origins itself.
     expect(l.origin_amount).toBeNull();
+  });
+
+  it("files each line in the bucket of its own currency: one bucket per month and currency, sharing the close", () => {
+    const lines = pasted([
+      ["2026-06-30", "ANTHROPIC* CLAU", -99.28, "usd"],
+      ["2026-06-30", "ARAMCO", -1990],
+      ["2026-06-29", "GITHUB", -4, "usd"],
+    ]);
+    const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);
+    expect(statements.map((st) => [st.currency, st.lines.map((l) => l.merchant)])).toEqual([
+      ["usd", ["ANTHROPIC* CLAU", "GITHUB"]],
+      ["clp", ["ARAMCO"]],
+    ]);
+    const [usd, clp] = statements;
+    expect(parseOpenWebPasteBucket(usd!.document)?.currency).toBe("usd");
+    expect(parseOpenWebPasteBucket(clp!.document)).toEqual({ month: parseOpenWebPasteBucket(usd!.document)!.month, currency: "clp" });
+    expect(usd!.close).toBe(clp!.close);
+    // Keys hold no statement: the same lines key the same whatever bucket they sit on.
+    expect(usd!.lines.map((l) => l.document.dedupe_key)).toEqual(
+      webPasteListingDedupeKeys("santander", lines).filter((_, i) => i !== 1)
+    );
   });
 
   it("maps BCI master to BCI card_group", () => {
@@ -104,7 +126,7 @@ describe("listingStatements", () => {
     expect(statements[0]?.card_group).toBe("BCI");
     expect(statements[0]?.card_last4).toBe("6605");
     expect(statements[0]?.lines[0]?.amount).toBe(21249);
-    expect(statements[0]?.document).toBe(openWebPasteSourcePdf(openBm!));
+    expect(statements[0]?.document).toBe(openWebPasteSourcePdf(openBm!, "clp"));
   });
 });
 

@@ -68,7 +68,7 @@ describe("lastPdfBillingMonthForAccount", () => {
     db.prepare(
       `INSERT INTO cc_statements (
          account_id, card_group, source_pdf, statement_date, layout, currency
-       ) VALUES (?, 'santander', 'import:web-paste|open|2026-07', '20/07/2026', 'compact', 'clp')`
+       ) VALUES (?, 'santander', 'import:web-paste|open|2026-07|clp', '20/07/2026', 'compact', 'clp')`
     ).run(id);
     expect(lastPdfBillingMonthForAccount(id)).toBe("2026-06");
   });

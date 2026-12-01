@@ -107,16 +107,25 @@ describe("statement-line plan applied", () => {
     vi.useRealTimers();
   });
 
-  function insertBucket(billingMonth: string): number {
+  function insertBucket(billingMonth: string, currency: "clp" | "usd" = "clp"): number {
     return Number(
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
-           VALUES (?, 'santander', ?, ?, ?, 'compact', 'clp')`
+           VALUES (?, 'santander', ?, ?, ?, 'compact', ?)`
         )
-        .run(accountId, openWebPasteSourcePdf(billingMonth), `20/${billingMonth.slice(5)}/${billingMonth.slice(0, 4)}`, LAST4)
+        .run(accountId, openWebPasteSourcePdf(billingMonth, currency), `20/${billingMonth.slice(5)}/${billingMonth.slice(0, 4)}`, LAST4, currency)
           .lastInsertRowid
     );
+  }
+
+  /** The open bucket of a line's currency (one per card currency). */
+  function bucketOf(currency: "clp" | "usd"): number {
+    if (currency === "clp") return bucketId;
+    const on = db
+      .prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?`)
+      .get(accountId, openWebPasteSourcePdf("2026-06", currency)) as { id: number } | undefined;
+    return on?.id ?? insertBucket("2026-06", currency);
   }
 
   function bucketLine(iso: string, merchant: string, amount: number, opts: { currency?: "clp" | "usd"; stamp?: string } = {}): number {
@@ -128,7 +137,7 @@ describe("statement-line plan applied", () => {
           `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
-        .run(bucketId, `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
+        .run(bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
     );
     if (opts.stamp) {
       db.prepare(
@@ -228,7 +237,7 @@ describe("statement-line plan applied", () => {
     expect(r.plan.move_to_open.map((m) => m.line_id)).toEqual([after]);
     expect(r.plan.remove.map((x) => [x.row.id, x.why])).toEqual([[listedPlan, "superseded_by_plan"]]);
     expect(r.lines.map((l) => [l.source_pdf, l.merchant, l.amount, l.installment_flag])).toEqual([
-      [openWebPasteSourcePdf("2026-07"), "CAFE DEL BARRIO", 4_200, 0],
+      [openWebPasteSourcePdf("2026-07", "clp"), "CAFE DEL BARRIO", 4_200, 0],
       [PDF_CLP, "OTRO COMERCIO", 3_300, 0],
       [PDF_CLP, "ELECTRO HOGAR", 100_000, 1],
     ]);
@@ -273,7 +282,7 @@ describe("statement-line plan applied", () => {
     expect(r.lines.map((l) => [l.id, l.source_pdf, l.merchant, l.amount])).toEqual([
       [byPrid.get("kra-a"), PDF_CLP, "LIBRERIA", 5_000],
       [byPrid.get("kra-b"), PDF_CLP, "CINE", 6_500],
-      [kiosco, openWebPasteSourcePdf("2026-07"), "KIOSCO", 900],
+      [kiosco, openWebPasteSourcePdf("2026-07", "clp"), "KIOSCO", 900],
       [panaderia, PDF_CLP, "PANADERIA", 1_200],
     ]);
     // A re-import of the same document writes no history.
@@ -369,7 +378,7 @@ describe("statement-line plan applied", () => {
     const first = replaceStatementLines(accountId, [clp], { replaceStatementKeys: statementKeysOf([clp]) });
     expect(first.keep_rows.restated).toEqual([pesos]);
     expect(onBucket(pesos)).toBe(PDF_CLP);
-    expect(onBucket(dollars)).toBe(openWebPasteSourcePdf("2026-06"));
+    expect(onBucket(dollars)).toBe(openWebPasteSourcePdf("2026-06", "usd"));
     // The dollar statement the next day.
     vi.setSystemTime(new Date("2026-06-26T15:00:00Z"));
     const second = replaceStatementLines(accountId, [usd], { replaceStatementKeys: statementKeysOf([usd]) });

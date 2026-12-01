@@ -14,9 +14,10 @@ import {
   OPEN_WEB_PASTE_SOURCE_PREFIX,
   openWebPasteSourcePdf,
   parseOpenWebPasteBillingMonth,
+  parseOpenWebPasteBucket,
 } from "./cards/openWebPasteSource.js";
 
-export { OPEN_WEB_PASTE_SOURCE_PREFIX, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth };
+export { OPEN_WEB_PASTE_SOURCE_PREFIX, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth, parseOpenWebPasteBucket };
 
 function linePurchaseIso(transaction_date: string | null, posting_date: string | null): string | null {
   return (
@@ -44,13 +45,23 @@ const insOpenStmt = db.prepare(`
 `);
 
 const moveLine = db.prepare(`UPDATE cc_statement_lines SET statement_id = ? WHERE id = ?`);
+const lineCurrency = db.prepare(`SELECT currency FROM cc_statement_lines WHERE id = ?`);
+
+/** Moves a bucket line into the bucket `toId`, which must be in the line's own currency. */
+function moveBucketLine(toId: number, toCurrency: string, line: { id: number; currency: string }): void {
+  if (line.currency !== toCurrency) {
+    throw new Error(`open bucket move: line ${line.id} is in ${line.currency}, the target bucket ${toId} in ${toCurrency}`);
+  }
+  moveLine.run(toId, line.id);
+}
 
 function existingOpenWebPasteStatementId(
   accountId: number,
   billingMonth: string,
-  cardGroup: string
+  cardGroup: string,
+  currency: string
 ): number | null {
-  const sourcePdf = openWebPasteSourcePdf(billingMonth);
+  const sourcePdf = openWebPasteSourcePdf(billingMonth, currency);
   const statementDate = statementCloseDdMmYyyyForBillingMonth(accountId, billingMonth);
   const existing = findOpenStmt.get(accountId, cardGroup, sourcePdf, statementDate) as
     | { id: number }
@@ -58,26 +69,43 @@ function existingOpenWebPasteStatementId(
   return existing?.id ?? null;
 }
 
-function ensureOpenWebPasteStatementId(
+/**
+ * The open bucket of `billingMonth` in `currency`, created when missing (on the month's config
+ * close, like every bucket of the month). A bucket in another currency than the card's primary
+ * statement currency brings the month's primary bucket along (empty when no primary line is filed):
+ * the open month's statement slot is the primary bucket, whose date the open-month sums read every
+ * currency's lines by (`statementSlotsByBillingMonth`), as when one bucket held them all.
+ */
+export function ensureOpenWebPasteStatementId(
   accountId: number,
   billingMonth: string,
   cardGroup: string,
-  cardLast4: string
+  cardLast4: string,
+  currency: string
 ): number {
-  const existing = existingOpenWebPasteStatementId(accountId, billingMonth, cardGroup);
+  const primary = cardPrimaryStatementCurrency(accountId);
+  if (currency !== primary) ensureOpenWebPasteStatementId(accountId, billingMonth, cardGroup, cardLast4, primary);
+  const existing = existingOpenWebPasteStatementId(accountId, billingMonth, cardGroup, currency);
   if (existing != null) return existing;
-  const sourcePdf = openWebPasteSourcePdf(billingMonth);
+  const sourcePdf = openWebPasteSourcePdf(billingMonth, currency);
   const statementDate = statementCloseDdMmYyyyForBillingMonth(accountId, billingMonth);
-  const r = insOpenStmt.run(
-    accountId,
-    cardGroup,
-    sourcePdf,
-    statementDate,
-    cardLast4,
-    // The bucket is in the currency of the card's main statement, as the listing import creates it.
-    cardPrimaryStatementCurrency(accountId)
-  );
+  const r = insOpenStmt.run(accountId, cardGroup, sourcePdf, statementDate, cardLast4, currency);
   return Number(r.lastInsertRowid);
+}
+
+/**
+ * After a listing wrote its buckets: each bucket in another currency than the card's primary has
+ * the primary bucket of its month beside it ({@link ensureOpenWebPasteStatementId}).
+ */
+export function ensurePrimaryOpenBucketsBeside(accountId: number, documents: readonly string[]): void {
+  const primary = cardPrimaryStatementCurrency(accountId);
+  const meta = creditCardMasterMetaForAccount(accountId);
+  for (const document of documents) {
+    const bucket = parseOpenWebPasteBucket(document);
+    if (bucket && bucket.currency !== primary) {
+      ensureOpenWebPasteStatementId(accountId, bucket.month, meta.cardGroup, meta.cardLast4, primary);
+    }
+  }
 }
 
 /**
@@ -123,12 +151,13 @@ export function repairMisplacedOpenWebPasteBuckets(accountId: number): CcOpenWeb
   const openBm = targetBillingMonthForManualImports(accountId, meta.cardLast4);
 
   let linesMoved = 0;
-  /** Target bucket per month, created only when a line moves into it. */
+  /** Target bucket per month and currency, created only when a line moves into it. */
   const targetStmtIds = new Map<string, number>();
-  const targetStmtId = (bm: string): number => {
-    let id = targetStmtIds.get(bm) ?? existingOpenWebPasteStatementId(accountId, bm, meta.cardGroup);
-    id ??= ensureOpenWebPasteStatementId(accountId, bm, meta.cardGroup, meta.cardLast4);
-    targetStmtIds.set(bm, id);
+  const targetStmtId = (bm: string, currency: string): number => {
+    const k = `${bm}|${currency}`;
+    let id = targetStmtIds.get(k) ?? existingOpenWebPasteStatementId(accountId, bm, meta.cardGroup, currency);
+    id ??= ensureOpenWebPasteStatementId(accountId, bm, meta.cardGroup, meta.cardLast4, currency);
+    targetStmtIds.set(k, id);
     return id;
   };
 
@@ -142,9 +171,9 @@ export function repairMisplacedOpenWebPasteBuckets(accountId: number): CcOpenWeb
     for (const line of listCcStatementLinesForStatement(st.id)) {
       const target = misplacedBucketLineTarget(accountId, line, bucketBm, nextStart, openBm, statements);
       if (target == null) continue;
-      const toId = targetStmtId(target);
+      const toId = targetStmtId(target, line.currency);
       if (st.id === toId) continue;
-      moveLine.run(toId, line.id);
+      moveBucketLine(toId, line.currency, line);
       linesMoved += 1;
     }
   }
@@ -174,7 +203,8 @@ export function moveOpenBucketLinesByDedupeKey(
 ): CcOpenBucketMoveResult {
   if (dedupeKeys.size === 0) return { moved: 0, from_billing_months: [] };
   const meta = creditCardMasterMetaForAccount(accountId);
-  let targetStmtId: number | null = null;
+  /** The target month's bucket per currency, created when a line of that currency moves in. */
+  const targetStmtIds = new Map<string, number>();
   let moved = 0;
   const from = new Set<string>();
   for (const st of listCcStatementsForAccount(accountId)) {
@@ -182,13 +212,12 @@ export function moveOpenBucketLinesByDedupeKey(
     if (!bucketBm || ymCompare(bucketBm, targetBillingMonth) >= 0) continue;
     for (const line of listCcStatementLinesForStatement(st.id)) {
       if (!line.dedupe_key || !dedupeKeys.has(line.dedupe_key)) continue;
-      targetStmtId ??= ensureOpenWebPasteStatementId(
-        accountId,
-        targetBillingMonth,
-        meta.cardGroup,
-        meta.cardLast4
-      );
-      moveLine.run(targetStmtId, line.id);
+      let targetStmtId = targetStmtIds.get(line.currency);
+      if (targetStmtId == null) {
+        targetStmtId = ensureOpenWebPasteStatementId(accountId, targetBillingMonth, meta.cardGroup, meta.cardLast4, line.currency);
+        targetStmtIds.set(line.currency, targetStmtId);
+      }
+      moveBucketLine(targetStmtId, line.currency, line);
       moved += 1;
       from.add(bucketBm);
     }
@@ -196,7 +225,7 @@ export function moveOpenBucketLinesByDedupeKey(
   return { moved, from_billing_months: [...from].sort() };
 }
 
-/** Move the given open-bucket lines into `targetBillingMonth`'s bucket (created on demand). */
+/** Move the given open-bucket lines into `targetBillingMonth`'s bucket of each line's currency (created on demand). */
 export function moveOpenBucketLinesToBillingMonth(
   accountId: number,
   lineIds: readonly number[],
@@ -204,12 +233,11 @@ export function moveOpenBucketLinesToBillingMonth(
 ): number {
   if (lineIds.length === 0) return 0;
   const meta = creditCardMasterMetaForAccount(accountId);
-  const targetStmtId = ensureOpenWebPasteStatementId(
-    accountId,
-    targetBillingMonth,
-    meta.cardGroup,
-    meta.cardLast4
-  );
-  for (const id of lineIds) moveLine.run(targetStmtId, id);
+  for (const id of lineIds) {
+    const row = lineCurrency.get(id) as { currency: string } | undefined;
+    if (!row) throw new Error(`open bucket move: line ${id} is not on file`);
+    const to = ensureOpenWebPasteStatementId(accountId, targetBillingMonth, meta.cardGroup, meta.cardLast4, row.currency);
+    moveBucketLine(to, row.currency, { id, currency: row.currency });
+  }
   return lineIds.length;
 }

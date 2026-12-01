@@ -21,7 +21,7 @@ import { applyListing, listing, listingCard, listingLine } from "./test/cardList
 import { importStatementOnFile } from "./test/statementOnFile.js";
 import { facturacionMonthByStatementDate, statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
 import { buildCcExpenseLines } from "./flowsExpenses.js";
-import { repairMisplacedOpenWebPasteBuckets } from "./ccOpenWebPasteRepair.js";
+import { openWebPasteSourcePdf, repairMisplacedOpenWebPasteBuckets } from "./ccOpenWebPasteRepair.js";
 import { listCcBillingMonthBalances } from "./ccBillingBalances.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { listingStatements, webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
@@ -133,10 +133,10 @@ describe("credit-card close evidence", () => {
     });
   }
 
-  function bucketId(billingMonth: string): number | null {
+  function bucketId(billingMonth: string, currency = "clp"): number | null {
     const row = db
       .prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?`)
-      .get(accountId, `import:web-paste|open|${billingMonth}`) as { id: number } | undefined;
+      .get(accountId, openWebPasteSourcePdf(billingMonth, currency)) as { id: number } | undefined;
     return row?.id ?? null;
   }
 
@@ -286,8 +286,8 @@ describe("credit-card close evidence", () => {
 
   it("gives each statement's lines one facturación: a stale bucket's the open month, a provisional month's bucket its own", () => {
     // August closed by its statements; September closed at the bank, CLP statement pending; October open.
-    const aug = insertStatement({ source: "import:web-paste|open|2026-08", date: "20/08/2026", currency: "clp" });
-    const sep = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const aug = insertStatement({ source: "import:web-paste|open|2026-08|clp", date: "20/08/2026", currency: "clp" });
+    const sep = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const leftover = insertBucketLine(aug, "2026-08-10", "LEFTOVER VITEST", 3_000);
     const september = insertBucketLine(sep, "2026-09-11", "PAYU VITEST", 13_993);
     expect(Object.fromEntries(facturacionMonthByStatementDate(accountId))).toEqual({
@@ -309,7 +309,7 @@ describe("credit-card close evidence", () => {
     // Every card merge runs the repair; with nothing to move it must leave no empty bucket.
     expect(repairMisplacedOpenWebPasteBuckets(accountId).lines_moved).toBe(0);
     expect(bucketId("2026-10")).toBeNull();
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-25", "POSTCLOSE VITEST", 12_000);
     expect(repairMisplacedOpenWebPasteBuckets(accountId).lines_moved).toBe(1);
     expect(merchantsIn(bucketId("2026-10"))).toEqual(["POSTCLOSE VITEST"]);
@@ -372,7 +372,7 @@ describe("credit-card close evidence", () => {
     const restoreFx = pinFx("2026-09-20", "2026-10-15", 950);
     onTestFinished(restoreFx);
     const sept = insertStatement({
-      source: "import:web-paste|open|2026-09",
+      source: "import:web-paste|open|2026-09|clp",
       date: "20/09/2026",
       currency: "clp",
     });
@@ -462,7 +462,7 @@ describe("credit-card close evidence", () => {
     const restoreFx = pinFx("2026-08-20", "2026-10-15", 950);
     onTestFinished(restoreFx);
     // A pending authorization of the close day the previous listing had filed under September.
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
     insertBucketLine(sept, "2026-09-24", "PENDIENTE VITEST", 7_000);
 
@@ -537,9 +537,9 @@ describe("credit-card close evidence", () => {
     vi.setSystemTime(new Date("2026-09-25T00:30:00Z")); // 21:30 Chile on the 24/09 close day
     const restoreFx = pinFx("2026-08-20", "2026-10-15", 950);
     onTestFinished(restoreFx);
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
-    const oct = insertStatement({ source: "import:web-paste|open|2026-10", date: "20/10/2026", currency: "clp" });
+    const oct = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
     insertBucketLine(oct, "2026-09-24", "CLINICA VITEST", 10_000);
     insertBucketLine(oct, "2026-09-24", "NOTA DE CREDITO VITEST", -15_000);
 
@@ -682,7 +682,7 @@ describe("credit-card close evidence", () => {
   it("stores the detalle's cupo and saldo in the balances snapshot, the open month's bucket included", () => {
     insertSeptemberPlan();
     // An October purchase already sits in the open bucket, so October has a statement slot too.
-    const october = insertStatement({ source: "import:web-paste|open|2026-10", date: "20/10/2026", currency: "clp" });
+    const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
     insertBucketLine(october, "2026-09-25", "SWITCH VITEST", 15_500);
     recomputeCcBillingMonthBalances(accountId);
 
@@ -755,7 +755,7 @@ describe("credit-card close evidence", () => {
 
   /** An October purchase in the open bucket, so October has a facturación row (the open month). */
   function insertOctoberBucket() {
-    const october = insertStatement({ source: "import:web-paste|open|2026-10", date: "20/10/2026", currency: "clp" });
+    const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
     insertBucketLine(october, "2026-09-25", "SWITCH VITEST", 15_500);
     recomputeCcBillingMonthBalances(accountId);
   }
@@ -885,7 +885,7 @@ describe("credit-card close evidence", () => {
   it("the bucket takes the open row over once a line lands in it: one October row, same shape", () => {
     insertSeptemberPlanBeforeTheClose();
     const before = creditCardInstallmentsResponse(accountId);
-    const october = insertStatement({ source: "import:web-paste|open|2026-10", date: "20/10/2026", currency: "clp" });
+    const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
     insertBucketLine(october, "2026-09-24", "CLOSE DAY VITEST", 15_500);
     const after = creditCardInstallmentsResponse(accountId);
 
@@ -1017,7 +1017,7 @@ describe("credit-card close evidence", () => {
     ]);
     expect(skipped_saldo_inicial).toHaveLength(1);
     expect(statements.flatMap((st) => st.lines.map((l) => l.merchant))).toEqual(["SWITCH VITEST"]);
-    expect(statements[0]!.document).toBe("import:web-paste|open|2026-10");
+    expect(statements[0]!.document).toBe("import:web-paste|open|2026-10|clp");
   });
 
   it("files a hand paste and a manual purchase of the close day under the next cycle, the open month staying", () => {
@@ -1028,15 +1028,15 @@ describe("credit-card close evidence", () => {
       webLine("2026-09-24", "CLINICA VITEST", 2_400),
     ]);
     expect(statements.map((st) => [st.document, st.lines.map((l) => l.merchant)])).toEqual([
-      ["import:web-paste|open|2026-09", ["FARMACIA VITEST"]],
-      ["import:web-paste|open|2026-10", ["CLINICA VITEST"]],
+      ["import:web-paste|open|2026-09|clp", ["FARMACIA VITEST"]],
+      ["import:web-paste|open|2026-10|clp", ["CLINICA VITEST"]],
     ]);
     // A manual plan bought long ago projects into the open month; one bought today into October.
     expect(billingMonthForLedgerPurchase(accountId, { purchase_date: "2026-07-01", source: "manual" })).toBe("2026-09");
     expect(billingMonthForLedgerPurchase(accountId, { purchase_date: "2026-09-24", source: "manual" })).toBe("2026-10");
 
     // A close-day line already sitting in the open bucket moves to the next cycle's bucket.
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-22", "SUPERMERCADO VITEST", 10_000);
     insertBucketLine(sept, "2026-09-24", "TAXI VITEST", 3_000);
     expect(repairMisplacedOpenWebPasteBuckets(accountId).lines_moved).toBe(1);
@@ -1051,16 +1051,16 @@ describe("credit-card close evidence", () => {
     expect(billingMonthForManualLedgerPurchase(accountId)).toBe("2026-10");
     expect(closeEvidenceForBillingMonth(accountId, "2026-10").source).toBe("estimated");
     const { statements } = listingStatements(accountId, CARD_GROUP, LAST4, [webLine("2026-10-25", "TARDE VITEST", 4_000)]);
-    expect(statements.map((st) => st.document)).toEqual(["import:web-paste|open|2026-10"]);
+    expect(statements.map((st) => st.document)).toEqual(["import:web-paste|open|2026-10|clp"]);
     expect(billingMonthForLedgerPurchase(accountId, { purchase_date: "2026-10-25", source: "manual" })).toBe("2026-10");
   });
 
   it("settles the buckets against September's statement: billed lines become its lines, unbilled ones move on", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000); // on the statement
     insertBucketLine(sept, "2026-09-23", "FARMACIA VITEST", 4_990); // pre-auth, settled as 5.000
     const taxi = insertBucketLine(sept, "2026-09-24", "TAXI VITEST", 3_000); // close day, not billed
-    const oct = insertStatement({ source: "import:web-paste|open|2026-10", date: "20/10/2026", currency: "clp" });
+    const oct = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
     const lateBilled = insertBucketLine(oct, "2026-09-22", "PENDIENTE VITEST", 7_000); // billed in Sept after all
     const nextCycle = insertBucketLine(oct, "2026-09-25", "SWITCH VITEST", 15_500);
 
@@ -1090,11 +1090,13 @@ describe("credit-card close evidence", () => {
   });
 
   it("settles one twin's own currency at once and leaves the other currency for its statement", () => {
-    const sept = insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const supermercado = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
-    const apple = insertLine(sept, { date: "01/09/2026", merchant: "APPLE.COM/BILL", usd: 13.93, key: "vitest-apple" });
-    const preAuth = insertLine(sept, { date: "30/08/2026", merchant: "KIOSCO VITEST", usd: 5, key: "vitest-kiosco" });
-    const closeDay = insertLine(sept, { date: "24/09/2026", merchant: "ANTHROPIC VITEST", usd: 20, key: "vitest-anthropic" });
+    // The dollar lines sit on the month's dollar bucket (one bucket per card currency).
+    const septUsd = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
+    const apple = insertLine(septUsd, { date: "01/09/2026", merchant: "APPLE.COM/BILL", usd: 13.93, key: "vitest-apple" });
+    const preAuth = insertLine(septUsd, { date: "30/08/2026", merchant: "KIOSCO VITEST", usd: 5, key: "vitest-kiosco" });
+    const closeDay = insertLine(septUsd, { date: "24/09/2026", merchant: "ANTHROPIC VITEST", usd: 20, key: "vitest-anthropic" });
 
     // The USD statement lands hours before its CLP twin (the September 2026 ·0781 case).
     const usd = insertStatement({
@@ -1114,7 +1116,9 @@ describe("credit-card close evidence", () => {
     expect(first.moved).toEqual([closeDay]);
     // Peso lines wait for their own statement.
     expect(merchantsIn(bucketId("2026-09"))).toEqual(["SUPERMERCADO VITEST"]);
-    expect(merchantsIn(bucketId("2026-10"))).toContain("ANTHROPIC VITEST");
+    expect(merchantsIn(bucketId("2026-09", "usd"))).toEqual([]);
+    expect(merchantsIn(bucketId("2026-10", "usd"))).toContain("ANTHROPIC VITEST");
+    expect(merchantsIn(bucketId("2026-10"))).not.toContain("ANTHROPIC VITEST");
     // The month still waits for its CLP statement, and its dollars are billed once.
     recomputeCcBillingMonthBalances(accountId);
     const ledger = ccInstallmentsDbApiPayload(accountId);

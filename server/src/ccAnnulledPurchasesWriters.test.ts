@@ -97,7 +97,7 @@ describe("annulled purchases: the writers", () => {
   const annulments = () => listAnnulledPurchases(accountId);
 
   function bucket(): number {
-    return insertStatement({ source: "import:web-paste|open|2026-09", date: "20/09/2026", currency: "clp" });
+    return insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
   }
 
   type Feed = {

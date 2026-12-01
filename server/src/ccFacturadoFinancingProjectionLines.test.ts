@@ -478,7 +478,7 @@ describe("statementFacturadoInFrameForBillingMonth", () => {
       // 0113/legacy corpus is): same total, must collapse rather than double.
       add(`${tag}.pdf`, "25/08/2026", "clp", 1_234_567, "B");
       add(`${tag}-usd.pdf`, "25/08/2026", "usd", 100);
-      add(`import:web-paste|open|2026-09|${tag}`, "20/09/2026", "clp", 999);
+      add(`import:web-paste|open|2026-09|clp`, "20/09/2026", "clp", 999);
       expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-08")).toBe(1_234_567);
       expect(statementFacturadoInFrameForBillingMonth(accountId, "2026-09")).toBeNull();
       add(`${tag}-conflict.pdf`, "26/08/2026", "clp", 1_240_000);

@@ -137,7 +137,8 @@ export function pairBucketWithFeed(
 ): { unlisted: CcOpenBucketLine[]; listedAs: Map<CcListingLine, CcOpenBucketLine> } {
   const candidates = listOpenBucketLines(accountId).filter((line) => {
     if (line.installment_flag) return false;
-    if (!opts.currencies.has(listingLineCurrency(line))) return false;
+    // The lines of the proven currencies' buckets.
+    if (!opts.currencies.has(line.bucket_currency)) return false;
     if (isCardPaymentLine(line)) return false;
     const iso = bucketLinePurchaseIso(line);
     return iso != null && iso >= opts.windowStartIso;

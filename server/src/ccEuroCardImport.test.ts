@@ -274,7 +274,7 @@ describe("the open cycle of a euro card", () => {
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency, layout)
            VALUES (?, 'EURONOVA', ?, ?, 'eur', 'compact')`
         )
-        .run(cardId, `import:web-paste|open|${openMonth}`, statementCloseDdMmYyyyForBillingMonth(cardId, openMonth))
+        .run(cardId, `import:web-paste|open|${openMonth}|eur`, statementCloseDdMmYyyyForBillingMonth(cardId, openMonth))
         .lastInsertRowid
     );
     const ins = db.prepare(

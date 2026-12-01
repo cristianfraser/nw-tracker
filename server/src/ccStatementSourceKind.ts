@@ -5,6 +5,7 @@
  * not stored yet (an incoming parsed record) — it must equal the migration's generated column,
  * which `ccStatementSourceKind.test.ts` checks row by row.
  */
+import { isOpenWebPasteSource } from "./cards/openWebPasteSource.js";
 
 export const CC_STATEMENT_SOURCE_KINDS = [
   "statement_pdf",
@@ -22,7 +23,7 @@ export const LISTING_SOURCE_KINDS_SQL = "('listing_open', 'listing_other')";
 /** The kind a source id names (for a record not stored yet; stored rows carry the column). */
 export function ccStatementSourceKindOf(sourcePdf: string | null | undefined): CcStatementSourceKind {
   const t = String(sourcePdf ?? "").trim();
-  if (t.startsWith("import:web-paste|open|")) return "listing_open";
+  if (isOpenWebPasteSource(t)) return "listing_open";
   if (t.startsWith("import:web-paste")) return "listing_other";
   if (t.startsWith("import:santander-json|")) return "statement_json";
   if (t.startsWith("import:") || t === "") return "statement_other";

@@ -31,7 +31,7 @@ describe("deleteCcWebPasteStatementLine", () => {
        VALUES (?, 'santander', ?, ?, ?, 'clp')`
     );
     statementIds.push(
-      Number(insStatement.run(accountId, `import:web-paste|open|${ym}`, ddmmyyyy(today), null).lastInsertRowid),
+      Number(insStatement.run(accountId, `import:web-paste|open|${ym}|clp`, ddmmyyyy(today), null).lastInsertRowid),
       Number(insStatement.run(accountId, "vitest-line-delete.pdf", ddmmyyyy(lastMonthClose), ddmmyyyy(lastMonthClose)).lastInsertRowid)
     );
   });

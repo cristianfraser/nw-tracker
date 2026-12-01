@@ -182,7 +182,7 @@ describe("statement import vs open web-paste bucket", () => {
     wipe(accountId);
 
     const paste = row({
-      source_pdf: "import:web-paste|open|2025-06",
+      source_pdf: "import:web-paste|open|2025-06|clp",
       statement_date: "20/06/2025",
       merchant: "TOKU *METLIFE HIPOTE",
       amount_clp: "753333",
@@ -219,7 +219,7 @@ describe("statement import vs open web-paste bucket", () => {
     wipe(accountId);
 
     const paste = row({
-      source_pdf: "import:web-paste|open|2025-06",
+      source_pdf: "import:web-paste|open|2025-06|clp",
       statement_date: "20/06/2025",
       merchant: "EXPRESS LYON, SANTIAGO",
       amount_clp: "19310",
@@ -265,7 +265,7 @@ describe("statement import vs open web-paste bucket", () => {
     importStatements(accountId, parsedStatements([pdf]));
 
     const paste = row({
-      source_pdf: "import:web-paste|open|2025-06",
+      source_pdf: "import:web-paste|open|2025-06|clp",
       statement_date: "20/06/2025",
       merchant: "EXPRESS LYON, SANTIAGO",
       amount_clp: "19310",

@@ -87,6 +87,7 @@ import { runVendorCatalog363 } from "./migrationHooks/vendorCatalog363.js";
 import { runVendorCatalog386 } from "./migrationHooks/vendorCatalog386.js";
 import { runPlanKeysPerPurchase388 } from "./migrationHooks/planKeysPerPurchase388.js";
 import { runPlanAmountCurrency396 } from "./migrationHooks/planAmountCurrency396.js";
+import { runOpenBucketPerCurrency398 } from "./migrationHooks/openBucketPerCurrency398.js";
 import { runWriteLogColumns397 } from "./migrationHooks/writeLogColumns397.js";
 import { runCcListingIssuer326 } from "./migrationHooks/ccListingIssuer326.js";
 import { runPlantedChargeLines328 } from "./migrationHooks/ccPlantedCharges328.js";
@@ -464,6 +465,9 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "396_cc_plan_amount_currency.sql": runPlanAmountCurrency396,
   "397_write_log_missed_columns.sql": (dbi) => {
     runWriteLogColumns397(dbi);
+  },
+  "398_open_bucket_per_currency.sql": (dbi) => {
+    runOpenBucketPerCurrency398(dbi);
   },
   "363_vendor_catalog_checking_names.sql": runVendorCatalog363,
 };

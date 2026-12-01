@@ -51,6 +51,8 @@ export type CcOpenBucketLine = {
   installment_flag: number;
   cuota_purchase_kind: CcCuotaPurchaseKind | null;
   source_pdf: string;
+  /** The currency of its bucket (one bucket per card currency: the line's own). */
+  bucket_currency: string;
   /** 1 when the line is on a cuota plan's flow (a line converted to cuotas stays there): the plan's purchase. */
   under_plan: 0 | 1;
 };
@@ -70,7 +72,7 @@ export function listingLineAmount(line: { amount: number | null }): number | nul
 
 const selOpenBucketLines = db.prepare<[number]>(
   `SELECT l.id, l.kind, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd,
-          l.installment_flag, l.cuota_purchase_kind, s.source_pdf,
+          l.installment_flag, l.cuota_purchase_kind, s.source_pdf, s.currency AS bucket_currency,
           EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind = 'listing_open'
