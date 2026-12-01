@@ -1,0 +1,42 @@
+/* A month's grid (`MonthGrid.tsx`): weekday names over 7 columns; the cells are the consumer's. */
+
+.weekdays,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.weekdays {
+  margin-bottom: 4px;
+  font-size: 0.66rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* A cell two days share (a sixth week folded up): two triangles on the diagonal, a hair apart;
+   the earlier day top-left, the later one bottom-right, each number in its own corner. */
+.split {
+  position: relative;
+  aspect-ratio: var(--month-cell-ratio, 1.25);
+}
+
+/* Doubled class: above a consumer's own `.x .cell { aspect-ratio }` rule. */
+.split.split > [data-half] {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  display: flex;
+}
+
+.split.split > [data-half="top"] {
+  clip-path: polygon(0 0, calc(100% - 3px) 0, 0 calc(100% - 3px));
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.split.split > [data-half="bottom"] {
+  clip-path: polygon(100% 3px, 100% 100%, 3px 100%);
+  align-items: flex-end;
+  justify-content: flex-end;
+}

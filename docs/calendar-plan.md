@@ -2,6 +2,8 @@
 
 Status (2026-12-01): C0, C1 and C2 are built (the calendar page, pending arrivals, arrivals and the expected salary on the calendar and the home tile); C3–C5 are not.
 
+The page's layout (§2.6) was redesigned on 2026-12-01 as month rows: each month its grid (`MonthGrid`, shared with the Expenses calendar) beside its days, three months asked first and the rest of the horizon when scrolled to; events carry `color_rgb` (DTO v4). Mockups: `docs/mockups/calendar-mockups-round2.html` (R1). Still to build from that round: paid items staying on their day, later facturaciones' cuotas (C4).
+
 Goal: one page that shows what is coming, by date — payments due (card facturaciones and their
 pay-by, mortgage cuotas, bills, declared payments), card closes, Chile bank holidays, the expected
 pay day, and **money already asked for that has not arrived** (a requested Fintual retiro: «$X from

@@ -667,8 +667,11 @@ export const api = {
     return j<import("./types").FlowsOverviewResponse>(`/api/flows/overview?${q.toString()}`);
   },
   /** What is coming up, by date: `months` months from the current one. */
-  calendar: (unit: DisplayUnit, months: number) =>
-    j<import("./types").CalendarDto>(`/api/calendar?${new URLSearchParams({ unit, months: String(months) }).toString()}`),
+  /** `from` (YYYY-MM): the window's first month; null = the current month. */
+  calendar: (unit: DisplayUnit, from: string | null, months: number) =>
+    j<import("./types").CalendarDto>(
+      `/api/calendar?${new URLSearchParams({ unit, ...(from == null ? null : { from }), months: String(months) }).toString()}`
+    ),
   flowsDepositsReconciliation: (unit: DisplayUnit) =>
     j<import("./types").DepositsReconciliationPayload>(
       `/api/flows/deposits/reconciliation?unit=${encodeURIComponent(unit)}`

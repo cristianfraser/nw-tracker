@@ -86,6 +86,12 @@ export interface CalendarEventDto {
   name: string;
   detail: CalendarEventDetail | null;
   route_path: string | null;
+  /**
+   * The colour that marks the event on the month grid and its line («r, g, b»): its account's — the
+   * card, the loan, the account an arrival lands in; null for an event of no account (a place's
+   * bill, a declared payment, a salary, a delivery), which the client draws neutral.
+   */
+  color_rgb: string | null;
   source: { type: CalendarEventSourceType; ref: string };
 }
 

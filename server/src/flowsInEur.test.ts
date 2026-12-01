@@ -269,6 +269,7 @@ describe("income, payroll and the flows overview in EUR", () => {
           {
             key: "card|1|2099-10",
             kind: "card",
+            account_id: 1,
             name: "Card",
             due_iso: "2099-11-10",
             due_kind: "by",

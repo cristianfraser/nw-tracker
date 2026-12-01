@@ -813,12 +813,17 @@ export function useHeldFlowsOverview(surface: string, unit: DisplayUnit, install
   );
 }
 
-/** The calendar (`GET /api/calendar`): what is coming up, by date, in the display unit. */
-export function useHeldCalendar(surface: string, unit: DisplayUnit, months: number) {
+/**
+ * The calendar (`GET /api/calendar`): what is coming up, by date, in the display unit — `months`
+ * months from `from` (null = the current month). The page asks its later months as a second
+ * window, on a surface of its own, once their rows are scrolled to (`enabled`).
+ */
+export function useHeldCalendar(surface: string, unit: DisplayUnit, from: string | null, months: number, enabled = true) {
   return useHeldUnitQuery(
     {
-      queryKey: queryKeys.calendar(unit, months),
-      queryFn: () => api.calendar(unit, months),
+      queryKey: queryKeys.calendar(unit, from, months),
+      queryFn: () => api.calendar(unit, from, months),
+      enabled,
       ...DISPLAY_UNIT_QUERY_BEHAVIOR,
     },
     unit,

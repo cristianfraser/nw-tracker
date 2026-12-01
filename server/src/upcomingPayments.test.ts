@@ -359,6 +359,7 @@ describe("groupUpcomingByMonth", () => {
     due_kind: "by",
     amount,
     bounds_clp: null,
+    account_id: null,
     estimated: false,
     overdue,
     cuota: null,

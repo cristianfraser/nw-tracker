@@ -105,6 +105,8 @@ export type UpcomingPaymentItem = {
   wip: boolean;
   /** Where the payment's label links: the card's or mortgage's account page, the place's real-estate expenses; null for a declared payment. */
   route_path: string | null;
+  /** The account the payment is of (a card, a loan), whose colour marks it on the calendar; null for a place's bill and a declared payment. */
+  account_id: number | null;
 };
 
 /**
@@ -160,8 +162,8 @@ export type AutomaticRecurringOccurrence = {
  */
 export type UpcomingPaymentsBlock = UpcomingPaymentsDto;
 
-type ItemDraft = Omit<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path"> &
-  Partial<Pick<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path">>;
+type ItemDraft = Omit<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path" | "account_id"> &
+  Partial<Pick<UpcomingPaymentItem, "bounds_clp" | "cuota" | "cuota_count" | "bill_month" | "card" | "detail" | "wip" | "route_path" | "account_id">>;
 
 function item(d: ItemDraft): UpcomingPaymentItem {
   return {
@@ -173,6 +175,7 @@ function item(d: ItemDraft): UpcomingPaymentItem {
     detail: null,
     wip: false,
     route_path: null,
+    account_id: null,
     ...d,
   };
 }
@@ -274,6 +277,7 @@ export function mortgageUpcomingItems(
         name: input.name,
         detail: { kind: "cuota", n: cuota, count: null },
         route_path: input.route_path,
+        account_id: input.loanAccountId,
         due_iso: due,
         due_kind: "on",
         amount: amount,
@@ -804,6 +808,7 @@ export function collectUpcomingPaymentItems(
           kind: "card",
           name: p.name,
           route_path: accountRoutePath(p.account_id),
+          account_id: p.account_id,
           due_iso: p.row.pay_by_iso,
           due_kind: "by",
           // The card's frame amount (`p.row.currency`), served as such by `upcomingPaymentsDtoMonths`.

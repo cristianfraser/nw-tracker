@@ -4,6 +4,7 @@ import { db } from "../db.js";
 import { mergedOrder, withUpcomingIncoming } from "./upcomingIncoming.js";
 import type { UpcomingIncomingDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { chileCalendarTodayYmd } from "../chileDate.js";
+import { getAccountColorRgb } from "../chartColorRgb.js";
 import { InputError } from "../inputError.js";
 import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
 import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
@@ -51,6 +52,18 @@ describe("calendar payload", () => {
       expect(m.out_total).toBe(out);
     }
     for (const e of calendar.overdue) expect(e.status).toBe("overdue");
+  });
+
+  it("colours an event by its account: a card's close and payment, a loan's cuota", () => {
+    const calendar = buildCalendarPayloadFor("clp", MONTH, UPCOMING_PAYMENTS_HORIZON_MONTHS, TODAY);
+    const events = calendar.months.flatMap((m) => m.days.flatMap((d) => d.events));
+    const closes = events.filter((e) => e.kind === "card_close");
+    expect(closes.length).toBeGreaterThan(0);
+    for (const e of closes) expect(e.color_rgb).toBe(getAccountColorRgb(Number(e.source.ref.split("|")[0])));
+    for (const e of events) {
+      if (e.kind === "card_payment" || e.kind === "mortgage") expect(e.color_rgb, e.key).not.toBeNull();
+      if (e.kind === "salary" || e.kind === "delivery") expect(e.color_rgb, e.key).toBeNull();
+    }
   });
 
   it("names Chile's holidays on their days", () => {

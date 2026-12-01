@@ -1936,6 +1936,22 @@
       "en": "Nothing coming up",
       "es": "Nada próximo"
     },
+    "monthEmpty": {
+      "en": "Nothing this month",
+      "es": "Nada este mes"
+    },
+    "monthsAria": {
+      "en": "Months",
+      "es": "Meses"
+    },
+    "dayEvents": {
+      "en": "{{date}}: {{count}} events",
+      "es": "{{date}}: {{count}} eventos"
+    },
+    "dayEventsOne": {
+      "en": "{{date}}: 1 event",
+      "es": "{{date}}: 1 evento"
+    },
     "today": {
       "en": "Today",
       "es": "Hoy"

@@ -309,20 +309,6 @@ button.axisMonth:hover,
   text-underline-offset: 4px;
 }
 
-.weekdays,
-.grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 3px;
-}
-
-.weekdays {
-  margin-bottom: 4px;
-  font-size: 0.66rem;
-  text-align: center;
-  color: var(--muted);
-}
-
 .cell {
   position: relative;
   aspect-ratio: 1.25;
@@ -338,53 +324,26 @@ button.axisMonth:hover,
   cursor: pointer;
 }
 
-/* A cell two days share (a sixth week folded up): two triangles on the diagonal, a hair apart;
-   the earlier day top-left, the later one bottom-right, each number in its own corner. */
-.cellSplit {
-  position: relative;
-  aspect-ratio: 1.25;
-}
-
-.cellSplit > .cell {
-  position: absolute;
-  inset: 0;
-  aspect-ratio: auto;
-}
-
-.halfTop {
-  clip-path: polygon(0 0, calc(100% - 3px) 0, 0 calc(100% - 3px));
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-}
-
-.halfBottom {
-  clip-path: polygon(100% 3px, 100% 100%, 3px 100%);
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-}
-
 /* An outline would be clipped to the triangle: the picked half shows an inset edge instead. */
-.cellSplit > .cellOn {
+.cell[data-half].cellOn {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--text);
 }
 
 /* Today's mark right under the half's number: below the top-left one (the cell's bottom edge is
    clipped there), under the bottom-right one with the number lifted to make room. */
-.halfTop.cellToday::after {
+.cell[data-half="top"].cellToday::after {
   bottom: auto;
   top: calc(3px + 1.25em);
   right: auto;
   width: 1.3em;
 }
 
-.halfBottom.cellToday {
+.cell[data-half="bottom"].cellToday {
   padding-bottom: 6px;
 }
 
-.halfBottom.cellToday::after {
+.cell[data-half="bottom"].cellToday::after {
   left: auto;
   width: 1.3em;
 }
@@ -400,8 +359,11 @@ button.axisMonth:hover,
   opacity: 1;
 }
 
-.calCompact .cell,
-.calCompact .cellSplit {
+.calCompact {
+  --month-cell-ratio: 2.5;
+}
+
+.calCompact .cell {
   aspect-ratio: 2.5;
   padding-block: 1px;
 }

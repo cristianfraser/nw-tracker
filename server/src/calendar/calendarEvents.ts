@@ -23,6 +23,7 @@ import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
 import { cardStoppedBilling } from "../cards/lifecycle.js";
+import { getAccountColorRgb } from "../chartColorRgb.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
 import { db } from "../db.js";
@@ -107,6 +108,7 @@ export function upcomingItemEvent(it: UpcomingPaymentItem, today: string): Calen
     name: it.name,
     detail: it.detail,
     route_path: it.route_path,
+    color_rgb: it.account_id == null ? null : getAccountColorRgb(it.account_id),
     source: { type: "upcoming_payment", ref: it.key },
   };
 }
@@ -129,6 +131,7 @@ function automaticChargeEvent(o: AutomaticRecurringOccurrence, today: string): C
     name: o.name,
     detail: o.detail == null ? null : { kind: "text", text: o.detail },
     route_path: null,
+    color_rgb: null,
     source: { type: "upcoming_payment", ref: o.key },
   };
 }
@@ -178,6 +181,7 @@ function cardCloseEvents(today: string, range: CalendarRange): CalendarEvent[] {
         name,
         detail: { kind: "billing_month", month: billingMonth },
         route_path: route,
+        color_rgb: getAccountColorRgb(accountId),
         source: { type: "card_facturacion", ref: `${accountId}|${billingMonth}` },
       });
     };
@@ -230,6 +234,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
           name: s.display_name,
           detail: { kind: "salary", days_paid: s.days_paid },
           route_path: null,
+          color_rgb: null,
           source: { type: "income_projection", ref: key },
         });
       }
@@ -252,6 +257,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
     name,
     detail: { kind: "pay_day" },
     route_path: null,
+    color_rgb: null,
     source: { type: "income_regime", ref: key },
   });
   const laterFrom = `${addCalendarMonths(currentMonth, 1)}-01`;
@@ -293,6 +299,7 @@ function holidayEvents(today: string, range: CalendarRange): CalendarEvent[] {
       name: key,
       detail: null,
       route_path: null,
+      color_rgb: null,
       source: { type: "holiday_table", ref: day },
     });
   }
@@ -330,6 +337,7 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
     name: a.to_account_id == null ? a.from_label : accountName(a.to_account_id),
     detail: a.to_account_id == null ? null : { kind: "arrival", from_label: a.from_label },
     route_path: routeAccount == null ? null : accountRoutePath(routeAccount),
+    color_rgb: routeAccount == null ? null : getAccountColorRgb(routeAccount),
     source: { type: "pending_arrival", ref: String(a.id) },
   };
 }
@@ -365,6 +373,7 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
     name: s.store_name,
     detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.date_to, status: s.status },
     route_path: null,
+    color_rgb: null,
     source: { type: "shipment", ref: String(s.id) },
   };
 }
