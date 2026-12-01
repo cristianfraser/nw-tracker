@@ -150,6 +150,11 @@ button.cell {
   background: color-mix(in srgb, var(--negative) 10%, var(--surface));
 }
 
+/* Its number in the off-red its line reads in. */
+.cellHoliday .number {
+  color: color-mix(in srgb, var(--negative) 55%, var(--muted));
+}
+
 .cellPast {
   opacity: 0.45;
 }
