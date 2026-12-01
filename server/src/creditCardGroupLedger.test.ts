@@ -11,6 +11,7 @@ import {
   resolveCcMasterAccountIds,
 } from "./creditCardGroupLedger.js";
 import { roundToCurrency } from "./displayUnits.js";
+import { addMonths } from "./periodReturns.js";
 import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { usdForeign } from "./test/facturadoForeign.js";
@@ -407,9 +408,14 @@ describe("creditCardGroupLedgerResponse", () => {
 });
 
 describe("a group whose members bill in different currencies", () => {
-  const closeIso = "2025-01-20";
+  // The stub's close reads the base's stored rates, so it sits inside the market the Vitest person
+  // carries whatever day the base was generated (about 22 months up to that day): the 20th three
+  // months back.
+  const today = chileCalendarTodayYmd();
+  const billingMonth = addMonths(today.slice(0, 7), -3);
+  const closeIso = `${billingMonth}-20`;
   const row = (facturado: number, foreign: CcFacturacionRow["facturado_foreign"]): CcFacturacionRow => ({
-    billing_month: "2025-01",
+    billing_month: billingMonth,
     close_date: closeIso,
     close_date_iso: closeIso,
     pay_by: null,
@@ -426,7 +432,6 @@ describe("a group whose members bill in different currencies", () => {
     close_date_source: "statement" as const,
     provisional_estimate_total: null,
   });
-  const today = "2026-11-30";
   const midClpToUsd = (v: number) => roundToCurrency(convertCurrency(v, "clp", "usd", closeIso, { side: "mid" })!, "usd");
 
   it("leaves the member in the unit untouched, converts the other at its close's mid and sums", () => {

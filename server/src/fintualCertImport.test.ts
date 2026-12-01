@@ -13,6 +13,9 @@ function certAccountId(notes: string): number | undefined {
 
 function cleanupCertData(): void {
   for (const notes of CERT_NOTES) {
+    // The cuotas the import priced from the certificado (left behind, a later file reading the
+    // series — the global sync's Fintual poll — found them).
+    db.prepare("DELETE FROM fund_unit_daily WHERE note = ?").run(`fintual:certificado|${notes}`);
     const id = certAccountId(notes);
     if (id == null) continue;
     db.prepare("DELETE FROM movements WHERE account_id = ?").run(id);

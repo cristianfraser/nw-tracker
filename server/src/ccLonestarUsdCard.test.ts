@@ -13,6 +13,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildDashboardCcUpcomingPayments } from "./dashboardCcUpcomingPayments.js";
 import { listCreditCardMasterAccountIdsInNavOrder } from "./creditCardTree.js";
 import { parsedStatements } from "./test/parsedStatementRecords.js";
+import { deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
   VITEST_LONESTAR_CARD_LAST4,
   VITEST_LONESTAR_CC_MASTER_NOTES,
@@ -143,6 +144,9 @@ beforeAll(() => {
 
 afterAll(() => {
   wipeVitestCcFixtureData(VITEST_LONESTAR_CC_MASTER_NOTES);
+  // The master goes too: a dollar card left in the database is placed in the credit-card group by
+  // the next file that seeds the nav, and the group's peso tests then read a dollar member.
+  deleteTempCardMaster(accountId);
   clearAggregationCache();
 });
 
