@@ -47,11 +47,16 @@ describe("billingDetailBalance", () => {
   it("balance = facturado + post-close plan remainder (billed cuota rides inside facturado only)", () => {
     // The pre-2026-08 form subtracted cuota_a_pagar_next_mes again, sinking every closed
     // month-end anchor one billed cuota below true owed (see the function doc).
-    expect(billingDetailBalance(5_561_828, 5_000_000)).toBe(10_561_828);
+    expect(billingDetailBalance(5_561_828, 5_000_000, "clp")).toBe(10_561_828);
   });
 
   it("projected plan month with no facturado: saldo equals cupo", () => {
-    expect(billingDetailBalance(null, 4_200_000)).toBe(4_200_000);
+    expect(billingDetailBalance(null, 4_200_000, "clp")).toBe(4_200_000);
+  });
+
+  it("rounds a dollar balance to the cent", () => {
+    // 97,26 + 154,52 sums to 251.78000000000003 in floating point.
+    expect(billingDetailBalance(97.26, 154.52, "usd")).toBe(251.78);
   });
 });
 

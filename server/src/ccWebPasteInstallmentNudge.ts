@@ -1,5 +1,6 @@
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
+import { HOME_CURRENCY } from "./displayUnits.js";
 import { purchaseAmountsMatch } from "./ccCrossImportDedupe.js";
 import { findPlanForOneShotLine } from "./cards/purchases.js";
 import { billingMonthContainingPurchase, billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
@@ -88,7 +89,7 @@ function nudgeInSession(accountId: number, parsedLines: readonly CcListingLine[]
     if (detail.source !== "manual") continue;
     if (detail.payment_count > 0) continue;
 
-    if (line.cuota_purchase && purchaseAmountsMatch(match.total_amount, amountClp)) {
+    if (line.cuota_purchase && purchaseAmountsMatch(match.total_amount, amountClp, HOME_CURRENCY)) {
       const target = firstCuotaBillingMonth(
         ccIssuerSlugForMasterAccount(accountId),
         line.cuota_purchase.kind,

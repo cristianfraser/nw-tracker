@@ -14,7 +14,8 @@ import {
   installmentCuotaSlotCovered,
 } from "./ccInstallmentPaymentGastosLines.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
-import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
+import { planLineMoney } from "./cards/planLineMoney.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { purchaseMonthFromLine } from "./ccExpensePeriodMonth.js";
 import { planRows } from "./cards/purchases.js";
 
@@ -39,7 +40,9 @@ type PurchaseMeta = {
   purchase_date: string;
   merchant: string | null;
   cuotas_totales: number;
+  /** In `currency`, the plan's (its card's frame). */
   total_amount: number;
+  currency: string;
 };
 
 function loadPurchaseMetaByCanonicalId(accountIds: number[]): Map<string, PurchaseMeta> {
@@ -54,7 +57,8 @@ function loadPurchaseMetaByCanonicalId(accountIds: number[]): Map<string, Purcha
 
 /**
  * Scheduled installment cuotas from the purchase plan when no statement PDF or
- * ledger payment row covers that slot (e.g. open billing month before next PDF).
+ * ledger payment row covers that slot (e.g. open billing month before next PDF), in the plan's
+ * currency (`planLineMoney`).
  */
 export function buildInstallmentPlanGastosLines(
   accountIds: number[],
@@ -83,7 +87,7 @@ export function buildInstallmentPlanGastosLines(
             : purchase.purchase_date;
         const merchant = slot.label.trim() || purchase.merchant;
         const merchantKey = normalizeCcExpenseMerchantKey(merchant);
-        const amount = Math.round(slot.amount);
+        const amount = roundToCurrency(slot.amount, purchase.currency);
         const cuotaCurrent = slot.installment_index + 1;
         const cuotaTotal = slot.installment_count;
 
@@ -92,7 +96,8 @@ export function buildInstallmentPlanGastosLines(
             {
               purchase_on: purchaseOn,
               cuota_current: cuotaCurrent,
-              amount_clp: amount,
+              amount,
+              currency: purchase.currency,
               merchant_key: merchantKey,
             },
             accountId,
@@ -111,7 +116,8 @@ export function buildInstallmentPlanGastosLines(
             accountId,
             purchaseDateIso: purchaseOn,
             cuotasTotales: cuotaTotal,
-            totalAmountClp: purchase.total_amount,
+            totalAmount: purchase.total_amount,
+            totalCurrency: purchase.currency,
             merchant,
           }) ??
           buildExpenseKey({
@@ -119,7 +125,7 @@ export function buildInstallmentPlanGastosLines(
             accountId,
             purchaseIso: purchaseOn,
             cuotasTotal: cuotaTotal,
-            totalClp: null,
+            totalMinor: null,
             merchantKey,
           });
         const lineId = installmentPlanGastosLineId(purchase.id, slot.installment_index);
@@ -160,9 +166,7 @@ export function buildInstallmentPlanGastosLines(
           occurred_on: occurredOn,
           purchase_on: purchaseOn,
           statement_date: "",
-          amount_clp: amount,
-          amount_usd: null,
-          amount_usd_at_expense: expenseGastosAmountUsdAtDate(amount, null, purchaseOn ?? occurredOn),
+          ...planLineMoney(amount, purchase.currency, purchaseOn ?? occurredOn, `plan ${purchase.id} cuota ${cuotaCurrent}`),
           merchant,
           installment_flag: 1,
           installment_total_clp: purchase.total_amount,

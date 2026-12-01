@@ -10,7 +10,6 @@ import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
 import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "./ccOwedWalk.js";
-import { writeCcOwedAnchor } from "./ccCreditCardValuations.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { insertLines } from "./cards/lineWrites.js";
@@ -498,27 +497,19 @@ describe("a dollar card with a euro side (atlantic)", () => {
   });
 
   it("books the euro side's fx move as the card's P/L in dollars", () => {
-    // An issuer that sells cuota plans has no billing ledger (no anchors) until its first plan
-    // (`hasBillingLedger`), and a plan on this card is wave 4: its first close's anchor is written
-    // here, as the statement frame splits it.
-    writeCcOwedAnchor(atlantic, CLOSE_1, { usd: 50, eur: 100 });
-    clearAggregationCache();
-    try {
-      expect(ccOwedByCurrencyAtYmd(atlantic, addDays(CLOSE_1, 3))!.owed).toEqual({ usd: 50, eur: 100 });
-      const cost = ccRevaluationCostByDate(atlantic, "usd");
-      // Between the first close and the payment, 100 euros owed and nothing else moving them; the
-      // dollars, the unit, have no fx move.
-      let moved = 0;
-      for (let d = addDays(CLOSE_1, 2); d < PAYMENT_DAY; d = addDays(d, 1)) {
-        const expected = 100 * (convertValue(1, "eur", "usd", d, "debt")! - convertValue(1, "eur", "usd", addDays(d, -1), "debt")!);
-        expect(cost.get(d) ?? 0).toBeCloseTo(expected, 6);
-        moved += Math.abs(expected);
-      }
-      expect(moved).toBeGreaterThan(0);
-    } finally {
-      db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(atlantic);
-      clearAggregationCache();
+    // A card off a peso frame has a billing ledger (`hasBillingLedger`): the import wrote its
+    // first close's anchor, as the statement frame splits it.
+    expect(ccOwedByCurrencyAtYmd(atlantic, addDays(CLOSE_1, 3))!.owed).toEqual({ usd: 50, eur: 100 });
+    const cost = ccRevaluationCostByDate(atlantic, "usd");
+    // Between the first close and the payment, 100 euros owed and nothing else moving them; the
+    // dollars, the unit, have no fx move.
+    let moved = 0;
+    for (let d = addDays(CLOSE_1, 2); d < PAYMENT_DAY; d = addDays(d, 1)) {
+      const expected = 100 * (convertValue(1, "eur", "usd", d, "debt")! - convertValue(1, "eur", "usd", addDays(d, -1), "debt")!);
+      expect(cost.get(d) ?? 0).toBeCloseTo(expected, 6);
+      moved += Math.abs(expected);
     }
+    expect(moved).toBeGreaterThan(0);
   });
 
   it("gives each line its own money, its pesos at the day's mid and its frame value as the facturación counts it", () => {

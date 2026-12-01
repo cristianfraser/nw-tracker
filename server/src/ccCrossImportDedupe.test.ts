@@ -19,9 +19,19 @@ describe("ccCrossImportDedupe", () => {
   });
 
   it("matches purchase total to one-shot line amount within tolerance", () => {
-    expect(purchaseAmountsMatch(492_000, 492_000)).toBe(true);
-    expect(purchaseAmountsMatch(492_000, 491_500)).toBe(true);
-    expect(purchaseAmountsMatch(492_000, 480_000)).toBe(false);
+    expect(purchaseAmountsMatch(492_000, 492_000, "clp")).toBe(true);
+    expect(purchaseAmountsMatch(492_000, 491_500, "clp")).toBe(true);
+    expect(purchaseAmountsMatch(492_000, 480_000, "clp")).toBe(false);
+  });
+
+  it("scales the absolute floor to the currency: 500 pesos, 0,50 of a dollar", () => {
+    expect(purchaseAmountsMatch(10_000, 10_500, "clp")).toBe(true);
+    expect(purchaseAmountsMatch(10_000, 10_501, "clp")).toBe(false);
+    expect(purchaseAmountsMatch(10, 10.5, "usd")).toBe(true);
+    expect(purchaseAmountsMatch(10, 10.51, "usd")).toBe(false);
+    // Above the floor the 2 % rule decides, rounded to the coin.
+    expect(purchaseAmountsMatch(100, 102, "usd")).toBe(true);
+    expect(purchaseAmountsMatch(100, 102.1, "usd")).toBe(false);
   });
 
   it("requires same purchase date and principal for overlap", () => {
@@ -29,6 +39,7 @@ describe("ccCrossImportDedupe", () => {
       id: 1,
       purchase_date: "2026-05-19",
       total_amount: 492_000,
+      currency: "clp",
       cuotas_totales: 12,
       merchant: "MERCADOPAGO*MIBICIO",
       twin_index: 0,
@@ -67,6 +78,7 @@ describe("ccCrossImportDedupe", () => {
       id: 2,
       purchase_date: "2026-06-28",
       total_amount: 92_918,
+      currency: "clp",
       cuotas_totales: 6,
       merchant: "TGR",
       twin_index: 0,

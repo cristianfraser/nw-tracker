@@ -307,7 +307,7 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   // bring of its principal within the window of its day, when no other tagged line fits that plan.
   const planPairs = pairOneToOne(tagged, input.documentPlans, {
     strategy: "mutual_unique",
-    accepts: (t, p) => purchaseAmountsMatch(p.total_amount, t.line.amount!) && Math.abs(daysBetweenIso(t.iso, p.purchase_date)) <= window,
+    accepts: (t, p) => purchaseAmountsMatch(p.total_amount, t.line.amount!, input.planCurrency) && Math.abs(daysBetweenIso(t.iso, p.purchase_date)) <= window,
   });
   const taggedOntoPlan = planPairs.pairs.map((p) => ({ fromLineId: p.left.line.id, planId: p.right.id }));
   severalCandidates.push(...planPairs.ambiguous.map((a) => a.left.line.id));

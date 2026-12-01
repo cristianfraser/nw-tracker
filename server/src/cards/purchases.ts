@@ -24,6 +24,7 @@
 import type { Database } from "better-sqlite3";
 import type { CcCuotaPurchaseKind } from "../ccCuotaPurchaseKinds.js";
 import { db } from "../db.js";
+import { roundToCurrency } from "../displayUnits.js";
 import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
 import { cardBillingCurrency, cardPlanCurrency, requirePlanCurrency } from "./cardCurrencies.js";
 import {
@@ -41,7 +42,9 @@ import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql, lineCuotaUsdSql } 
 export type CardPlanForMatching = {
   id: number;
   purchase_date: string;
+  /** The principal, in `currency` (the plan's: the card's frame). */
   total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -148,7 +151,7 @@ export function dedupeInstallmentPurchaseLedgerRows<
 export function plansForLineMatchingOnFile(accountId: number): CardPlanForMatching[] {
   const rows = db
     .prepare(
-      `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, source
+      `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, source
        FROM cc_installment_purchases WHERE account_id = ?`
     )
     .all(accountId) as CardPlanForMatching[];
@@ -230,12 +233,19 @@ export function oneShotLineRendering(merchant: string | null, amountClp: number)
 export function withTakenRenderings<P extends CardPlanForMatching>(accountId: number, plans: readonly P[]): P[] {
   const rows = db
     .prepare(
-      `SELECT p.flow_id, e.id AS evidence_id, e.stated_description, e.stated_amount, e.stated_on
+      `SELECT p.flow_id, e.id AS evidence_id, e.stated_description, e.stated_amount, e.stated_currency, e.stated_on
        FROM cc_installment_purchases p JOIN flow_evidence e ON e.flow_id = p.flow_id
        WHERE p.account_id = ? AND e.source_table = 'restated:cc_statement_lines' AND e.stated_amount IS NOT NULL
        GROUP BY e.id ORDER BY e.id`
     )
-    .all(accountId) as { flow_id: number; evidence_id: number; stated_description: string | null; stated_amount: number; stated_on: string | null }[];
+    .all(accountId) as {
+    flow_id: number;
+    evidence_id: number;
+    stated_description: string | null;
+    stated_amount: number;
+    stated_currency: string;
+    stated_on: string | null;
+  }[];
   if (rows.length === 0) return [...plans];
   const flowOf = new Map(
     (db.prepare(`SELECT id, flow_id FROM cc_installment_purchases WHERE account_id = ?`).all(accountId) as { id: number; flow_id: number | null }[]).map(
@@ -245,7 +255,7 @@ export function withTakenRenderings<P extends CardPlanForMatching>(accountId: nu
   const taken = new Map<number, string[]>();
   const byId = [...plans].sort((a, b) => a.id - b.id);
   for (const r of rows) {
-    const amount = Math.abs(Math.trunc(r.stated_amount));
+    const amount = Math.abs(roundToCurrency(r.stated_amount, r.stated_currency));
     const holders = byId.filter((p) => flowOf.get(p.id) === r.flow_id && planMatchesOneShotLine(p, r.stated_description, r.stated_on, amount));
     if (holders.length === 0) continue;
     const rendering = oneShotLineRendering(r.stated_description, amount);
@@ -303,9 +313,9 @@ export function purchaseDateIsoFromLine(transaction_date: string | null, posting
 }
 
 /**
- * A one-shot line represents a plan's purchase when its amount is the full principal or a single
- * cuota (the bank lists the purchase at its total, then re-lists the cuota that will post), the
- * merchants match and, when the line has a date, it is the plan's purchase date.
+ * A one-shot line represents a plan's purchase when its amount (in the plan's currency) is the full
+ * principal or a single cuota (the bank lists the purchase at its total, then re-lists the cuota that
+ * will post), the merchants match and, when the line has a date, it is the plan's purchase date.
  */
 export function planMatchesOneShotLine(
   plan: CardPlanForMatching,
@@ -313,7 +323,7 @@ export function planMatchesOneShotLine(
   purchaseDateIso: string | null,
   amountClp: number
 ): boolean {
-  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp)) return false;
+  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp, plan.currency)) return false;
   if (!merchantsMatchForCrossDedupe(plan.merchant, merchant)) return false;
   if (purchaseDateIso && plan.purchase_date !== purchaseDateIso) return false;
   return true;
@@ -362,7 +372,7 @@ export function plansCoveringOneShotLine(accountId: number, lineId: number): Car
   if (!line) throw new Error(`card line ${lineId} is not on account ${accountId}`);
   if (line.installment_flag !== 0 || line.currency !== cardBillingCurrency(accountId) || line.amount == null) return [];
   const iso = purchaseDateIsoFromLine(line.transaction_date, line.posting_date);
-  const abs = Math.abs(Math.trunc(line.amount));
+  const abs = Math.abs(roundToCurrency(line.amount, line.currency));
   if (abs <= 0) return [];
   return listPlansForLineMatching(accountId).filter((p) => planMatchesOneShotLine(p, line.merchant, iso, abs));
 }

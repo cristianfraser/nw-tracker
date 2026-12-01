@@ -300,13 +300,15 @@ function manualMatchesInstallmentLine(
     nro_cuota_current: number | null;
     amount_clp: number | null;
     valor_cuota_mensual_clp: number | null;
-  }
+  },
+  /** The card's frame, the currency of the plan and of the line's contract figures. */
+  frame: string
 ): boolean {
   if (!merchantsMatchForCrossDedupe(manual.merchant, line.merchant)) return false;
   const lineNt = line.nro_cuota_total;
   if (lineNt != null && lineNt > 0 && manual.cuotas_totales !== lineNt) return false;
   const contractAmt = contractAmountClpFromLine(line);
-  if (!purchaseAmountsMatch(manual.total_amount, contractAmt)) return false;
+  if (!purchaseAmountsMatch(manual.total_amount, contractAmt, frame)) return false;
 
   // Manual entry vs statement posting skews by a day or two (weekend/posting lag), so with
   // merchant, contract amount and cuota count already matched above, tolerate ±2 days.
@@ -315,7 +317,7 @@ function manualMatchesInstallmentLine(
 
   const cur = line.nro_cuota_current;
   const isContractResumen = cur == null || cur === 0;
-  return isContractResumen && purchaseAmountsMatch(manual.total_amount, contractAmt);
+  return isContractResumen && purchaseAmountsMatch(manual.total_amount, contractAmt, frame);
 }
 
 function resolveCategoryIdForManualPurchase(accountId: number, manualKey: string | null): number | null {
@@ -474,7 +476,8 @@ export function reconcileManualInstallmentPurchasesForStatements(
       if (!st || st.account_id !== accountId) continue;
       if (isListingSourceKind(st.source_kind)) continue;
 
-      const lines = installmentLinesForStatement(stmtId, st.statement_date, cardBillingCurrency(accountId));
+      const frame = cardBillingCurrency(accountId);
+      const lines = installmentLinesForStatement(stmtId, st.statement_date, frame);
 
       for (const manual of manuals) {
         if (consumedManualIds.has(manual.id)) continue;
@@ -495,7 +498,7 @@ export function reconcileManualInstallmentPurchasesForStatements(
           (line) =>
             !consumedLineIds.has(line.id) &&
             !isInstallmentContractSummaryMerchant(String(line.merchant ?? "")) &&
-            manualMatchesInstallmentLine(manual, line)
+            manualMatchesInstallmentLine(manual, line, frame)
         );
         const paidPlan = new Map(fitting.map((line) => [line.id, planPaidByLine(line)]));
         const hitLine =

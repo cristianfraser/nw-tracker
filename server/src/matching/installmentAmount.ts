@@ -4,23 +4,34 @@
  * a plan's total line are all asked these questions, and must get the same answer.
  */
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
+import { planTolerance } from "../cards/planScale.js";
+import { roundToCurrency } from "../displayUnits.js";
 
-/** Two purchase amounts agree to 2 % (at least 500 pesos): statement and listing round differently. */
-export function purchaseAmountsMatch(a: number, b: number): boolean {
+/**
+ * Two purchase amounts in `currency` agree to 2 % (rounded to its coin), at least the plan
+ * tolerance of 500 pesos (`planTolerance`: 0,50 of a dollar or a euro): statement and listing round
+ * differently.
+ */
+export function purchaseAmountsMatch(a: number, b: number, currency: string): boolean {
   if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return false;
-  const tol = Math.max(500, Math.round(0.02 * Math.max(a, b)));
+  const tol = Math.max(planTolerance(500, currency), roundToCurrency(0.02 * Math.max(a, b), currency));
   return Math.abs(a - b) <= tol;
 }
 
 /**
- * Whether `amountClp` is a plan's full principal or one cuota of it. The bank's site lists a
- * purchase at its total when bought and later as the per-cuota charge that will post, so a line of
- * either size belongs to the plan.
+ * Whether `amount` is a plan's full principal (`total`) or one cuota of it, all in `currency`. The
+ * bank's site lists a purchase at its total when bought and later as the per-cuota charge that will
+ * post, so a line of either size belongs to the plan.
  */
-export function amountIsPrincipalOrOneCuota(totalClp: number, cuotas: number | null | undefined, amountClp: number): boolean {
-  if (purchaseAmountsMatch(totalClp, amountClp)) return true;
-  if (cuotas && cuotas > 1 && Number.isFinite(totalClp) && totalClp > 0) {
-    return purchaseAmountsMatch(Math.round(totalClp / cuotas), amountClp);
+export function amountIsPrincipalOrOneCuota(
+  total: number,
+  cuotas: number | null | undefined,
+  amount: number,
+  currency: string
+): boolean {
+  if (purchaseAmountsMatch(total, amount, currency)) return true;
+  if (cuotas && cuotas > 1 && Number.isFinite(total) && total > 0) {
+    return purchaseAmountsMatch(roundToCurrency(total / cuotas, currency), amount, currency);
   }
   return false;
 }

@@ -350,7 +350,7 @@ describe("reconcile against a «compras en cuotas en el período» row (00/N, e-
         accountId,
         purchaseDateIso: "2026-08-28",
         cuotasTotales: 3,
-        totalAmountClp: 300_000,
+        totalAmount: 300_000,
         merchant,
       })!;
     const linkId = Number(

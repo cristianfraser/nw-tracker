@@ -8,8 +8,9 @@ import {
 import type { ExpenseDepositLinkDto } from "./expenseLineTypes.js";
 import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
 import { db } from "./db.js";
-import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { planLineMoney } from "./cards/planLineMoney.js";
+import { currencyMinorDigits, currencySmallestCoin, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLineTypes.js";
 
 
@@ -34,11 +35,14 @@ import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLin
  * Projected slices are display derivations: their category is read from the source line at build
  * time, so they carry `category_statement_line_id` = the source's real statement line id and the
  * category PATCH targets that line (the synthetic ids here are not PATCHable). Gap lines have no
- * single source line and keep a null anchor. Every projected line is built from pesos (the
- * financing's storage); it drops the source's `billing_value`, and the «card billing values» step
- * states it in the card's frame while that frame is the storage's currency. A slice's
- * `installment_total_clp` is the source expense's full amount, so the table's «/$total» superscript reads like a plan cuota; gap lines
- * carry none.
+ * single source line and keep a null anchor. A link is in one currency: the financed card's frame,
+ * which its financed purchases, its facturado and charges and the financing cuotas (plans of the
+ * paying card, which the matcher took in that currency) all state. Every projected line is built in
+ * it: on a peso card from the lines' pesos, as always (it drops the source's `billing_value`, which
+ * the «card billing values» step states from the pesos); on any other card from the lines' frame
+ * figures (`billing_value`), each line's money in that currency (`planLineMoney`: pesos at its day's
+ * mid). A slice's `installment_total_clp` is the source expense's full amount in that currency, so
+ * the table's «/$total» superscript reads like a plan cuota; gap lines carry none.
  *
  * Grand totals: total mode = `F` (Σ financed expenses); cuotas mode = `F` + the interest gap,
  * which is `T` (Σ financing cuotas) whenever the facturado consists of the financed purchase lines
@@ -87,16 +91,49 @@ export function statementFacturadoInFrameForBillingMonth(
   return [...totals][0]!;
 }
 
-/** Distribute an integer `total` across `n` slots so the slots sum back exactly to `total`. */
-function splitIntegerEvenly(total: number, n: number): number[] {
+/**
+ * Distribute `total` of `currency` across `n` slots so the slots sum back exactly to `total`: in the
+ * currency's coins (whole pesos; a dollar's cents).
+ */
+function splitEvenlyInCoins(total: number, n: number, currency: string): number[] {
+  const f = 10 ** currencyMinorDigits(currency);
+  const coins = Math.round(total * f);
   const out: number[] = [];
   let prev = 0;
   for (let k = 1; k <= n; k++) {
-    const cum = Math.round((total * k) / n);
-    out.push(cum - prev);
+    const cum = Math.round((coins * k) / n);
+    out.push((cum - prev) / f);
     prev = cum;
   }
   return out;
+}
+
+/**
+ * A peso slice's money: its pesos and its dollars allocated by its share of the base line's pesos
+ * (same FX date), so month slices sum back to the base's dollars; gap lines convert at the
+ * anchor's implied rate the same way.
+ */
+function pesoSliceMoney(base: ExpenseLineProjected, amountClp: number): { amount_clp: number; amount_usd: null; amount_usd_at_expense: number | null } {
+  let amountUsdAtExpense: number | null = null;
+  if (base.amount_usd_at_expense != null) {
+    if (base.amount_clp === 0) {
+      throw new Error(
+        `cannot project USD amounts from ${base.source}:${base.statement_line_id}: amount_clp is 0`
+      );
+    }
+    amountUsdAtExpense = base.amount_usd_at_expense * (amountClp / base.amount_clp);
+  }
+  return { amount_clp: amountClp, amount_usd: null, amount_usd_at_expense: amountUsdAtExpense };
+}
+
+/** A card line's figure in the link's currency: its pesos on a peso card, else its billing value (stated by every line of such a card). */
+function linkAmount(ln: ExpenseLineRefundLinked, frame: string, linkId: number): number {
+  if (isHomeCurrency(frame)) return ln.amount_clp;
+  const b = ln.billing_value;
+  if (b == null || b.currency !== frame) {
+    throw new Error(`financing link ${linkId}: card line ${ln.statement_line_id} states no ${frame.toUpperCase()} billing value`);
+  }
+  return b.value;
 }
 
 /** Base for synthetic projected-line ids — well below the -1e6 range used by installment totals. */
@@ -104,9 +141,12 @@ const PROJECTION_SYNTHETIC_ID_BASE = -1_000_000_000;
 
 function makeProjectedLine(
   base: ExpenseLineProjected,
+  /** The link's currency (the financed card's frame). */
+  frame: string,
   overrides: {
     statementLineId: number;
-    amountClp: number;
+    /** In `frame`. */
+    amount: number;
     month: string;
     /** The financing card, whose facturación `month` is. */
     billingAccountId: number;
@@ -116,8 +156,8 @@ function makeProjectedLine(
     categoryUnique: boolean;
     /** Source line the category PATCH redirects to; null for gap lines (no single source). */
     categoryStatementLineId: number | null;
-    /** Plan-style total for the «/$total» superscript: the source expense's amount; null for gap lines. */
-    installmentTotalClp: number | null;
+    /** Plan-style total for the «/$total» superscript: the source expense's amount (in `frame`); null for gap lines. */
+    installmentTotal: number | null;
     merchant: string | null;
     merchantKey: string;
     purchaseKey: string;
@@ -125,17 +165,6 @@ function makeProjectedLine(
   }
 ): ExpenseLineProjected {
   const occurredOn = `${overrides.month}-28`;
-  // USD allocates by CLP share of the base line (same FX date), so month slices sum back
-  // to the base USD; gap lines convert at the anchor's implied rate the same way.
-  let amountUsdAtExpense: number | null = null;
-  if (base.amount_usd_at_expense != null) {
-    if (base.amount_clp === 0) {
-      throw new Error(
-        `cannot project USD amounts from ${base.source}:${base.statement_line_id}: amount_clp is 0`
-      );
-    }
-    amountUsdAtExpense = base.amount_usd_at_expense * (overrides.amountClp / base.amount_clp);
-  }
   return {
     ...base,
     billing_value: undefined,
@@ -148,15 +177,15 @@ function makeProjectedLine(
     occurred_on: occurredOn,
     purchase_on: occurredOn,
     statement_date: "",
-    amount_clp: overrides.amountClp,
-    amount_usd: null,
-    amount_usd_at_expense: amountUsdAtExpense,
+    ...(isHomeCurrency(frame)
+      ? pesoSliceMoney(base, overrides.amount)
+      : planLineMoney(overrides.amount, frame, occurredOn, `financing projection of ${base.source}:${base.statement_line_id}`)),
     merchant: overrides.merchant,
     merchant_key: overrides.merchantKey,
     category_slug: overrides.categorySlug,
     category_unique: overrides.categoryUnique,
     installment_flag: 1,
-    installment_total_clp: overrides.installmentTotalClp,
+    installment_total_clp: overrides.installmentTotal,
     nro_cuota_current: overrides.cuotaCurrent,
     nro_cuota_total: overrides.cuotaTotal,
     line_role: "installment_cuota",
@@ -186,9 +215,10 @@ export function applyCcFacturadoFinancingProjection(
   let nextSyntheticId = PROJECTION_SYNTHETIC_ID_BASE;
 
   for (const link of links) {
-    // The projection splits the expense lines' pesos (`amount_clp`) against the financed card's
-    // facturado and the charges, which are in that card's frame: one currency only on a peso card.
-    assertCardFrameIsHome(link.financed_account_id, `financing link ${link.id} (financed card)`);
+    // The projection splits the lines against the financed card's facturado and the charges, all in
+    // that card's frame: the link's currency (`linkAmount` reads each line in it).
+    const frame = cardBillingCurrency(link.financed_account_id);
+    const amt = (ln: ExpenseLineRefundLinked) => linkAmount(ln, frame, link.id);
     const financingKeys = new Set(
       link.financing.map((f) => `${f.account_id}|${f.purchase_key}`)
     );
@@ -202,6 +232,11 @@ export function applyCcFacturadoFinancingProjection(
       if (financingKeys.has(key)) {
         financingAllIdx.push(i);
         if (ln.line_role === "installment_cuota" && ln.nro_cuota_current !== 0 && ln.amount_clp > 0) {
+          if (cardBillingCurrency(ln.account_id) !== frame) {
+            throw new Error(
+              `financing link ${link.id}: a financing cuota on card ${ln.account_id} (${cardBillingCurrency(ln.account_id).toUpperCase()}) pays a ${frame.toUpperCase()} facturado`
+            );
+          }
           financingCuotaIdx.push(i);
         }
         return;
@@ -234,7 +269,7 @@ export function applyCcFacturadoFinancingProjection(
       billingCardOf.set(m, card);
     }
     const n = months.length;
-    const totalCuotas = financingCuotaIdx.reduce((s, i) => s + lines[i]!.amount_clp, 0);
+    const totalCuotas = financingCuotaIdx.reduce((s, i) => s + amt(lines[i]!), 0);
     // Interest = what the cuotas add on top of the facturado they paid; up to one peso per cuota
     // is rounding (each cuota rounds on its own), and a facturado only partly financed (gap < 0)
     // has no cost to show.
@@ -252,7 +287,7 @@ export function applyCcFacturadoFinancingProjection(
       }
       financedShare = (facturado - paidOutright) / facturado;
     }
-    const gap = facturado == null ? 0 : totalCuotas - (facturado - paidOutright);
+    const gap = facturado == null ? 0 : roundToCurrency(totalCuotas - (facturado - paidOutright), frame);
 
     for (const i of financedIdx) scopeByIndex.set(i, "total_only");
     for (const i of financingAllIdx) scopeByIndex.set(i, "excluded");
@@ -265,6 +300,9 @@ export function applyCcFacturadoFinancingProjection(
           ? src.statement_line_id
           : src.category_statement_line_id ?? null;
       const mortgageLink = splittableMortgageLinkOf(src);
+      if (mortgageLink && !isHomeCurrency(frame)) {
+        throw new Error(`financing link ${link.id}: a mortgage payment line on a ${frame.toUpperCase()} facturado (its parts are pesos)`);
+      }
       if (mortgageLink) {
         // Mortgage line: split each cuota into carrying (bills) + amortization (offset), so the
         // aggregate's mortgage-split branch recognizes it (same handling as in Total mode). In a
@@ -293,14 +331,14 @@ export function applyCcFacturadoFinancingProjection(
             ],
           });
         }
-        const carrySlices = splitIntegerEvenly(carryFin, n);
-        const amortSlices = splitIntegerEvenly(amortFin, n);
+        const carrySlices = splitEvenlyInCoins(carryFin, n, frame);
+        const amortSlices = splitEvenlyInCoins(amortFin, n, frame);
         months.forEach((m, k) => {
           const payment = carrySlices[k]! + amortSlices[k]!;
           projected.push(
-            makeProjectedLine(src, {
+            makeProjectedLine(src, frame, {
               statementLineId: nextSyntheticId--,
-              amountClp: payment,
+              amount: payment,
               month: m,
               billingAccountId: billingCardOf.get(m)!,
               cuotaCurrent: k + 1,
@@ -308,7 +346,7 @@ export function applyCcFacturadoFinancingProjection(
               categorySlug: BILLS_CC_EXPENSE_SLUG,
               categoryUnique: src.category_unique,
               categoryStatementLineId: srcCategoryAnchorId,
-              installmentTotalClp: src.amount_clp,
+              installmentTotal: src.amount_clp,
               merchant: src.merchant,
               merchantKey: src.merchant_key,
               purchaseKey: `financing-proj:${link.id}:${src.purchase_key}:${m}`,
@@ -325,28 +363,34 @@ export function applyCcFacturadoFinancingProjection(
         });
         continue;
       }
-      const financedClp = financedShare === 1 ? src.amount_clp : Math.round(src.amount_clp * financedShare);
-      const restClp = src.amount_clp - financedClp;
-      if (restClp !== 0) {
+      const srcAmount = amt(src);
+      const financed = financedShare === 1 ? srcAmount : roundToCurrency(srcAmount * financedShare, frame);
+      const rest = roundToCurrency(srcAmount - financed, frame);
+      if (rest !== 0) {
         // The part paid outright stays in the purchase's own month, in «Por cuota» mode too.
+        const restMoney = isHomeCurrency(frame)
+          ? {
+              billing_value: undefined,
+              amount_clp: rest,
+              amount_usd_at_expense:
+                src.amount_usd_at_expense == null ? null : src.amount_usd_at_expense * (rest / src.amount_clp),
+            }
+          : planLineMoney(rest, frame, src.purchase_on ?? src.occurred_on, `financing projection rest of ${src.source}:${src.statement_line_id}`);
         projected.push({
           ...src,
-          billing_value: undefined,
           statement_line_id: nextSyntheticId--,
-          amount_clp: restClp,
-          amount_usd_at_expense:
-            src.amount_usd_at_expense == null ? null : src.amount_usd_at_expense * (restClp / src.amount_clp),
+          ...restMoney,
           gastos_scope: "split_only",
           category_statement_line_id: srcCategoryAnchorId,
           purchase_key: `financing-proj-rest:${link.id}:${src.purchase_key}`,
         });
       }
-      const slices = splitIntegerEvenly(financedClp, n);
+      const slices = splitEvenlyInCoins(financed, n, frame);
       months.forEach((m, k) => {
         projected.push(
-          makeProjectedLine(src, {
+          makeProjectedLine(src, frame, {
             statementLineId: nextSyntheticId--,
-            amountClp: slices[k]!,
+            amount: slices[k]!,
             month: m,
             billingAccountId: billingCardOf.get(m)!,
             cuotaCurrent: k + 1,
@@ -354,7 +398,7 @@ export function applyCcFacturadoFinancingProjection(
             categorySlug: src.category_slug,
             categoryUnique: src.category_unique,
             categoryStatementLineId: srcCategoryAnchorId,
-            installmentTotalClp: src.amount_clp,
+            installmentTotal: srcAmount,
             merchant: src.merchant,
             merchantKey: src.merchant_key,
             purchaseKey: `financing-proj:${link.id}:${src.purchase_key}:${m}`,
@@ -363,16 +407,16 @@ export function applyCcFacturadoFinancingProjection(
       });
     }
 
-    // Financing interest gap as a `bills` line per month.
-    if (gap > n) {
-      const gapSlices = splitIntegerEvenly(gap, n);
+    // Financing interest gap as a `bills` line per month (up to one coin per cuota is rounding).
+    if (gap > n * currencySmallestCoin(frame)) {
+      const gapSlices = splitEvenlyInCoins(gap, n, frame);
       const anchor = lines[financedIdx[0]!]!;
       months.forEach((m, k) => {
         if (gapSlices[k] === 0) return;
         projected.push(
-          makeProjectedLine(anchor, {
+          makeProjectedLine(anchor, frame, {
             statementLineId: nextSyntheticId--,
-            amountClp: gapSlices[k]!,
+            amount: gapSlices[k]!,
             month: m,
             billingAccountId: billingCardOf.get(m)!,
             cuotaCurrent: k + 1,
@@ -380,7 +424,7 @@ export function applyCcFacturadoFinancingProjection(
             categorySlug: BILLS_CC_EXPENSE_SLUG,
             categoryUnique: false,
             categoryStatementLineId: null,
-            installmentTotalClp: null,
+            installmentTotal: null,
             merchant: anchor.merchant,
             merchantKey: anchor.merchant_key,
             purchaseKey: `financing-proj-gap:${link.id}:${m}`,

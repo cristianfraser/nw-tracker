@@ -19,14 +19,18 @@ import {
 } from "./ccInstallmentLineDedupe.js";
 import { dedupeInstallmentPurchaseLedgerRows, planRows, withOwnLines } from "./cards/purchases.js";
 import type { FlowCcExpenseLineBeforeNotes } from "./ccExpensePurchaseNotes.js";
-import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
+import { draftFrameAmount, draftFrameCurrency, moneyOfPlanLine, planLineMoney } from "./cards/planLineMoney.js";
+import { planKeyTotalIn } from "./cards/planScale.js";
+import { roundToCurrency } from "./displayUnits.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
 
 export type InstallmentPurchaseRow = {
   id: number;
   account_id: number;
   purchase_date: string;
+  /** In `currency`, the plan's: its card's frame. */
   total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -58,6 +62,11 @@ function identityKeyFromLine(ln: FlowCcExpenseLineBeforeNotes): string | null {
   );
 }
 
+/** A card line's figure in its card's frame as a key states it (`planKeyTotalIn`: whole pesos, a dollar card's cents). */
+function frameKeyAmount(ln: FlowCcExpenseLineBeforeNotes): number {
+  return planKeyTotalIn(draftFrameAmount(ln), draftFrameCurrency(ln));
+}
+
 /**
  * Dedupe key for installment purchase totals that includes the amount, so two genuinely
  * distinct purchases sharing account+date+cuotas+merchant (e.g. two EXPRESS PLAZA L charges on
@@ -68,7 +77,7 @@ function identityKeyFromLine(ln: FlowCcExpenseLineBeforeNotes): string | null {
 function installmentTotalDedupeKey(ln: FlowCcExpenseLineBeforeNotes): string | null {
   const base = identityKeyFromLine(ln);
   if (!base) return null;
-  return `${base}:${Math.round(ln.amount_clp)}`;
+  return `${base}:${frameKeyAmount(ln)}`;
 }
 
 function loadInstallmentPurchases(accountIds: number[]): InstallmentPurchaseRow[] {
@@ -92,7 +101,7 @@ function installmentTotalSlotsByKey(
       purchaseOnIso(pr.purchase_date),
       pr.cuotas_totales,
       normalizeCcExpenseMerchantKey(pr.merchant)
-    )}:${Math.round(pr.total_amount)}`;
+    )}:${planKeyTotalIn(pr.total_amount, pr.currency)}`;
     const twins = twinsByKey.get(key) ?? new Set<number>();
     twins.add(pr.twin_index);
     twinsByKey.set(key, twins);
@@ -119,13 +128,14 @@ export function purchaseLineMatchesInstallmentPurchase(
  */
 function plainPurchaseLineAmountBlocksInstallmentMatch(
   ln: FlowCcExpenseLineBeforeNotes,
-  installmentTotalClp: number,
+  /** The plan's total, in the line's card frame (a plan is in it). */
+  installmentTotal: number,
   cuotasTotal: number | null
 ): boolean {
   if (ln.line_role !== "purchase") return false;
   if (isInstallmentContractSummaryMerchant(ln.merchant)) return false;
   if (isUnindexedInstallmentResumenLine(ln)) return false;
-  return !amountIsPrincipalOrOneCuota(installmentTotalClp, cuotasTotal, ln.amount_clp);
+  return !amountIsPrincipalOrOneCuota(installmentTotal, cuotasTotal, draftFrameAmount(ln), draftFrameCurrency(ln));
 }
 
 function findMatchingCuotaLine(
@@ -139,7 +149,7 @@ function findMatchingCuotaLine(
   // are only distinguishable here by `installment_total_clp` — cuota drafts have no purchase_key yet —
   // so this stops one purchase's total line from inheriting the other's category / Único state.
   if (pr.total_amount != null && Number.isFinite(pr.total_amount)) {
-    const wantTotal = Math.round(pr.total_amount);
+    const wantTotal = planKeyTotalIn(pr.total_amount, pr.currency);
     const exact = cuotaLines.find(
       (ln) =>
         ln.line_role === "installment_cuota" &&
@@ -148,7 +158,7 @@ function findMatchingCuotaLine(
         ln.nro_cuota_total === pr.cuotas_totales &&
         ln.merchant_key === merchantKey &&
         ln.installment_total_clp != null &&
-        Math.round(ln.installment_total_clp) === wantTotal
+        planKeyTotalIn(ln.installment_total_clp, pr.currency) === wantTotal
     );
     if (exact) return exact;
   }
@@ -190,12 +200,13 @@ function assertSingleInstallmentInCuotaGroup(group: readonly FlowCcExpenseLineBe
     const idx = ln.nro_cuota_current;
     if (idx == null || idx <= 0) continue;
     const list = amountsByCuota.get(idx) ?? [];
-    list.push(ln.amount_clp);
+    list.push(draftFrameAmount(ln));
     amountsByCuota.set(idx, list);
   }
+  const frame = group.length > 0 ? draftFrameCurrency(group[0]!) : null;
   for (const [idx, amounts] of amountsByCuota) {
     for (let i = 1; i < amounts.length; i++) {
-      if (!purchaseAmountsMatch(amounts[0]!, amounts[i]!)) {
+      if (!purchaseAmountsMatch(amounts[0]!, amounts[i]!, frame!)) {
         const first = group[0];
         throw new Error(
           `Ambiguous installment cuota group for account ${first?.account_id} ` +
@@ -209,19 +220,21 @@ function assertSingleInstallmentInCuotaGroup(group: readonly FlowCcExpenseLineBe
   }
 }
 
+/** A cuota group's purchase total, in its card's frame (the cuotas' frame figures). */
 function estimateInstallmentTotalFromCuotas(group: readonly FlowCcExpenseLineBeforeNotes[]): number {
   const first = group[0]!;
   const n = first.nro_cuota_total ?? group.length;
   if (n <= 0) return 0;
+  const frame = draftFrameCurrency(first);
   const distinctCuotas = new Set(
     group.map((ln) => ln.nro_cuota_current).filter((c): c is number => c != null && c > 0)
   );
   if (distinctCuotas.size >= n) {
-    return group.reduce((s, ln) => s + ln.amount_clp, 0);
+    return roundToCurrency(group.reduce((s, ln) => s + draftFrameAmount(ln), 0), frame);
   }
   const cuota1 = group.find((ln) => ln.nro_cuota_current === 1);
-  const perCuota = cuota1?.amount_clp ?? Math.max(...group.map((ln) => ln.amount_clp));
-  return perCuota * n;
+  const perCuota = cuota1 != null ? draftFrameAmount(cuota1) : Math.max(...group.map(draftFrameAmount));
+  return roundToCurrency(perCuota * n, frame);
 }
 
 function syntheticPurchaseKey(
@@ -260,12 +273,14 @@ function resolveCategoryStatementLineId(
   return sibling?.statement_line_id ?? null;
 }
 
+/** A plan's «Total» row, worth `amount` of `currency` (the plan's: the card's frame, `planLineMoney`). */
 function buildSyntheticRow(opts: {
   statementLineId: number;
   accountId: number;
   purchaseOn: string;
   purchaseMonth: string;
-  amountClp: number;
+  amount: number;
+  currency: string;
   merchant: string | null;
   merchantKey: string;
   cuotasTotales: number;
@@ -285,15 +300,13 @@ function buildSyntheticRow(opts: {
     occurred_on: opts.purchaseOn,
     purchase_on: opts.purchaseOn,
     statement_date: "",
-    amount_clp: opts.amountClp,
-    amount_usd: null,
-    amount_usd_at_expense: expenseGastosAmountUsdAtDate(opts.amountClp, null, opts.purchaseOn),
+    ...planLineMoney(opts.amount, opts.currency, opts.purchaseOn, `plan total ${opts.statementLineId}`),
     merchant: opts.merchant,
     merchant_key: opts.merchantKey,
     category_slug: opts.categorySlug,
     category_unique: opts.categoryUnique,
     installment_flag: 1,
-    installment_total_clp: opts.amountClp,
+    installment_total_clp: roundToCurrency(opts.amount, opts.currency),
     nro_cuota_current: null,
     nro_cuota_total: opts.cuotasTotales,
     line_role: "installment_purchase_total",
@@ -323,10 +336,10 @@ function representativeScore(
   if (ln.line_role !== "purchase") return 0;
   if (isInstallmentContractSummaryMerchant(ln.merchant)) return 100;
   if (isUnindexedInstallmentResumenLine(ln)) return 80;
-  if (purchaseAmountsMatch(ln.amount_clp, synth.amount_clp)) return 60;
+  if (purchaseAmountsMatch(draftFrameAmount(ln), draftFrameAmount(synth), draftFrameCurrency(ln))) return 60;
   // Promote a first-cuota-amount purchase line, but never an unrelated same-merchant/same-day
   // sibling whose amount matches neither the principal nor a cuota (that is a different purchase).
-  if (!plainPurchaseLineAmountBlocksInstallmentMatch(ln, synth.amount_clp, synth.nro_cuota_total)) {
+  if (!plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftFrameAmount(synth), synth.nro_cuota_total)) {
     return 40;
   }
   return 0;
@@ -354,8 +367,8 @@ function findRepresentativeLineIndex(
 
 /**
  * A line converted to cuotas as its plan's «Total» row: the line's own facts (id, bank text, day,
- * statement, origin), the plan's role, count, total and key (`plan_purchase_key`), so everything
- * written from the row lands on the plan's flow.
+ * statement, origin), the plan's role, count, total, money (`moneyOfPlanLine`) and key
+ * (`plan_purchase_key`), so everything written from the row lands on the plan's flow.
  */
 function convertedLineAsPlanTotal(
   line: FlowCcExpenseLineRowDraft,
@@ -365,12 +378,11 @@ function convertedLineAsPlanTotal(
     ...line,
     line_role: "installment_purchase_total",
     installment_flag: 1,
-    installment_total_clp: plan.amount_clp,
+    installment_total_clp: draftFrameAmount(plan),
     nro_cuota_current: null,
     nro_cuota_total: plan.nro_cuota_total,
-    amount_clp: plan.amount_clp,
     // The plan's total, from the plan tables: the line's own frame figure no longer applies.
-    billing_value: undefined,
+    ...moneyOfPlanLine(plan),
     category_slug: plan.category_slug,
     category_unique: plan.category_unique,
     category_statement_line_id: null,
@@ -388,11 +400,10 @@ export function promoteLineToInstallmentPurchaseTotal(
     ...ln,
     line_role: "installment_purchase_total",
     installment_flag: 1,
-    installment_total_clp: synth.amount_clp,
+    installment_total_clp: draftFrameAmount(synth),
     nro_cuota_current: null,
     nro_cuota_total: synth.nro_cuota_total,
-    amount_clp: synth.amount_clp,
-    billing_value: undefined,
+    ...moneyOfPlanLine(synth),
     merchant,
     merchant_key: synth.merchant_key || ln.merchant_key,
     category_slug: synth.category_slug || ln.category_slug,
@@ -431,7 +442,7 @@ function purchaseLineSupersededByExistingTotal(
     if (ln.account_id !== total.account_id) continue;
     if (ln.purchase_on !== total.purchase_on) continue;
     if (!merchantsMatchForCrossDedupe(ln.merchant, total.merchant)) continue;
-    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, total.amount_clp, total.nro_cuota_total)) {
+    if (plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftFrameAmount(total), total.nro_cuota_total)) {
       continue;
     }
     return true;
@@ -498,7 +509,8 @@ export function buildInstallmentPurchaseTotalLines(
               accountId: pr.account_id,
               purchaseDateIso: purchaseOn,
               cuotasTotales: pr.cuotas_totales,
-              totalAmountClp: pr.total_amount,
+              totalAmount: pr.total_amount,
+              totalCurrency: pr.currency,
               merchant: pr.merchant,
             })
           : null) ?? syntheticPurchaseKey(pr.account_id, purchaseOn, pr.cuotas_totales, merchantKey);
@@ -551,7 +563,8 @@ export function buildInstallmentPurchaseTotalLines(
         accountId: pr.account_id,
         purchaseOn,
         purchaseMonth,
-        amountClp: pr.total_amount,
+        amount: pr.total_amount,
+        currency: pr.currency,
         merchant,
         merchantKey,
         cuotasTotales: pr.cuotas_totales,
@@ -588,8 +601,8 @@ export function buildInstallmentPurchaseTotalLines(
     if (already) continue;
 
     assertSingleInstallmentInCuotaGroup(group);
-    const amountClp = estimateInstallmentTotalFromCuotas(group);
-    if (amountClp <= 0) continue;
+    const amount = estimateInstallmentTotalFromCuotas(group);
+    if (amount <= 0) continue;
 
     synthetics.push(
       buildSyntheticRow({
@@ -597,7 +610,8 @@ export function buildInstallmentPurchaseTotalLines(
         accountId: first.account_id,
         purchaseOn,
         purchaseMonth,
-        amountClp,
+        amount,
+        currency: draftFrameCurrency(first),
         merchant: first.merchant,
         merchantKey: first.merchant_key,
         cuotasTotales: first.nro_cuota_total ?? group.length,
@@ -664,7 +678,7 @@ function dedupeInstallmentPurchaseTotalLines(
         ln.purchase_on ?? "",
         ln.nro_cuota_total ?? 0,
         ln.merchant_key
-      )}:${Math.round(ln.amount_clp)}`;
+      )}:${frameKeyAmount(ln)}`;
     const list = totalsByKey.get(key) ?? [];
     list.push(ln);
     totalsByKey.set(key, list);

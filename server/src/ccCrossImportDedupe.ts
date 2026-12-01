@@ -466,7 +466,7 @@ export function sourceLinesOfPlans(accountId: number): Map<number, number> {
 export function planOneShotLinesForInstallmentPurchase(accountId: number, purchaseId: number): CardLinePlan {
   const purchase = db
     .prepare(
-      `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index
+      `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
        FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
     )
     .get(purchaseId, accountId) as CardPlanForMatching | undefined;

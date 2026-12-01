@@ -9,6 +9,9 @@
  */
 import { allPlanPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
 import { merchantsMatchForCrossDedupe, planRows } from "./cards/purchases.js";
+import { draftFrameAmount } from "./cards/planLineMoney.js";
+import { planKeyTotalIn } from "./cards/planScale.js";
+import type { Money } from "nw-tracker-contracts/dto/flows";
 
 /** The fields the steps read (the expense lines carry them; a structural type keeps this a leaf of `flowsExpenses.ts`). */
 type PrepaymentStepLine = {
@@ -18,6 +21,7 @@ type PrepaymentStepLine = {
   line_role: string;
   purchase_on?: string | null;
   amount_clp: number;
+  billing_value?: Money | null;
   merchant: string | null;
   category_slug: string;
   category_unique: boolean;
@@ -46,7 +50,8 @@ function planTotalLineByCredit<L extends PrepaymentStepLine>(lines: readonly L[]
         t.line_role === "installment_purchase_total" &&
         t.account_id === plan.account_id &&
         t.purchase_on === String(plan.purchase_date).slice(0, 10) &&
-        Math.round(t.amount_clp) === Math.round(plan.total_amount) &&
+        // The «Total» line's frame figure is the plan's total, in the plan's currency (to its coin).
+        planKeyTotalIn(draftFrameAmount(t), plan.currency) === planKeyTotalIn(plan.total_amount, plan.currency) &&
         merchantsMatchForCrossDedupe(t.merchant, plan.merchant)
     );
     // No (or an ambiguous) purchase line to net against: the credit stays an ordinary refund.

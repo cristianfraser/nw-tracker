@@ -53,6 +53,7 @@ import {
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
 import { cardPlanCurrency } from "./cards/cardCurrencies.js";
 import { currencyMinorDigits, currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
+import { planTolerance } from "./cards/planScale.js";
 
 type PurchaseRow = LedgerPlan;
 
@@ -252,12 +253,10 @@ const PLAN_AMOUNT_EPS = 1e-9;
 
 /**
  * How far below its principal the billed cuotas of a plan may sum and still settle it: 0,1 % of the
- * principal, at least 2.000 coins of a currency counted in whole units (pesos) or 2 units of one
- * counted in cents (dollars, euros) — about the same money.
+ * principal, at least the plan tolerance of 2.000 pesos (`planTolerance`: 2,00 of a dollar or a euro).
  */
 function planSettledTolerance(principal: number, currency: string): number {
-  const floor = currencyMinorDigits(currency) === 0 ? 2000 : 2;
-  return Math.max(floor, roundToCurrency(principal * 0.001, currency));
+  return Math.max(planTolerance(2000, currency), roundToCurrency(principal * 0.001, currency));
 }
 
 /** Unindexed row counts toward full principal only when it completes the contract (not «00/N» preamble). */
@@ -764,14 +763,19 @@ type CancellablePurchase = Pick<PurchaseRow, "id" | "purchase_date" | "total_amo
 export function cancelledInstallmentPurchaseIdsByNotaCredit(opts: {
   purchases: readonly CancellablePurchase[];
   notaCredits: readonly NotaCreditRow[];
+  /** The plans' and credits' currency (the card's plan currency). */
+  currency: string;
 }): Set<number> {
+  // Below the plan tolerance of 10.000 pesos (`planTolerance`: 10,00 of a dollar or a euro) a nota
+  // is a gastos adjustment, never a plan's annulment.
+  const minCredit = planTolerance(NOTA_DE_CREDITO_MATCH_MIN_CLP, opts.currency);
   const cancelled = new Set<number>();
   const usedCreditIdx = new Set<number>();
   const purchases = [...opts.purchases]
     .filter((p) => p.total_amount > 0)
     .sort((a, b) => purchaseDateIso(a.purchase_date).localeCompare(purchaseDateIso(b.purchase_date)));
   const credits = [...opts.notaCredits]
-    .filter((c) => c.amountAbs >= NOTA_DE_CREDITO_MATCH_MIN_CLP)
+    .filter((c) => c.amountAbs >= minCredit)
     .sort((a, b) => a.occurredIso.localeCompare(b.occurredIso));
 
   for (const purchase of purchases) {
@@ -855,6 +859,7 @@ function loadCancelledInstallmentPurchaseIds(
       firstBilledYm: purchaseFirstBilledYm(paymentsByPurchase.get(p.id) ?? []),
     })),
     notaCredits,
+    currency: frame,
   });
 }
 

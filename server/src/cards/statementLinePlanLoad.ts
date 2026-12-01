@@ -172,7 +172,7 @@ export function loadCardStatementLinePlanInput(
     if (fingerprints.has(fp)) continue;
     fingerprints.add(fp);
     // A plan a statement brings is a statement plan.
-    documentPlans.push({ ...plan, id: nextPlanId++, source: "pdf" });
+    documentPlans.push({ ...plan, id: nextPlanId++, source: "pdf", currency: facts.currency });
   }
 
   const prepayment_roles: [number, PlanPrepaymentLineRole][] = [];

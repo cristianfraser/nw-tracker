@@ -2,7 +2,8 @@ import { requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
 import { convertCurrency } from "./rates.js";
 import { currencySmallestCoin, roundToCurrency, isHomeCurrency, HOME_CURRENCY } from "./displayUnits.js";
-import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { nativePesosAtDay } from "./cards/planLineMoney.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 import type {
   FlowCcExpenseLineRow as WireExpenseLine,
@@ -273,18 +274,6 @@ export function foreignAtFacturacionRate(
   rate: { frame_per_unit: number; source: LineRateSource }
 ): { value: number; rate_source: LineRateSource } {
   return { value: amount * rate.frame_per_unit, rate_source: rate.source };
-}
-
-/**
- * A card line's own amount in pesos at the stored mid of `day` (a line not in pesos on a card whose
- * frame is not pesos: its pesos for the gastos pipeline). Throws when no rate is on file.
- */
-function nativePesosAtDay(amount: number, currency: string, day: string, what: string): number {
-  const v = convertCurrency(amount, currency, HOME_CURRENCY, day, { side: "mid" });
-  if (v == null || !Number.isFinite(v)) {
-    throw new Error(`${what}: no ${currency.toUpperCase()}/${HOME_CURRENCY.toUpperCase()} rate on or before ${day}`);
-  }
-  return roundToCurrency(v, HOME_CURRENCY);
 }
 
 /** `amount` of `currency` in `frame` at the stored mid of `day`, rounded to the frame's coin (throws on no rate). */
@@ -1242,12 +1231,13 @@ export function markFinancingCostLines<L extends ExpenseLineProjected>(
 /**
  * Every card line states its value in its card's billing frame (`billing_value`) and a cuota line
  * its plan's total there (`installment_total`). A statement line (and its pieces) carries the value
- * its builder computed; every other card line — a plan's cuotas and «Total» row, a financed
- * purchase's slices — is built in pesos by the plan line builders (`amount_clp`,
- * `installment_total_clp`, from the plan rows and the facturado financing), which is a frame figure
- * only on a card whose frame is pesos (`assertCardFrameIsHome`): a plan line of a card in another
- * frame throws here. On a peso frame a line's pesos ARE its frame value: a step that changed one
- * without the other throws here. Non-card lines have no billing figure.
+ * its builder computed, and so does every line of a card whose frame is not pesos — a plan's cuotas
+ * and «Total» row and a financed purchase's slices are built in the plan's currency, the card's
+ * frame (`cards/planLineMoney.ts`). On a peso card those plan lines are built in pesos, which ARE
+ * their frame value: this step states it. A card line off a peso frame with no billing value, or a
+ * peso line whose pesos and frame value differ (a step changed one without the other), throws.
+ * `installment_total_clp` is the plan's total in its currency — the frame. Non-card lines have no
+ * billing figure.
  */
 export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: readonly L[]): (L & Pick<ExpenseLineBilled, "installment_total">)[] {
   const frames = new Map<number, string>();
@@ -1271,11 +1261,10 @@ export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: rea
         throw new Error(`${what}: billing value ${billing.value} ≠ its pesos ${l.amount_clp} on a peso frame (a step changed one without the other)`);
       }
     } else {
-      assertCardFrameIsHome(l.account_id, what);
+      if (!isHomeCurrency(frame)) throw new Error(`${what}: no billing value on a card that bills in ${frame} (its builder states one)`);
       billing = { value: l.amount_clp, currency: frame };
     }
-    const installment_total =
-      planTotal == null ? null : (assertCardFrameIsHome(l.account_id, `${what} plan total`), { value: planTotal, currency: frame });
+    const installment_total = planTotal == null ? null : { value: planTotal, currency: frame };
     return { ...l, billing_value: billing, installment_total };
   });
 }

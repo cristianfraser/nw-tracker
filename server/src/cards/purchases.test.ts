@@ -12,6 +12,7 @@ const plan = (over: Partial<CardPlanForMatching> = {}): CardPlanForMatching => (
   id: 1,
   purchase_date: "2026-06-30",
   total_amount: 300_000,
+  currency: "clp",
   cuotas_totales: 3,
   merchant: "TIENDA EJEMPLO",
   twin_index: 0,

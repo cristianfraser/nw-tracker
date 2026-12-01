@@ -17,6 +17,11 @@ import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { convertValue } from "./valueConvert.js";
+import { convertCurrency } from "./rates.js";
+import { buildFlowsExpenseLines } from "./flowsExpenses.js";
+import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
+import { gastosMonthRows } from "./flowsExpensesGastos.js";
+import { lineValueIn } from "./lineMoney.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { ccBilledCuotasIdentity } from "../scripts/lib/ccBilledCuotasIdentity.js";
 
@@ -214,13 +219,13 @@ describe("cuota plans on a dollar card", () => {
     for (const close of [C1, C2, C3]) {
       const r = row(close);
       // To the cent (the billing core sums the two as floats).
-      expect(r.balance_statement).toBeCloseTo(r.total_facturado! + r.cupo_statement, 9);
+      expect(r.balance_statement).toBe(roundToCurrency(r.total_facturado! + r.cupo_statement, "usd"));
     }
     expect([row(C1).total_facturado, row(C2).total_facturado, row(C3).total_facturado]).toEqual([127.26, 97.26, 127.26]);
     // After the third close the statement frame's cupo is the cuotas left to bill (A's fourth,
     // B's second and third), and the balance is what the owed walk reads that day.
     expect(row(C3).cupo_statement).toBeCloseTo(177.26, 9);
-    expect(row(C3).balance_statement).toBeCloseTo(304.52, 9);
+    expect(row(C3).balance_statement).toBe(304.52);
     expect(row(C3).cuota_a_pagar_next_mes).toBe(127.26);
     // The bank's «saldo capital cuotas» after that close counts principal (A's 300 less 3 × 75
     // billed, B's 150 less 50); today plan C, bought in the open cycle, is all ahead too.
@@ -284,5 +289,69 @@ describe("cuota plans on a dollar card", () => {
       [ym(C2), 77.26, 77.26, 0, 0],
       [ym(C3), 127.26, 127.26, 0, 0],
     ]);
+  });
+
+  it("builds the plans' expense lines in dollars: cuotas and «Total» rows, their pesos at the day's mid", () => {
+    // The pipeline the Expenses page reads does not throw on a dollar card with plans.
+    const lines = buildFlowsExpenseLines([card]);
+    const mid = (usd: number, day: string) => roundToCurrency(convertCurrency(usd, "usd", "clp", day, { side: "mid" })!, "clp");
+    const ofMerchant = (merchant: string, role: string) => lines.filter((l) => l.merchant === merchant && l.line_role === role);
+
+    // Plan B's cuotas 2 and 3, from the plan's schedule (no statement prints them yet).
+    const armchairCuotas = ofMerchant("ARMCHAIR VITEST", "installment_cuota").filter((l) => l.statement_line_id < 0);
+    expect(armchairCuotas.length).toBeGreaterThan(0);
+    for (const l of armchairCuotas) {
+      expect(l.amount).toEqual({ value: 50, currency: "usd" });
+      expect(l.billing_value).toEqual({ value: 50, currency: "usd" });
+      expect(l.installment_total).toEqual({ value: 150, currency: "usd" });
+      expect(l.values!.clp).toEqual({ value: mid(50, l.purchase_on!), rate_source: "day" });
+    }
+
+    // Plan C's three cuotas: 30,10 + 30,10 + 30,11, its total 90,31.
+    const laptopCuotas = ofMerchant("LAPTOP VITEST", "installment_cuota");
+    expect(laptopCuotas.map((l) => l.amount!).sort((a, b) => a.value - b.value)).toEqual([
+      { value: 30.1, currency: "usd" },
+      { value: 30.1, currency: "usd" },
+      { value: 30.11, currency: "usd" },
+    ]);
+    for (const l of laptopCuotas) expect(l.installment_total).toEqual({ value: 90.31, currency: "usd" });
+
+    // Every plan's «Total» row in dollars, at its principal (A with its interest).
+    const totals = lines.filter((l) => l.line_role === "installment_purchase_total");
+    expect(totals.map((l) => [l.merchant, l.amount, l.billing_value, l.installment_total]).sort()).toEqual(
+      [
+        ["ARMCHAIR VITEST", { value: 150, currency: "usd" }, { value: 150, currency: "usd" }, { value: 150, currency: "usd" }],
+        ["LAPTOP VITEST", { value: 90.31, currency: "usd" }, { value: 90.31, currency: "usd" }, { value: 90.31, currency: "usd" }],
+        ["SOFA STORE VITEST", { value: 309.04, currency: "usd" }, { value: 309.04, currency: "usd" }, { value: 309.04, currency: "usd" }],
+      ].sort()
+    );
+    for (const l of totals) expect(l.values!.clp).toEqual({ value: mid(l.amount!.value, l.purchase_on!), rate_source: "day" });
+  });
+
+  it("adds a facturación's lines up to its row in dollars, the cuotas it bills included", () => {
+    const facturaciones = billingDetailCacheForAccount(card).facturaciones;
+    for (const close of [C1, C2, C3]) {
+      const row = facturaciones.find((r) => r.billing_month === ym(close))!;
+      const res = cachedFlowsExpenseLinesList("usd", { kind: "facturacion", account_id: card, billing_month: row.billing_month });
+      const t = res.facturacion_totals!;
+      expect(t.gastos.currency).toBe("usd");
+      expect(res.lines.some((l) => l.installment_total != null)).toBe(true);
+      expect(roundToCurrency(t.gastos.value + t.financing_cost.value, "usd")).toBe(row.facturado_total);
+    }
+  });
+
+  it("counts a billed cuota in the month's gastos in pesos at its day's mid", () => {
+    const lines = buildFlowsExpenseLines([card]);
+    const month = ym(C3);
+    // «Por cuota»: the month billed A's cuota 3 and B's cuota 1, each at its pesos.
+    const billed = lines.filter((l) => l.line_role === "installment_cuota" && l.billing_month === month);
+    expect(billed.map((l) => l.amount!.value).sort()).toEqual([50, 77.26]);
+    // The card's own lines (the pipeline lists every source's).
+    const cardLines = lines.filter((l) => l.source === "cc" && l.account_id === card);
+    const row = gastosMonthRows(cardLines, "split", "clp").find((r) => r.period_month === month)!;
+    const cuotasPesos = billed.reduce((a, l) => a + lineValueIn(l, "clp")!, 0);
+    // Nothing else counts in that month: the gastos are exactly the cuotas' pesos.
+    expect(cuotasPesos).toBeGreaterThan(0);
+    expect(row.gastos_mes).toBe(cuotasPesos);
   });
 });

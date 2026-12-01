@@ -6,6 +6,7 @@ import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { annulledPurchaseKeyFor } from "./ccAnnulledPurchasesRead.js";
 import { buildExpenseKey } from "./expenseKeys.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
+import { draftFrameCurrency } from "./cards/planLineMoney.js";
 
 /** Stable purchase identity (installment-h / line-pr / line-fallback), shared with categories and notes. */
 export function resolvePurchaseKeyForGastosLine(
@@ -20,6 +21,7 @@ export function resolvePurchaseKeyForGastosLine(
     | "merchant_key"
     | "nro_cuota_total"
     | "installment_total_clp"
+    | "billing_value"
   > & { checking_purchase_portion?: "deposit"; annulled?: { annulled_purchase_id: number }; annulment?: { annulled_purchase_id: number } }
 ): string {
   // An annulled card purchase: the key its bucket line carried (so the flow's category, note and big
@@ -62,7 +64,9 @@ export function resolvePurchaseKeyForGastosLine(
       accountId: line.account_id,
       purchaseDateIso: line.purchase_on,
       cuotasTotales: line.nro_cuota_total,
-      totalAmountClp: line.installment_total_clp,
+      // The plan's total is in its card's frame (`draftFrameCurrency`).
+      totalAmount: line.installment_total_clp,
+      totalCurrency: draftFrameCurrency(line),
       merchant: line.merchant_key,
     });
     if (hKey) return hKey;

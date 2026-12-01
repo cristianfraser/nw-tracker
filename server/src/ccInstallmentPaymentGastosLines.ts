@@ -12,7 +12,8 @@ import { purchaseAmountsMatch } from "./ccCrossImportDedupe.js";
 import { installmentMerchantStemsMatch } from "./matching/installmentAmount.js";
 import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
-import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
+import { draftFrameAmount, planLineMoney } from "./cards/planLineMoney.js";
+import { roundToCurrency } from "./displayUnits.js";
 import type { CcExpenseLineRole } from "./ccExpensePeriodMonth.js";
 import { planCuotas, type CardPlanCuota } from "./cards/purchases.js";
 import { purchaseMonthFromLine } from "./ccExpensePeriodMonth.js";
@@ -23,22 +24,24 @@ export function installmentPaymentGastosLineId(paymentId: number): number {
   return -PAYMENT_LINE_ID_OFFSET - paymentId;
 }
 
+/** A cuota slot: account, purchase day, cuota number, merchant and the cuota in the card's frame. */
 function cuotaCoverageKey(opts: {
   account_id: number;
   purchase_on: string | null;
   nro_cuota_current: number | null;
   merchant_key: string;
-  amount_clp: number;
+  amount: number;
 }): string {
   return [
     opts.account_id,
     opts.purchase_on ?? "",
     opts.nro_cuota_current ?? "",
     opts.merchant_key,
-    opts.amount_clp,
+    opts.amount,
   ].join("\t");
 }
 
+/** The cuota slots the lines already show, each at its figure in its card's frame (`draftFrameAmount`). */
 export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRowDraft[]): Set<string> {
   const keys = new Set<string>();
   for (const ln of lines) {
@@ -49,7 +52,7 @@ export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRo
         purchase_on: ln.purchase_on,
         nro_cuota_current: ln.nro_cuota_current,
         merchant_key: ln.merchant_key,
-        amount_clp: ln.amount_clp,
+        amount: draftFrameAmount(ln),
       })
     );
     const stem = merchantStemForInstallmentDedupe(ln.merchant);
@@ -60,7 +63,7 @@ export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRo
           ln.purchase_on ?? "",
           ln.nro_cuota_current ?? "",
           normalizeCcExpenseMerchantKey(stem),
-          ln.amount_clp,
+          draftFrameAmount(ln),
         ].join("\t")
       );
     }
@@ -68,11 +71,13 @@ export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRo
   return keys;
 }
 
+/** Whether a plan's cuota (`amount` in `currency`, the plan's: the card's frame) is a slot the lines already show. */
 export function installmentCuotaSlotCovered(
   pay: {
     purchase_on: string;
     cuota_current: number | null;
-    amount_clp: number;
+    amount: number;
+    currency: string;
     merchant_key: string;
   },
   accountId: number,
@@ -83,7 +88,7 @@ export function installmentCuotaSlotCovered(
     purchase_on: pay.purchase_on,
     nro_cuota_current: pay.cuota_current,
     merchant_key: pay.merchant_key,
-    amount_clp: pay.amount_clp,
+    amount: pay.amount,
   });
   if (coverage.has(exact)) return true;
   for (const key of coverage) {
@@ -92,17 +97,18 @@ export function installmentCuotaSlotCovered(
     if (purchaseOn !== pay.purchase_on) continue;
     if (cuota !== String(pay.cuota_current ?? "")) continue;
     if (merchant !== pay.merchant_key && !installmentMerchantStemsMatch(merchant, pay.merchant_key)) continue;
-    if (purchaseAmountsMatch(Number(amt), pay.amount_clp)) return true;
+    if (purchaseAmountsMatch(Number(amt), pay.amount, pay.currency)) return true;
   }
   return false;
 }
 
-/** A plan's stored cuota (`planCuotas`), in its plan's currency — built into peso lines, so a peso card's. */
+/** A plan's stored cuota (`planCuotas`), in its plan's currency (the card's frame). */
 type PaymentRow = CardPlanCuota;
 
 /**
  * Installment cuota lines from `cc_installment_payments` when statement PDF lines are missing
- * or sparse (e.g. a Santander ledger without full reimport).
+ * or sparse (e.g. a Santander ledger without full reimport), in the plan's currency
+ * (`planLineMoney`).
  */
 export function buildInstallmentPaymentGastosLines(
   accountIds: number[],
@@ -132,14 +138,15 @@ export function buildInstallmentPaymentGastosLines(
     const purchaseOn =
       row.purchase_date.length >= 10 ? row.purchase_date.slice(0, 10) : row.purchase_date;
     const merchantKey = normalizeCcExpenseMerchantKey(row.merchant);
-    const amount = Math.round(row.amount);
+    const amount = roundToCurrency(row.amount, row.currency);
 
     if (
       installmentCuotaSlotCovered(
         {
           purchase_on: purchaseOn,
           cuota_current: row.cuota_current,
-          amount_clp: amount,
+          amount,
+          currency: row.currency,
           merchant_key: merchantKey,
         },
         row.account_id,
@@ -161,7 +168,8 @@ export function buildInstallmentPaymentGastosLines(
             accountId: row.account_id,
             purchaseDateIso: purchaseOn,
             cuotasTotales: row.cuota_total,
-            totalAmountClp: row.total_amount,
+            totalAmount: row.total_amount,
+            totalCurrency: row.currency,
             merchant: row.merchant,
           }) ?? fallbackKey
         : fallbackKey;
@@ -207,9 +215,7 @@ export function buildInstallmentPaymentGastosLines(
       occurred_on: payByIso,
       purchase_on: purchaseOn,
       statement_date: stmtDate,
-      amount_clp: amount,
-      amount_usd: null,
-      amount_usd_at_expense: expenseGastosAmountUsdAtDate(amount, null, purchaseOn ?? payByIso),
+      ...planLineMoney(amount, row.currency, purchaseOn ?? payByIso, `plan cuota ${row.payment_id}`),
       merchant: row.merchant,
       installment_flag: 1,
       installment_total_clp: row.total_amount,

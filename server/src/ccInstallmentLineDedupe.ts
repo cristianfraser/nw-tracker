@@ -1,5 +1,7 @@
 import { cardLineFrameAmountAtStoredRate } from "./ccExpenseAmountClp.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { planTolerance } from "./cards/planScale.js";
+import { roundToCurrency } from "./displayUnits.js";
 
 /**
  * Santander wide-layout statements often list each installment twice: * a contract summary row (N/CUOTAS PRECIO, TRES CUOTAS PREC, NN CUOTAS COMERC)
@@ -105,7 +107,9 @@ export function redundantInstallmentSummaryLineIds(
     byAccount.set(ln.account_id, bucket);
   }
 
-  for (const accountLines of byAccount.values()) {
+  for (const [accountId, accountLines] of byAccount) {
+    // Cuotas are compared in the card's frame (`installmentCuotaAmountClp`).
+    const frame = cardBillingCurrency(accountId);
     const canonical: { stem: string; cuota: number }[] = [];
     for (const ln of accountLines) {
       if (ln.installment_flag !== 1) continue;
@@ -129,7 +133,7 @@ export function redundantInstallmentSummaryLineIds(
       const hasCanonical = canonical.some(
         (c) =>
           stemsMatch(c.stem, stem) &&
-          Math.abs(c.cuota - cuota) <= Math.max(500, Math.round(0.02 * c.cuota))
+          Math.abs(c.cuota - cuota) <= Math.max(planTolerance(500, frame), roundToCurrency(0.02 * c.cuota, frame))
       );
       if (hasCanonical) redundant.add(ln.statement_line_id);
     }

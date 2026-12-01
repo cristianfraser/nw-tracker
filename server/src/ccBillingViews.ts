@@ -703,9 +703,11 @@ function provisionalFacturado(
  */
 export function billingDetailBalance(
   facturado: number | null,
-  cupoEnCuotas: number
+  cupoEnCuotas: number,
+  /** The card's billing frame: the sum is rounded to its coin (a dollar balance to the cent). */
+  frame: string
 ): number {
-  return (facturado ?? 0) + cupoEnCuotas;
+  return roundToCurrency((facturado ?? 0) + cupoEnCuotas, frame);
 }
 
 function cuotaAPagarNextMes(
@@ -933,7 +935,7 @@ function buildBillingDetailByMonthInner(
       (isOpenMonth ? chileCalendarTodayYmd() : `${billingMonth}-01`);
 
     const cupo = cupoFrame.cupoEnCuotas(billingMonth);
-    const balanceTotal = billingDetailBalance(totalFacturado, cupo);
+    const balanceTotal = billingDetailBalance(totalFacturado, cupo, frame);
     out.push({
       billing_month: billingMonth,
       as_of_date: asOfDate,
@@ -1070,7 +1072,7 @@ function appendProjectedBillingDetailRows(
       total_facturado: null,
       cupo_statement: cupo,
       cuota_a_pagar_next_mes: cuotaNext,
-      balance_statement: billingDetailBalance(null, cupo),
+      balance_statement: billingDetailBalance(null, cupo, cardBillingCurrency(accountId)),
       projected: true,
     });
   }

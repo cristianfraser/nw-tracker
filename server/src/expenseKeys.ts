@@ -5,8 +5,9 @@
  * key's prefix or slices it. Leaf module: no imports, so any reader can use it without a cycle.
  *
  * Families, newest identity first:
- * - `installment-h:<account>:<purchase day>:<cuotas>[:<total pesos>]:<merchant key>[#twin:<n>]` — a
- *   statement's card plan by its identity; the total disambiguates same-identity plans and is absent
+ * - `installment-h:<account>:<purchase day>:<cuotas>[:<total>]:<merchant key>[#twin:<n>]` — a
+ *   statement's card plan by its identity; the total (in the plan currency's minor units: whole
+ *   pesos, a dollar plan's cents, {@link planKeyTotal}) disambiguates same-identity plans and is absent
  *   when the ledger has none; `#twin:<n>` names the n-th of identical purchases printed on one
  *   statement (`cc_installment_purchases.twin_index`, absent for the first).
  * - `installment-pr:<parser row>` — a cuota line whose plan identity is unknown.
@@ -33,8 +34,8 @@ export type ExpenseKey =
       accountId: number;
       purchaseIso: string;
       cuotasTotal: number;
-      /** Rounded plan total in pesos; null on the identity-only form. */
-      totalClp: number | null;
+      /** The plan's total in its currency's minor units ({@link planKeyTotal}); null on the identity-only form. */
+      totalMinor: number | null;
       merchantKey: string;
       /** Which of identical purchases on one statement (`twin_index`); absent or 0 for the first. */
       twin?: number;
@@ -99,10 +100,19 @@ function positiveInt(raw: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+/**
+ * A plan total as its key states it: `amount` in minor units of a currency counted in
+ * `minorDigits` decimals (pesos 0 — the whole pesos every peso key on file carries —, dollars and
+ * euros 2, cents). Pure: callers read the digits (`planKeyTotalIn`, or a reader of their database).
+ */
+export function planKeyTotal(amount: number, minorDigits: number): number {
+  return Math.round(amount * 10 ** minorDigits);
+}
+
 export function buildExpenseKey(key: ExpenseKey): string {
   switch (key.kind) {
     case "installment_h": {
-      const total = key.totalClp == null ? "" : `${key.totalClp}:`;
+      const total = key.totalMinor == null ? "" : `${key.totalMinor}:`;
       const twin = key.twin ? `${TWIN_MARK}${key.twin}` : "";
       return `${PREFIX.installment_h}${key.accountId}:${key.purchaseIso}:${key.cuotasTotal}:${total}${key.merchantKey}${twin}`;
     }
@@ -171,10 +181,10 @@ function parseInstallmentH(text: string): ExpenseKey | null {
   const purchaseIso = parts[1] ?? "";
   const cuotasTotal = positiveInt(parts[2]!);
   const hasTotal = parts.length >= 5 && /^\d+$/.test(parts[3] ?? "");
-  const totalClp = hasTotal ? Number(parts[3]) : null;
+  const totalMinor = hasTotal ? Number(parts[3]) : null;
   const merchantKey = (hasTotal ? parts.slice(4) : parts.slice(3)).join(":");
   if (accountId == null || !purchaseIso || cuotasTotal == null || !merchantKey) return null;
-  return { kind: "installment_h", accountId, purchaseIso, cuotasTotal, totalClp, merchantKey, ...(twin ? { twin } : {}) };
+  return { kind: "installment_h", accountId, purchaseIso, cuotasTotal, totalMinor, merchantKey, ...(twin ? { twin } : {}) };
 }
 
 function parseLineFallback(rest: string): ExpenseKey | null {
@@ -296,8 +306,8 @@ export function isInstallmentContractKind(kind: ExpenseKeyKind | null): boolean 
 /** The plan-identity key without its total; null unless `text` is an `installment-h:` key carrying one. */
 export function installmentHKeyWithoutTotal(text: string): string | null {
   const key = parseExpenseKey(text);
-  if (key?.kind !== "installment_h" || key.totalClp == null) return null;
-  return buildExpenseKey({ ...key, totalClp: null });
+  if (key?.kind !== "installment_h" || key.totalMinor == null) return null;
+  return buildExpenseKey({ ...key, totalMinor: null });
 }
 
 /**

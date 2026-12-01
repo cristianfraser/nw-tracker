@@ -14,19 +14,19 @@ import { checkingCartolaPurchaseKeyOf } from "./checkingCartolaParse.js";
 const CASES: [string, ExpenseKey][] = [
   [
     "installment-h:32:2026-06-30:3:1267034:EXPRESS PLAZA L",
-    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalClp: 1267034, merchantKey: "EXPRESS PLAZA L" },
+    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalMinor: 1267034, merchantKey: "EXPRESS PLAZA L" },
   ],
   [
     "installment-h:32:2026-06-30:3:EXPRESS PLAZA L",
-    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalClp: null, merchantKey: "EXPRESS PLAZA L" },
+    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalMinor: null, merchantKey: "EXPRESS PLAZA L" },
   ],
   [
     "installment-h:7:2025-01-02:12:500:A:B",
-    { kind: "installment_h", accountId: 7, purchaseIso: "2025-01-02", cuotasTotal: 12, totalClp: 500, merchantKey: "A:B" },
+    { kind: "installment_h", accountId: 7, purchaseIso: "2025-01-02", cuotasTotal: 12, totalMinor: 500, merchantKey: "A:B" },
   ],
   [
     "installment-h:7:2025-01-02:12:120000:SHOP X#twin:2",
-    { kind: "installment_h", accountId: 7, purchaseIso: "2025-01-02", cuotasTotal: 12, totalClp: 120000, merchantKey: "SHOP X", twin: 2 },
+    { kind: "installment_h", accountId: 7, purchaseIso: "2025-01-02", cuotasTotal: 12, totalMinor: 120000, merchantKey: "SHOP X", twin: 2 },
   ],
   ["installment-pr:pdf-row-abc#4", { kind: "installment_pr", parserRowId: "pdf-row-abc#4" }],
   ["installment:91", { kind: "installment", purchaseId: 91 }],
@@ -88,10 +88,24 @@ describe("expense keys", () => {
         accountId: 32,
         purchaseDateIso: "2026-06-30",
         cuotasTotales: 3,
-        totalAmountClp: 1_267_034.4,
+        totalAmount: 1_267_034.4,
+        totalCurrency: "clp",
         merchant: "Express Plaza L",
       })
     ).toBe("installment-h:32:2026-06-30:3:1267034:EXPRESS PLAZA L");
+    // A dollar plan's key states its cents: two plans of 100,20 and 100,45 have two keys.
+    const usdKey = (total: number) =>
+      stableInstallmentHPurchaseKeyFromLedgerArgs({
+        accountId: 32,
+        purchaseDateIso: "2026-06-30",
+        cuotasTotales: 3,
+        totalAmount: total,
+        totalCurrency: "usd",
+        merchant: "Express Plaza L",
+      });
+    expect(usdKey(100.2)).toBe("installment-h:32:2026-06-30:3:10020:EXPRESS PLAZA L");
+    expect(usdKey(100.45)).toBe("installment-h:32:2026-06-30:3:10045:EXPRESS PLAZA L");
+    expect(parseExpenseKey(usdKey(100.45)!)).toMatchObject({ kind: "installment_h", totalMinor: 10045 });
     expect(checkingCartolaPurchaseKeyOf(22, { periodMonth: "2026-05", occurredOn: "2026-05-04", amountClp: -15000, cartolaIndex: 3 }, "deposit")).toBe(
       "checking-cartola:22:2026-05:2026-05-04:-15000:3:deposit"
     );
