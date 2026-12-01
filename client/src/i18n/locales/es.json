@@ -581,7 +581,7 @@
   },
   "dashboard": {
     "ccUpcoming": {
-      "title": "Próximos pagos",
+      "title": "Calendario",
       "empty": "Nada por pagar en los próximos meses.",
       "partlyPaidHint": "Lo que queda tras los pagos y abonos desde el cierre. La facturación fue de {{amount}}.",
       "payByShort": "hasta",

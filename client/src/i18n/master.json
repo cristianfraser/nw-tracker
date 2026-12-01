@@ -1584,8 +1584,8 @@
   "dashboard": {
     "ccUpcoming": {
       "title": {
-        "en": "Upcoming payments",
-        "es": "Próximos pagos"
+        "en": "Upcoming",
+        "es": "Calendario"
       },
       "empty": {
         "en": "Nothing due in the coming months.",

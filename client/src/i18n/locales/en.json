@@ -581,7 +581,7 @@
   },
   "dashboard": {
     "ccUpcoming": {
-      "title": "Upcoming payments",
+      "title": "Upcoming",
       "empty": "Nothing due in the coming months.",
       "partlyPaidHint": "Still owed after the payments and credits since the close. The facturación billed {{amount}}.",
       "payByShort": "by",
