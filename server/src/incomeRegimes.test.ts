@@ -17,11 +17,14 @@ import {
   payrollMinimumWageForMonth,
   payslipGroupsForMonth,
   regimeDaysPaid,
+  listIncomeRegimes,
+  regimeMonthSimulation,
   regimePaysMonth,
   simulatePayslipGroup,
   updateIncomeRegime,
-  type IncomeRegime,
-  type IncomeRegimeInput,
+  type ClIncomeRegime,
+  type ClIncomeRegimeInput,
+  type UsIncomeRegimeInput,
 } from "./incomeRegimes.js";
 import { InputError } from "./inputError.js";
 import { applyPayrollParameters, type PayrollParametersRow } from "./payrollParametersApply.js";
@@ -35,7 +38,8 @@ const PAY_DAY = "2097-06-28";
 const EMPLOYER = "VITEST REGIMEN SPA";
 const PAYSLIP_DOC = "vitest-income-regimes/2097-06.pdf";
 
-const BASE: IncomeRegimeInput = {
+const BASE: ClIncomeRegimeInput = {
+  jurisdiction: "cl",
   employer_name: EMPLOYER,
   employer_rut: null,
   starts_on: "2097-01-01",
@@ -46,10 +50,25 @@ const BASE: IncomeRegimeInput = {
   pension_fund: "uno",
 };
 
-const regime = (over: Partial<IncomeRegimeInput> = {}) => createIncomeRegime({ ...BASE, ...over });
+/** A US W-2 regime (docs/us-income-regime-plan.md): the EIN written without its dash, normalized on save. */
+const US: UsIncomeRegimeInput = {
+  jurisdiction: "us",
+  employer_name: `${EMPLOYER} US`,
+  employer_rut: "890000001",
+  starts_on: "2097-01-05",
+  pay_anchor_date: "2097-01-16",
+  base_salary: 130_000,
+  currency: "usd",
+  us_elections: { w4_filing_status: "single", retirement_401k_rate: 0.06, employer_match_rate: 0.04, medical: 100, dental_vision: 10, hsa: 50 },
+};
+
+const electionRows = (regimeId: number) =>
+  (db.prepare(`SELECT COUNT(*) AS n FROM income_regime_us_elections WHERE regime_id = ?`).get(regimeId) as { n: number }).n;
+
+const regime = (over: Partial<ClIncomeRegimeInput> = {}) => createIncomeRegime({ ...BASE, ...over });
 
 /** One stored regime alone as its month's payslip. */
-const simulateAlone = (r: IncomeRegime, month: string) => simulatePayslipGroup({ regimes: [r], days: [regimeDaysPaid(r, month)] }, month);
+const simulateAlone = (r: ClIncomeRegime, month: string) => simulatePayslipGroup({ regimes: [r], days: [regimeDaysPaid(r, month)] }, month);
 
 function inputError(fn: () => unknown): InputError {
   try {
@@ -302,6 +321,64 @@ describe("income regime store", () => {
     updateIncomeRegime(r.id, { ...BASE, lines: [{ side: "haber", kind: "bonus", taxable: true, label: "Bono", amount: 5, currency: "clp" }] });
     ensureCacheFresh();
     expect(aggregationCacheHasForTest(overview)).toBe(false);
+  });
+});
+
+describe("US W-2 regimes", () => {
+  it("stores the EIN, the anchor pay date and the elections, and moves between jurisdictions on edit", () => {
+    const r = createIncomeRegime(US);
+    expect(r).toMatchObject({
+      jurisdiction: "us",
+      employer_rut: "89-0000001",
+      pay_period: "biweekly",
+      pay_day_rule: "anchor",
+      pay_anchor_date: "2097-01-16",
+      base_salary: 130_000,
+      us_elections: US.us_elections,
+    });
+    expect(getIncomeRegime(r.id)).toEqual(r);
+    expect(listIncomeRegimes().find((x) => x.id === r.id)).toEqual(r);
+    const raised = updateIncomeRegime(r.id, { ...US, us_elections: { ...US.us_elections, retirement_401k_rate: 0.1 } });
+    expect(raised.us_elections.retirement_401k_rate).toBe(0.1);
+    // Edited into a Chilean regime: the elections go with the US payroll.
+    const chilean = updateIncomeRegime(r.id, { ...BASE, employer_name: US.employer_name });
+    expect(chilean).toMatchObject({ jurisdiction: "cl", pension_fund: "uno", lines: [] });
+    expect(electionRows(r.id)).toBe(0);
+    const again = createIncomeRegime({ ...US, employer_name: `${EMPLOYER} US2`, employer_rut: "89-0000002" });
+    deleteIncomeRegime(again.id);
+    expect(electionRows(again.id)).toBe(0);
+  });
+
+  it("refuses what the US federal payroll is not", () => {
+    expect(inputError(() => createIncomeRegime({ ...US, currency: "clp" })).message).toMatch(/^currency/);
+    expect(inputError(() => createIncomeRegime({ ...US, employer_rut: "12345" })).message).toMatch(/^employer_rut.*EIN/);
+    expect(inputError(() => createIncomeRegime({ ...US, pay_anchor_date: "2097-01-04" })).message).toMatch(/^pay_anchor_date must not be before/);
+    expect(inputError(() => createIncomeRegime({ ...US, ends_on: "2097-01-10" })).message).toMatch(/^pay_anchor_date must not be after/);
+    const badStatus = { ...US, us_elections: { ...US.us_elections, w4_filing_status: "head_of_household" } } as unknown as UsIncomeRegimeInput;
+    expect(inputError(() => createIncomeRegime(badStatus)).message).toMatch(/^us_elections\.w4_filing_status/);
+    expect(inputError(() => createIncomeRegime({ ...US, us_elections: { ...US.us_elections, employer_match_rate: 1.5 } })).message).toMatch(
+      /^us_elections\.employer_match_rate/
+    );
+    expect(inputError(() => createIncomeRegime({ ...US, us_elections: { ...US.us_elections, hsa: -1 } })).message).toMatch(/^us_elections\.hsa/);
+  });
+
+  it("takes a Chilean RUT and a US EIN under one name as a transfer, never one employer", () => {
+    const name = `${EMPLOYER} NW`;
+    createIncomeRegime({ ...BASE, employer_name: name, employer_rut: "77.111.222-3", ends_on: "2097-04-14" });
+    // The US entity of the same company, its dates touching the Chilean contract's: allowed.
+    const us = createIncomeRegime({ ...US, employer_name: name, starts_on: "2097-04-01", pay_anchor_date: "2097-04-17" });
+    expect(us.jurisdiction).toBe("us");
+    // Within the US payroll, one EIN's regimes may not overlap, and one name names one EIN.
+    expect(inputError(() => createIncomeRegime({ ...US, employer_name: name, starts_on: "2097-06-01", pay_anchor_date: "2097-06-05" })).message).toMatch(
+      /^starts_on.*overlaps/
+    );
+    expect(inputError(() => createIncomeRegime({ ...US, employer_name: name, employer_rut: "89-0000009" })).message).toMatch(/^employer_rut/);
+  });
+
+  it("stays out of the monthly payslips until its stubs are projected (W3)", () => {
+    const us = createIncomeRegime(US);
+    expect(activeRegimesForMonth("2097-06").map((r) => r.id)).not.toContain(us.id);
+    expect(regimeMonthSimulation(us, us.id, "2097-06")).toBeNull();
   });
 });
 
@@ -563,6 +640,22 @@ describe("income regime routes", () => {
     expect(await call("POST", "/api/income/regimes", { ...future, pension_fund: "habitat" })).toMatchObject({ status: 400, body: { error: expect.stringMatching(/^pension_fund/) } });
     expect(await call("DELETE", `/api/income/regimes/${created.body.id}`)).toMatchObject({ status: 204 });
     expect(await call("DELETE", `/api/income/regimes/${created.body.id}`)).toMatchObject({ status: 404 });
+  });
+
+  it("refuses a body without its jurisdiction, and declares a US regime", async () => {
+    const { jurisdiction: _jurisdiction, ...unnamed } = { ...BASE, starts_on: "2097-01-01" };
+    expect(await call("POST", "/api/income/regimes", unnamed)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/jurisdiction/) } });
+    const created = await call("POST", "/api/income/regimes", US);
+    expect(created).toMatchObject({
+      status: 201,
+      body: { jurisdiction: "us", employer_rut: "89-0000001", us_elections: US.us_elections, simulated: null, expected_on: null, simulation_error: null },
+    });
+    const listed = await call("GET", "/api/income/regimes");
+    expect(listed.body.regimes.find((r: { id: number }) => r.id === created.body.id)).toMatchObject({ jurisdiction: "us" });
+    expect(await call("POST", "/api/income/regimes", { ...US, us_elections: { ...US.us_elections, retirement_401k_rate: 2 } })).toMatchObject({
+      status: 400,
+      body: { error: expect.stringMatching(/retirement_401k_rate/) },
+    });
   });
 
   it("prefills from the newest payslip, or says why it cannot", async () => {

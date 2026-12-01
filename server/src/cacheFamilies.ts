@@ -66,7 +66,7 @@ export const EXPENSE_METADATA_TABLES: ReadonlySet<string> = new Set([
   "expense_entries", "expense_groups", "f22_settlements", "flow_big_groups", "flow_categories", "flow_evidence", "flow_event_times", "flow_first_seen", "flow_income_overrides", "flow_link_rejections", "flow_notes", "flow_orphan_assignments", "flow_parts", "flow_refunds", "flows",
   "grocery_branch_merchants", "grocery_brands",
   "grocery_product_aliases", "grocery_products", "grocery_receipt_items", "grocery_receipts", "import_batches",
-  "income_entries", "income_regime_lines", "income_regimes", "incoming_wire_booking_notices", "incoming_wire_notices", "market_display_series",
+  "income_entries", "income_regime_lines", "income_regime_us_elections", "income_regimes", "incoming_wire_booking_notices", "incoming_wire_notices", "market_display_series",
   "merchant_document_sources", "merchant_receipt_items", "merchant_receipts", "merchant_subscription_notices",
   "movement_mirror_pair_rejections", "movement_transfer_notices", "outside_parties",
   "payment_processor_receipts", "payment_receipt_charges", "payroll_afp_rates", "payroll_parameters",

@@ -86,6 +86,7 @@ describe("regimeFormToBody", () => {
 
 describe("regimeToForm", () => {
   const stored = {
+    jurisdiction: "cl" as const,
     employer_name: "Acme",
     employer_rut: null,
     starts_on: "2026-09-01",
@@ -127,6 +128,7 @@ describe("regimeToForm", () => {
 
   it("round-trips a stored regime into the body it came from", () => {
     const form = regimeToForm({
+      jurisdiction: "cl",
       employer_name: "Acme",
       employer_rut: null,
       starts_on: "2026-09-01",
@@ -151,6 +153,7 @@ describe("regimeToForm", () => {
 
   it("leaves the AFP empty when the prefill has none", () => {
     const form = regimeToForm({
+      jurisdiction: "cl",
       employer_name: "A",
       employer_rut: null,
       starts_on: "2026-01-01",

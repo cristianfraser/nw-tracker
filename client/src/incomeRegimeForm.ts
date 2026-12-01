@@ -3,8 +3,8 @@
  * through `parseNumberInput`; the server checks everything that needs the database or the payroll
  * parameters (the AFP, the line kinds), and its messages are shown as returned.
  */
-import type { IncomeRegimeBody, IncomeRegimeLineBody } from "nw-tracker-contracts/requests/incomeRegimes";
-import type { IncomeRegimeDraftDto, IncomeRegimePrefillDto } from "nw-tracker-contracts/dto";
+import type { ClIncomeRegimeBody, IncomeRegimeLineBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type { ClIncomeRegimeDraftDto, IncomeRegimePrefillDto } from "nw-tracker-contracts/dto";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { formatNumberInput, parseNumberInput } from "./format";
 
@@ -77,7 +77,7 @@ export type RegimeFormField =
 
 export type RegimeFormErrors = Partial<Record<RegimeFormField, string>>;
 
-export type RegimeFormResult = { ok: true; body: IncomeRegimeBody } | { ok: false; errors: RegimeFormErrors };
+export type RegimeFormResult = { ok: true; body: ClIncomeRegimeBody } | { ok: false; errors: RegimeFormErrors };
 
 export const emptyRegimeForm = (): RegimeForm => ({
   employerName: "",
@@ -105,7 +105,7 @@ export function kindForSide(side: RegimeLineSide, kind: string): string {
 }
 
 /** The form of a stored regime (edit) or of the payslip prefill (new); the prefill may lack the AFP. */
-export function regimeToForm(r: IncomeRegimeDraftDto | IncomeRegimePrefillDto): RegimeForm {
+export function regimeToForm(r: ClIncomeRegimeDraftDto | IncomeRegimePrefillDto): RegimeForm {
   return {
     employerName: r.employer_name,
     employerRut: r.employer_rut ?? "",
@@ -183,6 +183,7 @@ export function regimeFormToBody(form: RegimeForm, t: (key: string) => string): 
   return {
     ok: true,
     body: {
+      jurisdiction: "cl",
       employer_name: form.employerName.trim(),
       employer_rut: form.employerRut.trim() === "" ? null : form.employerRut.trim(),
       starts_on: form.startsOn,

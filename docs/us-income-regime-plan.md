@@ -1,6 +1,6 @@
 # Income regimes beyond Chile: a US W-2 regime and per-pay-date projections
 
-Status: W1 built (2026-12-01); W2–W5 not started.
+Status: W1 and W2 built (2026-12-01); W3–W5 not started.
 
 ## Why
 
@@ -161,9 +161,16 @@ the projection, as decided.
    `usSimulatedPayStub.test.ts` (the year to date read back equals the one carried, through the
    wage base and the 401(k) limit) and `usPayStubsOnFile.test.ts` (by EIN, from stubs written
    through `employment.payslips`).
-2. **W2 — schema and store.** Migration 404 and its hook, the elections table, validation, the
-   routes and request schemas. Gate: existing `cl` regimes round-trip untouched; refusals per
-   jurisdiction tested.
+2. **W2 — schema and store. Built.** Migration 404 (rebuild with foreign keys off, write-log
+   triggers reinstalled by `migrationHooks/incomeRegimeJurisdiction404.ts`) and
+   `income_regime_us_elections`; the store's union types (`ClIncomeRegime` | `UsIncomeRegime`),
+   `validateUsRegime` (dollars, an EIN normalized to «NN-NNNNNNN», the anchor on the regime's days,
+   the elections' ranges); request schemas and DTO discriminated on `jurisdiction`, required, so
+   `API_VERSION` is 3; the employer rule per jurisdiction (a RUT and an EIN under one name are a
+   transfer). Until W3 the grouping, simulation, projection, calendar and prefill read Chilean
+   regimes only and a US regime's view carries no simulation; until W4 the client lists Chilean
+   regimes only. Rehearsed on a demo build at migration 403 with a stored Chilean regime and a
+   line: carried with its id and timestamp, `foreign_key_check` clean.
 3. **W3 — projection.** Per-pay-date items, currency-aware matching, on-file and late rules,
    overview conversion, error code. Gate: `incomeProjection` tests for a month with two and three
    pay dates, a received net, a stub on file, a transfer month with a `cl` and a `us` regime of one

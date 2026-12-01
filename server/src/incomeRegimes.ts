@@ -48,12 +48,21 @@ import { loadPayrollParameters, type PayrollParametersRow } from "./payrollParam
 import { legalHealthClp, payslipHaberIsTaxable, type ClPayslipLineKind, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import { RegimeSimulationError, simulatePayslip, type SimulatedPayslip, type SimulatedRegimeLine, type SimulatedSegment } from "./simulatedPayslip.js";
 import { ufProjector } from "./ufProjection.js";
+import { US_FILING_STATUSES, type UsFilingStatus } from "./usLegalParameters.js";
 import { employerMatchTokens } from "./payrollWorkEarningsLinking.js";
 
 export type IncomeRegimeLine = SimulatedRegimeLine & { position: number };
 
-/** A regime's values as declared (or prefilled), without what the store adds. */
-export type IncomeRegimeDraft = {
+/**
+ * The payroll a regime is paid under (migration 404, docs/us-income-regime-plan.md): Chilean
+ * (monthly, AFP, Isapre, gratificación, pesos) or US federal W-2 (biweekly from an anchor pay date,
+ * the W-4 and benefit elections, dollars). The payroll's, never the person's tax residency.
+ */
+export type RegimeJurisdiction = "cl" | "us";
+
+/** A Chilean regime's values as declared (or prefilled), without what the store adds. `base_salary` is monthly. */
+export type ClIncomeRegimeDraft = {
+  jurisdiction: "cl";
   employer_name: string;
   employer_rut: string | null;
   starts_on: string;
@@ -70,13 +79,70 @@ export type IncomeRegimeDraft = {
   lines: IncomeRegimeLine[];
 };
 
-export type IncomeRegime = IncomeRegimeDraft & { id: number; created_at: string };
+/** A US W-2 employee's elections: the W-4 and the benefit deductions (per pay period, in the regime's currency). */
+export type UsRegimeElections = {
+  w4_filing_status: UsFilingStatus;
+  /** Pre-tax 401(k) deferral, a fraction of gross. */
+  retirement_401k_rate: number;
+  /** The employer's match, a fraction of gross while the employee defers. */
+  employer_match_rate: number;
+  medical: number;
+  dental_vision: number;
+  hsa: number;
+};
+
+/**
+ * A US W-2 regime's values: `employer_rut` is the employer's EIN (required, «NN-NNNNNNN»),
+ * `base_salary` the ANNUAL salary, paid every 14 days from `pay_anchor_date` (a pay date on or
+ * after the start).
+ */
+export type UsIncomeRegimeDraft = {
+  jurisdiction: "us";
+  employer_name: string;
+  employer_rut: string;
+  starts_on: string;
+  ends_on: string | null;
+  pay_period: "biweekly";
+  pay_day_rule: "anchor";
+  pay_anchor_date: string;
+  base_salary: number;
+  currency: string;
+  us_elections: UsRegimeElections;
+};
+
+export type IncomeRegimeDraft = ClIncomeRegimeDraft | UsIncomeRegimeDraft;
+
+type Stored = { id: number; created_at: string };
+export type ClIncomeRegime = ClIncomeRegimeDraft & Stored;
+export type UsIncomeRegime = UsIncomeRegimeDraft & Stored;
+export type IncomeRegime = ClIncomeRegime | UsIncomeRegime;
+
+export function isClRegime<R extends IncomeRegimeDraft>(r: R): r is Extract<R, { jurisdiction: "cl" }> {
+  return r.jurisdiction === "cl";
+}
 
 /** A new regime's form values read off a payslip: the AFP may be missing from it. */
-export type IncomeRegimePrefill = Omit<IncomeRegimeDraft, "pension_fund"> & { pension_fund: string | null };
+export type IncomeRegimePrefill = Omit<ClIncomeRegimeDraft, "pension_fund"> & { pension_fund: string | null };
 
 /** A regime as a request states it (shape already checked by the contracts schema). */
-export type IncomeRegimeInput = {
+export type IncomeRegimeInput = ClIncomeRegimeInput | UsIncomeRegimeInput;
+
+export type UsIncomeRegimeInput = {
+  jurisdiction: "us";
+  employer_name: string;
+  employer_rut: string;
+  starts_on: string;
+  ends_on?: string | null;
+  pay_period?: "biweekly";
+  pay_day_rule?: "anchor";
+  pay_anchor_date: string;
+  base_salary: number;
+  currency: string;
+  us_elections: UsRegimeElections;
+};
+
+export type ClIncomeRegimeInput = {
+  jurisdiction: "cl";
   employer_name: string;
   employer_rut?: string | null;
   starts_on: string;
@@ -101,17 +167,64 @@ const LINE_KINDS: Readonly<Record<"haber" | "descuento", readonly ClPayslipLineK
 
 /* ------------------------------------ reading ------------------------------------ */
 
-type RegimeRow = Omit<IncomeRegime, "lines">;
+/** A stored row: the Chilean columns are null on a US regime, the anchor null on a Chilean one. */
+type RegimeRow = {
+  id: number;
+  jurisdiction: RegimeJurisdiction;
+  employer_name: string;
+  employer_rut: string | null;
+  starts_on: string;
+  ends_on: string | null;
+  pay_period: "monthly" | "biweekly";
+  pay_day_rule: "last_business_day" | "anchor";
+  pay_anchor_date: string | null;
+  contract_type: "indefinite" | "fixed_term" | null;
+  base_salary: number;
+  currency: string;
+  gratification: "legal" | "none" | null;
+  pension_fund: string | null;
+  health_plan_amount: number | null;
+  health_plan_currency: string | null;
+  created_at: string;
+};
+type ElectionsRow = UsRegimeElections & { regime_id: number };
 type LineRow = { regime_id: number; position: number; side: "haber" | "descuento"; kind: ClPayslipLineKind; taxable: number | null; label: string; amount: number; currency: string };
 
 function lineFromRow(r: LineRow): IncomeRegimeLine {
   return { position: r.position, side: r.side, kind: r.kind, taxable: r.taxable == null ? null : r.taxable === 1, label: r.label, amount: r.amount, currency: r.currency };
 }
 
-const REGIME_COLUMNS = `id, employer_name, employer_rut, starts_on, ends_on, pay_period, pay_day_rule, contract_type, base_salary, currency,
-  gratification, pension_fund, health_plan_amount, health_plan_currency, created_at`;
+const REGIME_COLUMNS = `id, jurisdiction, employer_name, employer_rut, starts_on, ends_on, pay_period, pay_day_rule, pay_anchor_date,
+  contract_type, base_salary, currency, gratification, pension_fund, health_plan_amount, health_plan_currency, created_at`;
 
-/** Every declared regime, by start then id, with its lines. */
+const ELECTION_COLUMNS = `regime_id, w4_filing_status, retirement_401k_rate, employer_match_rate, medical, dental_vision, hsa`;
+
+/** A stored row as its jurisdiction's regime; throws on a row the schema's CHECKs should have refused. */
+function regimeFromRow(r: RegimeRow, lines: IncomeRegimeLine[], elections: ElectionsRow | undefined): IncomeRegime {
+  const common = { id: r.id, created_at: r.created_at, employer_name: r.employer_name, starts_on: r.starts_on, ends_on: r.ends_on, base_salary: r.base_salary, currency: r.currency };
+  if (r.jurisdiction === "us") {
+    if (!elections) throw new Error(`income regime ${r.id}: a US regime without its elections`);
+    if (lines.length > 0) throw new Error(`income regime ${r.id}: a US regime with payslip lines`);
+    const { regime_id: _regimeId, ...us_elections } = elections;
+    return { ...common, jurisdiction: "us", employer_rut: r.employer_rut!, pay_period: "biweekly", pay_day_rule: "anchor", pay_anchor_date: r.pay_anchor_date!, us_elections };
+  }
+  if (elections) throw new Error(`income regime ${r.id}: a Chilean regime with US elections`);
+  return {
+    ...common,
+    jurisdiction: "cl",
+    employer_rut: r.employer_rut,
+    pay_period: "monthly",
+    pay_day_rule: "last_business_day",
+    contract_type: r.contract_type!,
+    gratification: r.gratification!,
+    pension_fund: r.pension_fund!,
+    health_plan_amount: r.health_plan_amount,
+    health_plan_currency: r.health_plan_currency,
+    lines,
+  };
+}
+
+/** Every declared regime, by start then id, with its lines or elections. */
 export function listIncomeRegimes(): IncomeRegime[] {
   const rows = db.prepare(`SELECT ${REGIME_COLUMNS} FROM income_regimes ORDER BY starts_on, id`).all() as RegimeRow[];
   const linesBy = new Map<number, IncomeRegimeLine[]>();
@@ -120,14 +233,23 @@ export function listIncomeRegimes(): IncomeRegime[] {
     list.push(lineFromRow(l));
     linesBy.set(l.regime_id, list);
   }
-  return rows.map((r) => ({ ...r, lines: linesBy.get(r.id) ?? [] }));
+  const electionsBy = new Map(
+    (db.prepare(`SELECT ${ELECTION_COLUMNS} FROM income_regime_us_elections`).all() as ElectionsRow[]).map((e) => [e.regime_id, e])
+  );
+  return rows.map((r) => regimeFromRow(r, linesBy.get(r.id) ?? [], electionsBy.get(r.id)));
+}
+
+/** The Chilean regimes, by start then id (what the monthly payslip grouping and the prefill read). */
+export function listClIncomeRegimes(): ClIncomeRegime[] {
+  return listIncomeRegimes().filter(isClRegime);
 }
 
 export function getIncomeRegime(id: number): IncomeRegime | null {
   const row = db.prepare(`SELECT ${REGIME_COLUMNS} FROM income_regimes WHERE id = ?`).get(id) as RegimeRow | undefined;
   if (!row) return null;
   const lines = (db.prepare(`SELECT * FROM income_regime_lines WHERE regime_id = ? ORDER BY position`).all(id) as LineRow[]).map(lineFromRow);
-  return { ...row, lines };
+  const elections = db.prepare(`SELECT ${ELECTION_COLUMNS} FROM income_regime_us_elections WHERE regime_id = ?`).get(id) as ElectionsRow | undefined;
+  return regimeFromRow(row, lines, elections);
 }
 
 /* ----------------------------------- validation ----------------------------------- */
@@ -159,21 +281,85 @@ export function regimePensionFunds(): string[] {
   return newest == null ? [] : Object.keys(params.get(newest)!.afp_worker_rates).sort();
 }
 
-/**
- * A request's regime, checked against what only the database knows and normalized: pesos only,
- * days in order, the AFP with a published worker rate in the newest parameters month, a known line
- * kind per side, a UF on file for a plan in UF. Each refusal is an `InputError` naming its field.
- */
-export function validateIncomeRegimeInput(input: IncomeRegimeInput): IncomeRegimeDraft {
+/** The employer's name, trimmed, and the regime's days in order; each refusal names its field. */
+function validateCommon(input: { employer_name: string; starts_on: string; ends_on?: string | null }): { employer: string; endsOn: string | null } {
   const employer = input.employer_name.trim();
   if (!employer) throw new InputError("employer_name required");
-  const rut = input.employer_rut?.trim() || null;
   if (!isIsoDate(input.starts_on)) throw new InputError("starts_on must be a YYYY-MM-DD day");
   const endsOn = input.ends_on ?? null;
   if (endsOn != null) {
     if (!isIsoDate(endsOn)) throw new InputError("ends_on must be a YYYY-MM-DD day");
     if (endsOn < input.starts_on) throw new InputError("ends_on must not be before starts_on");
   }
+  return { employer, endsOn };
+}
+
+/**
+ * A request's regime, checked against what only the database knows and normalized, per
+ * jurisdiction (`validateClRegime`, `validateUsRegime`). Each refusal is an `InputError` naming its field.
+ */
+export function validateIncomeRegimeInput(input: IncomeRegimeInput): IncomeRegimeDraft {
+  return input.jurisdiction === "us" ? validateUsRegime(input) : validateClRegime(input);
+}
+
+/** An EIN as the IRS prints it: nine digits, «NN-NNNNNNN». */
+const EIN = /^(\d{2})-?(\d{7})$/;
+
+/**
+ * A US W-2 regime: dollars only (the simulator is the US federal payroll), an EIN, a pay anchor on
+ * the regime's days, a W-4 status, deferral and match rates between 0 and 1, cafeteria amounts not
+ * negative.
+ */
+function validateUsRegime(input: UsIncomeRegimeInput): UsIncomeRegimeDraft {
+  const { employer, endsOn } = validateCommon(input);
+  const ein = EIN.exec(input.employer_rut.trim());
+  if (!ein) throw new InputError("employer_rut: a US employer is named by its EIN (NN-NNNNNNN)");
+  if ((input.pay_period ?? "biweekly") !== "biweekly") throw new InputError("pay_period: a US regime is paid biweekly");
+  if ((input.pay_day_rule ?? "anchor") !== "anchor") throw new InputError("pay_day_rule: a US regime is paid from an anchor pay date");
+  if (!isIsoDate(input.pay_anchor_date)) throw new InputError("pay_anchor_date must be a YYYY-MM-DD day");
+  if (input.pay_anchor_date < input.starts_on) throw new InputError("pay_anchor_date must not be before starts_on");
+  if (endsOn != null && input.pay_anchor_date > endsOn) throw new InputError("pay_anchor_date must not be after ends_on");
+  if (!(input.base_salary > 0)) throw new InputError("base_salary must be positive");
+  if (input.currency !== "usd") throw new InputError("currency: a US W-2 salary is in usd"); // convention-ok: the US federal payroll pays dollars
+  const e = input.us_elections;
+  if (!(US_FILING_STATUSES as readonly string[]).includes(e.w4_filing_status)) {
+    throw new InputError(`us_elections.w4_filing_status is one of ${US_FILING_STATUSES.join(", ")}`);
+  }
+  for (const key of ["retirement_401k_rate", "employer_match_rate"] as const) {
+    if (!(e[key] >= 0 && e[key] <= 1)) throw new InputError(`us_elections.${key} must be a fraction between 0 and 1`);
+  }
+  for (const key of ["medical", "dental_vision", "hsa"] as const) {
+    if (!(e[key] >= 0) || !Number.isFinite(e[key])) throw new InputError(`us_elections.${key} must not be negative`);
+  }
+  return {
+    jurisdiction: "us",
+    employer_name: employer,
+    employer_rut: `${ein[1]}-${ein[2]}`,
+    starts_on: input.starts_on,
+    ends_on: endsOn,
+    pay_period: "biweekly",
+    pay_day_rule: "anchor",
+    pay_anchor_date: input.pay_anchor_date,
+    base_salary: input.base_salary,
+    currency: input.currency,
+    us_elections: {
+      w4_filing_status: e.w4_filing_status,
+      retirement_401k_rate: e.retirement_401k_rate,
+      employer_match_rate: e.employer_match_rate,
+      medical: e.medical,
+      dental_vision: e.dental_vision,
+      hsa: e.hsa,
+    },
+  };
+}
+
+/**
+ * A Chilean regime: pesos only, the AFP with a published worker rate in the newest parameters
+ * month, a known line kind per side, a UF on file for a plan in UF.
+ */
+function validateClRegime(input: ClIncomeRegimeInput): ClIncomeRegimeDraft {
+  const { employer, endsOn } = validateCommon(input);
+  const rut = input.employer_rut?.trim() || null;
   if ((input.pay_period ?? "monthly") !== "monthly") throw new InputError("pay_period must be monthly");
   if ((input.pay_day_rule ?? "last_business_day") !== "last_business_day") throw new InputError("pay_day_rule must be last_business_day");
   if (!(input.base_salary > 0)) throw new InputError("base_salary must be positive");
@@ -211,6 +397,7 @@ export function validateIncomeRegimeInput(input: IncomeRegimeInput): IncomeRegim
   });
 
   return {
+    jurisdiction: "cl",
     employer_name: employer,
     employer_rut: rut,
     starts_on: input.starts_on,
@@ -242,46 +429,67 @@ function writeLines(regimeId: number, lines: readonly IncomeRegimeLine[]): void 
   for (const l of lines) ins.run(regimeId, l.position, l.side, l.kind, l.taxable == null ? null : l.taxable ? 1 : 0, l.label, l.amount, l.currency);
 }
 
-const regimeParams = (d: IncomeRegimeDraft) => [
-  d.employer_name, d.employer_rut, d.starts_on, d.ends_on, d.pay_period, d.pay_day_rule, d.contract_type, d.base_salary, d.currency,
-  d.gratification, d.pension_fund, d.health_plan_amount, d.health_plan_currency,
-];
+/** The row's columns in `REGIME_WRITE_COLUMNS` order: a US regime leaves the Chilean ones null, a Chilean one the anchor. */
+const REGIME_WRITE_COLUMNS = [
+  "jurisdiction", "employer_name", "employer_rut", "starts_on", "ends_on", "pay_period", "pay_day_rule", "pay_anchor_date",
+  "contract_type", "base_salary", "currency", "gratification", "pension_fund", "health_plan_amount", "health_plan_currency",
+] as const;
 
+function regimeParams(d: IncomeRegimeDraft): (string | number | null)[] {
+  const cl = isClRegime(d) ? d : null;
+  return [
+    d.jurisdiction, d.employer_name, d.employer_rut, d.starts_on, d.ends_on, d.pay_period, d.pay_day_rule,
+    cl ? null : (d as UsIncomeRegimeDraft).pay_anchor_date,
+    cl?.contract_type ?? null, d.base_salary, d.currency, cl?.gratification ?? null, cl?.pension_fund ?? null,
+    cl?.health_plan_amount ?? null, cl?.health_plan_currency ?? null,
+  ];
+}
+
+/** A regime's lines (Chilean) or elections (US), replacing what the regime had under either jurisdiction. */
+function writeDetails(regimeId: number, d: IncomeRegimeDraft): void {
+  writeLines(regimeId, isClRegime(d) ? d.lines : []);
+  db.prepare(`DELETE FROM income_regime_us_elections WHERE regime_id = ?`).run(regimeId);
+  if (isClRegime(d)) return;
+  const e = d.us_elections;
+  db.prepare(
+    `INSERT INTO income_regime_us_elections (regime_id, w4_filing_status, retirement_401k_rate, employer_match_rate, medical, dental_vision, hsa)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(regimeId, e.w4_filing_status, e.retirement_401k_rate, e.employer_match_rate, e.medical, e.dental_vision, e.hsa);
+}
+
+export function createIncomeRegime(input: ClIncomeRegimeInput): ClIncomeRegime;
+export function createIncomeRegime(input: UsIncomeRegimeInput): UsIncomeRegime;
+export function createIncomeRegime(input: IncomeRegimeInput): IncomeRegime;
 export function createIncomeRegime(input: IncomeRegimeInput): IncomeRegime {
   const d = validateIncomeRegimeInput(input);
   assertNoOverlappingRegime(d, null);
   const id = db.transaction(() => {
     const r = db
-      .prepare(
-        `INSERT INTO income_regimes (employer_name, employer_rut, starts_on, ends_on, pay_period, pay_day_rule, contract_type, base_salary,
-           currency, gratification, pension_fund, health_plan_amount, health_plan_currency)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
+      .prepare(`INSERT INTO income_regimes (${REGIME_WRITE_COLUMNS.join(", ")}) VALUES (${REGIME_WRITE_COLUMNS.map(() => "?").join(", ")})`)
       .run(...regimeParams(d));
     const newId = Number(r.lastInsertRowid);
-    writeLines(newId, d.lines);
+    writeDetails(newId, d);
     return newId;
   })();
   return getIncomeRegime(id)!;
 }
 
-/** Replaces a regime's values and its lines whole; 404 when there is no such regime. */
+/** Replaces a regime's values and its lines or elections whole (its jurisdiction too); 404 when there is no such regime. */
+export function updateIncomeRegime(id: number, input: ClIncomeRegimeInput): ClIncomeRegime;
+export function updateIncomeRegime(id: number, input: UsIncomeRegimeInput): UsIncomeRegime;
+export function updateIncomeRegime(id: number, input: IncomeRegimeInput): IncomeRegime;
 export function updateIncomeRegime(id: number, input: IncomeRegimeInput): IncomeRegime {
   if (!getIncomeRegime(id)) throw new InputError(`no income regime ${id}`, 404);
   const d = validateIncomeRegimeInput(input);
   assertNoOverlappingRegime(d, id);
   db.transaction(() => {
-    db.prepare(
-      `UPDATE income_regimes SET employer_name = ?, employer_rut = ?, starts_on = ?, ends_on = ?, pay_period = ?, pay_day_rule = ?,
-         contract_type = ?, base_salary = ?, currency = ?, gratification = ?, pension_fund = ?, health_plan_amount = ?, health_plan_currency = ?
-       WHERE id = ?`
-    ).run(...regimeParams(d), id);
-    writeLines(id, d.lines);
+    db.prepare(`UPDATE income_regimes SET ${REGIME_WRITE_COLUMNS.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).run(...regimeParams(d), id);
+    writeDetails(id, d);
   })();
   return getIncomeRegime(id)!;
 }
 
-/** Deletes a regime and its lines; 404 when there is no such regime. */
+/** Deletes a regime and its lines or elections; 404 when there is no such regime. */
 export function deleteIncomeRegime(id: number): void {
   const r = db.prepare(`DELETE FROM income_regimes WHERE id = ?`).run(id);
   if (r.changes === 0) throw new InputError(`no income regime ${id}`, 404);
@@ -327,18 +535,22 @@ export function groupExpectedPayDay(regimes: readonly Pick<IncomeRegimeDraft, "s
   return payDay;
 }
 
-export function activeRegimesForMonth(periodMonth: string): IncomeRegime[] {
-  return listIncomeRegimes().filter((r) => regimePaysMonth(r, periodMonth));
+/**
+ * The Chilean regimes paying days of `periodMonth` (the monthly payslip grouping's input). US
+ * regimes are projected per pay date (docs/us-income-regime-plan.md, W3), not here.
+ */
+export function activeRegimesForMonth(periodMonth: string): ClIncomeRegime[] {
+  return listClIncomeRegimes().filter((r) => regimePaysMonth(r, periodMonth));
 }
 
-/** A regime (stored, or a draft with no id) as a segment of a month's payslip. */
-export type PayslipGroupRegime = IncomeRegimeDraft & { id: number | null };
+/** A Chilean regime (stored, or a draft with no id) as a segment of a month's payslip. */
+export type PayslipGroupRegime = ClIncomeRegimeDraft & { id: number | null };
 
 /**
  * One employer's regimes paying days of a month, in start order (then id), and the days each pays
  * in this payslip (0 for a regime whose days the earlier ones already took: no segment, still a member).
  */
-export type PayslipGroup<R extends PayslipGroupRegime = IncomeRegime> = { regimes: R[]; days: number[] };
+export type PayslipGroup<R extends PayslipGroupRegime = ClIncomeRegime> = { regimes: R[]; days: number[] };
 
 const byStart = (a: PayslipGroupRegime, b: PayslipGroupRegime) =>
   a.starts_on.localeCompare(b.starts_on) || (a.id ?? Number.MAX_SAFE_INTEGER) - (b.id ?? Number.MAX_SAFE_INTEGER);
@@ -406,13 +618,14 @@ export type RegimeMonthSimulation = {
 /**
  * The month's payslip a regime (stored or a draft) is part of: the regime with the OTHER stored
  * regimes of its employer paying days of the month (every one but `selfId`, the stored regime the
- * draft is). Null when the regime pays no day of the month.
+ * draft is). Null when the regime pays no day of the month, and for a US regime until its stubs are
+ * simulated per pay date (docs/us-income-regime-plan.md, W3).
  */
 export function regimeMonthSimulation(regime: IncomeRegimeDraft, selfId: number | null, periodMonth: string): RegimeMonthSimulation | null {
-  if (!regimePaysMonth(regime, periodMonth)) return null;
-  // The projection's own grouping over every stored regime, the draft in its stored self's place.
+  if (!isClRegime(regime) || !regimePaysMonth(regime, periodMonth)) return null;
+  // The projection's own grouping over every stored Chilean regime, the draft in its stored self's place.
   const self: PayslipGroupRegime = { ...regime, id: selfId };
-  const stored: PayslipGroupRegime[] = listIncomeRegimes().filter((o) => o.id !== selfId);
+  const stored: PayslipGroupRegime[] = listClIncomeRegimes().filter((o) => o.id !== selfId);
   const group = payslipGroupsForMonth([...stored, self], periodMonth).find((g) => g.regimes.includes(self))!;
   const expectedOn = groupExpectedPayDay(group.regimes, periodMonth);
   try {
@@ -486,13 +699,16 @@ function datesOverlap(a: Pick<IncomeRegimeDraft, "starts_on" | "ends_on">, b: Pi
 
 /**
  * Refuses a regime whose dates overlap another regime of the same employer (`InputError` naming
- * `starts_on`), and one whose employer name is another regime's while both state different RUTs
- * (`InputError` naming `employer_rut`): one name names one employer, so `sameEmployer` is consistent.
+ * `starts_on`), and one whose employer name is another regime's of the same jurisdiction while both
+ * state different RUTs (`InputError` naming `employer_rut`): one name names one employer within a
+ * payroll, so `sameEmployer` is consistent. A Chilean RUT and a US EIN under one name are two legal
+ * entities of one company (an intra-company transfer), never the same employer.
  */
 export function assertNoOverlappingRegime(draft: IncomeRegimeDraft, selfId: number | null): void {
   for (const other of listIncomeRegimes()) {
     if (other.id === selfId) continue;
     if (
+      draft.jurisdiction === other.jurisdiction &&
       draft.employer_rut &&
       other.employer_rut &&
       normalizeEmployerName(draft.employer_name) === normalizeEmployerName(other.employer_name) &&
@@ -605,6 +821,7 @@ export function regimePrefillFromPayslip(payslipId: number): IncomeRegimePrefill
   )!;
 
   return {
+    jurisdiction: "cl",
     employer_name: p.employer_name,
     employer_rut: p.employer_rut,
     starts_on: `${first.period_month}-01`,

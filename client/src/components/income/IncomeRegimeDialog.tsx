@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input } from "@crfrsr/ui";
 import type {
   IncomeRegimePrefillDto,
+  ClIncomeRegimeViewDto,
   IncomeRegimeViewDto,
   PayslipPrefillErrorDto,
   RegimeSimulationErrorDto,
@@ -49,7 +50,7 @@ export function IncomeRegimeDialog({
 }: {
   open: boolean;
   /** The regime to edit; null = a new one. */
-  regime: IncomeRegimeViewDto | null;
+  regime: ClIncomeRegimeViewDto | null;
   prefill: IncomeRegimePrefillDto | null;
   /** Why the latest payslip gave no prefill; null when it did or there is none. */
   prefillError: PayslipPrefillErrorDto | null;

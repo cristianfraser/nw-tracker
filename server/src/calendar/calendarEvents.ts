@@ -26,7 +26,7 @@ import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.j
 import { db } from "../db.js";
 import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
-import { groupExpectedPayDay, listIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
+import { groupExpectedPayDay, listClIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
 import { chileHolidayKey } from "../marketHolidays.js";
 import { ufProjector } from "../ufProjection.js";
 import {
@@ -231,7 +231,9 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
       }
     }
   }
-  const regimes = listIncomeRegimes();
+  // The Chilean regimes' monthly payslips; US regimes' pay dates join with their projection
+  // (docs/us-income-regime-plan.md, W3).
+  const regimes = listClIncomeRegimes();
   if (regimes.length === 0) return { events, errors };
   for (let month = addCalendarMonths(currentMonth, 1); month <= range.to.slice(0, 7); month = addCalendarMonths(month, 1)) {
     if (month < range.from.slice(0, 7)) continue;

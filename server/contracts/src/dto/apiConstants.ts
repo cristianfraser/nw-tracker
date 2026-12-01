@@ -68,7 +68,7 @@ export const PROJECTION_INFLATION_BOUNDS: readonly [number, number] = [0, 30];
  * A change an older client still reads (an added field, a new route) needs no bump: the tab picks
  * up the new client at its next navigation.
  */
-export const API_VERSION = 2;
+export const API_VERSION = 3;
 
 /** The request header carrying the client's {@link API_VERSION}. */
 export const API_VERSION_HEADER = "x-nw-api-version";

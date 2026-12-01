@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@crfrsr/ui";
-import type { IncomeRegimeViewDto } from "nw-tracker-contracts/dto";
+import type { ClIncomeRegimeViewDto } from "nw-tracker-contracts/dto";
 import { DEMO_BUILD } from "../../dashboardPath";
 import { formatMoney } from "../../format";
 import { formatIncomeRegimePesos } from "../../formatNative";
@@ -25,19 +25,21 @@ export function IncomeRegimeTile() {
   const query = useIncomeRegimes();
   const { data } = query;
   const remove = useDeleteIncomeRegimeMutation();
-  const [dialog, setDialog] = useState<{ regime: IncomeRegimeViewDto | null } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<IncomeRegimeViewDto | null>(null);
+  const [dialog, setDialog] = useState<{ regime: ClIncomeRegimeViewDto | null } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ClIncomeRegimeViewDto | null>(null);
   const canWrite = !DEMO_BUILD;
-  const regimes = data?.regimes ?? [];
+  // The form declares Chilean regimes; a US regime is listed and edited from its own form
+  // (docs/us-income-regime-plan.md, W4).
+  const regimes = (data?.regimes ?? []).filter((r): r is ClIncomeRegimeViewDto => r.jurisdiction === "cl");
   const loading = queryShowsLoading(query);
   const loadError = queryLoadError(query);
   const loadErrorText = loadError ? (loadError instanceof Error ? loadError.message : t("common.loadFailed")) : null;
 
-  const openDialog = (regime: IncomeRegimeViewDto | null) => {
+  const openDialog = (regime: ClIncomeRegimeViewDto | null) => {
     remove.reset();
     setDialog({ regime });
   };
-  const askDelete = (r: IncomeRegimeViewDto) => {
+  const askDelete = (r: ClIncomeRegimeViewDto) => {
     remove.reset();
     setDeleteTarget(r);
   };

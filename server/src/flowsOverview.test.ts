@@ -1012,6 +1012,7 @@ describe("buildFlowsOverviewPayload with a declared income regime", () => {
     // Precondition: no payslip of this month is on file (with one regime active, any would clear it).
     expect(regimeSalaryPayslipsOfMonth(month)).toEqual([]);
     const regime = createIncomeRegime({
+      jurisdiction: "cl",
       employer_name: EMPLOYER,
       starts_on: `${month}-01`,
       contract_type: "indefinite",

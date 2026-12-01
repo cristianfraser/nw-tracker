@@ -729,6 +729,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "income_regimes",
   "income_regime_lines",
   "pending_arrivals",
+  "income_regime_us_elections",
 ];
 
 /**

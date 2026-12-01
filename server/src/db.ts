@@ -66,6 +66,7 @@ import { runFlowFirstSeen310 } from "./migrationHooks/flowFirstSeen310.js";
 import { runFlowFirstSeenTime367 } from "./migrationHooks/flowFirstSeenTime367.js";
 import { runFlowEventTimes368 } from "./migrationHooks/flowEventTimes368.js";
 import { runFintualGoalNavs378 } from "./migrationHooks/fintualGoalNavs378.js";
+import { runIncomeRegimeJurisdiction404 } from "./migrationHooks/incomeRegimeJurisdiction404.js";
 import { runIncomeRegimes398 } from "./migrationHooks/incomeRegimes398.js";
 import { runPendingArrivals403 } from "./migrationHooks/pendingArrivals403.js";
 import { runPayrollMinimumWage399 } from "./migrationHooks/payrollMinimumWage399.js";
@@ -473,6 +474,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   },
   "398_income_regimes.sql": runIncomeRegimes398,
   "403_pending_arrivals.sql": runPendingArrivals403,
+  "404_income_regime_jurisdiction.sql": runIncomeRegimeJurisdiction404,
   "399_payroll_minimum_wage.sql": runPayrollMinimumWage399,
   "400_open_bucket_per_currency.sql": (dbi) => {
     runOpenBucketPerCurrency400(dbi);
@@ -505,6 +507,7 @@ const FOREIGN_KEYS_OFF_MIGRATIONS = new Set([
   "319_cc_statement_line_amount_currency.sql",
   "321_cc_card_amounts_by_currency.sql",
   "396_cc_plan_amount_currency.sql",
+  "404_income_regime_jurisdiction.sql",
 ]);
 
 type ForeignKeyViolation = { table: string; rowid: number | null; parent: string; fkid: number };

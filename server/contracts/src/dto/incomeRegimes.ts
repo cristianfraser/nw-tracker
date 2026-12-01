@@ -37,8 +37,12 @@ export interface IncomeRegimeLineDto {
   currency: string;
 }
 
-/** A regime's contract values as declared (or prefilled), without what the store adds. */
-export interface IncomeRegimeDraftDto {
+/**
+ * A Chilean regime's contract values as declared (or prefilled), without what the store adds:
+ * monthly, `base_salary` per month, AFP, Isapre, gratificación.
+ */
+export interface ClIncomeRegimeDraftDto {
+  jurisdiction: "cl";
   employer_name: string;
   employer_rut: string | null;
   starts_on: string;
@@ -56,10 +60,41 @@ export interface IncomeRegimeDraftDto {
   lines: IncomeRegimeLineDto[];
 }
 
-export interface IncomeRegimeDto extends IncomeRegimeDraftDto {
-  id: number;
-  created_at: string;
+/** A US W-2 employee's elections: the W-4 status, rates as fractions of gross, cafeteria amounts per pay period. */
+export interface UsRegimeElectionsDto {
+  w4_filing_status: "single" | "married_jointly";
+  retirement_401k_rate: number;
+  employer_match_rate: number;
+  medical: number;
+  dental_vision: number;
+  hsa: number;
 }
+
+/**
+ * A US W-2 regime's values: `employer_rut` holds the EIN, `base_salary` the ANNUAL salary, paid
+ * every 14 days from `pay_anchor_date`, in the regime's currency (dollars).
+ */
+export interface UsIncomeRegimeDraftDto {
+  jurisdiction: "us";
+  employer_name: string;
+  employer_rut: string;
+  starts_on: string;
+  ends_on: string | null;
+  pay_period: "biweekly";
+  pay_day_rule: "anchor";
+  pay_anchor_date: string;
+  base_salary: number;
+  currency: string;
+  us_elections: UsRegimeElectionsDto;
+}
+
+/** A regime of either payroll (`jurisdiction`: the payroll's, never the person's tax residency). */
+export type IncomeRegimeDraftDto = ClIncomeRegimeDraftDto | UsIncomeRegimeDraftDto;
+
+type StoredRegimeDto = { id: number; created_at: string };
+export type ClIncomeRegimeDto = ClIncomeRegimeDraftDto & StoredRegimeDto;
+export type UsIncomeRegimeDto = UsIncomeRegimeDraftDto & StoredRegimeDto;
+export type IncomeRegimeDto = ClIncomeRegimeDto | UsIncomeRegimeDto;
 
 /** One line of a simulated payslip, in pesos. */
 export interface SimulatedPayslipLineDto {
@@ -103,18 +138,22 @@ export interface SimulatedPayslipDto {
 /**
  * A regime with the current month's simulated payslip (null when the regime pays no salary this
  * month, or cannot be simulated): its employer's one payslip of the month, the same on every regime
- * of that employer paying days of it.
+ * of that employer paying days of it. A US regime's stubs are not simulated yet (all three null;
+ * docs/us-income-regime-plan.md, W3).
  */
-export interface IncomeRegimeViewDto extends IncomeRegimeDto {
+export type RegimeMonthSimulationDto = {
   simulated: SimulatedPayslipDto | null;
   /** The current month's expected pay day of the employer's payslip; null when the regime pays no salary this month. */
   expected_on: string | null;
   /** Why this month's data cannot simulate the regime; null otherwise. */
   simulation_error: RegimeSimulationErrorDto | null;
-}
+};
+export type ClIncomeRegimeViewDto = ClIncomeRegimeDto & RegimeMonthSimulationDto;
+export type UsIncomeRegimeViewDto = UsIncomeRegimeDto & RegimeMonthSimulationDto;
+export type IncomeRegimeViewDto = ClIncomeRegimeViewDto | UsIncomeRegimeViewDto;
 
-/** A new regime's form values read off a payslip: the payslip may not name its AFP. */
-export interface IncomeRegimePrefillDto extends Omit<IncomeRegimeDraftDto, "pension_fund"> {
+/** A new regime's form values read off a Chilean payslip: the payslip may not name its AFP. */
+export interface IncomeRegimePrefillDto extends Omit<ClIncomeRegimeDraftDto, "pension_fund"> {
   pension_fund: string | null;
 }
 
