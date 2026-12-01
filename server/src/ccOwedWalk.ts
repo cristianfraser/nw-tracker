@@ -35,7 +35,7 @@ import {
   type CcOwedNative,
 } from "./ccBillingBalances.js";
 import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
-import { assertCardFrameIsHome, cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
+import { assertCardFrameIsHome, cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -370,7 +370,7 @@ function walkAnchorsBefore(accountId: number, today: string): { as_of_date: stri
 function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments> {
   const out = new Map<string, RealRatePayments>();
   const frame = cardBillingCurrency(accountId);
-  for (const currency of cardForeignCurrencies(accountId, frame)) {
+  for (const { currency } of cardStreams(accountId).filter((s) => !s.frame)) {
     for (const p of foreignDebtPaymentsForAccount(accountId, currency, frame)) {
       if (p.paid.currency !== frame) continue;
       const day = out.get(p.date_iso) ?? new Map();

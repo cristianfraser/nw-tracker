@@ -58,16 +58,40 @@ export function cardBillingCurrency(accountId: number): string {
 }
 
 /**
- * The foreign currencies a card bills in: its issuer's statement currencies other than its billing
- * frame (`frame`, {@link cardBillingCurrency}) and every currency its own statements carry — the
- * currencies its facturaciones need a rate for, and the foreign sides an owed map seeds. Sorted,
- * dollars first (the card table's order).
+ * One facturación stream of a card (docs/card-statement-streams-plan.md §A): the card's statements,
+ * open buckets, lines and plans in one currency, built by one set of rules whatever the currency.
+ * The `frame` stream is the one in the card's billing frame ({@link cardBillingCurrency}); every
+ * other stream's figures convert into it.
  */
-export function cardForeignCurrencies(accountId: number, frame: string): string[] {
+export type CardStream = {
+  accountId: number;
+  currency: string;
+  /** The stream in the card's billing frame currency (its totals' currency). */
+  frame: boolean;
+};
+
+/**
+ * The card's streams, the frame first: its issuer's statement currencies (the primary — the frame —,
+ * then the secondaries) and every other currency a statement of the card is in. After the frame,
+ * dollars first, then by code (the card table's order).
+ */
+export function cardStreams(accountId: number): CardStream[] {
+  const frame = cardBillingCurrency(accountId);
   const set = new Set<string>(cardCurrencies(accountId));
   for (const r of stmtStatementCurrencies.all(accountId) as { currency: string }[]) set.add(r.currency);
   set.delete(frame);
-  return [...set].sort((a, b) => (a === "usd" ? -1 : b === "usd" ? 1 : a.localeCompare(b)));
+  const others = [...set].sort((a, b) => (a === "usd" ? -1 : b === "usd" ? 1 : a.localeCompare(b)));
+  return [
+    { accountId, currency: frame, frame: true },
+    ...others.map((currency) => ({ accountId, currency, frame: false })),
+  ];
+}
+
+/** The card's stream in `currency` (a currency none of its streams is in throws). */
+export function cardStreamIn(accountId: number, currency: string): CardStream {
+  const stream = cardStreams(accountId).find((s) => s.currency === currency);
+  if (!stream) throw new Error(`Account ${accountId}: the card has no ${currency.toUpperCase()} stream`);
+  return stream;
 }
 
 const stmtStatementCurrencies = db.prepare(`SELECT DISTINCT currency FROM cc_statements WHERE account_id = ?`);

@@ -18,7 +18,7 @@ import { withActivePurchaseBars } from "./ccActivePurchaseBars.js";
 import {
   computeCuotaRetirements,
   frameFacturadoByCloseIso,
-  listFramePaymentEventsForAccount,
+  listStreamPaymentEventsForAccount,
 } from "./ccCuotaRetirement.js";
 import { derivedPayByIso, normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { ccCuotaSplitForAccount, ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
@@ -1254,7 +1254,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
         facturado: closeIso != null ? (facturadoByClose.get(closeIso) ?? null) : null,
       };
     }),
-    listFramePaymentEventsForAccount(accountId),
+    listStreamPaymentEventsForAccount(accountId, planCurrency),
     currencyMinorDigits(planCurrency)
   );
 

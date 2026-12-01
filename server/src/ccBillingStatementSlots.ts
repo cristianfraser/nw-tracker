@@ -28,19 +28,16 @@ export function primaryStatementOfSlot(accountId: number, slot: CcStatementSlotB
 }
 
 /**
- * A billing month's statements by currency. The open buckets of a month (one per card currency,
- * `openWebPasteSourcePdf`) stand in the slot as ONE statement, the primary currency's: the
- * open-month sums read every bucket's lines by their shared statement date, as they did when one
- * primary bucket held every currency, so another currency's bucket takes no slot of its own
- * (docs/card-statement-streams-plan.md S1; the per-stream open month is S2).
+ * A billing month's statements by stream: one statement per currency (a statement over a listing of
+ * the same currency, else the latest), the open buckets of a month (one per card currency,
+ * `openWebPasteSourcePdf`) each in its own stream like any statement
+ * (docs/card-statement-streams-plan.md §A).
  */
 export function statementSlotsByBillingMonth(accountId: number): Map<string, CcStatementSlotByCurrency> {
   const byMonth = new Map<string, CcStatementSlotByCurrency>();
-  const primary = ccIssuerBySlug(ccIssuerSlugForMasterAccount(accountId))!.statement_currencies.primary;
   for (const st of listCcStatementsForAccount(accountId)) {
     const bm = st.billing_month;
     if (!bm) continue;
-    if (st.source_kind === "listing_open" && st.currency !== primary) continue;
     let slot = byMonth.get(bm);
     if (!slot) {
       slot = new Map();

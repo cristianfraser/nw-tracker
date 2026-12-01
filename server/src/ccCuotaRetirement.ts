@@ -32,14 +32,14 @@
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
-import { requireHeaderPagoIso } from "./ccPaymentLines.js";
-import { framePaymentLines } from "./cards/purchases.js";
+import { paymentLinesInStream } from "./cards/purchases.js";
+import { headerPaymentEvents } from "./cards/headerPayments.js";
 import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 
-/** A dated payment of the card's billed debt, in its billing frame. */
-export type FramePaymentEvent = { iso: string; amount: number };
+/** A dated payment of a stream's billed debt, in the stream's currency. */
+export type StreamPaymentEvent = { iso: string; amount: number };
 
 export type CuotaRetirementMonth = {
   /** Billing month (YYYY-MM). */
@@ -62,52 +62,36 @@ export type CuotaRetirementResult = {
 };
 
 /**
- * Dated payments of billed debt for one CC master, in its billing frame: payment lines (stored kind
- * `card_payment` — PAGO, MONTO CANCELADO, ABONO, as the open-month sums read it) plus header-only
- * pagados (`monto_pagado_anterior` + printed date, migration 166) and the dated legs of the
- * header pagados printed without a date (`cc_header_payment_legs`, migration 213). The mirror-pair evidence
- * collector (`ccPaymentMirrors.ts`) reads the same lines and headers through the same
- * predicate and date readers. Versions and the legacy line+header double-description of one
- * payment collapse on (date, amount), lines preferred. Everything is in the card's billing frame
- * (`cardBillingCurrency`): the payment lines, headers and legs of the frame's statements. Foreign
- * abonos (ABONO DE DIVISAS) are not payments here: cuotas are in the frame and a foreign payment
- * never pays the frame's facturado. The plan cuotas this pairs with state the frame too.
+ * Dated payments of billed debt in one stream of a CC master (`currency`; the cuota retirement reads
+ * the frame stream's, where the plans and their cuotas are): payment lines (stored kind
+ * `card_payment` — PAGO, MONTO CANCELADO, ABONO, as the open-month sums read it) of the stream's
+ * statements, plus its dated header payments and the dated legs of its undated ones
+ * (`headerPaymentEvents`, one reader for every stream: an undated header is invisible here). The
+ * mirror-pair evidence collector (`ccPaymentMirrors.ts`) reads the same lines and headers through
+ * the same predicate and date readers. Versions and the legacy line+header double-description of
+ * one payment collapse on (date, amount), lines preferred. Everything is in the stream's currency:
+ * a payment in another stream never pays this one's facturado.
  */
-export function listFramePaymentEventsForAccount(accountId: number): FramePaymentEvent[] {
-  const frame = cardBillingCurrency(accountId);
-  return getAggregationCached(cacheKeyCcBillingPart(accountId, `clp_pago_events`), () => {
-    const lineRows = framePaymentLines(accountId);
-    const headerRows = db
-      .prepare(
-        `SELECT statement_date, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS pago_iso
-         FROM cc_statements
-         WHERE account_id = ? AND currency = ?
-           AND monto_pagado_anterior IS NOT NULL AND monto_pagado_anterior_date IS NOT NULL`
-      )
-      .all(accountId, frame) as { statement_date: string; amt: number; pago_iso: string }[];
+export function listStreamPaymentEventsForAccount(accountId: number, currency: string): StreamPaymentEvent[] {
+  return getAggregationCached(cacheKeyCcBillingPart(accountId, `pago_events|${currency}`), () => {
+    const lineRows = paymentLinesInStream(accountId, currency);
+    const { headers, legs } = headerPaymentEvents(accountId, currency, { dated: true });
 
-    // The dated legs of header payments the statement printed undated (migration 213).
-    const legRows = db
-      .prepare(`SELECT paid_on, amount FROM cc_header_payment_legs WHERE account_id = ? AND currency = ?`)
-      .all(accountId, frame) as { paid_on: string; amount: number }[];
-
-    const byKey = new Map<string, FramePaymentEvent>();
+    const byKey = new Map<string, StreamPaymentEvent>();
     for (const r of lineRows) {
       const iso = normalizeTransactionDateIso(r.transaction_date);
       if (!iso) continue;
-      const amount = roundToCurrency(Math.abs(r.amount), frame);
+      const amount = roundToCurrency(Math.abs(r.amount), currency);
       if (amount === 0) continue;
       const key = `${iso}|${amount}`;
       if (!byKey.has(key)) byKey.set(key, { iso, amount });
     }
-    for (const r of headerRows) {
-      const amount = roundToCurrency(Math.abs(r.amt), frame);
-      if (amount === 0) continue;
-      const iso = requireHeaderPagoIso(r.statement_date, r.pago_iso);
-      const key = `${iso}|${amount}`;
-      if (!byKey.has(key)) byKey.set(key, { iso, amount });
+    for (const h of headers) {
+      const iso = h.paid_on!;
+      const key = `${iso}|${h.amount}`;
+      if (!byKey.has(key)) byKey.set(key, { iso, amount: h.amount });
     }
-    for (const r of legRows) {
+    for (const r of legs) {
       const key = `${r.paid_on}|${r.amount}`;
       if (!byKey.has(key)) byKey.set(key, { iso: r.paid_on, amount: r.amount });
     }
@@ -152,7 +136,7 @@ export function frameFacturadoByCloseIso(accountId: number): Map<string, number>
  */
 export function computeCuotaRetirements(
   months: readonly CuotaRetirementMonth[],
-  payments: readonly FramePaymentEvent[],
+  payments: readonly StreamPaymentEvent[],
   minorDigits: number
 ): CuotaRetirementResult {
   const coin = 10 ** minorDigits;

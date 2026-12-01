@@ -16,7 +16,7 @@ import { ccLedgerStatementClosingPointsFrame } from "./ccCreditCardValuations.js
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { openAndLatestClosedFacturacion } from "./dashboardCcUpcomingPayments.js";
-import { foreignBilledFromStatementLines } from "./ccForeignStatementBilled.js";
+import { statementLinesBilled } from "./ccForeignStatementBilled.js";
 import { applyListing, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { importStatementOnFile } from "./test/statementOnFile.js";
 import { facturacionMonthByStatementDate, statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
@@ -1171,7 +1171,7 @@ describe("credit-card close evidence", () => {
     insertLine(usd, { date: "05/09/2026", merchant: "NOTA DE CREDITO", usd: -3 });
     const payment = insertLine(usd, { date: "09/09/2026", merchant: "MONTO CANCELADO", usd: -50 });
 
-    expect(foreignBilledFromStatementLines(usd, "usd")).toBeCloseTo(30.52, 2);
+    expect(statementLinesBilled(usd, "usd")).toBeCloseTo(30.52, 2);
     expect(feedCloseStatementMismatches(accountId)).toEqual([]);
     const ledger = ccInstallmentsDbApiPayload(accountId);
     const september = buildFacturaciones(accountId, ledger.months).find((f) => f.billing_month === "2026-09")!;

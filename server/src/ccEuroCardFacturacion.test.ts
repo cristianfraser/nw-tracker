@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { buildFacturaciones, ccStatementOwedByCurrencyByMonth, facturadoForeignIn } from "./ccBillingViews.js";
-import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
+import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { ccPaymentEvidenceKey, listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
@@ -92,7 +92,7 @@ afterAll(() => {
 describe("a euro card's facturaciones", () => {
   it("bills in euros, its own frame: no foreign currency", () => {
     expect(cardBillingCurrency(cardId)).toBe("eur");
-    expect(cardForeignCurrencies(cardId, cardBillingCurrency(cardId))).toEqual([]);
+    expect(cardStreams(cardId)).toEqual([{ accountId: cardId, currency: cardBillingCurrency(cardId), frame: true }]);
   });
 
   it("has no foreign debt payment in euros: a euro payment pays its frame", () => {
@@ -108,7 +108,7 @@ describe("a euro card's facturaciones", () => {
   });
 
   it("keeps the statement frame all in euros", () => {
-    const owed = ccStatementOwedByCurrencyByMonth(cardId, []);
+    const owed = buildBillingDetailByMonthWithOwed(cardId, []).owedByMonth;
     const month = buildFacturaciones(cardId, []).find((f) => f.close_date_iso === days.close)!.billing_month;
     expect(owed.get(month)).toEqual({ eur: expect.closeTo(200, 2) });
   });

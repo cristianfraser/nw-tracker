@@ -80,7 +80,7 @@ import {
 } from "./ccExpenseAmountClp.js";
 import { facturacionPayByIsoResolver, facturacionForeignRateWithSourceResolver } from "./ccBillingViews.js";
 import { foreignPaymentLineFrameResolver, type CcForeignPaymentLine } from "./ccFacturacionForeignRate.js";
-import { isCcForeignPaymentLine } from "./ccForeignStatementBilled.js";
+import { isSettlementCreditLine } from "./ccForeignStatementBilled.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import { loadCheckingExpenseRefunds } from "./checkingExpenseRefunds.js";
 import { movementDescription } from "./bankRowFacts.js";
@@ -430,7 +430,7 @@ export function buildCcExpenseLines(
     // for it. `frameRateSource` records how a foreign line reached the frame.
     const frame = cardBillingCurrency(row.account_id);
     const billed = cardLineBillingValue(row, frame, (foreign, currency) => {
-      if (isCcForeignPaymentLine({ id: row.statement_line_id, kind: row.kind, amount: foreign })) {
+      if (isSettlementCreditLine({ id: row.statement_line_id, kind: row.kind, amount: foreign })) {
         const value = foreignPaymentFrameFor(row.account_id, currency, {
           statement_line_id: row.statement_line_id,
           date_iso: purchaseOn,

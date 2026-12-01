@@ -5,7 +5,7 @@
 import { db } from "./db.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
-import { foreignBilledFromStatementLines } from "./ccForeignStatementBilled.js";
+import { statementLinesBilled } from "./ccForeignStatementBilled.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { FEED_CLOSE_COLUMNS_SQL, feedBillingCloseForMonth, feedCloseFromDbRow, type CcFeedBillingClose } from "./cards/facturacion.js";
@@ -113,10 +113,12 @@ export function recordFeedBillingClose(
 /**
  * The figure the feed cross-check ({@link feedCloseStatementMismatches}) compares with the SALDO
  * INICIAL for a statement: its printed «Monto total facturado» when it prints one; else, for a
- * statement whose lines alone are what it billed, those lines (`foreignBilledFromStatementLines`);
+ * statement whose lines alone are what it billed, those lines (`statementLinesBilled`);
  * else none — the statement is not compared. A statement in the card's billing frame bills more than
- * its lines: its cuota lines store their purchase's total, and the billed cuotas come from the plan
- * ledger (`facturadoFromStatement`'s frame branch), so its lines are no reading of its billed total.
+ * its lines: with no printed total it falls back to the plan ledger's month (`streamStatementFacturado`),
+ * so its lines are no reading of its billed total. (The frame stream's plans; until plans exist in
+ * other streams, docs/card-statement-streams-plan.md S3b, this is the one place the cross-check tells
+ * the frame stream from the others.)
  */
 export function feedCrossCheckBilledReading(
   accountId: number,
@@ -148,7 +150,7 @@ export function feedCrossCheckComparesStatement(
  * July 2026 ·0901 close in both currencies (9xx.xxx CLP, US$xxx,xx on the feed and on the PDFs) —
  * and it is dated at the statement's close. A disagreement means one of the two parses is wrong.
  * A foreign-side statement with no printed total (the JSON USD side's all-null header) is compared by
- * what its lines bill (`foreignBilledFromStatementLines`, the figure its facturación row shows): a line
+ * what its lines bill (`statementLinesBilled`, the figure its facturación row shows): a line
  * read in the wrong direction (the 09/10/2026 MONTO CANCELADO came in as a positive charge)
  * fails here. Which statements it compares, and through which figure, is
  * {@link feedCrossCheckBilledReading}.
@@ -174,7 +176,7 @@ export function feedCloseStatementMismatches(
       }
       const reading = feedCrossCheckBilledReading(accountId, st);
       const printed =
-        reading === "printed_total" ? st.monto_facturado : reading === "lines" ? foreignBilledFromStatementLines(st.id, st.currency) : null;
+        reading === "printed_total" ? st.monto_facturado : reading === "lines" ? statementLinesBilled(st.id, st.currency) : null;
       const observed = close.saldo_inicial[st.currency];
       // Nothing to compare: a statement the cross-check has no billed figure for, or a currency the
       // feed did not show (its tab failed, or the card never billed in it).

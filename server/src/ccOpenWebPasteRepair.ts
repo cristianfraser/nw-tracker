@@ -73,8 +73,8 @@ function existingOpenWebPasteStatementId(
  * The open bucket of `billingMonth` in `currency`, created when missing (on the month's config
  * close, like every bucket of the month). A bucket in another currency than the card's primary
  * statement currency brings the month's primary bucket along (empty when no primary line is filed):
- * the open month's statement slot is the primary bucket, whose date the open-month sums read every
- * currency's lines by (`statementSlotsByBillingMonth`), as when one bucket held them all.
+ * the facturación row is dated and keyed by the primary currency's statement of its slot
+ * (`primaryStatementOfSlot`).
  */
 export function ensureOpenWebPasteStatementId(
   accountId: number,

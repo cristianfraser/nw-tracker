@@ -1,26 +1,28 @@
 import {
+  addToCcOwed,
   balanceUsdFxDateIso,
-  incrementalChargesForBillingMonth,
   installmentPurchasesAfter,
   listCcBillingMonthBalances,
-  facturadoFromStatement,
-  openMonthForeignFacturado,
+  oneShotNetInStream,
+  openCycleChargesByStream,
+  openCyclePaymentsByStream,
   payByFxDateIso,
-  unbilledAtMonthEndAdjustments,
-  foreignPaymentPaidStatementDateResolver,
+  streamsFrameSum,
+  streamStatementFacturado,
+  unbilledAtMonthEndAdjustmentsByCurrency,
   type CcBillingMonthBalanceRow,
   type CcOwedNative,
+  type StreamPair,
 } from "./ccBillingBalances.js";
-import { cardLineNativeAmount, debtCardLineFrameAmount, debtFrameAmount, debtFramePerUnit, debtFrameRates, REAL_DEBT_FRAME_RATES, type DebtFrameRates } from "./ccExpenseAmountClp.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { debtFrameAmount, debtFramePerUnit } from "./ccExpenseAmountClp.js";
+import { cardBillingCurrency, cardStreams, type CardStream } from "./cards/cardCurrencies.js";
 import {
   accountHasStatementsIn,
-  cardForeignCurrencies,
   facturacionForeignRatesForAccount,
   type FacturacionForeignRateSource,
 } from "./ccFacturacionForeignRate.js";
-import { currencyMinorDigits, roundToCurrency, sumInCurrency } from "./displayUnits.js";
-import { billedOneShotLines, withCcOneShotScanCache, planCount } from "./cards/purchases.js";
+import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
+import { withCcOneShotScanCache, planCount } from "./cards/purchases.js";
 import {
   primaryStatementOfSlot,
   statementSlotsByBillingMonth,
@@ -31,15 +33,14 @@ import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { billingMonthForManualLedgerPurchase, closeDateForBillingMonth, pdfClosedBillingMonthsForAccount, provisionallyClosedBillingMonthsForAccount } from "./cards/facturacion.js";
 import { feedBillingCloseForMonth, type CcCloseSource } from "./cards/facturacion.js";
 import type { CcCuotaPurchaseKind } from "./ccCuotaPurchaseKinds.js";
-import { facturacionMonthByStatementDate, statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
+import { facturacionMonthByStatementDate } from "./cards/facturacionByStatementDate.js";
 import { parseOpenWebPasteBillingMonth } from "./cards/openWebPasteSource.js";
-import { linesOfStatement, openCycleCuotaPurchaseLines, type OpenCycleCuotaPurchaseLine } from "./cards/purchases.js";
-import { isCardDebtTransferLine, isCardPaymentLine } from "./ccPaymentLines.js";
+import { openCycleCuotaPurchaseLines, type OpenCycleCuotaPurchaseLine } from "./cards/purchases.js";
 import { ymCompare } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { derivedPayByIso, resolveInstallmentPayByIso, statementLineDateIso } from "./ccInstallmentPayBy.js";
+import { derivedPayByIso, resolveInstallmentPayByIso } from "./ccInstallmentPayBy.js";
 import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
-import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
+import type { CcStatementRow } from "./ccStatementsDb.js";
 import type { CcInstallmentMonthRow } from "./cards/planTypes.js";
 import { ddMmYyyyFromIso, parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
 /**
@@ -111,7 +112,7 @@ export type CcFacturacionRow = {
   /** What it billed in the card's billing currency itself (`cardBillingCurrency`). */
   facturado: number | null;
   /**
-   * What the facturación billed in each foreign currency the card bills in (`cardForeignCurrencies`),
+   * What the facturación billed in each of the card's other streams (`cardStreams` after the frame),
    * with its value in the billing currency and the rate it shows at (docs/any-currency-plan.md C3).
    */
   facturado_foreign: CcFacturadoForeign[];
@@ -160,13 +161,17 @@ export type CcFacturadoForeign = {
   rate_source: FacturacionForeignRateSource | null;
 };
 
-/** The row's entries, one per foreign currency the card bills in, from what each billed (absent: nothing). */
+/** The card's streams after the frame stream (the facturación row's `facturado_foreign` entries, in order). */
+function otherStreams(accountId: number): CardStream[] {
+  return cardStreams(accountId).filter((s) => !s.frame);
+}
+
+/** The row's entries, one per stream of the card after the frame's, from what each billed (absent: nothing). */
 function facturadoForeignEntries(
   accountId: number,
-  frame: string,
   billed: ReadonlyMap<string, { amount: number | null; frame: number | null }>
 ): CcFacturadoForeign[] {
-  return cardForeignCurrencies(accountId, frame).map((currency) => {
+  return otherStreams(accountId).map(({ currency }) => {
     const b = billed.get(currency);
     return { currency, amount: b?.amount ?? null, billing_amount: b?.frame ?? null, rate: null, rate_source: null };
   });
@@ -178,19 +183,13 @@ export function facturadoForeignIn(row: Pick<CcFacturacionRow, "facturado_foreig
 }
 
 /**
- * A foreign amount valued as debt in the card's billing frame `frame` for a facturación paid by
- * `payByIso` (the stored mid of pay-by − 1, or the rate of a split pass), to the frame's coin. Null
- * when there is no pay-by or no rate on file.
+ * An amount of another stream valued as debt in the card's billing frame `frame` for a facturación
+ * paid by `payByIso` (the stored mid of pay-by − 1), to the frame's coin. Null when there is no
+ * pay-by or no rate on file.
  */
-function foreignToFrameAsDebt(
-  amount: number,
-  currency: string,
-  frame: string,
-  payByIso: string | null,
-  rates: DebtFrameRates | undefined
-): number | null {
+function foreignToFrameAsDebt(amount: number, currency: string, frame: string, payByIso: string | null): number | null {
   if (!Number.isFinite(amount) || !payByIso) return null;
-  const rate = debtFramePerUnit(currency, frame, payByFxDateIso(payByIso), rates);
+  const rate = debtFramePerUnit(currency, frame, payByFxDateIso(payByIso));
   return rate == null ? null : roundToCurrency(amount * rate, frame);
 }
 
@@ -328,37 +327,34 @@ export type { CcStatementSlotByCurrency } from "./ccBillingStatementSlots.js";
 export { statementSlotsByBillingMonth } from "./ccBillingStatementSlots.js";
 
 /**
- * What a slot's statements billed: the frame statement's facturado (the card's billing frame,
- * `cardBillingCurrency`) and one entry per foreign statement.
+ * What a slot's statements billed, per stream: one entry per statement of the slot (the card's
+ * stream in its currency, `streamStatementFacturado`), in its currency and in the card's billing frame.
  */
 type SlotFacturado = {
-  /** The frame statement's facturado; null when the slot has none or it billed nothing. */
+  /** The frame stream's statement's facturado; null when the slot has none or it billed nothing. */
   frame: number | null;
-  /** Each foreign statement: what it billed in its currency and that in the frame (debt frame). */
+  /** Each other stream's statement: what it billed in its currency and that in the frame (debt frame). */
   foreign: Map<string, { amount: number; frame: number }>;
 };
 
 /**
- * Each statement of a slot through `facturadoFromStatement`. A foreign statement's frame value is
- * the debt frame of the FACTURACIÓN's pay-by (`payByIso`), else of the statement's own; an amount
- * with no rate on file either way throws — a total that left it out would read the month short.
+ * Each statement of a slot through `streamStatementFacturado`, as its stream. Another stream's frame
+ * value is the debt frame of the FACTURACIÓN's pay-by (`payByIso`), else of the statement's own; an
+ * amount with no rate on file either way throws — a total that left it out would read the month short.
  */
-function slotFacturado(
-  accountId: number,
-  frame: string,
-  slot: CcStatementSlotByCurrency,
-  payByIso: string | null,
-  rates: DebtFrameRates | undefined
-): SlotFacturado {
+function slotFacturado(accountId: number, frame: string, slot: CcStatementSlotByCurrency, payByIso: string | null): SlotFacturado {
+  const streams = new Map(cardStreams(accountId).map((s) => [s.currency, s]));
   const out: SlotFacturado = { frame: null, foreign: new Map() };
   for (const [currency, st] of slot) {
-    const derived = facturadoFromStatement(accountId, st.statement_date, st, rates);
-    if (currency === frame) {
+    const stream = streams.get(currency);
+    if (!stream) throw new Error(`Account ${accountId}: statement ${st.id} is in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
+    const derived = streamStatementFacturado(stream, st);
+    if (stream.frame) {
       out.frame = derived.frame;
       continue;
     }
     const amount = derived.amount ?? 0;
-    const value = foreignToFrameAsDebt(amount, currency, frame, payByIso, rates) ?? derived.frame;
+    const value = foreignToFrameAsDebt(amount, currency, frame, payByIso) ?? derived.frame;
     if (value == null) {
       if (amount !== 0) {
         throw new Error(
@@ -374,112 +370,113 @@ function slotFacturado(
   return out;
 }
 
-/** What a billing-month statement slot billed in each currency a statement of it is in (0 when it billed none). */
+/** What a billing-month statement slot billed in each stream a statement of it is in (0 when it billed none). */
 export function facturadoByCurrencyForStatementSlot(accountId: number, slot: CcStatementSlotByCurrency): Record<string, number> {
+  const streams = new Map(cardStreams(accountId).map((s) => [s.currency, s]));
   const out: Record<string, number> = {};
   for (const [currency, st] of slot) {
-    out[currency] = facturadoFromStatement(accountId, st.statement_date, st, REAL_DEBT_FRAME_RATES).amount ?? 0;
+    const stream = streams.get(currency);
+    if (!stream) throw new Error(`Account ${accountId}: statement ${st.id} is in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
+    out[currency] = streamStatementFacturado(stream, st).amount ?? 0;
   }
   return out;
 }
 
 /**
- * Every currency's facturado of a billing month's imported statements, in the card's billing frame
- * `frame` (header or line-derived).
+ * Every stream's facturado of a billing month's imported statements: the total in the card's billing
+ * frame `frame` (header or line-derived) and the parts per stream — each in its currency and in the frame.
  */
 function facturadoTotalForStatementSlot(
   accountId: number,
   frame: string,
-  slot: CcStatementSlotByCurrency,
-  rates: DebtFrameRates | undefined
-): number | null {
+  slot: CcStatementSlotByCurrency
+): { total: number; byStream: Map<string, StreamPair> } | null {
   const primary = primaryStatementOfSlot(accountId, slot);
   if (!primary) return null;
   const { pay_by_iso: payByIso } = resolveFacturacionPayBy(accountId, slot, primary);
-  const billed = slotFacturado(accountId, frame, slot, payByIso, rates);
+  const billed = slotFacturado(accountId, frame, slot, payByIso);
   // A statement in credit bills a negative amount (`statementHeaderFacturado`): the total may be
   // 0 or below, and is still what the statements billed.
   if (billed.frame == null && billed.foreign.size === 0) return null;
+  const byStream = new Map<string, StreamPair>();
+  if (billed.frame != null) byStream.set(frame, { native: billed.frame, frame: billed.frame });
   let total = billed.frame ?? 0;
-  for (const f of billed.foreign.values()) total = roundToCurrency(total + f.frame, frame);
-  return total;
+  for (const [currency, f] of billed.foreign) {
+    total = roundToCurrency(total + f.frame, frame);
+    byStream.set(currency, { native: f.amount, frame: f.frame });
+  }
+  return { total, byStream };
 }
-
 
 /**
- * Sum PAGO / ABONO / ABONO DE DIVISAS lines in a billing month, in the card's billing frame
- * (`cardBillingCurrency`; DB stores payments as negative). A divisas abono is a line in the foreign
- * currency — it is valued through `debtCardLineFrameAmount` at `balanceUsdFxDateIso`, the exact helper + FX date the
- * open-cycle charge sums use, so the open-month balance roll (charges − payments) is unchanged
- * by classifying it as a payment instead of a negative charge.
+ * The payments filed under a billing month (PAGO / ABONO / ABONO DE DIVISAS lines of its statements),
+ * every stream's, in the card's billing frame (`cardBillingCurrency`), positive: Σ of
+ * `openCyclePaymentsByStream`, each payment valued at the debt fx of the facturación it paid.
  */
-export function paymentAbonosForBillingMonth(
-  accountId: number,
-  billingMonth: string,
-  rates?: DebtFrameRates
-): number {
-  const frame = cardBillingCurrency(accountId);
-  let sum = 0;
-  const dates = new Set(statementDatesForFacturacion(accountId, billingMonth));
-  // A foreign payment cancels the foreign debt it paid at that debt's fx, as the owed walk values it
-  // (`normalizedPostCloseLines`): at this statement's fx instead, the rolled balance read the
-  // difference between the paid facturación's rate and today's as owed.
-  const paidStatementDate = foreignPaymentPaidStatementDateResolver(accountId);
-  for (const st of listCcStatementsForAccount(accountId)) {
-    if (!dates.has(st.statement_date)) continue;
-    const fxDateIso = balanceUsdFxDateIso(accountId, st.statement_date);
-    const rows = linesOfStatement(st.id);
-    for (const r of rows) {
-      if (!isCardPaymentLine(r)) continue;
-      const foreignPayment = r.currency !== frame && (r.amount ?? 0) < 0;
-      const paymentIso = foreignPayment ? statementLineDateIso(r) : null;
-      const paidDate = paymentIso ? paidStatementDate(r.currency, paymentIso) : null;
-      const lineFxDateIso = paidDate ? balanceUsdFxDateIso(accountId, paidDate) : fxDateIso;
-      // Null = a payment line of zero; a foreign payment with no rate throws.
-      const v = debtCardLineFrameAmount(
-        { installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null },
-        frame,
-        lineFxDateIso,
-        rates,
-        `Account ${accountId} statement ${st.statement_date} payment line ${r.id}`
-      );
-      if (v == null) continue;
-      sum += Math.abs(v);
-    }
-  }
-  return sum;
+export function paymentAbonosForBillingMonth(accountId: number, billingMonth: string): number {
+  return streamsFrameSum(openCyclePaymentsByStream(accountId, billingMonth));
 }
 
-/** The open month's facturado before rounding: all lines in the frame less the pending cuota purchases, clamped once at zero. */
+/**
+ * One stream's open-month facturado before rounding: its lines less its pending cuota purchases,
+ * clamped at zero — the primary statement's rule, applied to every stream on its own
+ * (docs/card-statement-streams-plan.md: one model; a stream whose open cycle nets a credit bills 0,
+ * whatever the other streams bill).
+ */
 export function openMonthFacturadoFrameSum(charges: number, pendingCuotaPurchases: number): number {
   const net = charges - pendingCuotaPurchases;
   return net > 0 ? net : 0;
 }
 
 /**
- * Open-month facturado from imported statement lines only (matches facturación modal scope).
- * PAGOs are NOT netted here: a PAGO in the open cycle settles the *prior* facturación, so it
- * must not reduce this cycle's billed únicos. Pasted "últimos movimientos" always carry the
- * prior bill's PAGO (dated post-cierre → lands in the open web-paste bucket); netting it drove
- * the total negative and the clamp collapsed facturado to cuota-only. Matches the closed-month
- * convention (`facturadoFromStatement` = charges + cuotas, payment merchants excluded). Payments
- * belong to the balance roll-forward only (see `buildBillingDetailByMonthInner`). The ≥0 clamp
- * stays for the refund-heavy edge (non-payment negative lines still net inside the sum).
- * In the card's billing frame (`cardBillingCurrency`).
+ * What the open cycle of a billing month bills so far, per stream (every stream of the card, the frame
+ * first, `cardStreams`): its one-shot lines (payments out: a PAGO in the open cycle settles the
+ * *prior* facturación, so it must not reduce this cycle's billed únicos — pasted «últimos
+ * movimientos» always carry the prior bill's PAGO; refunds net in) less its feed-typed cuota
+ * purchases of unknown count (not billed in their cycle — `ccFeedCuotaPurchases.ts`), clamped at zero
+ * per stream ({@link openMonthFacturadoFrameSum}); the frame stream adds `cuotaAPagar` (the plans'
+ * cuotas billed at the month's close). Each in its currency (to its coin) and in the frame (to the
+ * frame's coin). `withLines`: the streams whose open cycle has a line that bills something.
  */
-export function facturadoFromOpenMonthStatementLines(
+function openMonthStreamFacturado(
   accountId: number,
   billingMonth: string,
-  rates?: DebtFrameRates
-): number {
+  cuotaAPagar: number
+): { byStream: Map<string, StreamPair>; withLines: Set<string>; total: number } {
   const frame = cardBillingCurrency(accountId);
-  // A cuota purchase the feed typed but whose plan is not known yet is not billed in its cycle
-  // (cuota comercio: nothing; precio contado: one cuota of an unknown count) — `ccFeedCuotaPurchases.ts`.
-  const pendingCuotaPurchases = cuotaPurchaseLinesByBucketMonth(accountId).get(billingMonth) ?? 0;
-  // One ≥ 0 clamp on the frame-valued sum of every line (foreign lines converted with the debt-frame
-  // rate) less the pending cuota purchases, on purpose and unchanged from the peso-only code: a
-  // per-currency clamp would change what an open month with a foreign refund reads.
-  return roundToCurrency(openMonthFacturadoFrameSum(incrementalChargesForBillingMonth(accountId, billingMonth, rates), pendingCuotaPurchases), frame);
+  const charges = openCycleChargesByStream(accountId, billingMonth);
+  const pending = pendingCuotaPurchasesByStream(accountId).get(billingMonth) ?? new Map<string, StreamPair>();
+  const byStream = new Map<string, StreamPair>();
+  const withLines = new Set<string>();
+  for (const { currency, frame: isFrame } of cardStreams(accountId)) {
+    const c = charges.get(currency) ?? { native: 0, frame: 0 };
+    const p = pending.get(currency) ?? { native: 0, frame: 0 };
+    if (c.native !== 0 || c.frame !== 0) withLines.add(currency);
+    if (isFrame) {
+      const v = roundToCurrency(openMonthFacturadoFrameSum(c.frame, p.frame) + cuotaAPagar, frame);
+      byStream.set(currency, { native: v, frame: v });
+      continue;
+    }
+    const billed = openMonthFacturadoFrameSum(c.native, p.native) > 0;
+    byStream.set(currency, {
+      native: billed ? roundToCurrency(c.native - p.native, currency) : 0,
+      frame: billed ? roundToCurrency(c.frame - p.frame, frame) : 0,
+    });
+  }
+  for (const currency of charges.keys()) {
+    if (!byStream.has(currency)) throw new Error(`Account ${accountId}: open-cycle lines in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
+  }
+  return { byStream, withLines, total: roundToCurrency(streamsFrameSum(byStream), frame) };
+}
+
+/**
+ * Open-month facturado from imported statement lines only (matches facturación modal scope), in the
+ * card's billing frame: Σ over the streams of each one's clamped open-cycle lines
+ * (`openMonthStreamFacturado` without the cuotas). PAGOs are NOT netted: they belong to the balance
+ * roll-forward only (see `buildBillingDetailByMonthInner`).
+ */
+export function facturadoFromOpenMonthStatementLines(accountId: number, billingMonth: string): number {
+  return openMonthStreamFacturado(accountId, billingMonth, 0).total;
 }
 
 /** A feed-typed cuota purchase still waiting for its plan: the count is not known yet. */
@@ -537,9 +534,31 @@ function pendingCuotaPrincipal(accountId: number, frame: string, r: OpenCycleCuo
     r.currency,
     frame,
     balanceUsdFxDateIso(accountId, r.statement_date),
-    REAL_DEBT_FRAME_RATES,
     `Account ${accountId} cuota purchase line ${r.id}`
   );
+}
+
+/**
+ * The pending cuota purchases ({@link pendingCuotaPurchaseLines}) per open-bucket month and stream:
+ * each in its line's currency and in the card's billing frame (its principal as the cupo figures
+ * count it, {@link pendingCuotaPrincipal}).
+ */
+function pendingCuotaPurchasesByStream(accountId: number): Map<string, Map<string, StreamPair>> {
+  const frame = cardBillingCurrency(accountId);
+  const out = new Map<string, Map<string, StreamPair>>();
+  for (const r of openCycleCuotaPurchaseLines(accountId)) {
+    const bm = parseOpenWebPasteBillingMonth(r.source_pdf);
+    if (!bm) continue;
+    if (r.amount == null) throw new Error(`Cuota purchase line ${r.id} has no amount`);
+    const byStream = out.get(bm) ?? new Map<string, StreamPair>();
+    const cur = byStream.get(r.currency) ?? { native: 0, frame: 0 };
+    byStream.set(r.currency, {
+      native: roundToCurrency(cur.native + Math.abs(r.amount), r.currency),
+      frame: roundToCurrency(cur.frame + pendingCuotaPrincipal(accountId, frame, r), frame),
+    });
+    out.set(bm, byStream);
+  }
+  return out;
 }
 
 /** Σ of {@link pendingCuotaPurchaseLines} (in the card's billing frame) per open-bucket month. */
@@ -554,41 +573,15 @@ function cuotaPurchaseLinesByBucketMonth(accountId: number): Map<string, number>
 
 /**
  * What a next-cycle facturación (a Santander close day's purchases, see `is_next_cycle`) adds to
- * the card's debt in its billing frame beside its payments: its one-shot lines in the frame
- * currency (`cardBillingCurrency`), credits netted and never
- * clamped — the same lines `ccOwedByCurrency` adds — less its feed-typed cuota purchases, which
- * the glance counts on their own. Payments and debt transfers stay out: they settle earlier
- * facturaciones, by date.
+ * the card's debt in one stream (`currency`) beside its payments: its one-shot lines in that stream,
+ * credits netted and never clamped — the same lines `ccOwedByCurrency` adds
+ * (`oneShotNetInStream`) — less the stream's feed-typed cuota purchases, which the glance counts on
+ * their own. Payments and debt transfers stay out: they settle earlier facturaciones, by date. To
+ * the currency's coin (the glance's segments add it up).
  */
-export function nextCycleOneShotNet(accountId: number, billingMonth: string): number {
-  const frame = cardBillingCurrency(accountId);
-  let sum = 0;
-  withCcOneShotScanCache(() => {
-    for (const stmtDate of statementDatesForFacturacion(accountId, billingMonth)) {
-      for (const r of billedOneShotLines(accountId, stmtDate)) {
-        if (isCardPaymentLine(r) || isCardDebtTransferLine(r)) continue;
-        const native = cardLineNativeAmount({ ...r, installment_flag: 0 });
-        if (native && native.currency === frame) sum = roundToCurrency(sum + native.amount, frame);
-      }
-    }
-  });
-  // Frame amounts with cents: the net to the frame's coin (the glance's segments add it up).
-  return roundToCurrency(sum - (cuotaPurchaseLinesByBucketMonth(accountId).get(billingMonth) ?? 0), frame);
-}
-
-/**
- * Open-month facturado: what is billed in THIS facturación cycle — charges/únicos billed so
- * far plus the cuota a pagar — not the prior balance rolled forward, and not net of the prior
- * bill's PAGO. Shared by Facturaciones and Detalle por mes so both views report the same facturado.
- */
-function openMonthFacturadoTotal(
-  accountId: number,
-  billingMonth: string,
-  cuotaAPagar: number,
-  rates: DebtFrameRates | undefined
-): number {
-  const uniquo = facturadoFromOpenMonthStatementLines(accountId, billingMonth, rates);
-  return roundToCurrency(uniquo + cuotaAPagar, cardBillingCurrency(accountId));
+export function nextCycleOneShotNet(accountId: number, billingMonth: string, currency: string): number {
+  const pending = pendingCuotaPurchasesByStream(accountId).get(billingMonth)?.get(currency)?.native ?? 0;
+  return roundToCurrency(oneShotNetInStream(accountId, billingMonth, currency) - pending, currency);
 }
 
 
@@ -599,32 +592,34 @@ type ProvisionalFacturado = {
   close_ddmmyyyy: string;
   close_source: CcCloseSource;
   pay_by_iso: string | null;
-  /** In the card's billing frame, as every figure here but the foreign amounts. */
+  /** In the card's billing frame, as every figure here but the other streams' amounts. */
   facturado: number;
   /**
-   * What it billed per foreign currency, in that currency and in the frame: the feed's SALDO
-   * INICIAL in each currency it states one, else the open cycle's lines in each currency.
+   * What it billed per other stream, in that currency and in the frame: the feed's SALDO INICIAL in
+   * each currency it states one, else the open cycle's lines of each stream that has some.
    */
   foreign: Map<string, { amount: number | null; frame: number | null }>;
   total: number;
+  /** What it billed per stream (each in its currency and in the frame); a stream the feed stated nothing for is absent. */
+  byStream: Map<string, StreamPair>;
   /** The app's own estimate for the month (únicos billed so far + cuota a pagar). */
   estimate_total: number;
 };
 
 /**
- * The open cycle's foreign lines of a month as facturado entries: each currency a line bills in,
- * its amount and its value in the card's billing frame `frame` (to the frame's coin), left out
- * when both are 0.
+ * The open cycle of a billing month as facturado entries per stream: each stream after the frame's
+ * whose open cycle has a line ({@link openMonthStreamFacturado}), what it bills — in its currency
+ * and in the card's billing frame.
  */
 function openCycleForeignFacturado(
   accountId: number,
-  frame: string,
-  billingMonth: string,
-  rates: DebtFrameRates | undefined
+  open: ReturnType<typeof openMonthStreamFacturado>
 ): Map<string, { amount: number; frame: number }> {
   const out = new Map<string, { amount: number; frame: number }>();
-  for (const [currency, v] of openMonthForeignFacturado(accountId, billingMonth, rates)) {
-    if (v.amount !== 0 || v.frame !== 0) out.set(currency, { amount: v.amount, frame: roundToCurrency(v.frame, frame) });
+  for (const { currency } of otherStreams(accountId)) {
+    if (!open.withLines.has(currency)) continue;
+    const v = open.byStream.get(currency)!;
+    out.set(currency, { amount: v.native, frame: v.frame });
   }
   return out;
 }
@@ -632,20 +627,16 @@ function openCycleForeignFacturado(
 /**
  * Facturado of a provisionally closed month. When the feed observed the close, the bank already
  * stated the billed total per currency (SALDO INICIAL = «Monto total facturado», verified against
- * statements) and it replaces the app's estimate outright; a foreign side is valued as debt in the
- * card's billing frame (pay-by − 1) like a statement's — the facturaciones row then shows it at its own rate. When
- * only the announced close has passed, the estimate stands.
+ * statements) and it replaces the app's estimate outright; another stream's side is valued as debt
+ * in the card's billing frame (pay-by − 1) like a statement's — the facturaciones row then shows it
+ * at its own rate. When only the announced close has passed, the estimate stands: each stream's open
+ * cycle ({@link openMonthStreamFacturado}).
  */
-function provisionalFacturado(
-  accountId: number,
-  frame: string,
-  billingMonth: string,
-  cuotaAPagar: number,
-  rates: DebtFrameRates | undefined
-): ProvisionalFacturado {
+function provisionalFacturado(accountId: number, frame: string, billingMonth: string, cuotaAPagar: number): ProvisionalFacturado {
   const close = closeDateForBillingMonth(accountId, billingMonth);
   const pay_by_iso = derivedPayByIso(close.close_iso, ccDerivedPayByRuleForAccount(accountId));
-  const estimate_total = openMonthFacturadoTotal(accountId, billingMonth, cuotaAPagar, rates);
+  const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar);
+  const estimate_total = open.total;
   const base = {
     close_iso: close.close_iso,
     close_ddmmyyyy: close.close_ddmmyyyy,
@@ -655,7 +646,7 @@ function provisionalFacturado(
   };
   const feed = feedBillingCloseForMonth(accountId, billingMonth);
   if (!feed) {
-    const foreign = openCycleForeignFacturado(accountId, frame, billingMonth, rates);
+    const foreign = openCycleForeignFacturado(accountId, open);
     let foreignInFrame = 0;
     for (const v of foreign.values()) foreignInFrame = roundToCurrency(foreignInFrame + v.frame, frame);
     return {
@@ -664,19 +655,22 @@ function provisionalFacturado(
       facturado: roundToCurrency(estimate_total - foreignInFrame, frame),
       foreign,
       total: estimate_total,
+      byStream: open.byStream,
     };
   }
-  // The bank's figure per currency it stated one in; a currency the card bills in that the feed
-  // did not state reads «unknown» (null), never 0.
+  // The bank's figure per currency it stated one in; a stream of the card that the feed did not
+  // state reads «unknown» (null), never 0.
   let facturado = 0;
   let total = 0;
+  const byStream = new Map<string, StreamPair>();
   const foreign = new Map<string, { amount: number | null; frame: number | null }>(
-    cardForeignCurrencies(accountId, frame).map((c): [string, { amount: number | null; frame: number | null }] => [c, { amount: null, frame: null }])
+    otherStreams(accountId).map(({ currency }): [string, { amount: number | null; frame: number | null }] => [currency, { amount: null, frame: null }])
   );
   for (const [currency, amount] of Object.entries(feed.saldo_inicial)) {
     if (currency === frame) {
       facturado = roundToCurrency(amount, frame);
       total += facturado;
+      byStream.set(currency, { native: facturado, frame: facturado });
       continue;
     }
     const value = debtFrameAmount(
@@ -684,13 +678,13 @@ function provisionalFacturado(
       currency,
       frame,
       pay_by_iso ? payByFxDateIso(pay_by_iso) : null,
-      rates,
       `Account ${accountId} ${billingMonth}: the feed-observed close's ${currency.toUpperCase()} SALDO INICIAL (pay-by ${pay_by_iso})`
     );
     foreign.set(currency, { amount, frame: value });
+    byStream.set(currency, { native: amount, frame: value });
     total = roundToCurrency(total + value, frame);
   }
-  return { ...base, source: "feed", facturado, foreign, total };
+  return { ...base, source: "feed", facturado, foreign, total, byStream };
 }
 
 /**
@@ -731,125 +725,40 @@ function cuotaAPagarNextMes(
 
 export function buildBillingDetailByMonth(
   accountId: number,
-  ledgerMonths: CcInstallmentMonthRow[] = [],
-  rates?: DebtFrameRates
+  ledgerMonths: CcInstallmentMonthRow[] = []
 ): CcBillingDetailStatementRow[] {
-  // Memoize the account-level one-shot scans for this synchronous build (read-only).
-  return withCcOneShotScanCache(() => buildBillingDetailByMonthInner(accountId, ledgerMonths, rates));
+  return buildBillingDetailByMonthWithOwed(accountId, ledgerMonths).rows;
 }
 
 /**
- * The uniform stand-in rates of the split passes, in frame units per foreign unit: multiples of
- * 100 (10^SPLIT_RATE_EXACT_DIGITS), so an amount of a foreign currency with d minor digits converts
- * to an exact multiple of 10^(2 − d) frame units — a whole frame coin, no rounding, exactly while d
- * is at most the frame's minor digits + 2 (a cent-counted currency in a peso frame; up to four
- * digits in a cent-counted frame). {@link splitStatementFrameByCurrency} throws on a currency with
- * more.
+ * {@link buildBillingDetailByMonth} with each row's statement-frame balance (`balance_statement`, the
+ * month-end anchor) per stream (docs/card-statement-streams-plan.md §A): every stream of the card
+ * (`cardStreams`, the frame first, 0 when it owes nothing), each in its own currency to its coin.
+ * The builder accumulates each figure as a pair — in its stream's currency and in the frame — so
+ * the frame balance is the sum of the frame values (each entry at its own rate) and the per-stream
+ * balances are the native sums; the plan side (cupo en cuotas) is the frame stream's.
  */
-export const SPLIT_RATES = [900, 1000, 1100] as const;
-/** Every {@link SPLIT_RATES} rate is a multiple of 10 to this power. */
-const SPLIT_RATE_EXACT_DIGITS = 2;
-
-/** One foreign currency's pass of the split: the balances by month with it at 900 and at 1100. */
-export type StatementFrameSplitLeg = {
-  currency: string;
-  lo: ReadonlyMap<string, number>;
-  hi: ReadonlyMap<string, number>;
-};
-
-/**
- * The pure core of {@link ccStatementOwedByCurrencyByMonth}: each month's balance in the frame
- * (`mid`, every foreign currency at 1000) split into one part per foreign currency — the slope of
- * its leg (`lo` at 900, `hi` at 1100), to that currency's coin — and the frame currency as the
- * residual, to the frame's coin. The balance must be affine in each rate: compared in the frame's
- * smallest coin, `hi − mid` must equal `mid − lo`, else this throws (naming `what`). The frame
- * comes first in each month's map.
- */
-export function splitStatementFrameByCurrency(
-  frame: string,
-  mid: ReadonlyMap<string, number>,
-  legs: readonly StatementFrameSplitLeg[],
-  what: string
-): Map<string, CcOwedNative> {
-  const frameScale = 10 ** currencyMinorDigits(frame);
-  for (const leg of legs) {
-    const digits = currencyMinorDigits(leg.currency);
-    if (digits > currencyMinorDigits(frame) + SPLIT_RATE_EXACT_DIGITS) {
-      throw new Error(
-        `${what}: ${leg.currency.toUpperCase()} is counted in ${digits} minor digits — at the split's stand-in rates ` +
-          `(${SPLIT_RATES.join(" / ")}) its amounts do not convert exactly into ${frame.toUpperCase()} ` +
-          `(${currencyMinorDigits(frame)} minor digits), so the statement frame cannot be split by currency`
-      );
-    }
-  }
-  const coins = (v: number): number => Math.round(v * frameScale);
-  const out = new Map<string, CcOwedNative>();
-  for (const [month, bMid] of mid) {
-    const owed: CcOwedNative = { [frame]: 0 };
-    let residual = bMid;
-    for (const leg of legs) {
-      const bLo = leg.lo.get(month);
-      const bHi = leg.hi.get(month);
-      if (bLo == null || bHi == null) {
-        throw new Error(`${what} ${month}: the statement frame has the month at one rate and not another`);
-      }
-      if (coins(bHi) - coins(bMid) !== coins(bMid) - coins(bLo)) {
-        throw new Error(
-          `${what} ${month}: the statement-frame balance is not affine in the ${leg.currency.toUpperCase()} rate ` +
-            `(${bLo} / ${bMid} / ${bHi} at ${SPLIT_RATES.join(" / ")}) — cannot split it by currency`
-        );
-      }
-      const scale = 10 ** currencyMinorDigits(leg.currency);
-      const amount =
-        Math.round(((coins(bHi) - coins(bLo)) / frameScale / (SPLIT_RATES[2] - SPLIT_RATES[0])) * scale) / scale;
-      owed[leg.currency] = amount;
-      residual -= amount * SPLIT_RATES[1];
-    }
-    owed[frame] = roundToCurrency(residual, frame);
-    out.set(month, owed);
-  }
-  return out;
-}
-
-/**
- * Each month's statement-frame balance (`balance_statement`, the month-end anchor) split into the
- * card's billing frame currency (`cardBillingCurrency`) and each foreign currency it is made of
- * (`cardForeignCurrencies`). The balance is built from frame amounts and from foreign amounts
- * converted at debt-frame rates, so it is affine in each currency's uniform rate r_c:
- * b = frame part + Σ amount_c · r_c. A base build with every foreign currency at 1000, and per
- * currency two builds with that one at 900 and 1100, give every part
- * ({@link splitStatementFrameByCurrency}); when a currency's three are not on one line (a clamp or
- * a branch that mixes the currencies) the split is not defined and this throws.
- */
-export function ccStatementOwedByCurrencyByMonth(
+export function buildBillingDetailByMonthWithOwed(
   accountId: number,
-  ledgerMonths: CcInstallmentMonthRow[]
-): Map<string, CcOwedNative> {
-  const frame = cardBillingCurrency(accountId);
-  const currencies = cardForeignCurrencies(accountId, frame);
-  const build = (rates: Map<string, number>) =>
-    new Map(
-      buildBillingDetailByMonth(accountId, ledgerMonths, debtFrameRates(rates)).map((row) => [row.billing_month, row.balance_statement])
-    );
-  const base = (over?: [string, number]) => {
-    const rates = new Map(currencies.map((c) => [c, SPLIT_RATES[1] as number]));
-    if (over) rates.set(over[0], over[1]);
-    return rates;
-  };
-  const mid = build(base());
-  const legs = currencies.map((c) => ({
-    currency: c,
-    lo: build(base([c, SPLIT_RATES[0]])),
-    hi: build(base([c, SPLIT_RATES[2]])),
-  }));
-  return splitStatementFrameByCurrency(frame, mid, legs, `Account ${accountId}`);
+  ledgerMonths: CcInstallmentMonthRow[] = []
+): { rows: CcBillingDetailStatementRow[]; owedByMonth: Map<string, CcOwedNative> } {
+  // Memoize the account-level one-shot scans for this synchronous build (read-only).
+  return withCcOneShotScanCache(() => buildBillingDetailByMonthInner(accountId, ledgerMonths));
+}
+
+/** A row's balance per stream while it is built: native amounts, unrounded. */
+type NativeBalance = CcOwedNative;
+
+function nativeOf(byStream: ReadonlyMap<string, StreamPair>): NativeBalance {
+  const out: NativeBalance = {};
+  for (const [currency, p] of byStream) addToCcOwed(out, currency, p.native);
+  return out;
 }
 
 function buildBillingDetailByMonthInner(
   accountId: number,
-  ledgerMonths: CcInstallmentMonthRow[],
-  rates: DebtFrameRates | undefined
-): CcBillingDetailStatementRow[] {
+  ledgerMonths: CcInstallmentMonthRow[]
+): { rows: CcBillingDetailStatementRow[]; owedByMonth: Map<string, CcOwedNative> } {
   const balances = listCcBillingMonthBalances(accountId).filter(
     (r) => r.as_of_kind !== "month_end"
   );
@@ -884,6 +793,8 @@ function buildBillingDetailByMonthInner(
 
   const openBmRoll = cupoFrame.openBillingMonth;
   const out: CcBillingDetailStatementRow[] = [];
+  // Each row's balance per stream, beside its frame figure.
+  const nativeByMonth = new Map<string, NativeBalance>();
   for (const billingMonth of months) {
     const slot = slots.get(billingMonth);
     const primary = slot ? primaryStatementOfSlot(accountId, slot) : null;
@@ -900,28 +811,33 @@ function buildBillingDetailByMonthInner(
     const isOpenMonth = billingMonth === openBillingMonth;
     if (!snap && !primary && !provisionalMonths.has(billingMonth) && !isOpenMonth) continue;
 
-    const fromStatement = slot ? facturadoTotalForStatementSlot(accountId, frame, slot, rates) : null;
+    const fromStatement = slot ? facturadoTotalForStatementSlot(accountId, frame, slot) : null;
     const fromBalance =
       snap?.as_of_kind === "statement" &&
       snap.facturado_frame != null &&
       snap.facturado_frame > 0
         ? snap.facturado_frame
         : null;
-    let totalFacturado = fromStatement ?? fromBalance;
+    let totalFacturado = fromStatement?.total ?? fromBalance;
+    let facturadoNative: NativeBalance =
+      fromStatement != null ? nativeOf(fromStatement.byStream) : fromBalance != null ? { [frame]: fromBalance } : {};
 
     const hasPdfClose = pdfClosed.has(billingMonth);
     const cuotaNext = cuotaAPagarNextMes(billingMonth, ledgerMonths);
     const provisional =
       !hasPdfClose && provisionalMonths.has(billingMonth)
-        ? provisionalFacturado(accountId, frame, billingMonth, cuotaNext, rates)
+        ? provisionalFacturado(accountId, frame, billingMonth, cuotaNext)
         : null;
     if (provisional) {
       // Closed at the bank: the billed total (the feed's, else the estimate) at the real close.
       totalFacturado = provisional.total;
+      facturadoNative = nativeOf(provisional.byStream);
     } else if (!hasPdfClose && !inactive) {
       // Open month: facturado is what is billed this cycle (matches Facturaciones), not the
       // prior balance rolled forward.
-      totalFacturado = openMonthFacturadoTotal(accountId, billingMonth, cuotaNext, rates);
+      const open = openMonthStreamFacturado(accountId, billingMonth, cuotaNext);
+      totalFacturado = open.total;
+      facturadoNative = nativeOf(open.byStream);
     }
 
     // The open month is `manual` with or without its bucket or snapshot row; without either it is
@@ -943,6 +859,9 @@ function buildBillingDetailByMonthInner(
 
     const cupo = cupoFrame.cupoEnCuotas(billingMonth);
     const balanceTotal = billingDetailBalance(totalFacturado, cupo, frame);
+    const native: NativeBalance = { ...facturadoNative };
+    addToCcOwed(native, frame, cupo);
+    nativeByMonth.set(billingMonth, native);
     out.push({
       billing_month: billingMonth,
       as_of_date: asOfDate,
@@ -958,7 +877,7 @@ function buildBillingDetailByMonthInner(
 
   // Roll the most-recently-closed month's balance into the open month.
   // Balance = the closed month's balance + (charges this cycle + cuota plans bought after its calendar
-  // month-end − payments this cycle) — the same events the daily owed walk adds.
+  // month-end − payments this cycle) — the same events the daily owed walk adds, per stream.
   // This means: before any PAGO row is imported, open month mirrors the closed balance.
   if (openBmRoll && !inactive) {
     const openIdx = out.findIndex((r) => r.billing_month === openBmRoll);
@@ -967,11 +886,16 @@ function buildBillingDetailByMonthInner(
         .filter((r) => r.billing_month < openBmRoll && r.as_of_kind === "statement")
         .sort((a, b) => b.billing_month.localeCompare(a.billing_month))[0];
       if (priorClosed) {
-        const netCharges =
-          incrementalChargesForBillingMonth(accountId, openBmRoll, rates) +
-          installmentPurchasesAfter(accountId, ccLedgerMonthEndIso(priorClosed.billing_month)) -
-          paymentAbonosForBillingMonth(accountId, openBmRoll, rates);
+        const charges = openCycleChargesByStream(accountId, openBmRoll);
+        const plans = installmentPurchasesAfter(accountId, ccLedgerMonthEndIso(priorClosed.billing_month));
+        const payments = openCyclePaymentsByStream(accountId, openBmRoll);
+        const netCharges = streamsFrameSum(charges) + plans - streamsFrameSum(payments);
         out[openIdx]!.balance_statement = roundToCurrency(priorClosed.balance_statement + netCharges, frame);
+        const native: NativeBalance = { ...nativeByMonth.get(priorClosed.billing_month)! };
+        for (const [currency, p] of charges) addToCcOwed(native, currency, p.native);
+        addToCcOwed(native, frame, plans);
+        for (const [currency, p] of payments) addToCcOwed(native, currency, -p.native);
+        nativeByMonth.set(openBmRoll, native);
       }
     }
   }
@@ -982,6 +906,9 @@ function buildBillingDetailByMonthInner(
     slots,
     out
   );
+  for (const row of withProjected) {
+    if (row.projected) nativeByMonth.set(row.billing_month, { [frame]: row.balance_statement });
+  }
 
   // Live end-of-month balance: closed statement months carry their statement-close anchor plus any
   // activity dated after the close but on/before the calendar month-end (charges +, payments −),
@@ -991,22 +918,40 @@ function buildBillingDetailByMonthInner(
   const statementRows = withProjected.filter(
     (row) => row.as_of_kind === "statement" && /^\d{4}-\d{2}-\d{2}$/.test(row.as_of_date)
   );
-  const adjustments = unbilledAtMonthEndAdjustments(
+  const adjustments = unbilledAtMonthEndAdjustmentsByCurrency(
     accountId,
     facturacionMonthByStatementDate(accountId),
     statementRows.map((row) => ({
       billingMonth: row.billing_month,
       monthEndIso: ccLedgerMonthEndIso(row.billing_month),
-    })),
-    rates
+    }))
   );
   statementRows.forEach((row, i) => {
     const adj = adjustments[i]!;
-    if (adj !== 0) row.balance_statement = roundToCurrency(row.balance_statement + adj, frame);
+    if (adj.frame !== 0) row.balance_statement = roundToCurrency(row.balance_statement + adj.frame, frame);
+    const native = nativeByMonth.get(row.billing_month)!;
+    for (const [currency, v] of Object.entries(adj.native)) addToCcOwed(native, currency, v);
   });
 
   withProjected.sort((a, b) => b.billing_month.localeCompare(a.billing_month));
-  return withProjected;
+
+  // Each month's balance per stream, every stream of the card (the frame first), to each coin.
+  const streams = cardStreams(accountId);
+  const owedByMonth = new Map<string, CcOwedNative>();
+  for (const row of withProjected) {
+    const native = nativeByMonth.get(row.billing_month)!;
+    const owed: CcOwedNative = {};
+    for (const { currency } of streams) owed[currency] = roundToCurrency(native[currency] ?? 0, currency);
+    for (const [currency, v] of Object.entries(native)) {
+      if (!(currency in owed)) {
+        if (roundToCurrency(v, currency) !== 0) {
+          throw new Error(`Account ${accountId} ${row.billing_month}: a balance in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
+        }
+      }
+    }
+    owedByMonth.set(row.billing_month, owed);
+  }
+  return { rows: withProjected, owedByMonth };
 }
 
 /**
@@ -1095,7 +1040,7 @@ function appendProjectedBillingDetailRows(
  */
 function applyFacturacionForeignRates(accountId: number, rows: CcFacturacionRow[]): void {
   const frame = cardBillingCurrency(accountId);
-  for (const currency of cardForeignCurrencies(accountId, frame)) {
+  for (const { currency } of otherStreams(accountId)) {
     if (!accountHasStatementsIn(accountId, currency)) continue;
     const rates = facturacionForeignRatesForAccount(accountId, currency, rows);
     for (const row of rows) {
@@ -1269,12 +1214,12 @@ function buildFacturacionesInner(
     if (!primary) continue;
 
     const { pay_by, pay_by_iso: payByIso, pay_by_source } = resolveFacturacionPayBy(accountId, slot, primary);
-    const billed = slotFacturado(accountId, frame, slot, payByIso, REAL_DEBT_FRAME_RATES);
+    const billed = slotFacturado(accountId, frame, slot, payByIso);
     const facturado = billed.frame;
     const billedForeign = billed.foreign;
     const cuotaAPagarNext = cuotaAPagarNextMes(billingMonth, ledgerMonths);
     const cuotaAPagar = cuotaAPagarNext > 0 ? cuotaAPagarNext : null;
-    const facturadoTotal = facturadoTotalForStatementSlot(accountId, frame, slot, REAL_DEBT_FRAME_RATES);
+    const facturadoTotal = facturadoTotalForStatementSlot(accountId, frame, slot)?.total ?? null;
     const hasPdfClose = pdfClosed.has(billingMonth);
     if (!hasPdfClose && provisionalMonths.has(billingMonth)) {
       out.push(
@@ -1300,7 +1245,7 @@ function buildFacturacionesInner(
       pay_by_iso: payByIso,
       pay_by_source,
       facturado,
-      facturado_foreign: facturadoForeignEntries(accountId, frame, billedForeign),
+      facturado_foreign: facturadoForeignEntries(accountId, billedForeign),
       facturado_total: facturadoTotal,
       cuota_a_pagar: cuotaAPagar,
       deuda_en_cuotas: deudaEnCuotas(billingMonth),
@@ -1364,15 +1309,16 @@ function openFacturacionRow(
   nextCycle = false
 ): CcFacturacionRow {
   const cuotaAPagar = cuotaAPagarNext > 0 ? cuotaAPagarNext : null;
-  const facturadoTotal = openMonthFacturadoTotal(accountId, billingMonth, cuotaAPagar ?? 0, REAL_DEBT_FRAME_RATES);
-  // What the open cycle bills per foreign currency: its lines in that currency (manually-entered
-  // purchases too), split out of the total so each shows as its own stacked bar instead of being
-  // lumped into the frame's facturado; a currency no line has landed in yet bills 0 (or the bucket's own
-  // header derivation in that currency — the slot path's rule).
-  const lines = openCycleForeignFacturado(accountId, frame, billingMonth, REAL_DEBT_FRAME_RATES);
-  // Every currency counts in the split, the card's or not (a foreign bucket's own header too).
+  const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar ?? 0);
+  const facturadoTotal = open.total;
+  // What the open cycle bills per stream after the frame's: its lines in that stream (manually-entered
+  // purchases too), each its own stacked bar instead of being lumped into the frame's facturado; a
+  // stream no line has landed in yet bills 0 (or the slot's own statement in that currency — the slot
+  // path's rule).
+  const lines = openCycleForeignFacturado(accountId, open);
+  // Every currency counts in the split, the card's streams or not (a statement's own header too).
   const billed = new Map(
-    [...new Set([...slotForeign.keys(), ...cardForeignCurrencies(accountId, frame), ...lines.keys()])].map(
+    [...new Set([...slotForeign.keys(), ...otherStreams(accountId).map((s) => s.currency), ...lines.keys()])].map(
       (c): [string, { amount: number; frame: number }] => [c, lines.get(c) ?? slotForeign.get(c) ?? { amount: 0, frame: 0 }]
     )
   );
@@ -1388,7 +1334,7 @@ function openFacturacionRow(
     pay_by_iso: payByIso,
     pay_by_source: payByIso ? "derived" : null,
     facturado: roundToCurrency(facturadoTotal - foreignInFrame, frame),
-    facturado_foreign: facturadoForeignEntries(accountId, frame, billed),
+    facturado_foreign: facturadoForeignEntries(accountId, billed),
     facturado_total: facturadoTotal,
     cuota_a_pagar: cuotaAPagar,
     deuda_en_cuotas: deudaEnCuotas,
@@ -1407,7 +1353,7 @@ function provisionalFacturacionRow(
   cuotaAPagarNext: number,
   deudaEnCuotas: number | null
 ): CcFacturacionRow {
-  const pv = provisionalFacturado(accountId, frame, billingMonth, cuotaAPagarNext, REAL_DEBT_FRAME_RATES);
+  const pv = provisionalFacturado(accountId, frame, billingMonth, cuotaAPagarNext);
   return {
     billing_month: billingMonth,
     close_date: pv.close_ddmmyyyy,
@@ -1416,7 +1362,7 @@ function provisionalFacturacionRow(
     pay_by_iso: pv.pay_by_iso,
     pay_by_source: pv.pay_by_iso ? "derived" : null,
     facturado: pv.facturado,
-    facturado_foreign: facturadoForeignEntries(accountId, frame, pv.foreign),
+    facturado_foreign: facturadoForeignEntries(accountId, pv.foreign),
     facturado_total: pv.total,
     cuota_a_pagar: cuotaAPagarNext > 0 ? cuotaAPagarNext : null,
     deuda_en_cuotas: deudaEnCuotas,

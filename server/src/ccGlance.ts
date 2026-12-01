@@ -344,7 +344,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     pendingCuotaPurchases: pendingCuotaPurchaseLines(accountId),
     nextCycles: facturaciones
       .filter((f) => f.is_next_cycle)
-      .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNet(accountId, f.billing_month) })),
+      .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNet(accountId, f.billing_month, billingCurrency) })),
     cupos: getCreditCardAccountConfig(accountId).cupo,
     toBillingCurrency: billingCurrencyConverter(today, billingCurrency),
   });

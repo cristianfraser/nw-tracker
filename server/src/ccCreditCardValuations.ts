@@ -8,7 +8,7 @@ import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { billingDetailBaseForAccount, billingDetailCacheForAccount, planScheduleMonths } from "./ccBillingDetailCache.js";
-import { ccCupoFrame, ccStatementOwedByCurrencyByMonth, type CcCupoFrame } from "./ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, ccCupoFrame, type CcCupoFrame } from "./ccBillingViews.js";
 import { planCount } from "./cards/purchases.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
@@ -203,10 +203,11 @@ export function ccLedgerStatementClosingPointsFrame(
 }
 
 /**
- * {@link ccLedgerStatementClosingPointsFrame} per currency: the same months and the same statement
- * frame, split into the billing frame currency and each foreign side
- * (`ccStatementOwedByCurrencyByMonth`, frame first). A month the split has no row for is its cupo en
- * cuotas, all in the frame. The month-end anchors the owed walk starts from.
+ * {@link ccLedgerStatementClosingPointsFrame} per stream: the same months and the same statement
+ * frame, each stream's balance in its own currency (`buildBillingDetailByMonthWithOwed`: the native
+ * sums the builder accumulates beside the frame figure, every stream of the card, the frame first).
+ * A month the detalle has no row for is its cupo en cuotas, all in the frame stream. The month-end
+ * anchors the owed walk starts from.
  */
 export function ccLedgerStatementClosingPointsNative(
   accountId: number
@@ -215,7 +216,7 @@ export function ccLedgerStatementClosingPointsNative(
   const { payload, detail } = billingDetailCacheForAccount(accountId);
   const scheduleMonths = payload ? planScheduleMonths(payload) : [];
   const ledgerMonths = payload?.months ?? [];
-  const owedByMonth = ccStatementOwedByCurrencyByMonth(accountId, scheduleMonths);
+  const { owedByMonth } = buildBillingDetailByMonthWithOwed(accountId, scheduleMonths);
   const months = [
     ...new Set([...ledgerMonths.map((h) => h.month), ...detail.map((d) => d.billing_month)]),
   ].sort((a, b) => a.localeCompare(b));

@@ -3,7 +3,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { listCcBillingMonthBalances, normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillingCloses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
-import { buildBillingDetailByMonth, buildFacturaciones, ccStatementOwedByCurrencyByMonth, facturadoForeignIn } from "./ccBillingViews.js";
+import { buildBillingDetailByMonth, buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
 import { recordManualCardPayment } from "./ccManualPayments.js";
 import { computeCcTraspasoDeudaPairsForAccount, relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { convertCurrency } from "./rates.js";
@@ -188,8 +188,8 @@ for (const fx of FIXTURES) {
       expect(detail.find((r) => r.billing_month === monthB)!.total_facturado).toBe(80);
     });
 
-    it("splits the statement frame into the currency it is owed in", () => {
-      const owed = ccStatementOwedByCurrencyByMonth(cardId, []);
+    it("keeps the statement frame's balance in the currency it is owed in", () => {
+      const owed = buildBillingDetailByMonthWithOwed(cardId, []).owedByMonth;
       // March's month-end: the 200 billed, the purchase of the next cycle, less the payment and the header leg.
       expect(owed.get(monthA)).toEqual({ [fx.currency]: expect.closeTo(200 + 80 - 150 - 30, 2) });
     });

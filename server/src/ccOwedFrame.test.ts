@@ -55,7 +55,7 @@ function dollarCardOwed(): CcOwedByCurrency {
     last_closed_billing_month: "2026-10",
     close_iso: "2026-10-25",
     frame: "usd",
-    foreign_currencies: ["eur"],
+    streams: ["usd", "eur"],
     facturado: new Map([
       ["usd", 1_200.5],
       ["eur", 40],
@@ -95,7 +95,7 @@ describe("ccOwedByCurrency's assembly in a dollar frame with a euro side", () =>
       last_closed_billing_month: null,
       close_iso: null,
       frame: "usd",
-      foreign_currencies: ["eur"],
+      streams: ["usd", "eur"],
       facturado: new Map(),
       lines: [],
       installment_remainder: { amount: 0, cuotas: 0 },

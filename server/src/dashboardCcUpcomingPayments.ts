@@ -3,8 +3,8 @@ import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
-import { cardForeignCurrencies, foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
+import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
@@ -250,7 +250,7 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
     framePaid.push({ date_iso: e.pago_iso, amount: e.amount });
   }
   const paid: Record<string, CcCardPayment[]> = { [frame]: framePaid };
-  for (const currency of cardForeignCurrencies(accountId, frame)) {
+  for (const { currency } of cardStreams(accountId).filter((s) => !s.frame)) {
     paid[currency] = foreignDebtPaymentsForAccount(accountId, currency, frame).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
   }
   const open = facturaciones.find((f) => f.is_open_month);

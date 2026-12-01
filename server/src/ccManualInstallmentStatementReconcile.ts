@@ -20,7 +20,7 @@ import { noteCardLineEvidence, withCardLineSession } from "./cards/lineWriteSess
 import { cardStatementKey, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { dayWithinWindow, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { debtFrameAmount, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
+import { debtFrameAmount } from "./ccExpenseAmountClp.js";
 
 const findStmtId = db.prepare(
   `SELECT id FROM cc_statements
@@ -100,7 +100,7 @@ function installmentLinesForStatement(statementId: number, statementDate: string
     const pesos = (v: number | null): number | null =>
       v == null || currency === frame
         ? v
-        : debtFrameAmount(v, currency, frame, parseDdMmYyToIso(statementDate), REAL_DEBT_FRAME_RATES, `card line ${line.id} (statement ${statementDate})`);
+        : debtFrameAmount(v, currency, frame, parseDdMmYyToIso(statementDate), `card line ${line.id} (statement ${statementDate})`);
     return { ...line, amount_clp: pesos(amount), valor_cuota_mensual_clp: pesos(cuota_amount) };
   });
 }

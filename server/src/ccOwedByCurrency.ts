@@ -2,7 +2,7 @@ import { ymCompare } from "./calendarMonth.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardLineNativeAmount } from "./ccExpenseAmountClp.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { cardBillingCurrency, cardForeignCurrencies } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { findLines, supersededOneShotLineIds } from "./cards/purchases.js";
@@ -31,9 +31,9 @@ export type CcOwedByCurrency = {
   /** The card's billing frame currency (`cardBillingCurrency`) and what it owes in it, to its coin. */
   frame: CcFrameOwed;
   /**
-   * Each other currency the card owes in (every foreign currency it bills in, `cardForeignCurrencies`
-   * — dollars for the Chilean issuers —, and every currency its latest closed facturación bills or a
-   * later line is in), to the currency's coin: no plans, so no remainder.
+   * Each other stream of the card (`cardStreams` after the frame — dollars for the Chilean issuers —,
+   * and every currency its latest closed facturación bills or a later line is in), to the currency's
+   * coin: no plans in those streams yet (docs/card-statement-streams-plan.md S3b), so no remainder.
    */
   foreign: Record<string, CcForeignOwed>;
 };
@@ -69,10 +69,10 @@ export type CcOwedByCurrencyInputs = {
   account_id: number;
   last_closed_billing_month: string | null;
   close_iso: string | null;
-  /** The card's billing frame currency. */
+  /** The card's billing frame currency (its frame stream's). */
   frame: string;
-  /** The foreign currencies the card bills in: each gets an entry, even at zero. */
-  foreign_currencies: readonly string[];
+  /** The card's streams' currencies (`cardStreams`, the frame first): each gets an entry, even at zero. */
+  streams: readonly string[];
   /** What the latest closed facturación billed, per currency (the frame's included); none before the first close. */
   facturado: ReadonlyMap<string, number>;
   /** Every later line and annulled purchase, each in its own currency (signed). */
@@ -82,44 +82,40 @@ export type CcOwedByCurrencyInputs = {
 };
 
 /**
- * The pure core of {@link ccOwedByCurrency}: the frame block (each line to the frame's coin, as the
- * bank books it, then summed) and one block per other currency (summed, then to its coin).
+ * The pure core of {@link ccOwedByCurrency}, one rule per stream: what its latest closed facturación
+ * billed in it, plus its later lines (each to the stream's coin, as the bank books it, then summed),
+ * plus — in the frame stream, the one with plans — the plan remainder; each stream's total to its
+ * coin. The frame stream is the `frame` block, every other one a `foreign` entry.
  */
 export function assembleCcOwedByCurrency(inp: CcOwedByCurrencyInputs): CcOwedByCurrency {
   const { frame } = inp;
-  let linesFrame = 0;
-  const linesForeign = new Map<string, number>();
+  const linesByStream = new Map<string, number>();
   for (const l of inp.lines) {
-    if (l.currency === frame) linesFrame += roundToCurrency(l.amount, frame);
-    else linesForeign.set(l.currency, (linesForeign.get(l.currency) ?? 0) + l.amount);
+    linesByStream.set(l.currency, (linesByStream.get(l.currency) ?? 0) + roundToCurrency(l.amount, l.currency));
   }
-  const facturadoFrame = roundToCurrency(inp.facturado.get(frame) ?? 0, frame);
-  linesFrame = roundToCurrency(linesFrame, frame);
   const remainder = inp.installment_remainder.amount;
+  const block = (currency: string, planRemainder: number) => {
+    const facturado = roundToCurrency(inp.facturado.get(currency) ?? 0, currency);
+    const lines = roundToCurrency(linesByStream.get(currency) ?? 0, currency);
+    return { facturado, open_cycle_lines: lines, total: roundToCurrency(facturado + planRemainder + lines, currency) };
+  };
 
   const foreign: Record<string, CcForeignOwed> = {};
-  const currencies = [...inp.foreign_currencies, ...inp.facturado.keys(), ...linesForeign.keys()];
-  for (const currency of new Set(currencies.filter((c) => c !== frame))) {
-    const facturado = inp.facturado.get(currency) ?? 0;
-    const lines = linesForeign.get(currency) ?? 0;
-    foreign[currency] = {
-      facturado: roundToCurrency(facturado, currency),
-      open_cycle_lines: roundToCurrency(lines, currency),
-      total: roundToCurrency(facturado + lines, currency),
-    };
-  }
+  const currencies = [...inp.streams, ...inp.facturado.keys(), ...linesByStream.keys()];
+  for (const currency of new Set(currencies.filter((c) => c !== frame))) foreign[currency] = block(currency, 0);
 
+  const frameBlock = block(frame, remainder);
   return {
     account_id: inp.account_id,
     last_closed_billing_month: inp.last_closed_billing_month,
     close_iso: inp.close_iso,
     frame: {
       currency: frame,
-      facturado: facturadoFrame,
+      facturado: frameBlock.facturado,
       installment_remainder: remainder,
       remaining_cuotas: inp.installment_remainder.cuotas,
-      open_cycle_lines: linesFrame,
-      total: roundToCurrency(facturadoFrame + remainder + linesFrame, frame),
+      open_cycle_lines: frameBlock.open_cycle_lines,
+      total: frameBlock.total,
     },
     foreign,
   };
@@ -141,7 +137,7 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
     if (!row) {
       throw new Error(`Account ${accountId}: no facturación row for the closed month ${lastClosed}`);
     }
-    // A currency the facturación never billed carries no figure: nothing owed in it.
+    // A stream the facturación never billed carries no figure: nothing owed in it.
     facturado.set(frame, row.facturado ?? 0);
     for (const f of row.facturado_foreign) {
       if (f.currency === frame) {
@@ -180,7 +176,7 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
     last_closed_billing_month: lastClosed,
     close_iso: lastClosed ? closeDateForBillingMonth(accountId, lastClosed).close_iso : null,
     frame,
-    foreign_currencies: cardForeignCurrencies(accountId, frame),
+    streams: cardStreams(accountId).map((s) => s.currency),
     facturado,
     lines,
     installment_remainder: { amount: remainder.amount_clp, cuotas: remainder.cuotas },

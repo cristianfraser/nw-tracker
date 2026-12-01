@@ -223,7 +223,7 @@ export function foreignDebtPaymentsForAccount(
 export type CcForeignPaymentLine = { statement_line_id: number; date_iso: string | null; amount: number };
 
 /**
- * What a foreign payment line in `currency` (`isCcForeignPaymentLine` in `ccForeignStatementBilled.ts`)
+ * What a foreign payment line in `currency` (a settlement credit, `isSettlementCreditLine` in `ccForeignStatementBilled.ts`)
  * shows in the card's billing frame (`cardBillingCurrency`): what was actually paid for it. It is
  * printed on the statement after the facturación it pays, so the rate of the facturación whose
  * statement prints it is the wrong one. In order:
@@ -280,9 +280,6 @@ export function foreignPaymentLineFrameResolver(
     return roundToCurrency(line.amount * facturacionRate(paid.billing_month), frame);
   };
 }
-
-/** Moved to `cards/cardCurrencies.ts` (the owed map seeds its foreign sides with it); re-exported for its readers here. */
-export { cardForeignCurrencies } from "./cards/cardCurrencies.js";
 
 /** Whether the card ever billed in `currency` — only then do its facturaciones need a rate for it. */
 export function accountHasStatementsIn(accountId: number, currency: string): boolean {

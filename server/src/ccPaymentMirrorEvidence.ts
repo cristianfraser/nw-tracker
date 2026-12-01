@@ -19,8 +19,8 @@
  * Reads the payment lines through the purchases module (view 5) and the statement headers itself.
  */
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
-import { requireHeaderPagoIso } from "./ccPaymentLines.js";
 import { framePaymentLines, foreignDebtAbonoLines } from "./cards/purchases.js";
+import { headerPaymentEvents } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
@@ -71,15 +71,7 @@ export type CcPaymentEvidenceRow = CcPaymentIdentity & {
   key: string;
 };
 
-// Every statement's header payment; `listCcPaymentEvidenceRows` keeps those of the card's frame.
-const stmtHeaderPayments = db.prepare(
-  `SELECT s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name, s.statement_date,
-          s.currency, s.monto_pagado_anterior AS amt, s.monto_pagado_anterior_date AS pago_iso
-   FROM cc_statements s
-   JOIN accounts a ON a.id = s.account_id
-   WHERE s.monto_pagado_anterior IS NOT NULL AND s.monto_pagado_anterior_date IS NOT NULL
-     AND (@account_id IS NULL OR s.account_id = @account_id)`
-);
+const stmtAccountName = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
 
 // The dated legs of a header payment the statement printed without a date (migration 213), each on
 // the statement row of its close in its currency (the lowest id when the statement has several
@@ -99,10 +91,11 @@ const stmtHeaderLegs = db.prepare(
 /**
  * Every row carrying a card payment, on one card or all of them, each in the currency of the debt
  * it paid with its amount in that currency: the payment lines in the card's billing frame
- * (`cardBillingCurrency`), the dated header payments of the frame's statements and the dated legs
- * of undated ones (`cc_header_payment_legs`, in their own currency) — the same payment lines
+ * (`cardBillingCurrency`), the dated header payments of every stream's statements
+ * (`headerPaymentEvents`) and the dated legs of undated ones (`cc_header_payment_legs`, in their own
+ * currency) — the same payment lines
  * (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
- * `listFramePaymentEventsForAccount` — then the foreign sides' ABONO DE DIVISAS lines. Lines come
+ * `listStreamPaymentEventsForAccount` — then the foreign sides' ABONO DE DIVISAS lines. Lines come
  * before headers, so a reader keeping the first row per key prefers the line.
  */
 export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidenceRow[] {
@@ -137,29 +130,28 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       label: (r.merchant ?? "PAGO").trim(),
     });
   }
-  for (const r of stmtHeaderPayments.all(params) as {
-    statement_id: number;
-    source_pdf: string;
-    account_id: number;
-    account_name: string;
-    statement_date: string;
-    currency: string;
-    amt: number;
-    pago_iso: string;
-  }[]) {
-    if (r.currency !== frameOf(r.account_id)) continue;
-    const amount = roundToCurrency(Math.abs(r.amt), r.currency);
-    if (amount === 0) continue;
+  // Every stream's dated header payments, one reader (`headerPaymentEvents`), each in the currency of
+  // the debt it paid: its statement's.
+  const names = new Map<number, string>();
+  const nameOf = (id: number): string => {
+    let name = names.get(id);
+    if (name == null) {
+      name = (stmtAccountName.get(id) as { name: string }).name;
+      names.set(id, name);
+    }
+    return name;
+  };
+  for (const h of headerPaymentEvents(accountId ?? null, null, { dated: true }).headers) {
     push({
       kind: "header",
-      id: r.statement_id,
-      statement_id: r.statement_id,
-      source_pdf: r.source_pdf,
-      cc_account_id: r.account_id,
-      cc_account_name: r.account_name,
-      pago_iso: requireHeaderPagoIso(r.statement_date, r.pago_iso),
-      currency: r.currency,
-      amount,
+      id: h.statement_id,
+      statement_id: h.statement_id,
+      source_pdf: h.source_pdf,
+      cc_account_id: h.account_id,
+      cc_account_name: nameOf(h.account_id),
+      pago_iso: h.paid_on!,
+      currency: h.currency,
+      amount: h.amount,
       label: "MONTO CANCELADO",
     });
   }

@@ -4,7 +4,6 @@ import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { feedCloseStatementMismatches } from "./ccBillingCloses.js";
-import { splitStatementFrameByCurrency } from "./ccBillingViews.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { type CcReconcileRow } from "./ccStatementImportReconcile.js";
@@ -215,17 +214,6 @@ describe("a card billed in another frame than pesos has a billing ledger without
     }
     const today = accountTodayValue(atlantic)!;
     for (const unit of UNITS) expect(todayValueInUnit(atlantic, today, unit)).not.toBeNull();
-  });
-});
-
-describe("the statement-frame split's exactness bound", () => {
-  const mid = new Map([["2026-01", 1000]]);
-  const leg = { currency: "uf", lo: new Map([["2026-01", 900]]), hi: new Map([["2026-01", 1100]]) };
-  it("refuses a foreign currency with more minor digits than the frame's + 2", () => {
-    expect(() => splitStatementFrameByCurrency("clp", mid, [leg], "vitest")).toThrow(/UF is counted in 4 minor digits/);
-  });
-  it("splits it in a frame counted to the cent", () => {
-    expect(splitStatementFrameByCurrency("usd", mid, [leg], "vitest").get("2026-01")).toEqual({ usd: 0, uf: 1 });
   });
 });
 

@@ -19,7 +19,7 @@
 
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
-import { debtFrameAmount, REAL_DEBT_FRAME_RATES } from "./ccExpenseAmountClp.js";
+import { debtFrameAmount } from "./ccExpenseAmountClp.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -171,7 +171,7 @@ export function traspasoToLegInFrame(
   what: string
 ): number {
   if (to.currency === frame) return roundToCurrency(to.amount, frame);
-  return debtFrameAmount(to.amount, to.currency, frame, frameDateIso, REAL_DEBT_FRAME_RATES, what);
+  return debtFrameAmount(to.amount, to.currency, frame, frameDateIso, what);
 }
 
 /**

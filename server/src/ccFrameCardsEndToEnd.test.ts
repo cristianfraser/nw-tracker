@@ -4,7 +4,7 @@ import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { judgeBankCupo } from "./ccBankCupoCheck.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
-import { ccStatementOwedByCurrencyByMonth, facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
@@ -348,7 +348,7 @@ for (const c of FRAME_CARDS) {
       expect(detail.find((r) => r.billing_month === monthOf(c.id, CLOSE_1))!.total_facturado).toBe(F1);
       expect(detail.find((r) => r.billing_month === monthOf(c.id, CLOSE_2))!.total_facturado).toBe(F2);
       // The statement frame is all in the card's currency.
-      expect(ccStatementOwedByCurrencyByMonth(c.id, []).get(monthOf(c.id, CLOSE_2))).toEqual({ [c.currency]: F2 });
+      expect(buildBillingDetailByMonthWithOwed(c.id, []).owedByMonth.get(monthOf(c.id, CLOSE_2))).toEqual({ [c.currency]: F2 });
     });
 
     it("serves its card payload in its currency: cupo, an empty cuota schedule, the historial, no proxy", () => {
@@ -506,8 +506,8 @@ for (const c of FRAME_CARDS) {
 }
 
 describe("a dollar card with a euro side (atlantic)", () => {
-  it("splits its statement frame: the dollars the residual, the euros their own side", () => {
-    const owed = ccStatementOwedByCurrencyByMonth(atlantic, []);
+  it("keeps its statement frame per stream: the dollars, the euros their own side (the figures the affine split gave)", () => {
+    const owed = buildBillingDetailByMonthWithOwed(atlantic, []).owedByMonth;
     expect(owed.get(monthOf(atlantic, CLOSE_1))).toEqual({ usd: 50, eur: 100 });
     expect(owed.get(monthOf(atlantic, CLOSE_2))).toEqual({ usd: 20, eur: 40 });
   });

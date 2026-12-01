@@ -66,6 +66,7 @@ import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { generalRuleCategoryIdReaching } from "./expenseCategoryRules.js";
 import { db } from "./db.js";
+import { headerPaymentEvents } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { findLines, planRows } from "./cards/purchases.js";
@@ -293,16 +294,13 @@ function paidBetween(accountId: number, fromIso: string, toIso: string): number 
   return paid;
 }
 
-/** A statement of the card in its frame prints `amount` as the previous period's payment. */
+/**
+ * A statement of the card's frame stream prints `amount` as the previous period's payment, dated or
+ * not (`headerPaymentEvents`): a facturado and its payment are in the paid card's frame.
+ */
 function headerNamesPayment(accountId: number, amount: number): boolean {
   const frame = cardBillingCurrency(accountId);
-  const rows = db
-    .prepare(
-      `SELECT monto_pagado_anterior AS paid FROM cc_statements
-       WHERE account_id = ? AND currency = ? AND monto_pagado_anterior IS NOT NULL`
-    )
-    .all(accountId, frame) as { paid: number }[];
-  return rows.some((r) => Math.abs(roundToCurrency(r.paid, frame)) === amount);
+  return headerPaymentEvents(accountId, frame, { dated: false }).headers.some((h) => h.amount === amount);
 }
 
 /** A recorded charge's flow still holds the one-shot purchase it recorded. */

@@ -27,7 +27,7 @@
  *     per-format semantics this feed does not reproduce (e.g. the WorldMember «saldo
  *     anterior» 4.xxx.xxx vs the feed's SaldoAnterior 2.xxx.xxx = previous facturado).
  *   - The international RESPUESTA is all nulls (verified on an active card), so USD
- *     statements carry line data only; `facturadoFromStatement` falls back to line sums.
+ *     statements carry line data only; `streamStatementFacturado` falls back to line sums.
  */
 import type { CardLineRemovedWithoutPair, CardStatementCurrency, CardStatementLine } from "nw-tracker-contracts";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";

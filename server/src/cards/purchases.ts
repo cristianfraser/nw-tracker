@@ -917,6 +917,17 @@ export function framePaymentLines(accountId?: number): CardPaymentLine[] {
     .map(({ statement_currency: _currency, ...r }) => r);
 }
 
+/**
+ * The payment lines of one stream of a card (`currency`): one-shot credits on its statements (open
+ * buckets included) whose stored kind is a payment (`card_payment`). {@link framePaymentLines} is
+ * the frame stream's, of every card.
+ */
+export function paymentLinesInStream(accountId: number, currency: string): CardPaymentLine[] {
+  return (stmtSameCurrencyPaymentLines.all({ account_id: accountId }) as (CardPaymentLine & { statement_currency: string })[])
+    .filter((r) => r.statement_currency === currency)
+    .map(({ statement_currency: _currency, ...r }) => r);
+}
+
 // Matched by the LINE's currency, not the statement's — the open web-paste bucket is a frame-currency
 // statement that carries the foreign lines too, and an abono must be pairable the day the feed
 // delivers it. Traspaso-linked abonos are not payments: they reclassify foreign debt onto the frame
@@ -1249,6 +1260,27 @@ export function linesOfClose(accountId: number, statementDate: string): BilledLi
        WHERE s.account_id = ? AND s.statement_date = ?`
     )
     .all(accountId, statementDate) as BilledLine[];
+}
+
+/**
+ * A statement row's OWN lines (by `statement_id`, never by date: a co-dated twin in another
+ * currency, or another bucket of the month, is not this statement's), cuotas included, as the
+ * facturado sums read them, with the statement's card, date and currency.
+ */
+export function billingLinesOfStatement(
+  statementId: number
+): (BilledLine & { account_id: number; statement_date: string })[] {
+  return db
+    .prepare(
+      `SELECT l.id, l.kind, l.merchant, l.installment_flag, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd,
+              s.currency AS statement_currency,
+              ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
+              l.amount, l.currency, l.cuota_amount, s.account_id, s.statement_date
+       FROM cc_statement_lines l
+       JOIN cc_statements s ON s.id = l.statement_id
+       WHERE l.statement_id = ?`
+    )
+    .all(statementId) as (BilledLine & { account_id: number; statement_date: string })[];
 }
 
 /** A statement row's own lines, with their stored kind. */

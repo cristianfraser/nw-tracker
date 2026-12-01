@@ -95,9 +95,9 @@ describe("one open bucket per card currency", () => {
     expect(again.skipped_duplicate).toBe(3);
     expect(["FARMACIA S1", "CLOUD S1"].map((m) => lineOn(m).dedupe_key)).toEqual(keys);
     expect(buckets()).toHaveLength(2);
-    // The open month's statement slot is the primary bucket.
+    // Each bucket stands in the month's slot as its own stream's statement (docs/card-statement-streams-plan.md S2).
     expect(statementSlotsByBillingMonth(accountId).get("2026-06")?.get("clp")?.source_pdf).toBe(openWebPasteSourcePdf("2026-06", "clp"));
-    expect(statementSlotsByBillingMonth(accountId).get("2026-06")?.has("usd")).toBe(false);
+    expect(statementSlotsByBillingMonth(accountId).get("2026-06")?.get("usd")?.source_pdf).toBe(openWebPasteSourcePdf("2026-06", "usd"));
   });
 
   it("a dollar-only listing brings the month's peso bucket along, empty", () => {

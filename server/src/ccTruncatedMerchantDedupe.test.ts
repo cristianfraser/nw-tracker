@@ -118,8 +118,10 @@ describe("isPendingAuthorizationOf", () => {
 
 describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (web-paste bucket)", () => {
   let accountId = 0;
-  let statementId = 0;
+  // The month's open buckets, one per currency (a line is in its statement's currency).
+  const bucketIds: Record<string, number> = {};
   const ids: Record<string, number> = {};
+  const linesOfBuckets = `SELECT id FROM cc_statement_lines WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'import:web-paste|open|2026-09|%')`;
 
   function insertLine(
     key: string,
@@ -135,7 +137,7 @@ describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (we
          ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
       )
       .run(
-        statementId,
+        bucketIds[amount.usd != null ? "usd" : "clp"],
         transactionDate,
         merchant,
         amount.usd ?? amount.clp ?? 0,
@@ -155,14 +157,16 @@ describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (we
     accountId = id;
     wipeVitestCcFixtureData();
 
-    const r = db
-      .prepare(
-        `INSERT INTO cc_statements (
-           account_id, card_group, source_pdf, statement_date, card_last4, layout, currency
-         ) VALUES (?, 'santander', 'import:web-paste|open|2026-09|clp', '20/09/2026', '0000', 'compact', 'clp')`
-      )
-      .run(accountId);
-    statementId = Number(r.lastInsertRowid);
+    for (const currency of ["clp", "usd"]) {
+      const r = db
+        .prepare(
+          `INSERT INTO cc_statements (
+             account_id, card_group, source_pdf, statement_date, card_last4, layout, currency
+           ) VALUES (?, 'santander', ?, '20/09/2026', '0000', 'compact', ?)`
+        )
+        .run(accountId, `import:web-paste|open|2026-09|${currency}`, currency);
+      bucketIds[currency] = Number(r.lastInsertRowid);
+    }
 
     // Rule 2: pending short name → settled name + terminal code (same date, same cents).
     insertLine("chana_pending", "VITEST CHANA", "30/8/2026", { usd: 136.89 });
@@ -223,10 +227,7 @@ describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (we
   });
 
   it("plans only the shorter rows, carrying them to the fuller one, and is idempotent", () => {
-    const before = db
-      .prepare(`SELECT COUNT(*) AS c FROM cc_statement_lines WHERE statement_id = ?`)
-      .get(statementId) as { c: number };
-    expect(before.c).toBe(14);
+    expect(db.prepare(linesOfBuckets).all(accountId)).toHaveLength(14);
 
     const result = planTruncatedMerchantDuplicateRemoval(accountId);
     expect([...result.deleteLineIds].sort((a, b) => a - b)).toEqual(
@@ -247,8 +248,8 @@ describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (we
 
     const remaining = (
       db
-        .prepare(`SELECT id FROM cc_statement_lines WHERE statement_id = ? ORDER BY id`)
-        .all(statementId) as { id: number }[]
+        .prepare(`${linesOfBuckets} ORDER BY id`)
+        .all(accountId) as { id: number }[]
     ).map((r) => r.id);
     expect(remaining).toEqual(
       [

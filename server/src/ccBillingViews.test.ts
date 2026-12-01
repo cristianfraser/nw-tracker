@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import {
   billingDetailBalance,
   buildBillingDetailByMonth,
+  buildBillingDetailByMonthWithOwed,
   buildFacturaciones,
   facturadoFromOpenMonthStatementLines,
   paymentAbonosForBillingMonth,
@@ -14,11 +15,9 @@ import {
   ledgerFacturadoClpForBillingMonth,
 } from "./ccInstallmentLedgerDb.js";
 import { latestCreditCardBillingBalanceTotalClp } from "./ccCreditCardValuations.js";
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { currencyMinorDigits } from "./displayUnits.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
-import { debtFrameRates } from "./ccExpenseAmountClp.js";
-import { cardForeignCurrencies } from "./ccFacturacionForeignRate.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardStreams } from "./cards/cardCurrencies.js";
 import {
   ensureVitestCreditCardFixtures,
   getVitestSantanderCcMasterAccountId,
@@ -114,27 +113,26 @@ describe("projected future billing months", () => {
 });
 
 /**
- * The open row's balance is the card's owed today, currency by currency. The row is in the
- * statement frame (each foreign amount at its facturación's debt-frame rate) while today's value
- * converts at today's debt-side rate, so the two pesos figures differ whenever the card owes a
- * foreign currency. With every foreign currency at one stand-in rate both sides are the same
- * sum: pesos owed + Σ foreign owed × rate.
+ * The open row's balance is the card's owed today, stream by stream. The row's frame figure is in
+ * the statement frame (each amount of another stream at its facturación's debt-frame rate) while
+ * today's value converts at today's debt-side rate, so the two frame figures differ whenever the card
+ * owes another currency; per stream (`buildBillingDetailByMonthWithOwed`, each in its own currency)
+ * both are what the card owes in it.
  */
 function expectOpenRowIsOwedTodayPerCurrency(
   accountId: number,
   ledgerMonths: Parameters<typeof buildBillingDetailByMonth>[1],
   openBillingMonth: string
 ): void {
-  const RATE = 1000;
-  const foreign = cardForeignCurrencies(accountId, cardBillingCurrency(accountId));
-  const atUniformRates = buildBillingDetailByMonth(accountId, ledgerMonths, debtFrameRates(foreign.map((c) => [c, RATE] as const)));
-  const openRow = atUniformRates.find((d) => d.billing_month === openBillingMonth);
+  const openOwed = buildBillingDetailByMonthWithOwed(accountId, ledgerMonths).owedByMonth.get(openBillingMonth);
   const owed = ccOwedByCurrencyAtYmd(accountId, chileDate.chileCalendarTodayYmd());
-  if (!openRow || !owed) throw new Error("the Vitest person's card lacks the state this test reads");
-  const unknown = Object.keys(owed.owed).filter((c) => !isHomeCurrency(c) && !foreign.includes(c));
+  if (!openOwed || !owed) throw new Error("the Vitest person's card lacks the state this test reads");
+  const streams = cardStreams(accountId).map((s) => s.currency);
+  const unknown = Object.keys(owed.owed).filter((c) => !streams.includes(c));
   if (unknown.length > 0) throw new Error(`the card owes ${unknown.join(", ")}, which it does not bill in`);
-  const expected = (owed.owed[HOME_CURRENCY] ?? 0) + foreign.reduce((sum, c) => sum + (owed.owed[c] ?? 0) * RATE, 0);
-  expect(openRow.balance_statement).toBe(Math.round(expected));
+  for (const currency of streams) {
+    expect(openOwed[currency], currency).toBeCloseTo(owed.owed[currency] ?? 0, currencyMinorDigits(currency));
+  }
 }
 
 /**

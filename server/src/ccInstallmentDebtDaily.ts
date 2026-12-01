@@ -22,7 +22,7 @@ import {
 } from "./ccBillingViews.js";
 import {
   computeCuotaRetirements,
-  listFramePaymentEventsForAccount,
+  listStreamPaymentEventsForAccount,
   type CuotaRetirementMonth,
 } from "./ccCuotaRetirement.js";
 import { planPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
@@ -175,7 +175,7 @@ function ccInstallmentDebtEvents(
     if (!seen.has(f.billing_month)) months.push(monthInput(f.billing_month, 0));
   }
 
-  const { drops } = computeCuotaRetirements(months, listFramePaymentEventsForAccount(accountId), currencyMinorDigits(frame));
+  const { drops } = computeCuotaRetirements(months, listStreamPaymentEventsForAccount(accountId, frame), currencyMinorDigits(frame));
   const events: CcPlanDebtEvent[] = [...purchases.map((p) => ({ ...p })), ...pending];
   for (const d of drops) events.push({ iso: d.iso, amount: -d.amount });
   return { frame, events, facturaciones };

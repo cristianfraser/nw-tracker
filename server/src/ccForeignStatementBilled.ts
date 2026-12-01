@@ -1,35 +1,70 @@
-import { linesOfStatement } from "./cards/purchases.js";
+import { billingLinesOfStatement, supersededOneShotLineIds } from "./cards/purchases.js";
 import { isCardDebtSettlementKind, requireStoredCardLineKind } from "./cards/lineKinds.js";
+import { balanceUsdFxDateIso } from "./cards/debtFxDate.js";
+import { isInstallmentContractSummaryMerchant, redundantInstallmentSummaryLineIds } from "./ccInstallmentLineDedupe.js";
 import { currencyMinorDigits } from "./displayUnits.js";
 
 /**
- * A card line that pays its debt in a foreign currency: a credit (negative `amount`, in its own
- * currency) whose stored kind (`cards/lineKinds.ts`) is a payment (ABONO DE DIVISAS, a PAGO or
- * MONTO CANCELADO in that currency) or a traspaso de deuda's foreign leg.
+ * A settlement credit: a card line that pays billed debt — a credit (negative `amount`, in its own
+ * currency) whose stored kind (`cards/lineKinds.ts`) is a payment (PAGO, MONTO CANCELADO, ABONO,
+ * ABONO DE DIVISAS) or a traspaso de deuda leg. It settles the facturación before the one whose
+ * statement prints it, so no statement bills it — in every currency of a card alike.
  */
-export function isCcForeignPaymentLine(line: { id: number; kind: string | null; amount: number }): boolean {
+export function isSettlementCreditLine(line: { id: number; kind: string | null; amount: number }): boolean {
   if (!(line.amount < 0)) return false;
   return isCardDebtSettlementKind(requireStoredCardLineKind(line.kind, line.id));
 }
 
 /**
- * What a statement in a foreign currency that prints no total billed, read from its lines: every
- * charge and credit of the period, net, with the payments of the previous facturación left out —
- * they settle that one, they are not billed in this one ({@link isCcForeignPaymentLine}). The
- * Santander international statement JSON is such a statement (its header is all nulls); where the
- * card feed showed the close, `feedCloseStatementMismatches` holds this figure to the feed's SALDO
- * INICIAL. A line not in the statement's currency throws.
+ * What a statement bills by its OWN lines (docs/card-statement-streams-plan.md §A, one rule for
+ * every currency of a card), in the statement's currency, to its coin: its one-shot lines — the
+ * ones a plan supersedes (the plan bills them) and contract summaries («03 CUOTAS COMERC») left
+ * out — net of credits, less its settlement credits ({@link isSettlementCreditLine}: the previous
+ * facturación's payments), plus the cuotas its cuota lines bill (a positive cuota; a contract
+ * summary a cuota line repeats left out). A line of zero bills nothing (the corpus stores an absent
+ * amount as 0). Only its own lines, by `statement_id`: a co-dated statement in another currency, or
+ * another bucket of the month, bills its own. A line in another currency than its statement throws
+ * (a line is in its statement's currency).
+ *
+ * The figure a statement that prints no total bills (`streamStatementFacturado`) and the one the
+ * feed-close cross-check holds a non-frame statement to (`feedCrossCheckBilledReading`).
  */
-export function foreignBilledFromStatementLines(statementId: number, currency: string): number {
+export function statementLinesBilled(statementId: number, currency: string): number {
+  const rows = billingLinesOfStatement(statementId);
   const scale = 10 ** currencyMinorDigits(currency);
+  if (rows.length === 0) return 0;
+  const { account_id: accountId, statement_date: statementDate } = rows[0]!;
+  const superseded = supersededOneShotLineIds(accountId);
+  const fxDateIso = balanceUsdFxDateIso(accountId, statementDate);
+  const redundant = redundantInstallmentSummaryLineIds(
+    rows.map((r) => ({
+      statement_line_id: r.id,
+      account_id: accountId,
+      statement_date: statementDate,
+      merchant: r.merchant,
+      installment_flag: r.installment_flag,
+      amount: r.amount,
+      currency: r.currency,
+      cuota_amount: r.cuota_amount,
+      fx_date_iso: fxDateIso,
+    }))
+  );
   let minor = 0;
-  for (const r of linesOfStatement(statementId)) {
-    const amount = r.currency === currency ? r.amount : null;
-    if (amount == null || !Number.isFinite(amount)) {
+  for (const r of rows) {
+    if (r.currency !== currency) {
       const code = currency.toUpperCase();
-      throw new Error(`${code} statement ${statementId}: line ${r.id} (${r.merchant ?? ""}) has no ${code} amount`);
+      throw new Error(`${code} statement ${statementId}: line ${r.id} (${r.merchant ?? ""}) is in ${r.currency.toUpperCase()}, not ${code}`);
     }
-    if (isCcForeignPaymentLine({ id: r.id, kind: r.kind, amount })) continue;
+    if (r.installment_flag === 1) {
+      if (redundant.has(r.id)) continue;
+      const cuota = r.cuota_amount;
+      if (cuota != null && Number.isFinite(cuota) && cuota > 0) minor += Math.round(cuota * scale);
+      continue;
+    }
+    if (superseded.has(r.id) || isInstallmentContractSummaryMerchant(r.merchant)) continue;
+    const amount = r.amount;
+    if (amount == null || !Number.isFinite(amount) || amount === 0) continue;
+    if (isSettlementCreditLine({ id: r.id, kind: r.kind, amount })) continue;
     minor += Math.round(amount * scale);
   }
   return minor / scale;

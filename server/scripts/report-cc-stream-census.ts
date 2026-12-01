@@ -51,7 +51,7 @@ const { cardBillingCurrency } = await import("../src/cards/cardCurrencies.js");
 const { isCorpusPdfSourceKind, isJsonStatementSourceKind, isListingSourceKind } = await import("../src/ccStatementSourceKind.js");
 const { billedOneShotLines, linesOfClose, supersededOneShotLineIds } = await import("../src/cards/purchases.js");
 const { isCardPaymentLine, isDivisasAbonoPaymentLine } = await import("../src/ccPaymentLines.js");
-const { debtCardLineFrameAmount, REAL_DEBT_FRAME_RATES } = await import("../src/ccExpenseAmountClp.js");
+const { debtCardLineFrameAmount } = await import("../src/ccExpenseAmountClp.js");
 const { balanceUsdFxDateIso } = await import("../src/ccBillingBalances.js");
 const { redundantInstallmentSummaryLineIds, isInstallmentContractSummaryMerchant } = await import("../src/ccInstallmentLineDedupe.js");
 const { statementDatesForFacturacion } = await import("../src/cards/facturacionByStatementDate.js");
@@ -237,7 +237,7 @@ for (const s of statements) {
     let twin = 0;
     for (const r of billedOneShotLines(s.account_id, s.statement_date)) {
       if (isCardPaymentLine(r) && !isDivisasAbonoPaymentLine(r)) continue;
-      const v = debtCardLineFrameAmount({ installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null }, frame, fxDateIso, REAL_DEBT_FRAME_RATES, `census line ${r.id}`);
+      const v = debtCardLineFrameAmount({ installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null }, frame, fxDateIso, `census line ${r.id}`);
       if (v == null) continue;
       if (r.statement_currency === frame) own += v;
       else {
@@ -261,7 +261,7 @@ for (const s of statements) {
     );
     for (const r of close) {
       if (redundant.has(r.id) || r.installment_flag !== 1) continue;
-      const v = debtCardLineFrameAmount({ installment_flag: 1, amount: r.amount, currency: r.currency, cuota_amount: r.cuota_amount }, frame, fxDateIso, REAL_DEBT_FRAME_RATES, `census cuota ${r.id}`);
+      const v = debtCardLineFrameAmount({ installment_flag: 1, amount: r.amount, currency: r.currency, cuota_amount: r.cuota_amount }, frame, fxDateIso, `census cuota ${r.id}`);
       if (v == null || v <= 0) continue;
       if (r.statement_currency === frame) own += v;
       else {
@@ -349,7 +349,6 @@ function addLine(
     { installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null },
     frameOf.get(accountId)!,
     fxDateIso,
-    REAL_DEBT_FRAME_RATES,
     `census open line ${r.id}`
   );
   if (v == null) return;
