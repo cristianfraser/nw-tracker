@@ -98,6 +98,15 @@ export function cardStoppedBilling(accountId: number): boolean {
   });
 }
 
+/**
+ * The card has a lane on the credit-card group page (`ccGroupLanes.ts`: a card that stopped
+ * billing has none) — the rule the lanes apply and the one the nav states on the card's leaf
+ * (`has_cc_lane`, `liabilityTree.ts`), so the pending lanes frame a row only for a card that gets one.
+ */
+export function cardHasGroupLane(accountId: number): boolean {
+  return !cardStoppedBilling(accountId);
+}
+
 /** The card's state, in the precedence above. */
 export function cardLifecycle(accountId: number): CardLifecycle {
   if (cardSuperseded(accountId)) return "superseded";

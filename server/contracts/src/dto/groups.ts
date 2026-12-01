@@ -645,6 +645,12 @@ export interface NavTreeNodeDto {
   /** A property account leaf: its loan's account id (`loan_of`), the strip's pending real-estate lines. */
   loan_account_id?: number;
   /**
+   * A card leaf of a credit-card Pasivos group: whether the group page's lanes draw the card
+   * (`cardHasGroupLane`: it still bills), so their pending frame draws a row only for it. Absent on
+   * every other node.
+   */
+  has_cc_lane?: boolean;
+  /**
    * Group nodes: every account id in the subtree as the server links it, the chart-inactive
    * leaves the tree omits included — card metrics, table coverage and the value map read
    * membership from here, never from slug prefixes. Absent on account leaves.

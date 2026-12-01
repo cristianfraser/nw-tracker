@@ -146,6 +146,41 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
 }
 
 /**
+ * A card's row in the nav frame: its name, swatch and link as the loaded row draws them; the sub
+ * line, the owed and cupo figures and the lane's events blank, each in the element the loaded row
+ * puts there, so the row is the loaded row's height at every width (on a phone, a card owing in
+ * one currency in the display unit draws its owed figure on one line, 17px shorter).
+ */
+function FramedRow({ card }: { card: CcGroupLaneCardDto }) {
+  return (
+    <div className={styles.row} role="row">
+      <span className={styles.name} role="rowheader">
+        <Link to={`/account/${card.account_id}`} className={styles.cardLink}>
+          <i className={styles.swatch} style={{ background: `rgb(${card.color_rgb})` }} aria-hidden />
+          {card.name}
+        </Link>
+        <span className={styles.sub}>{BLANK}</span>
+      </span>
+      {/* The owed figure keeps its second line (the card's own currencies under the unit's value,
+          or its two sides): on a phone the cupo sits under it, so that line sets the row's height. */}
+      <span className={cn(styles.owed, "mono")}>
+        <b>{BLANK}</b>
+        <span className={styles.split}>{BLANK}</span>
+      </span>
+      <span className={cn(styles.cupo, "mono")}>
+        <span className={styles.cupoLine}>{BLANK}</span>
+      </span>
+      <span className={styles.laneCol}>
+        <div className={styles.lane}>
+          <div className={styles.rail} />
+          <div className={styles.laneTicks} aria-hidden />
+        </div>
+      </span>
+    </div>
+  );
+}
+
+/**
  * The credit-card group page's head (server `ccGroupLanes.ts`): a total row, then one lane per
  * card — owed, its cupo, its close and pay-bys on a date axis shared by every card. The markup is
  * in that order, which is the drawn order at every width. Every figure is
@@ -153,8 +188,21 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
  * `billing_currency`, with its value in the display unit under the owed figure when the server
  * sends it; the total row formats in the payload's `unit`. One rendering at every width: a
  * container query moves the lane under the card on a narrow tile.
+ *
+ * `framed`: `data` is the nav tree's frame (`emptyCcGroupLanes` with the group's node), drawn while
+ * the first payload loads — each card's name, colour and link, every figure blank at the loaded
+ * row's height (the sub line, the owed and cupo lines, the lane's two tiers), so the rows fill in
+ * where they stand when the payload lands.
  */
-export function CreditCardGroupLanes({ data, loading }: { data: CcGroupLanesResponse; loading?: boolean }) {
+export function CreditCardGroupLanes({
+  data,
+  loading,
+  framed = false,
+}: {
+  data: CcGroupLanesResponse;
+  loading?: boolean;
+  framed?: boolean;
+}) {
   const { t } = useTranslation();
   const unit = data.unit;
   const n = data.cards.length;
@@ -189,44 +237,58 @@ export function CreditCardGroupLanes({ data, loading }: { data: CcGroupLanesResp
             {/* The placeholder frame (no cards yet) keeps the row's height with blank text. */}
             {n === 0 ? BLANK : n === 1 ? t("groupPage.creditCardLanes.totalOne") : t("groupPage.creditCardLanes.total", { n })}
           </span>
-          {n === 0 ? (
-            <span className={styles.owed}>{BLANK}</span>
+          {/* Blank, the total's owed keeps its per-currency line (a card owing in two currencies). */}
+          {n === 0 || framed ? (
+            <span className={styles.owed}>
+              <b>{BLANK}</b>
+              <span className={styles.split}>{BLANK}</span>
+            </span>
           ) : (
             <OwedCell owedTotal={data.total.owed_total} currency={unit} owed={data.total.owed} plain={frames} />
           )}
-          {n === 0 ? <span className={styles.cupo}>{BLANK}</span> : <CupoCell cupo={data.total.cupo} currency={unit} withTotal />}
+          {/* Blank, the total's cupo is two lines (the bar, «of $X»). */}
+          {n === 0 || framed ? (
+            <span className={styles.cupo}>
+              {BLANK}
+              <span className={styles.sub}>{BLANK}</span>
+            </span>
+          ) : (
+            <CupoCell cupo={data.total.cupo} currency={unit} withTotal />
+          )}
         </div>
 
-        {data.cards.map((card) => (
-          <div key={card.account_id} className={styles.row} role="row">
-            <span className={styles.name} role="rowheader">
-              <Link to={`/account/${card.account_id}`} className={styles.cardLink}>
-                <i className={styles.swatch} style={{ background: `rgb(${card.color_rgb})` }} aria-hidden />
-                {card.name}
-              </Link>
-              <span className={styles.sub}>
-                {card.previous == null ? null : card.previous.paid ? (
-                  <span className={styles.paid}>
-                    ✓ {t("groupPage.creditCardLanes.paidMonth", { month: formatMonthShortLabel(card.previous.billing_month) })}
+        {framed
+          ? data.cards.map((card) => <FramedRow key={card.account_id} card={card} />)
+          : data.cards.map((card) => (
+              <div key={card.account_id} className={styles.row} role="row">
+                <span className={styles.name} role="rowheader">
+                  <Link to={`/account/${card.account_id}`} className={styles.cardLink}>
+                    <i className={styles.swatch} style={{ background: `rgb(${card.color_rgb})` }} aria-hidden />
+                    {card.name}
+                  </Link>
+                  <span className={styles.sub}>
+                    {card.previous == null ? null : card.previous.paid ? (
+                      <span className={styles.paid}>
+                        ✓ {t("groupPage.creditCardLanes.paidMonth", { month: formatMonthShortLabel(card.previous.billing_month) })}
+                      </span>
+                    ) : (
+                      t("groupPage.creditCardLanes.billedToPay", { month: formatMonthShortLabel(card.previous.billing_month) })
+                    )}
                   </span>
-                ) : (
-                  t("groupPage.creditCardLanes.billedToPay", { month: formatMonthShortLabel(card.previous.billing_month) })
-                )}
-              </span>
-            </span>
-            <OwedCell
-              owedTotal={card.owed_total}
-              currency={card.billing_currency}
-              owed={card.owed}
-              plain={new Set([card.billing_currency])}
-              inUnit={card.owed_in_unit == null ? null : { value: card.owed_in_unit, unit }}
-            />
-            <CupoCell cupo={card.cupo} currency={card.billing_currency} withTotal={false} />
-            <span className={styles.laneCol}>
-              <Lane card={card} axis={data.axis} />
-            </span>
-          </div>
-        ))}
+                </span>
+                <OwedCell
+                  owedTotal={card.owed_total}
+                  currency={card.billing_currency}
+                  owed={card.owed}
+                  plain={new Set([card.billing_currency])}
+                  inUnit={card.owed_in_unit == null ? null : { value: card.owed_in_unit, unit }}
+                />
+                <CupoCell cupo={card.cupo} currency={card.billing_currency} withTotal={false} />
+                <span className={styles.laneCol}>
+                  <Lane card={card} axis={data.axis} />
+                </span>
+              </div>
+            ))}
       </div>
     </div>
   );

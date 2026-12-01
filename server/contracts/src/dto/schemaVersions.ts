@@ -21,9 +21,10 @@ export const DTO_SCHEMA_VERSIONS = {
   /**
    * `GET /api/meta/sidebar-nav`: v5 `chart_coverage`, v6 `member_account_ids`, v7 Retirement by
    * country, v8 `investment_glance` on every node, v9 no `chart_coverage` (the Liabilities page
-   * always draws the coverage chart), v10 `cash_glance` on every node.
+   * always draws the coverage chart), v10 `cash_glance` on every node, v11 `has_cc_lane` on the
+   * credit-card leaves.
    */
-  sidebar_nav: 10,
+  sidebar_nav: 11,
   /**
    * The page bundle's `upcoming_payments` («Próximos pagos»); v7: bills as money values (`amount`, `total`, the card's `billed`);
    * v8: a mortgage cuota is one figure (its usual pace), its minimum and maximum in `bounds` (no `amount_max`);

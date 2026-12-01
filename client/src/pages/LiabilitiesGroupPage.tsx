@@ -99,6 +99,7 @@ export function LiabilitiesGroupPage() {
       charts={
         <CreditCardGroupSection
           portfolioGroup={portfolioGroup}
+          navGroup={navMatchNode}
           lanes={ccLanesQuery.data}
           lanesLoading={ccLanesQuery.loading}
           lanesError={ccLanesError}

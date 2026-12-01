@@ -14,6 +14,7 @@ import { ChartBox } from "../components/depto/DeptoCharts";
 import { pct1, signedMoney, toneOf } from "../components/depto/deptoFormat";
 import { MortgageGroupChart } from "../components/liabilities/MortgageGroupChart";
 import { MortgageLoanList } from "../components/liabilities/MortgageLoanList";
+import { mortgageLoansFromNav } from "../placeholders/mortgageLoansPlaceholder";
 import { DebtGlanceHeader } from "../components/liabilities/DebtGlanceHeader";
 import { DeptoPaymentsList } from "../components/depto/DeptoPaymentsList";
 import depto from "../components/depto/Depto.module.css";
@@ -66,7 +67,7 @@ export function MortgageGroupPage() {
         ) : null}
         <PageGridTile id="mortgage-loans">
           <div className={loadableClass(loading, styles.frame)}>
-            <MortgageLoanList glance={glance} />
+            <MortgageLoanList glance={glance} framedLoans={mortgageLoansFromNav(node)} />
           </div>
         </PageGridTile>
         <BalanceBand glance={glance} loading={loading} />

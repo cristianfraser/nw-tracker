@@ -1,6 +1,6 @@
 import { accountChartInactive } from "./accountChartInactive.js";
 import { colorRgbOfLargestBalanceAccount, getAccountColorRgb, rgbTripletToCss } from "./chartColorRgb.js";
-import { cardNavRetired } from "./cards/lifecycle.js";
+import { cardHasGroupLane, cardNavRetired } from "./cards/lifecycle.js";
 import { db } from "./db.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 
@@ -97,6 +97,8 @@ function buildLiabilityNode(
         exclude_from_parent_total: false,
         investment_glance: false,
         cash_glance: false,
+        // A card leaf says whether the group page's lanes draw it, so their pending frame has its row.
+        ...(group.liability_kind === "credit_card" ? { has_cc_lane: cardHasGroupLane(item.account_id) } : {}),
         api_group: null,
         api_subgroup: group.liability_kind,
         color_rgb,

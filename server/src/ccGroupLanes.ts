@@ -47,6 +47,7 @@ import {
   type CcUpcomingPaymentRow,
 } from "./dashboardCcUpcomingPayments.js";
 import { resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
+import { cardHasGroupLane } from "./cards/lifecycle.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { getAccountColorRgb } from "./chartColorRgb.js";
@@ -357,9 +358,11 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
   const names = new Map(listLiabilitiesTabAccountRows("credit_card").map((r) => [r.account_id, r.name]));
   const inputs: CcGroupLaneCardInput[] = [];
   for (const accountId of ids) {
+    // The rule the nav states on each card leaf (`has_cc_lane`), which frames the pending rows.
+    if (!cardHasGroupLane(accountId)) continue;
     const ledger = creditCardInstallmentsResponse(accountId);
     const glance = buildCcGlanceForAccount(accountId);
-    if (glance == null) continue;
+    if (glance == null) throw new Error(`Credit-card lanes: card ${accountId} has a lane but no glance`);
     const name = names.get(accountId);
     if (name == null) throw new Error(`Account ${accountId}: not a credit-card liability account`);
     const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;

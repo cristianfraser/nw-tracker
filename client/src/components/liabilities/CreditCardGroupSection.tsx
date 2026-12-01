@@ -1,5 +1,5 @@
 import { useTranslation } from "../../i18n";
-import type { AccountCcInstallmentsResponse, CcGroupLanesResponse } from "../../types";
+import type { AccountCcInstallmentsResponse, CcGroupLanesResponse, NavTreeNodeDto } from "../../types";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { emptyCcGroupLanes } from "../../placeholders/ccGroupLanesPlaceholder";
 import { loadableClass } from "../ui/Loadable";
@@ -20,6 +20,7 @@ import {
  */
 export function CreditCardGroupSection({
   portfolioGroup,
+  navGroup,
   lanes,
   lanesLoading,
   lanesError,
@@ -27,6 +28,8 @@ export function CreditCardGroupSection({
   ccLedgerLoading,
 }: {
   portfolioGroup: string;
+  /** The group's nav node: its card leaves frame the lanes' rows until the first payload is in. */
+  navGroup: NavTreeNodeDto | null | undefined;
   lanes: CcGroupLanesResponse | undefined;
   lanesLoading: boolean;
   /** The lanes request failed with no data to show: its message replaces the lanes and the list. */
@@ -37,12 +40,13 @@ export function CreditCardGroupSection({
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
   const ccScope: CcSurfaceScope = { variant: "group", portfolioGroup };
-  const lanesData = lanes ?? emptyCcGroupLanes(displayUnit);
+  // Nothing drawn yet: the nav tree's frame (a held payload across a unit switch is `lanes`).
+  const lanesData = lanes ?? emptyCcGroupLanes(displayUnit, navGroup);
   const lanesDim = lanesError == null && (lanesLoading || lanes == null);
   return (
     <>
       <PageGridTile id="cc-lanes" className={loadableClass(lanesDim)} aria-busy={lanesDim || undefined}>
-        {lanesError != null ? <p className="error">{lanesError}</p> : <CreditCardGroupLanes data={lanesData} loading={lanesDim} />}
+        {lanesError != null ? <p className="error">{lanesError}</p> : <CreditCardGroupLanes data={lanesData} loading={lanesDim} framed={lanes == null} />}
       </PageGridTile>
 
       <PageGridTile id="cc-charts" className="chart-grid">

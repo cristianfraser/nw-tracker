@@ -104,6 +104,11 @@
   height: 100%;
 }
 
+/* A framed row's bar: the track's room, no colours until the loan's figures are in. */
+.barBlank {
+  background: transparent;
+}
+
 .total {
   font-weight: 600;
 }

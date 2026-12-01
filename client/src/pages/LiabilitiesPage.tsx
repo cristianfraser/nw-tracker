@@ -12,7 +12,7 @@ import {
   useSidebarNav,
 } from "../queries/hooks";
 import { dailyPayloadPending } from "../queries/pageShapeReady";
-import { findBestNavNodeForPathname } from "../portfolioNavFromApi";
+import { findBestNavNodeForPathname, findNavNodeBySlug } from "../portfolioNavFromApi";
 import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { DASHBOARD_PATH } from "../dashboardPath";
 import { formatMoney, formatPct } from "../format";
@@ -31,6 +31,7 @@ import depto from "../components/depto/Depto.module.css";
 import mortgageStyles from "../components/liabilities/MortgageGroup.module.css";
 import styles from "../components/liabilities/Liabilities.module.css";
 import { emptyCcGroupLanes } from "../placeholders/ccGroupLanesPlaceholder";
+import { mortgageLoansFromNav } from "../placeholders/mortgageLoansPlaceholder";
 import type { LiabilitiesGlanceDto, NavTreeNodeDto } from "../types";
 
 const BLANK = " ";
@@ -85,6 +86,9 @@ export function LiabilitiesPage() {
   const mortgageLoading = mortgageQuery.loading;
   const lanesError = lanesQuery.error;
   const mortgageError = mortgageQuery.error;
+  // Nothing drawn yet: the two groups' nav leaves frame their rows (names, colours, links; blank figures).
+  const ccNavGroup = findNavNodeBySlug(sidebarNav?.main, CREDIT_CARD_SLUG);
+  const mortgageNavGroup = findNavNodeBySlug(sidebarNav?.main, MORTGAGE_SLUG);
 
   return (
     <main>
@@ -108,7 +112,11 @@ export function LiabilitiesPage() {
             {lanesError ? (
               <p className="error">{lanesError instanceof Error ? lanesError.message : t("common.loadFailed")}</p>
             ) : (
-              <CreditCardGroupLanes data={lanesQuery.data ?? emptyCcGroupLanes(displayUnit)} loading={lanesLoading || lanesQuery.data == null} />
+              <CreditCardGroupLanes
+                data={lanesQuery.data ?? emptyCcGroupLanes(displayUnit, ccNavGroup)}
+                loading={lanesLoading || lanesQuery.data == null}
+                framed={lanesQuery.data == null}
+              />
             )}
           </PageGridTile>
         ) : null}
@@ -122,7 +130,7 @@ export function LiabilitiesPage() {
               <p className="error">{mortgageError instanceof Error ? mortgageError.message : t("common.loadFailed")}</p>
             ) : (
               <div className={loadableClass(mortgageLoading, mortgageStyles.frame)}>
-                <MortgageLoanList glance={mortgageQuery.data} />
+                <MortgageLoanList glance={mortgageQuery.data} framedLoans={mortgageLoansFromNav(mortgageNavGroup)} />
               </div>
             )}
           </PageGridTile>
