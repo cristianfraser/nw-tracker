@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Field, Input } from "@crfrsr/ui";
 import { assignableCcExpenseCategories, ccExpenseCategoryPathLabel } from "../../ccExpenseCategories";
 import { isCcExpenseTotalsExcludedSlug } from "../../ccExpenseLineBuckets";
-import { currencyFormatInfo, formatNumberInput, parseNumberInput } from "../../format";
+import { amountFitsCoin, currencyFormatInfo, formatNumberInput, parseNumberInput } from "../../format";
 import { useTranslation } from "../../i18n";
 import { useCurrencies, useDeleteManualExpenseMutation, useSaveManualExpenseMutation } from "../../queries/hooks";
 import type { CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
@@ -58,7 +58,7 @@ export function ManualExpenseDialog({
   const parsed = parseNumberInput(amountText);
   const amount = parsed.ok ? parsed.value : null;
   const minorDigits = shownCurrency ? currencyFormatInfo(shownCurrency).minorDigits : 0;
-  const amountFits = amount != null && amount > 0 && Math.round(amount * 10 ** minorDigits) === amount * 10 ** minorDigits;
+  const amountFits = amount != null && amount > 0 && amountFitsCoin(amount, minorDigits);
   const valid =
     /^\d{4}-\d{2}-\d{2}$/.test(spentOn) &&
     shownCurrency !== "" &&

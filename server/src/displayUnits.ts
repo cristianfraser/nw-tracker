@@ -97,10 +97,24 @@ export function currencyMinorDigits(code: string): number {
   return d;
 }
 
-/** `value` rounded to `code`'s smallest coin (a peso, a cent, a ten-thousandth of a UF). */
+/**
+ * `value` rounded to `code`'s smallest coin (a peso, a cent, a ten-thousandth of a UF). A
+ * difference of float noise below zero (120,44 − 120,34 − 0,1) rounds to 0, never −0.
+ */
 export function roundToCurrency(value: number, code: string): number {
   const f = 10 ** currencyMinorDigits(code);
-  return Math.round(value * f) / f;
+  return Math.round(value * f) / f + 0;
+}
+
+/**
+ * The sum of `values`, amounts in `code`, rounded to its coin at every step: amounts with cents
+ * carry binary float noise (1643,28 + 37,1 is 1680,3799999999999), so a sum that is compared,
+ * keyed or served goes through here. Peso sums are integers either way.
+ */
+export function sumInCurrency(values: Iterable<number>, code: string): number {
+  let sum = 0;
+  for (const v of values) sum = roundToCurrency(sum + v, code);
+  return sum;
 }
 
 /** `code`'s smallest coin: 1 peso, 0,01 dollars, 0,0001 UF. */

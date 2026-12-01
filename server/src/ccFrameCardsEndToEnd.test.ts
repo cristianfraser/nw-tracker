@@ -65,8 +65,28 @@ const monthBefore = (ymd: string) => {
 const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
 const CLOSE_1 = monthBefore(CLOSE_2);
 const PAYMENT_DAY = addDays(CLOSE_1, 10);
+/** The first facturación is paid in two parts: the rest the next day. */
+const PAYMENT_DAY_2 = addDays(PAYMENT_DAY, 1);
 const OPEN_DAY = `${TODAY.slice(0, 7)}-01`;
 const CUPO = 5000;
+
+// The dollar and euro cards' amounts carry awkward cents on purpose: sums of them carry binary
+// float noise (1643,28 + 37,1 is 1680,3799999999999), which a peso fixture never shows, and every
+// billing figure must still add up to the cent (the glance threw on exactly that sum).
+/** First close: two purchases, paid in two parts (120,34 then 0,1). */
+const BAKERY = 100.45;
+const BOOKSHOP = 19.99;
+const F1 = 120.44;
+const PAID_1 = 120.34;
+const PAID_2 = 0.1;
+/** Second close: a purchase and an interest charge, unpaid. */
+const MARKET = 1643.08;
+const INTEREST = 0.2;
+const F2 = 1643.28;
+/** The open cycle's one line. */
+const CAFE = 37.1;
+/** What the card owes today: the unpaid facturación and the open cycle. */
+const USED = 1680.38;
 
 function line(currency: string, day: string, merchant: string, amount: number, kind: CardCanonicalLine["kind"], id: string): CardCanonicalLine {
   return {
@@ -220,10 +240,10 @@ beforeAll(() => {
         from: addDays(CLOSE_1, -29),
         saldoAnterior: 0,
         paid: 0,
-        facturado: 300,
+        facturado: F1,
         lines: [
-          line(c.currency, addDays(CLOSE_1, -12), "BAKERY VITEST", 120, "card_purchase", `${k}|1|0`),
-          line(c.currency, addDays(CLOSE_1, -5), "BOOKSHOP VITEST", 180, "card_purchase", `${k}|1|1`),
+          line(c.currency, addDays(CLOSE_1, -12), "BAKERY VITEST", BAKERY, "card_purchase", `${k}|1|0`),
+          line(c.currency, addDays(CLOSE_1, -5), "BOOKSHOP VITEST", BOOKSHOP, "card_purchase", `${k}|1|1`),
         ],
       }),
       statement({
@@ -233,22 +253,24 @@ beforeAll(() => {
         currency: c.currency,
         close: CLOSE_2,
         from: addDays(CLOSE_1, 1),
-        saldoAnterior: 300,
-        paid: 300,
-        facturado: 100,
-        interest: 5.5,
+        saldoAnterior: F1,
+        paid: F1,
+        facturado: F2,
+        interest: INTEREST,
         lines: [
-          line(c.currency, PAYMENT_DAY, "PAGO", -300, "card_payment", `${k}|2|0`),
-          line(c.currency, addDays(CLOSE_2, -8), "MARKET VITEST", 94.5, "card_purchase", `${k}|2|1`),
-          line(c.currency, addDays(CLOSE_2, -1), "INTERESES", 5.5, "financing_charge", `${k}|2|2`),
+          line(c.currency, PAYMENT_DAY, "PAGO", -PAID_1, "card_payment", `${k}|2|0`),
+          line(c.currency, PAYMENT_DAY_2, "PAGO", -PAID_2, "card_payment", `${k}|2|3`),
+          line(c.currency, addDays(CLOSE_2, -8), "MARKET VITEST", MARKET, "card_purchase", `${k}|2|1`),
+          line(c.currency, addDays(CLOSE_2, -1), "INTERESES", INTEREST, "financing_charge", `${k}|2|2`),
         ],
       }),
     ]);
-    // The first facturación paid from a cash account in the card's own currency.
-    cardPayment(c.cash, c.id, PAYMENT_DAY, 300, c.currency);
+    // The first facturación paid from a cash account in the card's own currency, in two parts.
+    cardPayment(c.cash, c.id, PAYMENT_DAY, PAID_1, c.currency);
+    cardPayment(c.cash, c.id, PAYMENT_DAY_2, PAID_2, c.currency);
     // The open cycle: a listing line of this month.
     const listed = insertLines(c.id, {
-      lines: [{ transaction_date: OPEN_DAY, merchant: "CAFE VITEST", currency: c.currency, amount: 30, raw_line: "vitest" }],
+      lines: [{ transaction_date: OPEN_DAY, merchant: "CAFE VITEST", currency: c.currency, amount: CAFE, raw_line: "vitest" }],
       errors: [],
     });
     expect(listed.inserted).toBe(1);
@@ -319,39 +341,40 @@ for (const c of FRAME_CARDS) {
     it("bills its facturaciones in its own currency, with no foreign entry", () => {
       const first = rowOf(c.id, CLOSE_1);
       const second = rowOf(c.id, CLOSE_2);
-      expect([first.facturado, first.facturado_total, first.facturado_foreign]).toEqual([300, 300, []]);
-      expect([second.facturado, second.facturado_total, second.facturado_foreign]).toEqual([100, 100, []]);
+      expect([first.facturado, first.facturado_total, first.facturado_foreign]).toEqual([F1, F1, []]);
+      expect([second.facturado, second.facturado_total, second.facturado_foreign]).toEqual([F2, F2, []]);
       const open = billingDetailCacheForAccount(c.id).facturaciones.find((r) => r.is_open_month)!;
-      expect([open.facturado, open.facturado_foreign]).toEqual([30, []]);
+      expect([open.facturado, open.facturado_foreign]).toEqual([CAFE, []]);
     });
 
     it("details each month in its own currency", () => {
       const detail = billingDetailCacheForAccount(c.id).detail;
-      expect(detail.find((r) => r.billing_month === monthOf(c.id, CLOSE_1))!.total_facturado).toBe(300);
-      expect(detail.find((r) => r.billing_month === monthOf(c.id, CLOSE_2))!.total_facturado).toBe(100);
+      expect(detail.find((r) => r.billing_month === monthOf(c.id, CLOSE_1))!.total_facturado).toBe(F1);
+      expect(detail.find((r) => r.billing_month === monthOf(c.id, CLOSE_2))!.total_facturado).toBe(F2);
       // The statement frame is all in the card's currency.
-      expect(ccStatementOwedByCurrencyByMonth(c.id, []).get(monthOf(c.id, CLOSE_2))).toEqual({ [c.currency]: 100 });
+      expect(ccStatementOwedByCurrencyByMonth(c.id, []).get(monthOf(c.id, CLOSE_2))).toEqual({ [c.currency]: F2 });
     });
 
     it("serves its card payload in its currency: cupo, an empty cuota schedule, the historial, no proxy", () => {
       const ledger = creditCardInstallmentsResponse(c.id);
       expect(ledger.billing_currency).toBe(c.currency);
-      expect(ledger.cupo).toMatchObject({ total: CUPO, used: 130, available: CUPO - 130 });
+      expect(ledger.cupo).toMatchObject({ total: CUPO, used: USED, available: roundToCurrency(CUPO - USED, c.currency) });
       expect(ledger.months).toEqual([]);
       expect(ledger.has_installment_ledger).toBe(false);
       // A card whose frame is not the proxy fund's currency has no facturación proxy («—»).
       expect(ledger).not.toHaveProperty("facturacion_proxy");
       expect(buildInstallmentProxy(c.id, [], billingDetailCacheForAccount(c.id).facturaciones, ["any"], TODAY)).toBeNull();
       const bar = (close: string) => ledger.historial_chart!.find((p) => p.month === monthOf(c.id, close))!;
-      expect(bar(CLOSE_1)).toMatchObject({ facturado_total: 300, facturado_foreign_total: null });
-      expect(bar(CLOSE_2)).toMatchObject({ facturado_total: 100, facturado_foreign_total: null });
+      expect(bar(CLOSE_1)).toMatchObject({ facturado_total: F1, facturado_foreign_total: null });
+      expect(bar(CLOSE_2)).toMatchObject({ facturado_total: F2, facturado_foreign_total: null });
       // «Saldo total» at the second close's month-end: the owed walk in the frame.
-      expect(bar(CLOSE_2).balance_total).toBeCloseTo(100, 2);
+      expect(bar(CLOSE_2).balance_total).toBe(F2);
     });
 
     it("judges the bank's cupo in its currency", () => {
       const owed = ccOwedByCurrency(c.id, TODAY);
-      expect(owed.frame).toMatchObject({ currency: c.currency, facturado: 100, open_cycle_lines: 30, total: 130 });
+      expect(F2 + CAFE).not.toBe(USED);
+      expect(owed.frame).toMatchObject({ currency: c.currency, facturado: F2, open_cycle_lines: CAFE, total: USED });
       expect(owed.foreign).toEqual({});
       const snapshot = {
         id: 0,
@@ -360,22 +383,28 @@ for (const c of FRAME_CARDS) {
         observed_at: `${TODAY}T12:00:00Z`,
         plastic_last4: c.last4,
         cupo_total: CUPO,
-        cupo_utilizado: 130,
-        cupo_disponible: CUPO - 130,
+        cupo_utilizado: USED,
+        cupo_disponible: roundToCurrency(CUPO - USED, c.currency),
         feed_close_iso: null,
       };
-      expect(judgeBankCupo(snapshot, owed)).toMatchObject({ status: "ok", app_owed: 130, diff: 0 });
-      expect(judgeBankCupo({ ...snapshot, cupo_utilizado: 129.5 }, owed)).toMatchObject({ status: "mismatch", diff: 0.5 });
+      // The bank's figure equal to the cent is ok; a cent off is a mismatch of a cent.
+      expect(judgeBankCupo(snapshot, owed)).toMatchObject({ status: "ok", app_owed: USED, diff: 0 });
+      expect(judgeBankCupo({ ...snapshot, cupo_utilizado: 1680.37 }, owed)).toMatchObject({ status: "mismatch", diff: 0.01 });
     });
 
     it("shows its glance in its currency, one side, no peso", () => {
       const g = buildCcGlanceForAccount(c.id)!;
       expect(g.billing_currency).toBe(c.currency);
       expect(g.sides).toHaveLength(1);
-      expect(g.sides[0]).toMatchObject({ currency: c.currency, used: 130, total: CUPO, free: CUPO - 130 });
+      expect(g.sides[0]).toMatchObject({ currency: c.currency, used: USED, total: CUPO, free: roundToCurrency(CUPO - USED, c.currency) });
+      // The segments add up to the used cupo to the cent (1643,28 + 37,1 is not 1680,38 in floats).
+      expect(g.sides[0]!.segments!.map((s) => [s.kind, s.amount])).toEqual([
+        ["previous", F2],
+        ["purchases", CAFE],
+      ]);
       expect(g.total_owed).toBeNull();
-      expect(g.previous).toMatchObject({ billing_month: monthOf(c.id, CLOSE_2), total: 100, paid: false, owed: [{ currency: c.currency, amount: 100 }] });
-      expect(g.open).toMatchObject({ total: 30, amounts: [{ currency: c.currency, amount: 30 }] });
+      expect(g.previous).toMatchObject({ billing_month: monthOf(c.id, CLOSE_2), total: F2, paid: false, owed: [{ currency: c.currency, amount: F2 }] });
+      expect(g.open).toMatchObject({ total: CAFE, amounts: [{ currency: c.currency, amount: CAFE }] });
     });
 
     it("lists its unpaid facturación in «Próximos pagos» in its currency, the month total in each unit", () => {
@@ -387,9 +416,9 @@ for (const c of FRAME_CARDS) {
         const month = block.months.find((m) => m.items.some(mine));
         expect(month).toBeDefined();
         const item = month!.items.find(mine)!;
-        expect(item.card!.owed).toEqual({ [c.currency]: 100 });
-        expect(item.amount).toEqual({ value: 100, currency: c.currency });
-        const mid = unit === c.currency ? 100 : roundToCurrency(convertCurrency(100, c.currency, unit, TODAY, { side: "mid" })!, unit);
+        expect(item.card!.owed).toEqual({ [c.currency]: F2 });
+        expect(item.amount).toEqual({ value: F2, currency: c.currency });
+        const mid = unit === c.currency ? F2 : roundToCurrency(convertCurrency(F2, c.currency, unit, TODAY, { side: "mid" })!, unit);
         expect(item.amount_in_unit).toBe(mid);
         expect(month!.total).toBe(roundToCurrency(month!.items.reduce((a, i) => a + i.amount_in_unit, 0), unit));
       }
@@ -399,16 +428,18 @@ for (const c of FRAME_CARDS) {
       for (const unit of UNITS) {
         const res = cachedFlowsExpenseLinesList(unit, { kind: "facturacion", account_id: c.id, billing_month: monthOf(c.id, CLOSE_2) });
         const market = res.lines.find((l) => l.name.kind === "text" && l.name.text === "MARKET VITEST")!;
-        expect(market.amount).toEqual({ value: 94.5, currency: c.currency });
-        expect(market.billing_value).toEqual({ value: 94.5, currency: c.currency });
+        expect(market.amount).toEqual({ value: MARKET, currency: c.currency });
+        expect(market.billing_value).toEqual({ value: MARKET, currency: c.currency });
         expect(res.facturacion_totals).toEqual({
-          gastos: { value: 94.5, currency: c.currency },
-          financing_cost: { value: 5.5, currency: c.currency },
-          abonos: { value: -300, currency: c.currency },
+          gastos: { value: MARKET, currency: c.currency },
+          financing_cost: { value: INTEREST, currency: c.currency },
+          abonos: { value: -F1, currency: c.currency },
         });
         expect(market.converted!.currency).toBe(unit);
         // Gastos and financing cost are what the facturación billed.
-        expect(res.facturacion_totals!.gastos.value + res.facturacion_totals!.financing_cost.value).toBeCloseTo(rowOf(c.id, CLOSE_2).facturado_total!, 6);
+        expect(roundToCurrency(res.facturacion_totals!.gastos.value + res.facturacion_totals!.financing_cost.value, c.currency)).toBe(
+          rowOf(c.id, CLOSE_2).facturado_total!
+        );
         // In the frame unit the rows add up to the totals, each its billing value.
         if (unit === c.currency) {
           for (const l of res.lines) expect(l.converted).toMatchObject({ value: l.billing_value!.value, currency: unit });
@@ -421,17 +452,18 @@ for (const c of FRAME_CARDS) {
 
     it("lists its frame payment line and frame header payment as payment evidence in its currency", () => {
       const line = listCcPaymentEvidenceRows(c.id).filter((r) => r.kind === "line");
-      expect(line).toHaveLength(1);
-      expect(line[0]).toMatchObject({ pago_iso: PAYMENT_DAY, currency: c.currency, amount: 300, key: `${c.id}|${PAYMENT_DAY}|${c.currency}|30000` });
+      expect(line).toHaveLength(2);
+      expect(line[0]).toMatchObject({ pago_iso: PAYMENT_DAY, currency: c.currency, amount: PAID_1, key: `${c.id}|${PAYMENT_DAY}|${c.currency}|12034` });
+      expect(line[1]).toMatchObject({ pago_iso: PAYMENT_DAY_2, currency: c.currency, amount: PAID_2, key: `${c.id}|${PAYMENT_DAY_2}|${c.currency}|10` });
       // The second close's header states the same payment, dated.
       const stmt = db
         .prepare(`SELECT id, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
         .get(c.id, ddmm(CLOSE_2)) as { id: number; amt: number | null; day: string | null };
-      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = 300, monto_pagado_anterior_date = ? WHERE id = ?`).run(PAYMENT_DAY, stmt.id);
+      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(PAID_1, PAYMENT_DAY, stmt.id);
       try {
         const rows = listCcPaymentEvidenceRows(c.id);
         const header = rows.filter((r) => r.kind === "header");
-        expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: 300, key: line[0]!.key })]);
+        expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: PAID_1, key: line[0]!.key })]);
         // Lines first: a reader keeping the first row per key keeps the line.
         expect(rows.findIndex((r) => r.kind === "line")).toBeLessThan(rows.findIndex((r) => r.kind === "header"));
       } finally {
@@ -441,8 +473,10 @@ for (const c of FRAME_CARDS) {
 
     it("names its payment line by the cash account that paid it", () => {
       const res = cachedFlowsExpenseLinesList(c.currency, { kind: "facturacion", account_id: c.id, billing_month: monthOf(c.id, CLOSE_2) });
-      const pago = res.lines.find((l) => l.amount.value === -300)!;
-      expect(pago.name).toEqual({ kind: "paid_from_account", account_name: `Vitest frame cards cash ${c.currency}` });
+      for (const paid of [PAID_1, PAID_2]) {
+        const pago = res.lines.find((l) => l.amount.value === -paid)!;
+        expect(pago.name).toEqual({ kind: "paid_from_account", account_name: `Vitest frame cards cash ${c.currency}` });
+      }
     });
 
     it("stores its anchors and month metrics in its currency alone", () => {
@@ -456,14 +490,20 @@ for (const c of FRAME_CARDS) {
     });
 
     it("is worth what it owes at each date's rate, in pesos, dollars and euros", () => {
-      expect(ccOwedByCurrencyAtYmd(c.id, CLOSE_2)!.owed).toEqual({ [c.currency]: 100 });
+      expect(ccOwedByCurrencyAtYmd(c.id, CLOSE_2)!.owed).toEqual({ [c.currency]: F2 });
+      // Paid to the cent in two parts: the walk owes exactly nothing (120,44 − 120,34 − 0,1 is
+      // −5,7e−15 in floats), and the card is worth exactly 0 in every unit.
+      expect(F1 - PAID_1 - PAID_2).not.toBe(0);
+      expect(ccOwedByCurrencyAtYmd(c.id, PAYMENT_DAY)!.owed).toEqual({ [c.currency]: PAID_2 });
+      expect(ccOwedByCurrencyAtYmd(c.id, PAYMENT_DAY_2)!.owed).toEqual({ [c.currency]: 0 });
       for (const unit of UNITS) {
         // Pesos are the card's value cache (`valuations`): whole pesos.
         const digits = unit === "clp" ? 0 : 6;
         const value = (owed: number, day: string) => (unit === c.currency ? owed : convertValue(owed, c.currency, unit, day, "debt")!);
-        expect(accountValueAt(c.id, CLOSE_2, unit)!.value).toBeCloseTo(value(100, CLOSE_2), digits);
-        expect(accountValueAt(c.id, CLOSE_1, unit)!.value).toBeCloseTo(value(300, CLOSE_1), digits);
-        expect(accountValueAt(c.id, TODAY, unit)!.value).toBeCloseTo(value(130, TODAY), digits);
+        expect(accountValueAt(c.id, CLOSE_2, unit)!.value).toBeCloseTo(value(F2, CLOSE_2), digits);
+        expect(accountValueAt(c.id, CLOSE_1, unit)!.value).toBeCloseTo(value(F1, CLOSE_1), digits);
+        expect(accountValueAt(c.id, TODAY, unit)!.value).toBeCloseTo(value(USED, TODAY), digits);
+        expect(accountValueAt(c.id, PAYMENT_DAY_2, unit)!.value).toBe(0);
       }
     });
   });
@@ -691,10 +731,10 @@ describe("a credit-card group of a peso, a dollar and a euro card", () => {
         const lane = lanes.cards.find((l) => l.account_id === c.id)!;
         expect(lane.billing_currency).toBe(c.currency);
         // One amount in the frame, no «$0 +» peso side.
-        expect(lane.owed).toEqual([{ currency: c.currency, amount: 130 }]);
-        expect(lane.owed_total).toBe(130);
-        expect(lane.cupo).toMatchObject({ used: 130, total: CUPO });
-        expect(lane.owed_in_unit).toBe(unit === c.currency ? null : roundToCurrency(debtToUnit(130, c.currency, unit), unit));
+        expect(lane.owed).toEqual([{ currency: c.currency, amount: USED }]);
+        expect(lane.owed_total).toBe(USED);
+        expect(lane.cupo).toMatchObject({ used: USED, total: CUPO });
+        expect(lane.owed_in_unit).toBe(unit === c.currency ? null : roundToCurrency(debtToUnit(USED, c.currency, unit), unit));
       }
       const peso = lanes.cards.find((l) => l.account_id === pesoCard)!;
       expect(peso.billing_currency).toBe("clp");
@@ -725,6 +765,16 @@ describe("a credit-card group of a peso, a dollar and a euro card", () => {
         return a + midToUnit(row.facturado_total, m.billing_currency, unit, day);
       }, 0);
       expect(g.facturaciones!.find((f) => f.billing_month === month)!.facturado_total).toBeCloseTo(expected, 6);
+      // Every merged figure is on its currency's coin: summed cents carry no float noise.
+      const onCoin = (v: number | null, currency: string) => expect(v == null || v === roundToCurrency(v, currency)).toBe(true);
+      for (const f of g.facturaciones!) {
+        for (const v of [f.facturado, f.facturado_total, f.cuota_a_pagar, f.deuda_en_cuotas]) onCoin(v, unit);
+        for (const x of f.facturado_foreign) {
+          onCoin(x.amount, x.currency);
+          onCoin(x.billing_amount, unit);
+        }
+      }
+      for (const p of g.historial_chart ?? []) for (const x of p.facturado_foreign ?? []) onCoin(x.amount, x.currency);
     }
   });
 

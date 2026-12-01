@@ -55,9 +55,9 @@ function formatProxyCell(
   if (!proxy) return "—";
   const t = proxy.by_ticker[inlineTicker];
   if (!t) return "—";
-  if (t.blended_return_pct == null) return formatCardBilling(Math.round(t.total_gain), billingCurrency);
+  if (t.blended_return_pct == null) return formatCardBilling(t.total_gain, billingCurrency);
   const sign = t.total_gain >= 0 ? "+" : "";
-  return `${sign}${formatCardBilling(Math.round(t.total_gain), billingCurrency)} (${t.blended_return_pct >= 0 ? "+" : ""}${formatPct(t.blended_return_pct, 1)})`;
+  return `${sign}${formatCardBilling(t.total_gain, billingCurrency)} (${t.blended_return_pct >= 0 ? "+" : ""}${formatPct(t.blended_return_pct, 1)})`;
 }
 
 /**

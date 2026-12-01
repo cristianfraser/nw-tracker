@@ -176,6 +176,8 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   const masters = new Set(listCreditCardMasterAccountIds());
   const out: FacturadoPayment[] = [];
   const allPlans = planRows();
+  // Every plan is on a card master (`planRows` refuses one that is not); a superseded master's are
+  // left out with it (`listCreditCardMasterAccountIds` lists the operational masters only).
   const plans = allPlans.filter((p) => p.total_amount > 0 && masters.has(p.account_id));
   const principalByPlan = new Map<number, number>();
   const planCurrency = new Map<number, string>();

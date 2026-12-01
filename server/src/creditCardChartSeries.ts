@@ -64,7 +64,8 @@ function sumForeignAmounts(
   const out = (a ?? []).map((f) => ({ ...f }));
   for (const f of b ?? []) {
     const hit = out.find((o) => o.currency === f.currency);
-    if (hit) hit.amount += f.amount;
+    // Each currency's amounts to its coin: cents summed carry float noise.
+    if (hit) hit.amount = roundToCurrency(hit.amount + f.amount, f.currency);
     else out.push({ ...f });
   }
   return out;

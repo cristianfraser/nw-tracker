@@ -790,7 +790,7 @@ describe("installment statement lines resolve their plan total for the purchase 
           cuotasTotales: 3,
           merchant,
           parserRowId: `${tag}-prid-a`,
-          valorCuotaMensualClp: 400_000,
+          lineCuota: { amount: 400_000, currency: "clp" },
         })
       ).toBe(1_200_000);
     } finally {

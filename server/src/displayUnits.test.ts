@@ -9,6 +9,8 @@ import {
   DisplayUnitRequestError,
   parseDisplayUnit,
   requestDisplayUnit,
+  roundToCurrency,
+  sumInCurrency,
 } from "./displayUnits.js";
 import { registerMetaRoutes } from "./routes/meta.js";
 
@@ -68,5 +70,23 @@ describe("GET /api/currencies", () => {
     expect(byCode.get("eur")).toMatchObject({ code: "eur", minor_digits: 2, tier: "core" });
     const firstNonCore = body.currencies.findIndex((c) => c.tier !== "core");
     if (firstNonCore >= 0) expect(body.currencies.slice(firstNonCore).every((c) => c.tier !== "core")).toBe(true);
+  });
+});
+
+describe("amounts to a currency's coin", () => {
+  it("sumInCurrency rounds every step, so cents add up exactly", () => {
+    expect(1643.28 + 37.1).not.toBe(1680.38);
+    expect(sumInCurrency([1643.28, 37.1], "usd")).toBe(1680.38);
+    expect(0.1 + 0.2).not.toBe(0.3);
+    expect(sumInCurrency([0.1, 0.2], "eur")).toBe(0.3);
+    expect(sumInCurrency([19.99, 100.45, -120.44], "usd")).toBe(0);
+    expect(sumInCurrency([], "usd")).toBe(0);
+    // Pesos are integers: the sum is the plain sum.
+    expect(sumInCurrency([1_234_567, -89, 3], "clp")).toBe(1_234_481);
+  });
+
+  it("roundToCurrency never answers −0", () => {
+    expect(Object.is(roundToCurrency(120.44 - 120.34 - 0.1, "usd"), 0)).toBe(true);
+    expect(Object.is(roundToCurrency(-0.4, "clp"), 0)).toBe(true);
   });
 });

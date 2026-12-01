@@ -244,4 +244,16 @@ describe("migration 396: the plan tables state an amount and its currency", () =
     dbi.pragma("foreign_keys = OFF");
     expect(() => runPlanAmountCurrency396(dbi)).toThrow(/migration 396: cc_installment_payments has columns/);
   });
+
+  it("refuses to run with foreign keys on, before it drops anything", () => {
+    const dbi = db395();
+    const counts = () => TABLES.map((t) => (dbi.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n);
+    const before = counts();
+    // With foreign keys on, dropping cc_installment_purchases would cascade-delete its cuotas,
+    // prepayment and feed provenance.
+    expect(() => runPlanAmountCurrency396(dbi)).toThrow(/migration 396: foreign keys are on/);
+    expect(counts()).toEqual(before);
+    const cols = (dbi.prepare(`SELECT name FROM pragma_table_info('cc_installment_purchases')`).all() as { name: string }[]).map((c) => c.name);
+    expect(cols).toContain("total_amount_clp");
+  });
 });

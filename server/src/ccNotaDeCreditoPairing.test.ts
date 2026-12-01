@@ -188,4 +188,35 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
     });
     expect(pairNotaDeCreditoAnnulments([purchase, nota]).annulledPurchaseIds.size).toBe(0);
   });
+
+  it("annuls from 10,00 of the line's currency: the 10.000-peso floor at a dollar card's scale", () => {
+    const pair = (amount: number, id: number) => [
+      ccLine({ statement_line_id: id, amount_clp: 9_500, amount_usd: amount, billing_value: usdFrame(amount), purchase_on: "2024-10-05" }),
+      ccLine({
+        statement_line_id: id + 1,
+        merchant: "NOTA DE CREDITO",
+        amount_clp: -9_600,
+        amount_usd: -amount,
+        billing_value: usdFrame(-amount),
+        purchase_on: "2024-11-12",
+      }),
+    ];
+    // 10,00 dollars (under 10.000 pesos at the day's rate) annuls its purchase.
+    const atFloor = pairNotaDeCreditoAnnulments(pair(10, 320));
+    expect([...atFloor.annulledPurchaseIds]).toEqual([320]);
+    // 9,99 dollars is an adjustment, as a nota under 10.000 pesos on a peso card.
+    const under = pairNotaDeCreditoAnnulments(pair(9.99, 330));
+    expect(under.annulledPurchaseIds.size).toBe(0);
+    expect(under.unmatchedNotaIds.has(331)).toBe(true);
+  });
+
+  it("keeps the 10.000-peso floor on a peso card exactly", () => {
+    const clpFrame = (v: number) => ({ value: v, currency: "clp" });
+    const pair = (pesos: number, id: number) => [
+      ccLine({ statement_line_id: id, amount_clp: pesos, billing_value: clpFrame(pesos), purchase_on: "2024-10-05" }),
+      ccLine({ statement_line_id: id + 1, merchant: "NOTA DE CREDITO", amount_clp: -pesos, billing_value: clpFrame(-pesos), purchase_on: "2024-11-12" }),
+    ];
+    expect([...pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP, 340)).annulledPurchaseIds]).toEqual([340]);
+    expect(pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP - 1, 350)).unmatchedNotaIds.has(351)).toBe(true);
+  });
 });

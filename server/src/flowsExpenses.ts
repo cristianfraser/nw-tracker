@@ -481,7 +481,7 @@ export function buildCcExpenseLines(
           cuotasTotales: row.nro_cuota_total,
           merchant: row.merchant,
           parserRowId: row.parser_row_id,
-          valorCuotaMensualClp: row.valor_cuota_mensual_clp,
+          lineCuota: { amount: row.cuota_amount, currency: row.currency },
         })
       : null;
 

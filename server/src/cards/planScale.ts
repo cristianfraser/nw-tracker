@@ -1,15 +1,16 @@
 /**
- * The two places a cuota plan's amount meets a fixed number (docs/card-billing-frame-plan.md,
- * wave 4): a matcher's absolute tolerance and a key's total. A plan is a contract in its card's
+ * The two places a card amount meets a fixed number (docs/card-billing-frame-plan.md, wave 4): a
+ * matcher's absolute tolerance or floor, and a plan key's total. A plan is a contract in its card's
  * frame currency (`cardPlanCurrency`), so both are stated per currency scale here, once.
  */
 import { planKeyTotal } from "../expenseKeys.js";
 import { currencyMinorDigits } from "../displayUnits.js";
 
 /**
- * An absolute tolerance of the plan matchers, stated in pesos (the scale the rules were tuned on:
- * the 500 of two purchase amounts agreeing, the 2.000 a plan's billed cuotas may fall short of its
- * principal, the 10.000 below which a nota de crédito annuls no purchase), in `currency`:
+ * A card threshold stated in pesos, in `currency` (the card's frame, or the currency of the line it
+ * judges): the scale the card rules were tuned on — the 500 of two purchase amounts agreeing, the
+ * 2.000 a plan's billed cuotas may fall short of its principal, the 10.000 below which a nota de
+ * crédito annuls no purchase:
  *
  * - a currency counted in whole units (pesos): `pesos` exactly;
  * - a currency counted in cents (dollars, euros): `pesos` ÷ 1.000 — 0,50 / 2,00 / 10,00, about the
@@ -17,11 +18,11 @@ import { currencyMinorDigits } from "../displayUnits.js";
  *
  * A card's frame is its issuer's primary currency, so no other scale occurs: any other throws.
  */
-export function planTolerance(pesos: number, currency: string): number {
+export function pesoScaledCardThreshold(pesos: number, currency: string): number {
   const digits = currencyMinorDigits(currency);
   if (digits === 0) return pesos;
   if (digits === 2) return pesos / 1000;
-  throw new Error(`planTolerance: no plan tolerance scale for ${currency.toUpperCase()} (${digits} minor digits)`);
+  throw new Error(`pesoScaledCardThreshold: no card threshold scale for ${currency.toUpperCase()} (${digits} minor digits)`);
 }
 
 /**

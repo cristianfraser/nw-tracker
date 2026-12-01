@@ -416,7 +416,7 @@ function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOpt
       memberSeries: ledgers.map((l) => l.historial_chart ?? []),
     }
   );
-  return {
+  return roundedToUnit({
     account_id: 0,
     billing_currency: billingCurrency,
     has_installment_ledger: ledgers.some((l) => l.has_installment_ledger),
@@ -434,7 +434,7 @@ function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOpt
     open_billing_month: mergeOpenBillingMonth(ledgers),
     cupo: mergeCupo(ledgers),
     associated_card_last4s: [...associated].sort(),
-  };
+  }, billingCurrency);
 }
 
 /** A member's frame amounts in the display unit: each figure at the mid rate of its own day. */
@@ -585,9 +585,9 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
 }
 
 /**
- * A merge of converted members with its sums rounded to the unit's smallest coin (each member's
- * figures are, their float sums need not be). The foreign amounts stay as summed in their own
- * currency, rates as they are.
+ * A merge with its sums rounded to the smallest coin of its currency `unit` (each member's figures
+ * are, their float sums need not be: 185,85 summed from cents reads 185,85000000000002). A foreign
+ * amount rounds to its own currency's coin, rates stay as they are.
  */
 function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse {
   const r = (v: number) => roundToCurrency(v, unit);
@@ -602,7 +602,11 @@ function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse
     facturaciones: merged.facturaciones?.map((f) => ({
       ...f,
       facturado: rn(f.facturado),
-      facturado_foreign: f.facturado_foreign.map((x) => ({ ...x, billing_amount: rn(x.billing_amount) })),
+      facturado_foreign: f.facturado_foreign.map((x) => ({
+        ...x,
+        amount: x.amount == null ? null : roundToCurrency(x.amount, x.currency),
+        billing_amount: rn(x.billing_amount),
+      })),
       facturado_total: rn(f.facturado_total),
       cuota_a_pagar: rn(f.cuota_a_pagar),
       deuda_en_cuotas: rn(f.deuda_en_cuotas),
@@ -658,7 +662,7 @@ export function creditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: 
 
 /**
  * The members merged in `unit`: a member whose frame is the unit is merged as it is, any other is
- * converted first (`memberLedgerInUnit`); the sums are rounded to the unit's coin.
+ * converted first (`memberLedgerInUnit`); the sums are rounded to the unit's coin (`mergeLedgerRows`).
  */
 export function mergeMembersInUnit(
   ledgers: CcLedgerResponse[],
@@ -667,12 +671,9 @@ export function mergeMembersInUnit(
   opts?: CcHistorialChartOptions
 ): CcLedgerResponse {
   if (ledgers.every((l) => l.billing_currency === unit)) return mergeCreditCardLedgers(ledgers, opts);
-  return roundedToUnit(
-    mergeLedgerRows(
-      ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today))),
-      opts
-    ),
-    unit
+  return mergeLedgerRows(
+    ledgers.map((l) => (l.billing_currency === unit ? l : memberLedgerInUnit(l, unit, today))),
+    opts
   );
 }
 

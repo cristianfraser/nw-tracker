@@ -53,7 +53,7 @@ import {
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
 import { cardPlanCurrency } from "./cards/cardCurrencies.js";
 import { currencyMinorDigits, currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
-import { planTolerance } from "./cards/planScale.js";
+import { pesoScaledCardThreshold } from "./cards/planScale.js";
 
 type PurchaseRow = LedgerPlan;
 
@@ -253,10 +253,10 @@ const PLAN_AMOUNT_EPS = 1e-9;
 
 /**
  * How far below its principal the billed cuotas of a plan may sum and still settle it: 0,1 % of the
- * principal, at least the plan tolerance of 2.000 pesos (`planTolerance`: 2,00 of a dollar or a euro).
+ * principal, at least the plan tolerance of 2.000 pesos (`pesoScaledCardThreshold`: 2,00 of a dollar or a euro).
  */
 function planSettledTolerance(principal: number, currency: string): number {
-  return Math.max(planTolerance(2000, currency), roundToCurrency(principal * 0.001, currency));
+  return Math.max(pesoScaledCardThreshold(2000, currency), roundToCurrency(principal * 0.001, currency));
 }
 
 /** Unindexed row counts toward full principal only when it completes the contract (not «00/N» preamble). */
@@ -766,9 +766,9 @@ export function cancelledInstallmentPurchaseIdsByNotaCredit(opts: {
   /** The plans' and credits' currency (the card's plan currency). */
   currency: string;
 }): Set<number> {
-  // Below the plan tolerance of 10.000 pesos (`planTolerance`: 10,00 of a dollar or a euro) a nota
+  // Below the plan tolerance of 10.000 pesos (`pesoScaledCardThreshold`: 10,00 of a dollar or a euro) a nota
   // is a gastos adjustment, never a plan's annulment.
-  const minCredit = planTolerance(NOTA_DE_CREDITO_MATCH_MIN_CLP, opts.currency);
+  const minCredit = pesoScaledCardThreshold(NOTA_DE_CREDITO_MATCH_MIN_CLP, opts.currency);
   const cancelled = new Set<number>();
   const usedCreditIdx = new Set<number>();
   const purchases = [...opts.purchases]

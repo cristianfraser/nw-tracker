@@ -1,5 +1,6 @@
 import { isNotaDeCreditoMerchant, NOTA_DE_CREDITO_MATCH_MIN_CLP } from "./cards/notaDeCredito.js";
-import { isHomeCurrency } from "./displayUnits.js";
+import { pesoScaledCardThreshold } from "./cards/planScale.js";
+import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import type { ExpenseLineNotaPaired, FlowCcExpenseLineRowDraft, NotaDeCreditoRole } from "./expenseLineTypes.js";
 
 export type { NotaDeCreditoRole };
@@ -27,17 +28,23 @@ function isPurchaseMatchCandidate(line: FlowCcExpenseLineRowDraft): boolean {
 }
 
 /**
- * What a nota must equal to annul a purchase: on a peso-frame card the line's pesos (its frame
- * figure, as ever); on a card billing in another frame its own amount in its own currency — the
- * nota reverses the charge as printed, and frame figures of two facturaciones need not agree.
+ * What a nota is worth and must equal to annul a purchase: on a peso-frame card the line's pesos
+ * (its frame figure, as ever); on a card billing in another frame its own amount in its own
+ * currency — the nota reverses the charge as printed, and frame figures of two facturaciones need
+ * not agree.
  */
-function nativeMatchKey(line: FlowCcExpenseLineRowDraft): string {
+function nativeMatchAmount(line: FlowCcExpenseLineRowDraft): { value: number; currency: string } {
   const billing = line.billing_value;
-  if (billing == null || isHomeCurrency(billing.currency)) return `clp|${Math.abs(line.amount_clp)}`;
-  if (line.amount) return `${line.amount.currency}|${Math.abs(line.amount.value)}`;
+  if (billing == null || isHomeCurrency(billing.currency)) return { value: Math.abs(line.amount_clp), currency: HOME_CURRENCY };
+  if (line.amount) return { value: Math.abs(line.amount.value), currency: line.amount.currency };
   const usd = line.amount_usd; // convention-ok: a dollar card line's own amount lives in the legacy dollar field
-  if (usd != null && usd !== 0) return `usd|${Math.abs(usd)}`; // convention-ok: same field, its currency
-  return `clp|${Math.abs(line.amount_clp)}`;
+  if (usd != null && usd !== 0) return { value: Math.abs(usd), currency: "usd" }; // convention-ok: same field, its currency
+  return { value: Math.abs(line.amount_clp), currency: HOME_CURRENCY };
+}
+
+function nativeMatchKey(line: FlowCcExpenseLineRowDraft): string {
+  const m = nativeMatchAmount(line);
+  return `${m.currency}|${m.value}`;
 }
 
 export function pairNotaDeCreditoAnnulments(
@@ -64,13 +71,14 @@ export function pairNotaDeCreditoAnnulments(
     .map((line) => ({
       line,
       notaDate: linePurchaseDateIso(line),
-      absAmount: Math.abs(line.amount_clp),
+      native: nativeMatchAmount(line),
       matchKey: nativeMatchKey(line),
     }))
     .sort((a, b) => a.notaDate.localeCompare(b.notaDate));
 
-  for (const { line: nota, notaDate, absAmount, matchKey } of notas) {
-    if (absAmount < NOTA_DE_CREDITO_MATCH_MIN_CLP) {
+  for (const { line: nota, notaDate, native, matchKey } of notas) {
+    // Below 10.000 pesos — 10,00 of a dollar or a euro — a nota annuls no purchase.
+    if (native.value < pesoScaledCardThreshold(NOTA_DE_CREDITO_MATCH_MIN_CLP, native.currency)) {
       unmatchedNotaIds.add(nota.statement_line_id);
       continue;
     }

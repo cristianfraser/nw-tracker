@@ -4,17 +4,17 @@
  * a plan's total line are all asked these questions, and must get the same answer.
  */
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
-import { planTolerance } from "../cards/planScale.js";
+import { pesoScaledCardThreshold } from "../cards/planScale.js";
 import { roundToCurrency } from "../displayUnits.js";
 
 /**
  * Two purchase amounts in `currency` agree to 2 % (rounded to its coin), at least the plan
- * tolerance of 500 pesos (`planTolerance`: 0,50 of a dollar or a euro): statement and listing round
+ * tolerance of 500 pesos (`pesoScaledCardThreshold`: 0,50 of a dollar or a euro): statement and listing round
  * differently.
  */
 export function purchaseAmountsMatch(a: number, b: number, currency: string): boolean {
   if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return false;
-  const tol = Math.max(planTolerance(500, currency), roundToCurrency(0.02 * Math.max(a, b), currency));
+  const tol = Math.max(pesoScaledCardThreshold(500, currency), roundToCurrency(0.02 * Math.max(a, b), currency));
   return Math.abs(a - b) <= tol;
 }
 

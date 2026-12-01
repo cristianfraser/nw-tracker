@@ -4,6 +4,7 @@ import {
   adaptiveAccountingNumberFlowParts,
   adaptiveUsdAccountingNumberFlowParts,
   adaptiveUsdFractionDigits,
+  amountFitsCoin,
   formatClp,
   formatCurrency,
   formatCurrencyFine,
@@ -435,5 +436,21 @@ describe("formats by currency code", () => {
     expect(formatCompactMoney(-2_500_000, "zzx")).toBe("(2,5M\u00A0ZX)");
     expect(accountingCurrencyNumberFlowParts(-12, "zzx")).toMatchObject({ prefix: "(", suffix: "\u00A0ZX)" });
     expect(adaptiveAccountingNumberFlowParts(42.4, "zzx")).toMatchObject({ prefix: "", suffix: "\u00A0ZX" });
+  });
+});
+
+describe("amountFitsCoin", () => {
+  it("takes a typed amount in cents whose × 100 is not an integer in floating point", () => {
+    expect(Math.round(19.99 * 100)).not.toBe(19.99 * 100);
+    expect(amountFitsCoin(19.99, 2)).toBe(true);
+    expect(amountFitsCoin(0.29, 2)).toBe(true);
+    expect(amountFitsCoin(1643.28, 2)).toBe(true);
+    expect(amountFitsCoin(100, 2)).toBe(true);
+  });
+
+  it("refuses an amount finer than the coin", () => {
+    expect(amountFitsCoin(19.991, 2)).toBe(false);
+    expect(amountFitsCoin(1500.5, 0)).toBe(false);
+    expect(amountFitsCoin(1500, 0)).toBe(true);
   });
 });

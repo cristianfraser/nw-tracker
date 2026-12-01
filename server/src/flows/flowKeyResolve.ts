@@ -1,7 +1,13 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 import { normalizeMerchantText, parseDdMmYyToIso } from "nw-tracker-contracts";
-import { buildExpenseKey, parseExpenseKey, planKeyTotal, type CheckingPortion, type ExpenseKey } from "../expenseKeys.js";
-import { lineCuotaClpSql } from "../cards/lineAmountSql.js";
+import {
+  buildExpenseKey,
+  parseExpenseKey,
+  planKeyTotal,
+  printedCuotaFitsPlanTotal,
+  type CheckingPortion,
+  type ExpenseKey,
+} from "../expenseKeys.js";
 import { CARTOLA_KEY_COLUMNS_SQL, cartolaKeyParts, minorDigitsReader, type CartolaKeyRow } from "./cartolaRowKey.js";
 
 /**
@@ -65,7 +71,7 @@ function linesWhere(dbi: DatabaseType, where: string, ...args: unknown[]) {
   return dbi
     .prepare(
       `SELECT l.id, s.account_id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-              l.nro_cuota_total, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, l.parser_row_id
+              l.nro_cuota_total, l.cuota_amount, l.currency, l.parser_row_id
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
        WHERE ${where}`
     )
@@ -77,7 +83,9 @@ function linesWhere(dbi: DatabaseType, where: string, ...args: unknown[]) {
     transaction_date: string | null;
     posting_date: string | null;
     nro_cuota_total: number | null;
-    valor_cuota_mensual_clp: number | null;
+    /** The printed cuota, in the line's own currency. */
+    cuota_amount: number | null;
+    currency: string;
     parser_row_id: string | null;
   }[];
 }
@@ -223,9 +231,16 @@ function rowsForInstallmentH(dbi: DatabaseType, key: Extract<ExpenseKey, { kind:
     .filter((l) => lineIso(l) === key.purchaseIso && normalizeMerchantText(l.merchant) === key.merchantKey)
     .filter((l) => !hasRealParserRow(l.parser_row_id) || paid.get(String(l.parser_row_id).trim()) == null)
     .filter((l) => {
-      const v = l.valor_cuota_mensual_clp;
+      // The printed cuota picks a total only in the plans' own currency (the card's frame).
+      const v = l.cuota_amount;
       if (totals.length < 2 || v == null || !(v > 0)) return true;
-      return totals.filter((t) => Math.abs(t / key.cuotasTotal - v) <= 1).length !== 1;
+      const fits = plans.filter(
+        (p, i) =>
+          p.currency === l.currency &&
+          plans.findIndex((q) => keyTotal(q) === keyTotal(p)) === i &&
+          printedCuotaFitsPlanTotal(keyTotal(p), key.cuotasTotal, v, digits(p.currency))
+      );
+      return fits.length !== 1;
     })
     .map((l) => ({ table: "cc_statement_lines", id: l.id }));
 }

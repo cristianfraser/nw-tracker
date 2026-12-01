@@ -89,6 +89,52 @@ describe("a card billed in dollars (frame usd)", () => {
     expect(rows.map((r) => [r.billing_month, r.currency, r.amount, r.owed])).toEqual([["2026-10", "usd", 40.1, { usd: 40.1 }]]);
   });
 
+  it("omits a facturación paid to the cent, in one payment or in two whose float sum is off by an ulp", () => {
+    const closed = fact({
+      billing_month: "2026-09",
+      close_date_iso: "2026-09-24",
+      pay_by_iso: "2026-10-21",
+      pay_by_source: "statement",
+      facturado: 1680.38,
+      facturado_total: 1680.38,
+    });
+    const open = fact({
+      billing_month: "2026-10",
+      close_date_iso: "2026-10-24",
+      close_date_source: "announced",
+      pay_by_iso: "2026-11-18",
+      pay_by_source: "derived",
+      facturado: 19.99,
+      facturado_total: 19.99,
+      is_open_month: true,
+    });
+    const rows = (paid: { date_iso: string; amount: number }[]) =>
+      upcomingPaymentRows([closed, open], { paid: { usd: paid }, open_credits: { usd: 0 } }, "2026-10-20", "usd", noRate).map((r) => [
+        r.billing_month,
+        r.amount,
+        r.owed,
+      ]);
+    expect(rows([{ date_iso: "2026-10-05", amount: 1680.38 }])).toEqual([["2026-10", 19.99, { usd: 19.99 }]]);
+    // 1643,28 + 37,1 is 1680,3799999999999: what is left is float noise, not a debt.
+    expect(1643.28 + 37.1).not.toBe(1680.38);
+    expect(
+      rows([
+        { date_iso: "2026-10-05", amount: 1643.28 },
+        { date_iso: "2026-10-06", amount: 37.1 },
+      ])
+    ).toEqual([["2026-10", 19.99, { usd: 19.99 }]]);
+    // A cent short is still owed: a cent.
+    expect(
+      rows([
+        { date_iso: "2026-10-05", amount: 1643.28 },
+        { date_iso: "2026-10-06", amount: 37.09 },
+      ])
+    ).toEqual([
+      ["2026-09", 0.01, { usd: 0.01 }],
+      ["2026-10", 19.99, { usd: 19.99 }],
+    ]);
+  });
+
   it("owes in its own frame on a day no dollar-to-peso rate exists", () => {
     db.prepare(`INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, '2097-01-10', 'usd', 123.45)`).run(card);
     try {

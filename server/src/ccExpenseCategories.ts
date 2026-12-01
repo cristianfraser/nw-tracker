@@ -12,11 +12,18 @@ import { isAdditionalCardExpenseLine } from "./ccAdditionalCardLine.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { isExactGenericUniqueMerchantKey } from "./expenseGenericUniqueMerchants.js";
 import { parseDdMmYyToIso, normalizeMerchantText, isCcTraspasoDeudaMerchant } from "nw-tracker-contracts";
-import { buildExpenseKey, expenseKeyKind, isInstallmentContractKind, parseExpenseKey, type ExpenseKey } from "./expenseKeys.js";
+import {
+  buildExpenseKey,
+  expenseKeyKind,
+  isInstallmentContractKind,
+  parseExpenseKey,
+  printedCuotaFitsPlanTotal,
+  type ExpenseKey,
+} from "./expenseKeys.js";
 import { lineCuotaClpSql } from "./cards/lineAmountSql.js";
 import { cardPlanCurrency } from "./cards/cardCurrencies.js";
-import { planKeyTotalIn, planTolerance } from "./cards/planScale.js";
-import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
+import { planKeyTotalIn, pesoScaledCardThreshold } from "./cards/planScale.js";
+import { HOME_CURRENCY, currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
 /** Where a charge a document shows is a subscription's lands when nothing else categorizes it. */
@@ -613,7 +620,7 @@ function cuotaAmountMatches(a: number | null, b: number | null): boolean {
   if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) {
     return a === b;
   }
-  const tol = Math.max(planTolerance(500, HOME_CURRENCY), Math.round(0.02 * a));
+  const tol = Math.max(pesoScaledCardThreshold(500, HOME_CURRENCY), Math.round(0.02 * a));
   return Math.abs(a - b) <= tol;
 }
 
@@ -621,23 +628,30 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
   const row = db
     .prepare(
       `SELECT s.account_id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-              l.nro_cuota_total, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, l.parser_row_id
+              l.nro_cuota_total, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, l.parser_row_id,
+              l.cuota_amount, l.currency
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE l.id = ?`
     )
-    .get(statementLineId) as Omit<CcStatementLineExpenseCtx, "installment_total_clp"> | undefined;
+    .get(statementLineId) as
+    | (Omit<CcStatementLineExpenseCtx, "installment_total_clp"> & { cuota_amount: number | null; currency: string })
+    | undefined;
   if (!row) return null;
-  const ledger_plan = row.installment_flag === 1 ? ledgerPlanViaPaymentRow(row.account_id, row.parser_row_id) : null;
+  const { cuota_amount, currency, ...ctx } = row;
+  const ledger_plan = ctx.installment_flag === 1 ? ledgerPlanViaPaymentRow(ctx.account_id, ctx.parser_row_id) : null;
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
   const installment_total_clp =
-    ledger_plan != null ? roundToCurrency(ledger_plan.total_amount, ledger_plan.currency) : installmentLedgerTotalForCtx(row);
-  return { ...row, installment_total_clp, ledger_plan };
+    ledger_plan != null
+      ? roundToCurrency(ledger_plan.total_amount, ledger_plan.currency)
+      : installmentLedgerTotalForCtx(ctx, { amount: cuota_amount, currency });
+  return { ...ctx, installment_total_clp, ledger_plan };
 }
 
 /** Ledger total for a statement cuota line — see {@link installmentLedgerTotalForStatementLine}. */
 function installmentLedgerTotalForCtx(
-  ctx: Omit<CcStatementLineExpenseCtx, "installment_total_clp">
+  ctx: Omit<CcStatementLineExpenseCtx, "installment_total_clp">,
+  lineCuota: StatementLineCuota
 ): number | null {
   if (ctx.installment_flag !== 1) return null;
   return installmentLedgerTotalForStatementLine({
@@ -647,9 +661,12 @@ function installmentLedgerTotalForCtx(
     cuotasTotales: ctx.nro_cuota_total,
     merchant: ctx.merchant,
     parserRowId: ctx.parser_row_id,
-    valorCuotaMensualClp: ctx.valor_cuota_mensual_clp,
+    lineCuota,
   });
 }
+
+/** A statement cuota line's printed cuota, in the line's own currency (`cc_statement_lines.cuota_amount`). */
+export type StatementLineCuota = { amount: number | null | undefined; currency: string };
 
 /**
  * Ledger `total_amount` for an installment STATEMENT line, the value that puts the total
@@ -661,8 +678,10 @@ function installmentLedgerTotalForCtx(
  *    statement was matched to the ledger) — exact;
  * 2. identity, when every plan that matches carries one total
  *    (by identity: date, merchant, cuota count) — twin plans of identical purchases share it;
- * 3. among same-identity twins, the unique plan whose monthly cuota (total ÷ cuotas) is the
- *    line's printed `valor_cuota_mensual_clp` (within 1 peso of rounding).
+ * 3. among same-identity plans of different totals, the unique plan whose monthly cuota (total ÷
+ *    cuotas) is the line's printed cuota, read in the line's own currency, which must be the
+ *    plan's (the card's frame), within one coin of rounding — a peso, a cent
+ *    (`printedCuotaFitsPlanTotal`).
  *
  * Null otherwise → the legacy no-total key. Every caller that stamps `installment_total_clp` on a
  * statement line must go through here, so the stamped total and the resolved key agree.
@@ -673,7 +692,7 @@ export function installmentLedgerTotalForStatementLine(args: {
   cuotasTotales: number | null;
   merchant: string | null | undefined;
   parserRowId: string | null | undefined;
-  valorCuotaMensualClp: number | null | undefined;
+  lineCuota: StatementLineCuota;
 }): number | null {
   const cuotas = args.cuotasTotales;
   if (cuotas == null || !Number.isFinite(cuotas) || cuotas <= 0) return null;
@@ -687,11 +706,15 @@ export function installmentLedgerTotalForStatementLine(args: {
     cuotas,
     merchantKey
   );
-  if (totals.length === 1) return totals[0]!;
-  const valorCuota = args.valorCuotaMensualClp;
-  if (totals.length > 1 && valorCuota != null && Number.isFinite(valorCuota) && valorCuota > 0) {
-    const byCuota = totals.filter((t) => Math.abs(t / cuotas - valorCuota) <= 1);
-    if (byCuota.length === 1) return byCuota[0]!;
+  if (totals.length === 1) return totals[0]!.total;
+  const cuota = args.lineCuota.amount;
+  if (totals.length > 1 && cuota != null && Number.isFinite(cuota) && cuota > 0) {
+    const byCuota = totals.filter(
+      (t) =>
+        t.currency === args.lineCuota.currency &&
+        printedCuotaFitsPlanTotal(planKeyTotalIn(t.total, t.currency), cuotas, cuota, currencyMinorDigits(t.currency))
+    );
+    if (byCuota.length === 1) return byCuota[0]!.total;
   }
   return null;
 }
@@ -749,7 +772,7 @@ function installmentLedgerTotalsForIdentity(
   purchaseDateIso: string,
   cuotasTotales: number,
   merchantKey: string
-): number[] {
+): { total: number; currency: string }[] {
   const rows = db
     .prepare(
       `SELECT total_amount, currency, merchant FROM cc_installment_purchases
@@ -761,13 +784,13 @@ function installmentLedgerTotalsForIdentity(
     currency: string;
     merchant: string | null;
   }[];
-  return [
-    ...new Set(
-      rows
-        .filter((r) => normalizeCcExpenseMerchantKey(r.merchant) === merchantKey)
-        .map((r) => roundToCurrency(r.total_amount, r.currency))
-    ),
-  ];
+  const byTotal = new Map<string, { total: number; currency: string }>();
+  for (const r of rows) {
+    if (normalizeCcExpenseMerchantKey(r.merchant) !== merchantKey) continue;
+    const total = roundToCurrency(r.total_amount, r.currency);
+    byTotal.set(`${r.currency}|${total}`, { total, currency: r.currency });
+  }
+  return [...byTotal.values()];
 }
 
 /** Statement line ids that share one installment purchase (cuotas 1..N). */

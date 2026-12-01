@@ -19,7 +19,7 @@ import {
   facturacionForeignRatesForAccount,
   type FacturacionForeignRateSource,
 } from "./ccFacturacionForeignRate.js";
-import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, roundToCurrency, sumInCurrency } from "./displayUnits.js";
 import { billedOneShotLines, withCcOneShotScanCache, planCount } from "./cards/purchases.js";
 import {
   primaryStatementOfSlot,
@@ -301,21 +301,26 @@ export function ccCupoFrame(accountId: number, ledgerMonths: readonly CcInstallm
       provisionalBilledCuotas += cuotaAPagarNextMes(bm, ledgerMonths);
     }
   }
+  // Plan amounts in the frame with cents: each figure to the frame's coin.
+  const frame = cardBillingCurrency(accountId);
   return {
     inactive,
     openBillingMonth,
     provisionalMonths,
     cupoEnCuotas: (billingMonth) =>
-      cupoEnCuotasForBillingMonth(
-        billingMonth,
-        cupoLive,
-        openBillingMonth,
-        remainingAfterMonth,
-        pendingCuotaPurchases,
-        provisionalBilledCuotas
+      roundToCurrency(
+        cupoEnCuotasForBillingMonth(
+          billingMonth,
+          cupoLive,
+          openBillingMonth,
+          remainingAfterMonth,
+          pendingCuotaPurchases,
+          provisionalBilledCuotas
+        ),
+        frame
       ),
     cupoAfterClose: (billingMonth) =>
-      cupoAfterCloseForBillingMonth(billingMonth, remainingAfterMonth, pendingCuotaPurchases),
+      roundToCurrency(cupoAfterCloseForBillingMonth(billingMonth, remainingAfterMonth, pendingCuotaPurchases), frame),
   };
 }
 
@@ -396,7 +401,7 @@ function facturadoTotalForStatementSlot(
   // 0 or below, and is still what the statements billed.
   if (billed.frame == null && billed.foreign.size === 0) return null;
   let total = billed.frame ?? 0;
-  for (const f of billed.foreign.values()) total += f.frame;
+  for (const f of billed.foreign.values()) total = roundToCurrency(total + f.frame, frame);
   return total;
 }
 
@@ -539,9 +544,10 @@ function pendingCuotaPrincipal(accountId: number, frame: string, r: OpenCycleCuo
 
 /** Σ of {@link pendingCuotaPurchaseLines} (in the card's billing frame) per open-bucket month. */
 function cuotaPurchaseLinesByBucketMonth(accountId: number): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
   const out = new Map<string, number>();
   for (const p of pendingCuotaPurchaseLines(accountId)) {
-    out.set(p.billing_month, (out.get(p.billing_month) ?? 0) + p.amount);
+    out.set(p.billing_month, roundToCurrency((out.get(p.billing_month) ?? 0) + p.amount, frame));
   }
   return out;
 }
@@ -562,11 +568,12 @@ export function nextCycleOneShotNet(accountId: number, billingMonth: string): nu
       for (const r of billedOneShotLines(accountId, stmtDate)) {
         if (isCardPaymentLine(r) || isCardDebtTransferLine(r)) continue;
         const native = cardLineNativeAmount({ ...r, installment_flag: 0 });
-        if (native && native.currency === frame) sum += roundToCurrency(native.amount, frame);
+        if (native && native.currency === frame) sum = roundToCurrency(sum + native.amount, frame);
       }
     }
   });
-  return sum - (cuotaPurchaseLinesByBucketMonth(accountId).get(billingMonth) ?? 0);
+  // Frame amounts with cents: the net to the frame's coin (the glance's segments add it up).
+  return roundToCurrency(sum - (cuotaPurchaseLinesByBucketMonth(accountId).get(billingMonth) ?? 0), frame);
 }
 
 /**
@@ -581,7 +588,7 @@ function openMonthFacturadoTotal(
   rates: DebtFrameRates | undefined
 ): number {
   const uniquo = facturadoFromOpenMonthStatementLines(accountId, billingMonth, rates);
-  return uniquo + cuotaAPagar;
+  return roundToCurrency(uniquo + cuotaAPagar, cardBillingCurrency(accountId));
 }
 
 
@@ -650,11 +657,11 @@ function provisionalFacturado(
   if (!feed) {
     const foreign = openCycleForeignFacturado(accountId, frame, billingMonth, rates);
     let foreignInFrame = 0;
-    for (const v of foreign.values()) foreignInFrame += v.frame;
+    for (const v of foreign.values()) foreignInFrame = roundToCurrency(foreignInFrame + v.frame, frame);
     return {
       ...base,
       source: "estimate",
-      facturado: estimate_total - foreignInFrame,
+      facturado: roundToCurrency(estimate_total - foreignInFrame, frame),
       foreign,
       total: estimate_total,
     };
@@ -681,7 +688,7 @@ function provisionalFacturado(
       `Account ${accountId} ${billingMonth}: the feed-observed close's ${currency.toUpperCase()} SALDO INICIAL (pay-by ${pay_by_iso})`
     );
     foreign.set(currency, { amount, frame: value });
-    total += value;
+    total = roundToCurrency(total + value, frame);
   }
   return { ...base, source: "feed", facturado, foreign, total };
 }
@@ -1099,7 +1106,7 @@ function applyFacturacionForeignRates(accountId: number, rows: CcFacturacionRow[
       entry.rate_source = rate.source;
       if (entry.amount == null) continue;
       entry.billing_amount = roundToCurrency(entry.amount * rate.frame_per_unit, frame);
-      const total = (row.facturado ?? 0) + row.facturado_foreign.reduce((s, f) => s + (f.billing_amount ?? 0), 0);
+      const total = sumInCurrency([row.facturado ?? 0, ...row.facturado_foreign.map((f) => f.billing_amount ?? 0)], frame);
       row.facturado_total = row.facturado_total == null && total <= 0 ? null : total;
     }
   }
@@ -1370,7 +1377,7 @@ function openFacturacionRow(
     )
   );
   let foreignInFrame = 0;
-  for (const v of billed.values()) foreignInFrame += v.frame;
+  for (const v of billed.values()) foreignInFrame = roundToCurrency(foreignInFrame + v.frame, frame);
   const close = closeDateForBillingMonth(accountId, billingMonth);
   const payByIso = derivedPayByIso(close.close_iso, ccDerivedPayByRuleForAccount(accountId));
   return {
@@ -1380,7 +1387,7 @@ function openFacturacionRow(
     pay_by: payByIso ? ddMmYyyyFromIso(payByIso) : null,
     pay_by_iso: payByIso,
     pay_by_source: payByIso ? "derived" : null,
-    facturado: facturadoTotal - foreignInFrame,
+    facturado: roundToCurrency(facturadoTotal - foreignInFrame, frame),
     facturado_foreign: facturadoForeignEntries(accountId, frame, billed),
     facturado_total: facturadoTotal,
     cuota_a_pagar: cuotaAPagar,

@@ -31,6 +31,7 @@ import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
 import { loadCreditCardBillingConfig } from "./cards/config.js";
 import { ledgerFacturadoClpForBillingMonth } from "./ccInstallmentLedgerDb.js";
 import { roundToCurrency } from "./displayUnits.js";
+import { sameCoin } from "./matching/money.js";
 import { convertCurrency } from "./rates.js";
 import { statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
 import { isCardDebtTransferLine, isCardPaymentLine, isDivisasAbonoPaymentLine, requireHeaderPagoIso } from "./ccPaymentLines.js";
@@ -366,8 +367,10 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       const amtAbs = Math.abs(s.amt);
       if (!Number.isFinite(amtAbs) || amtAbs === 0) continue;
       const pagoIso = requireHeaderPagoIso(s.statement_date, s.pago_iso);
+      // The same payment to the frame's coin (`< 1` read «to the peso» and let a dollar line a
+      // dollar off pass as the header's payment).
       const covered = lines.some(
-        (l) => l.iso === pagoIso && l.frame_value != null && Math.abs(l.frame_value + amtAbs) < 1
+        (l) => l.iso === pagoIso && l.frame_value != null && sameCoin(l.frame_value, -amtAbs, frame)
       );
       if (covered) continue;
       lines.push({
@@ -713,14 +716,19 @@ export function openMonthForeignFacturado(
       const native = cardLineNativeAmount({ installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null });
       if (!native) continue;
       const entry = out.get(native.currency) ?? { amount: 0, frame: 0 };
-      entry.amount += native.amount;
-      entry.frame += debtFrameAmount(
-        native.amount,
-        native.currency,
-        frame,
-        fxDateIso,
-        rates,
-        `Account ${accountId} statement ${statementDate} line ${r.id}`
+      // The amount in its own currency, to its coin at each step (cents summed carry float noise).
+      entry.amount = roundToCurrency(entry.amount + native.amount, native.currency);
+      entry.frame = roundToCurrency(
+        entry.frame +
+          debtFrameAmount(
+            native.amount,
+            native.currency,
+            frame,
+            fxDateIso,
+            rates,
+            `Account ${accountId} statement ${statementDate} line ${r.id}`
+          ),
+        frame
       );
       out.set(native.currency, entry);
     }

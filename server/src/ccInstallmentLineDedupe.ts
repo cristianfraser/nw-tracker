@@ -1,6 +1,6 @@
 import { cardLineFrameAmountAtStoredRate } from "./ccExpenseAmountClp.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { planTolerance } from "./cards/planScale.js";
+import { pesoScaledCardThreshold } from "./cards/planScale.js";
 import { roundToCurrency } from "./displayUnits.js";
 
 /**
@@ -133,7 +133,7 @@ export function redundantInstallmentSummaryLineIds(
       const hasCanonical = canonical.some(
         (c) =>
           stemsMatch(c.stem, stem) &&
-          Math.abs(c.cuota - cuota) <= Math.max(planTolerance(500, frame), roundToCurrency(0.02 * c.cuota, frame))
+          Math.abs(c.cuota - cuota) <= Math.max(pesoScaledCardThreshold(500, frame), roundToCurrency(0.02 * c.cuota, frame))
       );
       if (hasCanonical) redundant.add(ln.statement_line_id);
     }

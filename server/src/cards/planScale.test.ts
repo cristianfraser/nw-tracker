@@ -2,18 +2,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { planPurchaseKey } from "../ccExpenseCategories.js";
 import { db } from "../db.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
-import { planKeyTotalIn, planTolerance } from "./planScale.js";
+import { planKeyTotalIn, pesoScaledCardThreshold } from "./planScale.js";
 import { planRows } from "./purchases.js";
 
-describe("planTolerance", () => {
-  it("states each plan tolerance in pesos exactly and in a cent currency at a thousandth", () => {
-    expect([500, 2000, 10_000].map((n) => planTolerance(n, "clp"))).toEqual([500, 2000, 10_000]);
-    expect([500, 2000, 10_000].map((n) => planTolerance(n, "usd"))).toEqual([0.5, 2, 10]);
-    expect([500, 2000, 10_000].map((n) => planTolerance(n, "eur"))).toEqual([0.5, 2, 10]);
+describe("pesoScaledCardThreshold", () => {
+  it("states each card threshold in pesos exactly and in a cent currency at a thousandth", () => {
+    expect([500, 2000, 10_000].map((n) => pesoScaledCardThreshold(n, "clp"))).toEqual([500, 2000, 10_000]);
+    expect([500, 2000, 10_000].map((n) => pesoScaledCardThreshold(n, "usd"))).toEqual([0.5, 2, 10]);
+    expect([500, 2000, 10_000].map((n) => pesoScaledCardThreshold(n, "eur"))).toEqual([0.5, 2, 10]);
   });
 
   it("refuses a currency no card frame is in (the UF, counted in ten-thousandths)", () => {
-    expect(() => planTolerance(500, "uf")).toThrow(/no plan tolerance scale for UF/);
+    expect(() => pesoScaledCardThreshold(500, "uf")).toThrow(/no card threshold scale for UF/);
   });
 });
 

@@ -143,6 +143,42 @@ describe("mergeCreditCardLedgers", () => {
     expect(merged.associated_card_last4s).toEqual(["4111", "4242"]);
   });
 
+  it("sums members' cents to the coin: dollar cards' figures and a peso card's dollar side", () => {
+    const row = (over: Partial<CcFacturacionRow>): CcFacturacionRow => ({
+      billing_month: "2026-10",
+      close_date: "2026-10-15",
+      close_date_iso: "2026-10-15",
+      pay_by: null,
+      pay_by_iso: null,
+      pay_by_source: null,
+      facturado: null,
+      facturado_foreign: [],
+      facturado_total: null,
+      cuota_a_pagar: null,
+      deuda_en_cuotas: null,
+      is_open_month: false,
+      is_provisional_close: false,
+      is_next_cycle: false,
+      close_date_source: "statement",
+      provisional_estimate_total: null,
+      ...over,
+    });
+    // 1643,28 + 37,1 and 0,1 + 0,2 are not 1680,38 and 0,3 in floating point.
+    expect(1643.28 + 37.1).not.toBe(1680.38);
+    const dollars = mergeCreditCardLedgers([
+      ledgerStub({ account_id: 1, billing_currency: "usd", facturaciones: [row({ facturado: 1643.28, facturado_total: 1643.28, cuota_a_pagar: 0.1 })] }),
+      ledgerStub({ account_id: 2, billing_currency: "usd", facturaciones: [row({ facturado: 37.1, facturado_total: 37.1, cuota_a_pagar: 0.2 })] }),
+    ]);
+    expect(dollars.facturaciones![0]).toMatchObject({ facturado: 1680.38, facturado_total: 1680.38, cuota_a_pagar: 0.3 });
+    // A peso group: the members' dollar sides summed in dollars, to the cent.
+    const pesos = mergeCreditCardLedgers([
+      ledgerStub({ account_id: 1, facturaciones: [row({ facturado: 1_000, facturado_foreign: usdForeign(1643.28, 1_500_000), facturado_total: 1_501_000 })] }),
+      ledgerStub({ account_id: 2, facturaciones: [row({ facturado: 2_000, facturado_foreign: usdForeign(37.1, 34_000), facturado_total: 36_000 })] }),
+    ]);
+    expect(pesos.facturaciones![0]!.facturado_foreign).toEqual(usdForeign(1680.38, 1_534_000));
+    expect(pesos.facturaciones![0]).toMatchObject({ facturado: 3_000, facturado_total: 1_537_000 });
+  });
+
   it("stacks the historial's bars from each card's own bars", () => {
     const detailRow = (overrides: Partial<CcBillingDetailMonthRow>): CcBillingDetailMonthRow => ({
       billing_month: "2026-10",

@@ -26,6 +26,7 @@ import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { ccPastRevaluationCostByDate, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import type { CurrencyCode } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
@@ -73,9 +74,10 @@ export function financingChargesByDateInUnit(input: {
       seen.add(l.key);
       if (!l.financing) continue;
       if (l.frame_value == null || !Number.isFinite(l.frame_value) || l.frame_value === 0) continue;
-      byDate.set(l.iso, (byDate.get(l.iso) ?? 0) + l.frame_value);
+      // Frame amounts with cents summed per day: to the frame's coin at each step.
+      byDate.set(l.iso, roundToCurrency((byDate.get(l.iso) ?? 0) + l.frame_value, frame));
     }
-    for (const plan of input.plans) byDate.set(plan.iso, (byDate.get(plan.iso) ?? 0) + plan.interest);
+    for (const plan of input.plans) byDate.set(plan.iso, roundToCurrency((byDate.get(plan.iso) ?? 0) + plan.interest, frame));
     return byDate;
   }
   const add = (iso: string, qty: number, from: string) => {

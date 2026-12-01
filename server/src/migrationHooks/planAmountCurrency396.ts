@@ -23,7 +23,9 @@ import type { Database as DatabaseType } from "better-sqlite3";
  * one event's triggers newest first), the ones that name the old column reading the new ones. The
  * swaps run in legacy rename mode, so the references other tables and triggers make to these
  * tables keep naming them. Runs with foreign keys off (three tables reference
- * `cc_installment_purchases`); the runner checks foreign keys before it commits. Pure: no `db`
+ * `cc_installment_purchases`) and throws at its start when they are on; every table's row count is
+ * taken before the first drop and compared after the last swap; the runner checks foreign keys
+ * before it commits. Pure: no `db`
  * import (the module graph is still loading when it runs).
  */
 
@@ -220,9 +222,6 @@ function rebuild(dbi: DatabaseType, r: TableRebuild): void {
     .prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name = ? ORDER BY rowid`)
     .all(r.table) as { name: string; sql: string }[];
 
-  const before = dbi
-    .prepare(`SELECT COUNT(*) AS n, TOTAL(${r.amount.from}) AS total FROM ${r.table}`)
-    .get() as { n: number; total: number };
   const newTable = `${r.table}_396`;
   dbi.exec(r.create);
   dbi.exec(
@@ -247,12 +246,6 @@ function rebuild(dbi: DatabaseType, r: TableRebuild): void {
   } finally {
     dbi.pragma("legacy_alter_table = OFF");
   }
-  const after = dbi
-    .prepare(`SELECT COUNT(*) AS n, TOTAL(${r.amount.to}) AS total FROM ${r.table}`)
-    .get() as { n: number; total: number };
-  if (after.n !== before.n || after.total !== before.total) {
-    throw new Error(`migration 396: ${r.table} had ${before.n} row(s) totalling ${before.total}, now ${after.n} totalling ${after.total}`);
-  }
   for (const ix of indexes) dbi.exec(ix.sql);
   for (const t of rewritten) dbi.exec(t.sql);
   const names = (
@@ -263,6 +256,39 @@ function rebuild(dbi: DatabaseType, r: TableRebuild): void {
   }
 }
 
+/**
+ * Every table's row count (and each rebuilt table's amount total), read before the first drop and
+ * compared after the last swap: a drop's cascade into any table, a rebuilt one or another, is a
+ * changed count.
+ */
+function tableCensus(dbi: DatabaseType, amountColumn: (r: TableRebuild) => string): Map<string, string> {
+  const tables = (
+    dbi
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .all() as { name: string }[]
+  ).map((t) => t.name);
+  const census = new Map<string, string>();
+  for (const table of tables) {
+    const rebuilt = REBUILDS.find((r) => r.table === table);
+    const row = dbi
+      .prepare(`SELECT COUNT(*) AS n${rebuilt ? `, TOTAL(${amountColumn(rebuilt)}) AS total` : ""} FROM "${table}"`)
+      .get() as { n: number; total?: number };
+    census.set(table, rebuilt ? `${row.n} row(s) totalling ${row.total}` : `${row.n} row(s)`);
+  }
+  return census;
+}
+
 export function runPlanAmountCurrency396(dbi: DatabaseType): void {
+  // With foreign keys on, a DROP TABLE deletes its rows first and their cascades delete the rows
+  // that reference them: the migration runner turns them off (FOREIGN_KEYS_OFF_MIGRATIONS).
+  if (dbi.pragma("foreign_keys", { simple: true }) !== 0) {
+    throw new Error("migration 396: foreign keys are on — rebuilding referenced tables would cascade-delete their children");
+  }
+  const before = tableCensus(dbi, (r) => r.amount.from);
   for (const r of REBUILDS) rebuild(dbi, r);
+  const after = tableCensus(dbi, (r) => r.amount.to);
+  const changed = [...new Set([...before.keys(), ...after.keys()])]
+    .filter((t) => before.get(t) !== after.get(t))
+    .map((t) => `${t}: ${before.get(t) ?? "absent"} → ${after.get(t) ?? "absent"}`);
+  if (changed.length > 0) throw new Error(`migration 396: tables changed by the rebuild (${changed.join("; ")})`);
 }

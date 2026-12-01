@@ -583,6 +583,15 @@ export function parseNumberInput(
   return { ok: true, value };
 }
 
+/**
+ * Whether `value` (a typed amount) is a whole number of coins of a currency counted in
+ * `minorDigits` (0 pesos, 2 cents). Read on the decimal digits, never `value × 10ⁿ` compared with
+ * its rounding: 19,99 × 100 is 1998,9999999999998 in floating point, which refused a typed 19,99.
+ */
+export function amountFitsCoin(value: number, minorDigits: number): boolean {
+  return Number(value.toFixed(minorDigits)) === value;
+}
+
 /** {@link parseNumberInput} for submit paths: the value (null when empty), or throws the message. */
 export function parseNumberInputOrThrow(raw: string): number | null {
   const parsed = parseNumberInput(raw);

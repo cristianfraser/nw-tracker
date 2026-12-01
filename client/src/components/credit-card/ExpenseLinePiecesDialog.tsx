@@ -5,7 +5,7 @@ import { Button, Input } from "@crfrsr/ui";
 import { api } from "../../api";
 import { assignableCcExpenseCategories, ccExpenseCategoryPathLabel } from "../../ccExpenseCategories";
 import { isCcExpenseTotalsExcludedSlug } from "../../ccExpenseLineBuckets";
-import { currencyFormatInfo, formatMoney, formatNumberInput, parseNumberInput } from "../../format";
+import { amountFitsCoin, currencyFormatInfo, formatMoney, formatNumberInput, parseNumberInput } from "../../format";
 import { shownNameText, useTranslation } from "../../i18n";
 import { useSaveExpenseLinePiecesMutation } from "../../queries/hooks";
 import type { CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
@@ -89,7 +89,7 @@ export function ExpenseLinePiecesDialog({
   const money = (value: number) => formatMoney({ value, currency: data?.currency ?? "" });
   const amountError = parsed.some((p) => !p.ok)
     ? (parsed.find((p) => !p.ok) as { ok: false; message: string }).message
-    : amounts.some((v) => v == null || v <= 0 || inCoins(v) !== v * scale)
+    : amounts.some((v) => v == null || v <= 0 || !amountFitsCoin(v, minorDigits))
       ? t("expenses.creditCard.pieces.amountRequired")
       : null;
   const formError = amountError ?? (remainder < 0 ? t("expenses.creditCard.pieces.over") : null);

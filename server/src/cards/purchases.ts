@@ -963,18 +963,35 @@ const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, total_amo
 /**
  * Plan rows (or their cuotas) as frame figures: each row's currency must be its card's plan
  * currency (`requirePlanCurrency`), checked once per card. `what` names the reader.
+ *
+ * A plan lives on a card master: both writers (the statement ledger merge, a hand-made plan) read
+ * its currency from the card's config row, which only the account's own deletion removes (with
+ * the plans). A row on an account with no config row is a broken store, refused naming the plan.
  */
 export function assertPlanRowsInFrame<T extends { account_id: number; currency: string }>(rows: T[], what: string): T[] {
   const frames = new Map<number, string>();
   for (const r of rows) {
     let frame = frames.get(r.account_id);
     if (frame == null) {
+      if (stmtIsCardMaster.get(r.account_id) == null) {
+        throw new Error(`${what}: ${planRowLabel(r)} is on account ${r.account_id}, which is not a card master (no credit_card_account_config row)`);
+      }
       frame = cardPlanCurrency(r.account_id);
       frames.set(r.account_id, frame);
     }
     requirePlanCurrency(r.account_id, r.currency, what, frame);
   }
   return rows;
+}
+
+const stmtIsCardMaster = db.prepare(`SELECT 1 FROM credit_card_account_config WHERE account_id = ?`);
+
+/** The plan a plan row or a cuota row names, for an error. */
+function planRowLabel(r: object): string {
+  if ("purchase_id" in r && typeof r.purchase_id === "number") return `plan ${r.purchase_id}`;
+  if ("payment_id" in r && typeof r.payment_id === "number") return `the plan of cuota ${r.payment_id}`;
+  if ("id" in r && typeof r.id === "number") return `plan ${r.id}`;
+  throw new Error("planRowLabel: a plan row names no plan");
 }
 
 /** The plans of these cards (by card, then id), or of every card (by id). */

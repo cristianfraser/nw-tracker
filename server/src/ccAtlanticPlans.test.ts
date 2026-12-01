@@ -354,4 +354,50 @@ describe("cuota plans on a dollar card", () => {
     expect(cuotasPesos).toBeGreaterThan(0);
     expect(row.gastos_mes).toBe(cuotasPesos);
   });
+
+  it("shows each cuota once in «Por cuota» — the printed line, or the scheduled one while none is printed — and each plan once in «Total»", () => {
+    const lines = buildFlowsExpenseLines([card]);
+    const cuotas = (merchant: string) =>
+      lines
+        .filter((l) => l.merchant === merchant && l.line_role === "installment_cuota")
+        .map((l) => [l.nro_cuota_current, l.statement_line_id > 0 ? "printed" : "scheduled", l.amount!.value] as const)
+        .sort((a, b) => a[0]! - b[0]!);
+    // A: cuotas 1–3 printed by the three statements (no synthetic twin), cuota 4 scheduled.
+    expect(cuotas("SOFA STORE VITEST")).toEqual([
+      [1, "printed", 77.26],
+      [2, "printed", 77.26],
+      [3, "printed", 77.26],
+      [4, "scheduled", 77.26],
+    ]);
+    // B: cuota 1 printed by the third statement, 2 and 3 scheduled.
+    expect(cuotas("ARMCHAIR VITEST")).toEqual([
+      [1, "printed", 50],
+      [2, "scheduled", 50],
+      [3, "scheduled", 50],
+    ]);
+    expect(cuotas("LAPTOP VITEST")).toEqual([
+      [1, "scheduled", 30.1],
+      [2, "scheduled", 30.1],
+      [3, "scheduled", 30.11],
+    ]);
+
+    const cardLines = lines.filter((l) => l.source === "cc" && l.account_id === card);
+    const split = gastosMonthRows(cardLines, "split", "usd");
+    const gastos = (month: string) => split.find((r) => r.period_month === month)?.gastos_mes;
+    // A printed month (A's cuota 3 + B's cuota 1) and the open month, printed nothing yet (A's
+    // cuota 4 + B's cuota 2 + C's cuota 1): the cuotas' dollars, to the cent.
+    expect(gastos(ym(C3))).toBe(127.26);
+    expect(gastos(M0)).toBe(157.36);
+
+    // «Total»: each plan once, at its total (A 309,04, B 150, C 90,31), beside the two one-shots
+    // (50 + 20), and nothing else; the split mode adds up to the same dollars.
+    const total = gastosMonthRows(cardLines, "total", "usd");
+    const sum = (rows: typeof total) => roundToCurrency(rows.reduce((a, r) => a + r.gastos_mes, 0), "usd");
+    expect(sum(total)).toBe(619.35);
+    expect(lines.filter((l) => l.line_role === "installment_purchase_total").map((l) => l.merchant).sort()).toEqual([
+      "ARMCHAIR VITEST",
+      "LAPTOP VITEST",
+      "SOFA STORE VITEST",
+    ]);
+  });
 });
