@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3";
-import { FLOW_HOLDING_TABLES, FLOW_SOURCES, reinstallFlowInsertTrigger, type SourceSpec } from "../flows/flowTriggerSpecs.js";
+import { FLOW_HOLDING_TABLES, FLOW_SOURCES, FLOW_SOURCES_279, reinstallFlowInsertTrigger, type SourceSpec } from "../flows/flowTriggerSpecs.js";
 
 /**
  * Migration 290 hook (docs/untangle-flow-identity.md, F9 step 4): a flow is retired, not deleted,
@@ -79,7 +79,7 @@ function count(dbi: DatabaseType, sql: string): number {
 
 export function runFlowRetirement290(dbi: DatabaseType): void {
   installFlowRetireDeleteTriggers(dbi);
-  reinstallFlowInsertTrigger(dbi, "movements");
+  reinstallFlowInsertTrigger(dbi, FLOW_SOURCES_279, "movements");
   const documentKeys = dbi
     .prepare(
       `UPDATE flow_evidence SET document_key = (SELECT note FROM movements m WHERE m.id = flow_evidence.source_row_id)

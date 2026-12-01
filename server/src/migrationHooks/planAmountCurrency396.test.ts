@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { FLOW_SOURCES, flowInsertTriggerSql } from "../flows/flowTriggerSpecs.js";
+import { FLOW_SOURCES_279, flowInsertTriggerSql } from "../flows/flowTriggerSpecs.js";
 import { markInputTriggerSql, writeLogTriggerSql } from "../markInputTriggers.js";
 import { runPlanAmountCurrency396 } from "./planAmountCurrency396.js";
 
@@ -122,7 +122,7 @@ function db395() {
   for (const t of ["cc_facturado_payment_charges", "cc_feed_installment_plans"]) {
     for (const sql of writeLogTriggerSql(t, columns(t), null)) dbi.exec(sql);
   }
-  dbi.exec(flowInsertTriggerSql(FLOW_SOURCES.find((s) => s.table === "cc_installment_purchases")!));
+  dbi.exec(flowInsertTriggerSql(FLOW_SOURCES_279.find((s) => s.table === "cc_installment_purchases")!));
   dbi.exec(`CREATE TRIGGER flow_cc_installment_purchases_ad AFTER DELETE ON cc_installment_purchases BEGIN
     DELETE FROM flows WHERE id = OLD.flow_id;
   END`);

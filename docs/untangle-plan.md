@@ -2515,7 +2515,10 @@ Found by wave 6:
   `CURRENT_MARK_INPUT_SPECS`; nearly every hook imports `writeLogTriggerSql` from it.
 - `flows/flowTriggerSpecs.ts` is true only for the movement, card-line and plan triggers
   (`manualFlowValues` / `incomeFlowValues` are stale against what migration 316 installed); the boot
-  check should cover every flow trigger once each has one current definition. A unit test pinning
+  check should cover every flow trigger once each has one current definition. (Since migration 397:
+  `FLOW_SOURCES` states every installed insert trigger, `FLOW_SOURCES_279` is the frozen list the
+  early hooks install, and `triggersCurrent.test.ts` holds every mark, write-log and flow trigger to
+  its builder; the boot check still covers only the movements trigger.) A unit test pinning
   the SQL generated from `LEGACY_FLOW_KIND_MAP` would catch a new kind in CI.
 - Hooks 252, 279, 280 and the vendor-catalog hooks still run live key and vendor code. A baseline
   squash to about 335 would retire most of `migrationHooks/`.

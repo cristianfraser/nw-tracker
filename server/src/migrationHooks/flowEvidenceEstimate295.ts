@@ -1,6 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 import { writeLogTriggerSql } from "../markInputTriggers.js";
-import { ESTIMATE_DOCUMENT_PREFIX, ESTIMATE_LINE_ID_PREFIX, reinstallFlowInsertTrigger } from "../flows/flowTriggerSpecs.js";
+import { ESTIMATE_DOCUMENT_PREFIX, ESTIMATE_LINE_ID_PREFIX, FLOW_SOURCES_279, reinstallFlowInsertTrigger } from "../flows/flowTriggerSpecs.js";
 
 /**
  * Migration 295 hook (docs/untangle-flow-model.md C): `flow_evidence.source_kind` gains `estimate`.
@@ -42,6 +42,6 @@ export function runFlowEvidenceEstimateKind295(dbi: DatabaseType): void {
          WHERE s.source_pdf LIKE ? OR l.parser_row_id LIKE ?)`
     )
     .run(`${ESTIMATE_DOCUMENT_PREFIX}%`, `${ESTIMATE_LINE_ID_PREFIX}%`).changes;
-  reinstallFlowInsertTrigger(dbi, "cc_statement_lines");
+  reinstallFlowInsertTrigger(dbi, FLOW_SOURCES_279, "cc_statement_lines");
   console.log(`migration 295: flow_evidence rebuilt with the estimate kind (${after} rows); ${rekinded} estimated card line(s) re-kinded`);
 }

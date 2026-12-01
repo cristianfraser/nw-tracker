@@ -1,0 +1,6 @@
+-- Re-creates the write-log update triggers built before columns later migrations added, so an update
+-- of one of those columns alone reaches the caches (a plan's or a movement's flow re-pointed, a card
+-- line re-kinded, a manual expense's merchant, a reference link's gross flag, a currency's print rule,
+-- ...). The work is in the paired POST_MIGRATION_HOOKS entry
+-- (server/src/migrationHooks/writeLogColumns397.ts), which lists the tables and keeps each table's
+-- trigger order. No row changes.

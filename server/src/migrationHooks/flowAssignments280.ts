@@ -2,7 +2,7 @@ import type { Database as DatabaseType } from "better-sqlite3";
 import { writeLogTriggerSql } from "../markInputTriggers.js";
 import { expenseKeySql } from "../expenseKeys.js";
 import { expenseKeyParts } from "../flows/flowKeyResolve.js";
-import { reinstallFlowDeleteTriggers, reinstallFlowInsertTrigger } from "../flows/flowTriggerSpecs.js";
+import { FLOW_SOURCES_279, reinstallFlowDeleteTriggers, reinstallFlowInsertTrigger } from "../flows/flowTriggerSpecs.js";
 
 /**
  * Hooks of the assignment migrations (280+, docs/untangle-flow-identity.md F9 step 3): each moves
@@ -419,7 +419,7 @@ export function runFlowKindsManualPurchase288(dbi: DatabaseType): void {
   ).c;
   console.log(`migration 288: ${changed} manual expense flow(s) re-kinded purchase (${manual} manual expenses)`);
   if (left > 0) throw new Error(`migration 288: ${left} manual expense(s) on a flow of another kind`);
-  reinstallFlowInsertTrigger(dbi, "expense_entries");
+  reinstallFlowInsertTrigger(dbi, FLOW_SOURCES_279, "expense_entries");
 }
 
 export function runFlowCategories289(dbi: DatabaseType): void {

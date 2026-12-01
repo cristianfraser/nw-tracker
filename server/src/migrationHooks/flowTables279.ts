@@ -5,7 +5,7 @@ import { resolveExpenseKey, type FlowSourceRow, type FlowSourceTable } from "../
 import {
   EVIDENCE_COLUMNS,
   FLOW_COLUMNS,
-  FLOW_SOURCES,
+  FLOW_SOURCES_279,
   VOCABULARY_279,
   flowDeleteTriggerSql,
   flowInsertTriggerSql,
@@ -113,7 +113,7 @@ export function runFlowTables279(dbi: DatabaseType): FlowSeedReport {
       tally.resolved += 1;
       if (flowByKey.has(resolved.flowKey)) continue;
       const primary = resolved.rows[0]!;
-      const spec = FLOW_SOURCES.find((s) => s.table === primary.table)!;
+      const spec = FLOW_SOURCES_279.find((s) => s.table === primary.table)!;
       const id = Number(
         dbi
           .prepare(`INSERT INTO flows (${FLOW_COLUMNS}, legacy_key) SELECT ${spec.flowValues("r")}, ? FROM ${primary.table} r WHERE r.id = ?`)
@@ -137,11 +137,11 @@ export function runFlowTables279(dbi: DatabaseType): FlowSeedReport {
   //    against a plan joins the plan's).
   for (const [k, flowId] of rowFlow) {
     const [table, id] = k.split("|") as [FlowSourceTable, string];
-    const spec = FLOW_SOURCES.find((s) => s.table === table)!;
+    const spec = FLOW_SOURCES_279.find((s) => s.table === table)!;
     if (spec.hasFlowColumn) dbi.prepare(`UPDATE ${table} SET flow_id = ? WHERE id = ?`).run(flowId, Number(id));
   }
   let keylessFlows = 0;
-  for (const spec of FLOW_SOURCES) {
+  for (const spec of FLOW_SOURCES_279) {
     const where = [spec.where?.("r")].filter(Boolean);
     const ids = (
       dbi.prepare(`SELECT r.id FROM ${spec.table} r ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY r.id`).all() as {
@@ -176,7 +176,7 @@ export function runFlowTables279(dbi: DatabaseType): FlowSeedReport {
   }
 
   // 3. One evidence row per document row.
-  for (const spec of FLOW_SOURCES) {
+  for (const spec of FLOW_SOURCES_279) {
     const where = [spec.where?.("r")].filter(Boolean);
     const ids = (
       dbi.prepare(`SELECT r.id FROM ${spec.table} r ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`).all() as { id: number }[]
@@ -188,7 +188,7 @@ export function runFlowTables279(dbi: DatabaseType): FlowSeedReport {
   }
 
   // 4. Triggers: rows written later; the write log of the new tables.
-  for (const spec of FLOW_SOURCES) {
+  for (const spec of FLOW_SOURCES_279) {
     dbi.exec(flowInsertTriggerSql(spec, VOCABULARY_279));
     dbi.exec(flowDeleteTriggerSql(spec, []));
   }
@@ -209,7 +209,7 @@ export function runFlowTables279(dbi: DatabaseType): FlowSeedReport {
   console.log(`migration 279 (flows): ${JSON.stringify(report)}`);
 
   // Every row that must be a flow is one; every flow has its evidence or its key.
-  for (const spec of FLOW_SOURCES.filter((s) => s.hasFlowColumn)) {
+  for (const spec of FLOW_SOURCES_279.filter((s) => s.hasFlowColumn)) {
     const where = [`r.flow_id IS NULL`, spec.where?.("r")].filter(Boolean).join(" AND ");
     const missing = dbi.prepare(`SELECT r.id FROM ${spec.table} r WHERE ${where} LIMIT 5`).all() as { id: number }[];
     if (missing.length > 0) {

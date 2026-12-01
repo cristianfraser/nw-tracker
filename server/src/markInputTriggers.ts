@@ -594,6 +594,19 @@ export function accountsTriggerSql318(dbi: DatabaseType): Record<string, string>
   };
 }
 
+/**
+ * Migration 397 hook part: the write-log UPDATE trigger of `table` over its columns now, with the
+ * mark watch list of migration 396's specs (a table without mark triggers: none). By text, for the
+ * caller to re-create in the table's trigger order.
+ */
+export function writeLogUpdateTriggerSql397(dbi: DatabaseType, table: string): string {
+  const columns = (dbi.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as { name: string }[]).map((c) => c.name);
+  if (columns.length === 0) throw new Error(`migration 397: table ${table} does not exist`);
+  const watch = SPECS_396.find((s) => s.table === table)?.watch ?? null;
+  const sql = writeLogTriggerSql(table, columns, watch);
+  return sql[sql.length - 1]!;
+}
+
 /** The trim rule of a mark row's table; a table the newest specs do not watch throws. */
 export function markInputRuleForSource(source: string): MarkInputRule {
   const spec = CURRENT_MARK_INPUT_SPECS.find((s) => s.table === source);
@@ -716,17 +729,38 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
 ];
 
 /**
+ * Columns a row's own insert triggers fill right after the insert, with an UPDATE of the new row:
+ * the flow a source row opens (`flow_id`, `flows/flowTriggerSpecs.ts`) and a card line's kind
+ * (`cc_statement_lines_kind_ai`, when the writer leaves it NULL). That first assignment belongs to
+ * the insert, which its own triggers already log (on a mark table as dated mark rows), so the
+ * write log watches these columns only once they hold a value: a re-pointed flow or a re-kinded
+ * line logs a write; the insert does not log an undated one, which would drop every valuation
+ * cache whole on each new movement, card line or plan (`cacheRegistry.ts`, `dropForChanges`).
+ * No write-log trigger built before migration 397 met these columns (270 ran before them, and no
+ * later hook rebuilt these tables' update triggers from the builder).
+ */
+const INSERT_ASSIGNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  movements: ["flow_id"],
+  cc_statement_lines: ["kind", "flow_id"],
+  cc_installment_purchases: ["flow_id"],
+  expense_entries: ["flow_id"],
+  income_entries: ["flow_id"],
+};
+
+/**
  * A table's write triggers: one row naming the table on every insert, delete and update that
  * changes a column (an upsert writing the same values logs nothing). On a table with mark triggers
  * only the updates those leave out (no watched column changed) — the mark rows already name the
- * table for the rest. `columns`: the table's columns when the migration ran.
+ * table for the rest. A column the row's insert triggers fill ({@link INSERT_ASSIGNED_COLUMNS})
+ * counts once it holds a value. `columns`: the table's columns when the migration ran.
  */
 export function writeLogTriggerSql(table: string, columns: readonly string[], markWatch: readonly string[] | null): string[] {
   const insert = `INSERT INTO mark_input_changes (source, account_id, raw_date, kind) VALUES ('${table}', NULL, NULL, 'write');`;
   const watched = new Set(markWatch ?? []);
+  const assigned = new Set(INSERT_ASSIGNED_COLUMNS[table] ?? []);
   const changed = columns
     .filter((c) => !watched.has(c))
-    .map((c) => `OLD."${c}" IS NOT NEW."${c}"`)
+    .map((c) => (assigned.has(c) ? `(OLD."${c}" IS NOT NULL AND OLD."${c}" IS NOT NEW."${c}")` : `OLD."${c}" IS NOT NEW."${c}"`))
     .join(" OR ");
   const unchanged = [...watched].map((c) => `OLD.${c} IS NEW.${c}`);
   const updateWhen = [...unchanged, changed ? `(${changed})` : "0"].join(" AND ");
