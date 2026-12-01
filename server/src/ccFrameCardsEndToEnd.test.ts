@@ -53,17 +53,11 @@ const monthAfter = (ymd: string) => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
 const monthEndOf = (ymd: string) => addDays(`${monthAfter(ymd)}-01`, -1);
-/** The same day one calendar month earlier (clamped to that month's last day). */
-const monthBefore = (ymd: string) => {
-  const [y, m, d] = ymd.split("-").map(Number) as [number, number, number];
-  const lastDay = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m - 2, Math.min(d, lastDay))).toISOString().slice(0, 10);
-};
-
-// Two closes one calendar month apart, the later on last month's last day (a month-end anchor on
-// it, before today), and the open cycle this month.
+// Two closes on consecutive month-ends (each a month-end anchor day: the owed walk has no value on
+// a day before its first anchor, so a close on e.g. the 30th of a 31-day month reads null), the
+// later on last month's last day, before today, and the open cycle this month.
 const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
-const CLOSE_1 = monthBefore(CLOSE_2);
+const CLOSE_1 = addDays(`${CLOSE_2.slice(0, 7)}-01`, -1);
 const PAYMENT_DAY = addDays(CLOSE_1, 10);
 /** The first facturación is paid in two parts: the rest the next day. */
 const PAYMENT_DAY_2 = addDays(PAYMENT_DAY, 1);

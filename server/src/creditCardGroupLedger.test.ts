@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CcBillingDetailMonthRow, CcFacturacionRow } from "./ccBillingViews.js";
 import type { CcHistorialChartPoint } from "./creditCardChartSeries.js";
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
@@ -10,6 +10,7 @@ import {
   memberLedgerInUnit,
   resolveCcMasterAccountIds,
 } from "./creditCardGroupLedger.js";
+import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
@@ -408,6 +409,21 @@ describe("creditCardGroupLedgerResponse", () => {
 
 describe("a group whose members bill in different currencies", () => {
   const closeIso = "2025-01-20";
+  // The generated test person's market starts a fixed span before the day the test DB was built, so
+  // it slides forward and no longer covers this close: the test owns the rate rows it converts at.
+  const ownedRateTables: string[] = [];
+  beforeAll(() => {
+    for (const [table, column, value] of [
+      ["fx_daily", "clp_per_usd", 950],
+      ["eur_daily", "clp_per_eur", 1_030],
+    ] as const) {
+      const r = db.prepare(`INSERT OR IGNORE INTO ${table} (date, ${column}) VALUES (?, ?)`).run(closeIso, value);
+      if (r.changes > 0) ownedRateTables.push(table);
+    }
+  });
+  afterAll(() => {
+    for (const table of ownedRateTables) db.prepare(`DELETE FROM ${table} WHERE date = ?`).run(closeIso);
+  });
   const row = (facturado: number, foreign: CcFacturacionRow["facturado_foreign"]): CcFacturacionRow => ({
     billing_month: "2025-01",
     close_date: closeIso,
