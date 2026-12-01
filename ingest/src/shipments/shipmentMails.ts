@@ -212,7 +212,9 @@ export function decodeAppleStoreShipment(mail: ArchivedMail): PurchaseShipmentsP
     };
   }
   if (APPLE_SHIPPED_SUBJECT.test(subject)) {
-    const carriers = [...mail.text.matchAll(/Transportista (.+?) N[uú]mero de referencia ([A-Za-z0-9-]+)/g)];
+    // The archived text prints «Transportista: <name> Número de referencia: <n>»; Gmail's plain-text
+    // copy drops the colons. Either reads.
+    const carriers = [...mail.text.matchAll(/Transportista:? (.+?) N[uú]mero de referencia:? ([A-Za-z0-9-]+)/g)];
     if (carriers.length !== 1) fail(mail, `${carriers.length} carrier blocks (one is read)`);
     const printed = carriers[0]![1]!.trim();
     const trackingRef = carriers[0]![2]!;
