@@ -175,6 +175,8 @@ export type FlowsOverviewProjectedSalary = {
   /** Every regime of the employer the month's one payslip pays, in start order. */
   regime_ids: number[];
   employer_name: string;
+  /** The employer as a person is shown it (short name, else the legal `employer_name`). */
+  display_name: string;
   /** The expected pay day: the month's last Chile bank day (its last calendar day when the first regime starts after it). */
   expected_on: string;
   /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money). */
@@ -196,7 +198,7 @@ export type FlowsOverviewProjectedSalary = {
 };
 
 /** An employer's payslip of the month the data cannot simulate (`RegimeSimulationError`): left out of `salaries`, named by its regime in force at pay day. */
-export type FlowsOverviewProjectionError = { regime_id: number; employer_name: string; code: RegimeSimulationErrorCode; message: string };
+export type FlowsOverviewProjectionError = { regime_id: number; employer_name: string; display_name: string; code: RegimeSimulationErrorCode; message: string };
 
 export type FlowsOverviewIncomeProjection = {
   period_month: string;
@@ -1024,6 +1026,7 @@ function incomeProjectionInUnit(
       regime_id: item.regime_id,
       regime_ids: item.regime_ids,
       employer_name: item.employer_name,
+      display_name: item.display_name,
       expected_on: item.expected_on,
       days_paid: item.payslip.days_paid,
       segments: item.payslip.segments,
@@ -1036,7 +1039,7 @@ function incomeProjectionInUnit(
       expenses: inUnit(item.expenses, "expenses"),
       deposits: inUnit(item.deposits, "deposits"),
     })),
-    errors: projection.errors.map((e) => ({ regime_id: e.regime_id, employer_name: e.employer_name, code: e.code, message: e.message })),
+    errors: projection.errors.map((e) => ({ regime_id: e.regime_id, employer_name: e.employer_name, display_name: e.display_name, code: e.code, message: e.message })),
   };
 }
 

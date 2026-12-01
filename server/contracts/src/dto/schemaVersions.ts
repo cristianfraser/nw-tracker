@@ -44,8 +44,8 @@ export const DTO_SCHEMA_VERSIONS = {
    * rows carry `can_annul`.
    */
   latest_movements: 10,
-  /** `GET /api/flows/overview` (the home «Flujos» periods store its `recent` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits; v4: `closed` gives way to `recent` (the month in progress and the twelve ending with it), rows carry `projected_*` / `expected_*` and the payload `income_projection` (a declared income regime's expected salary of the month in progress). */
-  flows_overview: 4,
+  /** `GET /api/flows/overview` (the home «Flujos» periods store its `recent` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits; v4: `closed` gives way to `recent` (the month in progress and the twelve ending with it), rows carry `projected_*` / `expected_*` and the payload `income_projection` (a declared income regime's expected salary of the month in progress); v5: an `income_projection` salary and error carry `display_name` (the regime's short name, else its legal name). */
+  flows_overview: 5,
   /** `GET /api/calendar` (what is coming up, by date: `dto/calendar.ts`). */
   calendar: 1,
 } as const;

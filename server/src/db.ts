@@ -67,6 +67,7 @@ import { runFlowFirstSeenTime367 } from "./migrationHooks/flowFirstSeenTime367.j
 import { runFlowEventTimes368 } from "./migrationHooks/flowEventTimes368.js";
 import { runFintualGoalNavs378 } from "./migrationHooks/fintualGoalNavs378.js";
 import { runIncomeRegimeJurisdiction404 } from "./migrationHooks/incomeRegimeJurisdiction404.js";
+import { runIncomeRegimeShortName406 } from "./migrationHooks/incomeRegimeShortName406.js";
 import { runIncomeRegimes398 } from "./migrationHooks/incomeRegimes398.js";
 import { runPendingArrivals403 } from "./migrationHooks/pendingArrivals403.js";
 import { runPayrollMinimumWage399 } from "./migrationHooks/payrollMinimumWage399.js";
@@ -475,6 +476,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "398_income_regimes.sql": runIncomeRegimes398,
   "403_pending_arrivals.sql": runPendingArrivals403,
   "404_income_regime_jurisdiction.sql": runIncomeRegimeJurisdiction404,
+  "406_income_regime_short_name.sql": runIncomeRegimeShortName406,
   "399_payroll_minimum_wage.sql": runPayrollMinimumWage399,
   "400_open_bucket_per_currency.sql": (dbi) => {
     runOpenBucketPerCurrency400(dbi);

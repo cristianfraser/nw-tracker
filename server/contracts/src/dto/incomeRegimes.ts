@@ -44,6 +44,8 @@ export interface IncomeRegimeLineDto {
 export interface ClIncomeRegimeDraftDto {
   jurisdiction: "cl";
   employer_name: string;
+  /** How the app names the employer to a person; null = the legal name. */
+  short_name: string | null;
   employer_rut: string | null;
   starts_on: string;
   ends_on: string | null;
@@ -77,6 +79,8 @@ export interface UsRegimeElectionsDto {
 export interface UsIncomeRegimeDraftDto {
   jurisdiction: "us";
   employer_name: string;
+  /** How the app names the employer to a person; null = the legal name. */
+  short_name: string | null;
   employer_rut: string;
   starts_on: string;
   ends_on: string | null;

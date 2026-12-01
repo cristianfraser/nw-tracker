@@ -26,7 +26,7 @@ import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.j
 import { db } from "../db.js";
 import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
-import { groupExpectedPayDay, listClIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
+import { groupExpectedPayDay, listClIncomeRegimes, payslipGroupsForMonth, regimeDisplayName } from "../incomeRegimes.js";
 import { chileHolidayKey } from "../marketHolidays.js";
 import { ufProjector } from "../ufProjection.js";
 import {
@@ -223,7 +223,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
           amount_certainty: "estimated",
           counts_in_totals: true,
           status: s.late ? "late" : statusOfDate(s.expected_on, today),
-          name: s.employer_name,
+          name: s.display_name,
           detail: { kind: "salary", days_paid: s.days_paid },
           route_path: null,
           source: { type: "income_projection", ref: key },
@@ -252,7 +252,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
         amount_certainty: null,
         counts_in_totals: false,
         status: statusOfDate(date, today),
-        name: group.regimes[group.regimes.length - 1]!.employer_name,
+        name: regimeDisplayName(group.regimes[group.regimes.length - 1]!),
         detail: { kind: "pay_day" },
         route_path: null,
         source: { type: "income_regime", ref: key },

@@ -30,7 +30,7 @@
  * A payslip the month's data cannot simulate (`RegimeSimulationError`) is reported in `errors` once,
  * under the regime in force at pay day, and left out; the rest of the projection stands.
  */
-import { activeRegimesForMonth, payslipGroupsForMonth, payslipOnFileForRegime, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
+import { activeRegimesForMonth, payslipGroupsForMonth, payslipOnFileForRegime, regimeDisplayName, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
 import type { RegimeSimulationErrorCode } from "nw-tracker-contracts/dto/incomeRegimes";
 import { noteMatchesPayrollEmployer } from "./payrollWorkEarningsLinking.js";
 import { RegimeSimulationError, type SimulatedPayslip } from "./simulatedPayslip.js";
@@ -57,6 +57,8 @@ export type IncomeProjectionItem = {
   /** Every regime the payslip pays, in start order. */
   regime_ids: number[];
   employer_name: string;
+  /** The employer as a person is shown it (`regimeDisplayName`); matching reads `employer_name`. */
+  display_name: string;
   period_month: string;
   expected_on: string;
   /** Past its pay day with no salary credit and no payslip. */
@@ -74,7 +76,7 @@ export type IncomeProjectionItem = {
 };
 
 /** An employer's payslip of the month the data cannot simulate, left out of the projection (named by the regime in force at pay day). */
-export type IncomeProjectionError = { regime_id: number; employer_name: string; code: RegimeSimulationErrorCode; message: string };
+export type IncomeProjectionError = { regime_id: number; employer_name: string; display_name: string; code: RegimeSimulationErrorCode; message: string };
 
 /** The month in progress' projection in pesos: its items and their sums, and the regimes that could not be simulated. */
 export type IncomeProjection = {
@@ -135,7 +137,7 @@ export function currentMonthIncomeProjection(
       simulated.push({ regimes: group.regimes, payslip: simulatePayslipGroup(group, month) });
     } catch (e) {
       if (!(e instanceof RegimeSimulationError)) throw e;
-      errors.push({ regime_id: inForce.id, employer_name: inForce.employer_name, code: e.code, message: e.message });
+      errors.push({ regime_id: inForce.id, employer_name: inForce.employer_name, display_name: regimeDisplayName(inForce), code: e.code, message: e.message });
     }
   }
   const paid = assignNetCredits(
@@ -151,6 +153,7 @@ export function currentMonthIncomeProjection(
       regime_id: inForce.id,
       regime_ids: regimes.map((r) => r.id),
       employer_name: inForce.employer_name,
+      display_name: regimeDisplayName(inForce),
       period_month: month,
       expected_on: payslip.pay_day,
       late: !netReceived && todayYmd > payslip.pay_day,

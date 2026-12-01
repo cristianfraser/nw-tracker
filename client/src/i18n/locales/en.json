@@ -1886,6 +1886,7 @@
     "titleEdit": "Edit income regime",
     "prefillHint": "Values taken from your latest payslip; correct whatever has changed.",
     "employer": "Employer",
+    "shortName": "Short name",
     "employerRut": "Employer RUT (optional)",
     "contractType": "Contract",
     "startsOn": "Starts on",
