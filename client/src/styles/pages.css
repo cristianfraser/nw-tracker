@@ -184,6 +184,21 @@ h2.flow-section-title {
   color: var(--muted);
 }
 
+/* Row hover: the shared `tr:hover td` cannot reach the tinted cells, so the hovered row's tints
+   go more transparent (darker on the dark theme) and the flat cells take the row's hover fill. */
+.watchlist-table tr:hover td.watchlist-heat__cell--up {
+  background: color-mix(in srgb, var(--positive) calc(8% + 38% * var(--heat)), transparent);
+}
+
+.watchlist-table tr:hover td.watchlist-heat__cell--down {
+  background: color-mix(in srgb, var(--negative) calc(8% + 38% * var(--heat)), transparent);
+}
+
+.watchlist-table tr:hover td.watchlist-heat__cell--flat,
+.watchlist-table tr:hover td.watchlist-heat__cell--none {
+  background: var(--surface2);
+}
+
 .watchlist-table .watchlist-table__actions {
   width: 1.5rem;
   /* Room for the button's 4px focus ring inside the phone's scroll box. */

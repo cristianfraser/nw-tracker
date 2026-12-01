@@ -7493,12 +7493,12 @@
       "es": "Mercado"
     },
     "uf": {
-      "en": "UF",
-      "es": "UF"
+      "en": "UF/CLP",
+      "es": "UF/CLP"
     },
     "usdLive": {
-      "en": "USD",
-      "es": "USD"
+      "en": "USD/CLP",
+      "es": "USD/CLP"
     },
     "unoA": {
       "en": "UNO-A",

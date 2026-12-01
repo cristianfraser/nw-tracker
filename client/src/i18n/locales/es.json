@@ -2469,8 +2469,8 @@
   },
   "marketTicker": {
     "panelAria": "Mercado",
-    "uf": "UF",
-    "usdLive": "USD",
+    "uf": "UF/CLP",
+    "usdLive": "USD/CLP",
     "unoA": "UNO-A",
     "riskyNorris": "Risky Norris"
   },
