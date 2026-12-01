@@ -938,9 +938,11 @@ describe("income regime routes", () => {
     expect(created).toMatchObject({ status: 201, body: { employer_name: EMPLOYER, short_name: "Corto Acme" } });
     expect((await call("GET", "/api/income/regimes")).body.regimes.find((r: { id: number }) => r.id === created.body.id)).toMatchObject({ short_name: "Corto Acme" });
     expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: "   " })).toMatchObject({ status: 200, body: { short_name: null } });
-    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: "Otro" })).toMatchObject({ body: { short_name: "Otro" } });
-    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: null })).toMatchObject({ body: { short_name: null } });
-    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, future)).toMatchObject({ body: { short_name: null } });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: "Otro" })).toMatchObject({ body: { short_name: "Otro", display_name: "Otro" } });
+    // An edit that leaves the field out (a tab from before it existed) keeps the stored short name.
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, future)).toMatchObject({ body: { short_name: "Otro" } });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: null })).toMatchObject({ body: { short_name: null, display_name: EMPLOYER } });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: "x".repeat(41) })).toMatchObject({ status: 400 });
     expect(await call("POST", "/api/income/regimes", { ...future, employer_name: `${EMPLOYER} DOS`, short_name: 5 })).toMatchObject({ status: 400 });
   });
 

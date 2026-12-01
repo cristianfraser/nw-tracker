@@ -289,6 +289,9 @@ export function regimePensionFunds(): string[] {
   return newest == null ? [] : Object.keys(params.get(newest)!.afp_worker_rates).sort();
 }
 
+/** A short name is for one-line rows: longer than this it is not short. */
+export const SHORT_NAME_MAX = 40;
+
 /** How the app names a regime's employer to a person: its short name when set, else the legal name (matching by employer reads `employer_name`). */
 export function regimeDisplayName(r: Pick<IncomeRegimeDraft, "employer_name" | "short_name">): string {
   return r.short_name ?? r.employer_name;
@@ -309,6 +312,7 @@ function validateCommon(input: { employer_name: string; short_name?: string | nu
     if (endsOn < input.starts_on) throw new InputError("ends_on must not be before starts_on");
   }
   const shortName = input.short_name?.trim() || null;
+  if (shortName != null && shortName.length > SHORT_NAME_MAX) throw new InputError(`short_name: at most ${SHORT_NAME_MAX} characters`);
   return { employer, shortName, endsOn };
 }
 
@@ -499,8 +503,12 @@ export function updateIncomeRegime(id: number, input: ClIncomeRegimeInput): ClIn
 export function updateIncomeRegime(id: number, input: UsIncomeRegimeInput): UsIncomeRegime;
 export function updateIncomeRegime(id: number, input: IncomeRegimeInput): IncomeRegime;
 export function updateIncomeRegime(id: number, input: IncomeRegimeInput): IncomeRegime {
-  if (!getIncomeRegime(id)) throw new InputError(`no income regime ${id}`, 404);
-  const d = validateIncomeRegimeInput(input);
+  const existing = getIncomeRegime(id);
+  if (!existing) throw new InputError(`no income regime ${id}`, 404);
+  const validated = validateIncomeRegimeInput(input);
+  // An edit that leaves the short name out (a tab from before the field existed) keeps the stored
+  // one; only an explicit null or blank clears it.
+  const d: IncomeRegimeDraft = input.short_name === undefined ? { ...validated, short_name: existing.short_name } : validated;
   assertNoOverlappingRegime(d, id);
   db.transaction(() => {
     db.prepare(`UPDATE income_regimes SET ${REGIME_WRITE_COLUMNS.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).run(...regimeParams(d), id);

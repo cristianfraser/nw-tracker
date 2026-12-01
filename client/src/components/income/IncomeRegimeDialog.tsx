@@ -192,8 +192,9 @@ export function IncomeRegimeDialog({
         </Field>
         {shown("employer_name")}
         <Field label={t("incomeRegime.shortName")}>
-          <Input type="text" value={form.shortName} onChange={(e) => set({ shortName: e.target.value })} />
+          <Input type="text" value={form.shortName} maxLength={40} onChange={(e) => set({ shortName: e.target.value })} />
         </Field>
+        {shown("short_name")}
         <Field label={t(isUs ? "incomeRegime.employerEin" : "incomeRegime.employerRut")}>
           <Input type="text" value={form.employerRut} onChange={(e) => set({ employerRut: e.target.value })} />
         </Field>

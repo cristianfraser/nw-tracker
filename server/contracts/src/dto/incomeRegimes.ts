@@ -179,8 +179,10 @@ export type RegimeMonthSimulationDto = {
   /** A US regime's pays landing this month, oldest first (empty when none); null for a Chilean regime. */
   us_pays: UsRegimePayDto[] | null;
 };
-export type ClIncomeRegimeViewDto = ClIncomeRegimeDto & RegimeMonthSimulationDto;
-export type UsIncomeRegimeViewDto = UsIncomeRegimeDto & RegimeMonthSimulationDto;
+/** How the app names the regime's employer to a person (`regimeDisplayName`: the short name, else the legal name). */
+type RegimeDisplayNameDto = { display_name: string };
+export type ClIncomeRegimeViewDto = ClIncomeRegimeDto & RegimeMonthSimulationDto & RegimeDisplayNameDto;
+export type UsIncomeRegimeViewDto = UsIncomeRegimeDto & RegimeMonthSimulationDto & RegimeDisplayNameDto;
 export type IncomeRegimeViewDto = ClIncomeRegimeViewDto | UsIncomeRegimeViewDto;
 
 /** A new regime's form values read off a Chilean payslip: the payslip may not name its AFP. */

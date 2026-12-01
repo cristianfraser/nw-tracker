@@ -9,6 +9,7 @@ import {
   listIncomeRegimes,
   PayslipPrefillError,
   previewIncomeRegimeMonth,
+  regimeDisplayName,
   regimeMonthSimulation,
   regimePensionFunds,
   regimePrefillFromLatestPayslip,
@@ -38,7 +39,7 @@ function prefillOrError(): Pick<IncomeRegimesResponse, "prefill" | "prefill_erro
 
 /** A stored regime with its employer's one payslip of the current month (the same on every regime of that payslip). */
 function regimeView(regime: IncomeRegime, month = currentMonth()): IncomeRegimeViewDto {
-  return { ...regime, ...simulationResponse(regimeMonthSimulation(regime, regime.id, month)) };
+  return { ...regime, display_name: regimeDisplayName(regime), ...simulationResponse(regimeMonthSimulation(regime, regime.id, month)) };
 }
 
 function regimeIdFromReq(req: express.Request): number {
