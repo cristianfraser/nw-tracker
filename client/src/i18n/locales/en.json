@@ -1674,6 +1674,7 @@
   "common": {
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
     "apiBadResponse": "The server sent an unexpected response. Try again in a moment.",
+    "clientOutdated": "The app was updated. Reload the page to continue.",
     "weekdayShort": {
       "0": "Sun",
       "1": "Mon",

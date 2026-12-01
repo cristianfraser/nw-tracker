@@ -44,6 +44,15 @@
       "port": 3299
     },
     {
+      "name": "server-demo-db",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "PORT=3299 BACKGROUND_JOBS_ENABLED=0 DEMO_MODE=1 HOST=127.0.0.1 NW_TRACKER_TEST_DB=nw-tracker.demo.db npm run dev -w nw-tracker-server"
+      ],
+      "port": 3299
+    },
+    {
       "name": "client-alt2",
       "runtimeExecutable": "sh",
       "runtimeArgs": [

@@ -118,6 +118,12 @@
   gap: 0.4rem;
 }
 
+/* A fixed slot for the % (up to «100%»), so every row's bar ends at the same x. */
+.cupoPct {
+  min-width: 4ch;
+  text-align: right;
+}
+
 .cupoBar {
   position: relative;
   width: 3rem;

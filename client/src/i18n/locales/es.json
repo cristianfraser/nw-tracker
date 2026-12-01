@@ -1674,6 +1674,7 @@
   "common": {
     "apiUnreachable": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
     "apiBadResponse": "El servidor envió una respuesta inesperada. Inténtalo de nuevo en un momento.",
+    "clientOutdated": "La app se actualizó. Recarga la página para continuar.",
     "weekdayShort": {
       "0": "dom",
       "1": "lun",

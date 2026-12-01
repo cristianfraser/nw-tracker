@@ -35,7 +35,8 @@ import type { CoverageAmountsBlockDto, ProportionalSeriesBlockDto, ProportionalS
  * values under the series' own keys, and the tooltip reads those.
  *
  * `amounts` is the same chart as money (`CoverageAmountsView`): the total owed takes the dashed
- * line's place, the debt buckets that add up to it are stacked under it, and the reference lines
+ * line's place, the debt buckets that add up to it are stacked under it (the first page bucket on
+ * top: the cards' band ends at the total), and the reference lines
  * are drawn on the same axis, so a line crosses the total where it crosses 100% in the % view.
  */
 export const COVERAGE_AXIS_CAP_PCT = 200;
@@ -183,7 +184,10 @@ function CoverageAmountsView({
             wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
             formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
           />
-          {block.debts.map((s) => {
+          {/* Recharts stacks in render order, first at the bottom: drawn in reverse, the stack
+              reads top-down in page order, so the cards (first) sit between the mortgage's
+              edge and the total line. */}
+          {[...block.debts].reverse().map((s) => {
             const color = chartStrokeFromRgbTriplet(s.color_rgb);
             return (
               <Area

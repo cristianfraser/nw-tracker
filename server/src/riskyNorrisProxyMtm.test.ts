@@ -25,6 +25,7 @@ import * as globalSyncState from "./globalSyncState.js";
 import * as watchlistComposite from "./watchlistComposite.js";
 import { newCacheDepNode, runInCacheDepNode } from "./cacheDependencies.js";
 import { stubObservadoWindowFrom09 } from "./test/observadoWindowStub.js";
+import { holdingPriceAt } from "./holdingPrices.js";
 
 const TEST_BUCKET = RISKY_NORRIS_PROXY_BUCKET;
 const COMPOSITION_DATE = "2026-06-20";
@@ -460,5 +461,27 @@ describe("fintualGlobalSyncSettledForChileDay", () => {
     vi.spyOn(fintualCertV2Reconcile, "fintualCertV2PollReconciled").mockReturnValue(true);
     expect(fintualGlobalSyncSettledForChileDay("2026-09-10")).toBe(true);
     expect(fintualGlobalSyncSettledForChileDay("2026-09-11")).toBe(false);
+  });
+});
+
+describe("holdingPriceAt on a day after today (the current month's month-end point)", () => {
+  it("reads the newest stored cuota, never the proxy of a session that has not happened", () => {
+    // 2026-12-01 00:17 Chile: the chart's 2026-12-31 point asked the proxy for 12-31 (its cuota
+    // is «pending», being in the future) and the observado frame threw 31 days past the series.
+    seedProxyMeta(null);
+    stubLatestPublished("2026-11-30");
+    const STORED_DAY = "2026-11-30";
+    db.prepare(
+      `INSERT INTO fund_unit_daily (series_key, day, unit_value, note) VALUES (?, ?, 1234.5, 'vitest:rn-future-day')`
+    ).run(APV, STORED_DAY);
+    try {
+      const now = new Date("2026-12-01T03:17:00Z");
+      const fund = { kind: "fund", seriesKey: APV, quote: "clp" } as const;
+      const price = holdingPriceAt(fund, "2026-12-31", { now });
+      expect(price).toMatchObject({ price: 1234.5, as_of: STORED_DAY });
+      expect(price!.source).not.toBe("proxy");
+    } finally {
+      db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day = ?`).run(APV, STORED_DAY);
+    }
   });
 });

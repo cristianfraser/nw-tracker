@@ -57,3 +57,21 @@ export const PROJECTION_MONEY_BOUNDS: readonly [number, number] = [0, 1_000_000_
 
 /** Bounds of every `inflation_<code>_pct` input. */
 export const PROJECTION_INFLATION_BOUNDS: readonly [number, number] = [0, 30];
+
+/**
+ * The API's breaking-change version. Bump it in the commit that changes an endpoint in a way a
+ * client built before it cannot use (a renamed or removed route, field or query parameter, a
+ * request body it would now refuse or misread). The client sends the version it was built with
+ * on every request ({@link API_VERSION_HEADER}); a server on another version refuses the request
+ * with 409 `{ error: CLIENT_OUTDATED_ERROR, api_version }` before any route runs, and the tab
+ * reloads onto the served client at once (server `apiVersion.ts`, client `clientBuild.ts`).
+ * A change an older client still reads (an added field, a new route) needs no bump: the tab picks
+ * up the new client at its next navigation.
+ */
+export const API_VERSION = 1;
+
+/** The request header carrying the client's {@link API_VERSION}. */
+export const API_VERSION_HEADER = "x-nw-api-version";
+
+/** The `error` of the 409 a server answers a client built for another {@link API_VERSION}. */
+export const CLIENT_OUTDATED_ERROR = "client_outdated";

@@ -13,9 +13,15 @@ import { useLocation } from "react-router-dom";
  *
  * One reload per served build (sessionStorage): if the build loaded after it still differs, the
  * tab stays and warns instead of reloading on every navigation.
+ *
+ * Two cases reload sooner (both called from `request()` in api.ts): a read that fails while the
+ * tab is stale reloads at once, and a request the server refuses as `client_outdated` (the
+ * client was built for another `API_VERSION`, contracts `apiConstants.ts`) reloads at once,
+ * under a form too.
  */
 
 const RELOADED_FOR_KEY = "nw-tracker.clientBuildReloadedFor";
+const API_VERSION_RELOADED_FOR_KEY = "nw-tracker.apiVersionReloadedFor";
 
 /** Same rule as the server's: `/assets/` URLs only, once each, sorted and space-joined. */
 export function clientBuildIdFromAssetUrls(urls: readonly string[]): string | null {
@@ -60,6 +66,47 @@ export function noteServedClientBuild(served: string | null | undefined): void {
     return;
   }
   staleFor = served;
+}
+
+/**
+ * A read (GET) this stale tab sent failed: the server it reached likely answers a shape this
+ * client cannot use, so reload now instead of waiting for the next navigation. A failed write
+ * keeps its error (the form stays; a breaking change is refused by the API version instead).
+ * Returns whether the tab reloads.
+ */
+export function reloadStaleTabAfterFailedRead(): boolean {
+  if (staleFor == null) return false;
+  reloadOntoServedBuild();
+  return true;
+}
+
+/**
+ * The server refused this client's API version (409 `client_outdated`, server `apiVersion.ts`):
+ * reload at once, even under a form — every request it sends would be refused. Once per served
+ * version (sessionStorage): if the client loaded after it is still outdated, it stays and warns.
+ * Returns whether the tab reloads.
+ */
+export function reloadForOutdatedApiVersion(served: number | null): boolean {
+  const key = served == null ? "unknown" : String(served);
+  let reloadedFor: string | null = null;
+  try {
+    reloadedFor = sessionStorage.getItem(API_VERSION_RELOADED_FOR_KEY);
+  } catch {
+    // Without sessionStorage the guard against a reload loop is lost; reloading is still right.
+  }
+  if (reloadedFor === key) {
+    console.warn(
+      `nw-tracker: the server serves API version ${key} and this tab still runs another after reloading for it; not reloading again`
+    );
+    return false;
+  }
+  try {
+    sessionStorage.setItem(API_VERSION_RELOADED_FOR_KEY, key);
+  } catch {
+    // As above.
+  }
+  window.location.reload();
+  return true;
 }
 
 function reloadOntoServedBuild(): void {

@@ -81,7 +81,7 @@ function CupoCell({ cupo, currency, withTotal }: { cupo: CcGroupLaneCardDto["cup
         <span className={styles.cupoBar} aria-hidden>
           <i style={{ width: `${Math.min(1, cupo.used_share) * 100}%` }} />
         </span>
-        {formatPct(cupo.used_share * 100, 0)}
+        <span className={styles.cupoPct}>{formatPct(cupo.used_share * 100, 0)}</span>
       </span>
       {withTotal ? (
         <span className={styles.sub}>
