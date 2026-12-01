@@ -23,7 +23,9 @@ import type { TsUnit } from "./valuationTimeseries.js";
  * - **invested** — what the whole extra would be worth had it gone into the chosen benchmark on
  *   the same day.
  *
- * Δ = invested − prepaid: positive means investing the extra would have come out ahead so far.
+ * Δ = prepaid − invested, from the side of what was done (like the Rentabilidad table's real − shadow):
+ * negative means investing the extra would have come out ahead so far. A prepago starts behind by
+ * its interest and charges, which the invested side grows and the prepaid side does not.
  * Before tax on both sides; the insurance that shrinks with the balance is left out.
  */
 
@@ -36,7 +38,7 @@ export type PrepaymentRow = {
   prepaid_value: number | null;
   invested_value: number | null;
   delta: number | null;
-  /** Δ ÷ prepaid value (a fraction): how much more (or less) investing is worth than prepaying. */
+  /** Δ ÷ prepaid value (a fraction): how much more (or less) prepaying is worth than investing. */
   delta_pct: number | null;
 };
 
@@ -67,7 +69,7 @@ export type MortgagePrepaymentComparison = {
 };
 
 function deltaPct(prepaid: number | null, invested: number | null): number | null {
-  return prepaid != null && invested != null && prepaid > 0 ? invested / prepaid - 1 : null;
+  return prepaid != null && invested != null && prepaid > 0 ? 1 - invested / prepaid : null;
 }
 
 type ExtraPayment = {
@@ -196,7 +198,7 @@ export function computeMortgagePrepaymentComparison(input: {
       extra,
       prepaid_value: prepaid,
       invested_value: invested,
-      delta: prepaid != null && invested != null ? invested - prepaid : null,
+      delta: prepaid != null && invested != null ? prepaid - invested : null,
       delta_pct: deltaPct(prepaid, invested),
     };
   });
@@ -242,7 +244,7 @@ export function prepaymentTotals(rows: readonly PrepaymentRow[], todayYmd: strin
     extra,
     prepaid_value: prepaidValue,
     invested_value: investedValue,
-    delta: prepaidValue != null && investedValue != null ? investedValue - prepaidValue : null,
+    delta: prepaidValue != null && investedValue != null ? prepaidValue - investedValue : null,
     delta_pct: deltaPct(prepaidValue, investedValue),
     prepaid_irr_pct: prepaidIrr?.pct ?? null,
     invested_irr_pct: investedIrr?.pct ?? null,

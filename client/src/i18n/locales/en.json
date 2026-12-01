@@ -1415,6 +1415,7 @@
       "colBalance": "balance",
       "colMin": "min",
       "compareWith": "Compare prepayments with",
+      "prepayDeltaTitle": "What was paid above the minimum, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago starts behind by its interest and prepayment charge: the invested side grows the whole payment, the prepaid side only the principal.",
       "prepagoNumber": "P{{n}}",
       "registerPayment": "Record payment",
       "paymentsCount": "{{count}} payments",

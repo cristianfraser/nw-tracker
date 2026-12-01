@@ -138,9 +138,10 @@ describe("mortgage prepayment comparison", () => {
       const share = amortization[row.cuota]! / row.extra;
       expect(row.prepaid_value! / row.invested_value!).toBeCloseTo(share * Math.pow(YEARLY, days / 365), 8);
     }
-    expect(r.rows.find((row) => row.cuota === "1")!.delta!).toBeLessThan(0);
+    // The loan's rate beats the bare UF: prepaying came out ahead, so Δ (prepaid − invested) is positive.
+    expect(r.rows.find((row) => row.cuota === "1")!.delta!).toBeGreaterThan(0);
     expect(r.totals.extra).toBe(6_040_000);
-    expect(r.totals.delta).toBeCloseTo(r.totals.invested_value! - r.totals.prepaid_value!, 6);
+    expect(r.totals.delta).toBeCloseTo(r.totals.prepaid_value! - r.totals.invested_value!, 6);
     expect(r.totals.irr_annualized).toBe(true);
     expect(r.totals.delta_pct).toBeCloseTo(r.totals.delta! / r.totals.prepaid_value!, 10);
   });

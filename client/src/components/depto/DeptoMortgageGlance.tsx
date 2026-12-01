@@ -146,7 +146,7 @@ export function DeptoProjection({
         </div>
         <div>
           <div className={styles.q}>{t("accountDetail.depto.saving")}</div>
-          <div className={cn("mono", styles.payoffKey, styles.pos)}>{formatMoney({ value: saving.interest_loan, currency: loanCurrency })}</div>
+          <div className={cn("mono", styles.payoffKey, styles[toneOf(saving.interest_loan) ?? "muted"])}>{signedMoney(saving.interest_loan, loanCurrency)}</div>
           <div className={cn("mono", styles.q)}>
             {formatMoney({ value: saving.interest, currency: unit })} · {t("accountDetail.depto.yearsEarlier", { years: years1(saving.years_earlier) })}
           </div>
