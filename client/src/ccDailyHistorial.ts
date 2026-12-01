@@ -5,8 +5,8 @@ import type { CcFacturadoBarSegments, CcHistorialChartPoint, DailySeriesResponse
 const NO_BAR: CcFacturadoBarSegments = {
   facturado_cuotas: null,
   facturado_rest: null,
-  facturado_foreign_total: null,
-  facturado_foreign: null,
+  other_streams_total: null,
+  other_streams: null,
   facturado_total: null,
 };
 

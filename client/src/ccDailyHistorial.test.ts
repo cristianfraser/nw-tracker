@@ -7,8 +7,8 @@ const TODAY = "2026-07-01";
 const NO_BAR = {
   facturado_cuotas: null,
   facturado_rest: null,
-  facturado_foreign_total: null,
-  facturado_foreign: null,
+  other_streams_total: null,
+  other_streams: null,
   facturado_total: null,
 };
 
@@ -16,8 +16,8 @@ const facturacionBar = (as_of_date: string, cuotas: number, rest: number) => ({
   as_of_date,
   facturado_cuotas: cuotas,
   facturado_rest: rest,
-  facturado_foreign_total: null,
-  facturado_foreign: null,
+  other_streams_total: null,
+  other_streams: null,
   facturado_total: cuotas + rest,
 });
 

@@ -25,8 +25,8 @@ describe("the group's day-mode facturación bars", () => {
     const bars = daily.cc_facturacion_bars!;
     expect(bars.length).toBeGreaterThan(0);
     const months = monthly.historial_chart!.filter((p) => p.facturado_total != null);
-    const key = (b: { facturado_cuotas: number | null; facturado_rest: number | null; facturado_foreign_total: number | null; facturado_total: number | null }) =>
-      [b.facturado_cuotas, b.facturado_rest, b.facturado_foreign_total, b.facturado_total].join("|");
+    const key = (b: { facturado_cuotas: number | null; facturado_rest: number | null; other_streams_total: number | null; facturado_total: number | null }) =>
+      [b.facturado_cuotas, b.facturado_rest, b.other_streams_total, b.facturado_total].join("|");
     const monthKeys = new Set(months.map(key));
     for (const b of bars) expect(monthKeys.has(key(b))).toBe(true);
   });

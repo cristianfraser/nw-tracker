@@ -6,7 +6,7 @@ import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaste
 import { insertLines } from "./cards/lineWrites.js";
 import { annulOpenBucketLines } from "./ccAnnulledPurchases.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedStreamIn } from "./ccOwedByCurrency.js";
 import { postCloseLiveBalanceAdjustmentFrame, normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { ccFinancingCostClpByDate } from "./ccFinancingCostDaily.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
@@ -132,12 +132,12 @@ describe("annulled purchases: readers", () => {
     insertAnnulled();
     insertAnnulled({ currency: "usd", amount: 10, merchant: "VITEST USD SHOP" });
     const at = (day: string) => ccOwedByCurrency(accountId, day);
-    expect(at("2026-11-01").frame.open_cycle_lines).toBe(0);
-    expect(at(PURCHASE).frame.open_cycle_lines).toBe(80_000);
-    expect(at(PURCHASE).frame.total).toBe(80_000);
-    expect(at("2026-11-04").foreign.usd?.open_cycle_lines).toBe(10);
-    expect(at(ANNULLED).frame.open_cycle_lines).toBe(0);
-    expect(at(ANNULLED).foreign.usd?.total ?? 0).toBe(0);
+    expect(owedStreamIn(at("2026-11-01"), "clp").open_cycle_lines).toBe(0);
+    expect(owedStreamIn(at(PURCHASE), "clp").open_cycle_lines).toBe(80_000);
+    expect(owedStreamIn(at(PURCHASE), "clp").total).toBe(80_000);
+    expect(owedStreamIn(at("2026-11-04"), "usd").open_cycle_lines).toBe(10);
+    expect(owedStreamIn(at(ANNULLED), "clp").open_cycle_lines).toBe(0);
+    expect(owedStreamIn(at(ANNULLED), "usd").total).toBe(0);
   });
 
   describe("expense lines", () => {

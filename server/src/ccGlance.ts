@@ -20,10 +20,11 @@
  * The billing currency is the card's frame (`cardBillingCurrency`): its figures count as they are,
  * every other currency is a foreign side.
  *
- * The billing currency's segments are the previous facturación's unpaid part, the open cycle's
- * purchases (its owed amount less the cuotas it bills, plus the cuota purchases still waiting for
- * their count) and the cuota months. They must add up to the used cupo: a difference throws with
- * the figures, never a balancing segment.
+ * A side's segments (the billing currency's always, another side's when its stream has cuota plans or
+ * it uses something, docs/card-statement-streams-plan.md §B) are the previous facturación's unpaid
+ * part, the open cycle's purchases (its owed amount less the cuotas it bills, plus the cuota
+ * purchases still waiting for their count) and the cuota months, each in the side's currency. They
+ * must add up to the side's used cupo: a difference throws with the figures, never a balancing segment.
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
 import type { CcCardPayments } from "./dashboardCcUpcomingPayments.js";
@@ -43,12 +44,12 @@ import {
 } from "./ccBillingViews.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { getCreditCardAccountConfig } from "./ccAccountConfig.js";
-import { ccOwedByCurrency, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { installmentRemainderByFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { cardBillingCurrency, cardNonFramePlanCurrencies } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardNonFramePlanCurrencies, cardStreams } from "./cards/cardCurrencies.js";
 import { convertCurrency } from "./rates.js";
 
 export type CcGlanceAmount = { currency: string; amount: number };
@@ -76,7 +77,10 @@ export type CcGlanceSide = {
   free: number | null;
   /** `used` over the bar's scale (the cupo, or `used` itself when it is larger or unconfigured). */
   used_share: number;
-  /** The billing currency's segments, left to right (zero amounts left out); null on another currency. */
+  /**
+   * The side's segments in its currency, left to right (zero amounts left out): the billing currency's
+   * always, any other side's when its stream has cuota plans or it uses something; else null.
+   */
   segments: CcGlanceSegment[] | null;
   /**
    * The bracket over the open facturación's part of the bar (its purchases and its month's cuotas),
@@ -180,8 +184,8 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
   const closedOwed = owedOf(latestClosed);
 
   // Sides: the billing currency, then every currency with a configured cupo or something used in it.
-  const usedBy = new Map<string, number>([[billing, inp.owed.frame.total]]);
-  for (const [c, f] of Object.entries(inp.owed.foreign)) usedBy.set(c, f.total);
+  const usedBy = new Map<string, number>([[billing, owedFrameStream(inp.owed).total]]);
+  for (const st of inp.owed.streams) usedBy.set(st.currency, st.total);
   const cupoBy = new Map(inp.cupos.map((c) => [c.currency, c.value]));
   const sideCurrencies = [billing];
   for (const c of [...inp.cupos.map((e) => e.currency), ...usedBy.keys()]) {
@@ -203,7 +207,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     remainder: inp.remainderByMonth,
     pendingCuotaPurchases: inp.pendingCuotaPurchases,
     nextCycles: inp.nextCycles,
-    used: inp.owed.frame.total,
+    used: owedFrameStream(inp.owed).total,
     closedOwed,
     openOwed,
     latestClosed,
@@ -225,11 +229,12 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
       bracket: null,
     };
     if (currency !== billing) {
+      // Every side with cuota plans or something it uses is built by the one rule (a side in credit has no segments).
       const remainder = inp.streamRemainders.get(currency);
-      if (remainder) {
+      if (remainder || used > 0) {
         side.segments = sideSegments(inp, {
           currency,
-          remainder,
+          remainder: remainder ?? [],
           pendingCuotaPurchases: inp.streamPendingCuotaPurchases?.get(currency) ?? [],
           nextCycles: inp.streamNextCycles?.get(currency) ?? [],
           used,
@@ -402,7 +407,10 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
   const today = chileCalendarTodayYmd();
   const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;
   const owed = ccOwedByCurrency(accountId, today);
-  const planSides = cardNonFramePlanCurrencies(accountId);
+  // Every other side (each stream after the frame's and any currency the card owes in) counts its own.
+  const otherSides = [...new Set([...cardStreams(accountId).map((st) => st.currency), ...owed.streams.map((st) => st.currency)])].filter(
+    (c) => c !== billingCurrency
+  );
   // Each side's feed-typed cuota purchases (in its currency) and next-cycle purchases.
   const pendingByMonth = pendingCuotaPurchasesByStream(accountId);
   const pendingOf = (currency: string): { billing_month: string; amount: number }[] =>
@@ -438,8 +446,8 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     ),
     pendingCuotaPurchases: pendingOf(billingCurrency),
     nextCycles: nextCyclesOf(billingCurrency),
-    streamPendingCuotaPurchases: new Map(planSides.map((c) => [c, pendingOf(c)])),
-    streamNextCycles: new Map(planSides.map((c) => [c, nextCyclesOf(c)])),
+    streamPendingCuotaPurchases: new Map(otherSides.map((c) => [c, pendingOf(c)])),
+    streamNextCycles: new Map(otherSides.map((c) => [c, nextCyclesOf(c)])),
     cupos: getCreditCardAccountConfig(accountId).cupo,
     toBillingCurrency: billingCurrencyConverter(today, billingCurrency),
   });

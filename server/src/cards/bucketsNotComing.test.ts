@@ -7,7 +7,7 @@ import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "./openWebPasteSo
 import { billingMonthForManualLedgerPurchase, pdfClosedBillingMonthsForAccount } from "./facturacion.js";
 import { settleBucketsOfStatementsNotComing } from "./bucketsNotComing.js";
 import { withCardLineSession } from "./lineWriteSession.js";
-import { ccOwedByCurrency, foreignOwedIn } from "../ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedStreamIn } from "../ccOwedByCurrency.js";
 import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "../ccBillingViews.js";
 
 /**
@@ -111,7 +111,7 @@ describe("a bucket whose statement is not coming", () => {
     expect((db.prepare(`SELECT COUNT(*) AS n FROM cc_statement_lines WHERE statement_id = ?`).get(juneUsd) as { n: number }).n).toBe(0);
 
     // The cupo check's app side counts the moved line once, the annulled purchase not at all.
-    expect(foreignOwedIn(ccOwedByCurrency(accountId, "2026-08-09"), "usd").open_cycle_lines).toBe(3.25);
+    expect(owedStreamIn(ccOwedByCurrency(accountId, "2026-08-09"), "usd").open_cycle_lines).toBe(3.25);
 
     // Idempotent: nothing left to settle.
     expect(withCardLineSession(accountId, "vitest", () => settleBucketsOfStatementsNotComing(accountId)).settled).toEqual([]);
@@ -149,6 +149,6 @@ describe("a bucket whose statement is not coming", () => {
     expect(owedByMonth.get("2026-07")!.usd).toBe(12.5);
     expect(owedByMonth.get(openBm)!.usd).toBe(12.5);
     // The cupo check's app side, once.
-    expect(foreignOwedIn(ccOwedByCurrency(accountId, "2026-08-09"), "usd").total).toBe(12.5);
+    expect(owedStreamIn(ccOwedByCurrency(accountId, "2026-08-09"), "usd").total).toBe(12.5);
   });
 });

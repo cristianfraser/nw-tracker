@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
-import { formatOrDash, formatMoney, formatPct } from "../../format";
+import { formatOrDash, formatPct } from "../../format";
 import { cardBillingFormatter, formatCardBilling } from "../../formatNative";
 import { cn } from "../../cn";
 import { Loadable } from "../../components/ui/Loadable";
@@ -25,20 +25,7 @@ import {
   emptyFacturacionModalBucket,
 } from "../../components/credit-card/buildFacturacionModalBucket";
 import styles from "../AccountDetailPage.module.css";
-
-/**
- * «US$ X ($Y)» — each foreign currency the facturación billed with its CLP equivalent, in one cell
- * (desktop column and mobile row alike); «—» when it billed in none.
- */
-function formatFacturadoForeignCell(row: CcFacturacionDto, billingCurrency: string): string {
-  const parts = row.facturado_foreign
-    .filter((f) => f.amount != null && Number.isFinite(f.amount))
-    .map((f) => {
-      const amount = formatMoney({ value: f.amount!, currency: f.currency });
-      return f.billing_amount == null || !Number.isFinite(f.billing_amount) ? amount : `${amount} (${formatCardBilling(f.billing_amount, billingCurrency)})`;
-    });
-  return parts.length > 0 ? parts.join(" · ") : "—";
-}
+import { facturacionStreamColumns } from "./facturacionStreamColumns";
 
 /** A facturación's section totals, as the server serves them with its lines (a facturación selector always carries them). */
 function facturacionTotalsOf(flows: FlowsExpenseLinesResponse): FacturacionLineTotals {
@@ -302,14 +289,7 @@ export function CreditCardFacturacionesTable({
       className: nowrapMono,
       cell: (row) => <PayByCell row={row} />,
     },
-    pesos("facturado", t("account.creditCard.colFacturado"), (row) => row.facturado),
-    {
-      key: "facturadoForeign",
-      header: t("accountDetail.creditCard.colFacturadoForeign"),
-      className: nowrapMono,
-      section: 1,
-      cell: (row) => formatFacturadoForeignCell(row, billingCurrency),
-    },
+    ...facturacionStreamColumns(billingCurrency, t),
     pesos("facturadoTotal", t("account.creditCard.colFacturadoTotal"), (row) => row.facturado_total, {
       // The card has always read the page's own key (same copy as the header's).
       label: t("accountDetail.creditCard.colFacturadoTotal"),

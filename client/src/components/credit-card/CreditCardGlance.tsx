@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CcGlanceCupoBar } from "../charts/lazyCharts";
 import type { CcGlanceCupoBarSegment } from "../charts/CcGlanceCupoBar";
@@ -94,25 +94,17 @@ function bracketOnWidened(
 }
 
 /**
- * The billing currency's bar: to scale over the cupo, its segments left to right, the bracket over the
- * open facturación, and one row of labels under it — a label only while it fits inside its own
- * segment, stopping at the first that does not (measured: the one computation this block makes).
+ * How each segment of a side's bar looks, the same for every side (docs/card-statement-streams-plan.md
+ * §B: every stream's side is built by one rule): the previous facturación muted, the purchases in the
+ * accent, each later cuota month fading a step further into the track.
  */
-function SegmentedBar({
-  side,
-  openBillingMonth,
-  figure,
-}: {
-  side: CcGlanceSideDto;
-  /** The open facturación (`glance.open.billing_month`): its purchases read «compras», a later cycle's its month. */
-  openBillingMonth: string;
-  figure: ReactNode;
-  /** How many text lines the labels row took (2 with a segment label, 1 with only the free amount, 0 empty). */
-}) {
-  const { t } = useTranslation();
-  const segments = side.segments ?? [];
+function segmentLooks(
+  segments: readonly CcGlanceSegmentDto[],
+  openBillingMonth: string,
+  t: (key: string) => string
+): SegmentLook[] {
   let cuotaIndex = 0;
-  const looks: SegmentLook[] = segments.map((s: CcGlanceSegmentDto) => {
+  return segments.map((s) => {
     if (s.kind === "previous") {
       return {
         background: "var(--muted)",
@@ -142,6 +134,27 @@ function SegmentedBar({
       kindName: t("accountDetail.creditCard.glance.segmentCuotas"),
     };
   });
+}
+
+/**
+ * The billing currency's bar: to scale over the cupo, its segments left to right, the bracket over the
+ * open facturación, and one row of labels under it — a label only while it fits inside its own
+ * segment, stopping at the first that does not (measured: the one computation this block makes).
+ */
+function SegmentedBar({
+  side,
+  openBillingMonth,
+  figure,
+}: {
+  side: CcGlanceSideDto;
+  /** The open facturación (`glance.open.billing_month`): its purchases read «compras», a later cycle's its month. */
+  openBillingMonth: string;
+  figure: ReactNode;
+  /** How many text lines the labels row took (2 with a segment label, 1 with only the free amount, 0 empty). */
+}) {
+  const { t } = useTranslation();
+  const segments = side.segments ?? [];
+  const looks = segmentLooks(segments, openBillingMonth, t);
   const labels = segments.map((s, i) => ({ name: looks[i]!.name, amount: bareAmount(s.amount, side.currency) }));
   // What the fit check reads: the labels' text and the segments' widths.
   const fitKey = segments.map((s, i) => `${labels[i]!.name}|${labels[i]!.amount}|${s.share}`).join(" ");
@@ -231,15 +244,33 @@ function SegmentedBar({
   );
 }
 
-/** Another currency's thin bar: used over the bar, with its tooltip. */
-function ThinBar({ side }: { side: CcGlanceSideDto }) {
+/**
+ * Another currency's thin bar: its segments when the server gives the side some (the main bar's looks
+ * and tooltips), else what it uses in one piece, with its tooltip.
+ */
+function ThinBar({ side, openBillingMonth }: { side: CcGlanceSideDto; openBillingMonth: string }) {
   const { t } = useTranslation();
   const used = formatMoney({ value: side.used, currency: side.currency });
   const total = side.total != null ? formatMoney({ value: side.total, currency: side.currency }) : null;
   const usedLabel = t("accountDetail.creditCard.glance.cupoUsed");
   const ofLabel = t("accountDetail.creditCard.glance.of");
-  const segments = useMemo<CcGlanceCupoBarSegment[]>(
-    () => [
+  // Built at render (formatted figures follow the language and separator); the bar is static.
+  const segments = ((): CcGlanceCupoBarSegment[] => {
+    if (side.segments != null) {
+      const looks = segmentLooks(side.segments, openBillingMonth, t);
+      return side.segments.map((s, i) => {
+          const look = looks[i]!;
+          return {
+            key: `${s.kind}-${s.billing_month}`,
+            share: s.share,
+            fill: look.background,
+            title: formatYearMonthLabel(s.billing_month),
+            name: look.kindName,
+            value: formatMoney({ value: s.amount, currency: side.currency }),
+          };
+        });
+    }
+    return [
       {
         key: side.currency,
         share: side.used_share,
@@ -249,10 +280,9 @@ function ThinBar({ side }: { side: CcGlanceSideDto }) {
         value: used,
         subValue: total != null ? `${ofLabel} ${total}` : undefined,
       },
-    ],
-    [side.currency, side.used_share, used, total, usedLabel, ofLabel]
-  );
-  return <CcGlanceCupoBar segments={segments} />;
+    ];
+  })();
+  return <CcGlanceCupoBar segments={segments} gapPx={side.segments != null ? 2 : undefined} />;
 }
 
 /** «<used> de <total>», the used figure emphasised. */
@@ -423,7 +453,7 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
         {others.map((side) => (
           <Fragment key={side.currency}>
             <div className={styles.thinBar}>
-              <ThinBar side={side} />
+              <ThinBar side={side} openBillingMonth={glance.open.billing_month} />
             </div>
             <div className={`${styles.figure} ${styles.thinFigure} mono`}>
               <UsedOfTotal side={side} accent />

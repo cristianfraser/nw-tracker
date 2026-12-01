@@ -6,7 +6,7 @@ import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { bankCupoRowsFromListing } from "./santanderBankCupo.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import {
   installmentRemainderAfterFacturacionClp,
   installmentRemainingClpByCalendarMonth,
@@ -190,8 +190,11 @@ describe("bank cupo check", () => {
     expect(owed).toMatchObject({
       last_closed_billing_month: "2026-09",
       close_iso: "2026-09-24",
-      frame: { currency: "clp", facturado: 1_500_000, installment_remainder: 400_000, remaining_cuotas: 5, open_cycle_lines: 20_000, total: BANK_CLP_USED },
-      foreign: { usd: { facturado: 900, open_cycle_lines: 12.34, total: 912.34 } },
+      frame_currency: "clp",
+      streams: [
+        { currency: "clp", facturado: 1_500_000, installment_remainder: 400_000, remaining_cuotas: 5, open_cycle_lines: 20_000, total: BANK_CLP_USED },
+        { currency: "usd", facturado: 900, installment_remainder: 0, remaining_cuotas: 0, open_cycle_lines: 12.34, total: 912.34 },
+      ],
     });
 
     const run = judgeLatestBankCupoCapture({ issuer: "santander" });
@@ -292,8 +295,8 @@ describe("bank cupo check", () => {
       observed_at: "2026-10-02T00:59:40.000Z",
       plastic_last4: LAST4,
       cupo_total: 50_000_000,
-      cupo_utilizado: owed.frame.total,
-      cupo_disponible: 50_000_000 - owed.frame.total,
+      cupo_utilizado: owedFrameStream(owed).total,
+      cupo_disponible: 50_000_000 - owedFrameStream(owed).total,
       feed_close_iso: null,
     };
     expect(judgeBankCupo(snapshot, owed)).toMatchObject({ status: "ok", diff: 0, tolerance: 0 });

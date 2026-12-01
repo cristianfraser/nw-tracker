@@ -12,7 +12,7 @@ import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaste
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { supersededOneShotLineIds } from "./cards/purchases.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { pairBucketWithFeed } from "./ccFeedMirror.js";
 import { markAnnulledPurchaseManually } from "./ccAnnulledPurchaseManual.js";
 import { setStatementLineCuotas } from "./ccInstallmentManual.js";
@@ -108,7 +108,7 @@ describe("converting one of two identical purchases to cuotas", () => {
     expect([...supersededOneShotLineIds(accountId)].sort((a, b) => a - b)).toEqual([big, small].sort((a, b) => a - b));
     // So does the cupo frame (the glance and the bank cupo check): the twins as lines, the converted
     // purchases only in the plans' remainder.
-    const owed = ccOwedByCurrency(accountId, chileCalendarTodayYmd()).frame;
+    const owed = owedFrameStream(ccOwedByCurrency(accountId, chileCalendarTodayYmd()));
     expect(owed.open_cycle_lines).toBe(140_000 + 30_000);
     expect(owed.total).toBe(owed.facturado + owed.installment_remainder + 140_000 + 30_000);
   });

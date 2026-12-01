@@ -15,7 +15,7 @@ import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { ccInstallmentDebtDailyFrame, ccInstallmentPlanTailFrameForAccounts } from "./ccInstallmentDebtDaily.js";
 import { ccInstallmentsDbApiPayload, ccInstallmentStreamSchedules, planScheduleMonthsForStream } from "./ccInstallmentLedgerDb.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
-import { ccOwedByCurrency, ccOwedTotalIn } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, ccOwedTotalIn, owedStreamIn } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { buildSantanderStatement } from "./santanderStatementImport.js";
@@ -442,8 +442,9 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
   it("states each currency's cupo en cuotas in the bank cupo identity", () => {
     const owed = ccOwedByCurrency(peso, TODAY);
     expect(owed.last_closed_billing_month).toBe(ym(C3));
-    expect(owed.frame).toMatchObject({ currency: "clp", facturado: 100_000, installment_remainder: 100_000, total: 200_000 });
-    expect(owed.foreign.usd).toEqual({ facturado: 127.55, open_cycle_lines: 0, total: 252.84, installment_remainder: 125.29, remaining_cuotas: 2 });
+    expect(owed.frame_currency).toBe("clp");
+    expect(owed.streams[0]).toMatchObject({ currency: "clp", facturado: 100_000, installment_remainder: 100_000, total: 200_000 });
+    expect(owedStreamIn(owed, "usd")).toEqual({ currency: "usd", facturado: 127.55, open_cycle_lines: 0, total: 252.84, installment_remainder: 125.29, remaining_cuotas: 2 });
     expect(ccOwedTotalIn(owed, "usd")).toBe(252.84);
   });
 
@@ -523,8 +524,8 @@ describe("(B) a dollar card with a euro plan on its euro statements", () => {
   it("owes the plan in its euro sub-balance, its remainder in the euro cupo, its walk at each date's rate", () => {
     expect(ccOwedByCurrencyAtYmd(atlantic, C3)!.owed).toEqual({ usd: 15.15, eur: 160.24 });
     const owed = ccOwedByCurrency(atlantic, TODAY);
-    expect(owed.frame).toMatchObject({ currency: "usd", installment_remainder: 0, total: 15.15 });
-    expect(owed.foreign.eur).toEqual({ facturado: 80.12, open_cycle_lines: 0, total: 160.24, installment_remainder: 80.12, remaining_cuotas: 1 });
+    expect(owed.streams[0]).toMatchObject({ currency: "usd", installment_remainder: 0, total: 15.15 });
+    expect(owedStreamIn(owed, "eur")).toEqual({ currency: "eur", facturado: 80.12, open_cycle_lines: 0, total: 160.24, installment_remainder: 80.12, remaining_cuotas: 1 });
     // F's 240,36 less cuota 1 (paid by the euro PAGO on P2).
     const [atC3] = ccInstallmentDebtDailyFrame(atlantic, [C3])!;
     // Euros have no spread: €160,24 × 1,10 = US$176,26 (176,264).
@@ -557,6 +558,65 @@ describe("(B) a dollar card with a euro plan on its euro statements", () => {
     expect(scheduled.map((l) => [l.billing_month, l.amount])).toEqual([[M0, { value: 80.12, currency: "eur" }]]);
     const r = facturacionForeignRateWithSourceResolver(atlantic, "eur", billingDetailCacheForAccount(atlantic).facturaciones)(M0);
     expect(scheduled[0]!.billing_value).toEqual({ value: roundToCurrency(80.12 * r.frame_per_unit, "usd"), currency: "usd" });
+  });
+});
+
+describe("(E) the served shape: every stream of a facturación is one object (S3a)", () => {
+  const servedRow = (card: number, close: string) => creditCardInstallmentsResponse(card).facturaciones!.find((r) => r.billing_month === ym(close))!;
+  const barOf = (card: number, close: string) => creditCardInstallmentsResponse(card).historial_chart!.find((p) => p.month === ym(close))!;
+
+  it("serves the peso card's row per stream: the dollar stream with its own cuotas and deuda en cuotas", () => {
+    const row = servedRow(peso, C3);
+    expect(row.streams).toEqual([
+      { currency: "clp", facturado: 100_000, cuota_a_pagar: 100_000, deuda_en_cuotas: 100_000, billing_amount: 100_000, rate: null, rate_source: null },
+      // US$127,55 at today's mid ($905,50): $115.497.
+      { currency: "usd", facturado: 127.55, cuota_a_pagar: 127.55, deuda_en_cuotas: 127.54, billing_amount: 115_497, rate: CLP_PER_USD, rate_source: "live" },
+    ]);
+    // Σ billing amounts = the total; Σ each stream's cuotas in the frame (at its rate) = cuota a pagar.
+    expect(row.streams.reduce((s, st) => s + st.billing_amount!, 0)).toBe(row.facturado_total);
+    expect(100_000 + Math.round(127.55 * CLP_PER_USD)).toBe(row.cuota_a_pagar);
+  });
+
+  it("stacks the bar from each stream's own cuotas: the peso rest never goes below zero for the dollar cuotas", () => {
+    const bar = barOf(peso, C3);
+    expect(bar).toMatchObject({
+      facturado_cuotas: 215_497,
+      // The peso stream's facturado less its own cuotas (it billed nothing else).
+      facturado_rest: 0,
+      // The dollar stream less its cuotas: nothing else billed in dollars.
+      other_streams_total: 0,
+      other_streams: [{ currency: "usd", amount: 0 }],
+      facturado_total: 215_497,
+    });
+    expect(bar.facturado_cuotas! + bar.facturado_rest! + bar.other_streams_total!).toBe(servedRow(peso, C3).facturado_total);
+  });
+
+  it("serves the dollar card's euro stream with its cuotas, and its bar adds up to the row", () => {
+    const row = servedRow(atlantic, C3);
+    expect(row.streams.map((st) => [st.currency, st.facturado, st.cuota_a_pagar, st.deuda_en_cuotas, st.billing_amount])).toEqual([
+      ["usd", 15.15, null, 0, 15.15],
+      ["eur", 80.12, 80.12, 80.12, 88.13],
+    ]);
+    expect(row.facturado_total).toBe(103.28);
+    expect(barOf(atlantic, C3)).toMatchObject({ facturado_cuotas: 88.13, facturado_rest: 15.15, other_streams_total: 0, facturado_total: 103.28 });
+  });
+
+  it("serves «Cuotas por facturación» per stream, each in its currency, and every plan row in its plan's currency", () => {
+    const ledger = creditCardInstallmentsResponse(peso);
+    expect(ledger.by_currency.map((st) => st.currency)).toEqual(["clp", "usd"]);
+    const usd = ledger.by_currency.find((st) => st.currency === "usd")!;
+    expect(usd.months.map((m) => [m.month, m.total, m.debt_after])).toEqual([
+      [ym(C3), 127.55, 127.54],
+      [M0, 127.54, 0],
+    ]);
+    // The frame months are every stream's in the frame, month by month.
+    expect(ledger.months.map((m) => m.month)).toEqual(ledger.by_currency[0]!.months.map((m) => m.month));
+    expect(Object.fromEntries(ledger.purchases.map((p) => [p.label, p.currency]))).toEqual({
+      "SOFA PESO VITEST": "clp",
+      "TV STORE VITEST": "usd",
+      "CAMERA VITEST": "usd",
+    });
+    expect(creditCardInstallmentsResponse(atlantic).by_currency.map((st) => st.currency)).toEqual(["eur"]);
   });
 });
 

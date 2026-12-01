@@ -7,6 +7,7 @@ import type {
   CcInstallmentPurchaseComputed,
 } from "../../types";
 import { formatCardBilling } from "../../formatNative";
+import { formatMoney } from "../../format";
 import { cn } from "../../cn";
 import { Trans, useTranslation } from "../../i18n";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -74,6 +75,22 @@ function CreditCardInstallmentsSection({
     </ul>
   );
 
+  // «Cuotas por facturación» per stream, each in its currency (the server's `by_currency`): a card
+  // with cuotas in more than one currency shows each stream's figure of the month beside the total.
+  const streamTotals = useMemo(
+    () =>
+      ledger.by_currency.map((st) => ({
+        currency: st.currency,
+        byMonth: new Map(st.months.map((m) => [m.month, m.total] as const)),
+      })),
+    [ledger.by_currency]
+  );
+  const streamTotalsCell = (month: string): string =>
+    streamTotals
+      .filter((st) => st.byMonth.has(month))
+      .map((st) => formatMoney({ value: st.byMonth.get(month)!, currency: st.currency }))
+      .join(" · ") || "—";
+
   type MonthRow = (typeof ledger.months)[number];
   const monthColumns: TableColumn<MonthRow>[] = [
     {
@@ -93,6 +110,16 @@ function CreditCardInstallmentsSection({
       className: "mono",
       cell: (row) => formatCardBilling(row.total, ledger.billing_currency),
     },
+    ...(streamTotals.length > 1
+      ? [
+          {
+            key: "byCurrency",
+            header: t("account.creditCard.colMonthCuotaByCurrency"),
+            className: "mono",
+            cell: (row: MonthRow) => streamTotalsCell(row.month),
+          } satisfies TableColumn<MonthRow>,
+        ]
+      : []),
     {
       key: "debtAfter",
       header: t("account.creditCard.colDebtAfterPayment"),
@@ -174,7 +201,6 @@ function CreditCardInstallmentsSection({
               accountId={accountId}
               hasLedger={hasLedger}
               emptyLabel={loading ? null : t("account.creditCard.activePurchasesEmpty")}
-              billingCurrency={ledger.billing_currency}
             />
           </PageGridTile>
 

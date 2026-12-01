@@ -42,7 +42,7 @@ const BAR_SEGMENTS = [
     fill: "#a14e10",
   },
   {
-    dataKey: "facturado_foreign_total",
+    dataKey: "other_streams_total",
     labelKey: "accountDetail.creditCard.chartFacturadoForeign",
     fill: "#fbbf24",
   },
@@ -61,7 +61,7 @@ function unifiedMinMax(points: CcHistorialChartRow[]) {
     // credits outweighed its únicos) below — real data, so the axis reaches it.
     let up = 0;
     let down = 0;
-    for (const v of [row.facturado_cuotas, row.facturado_rest, row.facturado_foreign_total]) {
+    for (const v of [row.facturado_cuotas, row.facturado_rest, row.other_streams_total]) {
       if (typeof v !== "number" || !Number.isFinite(v)) continue;
       if (v >= 0) up += v;
       else down += v;
@@ -203,12 +203,12 @@ export function CcInstallmentHistoryChart({
         {bar.facturado_total != null ? formatCardBilling(bar.facturado_total, billingCurrency) : "—"}
       </div>
       <div style={{ paddingLeft: 12 }}>
-        {bar.facturado_foreign_total != null ? (
+        {bar.other_streams_total != null ? (
           <div>
             {t("accountDetail.creditCard.chartFacturadoForeign")}:{" "}
-            {bar.facturado_foreign != null
-              ? `${bar.facturado_foreign.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBilling(bar.facturado_foreign_total, billingCurrency)})`
-              : formatCardBilling(bar.facturado_foreign_total, billingCurrency)}
+            {bar.other_streams != null
+              ? `${bar.other_streams.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBilling(bar.other_streams_total, billingCurrency)})`
+              : formatCardBilling(bar.other_streams_total, billingCurrency)}
           </div>
         ) : null}
         {bar.facturado_cuotas != null ? (

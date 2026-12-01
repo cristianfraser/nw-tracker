@@ -148,10 +148,17 @@ export interface CcFacturacionDto {
   pay_by_iso: string | null;
   /** The statement's printed PAGAR HASTA, or derived from the close while no statement prints it. */
   pay_by_source: "statement" | "derived" | null;
-  facturado: number | null;
-  /** What it billed in each foreign currency the card bills in, with its billing-currency amount and the rate they show at. */
-  facturado_foreign: CcFacturadoForeignDto[];
+  /**
+   * What the facturación billed per stream of the card (docs/card-statement-streams-plan.md §B), the
+   * frame stream (`billing_currency`) first and always present, then every other stream that has
+   * anything in this row (a figure, or the rate the row shows it at). Σ `billing_amount` = `facturado_total`; Σ each stream's `cuota_a_pagar` in
+   * the frame (at its `rate`) = `cuota_a_pagar`. In a group payload the first stream is every member's
+   * frame stream converted into the group's unit (a member's stream in that unit is part of it).
+   */
+  streams: CcFacturacionStreamDto[];
+  /** Every stream's facturado in the frame (Σ `streams[].billing_amount`). */
   facturado_total: number | null;
+  /** Every stream's billed cuotas in the frame. */
   cuota_a_pagar: number | null;
   /**
    * Statement-frame installment debt of this facturación: cuotas not yet billed after its close,
@@ -173,14 +180,26 @@ export interface CcFacturacionDto {
   provisional_estimate_total: number | null;
 }
 
-/** A facturación's billing in one foreign currency (docs/any-currency-plan.md C3). */
-export interface CcFacturadoForeignDto {
+/**
+ * One stream of a facturación (a card currency, docs/card-statement-streams-plan.md §B): every stream,
+ * the frame's included, is this object. `facturado`, `cuota_a_pagar` and `deuda_en_cuotas` are in the
+ * stream's `currency`; `billing_amount` is its facturado in the payload's `billing_currency`.
+ */
+export interface CcFacturacionStreamDto {
   currency: string;
-  /** Null on a closed month with no statement in the currency; an open cycle that billed none reads 0. */
-  amount: number | null;
-  /** Its amount in the card's billing currency, at the rate it shows. */
+  /** What it billed (its cuotas included). Null on a closed month with no statement in the currency; an open cycle that billed none reads 0. */
+  facturado: number | null;
+  /** The plan cuotas this facturación bills in the stream; null when it bills none. */
+  cuota_a_pagar: number | null;
+  /** The stream's plan cuotas not yet billed after this facturación's close; null on a stream without plans (or a card without a plan ledger). */
+  deuda_en_cuotas: number | null;
+  /** `facturado` in the billing currency, as the row counts it (the frame stream: `facturado` itself). */
   billing_amount: number | null;
-  /** The rate (billing currency per unit) its charges show at: the rate paid, today's while unpaid, else the pay-by − 1 debt rate. */
+  /**
+   * Billing-currency units per unit of the stream at which its figures show: the rate paid, today's
+   * while unpaid, else the pay-by − 1 debt rate. Null on the frame stream (never converted) and on a
+   * stream no rate applies to.
+   */
   rate: number | null;
   rate_source: "paid" | "pay_by" | "live" | null;
 }
@@ -199,6 +218,8 @@ export interface CcInstallmentPurchaseComputed {
   /** @deprecated Use `origin`. */
   purchase_source?: "pdf" | "manual";
   label: string;
+  /** The plan's currency (its statement's): `principal`, `cuota`, `remaining_principal`, `upcoming_cuota` and its cuota progress are in it. */
+  currency: string;
   principal: number;
   installment_count: number;
   installments_paid: number;
@@ -308,18 +329,19 @@ export interface CcInstallmentHistoryMonthPoint {
 
 /**
  * One facturación's stacked bar (server-built), in the card's billing currency (a group's: its
- * display unit): the cuotas it bills, the rest of its facturado in that currency, its foreign
- * facturado valued in it (and in each currency's own amount, for the tooltip) and their total.
+ * display unit): every stream's cuotas, the rest of the frame stream's facturado and the other
+ * streams' facturado less their cuotas (each also in its own currency, for the tooltip); the three
+ * add up to `facturado_total`.
  */
 export type CcFacturadoBarSegments = {
-  /** «Billed (cuotas)» — a future month's: what the plan will bill. */
+  /** «Billed (cuotas)»: every stream's cuotas in the billing currency — a future month's: what the plans will bill. */
   facturado_cuotas: number | null;
-  /** «Billed»: the billing currency's facturado minus those cuotas (negative when credits outweigh it). */
+  /** «Billed»: the frame stream's facturado minus its own cuotas (negative when credits outweigh it). */
   facturado_rest: number | null;
-  /** «Billed in other currencies»: the foreign currencies it billed, in the billing currency… */
-  facturado_foreign_total: number | null;
-  /** …and each currency's amount, for the tooltip (null: nothing billed in a foreign currency). */
-  facturado_foreign: { currency: string; amount: number }[] | null;
+  /** «Billed in other currencies»: the other streams' facturado less their cuotas, in the billing currency… */
+  other_streams_total: number | null;
+  /** …and each stream's amount in its currency, for the tooltip (null: nothing billed in another stream). */
+  other_streams: { currency: string; amount: number }[] | null;
   facturado_total: number | null;
 };
 
@@ -373,7 +395,7 @@ export interface CcBankCupoStatusDto {
  * A card's billing frame. Every money figure of the response and of the types it carries
  * (facturaciones, the month detail, cuota plans, the historial chart, the cupo) is in
  * `billing_currency` — the currency the card's statements total in — unless the field names
- * its own currency (`facturado_foreign[].currency`, `bank_cupo.currencies[]`).
+ * its own currency (`facturaciones[].streams[]`, `by_currency[]`, a purchase's `currency`, `bank_cupo.currencies[]`).
  */
 export interface AccountCcInstallmentsResponse {
   account_id: number;
@@ -390,6 +412,12 @@ export interface AccountCcInstallmentsResponse {
   /** Hidden from cuotas tables because they were cancelled/reimbursed by later credit notes. */
   hidden_cancelled_purchases?: CcInstallmentPurchaseComputed[];
   months: CcInstallmentMonthRow[];
+  /**
+   * «Cuotas por facturación» per stream, each natively in its `currency` (docs/card-statement-streams-plan.md §B):
+   * the frame stream first, then every other stream with cuotas ahead; `months` is their sum in the frame.
+   * Empty with no cuotas ahead.
+   */
+  by_currency: { currency: string; months: CcInstallmentMonthRow[] }[];
   totals: {
     total_remaining_principal: number;
     next_calendar_month_total: number | null;
@@ -451,7 +479,7 @@ export type CcGlanceSideDto = {
   free: number | null;
   /** `used` as a fraction of the bar. */
   used_share: number;
-  /** The billing currency's segments (they add up to `used`); null on another currency. */
+  /** The side's segments in its currency (they add up to `used`); null on a side with neither cuotas nor purchases of its own. */
   segments: CcGlanceSegmentDto[] | null;
   /** Billing currency only: the bracket over the open facturación's segments; `amount` null on a single-currency card. */
   bracket: { start_share: number; share: number; amount: number | null } | null;

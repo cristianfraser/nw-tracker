@@ -773,8 +773,8 @@ describe("credit-card close evidence", () => {
     // close's 30.000 = 60.000, the detalle's open-row figure).
     expect(by("2026-10")).toMatchObject({ is_open_month: true, deuda_en_cuotas: 30_000 });
     // The open bucket holds no dollar line: US$0 billed so far, never «—»; the CLP side is whole.
-    expect(by("2026-10")).toMatchObject({ facturado_foreign: [{ currency: "usd", amount: 0, billing_amount: 0 }] });
-    expect(by("2026-10").facturado_total).toBe(by("2026-10").facturado);
+    expect(by("2026-10").streams.slice(1)).toMatchObject([{ currency: "usd", facturado: 0, billing_amount: 0 }]);
+    expect(by("2026-10").facturado_total).toBe(by("2026-10").streams[0]!.facturado);
     const detail = buildBillingDetailByMonth(accountId, ccInstallmentsDbApiPayload(accountId).months);
     expect(detail.find((d) => d.billing_month === "2026-10")?.cupo_statement).toBe(60_000);
     // A card with no plan ledger has no figure to show.
@@ -828,8 +828,10 @@ describe("credit-card close evidence", () => {
     expect(open.map((f) => f.billing_month)).toEqual(["2026-10"]);
     // Nothing billed in dollars so far is US$0, not «—» (a closed month with no USD statement).
     expect(open[0]).toMatchObject({
-      facturado: 30_000,
-      facturado_foreign: [{ currency: "usd", amount: 0, billing_amount: 0 }],
+      streams: [
+        { currency: "clp", facturado: 30_000, cuota_a_pagar: 30_000, deuda_en_cuotas: 30_000, billing_amount: 30_000 },
+        { currency: "usd", facturado: 0, billing_amount: 0 },
+      ],
       facturado_total: 30_000,
       cuota_a_pagar: 30_000,
       deuda_en_cuotas: 30_000,
@@ -891,12 +893,13 @@ describe("credit-card close evidence", () => {
 
     const openRows = after.facturaciones!.filter((f) => f.billing_month === "2026-10");
     expect(openRows).toHaveLength(1);
-    const { facturado: _clp, facturado_total: _total, ...shape } = openRows[0]!;
-    const { facturado: _clpBefore, facturado_total: _totalBefore, ...shapeBefore } = before.facturaciones!.find(
-      (f) => f.billing_month === "2026-10"
-    )!;
-    expect(shape).toEqual(shapeBefore);
-    expect(openRows[0]).toMatchObject({ is_open_month: true, facturado: 45_500, facturado_total: 45_500 });
+    const withoutFigures = (f: (typeof openRows)[number]) => {
+      const { facturado_total: _total, streams, ...rest } = f;
+      return { ...rest, streams: streams.map(({ facturado: _f, billing_amount: _b, ...st }) => st) };
+    };
+    expect(withoutFigures(openRows[0]!)).toEqual(withoutFigures(before.facturaciones!.find((f) => f.billing_month === "2026-10")!));
+    expect(openRows[0]).toMatchObject({ is_open_month: true, facturado_total: 45_500 });
+    expect(openRows[0]!.streams[0]).toMatchObject({ currency: "clp", facturado: 45_500 });
 
     const detailRows = after.billing_detail_by_month!.filter((r) => r.billing_month === "2026-10");
     expect(detailRows).toHaveLength(1);

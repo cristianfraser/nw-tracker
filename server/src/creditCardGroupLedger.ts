@@ -6,8 +6,9 @@ import type { CcCloseSource } from "./cards/facturacion.js";
 import type {
   CcBillingDetailMonthRow,
   CcBillingDetailStatementRow,
-  CcFacturacionRow,
-  CcFacturadoForeign,
+  CcFacturacionBarParts,
+  CcFacturacionServedRow,
+  CcFacturacionStream,
 } from "./ccBillingViews.js";
 import {
   creditCardInstallmentsResponse,
@@ -81,10 +82,10 @@ function weakerCloseSource(a: CcCloseSource, b: CcCloseSource): CcCloseSource {
   return CLOSE_SOURCE_RANK[a] <= CLOSE_SOURCE_RANK[b] ? a : b;
 }
 
-function mergedForeignRate(
-  a: CcFacturadoForeign,
-  b: CcFacturadoForeign
-): Pick<CcFacturadoForeign, "rate" | "rate_source"> {
+function mergedStreamRate(
+  a: CcFacturacionStream,
+  b: CcFacturacionStream
+): Pick<CcFacturacionStream, "rate" | "rate_source"> {
   if (a.rate == null) return { rate: b.rate, rate_source: b.rate_source };
   if (b.rate == null) return { rate: a.rate, rate_source: a.rate_source };
   return a.rate === b.rate && a.rate_source === b.rate_source
@@ -92,28 +93,31 @@ function mergedForeignRate(
     : { rate: null, rate_source: null };
 }
 
+/** Two streams of one currency summed: every figure (each card's billing amount at its own rate), a rate named only when the members agree. */
+function sumStreams(a: CcFacturacionStream, b: CcFacturacionStream): CcFacturacionStream {
+  return {
+    currency: a.currency,
+    facturado: sumNullable(a.facturado, b.facturado),
+    cuota_a_pagar: sumNullable(a.cuota_a_pagar, b.cuota_a_pagar),
+    deuda_en_cuotas: sumNullable(a.deuda_en_cuotas, b.deuda_en_cuotas),
+    billing_amount: sumNullable(a.billing_amount, b.billing_amount),
+    ...mergedStreamRate(a, b),
+  };
+}
+
 /**
- * Two members' foreign entries, per currency: amounts and pesos summed (each card's pesos are at its
- * own rate), a rate named only when the members agree (or just one bills in the currency).
+ * Two members' streams, per currency (each already in the group's currency: its first stream is the
+ * members' frame streams in it), in the order first seen.
  */
-function mergeFacturadoForeign(
-  prev: readonly CcFacturadoForeign[],
-  row: readonly CcFacturadoForeign[]
-): CcFacturadoForeign[] {
-  const out = prev.map((f) => ({ ...f }));
-  for (const f of row) {
-    const i = out.findIndex((o) => o.currency === f.currency);
-    if (i < 0) {
-      out.push({ ...f });
-      continue;
-    }
-    const a = out[i]!;
-    out[i] = {
-      currency: a.currency,
-      amount: sumNullable(a.amount, f.amount),
-      billing_amount: sumNullable(a.billing_amount, f.billing_amount),
-      ...mergedForeignRate(a, f),
-    };
+function mergeStreams(prev: readonly CcFacturacionStream[], row: readonly CcFacturacionStream[]): CcFacturacionStream[] {
+  if (prev[0]?.currency !== row[0]?.currency) {
+    throw new Error(`credit-card group ledger: members' first streams are in ${prev[0]?.currency} and ${row[0]?.currency}; convert before merging`);
+  }
+  const out = prev.map((st) => ({ ...st }));
+  for (const st of row) {
+    const i = out.findIndex((o) => o.currency === st.currency);
+    if (i < 0) out.push({ ...st });
+    else out[i] = sumStreams(out[i]!, st);
   }
   return out;
 }
@@ -126,8 +130,7 @@ const FACTURACION_ROW_FIELDS = new Set<string>([
   "pay_by",
   "pay_by_iso",
   "pay_by_source",
-  "facturado",
-  "facturado_foreign",
+  "streams",
   "facturado_total",
   "cuota_a_pagar",
   "deuda_en_cuotas",
@@ -136,10 +139,10 @@ const FACTURACION_ROW_FIELDS = new Set<string>([
   "is_next_cycle",
   "close_date_source",
   "provisional_estimate_total",
-] satisfies (keyof CcFacturacionRow)[]);
+] satisfies (keyof CcFacturacionServedRow)[]);
 
 /** A member's row as the merge sees it: a field without a merge rule throws, never takes the first member's value. */
-function checkedFacturacionRow(row: CcFacturacionRow): CcFacturacionRow {
+function checkedFacturacionRow(row: CcFacturacionServedRow): CcFacturacionServedRow {
   for (const k of Object.keys(row)) {
     if (!FACTURACION_ROW_FIELDS.has(k)) throw new Error(`credit-card group ledger: no merge rule for facturación field «${k}»`);
   }
@@ -147,7 +150,7 @@ function checkedFacturacionRow(row: CcFacturacionRow): CcFacturacionRow {
 }
 
 /** Two members' rows of one billing month, field by field (every field listed: no spread). */
-function mergeFacturacionRow(prev: CcFacturacionRow, row: CcFacturacionRow): CcFacturacionRow {
+function mergeFacturacionRow(prev: CcFacturacionServedRow, row: CcFacturacionServedRow): CcFacturacionServedRow {
   return {
     billing_month: prev.billing_month,
     close_date: prev.billing_month >= row.billing_month ? prev.close_date : row.close_date,
@@ -155,8 +158,7 @@ function mergeFacturacionRow(prev: CcFacturacionRow, row: CcFacturacionRow): CcF
     pay_by: prev.pay_by ?? row.pay_by,
     pay_by_iso: prev.pay_by_iso ?? row.pay_by_iso,
     pay_by_source: prev.pay_by != null ? prev.pay_by_source : row.pay_by_source,
-    facturado: sumNullable(prev.facturado, row.facturado),
-    facturado_foreign: mergeFacturadoForeign(prev.facturado_foreign, row.facturado_foreign),
+    streams: mergeStreams(prev.streams, row.streams),
     facturado_total: sumNullable(prev.facturado_total, row.facturado_total),
     cuota_a_pagar: sumNullable(prev.cuota_a_pagar, row.cuota_a_pagar),
     deuda_en_cuotas: sumNullable(prev.deuda_en_cuotas, row.deuda_en_cuotas),
@@ -175,16 +177,21 @@ function mergeFacturacionRow(prev: CcFacturacionRow, row: CcFacturacionRow): CcF
   };
 }
 
-function mergeFacturaciones(ledgers: CcLedgerResponse[]): CcFacturacionRow[] {
-  const byMonth = new Map<string, CcFacturacionRow>();
+function mergeFacturaciones(ledgers: CcLedgerResponse[]): CcFacturacionServedRow[] {
+  const byMonth = new Map<string, CcFacturacionServedRow>();
   for (const ledger of ledgers) {
     for (const member of ledger.facturaciones ?? []) {
       const row = checkedFacturacionRow(member);
       const prev = byMonth.get(row.billing_month);
-      byMonth.set(row.billing_month, prev ? mergeFacturacionRow(prev, row) : { ...row });
+      byMonth.set(row.billing_month, prev ? mergeFacturacionRow(prev, row) : { ...row, streams: row.streams.map((st) => ({ ...st })) });
     }
   }
-  return [...byMonth.values()].sort((a, b) => b.billing_month.localeCompare(a.billing_month));
+  // A stream the members name only by rates that disagree is left with nothing in the merged row.
+  const hasAnything = (st: CcFacturacionStream) =>
+    [st.facturado, st.billing_amount, st.cuota_a_pagar, st.deuda_en_cuotas, st.rate].some((v) => v != null);
+  return [...byMonth.values()]
+    .map((row) => ({ ...row, streams: row.streams.filter((st, i) => i === 0 || hasAnything(st)) }))
+    .sort((a, b) => b.billing_month.localeCompare(a.billing_month));
 }
 
 /**
@@ -373,6 +380,7 @@ function emptyGroupLedger(unit: string): CcLedgerResponse {
     active_purchases_max_installments: 0,
     purchases_completed: [],
     months: [],
+    by_currency: [],
     totals: {
       total_remaining_principal: 0,
       next_calendar_month_total: null,
@@ -409,7 +417,7 @@ function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOpt
   const historial_chart = buildCcHistorialChartSeries(
     installment_history_months,
     mergedDetail,
-    facturaciones,
+    facturaciones.map(groupBarParts),
     {
       ...opts,
       linesForMonths: sampler ? (months) => (lines = sampler(months)) : undefined,
@@ -426,6 +434,7 @@ function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOpt
     active_purchases_max_installments: 0,
     purchases_completed: [],
     months: [],
+    by_currency: [],
     totals: mergeTotals(ledgers),
     installment_history_months,
     facturaciones,
@@ -435,6 +444,23 @@ function mergeLedgerRows(ledgers: CcLedgerResponse[], opts?: CcHistorialChartOpt
     cupo: mergeCupo(ledgers),
     associated_card_last4s: [...associated].sort(),
   }, billingCurrency);
+}
+
+/**
+ * A merged row's bar parts. A group's bars are its members' own (`memberSeries`), so only the row's
+ * totals are read from these (the historial's balance fallback).
+ */
+function groupBarParts(row: CcFacturacionServedRow): CcFacturacionBarParts {
+  const [own, ...others] = row.streams;
+  return {
+    billing_month: row.billing_month,
+    facturado_total: row.facturado_total,
+    streams_total: row.streams.reduce((s, st) => s + (st.billing_amount ?? 0), 0),
+    frame_facturado: own?.facturado ?? null,
+    frame_cuotas: own?.cuota_a_pagar ?? null,
+    cuotas: row.cuota_a_pagar,
+    others: others.map((st) => ({ currency: st.currency, amount: st.facturado, billing_amount: st.billing_amount })),
+  };
 }
 
 /** A member's frame amounts in the display unit: each figure at the mid rate of its own day. */
@@ -468,7 +494,7 @@ export function memberConverter(accountId: number, frame: string, unit: string, 
  * figure of the past, the stored mid on that day), today for the open month, a next cycle and
  * anything closing today or later.
  */
-function facturacionRateDay(row: CcFacturacionRow, today: string): string {
+function facturacionRateDay(row: CcFacturacionServedRow, today: string): string {
   return row.is_open_month || row.is_next_cycle || row.close_date_iso >= today ? today : row.close_date_iso;
 }
 
@@ -514,6 +540,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
     active_purchases_max_installments: 0,
     purchases_completed: [],
     months: [],
+    by_currency: [],
     totals: {
       total_remaining_principal: c.amount(ledger.totals.total_remaining_principal, today),
       next_calendar_month: ledger.totals.next_calendar_month,
@@ -523,13 +550,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
       const day = facturacionRateDay(f, today);
       return {
         ...f,
-        facturado: c.nullable(f.facturado, day),
-        // An amount already in the unit is its own figure at rate 1, not its statement-frame conversion.
-        facturado_foreign: f.facturado_foreign.map((x) =>
-          x.currency === unit
-            ? { ...x, billing_amount: x.amount, rate: 1 }
-            : { ...x, billing_amount: c.nullable(x.billing_amount, day), rate: c.rate(x.rate, day) }
-        ),
+        streams: memberStreamsInUnit(f.streams, ledger.billing_currency, unit, (v) => c.nullable(v, day), (v) => c.rate(v, day)),
         facturado_total: c.nullable(f.facturado_total, day),
         cuota_a_pagar: c.nullable(f.cuota_a_pagar, day),
         deuda_en_cuotas: c.nullable(f.deuda_en_cuotas, day),
@@ -566,7 +587,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
         ...p,
         facturado_cuotas: c.nullable(p.facturado_cuotas, day),
         facturado_rest: c.nullable(p.facturado_rest, day),
-        facturado_foreign_total: c.nullable(p.facturado_foreign_total, day),
+        other_streams_total: c.nullable(p.other_streams_total, day),
         facturado_total: c.nullable(p.facturado_total, day),
         cupo_en_cuotas: c.nullable(p.cupo_en_cuotas, day),
         balance_total: c.nullable(p.balance_total, day),
@@ -582,6 +603,47 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
             available: c.nullable(ledger.cupo.available, today),
           },
   };
+}
+
+/**
+ * A member's streams of one facturación in the display unit `unit`: its frame stream becomes the
+ * unit's stream (every figure converted), a stream already in the unit is added to it as it is (its
+ * own figures, never its statement-frame conversion), and any other stream keeps its own figures with
+ * its billing amount and rate converted.
+ */
+function memberStreamsInUnit(
+  streams: readonly CcFacturacionStream[],
+  frame: string,
+  unit: string,
+  amount: (v: number | null) => number | null,
+  rate: (v: number | null) => number | null
+): CcFacturacionStream[] {
+  const [own, ...others] = streams;
+  if (own?.currency !== frame) throw new Error(`credit-card group ledger: a facturación's first stream is in ${own?.currency}, its card bills in ${frame}`);
+  let first: CcFacturacionStream = {
+    currency: unit,
+    facturado: amount(own.facturado),
+    cuota_a_pagar: amount(own.cuota_a_pagar),
+    deuda_en_cuotas: amount(own.deuda_en_cuotas),
+    billing_amount: amount(own.billing_amount),
+    rate: null,
+    rate_source: null,
+  };
+  const out: CcFacturacionStream[] = [];
+  for (const st of others) {
+    if (st.currency === unit) {
+      first = {
+        ...first,
+        facturado: sumNullable(first.facturado, st.facturado),
+        cuota_a_pagar: sumNullable(first.cuota_a_pagar, st.cuota_a_pagar),
+        deuda_en_cuotas: sumNullable(first.deuda_en_cuotas, st.deuda_en_cuotas),
+        billing_amount: sumNullable(first.billing_amount, st.facturado),
+      };
+      continue;
+    }
+    out.push({ ...st, billing_amount: amount(st.billing_amount), rate: rate(st.rate) });
+  }
+  return [first, ...out];
 }
 
 /**
@@ -601,12 +663,17 @@ function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse
     },
     facturaciones: merged.facturaciones?.map((f) => ({
       ...f,
-      facturado: rn(f.facturado),
-      facturado_foreign: f.facturado_foreign.map((x) => ({
-        ...x,
-        amount: x.amount == null ? null : roundToCurrency(x.amount, x.currency),
-        billing_amount: rn(x.billing_amount),
-      })),
+      streams: f.streams.map((x) => {
+        // A stream's own figures to its currency's coin (the first stream's currency is the unit).
+        const own = (v: number | null) => (v == null ? null : roundToCurrency(v, x.currency));
+        return {
+          ...x,
+          facturado: own(x.facturado),
+          cuota_a_pagar: own(x.cuota_a_pagar),
+          deuda_en_cuotas: own(x.deuda_en_cuotas),
+          billing_amount: rn(x.billing_amount),
+        };
+      }),
       facturado_total: rn(f.facturado_total),
       cuota_a_pagar: rn(f.cuota_a_pagar),
       deuda_en_cuotas: rn(f.deuda_en_cuotas),
@@ -632,7 +699,7 @@ function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse
       ...p,
       facturado_cuotas: rn(p.facturado_cuotas),
       facturado_rest: rn(p.facturado_rest),
-      facturado_foreign_total: rn(p.facturado_foreign_total),
+      other_streams_total: rn(p.other_streams_total),
       facturado_total: rn(p.facturado_total),
       cupo_en_cuotas: rn(p.cupo_en_cuotas),
       balance_total: rn(p.balance_total),

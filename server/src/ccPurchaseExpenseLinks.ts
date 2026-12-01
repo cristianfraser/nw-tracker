@@ -12,13 +12,13 @@ import { shownNameFields, textShownName } from "./expenseShownName.js";
  * statement line may still carry — and every line of a plan shares the key, its note and its link.
  * A plan with no expense line gets nothing (`expense_purchase_key` absent: no note to edit).
  */
-export function withPurchaseExpenseLinks(
+export function withPurchaseExpenseLinks<P extends CcInstallmentPurchaseComputed>(
   accountId: number,
-  purchases: readonly CcInstallmentPurchaseComputed[]
-): CcInstallmentPurchaseComputed[] {
+  purchases: readonly P[]
+): P[] {
   if (purchases.length === 0) return [...purchases];
   // A plan with no expense line reads as its own label.
-  const unlinked = (p: CcInstallmentPurchaseComputed): CcInstallmentPurchaseComputed => ({ ...p, name: textShownName(p.label) });
+  const unlinked = (p: P): P => ({ ...p, name: textShownName(p.label) });
   const byKey = new Map<string, FlowCcExpenseLineRow>();
   for (const l of cachedFlowsExpenseLines()) {
     const kind = expenseKeyKind(l.purchase_key);

@@ -8,7 +8,7 @@ import { buildBillingDetailByMonthWithOwed, facturadoForeignIn, type CcFacturaci
 import { buildCcGlanceForAccount } from "./ccGlance.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
@@ -361,8 +361,8 @@ for (const c of FRAME_CARDS) {
       expect(ledger).not.toHaveProperty("facturacion_proxy");
       expect(buildInstallmentProxy(c.id, [], billingDetailCacheForAccount(c.id).facturaciones, ["any"], TODAY)).toBeNull();
       const bar = (close: string) => ledger.historial_chart!.find((p) => p.month === monthOf(c.id, close))!;
-      expect(bar(CLOSE_1)).toMatchObject({ facturado_total: F1, facturado_foreign_total: null });
-      expect(bar(CLOSE_2)).toMatchObject({ facturado_total: F2, facturado_foreign_total: null });
+      expect(bar(CLOSE_1)).toMatchObject({ facturado_total: F1, other_streams_total: null });
+      expect(bar(CLOSE_2)).toMatchObject({ facturado_total: F2, other_streams_total: null });
       // «Saldo total» at the second close's month-end: the owed walk in the frame.
       expect(bar(CLOSE_2).balance_total).toBe(F2);
     });
@@ -370,8 +370,9 @@ for (const c of FRAME_CARDS) {
     it("judges the bank's cupo in its currency", () => {
       const owed = ccOwedByCurrency(c.id, TODAY);
       expect(F2 + CAFE).not.toBe(USED);
-      expect(owed.frame).toMatchObject({ currency: c.currency, facturado: F2, open_cycle_lines: CAFE, total: USED });
-      expect(owed.foreign).toEqual({});
+      expect(owed.frame_currency).toBe(c.currency);
+      expect(owed.streams).toHaveLength(1);
+      expect(owedFrameStream(owed)).toMatchObject({ currency: c.currency, facturado: F2, open_cycle_lines: CAFE, total: USED });
       const snapshot = {
         id: 0,
         account_id: c.id,
@@ -779,13 +780,13 @@ describe("a credit-card group of a peso, a dollar and a euro card", () => {
       // Every merged figure is on its currency's coin: summed cents carry no float noise.
       const onCoin = (v: number | null, currency: string) => expect(v == null || v === roundToCurrency(v, currency)).toBe(true);
       for (const f of g.facturaciones!) {
-        for (const v of [f.facturado, f.facturado_total, f.cuota_a_pagar, f.deuda_en_cuotas]) onCoin(v, unit);
-        for (const x of f.facturado_foreign) {
-          onCoin(x.amount, x.currency);
+        for (const v of [f.facturado_total, f.cuota_a_pagar, f.deuda_en_cuotas]) onCoin(v, unit);
+        for (const x of f.streams) {
+          for (const v of [x.facturado, x.cuota_a_pagar, x.deuda_en_cuotas]) onCoin(v, x.currency);
           onCoin(x.billing_amount, unit);
         }
       }
-      for (const p of g.historial_chart ?? []) for (const x of p.facturado_foreign ?? []) onCoin(x.amount, x.currency);
+      for (const p of g.historial_chart ?? []) for (const x of p.other_streams ?? []) onCoin(x.amount, x.currency);
     }
   });
 

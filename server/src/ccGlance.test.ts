@@ -72,9 +72,25 @@ function owedFrame(clpLines: number, usdLines: number): CcOwedByCurrency {
     account_id: 1,
     last_closed_billing_month: "2026-10",
     close_iso: "2026-10-26",
-    frame: { currency: "clp", ...clp, total: clp.facturado + clp.installment_remainder + clpLines },
-    foreign: { usd: { facturado: 300, open_cycle_lines: usdLines, total: 300 + usdLines } },
+    frame_currency: "clp",
+    streams: [
+      { currency: "clp", ...clp, total: clp.facturado + clp.installment_remainder + clpLines },
+      owedStream("usd", { facturado: 300, open_cycle_lines: usdLines, total: 300 + usdLines }),
+    ],
   };
+}
+
+/** A stream of an owed per currency, its plan remainder 0 unless stated. */
+function owedStream(
+  currency: string,
+  b: { facturado: number; open_cycle_lines: number; total: number; installment_remainder?: number; remaining_cuotas?: number }
+): CcOwedByCurrency["streams"][number] {
+  return { currency, installment_remainder: 0, remaining_cuotas: 0, ...b };
+}
+
+/** `owed` with its `currency` stream replaced. */
+function withStream(owed: CcOwedByCurrency, stream: CcOwedByCurrency["streams"][number]): CcOwedByCurrency {
+  return { ...owed, streams: owed.streams.map((st) => (st.currency === stream.currency ? stream : st)) };
 }
 
 /** A card's payments as a test states them; what the open facturación nets is its row's figures (`inputs`). */
@@ -145,7 +161,9 @@ describe("ccGlanceFromInputs", () => {
     expect(clp!.bracket!.start_share).toBe(0);
     expect(clp!.bracket!.share).toBeCloseTo(0.3);
     expect(clp!.bracket!.amount).toBe(900_000);
-    expect(usd).toMatchObject({ currency: "usd", used: 50, total: 1_000, free: 950, segments: null, bracket: null });
+    expect(usd).toMatchObject({ currency: "usd", used: 50, total: 1_000, free: 950, bracket: null });
+    // A side that uses something is built by the same rule as the billing currency's: its open purchases.
+    expect(usd!.segments!.map((s) => [s.kind, s.billing_month, s.amount, s.share])).toEqual([["purchases", "2026-11", 50, 0.05]]);
     expect(usd!.used_share).toBeCloseTo(0.05);
     expect(g.total_owed).toBe(1_250_000);
   });
@@ -225,7 +243,7 @@ describe("ccGlanceFromInputs", () => {
           { ...november, facturado_foreign: [], facturado_total: 900_000 },
         ],
         payments: { paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }] }, open_credits: { clp: 0 } },
-        owed: { ...owedFrame(600_000 - 2_000_000, 0), foreign: { usd: { facturado: 0, open_cycle_lines: 0, total: 0 } } },
+        owed: withStream(owedFrame(600_000 - 2_000_000, 0), owedStream("usd", { facturado: 0, open_cycle_lines: 0, total: 0 })),
         cupos: [{ currency: "clp", value: 3_000_000 }],
       })
     )!;
@@ -250,7 +268,7 @@ describe("ccGlanceFromInputs", () => {
     const g = ccGlanceFromInputs(
       inputs({
         facturaciones: [october, november, december],
-        owed: { ...owed, foreign: { usd: { ...owed.foreign.usd!, total: 222.5, installment_remainder: 120, remaining_cuotas: 2 } } },
+        owed: withStream(owed, { ...owed.streams[1]!, total: 222.5, installment_remainder: 120, remaining_cuotas: 2 }),
         streamRemainders: new Map([["usd", [{ billing_month: "2026-12", amount: 120 }]]]),
         streamPendingCuotaPurchases: new Map([["usd", [{ billing_month: "2026-11", amount: 40 }]]]),
         streamNextCycles: new Map([["usd", [{ billing_month: "2026-12", net: 12.5 }]]]),
@@ -282,8 +300,11 @@ describe("ccGlanceFromInputs", () => {
         account_id: 1,
         last_closed_billing_month: "2026-10",
         close_iso: "2026-10-26",
-        frame: { currency: "usd", ...usd, total: usd.facturado + usd.installment_remainder + usdLines },
-        foreign: { eur: { facturado: 300, open_cycle_lines: eurLines, total: 300 + eurLines } },
+        frame_currency: "usd",
+        streams: [
+          { currency: "usd", ...usd, total: usd.facturado + usd.installment_remainder + usdLines },
+          owedStream("eur", { facturado: 300, open_cycle_lines: eurLines, total: 300 + eurLines }),
+        ],
       };
     };
     const usdInputs = (over: TestInputs): CcGlanceInputs =>
@@ -332,7 +353,8 @@ describe("ccGlanceFromInputs", () => {
         ["cuotas", "2026-12", 200],
         ["cuotas", "2027-01", 100],
       ]);
-      expect(eur).toMatchObject({ currency: "eur", used: 50, total: 1_000, free: 950, segments: null });
+      expect(eur).toMatchObject({ currency: "eur", used: 50, total: 1_000, free: 950 });
+      expect(eur!.segments!.map((s) => [s.kind, s.billing_month, s.amount])).toEqual([["purchases", "2026-11", 50]]);
       expect(g.total_owed).toBeCloseTo(1_255, 2);
       expect(g.previous).toMatchObject({ billing_month: "2026-10", total: 2_330, paid: true, owed: [] });
     });
@@ -368,8 +390,8 @@ describe("ccGlanceFromInputs", () => {
             account_id: 1,
             last_closed_billing_month: "2026-10",
             close_iso: "2026-10-26",
-            frame: { currency: "usd", facturado: 1643.28, installment_remainder: 0, remaining_cuotas: 0, open_cycle_lines: 37.1, total: 1680.38 },
-            foreign: {},
+            frame_currency: "usd",
+            streams: [{ currency: "usd", facturado: 1643.28, installment_remainder: 0, remaining_cuotas: 0, open_cycle_lines: 37.1, total: 1680.38 }],
           },
           remainderByMonth: [],
           cupos: [{ currency: "usd", value: 6_000 }],

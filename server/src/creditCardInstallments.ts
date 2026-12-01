@@ -7,11 +7,15 @@ import { getCreditCardAccountConfig } from "./ccAccountConfig.js";
 import { listCcBillingMonthBalances } from "./ccBillingBalances.js";
 import {
   pendingCuotaPurchaseLines,
+  servedFacturaciones,
   type CcBillingDetailMonthRow,
   type CcBillingDetailStatementRow,
   type CcFacturacionRow,
+  type CcFacturacionServedRow,
   type CcPendingCuotaPurchase,
 } from "./ccBillingViews.js";
+import { installmentMonthsByCurrency } from "./ccInstallmentLedgerDb.js";
+import { ledgerPlans } from "./cards/purchases.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import type { CreditCardBillingConfig } from "./cards/config.js";
 import { loadCreditCardBillingConfig } from "./cards/config.js";
@@ -118,12 +122,15 @@ export type CcInstallmentsResponseBase = {
   has_installment_ledger: boolean;
   has_imported_statements: boolean;
   meta: CcInstallmentsMeta | null;
-  purchases: CcInstallmentPurchaseComputed[];
+  /** Each in its plan's currency (`currency`). */
+  purchases: CcServedInstallmentPurchase[];
   /** The largest cuota count among `purchases` (the shared segment width of their bars). */
   active_purchases_max_installments: number;
-  purchases_completed: CcInstallmentPurchaseComputed[];
-  hidden_cancelled_purchases?: CcInstallmentPurchaseComputed[];
+  purchases_completed: CcServedInstallmentPurchase[];
+  hidden_cancelled_purchases?: CcServedInstallmentPurchase[];
   months: CcInstallmentCalendarMonthRow[];
+  /** `months` per stream, each in its currency (`installmentMonthsByCurrency`): the frame first; empty with no cuotas ahead. */
+  by_currency: { currency: string; months: CcInstallmentCalendarMonthRow[] }[];
   totals: CcInstallmentsTotals;
   installment_history_months?: {
     month: string;
@@ -132,7 +139,8 @@ export type CcInstallmentsResponseBase = {
     ledger_remaining_installments?: number;
   }[];
   billing_detail_by_month?: CcBillingDetailMonthRow[];
-  facturaciones?: CcFacturacionRow[];
+  /** The facturaciones as served: per stream, the frame first (`servedFacturaciones`). */
+  facturaciones?: CcFacturacionServedRow[];
   billing_config?: CreditCardBillingConfig;
   /** Credit line snapshot for the summary cards — see {@link ccCupoSnapshot}. */
   cupo?: CcCupoSnapshot;
@@ -160,9 +168,22 @@ export type CcInstallmentsResponseBase = {
  * balance snapshot and the per-purchase proxy were left out for the same reason (2026-10-31: the
  * ·0781 bundle carried 1,3 MB of statement lines nobody drew).
  */
-function forCardPage(p: CcInstallmentPurchaseComputed): CcInstallmentPurchaseComputed {
+/** A plan row as the card payload serves it: with its plan's currency (`CcInstallmentPurchaseComputed` of the contracts). */
+export type CcServedInstallmentPurchase = CcInstallmentPurchaseComputed & { currency: string };
+
+function forCardPage(p: CcInstallmentPurchaseComputed, currencyOf: (p: CcInstallmentPurchaseComputed) => string): CcServedInstallmentPurchase {
   const { payment_statements: _paymentRows, ...rest } = p;
-  return rest;
+  return { ...rest, currency: currencyOf(p) };
+}
+
+/** A plan row's currency (its statement's, `cc_installment_purchases.currency`); a row with no plan on file throws. */
+function planCurrencyReader(accountId: number): (p: CcInstallmentPurchaseComputed) => string {
+  const byId = new Map(ledgerPlans(accountId).map((pl) => [pl.id, pl.currency] as const));
+  return (p) => {
+    const currency = p.purchase_db_id != null ? byId.get(p.purchase_db_id) : undefined;
+    if (currency == null) throw new Error(`Account ${accountId}: cuota purchase ${p.purchase_id} has no plan on file to state its currency`);
+    return currency;
+  };
 }
 
 /**
@@ -246,6 +267,8 @@ function buildCreditCardInstallmentsResponse(
     const db = bundle.payload;
     const billingDetail = bundle.detail;
     const facturaciones = bundle.facturaciones;
+    const served = servedFacturaciones(accountId, facturaciones);
+    const currencyOf = planCurrencyReader(accountId);
     const proxy = buildInstallmentProxy(
       accountId,
       [...db.purchases, ...db.purchases_completed],
@@ -259,7 +282,7 @@ function buildCreditCardInstallmentsResponse(
     const historial_chart = buildCcHistorialChartSeries(
       db.installment_history_months,
       billingDetail,
-      facturaciones,
+      served.bars,
       { linesForMonths: (months) => (lines = ccHistorialLinesAtMonthEndsFrame([accountId], frame, months, today)) }
     );
     return {
@@ -274,15 +297,16 @@ function buildCreditCardInstallmentsResponse(
         installment_payment_count: db.meta.installment_payment_count,
         pay_by_rule_i18n_key: db.meta.pay_by_rule_i18n_key,
       },
-      purchases: db.purchases.map(forCardPage),
+      purchases: db.purchases.map((p) => forCardPage(p, currencyOf)),
       active_purchases_max_installments: db.active_purchases_max_installments,
-      purchases_completed: db.purchases_completed.map(forCardPage),
-      hidden_cancelled_purchases: db.hidden_cancelled_purchases,
+      purchases_completed: db.purchases_completed.map((p) => forCardPage(p, currencyOf)),
+      hidden_cancelled_purchases: db.hidden_cancelled_purchases.map((p) => ({ ...p, currency: currencyOf(p) })),
       months: db.months,
+      by_currency: installmentMonthsByCurrency(accountId, db.months),
       totals: db.totals,
       installment_history_months: db.installment_history_months,
       billing_detail_by_month: overlayBillingDetailMonthLines(billingDetail, lines),
-      facturaciones,
+      facturaciones: served.rows,
       billing_config: loadCreditCardBillingConfig(accountId),
       cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
       bank_cupo: latestBankCupoForAccount(accountId),
@@ -299,12 +323,12 @@ function buildCreditCardInstallmentsResponse(
         ? [...billing].sort((a, b) => b.as_of_date.localeCompare(a.as_of_date))[0]!.cupo_utilizado_frame
         : 0;
     const billingDetail = bundle.detail;
-    const facturaciones = bundle.facturaciones;
+    const served = servedFacturaciones(accountId, bundle.facturaciones);
     // No plan ledger: the «deuda en cuotas» line has nothing to walk, but the owed walk still
     // gives the «saldo total» line, and the table shows what the chart draws, as on a card
     // with plans.
     let lines: ReadonlyMap<string, CcHistorialMonthLines> | null = null;
-    const historial_chart = buildCcHistorialChartSeries([], billingDetail, facturaciones, {
+    const historial_chart = buildCcHistorialChartSeries([], billingDetail, served.bars, {
       linesForMonths: (months) => (lines = ccHistorialLinesAtMonthEndsFrame([accountId], frame, months, today)),
     });
     return {
@@ -322,13 +346,14 @@ function buildCreditCardInstallmentsResponse(
       purchases_completed: [],
       hidden_cancelled_purchases: [],
       months: [],
+      by_currency: [],
       totals: {
         total_remaining_principal: latestCupo,
         next_calendar_month_total: null,
         next_calendar_month: null,
       },
       billing_detail_by_month: overlayBillingDetailMonthLines(billingDetail, lines),
-      facturaciones,
+      facturaciones: served.rows,
       billing_config: loadCreditCardBillingConfig(accountId),
       cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
       bank_cupo: latestBankCupoForAccount(accountId),
@@ -350,6 +375,7 @@ function buildCreditCardInstallmentsResponse(
     purchases_completed: [],
     hidden_cancelled_purchases: [],
     months: [],
+    by_currency: [],
     totals: {
       total_remaining_principal: 0,
       next_calendar_month_total: null,

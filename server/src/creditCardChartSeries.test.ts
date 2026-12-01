@@ -5,7 +5,7 @@ import {
   overlayBillingDetailMonthLines,
   type CcHistorialChartPoint,
 } from "./creditCardChartSeries.js";
-import type { CcBillingDetailStatementRow, CcFacturacionRow } from "./ccBillingViews.js";
+import type { CcBillingDetailStatementRow, CcFacturacionBarParts, CcFacturacionRow } from "./ccBillingViews.js";
 import { usdForeign } from "./test/facturadoForeign.js";
 
 const makeDetalle = (
@@ -23,7 +23,24 @@ const makeDetalle = (
   ...overrides,
 });
 
-const makeFacturacion = (
+/**
+ * A facturación's bar parts from a row whose cuotas are all its frame stream's (`servedFacturaciones`
+ * builds them from the card's own streams; these tests state the row).
+ */
+const makeFacturacion = (billing_month: string, overrides: Partial<CcFacturacionRow> = {}): CcFacturacionBarParts => {
+  const row = makeFacturacionRow(billing_month, overrides);
+  return {
+    billing_month,
+    facturado_total: row.facturado_total,
+    streams_total: (row.facturado ?? 0) + row.facturado_foreign.reduce((a, f) => a + (f.billing_amount ?? 0), 0),
+    frame_facturado: row.facturado,
+    frame_cuotas: row.cuota_a_pagar,
+    cuotas: row.cuota_a_pagar,
+    others: row.facturado_foreign.map((f) => ({ currency: f.currency, amount: f.amount, billing_amount: f.billing_amount })),
+  };
+};
+
+const makeFacturacionRow = (
   billing_month: string,
   overrides: Partial<CcFacturacionRow> = {}
 ): CcFacturacionRow => ({
@@ -50,8 +67,8 @@ const bar = (p: CcHistorialChartPoint | undefined) =>
   p && {
     cuotas: p.facturado_cuotas,
     rest: p.facturado_rest,
-    usd_clp: p.facturado_foreign_total,
-    usd: p.facturado_foreign?.find((f) => f.currency === "usd")?.amount ?? null,
+    usd_clp: p.other_streams_total,
+    usd: p.other_streams?.find((f) => f.currency === "usd")?.amount ?? null,
     total: p.facturado_total,
   };
 
@@ -225,8 +242,8 @@ describe("buildCcHistorialChartSeries", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.facturado_cuotas).toBe(200.5);
     expect(rows[0]!.facturado_rest).toBeCloseTo(1_034.06, 10);
-    expect(rows[0]!.facturado_foreign_total).toBe(43.12);
-    expect(rows[0]!.facturado_foreign).toEqual([{ currency: "eur", amount: 40 }]);
+    expect(rows[0]!.other_streams_total).toBe(43.12);
+    expect(rows[0]!.other_streams).toEqual([{ currency: "eur", amount: 40 }]);
     expect(rows[0]!.facturado_total).toBeCloseTo(1_277.68, 10);
   });
 
@@ -357,8 +374,8 @@ describe("facturacionBarsOnMonthCloseDates", () => {
     month,
     facturado_cuotas: cuotas,
     facturado_rest: rest,
-    facturado_foreign_total: null,
-    facturado_foreign: null,
+    other_streams_total: null,
+    other_streams: null,
     facturado_total: cuotas == null && rest == null ? null : (cuotas ?? 0) + (rest ?? 0),
     cupo_en_cuotas: null,
     balance_total: null,

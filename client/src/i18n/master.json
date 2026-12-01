@@ -4176,8 +4176,12 @@
         "es": "Derivada del cierre según la regla del emisor: ningún estado de cuenta imprime aún esta fecha."
       },
       "colFacturadoForeign": {
-        "en": "Billed in foreign currency",
-        "es": "Facturado en moneda extranjera"
+        "en": "Billed in other currencies",
+        "es": "Facturado en otras monedas"
+      },
+      "streamCuotas": {
+        "en": "cuotas {{amount}}",
+        "es": "cuotas {{amount}}"
       },
       "colFacturadoTotal": {
         "en": "Total billed",
@@ -7012,9 +7016,9 @@
         "en": "Billing cycle (pay by)",
         "es": "Facturación (pagar hasta)"
       },
-      "colFacturado": {
-        "en": "Billed CLP",
-        "es": "Facturado CLP"
+      "colFacturadoIn": {
+        "en": "Billed {{currency}}",
+        "es": "Facturado {{currency}}"
       },
       "colFacturadoTotal": {
         "en": "Total billed",
@@ -7093,6 +7097,10 @@
       "monthCuotasTitle": {
         "en": "Installments by billing cycle",
         "es": "Cuotas por facturación"
+      },
+      "colMonthCuotaByCurrency": {
+        "en": "Per currency",
+        "es": "Por moneda"
       },
       "colMonthCuotaTotal": {
         "en": "Installment due",

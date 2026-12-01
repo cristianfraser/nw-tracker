@@ -7,7 +7,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { applyListing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { installmentPlanBreakdownByMonth, installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
@@ -167,7 +167,7 @@ describe("a plan the bank prepaid", () => {
     feed([notaRow(), prepagoRow()]);
     clearAggregationCache();
 
-    const cupo = ccOwedByCurrency(accountId, "2026-11-14").frame;
+    const cupo = owedFrameStream(ccOwedByCurrency(accountId, "2026-11-14"));
     expect(cupo.facturado).toBe(FACTURADO);
     expect(cupo.installment_remainder).toBe(0);
     expect(cupo.open_cycle_lines).toBe(0);

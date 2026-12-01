@@ -3,29 +3,29 @@ import { roundToCurrency } from "./displayUnits.js";
 import type {
   CcBillingDetailMonthRow,
   CcBillingDetailStatementRow,
-  CcFacturacionRow,
+  CcFacturacionBarParts,
 } from "./ccBillingViews.js";
 
 // ─── Historial chart ──────────────────────────────────────────────────────────
 
 /**
- * One facturación's bar, stacked, in the card's billing frame (`cardBillingCurrency`): the cuotas
- * it bills, the rest of its frame facturado and its foreign facturado valued in the frame. Cuota
- * plans are frame contracts, so the first two split the frame facturado exactly and the three add
- * up to the facturación's total.
+ * One facturación's bar, stacked, in the card's billing frame (`cardBillingCurrency`): every stream's
+ * cuotas, the rest of the frame stream's facturado (its facturado less its own cuotas) and the other
+ * streams' facturado less their cuotas, valued in the frame. The three add up to the facturación's
+ * total, whatever stream a cuota plan is in (docs/card-statement-streams-plan.md §B).
  */
 export type CcFacturadoBarSegments = {
-  /** «Billed (cuotas)»: the cuotas the facturación bills — a future month's, what the plan will bill. */
+  /** «Billed (cuotas)»: every stream's cuotas in the frame — a future month's, what the plans will bill. */
   facturado_cuotas: number | null;
   /**
-   * «Billed»: the frame facturado minus those cuotas — únicos and the bank's charges, net of
-   * notas de crédito (negative when the credits outweigh them). Null until something is billed.
+   * «Billed»: the frame stream's facturado minus its own cuotas — únicos and the bank's charges, net
+   * of notas de crédito (negative when the credits outweigh them). Null until something is billed.
    */
   facturado_rest: number | null;
-  /** «Billed in other currencies»: what the facturación billed in foreign currencies, in the frame… */
-  facturado_foreign_total: number | null;
-  /** …and each currency's amount, for the tooltip (null: nothing billed in a foreign currency). */
-  facturado_foreign: CcFacturadoForeignAmount[] | null;
+  /** «Billed in other currencies»: the other streams' facturado less their cuotas, in the frame… */
+  other_streams_total: number | null;
+  /** …and each stream's amount in its currency, for the tooltip (null: nothing billed in another stream). */
+  other_streams: CcStreamBarAmount[] | null;
   /** Σ of the three frame segments — the tooltip's total. */
   facturado_total: number | null;
 };
@@ -39,14 +39,14 @@ export type CcHistorialChartPoint = CcFacturadoBarSegments & {
 /** A card's facturación bar on that card's close date — the day-period historial's bars. */
 export type CcFacturacionBarPoint = CcFacturadoBarSegments & { as_of_date: string };
 
-/** One foreign currency's facturado amount in a bar. */
-export type CcFacturadoForeignAmount = { currency: string; amount: number };
+/** One other stream's amount in a bar, in its currency. */
+export type CcStreamBarAmount = { currency: string; amount: number };
 
 const NO_BAR: CcFacturadoBarSegments = {
   facturado_cuotas: null,
   facturado_rest: null,
-  facturado_foreign_total: null,
-  facturado_foreign: null,
+  other_streams_total: null,
+  other_streams: null,
   facturado_total: null,
 };
 
@@ -55,11 +55,11 @@ function sumNullable(a: number | null, b: number | null): number | null {
   return (a ?? 0) + (b ?? 0);
 }
 
-/** Two bars' foreign amounts, summed per currency (null when neither billed in a foreign currency). */
-function sumForeignAmounts(
-  a: readonly CcFacturadoForeignAmount[] | null,
-  b: readonly CcFacturadoForeignAmount[] | null
-): CcFacturadoForeignAmount[] | null {
+/** Two bars' other-stream amounts, summed per currency (null when neither billed in another stream). */
+function sumStreamAmounts(
+  a: readonly CcStreamBarAmount[] | null,
+  b: readonly CcStreamBarAmount[] | null
+): CcStreamBarAmount[] | null {
   if (a == null && b == null) return null;
   const out = (a ?? []).map((f) => ({ ...f }));
   for (const f of b ?? []) {
@@ -71,22 +71,22 @@ function sumForeignAmounts(
   return out;
 }
 
-/** A facturación row's foreign billing as a bar's two fields (the entries that billed something). */
-export function foreignBarFields(
-  fact: Pick<CcFacturacionRow, "facturado_foreign">
-): Pick<CcFacturadoBarSegments, "facturado_foreign_total" | "facturado_foreign"> {
-  const billed = fact.facturado_foreign.filter((f) => f.amount != null || f.billing_amount != null);
-  if (billed.length === 0) return { facturado_foreign_total: null, facturado_foreign: null };
+/** A facturación's other streams as a bar's two fields (the streams that billed something, less their cuotas). */
+function otherStreamBarFields(
+  parts: Pick<CcFacturacionBarParts, "others">
+): Pick<CcFacturadoBarSegments, "other_streams_total" | "other_streams"> {
+  const billed = parts.others.filter((f) => f.amount != null || f.billing_amount != null);
+  if (billed.length === 0) return { other_streams_total: null, other_streams: null };
   const frameParts = billed.map((f) => f.billing_amount).filter((v): v is number => v != null);
   const amounts = billed.filter((f) => f.amount != null).map((f) => ({ currency: f.currency, amount: f.amount! }));
   return {
-    facturado_foreign_total: frameParts.length > 0 ? frameParts.reduce((s, v) => s + v, 0) : null,
-    facturado_foreign: amounts.length > 0 ? amounts : null,
+    other_streams_total: frameParts.length > 0 ? frameParts.reduce((s, v) => s + v, 0) : null,
+    other_streams: amounts.length > 0 ? amounts : null,
   };
 }
 
 function withTotal(s: Omit<CcFacturadoBarSegments, "facturado_total">): CcFacturadoBarSegments {
-  const parts = [s.facturado_cuotas, s.facturado_rest, s.facturado_foreign_total].filter(
+  const parts = [s.facturado_cuotas, s.facturado_rest, s.other_streams_total].filter(
     (v): v is number => v != null
   );
   return { ...s, facturado_total: parts.length > 0 ? parts.reduce((a, b) => a + b, 0) : null };
@@ -96,8 +96,8 @@ function sumBars(a: CcFacturadoBarSegments | undefined, b: CcFacturadoBarSegment
   return withTotal({
     facturado_cuotas: sumNullable(a?.facturado_cuotas ?? null, b.facturado_cuotas),
     facturado_rest: sumNullable(a?.facturado_rest ?? null, b.facturado_rest),
-    facturado_foreign_total: sumNullable(a?.facturado_foreign_total ?? null, b.facturado_foreign_total),
-    facturado_foreign: sumForeignAmounts(a?.facturado_foreign ?? null, b.facturado_foreign),
+    other_streams_total: sumNullable(a?.other_streams_total ?? null, b.other_streams_total),
+    other_streams: sumStreamAmounts(a?.other_streams ?? null, b.other_streams),
   });
 }
 
@@ -156,37 +156,37 @@ function collectHistorialBaseMonths(
 }
 
 /**
- * One card's bar for a month, in its billing frame. A facturación splits its frame facturado into the cuotas it bills
- * (`cuota_a_pagar`, the plan schedule — the statement's billed cuotas) and the rest; a month
- * the plan only projects carries just what it will bill.
+ * One card's bar for a month, in its billing frame. A facturación splits into every stream's cuotas
+ * (`cuota_a_pagar`, the plan schedules — the statements' billed cuotas), the rest of the frame
+ * stream's facturado (less its own cuotas) and the other streams' (less theirs); a month the plan
+ * only projects carries just what it will bill.
  */
 function barForMonth(
   month: string,
-  fact: CcFacturacionRow | undefined,
+  fact: CcFacturacionBarParts | undefined,
   detalle: CcBillingDetailStatementRow | undefined,
   hist: HistMonthPoint | undefined
 ): CcFacturadoBarSegments {
   if (fact) {
-    const cuotas = fact.cuota_a_pagar;
-    if (cuotas != null && fact.facturado == null) {
-      throw new Error(`Historial ${month}: ${cuotas} of cuotas billed with no facturado in the card's billing frame to hold them`);
+    if (fact.frame_cuotas != null && fact.frame_facturado == null) {
+      throw new Error(`Historial ${month}: ${fact.frame_cuotas} of cuotas billed with no facturado in the card's billing frame to hold them`);
     }
     return withTotal({
-      facturado_cuotas: cuotas,
-      facturado_rest: fact.facturado != null ? fact.facturado - (cuotas ?? 0) : null,
-      ...foreignBarFields(fact),
+      facturado_cuotas: fact.cuotas,
+      facturado_rest: fact.frame_facturado != null ? fact.frame_facturado - (fact.frame_cuotas ?? 0) : null,
+      ...otherStreamBarFields(fact),
     });
   }
   if (detalle?.total_facturado != null) {
     // Billing detail knows the month but facturaciones do not: an open month no line has landed
-    // in yet (no statement, no bucket). With no lines there is nothing in a foreign currency — its
+    // in yet (no statement, no bucket). With no lines there is nothing in another stream — its
     // facturado is the open-month estimate, the plan's cuotas plus any bucket únicos, all frame.
     const cuotas = detalle.cuota_a_pagar_next_mes > 0 ? detalle.cuota_a_pagar_next_mes : null;
     return withTotal({
       facturado_cuotas: cuotas,
       facturado_rest: detalle.total_facturado - (cuotas ?? 0),
-      facturado_foreign_total: null,
-      facturado_foreign: null,
+      other_streams_total: null,
+      other_streams: null,
     });
   }
   const planned = detalle?.cuota_a_pagar_next_mes ?? hist?.installment_payments ?? 0;
@@ -194,8 +194,8 @@ function barForMonth(
     ? withTotal({
         facturado_cuotas: planned,
         facturado_rest: null,
-        facturado_foreign_total: null,
-        facturado_foreign: null,
+        other_streams_total: null,
+        other_streams: null,
       })
     : NO_BAR;
 }
@@ -204,8 +204,8 @@ function barOf(p: CcFacturadoBarSegments): CcFacturadoBarSegments {
   return {
     facturado_cuotas: p.facturado_cuotas,
     facturado_rest: p.facturado_rest,
-    facturado_foreign_total: p.facturado_foreign_total,
-    facturado_foreign: p.facturado_foreign,
+    other_streams_total: p.other_streams_total,
+    other_streams: p.other_streams,
     facturado_total: p.facturado_total,
   };
 }
@@ -245,7 +245,8 @@ export type CcHistorialChartOptions = {
 export function buildCcHistorialChartSeries(
   hist: HistMonthPoint[],
   detalle: readonly CcBillingDetailStatementRow[] | undefined,
-  facturaciones: CcFacturacionRow[] | undefined,
+  /** Each facturación's bar parts (`servedFacturaciones`); a group's merged rows read only their totals (its bars are its members'). */
+  facturaciones: readonly CcFacturacionBarParts[] | undefined,
   opts?: CcHistorialChartOptions
 ): CcHistorialChartPoint[] {
   const histByMonth = new Map(hist.map((h) => [h.month, h] as const));
@@ -282,9 +283,7 @@ export function buildCcHistorialChartSeries(
     const d = detalleByMonth.get(month);
     const h = histByMonth.get(month);
     const fact = facturacionByMonth.get(month);
-    const facturadoTotal = fact
-      ? (fact.facturado_total ?? (fact.facturado ?? 0) + (foreignBarFields(fact).facturado_foreign_total ?? 0))
-      : null;
+    const facturadoTotal = fact ? (fact.facturado_total ?? fact.streams_total) : null;
     // Billing frame: pairs with facturado for a month with no detail row's balance.
     const billingCupo = d?.cupo_statement ?? (h != null ? cupoFromHistPoint(h) : null);
     const lines = linesByMonth?.get(month);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CcBillingDetailMonthRow, CcFacturacionRow } from "./ccBillingViews.js";
+import type { CcBillingDetailMonthRow, CcFacturacionRow, CcFacturacionServedRow } from "./ccBillingViews.js";
 import type { CcHistorialChartPoint } from "./creditCardChartSeries.js";
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -16,6 +16,20 @@ import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { usdForeign } from "./test/facturadoForeign.js";
 
+/** A card's row as its payload serves it, from a row whose cuotas are all its frame stream's (`servedFacturaciones`). */
+function served(row: CcFacturacionRow, frame: string): CcFacturacionServedRow {
+  const { facturado, facturado_foreign, ...rest } = row;
+  return {
+    ...rest,
+    streams: [
+      { currency: frame, facturado, cuota_a_pagar: row.cuota_a_pagar, deuda_en_cuotas: row.deuda_en_cuotas, billing_amount: facturado, rate: null, rate_source: null },
+      ...facturado_foreign
+        .filter((f) => f.amount != null || f.billing_amount != null || f.rate != null)
+        .map((f) => ({ currency: f.currency, facturado: f.amount, cuota_a_pagar: null, deuda_en_cuotas: null, billing_amount: f.billing_amount, rate: f.rate, rate_source: f.rate_source })),
+    ],
+  };
+}
+
 function ledgerStub(
   partial: Partial<ReturnType<typeof creditCardInstallmentsResponse>>
 ): ReturnType<typeof creditCardInstallmentsResponse> {
@@ -29,6 +43,7 @@ function ledgerStub(
     active_purchases_max_installments: partial.active_purchases_max_installments ?? 0,
     purchases_completed: partial.purchases_completed ?? [],
     months: partial.months ?? [],
+    by_currency: partial.by_currency ?? [],
     totals: partial.totals ?? {
       total_remaining_principal: 0,
       next_calendar_month_total: null,
@@ -95,7 +110,7 @@ describe("mergeCreditCardLedgers", () => {
           close_date_source: "statement" as const,
           provisional_estimate_total: null,
         },
-      ] satisfies CcFacturacionRow[],
+      ].map((r) => served(r, "clp")),
       totals: {
         total_remaining_principal: 200_000,
         next_calendar_month: "2025-02",
@@ -124,7 +139,7 @@ describe("mergeCreditCardLedgers", () => {
           close_date_source: "statement" as const,
           provisional_estimate_total: null,
         },
-      ] satisfies CcFacturacionRow[],
+      ].map((r) => served(r, "clp")),
       totals: {
         total_remaining_principal: 150_000,
         next_calendar_month: "2025-02",
@@ -135,7 +150,9 @@ describe("mergeCreditCardLedgers", () => {
 
     const merged = mergeCreditCardLedgers([a, b]);
     expect(merged.account_id).toBe(0);
-    expect(merged.facturaciones?.[0]?.facturado).toBe(180_000);
+    expect(merged.facturaciones?.[0]?.streams).toEqual([
+      { currency: "clp", facturado: 180_000, cuota_a_pagar: 70_000, deuda_en_cuotas: 120_000, billing_amount: 180_000, rate: null, rate_source: null },
+    ]);
     expect(merged.facturaciones?.[0]?.cuota_a_pagar).toBe(70_000);
     expect(merged.facturaciones?.[0]?.deuda_en_cuotas).toBe(120_000);
     expect(merged.totals.total_remaining_principal).toBe(350_000);
@@ -167,17 +184,21 @@ describe("mergeCreditCardLedgers", () => {
     // 1643,28 + 37,1 and 0,1 + 0,2 are not 1680,38 and 0,3 in floating point.
     expect(1643.28 + 37.1).not.toBe(1680.38);
     const dollars = mergeCreditCardLedgers([
-      ledgerStub({ account_id: 1, billing_currency: "usd", facturaciones: [row({ facturado: 1643.28, facturado_total: 1643.28, cuota_a_pagar: 0.1 })] }),
-      ledgerStub({ account_id: 2, billing_currency: "usd", facturaciones: [row({ facturado: 37.1, facturado_total: 37.1, cuota_a_pagar: 0.2 })] }),
+      ledgerStub({ account_id: 1, billing_currency: "usd", facturaciones: [served(row({ facturado: 1643.28, facturado_total: 1643.28, cuota_a_pagar: 0.1 }), "usd")] }),
+      ledgerStub({ account_id: 2, billing_currency: "usd", facturaciones: [served(row({ facturado: 37.1, facturado_total: 37.1, cuota_a_pagar: 0.2 }), "usd")] }),
     ]);
-    expect(dollars.facturaciones![0]).toMatchObject({ facturado: 1680.38, facturado_total: 1680.38, cuota_a_pagar: 0.3 });
+    expect(dollars.facturaciones![0]).toMatchObject({ facturado_total: 1680.38, cuota_a_pagar: 0.3 });
+    expect(dollars.facturaciones![0]!.streams[0]).toMatchObject({ currency: "usd", facturado: 1680.38, cuota_a_pagar: 0.3 });
     // A peso group: the members' dollar sides summed in dollars, to the cent.
     const pesos = mergeCreditCardLedgers([
-      ledgerStub({ account_id: 1, facturaciones: [row({ facturado: 1_000, facturado_foreign: usdForeign(1643.28, 1_500_000), facturado_total: 1_501_000 })] }),
-      ledgerStub({ account_id: 2, facturaciones: [row({ facturado: 2_000, facturado_foreign: usdForeign(37.1, 34_000), facturado_total: 36_000 })] }),
+      ledgerStub({ account_id: 1, facturaciones: [served(row({ facturado: 1_000, facturado_foreign: usdForeign(1643.28, 1_500_000), facturado_total: 1_501_000 }), "clp")] }),
+      ledgerStub({ account_id: 2, facturaciones: [served(row({ facturado: 2_000, facturado_foreign: usdForeign(37.1, 34_000), facturado_total: 36_000 }), "clp")] }),
     ]);
-    expect(pesos.facturaciones![0]!.facturado_foreign).toEqual(usdForeign(1680.38, 1_534_000));
-    expect(pesos.facturaciones![0]).toMatchObject({ facturado: 3_000, facturado_total: 1_537_000 });
+    expect(pesos.facturaciones![0]!.streams.slice(1)).toEqual([
+      { currency: "usd", facturado: 1680.38, cuota_a_pagar: null, deuda_en_cuotas: null, billing_amount: 1_534_000, rate: null, rate_source: null },
+    ]);
+    expect(pesos.facturaciones![0]).toMatchObject({ facturado_total: 1_537_000 });
+    expect(pesos.facturaciones![0]!.streams[0]!.facturado).toBe(3_000);
   });
 
   it("stacks the historial's bars from each card's own bars", () => {
@@ -198,8 +219,8 @@ describe("mergeCreditCardLedgers", () => {
       month: "2026-10",
       facturado_cuotas: null,
       facturado_rest: null,
-      facturado_foreign_total: null,
-      facturado_foreign: null,
+      other_streams_total: null,
+      other_streams: null,
       facturado_total: null,
       cupo_en_cuotas: null,
       balance_total: null,
@@ -221,7 +242,7 @@ describe("mergeCreditCardLedgers", () => {
       month: "2026-10",
       facturado_cuotas: 830,
       facturado_rest: 200,
-      facturado_foreign_total: null,
+      other_streams_total: null,
       facturado_total: 1_030,
     });
   });
@@ -354,7 +375,7 @@ describe("creditCardGroupLedgerResponse", () => {
     const clp = creditCardGroupLedgerResponse(slug, "clp");
     expect(clp).toMatchObject({ unit: "clp", billing_currency: "clp" });
     const rowOf = (m: (typeof members)[number], month: string) => (m.facturaciones ?? []).find((f) => f.billing_month === month);
-    const sumOf = (pick: (f: CcFacturacionRow) => number | null, month: string) =>
+    const sumOf = (pick: (f: CcFacturacionServedRow) => number | null, month: string) =>
       members.reduce((a, m) => {
         const row = rowOf(m, month);
         return a + (row ? (pick(row) ?? 0) : 0);
@@ -438,40 +459,46 @@ describe("a group whose members bill in different currencies", () => {
     const inUnit = ledgerStub({
       account_id: 1,
       billing_currency: "usd",
-      facturaciones: [row(300, usdForeign(null, null))],
+      facturaciones: [served(row(300, usdForeign(null, null)), "usd")],
       totals: { total_remaining_principal: 1_000, next_calendar_month: null, next_calendar_month_total: null },
     });
     const peso = ledgerStub({
       account_id: 2,
       billing_currency: "clp",
-      facturaciones: [row(900_000, usdForeign(null, null))],
+      facturaciones: [served(row(900_000, usdForeign(null, null)), "clp")],
       totals: { total_remaining_principal: 2_000_000, next_calendar_month: null, next_calendar_month_total: null },
     });
     const merged = mergeMembersInUnit([inUnit, peso], "usd", today);
     expect(merged.billing_currency).toBe("usd");
     const f = merged.facturaciones![0]!;
-    expect(f.facturado).toBeCloseTo(300 + midClpToUsd(900_000), 6);
+    expect(f.streams).toHaveLength(1);
+    expect(f.streams[0]!.facturado).toBeCloseTo(300 + midClpToUsd(900_000), 6);
     expect(f.cuota_a_pagar).toBeCloseTo(150 + midClpToUsd(450_000), 6);
-    expect(f.facturado_total).toBe(f.facturado);
+    expect(f.facturado_total).toBe(f.streams[0]!.facturado);
     expect(merged.totals.total_remaining_principal).toBeCloseTo(
       1_000 + roundToCurrency(convertCurrency(2_000_000, "clp", "usd", today, { side: "mid" })!, "usd"),
       6
     );
     // The member in the unit is not converted on its way in.
     const alone = mergeMembersInUnit([inUnit, ledgerStub({ account_id: 3, billing_currency: "usd" })], "usd", today);
-    expect(alone.facturaciones![0]!.facturado).toBe(300);
+    expect(alone.facturaciones![0]!.streams[0]!.facturado).toBe(300);
   });
 
-  it("carries a foreign amount that is the unit at its own value and rate 1", () => {
+  it("adds a stream in the unit to the unit's stream at its own value, and converts any other stream's billing amount and rate", () => {
     const peso = ledgerStub({
       account_id: 2,
       billing_currency: "clp",
-      facturaciones: [row(900_000, usdForeign(50, 45_000, 900))],
+      facturaciones: [served(row(900_000, usdForeign(50, 45_000, 900)), "clp")],
     });
     const out = memberLedgerInUnit(peso, "usd", today).facturaciones![0]!;
-    expect(out.facturado_foreign[0]).toMatchObject({ currency: "usd", amount: 50, billing_amount: 50, rate: 1 });
+    expect(out.streams).toHaveLength(1);
+    expect(out.streams[0]).toMatchObject({ currency: "usd", rate: null });
+    expect(out.streams[0]!.facturado).toBeCloseTo(midClpToUsd(900_000) + 50, 6);
+    expect(out.streams[0]!.billing_amount).toBeCloseTo(midClpToUsd(900_000) + 50, 6);
     const eur = memberLedgerInUnit(peso, "eur", today).facturaciones![0]!;
-    expect(eur.facturado_foreign[0]!.billing_amount).not.toBe(50);
-    expect(eur.facturado_foreign[0]!.rate).not.toBe(1);
+    expect(eur.streams.map((st) => st.currency)).toEqual(["eur", "usd"]);
+    expect(eur.streams[1]).toMatchObject({ facturado: 50 });
+    expect(eur.streams[1]!.billing_amount).not.toBe(45_000);
+    expect(eur.streams[1]!.rate).not.toBe(900);
   });
 });

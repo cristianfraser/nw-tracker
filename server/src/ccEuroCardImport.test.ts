@@ -4,7 +4,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { openFacturacionCredits, openMonthForeignFacturado } from "./ccBillingBalances.js";
 import { judgeBankCupo } from "./ccBankCupoCheck.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { statementCloseDdMmYyyyForBillingMonth } from "./cards/facturacion.js";
@@ -243,9 +243,9 @@ describe("a euro card imported through the card statement import", () => {
 
   it("the cupo check counts what it owes in euros", () => {
     const owed = ccOwedByCurrency(cardId, TODAY);
-    expect(owed.frame.currency).toBe("eur");
-    expect(owed.frame.total).toBeCloseTo(100, 2);
-    expect(owed.foreign).toEqual({});
+    expect(owed.frame_currency).toBe("eur");
+    expect(owed.streams.map((st) => st.currency)).toEqual(["eur"]);
+    expect(owedFrameStream(owed).total).toBeCloseTo(100, 2);
     const snapshot = {
       id: 0,
       account_id: cardId,
@@ -300,7 +300,7 @@ describe("the open cycle of a euro card", () => {
   });
 
   it("the cupo check adds the open cycle's euros", () => {
-    const owed = ccOwedByCurrency(cardId, TODAY).frame;
+    const owed = owedFrameStream(ccOwedByCurrency(cardId, TODAY));
     expect(owed.open_cycle_lines).toBeCloseTo(30, 2);
     expect(owed.total).toBeCloseTo(130, 2);
   });

@@ -12,7 +12,7 @@ import { debtFrameAmount, debtFramePerUnit } from "./ccExpenseAmountClp.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
 import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
-import { ccOwedByCurrency, foreignOwedIn } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedStreamIn } from "./ccOwedByCurrency.js";
 import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 import { insertLines } from "./cards/lineWrites.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
@@ -322,7 +322,7 @@ describe("a provisional close the app estimated", () => {
     expect(rows.find((r) => r.billing_month === "2026-07")!.balance_statement).toBe(8_500 + credit);
     expect(owedByMonth.get("2026-07")).toEqual({ clp: 8_500, usd: -20 });
     // The bank cupo check's app side reads the close net too.
-    expect(foreignOwedIn(ccOwedByCurrency(accountId, "2026-06-25"), "usd").facturado).toBe(-20);
+    expect(owedStreamIn(ccOwedByCurrency(accountId, "2026-06-25"), "usd").facturado).toBe(-20);
   });
 });
 

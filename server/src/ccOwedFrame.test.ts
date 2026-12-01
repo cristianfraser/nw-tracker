@@ -71,9 +71,10 @@ function dollarCardOwed(): CcOwedByCurrency {
 }
 
 describe("ccOwedByCurrency's assembly in a dollar frame with a euro side", () => {
-  it("puts the frame block in dollars and the euros under foreign, nothing in pesos", () => {
+  it("puts the frame stream in dollars first and the euros as a stream of the same shape, nothing in pesos", () => {
     const owed = dollarCardOwed();
-    expect(owed.frame).toEqual({
+    expect(owed.frame_currency).toBe("usd");
+    expect(owed.streams[0]).toEqual({
       currency: "usd",
       facturado: 1_200.5,
       installment_remainder: 300,
@@ -82,14 +83,16 @@ describe("ccOwedByCurrency's assembly in a dollar frame with a euro side", () =>
       open_cycle_lines: 9.9,
       total: 1_510.4,
     });
-    expect(owed.foreign).toEqual({ eur: { facturado: 40, open_cycle_lines: 2.25, total: 42.25 } });
+    expect(owed.streams.slice(1)).toEqual([
+      { currency: "eur", facturado: 40, installment_remainder: 0, remaining_cuotas: 0, open_cycle_lines: 2.25, total: 42.25 },
+    ]);
     expect(JSON.stringify(owed)).not.toContain("clp");
     expect(ccOwedTotalIn(owed, "usd")).toBe(1_510.4);
     expect(ccOwedTotalIn(owed, "eur")).toBe(42.25);
     expect(ccOwedTotalIn(owed, "clp")).toBe(0);
   });
 
-  it("seeds every foreign currency of the card, even at zero, and none before the first close", () => {
+  it("seeds every stream of the card, even at zero, and none before the first close", () => {
     const owed = assembleCcOwedByCurrency({
       account_id: 1,
       last_closed_billing_month: null,
@@ -100,15 +103,11 @@ describe("ccOwedByCurrency's assembly in a dollar frame with a euro side", () =>
       lines: [],
       installment_remainder: { amount: 0, cuotas: 0 },
     });
-    expect(owed.frame).toEqual({
-      currency: "usd",
-      facturado: 0,
-      installment_remainder: 0,
-      remaining_cuotas: 0,
-      open_cycle_lines: 0,
-      total: 0,
-    });
-    expect(owed.foreign).toEqual({ eur: { facturado: 0, open_cycle_lines: 0, total: 0 } });
+    const zero = { facturado: 0, installment_remainder: 0, remaining_cuotas: 0, open_cycle_lines: 0, total: 0 };
+    expect(owed.streams).toEqual([
+      { currency: "usd", ...zero },
+      { currency: "eur", ...zero },
+    ]);
   });
 });
 

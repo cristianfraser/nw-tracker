@@ -80,8 +80,8 @@ export function rollupCcBillingDetailYearly(
  * Historial chart: each bar segment sums (projected plan cuotas included), lines take the year's
  * last known value.
  */
-/** The months' foreign amounts summed per currency (null when no month billed in a foreign currency). */
-function sumForeignAmounts(
+/** The months' other-stream amounts summed per currency (null when no month billed in another stream). */
+function sumStreamAmounts(
   months: readonly ({ currency: string; amount: number }[] | null)[]
 ): { currency: string; amount: number }[] | null {
   if (months.every((m) => m == null)) return null;
@@ -104,8 +104,8 @@ export function rollupCcHistorialChartYearly(
     month: `${year}-12`,
     facturado_cuotas: sumOrNull(months.map((m) => m.facturado_cuotas)),
     facturado_rest: sumOrNull(months.map((m) => m.facturado_rest)),
-    facturado_foreign_total: sumOrNull(months.map((m) => m.facturado_foreign_total)),
-    facturado_foreign: sumForeignAmounts(months.map((m) => m.facturado_foreign)),
+    other_streams_total: sumOrNull(months.map((m) => m.other_streams_total)),
+    other_streams: sumStreamAmounts(months.map((m) => m.other_streams)),
     facturado_total: sumOrNull(months.map((m) => m.facturado_total)),
     cupo_en_cuotas: lastFinite(months.map((m) => m.cupo_en_cuotas)),
     balance_total: lastFinite(months.map((m) => m.balance_total)),

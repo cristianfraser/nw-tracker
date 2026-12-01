@@ -52,7 +52,7 @@ import {
   ccInstallmentPrintedPrincipalByPlan,
 } from "./ccInstallmentInterest.js";
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
-import { cardBillingCurrency, cardPlanCurrencies } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardNonFramePlanCurrencies, cardPlanCurrencies } from "./cards/cardCurrencies.js";
 import { planStreamAmountInFrame, planStreamPartsInFrame } from "./cards/planStreamFrame.js";
 import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
 import { pesoScaledCardThreshold } from "./cards/planScale.js";
@@ -1308,6 +1308,32 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
     },
   };
   return { payload, streams };
+}
+
+/**
+ * «Cuotas por facturación» per stream, each natively in its currency (docs/card-statement-streams-plan.md
+ * §B, the payload's `by_currency`): the frame stream first, then every other stream with cuotas ahead,
+ * each stream's months rolled off by its own rule (a month's cuotas paid, else its pay-by passed), as
+ * the frame-summed `months` are. A card whose plans are all in its frame has one stream, `months`
+ * itself; empty with no cuotas ahead.
+ */
+export function installmentMonthsByCurrency(
+  accountId: number,
+  frameMonths: readonly CcInstallmentCalendarMonthRow[]
+): { currency: string; months: CcInstallmentCalendarMonthRow[] }[] {
+  const frame = cardBillingCurrency(accountId);
+  if (cardNonFramePlanCurrencies(accountId).length === 0) {
+    return frameMonths.length > 0 ? [{ currency: frame, months: [...frameMonths] }] : [];
+  }
+  const todayYmd = chileCalendarTodayYmd();
+  const out: { currency: string; months: CcInstallmentCalendarMonthRow[] }[] = [];
+  for (const st of ccInstallmentStreamSchedules(accountId).values()) {
+    const months = st.months
+      .filter((m) => ((m.total > 0 ? m.retired_on : null) ?? m.pay_by_date) >= todayYmd)
+      .map(({ retired_on: _r, ...m }) => m);
+    if (months.length > 0) out.push({ currency: st.currency, months });
+  }
+  return out;
 }
 
 /** «Compras completadas» order: the latest purchase month first, then by label. */

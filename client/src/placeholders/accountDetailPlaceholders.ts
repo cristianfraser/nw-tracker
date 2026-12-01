@@ -72,6 +72,7 @@ export function emptyCcLedger(accountId: number, billingCurrency: string = HOME_
     active_purchases_max_installments: 0,
     purchases_completed: [],
     months: [],
+    by_currency: [],
     totals: {
       total_remaining_principal: 0,
       next_calendar_month_total: null,

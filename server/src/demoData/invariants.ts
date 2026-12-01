@@ -615,8 +615,9 @@ function checkUsCardFrame(cardId: number, problems: string[]): void {
   const ledger = creditCardInstallmentsResponse(cardId);
   if (ledger.billing_currency !== frame) fail(`billing currency ${ledger.billing_currency}`);
   for (const f of ledger.facturaciones ?? []) {
-    if (f.facturado == null || f.facturado_foreign.length > 0) {
-      fail(`facturación ${f.billing_month} bills ${f.facturado ?? "nothing"} with foreign sides ${f.facturado_foreign.map((x) => x.currency).join(",") || "none"}`);
+    const [own, ...others] = f.streams;
+    if (own?.currency !== frame || own.facturado == null || others.length > 0) {
+      fail(`facturación ${f.billing_month} bills ${own?.facturado ?? "nothing"} in ${own?.currency ?? "no stream"} with other streams ${others.map((x) => x.currency).join(",") || "none"}`);
     }
   }
   const cupos = db.prepare(`SELECT currency FROM credit_card_cupos WHERE account_id = ?`).all(cardId) as { currency: string }[];
@@ -640,8 +641,8 @@ function checkUsCardFrame(cardId: number, problems: string[]): void {
     }
   }
   const owed = ccOwedByCurrency(cardId, chileCalendarTodayYmd());
-  if (owed.frame.currency !== frame || Object.keys(owed.foreign).length > 0) {
-    fail(`owed in ${owed.frame.currency} with foreign sides ${Object.keys(owed.foreign).join(",")}`);
+  if (owed.frame_currency !== frame || owed.streams.some((st) => st.currency !== frame)) {
+    fail(`owed in ${owed.frame_currency} with streams ${owed.streams.map((st) => st.currency).join(",")}`);
   }
   for (const table of ["cc_owed_anchors", "cc_billing_month_metrics"]) {
     const other = db.prepare(`SELECT DISTINCT currency FROM ${table} WHERE account_id = ? AND currency <> ?`).all(cardId, frame) as { currency: string }[];

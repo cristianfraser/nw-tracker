@@ -6,7 +6,7 @@ import { lineAmountClpSql } from "./cards/lineAmountSql.js";
 import { insertLines, plantFinancingPayment } from "./cards/lineWrites.js";
 import { bankCupoCaptureIssuers, judgeLatestBankCupoCapture } from "./ccBankCupoCheck.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
-import { ccOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -166,7 +166,7 @@ describe("the Lider BCI card's unbilled listing", () => {
     expect(owed.close_iso).toBeNull();
     const ref = `${REF}-cupo.json`;
     const applied = applyListing(
-      listing([listingCard(LAST4, lines(), null, "bci")], balances(owed.frame.total, `${TODAY}T15:00:00.000Z`)),
+      listing([listingCard(LAST4, lines(), null, "bci")], balances(owedFrameStream(owed).total, `${TODAY}T15:00:00.000Z`)),
       ref
     );
     expect(applied.bank_cupo).toMatchObject({ status: "recorded", snapshots: 2 });

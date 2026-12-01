@@ -17,7 +17,7 @@
  * converts (a day with no rate on file throws; the tail's future days read today's rate); the bars
  * convert as the group's monthly bars do: each card's bar at the stored mid on its own close day,
  * then summed. A group converts each member from its own frame (its card payload's
- * `billing_currency`). `facturado_foreign` stays the statement's own amounts. Either block names
+ * `billing_currency`). `other_streams` stays each stream's own amounts. Either block names
  * the currency its figures are in (`cc_currency`).
  */
 import { cardFrameOwedIn } from "./cardValueInUnit.js";
@@ -32,6 +32,7 @@ import {
 } from "./ccInstallmentDebtDaily.js";
 import { closeEvidenceForBillingMonth } from "./cards/facturacion.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
+import { servedFacturaciones } from "./ccBillingViews.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
@@ -97,7 +98,7 @@ function barAtMid<T extends CcFacturadoBarSegments>(b: T, accountId: number, fra
     ...b,
     facturado_cuotas: c.nullable(b.facturado_cuotas, closeYmd),
     facturado_rest: c.nullable(b.facturado_rest, closeYmd),
-    facturado_foreign_total: c.nullable(b.facturado_foreign_total, closeYmd),
+    other_streams_total: c.nullable(b.other_streams_total, closeYmd),
     facturado_total: c.nullable(b.facturado_total, closeYmd),
   };
 }
@@ -122,7 +123,7 @@ function roundBars(bars: CcFacturacionBarPoint[], unit: CurrencyCode): CcFactura
     ...b,
     facturado_cuotas: rn(b.facturado_cuotas),
     facturado_rest: rn(b.facturado_rest),
-    facturado_foreign_total: rn(b.facturado_foreign_total),
+    other_streams_total: rn(b.other_streams_total),
     facturado_total: rn(b.facturado_total),
   }));
 }
@@ -145,7 +146,7 @@ function facturacionBarCards(
       points: buildCcHistorialChartSeries(
         bundle.payload?.installment_history_months ?? [],
         bundle.detail,
-        bundle.facturaciones
+        servedFacturaciones(accountId, bundle.facturaciones).bars
       ),
       closeIsoForMonth: (billingMonth: string) => {
         const billed = closeByMonth.get(billingMonth);

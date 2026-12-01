@@ -19,6 +19,8 @@ import type { UpcomingPaymentKind as S_UpcomingPaymentKind, UpcomingPaymentsBloc
 import type { CcCuotaPurchaseKind as S_CcCuotaPurchaseKind } from "../ccCuotaPurchaseKinds.js";
 import type { CcInstallmentPurchaseComputed as S_CcInstallmentPurchaseComputed, CcCuotaProgressCuota as S_CcCuotaProgressCuota, CcCuotaProgress as S_CcCuotaProgress, CcInstallmentMonthBreakdown as S_CcInstallmentMonthBreakdown, CcInstallmentCalendarMonthRow as S_CcInstallmentMonthRow } from "../cards/planTypes.js";
 import type { CcFacturadoBarSegments as S_CcFacturadoBarSegments, CcHistorialChartPoint as S_CcHistorialChartPoint } from "../creditCardChartSeries.js";
+import type { CcServedInstallmentPurchase as S_CcServedInstallmentPurchase } from "../creditCardInstallments.js";
+import type { CcFacturacionServedRow as S_CcFacturacionServedRow, CcFacturacionStream as S_CcFacturacionStream } from "../ccBillingViews.js";
 import type { CcCupoEntry as S_CcCupoEntry, CreditCardAccountConfigDto as S_CreditCardAccountConfigDto } from "../ccAccountConfig.js";
 import type { AccountMonthlyPerformanceRow as S_AccountMonthlyPerformanceRow } from "../accountPerformance.js";
 import type { MortgagePaymentCreateSchema as S_MortgagePaymentCreateSchema, MortgagePaymentPreviewResponse as S_MortgagePaymentPreviewResponse } from "../mortgagePaymentCreate.js";
@@ -134,7 +136,9 @@ export type ServerDtosFitContracts = [
   Fits<S_UpcomingPaymentKind, Dto.UpcomingPaymentKind>,
   Fits<S_UpcomingPaymentsBlock, Dto.UpcomingPaymentsDto>,
   Fits<S_CcCuotaPurchaseKind, Dto.CcCuotaPurchaseKind>,
-  Fits<S_CcInstallmentPurchaseComputed & Required<Pick<S_CcInstallmentPurchaseComputed, "name">>, Dto.CcInstallmentPurchaseComputed>,
+  Fits<S_CcServedInstallmentPurchase & Required<Pick<S_CcInstallmentPurchaseComputed, "name">>, Dto.CcInstallmentPurchaseComputed>,
+  Fits<S_CcFacturacionStream, Dto.CcFacturacionStreamDto>,
+  Fits<S_CcFacturacionServedRow, Dto.CcFacturacionDto>,
   Fits<S_CcCuotaProgressCuota, Dto.CcCuotaProgressCuota>,
   Fits<S_CcCuotaProgress, Dto.CcCuotaProgress>,
   Fits<S_CcInstallmentMonthBreakdown, Dto.CcInstallmentMonthBreakdown>,

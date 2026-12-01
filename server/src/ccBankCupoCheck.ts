@@ -1,22 +1,18 @@
 import type { CurrencyCode } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
-import { ccOwedByCurrency, ccOwedTotalIn, foreignOwedIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, ccOwedTotalIn, owedStreamIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
 /**
- * A stored verdict's owed figures. Every stored detail keeps its foreign side per currency
- * (`owed.foreign`; migration 341 rewrote the details that carried the dollars under `owed.usd`) and
- * its billing-frame side with its currency (`owed.frame`; migration 395 rewrote the details that
- * carried the pesos under `owed.clp`), so one without either throws.
+ * A stored verdict's owed figures. Every stored detail keeps its owed per stream with the frame's
+ * currency (`owed.frame_currency`, `owed.streams`; migration 400 rewrote the details that kept a
+ * `frame` block and `foreign` entries, after 341 and 395 rewrote older ones), so one without them throws.
  */
 function storedOwed(snapshotId: number, detail: CheckDetail): CcOwedByCurrency | null {
   const owed = detail.owed;
-  if (owed != null && owed.foreign == null) {
-    throw new Error(`cc_bank_cupo_checks: the stored verdict of snapshot ${snapshotId} has no per-currency foreign owed (owed.foreign)`);
-  }
-  if (owed != null && owed.frame?.currency == null) {
-    throw new Error(`cc_bank_cupo_checks: the stored verdict of snapshot ${snapshotId} has no billing-frame owed (owed.frame)`);
+  if (owed != null && (typeof owed.frame_currency !== "string" || !Array.isArray(owed.streams))) {
+    throw new Error(`cc_bank_cupo_checks: the stored verdict of snapshot ${snapshotId} has no owed per stream (owed.frame_currency, owed.streams)`);
   }
   return owed;
 }
@@ -80,7 +76,7 @@ export function judgeBankCupo(snapshot: BankCupoSnapshot, owed: CcOwedByCurrency
         `${owed.close_iso ?? "none"}`,
     };
   }
-  // The card's billing frame side when the snapshot is in the frame currency, else that foreign side.
+  // The stream in the snapshot's currency (the frame's or another).
   const appOwed = ccOwedTotalIn(owed, snapshot.currency);
   // `|| 0`: the rounding can yield −0, which would be stored and compared as a distinct value.
   const diff = roundToCurrency(appOwed - snapshot.cupo_utilizado, snapshot.currency) || 0;
@@ -261,7 +257,7 @@ export function formatBankCupoReport(
     }
     const verdict = v.status === "ok" ? "ok" : "MISMATCH";
     const o = v.owed;
-    const onFrame = o != null && s.currency === o.frame.currency;
+    const onFrame = o != null && s.currency === o.frame_currency;
     // The old allowance was a coin per unbilled cuota, on the frame side only.
     const tolerance = onFrame && v.tolerance ? ` (tolerance ${fmtAmount(v.tolerance, s.currency)})` : "";
     lines.push(
@@ -269,21 +265,13 @@ export function formatBankCupoReport(
     );
     if (!o) continue;
     const month = o.last_closed_billing_month ? `${o.last_closed_billing_month}, close ${o.close_iso}` : "no close yet";
-    lines.push(
-      onFrame
-        ? `     app = facturado ${fmtAmount(o.frame.facturado, s.currency)} (${month}) + cuotas por facturar ` +
-            `${fmtAmount(o.frame.installment_remainder, s.currency)} (${o.frame.remaining_cuotas}) + later lines ` +
-            `${fmtAmount(o.frame.open_cycle_lines, s.currency)}`
-        : (() => {
-            // A stream with cuota plans states its own cuotas por facturar (docs/card-statement-streams-plan.md §C).
-            const f = foreignOwedIn(o, s.currency);
-            const cuotas =
-              f.installment_remainder != null
-                ? ` + cuotas por facturar ${fmtAmount(f.installment_remainder, s.currency)} (${f.remaining_cuotas})`
-                : "";
-            return `     app = facturado ${fmtAmount(f.facturado, s.currency)} (${month})${cuotas} + later lines ${fmtAmount(f.open_cycle_lines, s.currency)}`;
-          })()
-    );
+    // Every stream states its own cuotas por facturar (docs/card-statement-streams-plan.md §C), a stream without plans none.
+    const st = owedStreamIn(o, s.currency);
+    const cuotas =
+      onFrame || st.remaining_cuotas > 0 || st.installment_remainder !== 0
+        ? ` + cuotas por facturar ${fmtAmount(st.installment_remainder, s.currency)} (${st.remaining_cuotas})`
+        : "";
+    lines.push(`     app = facturado ${fmtAmount(st.facturado, s.currency)} (${month})${cuotas} + later lines ${fmtAmount(st.open_cycle_lines, s.currency)}`);
   }
   return lines.join("\n");
 }
