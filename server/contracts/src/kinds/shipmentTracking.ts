@@ -1,0 +1,62 @@
+import { z } from "zod";
+import { defineIngestKind } from "../defineKind.js";
+import { CARRIER_SLUGS } from "./purchaseShipments.js";
+
+const day = z.iso.date();
+
+/**
+ * One pass of the carrier readers over the shipments the server listed (`shipments_to_track`,
+ * docs/deliveries-plan.md §2.3): what each carrier says now. Only status, estimated arrival and the
+ * current event's time leave a reader — names, addresses and partner ids are dropped in the reader.
+ * A read the server already holds adds nothing; a reader that failed is reported per shipment.
+ */
+export const shipmentTrackingKind = defineIngestKind({
+  kind: "shipment.tracking",
+  schema_version: 1,
+  description: "Carrier tracking reads of the shipments the server asked for.",
+  ref: "read",
+  payload: z
+    .object({
+      reads: z.array(
+        z
+          .object({
+            shipment_id: z.number().int().positive(),
+            carrier: z.enum(CARRIER_SLUGS),
+            tracking_ref: z.string().regex(/^[A-Za-z0-9-]{4,40}$/),
+            /** When the reader asked, ISO UTC. */
+            read_at: z.iso.datetime(),
+            status: z.enum(["expected", "in_transit", "delivered", "exception"]),
+            /** The carrier's own status code, as read. */
+            status_code: z.string().trim().min(1).max(60),
+            /** The estimated arrival as a Chile day (or days); null when the carrier states none. */
+            eta: z.object({ from: day, to: day }).strict().nullable(),
+            /** The day it was delivered (Chile), when `status` is delivered. */
+            delivered_on: day.nullable(),
+          })
+          .strict()
+          .refine((r) => (r.status === "delivered") === (r.delivered_on != null), {
+            message: "a delivered read states its day, and only a delivered read",
+          })
+      ),
+      failures: z.array(
+        z
+          .object({
+            shipment_id: z.number().int().positive(),
+            carrier: z.enum(CARRIER_SLUGS),
+            error: z.string().trim().min(1).max(500),
+          })
+          .strict()
+      ),
+    })
+    .strict(),
+});
+
+export type ShipmentTrackingPayload = z.infer<typeof shipmentTrackingKind.payload>;
+export type ShipmentTrackingRead = ShipmentTrackingPayload["reads"][number];
+
+/** `details` of an applied `shipment.tracking`. */
+export type ShipmentTrackingApplyDetails = {
+  /** Per shipment read: whether it added a date reading and the state it is in now. */
+  applied: { shipment_id: number; reading: boolean; state: string }[];
+  failures: number;
+};

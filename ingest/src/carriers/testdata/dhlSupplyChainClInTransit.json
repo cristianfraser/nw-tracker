@@ -1,0 +1,71 @@
+{
+  "orders": [
+    {
+      "order_id": "SYNTH-ORDER-0001",
+      "order_number": "9900000001",
+      "business_partner_id": 123456,
+      "order_type_id": "TO",
+      "order_type": "Transport Order",
+      "placed": "2096-11-30T15:00:45.000Z",
+      "placed_tz": "-03:00",
+      "placed_tz_specified": true,
+      "source_system_identifier": "SYNTH",
+      "status_code": "IN_TRANSIT",
+      "status_name": "In Transit",
+      "order_status_date": "2096-11-30T18:20:48.000Z",
+      "order_status_date_tz": "-03:00",
+      "order_status_date_tz_specified": true,
+      "status_lifecycle_sequence": 60,
+      "status_object": [
+        {
+          "status_name": "Created",
+          "status_type": "Common",
+          "status_datetime": "2096-11-30T15:00:45.000Z",
+          "status_datetime_tz": "-03:00",
+          "status_datetime_tz_specified": true,
+          "orig_event": "10",
+          "event_type": "Order",
+          "event_name": "Created",
+          "event_alt_description": "PENDIENTE",
+          "color": "#000000",
+          "event_address": { "region": "Synthetic Region" },
+          "lifecycle_sequence": 70,
+          "dynamic_items": {
+            "line1": { "code": "ORIG_CODE", "type": "STRING", "stringValue": "10", "numberValue": null, "geoPointValue": null, "dateTimeValue": null },
+            "line4": { "code": "ADDRESS_STATUS", "type": "STRING", "stringValue": "Synthetic Street 123, Synthetic Town", "numberValue": null, "geoPointValue": null, "dateTimeValue": null }
+          }
+        },
+        {
+          "status_name": "In Transit",
+          "status_type": "Current",
+          "status_datetime": "2096-11-30T18:20:48.000Z",
+          "status_datetime_tz": "-03:00",
+          "status_datetime_tz_specified": true,
+          "orig_event": "-31",
+          "event_type": "Order",
+          "event_name": "In Transit",
+          "event_alt_description": "EN VIAJE CON CONTINUACION",
+          "color": "#000000",
+          "event_address": { "region": "Synthetic Region" },
+          "lifecycle_sequence": 100,
+          "dynamic_items": {}
+        },
+        { "status_name": "Delivered", "status_type": "Next", "lifecycle_sequence": 150, "color": "#cccccc" }
+      ],
+      "consignee_name": "Synthetic Person",
+      "notification_eta": true,
+      "notification_eta_status": true,
+      "notification_eta_compliance": true,
+      "means_of_transport": "TRUCK",
+      "planned_dispatch_datetime": "2096-11-30T22:38:18.000Z",
+      "planned_dispatch_datetime_tz": "-03:00",
+      "planned_dispatch_datetime_tz_specified": true,
+      "estimated_time_of_arrival": "2096-12-02T02:59:00.000Z",
+      "estimated_time_of_arrival_tz": "-03:00",
+      "estimated_time_of_arrival_tz_specified": true
+    }
+  ],
+  "paging": { "page": 1, "pageSize": 20, "pagesCount": 1, "sortBy": null, "sortTrend": "", "totalRows": null },
+  "ambiguousOrders": [],
+  "ambiguousOrdersForSameZip": false
+}

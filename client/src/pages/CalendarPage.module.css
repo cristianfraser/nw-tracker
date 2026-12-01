@@ -121,7 +121,8 @@
   color: var(--negative);
 }
 
-.holiday {
+.holiday,
+.unconfirmed {
   color: var(--muted);
 }
 

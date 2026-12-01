@@ -1,0 +1,15 @@
+[
+  { "name": "full date", "mail_day": "2026-10-21", "stated": { "kind": "day", "date": "2026-10-23" }, "expect": { "from": "2026-10-23", "to": "2026-10-23", "precision": "day" } },
+  { "name": "yearless later this year", "mail_day": "2026-11-29", "stated": { "kind": "yearless", "date": { "day": 2, "month": 12, "weekday": 3 } }, "expect": { "from": "2026-12-02", "to": "2026-12-02", "precision": "day" } },
+  { "name": "yearless on the mail day", "mail_day": "2026-12-02", "stated": { "kind": "yearless", "date": { "day": 2, "month": 12 } }, "expect": { "from": "2026-12-02", "to": "2026-12-02", "precision": "day" } },
+  { "name": "yearless across New Year", "mail_day": "2026-12-30", "stated": { "kind": "yearless", "date": { "day": 4, "month": 1, "weekday": 1 } }, "expect": { "from": "2027-01-04", "to": "2027-01-04", "precision": "day" } },
+  { "name": "yearless 29 February waits for a leap year", "mail_day": "2026-12-30", "stated": { "kind": "yearless", "date": { "day": 29, "month": 2 } }, "expect": { "from": "2028-02-29", "to": "2028-02-29", "precision": "day" } },
+  { "name": "yearless with the wrong weekday", "mail_day": "2026-11-29", "stated": { "kind": "yearless", "date": { "day": 2, "month": 12, "weekday": 4 } }, "throws": "printed weekday" },
+  { "name": "weekday later this week", "mail_day": "2026-12-01", "stated": { "kind": "weekday", "weekday": 5 }, "expect": { "from": "2026-12-04", "to": "2026-12-04", "precision": "weekday" } },
+  { "name": "weekday of the mail day is next week's", "mail_day": "2026-11-30", "stated": { "kind": "weekday", "weekday": 1 }, "expect": { "from": "2026-12-07", "to": "2026-12-07", "precision": "weekday" } },
+  { "name": "weekday across New Year", "mail_day": "2026-12-31", "stated": { "kind": "weekday", "weekday": 1 }, "expect": { "from": "2027-01-04", "to": "2027-01-04", "precision": "weekday" } },
+  { "name": "range in one month", "mail_day": "2026-10-10", "stated": { "kind": "range", "from": { "day": 16, "month": 10 }, "to": { "day": 20, "month": 10 } }, "expect": { "from": "2026-10-16", "to": "2026-10-20", "precision": "range" } },
+  { "name": "range across New Year", "mail_day": "2026-12-20", "stated": { "kind": "range", "from": { "day": 29, "month": 12 }, "to": { "day": 3, "month": 1 } }, "expect": { "from": "2026-12-29", "to": "2027-01-03", "precision": "range" } },
+  { "name": "range starting next year", "mail_day": "2026-12-28", "stated": { "kind": "range", "from": { "day": 2, "month": 1 }, "to": { "day": 6, "month": 1 } }, "expect": { "from": "2027-01-02", "to": "2027-01-06", "precision": "range" } },
+  { "name": "weekday out of range", "mail_day": "2026-12-01", "stated": { "kind": "weekday", "weekday": 8 }, "throws": "not 1–7" }
+]

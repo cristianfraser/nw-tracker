@@ -46,8 +46,8 @@ export const DTO_SCHEMA_VERSIONS = {
   latest_movements: 10,
   /** `GET /api/flows/overview` (the home «Flujos» periods store its `recent` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits; v4: `closed` gives way to `recent` (the month in progress and the twelve ending with it), rows carry `projected_*` / `expected_*` and the payload `income_projection` (a declared income regime's expected salary of the month in progress). */
   flows_overview: 4,
-  /** `GET /api/calendar` (what is coming up, by date: `dto/calendar.ts`). */
-  calendar: 1,
+  /** `GET /api/calendar` (what is coming up, by date: `dto/calendar.ts`); v2: `delivery` events (shipments) with their `delivery` detail. */
+  calendar: 2,
 } as const;
 
 export type DtoSchemaVersionName = keyof typeof DTO_SCHEMA_VERSIONS;

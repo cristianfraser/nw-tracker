@@ -32,8 +32,9 @@ const KIND_ORDER: Record<CalendarEventKind, number> = {
   declared_payment: 5,
   automatic_charge: 6,
   card_close: 7,
-  document: 8,
-  holiday: 9,
+  delivery: 8,
+  document: 9,
+  holiday: 10,
 };
 
 export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto): number {
@@ -108,7 +109,8 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     }
     const pastDue = e.status === "overdue" || e.status === "late";
     if (e.status === "overdue") overdue.push(e);
-    const day = pastDue ? today : e.date;
+    // A delivery past its date stays on today until it is closed or gone (`listOpenShipments`).
+    const day = pastDue || (e.kind === "delivery" && e.date < today) ? today : e.date;
     if (day < today || day < range.from || day > range.to) continue;
     byDay.set(day, [...(byDay.get(day) ?? []), e]);
   }

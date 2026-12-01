@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currencyCodeSchema } from "./formats/index.js";
+import { CARRIER_SLUGS } from "./kinds/purchaseShipments.js";
 
 /**
  * Server tasks a feeder run asks for: work on the server's own data that belongs in a
@@ -86,3 +87,29 @@ export const ccManualPaymentResultSchema = z
   .strict();
 
 export type CcManualPaymentResult = z.infer<typeof ccManualPaymentResultSchema>;
+
+/**
+ * The shipments a carrier reader should read now (`POST /api/ingest/tasks/shipments_to_track`,
+ * server `shipments.ts`, docs/deliveries-plan.md §2.3): open shipments with a known carrier, a
+ * number and tracking on, each at most once an hour while in transit or due within two days, else
+ * once a day; none 30 days past its latest date.
+ */
+export const SHIPMENTS_TO_TRACK_TASK = "shipments_to_track";
+
+export const shipmentsToTrackRequestSchema = z.object({}).strict();
+
+export const shipmentsToTrackResultSchema = z
+  .object({
+    shipments: z.array(
+      z
+        .object({
+          shipment_id: z.number().int().positive(),
+          carrier: z.enum(CARRIER_SLUGS),
+          tracking_ref: z.string().min(1),
+        })
+        .strict()
+    ),
+  })
+  .strict();
+
+export type ShipmentsToTrackResult = z.infer<typeof shipmentsToTrackResultSchema>;

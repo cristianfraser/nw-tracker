@@ -23,6 +23,8 @@ export type CalendarEventKind =
   | "salary"
   /** Money requested and not landed yet. */
   | "arrival"
+  /** Goods bought online expected that day (a shipment; never money). */
+  | "delivery"
   /** A Chile bank holiday. */
   | "holiday"
   | "document";
@@ -43,7 +45,13 @@ export type CalendarEventDetail =
   | { kind: "pay_day" }
   /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */
   | { kind: "salary"; days_paid: number }
-  | { kind: "arrival"; from_label: string };
+  | { kind: "arrival"; from_label: string }
+  /**
+   * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), the
+   * last day of a range (`date_to`, = the event's date for a day), and where it stands —
+   * `unconfirmed` two days past its last day with no delivered signal (muted; gone seven days later).
+   */
+  | { kind: "delivery"; label: string; previous_date: string | null; date_to: string; status: "expected" | "in_transit" | "unconfirmed" };
 
 export type CalendarEventSourceType =
   | "upcoming_payment"
@@ -51,6 +59,7 @@ export type CalendarEventSourceType =
   | "income_projection"
   | "income_regime"
   | "pending_arrival"
+  | "shipment"
   | "holiday_table"
   | "document_coverage";
 

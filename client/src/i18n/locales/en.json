@@ -721,8 +721,16 @@
       "automatic_charge": "Automatic charge",
       "salary": "Salary",
       "arrival": "On its way",
+      "delivery": "Delivery",
       "holiday": "Holiday",
       "document": "Document"
+    },
+    "delivery": {
+      "was": "was {{date}}",
+      "until": "until {{date}}",
+      "inTransit": "on its way",
+      "unconfirmed": "not confirmed",
+      "unconfirmedHint": "Past its date with no delivery confirmed"
     },
     "weekdayInitial": {
       "0": "S",

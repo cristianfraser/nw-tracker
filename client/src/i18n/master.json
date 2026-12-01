@@ -2017,6 +2017,10 @@
         "en": "On its way",
         "es": "Por llegar"
       },
+      "delivery": {
+        "en": "Delivery",
+        "es": "Entrega"
+      },
       "holiday": {
         "en": "Holiday",
         "es": "Feriado"
@@ -2024,6 +2028,28 @@
       "document": {
         "en": "Document",
         "es": "Documento"
+      }
+    },
+    "delivery": {
+      "was": {
+        "en": "was {{date}}",
+        "es": "antes {{date}}"
+      },
+      "until": {
+        "en": "until {{date}}",
+        "es": "hasta {{date}}"
+      },
+      "inTransit": {
+        "en": "on its way",
+        "es": "en camino"
+      },
+      "unconfirmed": {
+        "en": "not confirmed",
+        "es": "sin confirmar"
+      },
+      "unconfirmedHint": {
+        "en": "Past its date with no delivery confirmed",
+        "es": "Pasó su fecha sin entrega confirmada"
       }
     },
     "weekdayInitial": {

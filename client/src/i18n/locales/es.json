@@ -721,8 +721,16 @@
       "automatic_charge": "Cargo automático",
       "salary": "Sueldo",
       "arrival": "Por llegar",
+      "delivery": "Entrega",
       "holiday": "Feriado",
       "document": "Documento"
+    },
+    "delivery": {
+      "was": "antes {{date}}",
+      "until": "hasta {{date}}",
+      "inTransit": "en camino",
+      "unconfirmed": "sin confirmar",
+      "unconfirmedHint": "Pasó su fecha sin entrega confirmada"
     },
     "weekdayInitial": {
       "0": "D",
