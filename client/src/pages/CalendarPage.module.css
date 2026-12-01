@@ -231,6 +231,11 @@ button.cell {
   padding: 0;
 }
 
+/* The lines read at the tables' size, a step under the page's text. */
+.days {
+  font-size: var(--font-size-table);
+}
+
 /* A day: its date column (number, weekday initial, «today») beside its lines. */
 .day {
   display: grid;
