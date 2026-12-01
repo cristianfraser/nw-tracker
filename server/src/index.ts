@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { httpRequestLogMiddleware } from "./httpRequestLog.js";
 import { apiInFlightMiddleware } from "./apiRequestsInFlight.js";
+import { apiVersionMiddleware } from "./apiVersion.js";
 import { assertAccountsPlaced } from "./accountPlacement.js";
 import { seedNavTree } from "./seedNavTree.js";
 import { startGlobalSyncScheduler } from "./globalSyncScheduler.js";
@@ -96,6 +97,9 @@ if (usageLogEnabled()) app.use(usageLogMiddleware());
 // `res.json` on /api: serialized once per cached payload, gzip/brotli above 1 KB (jsonResponse.ts).
 app.use(jsonResponseMiddleware());
 app.use(liveInputsMiddleware());
+// A tab still running a client built for another API version is refused (409 `client_outdated`)
+// and reloads onto the served client (apiVersion.ts, client/src/clientBuild.ts).
+app.use(apiVersionMiddleware());
 if (config.profile.readOnlyApi) {
   // Render terminates TLS: without this every visitor's req.ip is the proxy's, so the
   // analytics visitor hash would collapse to a single id.

@@ -4996,6 +4996,10 @@
       "en": "The server sent an unexpected response. Try again in a moment.",
       "es": "El servidor envió una respuesta inesperada. Inténtalo de nuevo en un momento."
     },
+    "clientOutdated": {
+      "en": "The app was updated. Reload the page to continue.",
+      "es": "La app se actualizó. Recarga la página para continuar."
+    },
     "weekdayShort": {
       "0": {
         "en": "Sun",

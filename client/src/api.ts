@@ -1,9 +1,15 @@
-import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
+import {
+  API_VERSION,
+  API_VERSION_HEADER,
+  CLIENT_OUTDATED_ERROR,
+  isHomeCurrency,
+} from "nw-tracker-contracts/dto/apiConstants";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
+import { reloadForOutdatedApiVersion, reloadStaleTabAfterFailedRead } from "./clientBuild";
 import i18n from "./i18n";
 import type { DisplayUnit } from "./queries/keys";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
@@ -80,15 +86,35 @@ function isProbablyHtml(body: string) {
   return t.startsWith("<!") || t.startsWith("<html") || t.startsWith("<");
 }
 
+/** The API version a `client_outdated` refusal names (server `apiVersion.ts`), or null when it names none. */
+function clientOutdatedServedVersion(status: number, body: string): number | null | undefined {
+  if (status !== 409) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (parsed == null || typeof parsed !== "object") return undefined;
+  const { error, api_version } = parsed as { error?: unknown; api_version?: unknown };
+  if (error !== CLIENT_OUTDATED_ERROR) return undefined;
+  return typeof api_version === "number" ? api_version : null;
+}
+
 /**
  * The one request path: fetch, then one error rule for every route — the demo's read-only answer
  * as a sentence, an HTML page as a "server unreachable" sentence, a JSON `{ error }` as its message.
+ * Every request names the API version this client was built for; a server on another one refuses
+ * it as `client_outdated` and the tab reloads onto the served client, and a read that fails while
+ * the tab already knows it runs an older build reloads it too (clientBuild.ts).
  */
 async function request(path: string, init: RequestInit): Promise<{ res: Response; text: string }> {
   const url = `${base()}${path}`;
+  const headers = new Headers(init.headers);
+  headers.set(API_VERSION_HEADER, String(API_VERSION));
   let res: Response;
   try {
-    res = await fetch(url, { credentials: "same-origin", ...init });
+    res = await fetch(url, { credentials: "same-origin", ...init, headers });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(apiTroubleMessage("common.apiUnreachable", msg), { cause: e });
@@ -96,6 +122,12 @@ async function request(path: string, init: RequestInit): Promise<{ res: Response
   const text = await res.text();
   if (!res.ok) {
     const trimmed = text.trim();
+    const outdated = clientOutdatedServedVersion(res.status, trimmed);
+    if (outdated !== undefined) {
+      reloadForOutdatedApiVersion(outdated);
+      throw new Error(i18n.t("common.clientOutdated"));
+    }
+    if ((init.method ?? "GET").toUpperCase() === "GET") reloadStaleTabAfterFailedRead();
     const readOnly = demoReadOnlyMessage(res.status, trimmed);
     if (readOnly) throw new Error(readOnly);
     if (isProbablyHtml(text)) throw new Error(apiTroubleMessage("common.apiBadResponse", `HTTP ${res.status}`));
