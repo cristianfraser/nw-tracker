@@ -274,7 +274,6 @@ function CashGlanceRow({
           {label}
         </Link>
       </span>
-      <TodayCell row={row} sold={sold} />
       <span role="cell" className={styles.sparkCell}>
         <Spark points={row.spark} className={variant !== "total" ? styles.sparkChild : styles.sparkTotalPerf} />
       </span>
@@ -452,6 +451,7 @@ function GlanceRow({
           </Link>
         )}
       </span>
+      <TodayCell row={row} sold={sold} />
       <span role="cell" className={styles.sparkCell}>
         <Spark
           points={sparkView.mode === "perf" ? row.perf_spark : row.spark}
