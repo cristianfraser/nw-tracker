@@ -4,7 +4,7 @@ import {
   formatDateTimeLabel,
   formatDayWeekdayLabel,
   formatMonthYearShortLabel,
-  formatWeekdayInitial,
+  formatWeekdayShort,
   formatYearMonthLabel,
 } from "./formatDateLabel";
 
@@ -78,12 +78,12 @@ describe("formatDayWeekdayLabel", () => {
   });
 });
 
-describe("formatWeekdayInitial", () => {
-  it("reads one letter for the date's weekday in each language", async () => {
+describe("formatWeekdayShort", () => {
+  it("reads the date's weekday as the month grids head their columns, in each language", async () => {
     // 2026-12-07 is a Monday, 2026-12-13 a Sunday.
     await i18n.changeLanguage("es");
-    expect(["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-13"].map(formatWeekdayInitial)).toEqual(["L", "X", "V", "D"]);
+    expect(["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-13"].map(formatWeekdayShort)).toEqual(["lun", "mié", "vie", "dom"]);
     await i18n.changeLanguage("en");
-    expect(["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-13"].map(formatWeekdayInitial)).toEqual(["M", "W", "F", "S"]);
+    expect(["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-13"].map(formatWeekdayShort)).toEqual(["Mon", "Wed", "Fri", "Sun"]);
   });
 });
