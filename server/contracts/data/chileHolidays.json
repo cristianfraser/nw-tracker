@@ -1,7 +1,7 @@
 {
   "covered_from_year": 2025,
-  "covered_through_year": 2028,
-  "source": "2027-2028 from https://www.feriados.cl/2027.php and https://www.feriados.cl/2028.php (read 2026-12-01; the site cites the Biblioteca del Congreso Nacional): national feriados and election days. Regional feriados (Arica 06-07, Chillan 08-20) and the unconfirmed 2028 runoff are left out. 2025-2026 are the dates the app held before this file.",
+  "covered_through_year": 2030,
+  "source": "2027-2028 from https://www.feriados.cl/2027.php and https://www.feriados.cl/2028.php (read 2026-12-01; the site cites the Biblioteca del Congreso Nacional): national feriados and election days. Regional feriados (Arica 06-07, Chillan 08-20) and the unconfirmed 2028 runoff are left out. 2029-2030 are not on feriados.cl yet (its pages answer 404 on 2026-12-01); they are worked out from the laws that set them, the same rules that give every 2027-2028 date above: fixed days by Ley 2.977 and its amendments; Good Friday and Holy Saturday from Easter; San Pedro y San Pablo and Encuentro de Dos Mundos moved by Ley 19.668 (Tuesday to Thursday to that week's Monday, Friday to the next Monday, a weekend day kept); Iglesias Evangelicas by Ley 20.299 (a Tuesday to the Friday before, a Wednesday to the Friday after); 17 September when a Monday and 20 September when a Friday by Ley 20.215; Pueblos Indigenas on the June solstice's Chile day by Ley 21.357 (2029-06-20 21:49, 2030-06-21 03:32 Chile time, Meeus); the 2029 presidential and parliamentary election on the third Sunday of November (Constitution art. 26; election days are feriados by Ley 18.700). The 2029 primaries and runoff are not scheduled yet and are left out: check them, and both years, against feriados.cl once it lists them. 2025-2026 are the dates the app held before this file.",
   "holidays": [
     {
       "date": "2025-01-01",
@@ -269,6 +269,146 @@
     },
     {
       "date": "2028-12-25",
+      "key": "christmas"
+    },
+    {
+      "date": "2029-01-01",
+      "key": "new_year"
+    },
+    {
+      "date": "2029-03-30",
+      "key": "good_friday"
+    },
+    {
+      "date": "2029-03-31",
+      "key": "holy_saturday"
+    },
+    {
+      "date": "2029-05-01",
+      "key": "labour_day"
+    },
+    {
+      "date": "2029-05-21",
+      "key": "navy_day"
+    },
+    {
+      "date": "2029-06-20",
+      "key": "indigenous_peoples_day"
+    },
+    {
+      "date": "2029-07-02",
+      "key": "saint_peter_and_paul"
+    },
+    {
+      "date": "2029-07-16",
+      "key": "our_lady_of_mount_carmel"
+    },
+    {
+      "date": "2029-08-15",
+      "key": "assumption"
+    },
+    {
+      "date": "2029-09-17",
+      "key": "national_holidays_extra_day"
+    },
+    {
+      "date": "2029-09-18",
+      "key": "independence_day"
+    },
+    {
+      "date": "2029-09-19",
+      "key": "army_day"
+    },
+    {
+      "date": "2029-10-15",
+      "key": "meeting_of_two_worlds"
+    },
+    {
+      "date": "2029-11-01",
+      "key": "all_saints_day"
+    },
+    {
+      "date": "2029-11-02",
+      "key": "evangelical_churches_day"
+    },
+    {
+      "date": "2029-11-18",
+      "key": "election_day"
+    },
+    {
+      "date": "2029-12-08",
+      "key": "immaculate_conception"
+    },
+    {
+      "date": "2029-12-25",
+      "key": "christmas"
+    },
+    {
+      "date": "2030-01-01",
+      "key": "new_year"
+    },
+    {
+      "date": "2030-04-19",
+      "key": "good_friday"
+    },
+    {
+      "date": "2030-04-20",
+      "key": "holy_saturday"
+    },
+    {
+      "date": "2030-05-01",
+      "key": "labour_day"
+    },
+    {
+      "date": "2030-05-21",
+      "key": "navy_day"
+    },
+    {
+      "date": "2030-06-21",
+      "key": "indigenous_peoples_day"
+    },
+    {
+      "date": "2030-06-29",
+      "key": "saint_peter_and_paul"
+    },
+    {
+      "date": "2030-07-16",
+      "key": "our_lady_of_mount_carmel"
+    },
+    {
+      "date": "2030-08-15",
+      "key": "assumption"
+    },
+    {
+      "date": "2030-09-18",
+      "key": "independence_day"
+    },
+    {
+      "date": "2030-09-19",
+      "key": "army_day"
+    },
+    {
+      "date": "2030-09-20",
+      "key": "national_holidays_extra_day"
+    },
+    {
+      "date": "2030-10-12",
+      "key": "meeting_of_two_worlds"
+    },
+    {
+      "date": "2030-10-31",
+      "key": "evangelical_churches_day"
+    },
+    {
+      "date": "2030-11-01",
+      "key": "all_saints_day"
+    },
+    {
+      "date": "2030-12-08",
+      "key": "immaculate_conception"
+    },
+    {
+      "date": "2030-12-25",
       "key": "christmas"
     }
   ]

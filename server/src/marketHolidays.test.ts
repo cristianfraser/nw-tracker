@@ -15,6 +15,17 @@ describe("Chile holidays", () => {
     expect(nextChileBusinessDayYmd("2027-09-16")).toBe("2027-09-20");
   });
 
+  it("covers 2029-2030 by the laws' rules: a Friday moved to Monday, a Wednesday Reformation Day to Friday, 20 September on a Friday", () => {
+    expect(CHILE_HOLIDAYS_COVERED_THROUGH_YEAR).toBe(2030);
+    expect(chileHolidayKey("2029-07-02")).toBe("saint_peter_and_paul");
+    expect(chileHolidayKey("2029-10-15")).toBe("meeting_of_two_worlds");
+    expect(chileHolidayKey("2029-11-02")).toBe("evangelical_churches_day");
+    expect(chileHolidayKey("2029-09-17")).toBe("national_holidays_extra_day");
+    expect(chileHolidayKey("2030-09-20")).toBe("national_holidays_extra_day");
+    expect(chileHolidayKey("2030-06-29")).toBe("saint_peter_and_paul");
+    expect(nextChileBusinessDayYmd("2029-09-14")).toBe("2029-09-20");
+  });
+
   it("names no day past the list: the calendar's reader throws there", () => {
     const after = `${CHILE_HOLIDAYS_COVERED_THROUGH_YEAR + 1}-01-02`;
     expect(() => chileHolidayKey(after)).toThrow(/listed through/);
