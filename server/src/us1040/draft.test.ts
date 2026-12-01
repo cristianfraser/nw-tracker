@@ -323,10 +323,10 @@ describe("the 1040 draft", () => {
   it("throws for a closed year the law table does not list; an open one takes the latest year's law", () => {
     expect(() => buildF1040Draft(2023, TODAY)).toThrow(/no figures for 2023/);
     applyStubs(generatedStubs("2025-12-31"));
-    const open = buildF1040Draft(2027, "2027-02-01");
-    expect(open).toMatchObject({ provisional: true, lawYear: 2026, stubs: 0, filingStatus: "single" });
+    const open = buildF1040Draft(2028, "2028-02-01");
+    expect(open).toMatchObject({ provisional: true, lawYear: 2027, stubs: 0, filingStatus: "single" });
     expect(open.notes).toEqual(["no_state_return", "residency_undeclared", "open_year", "law_provisional"]);
-    expect(() => buildF1040Draft(2027, TODAY)).toThrow(/not started/);
+    expect(() => buildF1040Draft(2028, TODAY)).toThrow(/not started/);
   });
 
   it("compares a filed return with the draft and links its settlement", () => {

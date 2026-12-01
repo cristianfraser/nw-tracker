@@ -171,6 +171,30 @@ export const US_TAX_YEARS: Readonly<Record<number, UsTaxYearParameters>> = {
     // provisional: Rev. Proc. 2025-32 as entered, not re-read against the 2026 worksheet.
     capitalGainBrackets: { single: { zeroUpTo: 49_450, fifteenUpTo: 545_500 }, married_jointly: { zeroUpTo: 98_900, fifteenUpTo: 613_700 } },
   },
+  // Rev. Proc. 2026-35 (brackets §3.01 Tables 1 and 3, capital gains §3.03, standard deduction
+  // §3.15); SSA, Cost-of-Living Increase and Other Determinations for 2027 (Federal Register,
+  // 2026-10-26: the contribution and benefit base); IRS Notice 2026-66 / IR-2026-136 (401(k), IRA,
+  // Roth IRA phase-out); Rev. Proc. 2026-24 §3 (HSA).
+  2027: {
+    brackets: {
+      single: brackets([12_800, 52_025, 109_125, 208_325, 264_550, 661_375]),
+      married_jointly: brackets([25_600, 104_050, 218_250, 416_650, 529_100, 793_650]),
+    },
+    standardDeduction: { single: 16_600, married_jointly: 33_200 },
+    // provisional: Pub. 15-T (2027) is not out yet (its 2026 edition was current on 2026-12-01);
+    // assumed built on the 1040's 2027 standard deduction, as every year but 2025.
+    withholdingStandardDeduction: { single: 16_600, married_jointly: 33_200 },
+    socialSecurityWageBase: 192_300,
+    ...SHARED_FICA,
+    elective401kLimit: 25_500,
+    elective401kCatchUp: 8_500,
+    hsaLimit: { self: 4_500, family: 9_000 },
+    hsaCatchUp: 1_000,
+    iraLimit: 7_500,
+    iraCatchUp: 1_100,
+    rothIraPhaseOut: { single: { from: 158_000, to: 173_000 }, married_jointly: { from: 250_000, to: 260_000 } },
+    capitalGainBrackets: { single: { zeroUpTo: 51_050, fifteenUpTo: 563_200 }, married_jointly: { zeroUpTo: 102_100, fifteenUpTo: 633_600 } },
+  },
 };
 
 /** The year's parameters; throws for a year the table does not list. */

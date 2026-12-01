@@ -201,8 +201,9 @@ the projection, as decided.
    gross only, the month's later pays then skipped). Built for 2026-12-01 (the 11th and the 24th
    projected); a synthetic build dated 2026-03-04 (the 13th carrying the bonus) raised nothing from
    the check (that build fails two US-card checks of its own, a past-date build's, unrelated).
-   **Before January 1, 2027:** `US_TAX_YEARS` needs 2027, or the demo build fails (its January stubs,
-   and the projection of January's pays from the 1st).
+   `US_TAX_YEARS` lists 2027 (added 2026-12-01 from Rev. Proc. 2026-35, SSA's 2027 determinations,
+   Notice 2026-66 and Rev. Proc. 2026-24; the withholding standard deduction provisional until
+   Pub. 15-T (2027) is out). Each year needs the same before January 1.
 
 W1 stands alone and can go first; W2 → W3 → W4 in order; W5 needs W3.
 

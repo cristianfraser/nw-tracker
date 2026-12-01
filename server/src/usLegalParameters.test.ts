@@ -24,7 +24,7 @@ describe("US legal parameters", () => {
 
   it("a year it does not list throws", () => {
     expect(() => usTaxYear(2023)).toThrow(/no figures for 2023/);
-    expect(() => usIncomeTax(50_000, "single", 2027)).toThrow(/no figures for 2027/);
+    expect(() => usIncomeTax(50_000, "single", 2028)).toThrow(/no figures for 2028/);
   });
 
   it("Pub. 15-T's percentage method: the brackets shifted by the withholding standard deduction less line 1g", () => {
