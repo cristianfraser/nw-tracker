@@ -340,9 +340,8 @@ button.cell {
   color: var(--muted);
 }
 
-/* A holiday's line: the ink of its day's number. */
-.holiday,
-.holiday .kind {
+/* A holiday's name: the ink of its day's number (the word «Holiday» keeps the kinds' grey). */
+.holiday .name {
   color: var(--holiday-ink);
 }
 
