@@ -94,8 +94,12 @@
   .row {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   }
+}
 
-  .row .event {
+/* Beside the grid on a small desktop the kind's column is narrower (not on a phone, where the
+   kind sits above the name). */
+@container calendar-row (min-width: 40.01rem) and (max-width: 60rem) {
+  .event {
     grid-template-columns: 5.75rem minmax(0, 1fr) auto;
   }
 }
