@@ -48,6 +48,7 @@ export interface RegimeFormLine {
 
 export interface RegimeForm {
   employerName: string;
+  shortName: string;
   employerRut: string;
   contractType: "indefinite" | "fixed_term";
   startsOn: string;
@@ -67,6 +68,7 @@ export interface RegimeForm {
 /** The form fields an error is shown under (`lines` errors name their row). */
 export type RegimeFormField =
   | "employer_name"
+  | "short_name"
   | "starts_on"
   | "ends_on"
   | "base_salary"
@@ -81,6 +83,7 @@ export type RegimeFormResult = { ok: true; body: ClIncomeRegimeBody } | { ok: fa
 
 export const emptyRegimeForm = (): RegimeForm => ({
   employerName: "",
+  shortName: "",
   employerRut: "",
   contractType: "indefinite",
   startsOn: "",
@@ -108,6 +111,7 @@ export function kindForSide(side: RegimeLineSide, kind: string): string {
 export function regimeToForm(r: ClIncomeRegimeDraftDto | IncomeRegimePrefillDto): RegimeForm {
   return {
     employerName: r.employer_name,
+    shortName: r.short_name ?? "",
     employerRut: r.employer_rut ?? "",
     contractType: r.contract_type,
     startsOn: r.starts_on,
@@ -185,6 +189,7 @@ export function regimeFormToBody(form: RegimeForm, t: (key: string) => string): 
     body: {
       jurisdiction: "cl",
       employer_name: form.employerName.trim(),
+      short_name: form.shortName.trim() === "" ? null : form.shortName.trim(),
       employer_rut: form.employerRut.trim() === "" ? null : form.employerRut.trim(),
       starts_on: form.startsOn,
       ends_on: form.endsOn === "" ? null : form.endsOn,
@@ -203,7 +208,7 @@ export function regimeFormToBody(form: RegimeForm, t: (key: string) => string): 
 /** The form field a server message names («pension_fund: …», «lines[1].amount …»), or null. */
 export function serverErrorField(message: string): RegimeFormField | null {
   const m =
-    /^(employer_name|starts_on|ends_on|base_salary|pension_fund|health_plan_amount|health_plan_currency|lines\[\d+\]\.(?:label|amount))\b/.exec(
+    /^(employer_name|short_name|starts_on|ends_on|base_salary|pension_fund|health_plan_amount|health_plan_currency|lines\[\d+\]\.(?:label|amount))\b/.exec(
       message
     );
   if (!m) return null;

@@ -43,7 +43,7 @@
  */
 import { addDaysIso } from "nw-tracker-contracts";
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
-import { activeRegimesForMonth, isClRegime, listIncomeRegimes, payslipGroupsForMonth, payslipOnFileForRegime, regimePaysMonth, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
+import { activeRegimesForMonth, isClRegime, listIncomeRegimes, payslipGroupsForMonth, payslipOnFileForRegime, regimeDisplayName, regimePaysMonth, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
 import type { RegimeSimulationErrorCode } from "nw-tracker-contracts/dto/incomeRegimes";
 import { noteMatchesPayrollEmployer } from "./payrollWorkEarningsLinking.js";
 import { RegimeSimulationError, type SimulatedPayslip } from "./simulatedPayslip.js";
@@ -74,6 +74,8 @@ type ProjectionItemCommon = {
   /** Every regime the payslip pays, in start order (a US pay: its regime). */
   regime_ids: number[];
   employer_name: string;
+  /** The employer as a person is shown it (`regimeDisplayName`); matching reads `employer_name`. */
+  display_name: string;
   period_month: string;
   expected_on: string;
   /** Past its pay day with no salary credit and no payslip. */
@@ -101,7 +103,7 @@ export type UsIncomeProjectionItem = ProjectionItemCommon & { jurisdiction: "us"
 export type IncomeProjectionItem = ClIncomeProjectionItem | UsIncomeProjectionItem;
 
 /** An employer's payslip of the month the data cannot simulate, left out of the projection (named by the regime in force at pay day). */
-export type IncomeProjectionError = { regime_id: number; employer_name: string; code: RegimeSimulationErrorCode; message: string };
+export type IncomeProjectionError = { regime_id: number; employer_name: string; display_name: string; code: RegimeSimulationErrorCode; message: string };
 
 /** The month in progress' projection: its items, each in its own currency, and the regimes that could not be simulated. */
 export type IncomeProjection = {
@@ -158,8 +160,8 @@ function assignNetCredits(items: readonly NetToMatch[], credits: readonly Projec
 }
 
 type Pending =
-  | { jurisdiction: "cl"; regimes: { id: number; employer_name: string }[]; currency: string; payslip: SimulatedPayslip }
-  | { jurisdiction: "us"; regime: { id: number; employer_name: string }; currency: string; stub: SimulatedUsPayStub };
+  | { jurisdiction: "cl"; regimes: { id: number; employer_name: string; short_name: string | null }[]; currency: string; payslip: SimulatedPayslip }
+  | { jurisdiction: "us"; regime: { id: number; employer_name: string; short_name: string | null }; currency: string; stub: SimulatedUsPayStub };
 
 /**
  * The projection of the month of `todayYmd`: null when no regime expects a salary this month (or
@@ -180,7 +182,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
       pending.push({ jurisdiction: "cl", regimes: group.regimes, currency: inForce.currency, payslip: simulatePayslipGroup(group, month) });
     } catch (e) {
       if (!(e instanceof RegimeSimulationError)) throw e;
-      errors.push({ regime_id: inForce.id, employer_name: inForce.employer_name, code: e.code, message: e.message });
+      errors.push({ regime_id: inForce.id, employer_name: inForce.employer_name, display_name: regimeDisplayName(inForce), code: e.code, message: e.message });
     }
   }
 
@@ -193,7 +195,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
       }
     } catch (e) {
       if (!(e instanceof RegimeSimulationError)) throw e;
-      errors.push({ regime_id: regime.id, employer_name: regime.employer_name, code: e.code, message: e.message });
+      errors.push({ regime_id: regime.id, employer_name: regime.employer_name, display_name: regimeDisplayName(regime), code: e.code, message: e.message });
     }
   }
 
@@ -221,6 +223,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
         regime_id: inForce.id,
         regime_ids: p.regimes.map((r) => r.id),
         employer_name: inForce.employer_name,
+        display_name: regimeDisplayName(inForce),
         period_month: month,
         expected_on: payslip.pay_day,
         late: !netReceived && todayYmd > payslip.pay_day,
@@ -242,6 +245,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
       regime_id: p.regime.id,
       regime_ids: [p.regime.id],
       employer_name: p.regime.employer_name,
+      display_name: regimeDisplayName(p.regime),
       period_month: month,
       expected_on: stub.payDate,
       late: !netReceived && todayYmd > stub.payDate,

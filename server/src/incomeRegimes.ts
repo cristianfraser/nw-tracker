@@ -66,6 +66,8 @@ export type RegimeJurisdiction = "cl" | "us";
 export type ClIncomeRegimeDraft = {
   jurisdiction: "cl";
   employer_name: string;
+  /** How the app names the employer to a person; null = the legal name. */
+  short_name: string | null;
   employer_rut: string | null;
   starts_on: string;
   ends_on: string | null;
@@ -101,6 +103,7 @@ export type UsRegimeElections = {
 export type UsIncomeRegimeDraft = {
   jurisdiction: "us";
   employer_name: string;
+  short_name: string | null;
   employer_rut: string;
   starts_on: string;
   ends_on: string | null;
@@ -132,6 +135,7 @@ export type IncomeRegimeInput = ClIncomeRegimeInput | UsIncomeRegimeInput;
 export type UsIncomeRegimeInput = {
   jurisdiction: "us";
   employer_name: string;
+  short_name?: string | null;
   employer_rut: string;
   starts_on: string;
   ends_on?: string | null;
@@ -146,6 +150,7 @@ export type UsIncomeRegimeInput = {
 export type ClIncomeRegimeInput = {
   jurisdiction: "cl";
   employer_name: string;
+  short_name?: string | null;
   employer_rut?: string | null;
   starts_on: string;
   ends_on?: string | null;
@@ -174,6 +179,7 @@ type RegimeRow = {
   id: number;
   jurisdiction: RegimeJurisdiction;
   employer_name: string;
+  short_name: string | null;
   employer_rut: string | null;
   starts_on: string;
   ends_on: string | null;
@@ -196,14 +202,14 @@ function lineFromRow(r: LineRow): IncomeRegimeLine {
   return { position: r.position, side: r.side, kind: r.kind, taxable: r.taxable == null ? null : r.taxable === 1, label: r.label, amount: r.amount, currency: r.currency };
 }
 
-const REGIME_COLUMNS = `id, jurisdiction, employer_name, employer_rut, starts_on, ends_on, pay_period, pay_day_rule, pay_anchor_date,
+const REGIME_COLUMNS = `id, jurisdiction, employer_name, short_name, employer_rut, starts_on, ends_on, pay_period, pay_day_rule, pay_anchor_date,
   contract_type, base_salary, currency, gratification, pension_fund, health_plan_amount, health_plan_currency, created_at`;
 
 const ELECTION_COLUMNS = `regime_id, w4_filing_status, retirement_401k_rate, employer_match_rate, medical, dental_vision, hsa`;
 
 /** A stored row as its jurisdiction's regime; throws on a row the schema's CHECKs should have refused. */
 function regimeFromRow(r: RegimeRow, lines: IncomeRegimeLine[], elections: ElectionsRow | undefined): IncomeRegime {
-  const common = { id: r.id, created_at: r.created_at, employer_name: r.employer_name, starts_on: r.starts_on, ends_on: r.ends_on, base_salary: r.base_salary, currency: r.currency };
+  const common = { id: r.id, created_at: r.created_at, employer_name: r.employer_name, short_name: r.short_name, starts_on: r.starts_on, ends_on: r.ends_on, base_salary: r.base_salary, currency: r.currency };
   if (r.jurisdiction === "us") {
     if (!elections) throw new Error(`income regime ${r.id}: a US regime without its elections`);
     if (lines.length > 0) throw new Error(`income regime ${r.id}: a US regime with payslip lines`);
@@ -283,8 +289,17 @@ export function regimePensionFunds(): string[] {
   return newest == null ? [] : Object.keys(params.get(newest)!.afp_worker_rates).sort();
 }
 
+/** How the app names a regime's employer to a person: its short name when set, else the legal name (matching by employer reads `employer_name`). */
+export function regimeDisplayName(r: Pick<IncomeRegimeDraft, "employer_name" | "short_name">): string {
+  return r.short_name ?? r.employer_name;
+}
+
 /** The employer's name, trimmed, and the regime's days in order; each refusal names its field. */
-function validateCommon(input: { employer_name: string; starts_on: string; ends_on?: string | null }): { employer: string; endsOn: string | null } {
+function validateCommon(input: { employer_name: string; short_name?: string | null; starts_on: string; ends_on?: string | null }): {
+  employer: string;
+  shortName: string | null;
+  endsOn: string | null;
+} {
   const employer = input.employer_name.trim();
   if (!employer) throw new InputError("employer_name required");
   if (!isIsoDate(input.starts_on)) throw new InputError("starts_on must be a YYYY-MM-DD day");
@@ -293,7 +308,8 @@ function validateCommon(input: { employer_name: string; starts_on: string; ends_
     if (!isIsoDate(endsOn)) throw new InputError("ends_on must be a YYYY-MM-DD day");
     if (endsOn < input.starts_on) throw new InputError("ends_on must not be before starts_on");
   }
-  return { employer, endsOn };
+  const shortName = input.short_name?.trim() || null;
+  return { employer, shortName, endsOn };
 }
 
 /**
@@ -313,7 +329,7 @@ const EIN = /^(\d{2})-?(\d{7})$/;
  * negative.
  */
 function validateUsRegime(input: UsIncomeRegimeInput): UsIncomeRegimeDraft {
-  const { employer, endsOn } = validateCommon(input);
+  const { employer, shortName, endsOn } = validateCommon(input);
   const ein = EIN.exec(input.employer_rut.trim());
   if (!ein) throw new InputError("employer_rut: a US employer is named by its EIN (NN-NNNNNNN)");
   if ((input.pay_period ?? "biweekly") !== "biweekly") throw new InputError("pay_period: a US regime is paid biweekly");
@@ -336,6 +352,7 @@ function validateUsRegime(input: UsIncomeRegimeInput): UsIncomeRegimeDraft {
   return {
     jurisdiction: "us",
     employer_name: employer,
+    short_name: shortName,
     employer_rut: `${ein[1]}-${ein[2]}`,
     starts_on: input.starts_on,
     ends_on: endsOn,
@@ -360,7 +377,7 @@ function validateUsRegime(input: UsIncomeRegimeInput): UsIncomeRegimeDraft {
  * month, a known line kind per side, a UF on file for a plan in UF.
  */
 function validateClRegime(input: ClIncomeRegimeInput): ClIncomeRegimeDraft {
-  const { employer, endsOn } = validateCommon(input);
+  const { employer, shortName, endsOn } = validateCommon(input);
   const rut = input.employer_rut?.trim() || null;
   if ((input.pay_period ?? "monthly") !== "monthly") throw new InputError("pay_period must be monthly");
   if ((input.pay_day_rule ?? "last_business_day") !== "last_business_day") throw new InputError("pay_day_rule must be last_business_day");
@@ -401,6 +418,7 @@ function validateClRegime(input: ClIncomeRegimeInput): ClIncomeRegimeDraft {
   return {
     jurisdiction: "cl",
     employer_name: employer,
+    short_name: shortName,
     employer_rut: rut,
     starts_on: input.starts_on,
     ends_on: endsOn,
@@ -433,14 +451,14 @@ function writeLines(regimeId: number, lines: readonly IncomeRegimeLine[]): void 
 
 /** The row's columns in `REGIME_WRITE_COLUMNS` order: a US regime leaves the Chilean ones null, a Chilean one the anchor. */
 const REGIME_WRITE_COLUMNS = [
-  "jurisdiction", "employer_name", "employer_rut", "starts_on", "ends_on", "pay_period", "pay_day_rule", "pay_anchor_date",
+  "jurisdiction", "employer_name", "short_name", "employer_rut", "starts_on", "ends_on", "pay_period", "pay_day_rule", "pay_anchor_date",
   "contract_type", "base_salary", "currency", "gratification", "pension_fund", "health_plan_amount", "health_plan_currency",
 ] as const;
 
 function regimeParams(d: IncomeRegimeDraft): (string | number | null)[] {
   const cl = isClRegime(d) ? d : null;
   return [
-    d.jurisdiction, d.employer_name, d.employer_rut, d.starts_on, d.ends_on, d.pay_period, d.pay_day_rule,
+    d.jurisdiction, d.employer_name, d.short_name, d.employer_rut, d.starts_on, d.ends_on, d.pay_period, d.pay_day_rule,
     cl ? null : (d as UsIncomeRegimeDraft).pay_anchor_date,
     cl?.contract_type ?? null, d.base_salary, d.currency, cl?.gratification ?? null, cl?.pension_fund ?? null,
     cl?.health_plan_amount ?? null, cl?.health_plan_currency ?? null,
@@ -864,6 +882,7 @@ export function regimePrefillFromPayslip(payslipId: number): IncomeRegimePrefill
   return {
     jurisdiction: "cl",
     employer_name: p.employer_name,
+    short_name: null,
     employer_rut: p.employer_rut,
     starts_on: `${first.period_month}-01`,
     ends_on: null,

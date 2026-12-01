@@ -5726,6 +5726,7 @@
       "es": "Valores tomados de tu última liquidación; corrige lo que haya cambiado."
     },
     "employer": { "en": "Employer", "es": "Empleador" },
+    "shortName": { "en": "Short name", "es": "Nombre corto" },
     "employerRut": { "en": "Employer RUT (optional)", "es": "RUT del empleador (opcional)" },
     "contractType": { "en": "Contract", "es": "Contrato" },
     "startsOn": { "en": "Starts on", "es": "Desde" },

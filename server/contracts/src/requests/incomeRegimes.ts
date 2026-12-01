@@ -27,6 +27,8 @@ export type IncomeRegimeLineBody = z.input<typeof incomeRegimeLineSchema>;
 export const clIncomeRegimeSchema = z.object({
   jurisdiction: z.literal("cl"),
   employer_name: requiredText("employer_name required"),
+  /** Optional: how the app names the employer to a person; blank = none. */
+  short_name: trimmedText.nullish(),
   employer_rut: trimmedText.nullish(),
   starts_on: isoDateSchema,
   ends_on: isoDateSchema.nullish(),
@@ -64,6 +66,8 @@ export const usRegimeElectionsSchema = z.object({
 export const usIncomeRegimeSchema = z.object({
   jurisdiction: z.literal("us"),
   employer_name: requiredText("employer_name required"),
+  /** Optional: how the app names the employer to a person; blank = none. */
+  short_name: trimmedText.nullish(),
   employer_rut: requiredText("employer_rut (the EIN) required"),
   starts_on: isoDateSchema,
   ends_on: isoDateSchema.nullish(),

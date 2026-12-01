@@ -164,11 +164,11 @@ export function FlowsOverviewPeriodList({
     const salaryLines = incomeProjection.salaries.map((sal) => (
       <p key={`${sal.regime_id}|${sal.expected_on}`} className={cn("muted", styles.expectedNote)}>
         {sal.net_received
-          ? t("flows.overview.expectedSalaryReceived", { amount: money(sal.deductions), employer: sal.employer_name })
+          ? t("flows.overview.expectedSalaryReceived", { amount: money(sal.deductions), employer: sal.display_name })
           : t(sal.late ? "flows.overview.expectedSalaryLate" : "flows.overview.expectedSalary", {
               date: sal.expected_on,
               net: money(sal.net),
-              employer: sal.employer_name,
+              employer: sal.display_name,
             })}
         {sal.segments && payslipSegmentsNote(t, sal.segments) ? ` · ${payslipSegmentsNote(t, sal.segments)}` : null}
         {sal.days_paid != null && sal.days_paid < FULL_PAYROLL_MONTH_DAYS ? ` · ${t("incomeRegime.partialMonth", { days: sal.days_paid })}` : null}
@@ -176,7 +176,7 @@ export function FlowsOverviewPeriodList({
     ));
     const errorLines = incomeProjection.errors.map((err) => (
       <p key={`error-${err.regime_id}`} className={cn("muted", styles.expectedNote)}>
-        {t("flows.overview.expectedSalaryError", { employer: err.employer_name, message: regimeSimulationErrorText(t, err.code) })}
+        {t("flows.overview.expectedSalaryError", { employer: err.display_name, message: regimeSimulationErrorText(t, err.code) })}
       </p>
     ));
     return [...salaryLines, ...errorLines];
