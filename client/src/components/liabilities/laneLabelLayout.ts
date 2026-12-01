@@ -95,3 +95,30 @@ export function laneLabelLayout(
   }
   return out;
 }
+
+/** Half the width of a dot's hit area when no other dot is near: a 24px target, the app's tap size. */
+export const DOT_HIT_HALF = 12;
+
+/** How far a dot's hit area reaches to each side of its day, in px. */
+export type LaneDotHitExtent = { left: number; right: number };
+
+/**
+ * Each dot's hit area, from its day: {@link DOT_HIT_HALF} to each side, cut at the midpoint to the
+ * nearest dot on that side, so two hit areas never overlap and a tap between two near dots opens
+ * the nearer one. Dots on the very same pixel share their area (the later one, drawn on top, wins).
+ *
+ * @param xs each event's dot, in px from the lane's left edge
+ */
+export function laneDotHitExtents(xs: readonly number[], half: number = DOT_HIT_HALF): LaneDotHitExtent[] {
+  return xs.map((x, i) => {
+    let left = half;
+    let right = half;
+    xs.forEach((other, j) => {
+      if (j === i || other === x) return;
+      const mid = Math.abs(other - x) / 2;
+      if (other < x) left = Math.min(left, mid);
+      else right = Math.min(right, mid);
+    });
+    return { left, right };
+  });
+}

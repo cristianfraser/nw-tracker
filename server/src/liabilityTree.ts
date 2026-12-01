@@ -54,8 +54,13 @@ function pruneEmptyLiabilityNavGroups(nodes: NavTreeNodeDto[]): NavTreeNodeDto[]
     .filter((n) => n.account_id != null || n.children.length > 0);
 }
 
-/** The panel tree's options: keep every account (chart-inactive ones, retired, idle and superseded cards). */
-export type LiabilityTreeOptions = { includeChartInactiveAccounts?: boolean };
+/**
+ * The tree's options. `includeChartInactiveAccounts` (the control panel): keep every account —
+ * chart-inactive ones, retired, idle and superseded cards. `keepIdleSettledCards` (the chart tree,
+ * `getNavChartGroupNodeBySlug`): keep a card that stopped billing and owes nothing as a leaf, so a
+ * group's chart buckets do not depend on whether a card is idle today; the sidebar drops it.
+ */
+export type LiabilityTreeOptions = { includeChartInactiveAccounts?: boolean; keepIdleSettledCards?: boolean };
 
 function accountLeaf(
   group: LiabilityGroupRow,
@@ -123,9 +128,10 @@ function buildLiabilityNode(
       if (!keepAll) {
         if (accountChartInactive(item.account_id)) continue;
         // A retired card, and one that stopped billing and owes nothing, stays a member (group
-        // charts and totals keep its history) but leaves the nav.
+        // totals keep its history) but leaves the nav; the chart tree keeps the idle one a leaf.
         const isCard = group.liability_kind === "credit_card";
-        if (isCard && (cardNavRetired(item.account_id) || cardIdleSettled(item.account_id))) continue;
+        if (isCard && cardNavRetired(item.account_id)) continue;
+        if (isCard && options.keepIdleSettledCards !== true && cardIdleSettled(item.account_id)) continue;
       }
       children.push(accountLeaf(group, item.account_id, accountMeta));
     }
@@ -169,7 +175,9 @@ function buildLiabilityNode(
 /**
  * The superseded card masters (no group item: their statements are tracked on a successor), each
  * under the group that holds its successor (followed down a chain of successors), else the first
- * credit-card group: where the control panel's tree shows them.
+ * credit-card group: where the control panel's tree shows them. A superseded card with no
+ * credit-card group to sit in is left out of the map: the panel lists it under «Not in the tree»
+ * (the client's `looseAccounts`).
  */
 function supersededCardLeavesByGroup(
   groups: readonly LiabilityGroupRow[],
@@ -195,7 +203,7 @@ function supersededCardLeavesByGroup(
       at = next;
     }
     groupId ??= firstCardGroup?.id;
-    if (groupId == null) throw new Error(`Superseded card ${id}: no credit-card liability group to show it under`);
+    if (groupId == null) continue;
     const list = out.get(groupId) ?? [];
     list.push(id);
     out.set(groupId, list);

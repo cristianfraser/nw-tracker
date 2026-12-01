@@ -1,3 +1,4 @@
+import { addCalendarMonths } from "nw-tracker-contracts";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { cardIdleSettled } from "./cards/idleSettled.js";
@@ -5,7 +6,12 @@ import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { getLiabilitiesNavChildren, type NavTreeNodeDto } from "./liabilityTree.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { getNetWorthNavGroupNodeWithLiabilities } from "./navTree.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
+import { pageChartPlan } from "./groupChartBuckets.js";
+import { orderGroupTabRowsBucketMajor } from "./groupTabOrdering.js";
+import { liveCreditCardOutstandingClp } from "./ccInstallmentLedgerDb.js";
+import { getLiabilitiesNavRootNode, getNavChartGroupNodeBySlug, getNetWorthNavGroupNodeWithLiabilities } from "./navTree.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
 const CREDIT_CARD_GROUP = "liabilities_credit_card";
@@ -142,5 +148,194 @@ describe("a card leaves the nav when retired, or when it stopped billing and owe
     const hits = leaves(root).filter((l) => l.account_id === superseded);
     expect(hits).toHaveLength(1);
     expect(panelLeafOf(superseded)).toBeDefined();
+  });
+});
+
+/** A stopped card (last statement long ago) with no other evidence: what each test adds decides the verdict. */
+function stoppedCard(key: string, last4: string): number {
+  const id = cardInGroup(key, last4);
+  lastStatementLongAgo(id, `${key}.pdf`);
+  return id;
+}
+
+function valuation(accountId: number, ymd: string, value: number): void {
+  db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')`).run(
+    accountId,
+    ymd,
+    value
+  );
+}
+
+function ownedAnchor(accountId: number, ymd: string, currency: "clp" | "usd", amount: number): void {
+  db.prepare(`INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, ?, ?, ?)`).run(
+    accountId,
+    ymd,
+    currency,
+    amount
+  );
+}
+
+describe("«owes nothing» is a positive finding of the owed walk", () => {
+  it("a stopped card with statements but no anchor and no valuation stays in the nav", () => {
+    const unknown = stoppedCard("vitest-cc-idle-unknown", "0981");
+    clearAggregationCache();
+    expect(cardStoppedBilling(unknown)).toBe(true);
+    expect(cardIdleSettled(unknown)).toBe(false);
+    expect(leafOf(unknown)).toBeDefined();
+  });
+
+  it("a stopped card in credit stays in the nav", () => {
+    const inCredit = stoppedCard("vitest-cc-idle-credit", "0982");
+    valuation(inCredit, "2024-02-20", -5_000);
+    clearAggregationCache();
+    expect(cardIdleSettled(inCredit)).toBe(false);
+    expect(leafOf(inCredit)).toBeDefined();
+  });
+
+  it("a stopped card whose frame and foreign sub-balances are both zero leaves the nav", () => {
+    const settled = stoppedCard("vitest-cc-idle-both-zero", "0983");
+    ownedAnchor(settled, "2024-02-20", "clp", 0);
+    ownedAnchor(settled, "2024-02-20", "usd", 0);
+    clearAggregationCache();
+    expect(cardIdleSettled(settled)).toBe(true);
+    expect(leafOf(settled)).toBeUndefined();
+  });
+
+  it("a stopped card that owes nothing in its frame but owes dollars stays in the nav", () => {
+    const owesUsd = stoppedCard("vitest-cc-idle-usd-owed", "0984");
+    ownedAnchor(owesUsd, "2024-02-20", "clp", 0);
+    ownedAnchor(owesUsd, "2024-02-20", "usd", 12.5);
+    clearAggregationCache();
+    expect(cardIdleSettled(owesUsd)).toBe(false);
+    expect(leafOf(owesUsd)).toBeDefined();
+  });
+
+  it("a stopped card with settled plans whose only anchor is today reads the walk, never a live input", () => {
+    const today = chileCalendarTodayYmd();
+    // Dated inside the Vitest person's market window: the last statement four months back.
+    const month = (back: number) => addCalendarMonths(today.slice(0, 7), -back);
+    const ddmm = (ym: string, day: string) => `${day}/${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
+    const settled = cardInGroup("vitest-cc-idle-today-anchor", "0985");
+    const statement = db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by, currency)
+       VALUES (?, 'santander', ?, ?, ?, ?, ?, ?)`
+    );
+    // Its last facturación, in pesos and in dollars, states a pay-by still ahead: the billing bundle
+    // prices its dollars at today's live rate (the input `dbStateMemo` refuses).
+    const payByAhead = ddmm(addCalendarMonths(today.slice(0, 7), 1), "15");
+    for (const currency of ["clp", "usd"]) {
+      statement.run(
+        settled,
+        `vitest-cc-idle-today-${currency}.pdf`,
+        ddmm(month(4), "20"),
+        ddmm(month(5), "21"),
+        ddmm(month(4), "20"),
+        payByAhead,
+        currency
+      );
+    }
+    db.prepare(
+      `INSERT INTO cc_installment_purchases (
+         account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
+       ) VALUES (?, 'A', 'vitest-cc-idle-today-plan', NULL, NULL, NULL, ?, 30000, 'clp', 3, 'VITEST IDLE', 'VITEST IDLE', NULL, 'pdf')`
+    ).run(settled, `${month(8)}-01`);
+    const pid = (
+      db.prepare(`SELECT id FROM cc_installment_purchases WHERE account_id = ?`).get(settled) as { id: number }
+    ).id;
+    const pay = db.prepare(
+      `INSERT INTO cc_installment_payments (
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+       ) VALUES (?, ?, ?, ?, 'vitest-cc-idle-today.pdf', 10000, 'clp', ?, 3, NULL)`
+    );
+    for (const [i, back] of [7, 6, 5].entries()) {
+      pay.run(pid, `${month(back - 1)}-10`, ddmm(month(back), "20"), month(back), i + 1);
+    }
+    valuation(settled, today, 0);
+    clearAggregationCache();
+    expect(liveCreditCardOutstandingClp(settled)).toBe(0);
+    expect(cardStoppedBilling(settled)).toBe(true);
+    // Memoized under `dbStateMemo`, which throws if the build reads a live input.
+    expect(() => cardIdleSettled(settled)).not.toThrow();
+    expect(cardIdleSettled(settled)).toBe(true);
+    expect(() => getLiabilitiesNavRootNode()).not.toThrow();
+    expect(leafOf(settled)).toBeUndefined();
+  });
+});
+
+describe("an idle card leaves the sidebar only: the chart tree and its readers keep it", () => {
+  function chartView(memberIds: readonly number[]) {
+    const node = getNavChartGroupNodeBySlug(CREDIT_CARD_GROUP);
+    if (node == null) throw new Error("no chart node");
+    const plan = pageChartPlan(node);
+    if (plan?.kind !== "liabilities") throw new Error("the credit-card group has no liabilities chart plan");
+    const p = plan.plan;
+    const rootNode = getNavChartGroupNodeBySlug("liabilities")!;
+    const rootIds = rootNode.member_account_ids ?? [];
+    const rows = memberIds.map((id) => ({ account_id: id, name: `#${id}` }));
+    return {
+      leaves: leaves(node).map((l) => l.account_id),
+      members: node.member_account_ids,
+      keys: p.orderedKeys,
+      meta: p.meta,
+      buckets: memberIds.map((id) => p.idToBucket(id)),
+      coverage: coverageDebtBuckets("liabilities", rootIds).map((b) => [b.meta.dataKey, b.accountIds]),
+      groupCoverage: coverageDebtBuckets(CREDIT_CARD_GROUP, memberIds).map((b) => [b.meta.dataKey, b.accountIds]),
+      order: orderGroupTabRowsBucketMajor(rows, CREDIT_CARD_GROUP).map((r) => r.account_id),
+    };
+  }
+
+  it("chart buckets and coverage buckets are the same before and after a card becomes idle", () => {
+    const today = chileCalendarTodayYmd();
+    const [y, m, d] = today.split("-");
+    const card = cardInGroup("vitest-cc-chart-idle", "0991");
+    // Owes nothing throughout (a walk anchor, not a valuation: a zero valuation tail would stop it
+    // billing by itself); a statement closing today keeps it billing.
+    ownedAnchor(card, "2024-02-20", "clp", 0);
+    lastStatementLongAgo(card, "vitest-cc-chart-idle-old.pdf");
+    db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency)
+       VALUES (?, 'santander', 'vitest-cc-chart-idle-recent.pdf', ?, ?, ?, 'clp')`
+    ).run(card, `${d}/${m}/${y}`, `${d}/${m}/${y}`, `${d}/${m}/${y}`);
+    clearAggregationCache();
+    expect(cardIdleSettled(card)).toBe(false);
+    expect(leafOf(card)).toBeDefined();
+    const members = groupNode(CREDIT_CARD_GROUP).member_account_ids ?? [];
+    const before = chartView(members);
+    expect(before.leaves).toContain(card);
+
+    db.prepare(`DELETE FROM cc_statements WHERE account_id = ? AND source_pdf = 'vitest-cc-chart-idle-recent.pdf'`).run(card);
+    clearAggregationCache();
+    expect(cardIdleSettled(card)).toBe(true);
+    expect(leafOf(card)).toBeUndefined();
+    expect(chartView(members)).toEqual(before);
+  });
+});
+
+describe("the panel tree survives a superseded card with no credit-card group to sit in", () => {
+  it("leaves the card out of the tree (the panel lists it under «Not in the tree») instead of throwing", () => {
+    const rollback = new Error("rollback");
+    let leafIds: (number | null)[] = [];
+    let superseded = 0;
+    expect(() =>
+      db.transaction(() => {
+        superseded = createTempCardMaster({ issuer: "santander", last4: "0995", key: "vitest-cc-nav-no-group" });
+        db.prepare(`UPDATE credit_card_account_config SET superseded_target_last4 = '0996' WHERE account_id = ?`).run(
+          superseded
+        );
+        const cardGroups = `SELECT id FROM liability_groups WHERE liability_kind = 'credit_card'`;
+        db.prepare(`DELETE FROM liability_group_items WHERE group_id IN (${cardGroups}) OR child_group_id IN (${cardGroups})`).run();
+        db.prepare(`DELETE FROM liability_groups WHERE liability_kind = 'credit_card'`).run();
+        const root = getNetWorthNavGroupNodeWithLiabilities({ includeChartInactiveAccounts: true });
+        if (root == null) throw new Error("no panel tree");
+        leafIds = leaves(root).map((l) => l.account_id);
+        throw rollback;
+      })()
+    ).toThrow(rollback);
+    expect(superseded).toBeGreaterThan(0);
+    expect(leafIds.length).toBeGreaterThan(0);
+    expect(leafIds).not.toContain(superseded);
+    clearAggregationCache();
+    expect(groupNode(CREDIT_CARD_GROUP)).toBeDefined();
   });
 });

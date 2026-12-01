@@ -7,7 +7,7 @@ import { getAccountColorRgb, resolvePortfolioGroupColorRgb, rgbTripletToCss } fr
 import { db } from "./db.js";
 export type { NavTreeNodeDto } from "./navTreeTypes.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
-import { getLiabilitiesNavChildren } from "./liabilityTree.js";
+import { getLiabilitiesNavChildren, type LiabilityTreeOptions } from "./liabilityTree.js";
 import { isCashGroup, isInvestmentGroup } from "./navTreeModel.js";
 import { listSingleSourceReferenceSlugsByChartHost } from "./portfolioGroupReference.js";
 
@@ -401,14 +401,14 @@ function findNavNodeBySlugDeep(node: NavTreeNodeDto, slug: string): NavTreeNodeD
 
 /** Pasivos root node (`liabilities`) with its DB-driven children — mirrors {@link getSidebarNavPayload}. */
 export function getLiabilitiesNavRootNode(): NavTreeNodeDto | null {
-  return dbStateMemo("nav.liabilities_root", 0, buildLiabilitiesNavRootNode);
+  return dbStateMemo("nav.liabilities_root", 0, () => buildLiabilitiesNavRootNode());
 }
 
 /**
  * The Pasivos root with its subtree (`liability_groups`, not portfolio items): its members are its
  * children's, retired cards included.
  */
-function withLiabilitiesChildren(node: NavTreeNodeDto, options: NavTreeBuildOptions = {}): NavTreeNodeDto {
+function withLiabilitiesChildren(node: NavTreeNodeDto, options: LiabilityTreeOptions = {}): NavTreeNodeDto {
   const children = getLiabilitiesNavChildren(options);
   const memberIds = new Set(node.member_account_ids ?? []);
   for (const child of children) for (const id of child.member_account_ids ?? []) memberIds.add(id);
@@ -431,16 +431,28 @@ export function getNetWorthNavGroupNodeWithLiabilities(options: NavTreeBuildOpti
   return visit(nw);
 }
 
-function buildLiabilitiesNavRootNode(): NavTreeNodeDto | null {
+function buildLiabilitiesNavRootNode(options: LiabilityTreeOptions = {}): NavTreeNodeDto | null {
   const liab = buildNavForest("main").find((n) => n.group_kind === "liability_group");
   if (!liab) return null;
-  return withLiabilitiesChildren(liab);
+  return withLiabilitiesChildren(liab, options);
+}
+
+/**
+ * The Pasivos root as the group charts read it: the sidebar's ({@link getLiabilitiesNavRootNode})
+ * with the cards that stopped billing and owe nothing kept as leaves (`keepIdleSettledCards`), so
+ * a credit-card group's chart buckets — and every reader of this tree — do not change the day a
+ * card becomes idle. Retired cards and chart-inactive accounts leave it as they leave the sidebar.
+ */
+function getLiabilitiesChartRootNode(): NavTreeNodeDto | null {
+  return dbStateMemo("nav.liabilities_chart_root", 0, () => buildLiabilitiesNavRootNode({ keepIdleSettledCards: true }));
 }
 
 /**
  * Nav node for a group-chart page slug (`brokerage`, `retirement`, `cash_eqs`, `liabilities`,
  * `liabilities_credit_card`, …). Chart-inactive accounts are kept so bucket membership matches the
- * group valuation block. Used by the server-side chart bucketing (see groupChartBuckets.ts).
+ * group valuation block, and so are idle-settled cards in the Pasivos subtree
+ * ({@link getLiabilitiesChartRootNode}): a card's history stays in its bucket whatever today says.
+ * Used by the server-side chart bucketing (see groupChartBuckets.ts).
  */
 export function getNavChartGroupNodeBySlug(slug: string): NavTreeNodeDto | null {
   const clean = slug.trim();
@@ -449,7 +461,7 @@ export function getNavChartGroupNodeBySlug(slug: string): NavTreeNodeDto | null 
   const inNw = nw ? findNavNodeBySlugDeep(nw, clean) : null;
   // The net-worth tree carries a childless `liabilities` stub; the Pasivos subtree is the real one.
   if (inNw && (inNw.children?.length ?? 0) > 0) return inNw;
-  const liabRoot = getLiabilitiesNavRootNode();
+  const liabRoot = getLiabilitiesChartRootNode();
   const inLiab = liabRoot ? findNavNodeBySlugDeep(liabRoot, clean) : null;
   return inLiab ?? inNw;
 }

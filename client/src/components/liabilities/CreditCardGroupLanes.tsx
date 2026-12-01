@@ -12,7 +12,13 @@ import type {
 } from "../../types";
 import styles from "./CreditCardGroupLanes.module.css";
 import { HoverPopover } from "../ui/HoverPopover";
-import { laneEventRank, laneLabelLayout, type LaneLabelPlacement } from "./laneLabelLayout";
+import {
+  laneDotHitExtents,
+  laneEventRank,
+  laneLabelLayout,
+  type LaneDotHitExtent,
+  type LaneLabelPlacement,
+} from "./laneLabelLayout";
 
 const BLANK = "\u00a0";
 
@@ -93,8 +99,15 @@ function tickClass(share: number): string | undefined {
   return share > 0.92 ? styles.tickEnd : undefined;
 }
 
-function samePlacements(a: readonly LaneLabelPlacement[] | null, b: readonly LaneLabelPlacement[]): boolean {
-  return a != null && a.length === b.length && a.every((p, i) => p.align === b[i]!.align && p.hidden === b[i]!.hidden);
+type LaneLayout = { placements: LaneLabelPlacement[]; hits: LaneDotHitExtent[] };
+
+function sameLayout(a: LaneLayout | null, b: LaneLayout): boolean {
+  return (
+    a != null &&
+    a.placements.length === b.placements.length &&
+    a.placements.every((p, i) => p.align === b.placements[i]!.align && p.hidden === b.placements[i]!.hidden) &&
+    a.hits.every((h, i) => h.left === b.hits[i]!.left && h.right === b.hits[i]!.right)
+  );
 }
 
 /**
@@ -105,7 +118,10 @@ function samePlacements(a: readonly LaneLabelPlacement[] | null, b: readonly Lan
  * neighbour, so every amount stays on one line. The lane is one height: a label with no clear side
  * is hidden (the lower rank gives way: an amount due on a closed bill, then the close, then an open
  * bill's estimate). Every dot is a button whose hover / tap card (`HoverPopover`) states the event's
- * kind, date, bill and amount, so a hidden label stays reachable on every device.
+ * kind, date, bill and amount, so a hidden label stays reachable on every device. Only the dots
+ * take the pointer (the events' label boxes overlap their neighbours' dots exactly when labels
+ * collide): each dot's hit area is the app's tap size, cut at the midpoint to a nearer dot
+ * (`laneDotHitExtents`), so the nearer dot wins.
  */
 function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResponse["axis"] }) {
   const { t, i18n } = useTranslation();
@@ -113,7 +129,7 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
   const laneRef = useRef<HTMLDivElement>(null);
   // Null until measured: the first render centres every label, and the layout effect places them
   // before the browser paints.
-  const [placements, setPlacements] = useState<LaneLabelPlacement[] | null>(null);
+  const [layout, setLayout] = useState<LaneLayout | null>(null);
   // The events by value: a refetch hands over equal events in a new array, which must not
   // re-measure the lane or re-create its observer.
   const eventsKey = card.events
@@ -128,13 +144,12 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
       const widths = events.map((ev) =>
         Math.max(...[...ev.querySelectorAll<HTMLElement>("em, b")].map((label) => label.offsetWidth))
       );
-      const next = laneLabelLayout(
-        events.map((ev) => Number(ev.dataset.share) * laneWidth),
-        widths,
-        events.map((ev) => Number(ev.dataset.rank)),
-        laneWidth
-      );
-      setPlacements((prev) => (samePlacements(prev, next) ? prev : next));
+      const xs = events.map((ev) => Number(ev.dataset.share) * laneWidth);
+      const next: LaneLayout = {
+        placements: laneLabelLayout(xs, widths, events.map((ev) => Number(ev.dataset.rank)), laneWidth),
+        hits: laneDotHitExtents(xs),
+      };
+      setLayout((prev) => (sameLayout(prev, next) ? prev : next));
     };
     measure();
     // Label widths change once the web fonts arrive; the lane's own size may not.
@@ -160,7 +175,8 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
       <div className={styles.rail} />
       <div className={styles.today} style={{ left: `${axis.today_share * 100}%` }} />
       {card.events.map((e, i) => {
-        const placed = placements?.[i];
+        const placed = layout?.placements[i];
+        const hit = layout?.hits[i];
         const amount = `${e.estimate ? "≈" : ""}${formatMoney({ value: e.amount, currency: card.billing_currency })}`;
         const label = t("groupPage.creditCardLanes.eventLabel", { kind: kindLabel(e), date: e.iso, amount });
         return (
@@ -175,7 +191,13 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
               placed?.hidden && styles.labelHidden,
               e.kind === "pay_by" && e.days < 0 && styles.overdue
             )}
-            style={{ left: `${e.share * 100}%`, "--lane-color": color } as CSSProperties}
+            style={
+              {
+                left: `${e.share * 100}%`,
+                "--lane-color": color,
+                ...(hit ? { "--hit-left": `${hit.left}px`, "--hit-right": `${hit.right}px` } : {}),
+              } as CSSProperties
+            }
           >
             {/* The labels are what the dot's button names; a hidden one keeps its width for the layout. */}
             <em aria-hidden>{kindLabel(e)}</em>

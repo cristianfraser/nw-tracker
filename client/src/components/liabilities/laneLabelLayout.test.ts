@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laneEventRank, laneLabelLayout } from "./laneLabelLayout";
+import { DOT_HIT_HALF, laneDotHitExtents, laneEventRank, laneLabelLayout } from "./laneLabelLayout";
 
 const shown = (align: "center" | "start" | "end") => ({ align, hidden: false });
 const HIDDEN = { align: "center", hidden: true };
@@ -63,5 +63,30 @@ describe("laneLabelLayout", () => {
   it("throws when the widths or ranks do not match the dots", () => {
     expect(() => laneLabelLayout([1, 2], [3], [1, 1], 100)).toThrow(/2 dots, 1 widths, 2 ranks/);
     expect(() => laneLabelLayout([1, 2], [3, 4], [1], 100)).toThrow(/2 dots, 2 widths, 1 ranks/);
+  });
+});
+
+describe("laneDotHitExtents", () => {
+  it("gives a lone dot the full hit area on both sides", () => {
+    expect(laneDotHitExtents([100, 300])).toEqual([
+      { left: DOT_HIT_HALF, right: DOT_HIT_HALF },
+      { left: DOT_HIT_HALF, right: DOT_HIT_HALF },
+    ]);
+  });
+
+  it("cuts two near dots' areas at their midpoint, so the nearer dot takes a tap between them", () => {
+    // 6px apart: each reaches 3px towards the other, the full half away from it.
+    expect(laneDotHitExtents([200, 206])).toEqual([
+      { left: DOT_HIT_HALF, right: 3 },
+      { left: 3, right: DOT_HIT_HALF },
+    ]);
+  });
+
+  it("cuts against the nearest dot on each side, in any order", () => {
+    expect(laneDotHitExtents([210, 200, 230])).toEqual([
+      { left: 5, right: 10 },
+      { left: DOT_HIT_HALF, right: 5 },
+      { left: 10, right: DOT_HIT_HALF },
+    ]);
   });
 });

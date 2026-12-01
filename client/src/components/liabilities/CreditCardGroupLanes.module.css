@@ -190,9 +190,11 @@
 }
 
 /* An event: kind over the dot, amount under it, centred on its day (held inside at the edges) and
-   on the rail. */
+   on the rail. Its box takes no pointer: where labels collide it covers a neighbour's dot, so only
+   the dot's button does. */
 .event {
   position: absolute;
+  pointer-events: none;
   top: calc(var(--rail-y) - 1.55rem);
   height: 3.1rem;
   display: flex;
@@ -232,18 +234,25 @@
   visibility: hidden;
 }
 
-/* The dot is a button (its hover / tap card names the event), its hit area larger than the dot. */
+/* The dot is a button (its hover / tap card names the event), the one part of an event that takes
+   the pointer. Its hit area is 24px square, the app's tap size, cut at the midpoint to a nearer dot
+   (--hit-left / --hit-right: px from the dot's centre, `laneDotHitExtents`), so the nearer dot wins. */
 .event .dotButton {
+  --dot-half: 5px;
   position: relative;
   padding: 0;
   border-radius: 50%;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .event .dotButton::before {
   content: "";
   position: absolute;
-  inset: -7px;
+  top: -7px;
+  bottom: -7px;
+  left: calc(var(--dot-half) - var(--hit-left, 12px));
+  right: calc(var(--dot-half) - var(--hit-right, 12px));
 }
 
 .eventCard {
