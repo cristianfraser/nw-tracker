@@ -31,6 +31,7 @@ export const SERVER_NAV_LABEL_I18N_KEYS = [
   "retirement.rothIra",
   "retirement.us",
   "retirement.us401k",
+  "sidebar.calendar",
   "sidebar.checking_accounts",
   "sidebar.flows",
   "sidebar.flowsDeposits",
@@ -114,6 +115,7 @@ export function buildSidebarNavFromApi(payload: SidebarNavResponse): SidebarNavN
   if (payload.wealth_percentile) out.push(mapNode(payload.wealth_percentile));
   if (payload.tax_return) out.push(mapNode(payload.tax_return));
   if (payload.flows) out.push(mapNode(payload.flows));
+  if (payload.calendar) out.push(mapNode(payload.calendar));
   if (payload.rates) out.push(mapNode(payload.rates));
   return out;
 }

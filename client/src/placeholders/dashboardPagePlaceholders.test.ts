@@ -74,6 +74,7 @@ describe("buildPlaceholderNavStripDash", () => {
     net_worth: navNodeFixture({ slug: "tst_net_worth", label: "NW", children: [brokerage, cash] }),
     main: [brokerage, cash, liabilities],
     flows: null,
+    calendar: null,
     projections: null,
     wealth_percentile: null,
     tax_return: null,

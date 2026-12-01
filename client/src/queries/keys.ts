@@ -190,6 +190,8 @@ export const queryKeys = {
   /** Nested under `flowsExpenses()` too: a line edit refetches the overview. One entity: held across a unit, mode or window change. */
   flowsOverview: (unit: DisplayUnit, installmentMode: "split" | "total", days?: number) =>
     withEntity(["flowsExpenses", "overview", unit, installmentMode, days ?? null] as const, 2),
+  /** The calendar page; one entity: held across a unit change. */
+  calendar: (unit: DisplayUnit, months: number) => withEntity(["calendar", unit, months] as const, 1),
   creditCardConfig: (accountId: string) => ["creditCardConfig", accountId] as const,
   ccFacturadoFinancingLinks: () => ["ccFacturadoFinancingLinks"] as const,
   portfolioGroup: (group: string, unit: DisplayUnit) =>

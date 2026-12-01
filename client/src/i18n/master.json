@@ -1899,7 +1899,227 @@
       }
     }
   },
+  "calendar": {
+    "title": {
+      "en": "Calendar",
+      "es": "Calendario"
+    },
+    "toPay": {
+      "en": "To pay",
+      "es": "Por pagar"
+    },
+    "arriving": {
+      "en": "Arriving",
+      "es": "Por recibir"
+    },
+    "nextSevenDays": {
+      "en": "Next 7 days",
+      "es": "Próximos 7 días"
+    },
+    "empty": {
+      "en": "Nothing coming up",
+      "es": "Nada próximo"
+    },
+    "today": {
+      "en": "Today",
+      "es": "Hoy"
+    },
+    "tomorrow": {
+      "en": "Tomorrow",
+      "es": "Mañana"
+    },
+    "overdue": {
+      "en": "Overdue",
+      "es": "Vencido"
+    },
+    "late": {
+      "en": "Late",
+      "es": "Atrasado"
+    },
+    "estimatedHint": {
+      "en": "Estimated",
+      "es": "Estimado"
+    },
+    "expectedHint": {
+      "en": "Expected",
+      "es": "Esperado"
+    },
+    "closeBillSoFar": {
+      "en": "Billed so far",
+      "es": "Facturado hasta ahora"
+    },
+    "payDay": {
+      "en": "Pay day",
+      "es": "Día de pago"
+    },
+    "salaryPartial": {
+      "en": "{{days}} of 30 days",
+      "es": "{{days}} de 30 días"
+    },
+    "projectionErrors": {
+      "en": "A salary of this month could not be estimated: see Income",
+      "es": "No se pudo estimar un sueldo de este mes: ver Ingresos"
+    },
+    "loadFailed": {
+      "en": "The calendar could not be loaded",
+      "es": "No se pudo cargar el calendario"
+    },
+    "kinds": {
+      "card_payment": {
+        "en": "Card",
+        "es": "Tarjeta"
+      },
+      "card_close": {
+        "en": "Card close",
+        "es": "Cierre de tarjeta"
+      },
+      "mortgage": {
+        "en": "Mortgage",
+        "es": "Dividendo"
+      },
+      "bill": {
+        "en": "Bill",
+        "es": "Cuenta"
+      },
+      "declared_payment": {
+        "en": "Payment",
+        "es": "Pago"
+      },
+      "automatic_charge": {
+        "en": "Automatic charge",
+        "es": "Cargo automático"
+      },
+      "salary": {
+        "en": "Salary",
+        "es": "Sueldo"
+      },
+      "arrival": {
+        "en": "On its way",
+        "es": "Por llegar"
+      },
+      "holiday": {
+        "en": "Holiday",
+        "es": "Feriado"
+      },
+      "document": {
+        "en": "Document",
+        "es": "Documento"
+      }
+    },
+    "weekdayInitial": {
+      "0": {
+        "en": "S",
+        "es": "D"
+      },
+      "1": {
+        "en": "M",
+        "es": "L"
+      },
+      "2": {
+        "en": "T",
+        "es": "M"
+      },
+      "3": {
+        "en": "W",
+        "es": "X"
+      },
+      "4": {
+        "en": "T",
+        "es": "J"
+      },
+      "5": {
+        "en": "F",
+        "es": "V"
+      },
+      "6": {
+        "en": "S",
+        "es": "S"
+      }
+    },
+    "holidays": {
+      "new_year": {
+        "en": "New Year's Day",
+        "es": "Año Nuevo"
+      },
+      "good_friday": {
+        "en": "Good Friday",
+        "es": "Viernes Santo"
+      },
+      "holy_saturday": {
+        "en": "Holy Saturday",
+        "es": "Sábado Santo"
+      },
+      "labour_day": {
+        "en": "Labour Day",
+        "es": "Día Nacional del Trabajo"
+      },
+      "navy_day": {
+        "en": "Navy Day",
+        "es": "Día de las Glorias Navales"
+      },
+      "indigenous_peoples_day": {
+        "en": "National Indigenous Peoples' Day",
+        "es": "Día Nacional de los Pueblos Indígenas"
+      },
+      "saint_peter_and_paul": {
+        "en": "Saints Peter and Paul",
+        "es": "San Pedro y San Pablo"
+      },
+      "our_lady_of_mount_carmel": {
+        "en": "Our Lady of Mount Carmel",
+        "es": "Día de la Virgen del Carmen"
+      },
+      "assumption": {
+        "en": "Assumption of Mary",
+        "es": "Asunción de la Virgen"
+      },
+      "national_holidays_extra_day": {
+        "en": "Extra national holiday",
+        "es": "Feriado adicional de Fiestas Patrias"
+      },
+      "independence_day": {
+        "en": "Independence Day",
+        "es": "Independencia Nacional"
+      },
+      "army_day": {
+        "en": "Army Day",
+        "es": "Día de las Glorias del Ejército"
+      },
+      "meeting_of_two_worlds": {
+        "en": "Meeting of Two Worlds",
+        "es": "Encuentro de Dos Mundos"
+      },
+      "evangelical_churches_day": {
+        "en": "Evangelical and Protestant Churches Day",
+        "es": "Día de las Iglesias Evangélicas y Protestantes"
+      },
+      "all_saints_day": {
+        "en": "All Saints' Day",
+        "es": "Día de Todos los Santos"
+      },
+      "election_day": {
+        "en": "Election day",
+        "es": "Elecciones"
+      },
+      "primary_election_day": {
+        "en": "Primary election day",
+        "es": "Elecciones primarias"
+      },
+      "immaculate_conception": {
+        "en": "Immaculate Conception",
+        "es": "Inmaculada Concepción"
+      },
+      "christmas": {
+        "en": "Christmas",
+        "es": "Navidad"
+      }
+    }
+  },
   "sidebar": {
+    "calendar": {
+      "en": "Calendar",
+      "es": "Calendario"
+    },
     "dashboard": {
       "en": "Dashboard",
       "es": "Dashboard"

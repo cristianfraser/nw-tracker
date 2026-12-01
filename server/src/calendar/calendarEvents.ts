@@ -1,0 +1,322 @@
+/**
+ * The calendar's events (docs/calendar-plan.md §2.2): the only place an event is made. It adapts
+ * what other modules already built and never recomputes:
+ *
+ * - payments: «Próximos pagos»' own items (`collectUpcomingPaymentItems`), so the tile and the
+ *   calendar cannot disagree; the automatic declared payments as informational charges;
+ * - card closes: each active card's open facturación row from the cached billing detail (its close
+ *   and the bill so far), then the close of every later month through the window
+ *   (`closeDateForBillingMonth`), certainty by where the close comes from;
+ * - salary: the month in progress from the flows overview's cached income projection (never a
+ *   second simulation), later months as the pay day alone from the declared regimes;
+ * - holidays: the Chile table (`chileHolidayKey`);
+ * - arrivals: `pendingArrivalEvents`, empty until pending arrivals exist (plan phase C2).
+ *
+ * Amounts stay in their own currency; `calendarPayload.ts` converts them into the display unit.
+ */
+import type { CalendarCertainty, CalendarEventDto, CalendarEventKind, CalendarEventStatus } from "nw-tracker-contracts/dto";
+import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
+import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
+import { cardBillingCurrency } from "../cards/cardCurrencies.js";
+import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
+import { cardStoppedBilling } from "../cards/lifecycle.js";
+import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
+import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
+import { db } from "../db.js";
+import { buildFlowsOverviewPayload } from "../flowsOverview.js";
+import { HOME_CURRENCY } from "../displayUnits.js";
+import { groupExpectedPayDay, listIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
+import { chileHolidayKey } from "../marketHolidays.js";
+import { ufProjector } from "../ufProjection.js";
+import {
+  accountRoutePath,
+  collectUpcomingPaymentItems,
+  type AutomaticRecurringOccurrence,
+  type UpcomingPaymentItem,
+} from "../upcomingPayments.js";
+
+/**
+ * An event as built, before the display unit: the served event without `amount_in_unit`, plus what
+ * a card payment owes per currency (the unit converts each currency on its own, as «Próximos pagos» does).
+ */
+export type CalendarEvent = Omit<CalendarEventDto, "amount_in_unit"> & {
+  owed_by_currency: Record<string, number> | null;
+};
+
+/** The days the calendar covers: `from` and `to` inclusive (YYYY-MM-DD). */
+export type CalendarRange = { from: string; to: string };
+
+/** A day's status from its date alone (an overdue payment and a late arrival are set by their source). */
+function statusOfDate(date: string, today: string): CalendarEventStatus {
+  if (date === today) return "today";
+  if (date === addDaysIso(today, 1)) return "tomorrow";
+  return "upcoming";
+}
+
+const UPCOMING_KIND: Record<UpcomingPaymentItem["kind"], CalendarEventKind> = {
+  card: "card_payment",
+  mortgage: "mortgage",
+  hoa: "bill",
+  contribuciones: "bill",
+  recurring: "declared_payment",
+};
+
+/** How sure an upcoming item's due day is: a printed or declared day is fixed; the app's own day is estimated. */
+function upcomingDateCertainty(it: UpcomingPaymentItem): CalendarCertainty {
+  switch (it.kind) {
+    case "card":
+      return it.card?.pay_by_source === "derived" ? "estimated" : "fixed";
+    case "mortgage":
+      // The best UF day of the month, the app's choice.
+      return "estimated";
+    case "hoa":
+      // A statement on file states its day; a later month repeats the latest statement's.
+      return it.estimated ? "expected" : "fixed";
+    case "contribuciones":
+    case "recurring":
+      return "fixed";
+  }
+}
+
+function upcomingAmountCertainty(it: UpcomingPaymentItem): CalendarCertainty {
+  if (it.estimated) return "estimated";
+  // The open facturación still grows until its close.
+  if (it.card?.is_open_month) return "estimated";
+  return "fixed";
+}
+
+/** One «Próximos pagos» item as an event: same key, date and amount. */
+export function upcomingItemEvent(it: UpcomingPaymentItem, today: string): CalendarEvent {
+  const currency = it.card?.currency ?? HOME_CURRENCY;
+  return {
+    key: it.key,
+    kind: UPCOMING_KIND[it.kind],
+    date: it.due_iso,
+    date_kind: it.due_kind,
+    date_certainty: upcomingDateCertainty(it),
+    direction: "out",
+    amount: { value: it.amount, currency },
+    owed_by_currency: it.card ? { ...it.card.owed } : null,
+    amount_certainty: upcomingAmountCertainty(it),
+    counts_in_totals: true,
+    status: it.overdue ? "overdue" : statusOfDate(it.due_iso, today),
+    name: it.name,
+    detail: it.detail,
+    route_path: it.route_path,
+    source: { type: "upcoming_payment", ref: it.key },
+  };
+}
+
+/** An automatic declared payment still to be charged: informational (the card's bill counts it). */
+function automaticChargeEvent(o: AutomaticRecurringOccurrence, today: string): CalendarEvent | null {
+  if (o.status !== "upcoming" && o.status !== "overdue") return null;
+  return {
+    key: `automatic|${o.key}`,
+    kind: "automatic_charge",
+    date: o.due_iso,
+    date_kind: "on",
+    date_certainty: "fixed",
+    direction: "out",
+    amount: { value: o.amount_clp, currency: HOME_CURRENCY },
+    owed_by_currency: null,
+    amount_certainty: o.estimated ? "estimated" : "fixed",
+    counts_in_totals: false,
+    status: o.status === "overdue" ? "overdue" : statusOfDate(o.due_iso, today),
+    name: o.name,
+    detail: o.detail == null ? null : { kind: "text", text: o.detail },
+    route_path: null,
+    source: { type: "upcoming_payment", ref: o.key },
+  };
+}
+
+const CLOSE_CERTAINTY: Record<CcCloseSource, CalendarCertainty> = {
+  statement: "fixed",
+  feed: "fixed",
+  announced: "expected",
+  estimated: "estimated",
+};
+
+const accountNameStmt = db.prepare<[number], { name: string }>(`SELECT name FROM accounts WHERE id = ?`);
+
+function accountName(accountId: number): string {
+  const row = accountNameStmt.get(accountId);
+  if (!row) throw new Error(`calendar: account ${accountId} not found`);
+  return row.name;
+}
+
+/**
+ * Each card that still bills: its open facturación's close with the bill so far (the cached row the
+ * card page shows), then the close of every later month through the window, with no amount.
+ */
+function cardCloseEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  const lastMonth = range.to.slice(0, 7);
+  for (const accountId of listCreditCardMasterAccountIds()) {
+    if (cardStoppedBilling(accountId)) continue;
+    const name = accountName(accountId);
+    const frame = cardBillingCurrency(accountId);
+    const route = accountRoutePath(accountId);
+    const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(accountId).facturaciones);
+    const push = (billingMonth: string, date: string, source: CcCloseSource, billed: number | null) => {
+      if (date < today || date < range.from || date > range.to) return;
+      out.push({
+        key: `card_close|${accountId}|${billingMonth}`,
+        kind: "card_close",
+        date,
+        date_kind: "on",
+        date_certainty: CLOSE_CERTAINTY[source],
+        direction: "none",
+        amount: billed == null ? null : { value: billed, currency: frame },
+        owed_by_currency: null,
+        amount_certainty: billed == null ? null : "estimated",
+        counts_in_totals: false,
+        status: statusOfDate(date, today),
+        name,
+        detail: { kind: "billing_month", month: billingMonth },
+        route_path: route,
+        source: { type: "card_facturacion", ref: `${accountId}|${billingMonth}` },
+      });
+    };
+    let next = today.slice(0, 7);
+    if (open) {
+      push(open.billing_month, open.close_date_iso, open.close_date_source, open.facturado_total);
+      next = addCalendarMonths(open.billing_month, 1);
+    }
+    for (let month = next; month <= lastMonth; month = addCalendarMonths(month, 1)) {
+      const close = closeDateForBillingMonth(accountId, month);
+      push(month, close.close_iso, close.source, null);
+    }
+  }
+  return out;
+}
+
+/** The overview whose income projection the calendar reads (pesos; the payload converts). */
+const SALARY_OVERVIEW_UNIT = HOME_CURRENCY;
+
+/**
+ * The month in progress' expected salaries, read from the flows overview's cached projection (one
+ * per employer's payslip, until its net is received or its payslip is on file); later months in the
+ * window carry each expected payslip's pay day alone. Returns the events and how many salaries of
+ * the month in progress could not be simulated.
+ */
+function salaryEvents(today: string, range: CalendarRange): { events: CalendarEvent[]; errors: number } {
+  const events: CalendarEvent[] = [];
+  const currentMonth = today.slice(0, 7);
+  let errors = 0;
+  if (range.from.slice(0, 7) <= currentMonth && currentMonth <= range.to.slice(0, 7)) {
+    const projection = buildFlowsOverviewPayload(SALARY_OVERVIEW_UNIT, "split", null).income_projection;
+    if (projection) {
+      errors = projection.errors.length;
+      for (const s of projection.salaries) {
+        if (s.net_received) continue;
+        const key = `salary|${s.regime_ids.join(",")}|${projection.period_month}`;
+        events.push({
+          key,
+          kind: "salary",
+          date: s.expected_on,
+          date_kind: "on",
+          date_certainty: "expected",
+          direction: "in",
+          amount: { value: s.net, currency: SALARY_OVERVIEW_UNIT },
+          owed_by_currency: null,
+          amount_certainty: "estimated",
+          counts_in_totals: true,
+          status: s.late ? "late" : statusOfDate(s.expected_on, today),
+          name: s.employer_name,
+          detail: { kind: "salary", days_paid: s.days_paid },
+          route_path: null,
+          source: { type: "income_projection", ref: key },
+        });
+      }
+    }
+  }
+  const regimes = listIncomeRegimes();
+  if (regimes.length === 0) return { events, errors };
+  for (let month = addCalendarMonths(currentMonth, 1); month <= range.to.slice(0, 7); month = addCalendarMonths(month, 1)) {
+    if (month < range.from.slice(0, 7)) continue;
+    for (const group of payslipGroupsForMonth(regimes, month)) {
+      const date = groupExpectedPayDay(group.regimes, month);
+      const key = `salary|${group.regimes.map((r) => r.id).join(",")}|${month}`;
+      events.push({
+        key,
+        kind: "salary",
+        date,
+        date_kind: "on",
+        date_certainty: "expected",
+        direction: "in",
+        amount: null,
+        owed_by_currency: null,
+        amount_certainty: null,
+        counts_in_totals: false,
+        status: statusOfDate(date, today),
+        name: group.regimes[group.regimes.length - 1]!.employer_name,
+        detail: { kind: "pay_day" },
+        route_path: null,
+        source: { type: "income_regime", ref: key },
+      });
+    }
+  }
+  return { events, errors };
+}
+
+/** Every Chile holiday in the range (past days included: the calendar shows them). */
+function holidayEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  for (let day = range.from; day <= range.to; day = addDaysIso(day, 1)) {
+    const key = chileHolidayKey(day);
+    if (key == null) continue;
+    out.push({
+      key: `holiday|${day}`,
+      kind: "holiday",
+      date: day,
+      date_kind: "on",
+      date_certainty: "fixed",
+      direction: "none",
+      amount: null,
+      owed_by_currency: null,
+      amount_certainty: null,
+      counts_in_totals: false,
+      status: statusOfDate(day, today),
+      name: key,
+      detail: null,
+      route_path: null,
+      source: { type: "holiday_table", ref: day },
+    });
+  }
+  return out;
+}
+
+/**
+ * Money requested and not landed yet (docs/calendar-plan.md §2.3). No source yet: phase C2 adds
+ * `pendingArrivals.ts` (`listPendingArrivals(today)`) and maps each pending arrival here — kind
+ * `arrival`, direction `in`, `expected_on` as its date, status `late` past it.
+ */
+export function pendingArrivalEvents(_today: string, _range: CalendarRange): CalendarEvent[] {
+  return [];
+}
+
+export type CalendarEvents = {
+  events: CalendarEvent[];
+  /** Salaries of the month in progress the server could not simulate. */
+  income_projection_errors: number;
+};
+
+/**
+ * Every event from `today` through `range.to` (holidays from `range.from`): payments due, card
+ * closes, salaries, arrivals and holidays. A payment before the range is kept only when overdue.
+ */
+export function buildCalendarEvents(today: string, range: CalendarRange): CalendarEvents {
+  const collected = collectUpcomingPaymentItems(today, range.to.slice(0, 7), ufProjector());
+  const events: CalendarEvent[] = [];
+  for (const it of collected.items) events.push(upcomingItemEvent(it, today));
+  for (const o of collected.automatic) {
+    const e = automaticChargeEvent(o, today);
+    if (e) events.push(e);
+  }
+  events.push(...cardCloseEvents(today, range));
+  const salary = salaryEvents(today, range);
+  events.push(...salary.events);
+  events.push(...pendingArrivalEvents(today, range));
+  events.push(...holidayEvents(today, range));
+  return { events, income_projection_errors: salary.errors };
+}

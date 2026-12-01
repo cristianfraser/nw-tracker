@@ -1,0 +1,172 @@
+/**
+ * `GET /api/calendar`'s payload (docs/calendar-plan.md §2.4): the events of `buildCalendarEvents`
+ * placed on the days of each month, converted into the display unit by the rule «Próximos pagos»
+ * uses (`upcomingMonthsInUnit`: today's mid, each currency a card owes converted on its own, every
+ * figure rounded to the unit's coin), with the day and month totals of the events that count.
+ */
+import type { CalendarDayDto, CalendarDto, CalendarEventDto, CalendarEventKind } from "nw-tracker-contracts/dto";
+import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
+import { addCalendarMonths, addDaysIso, monthEndUtcYmd } from "nw-tracker-contracts";
+import { getAggregationCached } from "../cacheRegistry.js";
+import { cacheKeyCalendar } from "../cacheFamilies.js";
+import { chileCalendarTodayYmd } from "../chileDate.js";
+import { roundToCurrency } from "../displayUnits.js";
+import { InputError } from "../inputError.js";
+import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR, isChileBusinessDay } from "../marketHolidays.js";
+import { convertCurrency, type CurrencyCode } from "../rates.js";
+import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
+import { buildCalendarEvents, type CalendarEvent } from "./calendarEvents.js";
+
+/** The default window: the «Próximos pagos» horizon. */
+export const CALENDAR_DEFAULT_MONTHS = UPCOMING_PAYMENTS_HORIZON_MONTHS;
+export const CALENDAR_MAX_MONTHS = 12;
+
+
+/** Within a day: what needs attention first, then money in, then by kind, then name. */
+const KIND_ORDER: Record<CalendarEventKind, number> = {
+  salary: 0,
+  arrival: 1,
+  card_payment: 2,
+  mortgage: 3,
+  bill: 4,
+  declared_payment: 5,
+  automatic_charge: 6,
+  card_close: 7,
+  document: 8,
+  holiday: 9,
+};
+
+function compareEvents(a: CalendarEventDto, b: CalendarEventDto): number {
+  const urgent = (e: CalendarEventDto) => (e.status === "overdue" || e.status === "late" ? 0 : 1);
+  const inFirst = (e: CalendarEventDto) => (e.direction === "in" ? 0 : 1);
+  return (
+    urgent(a) - urgent(b) ||
+    inFirst(a) - inFirst(b) ||
+    KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+    a.name.localeCompare(b.name) ||
+    a.key.localeCompare(b.key)
+  );
+}
+
+/** Each event's amount in `unit` at `today`'s mid (`upcomingMonthsInUnit`'s rule). */
+export function calendarEventsInUnit(events: readonly CalendarEvent[], unit: CurrencyCode, today: string): CalendarEventDto[] {
+  const inUnit = (amount: number, from: CurrencyCode): number => {
+    const v = convertCurrency(amount, from, unit, today, { side: "mid" });
+    if (v == null || !Number.isFinite(v)) throw new Error(`calendar: no ${from}→${unit} rate on or before ${today}`);
+    return roundToCurrency(v, unit);
+  };
+  return events.map(({ owed_by_currency, ...e }) => {
+    let amountInUnit: number | null = null;
+    if (owed_by_currency != null) {
+      let sum = 0;
+      for (const [currency, owed] of Object.entries(owed_by_currency)) if (owed > 0) sum += inUnit(owed, currency);
+      amountInUnit = roundToCurrency(sum, unit);
+    } else if (e.amount != null) {
+      amountInUnit = inUnit(e.amount.value, e.amount.currency);
+    }
+    return { ...e, amount_in_unit: amountInUnit };
+  });
+}
+
+/** ISO weekday (1 = Monday … 7 = Sunday). */
+function isoWeekday(ymd: string): CalendarDayDto["weekday"] {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const w = new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay();
+  return (w === 0 ? 7 : w) as CalendarDayDto["weekday"];
+}
+
+/** Validates the window and gives its first and last day. */
+export function calendarRange(fromMonth: string, months: number, today: string): { from: string; to: string } {
+  if (!/^\d{4}-\d{2}$/.test(fromMonth)) throw new InputError(`from must be YYYY-MM, got ${fromMonth}`);
+  if (!Number.isInteger(months) || months < 1 || months > CALENDAR_MAX_MONTHS) {
+    throw new InputError(`months must be 1–${CALENDAR_MAX_MONTHS}, got ${months}`);
+  }
+  if (fromMonth < today.slice(0, 7)) throw new InputError(`the calendar looks forward: from ${fromMonth} is before ${today.slice(0, 7)}`);
+  const lastMonth = addCalendarMonths(fromMonth, months - 1);
+  if (Number(lastMonth.slice(0, 4)) > CHILE_HOLIDAYS_COVERED_THROUGH_YEAR) {
+    throw new InputError(`Chile holidays are listed through ${CHILE_HOLIDAYS_COVERED_THROUGH_YEAR}; ${lastMonth} is past them`);
+  }
+  return { from: `${fromMonth}-01`, to: monthEndUtcYmd(lastMonth) };
+}
+
+/**
+ * The calendar for `months` months from `fromMonth`, built for `today`: every day of each month,
+ * each with its holiday and its events; an overdue payment or a late arrival on today (and in
+ * `overdue` for a payment); nothing else on a past day.
+ */
+export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, months: number, today: string): CalendarDto {
+  const range = calendarRange(fromMonth, months, today);
+  const built = buildCalendarEvents(today, range);
+  const events = calendarEventsInUnit(built.events, unit, today);
+  const byDay = new Map<string, CalendarEventDto[]>();
+  const holidays = new Map<string, string>();
+  const overdue: CalendarEventDto[] = [];
+  for (const e of events) {
+    if (e.kind === "holiday") {
+      holidays.set(e.date, e.name);
+      continue;
+    }
+    const pastDue = e.status === "overdue" || e.status === "late";
+    if (e.status === "overdue") overdue.push(e);
+    const day = pastDue ? today : e.date;
+    if (day < today || day < range.from || day > range.to) continue;
+    byDay.set(day, [...(byDay.get(day) ?? []), e]);
+  }
+  const outMonths: CalendarDto["months"] = [];
+  const weekEnd = addDaysIso(today, 6);
+  let weekOut = 0;
+  let weekIn = 0;
+  for (let m = 0; m < months; m++) {
+    const month = addCalendarMonths(fromMonth, m);
+    const last = monthEndUtcYmd(month);
+    const days: CalendarDayDto[] = [];
+    let monthOut = 0;
+    let monthIn = 0;
+    for (let day = `${month}-01`; day <= last; day = addDaysIso(day, 1)) {
+      const dayEvents = (byDay.get(day) ?? []).sort(compareEvents);
+      let out = 0;
+      let inn = 0;
+      for (const e of dayEvents) {
+        if (!e.counts_in_totals || e.amount_in_unit == null) continue;
+        if (e.direction === "out") out += e.amount_in_unit;
+        else if (e.direction === "in") inn += e.amount_in_unit;
+      }
+      out = roundToCurrency(out, unit);
+      inn = roundToCurrency(inn, unit);
+      monthOut += out;
+      monthIn += inn;
+      if (day >= today && day <= weekEnd) {
+        weekOut += out;
+        weekIn += inn;
+      }
+      const holidayKey = holidays.get(day) ?? null;
+      days.push({
+        date: day,
+        weekday: isoWeekday(day),
+        bank_day: isChileBusinessDay(day),
+        holiday: holidayKey == null ? null : { key: holidayKey },
+        out_total: out,
+        in_total: inn,
+        events: dayEvents,
+      });
+    }
+    outMonths.push({ month, out_total: roundToCurrency(monthOut, unit), in_total: roundToCurrency(monthIn, unit), days });
+  }
+  return {
+    schema_version: DTO_SCHEMA_VERSIONS.calendar,
+    unit,
+    today,
+    months: outMonths,
+    next_seven_days: { out_total: roundToCurrency(weekOut, unit), in_total: roundToCurrency(weekIn, unit) },
+    overdue: overdue.sort(compareEvents),
+    income_projection_errors: built.income_projection_errors,
+  };
+}
+
+/** The served calendar for Chile today, cached per unit and window (`calendar|…`). */
+export function buildCalendarPayload(unit: CurrencyCode, fromMonth: string, months: number): CalendarDto {
+  const today = chileCalendarTodayYmd();
+  // Refuse a bad window before it becomes a cache key.
+  calendarRange(fromMonth, months, today);
+  return getAggregationCached(cacheKeyCalendar(unit, fromMonth, months), () => buildCalendarPayloadFor(unit, fromMonth, months, today));
+}

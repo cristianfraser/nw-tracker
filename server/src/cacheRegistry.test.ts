@@ -5,6 +5,7 @@ import {
   cacheKeyAccountMonthlyPerf,
   cacheKeyCcBillingDetail,
   cacheKeyCcBillingPart,
+  cacheKeyCalendar,
   cacheKeyCheckingBalance,
   cacheKeyDashboardPageBundle,
   cacheKeyFlowsInputs,
@@ -62,6 +63,7 @@ const SAMPLE_KEYS: Record<CacheFamilyName, string> = {
   flows_overview: "flows.overview|vitest",
   flows_inputs: cacheKeyFlowsInputs("vitest"),
   checking_balance: cacheKeyCheckingBalance(1, "2026-01-01", "2026-01-01"),
+  calendar: cacheKeyCalendar("clp", "2026-12", 6),
 };
 
 const FAMILY_NAMES = Object.keys(CACHE_FAMILIES) as CacheFamilyName[];
