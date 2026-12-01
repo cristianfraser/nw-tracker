@@ -24,6 +24,7 @@
  * Leaf module by design (db + the date parser only): the funnel imports it, so it must import
  * nothing that leads back to the funnel.
  */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
 import { parseDdMmYyToIso, stripBciTerminalSuffix } from "nw-tracker-contracts";
@@ -142,7 +143,8 @@ export function learnBranchForPendingReceipt(receipt: PendingBranchReceipt): Bra
   const rows: CandidateLine[] = findLines({
     accountId: receipt.card_line_account_id,
     installmentFlag: 0,
-    amountClp: receipt.card_paid_clp,
+    currency: HOME_CURRENCY, // a grocery receipt's card payment is pesos by source
+    amount: receipt.card_paid_clp,
     excludeLineIds: learnedLineIds,
     order: "line",
   }).map((l) => ({ id: l.line_id, merchant: l.merchant, transaction_date: l.transaction_date, posting_date: l.posting_date, raw_line: l.raw_line }));

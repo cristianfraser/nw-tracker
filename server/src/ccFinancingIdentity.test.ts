@@ -17,7 +17,6 @@ import { statementDatesForFacturacion } from "./cards/facturacionByStatementDate
 import { listCcStatementLinesForStatement, listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { storedPairRate } from "./rates.js";
-import { lineAmountClpSql } from "./cards/lineAmountSql.js";
 
 /** The section-3 charges the statements of one facturación print, in pesos. */
 function statementSection3ChargesClp(accountId: number, billingMonth: string): number {
@@ -27,14 +26,14 @@ function statementSection3ChargesClp(accountId: number, billingMonth: string): n
     if (!dates.has(st.statement_date)) continue;
     for (const line of listCcStatementLinesForStatement(st.id)) {
       if (line.installment_flag) continue;
+      // A statement's lines are in its currency; its section-3 rules are its document's.
+      const amt = line.currency === st.currency ? line.amount ?? 0 : 0;
       if (st.currency === "usd") {
-        const amt = line.amount_usd ?? 0;
         if (!isUsdSection3FinancingChargeMerchant(line.merchant, amt) || amt <= 0) continue;
         const fx = storedPairRate("usd", "clp", debtFrameFxDateIso(accountId, st.statement_date));
         if (!fx || !(fx.mid > 0)) throw new Error(`no USD/CLP rate for the ${st.statement_date} charges`);
         sum += Math.round(amt * fx.mid);
       } else {
-        const amt = line.amount_clp ?? 0;
         if (!isClpSection3FinancingChargeMerchant(line.merchant) || amt <= 0) continue;
         sum += amt;
       }
@@ -59,7 +58,7 @@ beforeAll(() => {
     .prepare(
       `SELECT s.id, s.account_id, l.transaction_date FROM cc_statements s
        JOIN cc_statement_lines l ON l.statement_id = s.id
-       WHERE s.currency = 'clp' AND l.installment_flag = 0 AND ${lineAmountClpSql("l")} > 0
+       WHERE s.currency = 'clp' AND l.installment_flag = 0 AND l.currency = 'clp' AND l.amount > 0
        ORDER BY s.statement_date DESC, l.id LIMIT 1`
     )
     .get() as { id: number; account_id: number; transaction_date: string } | undefined;

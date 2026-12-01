@@ -436,7 +436,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     owed,
     remainderByMonth: installmentRemainderByFacturacion(accountId, owed.last_closed_billing_month, today, billingCurrency).map((m) => ({
       billing_month: m.billing_month,
-      amount: m.amount_clp,
+      amount: m.amount,
     })),
     openCuotas: openCuotasOf(accountId, facturaciones),
     streamRemainders: new Map(
@@ -444,7 +444,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
         currency,
         installmentRemainderByFacturacion(accountId, owed.last_closed_billing_month, today, currency).map((m) => ({
           billing_month: m.billing_month,
-          amount: m.amount_clp,
+          amount: m.amount,
         })),
       ])
     ),

@@ -23,7 +23,7 @@ import { statementLineDateIso } from "../ccInstallmentPayBy.js";
 import { adoptFlow, flowExists, rowFlowId } from "./flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
-import { lineAmountClpSql, lineAmountUsdSql } from "../cards/lineAmountSql.js";
+import { legacySlotsOfStoredLine } from "../cards/statementStorage.js";
 
 export type CcLineIdentitySource = {
   account_id: number;
@@ -31,8 +31,9 @@ export type CcLineIdentitySource = {
   transaction_date: string | null;
   posting_date: string | null;
   merchant: string | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
+  /** The line's amount, in its own currency (`line_currency`). */
+  amount: number | null;
+  line_currency: string;
   installment_flag: number;
   nro_cuota_current: number | null;
   nro_cuota_total: number | null;
@@ -80,13 +81,19 @@ export function merchantLettersAndDigits(merchant: string | null): string {
     .replace(/[^A-Z0-9]/g, "");
 }
 
+/**
+ * A line's re-import identity. Its amount part is the stored line's legacy two-slot view
+ * (`legacySlotsOfStoredLine`: pesos, dollar cents), kept as it was: a line in a third currency
+ * carries no amount in it, and reading `amount` there would change which of its lines pair.
+ */
 export function ccLineIdentity(row: CcLineIdentitySource): string {
-  const usdCents = row.amount_usd == null ? "" : String(Math.round(row.amount_usd * 100));
+  const slots = legacySlotsOfStoredLine({ amount: row.amount, currency: row.line_currency, cuota_amount: null });
+  const usdCents = slots.amount_usd == null ? "" : String(Math.round(slots.amount_usd * 100));
   return [
     row.account_id,
     row.currency,
     statementLineDateIso(row) ?? "",
-    row.amount_clp ?? "",
+    slots.amount_clp ?? "",
     usdCents,
     row.installment_flag,
     row.nro_cuota_current ?? "",
@@ -115,7 +122,7 @@ export function ccLineRefFromRow(
 
 export const CC_LINE_REF_SELECT = `
   SELECT l.id, s.account_id, s.currency, l.transaction_date, l.posting_date, l.merchant,
-         ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, l.installment_flag, l.nro_cuota_current, l.nro_cuota_total,
+         l.amount, l.currency AS line_currency, l.installment_flag, l.nro_cuota_current, l.nro_cuota_total,
          l.parser_row_id, l.flow_id
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id`;

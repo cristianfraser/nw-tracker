@@ -37,7 +37,6 @@ import { amountIsPrincipalOrOneCuota, installmentMerchantStemsMatch } from "../m
 import { addCalendarMonths, normalizeMerchantText, parseDdMmYyToIso, parseYearMonth, stripBciTerminalSuffix, isCcUsdDebtAbonoMerchant } from "nw-tracker-contracts";
 import { paymentStatementMonthYm } from "./statementMonth.js";
 import { billingMonthContainingPurchase, lastPdfBillingMonthForAccount } from "./facturacion.js";
-import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql, lineCuotaUsdSql } from "./lineAmountSql.js";
 
 /** A plan as the line matchers read it (`cc_installment_purchases`). */
 export type CardPlanForMatching = {
@@ -83,7 +82,7 @@ export type CardOneShotLine = {
   transaction_date: string | null;
   posting_date: string | null;
   /** The line's amount in its own `currency` (a plan matches it only in that currency). */
-  amount_clp: number;
+  amount: number;
   currency: string;
   purchase_date_iso: string | null;
 };
@@ -261,8 +260,8 @@ export function withOwnLines<P extends Omit<CardPlanForMatching, "cuota_split" |
 }
 
 /** What makes two one-shot lines two charges rather than one rendered twice: the exact merchant text and the pesos. */
-export function oneShotLineRendering(merchant: string | null, amountClp: number): string {
-  return `${normalizeMerchantText(merchant)}|${Math.abs(Math.trunc(amountClp))}`;
+export function oneShotLineRendering(merchant: string | null, amount: number): string {
+  return `${normalizeMerchantText(merchant)}|${Math.abs(Math.trunc(amount))}`;
 }
 
 /**
@@ -356,17 +355,17 @@ export function purchaseDateIsoFromLine(transaction_date: string | null, posting
  * A one-shot line represents a plan's purchase when it is in the plan's currency (a plan is a
  * contract in its statement's currency), its amount is the full principal or a single cuota (the bank
  * lists the purchase at its total, then re-lists the cuota that will post), the merchants match and,
- * when the line has a date, it is the plan's purchase date. `amountClp` is in `currency`.
+ * when the line has a date, it is the plan's purchase date. `amount` is in `currency`.
  */
 export function planMatchesOneShotLine(
   plan: CardPlanForMatching,
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number,
+  amount: number,
   currency: string
 ): boolean {
   if (plan.currency !== currency) return false;
-  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp, plan.currency, plan.cuota_split, plan.printed_cuotas)) {
+  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amount, plan.currency, plan.cuota_split, plan.printed_cuotas)) {
     return false;
   }
   if (!merchantsMatchForCrossDedupe(plan.merchant, merchant)) return false;
@@ -379,10 +378,10 @@ export function findPlanForOneShotLine(
   accountId: number,
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number,
+  amount: number,
   currency: string
 ): CardPlanForMatching | null {
-  return findPlanAmong(listPlansForLineMatching(accountId), merchant, purchaseDateIso, amountClp, currency);
+  return findPlanAmong(listPlansForLineMatching(accountId), merchant, purchaseDateIso, amount, currency);
 }
 
 /** {@link findPlanForOneShotLine} over given plans (one per identity, as the matchers read them). */
@@ -390,10 +389,10 @@ export function findPlanAmong<P extends CardPlanForMatching>(
   plans: readonly P[],
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number,
+  amount: number,
   currency: string
 ): P | null {
-  const abs = Math.abs(roundToCurrency(amountClp, currency));
+  const abs = Math.abs(roundToCurrency(amount, currency));
   if (abs <= 0) return null;
   for (const p of plans) {
     if (planMatchesOneShotLine(p, merchant, purchaseDateIso, abs, currency)) return p;
@@ -484,7 +483,7 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
       merchant: r.merchant,
       transaction_date: r.transaction_date,
       posting_date: r.posting_date,
-      amount_clp: amount,
+      amount,
       currency: r.currency,
       purchase_date_iso: purchaseDateIsoFromLine(r.transaction_date, r.posting_date),
     });
@@ -533,7 +532,7 @@ export function oneShotLinesSupersededByPlans(accountId: number): Map<number, Ca
  * it too.
  */
 export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
-  lines: readonly Pick<CardOneShotLine, "statement_line_id" | "merchant" | "purchase_date_iso" | "amount_clp" | "currency">[],
+  lines: readonly Pick<CardOneShotLine, "statement_line_id" | "merchant" | "purchase_date_iso" | "amount" | "currency">[],
   plans: readonly P[]
 ): Map<number, P> {
   const superseded = new Map<number, P>();
@@ -546,14 +545,14 @@ export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
       const line = byId.get(id);
       if (!line) continue;
       superseded.set(id, p);
-      taken.add(`${p.id}|${oneShotLineRendering(line.merchant, line.amount_clp)}`);
+      taken.add(`${p.id}|${oneShotLineRendering(line.merchant, line.amount)}`);
     }
   }
   for (const line of [...lines].sort((a, b) => a.statement_line_id - b.statement_line_id)) {
     if (superseded.has(line.statement_line_id)) continue;
-    const rendering = oneShotLineRendering(line.merchant, line.amount_clp);
+    const rendering = oneShotLineRendering(line.merchant, line.amount);
     for (const p of plans) {
-      if (!planMatchesOneShotLine(p, line.merchant, line.purchase_date_iso, line.amount_clp, line.currency)) continue;
+      if (!planMatchesOneShotLine(p, line.merchant, line.purchase_date_iso, line.amount, line.currency)) continue;
       const slot = `${p.id}|${rendering}`;
       if (taken.has(slot)) continue;
       taken.add(slot);
@@ -703,20 +702,16 @@ export type CardLine = {
   merchant: string | null;
   transaction_date: string | null;
   posting_date: string | null;
-  /** The line's amount as stored (the legacy `amount_clp` / `amount_usd` value), in its own `currency` (migration 319). */
+  /** The line's amount as stored, in its own `currency` (migration 319). */
   amount: number | null;
   currency: string;
   /** A cuota line's cuota, in `currency`. */
   cuota_amount: number | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
   amount_orig: number | null;
   orig_currency: string | null;
   installment_flag: number;
   nro_cuota_current: number | null;
   nro_cuota_total: number | null;
-  valor_cuota_mensual_clp: number | null;
-  valor_cuota_mensual_usd: number | null;
   cuota_purchase_kind: string | null;
   /** The stored line kind (`cards/lineKinds.ts`, migration 276). */
   kind: string | null;
@@ -730,10 +725,8 @@ export type CardLine = {
 
 const CARD_LINE_COLUMNS = `l.id AS line_id, s.id AS statement_id, s.account_id, s.statement_date,
   s.currency AS statement_currency, s.source_pdf, s.source_kind, l.merchant, l.transaction_date,
-  l.posting_date, l.amount, l.currency, l.cuota_amount, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd,
-  l.amount_orig, l.orig_currency, l.installment_flag,
-  l.nro_cuota_current, l.nro_cuota_total, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
-  l.cuota_purchase_kind, l.kind, l.origin_card_last4, l.dedupe_key, l.parser_row_id, l.raw_line, l.flow_id`;
+  l.posting_date, l.amount, l.currency, l.cuota_amount, l.amount_orig, l.orig_currency, l.installment_flag,
+  l.nro_cuota_current, l.nro_cuota_total, l.cuota_purchase_kind, l.kind, l.origin_card_last4, l.dedupe_key, l.parser_row_id, l.raw_line, l.flow_id`;
 
 // ---------------------------------------------------------------------------------------------
 // View 7 — the merchant / amount search for the matchers of other domains
@@ -742,10 +735,10 @@ const CARD_LINE_COLUMNS = `l.id AS line_id, s.id AS statement_id, s.account_id, 
 /** What {@link findLines} filters on; every field narrows, none set means every line. */
 export type FindLinesQuery = {
   accountId?: number;
-  /** Exact stored peso amount. */
-  amountClp?: number;
-  /** Sign of the stored peso amount: `positive` > 0, `negative` < 0, `present` not null. */
-  amountClpSign?: "positive" | "negative" | "present";
+  /** Lines in this currency only (the line's own `currency`). */
+  currency?: string;
+  /** Exact stored amount, in the line's own currency (pair it with `currency`). */
+  amount?: number;
   /** Sign of the line's stored amount in its own currency: `positive` > 0, `negative` < 0. */
   amountSign?: "positive" | "negative";
   /** Lines in their card's billing frame currency only (`cardBillingCurrency`): their amount is a frame amount. */
@@ -784,13 +777,14 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
     where.push("s.account_id = ?");
     params.push(q.accountId);
   }
-  if (q.amountClp != null) {
-    where.push(`${lineAmountClpSql("l")} = ?`);
-    params.push(q.amountClp);
+  if (q.currency != null) {
+    where.push("l.currency = ?");
+    params.push(q.currency);
   }
-  if (q.amountClpSign === "positive") where.push(`${lineAmountClpSql("l")} > 0`);
-  if (q.amountClpSign === "negative") where.push(`${lineAmountClpSql("l")} < 0`);
-  if (q.amountClpSign === "present") where.push(`${lineAmountClpSql("l")} IS NOT NULL`);
+  if (q.amount != null) {
+    where.push("l.amount = ?");
+    params.push(q.amount);
+  }
   if (q.amountSign === "positive") where.push("l.amount > 0");
   if (q.amountSign === "negative") where.push("l.amount < 0");
   if (q.installmentFlag != null) {
@@ -1156,12 +1150,8 @@ export type DebtEventLine = {
   /** The line's amount in its own currency (migration 319). */
   amount: number | null;
   currency: string;
-  amount_clp: number | null;
-  amount_usd: number | null;
   statement_currency: string;
   installment_flag: number;
-  valor_cuota_mensual_clp: number | null;
-  valor_cuota_mensual_usd: number | null;
   transaction_date: string | null;
   posting_date: string | null;
   statement_date: string;
@@ -1189,9 +1179,8 @@ function backdatedPostingCutoffIso(closeIso: string): string {
 export function debtEventLines(accountId: number): DebtEventLine[] {
   const rows = db
     .prepare(
-      `SELECT l.id, l.statement_id, l.kind, l.merchant, l.amount, l.currency, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, s.currency AS statement_currency,
-              l.installment_flag, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
-              l.transaction_date, l.posting_date, s.statement_date, l.dedupe_key
+      `SELECT l.id, l.statement_id, l.kind, l.merchant, l.amount, l.currency, s.currency AS statement_currency,
+              l.installment_flag, l.transaction_date, l.posting_date, s.statement_date, l.dedupe_key
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND l.installment_flag = 0`
@@ -1229,12 +1218,8 @@ export type BilledLine = {
   /** The stored line kind (`cards/lineKinds.ts`, migration 276). */
   kind: string | null;
   merchant: string | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
   statement_currency: string;
   installment_flag: number;
-  valor_cuota_mensual_clp: number | null;
-  valor_cuota_mensual_usd: number | null;
   /** What the line stores, in its own currency (a third currency reads NULL in the four above). */
   amount: number | null;
   currency: string;
@@ -1249,9 +1234,8 @@ export type BilledLine = {
 export function billedOneShotLines(accountId: number, statementDate: string): BilledLine[] {
   const rows = db
     .prepare(
-      `SELECT l.id, l.kind, l.merchant, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, s.currency AS statement_currency,
-              l.installment_flag, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
-              l.amount, l.currency, l.cuota_amount
+      `SELECT l.id, l.kind, l.merchant, s.currency AS statement_currency,
+              l.installment_flag, l.amount, l.currency, l.cuota_amount
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND s.statement_date = ? AND l.installment_flag = 0`
@@ -1265,9 +1249,7 @@ export function billedOneShotLines(accountId: number, statementDate: string): Bi
 export function linesOfClose(accountId: number, statementDate: string): BilledLine[] {
   return db
     .prepare(
-      `SELECT l.id, l.kind, l.merchant, l.installment_flag, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd,
-              s.currency AS statement_currency,
-              ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
+      `SELECT l.id, l.kind, l.merchant, l.installment_flag, s.currency AS statement_currency,
               l.amount, l.currency, l.cuota_amount
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
@@ -1286,9 +1268,7 @@ export function billingLinesOfStatement(
 ): (BilledLine & { account_id: number; statement_date: string })[] {
   return db
     .prepare(
-      `SELECT l.id, l.kind, l.merchant, l.installment_flag, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd,
-              s.currency AS statement_currency,
-              ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
+      `SELECT l.id, l.kind, l.merchant, l.installment_flag, s.currency AS statement_currency,
               l.amount, l.currency, l.cuota_amount, s.account_id, s.statement_date
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
@@ -1305,8 +1285,6 @@ export type StatementLineSummary = {
   /** The line's amount in its own `currency` (migration 319). */
   amount: number | null;
   currency: string;
-  amount_clp: number | null;
-  amount_usd: number | null;
   transaction_date: string | null;
   posting_date: string | null;
 };
@@ -1314,7 +1292,7 @@ export type StatementLineSummary = {
 export function linesOfStatement(statementId: number): StatementLineSummary[] {
   return db
     .prepare(
-      `SELECT id, kind, merchant, amount, currency, ${lineAmountClpSql("")} AS amount_clp, ${lineAmountUsdSql("")} AS amount_usd, transaction_date, posting_date FROM cc_statement_lines WHERE statement_id = ?`
+      `SELECT id, kind, merchant, amount, currency, transaction_date, posting_date FROM cc_statement_lines WHERE statement_id = ?`
     )
     .all(statementId) as StatementLineSummary[];
 }
@@ -1382,16 +1360,12 @@ export type CardExpenseEvidenceLine = {
   currency: string;
   /** A cuota line's cuota, in `currency`. */
   cuota_amount: number | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
   amount_orig: number | null;
   orig_currency: string | null;
   merchant: string | null;
   installment_flag: number;
   nro_cuota_current: number | null;
   nro_cuota_total: number | null;
-  valor_cuota_mensual_clp: number | null;
-  valor_cuota_mensual_usd: number | null;
   cuota_purchase_kind: CcCuotaPurchaseKind | null;
   kind: string | null;
 };
@@ -1409,9 +1383,9 @@ export function expenseEvidenceLines(accountIds: readonly number[]): CardExpense
               s.currency AS statement_currency, s.card_last4 AS primary_card_last4,
               l.transaction_date, l.posting_date, l.origin_card_last4, l.parser_row_id,
               l.amount, l.currency, l.cuota_amount,
-              ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, l.amount_orig, l.orig_currency, l.merchant, l.installment_flag,
+              l.amount_orig, l.orig_currency, l.merchant, l.installment_flag,
               l.nro_cuota_current, l.nro_cuota_total,
-              ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd, l.cuota_purchase_kind, l.kind
+              l.cuota_purchase_kind, l.kind
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id IN (${accountIds.map(() => "?").join(",")})

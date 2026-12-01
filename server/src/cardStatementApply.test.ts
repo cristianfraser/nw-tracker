@@ -6,7 +6,6 @@ import { cardIssuerStatementSchema, type CardIssuerStatementPayload, type CardSt
 import { applyCardStatement } from "./cardStatementApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { db } from "./db.js";
-import { lineAmountClpSql, lineAmountUsdSql } from "./cards/lineAmountSql.js";
 import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
 
 const BANK_ACCOUNT = "800000007311";
@@ -131,13 +130,13 @@ describe("applyCardStatement", () => {
     else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
   });
 
-  function linesOf(currency: "clp" | "usd"): { merchant: string; amount_clp: number | null; amount_usd: number | null }[] {
+  function linesOf(currency: "clp" | "usd"): { merchant: string; amount: number | null; currency: string }[] {
     return db
       .prepare(
-        `SELECT l.merchant, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.merchant, l.amount, l.currency FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
           WHERE s.account_id = ? AND s.statement_date = '24/09/2026' AND s.currency = ? ORDER BY l.merchant`
       )
-      .all(accountId, currency) as { merchant: string; amount_clp: number | null; amount_usd: number | null }[];
+      .all(accountId, currency) as { merchant: string; amount: number | null; currency: string }[];
   }
 
   it("reports a write in a rolled-back run, then writes both currencies and verifies them", () => {
@@ -153,10 +152,10 @@ describe("applyCardStatement", () => {
     expect(written.written).toEqual({ currencies: ["clp", "usd"], lines_inserted: 3, lines_restated: 0, removed_without_pair: [] });
     // The payment folds into the header; the cuota line carries its purchase's total.
     expect(linesOf("clp")).toEqual([
-      { merchant: "VITEST MERCADO", amount_clp: 12_000, amount_usd: null },
-      { merchant: "VITEST MUEBLES", amount_clp: 30_000, amount_usd: null },
+      { merchant: "VITEST MERCADO", amount: 12_000, currency: "clp" },
+      { merchant: "VITEST MUEBLES", amount: 30_000, currency: "clp" },
     ]);
-    expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount_clp: 0, amount_usd: 12.5 }]);
+    expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount: 12.5, currency: "usd" }]);
     const header = db
       .prepare(`SELECT monto_facturado, monto_pagado_anterior, monto_pagado_anterior_date, next_period_to FROM cc_statements WHERE account_id = ? AND statement_date = '24/09/2026' AND currency = 'clp'`)
       .get(accountId);
@@ -185,7 +184,7 @@ describe("applyCardStatement", () => {
       ["clp", "written", "json"],
       ["usd", "written", "json"],
     ]);
-    expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount_clp: 0, amount_usd: 13.5 }]);
+    expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount: 13.5, currency: "usd" }]);
   });
 
   it("only cross-checks a close a PDF holds, and names an unexplained difference", () => {
@@ -292,7 +291,7 @@ describe("applyCardStatement", () => {
         ["usd", "written"],
       ]);
       expect(rowOf(cloud)!.source_pdf).toBe("statement_json");
-      expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount_clp: 0, amount_usd: 12.5 }]);
+      expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount: 12.5, currency: "usd" }]);
     });
 
     it("skips a dollar statement whose every line an earlier real statement already billed", () => {
@@ -325,7 +324,7 @@ describe("applyCardStatement", () => {
       expect(rewritten.written).toEqual({ currencies: ["clp", "usd"], lines_inserted: 0, lines_restated: 3, removed_without_pair: [] });
       expect([idOf("VITEST MUEBLES"), idOf("VITEST CLOUD")]).toEqual(kept);
       expect(idOf("VITEST MERCADO")).toBe(changedBefore);
-      expect(linesOf("clp")[0]).toEqual({ merchant: "VITEST MERCADO", amount_clp: 12_500, amount_usd: null });
+      expect(linesOf("clp")[0]).toEqual({ merchant: "VITEST MERCADO", amount: 12_500, currency: "clp" });
     });
   });
 });

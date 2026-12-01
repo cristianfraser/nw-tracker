@@ -17,7 +17,7 @@ import {
   jsonStatementsSupersededByPdf,
   loanChainPlanFacts,
 } from "../ccInstallmentLedgerMerge.js";
-import { canonicalLineDedupeKeys, storedCardLineAmounts, storedLineColumns } from "./statementStorage.js";
+import { canonicalLineDedupeKeys, storedLineColumns } from "./statementStorage.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
 import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
@@ -118,7 +118,7 @@ export function loadCardStatementLinePlanInput(
        WHERE s.account_id = ? ORDER BY l.id`
     )
     .all(accountId) as FileLineRow[];
-  const planAmount = new Map(listOneShotLinesForAccount(accountId).map((l) => [l.statement_line_id, l.amount_clp]));
+  const planAmount = new Map(listOneShotLinesForAccount(accountId).map((l) => [l.statement_line_id, l.amount]));
   const afterHeaders = readFactsAfterHeaders(accountId, statements, byStmt, json.supersededJsonStatementIds, replaceKeys, headersOnFile);
   const replacedStatementIds = afterHeaders.replacedStatementIds;
   const refRows = new Map(
@@ -223,7 +223,6 @@ export function loadCardStatementLinePlanInput(
           parser_row_id: columns.parser_row_id,
           plan_match_amount: oneShotAmount != null && oneShotAmount > 0 ? oneShotAmount : null,
           raw_dedupe_keys: canonicalLineDedupeKeys(cardGroup, line),
-          amount_clp: storedCardLineAmounts(line).amount_clp,
           date_iso: line.transaction_date ?? line.posting_date ?? null,
         };
       }),

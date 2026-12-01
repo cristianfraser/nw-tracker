@@ -78,7 +78,7 @@ describe("purchases: a plan's first cuota month", () => {
  * unverified split is not the only way in.
  */
 describe("a re-listed cuota is superseded by its plan", () => {
-  const line = (amount: number) => [{ statement_line_id: 7, merchant: "TIENDA EJEMPLO", purchase_date_iso: "2026-06-30", amount_clp: amount, currency: "clp" }];
+  const line = (amount: number) => [{ statement_line_id: 7, merchant: "TIENDA EJEMPLO", purchase_date_iso: "2026-06-30", amount, currency: "clp" }];
   const supersedes = (p: CardPlanForMatching, amount: number) => oneShotLinesSupersededAmong(line(amount), [p]).has(7);
 
   it("an interest plan's re-listed cuota, through the cuotas printed for it", () => {

@@ -80,29 +80,28 @@ type InstallmentLine = {
   posting_date: string | null;
   nro_cuota_total: number | null;
   nro_cuota_current: number | null;
-  amount_clp: number | null;
-  valor_cuota_mensual_clp: number | null;
+  frame_amount: number | null;
+  frame_cuota_amount: number | null;
 };
 
 /**
  * The statement's cuota lines with their contract figures in the card's billing frame, the currency
  * a plan states (`cc_installment_purchases.total_amount` + `currency`): a frame line's own amount
  * and cuota, a line in any other currency at the stored close of the statement's date
- * (`debtFrameAmount` — amounts are only compared here), which throws when no rate is on file. The
- * `_clp` field names are the legacy view's: the figures are in `frame`.
+ * (`debtFrameAmount` — amounts are only compared here), which throws when no rate is on file.
  */
 function installmentLinesForStatement(statementId: number, statementDate: string, frame: string): InstallmentLine[] {
-  const rows = listInstallmentLinesForStatement.all(statementId) as (Omit<InstallmentLine, "amount_clp" | "valor_cuota_mensual_clp"> & {
+  const rows = listInstallmentLinesForStatement.all(statementId) as (Omit<InstallmentLine, "frame_amount" | "frame_cuota_amount"> & {
     amount: number | null;
     currency: string;
     cuota_amount: number | null;
   })[];
   return rows.map(({ amount, currency, cuota_amount, ...line }) => {
-    const pesos = (v: number | null): number | null =>
+    const inFrame = (v: number | null): number | null =>
       v == null || currency === frame
         ? v
         : debtFrameAmount(v, currency, frame, parseDdMmYyToIso(statementDate), `card line ${line.id} (statement ${statementDate})`);
-    return { ...line, amount_clp: pesos(amount), valor_cuota_mensual_clp: pesos(cuota_amount) };
+    return { ...line, frame_amount: inFrame(amount), frame_cuota_amount: inFrame(cuota_amount) };
   });
 }
 
@@ -155,12 +154,12 @@ function separatePdfPlanExistsForLine(
     transaction_date: string | null;
     posting_date: string | null;
     nro_cuota_total: number | null;
-    amount_clp: number | null;
-    valor_cuota_mensual_clp: number | null;
+    frame_amount: number | null;
+    frame_cuota_amount: number | null;
   }
 ): boolean {
   const lineIso = purchaseIsoFromLineFields(line.transaction_date, line.posting_date);
-  const contractAmt = contractAmountClpFromLine(line);
+  const contractAmt = contractFrameAmountFromLine(line);
   if (!lineIso || line.nro_cuota_total == null || line.nro_cuota_total <= 0 || contractAmt <= 0) {
     return false;
   }
@@ -195,12 +194,12 @@ function pdfPurchaseKeyForMatchedLine(
     transaction_date: string | null;
     posting_date: string | null;
     nro_cuota_total: number | null;
-    amount_clp: number | null;
-    valor_cuota_mensual_clp: number | null;
+    frame_amount: number | null;
+    frame_cuota_amount: number | null;
   }
 ): string | null {
   const lineIso = purchaseIsoFromLineFields(line.transaction_date, line.posting_date);
-  const contractAmt = contractAmountClpFromLine(line);
+  const contractAmt = contractFrameAmountFromLine(line);
   if (lineIso && line.nro_cuota_total != null && line.nro_cuota_total > 0 && contractAmt > 0) {
     const merchantKey = normalizeCcExpenseMerchantKey(line.merchant);
     const plans = (
@@ -278,12 +277,12 @@ function isIsoInInclusivePeriod(iso: string, periodFrom: string | null, periodTo
   return iso >= fromIso && iso <= toIso;
 }
 
-function contractAmountClpFromLine(line: {
-  amount_clp: number | null;
-  valor_cuota_mensual_clp: number | null;
+function contractFrameAmountFromLine(line: {
+  frame_amount: number | null;
+  frame_cuota_amount: number | null;
 }): number {
-  const a = Math.abs(line.amount_clp ?? 0);
-  const v = Math.abs(line.valor_cuota_mensual_clp ?? 0);
+  const a = Math.abs(line.frame_amount ?? 0);
+  const v = Math.abs(line.frame_cuota_amount ?? 0);
   return Math.max(a, v);
 }
 
@@ -300,8 +299,8 @@ function manualMatchesInstallmentLine(
     posting_date: string | null;
     nro_cuota_total: number | null;
     nro_cuota_current: number | null;
-    amount_clp: number | null;
-    valor_cuota_mensual_clp: number | null;
+    frame_amount: number | null;
+    frame_cuota_amount: number | null;
   },
   /** The card's frame, the currency of the plan and of the line's contract figures. */
   frame: string
@@ -309,7 +308,7 @@ function manualMatchesInstallmentLine(
   if (!merchantsMatchForCrossDedupe(manual.merchant, line.merchant)) return false;
   const lineNt = line.nro_cuota_total;
   if (lineNt != null && lineNt > 0 && manual.cuotas_totales !== lineNt) return false;
-  const contractAmt = contractAmountClpFromLine(line);
+  const contractAmt = contractFrameAmountFromLine(line);
   if (!purchaseAmountsMatch(manual.total_amount, contractAmt, frame)) return false;
 
   // Manual entry vs statement posting skews by a day or two (weekend/posting lag), so with

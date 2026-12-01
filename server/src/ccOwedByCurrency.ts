@@ -183,7 +183,7 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
   const otherRemainders = new Map<string, { amount: number; cuotas: number }>();
   for (const currency of cardNonFramePlanCurrencies(accountId)) {
     const r = installmentRemainderAfterFacturacion(accountId, lastClosed, asOfIso, currency);
-    otherRemainders.set(currency, { amount: r.amount_clp, cuotas: r.cuotas });
+    otherRemainders.set(currency, { amount: r.amount, cuotas: r.cuotas });
   }
 
   return assembleCcOwedByCurrency({
@@ -194,7 +194,7 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
     streams: cardStreams(accountId).map((s) => s.currency),
     facturado,
     lines,
-    installment_remainder: { amount: remainder.amount_clp, cuotas: remainder.cuotas },
+    installment_remainder: { amount: remainder.amount, cuotas: remainder.cuotas },
     other_remainders: otherRemainders,
   });
 }

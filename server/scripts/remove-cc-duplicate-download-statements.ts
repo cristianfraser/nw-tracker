@@ -46,6 +46,7 @@ import { padCcStatementDate } from "../src/ccStatementJsonSource.js";
 import {
   copyHandoverConflict,
   copyLineIdentity,
+  storedCopyLineAmount,
   copyLinesWithAssignments,
   documentIdentityCounts,
   removeDuplicateDownloadCopies,
@@ -159,7 +160,7 @@ for (const s of stored) {
   const onTarget = documentIdentityCounts(p.statement);
   const missing: StoredCopyLine[] = [];
   for (const l of lines) {
-    const k = copyLineIdentity(s.currency, l.transaction_date, l.merchant, l.amount_clp, l.amount_usd);
+    const k = copyLineIdentity(s.currency, l.transaction_date, l.merchant, storedCopyLineAmount(s.currency, l));
     const n = onTarget.get(k) ?? 0;
     if (n === 0) missing.push(l);
     else onTarget.set(k, n - 1);
@@ -167,7 +168,7 @@ for (const s of stored) {
   if (missing.length > 0) {
     refused.push(
       `${label}: ${missing.length} line(s) not on ${p.source_pdf} — ` +
-        missing.map((l) => `${l.transaction_date} ${l.merchant} ${l.amount_usd ?? l.amount_clp}`).join("; ")
+        missing.map((l) => `${l.transaction_date} ${l.merchant} ${l.amount}`).join("; ")
     );
     continue;
   }

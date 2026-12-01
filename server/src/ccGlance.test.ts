@@ -486,8 +486,8 @@ describe("buildCcGlanceForAccount (Vitest person)", () => {
       const today = chileCalendarTodayYmd();
       const owed = ccOwedByCurrency(accountId, today);
       const byMonth = installmentRemainderByFacturacion(accountId, owed.last_closed_billing_month, today, g.billing_currency);
-      expect(byMonth.reduce((s, m) => s + m.amount_clp, 0)).toBe(
-        installmentRemainderAfterFacturacion(accountId, owed.last_closed_billing_month, today, g.billing_currency).amount_clp
+      expect(byMonth.reduce((s, m) => s + m.amount, 0)).toBe(
+        installmentRemainderAfterFacturacion(accountId, owed.last_closed_billing_month, today, g.billing_currency).amount
       );
     }
     expect(built.length).toBeGreaterThan(0);

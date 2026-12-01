@@ -96,9 +96,9 @@ describe("purchases views on a card's lines and plans", () => {
     if (!m) return;
     const st = statement(m, "20/04/2031");
     const a = line(st, "10/04/2031", "VITEST VIEWS FIND", 4_321);
-    expect(findLines({ accountId: m, amountClp: 4_321 }).map((l) => l.line_id)).toEqual([a]);
+    expect(findLines({ accountId: m, currency: "clp", amount: 4_321 }).map((l) => l.line_id)).toEqual([a]);
     expect(findLines({ merchantPrefixes: ["vitest views find"] }).map((l) => l.line_id)).toContain(a);
-    expect(findLines({ accountId: m, amountClp: 4_321, excludeLineIds: new Set([a]) })).toEqual([]);
+    expect(findLines({ accountId: m, currency: "clp", amount: 4_321, excludeLineIds: new Set([a]) })).toEqual([]);
   });
 
   it("returns the line behind a stored cuota through the parser's row id", () => {

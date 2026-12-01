@@ -21,7 +21,6 @@ import {
   earliestTransactionDateForLineIds,
 } from "../src/ccCrossImportDedupe.js";
 import { deleteLines } from "../src/cards/lineWrites.js";
-import { lineAmountClpSql, lineAmountUsdSql } from "../src/cards/lineAmountSql.js";
 
 const apply = process.argv.includes("--apply");
 
@@ -31,8 +30,9 @@ type LineRow = {
   source_pdf: string;
   transaction_date: string | null;
   merchant: string | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
+  /** The line's amount, in its own `currency`. */
+  amount: number | null;
+  currency: string;
 };
 
 // Scoped to web-paste buckets: only the feed / a manual paste can carry this rendering — a PDF
@@ -40,7 +40,7 @@ type LineRow = {
 const rows = db
   .prepare(
     `SELECT l.id, s.account_id, s.source_pdf, l.transaction_date, l.merchant,
-            ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd
+            l.amount, l.currency
      FROM cc_statement_lines l
      JOIN cc_statements s ON s.id = l.statement_id
      WHERE s.source_kind IN ('listing_open', 'listing_other')
@@ -62,19 +62,20 @@ for (const r of matches) {
   byAccount.set(r.account_id, list);
 }
 
-let totalClp = 0;
+/** Each currency's sum, `clp 12345 · usd 3.5`. */
+function sumsByCurrency(list: readonly LineRow[]): string {
+  const sums = new Map<string, number>();
+  for (const r of list) sums.set(r.currency, (sums.get(r.currency) ?? 0) + (r.amount ?? 0));
+  return [...sums].map(([currency, sum]) => `${currency} ${sum}`).join(" · ") || "0";
+}
+
 for (const [accountId, list] of byAccount) {
-  const sumClp = list.reduce((s, r) => s + (r.amount_clp ?? 0), 0);
-  totalClp += sumClp;
-  console.log(`account ${accountId}: ${list.length} lines, sum CLP ${sumClp}`);
+  console.log(`account ${accountId}: ${list.length} lines, sum ${sumsByCurrency(list)}`);
   for (const r of list) {
-    console.log(
-      `  line ${r.id}  ${r.transaction_date ?? "?"}  ${r.merchant}  ` +
-        `clp=${r.amount_clp ?? ""} usd=${r.amount_usd ?? ""}  (${r.source_pdf})`
-    );
+    console.log(`  line ${r.id}  ${r.transaction_date ?? "?"}  ${r.merchant}  ${r.currency}=${r.amount ?? ""}  (${r.source_pdf})`);
   }
 }
-console.log(`TOTAL: ${matches.length} lines, sum CLP ${totalClp}`);
+console.log(`TOTAL: ${matches.length} lines, sum ${sumsByCurrency(matches)}`);
 
 if (!apply) {
   console.log("\nReport only — re-run with --apply to delete (snapshot the DB first).");

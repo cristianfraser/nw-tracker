@@ -29,7 +29,6 @@ import { cardAccountForStatement } from "../src/cards/documentAccount.js";
 import type { CardStatementLineRef } from "../src/ccInstallmentLedgerMerge.js";
 import { resolveCfraserCsvDir } from "../src/cfraserPaths.js";
 import { db } from "../src/db.js";
-import { lineAmountClpSql } from "../src/cards/lineAmountSql.js";
 
 function arg(name: string): string | undefined {
   const p = `--${name}=`;
@@ -179,7 +178,9 @@ type TwinEvidence = {
   account_id: number;
   merchant: string | null;
   purchase_iso: string;
-  amount_clp: number | null;
+  /** The cuota line's amount, in its own `currency`. */
+  amount: number | null;
+  currency: string;
   nro_cuota_total: number | null;
   twins: number;
   statements: number;
@@ -189,19 +190,20 @@ type TwinEvidence = {
 function statementTwinEvidence(): TwinEvidence[] {
   const rows = db
     .prepare(
-      `SELECT s.account_id, l.merchant, l.transaction_date, ${lineAmountClpSql("l")} AS amount_clp, l.nro_cuota_total,
+      `SELECT s.account_id, l.merchant, l.transaction_date, l.amount, l.currency, l.nro_cuota_total,
               COUNT(*) AS n
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE l.installment_flag = 1 AND s.source_kind NOT IN ('listing_open', 'listing_other')
-       GROUP BY s.id, l.merchant, l.transaction_date, ${lineAmountClpSql("l")}, l.nro_cuota_total, l.nro_cuota_current
+       GROUP BY s.id, l.merchant, l.transaction_date, l.currency, l.amount, l.nro_cuota_total, l.nro_cuota_current
        HAVING COUNT(*) > 1`
     )
     .all() as {
     account_id: number;
     merchant: string | null;
     transaction_date: string | null;
-    amount_clp: number | null;
+    amount: number | null;
+    currency: string;
     nro_cuota_total: number | null;
     n: number;
   }[];
@@ -209,12 +211,13 @@ function statementTwinEvidence(): TwinEvidence[] {
   const sets = new Map<string, TwinEvidence>();
   for (const r of rows) {
     const purchaseIso = parseDdMmYyToIso(String(r.transaction_date ?? "")) ?? String(r.transaction_date);
-    const key = [r.account_id, r.merchant, purchaseIso, r.amount_clp, r.nro_cuota_total].join("\t");
+    const key = [r.account_id, r.merchant, purchaseIso, r.currency, r.amount, r.nro_cuota_total].join("\t");
     const set = sets.get(key) ?? {
       account_id: r.account_id,
       merchant: r.merchant,
       purchase_iso: purchaseIso,
-      amount_clp: r.amount_clp,
+      amount: r.amount,
+      currency: r.currency,
       nro_cuota_total: r.nro_cuota_total,
       twins: 0,
       statements: 0,
@@ -239,7 +242,7 @@ function main(): void {
   console.log(`# installment twins in stored statement lines: ${evidence.length} set(s)`);
   for (const e of evidence) {
     console.log(
-      `  account ${e.account_id}  ${e.purchase_iso}  ${fmt(e.amount_clp ?? 0)} × ${e.nro_cuota_total}  ` +
+      `  account ${e.account_id}  ${e.purchase_iso}  ${e.currency} ${fmt(e.amount ?? 0)} × ${e.nro_cuota_total}  ` +
         `${e.merchant ?? ""} — ${e.twins} twins on ${e.statements} statement(s)`
     );
   }

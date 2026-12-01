@@ -19,7 +19,7 @@ import { ccImportFlowItemFromLine } from "./ccStatementsImport.js";
 import { importStatementDocuments, type StatementDocumentsImportResult } from "./cards/statementLinePlanApply.js";
 import { applyLinePlan, cardLineWrite } from "./cards/lineWrites.js";
 import { parseDdMmYyToIso } from "./ccInstallmentPayBy.js";
-import { lineAmountClpSql, lineAmountUsdSql } from "./cards/lineAmountSql.js";
+import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { assertCcPaymentEvidenceKept, ccPaymentPairingIdsWithEvidence } from "./ccPaymentMirrorEvidence.js";
 import { flowHoldsAssignments, mirrorLegFlowsConflict } from "./flows/mirrorLegFlows.js";
 
@@ -28,25 +28,30 @@ export type StoredCopyLine = {
   flow_id: number | null;
   transaction_date: string | null;
   merchant: string | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
+  /** The line's amount, in its own `currency`. */
+  amount: number | null;
+  currency: string;
 };
 
-/** Date, merchant and the amount in the statement's own currency (a stored USD line keeps CLP 0). */
-export function copyLineIdentity(
-  currency: string,
-  d: string | null,
-  merchant: string | null,
-  clp: number | null,
-  usd: number | null
-): string {
+/**
+ * Date, merchant and the amount in the statement's own currency (`amount`, null when the line has
+ * none in it): pesos as stored, dollars to the cent. Duplicate downloads are Santander's peso and
+ * dollar statements; a statement in any other currency states no amount here, as before.
+ */
+export function copyLineIdentity(currency: string, d: string | null, merchant: string | null, amount: number | null): string {
   const iso = parseDdMmYyToIso(String(d ?? "").trim()) ?? String(d ?? "").trim();
-  const amount = currency === "usd" ? (usd == null ? "" : usd.toFixed(2)) : String(clp ?? ""); // convention-ok: Santander statements are a peso or a dollar side
-  return `${iso}|${String(merchant ?? "").trim().toUpperCase()}|${amount}`;
+  const text =
+    amount == null ? "" : isHomeCurrency(currency) ? String(amount) : currency === "usd" ? amount.toFixed(2) : ""; // convention-ok: Santander statements are a peso or a dollar side
+  return `${iso}|${String(merchant ?? "").trim().toUpperCase()}|${text}`;
+}
+
+/** A stored line's amount in its statement's currency (a line is in its statement's currency). */
+export function storedCopyLineAmount(statementCurrency: string, line: StoredCopyLine): number | null {
+  return line.currency === statementCurrency ? line.amount : null;
 }
 
 const selLines = db.prepare(
-  `SELECT l.id, l.flow_id, l.transaction_date, l.merchant, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd
+  `SELECT l.id, l.flow_id, l.transaction_date, l.merchant, l.amount, l.currency
    FROM cc_statement_lines l WHERE l.statement_id = ? ORDER BY l.id`
 );
 
@@ -63,8 +68,7 @@ export function documentIdentityCounts(statement: CardCanonicalStatement): Map<s
       statement.currency,
       storedCardLineDate(line.printed_transaction_date, line.transaction_date),
       it.description,
-      it.amount_clp,
-      it.amount_usd
+      line.amount
     );
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
@@ -88,7 +92,7 @@ export function planCopyLineHandover(
   targetLines: readonly StoredCopyLine[],
   targetDocument: ReadonlyMap<string, number>
 ): CopyLineHandover {
-  const identity = (l: StoredCopyLine) => copyLineIdentity(currency, l.transaction_date, l.merchant, l.amount_clp, l.amount_usd);
+  const identity = (l: StoredCopyLine) => copyLineIdentity(currency, l.transaction_date, l.merchant, storedCopyLineAmount(currency, l));
   const onTarget = new Map<string, StoredCopyLine[]>();
   for (const l of targetLines) onTarget.set(identity(l), [...(onTarget.get(identity(l)) ?? []), l]);
   const moved = new Map<string, number>();

@@ -37,7 +37,6 @@ import { assignFlowExpenseLineCategory } from "../src/expenseAssignmentWrites.js
 import { getCcExpenseCategoryBySlug, normalizeCcExpenseMerchantKey, resolveCcExpensePurchaseKey } from "../src/ccExpenseCategories.js";
 import { FLOW_KIND_CARGA_TARJETA } from "../src/movementFlowType.js";
 import { checkingGastosMovementPurchaseKey } from "../src/flowsCheckingGastos.js";
-import { lineAmountClpSql } from "../src/cards/lineAmountSql.js";
 
 /** Inserts a single-leg row written from a mail and states its description on its evidence (runtime never reads the note). */
 function mailRowInsert(sql: string) {
@@ -121,16 +120,17 @@ function bankEvents(): Ev[] {
   const merchants = plan.card_merchants.map((m) => m.toUpperCase());
   const cardLines = db
     .prepare(
-      `SELECT l.id, l.transaction_date, l.merchant, ${lineAmountClpSql("l")} AS amount_clp
+      `SELECT l.id, l.transaction_date, l.merchant, l.amount, l.currency
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND upper(trim(l.merchant)) IN (${merchants.map(() => "?").join(",")})`
     )
-    .all(plan.card_account_id, ...merchants) as { id: number; transaction_date: string; merchant: string; amount_clp: number }[];
+    .all(plan.card_account_id, ...merchants) as { id: number; transaction_date: string; merchant: string; amount: number; currency: string }[];
   for (const l of cardLines) {
     const [d, m, y] = l.transaction_date.split("/");
     const day = `${y!.length === 4 ? y : `20${y}`}-${m}-${d}`;
-    if (!(l.amount_clp > 0)) throw new Error(`card line ${l.id}: not a charge`);
-    out.push({ day, kind: "card_load", amount: l.amount_clp, ref: l.id, label: `Carga MACH desde tarjeta (${l.merchant})` });
+    // A MACH top-up is a peso charge.
+    if (l.currency !== "clp" || !(l.amount > 0)) throw new Error(`card line ${l.id}: not a charge`); // convention-ok: the MACH account is pesos
+    out.push({ day, kind: "card_load", amount: l.amount, ref: l.id, label: `Carga MACH desde tarjeta (${l.merchant})` });
   }
   const row = db.prepare(`SELECT id, account_id, occurred_on, amount, note FROM movements WHERE id = ?`);
   for (const id of plan.withdrawal_movement_ids) {

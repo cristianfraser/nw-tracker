@@ -49,6 +49,34 @@ export function storedCardLineAmounts(line: Pick<CardCanonicalLine, "currency" |
 }
 
 /**
+ * A STORED line's amounts in the legacy two-slot view, from its `amount` + `currency` +
+ * `cuota_amount` (the values the generated columns read until migration 324): a peso line's pesos
+ * and cuota (dollars NULL), a dollar line 0 pesos, its dollars and a peso cuota of 0, a line in
+ * any other currency NULL in all three.
+ *
+ * Kept by name for three readers only, each a stored or wire format: the fingerprint recomputed
+ * from stored rows (`storedStatementFingerprint`, the 292 hash), the re-import identity
+ * (`ccLineIdentity`, `flows/cardLineAdoption.ts`), whose amount part is these slots — so a line
+ * in a third currency carries no amount there; reading `amount` instead would change which lines
+ * of such a card pair on a re-import —, and the feed mirror's report rows (`removed_by_mirror`, an
+ * ingest contract field). Money readers read `amount` + `currency`.
+ */
+export function legacySlotsOfStoredLine(line: { amount: number | null; currency: string; cuota_amount: number | null }): {
+  amount_clp: number | null;
+  amount_usd: number | null;
+  valor_cuota_mensual_clp: number | null;
+} {
+  switch (legacyAmountColumn(line.currency)) {
+    case "amount_clp":
+      return { amount_clp: line.amount, amount_usd: null, valor_cuota_mensual_clp: line.cuota_amount };
+    case "amount_usd":
+      return { amount_clp: 0, amount_usd: line.amount, valor_cuota_mensual_clp: 0 };
+    default:
+      return { amount_clp: null, amount_usd: null, valor_cuota_mensual_clp: null };
+  }
+}
+
+/**
  * The legacy two-slot column a line's amount reads in (`amount_clp` for pesos, `amount_usd` for
  * dollars; generated from `amount` + `currency` since migration 319), or null for a line in any
  * other currency, which those columns do not carry.
@@ -108,8 +136,16 @@ export function storedLineColumns(statement: CardCanonicalStatement, line: CardC
     );
   }
   const inst = line.installment;
+  // The fingerprint's two-slot amounts are its hash format only: a stored row is `amount` + `currency`.
+  const {
+    amount_clp: _fingerprintClp,
+    amount_usd: _fingerprintUsd,
+    valor_cuota_mensual_clp: _fingerprintCuota,
+    other_currency_amount: _fingerprintOther,
+    ...columns
+  } = storedLineColumnsForFingerprint(statement, line) as ReturnType<typeof storedLineColumnsForFingerprint> & { other_currency_amount?: string };
   return {
-    ...storedLineColumnsForFingerprint(statement, line),
+    ...columns,
     // The ledger's one day shape (`storedCardLineDate`); the fingerprint hashes the printed text.
     transaction_date: storedCardLineDate(line.printed_transaction_date, line.transaction_date),
     posting_date: storedCardLineDate(line.printed_posting_date, line.posting_date),

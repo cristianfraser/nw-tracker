@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ddMmYyyyFromIso, type MortgagePaymentReceiptPayload } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { cardAccountForIssuerNumber } from "./cards/documentAccount.js";
-import { lineAmountClpSql } from "./cards/lineAmountSql.js";
 import { insertLines, plantFinancingPayment } from "./cards/lineWrites.js";
 import { bankCupoCaptureIssuers, judgeLatestBankCupoCapture } from "./ccBankCupoCheck.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
@@ -29,11 +28,11 @@ const D_PAGO = chileCalendarAddDays(TODAY, -3);
 
 let cardId = 0;
 
-type Line = { id: number; merchant: string; amount_clp: number; transaction_date: string };
+type Line = { id: number; merchant: string; amount: number; transaction_date: string };
 function cardLines(): Line[] {
   return db
     .prepare(
-      `SELECT l.id, l.merchant, ${lineAmountClpSql("l")} AS amount_clp, l.transaction_date FROM cc_statement_lines l
+      `SELECT l.id, l.merchant, l.amount, l.transaction_date FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
     )
     .all(cardId) as Line[];
@@ -112,7 +111,7 @@ describe("the Lider BCI card's unbilled listing", () => {
     const batch = db.prepare(`SELECT kind FROM import_batches WHERE id = ?`).get(card.batch_id) as { kind: string };
     expect(batch.kind).toBe("cc_lider_fetch");
 
-    const merchants = cardLines().map((l) => [l.merchant, l.amount_clp]);
+    const merchants = cardLines().map((l) => [l.merchant, l.amount]);
     expect(merchants).toEqual([
       [LENDER_CARD_MERCHANT.metlife, 753_624],
       ["VITEST HOGAR", 21_990],

@@ -30,7 +30,6 @@ import { firstCuotaBillingMonth, type CcCuotaPurchaseKind } from "./ccCuotaPurch
 import { creditCardMasterMetaForAccount, type CcListingLine } from "./ccWebPasteParse.js";
 import { noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
 import { parseDdMmYyToIso, daysBetweenIso, isWebPasteCutOf, normalizeMerchantText } from "nw-tracker-contracts";
-import { lineAmountClpSql, lineAmountUsdSql } from "./cards/lineAmountSql.js";
 import { sameCoin } from "./matching/money.js";
 
 /** An open web-paste bucket line, as the feed matchers see it. */
@@ -45,9 +44,6 @@ export type CcOpenBucketLine = {
   currency: string;
   /** The line's amount in its own currency. */
   amount: number | null;
-  /** The legacy peso / dollar view (`cards/lineAmountSql.ts`), kept for the mirror's report rows. */
-  amount_clp: number | null;
-  amount_usd: number | null;
   installment_flag: number;
   cuota_purchase_kind: CcCuotaPurchaseKind | null;
   source_pdf: string;
@@ -71,7 +67,7 @@ export function listingLineAmount(line: { amount: number | null }): number | nul
 }
 
 const selOpenBucketLines = db.prepare<[number]>(
-  `SELECT l.id, l.kind, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd,
+  `SELECT l.id, l.kind, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount,
           l.installment_flag, l.cuota_purchase_kind, s.source_pdf, s.currency AS bucket_currency,
           EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id

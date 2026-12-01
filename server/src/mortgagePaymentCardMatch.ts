@@ -17,6 +17,7 @@
  * recent past is judged (`CHECK_WINDOW_DAYS`); older unpaired rows are history (before the card
  * paid the cuota, or paid differently) and show as such on the page.
  */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { statementLineDateIso } from "./ccInstallmentPayBy.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { accountProfile } from "./accountProfile.js";
@@ -62,7 +63,8 @@ export type MortgageCardMatchResult = {
 /** Every card line that pays the mortgage, oldest first (every card, every statement incl. the open bucket). */
 export function loadMortgageCardLines(): MortgageCardLine[] {
   const out: MortgageCardLine[] = [];
-  for (const r of findLines({ merchantSql: mortgageLenderMerchantSqlPrefilter, amountClpSign: "positive" })) {
+  // The mortgage is paid in pesos.
+  for (const r of findLines({ merchantSql: mortgageLenderMerchantSqlPrefilter, currency: HOME_CURRENCY, amountSign: "positive" })) {
     if (!isMortgageCcExpenseMerchant(r.merchant)) continue;
     const date = statementLineDateIso({ transaction_date: r.transaction_date, posting_date: r.posting_date });
     if (!date) throw new Error(`mortgage card line ${r.line_id} has no readable date (${r.transaction_date} / ${r.posting_date})`);
@@ -72,7 +74,7 @@ export function loadMortgageCardLines(): MortgageCardLine[] {
       account_name: accountProfile(r.account_id).name,
       date,
       merchant: r.merchant!,
-      amount_clp: Math.round(r.amount_clp!),
+      amount_clp: Math.round(r.amount!),
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.line_id - b.line_id);

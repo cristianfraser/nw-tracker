@@ -6,7 +6,6 @@ import { CARD_PASTED_LISTING, type CardPastedListing } from "nw-tracker-contract
 import { db } from "./db.js";
 import { importCcWebPaste } from "./accountImports.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { lineAmountClpSql } from "./cards/lineAmountSql.js";
 
 const BCI_PASTE = `11/06/2026\tVITEST BCI WEB PASTE\t$9.999
 11/06/2026\tVITEST BCI WEB PASTE\t$9.999`;
@@ -78,15 +77,15 @@ describe("importCcWebPaste", () => {
 
       const lines = db
         .prepare(
-          `SELECT l.id, ${lineAmountClpSql("l")} AS amount_clp, l.dedupe_key, s.id AS statement_id, s.card_group
+          `SELECT l.id, l.amount, l.dedupe_key, s.id AS statement_id, s.card_group
            FROM cc_statement_lines l
            JOIN cc_statements s ON s.id = l.statement_id
            WHERE s.account_id = ? AND l.merchant = 'VITEST BCI WEB PASTE'
            ORDER BY l.id`
         )
-        .all(master.id) as { id: number; amount_clp: number; dedupe_key: string; statement_id: number; card_group: string }[];
+        .all(master.id) as { id: number; amount: number; dedupe_key: string; statement_id: number; card_group: string }[];
       expect(lines).toHaveLength(2);
-      expect(lines.map((l) => l.amount_clp)).toEqual([9999, 9999]);
+      expect(lines.map((l) => l.amount)).toEqual([9999, 9999]);
       expect(lines.every((l) => l.card_group === "BCI")).toBe(true);
       expect(lines[1]!.dedupe_key).toBe(`${lines[0]!.dedupe_key}#dup1`);
 

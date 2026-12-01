@@ -19,7 +19,10 @@ describe("ccLineOriginCurrency", () => {
   afterAll(() => restoreFx());
 
   const label = (amountOrig: number | null, amountUsd: number | null, dateIso: string | null = DAY) =>
-    ccLineOriginCurrency({ amountOrig, amountUsd, dateIso });
+    // A dollar line's amount, or a peso line (no dollar amount) when `amountUsd` is null.
+    amountUsd == null
+      ? ccLineOriginCurrency({ amountOrig, amount: 11_875, currency: "clp", dateIso })
+      : ccLineOriginCurrency({ amountOrig, amount: amountUsd, currency: "usd", dateIso });
 
   it("labels an origin equal to the US$ to the cent as dollars, payments included", () => {
     expect(label(4.25, 4.25)).toBe("usd");

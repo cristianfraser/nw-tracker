@@ -19,7 +19,6 @@ import {
   latestBankCupoForAccount,
   type BankCupoSnapshot,
 } from "./ccBankCupoCheck.js";
-import { lineAmountUsdSql } from "./cards/lineAmountSql.js";
 
 /**
  * Synthetic Santander card on 2026-10-02: August closed by its statements, September by the
@@ -173,13 +172,13 @@ describe("bank cupo check", () => {
 
   it("counts a plan bought in the open cycle whatever calendar month it was bought in", () => {
     expect(installmentRemainderAfterFacturacion(accountId, "2026-09", "2026-10-02", "clp")).toEqual({
-      amount_clp: 400_000,
+      amount: 400_000,
       cuotas: 5,
     });
     // The calendar-month frame stops at September 30 and misses the October plan.
     expect(installmentRemainingByCalendarMonth(accountId, "clp").get("2026-09")).toBe(300_000);
     // Bounded by the close, it is the bank's «saldo capital cuotas» frame.
-    expect(installmentRemainderAfterFacturacion(accountId, "2026-09", "2026-09-24", "clp").amount_clp).toBe(300_000);
+    expect(installmentRemainderAfterFacturacion(accountId, "2026-09", "2026-09-24", "clp").amount).toBe(300_000);
   });
 
   it("records the summary with the import and judges it against the app's owed per currency", () => {
@@ -282,7 +281,7 @@ describe("bank cupo check", () => {
 
     const fixturePlans = 400_000;
     expect(installmentRemainderAfterFacturacion(accountId, "2026-08", "2026-10-02", "clp")).toEqual({
-      amount_clp: fixturePlans + (120_006 - 10_001) + (17_993 - 1_000) + (108_000 - 40_000 + 4_000),
+      amount: fixturePlans + (120_006 - 10_001) + (17_993 - 1_000) + (108_000 - 40_000 + 4_000),
       cuotas: 5 + 11 + 17 + 2,
     });
 
@@ -334,7 +333,7 @@ describe("bank cupo check", () => {
         db
           .prepare(
             `SELECT l.dedupe_key FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-             WHERE s.account_id = ? AND ${lineAmountUsdSql("l")} = 12.34 ORDER BY l.id`
+             WHERE s.account_id = ? AND l.currency = 'usd' AND l.amount = 12.34 ORDER BY l.id`
           )
           .all(accountId) as { dedupe_key: string }[]
       ).map((r) => r.dedupe_key);

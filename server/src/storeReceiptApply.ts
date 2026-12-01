@@ -41,6 +41,7 @@
  * `details.final` tells the feeder whether the outcome can still change (`pending_branch`,
  * `awaiting_card_line`): it stamps only final outcomes and sends the others again next run.
  */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { addDaysIso } from "nw-tracker-contracts";
 import type { StoreReceiptApplyDetails, StoreReceiptDocumentKind, StoreReceiptPayload } from "nw-tracker-contracts";
 
@@ -247,7 +248,8 @@ export function findReceiptCardLine(rule: ChainMatchRule, paidClp: number, fromY
   if (paidClp <= 0) return { status: "not_card_paid" };
   const seen = new Set<string>();
   const hits: Extract<CardLineMatch, { status: "matched" }>[] = [];
-  for (const row of findLines({ amountClp: paidClp })) {
+  // A store receipt's card payment is pesos by source.
+  for (const row of findLines({ currency: HOME_CURRENCY, amount: paidClp })) {
     const date = statementLineDateIso(row);
     if (!date || date < fromYmd || date > toYmd || !rule.merchant.test(row.merchant ?? "")) continue;
     // The same purchase on two statement versions (or a bucket line and its statement) is one hit.

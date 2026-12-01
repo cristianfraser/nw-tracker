@@ -8,7 +8,6 @@ import { IngestConflict } from "./ingestReceiver.js";
 import { LENDER_CARD_MERCHANT, applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { parsedStatements } from "./test/parsedStatementRecords.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { lineAmountClpSql } from "./cards/lineAmountSql.js";
 
 /** Synthetic BCI card and receipt: no real card digits, transaction ids or amounts. */
 const CARD_LAST4 = "4747";
@@ -38,13 +37,13 @@ function receipt(partial: Partial<MortgagePaymentReceiptPayload> = {}): Mortgage
 
 let cardId = 0;
 
-function cardLines(): { id: number; merchant: string; amount_clp: number; source_pdf: string }[] {
+function cardLines(): { id: number; merchant: string; amount: number; currency: string; source_pdf: string }[] {
   return db
     .prepare(
-      `SELECT l.id, l.merchant, ${lineAmountClpSql("l")} AS amount_clp, s.source_pdf FROM cc_statement_lines l
+      `SELECT l.id, l.merchant, l.amount, l.currency, s.source_pdf FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
     )
-    .all(cardId) as { id: number; merchant: string; amount_clp: number; source_pdf: string }[];
+    .all(cardId) as { id: number; merchant: string; amount: number; currency: string; source_pdf: string }[];
 }
 
 beforeAll(() => {
@@ -71,7 +70,7 @@ describe("applyMortgagePaymentReceipt", () => {
     const lines = cardLines();
     expect(lines).toHaveLength(1);
     expect(lines[0]!.merchant).toBe(LENDER_CARD_MERCHANT.metlife);
-    expect(lines[0]!.amount_clp).toBe(432_101);
+    expect([lines[0]!.amount, lines[0]!.currency]).toEqual([432_101, "clp"]);
     expect(lines[0]!.source_pdf).toMatch(/^import:web-paste/);
   });
 

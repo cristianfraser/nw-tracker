@@ -34,6 +34,7 @@
  * « (» and lowercased («Grindr - Gay Dating & Chat» → «grindr»), shortened to an App Store note
  * that name starts with («Tinder Dating App» → «tinder»).
  */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { FLOW_NOTES_SQL } from "./flows/flowNotes.js";
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
@@ -196,10 +197,10 @@ function loadCharges(): Charge[] {
     const pesos =
       r.orig_currency === "clp" && r.amount_orig != null && r.amount_orig > 0 // convention-ok: App Store receipts on the user's cards are in pesos or dollars only
         ? Math.round(r.amount_orig)
-        : r.amount_clp != null && r.amount_clp > 0
-          ? r.amount_clp
+        : r.currency === HOME_CURRENCY && r.amount != null && r.amount > 0
+          ? r.amount
           : null;
-    const usd = r.amount_usd != null && r.amount_usd > 0 ? r.amount_usd : null;
+    const usd = r.currency === "usd" && r.amount != null && r.amount > 0 ? r.amount : null; // convention-ok: App Store receipts on the user's cards are in pesos or dollars only
     if (pesos == null && usd == null) continue; // a refund or a payment, not a purchase
     const key = resolveCcExpensePurchaseKey(r.line_id);
     const mapKey = `${r.account_id}|${key}`;

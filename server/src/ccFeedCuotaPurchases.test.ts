@@ -26,7 +26,6 @@ import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
-import { lineAmountUsdSql } from "./cards/lineAmountSql.js";
 
 describe("feed cuota purchase rules", () => {
   it("bills cuota comercio at the close after the purchase cycle, precio contado at its own", () => {
@@ -631,7 +630,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const restated = db
       .prepare(
         `SELECT l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND ${lineAmountUsdSql("l")} = 13.22`
+         WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND l.currency = 'usd' AND l.amount = 13.22`
       )
       .all(accountId);
     expect(restated).toEqual([{ transaction_date: "17/09/2026" }]);

@@ -41,7 +41,7 @@
  * Listing imports (paste, feed: the planted-charge absorber) are refused: they never replace a row.
  */
 import { findPlanAmong, oneShotLinesSupersededAmong, type CardPlanForMatching } from "./purchases.js";
-import { oneShotFuzzyMatchAmong, supersededLinesLessPlanSources } from "../ccCrossImportDedupe.js";
+import { fuzzyDuplicateScanCovers, oneShotFuzzyMatchAmong, supersededLinesLessPlanSources } from "../ccCrossImportDedupe.js";
 import { merchantsMatchForCrossDedupe } from "./purchases.js";
 import { merchantRenderingKey } from "./merchantRendering.js";
 import { takeBatchDedupeKeys } from "./statementStorage.js";
@@ -109,8 +109,6 @@ export type PlanStatement = {
 export type PlanDocLine = PlanLineColumns & {
   /** The keys the import computes for it before the batch suffix (`canonicalLineDedupeKeys`). */
   raw_dedupe_keys: string[];
-  /** Its peso slot (`storedCardLineAmounts`): the dedupe and fuzzy figure. */
-  amount_clp: number;
   /** Its ISO day as the import reads it (`transaction_date ?? posting_date` of the canonical line). */
   date_iso: string | null;
 };
@@ -415,11 +413,11 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
           return;
         }
       }
-      if (!line.installment_flag && line.amount_clp > 0) {
+      if (!line.installment_flag && fuzzyDuplicateScanCovers(line.currency) && line.amount != null && line.amount > 0) {
         const twin = keys.some((k) => k.includes("#dup"));
         if (!twin && iso) {
           const candidates = onFile
-            .filter((l) => !l.installment_flag && l.currency === "clp" && l.amount === line.amount_clp) // convention-ok: the fuzzy scan reads the line's peso slot (`lineAmountClpSql`)
+            .filter((l) => !l.installment_flag && l.currency === line.currency && l.amount === line.amount)
             .sort((a, b) => a.id - b.id);
           const fuzzy = oneShotFuzzyMatchAmong(candidates, line.merchant, iso, writtenHere);
           if (fuzzy) {
@@ -462,7 +460,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       statement_line_id: l.id,
       merchant: l.merchant,
       purchase_date_iso: linePurchaseIso(l),
-      amount_clp: l.plan_match_amount!,
+      amount: l.plan_match_amount!,
       currency: l.currency,
     }));
   const superseded = supersededLinesLessPlanSources(
@@ -635,7 +633,6 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
   // 5. What a replaced statement gave up, against its document lines.
   const ref = (l: PlanLineColumns & { id: number; statement_id: number }): CcLineRef => {
     const st = statementById.get(l.statement_id);
-    const legacy = l.currency === "clp" ? { amount_clp: l.amount, amount_usd: null } : l.currency === "usd" ? { amount_clp: 0, amount_usd: l.amount } : { amount_clp: null, amount_usd: null }; // convention-ok: the identity reads the legacy peso/dollar slots (`lineAmountClpSql`)
     const parserRowId = String(l.parser_row_id ?? "").trim();
     return {
       lineId: l.id,
@@ -648,7 +645,8 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         transaction_date: l.transaction_date,
         posting_date: l.posting_date,
         merchant: l.merchant,
-        ...legacy,
+        amount: l.amount,
+        line_currency: l.currency,
         installment_flag: l.installment_flag ? 1 : 0,
         nro_cuota_current: l.nro_cuota_current,
         nro_cuota_total: l.nro_cuota_total,

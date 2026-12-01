@@ -23,7 +23,6 @@ import { printedCuotaFitsPlan } from "./cards/cuotaSplit.js";
 import { ccCuotaSplitRuleForAccount } from "./ccIssuerForAccount.js";
 import { identityPlanTotalForCuotaLine, identityPlanTotals } from "./cards/planIdentityTotals.js";
 import { sameCoin } from "./matching/money.js";
-import { lineCuotaClpSql } from "./cards/lineAmountSql.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
 import { planRows } from "./cards/purchases.js";
 import { HOME_CURRENCY, currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
@@ -502,7 +501,8 @@ export type CcStatementLineExpenseCtx = {
   transaction_date: string | null;
   posting_date: string | null;
   nro_cuota_total: number | null;
-  valor_cuota_mensual_clp: number | null;
+  /** The line's printed cuota, in its own currency (null when the line carries none to compare). */
+  line_cuota: StatementLineCuota | null;
   /** Ledger `total_amount` for the installment purchase (disambiguates same-identity purchases), in `currency`. */
   installment_total_clp: number | null;
   /** The line's currency (its statement's: a plan's total is in its cuota lines' currency); set with a total. */
@@ -654,17 +654,24 @@ function purchaseDateIsoFromLine(ctx: CcStatementLineExpenseCtx): string | null 
 
 /**
  * Whether a candidate line's printed cuota (`row`) is a cuota of the plan whose cuota line printed
- * `anchor`, both the lines' pesos (`lineCuotaClpSql`): the same cuota to the peso, or — the anchor's
+ * `anchor`, each in its line's currency. Lines in two currencies never match. Cuotas are compared in
+ * pesos only, the rule this matcher has always read: two lines of one other currency are not told
+ * apart by their cuota. Two peso cuotas match when they are the same cuota to the peso, or — the anchor's
  * plan total known (`plan.total`) and the plan a peso plan (`plan.currency`) — both cuotas of that plan
  * (`printedCuotaFitsPlan`): amounts the issuer's split of its total gives (the regular cuota or the
  * last, which absorbs up to N − 1 pesos of remainder) or cuotas statements printed for the anchor's
  * plan (`plan.planId`; an interest plan's cuotas are no split of its total). Never a band.
  */
 function cuotaAmountMatches(
-  anchor: number | null,
-  row: number | null,
+  anchorCuota: StatementLineCuota | null,
+  rowCuota: StatementLineCuota,
   plan: { accountId: number; total: number | null; currency: string | null; cuotas: number; planId: number | null }
 ): boolean {
+  if (anchorCuota == null) return rowCuota.amount == null;
+  if (anchorCuota.currency !== rowCuota.currency) return false;
+  if (!isHomeCurrency(anchorCuota.currency)) return true;
+  const anchor = anchorCuota.amount ?? null;
+  const row = rowCuota.amount ?? null;
   if (anchor == null || row == null || !Number.isFinite(anchor) || !Number.isFinite(row) || anchor <= 0 || row <= 0) {
     return anchor === row;
   }
@@ -681,18 +688,19 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
   const row = db
     .prepare(
       `SELECT s.account_id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-              l.nro_cuota_total, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, l.parser_row_id,
+              l.nro_cuota_total, l.parser_row_id,
               l.cuota_amount, l.currency
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE l.id = ?`
     )
     .get(statementLineId) as
-    | (Omit<CcStatementLineExpenseCtx, "installment_total_clp"> & { cuota_amount: number | null; currency: string })
+    | (Omit<CcStatementLineExpenseCtx, "installment_total_clp" | "line_cuota"> & { cuota_amount: number | null; currency: string })
     | undefined;
   if (!row) return null;
-  const { cuota_amount, ...ctx } = row;
+  const { cuota_amount, ...rest } = row;
   const { currency } = row;
+  const ctx = { ...rest, line_cuota: { amount: cuota_amount, currency } };
   const ledger_plan = ctx.installment_flag === 1 ? ledgerPlanViaPaymentRow(ctx.account_id, ctx.parser_row_id) : null;
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
   const installment_total_clp =
@@ -882,7 +890,7 @@ const stmtLineOfParserRow = db.prepare(
 const stmtPlanTotal = db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`);
 const stmtInstallmentLinesByCuotaCount = db.prepare(
   `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.parser_row_id,
-          ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp
+          l.cuota_amount, l.currency
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.installment_flag = 1 AND l.nro_cuota_total = ?`
@@ -947,10 +955,11 @@ function listInstallmentSiblingCandidatesByIdentity(
     transaction_date: string | null;
     posting_date: string | null;
     parser_row_id: string | null;
-    valor_cuota_mensual_clp: number | null;
+    cuota_amount: number | null;
+    currency: string;
   }[];
 
-  const anchorCuota = ctx.valor_cuota_mensual_clp;
+  const anchorCuota = ctx.line_cuota;
   const out: { id: number; parser_row_id: string | null }[] = [];
   for (const row of candidates) {
     if (normalizeCcExpenseMerchantKey(row.merchant) !== merchantKey) continue;
@@ -961,12 +970,12 @@ function listInstallmentSiblingCandidatesByIdentity(
       transaction_date: row.transaction_date,
       posting_date: row.posting_date,
       nro_cuota_total: cuotasTotal,
-      valor_cuota_mensual_clp: row.valor_cuota_mensual_clp,
+      line_cuota: { amount: row.cuota_amount, currency: row.currency },
       installment_total_clp: null,
       parser_row_id: null,
     };
     if (purchaseDateIsoFromLine(rowCtx) !== purchaseIso) continue;
-    if (!cuotaAmountMatches(anchorCuota, row.valor_cuota_mensual_clp, {
+    if (!cuotaAmountMatches(anchorCuota, { amount: row.cuota_amount, currency: row.currency }, {
         accountId: ctx.account_id,
         total: ctx.installment_total_clp,
         currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null,
@@ -982,14 +991,14 @@ function listInstallmentSiblingCandidatesByIdentity(
 
 /**
  * Statement line ids for an `installment-h:` purchase key (manual ledger contract).
- * When `applyCuotaAmountFilter` is true, `anchorCuotaClp` disambiguates same-day contracts (statement anchor).
+ * When `applyCuotaAmountFilter` is true, `anchorCuota` disambiguates same-day contracts (statement anchor).
  */
 function listInstallmentHHeuristicStatementLineIds(
   accountId: number,
   purchaseIso: string,
   nroTotal: number,
   merchantKey: string,
-  anchorCuotaClp: number | null | undefined,
+  anchorCuota: StatementLineCuota | null,
   applyCuotaAmountFilter: boolean,
   /** The anchor line's plan total (`installment_total_clp`) and plan, when known. */
   anchorPlan: { total: number | null; currency: string | null; planId: number | null } = { total: null, currency: null, planId: null }
@@ -1001,14 +1010,13 @@ function listInstallmentHHeuristicStatementLineIds(
     transaction_date: null,
     posting_date: null,
     nro_cuota_total: nroTotal,
-    valor_cuota_mensual_clp:
-      anchorCuotaClp != null && Number.isFinite(anchorCuotaClp) ? anchorCuotaClp : null,
+    line_cuota: anchorCuota,
     installment_total_clp: null,
     parser_row_id: null,
   };
   const candidates = db
     .prepare(
-      `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp
+      `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.cuota_amount, l.currency
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND l.installment_flag = 1 AND l.nro_cuota_total = ?`
@@ -1018,7 +1026,8 @@ function listInstallmentHHeuristicStatementLineIds(
     merchant: string | null;
     transaction_date: string | null;
     posting_date: string | null;
-    valor_cuota_mensual_clp: number | null;
+    cuota_amount: number | null;
+    currency: string;
   }[];
   const out: number[] = [];
   for (const row of candidates) {
@@ -1028,12 +1037,12 @@ function listInstallmentHHeuristicStatementLineIds(
       merchant: row.merchant,
       transaction_date: row.transaction_date,
       posting_date: row.posting_date,
-      valor_cuota_mensual_clp: row.valor_cuota_mensual_clp,
+      line_cuota: { amount: row.cuota_amount, currency: row.currency },
     };
     if (purchaseDateIsoFromLine(rowCtx) !== purchaseIso) continue;
     if (
       applyCuotaAmountFilter &&
-      !cuotaAmountMatches(heuristicCtx.valor_cuota_mensual_clp, row.valor_cuota_mensual_clp, {
+      !cuotaAmountMatches(heuristicCtx.line_cuota, { amount: row.cuota_amount, currency: row.currency }, {
         accountId,
         total: anchorPlan.total,
         currency: anchorPlan.currency,
@@ -1089,13 +1098,12 @@ export function listStatementLineIdsForPurchaseKey(
       const ids = statementLineIdsOfPlan(key.accountId, twinPlan);
       return ids.length > 0 ? ids : [statementLineId];
     }
-    const cuotaClp = ctx.valor_cuota_mensual_clp;
     const out = listInstallmentHHeuristicStatementLineIds(
       key.accountId,
       key.purchaseIso,
       key.cuotasTotal,
       key.merchantKey,
-      Number.isFinite(cuotaClp as number) ? (cuotaClp as number) : null,
+      ctx.line_cuota,
       true,
       { total: ctx.installment_total_clp, currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null, planId: ctx.ledger_plan?.id ?? null }
     );

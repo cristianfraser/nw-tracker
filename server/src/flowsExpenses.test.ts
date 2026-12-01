@@ -23,7 +23,6 @@ import { gastosSumMonthForLine } from "./ccExpensePeriodMonth.js";
 import { hasSplittableMortgageExpenseDepositLink } from "./expenseDepositLinks.js";
 import { getVitestSantanderCcMasterAccountId, wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
 import { aggregateGastosFromLines, countsTowardGastosMes, gastosMonthRows } from "./flowsExpensesGastos.js";
-import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql } from "./cards/lineAmountSql.js";
 
 /** The Vitest person's installment contract (`demoData/person.ts`: 6 cuotas on its main card). */
 const TEST_PERSON_INSTALLMENT_MERCHANT = "MAC STORE PRUEBA";
@@ -441,9 +440,7 @@ describe("flowsExpenses", () => {
         `SELECT l.id FROM cc_statement_lines l
          JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id IN (${ph})
-           AND (${lineAmountUsdSql("l")} IS NOT NULL AND ${lineAmountUsdSql("l")} != 0)
-           AND (${lineAmountClpSql("l")} IS NULL OR ${lineAmountClpSql("l")} = 0)
-           AND NOT (l.installment_flag = 1 AND ${lineCuotaClpSql("l")} IS NOT NULL AND ${lineCuotaClpSql("l")} != 0)`
+           AND l.currency = 'usd' AND l.amount IS NOT NULL AND l.amount != 0`
       )
       .all(...accountIds) as { id: number }[];
     // The Vitest person's dollar purchase («HOTEL PRUEBA» on its second card).

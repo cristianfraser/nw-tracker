@@ -918,8 +918,8 @@ export function installmentRemainderAfterFacturacion(
   purchasedThroughIso: string,
   /** The stream: the remainder of the plans in this currency, in it. */
   currency: string
-): { amount_clp: number; cuotas: number } {
-  if (planCount(accountId) === 0) return { amount_clp: 0, cuotas: 0 };
+): { amount: number; cuotas: number } {
+  if (planCount(accountId) === 0) return { amount: 0, cuotas: 0 };
   return installmentRemainderReader(accountId, purchasedThroughIso, currency)(billingMonth);
 }
 
@@ -936,15 +936,15 @@ export function installmentRemainderByFacturacion(
   purchasedThroughIso: string,
   /** The stream: the plans in this currency, in it. */
   currency: string
-): { billing_month: string; amount_clp: number }[] {
+): { billing_month: string; amount: number }[] {
   if (planCount(accountId) === 0) return [];
   const read = installmentRemainderReader(accountId, purchasedThroughIso, currency);
   const months = read.unbilledMonths(billingMonth);
-  const out: { billing_month: string; amount_clp: number }[] = [];
-  let before = read(billingMonth).amount_clp;
+  const out: { billing_month: string; amount: number }[] = [];
+  let before = read(billingMonth).amount;
   for (const month of months) {
-    const after = read(month).amount_clp;
-    out.push({ billing_month: month, amount_clp: roundToCurrency(before - after, currency) });
+    const after = read(month).amount;
+    out.push({ billing_month: month, amount: roundToCurrency(before - after, currency) });
     before = after;
   }
   if (before !== 0) {
@@ -953,7 +953,7 @@ export function installmentRemainderByFacturacion(
   return out;
 }
 
-type InstallmentRemainderReader = ((billingMonth: string | null) => { amount_clp: number; cuotas: number }) & {
+type InstallmentRemainderReader = ((billingMonth: string | null) => { amount: number; cuotas: number }) & {
   /** The billing months after `billingMonth` that bill a cuota, ascending. */
   unbilledMonths: (billingMonth: string | null) => string[];
 };
@@ -966,7 +966,7 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
   const printed = ccInstallmentPrintedPrincipalByPlan(accountId);
   const interestByPlan = new Map(ccInstallmentInterestForAccount(accountId).map((p) => [p.purchase_id, p]));
   const coin = 10 ** currencyMinorDigits(currency);
-  const read = (billingMonth: string | null): { amount_clp: number; cuotas: number } => {
+  const read = (billingMonth: string | null): { amount: number; cuotas: number } => {
     let amount = 0;
     let cuotas = 0;
     for (const sched of schedules) {
@@ -999,7 +999,7 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
       amount += remainder;
       cuotas += unbilled;
     }
-    return { amount_clp: roundToCurrency(amount, currency), cuotas };
+    return { amount: roundToCurrency(amount, currency), cuotas };
   };
   const unbilledMonths = (billingMonth: string | null): string[] => {
     const months = new Set<string>();

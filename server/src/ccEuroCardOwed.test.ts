@@ -7,7 +7,6 @@ import { ccOwedByCurrencyAtYmd, ccOwedClpAtYmd, ccRevaluationCostByDate } from "
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { snapshotTables } from "./test/snapshotTables.js";
-import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql } from "./cards/lineAmountSql.js";
 
 /**
  * A card that bills in euros (docs/any-currency-plan.md, Phase C3; the fictional issuer
@@ -88,19 +87,16 @@ afterAll(() => {
 });
 
 describe("a card that bills in euros", () => {
-  it("stores the line in euros; the legacy peso and dollar columns read nothing", () => {
+  it("stores the line in euros", () => {
     const row = db
       .prepare(
-        `SELECT l.amount, l.currency, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, l.kind, f.amount AS flow_amount, f.currency AS flow_currency
+        `SELECT l.amount, l.currency, l.kind, f.amount AS flow_amount, f.currency AS flow_currency
          FROM cc_statement_lines l JOIN flows f ON f.id = l.flow_id WHERE l.id = ?`
       )
       .get(lineId);
     expect(row).toEqual({
       amount: 40.5,
       currency: "eur",
-      amount_clp: null,
-      amount_usd: null,
-      valor_cuota_mensual_clp: null,
       kind: "card_purchase",
       flow_amount: 40.5,
       flow_currency: "eur",

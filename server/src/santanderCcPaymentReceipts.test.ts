@@ -20,7 +20,6 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { snapshotTables } from "./test/snapshotTables.js";
-import { lineAmountClpSql, lineAmountUsdSql } from "./cards/lineAmountSql.js";
 
 // The synthesis tests plant card lines (and the revaluation they trigger) on the synthetic
 // preset's Santander master ·4321 — restore its tables so nothing leaks into later files.
@@ -172,15 +171,15 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     masterId: number,
     merchant: string,
     absAmount: number,
-    field: "amount_clp" | "amount_usd"
-  ): { amount_clp: number; amount_usd: number | null }[] {
+    currency: "clp" | "usd"
+  ): { amount: number; currency: string }[] {
     return db
       .prepare(
-        `SELECT ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd FROM cc_statement_lines l
+        `SELECT l.amount, l.currency FROM cc_statement_lines l
          JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? AND l.merchant = ? AND l.currency = ? AND ROUND(ABS(l.amount), 2) = ROUND(?, 2)`
       )
-      .all(masterId, merchant, field === "amount_usd" ? "usd" : "clp", absAmount) as { amount_clp: number; amount_usd: number | null }[];
+      .all(masterId, merchant, currency, absAmount) as { amount: number; currency: string }[];
   }
 
   it("writes the transfer, its provenance row and the card's PAGO line when no debit exists; the bank's later listings dedupe", () => {
@@ -207,9 +206,9 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     expect(syntheticCcPaymentMovementIdForMessageId("<vitest-synth-clp@test>")).toBe(id);
 
     // The card side: the same line the feed will list, stored as a credit on the card.
-    const lines = cardLines(master, "PAGO", 111222, "amount_clp");
+    const lines = cardLines(master, "PAGO", 111222, "clp");
     expect(lines).toHaveLength(1);
-    expect(lines[0]!.amount_clp).toBeLessThan(0);
+    expect(lines[0]!.amount).toBeLessThan(0);
 
     // Tomorrow's feed row lands on the one-shot dedupe key — nothing inserted twice. This literal
     // is what ingest's feed parser makes of that row (pinned by the same literal in
@@ -240,9 +239,9 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
       .prepare(`SELECT amount, currency, counter_amount, counter_currency FROM movements WHERE id = ?`)
       .get(result.movement_id!) as Record<string, unknown>;
     expect(mv).toEqual({ amount: 115733, currency: "clp", counter_amount: 123.45, counter_currency: "usd" });
-    const lines = cardLines(master, "ABONO DE DIVISAS", 123.45, "amount_usd");
+    const lines = cardLines(master, "ABONO DE DIVISAS", 123.45, "usd");
     expect(lines).toHaveLength(1);
-    expect(lines[0]!.amount_usd).toBeCloseTo(-123.45, 2);
+    expect(lines[0]!.amount).toBeCloseTo(-123.45, 2);
   });
 
   it("synthesizes on the last business day too; the next month's bank row confirms it with its posting day", () => {

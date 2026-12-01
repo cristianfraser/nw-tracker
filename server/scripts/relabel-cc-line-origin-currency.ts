@@ -36,7 +36,6 @@ import { parseDdMmYyToIso } from "../src/ccInstallmentPayBy.js";
 import { ccLineOriginCurrency, parseCcOriginAmount } from "../src/ccOriginCurrency.js";
 import { readCommaCsvRecords } from "./lib/ccParsedCommaCsv.js";
 import { db } from "../src/db.js";
-import { lineAmountUsdSql } from "../src/cards/lineAmountSql.js";
 
 const APPLY = process.argv.includes("--apply");
 const originsCsv = process.argv.find((a) => a.startsWith("--origins-csv="))?.slice("--origins-csv=".length);
@@ -50,7 +49,8 @@ type LineRow = {
   posting_date: string | null;
   merchant: string | null;
   amount_orig: number | null;
-  amount_usd: number | null;
+  amount: number | null;
+  currency: string;
   orig_currency: string | null;
 };
 
@@ -86,7 +86,7 @@ const printedOrigins = originsCsv ? printedOriginsFromCsv(originsCsv) : null;
 const rows = db
   .prepare(
     `SELECT l.id, s.account_id, s.source_pdf, l.parser_row_id, l.transaction_date, l.posting_date,
-            l.merchant, l.amount_orig, ${lineAmountUsdSql("l")} AS amount_usd, l.orig_currency
+            l.merchant, l.amount_orig, l.amount, l.currency, l.orig_currency
      FROM cc_statement_lines l
      JOIN cc_statements s ON s.id = l.statement_id
      ORDER BY l.id`
@@ -106,7 +106,8 @@ for (const line of rows) {
   const amountOrig = printed === undefined ? line.amount_orig : parseCcOriginAmount(printed);
   const label = ccLineOriginCurrency({
     amountOrig,
-    amountUsd: line.amount_usd,
+    amount: line.amount,
+    currency: line.currency,
     dateIso:
       parseDdMmYyToIso(String(line.transaction_date ?? "")) ??
       parseDdMmYyToIso(String(line.posting_date ?? "")),

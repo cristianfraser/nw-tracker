@@ -7,6 +7,7 @@
  * throws. An `offset` is a refund the Tesorería kept to pay another year's debt: it settles the
  * refund's year (`offset_kept`) and pays the debt's year (`offset_paid`).
  */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
 import { parseDdMmYyToIso } from "./ccInstallmentPayBy.js";
@@ -80,7 +81,8 @@ export function f22Settlement(taxYear: number, filed: Record<number, number> | n
   });
   for (const l of links) {
     if (l.movement_id != null || l.account_id == null) continue;
-    const lines = findLines({ accountId: l.account_id, amountClp: l.amount });
+    // An F22 settlement is pesos by law.
+    const lines = findLines({ accountId: l.account_id, currency: HOME_CURRENCY, amount: l.amount });
     if (!lines.some((x) => parseDdMmYyToIso(x.transaction_date ?? "") === l.occurred_on)) {
       throw new Error(`F22 AT${taxYear}: no card line of ${l.amount} on ${l.occurred_on} (account ${l.account_id}) any more`);
     }

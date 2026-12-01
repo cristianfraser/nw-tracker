@@ -53,11 +53,11 @@ describe("liderCardLines", () => {
     // The manual paste recorded this purchase under a different merchant rendering.
     seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 20470);
 
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20470)?.merchant).toBe(
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20470, "clp")?.merchant).toBe(
       "SUPERMERCADO PLAZA LYON LTDA."
     );
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 20470)).toBeNull();
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20471)).toBeNull();
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 20470, "clp")).toBeNull();
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20471, "clp")).toBeNull();
   });
 
   it("withholds a feed line the ledger already covers under another merchant", () => {

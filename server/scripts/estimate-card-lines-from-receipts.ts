@@ -43,7 +43,7 @@ import { attributeToCard, gapBillingMonths, itemsWithLumpInBucket, monthDistance
 import { billingMonthContainingPurchase, closeDateForBillingMonth } from "../src/cards/facturacion.js";
 import { cardLineWrite, replaceStatementLines } from "../src/cards/lineWrites.js";
 import { noteCardLineEvidence } from "../src/cards/lineWriteSession.js";
-import { canonicalLineDedupeKeys, storedLineColumns, storedStatementFingerprint } from "../src/cards/statementStorage.js";
+import { canonicalLineDedupeKeys, legacySlotsOfStoredLine, storedLineColumns, storedStatementFingerprint } from "../src/cards/statementStorage.js";
 import { statementKeysOf } from "../src/ccInstallmentLedgerMerge.js";
 import { isListingSourceKind } from "../src/ccStatementSourceKind.js";
 import { listCcStatementLinesForStatement, listCcStatementsForAccount, type CcStatementRow } from "../src/ccStatementsDb.js";
@@ -62,7 +62,6 @@ import {
   pesoReceiptMayBeChargedInDollars,
   processorMerchantHint,
 } from "../src/paymentProcessorReceipts.js";
-import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql } from "../src/cards/lineAmountSql.js";
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const apply = process.argv.includes("--apply");
@@ -196,7 +195,7 @@ const masters: Master[] = listCreditCardMasterAccountIds().map((account_id) => {
   const merchantMonths: Master["merchantMonths"] = [];
   for (const s of statements) {
     for (const l of listCcStatementLinesForStatement(s.id)) {
-      if (l.merchant) merchantMonths.push({ merchant: l.merchant, month: s.statement_date_iso.slice(0, 7), usd: l.amount_usd != null && l.amount_usd !== 0 });
+      if (l.merchant) merchantMonths.push({ merchant: l.merchant, month: s.statement_date_iso.slice(0, 7), usd: l.currency === "usd" && l.amount != null && l.amount !== 0 }); // convention-ok: the rebuilt Santander statements are a peso and a dollar side by source
     }
   }
   return { account_id, statements, gaps, merchantMonths, firstStatementMonth: months.length ? [...months].sort()[0]! : null };
@@ -346,7 +345,7 @@ for (const [k, items] of byKey) {
       continue;
     }
     const stored = listCcStatementLinesForStatement(existing.id);
-    const amountOf = (l: (typeof stored)[number]) => (currency === "usd" ? l.amount_usd ?? 0 : l.amount_clp ?? 0);
+    const amountOf = (l: (typeof stored)[number]) => (l.currency === currency ? l.amount ?? 0 : 0);
     const lumpRows = stored.filter((l) => l.merchant && LUMP_MERCHANTS.has(l.merchant));
     if (lumpRows.length === 0) {
       rebuiltNoLump.push(`${accountId} ${bm} ${currency}`);
@@ -412,12 +411,17 @@ function refreshStoredFingerprint(statementId: number): void {
   const lines = db
     .prepare(
       `SELECT transaction_date, posting_date, place, merchant, description_merged, country, amount_orig,
-              ${lineAmountClpSql("")} AS amount_clp, ${lineAmountUsdSql("")} AS amount_usd, installment_flag, nro_cuota_current, nro_cuota_total,
-              ${lineCuotaClpSql("")} AS valor_cuota_mensual_clp,
+              amount, currency, cuota_amount, installment_flag, nro_cuota_current, nro_cuota_total,
               interest_rate_text, tipo_cuota, parser_row_id, raw_line, origin_card_last4
        FROM cc_statement_lines WHERE statement_id = ?`
     )
-    .all(statementId) as Record<string, unknown>[];
+    .all(statementId)
+    .map((row) => {
+      // The hash format's two slots (`legacySlotsOfStoredLine`), not the stored amount + currency.
+      const { amount, currency, cuota_amount, ...rest } = row as Record<string, unknown> & { amount: number | null; currency: string; cuota_amount: number | null };
+      const { amount_clp, amount_usd, valor_cuota_mensual_clp } = legacySlotsOfStoredLine({ amount, currency, cuota_amount });
+      return { ...rest, amount_clp, amount_usd, valor_cuota_mensual_clp } as Record<string, unknown>;
+    });
   db.prepare(`UPDATE cc_statements SET import_fingerprint = ? WHERE id = ?`).run(
     storedStatementFingerprint(statement as Parameters<typeof storedStatementFingerprint>[0], lines as Parameters<typeof storedStatementFingerprint>[1]),
     statementId
@@ -491,7 +495,7 @@ const run = db.transaction(() => {
   }
   // 1. Rebuilt statements add up as before.
   for (const w of toItemize) {
-    const sum = listCcStatementLinesForStatement(w.statement.id).reduce((s, l) => s + (w.currency === "usd" ? l.amount_usd ?? 0 : l.amount_clp ?? 0), 0);
+    const sum = listCcStatementLinesForStatement(w.statement.id).reduce((s, l) => s + (l.currency === w.currency ? l.amount ?? 0 : 0), 0);
     if (Math.abs(sum - w.before_sum) > 0.005) throw new Error(`rebuilt statement ${w.statement.source_pdf}: lines add up to ${sum}, before ${w.before_sum}`);
   }
   // 2. The month-end anchors of every month with a statement are unchanged (an item shrinks a lump

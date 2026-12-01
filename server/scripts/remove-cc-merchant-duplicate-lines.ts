@@ -21,7 +21,6 @@ import {
 } from "../src/ccTruncatedMerchantDedupe.js";
 import { applyLinePlan } from "../src/cards/lineWrites.js";
 import { earliestTransactionDateForLineIds } from "../src/ccCrossImportDedupe.js";
-import { lineAmountClpSql, lineAmountUsdSql } from "../src/cards/lineAmountSql.js";
 
 const apply = process.argv.includes("--apply");
 
@@ -29,8 +28,9 @@ type LineRow = {
   id: number;
   transaction_date: string | null;
   merchant: string | null;
-  amount_clp: number | null;
-  amount_usd: number | null;
+  /** The line's amount, in its own `currency`. */
+  amount: number | null;
+  currency: string;
 };
 
 const accountIds = (
@@ -43,7 +43,7 @@ const accountIds = (
 ).map((r) => r.account_id);
 
 const lineById = db.prepare(
-  `SELECT id, transaction_date, merchant, ${lineAmountClpSql("")} AS amount_clp, ${lineAmountUsdSql("")} AS amount_usd FROM cc_statement_lines WHERE id = ?`
+  `SELECT id, transaction_date, merchant, amount, currency FROM cc_statement_lines WHERE id = ?`
 );
 const bucketCount = db.prepare(
   `SELECT COUNT(*) AS c FROM cc_statement_lines l
@@ -52,8 +52,7 @@ const bucketCount = db.prepare(
 );
 
 function fmt(r: LineRow): string {
-  const money = r.amount_usd != null && r.amount_usd !== 0 ? `usd=${r.amount_usd}` : `clp=${r.amount_clp}`;
-  return `line ${r.id}  ${r.transaction_date ?? "?"}  ${r.merchant}  ${money}`;
+  return `line ${r.id}  ${r.transaction_date ?? "?"}  ${r.merchant}  ${r.currency}=${r.amount}`;
 }
 
 function main(): void {

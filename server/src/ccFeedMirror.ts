@@ -37,6 +37,7 @@ import { daysBetweenIso } from "nw-tracker-contracts";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { legacySlotsOfStoredLine } from "./cards/statementStorage.js";
 import { sameCoin } from "./matching/money.js";
 import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -50,7 +51,11 @@ export type CcFeedMirrorRemoved = {
   /** The line's amount in its own currency. */
   amount: number | null;
   currency: string;
-  /** The same amount in the report's peso / dollar keys (null for a line in any other currency). */
+  /**
+   * The same amount in the report's peso / dollar keys (null for a line in any other currency).
+   * Kept by name: the ingest contract's `removed_by_mirror` fields (`cardUnbilledMovements.ts`),
+   * a wire format the feeder prints.
+   */
   amount_clp: number | null;
   amount_usd: number | null;
 };
@@ -226,14 +231,15 @@ export function classifyUnlistedLines(
 }
 
 export function mirrorRemovedRow(l: CcOpenBucketLine): CcFeedMirrorRemoved {
+  const report = legacySlotsOfStoredLine({ amount: l.amount, currency: l.currency, cuota_amount: null });
   return {
     id: l.id,
     date: bucketLinePurchaseIso(l) ?? String(l.transaction_date ?? ""),
     merchant: l.merchant,
     amount: listingLineAmount(l),
     currency: listingLineCurrency(l),
-    amount_clp: l.amount_clp,
-    amount_usd: l.amount_usd,
+    amount_clp: report.amount_clp,
+    amount_usd: report.amount_usd,
   };
 }
 

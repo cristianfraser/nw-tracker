@@ -34,7 +34,6 @@ import {
 } from "../src/ccCrossImportDedupe.js";
 import { deleteLines } from "../src/cards/lineWrites.js";
 import { isGarbledUsdStatementMerchant } from "../src/ccStatementSection3.js";
-import { lineAmountUsdSql } from "../src/cards/lineAmountSql.js";
 
 const apply = process.argv.includes("--apply");
 
@@ -51,14 +50,15 @@ type LineRow = {
   country: string | null;
   amount_orig: number | null;
   orig_currency: string | null;
-  amount_usd: number | null;
+  /** The line's amount in its statement's currency (dollars: only dollar statements are read). */
+  amount: number | null;
 };
 
 const RE_CREDIT_NOTE = /\bNOTA\s+DE\s+CREDITO\b/i;
 
 function artifactRule(line: LineRow): ArtifactRule | null {
   const merchant = String(line.merchant ?? "");
-  const usd = line.amount_usd ?? 0;
+  const usd = line.amount ?? 0;
   if (isGarbledUsdStatementMerchant(merchant)) return "garbled";
   if ((isCcUsdDebtAbonoMerchant(merchant) || RE_CREDIT_NOTE.test(merchant)) && usd > 0) {
     return "positive_payment";
@@ -73,7 +73,7 @@ function artifactRule(line: LineRow): ArtifactRule | null {
 const rows = db
   .prepare(
     `SELECT l.id, s.account_id, s.id AS statement_id, s.source_pdf, s.statement_date,
-            l.transaction_date, l.merchant, l.country, l.amount_orig, l.orig_currency, ${lineAmountUsdSql("l")} AS amount_usd
+            l.transaction_date, l.merchant, l.country, l.amount_orig, l.orig_currency, CASE WHEN l.currency = s.currency THEN l.amount END AS amount
      FROM cc_statement_lines l
      JOIN cc_statements s ON s.id = l.statement_id
      WHERE s.currency = 'usd' AND s.source_pdf NOT LIKE 'import:%'
@@ -98,12 +98,12 @@ for (const m of matches) {
 }
 
 for (const [accountId, list] of byAccount) {
-  const sumUsd = list.reduce((s, m) => s + (m.line.amount_usd ?? 0), 0);
+  const sumUsd = list.reduce((s, m) => s + (m.line.amount ?? 0), 0);
   console.log(`account ${accountId}: ${list.length} lines, net US$ ${sumUsd.toFixed(2)}`);
   for (const { line, rule } of list) {
     console.log(
       `  [${rule}] line ${line.id}  ${line.transaction_date ?? "?"}  ${line.merchant}  ` +
-        `${line.country ?? ""}  usd=${line.amount_usd ?? ""} orig=${line.amount_orig ?? ""} ` +
+        `${line.country ?? ""}  usd=${line.amount ?? ""} orig=${line.amount_orig ?? ""} ` +
         `${line.orig_currency ?? ""}  (statement ${line.statement_id}, ${line.statement_date})`
     );
   }

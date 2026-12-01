@@ -51,10 +51,10 @@ export function liderMasterAccountId(): number {
 export function findLedgerLineSameDayAndAmount(
   accountId: number,
   dateIso: string,
-  amountClpForDb: number
+  amount: number,
+  currency: string
 ): { merchant: string | null } | null {
-  for (const row of findLines({ accountId, installmentFlag: 0, amountClpSign: "present" })) {
-    if (row.amount_clp !== amountClpForDb) continue;
+  for (const row of findLines({ accountId, installmentFlag: 0, currency, amount })) {
     const rowIso =
       parseDdMmYyToIso(String(row.transaction_date ?? "")) ??
       parseDdMmYyToIso(String(row.posting_date ?? ""));
@@ -65,8 +65,8 @@ export function findLedgerLineSameDayAndAmount(
 
 export type LiderLineClassification = {
   line: CcListingLine;
-  /** Signed amount in the DB's convention (charges positive, payments negative). */
-  amount_clp_db: number;
+  /** Signed amount in the DB's convention (charges positive, payments negative), in the line's currency. */
+  stored_amount: number;
   /** Set when an existing ledger line already covers this day+amount under another merchant. */
   same_day_amount_match: { merchant: string | null } | null;
 };
@@ -84,12 +84,12 @@ export function classifyLiderLines(
   const importable: CcListingLine[] = [];
   const sameDayAmount: LiderLineClassification[] = [];
   for (const line of lines) {
-    const amountDb = line.currency === "clp" ? listingLineStoredAmount(line) : 0; // convention-ok: the Lider BCI card bills in pesos only
-    const match = findLedgerLineSameDayAndAmount(accountId, line.transaction_date, amountDb);
+    const amountDb = listingLineStoredAmount(line);
+    const match = findLedgerLineSameDayAndAmount(accountId, line.transaction_date, amountDb, line.currency);
     // A merchant the normal dedupe already matches needs no special handling — let the shared
     // path skip it as a duplicate so the reason shows up in the batch log.
     if (match && !merchantsMatchForCrossDedupe(match.merchant, line.merchant)) {
-      sameDayAmount.push({ line, amount_clp_db: amountDb, same_day_amount_match: match });
+      sameDayAmount.push({ line, stored_amount: amountDb, same_day_amount_match: match });
       continue;
     }
     importable.push(line);

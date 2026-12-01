@@ -23,7 +23,7 @@ function view(accountId: number, lineId: number) {
     .map((l) => ({ id: l.statement_line_id, amount: l.amount_clp, role: l.line_role, category: l.category_slug }));
   const debt = debtEventLines(accountId)
     .filter((l) => l.id === lineId)
-    .map((l) => ({ id: l.id, amount: l.amount_clp }));
+    .map((l) => ({ id: l.id, amount: l.amount }));
   const plans = planPurchaseEvents(accountId).filter((p) => p.total_amount === 456_789);
   return { expense, debt, plans: plans.length };
 }

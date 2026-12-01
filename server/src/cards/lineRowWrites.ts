@@ -55,21 +55,15 @@ export function storedDocumentLine(
   dedupeKey: string | null,
   where: string
 ): StoredCardLine {
-  const columns = storedLineColumns(statement, line);
-  const {
-    amount_clp: _legacyClp,
-    amount_usd: _legacyUsd,
-    valor_cuota_mensual_clp: _legacyCuota,
-    other_currency_amount: _other,
-    ...stored
-  } = columns as typeof columns & { other_currency_amount?: string };
+  const stored = storedLineColumns(statement, line);
   assertStoredCardLineDates(stored, where);
   return {
     statement_id: statementId,
     ...stored,
     orig_currency: ccLineOriginCurrency({
-      amountOrig: columns.amount_orig,
-      amountUsd: columns.amount_usd,
+      amountOrig: stored.amount_orig,
+      amount: stored.amount,
+      currency: stored.currency,
       dateIso: line.transaction_date ?? line.posting_date,
     }),
     dedupe_key: dedupeKey,

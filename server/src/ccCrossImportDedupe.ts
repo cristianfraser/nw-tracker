@@ -30,7 +30,7 @@ import { purchaseAmountsMatch } from "./matching/installmentAmount.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { adoptReplacingCardLines, type CardLineAdoptionResult } from "./flows/cardLineAdoption.js";
 import { noteCardLineEvidence, noteCardLineWritten, requireCardLineSession, type CardLinePlan } from "./cards/lineWriteSession.js";
-import { lineAmountClpSql } from "./cards/lineAmountSql.js";
+import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 
 export const selLineCategory = db.prepare<[number]>(
   `SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`
@@ -56,15 +56,25 @@ export function shouldSkipOneShotStatementImport(
   return findPlanForOneShotLine(accountId, merchant, purchaseDateIso, amount, currency) != null;
 }
 
-const dbOneShotCandidates = db.prepare<[number, number]>(
+const dbOneShotCandidates = db.prepare<[number, string, number]>(
   `SELECT l.id, l.merchant, l.transaction_date, l.posting_date
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
-   WHERE s.account_id = ? AND l.installment_flag = 0 AND ${lineAmountClpSql("l")} = ?`
+   WHERE s.account_id = ? AND l.installment_flag = 0 AND l.currency = ? AND l.amount = ?`
 );
 
 /**
- * Returns true when an existing one-shot line has the same date, same CLP amount, and a
+ * The currencies the truncated-merchant fuzzy scan reads: peso lines only (the national
+ * listings' cut merchant names, which it catches); a line in any other currency is never a fuzzy
+ * duplicate.
+ */
+export function fuzzyDuplicateScanCovers(currency: string): boolean {
+  return isHomeCurrency(currency);
+}
+
+/**
+ * Returns true when an existing one-shot line has the same date, the same amount in the same
+ * currency ({@link fuzzyDuplicateScanCovers}), and a
  * fuzzy-matching merchant — catches re-imports where the bank truncated the merchant name.
  * `excludeLineIds`: the lines this import has written into the same statement. Two lines one
  * statement prints are two charges, so a line written from it a moment ago is never the same
@@ -76,11 +86,12 @@ export function oneShotLineFuzzyMatchExists(
   accountId: number,
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number,
+  amount: number,
+  currency: string,
   opts?: { excludeLineIds?: ReadonlySet<number> }
 ): boolean {
-  if (!purchaseDateIso || amountClp <= 0) return false;
-  const rows = dbOneShotCandidates.all(accountId, amountClp) as {
+  if (!purchaseDateIso || !fuzzyDuplicateScanCovers(currency) || amount <= 0) return false;
+  const rows = dbOneShotCandidates.all(accountId, currency, amount) as {
     id: number;
     merchant: string | null;
     transaction_date: string | null;
@@ -90,7 +101,7 @@ export function oneShotLineFuzzyMatchExists(
 }
 
 /**
- * The first of `candidates` (one-shot lines of the same peso amount, in id order) that is the same
+ * The first of `candidates` (one-shot lines of the same amount and currency, in id order) that is the same
  * purchase by {@link oneShotLineFuzzyMatchExists}'s rule: the same purchase day and a fuzzy-matching
  * merchant. Pure.
  */

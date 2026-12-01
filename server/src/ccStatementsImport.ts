@@ -2,7 +2,7 @@ import { DEFAULT_LISTING_ORDER, listedOldestFirst, type ListingOrder } from "nw-
 import { db } from "./db.js";
 import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
-import { oneShotLineFuzzyMatchExists, shouldSkipOneShotStatementImport } from "./ccCrossImportDedupe.js";
+import { fuzzyDuplicateScanCovers, oneShotLineFuzzyMatchExists, shouldSkipOneShotStatementImport } from "./ccCrossImportDedupe.js";
 import {
   isPlantedChargeSource,
   plantedChargeAbsorber,
@@ -353,7 +353,6 @@ export function importCcStatementsMerge(
     for (const line of lines) {
       const inst = line.installment != null;
       const columns = storedLineColumns(statement, line);
-      const amountClp = columns.amount_clp;
       const flowItem = ccImportFlowItemFromLine(line, statementLabel);
       // All keys seen (parser key included) = a truly redundant repeat: skip. A colliding
       // computed key with a fresh parser key is a genuine same-listing twin (identical
@@ -387,14 +386,14 @@ export function importCcStatementsMerge(
         skipped_flows.push({ ...flowItem, reason: "installment_overlap" });
         continue;
       }
-      if (!inst && amountClp > 0) {
+      if (!inst && fuzzyDuplicateScanCovers(line.currency) && line.amount > 0) {
         const merchant = columns.merchant;
         // A #dup-keyed row is an affirmed same-listing twin — its sibling in the DB is exactly what
         // the fuzzy match would find, so skip that check.
         const isSameStatementTwin = dedupeKeys.some((k) => k.includes("#dup"));
         if (
           !isSameStatementTwin &&
-          oneShotLineFuzzyMatchExists(accountId, merchant, lineDateIso, amountClp, {
+          oneShotLineFuzzyMatchExists(accountId, merchant, lineDateIso, line.amount, line.currency, {
             excludeLineIds: insertedLineIdsByStatement.get(statementId),
           })
         ) {

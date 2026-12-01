@@ -60,11 +60,14 @@ export function ccOriginAmountCsvCell(amount: number): string {
  */
 export function ccLineOriginCurrency(line: {
   amountOrig: number | null;
-  amountUsd: number | null;
+  /** The line's amount, in its `currency`. */
+  amount: number | null;
+  currency: string;
   dateIso: string | null;
 }): CcOriginCurrency | null {
   const orig = Math.abs(line.amountOrig ?? 0);
-  const usd = Math.abs(line.amountUsd ?? 0);
+  // Only the international statement prints an origin amount, beside its dollar charge.
+  const usd = line.currency === "usd" ? Math.abs(line.amount ?? 0) : 0; // convention-ok: the Santander international statement's charges are dollars by source
   if (orig === 0 || usd === 0) return null;
   if (Math.round(orig * 100) === Math.round(usd * 100)) return "usd";
   if (!line.dateIso) {
