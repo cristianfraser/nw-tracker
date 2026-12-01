@@ -728,6 +728,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "fintual_goal_navs",
   "income_regimes",
   "income_regime_lines",
+  "pending_arrivals",
 ];
 
 /**

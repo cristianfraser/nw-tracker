@@ -79,6 +79,10 @@ function santanderNotice(o: { date: string; amount: number }): IncomingWireNotic
 }
 
 function cleanupRows(): void {
+  // Each stored request writes its pending arrival (`pendingArrivals.ts`), which names the test accounts.
+  const arrivals = db.prepare(`SELECT id FROM pending_arrivals WHERE source_ref LIKE ?`).all(`${PREFIX}%`) as { id: number }[];
+  for (const a of arrivals) db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(`pending-arrival:${a.id}`);
+  db.prepare(`DELETE FROM pending_arrivals WHERE source_ref LIKE ?`).run(`${PREFIX}%`);
   db.prepare(`DELETE FROM incoming_wire_booking_notices WHERE notice_message_id LIKE ?`).run(`${PREFIX}%`);
   const movements = db
     .prepare(
