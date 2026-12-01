@@ -140,9 +140,9 @@ button.cell {
   background: color-mix(in srgb, var(--surface) 40%, var(--bg));
 }
 
-/* A holiday: a faint red cell with a red edge. */
+/* A holiday: a faint red cell with a faint red edge. */
 .cellHoliday {
-  border-color: color-mix(in srgb, var(--negative) 55%, transparent);
+  border-color: color-mix(in srgb, var(--negative) 28%, transparent);
   background: color-mix(in srgb, var(--negative) 10%, var(--surface));
 }
 
