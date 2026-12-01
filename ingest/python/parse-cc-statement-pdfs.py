@@ -105,6 +105,8 @@ from statement_values import (  # noqa: E402
 import cc_parse_acceptance as acceptance  # noqa: E402
 from cc_statement_reconcile import reconcile_statement_or_withhold, withhold_statements  # noqa: E402
 from cc_statement_reconcile import (  # noqa: E402
+    INTERNATIONAL,
+    NATIONAL,
     merge_section_totals_into_meta,
     usd_period_block_amounts,
     reconcile_statement_required,
@@ -391,6 +393,7 @@ def parse_one_pdf(
                 f"{full}\n{full_layout}",
                 parse_clp_amount,
                 parse_usd_amount,
+                INTERNATIONAL,
                 layout_text=full_layout,
             )
         _sync_statement_billing_headers_from_pdf(meta)
@@ -418,11 +421,12 @@ def parse_one_pdf(
                 f"{full}\n{full_layout}",
                 parse_clp_amount,
                 parse_usd_amount,
+                NATIONAL,
                 layout_text=full_layout,
             )
         else:
             merge_section_totals_into_meta(
-                meta, full, parse_clp_amount, parse_usd_amount
+                meta, full, parse_clp_amount, parse_usd_amount, NATIONAL
             )
         _sync_statement_billing_headers_from_pdf(meta)
         pagado_hdr = meta.get("pdf_monto_pagado_anterior") or meta.get(
@@ -946,7 +950,7 @@ def extract_meta_international(full: str, source_pdf: str) -> Dict[str, Any]:
         meta["statement_monto_facturado"] = parse_usd_amount(m_fac.group(1))
     elif meta.get("statement_deuda_total") is not None:
         meta["statement_monto_facturado"] = meta["statement_deuda_total"]
-    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount)
+    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount, INTERNATIONAL)
     return meta
 
 
@@ -2113,7 +2117,7 @@ def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
         meta["statement_monto_pagado_anterior"] = pagado_val
         if meta.get("statement_abono") is None:
             meta["statement_abono"] = pagado_val
-    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount)
+    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount, NATIONAL)
     meta["raw_header_snippet"] = full[:400].replace("\n", " ")
     return meta
 

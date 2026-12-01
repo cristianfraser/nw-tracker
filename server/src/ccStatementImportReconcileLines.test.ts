@@ -6,9 +6,9 @@ import { recordFeedBillingClose } from "./ccBillingCloses.js";
 import {
   assertCcImportReconcilesOrThrow,
   CcStatementImportReconcileError,
-  reconcileBillingMonthMovements,
   type CcReconcileRow,
 } from "./ccStatementImportReconcile.js";
+import { reconcileRows } from "./test/reconcileRows.js";
 
 /**
  * The reconcile gate holds the PARSED LINES to the figures a statement prints: a candidate built
@@ -219,12 +219,11 @@ describe("reconcile rows: cuotas and BCI", () => {
   function row(partial: Partial<CcReconcileRow>): CcReconcileRow {
     return {
       currency: "clp",
+      family: "national",
       installment_flag: false,
       merchant: "TIENDA",
-      amount_clp: 0,
-      amount_usd: 0,
-      valor_cuota_mensual_clp: 0,
-      valor_cuota_mensual_usd: 0,
+      amount: 0,
+      cuota_amount: 0,
       nro_cuota_current: null,
       nro_cuota_total: null,
       parser_layout: "wide_master_simple",
@@ -238,11 +237,11 @@ describe("reconcile rows: cuotas and BCI", () => {
 
   it("does not bill a 00/N cuota row in TOTAL OPERACIONES, whatever layout read it", () => {
     const rows = [
-      row({ amount_clp: 50_000, row_id: "a" }),
-      row({ installment_flag: true, merchant: "PLAN NUEVO", amount_clp: 90_000, valor_cuota_mensual_clp: 30_000, nro_cuota_total: 3, parser_layout: "wide_master_precio_summary", row_id: "b" }),
-      row({ installment_flag: true, merchant: "PLAN VIEJO", amount_clp: 60_000, valor_cuota_mensual_clp: 10_000, nro_cuota_current: 2, nro_cuota_total: 6, parser_layout: "wide_master_precio_summary", row_id: "c" }),
+      row({ amount: 50_000, row_id: "a" }),
+      row({ installment_flag: true, merchant: "PLAN NUEVO", amount: 90_000, cuota_amount: 30_000, nro_cuota_total: 3, parser_layout: "wide_master_precio_summary", row_id: "b" }),
+      row({ installment_flag: true, merchant: "PLAN VIEJO", amount: 60_000, cuota_amount: 10_000, nro_cuota_current: 2, nro_cuota_total: 6, parser_layout: "wide_master_precio_summary", row_id: "c" }),
     ];
-    const result = reconcileBillingMonthMovements("2036-07", rows, {
+    const result = reconcileRows("2036-07", rows, {
       monto_facturado: 60_000,
       compras_cargos: null,
       source_pdf: "vitest-cuotas.pdf",
@@ -255,23 +254,23 @@ describe("reconcile rows: cuotas and BCI", () => {
 
   it("BCI: refuses lines over the operaciones subtotal, and the monto identity holds to the peso", () => {
     const bci = (merchant: string, amount: number, id: string) =>
-      row({ merchant, amount_clp: amount, parser_layout: "bci_lider_operaciones", row_id: id });
+      row({ merchant, amount: amount, parser_layout: "bci_lider_operaciones", row_id: id });
     const header = { monto_facturado: 200_000, compras_cargos: null, source_pdf: "vitest-bci.pdf", pdf_total_operaciones: 200_000 };
     const once = [bci("TIENDA UNO (T)", 150_000, "a"), bci("TIENDA DOS (T)", 50_000, "b")];
-    expect(reconcileBillingMonthMovements("2036-07", once, header).ok).toBe(true);
+    expect(reconcileRows("2036-07", once, header).ok).toBe(true);
 
     // 800 more fails both: the operaciones subtotal and the monto identity, each to the peso.
-    const doubled = reconcileBillingMonthMovements("2036-07", [...once, bci("TIENDA TRES (T)", 800, "c")], header);
+    const doubled = reconcileRows("2036-07", [...once, bci("TIENDA TRES (T)", 800, "c")], header);
     expect(doubled.ok).toBe(false);
     expect(doubled.checks.find((c) => c.code === "monto_facturado")).toMatchObject({ ok: false, delta: 800 });
     expect(doubled.checks.find((c) => c.code === "operaciones_lines")).toMatchObject({ ok: false, delta: 800 });
 
     // One peso off is off: no band on either identity.
-    const onePeso = reconcileBillingMonthMovements("2036-07", [once[0]!, bci("TIENDA DOS (T)", 50_001, "b")], header);
+    const onePeso = reconcileRows("2036-07", [once[0]!, bci("TIENDA DOS (T)", 50_001, "b")], header);
     expect(onePeso.checks.find((c) => c.code === "monto_facturado")).toMatchObject({ ok: false, delta: 1 });
     expect(onePeso.checks.find((c) => c.code === "operaciones_lines")).toMatchObject({ ok: false, delta: 1 });
 
-    const lost = reconcileBillingMonthMovements("2036-07", [once[0]!], header);
+    const lost = reconcileRows("2036-07", [once[0]!], header);
     expect(lost.checks.find((c) => c.code === "monto_facturado")?.ok).toBe(false);
   });
 
@@ -279,30 +278,30 @@ describe("reconcile rows: cuotas and BCI", () => {
 
   it("a payment worded otherwise in a wide layout is a payment, not a refund netted into operaciones", () => {
     const rows = [
-      row({ amount_clp: 60_000, row_id: "a" }),
-      row({ merchant: "PAGO EN LINEA", amount_clp: -500_000, parser_layout: "wide_master_date_first", row_id: "p" }),
+      row({ amount: 60_000, row_id: "a" }),
+      row({ merchant: "PAGO EN LINEA", amount: -500_000, parser_layout: "wide_master_date_first", row_id: "p" }),
     ];
-    const result = reconcileBillingMonthMovements("2036-07", rows, header60);
+    const result = reconcileRows("2036-07", rows, header60);
     expect(result.parsed_sums.parsed_operaciones_credits).toBe(0);
     expect(result.ok).toBe(true);
   });
 
   it("a purchase whose merchant matches the section-3 pattern stays in operaciones when its layout says so", () => {
     const rows = [
-      row({ amount_clp: 25_000, row_id: "a" }),
-      row({ merchant: "SERVICIO ADMINISTRACION EDIFICIO DEMO", amount_clp: 35_000, parser_layout: "wide_master_mcc_date", row_id: "b" }),
+      row({ amount: 25_000, row_id: "a" }),
+      row({ merchant: "SERVICIO ADMINISTRACION EDIFICIO DEMO", amount: 35_000, parser_layout: "wide_master_mcc_date", row_id: "b" }),
     ];
-    const result = reconcileBillingMonthMovements("2036-07", rows, header60);
+    const result = reconcileRows("2036-07", rows, header60);
     expect(result.parsed_sums.parsed_operaciones).toBe(60_000);
     expect(result.ok).toBe(true);
   });
 
   it("a merchant-named refund printed in section 3 nets into section 3", () => {
     const rows = [
-      row({ amount_clp: 60_000, row_id: "a" }),
-      row({ merchant: "TIENDA ONLINE DEMO", amount_clp: -12_000, parser_layout: "compact_cargos_charge", row_id: "n" }),
+      row({ amount: 60_000, row_id: "a" }),
+      row({ merchant: "TIENDA ONLINE DEMO", amount: -12_000, parser_layout: "compact_cargos_charge", row_id: "n" }),
     ];
-    const result = reconcileBillingMonthMovements("2036-07", rows, { ...header60, monto_facturado: 48_000 });
+    const result = reconcileRows("2036-07", rows, { ...header60, monto_facturado: 48_000 });
     expect(result.parsed_sums.parsed_cargos_abonos).toBe(-12_000);
     expect(result.parsed_sums.parsed_operaciones_credits).toBe(0);
     expect(result.ok).toBe(true);
@@ -310,31 +309,31 @@ describe("reconcile rows: cuotas and BCI", () => {
 
   it("zero operaciones printed: a section-3-only statement passes, a stray purchase is refused", () => {
     const header = { monto_facturado: 300, compras_cargos: null, source_pdf: "vitest-zero.pdf", pdf_total_operaciones: 0 };
-    const tax = row({ merchant: "IMPTO. DECRETO LEY 3475", amount_clp: 300, row_id: "t" });
-    expect(reconcileBillingMonthMovements("2036-07", [tax], header).ok).toBe(true);
-    const stray = reconcileBillingMonthMovements("2036-07", [tax, row({ amount_clp: 5_000, row_id: "s" })], header);
+    const tax = row({ merchant: "IMPTO. DECRETO LEY 3475", amount: 300, row_id: "t" });
+    expect(reconcileRows("2036-07", [tax], header).ok).toBe(true);
+    const stray = reconcileRows("2036-07", [tax, row({ amount: 5_000, row_id: "s" })], header);
     expect(stray.checks.find((c) => c.code === "operaciones_lines")).toMatchObject({ ok: false, delta: 5_000 });
   });
 
   it("a multi-card statement sums the titular's and the additional card's sections into one TOTAL OPERACIONES", () => {
     const rows = [
-      row({ amount_clp: 40_000, row_id: "t1" }),
-      row({ amount_clp: 20_000, merchant: "TIENDA ADICIONAL", row_id: "a1" }),
+      row({ amount: 40_000, row_id: "t1" }),
+      row({ amount: 20_000, merchant: "TIENDA ADICIONAL", row_id: "a1" }),
     ];
-    expect(reconcileBillingMonthMovements("2036-07", rows, header60).ok).toBe(true);
-    const missing = reconcileBillingMonthMovements("2036-07", [rows[0]!], header60);
+    expect(reconcileRows("2036-07", rows, header60).ok).toBe(true);
+    const missing = reconcileRows("2036-07", [rows[0]!], header60);
     expect(missing.checks.find((c) => c.code === "operaciones_lines")?.ok).toBe(false);
   });
 
   it("an unknown parser layout throws instead of guessing a section", () => {
     expect(() =>
-      reconcileBillingMonthMovements("2036-07", [row({ amount_clp: 1_000, parser_layout: "some_new_layout", row_id: "x" })], header60)
+      reconcileRows("2036-07", [row({ amount: 1_000, parser_layout: "some_new_layout", row_id: "x" })], header60)
     ).toThrow(/parser layout «some_new_layout» states no section/);
   });
 
   it("reports, never refuses, an OCR'd scan whose lines miss a printed figure", () => {
-    const rows = [row({ amount_clp: 95_000, parser_layout: "ocr_compact", row_id: "a" })];
-    const result = reconcileBillingMonthMovements("2036-07", rows, {
+    const rows = [row({ amount: 95_000, parser_layout: "ocr_compact", row_id: "a" })];
+    const result = reconcileRows("2036-07", rows, {
       monto_facturado: 100_000,
       compras_cargos: null,
       source_pdf: "vitest-ocr.pdf",
@@ -343,4 +342,55 @@ describe("reconcile rows: cuotas and BCI", () => {
     expect(result.ok).toBe(true);
     expect(result.unverified_reason).toMatch(/^OCR scan: operaciones_lines printed 100000 vs parsed 95000/);
   });
+});
+
+/**
+ * An international statement with cuota lines: the billed cuotas are operaciones charges, so the
+ * printed compras hold the lines that bill them (before one reconcile, the international sum
+ * skipped cuota lines and such a statement could only import printing no total).
+ */
+describe("reconcile gate: an international statement with cuota lines", () => {
+  const cards: number[] = [];
+  afterAll(() => {
+    for (const id of cards) deleteTempCardMaster(id);
+  });
+
+  /** An international dollar statement's parser rows: a purchase, a billed cuota (2/6) and a 00/6 plan. */
+  function internationalRecords(doc: string, cuota: string, compras: string): ParsedRecord[] {
+    const base = {
+      card_group: "INTL",
+      source_pdf: doc,
+      statement_date: "22/07/2036",
+      period_from: "23/06/2036",
+      period_to: "22/07/2036",
+      currency: "usd",
+      parser_layout: "international_usd",
+      statement_saldo_anterior: "20",
+      statement_abono: "-20",
+      statement_compras_cargos: compras,
+      statement_deuda_total: compras,
+      statement_monto_facturado: compras,
+    };
+    return [
+      { ...base, transaction_date: "05/07/2036", merchant: "VITEST SHOP", amount_usd: "30,25", installment_flag: "false", row_id: `${doc}-a`, dedupe_key: `${doc}-a` },
+      { ...base, transaction_date: "06/07/2036", merchant: "VITEST PLAN", amount_usd: cuota, installment_flag: "true", nro_cuota_current: "2", nro_cuota_total: "6", row_id: `${doc}-b`, dedupe_key: `${doc}-b` },
+      { ...base, transaction_date: "07/07/2036", merchant: "VITEST PLAN NUEVO", amount_usd: "15", installment_flag: "true", nro_cuota_current: "0", nro_cuota_total: "6", row_id: `${doc}-c`, dedupe_key: `${doc}-c` },
+    ];
+  }
+
+  for (const [issuer, last4, frame] of [["santander", "4343", "a peso-primary card's dollar side"], ["atlantic", "4344", "a dollar-primary card"]] as const) {
+    it(`${frame}: the billed cuota counts in the operaciones, to the cent`, () => {
+      const id = createTempCardMaster({ issuer, last4, key: `vitest-intl-cuotas-${issuer}` });
+      cards.push(id);
+      const doc = `vitest-intl-cuotas ${issuer} 2036-07-22 estado de cuenta tarjeta usd ${last4}.pdf`;
+      const results = assertCcImportReconcilesOrThrow(id, parsedStatements(internationalRecords(doc, "10", "40,25")));
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ ok: true, currency: "usd", unverified_reason: null });
+      expect(results[0]!.parsed_sums).toMatchObject({ parsed_operaciones: 40.25, parsed_cuotas: 25 });
+      expect(results[0]!.checks.map((c) => c.code).sort()).toEqual(["balance_identity", "header_compras_vs_operaciones", "monto_facturado"]);
+      expect(() => assertCcImportReconcilesOrThrow(id, parsedStatements(internationalRecords(doc, "10,01", "40,25")))).toThrow(
+        CcStatementImportReconcileError
+      );
+    });
+  }
 });

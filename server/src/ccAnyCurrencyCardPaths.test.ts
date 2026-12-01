@@ -423,20 +423,18 @@ for (const fx of FIXTURES) {
         expect(bucket.map((b) => b.currency)).toEqual([fx.currency]);
         const bucketLine = listCcStatementLinesForStatement(bucket[0]!.id).find((l) => l.merchant === "FERRETERIA VITEST");
         expect(bucketLine).toMatchObject({ amount: 23.45, currency: fx.currency });
-        // The reconcile row carries the line in the statement's own foreign slot, never as 0.
-        const row = dbLineToReconcileRow(bucketLine!, { currency: fx.currency, layout: "compact", source_pdf: bucket[0]!.source_pdf, source_kind: "listing_open" });
-        expect([row.amount_clp, row.amount_usd]).toEqual([0, 23.45]);
+        // The reconcile row carries the line in its own currency, never as 0.
+        const row = dbLineToReconcileRow(bucketLine!, { layout: "compact", source_pdf: bucket[0]!.source_pdf, source_kind: "listing_open" });
+        expect(row).toMatchObject({ amount: 23.45, currency: fx.currency, family: "national" });
         // The statement that bills the purchase a day later is that purchase; another amount or currency is not.
         const billed = { ...bucketLine!, id: -1, transaction_date: ddmm(`${y}-04-21`), merchant: "FERRETERIA VITEST (T)" };
         expect(webPasteLineMatchesStatementLine(bucketLine!, { line: billed, currency: fx.currency })).toBe(true);
         expect(webPasteLineMatchesStatementLine(bucketLine!, { line: { ...billed, amount: 23.46 }, currency: fx.currency })).toBe(false);
         expect(webPasteLineMatchesStatementLine(bucketLine!, { line: { ...billed, currency: "clp" }, currency: "clp" })).toBe(false);
-        // A line in a currency that is neither the statement's nor one of the two slots has no place in its reconcile.
-        if (fx.currency !== "eur") {
-          expect(() =>
-            dbLineToReconcileRow({ ...bucketLine!, currency: "eur" }, { currency: fx.currency, layout: "compact", source_pdf: "vitest", source_kind: "listing_open" })
-          ).toThrow(/has no slot/);
-        }
+        // A line in any other currency keeps its own currency, which no statement of this one sums.
+        expect(
+          dbLineToReconcileRow({ ...bucketLine!, currency: "eur" }, { layout: "compact", source_pdf: "vitest", source_kind: "listing_open" })
+        ).toMatchObject({ amount: 23.45, currency: "eur" });
       } finally {
         db.prepare(`DELETE FROM cc_statement_lines WHERE merchant = 'FERRETERIA VITEST' AND statement_id IN (SELECT id FROM cc_statements WHERE account_id = ?)`).run(cardId);
         db.prepare(`DELETE FROM import_batches WHERE id > ? AND kind = 'cc_web_paste'`).run(batchFloor);

@@ -38,6 +38,53 @@ def _same_coin(a: Optional[float], b: Optional[float], currency: str) -> bool:
     return _minor(a, currency) == _minor(b, currency)
 
 
+# The two Chilean statement documents, a fact of the document and never of its currency:
+# `statementLayoutFamily` in `server/contracts/src/cards/canonicalLine.ts`. The national document
+# prints TOTAL OPERACIONES, «Monto Total Facturado» and the cuota sections (its DEUDA TOTAL holds the
+# installment debt); the international one prints saldo + abono + compras = deuda.
+NATIONAL = "national"
+INTERNATIONAL = "international"
+
+# The rule set of `ccStatementLineRules.json` each family classifies its one-shot lines by: the file
+# keys its two sets by the printed currency of the issuers' two documents (its own keys).
+_LINE_RULE_SET = {NATIONAL: "clp", INTERNATIONAL: "usd"}
+
+# The amount readers of the header figures, by the number format each document prints: the national
+# one in whole pesos («$ 1.234»), the international one with cents («US$ 1.234,56»).
+_PRINTED_NUMBER_FORMAT = {NATIONAL: "clp", INTERNATIONAL: "usd"}
+
+
+def card_statement_layout(parser_layout: str) -> str:
+    """The ledger's statement layout for a parser layout (`cardStatementLayout`)."""
+    layout = str(parser_layout or "").strip()
+    if layout == "international_usd":
+        return "international_usd"
+    if layout.startswith("wide"):
+        return "wide"
+    return "compact"
+
+
+def statement_layout_family(layout: str) -> str:
+    """The document family of a statement layout (`statementLayoutFamily`); an unknown layout raises."""
+    if layout == "international_usd":
+        return INTERNATIONAL
+    if layout in ("compact", "wide"):
+        return NATIONAL
+    raise ValueError(f"card statement layout {layout!r}: no document family (compact, wide, international_usd)")
+
+
+def rows_layout_family(rows: List[Dict[str, Any]]) -> str:
+    """The family of the document a statement's parsed rows were read from: every row's parser layout
+    names the same one (rows of two documents under one statement raise)."""
+    families = {
+        statement_layout_family(card_statement_layout(str(r.get("parser_layout") or r.get("layout") or "")))
+        for r in rows
+    }
+    if len(families) != 1:
+        raise ValueError(f"statement rows name {len(families)} document families ({sorted(families)})")
+    return next(iter(families))
+
+
 def _installment_cuota_counts_toward_operaciones(row: Dict[str, Any]) -> bool:
     """Section 1 includes continuing cuotas (1/N or later); new plans (a 00/N row of section 4,
     whatever layout read it, TCOM / periodic summaries) do not — `installmentCuotaCountsTowardOperaciones`."""
@@ -56,8 +103,6 @@ def _installment_cuota_counts_toward_operaciones(row: Dict[str, Any]) -> bool:
 def _is_new_plan_row(row: Dict[str, Any]) -> bool:
     """A 00/N row: a plan bought in the period, printed in section 4 (no cuota billed yet)."""
     if str(row.get("installment_flag") or "").lower() != "true":
-        return False
-    if str(row.get("currency") or "clp").lower() != "clp":
         return False
     return not _installment_cuota_counts_toward_operaciones(row)
 
@@ -86,27 +131,37 @@ def _normalize_payment_merchant(merchant: str) -> str:
     return u.strip()
 
 
-def _row_counts_for_reconcile(row: Dict[str, Any]) -> bool:
-    """Include cross-statement duplicates when they are section-3 lines on this PDF."""
-    if str(row.get("is_duplicate_across_statements") or "").lower() != "true":
-        return True
-    currency = str(row.get("currency") or "clp").lower()
+def _raw_row_amount(row: Dict[str, Any]) -> float:
+    """A row's amount as the parser stored it, in the CSV column of the row's own currency (the
+    parsed CSV's two slots, native to the parser), read loosely (a decimal comma or point)."""
+    cell = row.get(f"amount_{str(row.get('currency') or 'clp').lower()}")
+    try:
+        return float(str(cell or "0").replace(",", "."))
+    except ValueError:
+        return 0.0
+
+
+def _is_section3_merchant(row: Dict[str, Any], family: str) -> bool:
+    """A section-3 line by its family's merchant rules."""
     merchant = str(row.get("merchant") or "")
-    if currency == "usd":
-        try:
-            usd = float(str(row.get("amount_usd") or "0").replace(",", "."))
-        except ValueError:
-            usd = 0.0
-        return is_usd_section3_merchant(merchant, usd)
+    if family == INTERNATIONAL:
+        return is_usd_section3_merchant(merchant, _raw_row_amount(row))
     return is_clp_section3_merchant(merchant)
 
 
-def _iter_reconcile_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _row_counts_for_reconcile(row: Dict[str, Any], family: str) -> bool:
+    """Include cross-statement duplicates when they are section-3 lines on this PDF."""
+    if str(row.get("is_duplicate_across_statements") or "").lower() != "true":
+        return True
+    return _is_section3_merchant(row, family)
+
+
+def _iter_reconcile_rows(rows: List[Dict[str, Any]], family: str) -> List[Dict[str, Any]]:
     seen_dk: set[str] = set()
-    seen_usd_bucket: set[str] = set()
+    seen_rendering_bucket: set[str] = set()
     out: List[Dict[str, Any]] = []
     for row in rows:
-        if not _row_counts_for_reconcile(row):
+        if not _row_counts_for_reconcile(row, family):
             continue
         # One parsed row per row id, as the import's reconcile counts them (`reconcileMovementDedupeKey`,
         # row id first): two rows sharing a dedupe key are two lines here too.
@@ -116,42 +171,46 @@ def _iter_reconcile_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if rid in seen_dk:
                 continue
             seen_dk.add(rid)
-        currency = str(row.get("currency") or "clp").lower()
-        if currency == "usd":
+        # The international document is read from two text renderings and merged: a same-day,
+        # same-amount row of another rendering is that document's artifact, never a second line.
+        if family == INTERNATIONAL:
             txn = str(row.get("transaction_date") or row.get("posting_date") or "")
-            try:
-                usd = float(
-                    str(row.get("amount_usd") or "0").replace(",", ".")
-                )
-            except ValueError:
-                usd = 0.0
+            amount = _raw_row_amount(row)
             cc = str(row.get("country") or "").upper().strip()
             merchant = _normalize_payment_merchant(str(row.get("merchant") or ""))
-            if usd > 0:
-                bucket = f"{txn}|{cc}|{usd:.2f}"
+            if amount > 0:
+                bucket = f"{txn}|{cc}|{amount:.2f}"
             else:
-                bucket = f"{txn}|{usd:.2f}|{merchant}"
+                bucket = f"{txn}|{amount:.2f}|{merchant}"
             # A `#dupN` key is a twin the parser affirmed on this statement (two identical charges
             # the same day, e.g. several same-price subscriptions): it counts, as the import keeps
-            # it. Only a row without one is a same-day same-US$ repeat of another rendering.
-            if bucket in seen_usd_bucket and "#dup" not in dk:
+            # it. Only a row without one is a same-day same-amount repeat of another rendering.
+            if bucket in seen_rendering_bucket and "#dup" not in dk:
                 continue
-            seen_usd_bucket.add(bucket)
+            seen_rendering_bucket.add(bucket)
         out.append(row)
     return out
+
+
+def _row_cell_reader(
+    row: Dict[str, Any],
+    parse_clp: Callable[[str], Optional[int]],
+    parse_usd: Callable[[str], Optional[float]],
+) -> Tuple[str, Callable[[str], Optional[float]]]:
+    """The CSV column suffix of the row's own currency and the reader of that column's number format
+    (the parsed CSV's peso and dollar slots, native to the parser: whole pesos, dollars with cents)."""
+    slot = "usd" if str(row.get("currency") or "clp").lower() == "usd" else "clp"  # the parser's two CSV slots
+    return slot, (parse_usd if slot == "usd" else parse_clp)
 
 
 def _parse_amount_from_row(
     row: Dict[str, Any],
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
-) -> Tuple[str, float]:
-    currency = str(row.get("currency") or "clp").lower()
-    if currency == "usd":
-        v = parse_usd(str(row.get("amount_usd") or ""))
-        return "usd", float(v if v is not None else 0.0)
-    v = parse_clp(str(row.get("amount_clp") or ""))
-    return "clp", float(v if v is not None else 0.0)
+) -> float:
+    slot, read = _row_cell_reader(row, parse_clp, parse_usd)
+    v = read(str(row.get(f"amount_{slot}") or ""))
+    return float(v if v is not None else 0.0)
 
 
 def _parse_cuota_from_row(
@@ -159,29 +218,36 @@ def _parse_cuota_from_row(
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
 ) -> float:
-    currency = str(row.get("currency") or "clp").lower()
-    if currency == "usd":
-        v = parse_usd(str(row.get("valor_cuota_mensual_usd") or ""))
-        if v is not None and v != 0:
-            return float(v)
-        v2 = parse_usd(str(row.get("amount_usd") or ""))
-        return float(v2 if v2 is not None else 0.0)
-    v = parse_clp(str(row.get("valor_cuota_mensual_clp") or ""))
+    """A cuota line's billed cuota as printed; a row that prints no cuota of its own bills its amount."""
+    slot, read = _row_cell_reader(row, parse_clp, parse_usd)
+    v = read(str(row.get(f"valor_cuota_mensual_{slot}") or ""))
     if v is not None and v != 0:
         return float(v)
-    v2 = parse_clp(str(row.get("amount_clp") or ""))
-    return float(v2 if v2 is not None else 0.0)
+    return _parse_amount_from_row(row, parse_clp, parse_usd)
 
 
 def sum_parsed_sections(
     rows: List[Dict[str, Any]],
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
+    family: Optional[str] = None,
 ) -> Dict[str, float]:
-    """Sum parsed rows by statement section (deduped within statement).
-
-    Non-installment lines are placed by `classify_statement_line` — the rule set the import-time
-    reconcile (`ccStatementImportReconcile.ts`) sums with."""
+    """Sum parsed rows by statement section (deduped within statement), one rule for every
+    statement (`sumParsedSections` in `ccStatementImportReconcile.ts`): a cuota line counts its
+    billed cuota in the cuotas, and in the operaciones only when it bills one (1/N or later — never a
+    00/N row, TCOM or periodic summary); a one-shot line goes where `classify_statement_line` places
+    it under its document family's rule set; a traspaso de deuda in section 3 is tallied apart.
+    `family` defaults to the one the rows' parser layouts name."""
+    if not rows:
+        return {
+            "parsed_operaciones": 0.0,
+            "parsed_operaciones_credits": 0.0,
+            "parsed_cargos_abonos": 0.0,
+            "parsed_cuotas": 0.0,
+            "parsed_traspaso_nacional": 0.0,
+            "parsed_mid_period_payments": 0.0,
+        }
+    fam = family or rows_layout_family(rows)
     operaciones = 0.0
     cargos_abonos = 0.0
     cuotas = 0.0
@@ -191,8 +257,8 @@ def sum_parsed_sections(
     # bank nets them into «TOTAL OPERACIONES».
     operaciones_credits = 0.0
 
-    for row in _iter_reconcile_rows(rows):
-        currency, amount = _parse_amount_from_row(row, parse_clp, parse_usd)
+    for row in _iter_reconcile_rows(rows, fam):
+        amount = _parse_amount_from_row(row, parse_clp, parse_usd)
         merchant = str(row.get("merchant") or "")
         layout = str(row.get("parser_layout") or row.get("layout") or "")
         inst = str(row.get("installment_flag") or "").lower() == "true"
@@ -203,16 +269,16 @@ def sum_parsed_sections(
             cuota = _parse_cuota_from_row(row, parse_clp, parse_usd)
             if cuota != 0:
                 cuotas += cuota
-                if currency == "clp" and _installment_cuota_counts_toward_operaciones(row):
+                if _installment_cuota_counts_toward_operaciones(row):
                     operaciones += cuota
             continue
 
-        section = classify_statement_line(currency, merchant, layout, amount)
+        section = classify_statement_line(_LINE_RULE_SET[fam], merchant, layout, amount)
         if section == "operaciones":
             operaciones += amount
         elif section == "cargos_abonos":
             cargos_abonos += amount
-            if currency == "usd" and is_traspaso_deuda_merchant(merchant):
+            if is_traspaso_deuda_merchant(merchant):
                 traspaso_nacional += amount
         elif section == "mid_period_payments":
             mid_period_payments += amount
@@ -230,21 +296,22 @@ def sum_parsed_sections(
 
 
 def _parse_lone_amount_token(
-    token: str, parse_clp: Callable, parse_usd: Callable, currency: str
+    token: str, parse_clp: Callable, parse_usd: Callable, number_format: str
 ) -> Optional[float]:
     t = token.strip()
     if not t or not re.match(r"^-?[\d.,]+$", t):
         return None
-    if currency == "usd":
+    if number_format == "usd":
         return parse_usd(t)
     v = parse_clp(t)
     return float(v) if v is not None else None
 
 
-def _last_amount_on_line(line: str, parse_clp: Callable, parse_usd: Callable, currency: str) -> Optional[float]:
-    """Extract trailing monetary amount from a section summary line."""
+def _last_amount_on_line(line: str, parse_clp: Callable, parse_usd: Callable, number_format: str) -> Optional[float]:
+    """Extract trailing monetary amount from a section summary line, printed in `number_format`
+    (`_PRINTED_NUMBER_FORMAT`: «$ 1.234» or «US$ 1.234,56»)."""
     s = line.strip()
-    if currency == "usd":
+    if number_format == "usd":
         m = re.search(r"US\$\s*(-?[\d.,\-]+)\s*$", s, re.I)
         if m:
             return parse_usd(m.group(1))
@@ -267,9 +334,9 @@ def _amount_near_section_header(
     idx: int,
     parse_clp: Callable,
     parse_usd: Callable,
-    currency: str,
+    number_format: str,
 ) -> Optional[float]:
-    v = _last_amount_on_line(lines[idx], parse_clp, parse_usd, currency)
+    v = _last_amount_on_line(lines[idx], parse_clp, parse_usd, number_format)
     if v is not None:
         return v
     candidates: List[float] = []
@@ -281,11 +348,11 @@ def _amount_near_section_header(
             break
         if cand.upper() in ("MONTO US$", "MONTO $", "US$"):
             continue
-        v2 = _last_amount_on_line(cand, parse_clp, parse_usd, currency)
+        v2 = _last_amount_on_line(cand, parse_clp, parse_usd, number_format)
         if v2 is not None:
             candidates.append(v2)
             continue
-        v3 = _parse_lone_amount_token(cand, parse_clp, parse_usd, currency)
+        v3 = _parse_lone_amount_token(cand, parse_clp, parse_usd, number_format)
         if v3 is not None:
             candidates.append(v3)
     if not candidates:
@@ -502,7 +569,7 @@ def usd_period_block_amounts(text: str, parse_usd: Callable[[str], Optional[floa
 
 def extract_pdf_section_totals(
     full: str,
-    currency: str,
+    family: str,
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
     layout_text: str = "",
@@ -512,8 +579,11 @@ def extract_pdf_section_totals(
     ``full`` may be BOTH extractions concatenated (pypdf + pdftotext-layout — the parse
     flow passes ``f"{full}\n{full_layout}"``). The scalar regex reads below are idempotent
     over that, but anything that SUMS matching lines is not; pass the layout text
-    separately (``layout_text``) so such collectors can work on a single rendering."""
-    cur = currency.lower()
+    separately (``layout_text``) so such collectors can work on a single rendering. ``family`` is
+    the document's (`statement_layout_family`): it decides which template's figures are read."""
+    if family not in _PRINTED_NUMBER_FORMAT:
+        raise ValueError(f"extract_pdf_section_totals: unknown document family {family!r}")
+    fmt = _PRINTED_NUMBER_FORMAT[family]
     out: Dict[str, Optional[float]] = {
         "pdf_total_operaciones": None,
         "pdf_total_cargos_abonos": None,
@@ -539,27 +609,27 @@ def extract_pdf_section_totals(
         if re.search(r"1\.\s*PER[IÍ]ODO\s+ANTERIOR", up):
             in_periodo_actual = False
         if "1." in line and "TOTAL OPERACIONES" in up:
-            if cur == "clp" and not in_periodo_actual:
+            if family == NATIONAL and not in_periodo_actual:
                 continue
-            v = _amount_near_section_header(lines, i, parse_clp, parse_usd, cur)
+            v = _amount_near_section_header(lines, i, parse_clp, parse_usd, fmt)
             if v is not None:
                 out["pdf_total_operaciones"] = v
         elif "3." in line and "CARGOS" in up and "COMISIONES" in up:
-            if cur == "clp" and not in_periodo_actual:
+            if family == NATIONAL and not in_periodo_actual:
                 continue
-            v_inline = _last_amount_on_line(lines[i], parse_clp, parse_usd, cur)
+            v_inline = _last_amount_on_line(lines[i], parse_clp, parse_usd, fmt)
             if v_inline is not None:
                 out["pdf_total_cargos_abonos"] = v_inline
-            elif cur != "clp":
-                v = _amount_near_section_header(lines, i, parse_clp, parse_usd, cur)
+            elif family != NATIONAL:
+                v = _amount_near_section_header(lines, i, parse_clp, parse_usd, fmt)
                 if v is not None:
                     out["pdf_total_cargos_abonos"] = v
         elif "4." in line and "INFORMACION COMPRAS EN CUOTAS" in up and in_periodo_actual:
-            v = _amount_near_section_header(lines, i, parse_clp, parse_usd, cur)
+            v = _amount_near_section_header(lines, i, parse_clp, parse_usd, fmt)
             if v is not None:
                 out["pdf_total_cuotas"] = v
 
-    if cur == "usd":
+    if family == INTERNATIONAL:
         block = usd_period_block_amounts(full, parse_usd)
         m = re.search(
             r"SALDO\s+ANTERIOR\s+FACTURADO[^\dUS$]*US\$\s*([\d.,\-]+)",
@@ -662,7 +732,7 @@ def extract_pdf_section_totals(
         if m:
             out["pdf_deuda_total"] = float(parse_clp(m.group(1)) or 0)
 
-    if cur == "clp" and is_bci_lider_statement(full):
+    if family == NATIONAL and is_bci_lider_statement(full):
         # This collector SUMS lone `$ amount` subtotal lines, so it must never run over the
         # concatenated dual text: both renderings print the group subtotals, and summing the
         # concat doubled pdf_total_operaciones (2026-08 ·0101: 3.xxx.xxx = 2 x 1.xxx.xxx),
@@ -681,7 +751,7 @@ def extract_pdf_section_totals(
             out["pdf_monto_facturado"] = bci_monto
 
     # Image-scan OCR glues section headers and amounts on one line (no newlines).
-    if cur == "clp" and out["pdf_total_operaciones"] is None:
+    if family == NATIONAL and out["pdf_total_operaciones"] is None:
         m_op = re.search(
             r"(?:1\.\s*)?TOTAL\s+OPERACIONES\s*\$\s*([\d.\-]+)",
             full,
@@ -689,7 +759,7 @@ def extract_pdf_section_totals(
         )
         if m_op:
             out["pdf_total_operaciones"] = float(parse_clp(m_op.group(1)) or 0)
-    if cur == "clp" and out["pdf_total_cargos_abonos"] is None:
+    if family == NATIONAL and out["pdf_total_cargos_abonos"] is None:
         m_car = re.search(
             r"3\.\s*CARGOS[^\$]*(?:COMISIONES|ABONOS)[^\$]*\$\s*([\d.\-]+)",
             full,
@@ -699,7 +769,7 @@ def extract_pdf_section_totals(
             out["pdf_total_cargos_abonos"] = float(parse_clp(m_car.group(1)) or 0)
 
     # Image-scan OCR: glued headers (YCARGOS, CUS $) and extra cents digit (10,711).
-    if cur == "usd":
+    if family == INTERNATIONAL:
         if out["pdf_compras_cargos"] is None:
             m = re.search(
                 r"TOTAL\s+DE\s+COMPRAS\s+Y\s*CARGOS?[^\d$]*(?:US|CU)[S$]?\s*\$?\s*([\d.,]+)",
@@ -758,19 +828,20 @@ def merge_section_totals_into_meta(
     full: str,
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
+    family: str,
     layout_text: str = "",
 ) -> Dict[str, Any]:
-    currency = str(meta.get("currency") or "clp").lower()
-    totals = extract_pdf_section_totals(full, currency, parse_clp, parse_usd, layout_text=layout_text)
+    """The printed section and header totals of a document of `family` into its meta."""
+    totals = extract_pdf_section_totals(full, family, parse_clp, parse_usd, layout_text=layout_text)
     meta.update(totals)
     return meta
 
 
-def _same_cargos(actual: Optional[float], expected: Optional[float], currency: str) -> bool:
+def _same_cargos(actual: Optional[float], expected: Optional[float], currency: str, family: str) -> bool:
     if _same_coin(actual, expected, currency):
         return True
-    # USD section-3 PDF totals are negative; occasional line-sign inversion in parse.
-    return currency == "usd" and actual is not None and _same_coin(-actual, expected, currency)
+    # The international document prints its section-3 total negative; occasional line-sign inversion in parse.
+    return family == INTERNATIONAL and actual is not None and _same_coin(-actual, expected, currency)
 
 
 @dataclass
@@ -913,7 +984,17 @@ def reconcile_statement(
             row_count=len(rows),
         )
 
-    active_rows = _iter_reconcile_rows(rows)
+    if not rows:
+        return ReconcileResult(
+            source_pdf=source_pdf,
+            currency=currency,
+            ok=True,
+            skip_reason="zero_rows",
+            row_count=0,
+        )
+    # The rule set is the document's family, read from its rows' parser layouts — never its currency.
+    family = rows_layout_family(rows)
+    active_rows = _iter_reconcile_rows(rows, family)
 
     if not active_rows:
         return ReconcileResult(
@@ -932,16 +1013,7 @@ def reconcile_statement(
         for r in rows
         if str(r.get("is_duplicate_across_statements") or "").lower() != "true"
     ]
-    def _counts_toward_sections(row: Dict[str, Any]) -> bool:
-        merchant = str(row.get("merchant") or "")
-        if str(row.get("currency") or "clp").lower() == "usd":
-            try:
-                usd = float(str(row.get("amount_usd") or "0").replace(",", "."))
-            except ValueError:
-                usd = 0.0
-            return not is_usd_section3_merchant(merchant, usd)
-        return not is_clp_section3_merchant(merchant)
-    if len(nondup) < len(rows) and not any(_counts_toward_sections(r) for r in nondup):
+    if len(nondup) < len(rows) and not any(not _is_section3_merchant(r, family) for r in nondup):
         return ReconcileResult(
             source_pdf=source_pdf,
             currency=currency,
@@ -955,10 +1027,10 @@ def reconcile_statement(
     text_for_totals = full
     if layout_text.strip() and layout_text.strip() != full.strip():
         text_for_totals = f"{full}\n{layout_text}"
-    pdf_totals = extract_pdf_section_totals(text_for_totals, currency, parse_clp, parse_usd)
+    pdf_totals = extract_pdf_section_totals(text_for_totals, family, parse_clp, parse_usd)
     op_pdf = pdf_totals.get("pdf_total_operaciones")
 
-    parsed = sum_parsed_sections(rows, parse_clp, parse_usd)
+    parsed = sum_parsed_sections(rows, parse_clp, parse_usd, family)
 
     # Legacy Santander PDFs can extract partially (pypdf drops sections) — those skip
     # as incomplete_parse. BCI/Líder text is complete pdftotext output, so a low row
@@ -1002,7 +1074,7 @@ def reconcile_statement(
             return
         delta = (actual or 0) - expected
         if code == "cargos_abonos":
-            ok = _same_cargos(actual, expected, currency)
+            ok = _same_cargos(actual, expected, currency, family)
         else:
             ok = _same_coin(actual, expected, currency)
         checks.append(
@@ -1018,27 +1090,29 @@ def reconcile_statement(
             issue_codes.append(code)
 
     monto_pdf = pdf_totals.get("pdf_monto_facturado")
-    santander_clp = currency == "clp" and not is_bci_lider_statement(full)
+    national = family == NATIONAL
+    international = family == INTERNATIONAL
+    santander_national = national and not is_bci_lider_statement(full)
     ocr_flat = "\n" not in full.strip() and len(full) > 400
     if is_bci_lider_statement(full) and op_pdf is None:
         # BCI subtotal lines missing from the extracted text — cannot anchor the
         # operaciones sum, so fail loud instead of passing with zero checks.
         add_check("operaciones", None, parsed.get("parsed_operaciones"), required=True)
-    usd_operaciones = pdf_totals.get("pdf_compras_cargos")
-    if usd_operaciones is None:
-        usd_operaciones = op_pdf
-    if currency == "usd" and usd_operaciones is not None and float(usd_operaciones) >= 0:
-        # The parsed operaciones are the printed compras to the cent (the import's
-        # `header_compras_vs_operaciones`). A peso statement's operaciones are held below, both ways.
-        add_check("operaciones", usd_operaciones, parsed.get("parsed_operaciones"), required=True)
-    # The parsed lines are the printed «TOTAL OPERACIONES» to the peso on a peso statement read
+    international_operaciones = pdf_totals.get("pdf_compras_cargos")
+    if international_operaciones is None:
+        international_operaciones = op_pdf
+    if international and international_operaciones is not None and float(international_operaciones) >= 0:
+        # The parsed operaciones are the printed compras to the coin (the import's
+        # `header_compras_vs_operaciones`). A national statement's operaciones are held below, both ways.
+        add_check("operaciones", international_operaciones, parsed.get("parsed_operaciones"), required=True)
+    # The parsed lines are the printed «TOTAL OPERACIONES» to the coin on a national statement read
     # from its text (Santander, and BCI's operaciones subtotal), refunds the line rules set aside
     # netted back. The check above is off whenever the period had a payment (nearly always) and
     # its 3% band hides whole lines: it let the parser drop 13 ·0161 charges named «PAGO FACIL» /
     # «PAGOS.FLOW.CL …» (2020-12 → 2023-09, `operaciones_shortfall`) and read seven lines of a
     # 2026-10 statement twice (`operaciones_excess`). An OCR'd scan (flat text, no line breaks) is
     # exempt — its known gaps are OCR's. Same rule as the import's `operaciones_lines`.
-    if currency == "clp" and op_pdf is not None and float(op_pdf) >= 0 and not ocr_flat:
+    if national and op_pdf is not None and float(op_pdf) >= 0 and not ocr_flat:
         parsed_op = float(parsed.get("parsed_operaciones") or 0) + float(
             parsed.get("parsed_operaciones_credits") or 0
         )
@@ -1057,11 +1131,11 @@ def reconcile_statement(
             if not ok:
                 issue_codes.append(code)
     # Section 4 («compras en cuotas en el período») prints the first cuota of each plan bought in
-    # the period, and its 00/N rows count nowhere else: on a peso statement read from its text the
-    # parsed new plans' cuotas equal that total to the peso per row (a doubled announcement row,
+    # the period, and its 00/N rows count nowhere else: on a national statement read from its text the
+    # parsed new plans' cuotas equal that total to the coin per row (a doubled announcement row,
     # or one read as a one-shot, fails).
     section4 = pdf_totals.get("pdf_total_cuotas")
-    if currency == "clp" and section4 is not None and not ocr_flat and not is_bci_lider_statement(full):
+    if national and section4 is not None and not ocr_flat and not is_bci_lider_statement(full):
         new_plans = [r for r in active_rows if _is_new_plan_row(r)]
         parsed_section4 = sum(_parse_cuota_from_row(r, parse_clp, parse_usd) for r in new_plans)
         gap = parsed_section4 - float(section4)
@@ -1080,7 +1154,7 @@ def reconcile_statement(
         # keep the row-level cargos check off for BCI; operaciones stays the hard anchor.
         cargos_required = False
     if (
-        currency == "usd"
+        international
         and cargos_required
         and float(parsed.get("parsed_cargos_abonos") or 0) == 0
         and pdf_totals.get("pdf_abono") is not None
@@ -1090,10 +1164,10 @@ def reconcile_statement(
         )
         < 0.01
     ):
-        # Legacy Santander USD: section 3 is solely the PAGO (never emitted as a
-        # row) — the total equals the header abono, nothing row-level to reconcile.
+        # Legacy Santander international document: section 3 is solely the PAGO (never emitted as
+        # a row) — the total equals the header abono, nothing row-level to reconcile.
         cargos_required = False
-    if santander_clp and monto_pdf is not None and float(monto_pdf) > 0:
+    if santander_national and monto_pdf is not None and float(monto_pdf) > 0:
         cargos_required = False
     if cargos_required:
         add_check(
@@ -1108,7 +1182,7 @@ def reconcile_statement(
     # The parsed operaciones against the printed compras, to the coin (the import's
     # `header_compras_vs_operaciones`): a statement whose lines were all lost still prints its compras.
     compras = pdf_totals.get("pdf_compras_cargos") or meta.get("statement_compras_cargos")
-    if compras is not None and float(compras) > 0 and not (currency == "clp" and ocr_flat):
+    if compras is not None and float(compras) > 0 and not (national and ocr_flat):
         compras_f = float(compras)
         parsed_op = float(parsed.get("parsed_operaciones") or 0)
         ok = _same_coin(parsed_op, compras_f, currency)
@@ -1124,7 +1198,7 @@ def reconcile_statement(
         if not ok:
             issue_codes.append("header_compras_vs_operaciones")
 
-    if currency == "usd":
+    if international:
         saldo = pdf_totals.get("pdf_saldo_anterior") or meta.get("statement_saldo_anterior")
         abono = pdf_totals.get("pdf_abono") or meta.get("statement_abono")
         compras_c = pdf_totals.get("pdf_compras_cargos") or meta.get(
@@ -1158,11 +1232,11 @@ def reconcile_statement(
             expected_deuda = float(saldo) + float(abono) + float(compras_c) + float(traspaso)
             delta = expected_deuda - float(deuda)
             # A card can bill interest and fees (section 3) on top of the purchases.
-            cargos_usd = float(parsed.get("parsed_cargos_abonos") or 0)
-            ok = _same_coin(expected_deuda, deuda, "usd") or _same_coin(expected_deuda + cargos_usd, deuda, "usd")
+            cargos = float(parsed.get("parsed_cargos_abonos") or 0)
+            ok = _same_coin(expected_deuda, deuda, currency) or _same_coin(expected_deuda + cargos, deuda, currency)
             checks.append(
                 ReconcileCheck(
-                    code="usd_balance",
+                    code="balance_identity",
                     ok=ok,
                     expected=float(deuda),
                     actual=expected_deuda,
@@ -1171,9 +1245,9 @@ def reconcile_statement(
                 )
             )
             if not ok:
-                issue_codes.append("usd_balance")
+                issue_codes.append("balance_identity")
 
-    if currency == "clp" and monto_pdf is not None and float(monto_pdf) > 0 and not ocr_flat:
+    if national and monto_pdf is not None and float(monto_pdf) > 0 and not ocr_flat:
         if is_bci_lider_statement(full):
             # BCI: parsed operaciones + section 3 = Monto Total Facturado.
             expected_billed = float(parsed.get("parsed_operaciones") or 0) + float(
@@ -1199,8 +1273,8 @@ def reconcile_statement(
         if not ok_billed:
             issue_codes.append("monto_facturado")
 
-    if currency == "usd" and monto_pdf is not None and float(monto_pdf) > 0:
-        # The import's dollar monto: the period's compras (the parsed operaciones when none is
+    if international and monto_pdf is not None and float(monto_pdf) > 0:
+        # The import's international monto: the period's compras (the parsed operaciones when none is
         # printed), with or without the prior balance and its payment, a traspaso and section 3.
         saldo_m = float(pdf_totals.get("pdf_saldo_anterior") or 0)
         abono_m = float(pdf_totals.get("pdf_abono") or 0)
@@ -1217,7 +1291,7 @@ def reconcile_statement(
             compras_m + cargos_m + saldo_m + abono_m,
         ]
         best = min(candidates, key=lambda c: abs(c - float(monto_pdf)))
-        ok_m = any(_same_coin(c, monto_pdf, "usd") for c in candidates)
+        ok_m = any(_same_coin(c, monto_pdf, currency) for c in candidates)
         checks.append(
             ReconcileCheck(
                 code="monto_facturado",

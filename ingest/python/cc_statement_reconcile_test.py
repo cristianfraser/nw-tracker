@@ -80,13 +80,13 @@ class BciSubsectionTotalsTest(unittest.TestCase):
         # monto_facturado check via its incomplete-parse hatch.
         concat = f"{BCI_RENDERING}\n{BCI_RENDERING}"
         totals = mod.extract_pdf_section_totals(
-            concat, "clp", parse_clp, parse_usd, layout_text=BCI_RENDERING
+            concat, mod.NATIONAL, parse_clp, parse_usd, layout_text=BCI_RENDERING
         )
         self.assertEqual(totals["pdf_total_operaciones"], 100000.0)
         self.assertEqual(totals["pdf_monto_facturado"], 100000.0)
 
     def test_single_text_callers_keep_working_without_layout(self) -> None:
-        totals = mod.extract_pdf_section_totals(BCI_RENDERING, "clp", parse_clp, parse_usd)
+        totals = mod.extract_pdf_section_totals(BCI_RENDERING, mod.NATIONAL, parse_clp, parse_usd)
         self.assertEqual(totals["pdf_total_operaciones"], 100000.0)
 
 
@@ -166,9 +166,9 @@ class SumParsedSectionsTest(unittest.TestCase):
 class NextBillingPeriodTest(unittest.TestCase):
     """«Próximo período de facturación»: the next close, printed by both issuers (synthetic text)."""
 
-    def _next(self, layout: str, full: str = "", currency: str = "clp"):
+    def _next(self, layout: str, full: str = ""):
         out = mod.extract_pdf_section_totals(
-            f"{full}\n{layout}", currency, parse_clp, parse_usd, layout_text=layout
+            f"{full}\n{layout}", mod.NATIONAL, parse_clp, parse_usd, layout_text=layout
         )
         return out["pdf_next_period_from"], out["pdf_next_period_to"]
 
@@ -423,7 +423,7 @@ class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
         twin["dedupe_key"] = "k1"
         twin2 = dict(twin, row_id="k2", dedupe_key="k1#dup1")
         repeat = dict(twin, row_id="k3", dedupe_key="k3")
-        rows = mod._iter_reconcile_rows([twin, twin2, repeat])
+        rows = mod._iter_reconcile_rows([twin, twin2, repeat], mod.INTERNATIONAL)
         self.assertEqual([r["row_id"] for r in rows], ["k1", "k2"])
 
     def test_column_by_column_period_block_pairs_labels_with_values_in_order(self) -> None:
@@ -446,7 +446,7 @@ class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
         self.assertEqual(block["DEUDA TOTAL"], 42.10)
         self.assertEqual(block["SALDO ANTERIOR FACTURADO"], 500.0)
         self.assertEqual(block["ABONO REALIZADO"], -500.0)
-        totals = mod.extract_pdf_section_totals(text, "usd", parse_clp, parse_usd)
+        totals = mod.extract_pdf_section_totals(text, mod.INTERNATIONAL, parse_clp, parse_usd)
         self.assertEqual(totals["pdf_deuda_total"], 42.10)
         self.assertEqual(totals["pdf_compras_cargos"], 42.10)
 
@@ -470,8 +470,43 @@ class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
     def test_row_by_row_period_block_is_left_to_the_label_regexes(self) -> None:
         text = "SALDO ANTERIOR FACTURADO\nUS$ 500,00\nABONO REALIZADO\nUS$ -500,00\nDEUDA TOTAL\nUS$ 42,10\n"
         self.assertEqual(mod.usd_period_block_amounts(text, parse_usd), {})
-        totals = mod.extract_pdf_section_totals(text, "usd", parse_clp, parse_usd)
+        totals = mod.extract_pdf_section_totals(text, mod.INTERNATIONAL, parse_clp, parse_usd)
         self.assertEqual(totals["pdf_deuda_total"], 42.10)
+
+
+SECTION_SUM_CASES = SCRIPT_DIR.parent.parent / "server" / "contracts" / "data" / "ccParsedSectionSumCases.json"
+
+
+class SharedSectionSumCasesTest(unittest.TestCase):
+    """The table `sumParsedSections` asserts too (`ccStatementImportReconcileExact.test.ts`): one rule
+    for cuota lines in both document families, the family read from the rows' parser layouts."""
+
+    def test_every_case(self) -> None:
+        import json
+
+        cases = json.loads(SECTION_SUM_CASES.read_text(encoding="utf-8"))
+        self.assertTrue(cases)
+        for case in cases:
+            currency = case["currency"]
+            printed = (lambda v: f"{v:.2f}".replace(".", ",")) if currency == "usd" else (lambda v: str(int(v)))
+            rows = []
+            for i, r in enumerate(case["rows"]):
+                row = _row(r["merchant"], printed(r["amount"]), r["parser_layout"], currency, key=f"case-{i}")
+                if "cuota" in r:
+                    row["installment_flag"] = "true"
+                    row[f"valor_cuota_mensual_{currency}"] = printed(r.get("cuota_amount", 0))
+                    row["nro_cuota_current"] = str(r["cuota"][0])
+                    row["nro_cuota_total"] = str(r["cuota"][1])
+                rows.append(row)
+            sums = mod.sum_parsed_sections(rows, parse_clp, parse_usd)
+            for key, expected in case["sums"].items():
+                with self.subTest(case=case["name"], key=key):
+                    self.assertAlmostEqual(sums[key], expected, places=6)
+
+    def test_rows_of_two_document_families_are_refused(self) -> None:
+        rows = [_row("TIENDA UNO", "1000", "wide_master_simple"), _row("TIENDA DOS", "1,00", "international_usd", "usd")]
+        with self.assertRaises(ValueError):
+            mod.sum_parsed_sections(rows, parse_clp, parse_usd)
 
 if __name__ == "__main__":
     unittest.main()

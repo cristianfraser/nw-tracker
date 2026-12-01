@@ -167,6 +167,24 @@ export function cardStatementLayout(parserLayout: string): CardCanonicalStatemen
   return "compact";
 }
 
+/**
+ * The two Chilean statement documents: the national one (TOTAL OPERACIONES, «Monto Total
+ * Facturado», cuota sections, DEUDA TOTAL with the installment debt in it) and the international
+ * one (saldo + abono + compras = deuda). A fact of the document, never of its currency.
+ */
+export type CardStatementLayoutFamily = "national" | "international";
+
+/**
+ * The document family a statement layout (`cc_statements.layout`, a canonical statement's
+ * `layout`) belongs to — the rule set its reconcile follows. The stored value `international_usd`
+ * names that document's layout and is read only here; an unknown layout throws.
+ */
+export function statementLayoutFamily(layout: string): CardStatementLayoutFamily {
+  if (layout === "international_usd") return "international";
+  if (layout === "compact" || layout === "wide") return "national";
+  throw new Error(`card statement layout «${layout}»: no document family (compact, wide, international_usd)`);
+}
+
 /** `2026-07-23` → `23/7/2026` (unpadded). */
 export function unpaddedCardLineDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);

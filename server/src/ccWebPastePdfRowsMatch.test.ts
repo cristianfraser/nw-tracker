@@ -5,13 +5,12 @@ import {
   type CcReconcileRow,
 } from "./ccStatementImportReconcile.js";
 
-function row(partial: Partial<CcReconcileRow> & Pick<CcReconcileRow, "merchant" | "amount_clp">): CcReconcileRow {
+function row(partial: Partial<CcReconcileRow> & Pick<CcReconcileRow, "merchant" | "amount">): CcReconcileRow {
   return {
     currency: "clp",
+    family: "national",
     installment_flag: false,
-    amount_usd: 0,
-    valor_cuota_mensual_clp: 0,
-    valor_cuota_mensual_usd: 0,
+    cuota_amount: 0,
     nro_cuota_current: null,
     nro_cuota_total: null,
     parser_layout: "compact",
@@ -29,12 +28,12 @@ describe("reconcilePurchaseRowsMatch", () => {
   it("matches EXPRESS PLAZA L web-paste to RECAUDACION EX PLAZA LYON PDF", () => {
     const pdf = row({
       merchant: "RECAUDACION EX PLAZA LYON",
-      amount_clp: 566_338,
+      amount: 566_338,
       from_web_paste: false,
     });
     const web = row({
       merchant: "EXPRESS PLAZA L",
-      amount_clp: 566_338,
+      amount: 566_338,
       from_web_paste: true,
       transaction_date: "20/06/2026",
     });
@@ -45,20 +44,20 @@ describe("reconcilePurchaseRowsMatch", () => {
   it("matches PAGO web-paste to MONTO CANCELADO PDF by abs amount", () => {
     const pdf = row({
       merchant: "MONTO CANCELADO",
-      amount_clp: -5_833_630,
+      amount: -5_833_630,
       from_web_paste: false,
     });
     const web = row({
       merchant: "PAGO",
-      amount_clp: -5_833_630,
+      amount: -5_833_630,
       from_web_paste: true,
     });
     expect(reconcilePurchaseRowsMatch(pdf, web)).toBe(true);
   });
 
   it("does not match charges with different amounts", () => {
-    const pdf = row({ merchant: "SHOP A", amount_clp: 1000, from_web_paste: false });
-    const web = row({ merchant: "SHOP A", amount_clp: 2000, from_web_paste: true });
+    const pdf = row({ merchant: "SHOP A", amount: 1000, from_web_paste: false });
+    const web = row({ merchant: "SHOP A", amount: 2000, from_web_paste: true });
     expect(reconcilePurchaseRowsMatch(pdf, web)).toBe(false);
   });
 });

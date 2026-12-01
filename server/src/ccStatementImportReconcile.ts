@@ -10,35 +10,35 @@ import {
 } from "./ccInstallmentLineDedupe.js";
 import { classifyCcStatementLine, isGarbledUsdStatementMerchant } from "./ccStatementSection3.js";
 import { listCcStatementLinesForStatement, listCcStatementsForAccount } from "./ccStatementsDb.js";
-import { storedCardLineAmounts } from "./cards/statementStorage.js";
 import {
   cardStatementKey,
   parseDdMmYyToIso,
+  statementLayoutFamily,
   storedCardLineDate,
   isCcPaymentMerchant,
   isCcTraspasoDeudaMerchant,
   type CardCanonicalLine,
   type CardCanonicalStatement,
+  type CardStatementLayoutFamily,
   type CardStatementUnverifiedLines,
 } from "nw-tracker-contracts";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currenciesPayload, roundToCurrency } from "./displayUnits.js";
 import { sameCoin } from "./matching/money.js";
 import { IngestRefusal } from "./ingestReceiver.js";
-import { lineHasPesoDollarView } from "./cards/lineAmountSql.js";
 
 /**
- * A reconcile row: `currency` is the statement's — pesos, or the foreign currency of a foreign
- * statement (dollars, or a third currency a card's issuer bills in), whose amounts ride in the
- * `amount_usd` / `valor_cuota_mensual_usd` slots and reconcile by the international statement's rules.
+ * A reconcile row: one statement line in its own `currency` (a statement's lines are in the
+ * statement's currency; a listing bucket's may not be), `amount` as printed, `cuota_amount` the
+ * cuota a cuota line prints (0 when none), and the `family` of the document it was read from
+ * (`statementLayoutFamily`), whose rules it reconciles by.
  */
 export type CcReconcileRow = {
   currency: string;
+  family: CardStatementLayoutFamily;
   installment_flag: boolean;
   merchant: string | null;
-  amount_clp: number;
-  amount_usd: number;
-  valor_cuota_mensual_clp: number;
-  valor_cuota_mensual_usd: number;
+  amount: number;
+  cuota_amount: number;
   nro_cuota_current: number | null;
   nro_cuota_total: number | null;
   parser_layout: string;
@@ -55,7 +55,7 @@ export type CcReconcileRow = {
 export type CcParsedSectionSums = {
   parsed_operaciones: number;
   /**
-   * Peso credits outside section 3 that are no payment (a refund, `operaciones_credit`): the bank
+   * Credits outside section 3 that are no payment (a refund, `operaciones_credit`): the bank
    * nets them into «TOTAL OPERACIONES», so the operaciones check adds them back.
    */
   parsed_operaciones_credits: number;
@@ -133,22 +133,9 @@ function installmentCuotaCountsTowardOperaciones(row: CcReconcileRow): boolean {
   return (row.nro_cuota_current ?? 0) >= 1;
 }
 
-/**
- * The statement's currency (a statement's rows carry one), which picks its layout's rules: pesos
- * are the Chilean issuers' national statement layout (TOTAL OPERACIONES, the Santander and BCI
- * «Monto Total Facturado» identities, cuota sections); any other currency — a Chilean card's
- * international side, or the primary statement of a card billed in dollars or euros — follows the
- * international layout (saldo + abono + compras = deuda). It is the layout, not the card's billing
- * frame: a dollar-primary card's statement is an international one.
- */
-function reconcileCurrencyFromRows(rows: readonly CcReconcileRow[]): string {
-  return rows.find((r) => !isHomeCurrency(r.currency))?.currency ?? "clp"; // convention-ok: the Chilean issuers' national statement layout is in pesos; no foreign row = that layout
-}
-
-function cuotaAmountClp(row: CcReconcileRow): number {
-  const v = row.valor_cuota_mensual_clp;
-  if (v !== 0) return v;
-  return row.amount_clp;
+/** A cuota line's billed cuota as printed; a line that prints no cuota of its own bills its amount. */
+function rowCuotaAmount(row: CcReconcileRow): number {
+  return row.cuota_amount !== 0 ? row.cuota_amount : row.amount;
 }
 
 /** Dedupe parsed lines per CSV row; `dedupe_key` is for cross-statement ledger only. */
@@ -165,20 +152,42 @@ function reconcileMovementDedupeKey(row: CcReconcileRow): string {
 }
 
 /**
- * Sum CLP movements by statement section. Non-installment lines are placed by
- * `classifyCcStatementLine`, whose rules (`ccStatementLineRules.json`) the parse-time
- * `cc_statement_reconcile.sum_parsed_sections` reads too.
+ * The rule set of `ccStatementLineRules.json` a document family classifies its one-shot lines by:
+ * the file keys its two sets by the printed currency of the Chilean issuers' two documents.
  */
-export function sumParsedSectionsClp(rows: readonly CcReconcileRow[]): CcParsedSectionSums {
+const LINE_RULE_SET = {
+  national: "clp", // convention-ok: the line-rules file's own key for the national document's rule set
+  international: "usd", // convention-ok: the line-rules file's own key for the international document's rule set
+} as const satisfies Record<CardStatementLayoutFamily, Parameters<typeof classifyCcStatementLine>[0]["currency"]>;
+
+/**
+ * Sums a statement's parsed lines by statement section, in the statement's `currency` (lines in
+ * any other currency are not this statement's), each sum rounded to that currency's coin. One rule
+ * for every statement: one dedupe per parsed row; a cuota line counts its billed cuota in the
+ * cuotas, and in the operaciones only when it bills one (`installmentCuotaCountsTowardOperaciones`);
+ * a one-shot line goes to the section `classifyCcStatementLine` places it in under its family's
+ * rule set — the rules the parse-time `cc_statement_reconcile.sum_parsed_sections` reads too; a
+ * traspaso de deuda in section 3 is tallied apart, whatever the document.
+ */
+export function sumParsedSections(
+  rows: readonly CcReconcileRow[],
+  currency: string,
+  family: CardStatementLayoutFamily
+): CcParsedSectionSums {
   const seenDedupe = new Set<string>();
   let operaciones = 0;
   let cargos_abonos = 0;
   let cuotas = 0;
   let midPeriodPayments = 0;
   let operacionesCredits = 0;
+  let traspaso_nacional = 0;
 
   for (const row of rows) {
-    if (row.currency !== "clp") continue; // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
+    if (row.currency !== currency) continue;
+    // The international document's pdftotext can glue a page counter («… DE 2») onto a merchant,
+    // with a wrong amount: such a row is the rendering's artifact, never a line, and takes no
+    // dedupe slot.
+    if (family === "international" && isGarbledUsdStatementMerchant(row.merchant)) continue;
     const dk = reconcileMovementDedupeKey(row);
     if (dk) {
       if (seenDedupe.has(dk)) continue;
@@ -187,80 +196,34 @@ export function sumParsedSectionsClp(rows: readonly CcReconcileRow[]): CcParsedS
 
     if (row.installment_flag) {
       if (isInstallmentContractSummaryMerchant(row.merchant)) continue;
-      const cuota = cuotaAmountClp(row);
+      const cuota = rowCuotaAmount(row);
       if (cuota !== 0) {
         cuotas += cuota;
-        if (installmentCuotaCountsTowardOperaciones(row)) {
-          operaciones += cuota;
-        }
+        if (installmentCuotaCountsTowardOperaciones(row)) operaciones += cuota;
       }
       continue;
     }
 
     const section = classifyCcStatementLine({
-      currency: "clp",
+      currency: LINE_RULE_SET[family],
       merchant: row.merchant,
       parser_layout: row.parser_layout,
-      amount: row.amount_clp,
+      amount: row.amount,
     });
-    if (section === "operaciones") operaciones += row.amount_clp;
-    else if (section === "cargos_abonos") cargos_abonos += row.amount_clp;
-    else if (section === "mid_period_payments") midPeriodPayments += row.amount_clp;
-    else if (section === "operaciones_credit") operacionesCredits += row.amount_clp;
-  }
-
-  return {
-    parsed_operaciones: Math.round(operaciones),
-    parsed_operaciones_credits: Math.round(operacionesCredits),
-    parsed_cargos_abonos: Math.round(cargos_abonos),
-    parsed_cuotas: Math.round(cuotas),
-    parsed_mid_period_payments: Math.round(midPeriodPayments),
-    parsed_traspaso_nacional: 0,
-  };
-}
-
-/**
- * Sum movements for international statements, in the statement's foreign currency (same line rules
- * as {@link sumParsedSectionsClp}); each sum rounded to that currency's coin.
- */
-export function sumParsedSectionsUsd(rows: readonly CcReconcileRow[]): CcParsedSectionSums {
-  const currency = reconcileCurrencyFromRows(rows);
-  const seenDedupe = new Set<string>();
-  let operaciones = 0;
-  let cargos_abonos = 0;
-  let traspaso_nacional = 0;
-
-  for (const row of rows) {
-    if (isHomeCurrency(row.currency)) continue;
-    if (isGarbledUsdStatementMerchant(row.merchant)) continue;
-    const dk = reconcileMovementDedupeKey(row);
-    if (dk) {
-      if (seenDedupe.has(dk)) continue;
-      seenDedupe.add(dk);
-    }
-    if (row.installment_flag) continue;
-
-    const amt = row.amount_usd;
-    const section = classifyCcStatementLine({
-      currency: "usd",
-      merchant: row.merchant,
-      parser_layout: row.parser_layout,
-      amount: amt,
-    });
-    if (section === "cargos_abonos") {
-      cargos_abonos += amt;
-      if (isCcTraspasoDeudaMerchant(row.merchant)) traspaso_nacional += amt;
-    } else if (section === "operaciones") {
-      operaciones += amt;
-    }
+    if (section === "operaciones") operaciones += row.amount;
+    else if (section === "cargos_abonos") {
+      cargos_abonos += row.amount;
+      if (isCcTraspasoDeudaMerchant(row.merchant)) traspaso_nacional += row.amount;
+    } else if (section === "mid_period_payments") midPeriodPayments += row.amount;
+    else if (section === "operaciones_credit") operacionesCredits += row.amount;
   }
 
   return {
     parsed_operaciones: roundToCurrency(operaciones, currency),
-    parsed_operaciones_credits: 0,
+    parsed_operaciones_credits: roundToCurrency(operacionesCredits, currency),
     parsed_cargos_abonos: roundToCurrency(cargos_abonos, currency),
-    parsed_cuotas: 0,
-    parsed_mid_period_payments: 0,
+    parsed_cuotas: roundToCurrency(cuotas, currency),
+    parsed_mid_period_payments: roundToCurrency(midPeriodPayments, currency),
     parsed_traspaso_nacional: roundToCurrency(traspaso_nacional, currency),
   };
 }
@@ -277,6 +240,9 @@ function reconcileIssuerForRows(rows: readonly CcReconcileRow[]): CcIssuer {
   }
   return ccIssuerBySlug("santander")!;
 }
+
+/** The statement a reconcile reads: its currency (its rows') and its document family. */
+export type CcReconcileStatement = { currency: string; family: CardStatementLayoutFamily };
 
 export type CcReconcileHeader = {
   monto_facturado: number | null;
@@ -303,16 +269,23 @@ function isOcrScan(rows: readonly CcReconcileRow[]): boolean {
  * the statement currency's coin (`sameCoin`: a peso, a cent), never within a band: replayed over
  * every stored statement (2026-11-30), no statement whose checks are enforced needed one.
  *
- * - Pesos, «TOTAL OPERACIONES» printed (Santander, BCI's operaciones subtotal): the parsed
+ * The rule set is the document's family (`statementLayoutFamily`), never its currency: the
+ * national document's header figures (DEUDA TOTAL with the installment debt in it, SALDO ADEUDADO
+ * FINAL, MONTO PAGADO) do not make the international balance identity, by construction.
+ *
+ * - National, «TOTAL OPERACIONES» printed (Santander, BCI's operaciones subtotal): the parsed
  *   operaciones, refunds netted, equal it to the peso, both ways (`operaciones_lines`) — a doubled
  *   reading of a line is as wrong as a lost one.
- * - Santander pesos, «Monto Total Facturado» printed: one of the bank's identities built from the
+ * - National Santander, «Monto Total Facturado» printed: one of the bank's identities built from the
  *   parsed lines (operaciones — or the printed total once `operaciones_lines` holds it equal — plus
  *   the parsed section 3, with the saldo / previous period's carries) equals it; never the header
  *   alone.
- * - BCI pesos: parsed operaciones + section 3 = Monto Total Facturado.
- * - Foreign currency: the parsed operaciones equal the printed compras to the cent
- *   (`header_compras_vs_operaciones`); with no compras printed, the monto check reads the lines.
+ * - National BCI: parsed operaciones + section 3 = Monto Total Facturado.
+ * - International: saldo + abono + compras (+ traspaso, + section 3) = deuda (`balance_identity`,
+ *   printed figures alone), and the monto candidates; with no compras printed, the monto check
+ *   reads the lines.
+ * - Either family: the parsed operaciones equal the printed compras to the coin
+ *   (`header_compras_vs_operaciones`).
  *
  * A statement none of whose checks reads its lines is imported as before and reported
  * (`unverified_reason`). On an OCR'd scan the line checks are reported, never enforced.
@@ -320,16 +293,14 @@ function isOcrScan(rows: readonly CcReconcileRow[]): boolean {
 export function reconcileBillingMonthMovements(
   billingMonth: string,
   rows: readonly CcReconcileRow[],
-  header: CcReconcileHeader
+  header: CcReconcileHeader,
+  statement: CcReconcileStatement
 ): CcImportReconcileResult {
   // Monto facturado must match every PDF line on the statement (including rows that
   // share a purchase key with a prior statement). Cross-source dedupe is for web paste only.
   const facturadoRows = rows.filter((r) => !r.from_web_paste);
-  const currency = reconcileCurrencyFromRows(facturadoRows);
-  const parsed =
-    !isHomeCurrency(currency)
-      ? sumParsedSectionsUsd(facturadoRows)
-      : sumParsedSectionsClp(facturadoRows);
+  const { currency, family } = statement;
+  const parsed = sumParsedSections(facturadoRows, currency, family);
   const checks: CcImportReconcileCheck[] = [];
   const ocrScan = isOcrScan(facturadoRows);
   const add = (check: Omit<CcImportReconcileCheck, "enforced">) =>
@@ -340,7 +311,7 @@ export function reconcileBillingMonthMovements(
   const reconcileIssuer = reconcileIssuerForRows(facturadoRows);
   const bciLider = reconcileIssuer.slug === "bci";
 
-  if (currency === "clp" && opPdf != null) { // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
+  if (family === "national" && opPdf != null) {
     const actual = parsed.parsed_operaciones + parsed.parsed_operaciones_credits;
     add({
       code: "operaciones_lines",
@@ -353,7 +324,7 @@ export function reconcileBillingMonthMovements(
     });
   }
 
-  if (currency === "clp" && monto != null && monto > 0) { // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
+  if (family === "national" && monto != null && monto > 0) {
     if (bciLider) {
       const billed = parsed.parsed_operaciones + parsed.parsed_cargos_abonos;
       add({
@@ -393,7 +364,7 @@ export function reconcileBillingMonthMovements(
     }
   }
 
-  if (!isHomeCurrency(currency)) {
+  if (family === "international") {
     const saldo = header.saldo_anterior;
     const abono = header.abono;
     const deuda = header.deuda_total;
@@ -404,7 +375,7 @@ export function reconcileBillingMonthMovements(
       const ok =
         sameCoin(expected, deuda, currency) || sameCoin(expected + parsed.parsed_cargos_abonos, deuda, currency);
       add({
-        code: "usd_balance",
+        code: "balance_identity",
         ok,
         expected: deuda,
         actual: expected,
@@ -430,14 +401,14 @@ export function reconcileBillingMonthMovements(
   }
 
   /**
-   * USD equivalent of the CLP `monto_facturado` check.
+   * The international document's `monto_facturado` check.
    *
    * Two shapes occur across the corpus and neither is wrong, so this accepts either rather than
    * forcing one identity: sometimes the billed total is just the period's charges (·0781 23/06/2026:
    * monto = compras, with a saldo anterior NOT carried), and sometimes it is those
    * charges plus the prior balance and its payment (·0161 24/01/2024: monto = compras + the
    * prior balance − its payment), and sometimes it nets a traspaso de deuda internacional (compras − traspaso = monto) —
-   * an abono that moves the USD debt onto the CLP side of the same card, so no cash leaves the
+   * an abono that moves the international debt onto the national side of the same card, so no cash leaves the
    * checking account and the card's total debt is unchanged.
    * Forcing a single formula would fail legitimate statements — and because
    * `assertCcImportReconcilesOrThrow` gates writes, a false failure blocks a real import.
@@ -445,7 +416,7 @@ export function reconcileBillingMonthMovements(
    * With compras printed this is a header-consistency check; the line-level guard is
    * `header_compras_vs_operaciones` above, which is what actually catches a dropped charge.
    */
-  if (!isHomeCurrency(currency) && monto != null && monto > 0) {
+  if (family === "international" && monto != null && monto > 0) {
     const saldo = header.saldo_anterior ?? 0;
     const abono = header.abono ?? 0;
     const comprasForMonto = compras ?? parsed.parsed_operaciones;
@@ -497,17 +468,14 @@ function billingMonthOfStatement(statement: CardCanonicalStatement): string | nu
 
 function canonicalLineToReconcileRow(statement: CardCanonicalStatement, line: CardCanonicalLine): CcReconcileRow {
   const inst = line.installment;
-  const { amount_clp, amount_usd } = storedCardLineAmounts(line);
   const sourcePdf = statement.document.trim();
   return {
-    currency: statement.currency,
+    currency: line.currency,
+    family: statementLayoutFamily(statement.layout),
     installment_flag: inst != null,
     merchant: line.merchant || null,
-    amount_clp,
-    // A third currency's line rides in the foreign slot, in its own statement only.
-    amount_usd: amount_usd ?? (line.currency === statement.currency && !isHomeCurrency(line.currency) ? line.amount : 0),
-    valor_cuota_mensual_clp: inst?.cuota_amount ?? 0,
-    valor_cuota_mensual_usd: 0,
+    amount: line.amount,
+    cuota_amount: inst?.cuota_amount ?? 0,
     nro_cuota_current: inst?.number || null,
     nro_cuota_total: inst?.count || null,
     // The parser's layout, as the row states it (none is a parser bug: `classifyCcStatementLine` throws).
@@ -526,30 +494,39 @@ function purchaseDateForReconcileRow(row: CcReconcileRow): string {
 }
 
 function isPaymentReconcileRow(row: CcReconcileRow): boolean {
-  return isCcPaymentMerchant(row.merchant) || row.amount_clp < 0;
+  return isCcPaymentMerchant(row.merchant) || row.amount < 0;
+}
+
+/**
+ * Two rows a listing and a statement may both print: national documents (the listings' bucket
+ * reads as one) in one currency. An international document's lines are never collapsed with a
+ * listing's.
+ */
+function nationalRowsOfOneCurrency(a: CcReconcileRow, b: CcReconcileRow): boolean {
+  return a.family === "national" && b.family === "national" && a.currency === b.currency;
 }
 
 function reconcilePaymentRowsMatch(a: CcReconcileRow, b: CcReconcileRow): boolean {
   if (a.installment_flag || b.installment_flag) return false;
-  if (a.currency !== "clp" || b.currency !== "clp") return false; // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
+  if (!nationalRowsOfOneCurrency(a, b)) return false;
   if (!isPaymentReconcileRow(a) || !isPaymentReconcileRow(b)) return false;
-  const absA = Math.abs(a.amount_clp);
-  const absB = Math.abs(b.amount_clp);
+  const absA = Math.abs(a.amount);
+  const absB = Math.abs(b.amount);
   return absA > 0 && absA === absB;
 }
 
 export function reconcilePurchaseRowsMatch(a: CcReconcileRow, b: CcReconcileRow): boolean {
   if (a.installment_flag || b.installment_flag) return false;
-  if (a.currency !== "clp" || b.currency !== "clp") return false; // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
+  if (!nationalRowsOfOneCurrency(a, b)) return false;
   const crossSource = Boolean(a.from_web_paste) !== Boolean(b.from_web_paste);
   if (isPaymentReconcileRow(a) || isPaymentReconcileRow(b)) {
     if (!crossSource) {
-      if (a.amount_clp !== b.amount_clp) return false;
+      if (a.amount !== b.amount) return false;
       return isCcPaymentMerchant(a.merchant) && isCcPaymentMerchant(b.merchant);
     }
     return reconcilePaymentRowsMatch(a, b);
   }
-  if (a.amount_clp !== b.amount_clp || a.amount_clp <= 0) return false;
+  if (a.amount !== b.amount || a.amount <= 0) return false;
   if (
     !crossSource &&
     purchaseDateForReconcileRow(a) !== purchaseDateForReconcileRow(b)
@@ -587,28 +564,16 @@ export function dedupeCrossSourceReconcileRows(rows: readonly CcReconcileRow[]):
 
 export function dbLineToReconcileRow(
   line: ReturnType<typeof listCcStatementLinesForStatement>[number],
-  stmt: { currency: string; layout: string; source_pdf: string; source_kind: string }
+  stmt: { layout: string; source_pdf: string; source_kind: string }
 ): CcReconcileRow {
-  // The reconcile row has a peso slot and one foreign slot (the international statement's rules):
-  // a peso line fills the first with its own amount and cuota, a foreign line the second. The
-  // foreign slot holds one currency per statement — dollars (the listing bucket's second currency)
-  // or the statement's own; a line in any other currency has no slot there.
-  const home = isHomeCurrency(line.currency);
-  if (!home && !lineHasPesoDollarView(line.currency) && line.currency !== stmt.currency) {
-    throw new Error(
-      `card line ${line.id}: a ${line.currency.toUpperCase()} line on a ${stmt.currency.toUpperCase()} statement (${stmt.source_pdf}) has no slot in that statement's reconcile`
-    );
-  }
-  const amount = line.amount ?? 0;
-  const cuota = line.cuota_amount ?? 0;
+  // Each line in its own currency: a listing bucket holds lines of several, a statement's are its own.
   return {
-    currency: stmt.currency,
+    currency: line.currency,
+    family: statementLayoutFamily(stmt.layout),
     installment_flag: line.installment_flag,
     merchant: line.merchant,
-    amount_clp: home ? amount : 0,
-    amount_usd: home ? 0 : amount,
-    valor_cuota_mensual_clp: home ? cuota : 0,
-    valor_cuota_mensual_usd: home ? 0 : cuota,
+    amount: line.amount ?? 0,
+    cuota_amount: line.cuota_amount ?? 0,
     nro_cuota_current: line.nro_cuota_current,
     nro_cuota_total: line.nro_cuota_total,
     // A stored statement always has a layout (`cc_statements.layout` NOT NULL).
@@ -625,7 +590,7 @@ export function dbLineToReconcileRow(
 function findPdfAnchorForBillingMonth(
   accountId: number,
   billingMonth: string,
-  currency: string = "clp",
+  currency: string,
   sourcePdf?: string | null
 ): CcReconcileHeader | null {
   let best: CcReconcileHeader & { score: number } | null = null;
@@ -638,7 +603,8 @@ function findPdfAnchorForBillingMonth(
     if (st.currency !== currency) continue;
     const monto = st.monto_facturado;
     const compras = st.compras_cargos;
-    if (isHomeCurrency(currency)) {
+    const family = statementLayoutFamily(st.layout);
+    if (family === "national") {
       if ((monto == null || monto <= 0) && (compras == null || compras <= 0)) continue;
     } else {
       const deuda = st.deuda_total;
@@ -650,8 +616,9 @@ function findPdfAnchorForBillingMonth(
         continue;
       }
     }
+    // The national document is ranked by its billed total, the international one by its debt.
     const score =
-      !isHomeCurrency(currency)
+      family === "international"
         ? Math.abs(st.deuda_total ?? 0) + Math.abs(compras ?? 0) * 0.01
         : (monto ?? 0) + (compras ?? 0) * 0.01;
     if (!best || score > best.score) {
@@ -703,12 +670,10 @@ export function mergeImportReconcileHeader(
   };
 }
 
-/** A header amount as the reconcile reads it: a foreign currency to its coin, pesos whole; null when not printed. */
+/** A header amount as the reconcile reads it: to the statement currency's coin; null when not printed. */
 function headerAmount(statement: CardCanonicalStatement, raw: number | null): number | null {
   if (raw == null) return null;
-  if (!isHomeCurrency(statement.currency)) return Number.isFinite(raw) ? roundToCurrency(raw, statement.currency) : null;
-  const n = Math.trunc(raw);
-  return n !== 0 ? n : raw === 0 ? 0 : null;
+  return Number.isFinite(raw) ? roundToCurrency(raw, statement.currency) : null;
 }
 
 function headerFromStatement(statement: CardCanonicalStatement | undefined): CcReconcileHeader {
@@ -716,17 +681,11 @@ function headerFromStatement(statement: CardCanonicalStatement | undefined): CcR
     return { monto_facturado: null, compras_cargos: null, source_pdf: null };
   }
   const h = statement.header;
-  const montoRaw = h.monto_facturado ?? 0;
-  const comprasRaw = h.compras_cargos ?? 0;
-  const usd = !isHomeCurrency(statement.currency);
-  const monto = usd ? (montoRaw > 0 ? roundToCurrency(montoRaw, statement.currency) : null) : Math.trunc(montoRaw) > 0 ? Math.trunc(montoRaw) : null;
-  const compras = usd
-    ? comprasRaw !== 0
-      ? roundToCurrency(comprasRaw, statement.currency)
-      : null
-    : Math.trunc(comprasRaw) > 0
-      ? Math.trunc(comprasRaw)
-      : null;
+  // A billed total is one above zero; compras are read whatever their sign (a period of refunds).
+  const montoRaw = roundToCurrency(h.monto_facturado ?? 0, statement.currency);
+  const comprasRaw = roundToCurrency(h.compras_cargos ?? 0, statement.currency);
+  const monto = montoRaw > 0 ? montoRaw : null;
+  const compras = comprasRaw !== 0 ? comprasRaw : null;
   return {
     monto_facturado: monto,
     compras_cargos: compras,
@@ -782,7 +741,7 @@ export function buildProjectedReconcileRows(
         installment: row.installment_flag,
         dateIso: parseDdMmYyToIso(row.transaction_date ?? "") ?? parseDdMmYyToIso(row.posting_date ?? ""),
         merchant: row.merchant ?? "",
-        amountClp: row.amount_clp,
+        amountClp: row.amount,
         documentKey: row.dedupe_key,
       });
       addRow(row, keys, stmtKey);
@@ -799,7 +758,7 @@ export function buildProjectedReconcileRows(
         installment: row.installment_flag,
         dateIso: line.transaction_date ?? line.posting_date,
         merchant: row.merchant ?? "",
-        amountClp: row.amount_clp,
+        amountClp: row.amount,
         documentKey: row.dedupe_key,
       });
       addRow(row, keys, stmtKey);
@@ -818,7 +777,7 @@ function normalizeStemBucketKey(row: CcReconcileRow, stem: string): string {
     row.transaction_date ??
     row.posting_date ??
     "";
-  return `stem:${row.currency}:${date}:${stem}:${row.amount_clp}`;
+  return `stem:${row.currency}:${date}:${stem}:${row.amount}`;
 }
 
 function affectedBillingMonths(incoming: readonly CardCanonicalStatement[]): string[] {
@@ -832,13 +791,15 @@ function affectedBillingMonths(incoming: readonly CardCanonicalStatement[]): str
 
 /** A reconcile row's own amount as the statement prints it: a cuota line's cuota, else its amount. */
 function printedRowAmount(row: CcReconcileRow): number {
-  if (!isHomeCurrency(row.currency)) return row.amount_usd;
-  return row.installment_flag ? cuotaAmountClp(row) : row.amount_clp;
+  return row.installment_flag ? rowCuotaAmount(row) : row.amount;
 }
 
+/** An amount for the refusal message, printed with its currency's symbol on its side (`currencies`). */
 function formatReconcileAmount(n: number, currency: string): string {
-  const abs = Math.abs(n).toLocaleString("es-CL", { maximumFractionDigits: 2 });
-  return `${n < 0 ? "-" : ""}${isHomeCurrency(currency) ? "$" : `${currency.toUpperCase()} `}${abs}`;
+  const row = currenciesPayload().currencies.find((c) => c.code === currency);
+  if (!row) throw new Error(`reconcile message: currency «${currency}» is not loaded`);
+  const abs = Math.abs(n).toLocaleString("es-CL", { maximumFractionDigits: row.minor_digits });
+  return `${n < 0 ? "-" : ""}${row.symbol_after ? `${abs} ${row.symbol}` : `${row.symbol}${abs}`}`;
 }
 
 /**
@@ -900,6 +861,23 @@ export function reconcileFailureMessage(result: CcImportReconcileResult, rows: r
   return lines.join("\n");
 }
 
+/**
+ * A header the gate has nothing to hold the lines to, by the document's family: a national
+ * statement printing no billed total, no compras and no TOTAL OPERACIONES; an international one
+ * printing no debt, billed total, compras or previous balance.
+ */
+export function statementPrintsNoTotals(header: CcReconcileHeader, family: CardStatementLayoutFamily): boolean {
+  if (family === "national") {
+    return (header.monto_facturado ?? 0) <= 0 && (header.compras_cargos ?? 0) <= 0 && header.pdf_total_operaciones == null;
+  }
+  return (
+    (header.deuda_total ?? 0) === 0 &&
+    (header.monto_facturado ?? 0) <= 0 &&
+    (header.compras_cargos ?? 0) === 0 &&
+    (header.saldo_anterior ?? 0) === 0
+  );
+}
+
 export function assertCcImportReconcilesOrThrow(
   accountId: number,
   incoming: readonly CardCanonicalStatement[],
@@ -937,14 +915,17 @@ export function assertCcImportReconcilesOrThrow(
         const header = mergeImportReconcileHeader(dbAnchor, csvHeader);
 
         const statementLabel = header?.source_pdf ?? sourcePdf;
-        const statement = stmtPdfIncoming.find((st) => st.currency === headerCurrency);
-        // A foreign statement that prints no total is held to the card feed's SALDO INICIAL for
-        // its close and currency (`assertFeedClosesMatchStatements`, run by the same write over
-        // what its lines bill): that feed close is the check its lines get.
+        const statement = stmtPdfIncoming.find((st) => st.currency === headerCurrency)!;
+        const reconcileStatement: CcReconcileStatement = {
+          currency: headerCurrency,
+          family: statementLayoutFamily(statement.layout),
+        };
+        // A statement that prints no total is held to the card feed's SALDO INICIAL for its close
+        // and currency (`assertFeedClosesMatchStatements`, run by the same write over what its
+        // lines bill, in every currency): that feed close is the check its lines get.
         const feedClose = feedBillingCloseForMonth(accountId, billingMonth);
-        const statementCloseIso = statement ? (parseDdMmYyToIso(statement.period_to ?? "") ?? parseDdMmYyToIso(statement.close)) : null;
+        const statementCloseIso = parseDdMmYyToIso(statement.period_to ?? "") ?? parseDdMmYyToIso(statement.close);
         const heldToFeedClose =
-          !isHomeCurrency(headerCurrency) &&
           feedClose != null &&
           feedClose.close_date === statementCloseIso &&
           feedClose.saldo_inicial[headerCurrency] != null;
@@ -962,26 +943,7 @@ export function assertCcImportReconcilesOrThrow(
             unverified_reason: heldToFeedClose ? null : "the statement prints no total",
           });
         };
-        if (!header) {
-          noTotals();
-          continue;
-        }
-        if (
-          headerCurrency === "clp" && // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
-          (header.monto_facturado ?? 0) <= 0 &&
-          (header.compras_cargos ?? 0) <= 0 &&
-          header.pdf_total_operaciones == null
-        ) {
-          noTotals();
-          continue;
-        }
-        if (
-          !isHomeCurrency(headerCurrency) &&
-          (header.deuda_total ?? 0) === 0 &&
-          (header.monto_facturado ?? 0) <= 0 &&
-          (header.compras_cargos ?? 0) === 0 &&
-          (header.saldo_anterior ?? 0) === 0
-        ) {
+        if (!header || statementPrintsNoTotals(header, reconcileStatement.family)) {
           noTotals();
           continue;
         }
@@ -989,7 +951,7 @@ export function assertCcImportReconcilesOrThrow(
         const rows = projectedRows.filter(
           (r) => r.currency === headerCurrency && String(r.source_pdf ?? "").trim() === sourcePdf
         );
-        const reconciled = reconcileBillingMonthMovements(billingMonth, rows, header);
+        const reconciled = reconcileBillingMonthMovements(billingMonth, rows, header, reconcileStatement);
         const result =
           heldToFeedClose && !reconciled.checks.some((c) => c.reads_lines && c.enforced)
             ? { ...reconciled, unverified_reason: null }

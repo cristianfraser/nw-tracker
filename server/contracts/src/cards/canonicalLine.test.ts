@@ -4,6 +4,7 @@ import {
   cardStatementLayout,
   fingerprintCardLineDate,
   STORED_CARD_LINE_DATE_PATTERN,
+  statementLayoutFamily,
   storedCardLineDate,
   unpaddedCardLineDate,
 } from "./canonicalLine.js";
@@ -66,5 +67,13 @@ describe("canonical card line: the parser's rows", () => {
     expect(fingerprintCardLineDate(null, "2026-08-05")).toBe("5/8/2026");
     expect(unpaddedCardLineDate("2026-12-31")).toBe("31/12/2026");
     expect(cardStatementLayout("wide_master_simple")).toBe("wide");
+  });
+
+  it("files every statement layout under its document family, and refuses a layout it does not know", () => {
+    expect(statementLayoutFamily("compact")).toBe("national");
+    expect(statementLayoutFamily("wide")).toBe("national");
+    expect(statementLayoutFamily("international_usd")).toBe("international");
+    expect(statementLayoutFamily(cardStatementLayout("ocr_compact"))).toBe("national");
+    expect(() => statementLayoutFamily("compact_de_simple")).toThrow(/no document family/);
   });
 });

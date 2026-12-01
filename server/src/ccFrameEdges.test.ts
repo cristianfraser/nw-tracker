@@ -7,7 +7,8 @@ import { feedCloseStatementMismatches } from "./ccBillingCloses.js";
 import { splitStatementFrameByCurrency } from "./ccBillingViews.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
-import { reconcileBillingMonthMovements, type CcReconcileRow } from "./ccStatementImportReconcile.js";
+import { type CcReconcileRow } from "./ccStatementImportReconcile.js";
+import { reconcileRows } from "./test/reconcileRows.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { cardNativeValueInUnit } from "./cardValueInUnit.js";
 import { insertLines } from "./cards/lineWrites.js";
@@ -231,12 +232,11 @@ describe("the statement-frame split's exactness bound", () => {
 describe("the reconcile picks rules by statement layout, not by billing frame", () => {
   const row = (currency: string, amount: number, merchant: string): CcReconcileRow => ({
     currency,
+    family: "international",
     installment_flag: false,
     merchant,
-    amount_clp: 0,
-    amount_usd: amount,
-    valor_cuota_mensual_clp: 0,
-    valor_cuota_mensual_usd: 0,
+    amount,
+    cuota_amount: 0,
     nro_cuota_current: null,
     nro_cuota_total: null,
     parser_layout: "international_usd",
@@ -256,11 +256,11 @@ describe("the reconcile picks rules by statement layout, not by billing frame", 
         abono: -10,
         deuda_total: 70,
       };
-      const r = reconcileBillingMonthMovements(CLOSE_2.slice(0, 7), [row(currency, 30, "A"), row(currency, 40, "B")], header);
+      const r = reconcileRows(CLOSE_2.slice(0, 7), [row(currency, 30, "A"), row(currency, 40, "B")], header);
       expect(r.ok).toBe(true);
       expect(r.currency).toBe(currency);
-      expect(r.checks.map((c) => c.code).sort()).toEqual(["header_compras_vs_operaciones", "monto_facturado", "usd_balance"]);
-      const short = reconcileBillingMonthMovements(CLOSE_2.slice(0, 7), [row(currency, 30, "A")], header);
+      expect(r.checks.map((c) => c.code).sort()).toEqual(["balance_identity", "header_compras_vs_operaciones", "monto_facturado"]);
+      const short = reconcileRows(CLOSE_2.slice(0, 7), [row(currency, 30, "A")], header);
       expect(short.ok).toBe(false);
     });
   }

@@ -1,0 +1,39 @@
+[
+  {
+    "name": "national: a billed cuota is an operaciones charge, a 00/N row only a cuota",
+    "currency": "clp",
+    "rows": [
+      { "merchant": "TIENDA UNO", "amount": 50000, "parser_layout": "wide_master_simple" },
+      { "merchant": "PLAN VIEJO", "amount": 60000, "cuota_amount": 10000, "cuota": [2, 6], "parser_layout": "wide_master_installment" },
+      { "merchant": "PLAN NUEVO", "amount": 90000, "cuota_amount": 30000, "cuota": [0, 3], "parser_layout": "wide_master_installment" }
+    ],
+    "sums": { "parsed_operaciones": 60000, "parsed_cuotas": 40000, "parsed_cargos_abonos": 0, "parsed_traspaso_nacional": 0 }
+  },
+  {
+    "name": "international: a billed cuota is an operaciones charge, as on the national document",
+    "currency": "usd",
+    "rows": [
+      { "merchant": "TIENDA DOS", "amount": 30.25, "parser_layout": "international_usd" },
+      { "merchant": "PLAN VIEJO", "amount": 60, "cuota_amount": 10, "cuota": [2, 6], "parser_layout": "international_usd" }
+    ],
+    "sums": { "parsed_operaciones": 40.25, "parsed_cuotas": 10, "parsed_cargos_abonos": 0, "parsed_traspaso_nacional": 0 }
+  },
+  {
+    "name": "international: a 00/N row bills nothing yet",
+    "currency": "usd",
+    "rows": [
+      { "merchant": "TIENDA DOS", "amount": 30.25, "parser_layout": "international_usd" },
+      { "merchant": "PLAN NUEVO", "amount": 90, "cuota_amount": 15, "cuota": [0, 6], "parser_layout": "international_usd" }
+    ],
+    "sums": { "parsed_operaciones": 30.25, "parsed_cuotas": 15, "parsed_cargos_abonos": 0, "parsed_traspaso_nacional": 0 }
+  },
+  {
+    "name": "international: a traspaso de deuda is section 3, tallied apart",
+    "currency": "usd",
+    "rows": [
+      { "merchant": "TIENDA DOS", "amount": 50, "parser_layout": "international_usd" },
+      { "merchant": "TRASPASO DE DEUDA INTERNACIONAL", "amount": -60, "parser_layout": "international_usd" }
+    ],
+    "sums": { "parsed_operaciones": 50, "parsed_cuotas": 0, "parsed_cargos_abonos": -60, "parsed_traspaso_nacional": -60 }
+  }
+]

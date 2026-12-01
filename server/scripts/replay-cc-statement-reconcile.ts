@@ -27,7 +27,7 @@
  * the check's own flag. Not replayed: the gate's «held to the feed's SALDO INICIAL» rule, which only
  * clears `unverified_reason`.
  *
- * Writes `<out>/<statement id>.json` (`statement_id, account_id, issuer, currency, layout,
+ * Writes `<out>/<statement id>.json` (`statement_id, account_id, issuer, currency, layout, family,
  * source_kind, year, ocr, enforced, ok, unverified_reason, checks[{code, ok, enforced, expected,
  * actual, delta}], lines, layout_fallback_lines`, in that order) and `<out>/summary.json` (counts by
  * issuer × currency × layout × source kind, per statement and per check code × ok). `--out` inside
@@ -53,6 +53,8 @@ type StatementVerdict = {
   issuer: string;
   currency: string;
   layout: string;
+  /** The document family the reconcile ran (`statementLayoutFamily`); absent in replays taken before it. */
+  family?: string;
   source_kind: string;
   year: string;
   ocr: boolean;
@@ -72,6 +74,7 @@ function verdictJson(v: StatementVerdict): string {
     issuer: v.issuer,
     currency: v.currency,
     layout: v.layout,
+    family: v.family,
     source_kind: v.source_kind,
     year: v.year,
     ocr: v.ocr,
@@ -166,11 +169,11 @@ const allowMissingCsv = argv.includes("--allow-missing-csv");
 prepareCopyDbEnvironment({ dbArg: arg("db"), label: "replay-cc-statement-reconcile" });
 
 const { db } = await import("../src/db.js");
-const { dbLineToReconcileRow, reconcileBillingMonthMovements } = await import("../src/ccStatementImportReconcile.js");
+const { dbLineToReconcileRow, reconcileBillingMonthMovements, statementPrintsNoTotals } = await import("../src/ccStatementImportReconcile.js");
 const { listCcStatementLinesForStatement, listCcStatementsForAccount } = await import("../src/ccStatementsDb.js");
 const { ccIssuerSlugForMasterAccount } = await import("../src/ccIssuerForAccount.js");
 const { isCorpusPdfSourceKind, isJsonStatementSourceKind, isListingSourceKind } = await import("../src/ccStatementSourceKind.js");
-const { isHomeCurrency } = await import("../src/displayUnits.js");
+const { statementLayoutFamily } = await import("nw-tracker-contracts");
 
 // The parsed CSV: each row's parser layout by row id, and the per-statement figures not stored.
 const rowLayout = new Map<string, string>();
@@ -250,16 +253,16 @@ for (const { id: accountId } of masters) {
     const ocr = rows.every((r) => r.parser_layout.startsWith("ocr_"));
     const enforcedKind = isCorpusPdfSourceKind(st.source_kind) || isJsonStatementSourceKind(st.source_kind);
     const enforced = enforcedKind && !ocr;
-    // The gate's «no totals» skips (`assertCcImportReconcilesOrThrow`).
-    const noTotals = isHomeCurrency(st.currency)
-      ? (header.monto_facturado ?? 0) <= 0 && (header.compras_cargos ?? 0) <= 0 && header.pdf_total_operaciones == null
-      : (header.deuda_total ?? 0) === 0 && (header.monto_facturado ?? 0) <= 0 && (header.compras_cargos ?? 0) === 0 && (header.saldo_anterior ?? 0) === 0;
+    // The gate's «no totals» skips (`assertCcImportReconcilesOrThrow`), by the document's family.
+    const family = statementLayoutFamily(st.layout);
+    const noTotals = statementPrintsNoTotals(header, family);
     const base = {
       statement_id: st.id,
       account_id: accountId,
       issuer,
       currency: st.currency,
       layout: st.layout,
+      family,
       source_kind: st.source_kind,
       year: st.statement_date_iso.slice(0, 4),
       ocr,
@@ -272,7 +275,7 @@ for (const { id: accountId } of masters) {
       continue;
     }
     try {
-      const res = reconcileBillingMonthMovements(st.billing_month ?? "?", rows, header);
+      const res = reconcileBillingMonthMovements(st.billing_month ?? "?", rows, header, { currency: st.currency, family });
       verdicts.push({
         ...base,
         ok: res.ok,
