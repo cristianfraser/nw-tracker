@@ -3,7 +3,7 @@ import type {
   BrokerNotificationsPayload,
 } from "nw-tracker-contracts";
 
-import { brokerNotificationIsBookable, racionalFetchDecision } from "./brokerNotifications.js";
+import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { applyFintualEmailMovementsWithIds, planFintualEmailBatch } from "./fintualEmailImport.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
@@ -11,7 +11,13 @@ import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { applyRacionalEmailMovements, planRacionalEmailMovements } from "./racionalEmailImport.js";
 import { brokerAdapter, brokerPlanRow, type BrokerSlug } from "./brokerAdapter.js";
 import { brokerCleanThrough } from "./brokerReadCoverage.js";
-import { bookIncomingWires, storeWithdrawalRequests, withdrawalRequestFromNotification } from "./incomingWires.js";
+import {
+  bookIncomingWires,
+  storeWithdrawalRequests,
+  syncWithdrawalRequestArrivals,
+  withdrawalRequestFromNotification,
+} from "./incomingWires.js";
+import { applyFintualPendingArrivals, notifyLatePendingArrivals } from "./pendingArrivals.js";
 import { racionalComisionCrawlDue } from "./racionalMovementsImport.js";
 import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
@@ -25,13 +31,22 @@ import { pesosOrDollars } from "./ingestCurrencies.js";
  */
 
 
-/** Fintual: movements from mail, its dollar withdrawal requests and the wires that pay them. */
+/** Notifications that describe no movement: requests and their cancellations (pending arrivals), splits. */
+const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number]["kind"]>([
+  "withdrawal_requested",
+  "withdrawal_cancelled",
+  "stock_split",
+]);
+
+/**
+ * Fintual: movements from mail, its dollar withdrawal requests and the wires that pay them, and
+ * the money requested and not landed yet (`pendingArrivals.ts`), which writes no movement.
+ */
 function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
-  // A requested withdrawal is not a movement: it is kept until the wire's own mail arrives.
-  const planned = planFintualEmailBatch(
-    notifications.filter((n) => n.kind !== "withdrawal_requested" && n.kind !== "stock_split")
-  );
+  // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
+  // arrives, a peso one is a pending arrival until its paid retiro lands it.
+  const planned = planFintualEmailBatch(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
   let eventTimesStamped = 0;
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
@@ -45,10 +60,19 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
     }
   }
   const requests = notifications
-    .filter((n) => n.kind === "withdrawal_requested" && brokerNotificationIsBookable(n))
+    .filter((n) => n.kind === "withdrawal_requested" && !isHomeCurrencyWithdrawalRequest(n) && brokerNotificationIsBookable(n))
     .map((n) => withdrawalRequestFromNotification(n, "fintual"));
   storeWithdrawalRequests(requests);
   const usdWithdrawals = bookIncomingWires();
+  // The movement each paid retiro stands for (written, promoted or matched) is what lands its arrival.
+  const paidMovementIds = applied.movement_ids.filter(
+    (id, index): id is number => id != null && planned[index]!.source.kind === "withdrawal_paid"
+  );
+  const today = chileCalendarTodayYmd();
+  const pendingArrivals = notifyLatePendingArrivals(
+    today,
+    syncWithdrawalRequestArrivals(today, applyFintualPendingArrivals(notifications, paidMovementIds, today))
+  );
   return {
     broker,
     planned: planned.map(brokerPlanRow),
@@ -66,6 +90,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
     })),
     usd_withdrawals: usdWithdrawals,
     event_times_stamped: eventTimesStamped,
+    pending_arrivals: pendingArrivals,
   };
 }
 

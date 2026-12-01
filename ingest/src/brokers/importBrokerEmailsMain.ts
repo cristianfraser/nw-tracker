@@ -13,6 +13,9 @@
  * never appeared — the wire never arrived, and a phantom credit would be absorbed silently into
  * the next checking-anchor derivation. The failed step is what badges a notification.
  *
+ * Fintual: a peso retiro request is kept as a pending arrival (`pending_arrivals`); one naming an
+ * account the server cannot resolve, and a cancellation naming no request or several, exit 1.
+ *
  * Both: exits 1 on a notification the server could not book without a person (`manual`: an
  * unknown fund, an ambiguous holding, …) or that disagrees with the ledger (`conflict`), naming
  * each in the step's problems, which the run's notification lists. A buy or sale of a fund the
@@ -100,6 +103,21 @@ async function main(): Promise<number> {
   // A notice that disagrees with the ledger (a split's share counts) or that the server could not
   // book without a person (an unknown fund) wrote nothing: a human looks.
   const problems: string[] = positionsProblem ? [positionsProblem] : [];
+  // Money requested and not landed yet: a request naming an account the app cannot resolve, or a
+  // cancellation that names no request (or several), changed nothing and is for a person.
+  const arrivals = details.pending_arrivals;
+  if (arrivals) {
+    for (const w of arrivals.written) {
+      console.log(`  pending arrival ${w.id}: ${w.amount} ${w.currency.toUpperCase()} expected ${w.expected_on} [${w.state}]`);
+    }
+    for (const l of arrivals.landed) console.log(`  pending arrival ${l.id} landed (movement ${l.movement_id ?? "—"})`);
+    for (const c of arrivals.cancelled) console.log(`  pending arrival ${c.id} cancelled by its mail`);
+    if (arrivals.expired.length > 0) {
+      console.log(`  ${arrivals.expired.length} past request(s) with nothing that landed them stored as expired (first import)`);
+    }
+    for (const r of arrivals.requires_manual) problems.push(`retiro request «${r.subject}»: ${r.reason}`);
+    for (const u of arrivals.unmatched_cancellations) problems.push(`retiro cancellation «${u.subject}»: ${u.reason}`);
+  }
   for (const r of details.planned) {
     if (r.state !== "conflict" && r.state !== "manual") continue;
     let line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.detail ?? r.state}`;

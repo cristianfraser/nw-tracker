@@ -1,4 +1,4 @@
-import { parseChileanNumber, parseUsNumber, type BrokerNotification } from "nw-tracker-contracts";
+import { foldAccents, monthFromSpanishName, parseChileanNumber, parseUsNumber, type BrokerNotification } from "nw-tracker-contracts";
 
 /**
  * Broker notification e-mails → typed events, and those events → the server's
@@ -31,6 +31,7 @@ export type BrokerEmailKind =
   | "order_placed"
   | "deposit"
   | "withdrawal_requested"
+  | "withdrawal_cancelled"
   | "withdrawal_paid"
   | "cash_returned"
   | "wallet_funded"
@@ -101,6 +102,17 @@ export type BrokerEmailEvent = {
   destination_account: string | null;
   /** The day the broker says it will pay a requested withdrawal (`YYYY-MM-DD`). */
   due_on: string | null;
+  /**
+   * The minute a withdrawal was requested, as the request (or its cancellation) prints it: Chile
+   * wall clock with its offset (`2026-08-12T10:15:00-04:00`).
+   */
+  requested_at: string | null;
+  /** Until when a requested withdrawal can be cancelled («Puedes cancelarlo … antes del …»), same form. */
+  cancel_until: string | null;
+  /** False when the request says the paid amount may still vary («El monto final podría variar»). */
+  amount_final: boolean | null;
+  /** The order number a cancellation prints («Número de Orden: …»). */
+  order_number: string | null;
   occurred_at: string;
   subject: string;
   /** IMAP Message-ID of the source mail (null for hand-built inputs). */
@@ -112,6 +124,7 @@ export type BrokerEmailEvent = {
  * only; the server applies its own rule to what it receives.
  */
 const REQUIRED_FIELDS: Partial<Record<BrokerEmailKind, (keyof BrokerEmailEvent)[]>> = {
+  withdrawal_cancelled: ["goal_name", "amount", "currency", "requested_at"],
   dividend: ["ticker", "amount"],
   buy: ["amount", "units"],
   sell: ["amount", "units"],
@@ -124,9 +137,31 @@ const REQUIRED_FIELDS: Partial<Record<BrokerEmailKind, (keyof BrokerEmailEvent)[
   stock_split: ["ticker", "units", "units_after"],
 };
 
+/**
+ * A peso retiro request (Fintual's «Pediste retirar …») states no gross figure but a goal, a fund,
+ * the request minute, the expected day and where the money goes; a dollar one is the wire request.
+ */
+const PESO_REQUEST_FIELDS: (keyof BrokerEmailEvent)[] = [
+  "amount",
+  "goal_name",
+  "fund_name",
+  "requested_at",
+  "due_on",
+  "cancel_until",
+  "amount_final",
+  "paid_to",
+];
+
+function requiredFields(event: BrokerEmailEvent): (keyof BrokerEmailEvent)[] | undefined {
+  if (event.kind === "withdrawal_requested" && event.currency === "clp") { // convention-ok: Fintual's peso retiro mail, a source-native layout
+    return event.paid_to === "bank" ? [...PESO_REQUEST_FIELDS, "destination_account"] : PESO_REQUEST_FIELDS;
+  }
+  return REQUIRED_FIELDS[event.kind];
+}
+
 function isComplete(event: BrokerEmailEvent): boolean {
   if (!event.is_transaction) return false;
-  const required = REQUIRED_FIELDS[event.kind];
+  const required = requiredFields(event);
   if (!required) return false;
   return required.every((f) => event[f] != null && event[f] !== "");
 }
@@ -179,6 +214,180 @@ export function nextDayOfMonth(fromYmd: string, day: number): string {
     d.setUTCDate(d.getUTCDate() + 1);
   }
   throw new Error(`No day ${day} within a month of ${fromYmd}`);
+}
+
+/** A Spanish weekday as printed («miércoles») → 0 (Sunday) … 6, or null. */
+function spanishWeekday(raw: string): number | null {
+  const names = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+  const i = names.indexOf(foldAccents(String(raw ?? "")).trim().toLowerCase());
+  return i >= 0 ? i : null;
+}
+
+function ymdOf(year: number, month: number, day: number): string | null {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * A printed day and month with no year («el viernes 7 de agosto») as a date: the next such date on
+ * or after `fromYmd` (`direction: "on_or_after"`: an expected day, a cancel deadline) or the latest
+ * on or before it (`"on_or_before"`: the request's own day, which a mail sent at request time cannot
+ * postdate). A printed weekday must be that date's; anything that does not read is null, never a
+ * guess. A request mailed on 30 December for «el lunes 4 de enero» is next year's 4 January.
+ */
+export function yearlessSpanishDate(
+  fromYmd: string,
+  printed: { day: string; month: string; weekday?: string | null },
+  direction: "on_or_after" | "on_or_before"
+): string | null {
+  const day = Number(printed.day);
+  const month = monthFromSpanishName(printed.month);
+  if (!Number.isInteger(day) || month == null) return null;
+  const fromYear = Number(fromYmd.slice(0, 4));
+  let ymd = ymdOf(fromYear, month, day);
+  if (direction === "on_or_after" && (ymd == null || ymd < fromYmd)) ymd = ymdOf(fromYear + 1, month, day);
+  if (direction === "on_or_before" && (ymd == null || ymd > fromYmd)) ymd = ymdOf(fromYear - 1, month, day);
+  if (ymd == null) return null;
+  if (printed.weekday) {
+    const weekday = spanishWeekday(printed.weekday);
+    if (weekday == null || new Date(`${ymd}T00:00:00Z`).getUTCDay() !== weekday) return null;
+  }
+  return ymd;
+}
+
+const chileClock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Santiago",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * A Chile wall-clock minute as an instant with its offset (`2026-08-12T10:15:00-04:00`): the one
+ * offset of Santiago's two (−03:00, −04:00) under which the instant reads back as that minute. A
+ * minute the clock skips (the spring change) is null.
+ */
+export function chileWallClockIso(ymd: string, hour: number, minute: number): string | null {
+  const [y, m, d] = ymd.split("-").map(Number) as [number, number, number];
+  const hh = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
+  for (const offset of [3, 4]) {
+    const instant = new Date(Date.UTC(y, m - 1, d, hour + offset, minute));
+    if (chileClock.format(instant) === `${ymd} ${hh}:${mm}`) return `${ymd}T${hh}:${mm}:00-0${offset}:00`;
+  }
+  return null;
+}
+
+/** «Pagamos tu retiro de 🏦 Reserva» → «Reserva»: emoji stripped, whitespace collapsed. */
+function goalNameFromPrinted(raw: string): string {
+  return String(raw ?? "")
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Fintual's peso retiro request («Pediste retirar de / desde <goal>», and in 2024 «Pediste un retiro
+ * de <goal>»), two body layouts:
+ * - to the bank: «El <weekday> <dd> de <month> a las <hh:mm> nos pediste un retiro de $<amount> pesos
+ *   chilenos desde tu inversión <goal>. Lo recibirás el <weekday> <d> de <month> antes de las
+ *   18:00 en tu cuenta <n> del Banco <bank>. Puedes cancelarlo en retiros pendientes antes del
+ *   <d> de <month> a las 11:59 hrs Se retirará de: <fund>» (the 2024 mail adds «El monto final podría
+ *   variar según el valor cuota del día de cierre»);
+ * - to the Fintual balance (since 2026-09-27): «… pediste un retiro de $<amount> pesos chilenos desde
+ *   <goal> . Se retirará de: <fund> Quedará disponible para invertir en Fintual el <weekday> <d>
+ *   de <month> antes de las 18:00. El monto final podría variar … Puedes cancelarlo en retiros
+ *   pendientes antes del <weekday> <d> de <month> a las 11:59.»
+ * Printed dates carry no year: the request's own day is the latest such date on or before the
+ * mail's Chile day, the expected day and the deadline the next on or after it («antes de hoy» is
+ * the mail's day). What does not read is left out (the request stays incomplete), never guessed.
+ */
+function fintualPesoRetiroRequest(goalRaw: string, snippet: string, date: string): Partial<BrokerEmailEvent> {
+  const sent = new Date(date);
+  const out: Partial<BrokerEmailEvent> = { currency: "clp" };
+  const goal = goalNameFromPrinted(goalRaw);
+  if (goal) out.goal_name = goal;
+  if (Number.isNaN(sent.getTime())) return out;
+  const mailDay = chileDay.format(sent);
+  const request =
+    /El (\p{L}+) (\d{1,2}) de (\p{L}+) a las (\d{1,2}):(\d{2}) (?:nos )?pediste un retiro de \$\s*(\d{1,3}(?:\.\d{3})*) pesos chilenos/iu.exec(
+      snippet
+    );
+  if (request) {
+    out.amount = parseChileanNumber(request[6]!);
+    const day = yearlessSpanishDate(mailDay, { weekday: request[1], day: request[2]!, month: request[3]! }, "on_or_before");
+    const at = day ? chileWallClockIso(day, Number(request[4]), Number(request[5])) : null;
+    if (at) out.requested_at = at;
+  }
+  const fund = /Se retirar[áa] de:\s*(.+?)\s*(?=Si tienes|Quedar[áa]|Lo recibir|Todo esto|El monto final|👀|$)/iu.exec(snippet);
+  if (fund && fund[1]!.trim()) out.fund_name = fund[1]!.trim();
+  const toBank =
+    /Lo recibir[áa]s el (?:(\p{L}+) )?(\d{1,2}) de (\p{L}+) antes de las \d{1,2}:\d{2} en tu cuenta (\d+) del Banco/iu.exec(snippet);
+  const toBalance = /Quedar[áa] disponible para invertir en Fintual el (?:(\p{L}+) )?(\d{1,2}) de (\p{L}+)/iu.exec(snippet);
+  // Exactly one destination: a mail that names both (or neither) is not read as either.
+  const expected = toBank && !toBalance ? toBank : toBalance && !toBank ? toBalance : null;
+  if (expected) {
+    const due = yearlessSpanishDate(mailDay, { weekday: expected[1], day: expected[2]!, month: expected[3]! }, "on_or_after");
+    if (due) out.due_on = due;
+    if (toBank) {
+      out.paid_to = "bank";
+      out.destination_account = toBank[4]!;
+    } else {
+      out.paid_to = "fintual";
+    }
+  }
+  const cancel =
+    /Puedes cancelarlo en retiros pendientes antes (?:de hoy|del (?:(\p{L}+) )?(\d{1,2}) de (\p{L}+)) a las (\d{1,2}):(\d{2})/iu.exec(snippet);
+  if (cancel) {
+    const day = cancel[3]
+      ? yearlessSpanishDate(mailDay, { weekday: cancel[1], day: cancel[2]!, month: cancel[3] }, "on_or_after")
+      : mailDay;
+    const until = day ? chileWallClockIso(day, Number(cancel[4]), Number(cancel[5])) : null;
+    if (until) out.cancel_until = until;
+  }
+  out.amount_final = !/El monto final podr[íi]a variar/i.test(snippet);
+  return out;
+}
+
+/**
+ * Fintual's «Solicitud de retiro cancelada»: «El retiro de fondos de tu objetivo "<goal>" que
+ * solicitaste el <d> de <month> a las <hh:mm> de $ <amount> ha quedado cancelado Número de Orden:
+ * <n> Fecha de Orden: <weekday> <dd> de <month> de <yyyy> <hh:mm> GMT -03:00». The order date
+ * carries the year and offset; the title's day and minute must be the same, else the request
+ * minute is left out (incomplete).
+ */
+function fintualRetiroCancellation(snippet: string): Partial<BrokerEmailEvent> {
+  const out: Partial<BrokerEmailEvent> = { currency: "clp" };
+  const title =
+    /El retiro de fondos de tu objetivo\s*["“]([^"”]+)["”]\s*que solicitaste el\s+(\d{1,2}) de (\p{L}+) a las (\d{1,2}):(\d{2}) de \$\s*(\d{1,3}(?:\.\d{3})*) ha quedado cancelado/iu.exec(
+      snippet
+    );
+  if (title) {
+    const goal = goalNameFromPrinted(title[1]!);
+    if (goal) out.goal_name = goal;
+    out.amount = parseChileanNumber(title[6]!);
+  }
+  const order = /N[úu]mero de Orden:\s*(\d+)/i.exec(snippet);
+  if (order) out.order_number = order[1]!;
+  const orderDate =
+    /Fecha de Orden:\s*(?:\p{L}+ )?(\d{1,2}) de (\p{L}+) de (\d{4}) (\d{1,2}):(\d{2}) GMT\s*([+-])(\d{1,2}):(\d{2})/iu.exec(snippet);
+  if (title && orderDate) {
+    const month = monthFromSpanishName(orderDate[2]!);
+    const ymd = month == null ? null : ymdOf(Number(orderDate[3]), month, Number(orderDate[1]));
+    const sameMinute =
+      Number(title[2]) === Number(orderDate[1]) &&
+      monthFromSpanishName(title[3]!) === month &&
+      Number(title[4]) === Number(orderDate[4]) &&
+      title[5] === orderDate[5];
+    if (ymd && sameMinute) {
+      out.requested_at = `${ymd}T${orderDate[4]!.padStart(2, "0")}:${orderDate[5]}:00${orderDate[6]}${orderDate[7]!.padStart(2, "0")}:${orderDate[8]}`;
+    }
+  }
+  return out;
 }
 
 type Matcher = {
@@ -290,9 +499,21 @@ const FINTUAL_MATCHERS: Matcher[] = [
     re: /^Invertiremos US \$\s*([\d.,]+)/i,
     read: (m) => ({ amount: parseChileanNumber(m[1]!), currency: "usd" }),
   },
-  // The request is not money moving — the matching "Pagamos" is. Amounts for these live in the
-  // body ("Pagamos tu retiro de $2.000.000"), not the subject.
-  { kind: "withdrawal_requested", is_transaction: false, re: /^Pediste retirar/i },
+  {
+    // A peso retiro asked for (`fintualPesoRetiroRequest`): not money moving yet — the matching
+    // «Pagamos tu retiro» is — but the server keeps it as a pending arrival until that lands.
+    kind: "withdrawal_requested",
+    is_transaction: true,
+    re: /^Pediste (?:retirar (?:de|desde)|un retiro de)\s+(.+)$/i,
+    read: (m, snippet, date) => fintualPesoRetiroRequest(m[1]!, snippet, date),
+  },
+  {
+    // «Solicitud de retiro cancelada»: the request named by goal, amount and request minute.
+    kind: "withdrawal_cancelled",
+    is_transaction: true,
+    re: /^Solicitud de retiro cancelada\s*$/i,
+    read: (_m, snippet) => fintualRetiroCancellation(snippet),
+  },
   {
     // "Retiro en dólares confirmado" (2026-10-05): a dollar withdrawal Fintual will wire to a bank
     // account, cancellable until the day before. «Recibirás US $1138,53 Retiraste desde Dólares
@@ -354,11 +575,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
       // «Destino Cuenta 9990005005 de Banco Santander»: the account the pesos went to, which is
       // not always the corriente (the cuenta vista has a number of its own).
       const destination = /Destino Cuenta\s+(\d+)\b/i.exec(snippet);
-      // «Pagamos tu retiro de 🏦 Reserva» → «Reserva»: emoji stripped, whitespace collapsed.
-      const goal = (m[1] ?? "")
-        .replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F]/gu, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+      const goal = goalNameFromPrinted(m[1] ?? "");
       return {
         ...(goal ? { goal_name: goal } : {}),
         ...(body ? { amount: parseChileanNumber(body[1]!), currency: "clp" as const } : {}),
@@ -566,6 +783,10 @@ export function classifyBrokerEmail(input: BrokerEmailInput): BrokerEmailEvent {
     paid_to: null,
     destination_account: null,
     due_on: null,
+    requested_at: null,
+    cancel_until: null,
+    amount_final: null,
+    order_number: null,
     occurred_at: input.date,
     subject,
     message_id: input.message_id ?? null,
@@ -609,7 +830,11 @@ function eventRichness(e: BrokerEmailEvent): number {
     (e.price != null ? 1 : 0) +
     (e.paid_to != null ? 1 : 0) +
     (e.destination_account != null ? 1 : 0) +
-    (e.due_on != null ? 1 : 0)
+    (e.due_on != null ? 1 : 0) +
+    (e.requested_at != null ? 1 : 0) +
+    (e.cancel_until != null ? 1 : 0) +
+    (e.amount_final != null ? 1 : 0) +
+    (e.order_number != null ? 1 : 0)
   );
 }
 
@@ -657,6 +882,7 @@ const NOTIFICATION_KINDS = new Set<BrokerNotification["kind"]>([
   "wallet_funded",
   "portfolio_buy",
   "withdrawal_requested",
+  "withdrawal_cancelled",
   "stock_split",
 ]);
 
@@ -682,7 +908,16 @@ export function toBrokerNotification(e: BrokerEmailEvent): BrokerNotification {
     price: e.price,
     clp_amount: e.clp_amount,
     paid_to: e.paid_to === "fintual" ? "broker_balance" : e.paid_to,
-    ...(kind === "withdrawal_requested" ? { destination_account: e.destination_account, due_on: e.due_on } : {}),
+    ...(kind === "withdrawal_requested"
+      ? {
+          destination_account: e.destination_account,
+          due_on: e.due_on,
+          requested_at: e.requested_at,
+          cancel_until: e.cancel_until,
+          amount_final: e.amount_final,
+        }
+      : {}),
+    ...(kind === "withdrawal_cancelled" ? { requested_at: e.requested_at, order_number: e.order_number } : {}),
     ...(kind === "withdrawal_paid" && e.destination_account != null ? { destination_account: e.destination_account } : {}),
     ...(kind === "stock_split" ? { units_after: e.units_after } : {}),
   };

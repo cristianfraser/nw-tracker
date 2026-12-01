@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { chileMinuteSchema, hasAtMostCents, currencyCodeSchema } from "../formats/index.js";
 import { defineIngestKind } from "../defineKind.js";
+import type { PendingArrivalsApplyReport } from "./pendingArrivalsReport.js";
 
 const text = z.string().trim().min(1);
 const bankSlug = z.string().regex(/^[a-z][a-z0-9_]*$/);
@@ -105,4 +106,6 @@ export type BankAccountIncomingWiresApplyDetails = {
   received: number;
   new_notices: number;
   bookings: IncomingWireBookingReport;
+  /** The requests' pending arrivals: written, landed on their booking, expired on a first import, notified late. */
+  pending_arrivals?: PendingArrivalsApplyReport;
 };

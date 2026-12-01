@@ -182,7 +182,8 @@ export function insertBankPesoMovement(
  * daily salary row paid (the link references movements without a cascade, so a row still carrying
  * one cannot be deleted), a payslip's advance paid by that row (a kept row naming it already keeps
  * its own), and a broker withdrawal booked onto the row (`incoming_wire_bookings`, whose transfer the
- * dollar cost lots require; its fee row is another movement). Everything on the flow follows through
+ * dollar cost lots require; its fee row is another movement) or the pending arrival the row landed
+ * (`pending_arrivals.landed_movement_id`). Everything on the flow follows through
  * adoption.
  */
 export function repointMovementReferences(fromId: number, toId: number, dbHandle: Database = db): void {
@@ -191,6 +192,7 @@ export function repointMovementReferences(fromId: number, toId: number, dbHandle
   dbHandle.prepare(`UPDATE OR IGNORE payslip_advances SET movement_id = ? WHERE movement_id = ?`).run(toId, fromId);
   dbHandle.prepare(`DELETE FROM payslip_advances WHERE movement_id = ?`).run(fromId);
   dbHandle.prepare(`UPDATE incoming_wire_bookings SET transfer_movement_id = ? WHERE transfer_movement_id = ?`).run(toId, fromId);
+  dbHandle.prepare(`UPDATE pending_arrivals SET landed_movement_id = ? WHERE landed_movement_id = ?`).run(toId, fromId);
 }
 
 /**

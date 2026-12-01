@@ -2,6 +2,7 @@ import { z } from "zod";
 import { currencyCodeSchema } from "../formats/index.js";
 import { defineIngestKind } from "../defineKind.js";
 import type { IncomingWireBookingReport } from "./bankAccountIncomingWires.js";
+import type { PendingArrivalsApplyReport } from "./pendingArrivalsReport.js";
 
 /**
  * One broker notification about money that moved, as the notification states it. Each field
@@ -26,10 +27,15 @@ export const brokerNotificationSchema = z
       "cash_returned",
       "wallet_funded",
       "portfolio_buy",
-      // A withdrawal the broker confirmed and will wire (Fintual's «Retiro en dólares
-      // confirmado»): not money moving yet. The server keeps it until the wire's own mail
-      // arrives (`bank_account.incoming_wires`) and books both together.
+      // A withdrawal the broker was asked for and will pay: not money moving yet. In dollars
+      // (Fintual's «Retiro en dólares confirmado») the server keeps it until the wire's own mail
+      // arrives (`bank_account.incoming_wires`) and books both together; in pesos (Fintual's
+      // «Pediste retirar …») it is a pending arrival (`pendingArrivals.ts`) until the paid
+      // retiro's transfer lands it.
       "withdrawal_requested",
+      // A requested withdrawal the broker cancelled (Fintual's «Solicitud de retiro cancelada»):
+      // `goal_name`, `amount` and `requested_at` name the request; the server cancels its arrival.
+      "withdrawal_cancelled",
       // A stock split the broker applied to the holder's shares: `units` before, `units_after`
       // after; the server records the split (`equitySplits.ts`).
       "stock_split",
@@ -57,6 +63,20 @@ export const brokerNotificationSchema = z
     due_on: z.iso.date().nullable().optional(),
     /** A split's share count after it (`units` is the count before). */
     units_after: z.string().regex(/^\d+(?:\.\d+)?$/).nullable().optional(),
+    /**
+     * The minute a withdrawal was requested, as the request or cancellation states it (Chile
+     * wall clock with its offset). A cancellation names its request by goal, amount and this.
+     */
+    requested_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    /** Until when the request can still be cancelled, as stated. */
+    cancel_until: z.iso.datetime({ offset: true }).nullable().optional(),
+    /**
+     * Whether a requested withdrawal's amount is final: false when the notification says the
+     * paid amount may still vary with the fund's closing price («El monto final podría variar»).
+     */
+    amount_final: z.boolean().nullable().optional(),
+    /** The broker's order number a cancellation prints. */
+    order_number: z.string().regex(/^\d+$/).nullable().optional(),
   })
   .strict();
 
@@ -70,7 +90,7 @@ export type BrokerNotification = z.infer<typeof brokerNotificationSchema>;
  */
 export const brokerNotificationsKind = defineIngestKind({
   kind: "broker.notifications",
-  schema_version: 2,
+  schema_version: 3,
   description: "A broker's money notifications (every one the feeder holds).",
   ref: "read",
   payload: z
@@ -117,4 +137,6 @@ export type BrokerNotificationsApplyDetails = {
   usd_withdrawals: IncomingWireBookingReport | null;
   /** Fintual only: movements stamped with their mail's send time (`movement_event_times`). */
   event_times_stamped?: number;
+  /** Fintual only: money requested and not landed yet (`pending_arrivals`). */
+  pending_arrivals?: PendingArrivalsApplyReport | null;
 };

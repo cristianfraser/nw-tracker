@@ -1,5 +1,6 @@
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { chileWallClockAt } from "./chileDate.js";
+import { isHomeCurrency } from "./displayUnits.js";
 
 /**
  * Broker money notifications as the feeder sends them (`broker.notifications`): what the
@@ -19,8 +20,34 @@ const REQUIRED_FIELDS: Record<BrokerNotification["kind"], (keyof BrokerNotificat
   withdrawal_paid: ["amount"],
   cash_returned: ["amount"],
   withdrawal_requested: ["amount", "gross_amount", "currency", "destination_account", "due_on"],
+  withdrawal_cancelled: ["goal_name", "amount", "currency", "requested_at"],
   stock_split: ["ticker", "units", "units_after"],
 };
+
+/**
+ * A home-currency withdrawal request (Fintual's «Pediste retirar …») is a pending arrival, not a
+ * wire: no gross figure, but the goal, the request minute, the expected day, whether the amount is
+ * final and where the money goes (a bank account it names, or the broker's own balance).
+ */
+const HOME_CURRENCY_REQUEST_FIELDS: (keyof BrokerNotification)[] = [
+  "amount",
+  "currency",
+  "goal_name",
+  "requested_at",
+  "due_on",
+  "amount_final",
+  "paid_to",
+];
+
+/** Whether a notification is a withdrawal request in the home currency (a pending arrival's source). */
+export function isHomeCurrencyWithdrawalRequest(n: BrokerNotification): boolean {
+  return n.kind === "withdrawal_requested" && n.currency != null && isHomeCurrency(n.currency);
+}
+
+function requiredFields(n: BrokerNotification): (keyof BrokerNotification)[] {
+  if (!isHomeCurrencyWithdrawalRequest(n)) return REQUIRED_FIELDS[n.kind];
+  return n.paid_to === "bank" ? [...HOME_CURRENCY_REQUEST_FIELDS, "destination_account"] : HOME_CURRENCY_REQUEST_FIELDS;
+}
 
 /**
  * Whether the notification states everything its movement needs. Racional's dividend mail
@@ -28,7 +55,7 @@ const REQUIRED_FIELDS: Record<BrokerNotification["kind"], (keyof BrokerNotificat
  * so it is never bookable: the crawl reads the net from Racional's own dividends API.
  */
 export function brokerNotificationIsBookable(n: BrokerNotification): boolean {
-  return REQUIRED_FIELDS[n.kind].every((f) => n[f] != null && n[f] !== "");
+  return requiredFields(n).every((f) => n[f] != null && n[f] !== "");
 }
 
 /** The Chile calendar day a notification was sent — the day the broker booked the event. */

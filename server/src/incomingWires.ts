@@ -27,6 +27,7 @@ import type {
   BrokerNotification,
   IncomingWireBookingReport,
   IncomingWireNotice,
+  PendingArrivalsApplyReport,
 } from "nw-tracker-contracts";
 
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
@@ -34,7 +35,13 @@ import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
-import { brokerCashAccountIdIn } from "./brokerAdapter.js";
+import { accountOrNull, brokerCashAccountIdIn } from "./brokerAdapter.js";
+import {
+  emptyPendingArrivalsReport,
+  notifyLatePendingArrivals,
+  recordWithdrawalRequestArrivals,
+  type WithdrawalRequestArrival,
+} from "./pendingArrivals.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 
 /** How long after its pay day a request waits for its wire before it is reported overdue. */
@@ -402,9 +409,43 @@ function writeBooking(b: Booking, r: WithdrawalRequest): void {
   for (const id of b.notices) link.run(id, b.request_message_id);
 }
 
-/** `bank_account.incoming_wires`: stores the notices and books what they pay. */
+/**
+ * Every stored request's pending arrival (`pendingArrivals.ts`): written once, with its accounts
+ * resolved here (the broker's cash account in its currency, the destination's declared account),
+ * landed on its booking's transfer once booked. Run after {@link bookIncomingWires}.
+ */
+export function syncWithdrawalRequestArrivals(
+  today: string,
+  report: PendingArrivalsApplyReport = emptyPendingArrivalsReport()
+): PendingArrivalsApplyReport {
+  const requests = (db.prepare(`SELECT ${REQUEST_COLUMNS.join(", ")} FROM broker_withdrawal_requests`).all() as WithdrawalRequest[]).sort(
+    (a, b) => a.requested_at.localeCompare(b.requested_at) || a.message_id.localeCompare(b.message_id)
+  );
+  const booking = db.prepare(`SELECT transfer_movement_id FROM incoming_wire_bookings WHERE request_message_id = ?`);
+  const arrivals: WithdrawalRequestArrival[] = requests.map((r) => {
+    const booked = booking.get(r.message_id) as { transfer_movement_id: number | null } | undefined;
+    return {
+      message_id: r.message_id,
+      requested_at: r.requested_at,
+      subject: r.subject,
+      currency: r.currency,
+      net_amount: r.net_amount,
+      due_on: r.due_on,
+      from_account_id: accountOrNull(() => brokerCashAccountIdIn(r.broker, r.currency)),
+      from_label: `${r.broker === "fintual" ? "Fintual" : r.broker} · ${r.subject}`,
+      to_account_id: accountForNumber(r.destination_account, r.currency, null),
+      booking: booked ? { transfer_movement_id: booked.transfer_movement_id } : null,
+    };
+  });
+  return recordWithdrawalRequestArrivals(arrivals, today, report);
+}
+
+/** `bank_account.incoming_wires`: stores the notices, books what they pay and lands their requests' arrivals. */
 export function applyIncomingWires(payload: BankAccountIncomingWiresPayload): BankAccountIncomingWiresApplyDetails {
   for (const n of payload.notices) requireLoadedCurrency(n.currency, "bank_account.incoming_wires");
   const new_notices = storeIncomingWireNotices(payload.notices);
-  return { received: payload.notices.length, new_notices, bookings: bookIncomingWires() };
+  const bookings = bookIncomingWires();
+  const today = chileCalendarTodayYmd();
+  const pending_arrivals = notifyLatePendingArrivals(today, syncWithdrawalRequestArrivals(today));
+  return { received: payload.notices.length, new_notices, bookings, pending_arrivals };
 }

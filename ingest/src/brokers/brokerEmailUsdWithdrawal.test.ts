@@ -56,8 +56,4 @@ describe("Fintual dollar withdrawal confirmation", () => {
     expect(e.amount).toBeNull();
   });
 
-  it("keeps the peso «Pediste retirar» out of the money notifications", () => {
-    const e = classifyBrokerEmail({ ...mail(""), subject: "Pediste retirar $100.000" });
-    expect(e).toMatchObject({ kind: "withdrawal_requested", is_transaction: false });
-  });
 });

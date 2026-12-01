@@ -34,6 +34,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   option_assignments: "the two rows one option assignment wrote together: the contract's units row and the share leg at the strike",
   payroll_work_earnings: "the deposit that paid a payslip (a payslip is not a flow yet, F20)",
   payslip_advances: "the deposit that paid an advance",
+  pending_arrivals: "the transfer that landed money a broker mail promised",
   pension_contribution_periods: "the payroll month a contribution paid",
   santander_synthetic_cc_payment_transfers: "the transfer a payment receipt wrote",
   transfer_notice_movements: "the movement a transfer mail wrote",
