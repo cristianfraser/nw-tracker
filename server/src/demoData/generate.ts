@@ -19,7 +19,8 @@
  *    steps 3–6b run again, from a checkpoint taken before step 3, until every April settlement the
  *    simulation booked is the one the tax module computes (`taxDocuments.ts`); then the past
  *    years' returns are stored as filed;
- * 7. category rules, colors, sync sources, the invariants;
+ * 7. category rules, colors, sync sources, the US job held today declared as an income regime, the
+ *    invariants;
  * 8. the ingest history the scheduler would have recorded (`ingestHistory.ts`).
  */
 import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
@@ -113,6 +114,7 @@ import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invari
 import { writeIngestHistory } from "./ingestHistory.js";
 import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
 import { writeGroceryReceipts } from "./groceryReceipts.js";
+import { declareDemoIncomeRegime } from "./incomeRegimes.js";
 import {
   aprilSettlementsFromTaxModules,
   settlementDifferences,
@@ -886,6 +888,8 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   // After the rules: a credit still «sin categoría» takes its purchase's when linked.
   linkDemoCardRefunds(ledger, ids);
   writeGroceryReceipts(ledger, market);
+  // The US job held today, declared as an income regime: the month's pays to come are expected income.
+  declareDemoIncomeRegime(person, today);
   ensureAccountSyncSourcesSeeded();
   seedNavTree();
   applyColors(ids);

@@ -2,6 +2,7 @@
  * What must hold after a synthetic database is generated. A failure throws (the build fails; the live demo
  * keeps its previous version). The report is printed by the generate script.
  */
+import { checkDemoIncomeRegime } from "./incomeRegimes.js";
 import { LISTING_SOURCE_KINDS_SQL } from "../ccStatementSourceKind.js";
 import { foreignCashBalanceAt } from "../foreignCashAccounts.js";
 import type { EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
@@ -107,6 +108,8 @@ export function assertDemoInvariants(
   extra: { payslips: EmploymentPayslipsApplyDetails | null }
 ): DemoDbReport {
   const problems: string[] = [];
+  // The declared US income regime projects the month's pays still to come as the story pays them.
+  problems.push(...checkDemoIncomeRegime(ledger.person, today));
 
   // The app's checking balances equal the ones the story kept.
   for (const acct of ["vista", "checking"] as const) {

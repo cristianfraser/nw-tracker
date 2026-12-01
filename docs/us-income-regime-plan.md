@@ -1,6 +1,6 @@
 # Income regimes beyond Chile: a US W-2 regime and per-pay-date projections
 
-Status: W1–W4 built (2026-12-01); W5 not started.
+Status: W1–W5 built (2026-12-01).
 
 ## Why
 
@@ -195,8 +195,14 @@ the projection, as decided.
    counts as on file; the anchor hint says the scheduled date. Left as is: one malformed US stub on
    file fails the projection whole (fail fast, the project's rule), and the demo's pay dates now
    include a pay scheduled just after the build day that lands on or before it (money that landed).
-5. **W5 — demo.** The declared US regime and the invariant above; `.claude/rules/demo-ops.md` and
-   `expenses.md` updated.
+5. **W5 — demo. Built.** `demoData/incomeRegimes.ts`: the job held today declared through the
+   store; `checkDemoIncomeRegime` in the invariants replays the story's stubs and holds each pay
+   after `today` in the month to the story's gross, net and deductions (a bonus pay on its regular
+   gross only, the month's later pays then skipped). Built for 2026-12-01 (the 11th and the 24th
+   projected); a synthetic build dated 2026-03-04 (the 13th carrying the bonus) raised nothing from
+   the check (that build fails two US-card checks of its own, a past-date build's, unrelated).
+   **Before January 1, 2027:** `US_TAX_YEARS` needs 2027, or the demo build fails (its January stubs,
+   and the projection of January's pays from the 1st).
 
 W1 stands alone and can go first; W2 → W3 → W4 in order; W5 needs W3.
 
