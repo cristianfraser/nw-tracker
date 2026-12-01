@@ -276,8 +276,8 @@ export function UpcomingPaymentsPanel({
   return (
     <PageGridTile id="cc-upcoming" className={styles.upcomingTile}>
       <h2>
-          <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
-        </h2>
+        <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
+      </h2>
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
       <UpcomingMonthCards months={allMonths.slice(0, COLLAPSED_MONTHS)} unit={unit} loading={loading || data == null} />
     </PageGridTile>

@@ -135,6 +135,19 @@ describe("Apple Store Chile", () => {
       status: "shipped",
       shipments: [{ shipment_ref: null, label: "Parlante Sintético – Color medianoche", carrier: "dhl_supply_chain_cl", carrier_printed: null, tracking_ref: "SYNTH0000001" }],
     });
+    // The archived mail's layout: colons after the labels, the contact line before the carrier.
+    const archived = mail(
+      shipped.subject,
+      "Información del pedido y de seguimiento. Número de pedido: W0000000001 Pedido hecho el: 29 Nov, 2096 Artículos que se enviarán Enviado(s) 01 Dic, 2096 " +
+        "por Entrega estándar Seguimiento del envío Firma requerida Parlante Sintético – Color medianoche Cant. 1 Dirección de envío: Persona Calle Uno 1 Chile " +
+        "Contacto para las notificaciones de entrega: persona@example.invalid Transportista: DHL SUPPLY CHAIN CHILE SA Número de referencia: SYNTH0000001 " +
+        "Te enviaremos la boleta o factura por email luego de 2 o 3 días hábiles a partir del envío de tu pedido.",
+      shipped.sent_at_chile
+    );
+    expect(valid(decodeAppleStoreShipment(archived))).toMatchObject({
+      status: "shipped",
+      shipments: [{ label: "Parlante Sintético – Color medianoche", carrier: "dhl_supply_chain_cl", tracking_ref: "SYNTH0000001" }],
+    });
     const otherCarrier = mail(shipped.subject, shipped.text.replace("DHL SUPPLY CHAIN CHILE SA", "TRANSPORTES SINTETICOS SPA"), shipped.sent_at_chile);
     expect(decodeAppleStoreShipment(otherCarrier)?.shipments[0]).toMatchObject({ carrier: null, carrier_printed: "TRANSPORTES SINTETICOS SPA", tracking_ref: "SYNTH0000001" });
   });
