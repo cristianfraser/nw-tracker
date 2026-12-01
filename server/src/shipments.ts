@@ -1,0 +1,425 @@
+/**
+ * Goods bought online on their way (docs/deliveries-plan.md, migration 405): orders, their
+ * shipments, and every delivery date anyone stated (`shipment_date_readings`, never overwritten).
+ * Never money — nothing here reaches a flow, balance or valuation; the calendar lists the open ones
+ * (`listOpenShipments`, its one reader).
+ *
+ * - **Store and courier mails** (`purchase.shipments`, `applyPurchaseShipments`): a store mail
+ *   creates its order and shipments; a courier mail speaks of an order already on file (`retry`
+ *   until the store's mail is in). A stated date is a reading; «shipped» moves a shipment in
+ *   transit, «delivered» / «cancelled» close it (a closed shipment never reopens).
+ * - **Carrier reads** (`shipment.tracking`, `applyShipmentTracking`): the shipments a reader should
+ *   read come from `shipmentsToTrack` (hourly while in transit or due within two days, else daily;
+ *   none 30 days past its latest date); an estimated arrival that differs from the latest reading
+ *   is a reading, a delivered status closes it.
+ * - **By hand** (`routes/shipments.ts`): a date (a `hand` reading), delivered, cancelled, carrier
+ *   and number, tracking off.
+ * - **Which carrier?** A shipment with a tracking number and no carrier the app reads raises one
+ *   notification (key `shipment-carrier:<id>`), resolved once a carrier is set, tracking is turned
+ *   off or the shipment closes.
+ *
+ * The shown date is the latest reading by `read_at`, whatever its source; a hand reading wins
+ * until a later reading arrives.
+ */
+import {
+  CARRIER_SLUGS,
+  addDaysIso,
+  type CarrierSlug,
+  type PurchaseShipmentsApplyDetails,
+  type PurchaseShipmentsPayload,
+  type PurchaseStore,
+  type ShipmentTrackingApplyDetails,
+  type ShipmentTrackingPayload,
+  type ShipmentsToTrackResult,
+} from "nw-tracker-contracts";
+import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { chileCalendarTodayYmd, chileWallTimeToInstant } from "./chileDate.js";
+import { db } from "./db.js";
+import { IngestConflict } from "./ingestReceiver.js";
+import { InputError } from "./inputError.js";
+
+/** How the calendar names a store (brand names, the same in every language). */
+export const STORE_NAMES: Readonly<Record<PurchaseStore, string>> = {
+  micoca_cola: "miCoca-Cola",
+  apple_store: "Apple Store",
+};
+
+/** The carriers the app reads (`ingest/src/carriers/`), named for the «Which carrier?» notification. */
+export const CARRIER_NAMES: Readonly<Record<CarrierSlug, string>> = {
+  dhl_supply_chain_cl: "DHL Supply Chain Chile",
+};
+
+export type ShipmentState = "expected" | "in_transit" | "delivered" | "cancelled";
+type ReadingSource = "store_mail" | "courier_mail" | "carrier" | "hand";
+type Precision = "day" | "range" | "weekday";
+
+type ShipmentRow = {
+  id: number;
+  order_id: number;
+  shipment_ref: string;
+  label: string;
+  carrier: CarrierSlug | null;
+  carrier_printed: string | null;
+  tracking_ref: string | null;
+  tracking_enabled: 0 | 1;
+  state: ShipmentState;
+  delivered_on: string | null;
+  tracked_at: string | null;
+  carrier_asked_at: string | null;
+};
+
+type ReadingRow = { source: ReadingSource; read_at: string; date_from: string; date_to: string; precision: Precision };
+
+/** Shipments open on the calendar until two days past their date, then `unconfirmed` (muted) for seven more. */
+const UNCONFIRMED_AFTER_DAYS = 2;
+const GONE_AFTER_DAYS = UNCONFIRMED_AFTER_DAYS + 7;
+/** Carrier tracking stops this many days past the latest reading's last day. */
+const TRACKING_STOPS_AFTER_DAYS = 30;
+/** Read at most hourly (a little under, for the :30 slot's drift) while in transit or due soon, else daily. */
+const HOURLY_MS = 55 * 60 * 1000;
+const DAILY_MS = 23 * 60 * 60 * 1000;
+const DUE_SOON_DAYS = 2;
+
+export function shipmentCarrierConditionKey(shipmentId: number): string {
+  return `shipment-carrier:${shipmentId}`;
+}
+export const SHIPMENT_CARRIER_TITLE = "Which carrier is this?";
+
+const isOpen = (s: { state: ShipmentState }) => s.state === "expected" || s.state === "in_transit";
+
+function loadShipment(id: number): ShipmentRow | undefined {
+  return db.prepare(`SELECT * FROM shipments WHERE id = ?`).get(id) as ShipmentRow | undefined;
+}
+
+function shipmentsOfOrder(orderId: number): ShipmentRow[] {
+  return db.prepare(`SELECT * FROM shipments WHERE order_id = ? ORDER BY id`).all(orderId) as ShipmentRow[];
+}
+
+function latestReading(shipmentId: number): ReadingRow | undefined {
+  return db
+    .prepare(
+      `SELECT source, read_at, date_from, date_to, precision FROM shipment_date_readings
+       WHERE shipment_id = ? ORDER BY read_at DESC, id DESC LIMIT 1`
+    )
+    .get(shipmentId) as ReadingRow | undefined;
+}
+
+/** Records a reading once per (shipment, source, ref); true when it was new. */
+function addReading(
+  shipmentId: number,
+  r: { source: ReadingSource; source_ref: string; read_at: string; from: string; to: string; precision: Precision; status_code?: string | null }
+): boolean {
+  return (
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO shipment_date_readings (shipment_id, source, source_ref, read_at, date_from, date_to, precision, status_code)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(shipmentId, r.source, r.source_ref, new Date(r.read_at).toISOString(), r.from, r.to, r.precision, r.status_code ?? null)
+      .changes > 0
+  );
+}
+
+function setInTransit(id: number): void {
+  db.prepare(`UPDATE shipments SET state = 'in_transit' WHERE id = ? AND state = 'expected'`).run(id);
+}
+
+function close(id: number, state: "delivered" | "cancelled", by: "mail" | "carrier" | "hand", deliveredOn: string | null): void {
+  db.prepare(
+    `UPDATE shipments SET state = ?, delivered_on = ?, closed_by = ?, closed_at = datetime('now')
+     WHERE id = ? AND state IN ('expected', 'in_transit')`
+  ).run(state, state === "delivered" ? deliveredOn : null, by, id);
+}
+
+/**
+ * Asks once which carrier a number belongs to (open, a number, no carrier, tracking on), and
+ * resolves the question once none of that holds.
+ */
+function syncCarrierQuestion(id: number): void {
+  const s = loadShipment(id);
+  if (!s) return;
+  const asks = isOpen(s) && s.tracking_ref != null && s.carrier == null && s.tracking_enabled === 1;
+  if (!asks) {
+    resolveAppMessages(shipmentCarrierConditionKey(id));
+    return;
+  }
+  if (s.carrier_asked_at != null) return;
+  const order = db.prepare(`SELECT store FROM purchase_orders WHERE id = ?`).get(s.order_id) as { store: PurchaseStore };
+  const printed = s.carrier_printed ? ` The mail names «${s.carrier_printed}».` : "";
+  insertAppMessage(
+    "notification",
+    SHIPMENT_CARRIER_TITLE,
+    `${STORE_NAMES[order.store]} · ${s.label}: a tracking number with no carrier the app reads.${printed} ` +
+      `Carriers the app reads: ${CARRIER_SLUGS.map((c) => `${CARRIER_NAMES[c]} (${c})`).join(", ")}. ` +
+      `Set it with POST /api/shipments/${id}/tracking, set the date yourself (POST /api/shipments/${id}/date), ` +
+      `or stop tracking it (tracking_enabled: false).`,
+    { conditionKey: shipmentCarrierConditionKey(id) }
+  );
+  db.prepare(`UPDATE shipments SET carrier_asked_at = datetime('now') WHERE id = ?`).run(id);
+}
+
+// ─── Mails ───────────────────────────────────────────────────────────────────
+
+type OrderRow = { id: number; order_ref: string; ordered_on: string };
+
+/** One mail about an order's shipments (`purchase.shipments`). Runs inside the receiver's transaction. */
+export function applyPurchaseShipments(
+  p: PurchaseShipmentsPayload,
+  messageId: string
+): { details: PurchaseShipmentsApplyDetails; retry: boolean } {
+  const readAt = chileWallTimeToInstant(p.sent_at_chile).toISOString();
+  const mailDay = p.sent_at_chile.slice(0, 10);
+  let order = db
+    .prepare(`SELECT id, order_ref, ordered_on FROM purchase_orders WHERE store = ? AND order_key = ?`)
+    .get(p.store, p.order_key) as OrderRow | undefined;
+  if (!order) {
+    if (p.source === "courier_mail") {
+      return {
+        details: { order_id: null, shipments: [], detail: `order ${p.order_key} of ${p.store} is not on file yet: waiting for the store's mail` },
+        retry: true,
+      };
+    }
+    const id = Number(
+      db
+        .prepare(`INSERT INTO purchase_orders (store, order_ref, order_key, ordered_on, source_ref) VALUES (?, ?, ?, ?, ?)`)
+        .run(p.store, p.order_ref, p.order_key, p.ordered_on, messageId).lastInsertRowid
+    );
+    order = { id, order_ref: p.order_ref!, ordered_on: p.ordered_on! };
+  } else if (p.source === "store_mail" && (order.order_ref !== p.order_ref || order.ordered_on !== p.ordered_on)) {
+    const fields = [...(order.order_ref !== p.order_ref ? ["order_ref"] : []), ...(order.ordered_on !== p.ordered_on ? ["ordered_on"] : [])];
+    const message = `order ${p.order_key} of ${p.store} is on file as ${order.order_ref} placed ${order.ordered_on}; the mail says ${p.order_ref} placed ${p.ordered_on}`;
+    throw new IngestConflict(message, [{ at: `purchase_orders:${p.store}|${p.order_key}`, fields, message }]);
+  }
+
+  const out: PurchaseShipmentsApplyDetails["shipments"] = [];
+  const notes: string[] = [];
+  for (const ps of p.shipments) {
+    const existing = shipmentsOfOrder(order.id);
+    let s: ShipmentRow | undefined;
+    let created = false;
+    if (ps.shipment_ref != null) s = existing.find((x) => x.shipment_ref === ps.shipment_ref);
+    else {
+      const byLabel = existing.filter((x) => x.label === ps.label);
+      s = byLabel.length === 1 ? byLabel[0] : byLabel.length === 0 && existing.length === 1 ? existing[0] : undefined;
+      if (!s && existing.length > 0) {
+        const message = `order ${p.order_key}: no single shipment holds «${ps.label}» (on file: ${existing.map((x) => `«${x.label}»`).join(", ")})`;
+        throw new IngestConflict(message, [{ at: `shipments:${order.id}|${ps.label}`, fields: ["label"], message }]);
+      }
+    }
+    if (!s) {
+      if (p.source === "courier_mail") {
+        return {
+          details: { order_id: order.id, shipments: out, detail: `order ${p.order_key}: shipment ${ps.shipment_ref ?? ps.label} is not on file yet` },
+          retry: true,
+        };
+      }
+      if (ps.label == null) throw new Error(`purchase.shipments: a new shipment of order ${p.order_key} needs its label`);
+      const ref = ps.shipment_ref ?? String(existing.length + 1);
+      const id = Number(
+        db.prepare(`INSERT INTO shipments (order_id, shipment_ref, label, state) VALUES (?, ?, ?, 'expected')`).run(order.id, ref, ps.label)
+          .lastInsertRowid
+      );
+      s = loadShipment(id)!;
+      created = true;
+    }
+    if (ps.tracking_ref != null) {
+      if (s.tracking_ref == null) {
+        db.prepare(`UPDATE shipments SET tracking_ref = ?, carrier = ?, carrier_printed = ? WHERE id = ?`).run(
+          ps.tracking_ref,
+          ps.carrier,
+          ps.carrier_printed,
+          s.id
+        );
+      } else if (s.tracking_ref !== ps.tracking_ref) {
+        notes.push(`shipment ${s.id} keeps tracking number on file (the mail states another)`);
+      }
+    }
+    const reading =
+      ps.date != null &&
+      addReading(s.id, { source: p.source, source_ref: messageId, read_at: readAt, from: ps.date.from, to: ps.date.to, precision: ps.date.precision });
+    if (p.status === "shipped") setInTransit(s.id);
+    if (p.status === "delivered") close(s.id, "delivered", "mail", mailDay);
+    if (p.status === "cancelled") close(s.id, "cancelled", "mail", null);
+    syncCarrierQuestion(s.id);
+    out.push({ shipment_id: s.id, created, reading, state: loadShipment(s.id)!.state });
+  }
+  return {
+    details: {
+      order_id: order.id,
+      shipments: out,
+      detail: [`${p.store} order ${p.order_key}: ${out.length} shipment(s)${p.status ? `, ${p.status}` : ""}`, ...notes].join("; "),
+    },
+    retry: false,
+  };
+}
+
+// ─── Carrier reads ───────────────────────────────────────────────────────────
+
+/** The shipments a carrier reader should read at `now` (see the module comment for the cadence). */
+export function shipmentsToTrack(now: Date = new Date(), today: string = chileCalendarTodayYmd()): ShipmentsToTrackResult {
+  const rows = db
+    .prepare(
+      `SELECT * FROM shipments
+       WHERE state IN ('expected', 'in_transit') AND carrier IS NOT NULL AND tracking_ref IS NOT NULL AND tracking_enabled = 1
+       ORDER BY id`
+    )
+    .all() as ShipmentRow[];
+  const out: ShipmentsToTrackResult["shipments"] = [];
+  for (const s of rows) {
+    const latest = latestReading(s.id);
+    if (latest && addDaysIso(latest.date_to, TRACKING_STOPS_AFTER_DAYS) < today) continue;
+    const soon = s.state === "in_transit" || latest == null || latest.date_from <= addDaysIso(today, DUE_SOON_DAYS);
+    const every = soon ? HOURLY_MS : DAILY_MS;
+    if (s.tracked_at != null && now.getTime() - Date.parse(s.tracked_at) < every) continue;
+    out.push({ shipment_id: s.id, carrier: s.carrier!, tracking_ref: s.tracking_ref! });
+  }
+  return { shipments: out };
+}
+
+/** One pass of the carrier readers (`shipment.tracking`). Runs inside the receiver's transaction. */
+export function applyShipmentTracking(p: ShipmentTrackingPayload): ShipmentTrackingApplyDetails {
+  const applied: ShipmentTrackingApplyDetails["applied"] = [];
+  for (const r of p.reads) {
+    const s = loadShipment(r.shipment_id);
+    if (!s) throw new Error(`shipment.tracking: no shipment ${r.shipment_id}`);
+    if (s.carrier !== r.carrier || s.tracking_ref !== r.tracking_ref) {
+      const message = `shipment ${s.id} is tracked under another carrier or number now (the read was for ${r.carrier})`;
+      throw new IngestConflict(message, [{ at: `shipments:${s.id}`, fields: ["carrier", "tracking_ref"], message }]);
+    }
+    const readAt = new Date(r.read_at).toISOString();
+    db.prepare(`UPDATE shipments SET tracked_at = ? WHERE id = ?`).run(readAt, s.id);
+    let reading = false;
+    if (r.eta != null && isOpen(s)) {
+      const latest = latestReading(s.id);
+      if (!latest || latest.date_from !== r.eta.from || latest.date_to !== r.eta.to) {
+        reading = addReading(s.id, {
+          source: "carrier",
+          source_ref: readAt,
+          read_at: readAt,
+          from: r.eta.from,
+          to: r.eta.to,
+          precision: r.eta.from === r.eta.to ? "day" : "range",
+          status_code: r.status_code,
+        });
+      }
+    }
+    if (r.status === "in_transit") setInTransit(s.id);
+    if (r.status === "delivered") close(s.id, "delivered", "carrier", r.delivered_on);
+    syncCarrierQuestion(s.id);
+    applied.push({ shipment_id: s.id, reading, state: loadShipment(s.id)!.state });
+  }
+  return { applied, failures: p.failures.length };
+}
+
+// ─── By hand ─────────────────────────────────────────────────────────────────
+
+function requireShipment(id: number, open: boolean): ShipmentRow {
+  const s = loadShipment(id);
+  if (!s) throw new InputError(`shipment ${id} not found`, 404);
+  if (open && !isOpen(s)) throw new InputError(`shipment ${id} is already ${s.state}`, 409);
+  return s;
+}
+
+export type ShipmentHandResult = { id: number; state: ShipmentState };
+
+/** The day the person expects it: a `hand` reading, shown until a later reading arrives. */
+export function setShipmentDateByHand(id: number, date: string): ShipmentHandResult {
+  return db.transaction((): ShipmentHandResult => {
+    const s = requireShipment(id, true);
+    const n = (db.prepare(`SELECT COUNT(*) AS n FROM shipment_date_readings WHERE shipment_id = ? AND source = 'hand'`).get(id) as { n: number }).n;
+    addReading(id, { source: "hand", source_ref: `hand:${n + 1}`, read_at: new Date().toISOString(), from: date, to: date, precision: "day" });
+    return { id, state: s.state };
+  })();
+}
+
+export function markShipmentDeliveredByHand(id: number, deliveredOn: string | null): ShipmentHandResult {
+  return db.transaction((): ShipmentHandResult => {
+    requireShipment(id, true);
+    close(id, "delivered", "hand", deliveredOn ?? chileCalendarTodayYmd());
+    syncCarrierQuestion(id);
+    return { id, state: "delivered" };
+  })();
+}
+
+export function cancelShipmentByHand(id: number): ShipmentHandResult {
+  return db.transaction((): ShipmentHandResult => {
+    requireShipment(id, true);
+    close(id, "cancelled", "hand", null);
+    syncCarrierQuestion(id);
+    return { id, state: "cancelled" };
+  })();
+}
+
+/** The carrier and number of a shipment, and whether the app reads the carrier for it. */
+export function setShipmentTrackingByHand(
+  id: number,
+  body: { carrier: CarrierSlug | null; tracking_ref: string | null; tracking_enabled: boolean }
+): ShipmentHandResult & { carrier: CarrierSlug | null; tracking_ref: string | null; tracking_enabled: boolean } {
+  return db.transaction(() => {
+    const s = requireShipment(id, false);
+    // A new number with no carrier is asked about again; the same number keeps its question.
+    db.prepare(
+      `UPDATE shipments SET carrier = ?, tracking_ref = ?, tracking_enabled = ?,
+         carrier_asked_at = CASE WHEN tracking_ref IS ? THEN carrier_asked_at ELSE NULL END
+       WHERE id = ?`
+    ).run(body.carrier, body.tracking_ref, body.tracking_enabled ? 1 : 0, body.tracking_ref, id);
+    syncCarrierQuestion(id);
+    return { id, state: s.state, carrier: body.carrier, tracking_ref: body.tracking_ref, tracking_enabled: body.tracking_enabled };
+  })();
+}
+
+// ─── The calendar's reader ───────────────────────────────────────────────────
+
+export type OpenShipment = {
+  id: number;
+  store: PurchaseStore;
+  store_name: string;
+  label: string;
+  /** The shown reading: its days, how precise, and who stated it. */
+  date_from: string;
+  date_to: string;
+  precision: Precision;
+  source: ReadingSource;
+  /** The first day of the latest earlier reading with another first day (the date moved), else null. */
+  previous_date: string | null;
+  status: "expected" | "in_transit" | "unconfirmed";
+};
+
+/**
+ * Shipments not delivered nor cancelled that have a date, as the calendar shows them on `today`:
+ * `unconfirmed` two days past the shown reading's last day, left out seven days after that. A
+ * shipment with no date is not listed.
+ */
+export function listOpenShipments(today: string): OpenShipment[] {
+  const rows = db
+    .prepare(
+      `SELECT s.id, s.label, s.state, o.store FROM shipments s JOIN purchase_orders o ON o.id = s.order_id
+       WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
+    )
+    .all() as { id: number; label: string; state: ShipmentState; store: PurchaseStore }[];
+  const readingsOf = db.prepare(
+    `SELECT source, read_at, date_from, date_to, precision FROM shipment_date_readings
+     WHERE shipment_id = ? ORDER BY read_at DESC, id DESC`
+  );
+  const out: OpenShipment[] = [];
+  for (const r of rows) {
+    const readings = readingsOf.all(r.id) as ReadingRow[];
+    const shown = readings[0];
+    if (!shown) continue;
+    if (addDaysIso(shown.date_to, GONE_AFTER_DAYS) < today) continue;
+    const previous = readings.find((x) => x.date_from !== shown.date_from);
+    out.push({
+      id: r.id,
+      store: r.store,
+      store_name: STORE_NAMES[r.store],
+      label: r.label,
+      date_from: shown.date_from,
+      date_to: shown.date_to,
+      precision: shown.precision,
+      source: shown.source,
+      previous_date: previous?.date_from ?? null,
+      status: addDaysIso(shown.date_to, UNCONFIRMED_AFTER_DAYS) < today ? "unconfirmed" : r.state === "in_transit" ? "in_transit" : "expected",
+    });
+  }
+  return out.sort((a, b) => a.date_from.localeCompare(b.date_from) || a.id - b.id);
+}

@@ -71,6 +71,8 @@ describe("runNightly", () => {
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:payment-receipt-mails",
+      "import:shipment-mails",
+      "track:shipments",
       "import:utility-bills",
       "import:metlife-receipts",
       "import:apple-mail",
@@ -219,6 +221,8 @@ describe("runHourly", () => {
       "import:transfer-mails --days=2",
       "import:utility-bills --only-if-new",
       "import:metlife-receipts --days=3",
+      "import:shipment-mails --days=3",
+      "track:shipments",
       "import:fintual-wallet --apply",
     ]);
     expect(notes).toContain("=== inbox pipeline (skipped — nothing new staged)");
@@ -237,6 +241,8 @@ describe("runHourly", () => {
       "import:transfer-mails --days=2",
       "import:utility-bills --only-if-new",
       "import:metlife-receipts --days=3",
+      "import:shipment-mails --days=3",
+      "track:shipments",
       "import:fintual-wallet --apply",
     ]);
   });
@@ -273,7 +279,7 @@ describe("runHourly", () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 0 } });
     const posted = { mode: "posted" as const, reason: "receipt for cuota 13, not in the ledger" };
     expect((await runHourly(quiet.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(false);
-    expect(quiet.calls.slice(-3)).toEqual(["import:metlife-receipts --days=3", "fetch:metlife --read", "import:fintual-wallet --apply"]);
+    expect(quiet.calls.slice(-5)).toEqual(["import:metlife-receipts --days=3", "import:shipment-mails --days=3", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply"]);
     expect(quiet.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
     const wrote = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 1, staged: 0 } });
     expect((await runHourly(wrote.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(true);
@@ -309,6 +315,8 @@ describe("runHourly", () => {
       "import:transfer-mails --days=2",
       "import:utility-bills --only-if-new",
       "import:metlife-receipts --days=3",
+      "import:shipment-mails --days=3",
+      "track:shipments",
       "import:fintual-wallet --apply",
     ]);
   });
@@ -334,6 +342,8 @@ describe("runHourly", () => {
       "import:transfer-mails --days=2",
       "import:utility-bills --only-if-new",
       "import:metlife-receipts --days=3",
+      "import:shipment-mails --days=3",
+      "track:shipments",
       "import:fintual-wallet --apply",
     ]);
   });
@@ -380,6 +390,8 @@ describe("runHourly — Lider BCI", () => {
       "import:transfer-mails --days=2",
       "import:utility-bills --only-if-new",
       "import:metlife-receipts --days=3",
+      "import:shipment-mails --days=3",
+      "track:shipments",
       "import:fintual-wallet --apply",
     ]);
   });

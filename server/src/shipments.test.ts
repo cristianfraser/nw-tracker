@@ -1,0 +1,304 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import express from "express";
+import { readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
+import { deliveryEvents } from "./calendar/calendarEvents.js";
+import { db } from "./db.js";
+import { receiveIngest } from "./ingestHandlers.js";
+import { registerShipmentRoutes } from "./routes/shipments.js";
+import {
+  listOpenShipments,
+  setShipmentDateByHand,
+  shipmentCarrierConditionKey,
+  shipmentsToTrack,
+  SHIPMENT_CARRIER_TITLE,
+} from "./shipments.js";
+
+/**
+ * Deliveries (`shipments.ts`, docs/deliveries-plan.md): orders and shipments from store and
+ * courier mails, carrier reads, the by-hand routes, the calendar's `delivery` events. Synthetic
+ * stores' orders (order keys «VT…»), mails and tracking numbers only; far-future days so no real
+ * shipment shares the calendar window (the payload test sits in 2027, inside the holiday table).
+ */
+const PREFIX = "<vitest-ship-";
+let seq = 0;
+const mid = (tag: string) => `${PREFIX}${tag}-${++seq}@test>`;
+let keySeq = 0;
+const orderKey = () => `VT${Date.now() % 100000}${++keySeq}`;
+
+function send(payload: PurchaseShipmentsPayload, ref = mid("mail")) {
+  return receiveIngest("purchase.shipments", payload, { source: { channel: "email", ref } });
+}
+
+function storeMail(key: string, o: Partial<PurchaseShipmentsPayload> = {}): PurchaseShipmentsPayload {
+  return {
+    store: "micoca_cola",
+    source: "store_mail",
+    order_ref: `${key.slice(0, -2)}-${key.slice(-2)}`,
+    order_key: key,
+    ordered_on: "2096-03-02",
+    sent_at_chile: "2096-03-02 10:00",
+    shipments: [{ shipment_ref: "1", label: "Vitest crate · 2 items", date: { from: "2096-03-04", to: "2096-03-04", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null }],
+    status: null,
+    ...o,
+  };
+}
+
+function courierMail(key: string, o: Partial<PurchaseShipmentsPayload>): PurchaseShipmentsPayload {
+  return {
+    store: "micoca_cola",
+    source: "courier_mail",
+    order_ref: null,
+    order_key: key,
+    ordered_on: null,
+    sent_at_chile: "2096-03-04 09:12",
+    shipments: [{ shipment_ref: "1", label: null, date: null, carrier: null, carrier_printed: null, tracking_ref: null }],
+    status: null,
+    ...o,
+  };
+}
+
+const shipmentIdOf = (key: string, ref = "1") =>
+  (
+    db
+      .prepare(`SELECT s.id FROM shipments s JOIN purchase_orders o ON o.id = s.order_id WHERE o.order_key = ? AND s.shipment_ref = ?`)
+      .get(key, ref) as { id: number }
+  ).id;
+const stateOf = (id: number) => (db.prepare(`SELECT state, delivered_on, closed_by FROM shipments WHERE id = ?`).get(id) as { state: string; delivered_on: string | null; closed_by: string | null });
+const openCarrierQuestions = (id: number) =>
+  (
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND kind = 'notification' AND resolved_at IS NULL AND title = ?`)
+      .get(shipmentCarrierConditionKey(id), SHIPMENT_CARRIER_TITLE) as { n: number }
+  ).n;
+
+afterAll(() => {
+  const ids = (db.prepare(`SELECT s.id FROM shipments s JOIN purchase_orders o ON o.id = s.order_id WHERE o.order_key LIKE 'VT%'`).all() as { id: number }[]).map((r) => r.id);
+  for (const id of ids) db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(shipmentCarrierConditionKey(id));
+  db.prepare(`DELETE FROM purchase_orders WHERE order_key LIKE 'VT%'`).run();
+  db.prepare(`DELETE FROM ingest_documents WHERE source_ref LIKE ?`).run(`${PREFIX}%`);
+});
+
+describe("delivery dates on the server (data/deliveryDateCases.json)", () => {
+  type Case = { name: string; mail_day: string; stated: StatedDeliveryDate; expect?: ReadDeliveryDate; throws?: string };
+  for (const c of readCaseFile<Case[]>("deliveryDateCases.json")) {
+    it(c.name, () => {
+      if (c.throws) expect(() => readDeliveryDate(c.stated, c.mail_day)).toThrow(c.throws);
+      else expect(readDeliveryDate(c.stated, c.mail_day)).toEqual(c.expect);
+    });
+  }
+});
+
+describe("purchase.shipments: store and courier mails", () => {
+  it("creates the order from the store's mail, waits a courier mail for it, then follows it to delivered", () => {
+    const key = orderKey();
+    const early = send(courierMail(key, { status: "shipped" }));
+    expect(early.status).toBe("applied");
+    expect(early.retry).toBe(true);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM purchase_orders WHERE order_key = ?`).get(key)).toEqual({ n: 0 });
+
+    const confirmation = send(storeMail(key));
+    expect(confirmation.status).toBe("applied");
+    const id = shipmentIdOf(key);
+    expect(stateOf(id).state).toBe("expected");
+    expect(listOpenShipments("2096-03-03").find((s) => s.id === id)).toMatchObject({
+      store_name: "miCoca-Cola",
+      label: "Vitest crate · 2 items",
+      date_from: "2096-03-04",
+      status: "expected",
+      previous_date: null,
+    });
+
+    // «despachado … hoy»: a day reading for the mail's day, in transit.
+    send(courierMail(key, { sent_at_chile: "2096-03-05 08:40", status: "shipped", shipments: [{ shipment_ref: "1", label: null, date: { from: "2096-03-05", to: "2096-03-05", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    expect(stateOf(id).state).toBe("in_transit");
+    expect(listOpenShipments("2096-03-05").find((s) => s.id === id)).toMatchObject({ date_from: "2096-03-05", previous_date: "2096-03-04", status: "in_transit" });
+
+    // «Ya entregamos»: closed, gone from the calendar; a later «shipped» does not reopen it.
+    send(courierMail(key, { sent_at_chile: "2096-03-05 13:50", status: "delivered" }));
+    expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-03-05", closed_by: "mail" });
+    send(courierMail(key, { sent_at_chile: "2096-03-05 14:00", status: "shipped" }));
+    expect(stateOf(id).state).toBe("delivered");
+    expect(listOpenShipments("2096-03-05").some((s) => s.id === id)).toBe(false);
+  });
+
+  it("refuses a store mail that restates its order with another day", () => {
+    const key = orderKey();
+    send(storeMail(key));
+    const other = send(storeMail(key, { ordered_on: "2096-03-01" }));
+    expect(other.status).toBe("conflict");
+  });
+
+  it("reads Apple's split order: a shipment per «Envío», the shipping mail's carrier and number by label", () => {
+    const key = orderKey();
+    send({
+      store: "apple_store",
+      source: "store_mail",
+      order_ref: key,
+      order_key: key,
+      ordered_on: "2096-04-01",
+      sent_at_chile: "2096-04-01 17:45",
+      shipments: [
+        { shipment_ref: "1", label: "Vitest speaker", date: { from: "2096-04-04", to: "2096-04-04", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null },
+        { shipment_ref: "2", label: "Vitest cable", date: { from: "2096-04-08", to: "2096-04-08", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null },
+      ],
+      status: null,
+    });
+    const shipping = send({
+      store: "apple_store",
+      source: "store_mail",
+      order_ref: key,
+      order_key: key,
+      ordered_on: "2096-04-01",
+      sent_at_chile: "2096-04-02 12:05",
+      shipments: [{ shipment_ref: null, label: "Vitest speaker", date: null, carrier: "dhl_supply_chain_cl", carrier_printed: null, tracking_ref: "VTTRACK0001" }],
+      status: "shipped",
+    });
+    expect(shipping.status).toBe("applied");
+    const speaker = shipmentIdOf(key, "1");
+    const cable = shipmentIdOf(key, "2");
+    expect(stateOf(speaker).state).toBe("in_transit");
+    expect(stateOf(cable).state).toBe("expected");
+    expect(db.prepare(`SELECT carrier, tracking_ref FROM shipments WHERE id = ?`).get(speaker)).toEqual({ carrier: "dhl_supply_chain_cl", tracking_ref: "VTTRACK0001" });
+    expect(openCarrierQuestions(speaker)).toBe(0);
+  });
+
+  it("asks once which carrier a number with no known carrier belongs to, and resolves it when set", async () => {
+    const key = orderKey();
+    send(storeMail(key, { store: "apple_store", order_ref: key, shipments: [{ shipment_ref: "1", label: "Vitest lamp", date: { from: "2096-05-04", to: "2096-05-04", precision: "day" }, carrier: null, carrier_printed: "VITEST FREIGHT SA", tracking_ref: "VTUNKNOWN01" }] }));
+    const id = shipmentIdOf(key);
+    expect(openCarrierQuestions(id)).toBe(1);
+    send(storeMail(key, { store: "apple_store", order_ref: key, sent_at_chile: "2096-03-03 10:00", shipments: [{ shipment_ref: "1", label: "Vitest lamp", date: null, carrier: null, carrier_printed: "VITEST FREIGHT SA", tracking_ref: "VTUNKNOWN01" }] }));
+    expect(openCarrierQuestions(id)).toBe(1);
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ?`).get(shipmentCarrierConditionKey(id)) as { n: number }).n).toBe(1);
+    const { setShipmentTrackingByHand } = await import("./shipments.js");
+    setShipmentTrackingByHand(id, { carrier: null, tracking_ref: "VTUNKNOWN01", tracking_enabled: false });
+    expect(openCarrierQuestions(id)).toBe(0);
+  });
+});
+
+describe("shipment.tracking: the carrier readers", () => {
+  it("lists what is due by the cadence, records a moved arrival and closes on delivered", () => {
+    const key = orderKey();
+    send({
+      store: "apple_store",
+      source: "store_mail",
+      order_ref: key,
+      order_key: key,
+      ordered_on: "2096-06-01",
+      sent_at_chile: "2096-06-01 10:00",
+      shipments: [{ shipment_ref: "1", label: "Vitest tablet", date: { from: "2096-06-10", to: "2096-06-10", precision: "day" }, carrier: "dhl_supply_chain_cl", carrier_printed: null, tracking_ref: "VTTRACK0002" }],
+      status: null,
+    });
+    const id = shipmentIdOf(key);
+    const due = (now: string, today: string) => shipmentsToTrack(new Date(now), today).shipments.some((s) => s.shipment_id === id);
+    expect(due("2096-06-02T12:00:00Z", "2096-06-02")).toBe(true);
+
+    const read = (at: string, o: { status: "expected" | "in_transit" | "delivered"; eta: { from: string; to: string } | null; delivered_on?: string }) =>
+      receiveIngest(
+        "shipment.tracking",
+        {
+          reads: [{ shipment_id: id, carrier: "dhl_supply_chain_cl", tracking_ref: "VTTRACK0002", read_at: at, status: o.status, status_code: o.status.toUpperCase(), eta: o.eta, delivered_on: o.delivered_on ?? null }],
+          failures: [],
+        },
+        { source: { channel: "api", ref: `vitest-track-${at}` } }
+      );
+    read("2096-06-02T12:00:00Z", { status: "expected", eta: { from: "2096-06-10", to: "2096-06-10" } });
+    // Due in eight days: read again a day later, not an hour later.
+    expect(due("2096-06-02T13:00:00Z", "2096-06-02")).toBe(false);
+    expect(due("2096-06-03T12:00:00Z", "2096-06-03")).toBe(true);
+    // The carrier moves it a day earlier: a reading, «was» the store's day.
+    read("2096-06-03T12:00:00Z", { status: "in_transit", eta: { from: "2096-06-09", to: "2096-06-09" } });
+    expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({ date_from: "2096-06-09", previous_date: "2096-06-10", status: "in_transit", source: "carrier" });
+    // In transit: hourly.
+    expect(due("2096-06-03T13:00:00Z", "2096-06-03")).toBe(true);
+    // The same estimate again adds nothing.
+    read("2096-06-03T13:00:00Z", { status: "in_transit", eta: { from: "2096-06-09", to: "2096-06-09" } });
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM shipment_date_readings WHERE shipment_id = ?`).get(id) as { n: number }).n).toBe(2);
+    read("2096-06-09T15:00:00Z", { status: "delivered", eta: null, delivered_on: "2096-06-09" });
+    expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-06-09", closed_by: "carrier" });
+    expect(due("2096-06-10T15:00:00Z", "2096-06-10")).toBe(false);
+  });
+});
+
+describe("open shipments on the calendar", () => {
+  it("mutes a shipment two days past its date, drops it seven days later, and a hand date wins", () => {
+    const key = orderKey();
+    // Mailed before now, so the hand date set below (read now) is the later reading.
+    send(storeMail(key, { ordered_on: "2026-01-01", sent_at_chile: "2026-01-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest box", date: { from: "2096-07-03", to: "2096-07-03", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    const id = shipmentIdOf(key);
+    const status = (today: string) => listOpenShipments(today).find((s) => s.id === id)?.status ?? null;
+    expect(status("2096-07-05")).toBe("expected");
+    expect(status("2096-07-06")).toBe("unconfirmed");
+    expect(status("2096-07-12")).toBe("unconfirmed");
+    expect(status("2096-07-13")).toBeNull();
+
+    const range = { from: "2096-07-01", to: "2096-12-31" };
+    const [event] = deliveryEvents("2096-07-06", range).filter((e) => e.key === `delivery|${id}`);
+    expect(event).toMatchObject({
+      kind: "delivery",
+      date: "2096-07-03",
+      direction: "none",
+      counts_in_totals: false,
+      amount: null,
+      status: "today",
+      date_certainty: "expected",
+      detail: { kind: "delivery", label: "Vitest box", status: "unconfirmed", date_to: "2096-07-03", previous_date: null },
+    });
+
+    setShipmentDateByHand(id, "2096-07-08");
+    expect(listOpenShipments("2096-07-06").find((s) => s.id === id)).toMatchObject({ date_from: "2096-07-08", previous_date: "2096-07-03", source: "hand", status: "expected" });
+    const [moved] = deliveryEvents("2096-07-06", range).filter((e) => e.key === `delivery|${id}`);
+    expect(moved?.date_certainty).toBe("fixed");
+  });
+
+  it("places a delivery past its date on today, outside the day's totals", () => {
+    const key = orderKey();
+    send(storeMail(key, { ordered_on: "2027-08-01", sent_at_chile: "2027-08-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest parcel", date: { from: "2027-08-03", to: "2027-08-03", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    const id = shipmentIdOf(key);
+    const payload = buildCalendarPayloadFor("clp", "2027-08", 1, "2027-08-04");
+    const day = payload.months[0]!.days.find((d) => d.date === "2027-08-04")!;
+    const event = day.events.find((e) => e.key === `delivery|${id}`);
+    expect(event).toMatchObject({ kind: "delivery", date: "2027-08-03", amount_in_unit: null });
+    expect(day.out_total).toBe(0);
+    expect(day.in_total).toBe(0);
+  });
+});
+
+describe("POST /api/shipments/:id/…", () => {
+  let server: Server;
+  let base = "";
+  beforeAll(async () => {
+    const app = express();
+    app.use(express.json());
+    registerShipmentRoutes(app);
+    server = await new Promise<Server>((resolve) => {
+      const started: Server = app.listen(0, "127.0.0.1", () => resolve(started));
+    });
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  const post = (path: string, body: unknown) =>
+    fetch(`${base}/api/shipments/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  it("sets a date, the carrier and closes by hand; refuses bad bodies, unknown and closed shipments", async () => {
+    const key = orderKey();
+    send(storeMail(key, { ordered_on: "2096-09-01", sent_at_chile: "2096-09-01 10:00" }));
+    const id = shipmentIdOf(key);
+
+    expect((await post(`${id}/date`, { date: "2096-09-09" })).status).toBe(200);
+    expect((await post(`${id}/date`, { date: "09/09/2096" })).status).toBe(400);
+    expect((await post(`${id}/tracking`, { carrier: "dhl_supply_chain_cl", tracking_ref: null, tracking_enabled: true })).status).toBe(400);
+    const tracking = await post(`${id}/tracking`, { carrier: "dhl_supply_chain_cl", tracking_ref: "VTTRACK0003", tracking_enabled: true });
+    expect(await tracking.json()).toMatchObject({ id, carrier: "dhl_supply_chain_cl", tracking_ref: "VTTRACK0003" });
+    expect((await post(`999999999/cancel`, {})).status).toBe(404);
+    const delivered = await post(`${id}/delivered`, { delivered_on: "2096-09-08" });
+    expect(await delivered.json()).toEqual({ id, state: "delivered" });
+    expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-09-08", closed_by: "hand" });
+    expect((await post(`${id}/cancel`, {})).status).toBe(409);
+  });
+});

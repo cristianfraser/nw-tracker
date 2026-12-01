@@ -18,6 +18,10 @@ import {
   type CcManualPaymentRequest,
   type CcManualPaymentResult,
   INGEST_TASKS_API_PATH,
+  SHIPMENTS_TO_TRACK_TASK,
+  shipmentsToTrackRequestSchema,
+  shipmentsToTrackResultSchema,
+  type ShipmentsToTrackResult,
   ingestTaskRequestSchema,
   ingestTaskResultSchema,
   type IngestTaskName,
@@ -125,6 +129,8 @@ export interface IngestClient {
   runTask(task: IngestTaskName, request?: IngestTaskRequest): Promise<IngestTaskResult>;
   /** Record a card payment entered by hand (`tasks.ts`, `cc_manual_payment`). */
   recordManualCardPayment(request: CcManualPaymentRequest): Promise<CcManualPaymentResult>;
+  /** The shipments a carrier reader should read now (`tasks.ts`, `shipments_to_track`). */
+  shipmentsToTrack(): Promise<ShipmentsToTrackResult>;
 }
 
 export function createIngestClient(options: IngestClientOptions): IngestClient {
@@ -199,6 +205,10 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     async recordManualCardPayment(request) {
       const json = await post(`${INGEST_TASKS_API_PATH}/${CC_MANUAL_PAYMENT_TASK}`, ccManualPaymentRequestSchema.parse(request));
       return ccManualPaymentResultSchema.parse(json);
+    },
+    async shipmentsToTrack() {
+      const json = await post(`${INGEST_TASKS_API_PATH}/${SHIPMENTS_TO_TRACK_TASK}`, shipmentsToTrackRequestSchema.parse({}));
+      return shipmentsToTrackResultSchema.parse(json);
     },
   };
 }

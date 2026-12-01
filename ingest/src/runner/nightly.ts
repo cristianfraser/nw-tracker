@@ -119,6 +119,12 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   if (o.dryRun) await x.step(dry("Payment receipt mails"), ingest("import:payment-receipt-mails", "--dry-run"));
   else await x.step("Payment receipt mails", ingest("import:payment-receipt-mails"));
 
+  // 3c''. Goods on their way: store and courier mails (the whole window), then the carriers.
+  if (o.dryRun) await x.step(dry("Shipment mails"), ingest("import:shipment-mails", "--dry-run"));
+  else await x.step("Shipment mails", ingest("import:shipment-mails"));
+  if (o.dryRun) await x.step(dry("Track shipments"), ingest("track:shipments", "--dry-run"));
+  else await x.step("Track shipments", ingest("track:shipments"));
+
   // 3c'''. Utility bills (ENEL, Metrogas): each becomes its place's bill row once the card or
   // checking charge that paid it is in (imported above), with the consumption it states.
   if (o.dryRun) await x.step(dry("Utility bill mails"), ingest("import:utility-bills", "--dry-run"));

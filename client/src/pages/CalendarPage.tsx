@@ -6,7 +6,7 @@ import { PageGridTile } from "../components/layout/PageGridTile";
 import { Loadable } from "../components/ui/Loadable";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatCurrency, formatMoney } from "../format";
-import { formatWeekdayInitial, formatYearMonthLabel } from "../formatDateLabel";
+import { formatDayMonthShortLabel, formatWeekdayInitial, formatYearMonthLabel } from "../formatDateLabel";
 import { useTranslation } from "../i18n";
 import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarDto, CalendarEventDetail, CalendarEventDto } from "../types";
@@ -16,7 +16,7 @@ import styles from "./CalendarPage.module.css";
 const CALENDAR_MONTHS = 6;
 
 /** An event's detail as its line reads it (the facturación month, the cuota, the declared text, a partial salary). */
-function detailText(t: TFunction, detail: CalendarEventDetail): string | null {
+function detailText(t: TFunction, detail: CalendarEventDetail, date: string): string | null {
   switch (detail.kind) {
     case "billing_month":
       return t("dashboard.ccUpcoming.billingMonthHint", { month: formatYearMonthLabel(detail.month) });
@@ -34,6 +34,16 @@ function detailText(t: TFunction, detail: CalendarEventDetail): string | null {
       return detail.days_paid < 30 ? t("calendar.salaryPartial", { days: detail.days_paid }) : null;
     case "arrival":
       return t("calendar.arrivalFrom", { label: detail.from_label });
+    case "delivery":
+      // What is in it, then a range's last day, the day it moved from and where it stands.
+      return [
+        detail.label,
+        detail.date_to !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(detail.date_to) }) : null,
+        detail.previous_date ? t("calendar.delivery.was", { date: formatDayMonthShortLabel(detail.previous_date) }) : null,
+        detail.status === "in_transit" ? t("calendar.delivery.inTransit") : detail.status === "unconfirmed" ? t("calendar.delivery.unconfirmed") : null,
+      ]
+        .filter((x): x is string => x != null)
+        .join(" · ");
   }
 }
 
@@ -68,7 +78,9 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
 function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const { t } = useTranslation();
   const pastDue = event.status === "overdue" || event.status === "late";
-  const detail = event.detail ? detailText(t, event.detail) : null;
+  // A delivery past its date with no delivered signal reads muted (it leaves the calendar a week later).
+  const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
+  const detail = event.detail ? detailText(t, event.detail, event.date) : null;
   const dateHint = event.date_certainty === "estimated" ? `≈ ${event.date}` : event.date;
   const name = event.route_path ? (
     <Link to={event.route_path} className="text-link">
@@ -78,7 +90,10 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
     event.name
   );
   return (
-    <li className={cn(styles.event, pastDue && styles.pastDue)} title={dateHint}>
+    <li
+      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed)}
+      title={unconfirmed ? `${dateHint} · ${t("calendar.delivery.unconfirmedHint")}` : dateHint}
+    >
       <span className={cn(styles.kind, styles[`kind_${event.direction}`])}>{t(`calendar.kinds.${event.kind}`)}</span>
       <span className={styles.name}>
         {name}
@@ -167,7 +182,7 @@ function Agenda({ data }: { data: CalendarDto }) {
 
 /**
  * The calendar (`/calendar`): what is coming up, by date — payments due, card closes, the expected
- * salary, Chile's bank holidays — as the server built it (`GET /api/calendar`). One rendering at
+ * salary, goods on their way, Chile's bank holidays — as the server built it (`GET /api/calendar`). One rendering at
  * every width: an agenda by day under month headings. The query is held across a unit switch (the
  * shown payload's unit formats it), dimmed while loading, with no loading text.
  */

@@ -10,6 +10,8 @@ import {
   ingestTaskRequestSchema,
   INGEST_TASK_NAMES,
   CC_MANUAL_PAYMENT_TASK,
+  SHIPMENTS_TO_TRACK_TASK,
+  shipmentsToTrackRequestSchema,
   ccManualPaymentRequestSchema,
   type IngestErrorBody,
   type IngestTaskName,
@@ -22,6 +24,7 @@ import { asyncHandler } from "./shared.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
+import { shipmentsToTrack } from "../shipments.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { jobById } from "../jobQueue.js";
 
@@ -138,6 +141,20 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       return;
     }
     console.log(`ingest-tasks: ${CC_MANUAL_PAYMENT_TASK} — ${result.detail}`);
+    res.json(result);
+  });
+
+  // The shipments a carrier reader should read now (shipments.ts): a list, not a report.
+  router.post(`/tasks/${SHIPMENTS_TO_TRACK_TASK}`, (req, res) => {
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
+    const request = shipmentsToTrackRequestSchema.safeParse(req.body ?? {});
+    if (!request.success) {
+      res.status(400).json({ error: "invalid_task_request", message: "Not a shipments-to-track request.", issues: request.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    const result = shipmentsToTrack();
+    console.log(`ingest-tasks: ${SHIPMENTS_TO_TRACK_TASK} — ${result.shipments.length} shipment(s)`);
     res.json(result);
   });
 

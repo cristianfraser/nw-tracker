@@ -163,6 +163,17 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
     : await x.step("MetLife receipts", ingest("import:metlife-receipts", "--days=3"));
   const metlifeReceipts = metlife.result.staged ?? 0;
 
+  // Every hour: store and courier mails about goods on their way (a «despachado … hoy» lands on
+  // the calendar the hour it is mailed), then the carriers of the shipments the server lists.
+  const shipmentMails = o.dryRun
+    ? await x.step("Shipment mails (dry run)", ingest("import:shipment-mails", "--days=3", "--dry-run"))
+    : await x.step("Shipment mails", ingest("import:shipment-mails", "--days=3"));
+  const shipmentMailsNew = shipmentMails.result.staged ?? 0;
+  const tracking = o.dryRun
+    ? await x.step("Track shipments (dry run)", ingest("track:shipments", "--dry-run"))
+    : await x.step("Track shipments", ingest("track:shipments"));
+  const trackingReadings = tracking.result.inserted ?? 0;
+
   // When the server asks: MetLife's portal — the cuota quoted this cycle, or the cuota a receipt
   // says was paid — after the receipts, so a cuota paid this hour is read with its receipt in.
   const metlifeRead = await runMetlifeRead(x, o.metlifeRead, o.dryRun);
@@ -188,6 +199,8 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
     billMails > 0 ||
     metlifeReceipts > 0 ||
     metlifeRead > 0 ||
+    shipmentMailsNew > 0 ||
+    trackingReadings > 0 ||
     walletInterest > 0;
   if (activity) {
     x.note(
@@ -195,6 +208,7 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
         `boletas saved=${lbSaved}, fintual docs saved=${fdSaved}, apple mail saved=${amSaved}, broker mail=${beMsgs}, ` +
         `santander listings read=${listings.length}, lider rows=${liderInserted}, movements from transfer mails=${mailMovements}, new bill mails=${billMails}, ` +
         `metlife receipts=${metlifeReceipts}, metlife portal writes=${metlifeRead}, ` +
+        `shipment mails=${shipmentMailsNew}, carrier date readings=${trackingReadings}, ` +
         `fintual wallet interest=${walletInterest}`
     );
   }

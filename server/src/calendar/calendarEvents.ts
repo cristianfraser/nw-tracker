@@ -10,12 +10,14 @@
  * - salary: the month in progress from the flows overview's cached income projection (never a
  *   second simulation), later months as the pay day alone from the declared regimes;
  * - holidays: the Chile table (`chileHolidayKey`);
- * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`).
+ * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`);
+ * - deliveries: `deliveryEvents`, from `listOpenShipments` (`shipments.ts`): never money.
  *
  * Amounts stay in their own currency; `calendarPayload.ts` converts them into the display unit.
  */
 import type { CalendarCertainty, CalendarEventDto, CalendarEventKind, CalendarEventStatus, PendingArrivalDto } from "nw-tracker-contracts/dto";
 import { listPendingArrivals } from "../pendingArrivals.js";
+import { listOpenShipments, type OpenShipment } from "../shipments.js";
 import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
@@ -324,6 +326,41 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
   };
 }
 
+/**
+ * Goods bought online on their way (docs/deliveries-plan.md §2.5), from `listOpenShipments`, the
+ * one reader: kind `delivery`, direction `none`, never in the totals. Dated by the shown reading's
+ * first day (a range is `by` its last day, in the detail); `expected` when a store or carrier stated
+ * the day, `estimated` for a weekday or a range, `fixed` for a date the person set. A shipment past
+ * its date stays on today (the payload places it) until it is gone; the detail says «was <day>»
+ * when the date moved and `unconfirmed` two days past it. Named by the store, the label as detail.
+ */
+export function deliveryEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  return listOpenShipments(today)
+    .filter((s) => s.date_from <= range.to)
+    .map((s) => deliveryEvent(s, today));
+}
+
+export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
+  const certainty: CalendarCertainty = s.source === "hand" ? "fixed" : s.precision === "day" ? "expected" : "estimated";
+  return {
+    key: `delivery|${s.id}`,
+    kind: "delivery",
+    date: s.date_from,
+    date_kind: s.precision === "range" ? "by" : "on",
+    date_certainty: certainty,
+    direction: "none",
+    amount: null,
+    owed_by_currency: null,
+    amount_certainty: null,
+    counts_in_totals: false,
+    status: statusOfDate(s.date_from < today ? today : s.date_from, today),
+    name: s.store_name,
+    detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.date_to, status: s.status },
+    route_path: null,
+    source: { type: "shipment", ref: String(s.id) },
+  };
+}
+
 export type CalendarEvents = {
   events: CalendarEvent[];
   /** Salaries of the month in progress the server could not simulate. */
@@ -346,6 +383,7 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
   const salary = salaryEvents(today, range);
   events.push(...salary.events);
   events.push(...pendingArrivalEvents(today, range));
+  events.push(...deliveryEvents(today, range));
   events.push(...holidayEvents(today, range));
   return { events, income_projection_errors: salary.errors };
 }
