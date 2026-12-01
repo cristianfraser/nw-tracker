@@ -161,7 +161,8 @@
 
 /* One lane: the rail at --rail-y, today dashed across it, the events on it, every label on one of
    two lines (kind over the rail, amount under it). The rail sits in the middle, on the row's centre
-   line beside the card name and figures. A lane with a second-tier event grows to hold it. */
+   line beside the card name and figures. While any lane of the list has a second-tier event, every
+   lane grows to hold one, so the rows stay one height. */
 .lane {
   --rail-y: 50%;
   position: relative;

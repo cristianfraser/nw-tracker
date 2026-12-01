@@ -57,6 +57,27 @@ describe("laneLabelLayout", () => {
     ]);
   });
 
+  it("two second-tier labels keep clear of each other", () => {
+    // 150px lane, events 25px apart, 50px labels: the second and third cannot clear the first
+    // tier; on the second tier the second ends at its dot and the third starts at its own (both
+    // centred, as before, they overlapped), and the fourth clears the first tier again.
+    const xs = [20, 45, 70, 95];
+    const placed = laneLabelLayout(xs, [50, 50, 50, 50], 150);
+    expect(placed).toEqual([
+      { align: "start", tier: 0 },
+      { align: "end", tier: 1 },
+      { align: "start", tier: 1 },
+      { align: "start", tier: 0 },
+    ]);
+    const span = (i: number) => {
+      const { align } = placed[i]!;
+      const x = xs[i]!;
+      return align === "start" ? [x - 5, x + 45] : align === "end" ? [x - 45, x + 5] : [x - 25, x + 25];
+    };
+    expect(span(2)[0]! - span(1)[1]!).toBeGreaterThanOrEqual(8);
+    expect(span(3)[0]! - span(0)[1]!).toBeGreaterThanOrEqual(8);
+  });
+
   it("throws when the widths do not match the dots", () => {
     expect(() => laneLabelLayout([1, 2], [3], 100)).toThrow(/2 dots, 1 widths/);
   });
