@@ -1925,6 +1925,7 @@
     "titleEdit": "Editar régimen de ingresos",
     "prefillHint": "Valores tomados de tu última liquidación; corrige lo que haya cambiado.",
     "employer": "Empleador",
+    "shortName": "Nombre corto",
     "employerRut": "RUT del empleador (opcional)",
     "contractType": "Contrato",
     "startsOn": "Desde",

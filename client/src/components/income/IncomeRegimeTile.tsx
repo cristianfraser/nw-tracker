@@ -64,7 +64,7 @@ export function IncomeRegimeTile() {
         {regimes.map((r) => (
           <div key={r.id} className={styles.regime}>
             <div className={styles.head}>
-              <strong>{r.employer_name}</strong>
+              <strong>{r.short_name ?? r.employer_name}</strong>
               {canWrite ? (
                 <div className={styles.actions}>
                   <Button variant="secondary" onClick={() => openDialog(r)}>
@@ -134,7 +134,7 @@ export function IncomeRegimeTile() {
           <ConfirmDialog
             open={deleteTarget != null}
             title={t("incomeRegime.deleteTitle")}
-            message={deleteTarget ? t("incomeRegime.deleteConfirm", { employer: deleteTarget.employer_name }) : ""}
+            message={deleteTarget ? t("incomeRegime.deleteConfirm", { employer: deleteTarget.short_name ?? deleteTarget.employer_name }) : ""}
             confirmLabel={t("incomeRegime.delete")}
             cancelLabel={t("common.cancel")}
             confirmDisabled={remove.isPending}

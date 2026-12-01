@@ -160,6 +160,8 @@ export interface FlowsOverviewProjectedSalary {
   /** Every regime of the employer the month's one payslip pays, in start order (a US pay: its regime). */
   regime_ids: number[];
   employer_name: string;
+  /** The employer as a person is shown it: the regime's short name, else the legal `employer_name`. */
+  display_name: string;
   /**
    * The expected pay day (YYYY-MM-DD): a Chilean payslip's is the month's last Chile bank day (the
    * month's last calendar day when the first regime starts after it); a US pay's is its pay date.
@@ -192,6 +194,8 @@ export interface FlowsOverviewProjectedSalary {
 export interface FlowsOverviewProjectionError {
   regime_id: number;
   employer_name: string;
+  /** The employer as a person is shown it (short name, else legal name). */
+  display_name: string;
   /** What the client words (i18n by code). */
   code: RegimeSimulationErrorCode;
   /** The server's diagnostic, in English. */

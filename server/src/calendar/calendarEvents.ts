@@ -28,7 +28,7 @@ import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.j
 import { db } from "../db.js";
 import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
-import { groupExpectedPayDay, isClRegime, listClIncomeRegimes, listIncomeRegimes, payslipGroupsForMonth } from "../incomeRegimes.js";
+import { groupExpectedPayDay, isClRegime, listClIncomeRegimes, listIncomeRegimes, payslipGroupsForMonth, regimeDisplayName } from "../incomeRegimes.js";
 import { usBiweeklyPayDates } from "../usBankCalendar.js";
 import { chileHolidayKey } from "../marketHolidays.js";
 import { ufProjector } from "../ufProjection.js";
@@ -227,7 +227,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
           amount_certainty: "estimated",
           counts_in_totals: true,
           status: s.late ? "late" : statusOfDate(s.expected_on, today),
-          name: s.employer_name,
+          name: s.display_name,
           detail: { kind: "salary", days_paid: s.days_paid },
           route_path: null,
           source: { type: "income_projection", ref: key },
@@ -258,7 +258,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
   const laterOn = laterFrom > range.from ? laterFrom : range.from;
   for (const r of listIncomeRegimes()) {
     if (isClRegime(r) || laterOn > range.to) continue;
-    for (const d of usBiweeklyPayDates(r.pay_anchor_date, laterOn, range.to, r.ends_on)) events.push(payDay(`salary|${r.id}|${d.paid}`, d.paid, r.employer_name));
+    for (const d of usBiweeklyPayDates(r.pay_anchor_date, laterOn, range.to, r.ends_on)) events.push(payDay(`salary|${r.id}|${d.paid}`, d.paid, regimeDisplayName(r)));
   }
   if (regimes.length === 0) return { events, errors };
   for (let month = addCalendarMonths(currentMonth, 1); month <= range.to.slice(0, 7); month = addCalendarMonths(month, 1)) {
@@ -266,7 +266,7 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
     for (const group of payslipGroupsForMonth(regimes, month)) {
       const date = groupExpectedPayDay(group.regimes, month);
       const key = `salary|${group.regimes.map((r) => r.id).join(",")}|${month}`;
-      events.push(payDay(key, date, group.regimes[group.regimes.length - 1]!.employer_name));
+      events.push(payDay(key, date, regimeDisplayName(group.regimes[group.regimes.length - 1]!)));
     }
   }
   return { events, errors };

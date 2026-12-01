@@ -55,6 +55,7 @@ export type RegimeJurisdiction = "cl" | "us";
 export interface RegimeForm {
   jurisdiction: RegimeJurisdiction;
   employerName: string;
+  shortName: string;
   /** The employer's RUT (Chile, optional) or EIN (US, required). */
   employerRut: string;
   contractType: "indefinite" | "fixed_term";
@@ -85,6 +86,7 @@ export interface RegimeForm {
 /** The form fields an error is shown under (`lines` errors name their row). */
 export type RegimeFormField =
   | "employer_name"
+  | "short_name"
   | "employer_rut"
   | "pay_anchor_date"
   | "us_elections.retirement_401k_rate"
@@ -107,6 +109,7 @@ export type RegimeFormResult = { ok: true; body: IncomeRegimeBody } | { ok: fals
 export const emptyRegimeForm = (): RegimeForm => ({
   jurisdiction: "cl",
   employerName: "",
+  shortName: "",
   employerRut: "",
   contractType: "indefinite",
   startsOn: "",
@@ -182,6 +185,7 @@ export function regimeToForm(r: IncomeRegimeDraftDto | IncomeRegimePrefillDto): 
     ...emptyRegimeForm(),
     jurisdiction: "cl",
     employerName: r.employer_name,
+    shortName: r.short_name ?? "",
     employerRut: r.employer_rut ?? "",
     contractType: r.contract_type,
     startsOn: r.starts_on,
@@ -277,6 +281,7 @@ export function regimeFormToBody(form: RegimeForm, t: (key: string) => string): 
     body: {
       jurisdiction: "cl",
       employer_name: form.employerName.trim(),
+      short_name: form.shortName.trim() === "" ? null : form.shortName.trim(),
       employer_rut: form.employerRut.trim() === "" ? null : form.employerRut.trim(),
       starts_on: form.startsOn,
       ends_on: form.endsOn === "" ? null : form.endsOn,
@@ -316,6 +321,7 @@ function usRegimeFormToBody(form: RegimeForm, errors: RegimeFormErrors, t: (key:
     body: {
       jurisdiction: "us",
       employer_name: form.employerName.trim(),
+      short_name: form.shortName.trim() === "" ? null : form.shortName.trim(),
       employer_rut: form.employerRut.trim(),
       starts_on: form.startsOn,
       ends_on: form.endsOn === "" ? null : form.endsOn,
@@ -337,7 +343,7 @@ function usRegimeFormToBody(form: RegimeForm, errors: RegimeFormErrors, t: (key:
 /** The form field a server message names («pension_fund: …», «lines[1].amount …», «us_elections.hsa …»), or null. */
 export function serverErrorField(message: string): RegimeFormField | null {
   const m =
-    /^(employer_name|employer_rut|starts_on|ends_on|pay_anchor_date|base_salary|pension_fund|health_plan_amount|health_plan_currency|us_elections\.(?:retirement_401k_rate|employer_match_rate|medical|dental_vision|hsa)|lines\[\d+\]\.(?:label|amount))\b/.exec(
+    /^(employer_name|short_name|employer_rut|starts_on|ends_on|pay_anchor_date|base_salary|pension_fund|health_plan_amount|health_plan_currency|us_elections\.(?:retirement_401k_rate|employer_match_rate|medical|dental_vision|hsa)|lines\[\d+\]\.(?:label|amount))\b/.exec(
       message
     );
   if (!m) return null;

@@ -32,6 +32,7 @@ describe("regimeFormToBody", () => {
       ok: true,
       body: expect.objectContaining({
         employer_name: "Acme",
+        short_name: null,
         employer_rut: null,
         ends_on: null,
         base_salary: 1_500_000,
@@ -41,6 +42,11 @@ describe("regimeFormToBody", () => {
         lines: [],
       }),
     });
+  });
+
+  it("sends the short name trimmed, null when blank, and reads it back for an edit", () => {
+    expect(regimeFormToBody({ ...filled(), shortName: "  Acme  " }, t)).toMatchObject({ ok: true, body: { short_name: "Acme" } });
+    expect(regimeFormToBody({ ...filled(), shortName: "  " }, t)).toMatchObject({ ok: true, body: { short_name: null } });
   });
 
   it("sends the end date for any contract: a resignation ends an indefinite one", () => {
@@ -89,6 +95,7 @@ describe("regimeToForm", () => {
   const stored = {
     jurisdiction: "cl" as const,
     employer_name: "Acme",
+    short_name: null,
     employer_rut: null,
     starts_on: "2026-09-01",
     ends_on: "2027-03-01",
@@ -131,6 +138,7 @@ describe("regimeToForm", () => {
     const form = regimeToForm({
       jurisdiction: "cl",
       employer_name: "Acme",
+      short_name: null,
       employer_rut: null,
       starts_on: "2026-09-01",
       ends_on: null,
@@ -156,6 +164,7 @@ describe("regimeToForm", () => {
     const form = regimeToForm({
       jurisdiction: "cl",
       employer_name: "A",
+      short_name: null,
       employer_rut: null,
       starts_on: "2026-01-01",
       ends_on: null,
@@ -234,6 +243,7 @@ describe("a US W-2 regime's form", () => {
       body: {
         jurisdiction: "us",
         employer_name: "Northwind Labs",
+        short_name: null,
         employer_rut: "89-0000001",
         starts_on: "2024-04-15",
         ends_on: null,
@@ -248,7 +258,7 @@ describe("a US W-2 regime's form", () => {
   it("round-trips a stored US regime into the body it came from", () => {
     const r = regimeFormToBody(usFilled(), t);
     if (!r.ok || r.body.jurisdiction !== "us") throw new Error("expected a US body");
-    const form = regimeToForm({ ...r.body, ends_on: null, pay_period: "biweekly", pay_day_rule: "anchor" });
+    const form = regimeToForm({ ...r.body, short_name: r.body.short_name ?? null, ends_on: null, pay_period: "biweekly", pay_day_rule: "anchor" });
     expect(regimeFormToBody(form, t)).toEqual(r);
   });
 

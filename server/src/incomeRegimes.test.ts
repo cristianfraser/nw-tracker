@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { payrollParametersKind } from "nw-tracker-contracts";
+import { salaryEvents } from "./calendar/calendarEvents.js";
 import { cacheKeyFlowsInputs, cacheKeyFlowsOverview } from "./cacheFamilies.js";
 import { aggregationCacheHasForTest, clearAggregationCache, ensureCacheFresh, getAggregationCached } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -17,6 +18,7 @@ import {
   payrollMinimumWageForMonth,
   payslipGroupsForMonth,
   regimeDaysPaid,
+  regimeDisplayName,
   listIncomeRegimes,
   regimeMonthSimulation,
   regimePaysMonth,
@@ -728,7 +730,7 @@ describe("current month's income projection", () => {
       db.prepare(`UPDATE income_regimes SET pension_fund = 'sinfondo' WHERE id = ?`).run(indefinite.id);
       const p = currentMonthIncomeProjection("2097-06-10", [])!;
       expect(p.items).toEqual([]);
-      expect(p.errors).toEqual([{ regime_id: indefinite.id, employer_name: EMPLOYER, code: "no_pension_rate", message: expect.stringMatching(/no sinfondo rate/) }]);
+      expect(p.errors).toEqual([{ regime_id: indefinite.id, employer_name: EMPLOYER, display_name: EMPLOYER, code: "no_pension_rate", message: expect.stringMatching(/no sinfondo rate/) }]);
     });
   });
 
@@ -740,7 +742,7 @@ describe("current month's income projection", () => {
     const p = currentMonthIncomeProjection("2097-06-10", [])!;
     expect(p.items.map((i) => i.regime_id)).toEqual([ok.id]);
     expect(p.errors).toEqual([
-      { regime_id: broken.id, employer_name: `${EMPLOYER} ROTO`, code: "no_pension_rate", message: expect.stringMatching(/no sinfondo rate/) },
+      { regime_id: broken.id, employer_name: `${EMPLOYER} ROTO`, display_name: `${EMPLOYER} ROTO`, code: "no_pension_rate", message: expect.stringMatching(/no sinfondo rate/) },
     ]);
     // Only errors: still a projection, so the reader can say why.
     deleteIncomeRegime(ok.id);
@@ -930,11 +932,54 @@ describe("income regime routes", () => {
     });
   });
 
+  it("takes a short name: trimmed, cleared by blank or null, never matched on", async () => {
+    const future = { ...BASE, starts_on: "2097-01-01" };
+    const created = await call("POST", "/api/income/regimes", { ...future, short_name: "  Corto Acme  " });
+    expect(created).toMatchObject({ status: 201, body: { employer_name: EMPLOYER, short_name: "Corto Acme" } });
+    expect((await call("GET", "/api/income/regimes")).body.regimes.find((r: { id: number }) => r.id === created.body.id)).toMatchObject({ short_name: "Corto Acme" });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: "   " })).toMatchObject({ status: 200, body: { short_name: null } });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: "Otro" })).toMatchObject({ body: { short_name: "Otro" } });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, { ...future, short_name: null })).toMatchObject({ body: { short_name: null } });
+    expect(await call("PUT", `/api/income/regimes/${created.body.id}`, future)).toMatchObject({ body: { short_name: null } });
+    expect(await call("POST", "/api/income/regimes", { ...future, employer_name: `${EMPLOYER} DOS`, short_name: 5 })).toMatchObject({ status: 400 });
+  });
+
   it("previews a regime's payslip without storing it", async () => {
     const before = db.prepare(`SELECT COUNT(*) AS n FROM income_regimes`).get();
     // Started after the current month: nothing to simulate; the body is still checked.
     expect(await call("POST", "/api/income/regimes/simulate", BASE)).toMatchObject({ status: 200, body: { simulated: null, expected_on: null, simulation_error: null } });
     expect(await call("POST", "/api/income/regimes/simulate", { ...BASE, currency: "usd" })).toMatchObject({ status: 400 });
     expect(db.prepare(`SELECT COUNT(*) AS n FROM income_regimes`).get()).toEqual(before);
+  });
+});
+
+describe("regime short name", () => {
+  const SHORT = "Corto Acme";
+  const salaryNames = (month: string) =>
+    salaryEvents("2097-05-10", { from: `${month}-01`, to: `${month}-28` })
+      .events.filter((e) => e.name === SHORT || e.name === EMPLOYER)
+      .map((e) => e.name);
+
+  it("shows the short name on the projection and the calendar's salary events, else the legal name", () => {
+    const r = regime({ short_name: ` ${SHORT} ` });
+    expect(r.short_name).toBe(SHORT);
+    expect(regimeDisplayName(r)).toBe(SHORT);
+    const item = currentMonthIncomeProjection("2097-06-10", [])!.items[0]!;
+    expect(item).toMatchObject({ employer_name: EMPLOYER, display_name: SHORT });
+    expect(salaryNames(MONTH)).toEqual([SHORT]);
+
+    updateIncomeRegime(r.id, { ...BASE, short_name: null });
+    const plain = getIncomeRegime(r.id)!;
+    expect(regimeDisplayName(plain)).toBe(EMPLOYER);
+    expect(currentMonthIncomeProjection("2097-06-10", [])!.items[0]).toMatchObject({ employer_name: EMPLOYER, display_name: EMPLOYER });
+    expect(salaryNames(MONTH)).toEqual([EMPLOYER]);
+  });
+
+  it("matches a payroll credit by the legal name, whatever the short name", () => {
+    regime({ short_name: SHORT });
+    const net = currentMonthIncomeProjection("2097-06-10", [])!.items[0]!.net;
+    const credit = { movement_id: 1, received_on: "2097-06-20", description: `TRANSF DE ${EMPLOYER}`, amount_clp: Math.round(net * 1.1), amount_usd: null };
+    expect(currentMonthIncomeProjection("2097-06-30", [credit])!.items[0]!.net_received).toBe(true);
+    expect(currentMonthIncomeProjection("2097-06-30", [{ ...credit, description: `TRANSF DE ${SHORT}` }])!.items[0]!.net_received).toBe(false);
   });
 });
