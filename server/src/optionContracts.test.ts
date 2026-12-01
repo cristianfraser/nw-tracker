@@ -4,12 +4,14 @@ import { bucketSlugForAccountId } from "./accountBucket.js";
 import { accountChartInactive } from "./accountChartInactive.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { getBucketDailySeries } from "./dailySeries.js";
+import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { getMergedDisplayDepositInflowEventsForAccount } from "./accountDeposits.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { getAccountPositionMeta, positionMarkFromMeta } from "./accountPosition.js";
 import { accountProfile, profileFromFacts, type AccountProfileFacts } from "./accountProfile.js";
 import { accountRowForId } from "./accountRowForMovement.js";
 import { accountValueAt } from "./accountValue.js";
+import { accountPeriodMetricsFromMonthlyRows } from "./accountPeriodMetrics.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
@@ -347,6 +349,17 @@ describe("the capital identity: Δvalue = flow + P/L", () => {
     for (const p of s.points) if (p.delta != null) expect(p.delta).toBeCloseTo(p.flow + p.pl!, 6);
     expect(s.points.reduce((acc, p) => acc + (p.pl ?? 0), 0)).toBeCloseTo(400, 6);
     expect(s.points.at(-1)!.value).toBeCloseTo(10_400, 6);
+  });
+
+  it("the monthly rows (card and group tables) carry each contract's P/L: no valuations, no ticker, still a grid", () => {
+    const rows = (id: number) => monthlyPerfForAccountId(id, "usd")!.monthly;
+    const plIn = (id: number, ymd: string) => rows(id).find((r) => r.as_of_date === ymd)?.nominal_pl;
+    // Call A: the premium leaves in May and the contract is out of the money at the month-end.
+    expect(plIn(callA, "2026-05-31")).toBeCloseTo(600, 6);
+    expect(rows(callA).find((r) => r.as_of_date === "2026-05-31")?.net_capital_flow).toBeCloseTo(-600, 6);
+    expect(accountPeriodMetricsFromMonthlyRows(rows(callA), chileCalendarTodayYmd()).delta_total).toBeCloseTo(600, 6);
+    // Call B: sold and assigned in June.
+    expect(accountPeriodMetricsFromMonthlyRows(rows(callB), chileCalendarTodayYmd()).delta_total).toBeCloseTo(400, 6);
   });
 });
 

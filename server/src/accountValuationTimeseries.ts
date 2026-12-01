@@ -47,6 +47,8 @@ import { accountValueInUnitFromClp as accountValueClpToUnitAt } from "./accountV
 import { clpToUnitAt, type ValueSide } from "./valueConvert.js";
 import { cuotaLedgerSeriesKeyForAccount, isCuotaLedgerKindSlug } from "./cuotaLedgerAccounts.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
+import { isOptionContractAccount } from "./optionContracts.js";
+import { optionContractsThroughDate } from "./optionPosition.js";
 import { applyTrailingZeroTailClipToBlock } from "./timeseriesTailClip.js";
 import type { TsUnit } from "./rates.js";
 
@@ -424,6 +426,33 @@ function augmentChartDatesForCuotaLedgerAccounts(
     const holdsCuotas = afpCuotasCumulativeThroughDate(id, today) > 1e-9;
     const through = holdsCuotas && today > last ? today : last;
     for (const d of monthEndsBetweenInclusive(first, through)) aug.add(d);
+  }
+  return [...aug].sort();
+}
+
+/**
+ * Option contract accounts (`option_contracts`) are valued through `accountMarkClpAtYmd`
+ * (signed contracts × intrinsic from the underlying's close) and have neither stored `valuations`
+ * rows nor an `equity_ticker`, so no other source gives them a chart grid — without one they had
+ * no monthly rows, and their card and group rows no P/L. Month-ends from the month of the first
+ * movement through the month of the last one (the close, expiry or assignment), or through today
+ * while contracts are still held. One query per account.
+ */
+function augmentChartDatesForOptionContractAccounts(dateStrs: string[], allIds: number[]): string[] {
+  const aug = new Set(dateStrs);
+  const today = chileCalendarTodayYmd();
+  for (const id of allIds) {
+    if (!isOptionContractAccount(id)) continue;
+    const span = db
+      .prepare(
+        `SELECT min(occurred_on) AS first, max(occurred_on) AS last FROM movements
+         WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
+      )
+      .get(id, id, id) as { first: string | null; last: string | null };
+    if (!span.first || !span.last) continue;
+    const open = optionContractsThroughDate(id, today) !== 0;
+    const through = open && today > span.last ? today : span.last;
+    for (const d of monthEndsBetweenInclusive(span.first, through)) aug.add(d);
   }
   return [...aug].sort();
 }
@@ -871,6 +900,7 @@ function chartDateGridUncached(allIds: number[], slugById: Map<number, string>):
   dateStrs = augmentChartDatesForDeptoSheetAccounts(dateStrs, allIds, slugById);
   dateStrs = augmentChartDatesForFintualCertAccounts(dateStrs, allIds);
   dateStrs = augmentChartDatesForCuotaLedgerAccounts(dateStrs, allIds, slugById);
+  dateStrs = augmentChartDatesForOptionContractAccounts(dateStrs, allIds);
   dateStrs = sanitizeValuationChartDateStrs(dateStrs);
   return { dateStrs, displayDepMovs };
 }
