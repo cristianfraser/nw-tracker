@@ -194,24 +194,16 @@ export function monthlyGratificationClp(baseClp: number, year: number): number {
   return gratificationWithMinimumWage(baseClp, minimumWageClp(year));
 }
 
-function gratificationWithMinimumWage(baseClp: number, minimumWage: number): number {
+/**
+ * The legal gratification of a month's base with the cap from a given minimum wage (the month's own,
+ * as Previred states it): min(round(25 % × base), round(4,75 × minimum wage ÷ 12)).
+ */
+export function gratificationWithMinimumWage(baseClp: number, minimumWage: number): number {
   return Math.min(Math.round(baseClp * GRATIFICATION_RATE), Math.round((GRATIFICATION_CAP_MINIMUM_WAGES_PER_YEAR * minimumWage) / 12));
 }
 
-/**
- * The newest minimum wage on file for `year` or before: an estimate's reading for a year the table
- * does not list yet (a simulated payslip of the month in progress). Throws before the table's first year.
- */
-export function minimumWageClpOnOrBefore(year: number): number {
-  const known = Object.keys(MINIMUM_WAGE_CLP).map(Number).filter((y) => y <= year).sort((a, b) => a - b).at(-1);
-  if (known == null) throw new Error(`legal parameters: no minimum wage on or before ${year}`);
-  return MINIMUM_WAGE_CLP[known]!;
-}
-
-/** {@link monthlyGratificationClp} for an estimate: the cap from {@link minimumWageClpOnOrBefore}. */
-export function estimatedMonthlyGratificationClp(baseClp: number, year: number): number {
-  return gratificationWithMinimumWage(baseClp, minimumWageClpOnOrBefore(year));
-}
+/** The payroll month: every month counts 30 days for pay (a partial month pays its days ÷ 30). */
+export const PAYROLL_MONTH_DAYS = 30;
 
 /* ------------------------------ independent work ------------------------------ */
 

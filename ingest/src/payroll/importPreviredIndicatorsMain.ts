@@ -63,7 +63,7 @@ async function main(): Promise<number> {
     return 0;
   }
   if (dryRun) {
-    for (const m of months) console.log(`${m.period_month} cap ${m.pension_cap_uf} UF / ${m.unemployment_cap_uf} UF, employer ${m.afp_employer_rate} %`);
+    for (const m of months) console.log(`${m.period_month} cap ${m.pension_cap_uf} UF / ${m.unemployment_cap_uf} UF, employer ${m.afp_employer_rate} %, minimum wage ${m.minimum_wage}`);
     console.log(`# dry-run: ${months.length} month(s) read, nothing sent`);
     return 0;
   }

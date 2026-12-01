@@ -1,4 +1,4 @@
-import type { RegimeSimulationErrorCode } from "./incomeRegimes.js";
+import type { RegimeSimulationErrorCode, SimulatedPayslipSegmentDto } from "./incomeRegimes.js";
 import type { PaymentProcessorSlug } from "./paymentProcessors.js";
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { FxConversionWarning, DisplayUnitCode } from "./core.js";
@@ -150,10 +150,17 @@ export interface FlowsOverviewRow {
 
 /** One expected salary of the month in progress, amounts in the payload's unit. */
 export interface FlowsOverviewProjectedSalary {
+  /** The regime in force at pay day (the last of `regime_ids`). */
   regime_id: number;
+  /** Every regime of the employer the month's one payslip pays, in start order. */
+  regime_ids: number[];
   employer_name: string;
-  /** The expected pay day (YYYY-MM-DD). */
+  /** The expected pay day (YYYY-MM-DD): the month's last Chile bank day; the month's last calendar day when the first regime starts after it. */
   expected_on: string;
+  /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money). */
+  days_paid: number;
+  /** Its contracts and their days, in start order (e.g. 7 fixed-term + 23 indefinite). */
+  segments: SimulatedPayslipSegmentDto[];
   /** Past its pay day with no salary credit and no payslip. */
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */
@@ -168,7 +175,10 @@ export interface FlowsOverviewProjectedSalary {
   deposits: number;
 }
 
-/** A regime of the month the server could not simulate (no parameters, no AFP rate, no UF…): left out of `salaries`. */
+/**
+ * An employer's payslip of the month the server could not simulate (no parameters, no AFP rate, no
+ * UF, no minimum wage…): left out of `salaries`, reported once per payslip under the regime in force at pay day.
+ */
 export interface FlowsOverviewProjectionError {
   regime_id: number;
   employer_name: string;

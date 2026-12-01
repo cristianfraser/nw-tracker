@@ -1789,6 +1789,7 @@
       "no_parameters": "The payroll indicators (Previred) needed to estimate it are missing.",
       "no_pension_rate": "The AFP has no published rate in the indicators.",
       "no_uf": "There is no UF value for the pay day.",
+      "no_minimum_wage": "The minimum wage is missing from the Previred indicators, so gratification cannot be computed.",
       "unsupported_currency": "The regime's currency cannot be simulated."
     },
     "prefillErrors": {
@@ -1803,7 +1804,13 @@
     "pensionFundPick": "Choose an AFP",
     "noSalaryThisMonth": "No salary this month",
     "baseSalaryFact": "Base salary",
-    "payDayRule": "Paid on the last business day of the month",
+    "payDayRule": "Pay day rule: last business day of the month",
+    "segmentDays": {
+      "indefinite": "{{days}} days indefinite",
+      "fixed_term": "{{days}} days fixed term"
+    },
+    "paidInOnePayslip": "Paid in one payslip with the contract in force.",
+    "partialMonth": "Partial month: {{days}} of 30 days",
     "contract": {
       "indefinite": "Indefinite contract",
       "fixed_term": "Fixed-term contract"

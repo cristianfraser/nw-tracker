@@ -29,7 +29,7 @@ import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpen
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { incomeLineLegs } from "./flowsCheckingInflows.js";
 import { requireFlowLegsInUnit } from "./flowLegs.js";
-import { createIncomeRegime, deleteIncomeRegime, regimePensionFunds, regimeSalaryPayslipsOfMonth, simulateRegimePayslip } from "./incomeRegimes.js";
+import { createIncomeRegime, deleteIncomeRegime, regimeDaysPaid, regimePensionFunds, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
 
 const TODAY = "2024-04-15";
 const CHECKING_ID = 20;
@@ -1021,7 +1021,7 @@ describe("buildFlowsOverviewPayload with a declared income regime", () => {
       pension_fund: regimePensionFunds()[0]!,
     });
     try {
-      const pesos = simulateRegimePayslip(regime, month);
+      const pesos = simulatePayslipGroup({ regimes: [regime], days: [regimeDaysPaid(regime, month)] }, month);
       for (const unit of ["clp", "usd", "eur"] as const) {
         const p = buildFlowsOverviewPayload(unit, "split", null);
         expect(p.income_projection, unit).not.toBeNull();

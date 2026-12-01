@@ -9,7 +9,7 @@ import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
-import type { IncomeRegimeBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   IncomeRegimeSimulateResponse,
   IncomeRegimesResponse,
@@ -813,7 +813,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   incomeRegimes: () => j<IncomeRegimesResponse>("/api/income/regimes"),
-  simulateIncomeRegime: (body: IncomeRegimeBody) =>
+  simulateIncomeRegime: (body: IncomeRegimeSimulateBody) =>
     j<IncomeRegimeSimulateResponse>("/api/income/regimes/simulate", { method: "POST", body: JSON.stringify(body) }),
   createIncomeRegime: (body: IncomeRegimeBody) =>
     j<IncomeRegimeViewDto>("/api/income/regimes", { method: "POST", body: JSON.stringify(body) }),

@@ -9,6 +9,7 @@ const SIMULATION_ERROR_KEYS: Record<RegimeSimulationErrorCode, string> = {
   no_pension_rate: "incomeRegime.simulationErrors.no_pension_rate",
   no_uf: "incomeRegime.simulationErrors.no_uf",
   unsupported_currency: "incomeRegime.simulationErrors.unsupported_currency",
+  no_minimum_wage: "incomeRegime.simulationErrors.no_minimum_wage",
 };
 
 const PREFILL_ERROR_KEYS: Record<PayslipPrefillErrorCode, string> = {

@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { employmentPayslipsKind, payrollParametersKind, type ClPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { igcTax } from "./legalParameters.js";
+import { igcTax, iuscTax } from "./legalParameters.js";
 import { PayslipPrefillError, regimePrefillFromLatestPayslip, regimePrefillFromPayslip } from "./incomeRegimes.js";
 import { applyPayrollParameters, loadPayrollParameters, type PayrollParametersRow } from "./payrollParametersApply.js";
 import { buildPayslipChecks } from "./payslipChecks.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
-import { RegimeSimulationError, simulatePayslip, type SimulatedRegime } from "./simulatedPayslip.js";
+import { RegimeSimulationError, simulatePayslip, type SimulatedRegime, type SimulatedSegment } from "./simulatedPayslip.js";
 
 const PARAMS: PayrollParametersRow = {
   period_month: "2026-06",
@@ -18,6 +18,7 @@ const PARAMS: PayrollParametersRow = {
   afc_worker_rate: 0.6,
   afc_employer_rate: 2.4,
   afp_worker_rates: { uno: 10.49 },
+  minimum_wage: 539_000,
 };
 
 const REGIME: SimulatedRegime = {
@@ -31,8 +32,26 @@ const REGIME: SimulatedRegime = {
   lines: [],
 };
 
-const simulate = (regime: Partial<SimulatedRegime>, periodMonth = "2026-06") =>
-  simulatePayslip({ regime: { ...REGIME, ...regime }, periodMonth, payDay: `${periodMonth}-30`, params: PARAMS, ufClp: 40_000 });
+const simulate = (regime: Partial<SimulatedRegime>, periodMonth = "2026-06", daysPaid = 30, params: PayrollParametersRow = PARAMS) =>
+  simulatePayslip({
+    segments: [{ regimeId: null, regime: { ...REGIME, ...regime }, daysPaid }],
+    periodMonth,
+    payDay: `${periodMonth}-30`,
+    params,
+    minimumWage: params.minimum_wage,
+    ufClp: 40_000,
+  });
+
+/** One employer's month made of several regimes (segments in start order). */
+const simulateSegments = (segments: { regime: Partial<SimulatedRegime>; days: number; id?: number }[], params: PayrollParametersRow = PARAMS) =>
+  simulatePayslip({
+    segments: segments.map((seg): SimulatedSegment => ({ regimeId: seg.id ?? null, regime: { ...REGIME, ...seg.regime }, daysPaid: seg.days })),
+    periodMonth: "2026-06",
+    payDay: "2026-06-30",
+    params,
+    minimumWage: params.minimum_wage,
+    ufClp: 40_000,
+  });
 
 const amounts = (p: ReturnType<typeof simulate>) => p.lines.map((l) => [l.kind, l.amount]);
 
@@ -46,7 +65,8 @@ describe("simulated payslip", () => {
       ["unemployment", 6_000],
       ["income_tax", 0],
     ]);
-    expect(p).toMatchObject({ gross: 1_000_000, deductions: 180_900, net: 819_100, pay_day: "2026-06-30" });
+    expect(p).toMatchObject({ gross: 1_000_000, deductions: 180_900, net: 819_100, pay_day: "2026-06-30", days_paid: 30 });
+    expect(p.segments).toEqual([{ regime_id: null, contract_type: "indefinite", days_paid: 30 }]);
     // AFP commission 4.900 + health 70.000 are spending; the mandatory 10 % and unemployment are payroll savings.
     expect(p).toMatchObject({ expense_deductions: 74_900, payroll_savings: 106_000, voluntary_savings: 0 });
   });
@@ -96,10 +116,217 @@ describe("simulated payslip", () => {
     expect(p).toMatchObject({ expense_deductions: 488_794, payroll_savings: 377_080, voluntary_savings: 50_000 });
   });
 
-  it("a year the minimum-wage table does not list yet caps the gratification with its newest wage", () => {
-    // 2026's 539.000: round(4,75 × 539.000 / 12) = 213.354, the same cap as in 2026.
-    const p = simulate({ base_salary: 4_000_000, gratification: "legal" }, "2027-03");
-    expect(p.lines.find((l) => l.kind === "gratification")?.amount).toBe(213_354);
+  it("7 of 30 days: earnings and the Isapre plan prorated, an APV not", () => {
+    const p = simulate(
+      {
+        gratification: "legal",
+        health_plan_amount: 5,
+        health_plan_currency: "uf",
+        lines: [
+          { side: "haber", kind: "bonus", taxable: true, label: "Bono", amount: 30_000, currency: "clp" },
+          { side: "descuento", kind: "voluntary_pension", taxable: null, label: "APV", amount: 20_000, currency: "clp" },
+        ],
+      },
+      "2026-06",
+      7
+    );
+    // Base round(1.000.000 × 7/30) = 233.333; gratification round(233.333 × 25 %) = 58.333 (below
+    // the full monthly cap 213.354); bonus 7.000. Taxable 298.666 (under the cap in UF).
+    // AFP 31.330; 7 % 20.907; plan round(5 UF × 40.000 × 7/30) = 46.667 → top-up 25.760; AFC 1.792;
+    // tax on 298.666 − 31.330 − 20.907 − 1.792 = 244.637 (under 13,5 UTM): 0; APV 20.000 as declared.
+    expect(amounts(p)).toEqual([
+      ["base_salary", 233_333],
+      ["gratification", 58_333],
+      ["bonus", 7_000],
+      ["pension", 31_330],
+      ["health", 20_907],
+      ["health_additional", 25_760],
+      ["unemployment", 1_792],
+      ["income_tax", 0],
+      ["voluntary_pension", 20_000],
+    ]);
+    expect(p).toMatchObject({ days_paid: 7, gross: 298_666, deductions: 99_789, net: 198_877 });
+    // Commission 31.330 − 29.867, health and top-up; 10 % + AFC; the APV.
+    expect(p).toMatchObject({ expense_deductions: 48_130, payroll_savings: 31_659, voluntary_savings: 20_000 });
+  });
+
+  it("24 of 30 days: earnings × 0,8, the full gratification cap, the plan × 0,8", () => {
+    const p = simulate(
+      {
+        base_salary: 4_000_000,
+        gratification: "legal",
+        health_plan_amount: 8,
+        health_plan_currency: "uf",
+        lines: [{ side: "haber", kind: "allowance", taxable: false, label: "Colación", amount: 100_000, currency: "clp" }],
+      },
+      "2026-06",
+      24
+    );
+    const line = (kind: string) => p.lines.find((l) => l.kind === kind)?.amount;
+    expect(line("base_salary")).toBe(3_200_000);
+    expect(line("allowance")).toBe(80_000);
+    // round(3.200.000 × 25 %) = 800.000 exceeds the full monthly cap round(4,75 × 539.000 / 12) = 213.354.
+    expect(line("gratification")).toBe(213_354);
+    // Total health = round(8 UF × 40.000 × 24/30) = 256.000: the 7 % of 3.413.354 = 238.935, the top-up the rest.
+    expect(line("health")).toBe(238_935);
+    expect(line("health_additional")).toBe(17_065);
+    expect(p).toMatchObject({ days_paid: 24, gross: 3_493_354 });
+  });
+
+  it("7 of 30 days with the gratification below its cap", () => {
+    const p = simulate({ base_salary: 500_000, gratification: "legal" }, "2026-06", 7);
+    // Base round(500.000 × 7/30) = 116.667; 25 % = 29.167 < the monthly cap 213.354.
+    expect(amounts(p).slice(0, 2)).toEqual([
+      ["base_salary", 116_667],
+      ["gratification", 29_167],
+    ]);
+    expect(p.gross).toBe(145_834);
+  });
+
+  it("refuses a day count outside 1–30", () => {
+    expect(() => simulate({}, "2026-06", 0)).toThrow(/days paid/);
+    expect(() => simulate({}, "2026-06", 31)).toThrow(/days paid/);
+  });
+
+  it("the gratification cap reads the minimum wage it is handed", () => {
+    // round(4,75 × 553.553 / 12) = 219.115.
+    const p = simulate({ base_salary: 4_000_000, gratification: "legal" }, "2026-09", 30, { ...PARAMS, minimum_wage: 553_553 });
+    expect(p.lines.find((l) => l.kind === "gratification")?.amount).toBe(219_115);
+  });
+
+  it("no minimum wage on file: a legal gratification is a no_minimum_wage simulation error; a payslip without one needs none", () => {
+    const none = { ...PARAMS, minimum_wage: null };
+    expect(() => simulate({ gratification: "legal" }, "2026-06", 30, none)).toThrow(RegimeSimulationError);
+    expect(() => simulate({ gratification: "legal" }, "2026-06", 30, none)).toThrow(expect.objectContaining({ code: "no_minimum_wage" }));
+    expect(simulate({ gratification: "none" }, "2026-06", 30, none).net).toBe(819_100);
+  });
+
+  it("one employer's fixed term of 7 days then an indefinite contract of 23 days, same salary: one payslip of the month", () => {
+    const fixed = { contract_type: "fixed_term" as const, base_salary: 4_000_000, gratification: "legal" as const };
+    const p = simulateSegments([
+      { id: 11, regime: fixed, days: 7 },
+      { id: 12, regime: { ...fixed, contract_type: "indefinite" }, days: 23 },
+    ]);
+    // Base round(4.000.000 × 7/30) + round(4.000.000 × 23/30) = 933.333 + 3.066.667 = 4.000.000, one line.
+    // Gratification once: min(1.000.000, the full cap 213.354). Taxable 4.213.354, capped once at
+    // 3.512.000: AFP 368.409, 7 % 245.840. Unemployment on the indefinite share only:
+    // round(4.213.354 × 23/30) = 3.230.238 × 0,6 % = 19.381. Tax once on the month's totals:
+    // 4.213.354 − 368.409 − 245.840 − 19.381 = 3.579.724 (51,14 UTM): × 13,5 % − 4,49 UTM = 168.963.
+    expect(amounts(p)).toEqual([
+      ["base_salary", 4_000_000],
+      ["gratification", 213_354],
+      ["pension", 368_409],
+      ["health", 245_840],
+      ["unemployment", 19_381],
+      ["income_tax", 168_963],
+    ]);
+    expect(p.lines.filter((l) => l.kind === "base_salary")).toHaveLength(1);
+    expect(p).toMatchObject({ days_paid: 30, gross: 4_213_354, deductions: 802_593, net: 3_410_761 });
+    expect(p.segments).toEqual([
+      { regime_id: 11, contract_type: "fixed_term", days_paid: 7 },
+      { regime_id: 12, contract_type: "indefinite", days_paid: 23 },
+    ]);
+    // Earnings, gratification, AFP and health are a single full-month regime's; the tax is the
+    // month's totals' (not two partial payslips' taxes, which fall in lower brackets).
+    const whole = simulate({ base_salary: 4_000_000, gratification: "legal" });
+    for (const kind of ["base_salary", "gratification", "pension", "health"]) {
+      expect(p.lines.find((l) => l.kind === kind)?.amount, kind).toBe(whole.lines.find((l) => l.kind === kind)?.amount);
+    }
+    expect(p.lines.find((l) => l.kind === "income_tax")!.amount).toBe(Math.round(iuscTax(4_213_354 - 368_409 - 245_840 - 19_381, 70_000, 2026)));
+    const apart = simulate(fixed, "2026-06", 7).lines.find((l) => l.kind === "income_tax")!.amount +
+      simulate({ ...fixed, contract_type: "indefinite" }, "2026-06", 23).lines.find((l) => l.kind === "income_tax")!.amount;
+    expect(apart).toBeLessThan(168_963);
+  });
+
+  it("a split with different salaries, plans, lines and funds: earnings per segment, one gratification, the last fund and descuentos", () => {
+    const params = { ...PARAMS, afp_worker_rates: { uno: 10.49, modelo: 10.58 } };
+    const p = simulateSegments(
+      [
+        {
+          days: 7,
+          regime: {
+            contract_type: "fixed_term",
+            base_salary: 1_200_000,
+            gratification: "legal",
+            pension_fund: "uno",
+            health_plan_amount: 4,
+            health_plan_currency: "uf",
+            lines: [
+              { side: "haber", kind: "allowance", taxable: false, label: "Colación", amount: 60_000, currency: "clp" },
+              { side: "descuento", kind: "voluntary_pension", taxable: null, label: "APV", amount: 10_000, currency: "clp" },
+            ],
+          },
+        },
+        {
+          days: 23,
+          regime: {
+            contract_type: "indefinite",
+            base_salary: 1_500_000,
+            gratification: "none",
+            pension_fund: "modelo",
+            health_plan_amount: 3,
+            health_plan_currency: "uf",
+            lines: [
+              { side: "haber", kind: "allowance", taxable: false, label: "Colación", amount: 60_000, currency: "clp" },
+              { side: "haber", kind: "bonus", taxable: true, label: "Bono", amount: 30_000, currency: "clp" },
+              { side: "descuento", kind: "life_insurance", taxable: null, label: "Seguro vida", amount: 8_000, currency: "clp" },
+            ],
+          },
+        },
+      ],
+      params
+    );
+    // Base 280.000 + 1.150.000; gratification 25 % of the legal segment's 280.000 = 70.000; Colación
+    // 14.000 + 46.000 in one line; Bono 23.000. Taxable 1.523.000 (under the cap). AFP at modelo's
+    // 10,58 % (the contract at pay day) = 161.133; 7 % 106.610; plans round(4 UF × 7/30) = 37.333 +
+    // round(3 UF × 23/30) = 92.000 = 129.333 → top-up 22.723; AFC round(1.523.000 × 23/30) =
+    // 1.167.633 × 0,6 % = 7.006; tax on 1.523.000 − 161.133 − 106.610 − 7.006 = 1.248.251 (17,83 UTM):
+    // × 4 % − 0,54 UTM = 12.130. Descuentos: the last segment's life insurance only (the APV ended with its contract).
+    expect(p.lines.map((l) => [l.kind, l.label, l.amount, l.taxable])).toEqual([
+      ["base_salary", "Sueldo base", 1_430_000, true],
+      ["gratification", "Gratificación legal", 70_000, true],
+      ["allowance", "Colación", 60_000, false],
+      ["bonus", "Bono", 23_000, true],
+      ["pension", "AFP", 161_133, undefined],
+      ["health", "Cotización salud", 106_610, undefined],
+      ["health_additional", "Adicional Isapre", 22_723, undefined],
+      ["unemployment", "Seguro de cesantía", 7_006, undefined],
+      ["income_tax", "Impuesto único", 12_130, undefined],
+      ["life_insurance", "Seguro vida", 8_000, undefined],
+    ]);
+    expect(p).toMatchObject({ days_paid: 30, gross: 1_583_000, deductions: 317_602, net: 1_265_398 });
+    // 10 % = 152.300 + AFC 7.006 saved; commission 8.833, health, top-up, tax and life insurance spent.
+    expect(p).toMatchObject({ payroll_savings: 159_306, expense_deductions: 158_296, voluntary_savings: 0 });
+  });
+
+  it("one unchanged salary split 7 + 23 is its full-month figure to the peso (base, each haber line, the plan)", () => {
+    const value = {
+      base_salary: 1_000_005,
+      health_plan_amount: 123_457,
+      health_plan_currency: "clp",
+      lines: [{ side: "haber" as const, kind: "allowance" as const, taxable: false, label: "Colación", amount: 33_335, currency: "clp" }],
+    };
+    // Rounded per segment the base would read round(233.334,5) + round(766.670,5) = 1.000.006.
+    const split = simulateSegments([
+      { regime: value, days: 7 },
+      { regime: value, days: 23 },
+    ]);
+    const whole = simulate(value);
+    expect(split.lines).toEqual(whole.lines);
+    expect(split.lines.find((l) => l.kind === "base_salary")?.amount).toBe(1_000_005);
+    expect(split.lines.find((l) => l.kind === "allowance")?.amount).toBe(33_335);
+    expect(split.net).toBe(whole.net);
+    // A changed salary is rounded per segment: round(1.000.005 × 7/30) + round(1.200.001 × 23/30).
+    const raised = simulateSegments([
+      { regime: value, days: 7 },
+      { regime: { ...value, base_salary: 1_200_001 }, days: 23 },
+    ]);
+    expect(raised.lines.find((l) => l.kind === "base_salary")?.amount).toBe(233_335 + 920_001);
+  });
+
+  it("refuses segments paying more than the 30-day month", () => {
+    expect(() => simulateSegments([{ regime: {}, days: 10 }, { regime: {}, days: 21 }])).toThrow(/31 days/);
+    expect(() => simulateSegments([])).toThrow(/no segment/);
   });
 
   it("refuses a salary in another currency and an AFP without a published rate, as a simulation error", () => {
@@ -204,10 +431,11 @@ describe("a regime read off a real payslip simulates it", () => {
 
     const params = loadPayrollParameters().get(MONTH)!;
     const simulated = simulatePayslip({
-      regime: { ...prefill, pension_fund: prefill.pension_fund! },
+      segments: [{ regimeId: null, regime: { ...prefill, pension_fund: prefill.pension_fund! }, daysPaid: 30 }],
       periodMonth: MONTH,
       payDay: "2098-03-31",
       params,
+      minimumWage: null,
       ufClp: params.uf,
     });
     const printed = lawfulPayslip();
@@ -243,5 +471,37 @@ describe("a payslip that cannot be read as a regime", () => {
     db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, 0, 'haber', 'imponible', 'Bono', 100000, 'bonus')`).run(id);
     expect(() => regimePrefillFromPayslip(id)).toThrow(PayslipPrefillError);
     expect(() => regimePrefillFromPayslip(id)).toThrow(expect.objectContaining({ code: "no_base_salary" }));
+  });
+});
+
+describe("payroll parameters' minimum wage", () => {
+  const M = "2098-07";
+  const month = (minimum_wage?: number) => ({
+    period_month: M,
+    document: `${M}.pdf`,
+    uf: 40_000,
+    utm: 70_000,
+    pension_cap_uf: 80,
+    unemployment_cap_uf: 120,
+    afp_worker_rates: { uno: 10.46 },
+    afp_employer_rate: 0.1,
+    afc_worker_rate: 0.6,
+    afc_employer_rate: 2.4,
+    ...(minimum_wage == null ? {} : { minimum_wage }),
+  });
+  afterAll(() => {
+    db.prepare(`DELETE FROM payroll_parameters WHERE period_month = ?`).run(M);
+  });
+
+  it("is stored, added to a month stored without it, and kept by a resend that does not carry it", () => {
+    expect(applyPayrollParameters(payrollParametersKind.payload.parse({ months: [month()] })).added).toEqual([M]);
+    expect(loadPayrollParameters().get(M)!.minimum_wage).toBeNull();
+    // A month read again with the field: the row gains it.
+    expect(applyPayrollParameters(payrollParametersKind.payload.parse({ months: [month(553_553)] })).changed).toEqual([`${M}: minimum_wage — → 553553`]);
+    expect(loadPayrollParameters().get(M)!.minimum_wage).toBe(553_553);
+    // An older reader's payload (no field) leaves it.
+    expect(applyPayrollParameters(payrollParametersKind.payload.parse({ months: [month()] })).changed).toEqual([]);
+    expect(loadPayrollParameters().get(M)!.minimum_wage).toBe(553_553);
+    expect(() => payrollParametersKind.payload.parse({ months: [month(553_553.5)] })).toThrow();
   });
 });

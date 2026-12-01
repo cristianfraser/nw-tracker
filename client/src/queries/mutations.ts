@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 import { api } from "../api";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
-import type { IncomeRegimeBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   ManualExpenseInput,
   FlowCcExpenseLineRow,
@@ -771,7 +771,7 @@ export function useDeleteIncomeRegimeMutation() {
 
 /** The live preview: a form's regime as the current month's simulated payslip; nothing is stored. */
 export function useSimulateIncomeRegimeMutation() {
-  return useMutation({ mutationFn: (body: IncomeRegimeBody) => api.simulateIncomeRegime(body) });
+  return useMutation({ mutationFn: (body: IncomeRegimeSimulateBody) => api.simulateIncomeRegime(body) });
 }
 
 export function useDeleteManualExpenseMutation() {

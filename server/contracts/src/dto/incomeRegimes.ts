@@ -6,9 +6,10 @@
 /**
  * Why a regime cannot be simulated for a month (the client words it by code; `message` is an
  * English diagnostic): no payroll parameters on or before the month, no worker rate for its AFP in
- * the parameters month used, no UF for the pay day, a currency the simulation does not read.
+ * the parameters month used, no UF for the pay day, a currency the simulation does not read, no
+ * minimum wage stored on or before the month for a payslip with a legal gratification.
  */
-export type RegimeSimulationErrorCode = "no_parameters" | "no_pension_rate" | "no_uf" | "unsupported_currency";
+export type RegimeSimulationErrorCode = "no_parameters" | "no_pension_rate" | "no_uf" | "unsupported_currency" | "no_minimum_wage";
 
 /** Why the newest payslip cannot be read as a regime: no base-salary line, a line without its kind, an Isapre plan without the payslip's UF. */
 export type PayslipPrefillErrorCode = "no_base_salary" | "line_without_kind" | "plan_without_uf";
@@ -69,10 +70,27 @@ export interface SimulatedPayslipLineDto {
   taxable?: boolean;
 }
 
-/** The payslip a regime is expected to print for a month, in pesos. */
+/** One contract a simulated payslip pays days of. */
+export interface SimulatedPayslipSegmentDto {
+  /** The stored regime; null for the unsaved draft of a preview. */
+  regime_id: number | null;
+  contract_type: "indefinite" | "fixed_term";
+  /** Its days of the month, on the 30-day payroll month (a count, not money). */
+  days_paid: number;
+}
+
+/**
+ * The ONE payslip an employer is expected to print for a month, in pesos: every regime of that
+ * employer paying days of the month is a segment of it (a fixed term to the 7th and an indefinite
+ * contract from the 8th are one payslip of 7 + 23 days).
+ */
 export interface SimulatedPayslipDto {
   period_month: string;
   pay_day: string;
+  /** The days of the month paid, Σ of the segments' on the 30-day payroll month (30 = a full month; a start or end month's earnings are prorated by days ÷ 30). */
+  days_paid: number;
+  /** The contracts it pays, in start order (the last is the one in force at pay day). */
+  segments: SimulatedPayslipSegmentDto[];
   lines: SimulatedPayslipLineDto[];
   gross: number;
   deductions: number;
@@ -82,10 +100,14 @@ export interface SimulatedPayslipDto {
   voluntary_savings: number;
 }
 
-/** A regime with the current month's simulated payslip (null when the regime pays no salary this month, or cannot be simulated). */
+/**
+ * A regime with the current month's simulated payslip (null when the regime pays no salary this
+ * month, or cannot be simulated): its employer's one payslip of the month, the same on every regime
+ * of that employer paying days of it.
+ */
 export interface IncomeRegimeViewDto extends IncomeRegimeDto {
   simulated: SimulatedPayslipDto | null;
-  /** The current month's expected pay day; null when the regime pays no salary this month. */
+  /** The current month's expected pay day of the employer's payslip; null when the regime pays no salary this month. */
   expected_on: string | null;
   /** Why this month's data cannot simulate the regime; null otherwise. */
   simulation_error: RegimeSimulationErrorDto | null;
@@ -107,7 +129,10 @@ export interface IncomeRegimesResponse {
   pension_funds: string[];
 }
 
-/** `POST /api/income/regimes/simulate`: the body's simulated payslip for the current month (nothing stored). */
+/**
+ * `POST /api/income/regimes/simulate`: the current month's payslip of the body's regime combined with
+ * the other stored regimes of its employer (all but the body's `id`, the regime being edited), nothing stored.
+ */
 export interface IncomeRegimeSimulateResponse {
   simulated: SimulatedPayslipDto | null;
   expected_on: string | null;

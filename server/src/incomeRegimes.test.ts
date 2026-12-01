@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { payrollParametersKind } from "nw-tracker-contracts";
 import { cacheKeyFlowsInputs, cacheKeyFlowsOverview } from "./cacheFamilies.js";
 import { aggregationCacheHasForTest, clearAggregationCache, ensureCacheFresh, getAggregationCached } from "./cacheRegistry.js";
@@ -13,13 +13,18 @@ import {
   deleteIncomeRegime,
   expectedPayDay,
   getIncomeRegime,
+  groupExpectedPayDay,
+  payrollMinimumWageForMonth,
+  payslipGroupsForMonth,
+  regimeDaysPaid,
   regimePaysMonth,
-  simulateRegimePayslip,
+  simulatePayslipGroup,
   updateIncomeRegime,
+  type IncomeRegime,
   type IncomeRegimeInput,
 } from "./incomeRegimes.js";
 import { InputError } from "./inputError.js";
-import { applyPayrollParameters } from "./payrollParametersApply.js";
+import { applyPayrollParameters, type PayrollParametersRow } from "./payrollParametersApply.js";
 import { registerIncomeRegimeRoutes } from "./routes/incomeRegimes.js";
 import { RegimeSimulationError } from "./simulatedPayslip.js";
 
@@ -42,6 +47,9 @@ const BASE: IncomeRegimeInput = {
 };
 
 const regime = (over: Partial<IncomeRegimeInput> = {}) => createIncomeRegime({ ...BASE, ...over });
+
+/** One stored regime alone as its month's payslip. */
+const simulateAlone = (r: IncomeRegime, month: string) => simulatePayslipGroup({ regimes: [r], days: [regimeDaysPaid(r, month)] }, month);
 
 function inputError(fn: () => unknown): InputError {
   try {
@@ -144,24 +152,141 @@ describe("income regime store", () => {
     expect(db.prepare(`SELECT COUNT(*) AS n FROM income_regimes WHERE employer_name = ?`).get(EMPLOYER)).toEqual({ n: 0 });
   });
 
-  it("a regime pays a month's salary when started by its pay day and not ended before it", () => {
+  it("days paid count the 30-day payroll month: start, end, both, whole; 31-day and February months", () => {
+    const days = (starts_on: string, ends_on: string | null, month: string) => regimeDaysPaid({ starts_on, ends_on }, month);
+    // Whole months, whatever their calendar length.
+    expect(days("2097-01-01", null, "2097-03")).toBe(30);
+    expect(days("2097-01-01", null, "2097-02")).toBe(30);
+    // Start month: 30 − (S − 1), S capped at 30.
+    expect(days("2097-03-10", null, "2097-03")).toBe(21);
+    expect(days("2097-03-31", null, "2097-03")).toBe(1);
+    expect(days("2097-03-30", null, "2097-03")).toBe(1);
+    expect(days("2097-02-28", null, "2097-02")).toBe(3);
+    // End month: min(E, 30); the month's last calendar day is a full month.
+    expect(days("2097-01-01", "2097-03-07", "2097-03")).toBe(7);
+    expect(days("2097-01-01", "2097-03-30", "2097-03")).toBe(30);
+    expect(days("2097-01-01", "2097-03-31", "2097-03")).toBe(30);
+    expect(days("2097-01-01", "2097-02-27", "2097-02")).toBe(27);
+    expect(days("2097-01-01", "2097-02-28", "2097-02")).toBe(30);
+    expect(days("2097-01-01", "2097-04-30", "2097-04")).toBe(30);
+    // Both in one month: the overlap.
+    expect(days("2097-03-10", "2097-03-20", "2097-03")).toBe(11);
+    expect(days("2097-03-31", "2097-03-31", "2097-03")).toBe(1);
+    // Working through February's last calendar day is paid through day 30: the 10th to the 28th =
+    // 30 − 9 = 21, the 28th alone = 3, the whole month 30.
+    expect(days("2097-02-10", "2097-02-28", "2097-02")).toBe(21);
+    expect(days("2097-02-28", "2097-02-28", "2097-02")).toBe(3);
+    expect(days("2097-02-01", "2097-02-28", "2097-02")).toBe(30);
+    expect(days("2097-03-30", "2097-03-31", "2097-03")).toBe(1);
+    // No day of the month.
+    expect(days("2097-01-01", "2097-02-28", "2097-03")).toBe(0);
+    expect(days("2097-04-01", null, "2097-03")).toBe(0);
+  });
+
+  it("a regime pays every month it covers a day of; the money is always expected on the month's pay day (a start after it: the last calendar day)", () => {
     expect(expectedPayDay(MONTH)).toBe(PAY_DAY);
     expect(regimePaysMonth({ starts_on: "2097-06-10", ends_on: null }, MONTH)).toBe(true);
-    expect(regimePaysMonth({ starts_on: PAY_DAY, ends_on: null }, MONTH)).toBe(true);
-    expect(regimePaysMonth({ starts_on: "2097-06-29", ends_on: null }, MONTH)).toBe(false);
-    expect(regimePaysMonth({ starts_on: "2097-01-01", ends_on: "2097-06-27" }, MONTH)).toBe(false);
-    expect(regimePaysMonth({ starts_on: "2097-01-01", ends_on: PAY_DAY }, MONTH)).toBe(true);
+    // Starting after the pay day: its days, expected on the month's last calendar day.
+    expect(regimePaysMonth({ starts_on: "2097-06-29", ends_on: null }, MONTH)).toBe(true);
+    expect(groupExpectedPayDay([{ starts_on: "2097-06-29", ends_on: null }], MONTH)).toBe("2097-06-30");
+    // Ending before the pay day (a weekday or a Saturday): its days are paid with the month's payroll.
+    expect(regimePaysMonth({ starts_on: "2097-01-01", ends_on: "2097-06-07" }, MONTH)).toBe(true);
+    expect(groupExpectedPayDay([{ starts_on: "2097-01-01", ends_on: "2097-06-07" }], MONTH)).toBe(PAY_DAY);
+    expect(groupExpectedPayDay([{ starts_on: "2097-01-01", ends_on: "2097-06-08" }], MONTH)).toBe(PAY_DAY);
+    expect(groupExpectedPayDay([{ starts_on: "2097-01-01", ends_on: PAY_DAY }], MONTH)).toBe(PAY_DAY);
+    expect(groupExpectedPayDay([{ starts_on: "2097-06-10", ends_on: null }], MONTH)).toBe(PAY_DAY);
+    expect(regimePaysMonth({ starts_on: "2097-01-01", ends_on: "2097-05-31" }, MONTH)).toBe(false);
     const midMonth = regime({ starts_on: "2097-06-10" });
-    regime({ employer_name: `${EMPLOYER} FIJO`, contract_type: "fixed_term", ends_on: "2097-06-15" });
-    expect(activeRegimesForMonth(MONTH).map((r) => r.id)).toEqual([midMonth.id]);
+    const ending = regime({ employer_name: `${EMPLOYER} FIJO`, contract_type: "fixed_term", ends_on: "2097-06-15" });
+    regime({ employer_name: `${EMPLOYER} TERMINADO`, contract_type: "fixed_term", ends_on: "2097-05-31" });
+    regime({ employer_name: `${EMPLOYER} FUTURO`, starts_on: "2097-07-01" });
+    expect(activeRegimesForMonth(MONTH).map((r) => r.id)).toEqual([ending.id, midMonth.id]);
+    expect(simulateAlone(midMonth, MONTH)).toMatchObject({ days_paid: 21, pay_day: PAY_DAY });
+    expect(simulateAlone(ending, MONTH)).toMatchObject({ days_paid: 15, pay_day: PAY_DAY });
+  });
+
+  it("groups one employer's regimes of a month into one payslip (by RUT or name), other employers apart", () => {
+    const fixed = regime({ contract_type: "fixed_term", ends_on: "2097-06-07" });
+    const indefinite = regime({ employer_name: "vitest regimen  spa", starts_on: "2097-06-08" });
+    const other = regime({ employer_name: `${EMPLOYER} OTRO`, starts_on: "2097-06-08" });
+    const groups = payslipGroupsForMonth(activeRegimesForMonth(MONTH), MONTH);
+    expect(groups.map((g) => [g.regimes.map((r) => r.id), g.days])).toEqual([
+      [[fixed.id, indefinite.id], [7, 23]],
+      [[other.id], [23]],
+    ]);
+    // A month of one regime of each: two groups of one.
+    expect(payslipGroupsForMonth(activeRegimesForMonth("2097-07"), "2097-07").map((g) => g.regimes.map((r) => r.id))).toEqual([[indefinite.id], [other.id]]);
+  });
+
+  it("works the days out per payslip: a contract through the 30th of a 31-day month leaves the 31st at 0", () => {
+    const toThe30th = regime({ contract_type: "fixed_term", ends_on: "2097-07-30" });
+    const from31st = regime({ starts_on: "2097-07-31" });
+    // Alone, each counts on the payroll month: 30 and 1 (start capped at 30) — 31 together.
+    expect([regimeDaysPaid(toThe30th, "2097-07"), regimeDaysPaid(from31st, "2097-07")]).toEqual([30, 1]);
+    const [group] = payslipGroupsForMonth(activeRegimesForMonth("2097-07"), "2097-07");
+    expect(group).toMatchObject({ regimes: [{ id: toThe30th.id }, { id: from31st.id }], days: [30, 0] });
+    const payslip = simulatePayslipGroup(group!, "2097-07");
+    expect(payslip).toMatchObject({ days_paid: 30, segments: [{ regime_id: toThe30th.id, days_paid: 30 }] });
+    // February: the 27th, then from the 28th (30 − 27) = 27 + 3.
+    const feb = [regime({ employer_name: `${EMPLOYER} FEB`, contract_type: "fixed_term", ends_on: "2097-02-27" }), regime({ employer_name: `${EMPLOYER} FEB`, starts_on: "2097-02-28" })];
+    expect(payslipGroupsForMonth(feb, "2097-02")[0]!.days).toEqual([27, 3]);
+  });
+
+  it("one employer name never carries two RUTs; a regime without a RUT joins the same name's regime with one", () => {
+    const withRut = regime({ employer_rut: "77.111.222-3", contract_type: "fixed_term", ends_on: "2097-06-07" });
+    expect(inputError(() => regime({ employer_rut: "76.000.000-0", starts_on: "2099-01-01" })).message).toMatch(/^employer_rut: /);
+    const noRut = regime({ employer_name: " vitest regimen spa ", employer_rut: null, starts_on: "2097-06-08" });
+    expect(inputError(() => updateIncomeRegime(noRut.id, { ...BASE, employer_rut: "76.000.000-0", starts_on: "2097-06-08" })).message).toMatch(/^employer_rut: /);
+    // The same RUT, or none, is fine; the two regimes are one payslip.
+    expect(updateIncomeRegime(noRut.id, { ...BASE, employer_rut: "77111222-3", starts_on: "2097-06-08" }).employer_rut).toBe("77111222-3");
+    updateIncomeRegime(noRut.id, { ...BASE, starts_on: "2097-06-08" });
+    const groups = payslipGroupsForMonth(activeRegimesForMonth(MONTH), MONTH);
+    expect(groups.map((g) => g.regimes.map((r) => r.id))).toEqual([[withRut.id, noRut.id]]);
+  });
+
+  it("the gratification cap reads the newest minimum wage stored on or before the month, from an older parameters month too", () => {
+    const row = (period_month: string, minimum_wage: number | null): PayrollParametersRow => ({
+      period_month,
+      uf: 40_000,
+      utm: 70_000,
+      pension_cap_uf: 80,
+      unemployment_cap_uf: 120,
+      afp_employer_rate: 0.1,
+      afc_worker_rate: 0.6,
+      afc_employer_rate: 2.4,
+      afp_worker_rates: { uno: 10.49 },
+      minimum_wage,
+    });
+    const map = new Map([
+      ["2095-01", row("2095-01", 500_000)],
+      ["2095-03", row("2095-03", null)],
+    ]);
+    expect(payrollMinimumWageForMonth("2095-04", map)).toBe(500_000);
+    expect(payrollMinimumWageForMonth("2094-12", map)).toBeNull();
+    expect(payrollMinimumWageForMonth("2095-02", new Map([["2095-03", row("2095-03", null)]]))).toBeNull();
+
+    // Stored: the 2095-03 parameters (no minimum wage) simulate April, the cap reads January's wage.
+    const months = [
+      { ...row("2095-01", 500_000), document: "2095-01.pdf" },
+      { ...row("2095-03", null), document: "2095-03.pdf", afp_worker_rates: { uno: 10.49 } },
+    ].map(({ minimum_wage, ...m }) => (minimum_wage == null ? m : { ...m, minimum_wage }));
+    try {
+      applyPayrollParameters(payrollParametersKind.payload.parse({ months }));
+      const r = regime({ starts_on: "2095-01-01", ends_on: "2095-12-31", base_salary: 4_000_000, gratification: "legal" });
+      // round(4,75 × 500.000 / 12) = 197.917.
+      expect(simulateAlone(r, "2095-04").lines.find((l) => l.kind === "gratification")?.amount).toBe(197_917);
+    } finally {
+      db.prepare(`DELETE FROM payroll_parameters WHERE period_month IN ('2095-01', '2095-03')`).run();
+    }
   });
 
   it("simulates with the newest parameters month on or before the month", () => {
     const r = regime();
-    const p = simulateRegimePayslip(r, MONTH);
+    const p = simulateAlone(r, MONTH);
     expect(p).toMatchObject({ period_month: MONTH, pay_day: PAY_DAY, gross: 1_000_000, net: 819_100 });
-    expect(() => simulateRegimePayslip(r, "1990-01")).toThrow(RegimeSimulationError);
-    expect(() => simulateRegimePayslip(r, "1990-01")).toThrow(/no payroll parameters on or before 1990-01/);
+    const old = regime({ starts_on: "1990-01-01", ends_on: "1990-12-31" });
+    expect(() => simulateAlone(old, "1990-01")).toThrow(RegimeSimulationError);
+    expect(() => simulateAlone(old, "1990-01")).toThrow(/no payroll parameters on or before 1990-01/);
   });
 
   it("a regime write drops the cached flows overview and its inputs", () => {
@@ -269,16 +394,104 @@ describe("current month's income projection", () => {
     expect(currentMonthIncomeProjection("2097-06-30", [])).toBeNull();
   });
 
-  it("sums two regimes and leaves out a fixed term that ended before pay day", () => {
+  it("sums two regimes and leaves out a fixed term that ended the month before", () => {
     regime();
     regime({ employer_name: `${EMPLOYER} DOS`, contract_type: "fixed_term" });
-    regime({ employer_name: `${EMPLOYER} TERMINADO`, contract_type: "fixed_term", ends_on: "2097-06-20" });
+    regime({ employer_name: `${EMPLOYER} TERMINADO`, contract_type: "fixed_term", ends_on: "2097-05-31" });
     const p = currentMonthIncomeProjection("2097-06-10", [])!;
     expect(p.items.map((i) => i.employer_name)).toEqual([EMPLOYER, `${EMPLOYER} DOS`]);
     // The fixed term: no unemployment (6.000 less deposits, 6.000 more net).
     expect(p.items[1]).toMatchObject({ income: NET + 6_000 + EXPENSES + DEPOSITS - 6_000, expenses: EXPENSES, deposits: DEPOSITS - 6_000 });
     expect(p.income).toBe(p.items[0]!.income + p.items[1]!.income);
     expect(p.deposits).toBe(DEPOSITS + DEPOSITS - 6_000);
+  });
+
+  describe("a regime ending on the 7th of the month in progress", () => {
+    // 7 of 30 days of 1.000.000: base 233.333; AFP 24.477 (10 % = 23.333, commission 1.144);
+    // 7 % 16.333; AFC 1.400; no tax. Net 191.123.
+    const P_NET = 191_123;
+    const P_EXPENSES = 1_144 + 16_333;
+    const P_DEPOSITS = 23_333 + 1_400;
+    const ending = () => regime({ ends_on: "2097-06-07" });
+
+    it("projects its prorated salary, expected on the month's pay day", () => {
+      const r = ending();
+      const item = currentMonthIncomeProjection("2097-06-05", [])!.items[0]!;
+      expect(item).toMatchObject({ regime_id: r.id, expected_on: PAY_DAY, late: false, net_received: false });
+      expect(item.payslip).toMatchObject({ days_paid: 7, gross: 233_333, net: P_NET, pay_day: PAY_DAY });
+      expect(item).toMatchObject({ income: P_NET + P_EXPENSES + P_DEPOSITS, expenses: P_EXPENSES, deposits: P_DEPOSITS });
+    });
+
+    it("reads late only after the month's pay day", () => {
+      ending();
+      expect(currentMonthIncomeProjection("2097-06-08", [])!.items[0]!.late).toBe(false);
+      expect(currentMonthIncomeProjection("2097-06-28", [])!.items[0]!.late).toBe(false);
+      expect(currentMonthIncomeProjection("2097-06-29", [])!.items[0]!.late).toBe(true);
+    });
+
+    it("is cleared by a credit near the PRORATED net, not by one near a full month's", () => {
+      ending();
+      const near = currentMonthIncomeProjection("2097-06-30", [credit("2097-06-20", `TRANSF DE ${EMPLOYER}`, Math.round(P_NET * 1.1))])!;
+      expect(near.items[0]).toMatchObject({ net_received: true, late: false, income: P_EXPENSES + P_DEPOSITS });
+      const full = currentMonthIncomeProjection("2097-06-30", [credit("2097-06-20", `TRANSF DE ${EMPLOYER}`, NET)])!;
+      expect(full.items[0]).toMatchObject({ net_received: false, late: true });
+    });
+
+    it("is cleared by the month's payslip", () => {
+      ending();
+      insertPayslip(EMPLOYER);
+      expect(currentMonthIncomeProjection("2097-06-12", [])).toBeNull();
+    });
+  });
+
+  describe("one employer's fixed term to the 7th, then an indefinite contract from the 8th", () => {
+    // One payslip of 7 + 23 days of 1.000.000: base 1.000.000; AFP 104.900 (10 % = 100.000); 7 %
+    // 70.000; AFC on the indefinite share round(1.000.000 × 23/30) = 766.667 × 0,6 % = 4.600; no tax.
+    const C_NET = 1_000_000 - 104_900 - 70_000 - 4_600;
+    const C_EXPENSES = 4_900 + 70_000;
+    const C_DEPOSITS = 100_000 + 4_600;
+    const split = () => [regime({ contract_type: "fixed_term", ends_on: "2097-06-07" }), regime({ starts_on: "2097-06-08" })] as const;
+
+    it("is one item: one payslip, one net, the regime in force at pay day", () => {
+      const [fixed, indefinite] = split();
+      const p = currentMonthIncomeProjection("2097-06-10", [])!;
+      expect(p.items).toHaveLength(1);
+      const item = p.items[0]!;
+      expect(item).toMatchObject({ regime_id: indefinite.id, regime_ids: [fixed.id, indefinite.id], employer_name: EMPLOYER, expected_on: PAY_DAY, late: false });
+      expect(item.payslip).toMatchObject({ days_paid: 30, gross: 1_000_000, net: C_NET });
+      expect(item.payslip.segments).toEqual([
+        { regime_id: fixed.id, contract_type: "fixed_term", days_paid: 7 },
+        { regime_id: indefinite.id, contract_type: "indefinite", days_paid: 23 },
+      ]);
+      expect(p).toMatchObject({ income: C_NET + C_EXPENSES + C_DEPOSITS, expenses: C_EXPENSES, deposits: C_DEPOSITS, errors: [] });
+    });
+
+    it("one credit near the combined net clears it; the month's payslip clears it whole", () => {
+      split();
+      const paid = currentMonthIncomeProjection("2097-06-30", [credit("2097-06-28", `TRANSF DE ${EMPLOYER}`, C_NET)])!;
+      expect(paid.items).toHaveLength(1);
+      expect(paid.items[0]).toMatchObject({ net_received: true, late: false, income: C_EXPENSES + C_DEPOSITS });
+      insertPayslip("NOMBRE LEGAL DISTINTO LIMITADA");
+      expect(currentMonthIncomeProjection("2097-06-30", [])).toBeNull();
+    });
+
+    it("two different employers stay two payslips", () => {
+      regime({ contract_type: "fixed_term", ends_on: "2097-06-07" });
+      regime({ employer_name: `${EMPLOYER} OTRO`, starts_on: "2097-06-08" });
+      const p = currentMonthIncomeProjection("2097-06-10", [])!;
+      expect(p.items.map((i) => [i.employer_name, i.payslip.days_paid, i.regime_ids.length])).toEqual([
+        [EMPLOYER, 7, 1],
+        [`${EMPLOYER} OTRO`, 23, 1],
+      ]);
+    });
+
+    it("a payslip the data cannot simulate is reported once, under the regime in force at pay day", () => {
+      const [, indefinite] = split();
+      db.prepare(`UPDATE income_regimes SET pension_fund = 'sinfondo' WHERE id = ?`).run(indefinite.id);
+      const p = currentMonthIncomeProjection("2097-06-10", [])!;
+      expect(p.items).toEqual([]);
+      expect(p.errors).toEqual([{ regime_id: indefinite.id, employer_name: EMPLOYER, code: "no_pension_rate", message: expect.stringMatching(/no sinfondo rate/) }]);
+    });
   });
 
   it("reports a regime the month's data cannot simulate and keeps the others", () => {
@@ -412,6 +625,55 @@ describe("income regime routes", () => {
       expect(again).toEqual(read);
       expect(again).toMatchObject({ health_plan_currency: plan, lines: lines.map((l) => ({ currency: l.currency })) });
     }
+  });
+
+  describe("in a month where one employer's contract changes (June 2097)", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2097-06-10T15:00:00Z"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("lists both regimes with the same combined payslip and pay day", async () => {
+      const fixed = regime({ contract_type: "fixed_term", ends_on: "2097-06-07" });
+      const indefinite = regime({ starts_on: "2097-06-08" });
+      const listed = (await call("GET", "/api/income/regimes")).body.regimes as { id: number; simulated: { days_paid: number; segments: unknown[] }; expected_on: string }[];
+      const a = listed.find((r) => r.id === fixed.id)!;
+      const b = listed.find((r) => r.id === indefinite.id)!;
+      expect(a.simulated).toEqual(b.simulated);
+      expect(a.expected_on).toBe(PAY_DAY);
+      expect(b.expected_on).toBe(PAY_DAY);
+      expect(a.simulated).toMatchObject({
+        days_paid: 30,
+        segments: [
+          { regime_id: fixed.id, contract_type: "fixed_term", days_paid: 7 },
+          { regime_id: indefinite.id, contract_type: "indefinite", days_paid: 23 },
+        ],
+      });
+    });
+
+    it("previews a draft combined with the employer's other stored regimes; `id` = the regime being edited", async () => {
+      const fixed = regime({ contract_type: "fixed_term", ends_on: "2097-06-07" });
+      // A new regime from the 8th: 7 + 23 days, the draft unsaved.
+      const fresh = await call("POST", "/api/income/regimes/simulate", { ...BASE, starts_on: "2097-06-08" });
+      expect(fresh.status).toBe(200);
+      expect(fresh.body).toMatchObject({
+        expected_on: PAY_DAY,
+        simulated: { days_paid: 30, segments: [{ regime_id: fixed.id, days_paid: 7 }, { regime_id: null, contract_type: "indefinite", days_paid: 23 }] },
+      });
+      // Editing the stored indefinite regime: its stored self is left out, the draft takes its place.
+      const indefinite = regime({ starts_on: "2097-06-08" });
+      const edit = await call("POST", "/api/income/regimes/simulate", { ...BASE, starts_on: "2097-06-08", base_salary: 2_000_000, id: indefinite.id });
+      expect(edit.body.simulated).toMatchObject({ days_paid: 30, segments: [{ regime_id: fixed.id }, { regime_id: indefinite.id, days_paid: 23 }] });
+      // Base 233.333 + round(2.000.000 × 23/30) = 1.533.333.
+      expect(edit.body.simulated.lines[0]).toMatchObject({ kind: "base_salary", amount: 233_333 + 1_533_333 });
+      // Without the id the stored regime overlaps the draft: refused as on save.
+      expect(await call("POST", "/api/income/regimes/simulate", { ...BASE, starts_on: "2097-06-08" })).toMatchObject({ status: 400, body: { error: expect.stringMatching(/overlaps regime/) } });
+      expect(await call("POST", "/api/income/regimes/simulate", { ...BASE, id: 999_999_999 })).toMatchObject({ status: 404 });
+      expect(await call("POST", "/api/income/regimes/simulate", { ...BASE, id: "1" })).toMatchObject({ status: 400, body: { error: expect.stringMatching(/^id/) } });
+    });
   });
 
   it("previews a regime's payslip without storing it", async () => {

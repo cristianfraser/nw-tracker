@@ -5,6 +5,7 @@ import { DEMO_BUILD } from "../../dashboardPath";
 import { formatMoney } from "../../format";
 import { formatIncomeRegimePesos } from "../../formatNative";
 import { useTranslation } from "../../i18n";
+import { isLastSegmentRegime } from "../../incomeRegimeForm";
 import { regimeSimulationErrorLine } from "../../incomeRegimeErrors";
 import { useDeleteIncomeRegimeMutation, useIncomeRegimes } from "../../queries/hooks";
 import { queryLoadError, queryShowsLoading } from "../../queries/pageShapeReady";
@@ -87,7 +88,9 @@ export function IncomeRegimeTile() {
                 <li>{formatMoney({ value: r.health_plan_amount, currency: r.health_plan_currency })}</li>
               ) : null}
             </ul>
-            {r.simulated ? (
+            {r.simulated && !isLastSegmentRegime(r.simulated.segments, r.id) ? (
+              <p className="muted">{t("incomeRegime.paidInOnePayslip")}</p>
+            ) : r.simulated ? (
               <SimulatedPayslipView payslip={r.simulated} expectedOn={r.expected_on} />
             ) : r.simulation_error ? (
               <p className="muted">{regimeSimulationErrorLine(t, r.simulation_error.code)}</p>

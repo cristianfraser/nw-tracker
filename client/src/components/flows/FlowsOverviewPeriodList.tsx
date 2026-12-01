@@ -5,6 +5,7 @@ import { rollupFlowsOverviewRowsByYear } from "../../flowsOverviewRows";
 import { useTranslation } from "../../i18n";
 import type { DisplayUnit } from "../../queries/keys";
 import type { FlowsOverviewIncomeProjection, FlowsOverviewRow, FlowsOverviewTotals } from "../../types";
+import { FULL_PAYROLL_MONTH_DAYS, payslipSegmentsNote } from "../../incomeRegimeForm";
 import { regimeSimulationErrorText } from "../../incomeRegimeErrors";
 import { ChevronIcon } from "../ui/ChevronIcon";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
@@ -169,6 +170,8 @@ export function FlowsOverviewPeriodList({
               net: money(sal.net),
               employer: sal.employer_name,
             })}
+        {payslipSegmentsNote(t, sal.segments) ? ` · ${payslipSegmentsNote(t, sal.segments)}` : null}
+        {sal.days_paid < FULL_PAYROLL_MONTH_DAYS ? ` · ${t("incomeRegime.partialMonth", { days: sal.days_paid })}` : null}
       </p>
     ));
     const errorLines = incomeProjection.errors.map((err) => (

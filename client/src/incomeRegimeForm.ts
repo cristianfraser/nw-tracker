@@ -8,6 +8,23 @@ import type { IncomeRegimeDraftDto, IncomeRegimePrefillDto } from "nw-tracker-co
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { formatNumberInput, parseNumberInput } from "./format";
 
+/** A payroll month counts 30 days; a start or end month pays fewer (`days_paid`). */
+export const FULL_PAYROLL_MONTH_DAYS = 30;
+
+/** The contracts of a simulated payslip in order, «7 days fixed term + 23 days indefinite»; null for a single contract. */
+export function payslipSegmentsNote(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  segments: readonly { contract_type: "indefinite" | "fixed_term"; days_paid: number }[],
+): string | null {
+  if (segments.length < 2) return null;
+  return segments.map((s) => t(`incomeRegime.segmentDays.${s.contract_type}`, { days: s.days_paid })).join(" + ");
+}
+
+/** A regime is the group's last when it is the contract in force at pay day (the last segment's regime). */
+export function isLastSegmentRegime(segments: readonly { regime_id: number | null }[], regimeId: number): boolean {
+  return segments.length === 0 || segments[segments.length - 1].regime_id === regimeId;
+}
+
 /** A new health plan is priced in UF, as an Isapre contract states it. */
 export const DEFAULT_HEALTH_PLAN_CURRENCY = "uf"; // convention-ok: an Isapre plan is priced in UF by its contract
 

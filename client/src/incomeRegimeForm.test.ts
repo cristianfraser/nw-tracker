@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   afpDisplayName,
+  isLastSegmentRegime,
+  payslipSegmentsNote,
   emptyRegimeForm,
   kindForSide,
   newRegimeLine,
@@ -184,5 +186,23 @@ describe("helpers", () => {
   it("kindForSide keeps a kind its side takes", () => {
     expect(kindForSide("haber", "allowance")).toBe("allowance");
     expect(kindForSide("descuento", "allowance")).toBe("voluntary_pension");
+  });
+});
+
+describe("payslip segments", () => {
+  const tt = (key: string, opts?: Record<string, unknown>) => `${key}:${opts?.days}`;
+  it("words several contracts in order and nothing for one", () => {
+    expect(
+      payslipSegmentsNote(tt, [
+        { contract_type: "fixed_term", days_paid: 7 },
+        { contract_type: "indefinite", days_paid: 23 },
+      ]),
+    ).toBe("incomeRegime.segmentDays.fixed_term:7 + incomeRegime.segmentDays.indefinite:23");
+    expect(payslipSegmentsNote(tt, [{ contract_type: "indefinite", days_paid: 30 }])).toBeNull();
+  });
+  it("is last only for the final segment's regime", () => {
+    const segs = [{ regime_id: 1 }, { regime_id: 2 }];
+    expect(isLastSegmentRegime(segs, 2)).toBe(true);
+    expect(isLastSegmentRegime(segs, 1)).toBe(false);
   });
 });

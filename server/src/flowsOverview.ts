@@ -95,6 +95,7 @@ import { roundToCurrency } from "./displayUnits.js";
 import { lineValueIn } from "./lineMoney.js";
 import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpenseLines.js";
 import { currentMonthIncomeProjection, type IncomeProjection } from "./incomeProjection.js";
+import type { SimulatedPayslipSegment } from "./simulatedPayslip.js";
 
 export type FlowsOverviewRow = {
   /** YYYY-MM (month rows) or YYYY-MM-DD (day rows). */
@@ -169,10 +170,17 @@ export type FlowsOverviewPayload = {
 
 /** One expected salary of the month in progress, amounts in the payload's unit. */
 export type FlowsOverviewProjectedSalary = {
+  /** The regime in force at pay day (the last of `regime_ids`). */
   regime_id: number;
+  /** Every regime of the employer the month's one payslip pays, in start order. */
+  regime_ids: number[];
   employer_name: string;
-  /** The expected pay day. */
+  /** The expected pay day: the month's last Chile bank day (its last calendar day when the first regime starts after it). */
   expected_on: string;
+  /** The days of the month the payslip pays, on the 30-day payroll month (30 = a full month; a count, not money). */
+  days_paid: number;
+  /** Its contracts and their days, in start order. */
+  segments: SimulatedPayslipSegment[];
   /** Past its pay day with no salary credit and no payslip. */
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */
@@ -187,7 +195,7 @@ export type FlowsOverviewProjectedSalary = {
   deposits: number;
 };
 
-/** A regime of the month the data cannot simulate (`RegimeSimulationError`): left out of `salaries`. */
+/** An employer's payslip of the month the data cannot simulate (`RegimeSimulationError`): left out of `salaries`, named by its regime in force at pay day. */
 export type FlowsOverviewProjectionError = { regime_id: number; employer_name: string; code: RegimeSimulationErrorCode; message: string };
 
 export type FlowsOverviewIncomeProjection = {
@@ -1014,8 +1022,11 @@ function incomeProjectionInUnit(
     period_month: projection.period_month,
     salaries: projection.items.map((item) => ({
       regime_id: item.regime_id,
+      regime_ids: item.regime_ids,
       employer_name: item.employer_name,
       expected_on: item.expected_on,
+      days_paid: item.payslip.days_paid,
+      segments: item.payslip.segments,
       late: item.late,
       net_received: item.net_received,
       gross: inUnit(item.payslip.gross, "gross"),

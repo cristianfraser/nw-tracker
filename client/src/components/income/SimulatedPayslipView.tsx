@@ -1,6 +1,7 @@
 import type { SimulatedPayslipDto } from "nw-tracker-contracts/dto";
 import { useTranslation } from "../../i18n";
 import { formatIncomeRegimePesos } from "../../formatNative";
+import { FULL_PAYROLL_MONTH_DAYS, payslipSegmentsNote } from "../../incomeRegimeForm";
 import styles from "./IncomeRegime.module.css";
 
 /**
@@ -11,10 +12,15 @@ export function SimulatedPayslipView({ payslip, expectedOn }: { payslip: Simulat
   const { t } = useTranslation();
   const haberes = payslip.lines.filter((l) => l.side === "haber");
   const descuentos = payslip.lines.filter((l) => l.side === "descuento");
+  const segmentsNote = payslipSegmentsNote(t, payslip.segments);
   const payDay = expectedOn ?? payslip.pay_day;
   return (
     <div className={styles.payslip}>
       <p className="muted">{t("incomeRegime.simulatedFor", { month: payslip.period_month, day: payDay })}</p>
+      {segmentsNote ? <p className="muted">{segmentsNote}</p> : null}
+      {payslip.days_paid < FULL_PAYROLL_MONTH_DAYS ? (
+        <p className="muted">{t("incomeRegime.partialMonth", { days: payslip.days_paid })}</p>
+      ) : null}
       <ul className={styles.lines} aria-label={t("incomeRegime.earnings")}>
         {haberes.map((l, i) => (
           <li key={`h${i}`}>

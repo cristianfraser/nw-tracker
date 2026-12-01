@@ -5395,6 +5395,10 @@
         "en": "There is no UF value for the pay day.",
         "es": "No hay UF para la fecha de pago."
       },
+      "no_minimum_wage": {
+        "en": "The minimum wage is missing from the Previred indicators, so gratification cannot be computed.",
+        "es": "Falta el sueldo mínimo en los indicadores previsionales (Previred) para calcular la gratificación."
+      },
       "unsupported_currency": {
         "en": "The regime's currency cannot be simulated.",
         "es": "La moneda del régimen no se puede simular."
@@ -5427,7 +5431,16 @@
     "pensionFundPick": { "en": "Choose an AFP", "es": "Elige una AFP" },
     "noSalaryThisMonth": { "en": "No salary this month", "es": "Sin sueldo este mes" },
     "baseSalaryFact": { "en": "Base salary", "es": "Sueldo base" },
-    "payDayRule": { "en": "Paid on the last business day of the month", "es": "Pago el último día hábil del mes" },
+    "payDayRule": { "en": "Pay day rule: last business day of the month", "es": "Regla de pago: último día hábil del mes" },
+    "segmentDays": {
+      "indefinite": { "en": "{{days}} days indefinite", "es": "{{days}} días indefinido" },
+      "fixed_term": { "en": "{{days}} days fixed term", "es": "{{days}} días plazo fijo" }
+    },
+    "paidInOnePayslip": {
+      "en": "Paid in one payslip with the contract in force.",
+      "es": "Se paga en una sola liquidación con el contrato vigente."
+    },
+    "partialMonth": { "en": "Partial month: {{days}} of 30 days", "es": "Mes parcial: {{days}} de 30 días" },
     "contract": {
       "indefinite": { "en": "Indefinite contract", "es": "Contrato indefinido" },
       "fixed_term": { "en": "Fixed-term contract", "es": "Contrato a plazo fijo" }

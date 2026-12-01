@@ -93,7 +93,7 @@ export function IncomeRegimeDialog({
       return;
     }
     const timer = window.setTimeout(() => {
-      simulate.mutate(r.body, {
+      simulate.mutate(regime ? { ...r.body, id: regime.id } : r.body, {
         onSuccess: (res) => {
           if (seq !== requestSeq.current) return;
           setPreview({ simulated: res.simulated, expectedOn: res.expected_on, error: res.simulation_error });

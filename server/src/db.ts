@@ -67,6 +67,7 @@ import { runFlowFirstSeenTime367 } from "./migrationHooks/flowFirstSeenTime367.j
 import { runFlowEventTimes368 } from "./migrationHooks/flowEventTimes368.js";
 import { runFintualGoalNavs378 } from "./migrationHooks/fintualGoalNavs378.js";
 import { runIncomeRegimes398 } from "./migrationHooks/incomeRegimes398.js";
+import { runPayrollMinimumWage399 } from "./migrationHooks/payrollMinimumWage399.js";
 import { runAnnulledPurchasesHold380 } from "./migrationHooks/annulledPurchasesHold380.js";
 import { runCardLineDates370 } from "./migrationHooks/cardLineDates370.js";
 import { runEvidenceListingFacts371 } from "./migrationHooks/evidenceListingFacts371.js";
@@ -467,6 +468,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
     runWriteLogColumns397(dbi);
   },
   "398_income_regimes.sql": runIncomeRegimes398,
+  "399_payroll_minimum_wage.sql": runPayrollMinimumWage399,
   "363_vendor_catalog_checking_names.sql": runVendorCatalog363,
 };
 

@@ -1789,6 +1789,7 @@
       "no_parameters": "Faltan los indicadores previsionales (Previred) para estimar.",
       "no_pension_rate": "La AFP no tiene tasa publicada en los indicadores.",
       "no_uf": "No hay UF para la fecha de pago.",
+      "no_minimum_wage": "Falta el sueldo mínimo en los indicadores previsionales (Previred) para calcular la gratificación.",
       "unsupported_currency": "La moneda del régimen no se puede simular."
     },
     "prefillErrors": {
@@ -1803,7 +1804,13 @@
     "pensionFundPick": "Elige una AFP",
     "noSalaryThisMonth": "Sin sueldo este mes",
     "baseSalaryFact": "Sueldo base",
-    "payDayRule": "Pago el último día hábil del mes",
+    "payDayRule": "Regla de pago: último día hábil del mes",
+    "segmentDays": {
+      "indefinite": "{{days}} días indefinido",
+      "fixed_term": "{{days}} días plazo fijo"
+    },
+    "paidInOnePayslip": "Se paga en una sola liquidación con el contrato vigente.",
+    "partialMonth": "Mes parcial: {{days}} de 30 días",
     "contract": {
       "indefinite": "Contrato indefinido",
       "fixed_term": "Contrato a plazo fijo"

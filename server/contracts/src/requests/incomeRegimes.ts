@@ -42,3 +42,13 @@ export const incomeRegimeSchema = z.object({
   lines: z.array(incomeRegimeLineSchema).optional(),
 });
 export type IncomeRegimeBody = z.input<typeof incomeRegimeSchema>;
+
+/**
+ * `POST /api/income/regimes/simulate`: a regime body plus, when it edits a stored regime, that
+ * regime's `id` — the preview combines the draft with the employer's OTHER stored regimes of the
+ * month into its one payslip (a new regime's preview, without `id`, with all of them).
+ */
+export const incomeRegimeSimulateSchema = incomeRegimeSchema.extend({
+  id: z.number({ error: "id must be a number" }).int("id must be an integer").positive("id must be positive").nullish(),
+});
+export type IncomeRegimeSimulateBody = z.input<typeof incomeRegimeSimulateSchema>;

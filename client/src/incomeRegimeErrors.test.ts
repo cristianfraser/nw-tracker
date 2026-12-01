@@ -7,7 +7,7 @@ const lookup = (locale: unknown) => (key: string) =>
   key.split(".").reduce<unknown>((o, part) => (o as Record<string, unknown> | undefined)?.[part], locale) as string;
 
 describe("error wording by code", () => {
-  const SIMULATION_CODES = ["no_parameters", "no_pension_rate", "no_uf", "unsupported_currency"] as const;
+  const SIMULATION_CODES = ["no_parameters", "no_pension_rate", "no_uf", "unsupported_currency", "no_minimum_wage"] as const;
   const PREFILL_CODES = ["no_base_salary", "line_without_kind", "plan_without_uf"] as const;
 
   it("words every code in both languages, never the server's message", () => {
