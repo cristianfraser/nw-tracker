@@ -265,11 +265,13 @@ describe("a US W-2 regime's form", () => {
     });
   });
 
-  it("keeps the shared fields across a payroll switch, the currency following it", () => {
+  it("keeps the name and dates across a payroll switch, clears the salary and the RUT / EIN", () => {
     const us = usFilled();
     const cl = withJurisdiction(us, "cl");
-    expect(cl).toMatchObject({ jurisdiction: "cl", employerName: us.employerName, startsOn: us.startsOn, currency: "clp" });
-    expect(withJurisdiction(cl, "us").currency).toBe("usd");
+    expect(cl).toMatchObject({ jurisdiction: "cl", employerName: us.employerName, startsOn: us.startsOn, currency: "clp", baseSalaryText: "", employerRut: "" });
+    // A Chilean monthly salary never becomes a US annual one.
+    const back = withJurisdiction({ ...cl, baseSalaryText: "1500000", employerRut: "76.000.000-0" }, "us");
+    expect(back).toMatchObject({ currency: "usd", baseSalaryText: "", employerRut: "" });
   });
 
   it("reads the US fields a server message names", () => {

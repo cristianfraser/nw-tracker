@@ -128,10 +128,20 @@ export const emptyRegimeForm = (): RegimeForm => ({
   hsaText: "0",
 });
 
-/** The form under another payroll: the fields both share stay, the salary's currency follows. */
+/**
+ * The form under another payroll: the employer's name and the dates stay; the salary (monthly pesos
+ * vs annual dollars) and the RUT / EIN mean something else there, so they are cleared, and the
+ * salary's currency follows.
+ */
 export function withJurisdiction(form: RegimeForm, jurisdiction: RegimeJurisdiction): RegimeForm {
   if (form.jurisdiction === jurisdiction) return form;
-  return { ...form, jurisdiction, currency: jurisdiction === "us" ? US_REGIME_CURRENCY : HOME_CURRENCY };
+  return {
+    ...form,
+    jurisdiction,
+    currency: jurisdiction === "us" ? US_REGIME_CURRENCY : HOME_CURRENCY,
+    baseSalaryText: "",
+    employerRut: "",
+  };
 }
 
 export function newRegimeLine(side: RegimeLineSide): RegimeFormLine {
