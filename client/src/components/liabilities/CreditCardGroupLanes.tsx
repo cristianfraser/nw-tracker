@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { formatMoney, formatPct } from "../../format";
@@ -11,6 +11,7 @@ import type {
   CcGroupLanesResponse,
 } from "../../types";
 import styles from "./CreditCardGroupLanes.module.css";
+import { laneLabelLayout, type LaneLabelPlacement } from "./laneLabelLayout";
 
 /** Owed per currency: the billing currency plain, the others in the accent colour after « + ». */
 function OwedSplit({ owed, billing }: { owed: readonly CcGlanceAmountDto[]; billing: string }) {
@@ -64,28 +65,24 @@ function CupoCell({ cupo, billing, withTotal }: { cupo: CcGroupLaneCardDto["cupo
 
 const BLANK = "\u00a0";
 
-/** Where a label sits against its dot: centred, or held inside the lane at either edge. */
-/** Events closer than this share of the axis would overlap if both were centred on their days. */
-const NEAR_SHARE = 0.16;
+const ALIGN_CLASS = { center: undefined, start: styles.alignStart, end: styles.alignEnd } as const;
 
-/**
- * Which way an event's labels run from its dot: centred, or — held inside at the lane's edges, and
- * apart from a near neighbour — ending at the dot (the earlier of two near events) or starting at it
- * (the later one), so every amount stays on one line.
- */
-function alignClass(prev: number | null, share: number, next: number | null): string | undefined {
-  if (share < 0.08) return styles.alignStart;
-  if (share > 0.92) return styles.alignEnd;
-  if (prev != null && share - prev < NEAR_SHARE) return styles.alignStart;
-  if (next != null && next - share < NEAR_SHARE) return styles.alignEnd;
-  return undefined;
+/** A tick label near an end of the axis ends (or, the first, starts) at its day, inside the lane. */
+function tickClass(share: number): string | undefined {
+  return share > 0.92 ? styles.tickEnd : undefined;
+}
+
+function samePlacements(a: readonly LaneLabelPlacement[] | null, b: readonly LaneLabelPlacement[]): boolean {
+  return a != null && a.length === b.length && a.every((p, i) => p.align === b[i]!.align && p.tier === b[i]!.tier);
 }
 
 /**
  * A card's lane: the shared date axis with today marked and each event on its day — a close
- * (ring) and the pay-bys (filled), kind over the dot, amount under it. Two events closer than a
- * label's width turn their labels away from each other (the earlier ends at its dot, the later
- * starts at its own), so every amount stays on one line (layout only).
+ * (ring) and the pay-bys (filled), kind over the dot, amount under it. The labels are placed in
+ * pixels (`laneLabelLayout`, from the lane's width and each label's measured width, again when the
+ * lane resizes): centred, or turned to one side to stay inside the lane and clear of a near
+ * neighbour, so every amount stays on one line; only an event with no side clear drops to a second
+ * tier, and its lane grows to hold it (layout only).
  */
 function Lane({
   card,
@@ -96,8 +93,41 @@ function Lane({
   axis: CcGroupLanesResponse["axis"];
   billing: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const color = `rgb(${card.color_rgb})`;
+  const laneRef = useRef<HTMLDivElement>(null);
+  // Null until measured: the first render centres every label, and the layout effect places them
+  // before the browser paints.
+  const [placements, setPlacements] = useState<LaneLabelPlacement[] | null>(null);
+  useLayoutEffect(() => {
+    const lane = laneRef.current;
+    if (!lane) return;
+    const measure = () => {
+      const laneWidth = lane.clientWidth;
+      const events = [...lane.querySelectorAll<HTMLElement>("[data-lane-event]")];
+      const widths = events.map((ev) =>
+        Math.max(...[...ev.querySelectorAll<HTMLElement>("em, b")].map((label) => label.offsetWidth))
+      );
+      const next = laneLabelLayout(
+        card.events.map((e) => e.share * laneWidth),
+        widths,
+        laneWidth
+      );
+      setPlacements((prev) => (samePlacements(prev, next) ? prev : next));
+    };
+    measure();
+    // Label widths change once the web fonts arrive; the lane's own size may not.
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) measure();
+    });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(lane);
+    return () => {
+      live = false;
+      ro?.disconnect();
+    };
+  }, [card.events, billing, i18n.language]);
   const kindLabel = (e: CcGroupLaneEventDto) =>
     e.kind === "close"
       ? t("accountDetail.creditCard.glance.closes")
@@ -105,31 +135,43 @@ function Lane({
         ? t("groupPage.creditCardLanes.overdue")
         : t("accountDetail.creditCard.glance.payBy");
   return (
-    <div className={styles.lane}>
+    <div ref={laneRef} className={cn(styles.lane, placements?.some((p) => p.tier === 1) && styles.laneTwoTiers)}>
       <div className={styles.rail} />
       <div className={styles.today} style={{ left: `${axis.today_share * 100}%` }} />
-      {card.events.map((e, i) => (
-        <span
-          key={`${e.kind}-${e.billing_month}`}
-          className={cn(
-            styles.event,
-            alignClass(card.events[i - 1]?.share ?? null, e.share, card.events[i + 1]?.share ?? null),
-            e.kind === "pay_by" && e.days < 0 && styles.overdue
-          )}
-          style={{ left: `${e.share * 100}%`, "--lane-color": color } as CSSProperties}
-          title={`${e.iso} · ${formatMonthShortLabel(e.billing_month)}${e.estimate ? ` · ${t("groupPage.creditCardLanes.estimateHint")}` : ""}`}
-        >
-          <em>{kindLabel(e)}</em>
-          <i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />
+      {card.events.map((e, i) => {
+        const placed = placements?.[i];
+        const tier1 = placed?.tier === 1;
+        const amount = (
           <b className="mono">
             {e.estimate ? "≈" : ""}
             {formatMoney({ value: e.amount, currency: billing })}
           </b>
-        </span>
-      ))}
+        );
+        return (
+          <span
+            key={`${e.kind}-${e.billing_month}`}
+            data-lane-event
+            className={cn(
+              styles.event,
+              placed && ALIGN_CLASS[placed.align],
+              tier1 && styles.tier1,
+              e.kind === "pay_by" && e.days < 0 && styles.overdue
+            )}
+            style={{ left: `${e.share * 100}%`, "--lane-color": color } as CSSProperties}
+            title={`${e.iso} · ${formatMonthShortLabel(e.billing_month)}${e.estimate ? ` · ${t("groupPage.creditCardLanes.estimateHint")}` : ""}`}
+          >
+            {/* First tier: kind over the dot, amount under it; second tier: the dot, then amount and
+                kind under the first tier's amount line. */}
+            {tier1 ? null : <em>{kindLabel(e)}</em>}
+            <i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />
+            {amount}
+            {tier1 ? <em>{kindLabel(e)}</em> : null}
+          </span>
+        );
+      })}
       <div className={styles.laneTicks} aria-hidden>
         {axis.ticks.map((tk) => (
-          <span key={tk.iso} style={{ left: `${tk.share * 100}%` }}>
+          <span key={tk.iso} className={tickClass(tk.share)} style={{ left: `${tk.share * 100}%` }}>
             {formatDayMonthShortLabel(tk.iso)}
           </span>
         ))}
@@ -166,7 +208,7 @@ export function CreditCardGroupLanes({ data, loading }: { data: CcGroupLanesResp
           <span className={styles.laneCol} aria-hidden>
             <span className={styles.headTicks}>
               {data.axis.ticks.map((tk) => (
-                <span key={tk.iso} style={{ left: `${tk.share * 100}%` }}>
+                <span key={tk.iso} className={tickClass(tk.share)} style={{ left: `${tk.share * 100}%` }}>
                   {formatDayMonthShortLabel(tk.iso)}
                 </span>
               ))}

@@ -153,13 +153,23 @@
   transform: none;
 }
 
+/* A tick near the axis's end ends at its day, so it stays inside the lane. */
+.headTicks span.tickEnd,
+.laneTicks span.tickEnd {
+  transform: translateX(-100%);
+}
+
 /* One lane: the rail at --rail-y, today dashed across it, the events on it, every label on one of
    two lines (kind over the rail, amount under it). The rail sits in the middle, on the row's centre
-   line beside the card name and figures. */
+   line beside the card name and figures. A lane with a second-tier event grows to hold it. */
 .lane {
   --rail-y: 50%;
   position: relative;
   height: 3.1rem;
+}
+
+.lane.laneTwoTiers {
+  height: 6.2rem;
 }
 
 .rail {
@@ -214,6 +224,18 @@
   transform: translateX(calc(-100% + 5px));
 }
 
+/* A second tier, for an event no side of which keeps clear of the one before it: its dot on the
+   rail, its amount and kind under the first tier's amount line (that order in the markup). */
+.tier1 {
+  top: calc(var(--rail-y) - 5px);
+  height: auto;
+  justify-content: flex-start;
+}
+
+.tier1 i {
+  margin-bottom: calc(1.6rem - 5px);
+}
+
 .dot,
 .ring {
   flex: none;
@@ -260,6 +282,10 @@
   .lane {
     --rail-y: 1.55rem;
     height: 4.1rem;
+  }
+
+  .lane.laneTwoTiers {
+    height: 5.7rem;
   }
 
   .laneTicks {
