@@ -526,13 +526,17 @@ export function lastClosedBillingMonthForAccount(
   if (!last) return null;
   // Walk forward through closes the bank announced whose close day is over. The close day itself
   // still belongs to the closing facturación (the bank closes at the end of it and rolls its list
-  // the night after), even where a close-day purchase already bills next month (Santander).
+  // the night after), even where a close-day purchase already bills next month (Santander). A
+  // month whose statement is on file, its other-currency twin still due (so not statement-closed
+  // above), is closed from its close day on: the statement is the bank's close, and its lines are
+  // not an open cycle's (the previous bill's payment is in its header, not among them).
   // Bounded: an announcement only ever reaches the month after the latest statement.
   const statements = listCcStatementsForAccount(accountId);
   for (let i = 0; i < 3; i++) {
     const candidate = addCalendarMonths(last, 1);
     const close = closeEvidenceForBillingMonth(accountId, candidate, statements);
-    if (close.source === "estimated" || todayIso <= close.close_iso) break;
+    if (close.source === "estimated") break;
+    if (close.source === "statement" ? todayIso < close.close_iso : todayIso <= close.close_iso) break;
     last = candidate;
   }
   return last;

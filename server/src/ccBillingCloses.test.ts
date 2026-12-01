@@ -553,6 +553,45 @@ describe("credit-card close evidence", () => {
     expect(clp.segments!.reduce((sum, x) => sum + x.amount, 0)).toBe(clp.used);
   });
 
+  it("closes the month on its close day once its statement is on file, its dollar twin still due", () => {
+    // The 24/09 close day, with September's peso statement already on file and its dollar twin
+    // still due: the statement is the bank's close, so September is closed (as it is the next day)
+    // and the cupo frame starts after it. The statement prints August's payment in its header, not
+    // as a line: read as an open month, the frame counted August's bill as still owed.
+    vi.setSystemTime(new Date("2026-09-24T15:00:00Z")); // 12:00 Chile on the close day
+    const restoreFx = pinFx("2026-08-20", "2026-10-15", 950);
+    onTestFinished(restoreFx);
+    const sept = insertStatement({
+      source: "vitest 2026-09-24 clp.pdf",
+      date: "24/09/2026",
+      from: "25/08/2026",
+      to: "24/09/2026",
+      currency: "clp",
+      monto: 15_000,
+      nextFrom: "24/09/2026",
+      nextTo: "24/10/2026",
+    });
+    db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(
+      3_476_163,
+      "2026-09-10",
+      sept
+    );
+    insertLine(sept, { date: "03/09/2026", merchant: "SUPERMERCADO VITEST", clp: 10_000 });
+    insertLine(sept, { date: "23/09/2026", merchant: "FARMACIA VITEST", clp: 5_000 });
+
+    expect(lastPdfBillingMonthForAccount(accountId)).toBe("2026-08");
+    expect(lastClosedBillingMonthForAccount(accountId, "2026-09-23")).toBe("2026-08");
+    expect(lastClosedBillingMonthForAccount(accountId, "2026-09-24")).toBe("2026-09");
+    const facturaciones = buildFacturaciones(accountId, ccInstallmentsDbApiPayload(accountId).months);
+    expect(openAndLatestClosedFacturacion(facturaciones)).toMatchObject({
+      open: { billing_month: "2026-10" },
+      latestClosed: { billing_month: "2026-09", facturado: 15_000 },
+    });
+    const clp = buildCcGlanceForAccount(accountId)!.sides[0]!;
+    expect(clp.used).toBe(15_000);
+    expect(clp.segments!.map((s) => [s.kind, s.billing_month, s.amount])).toEqual([["previous", "2026-09", 15_000]]);
+  });
+
   it("routes each feed row by its own cycle, never before the feed's month, and refuses a row without a date", () => {
     // Santander: the next cycle starts ON the close day (the August statement prints 25/08 → 25/08).
     expect(
