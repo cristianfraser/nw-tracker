@@ -284,10 +284,12 @@ export function AppSidebar() {
         n.id !== "rates" &&
         n.id !== "dashboard" &&
         n.id !== "projections" &&
+        n.id !== "calendar" &&
         n.id !== "wealth_percentile" &&
         n.id !== "tax_return"
     ) ?? [];
   const flowsNode = tree?.find((n) => n.id === "flows");
+  const calendarNode = tree?.find((n) => n.id === "calendar");
   const projectionsNode = tree?.find((n) => n.id === "projections");
   const wealthPercentileNode = tree?.find((n) => n.id === "wealth_percentile");
   const taxReturnNode = tree?.find((n) => n.id === "tax_return");
@@ -468,6 +470,18 @@ export function AppSidebar() {
                     <SidebarNavItem
                       node={flowsNode}
                       tourTarget="nav-flows"
+                      depth={0}
+                      openChoices={openChoices}
+                      onToggleOpen={onToggleOpen}
+                      pathname={pathname}
+                      navPayload={navPayload ?? null}
+                      displayUnit={displayUnit}
+                      onPrefetchShape={onPrefetchShape}
+                    />
+                  ) : null}
+                  {calendarNode ? (
+                    <SidebarNavItem
+                      node={calendarNode}
                       depth={0}
                       openChoices={openChoices}
                       onToggleOpen={onToggleOpen}

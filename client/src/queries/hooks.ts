@@ -813,6 +813,19 @@ export function useHeldFlowsOverview(surface: string, unit: DisplayUnit, install
   );
 }
 
+/** The calendar (`GET /api/calendar`): what is coming up, by date, in the display unit. */
+export function useHeldCalendar(surface: string, unit: DisplayUnit, months: number) {
+  return useHeldUnitQuery(
+    {
+      queryKey: queryKeys.calendar(unit, months),
+      queryFn: () => api.calendar(unit, months),
+      ...DISPLAY_UNIT_QUERY_BEHAVIOR,
+    },
+    unit,
+    surface
+  );
+}
+
 export function useCcFacturadoFinancingLinks() {
   return useQuery({
     queryKey: queryKeys.ccFacturadoFinancingLinks(),

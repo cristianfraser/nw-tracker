@@ -10,6 +10,7 @@ const minimalPayload: SidebarNavResponse = {
   dashboard: null,
   net_worth: null,
   flows: null,
+  calendar: null,
   projections: null,
   wealth_percentile: null,
   tax_return: null,

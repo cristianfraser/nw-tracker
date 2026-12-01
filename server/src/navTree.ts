@@ -361,12 +361,13 @@ function buildNetWorthNavGroupNode(options: NavTreeBuildOptions): NavTreeNodeDto
   );
 }
 
-/** Full sidebar layout: dashboard, main asset branches, flows, projections, wealth percentile, rates. */
+/** Full sidebar layout: dashboard, main asset branches, flows, calendar, projections, wealth percentile, rates. */
 export function getSidebarNavPayload(): {
   dashboard: NavTreeNodeDto | null;
   net_worth: NavTreeNodeDto | null;
   main: NavTreeNodeDto[];
   flows: NavTreeNodeDto | null;
+  calendar: NavTreeNodeDto | null;
   projections: NavTreeNodeDto | null;
   wealth_percentile: NavTreeNodeDto | null;
   tax_return: NavTreeNodeDto | null;
@@ -383,6 +384,7 @@ export function getSidebarNavPayload(): {
     net_worth: getNetWorthNavGroupNode(),
     main: mainRoots,
     flows: flowRoots.find((n) => n.slug === "flows") ?? flowRoots[0] ?? null,
+    calendar: linkRoots.find((n) => n.slug === "calendar") ?? null,
     projections: linkRoots.find((n) => n.slug === "projections") ?? null,
     wealth_percentile: linkRoots.find((n) => n.slug === "wealth_percentile") ?? null,
     tax_return: linkRoots.find((n) => n.slug === "tax_return") ?? null,

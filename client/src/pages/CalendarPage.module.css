@@ -1,0 +1,147 @@
+/* The calendar's agenda (`CalendarPage.tsx`): one rendering at every width, a row per day. */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  min-height: var(--row-unit);
+}
+
+.totals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-weight: 400;
+}
+
+.agenda {
+  display: grid;
+  gap: var(--row-gap);
+  min-height: 12rem;
+}
+
+.month {
+  min-width: 0;
+}
+
+.monthHeading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.days,
+.events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A day: its date column (number, weekday initial, «today») beside its lines. */
+.day {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3rem;
+}
+
+.dayNumber {
+  font-weight: 600;
+}
+
+.weekday {
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+}
+
+.when {
+  flex-basis: 100%;
+  color: var(--accent);
+  font-size: var(--font-size-card-meta);
+}
+
+/* A weekend or a holiday: quieter. */
+.offDay .dayNumber {
+  color: var(--muted);
+}
+
+.today .dayNumber {
+  color: var(--accent);
+}
+
+/* An event: kind | name and detail | amount; the name wraps, never widens the page. */
+.event {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  min-height: var(--row-unit);
+}
+
+.kind {
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+}
+
+.kind_in {
+  color: var(--positive);
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* An expected figure (someone promised it): italics, as the flows card's projected figures. */
+.expected {
+  font-style: italic;
+}
+
+.pastDue .name,
+.pastDue .amount,
+.status {
+  color: var(--negative);
+}
+
+.holiday {
+  color: var(--muted);
+}
+
+/* A phone: the kind goes above the name. */
+@media (max-width: 599px) {
+  .event {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "kind kind" "name amount";
+    gap: 0 0.75rem;
+  }
+
+  .kind {
+    grid-area: kind;
+  }
+
+  .name {
+    grid-area: name;
+  }
+
+  .amount {
+    grid-area: amount;
+  }
+}

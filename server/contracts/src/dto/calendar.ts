@@ -1,0 +1,124 @@
+import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
+import type { DisplayUnitCode } from "./core.js";
+import type { Money } from "./flows.js";
+import type { UpcomingPaymentDetailDto } from "./creditCard.js";
+
+/**
+ * What a calendar event is (server `calendar/calendarEvents.ts`, the only place events are made;
+ * docs/calendar-plan.md §2.1). `document` is reserved for a later phase; `arrival` has no source yet.
+ */
+export type CalendarEventKind =
+  /** A facturación's pay-by, what it still owes. */
+  | "card_payment"
+  /** A facturación's close; amount = the bill so far (not a payment). */
+  | "card_close"
+  | "mortgage"
+  /** Gastos comunes, contribuciones (a utility bill later). */
+  | "bill"
+  /** A declared payment listed until a line pays it (`recurring_payments`, manual). */
+  | "declared_payment"
+  /** A declared payment the card charges by itself (inside the card's bill already). */
+  | "automatic_charge"
+  /** An income regime's expected pay. */
+  | "salary"
+  /** Money requested and not landed yet. */
+  | "arrival"
+  /** A Chile bank holiday. */
+  | "holiday"
+  | "document";
+
+/**
+ * How sure a date or an amount is: `fixed` a document states it; `expected` someone promised it
+ * or a rule the app holds says it; `estimated` the app worked it out.
+ */
+export type CalendarCertainty = "fixed" | "expected" | "estimated";
+
+/** `overdue`: a payment unpaid past its date; `late`: money expected in that has not arrived. */
+export type CalendarEventStatus = "upcoming" | "today" | "tomorrow" | "overdue" | "late";
+
+/** What an event is beyond its name: «Próximos pagos»' details, plus the salary's and an arrival's. */
+export type CalendarEventDetail =
+  | UpcomingPaymentDetailDto
+  /** The pay day of a later month: its amount is not projected. */
+  | { kind: "pay_day" }
+  /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */
+  | { kind: "salary"; days_paid: number }
+  | { kind: "arrival"; from_label: string };
+
+export type CalendarEventSourceType =
+  | "upcoming_payment"
+  | "card_facturacion"
+  | "income_projection"
+  | "income_regime"
+  | "pending_arrival"
+  | "holiday_table"
+  | "document_coverage";
+
+export interface CalendarEventDto {
+  /** Stable: «Próximos pagos»' key for a payment, else `<kind>|<source ids>`. */
+  key: string;
+  kind: CalendarEventKind;
+  /** The ISO day the event is for (an overdue payment keeps its own day; the payload places it on today). */
+  date: string;
+  /** A day it happens, or a deadline. */
+  date_kind: "on" | "by";
+  date_certainty: CalendarCertainty;
+  /** Money leaving, arriving, or neither. */
+  direction: "out" | "in" | "none";
+  /** In its own currency (a card's: its billing frame); null for a holiday or a pay day alone. */
+  amount: Money | null;
+  /** `amount` in the payload's unit at today's mid, each currency a card owes converted on its own, to the unit's coin. */
+  amount_in_unit: number | null;
+  amount_certainty: CalendarCertainty | null;
+  /** False: a card close, an automatic charge, a holiday, an amountless pay day. */
+  counts_in_totals: boolean;
+  status: CalendarEventStatus;
+  /** The card, place, employer or declared payment; a holiday's name key (`calendar.holidays.<name>`). */
+  name: string;
+  detail: CalendarEventDetail | null;
+  route_path: string | null;
+  source: { type: CalendarEventSourceType; ref: string };
+}
+
+export interface CalendarDayDto {
+  date: string;
+  /** ISO weekday, Monday first. */
+  weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  /** A Chile bank day (not a weekend, not a holiday). */
+  bank_day: boolean;
+  /** The holiday's name key (`calendar.holidays.<key>`); null on any other day. */
+  holiday: { key: string } | null;
+  /** Σ `amount_in_unit` of the day's events that count, money out and money in, in the unit. */
+  out_total: number;
+  in_total: number;
+  /** Overdue and late first, then money in, then by kind and name. A holiday is the day's `holiday`, not an event here. */
+  events: CalendarEventDto[];
+}
+
+export interface CalendarMonthDto {
+  /** YYYY-MM. */
+  month: string;
+  out_total: number;
+  in_total: number;
+  /** Every day of the month (the grid needs no date maths). */
+  days: CalendarDayDto[];
+}
+
+/**
+ * `GET /api/calendar?unit=&from=YYYY-MM&months=1..12` (default: the current month, 6 months, the
+ * «Próximos pagos» horizon): what is coming up, by date. Past days carry their holiday only; an
+ * overdue payment and a late arrival sit on today.
+ */
+export interface CalendarDto {
+  schema_version: (typeof DTO_SCHEMA_VERSIONS)["calendar"];
+  unit: DisplayUnitCode;
+  /** Chile today (YYYY-MM-DD). */
+  today: string;
+  months: CalendarMonthDto[];
+  /** Today and the six days after it (within the window): Σ of those days' totals, in the unit. */
+  next_seven_days: { out_total: number; in_total: number };
+  /** Unpaid past their date (also on today's day). */
+  overdue: CalendarEventDto[];
+  /** Salaries of the month in progress the server could not simulate (> 0: point to the income page). */
+  income_projection_errors: number;
+}

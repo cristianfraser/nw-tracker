@@ -693,6 +693,19 @@ export function seedNavTree(): void {
       linkExpenseAccounts("flows_expenses_real_estate");
     }
 
+    // What is coming up, by date: right after «Flujos», before «Proyecciones».
+    upsert({
+      slug: "calendar",
+      label: "Calendario",
+      label_i18n_key: "sidebar.calendar",
+      sort_order: 55,
+      route_path: "/calendar",
+      active_prefix: "/calendar",
+      nav_end: false,
+      show_leaf_hyphen: false,
+      sidebar_section: "link",
+    });
+
     upsert({
       slug: "projections",
       label: "Proyecciones",

@@ -666,6 +666,9 @@ export const api = {
     if (days != null) q.set("days", String(days));
     return j<import("./types").FlowsOverviewResponse>(`/api/flows/overview?${q.toString()}`);
   },
+  /** What is coming up, by date: `months` months from the current one. */
+  calendar: (unit: DisplayUnit, months: number) =>
+    j<import("./types").CalendarDto>(`/api/calendar?${new URLSearchParams({ unit, months: String(months) }).toString()}`),
   flowsDepositsReconciliation: (unit: DisplayUnit) =>
     j<import("./types").DepositsReconciliationPayload>(
       `/api/flows/deposits/reconciliation?unit=${encodeURIComponent(unit)}`

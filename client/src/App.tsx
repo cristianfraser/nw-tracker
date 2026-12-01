@@ -79,6 +79,7 @@ const PANEL_SUBROUTE_ELEMENTS: Record<PanelSubrouteSlug, ReactElement> = {
 
 const RatesPage = lazyPage(() => import("./pages/RatesPage"), "RatesPage");
 const ProjectionsPage = lazyPage(() => import("./pages/ProjectionsPage"), "ProjectionsPage");
+const CalendarPage = lazyPage(() => import("./pages/CalendarPage"), "CalendarPage");
 const TaxReturnPage = lazyPage(() => import("./pages/TaxReturnPage"), "TaxReturnPage");
 const WealthPercentilePage = lazyPage(
   () => import("./pages/WealthPercentilePage"),
@@ -165,6 +166,7 @@ function AppTree() {
               <Route path="pl" element={<FlowsPlPage />} />
             </Route>
             <Route path="/rates" element={<RatesPage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/projections" element={<ProjectionsPage />} />
             <Route path="/wealth-percentile" element={<WealthPercentilePage />} />
             <Route path="/tax-return" element={<TaxReturnPage />} />

@@ -163,6 +163,12 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
     liveTick: "keep",
     ...aggregation,
   },
+  /**
+   * The calendar payload (`calendar|<unit>|<from>|<months>`, `calendar/calendarPayload.ts`): the
+   * «Próximos pagos» items (bill rows, declared payments: any table), the cards' facturaciones (an
+   * unpaid foreign part at the live rate), the flows overview's income projection and the holidays.
+   */
+  calendar: { prefix: "calendar|", reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
   /** A checking account's display balance at a date (`checkingCartolaBalances.ts`). */
   checking_balance: { prefix: "checking.balance|", reads: "valuation", accountScoped: true, historicalMarket: false, liveTick: "keep", ...aggregation },
 };
@@ -279,4 +285,9 @@ export function cacheKeyFlowsInputs(rest: string): string {
 
 export function cacheKeyCheckingBalance(accountId: number, asOfYmd: string, cutoff: string): string {
   return `checking.balance|${accountId}|${asOfYmd}|${cutoff}`;
+}
+
+/** The calendar payload for a display unit, a first month (YYYY-MM) and a count of months. */
+export function cacheKeyCalendar(unit: CacheUnit, fromMonth: string, months: number): string {
+  return `calendar|${unit}|${fromMonth}|${months}`;
 }

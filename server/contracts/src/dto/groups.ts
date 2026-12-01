@@ -687,6 +687,8 @@ export interface SidebarNavResponse {
   net_worth: NavTreeNodeDto | null;
   main: NavTreeNodeDto[];
   flows: NavTreeNodeDto | null;
+  /** The calendar page's link (`/calendar`), drawn right after «Flujos». */
+  calendar: NavTreeNodeDto | null;
   projections: NavTreeNodeDto | null;
   wealth_percentile: NavTreeNodeDto | null;
   tax_return: NavTreeNodeDto | null;
