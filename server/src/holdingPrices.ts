@@ -81,8 +81,13 @@ function validPrice(p: number | null | undefined): p is number {
  * on a held day (a Fintual peso fund only), else the display-frame row.
  */
 function fundPriceAt(seriesKey: string, ymd: string, isToday: boolean, now: Date): HoldingPrice | null {
+  // A day after today (the current month's month-end point) reads the newest stored row like
+  // any later day: its session has not happened, so it holds no proxy value and no observado
+  // frame (2026-12-01: the 12-31 point asked for a frame 31 days past the series and threw).
+  const future = !isToday && ymd > chileWallClockAt(now).ymd;
   const proxyApplies =
     isRiskyNorrisProxyMtmSeries(seriesKey) &&
+    !future &&
     (isToday ? shouldUseRiskyNorrisProxyMtm(seriesKey, now) : riskyNorrisProxyAppliesOnYmd(seriesKey, ymd));
   if (proxyApplies) {
     // The basket proxy is built in pesos (the observado frame): only for a peso series.
@@ -115,8 +120,8 @@ function optionPriceAt(h: OptionHolding, ymd: string, underlyingClose: () => num
 }
 
 /** A stored day's price (no live input). */
-function pastPriceUncached(h: InstrumentHolding, ymd: string): HoldingPrice | null {
-  if (h.kind === "fund") return fundPriceAt(h.seriesKey, ymd, false, new Date());
+function pastPriceUncached(h: InstrumentHolding, ymd: string, now: Date = new Date()): HoldingPrice | null {
+  if (h.kind === "fund") return fundPriceAt(h.seriesKey, ymd, false, now);
   // The contracts held on `ymd` are worth the underlying's intrinsic value as traded that day.
   if (h.kind === "option") return optionPriceAt(h, ymd, () => equityAsTradedClose(h.underlying, ymd));
   const ticker = tickerOf(h)!;
@@ -192,7 +197,7 @@ export function holdingPriceAt(
     if (h.kind === "option") return optionPriceAt(h, ymd, () => stockTodayPrice(h.underlying, h.quote, now)?.price ?? null);
     return fundPriceAt(h.seriesKey, ymd, true, now);
   }
-  if (ymd > today || opts?.now !== undefined) return pastPriceUncached(h, ymd);
+  if (ymd > today || opts?.now !== undefined) return pastPriceUncached(h, ymd, now);
   const memo = historyTierMemo<string, HoldingPrice | null>(`holding_price|${instrumentPriceKey(h)}`, PRICE_BY_DAY);
   let p = memo.get(ymd);
   if (p === undefined) {
