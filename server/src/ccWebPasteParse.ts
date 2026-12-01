@@ -1,9 +1,8 @@
 import type { ListingOrder } from "nw-tracker-contracts";
-import { legacyAmountColumn } from "./cards/statementStorage.js";
 import { currencyMinorDigits, isHomeCurrency } from "./displayUnits.js";
 import crypto from "node:crypto";
 import {
-  cardLineKind,
+  cardLineKindOfAmount,
   isCcPaymentMerchant,
   EMPTY_CARD_STATEMENT_HEADER,
   type CardCanonicalLine,
@@ -251,13 +250,11 @@ export function listingStatements(
     const amount = listingLineStoredAmount(line);
     const merchant = line.merchant.trim();
     const canonical: CardCanonicalLine = {
-      kind: cardLineKind({
+      kind: cardLineKindOfAmount({
         installment_flag: false,
         merchant: merchant || null,
-        // The classifier's two slots, as `cc_line_kind_native` feeds them: a dollar line its dollars,
-        // any other its amount as the peso slot (which only decides the sign and the peso rule).
-        amount_clp: legacyAmountColumn(line.currency) === "amount_usd" ? 0 : amount,
-        amount_usd: legacyAmountColumn(line.currency) === "amount_usd" ? amount : null,
+        amount,
+        currency: line.currency,
         statement_currency: statement.currency,
       }),
       transaction_date: line.transaction_date,

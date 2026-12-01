@@ -50,18 +50,14 @@ function Mark({ state }: { state: ShownState }) {
   return <span className={cn(styles.mark, MARK_CLASS[state])} aria-hidden="true" />;
 }
 
-function currencySlotLabel(
-  currency: "clp" | "usd", // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-  t: T
-): string {
-  return currency === "clp" // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-    ? t("importSync.ccStatementCurrencyClp")
-    : t("importSync.ccStatementCurrencyUsd");
+/** A statement column's currency as its code («USD»). */
+function currencySlotLabel(currency: string): string {
+  return currency.toUpperCase();
 }
 
 /** A column's name with its currency slot: «Card 1234 (USD)». */
-function columnName(acc: ImportSyncDocumentAccount, t: T): string {
-  return acc.cc_statement_currency != null ? `${acc.label} (${currencySlotLabel(acc.cc_statement_currency, t)})` : acc.label;
+function columnName(acc: ImportSyncDocumentAccount): string {
+  return acc.cc_statement_currency != null ? `${acc.label} (${currencySlotLabel(acc.cc_statement_currency)})` : acc.label;
 }
 
 function cellLabel(state: ShownState, imported: boolean, account: string, month: string, t: T): string {
@@ -101,7 +97,7 @@ function CoverageCell({
   // Before the column's first document, or after the last one of a column that ends there, there
   // is nothing to have or to miss: an empty cell.
   if (cell.state === "before_first" || cell.state === "after_last") return <td className={cn(styles.cell, className)} />;
-  const name = columnName(acc, t);
+  const name = columnName(acc);
   const label = cellLabel(cell.state, cell.imported, name, month, t);
   const doc = cell.document;
   return (
@@ -155,7 +151,7 @@ function YearHeader({ columns, t }: { columns: AvailableDocumentsColumn[]; t: T 
               <AccountHeaderLink accountId={col.account.account_id} label={col.account.label} />
             </th>
           ) : (
-            <th key={`split-${col.accountId}`} colSpan={2} className={styles.accountCol} scope="colgroup">
+            <th key={`split-${col.accountId}`} colSpan={col.slots.length} className={styles.accountCol} scope="colgroup">
               <AccountHeaderLink accountId={col.accountId} label={col.label} />
             </th>
           )
@@ -166,14 +162,11 @@ function YearHeader({ columns, t }: { columns: AvailableDocumentsColumn[]; t: T 
           {columns.flatMap((col) =>
             col.type !== "cc_split"
               ? []
-              : [
-                  <th key={`${col.accountId}-usd`} className={styles.slotCol} scope="col">
-                    {t("importSync.ccStatementCurrencyUsd")}
-                  </th>,
-                  <th key={`${col.accountId}-clp`} className={styles.slotCol} scope="col">
-                    {t("importSync.ccStatementCurrencyClp")}
-                  </th>,
-                ]
+              : col.slots.map((slot) => (
+                  <th key={`${col.accountId}-${slot.currency}`} className={styles.slotCol} scope="col">
+                    {currencySlotLabel(slot.currency)}
+                  </th>
+                ))
           )}
         </tr>
       ) : null}
@@ -218,7 +211,7 @@ function YearMatrix({
               <th scope="row" className={styles.monthCol}>
                 {formatMonthShortLabel(ym)}
               </th>
-              {columns.map((col) => (col.type === "single" ? cellAt(col.accountIndex) : [cellAt(col.usdIndex), cellAt(col.clpIndex)]))}
+              {columns.map((col) => (col.type === "single" ? cellAt(col.accountIndex) : col.slots.map((slot) => cellAt(slot.index))))}
             </tr>
           );
         })}
@@ -265,7 +258,7 @@ export function AvailableDocumentsTable({
         {(data?.years ?? []).map((year, i) => {
           const incomplete = year.incomplete_columns.map((col) => {
             const c = year.columns[col]!;
-            return `${columnName(accounts[col]!, t)} ${c.imported}/${c.counted}`;
+            return `${columnName(accounts[col]!)} ${c.imported}/${c.counted}`;
           });
           return (
             <OpenRow
@@ -291,7 +284,7 @@ export function AvailableDocumentsTable({
                   columns={columns.filter((col) =>
                     col.type === "single"
                       ? year.columns[col.accountIndex] != null
-                      : year.columns[col.usdIndex] != null || year.columns[col.clpIndex] != null
+                      : col.slots.some((slot) => year.columns[slot.index] != null)
                   )}
                   onOpen={setViewing}
                   t={t}

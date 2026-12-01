@@ -21,7 +21,6 @@ import {
 } from "../globalSyncStale.js";
 import { buildImportSyncDocumentCoveragePayload } from "../importSyncDocumentCoverage.js";
 import {
-  IMPORT_SYNC_DOCUMENT_SLOTS,
   importSyncDocumentContentDisposition,
   importSyncDocumentContentType,
   documentSendFailure,
@@ -84,7 +83,7 @@ function ingestRunsStatusPayload(now: Date) {
 
 /**
  * The file a documents request names: `:accountId` (a positive integer), `:month` (`YYYY-MM`) and
- * `?slot=clp|usd` pick one coverage column and its month's file; malformed → 400, no such column
+ * `?slot=<currency>` pick one coverage column and its month's file; malformed → 400, no such column
  * or no file that month → 404 (`InputError`, answered by the terminal error middleware).
  */
 function documentFileFromReq(req: express.Request): ImportSyncDocumentFile {
@@ -93,11 +92,10 @@ function documentFileFromReq(req: express.Request): ImportSyncDocumentFile {
   const month = String(req.params.month ?? "");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new InputError("month must be YYYY-MM");
   const rawSlot = req.query.slot;
-  let slot: (typeof IMPORT_SYNC_DOCUMENT_SLOTS)[number] | null = null;
+  let slot: string | null = null;
   if (rawSlot !== undefined) {
-    const found = IMPORT_SYNC_DOCUMENT_SLOTS.find((s) => s === rawSlot);
-    if (!found) throw new InputError(`slot must be one of ${IMPORT_SYNC_DOCUMENT_SLOTS.join(", ")}`);
-    slot = found;
+    if (typeof rawSlot !== "string" || !/^[a-z]{3}$/.test(rawSlot)) throw new InputError("slot must be a lowercase currency code");
+    slot = rawSlot;
   }
   return resolveImportSyncDocumentFile(resolveImportSyncDocumentColumn(Number(rawId), slot), month);
 }

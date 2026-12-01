@@ -2,7 +2,7 @@ import { InputError } from "./inputError.js";
 import { cardBillingCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
-import { ccCardGroupOrDefault, ccIssuerBySlug } from "./ccIssuers.js";
+import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { db } from "./db.js";
 import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
@@ -23,7 +23,7 @@ import {
   noteCardLineFinancingLinks,
   withCardLineSession,
 } from "./cards/lineWriteSession.js";
-import { firstCuotaBillingMonth, type CcCuotaPurchaseKind } from "./ccCuotaPurchaseKinds.js";
+import { firstCuotaBillingMonth, untypedFirstCuotaBillingMonth, type CcCuotaPurchaseKind } from "./ccCuotaPurchaseKinds.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
@@ -246,12 +246,8 @@ export function convertStatementLineToInstallmentPurchase(
   }
   if (line.account_id !== accountId) throw new InputError("line does not belong to this account");
   if (line.installment_flag !== 0) throw new InputError("line is already an installment line");
-  // A plan is a contract in its statement's currency, on a card whose issuer sells in cuotas: a
-  // charge converts in the line's own currency (its statement's, one the card bills in).
-  const issuerSlug = ccIssuerSlugForMasterAccount(accountId);
-  const issuer = ccIssuerBySlug(issuerSlug);
-  if (!issuer) throw new Error(`card ${accountId}: unknown issuer «${issuerSlug}»`);
-  if (!issuer.installments) throw new InputError("this card has no purchases in cuotas");
+  // A plan is a contract in its statement's currency: a charge converts in the line's own currency
+  // (its statement's, one the card bills in).
   const amount = line.amount;
   if (amount == null || amount <= 0) throw new InputError("only a charge can be paid in cuotas");
   requireCardCurrency(line.currency, accountId, "convert a line to cuotas");
@@ -291,19 +287,17 @@ export function convertStatementLineToInstallmentPurchase(
       },
       { sourceLineId: lineId }
     );
-    // A line the card feed typed as a cuota purchase (count unknown until now) knows when its first
-    // cuota bills — the rule the feed import applies to the plans it creates itself: «cuota
-    // comercio» at the close after the purchase cycle, «precio contado» at the purchase cycle's own.
-    // The manual guess (the purchase's own cycle) is right for the second only.
-    if (line.cuota_purchase_kind) {
-      db.prepare(`UPDATE cc_installment_purchases SET first_due_month = ? WHERE id = ?`).run(
-        firstCuotaBillingMonth(
-          ccIssuerSlugForMasterAccount(accountId),
-          line.cuota_purchase_kind,
-          billingMonthContainingPurchase(accountId, purchaseDateIso)
-        ),
-        created.id
-      );
+    // Cuota 1 bills when the issuer declares (`CC_ISSUERS[…].first_cuota`): a line the card feed
+    // typed as a cuota purchase (count unknown until now) by its kind — the rule the feed import
+    // applies to the plans it creates itself —, an untyped line by the issuer's timing when every
+    // kind shares it. Otherwise the plan keeps the manual guess (the purchase's own cycle).
+    const issuerSlug = ccIssuerSlugForMasterAccount(accountId);
+    const purchaseCycle = billingMonthContainingPurchase(accountId, purchaseDateIso);
+    const firstDue = line.cuota_purchase_kind
+      ? firstCuotaBillingMonth(issuerSlug, line.cuota_purchase_kind, purchaseCycle)
+      : untypedFirstCuotaBillingMonth(issuerSlug, purchaseCycle);
+    if (firstDue != null && (line.cuota_purchase_kind || firstDue !== purchaseCycle)) {
+      db.prepare(`UPDATE cc_installment_purchases SET first_due_month = ? WHERE id = ?`).run(firstDue, created.id);
     }
     return created;
   });

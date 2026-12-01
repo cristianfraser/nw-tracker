@@ -16,6 +16,7 @@ import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { pairBucketWithFeed } from "./ccFeedMirror.js";
 import { markAnnulledPurchaseManually } from "./ccAnnulledPurchaseManual.js";
 import { setStatementLineCuotas } from "./ccInstallmentManual.js";
+import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { buildLatestMovements } from "./latestMovements.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
@@ -210,10 +211,16 @@ describe("converting one of two identical purchases to cuotas", () => {
           .run(statement, MERCHANT).lastInsertRowid
       );
       const plan = setStatementLineCuotas(usCard, line, 3)!;
-      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
+      // Its issuer bills cuota 1 at the close after the purchase cycle for every kind
+      // (`first_cuota`), so a line the bank did not type is pinned there too.
+      const cycle = billingMonthContainingPurchase(usCard, "2026-05-05");
+      const [y, m] = cycle.split("-").map(Number) as [number, number];
+      const nextCycle = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales, first_due_month FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
         total_amount: 30,
         currency: "usd",
         cuotas_totales: 3,
+        first_due_month: nextCycle,
       });
       expect(() => setStatementLineCuotas(usCard, line, 4)).not.toThrow();
       setStatementLineCuotas(usCard, line, null);

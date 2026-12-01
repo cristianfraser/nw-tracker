@@ -1,4 +1,4 @@
-import { cardLineKind } from "nw-tracker-contracts";
+import { cardLineKind, cardLineKindOfAmount } from "nw-tracker-contracts";
 import type { Database as DatabaseType } from "better-sqlite3";
 
 /**
@@ -22,22 +22,18 @@ export function registerCardLineKindFunction(dbi: DatabaseType): void {
         statement_currency: String(currency ?? ""),
       })
   );
-  // Migration 319: a line stores its amount in its own currency. The same classifier, fed what the
-  // two legacy slots read for it (a dollar line: 0 pesos and its dollars; any other: its amount as
-  // the peso slot, which only decides the sign and the peso section-3 rule).
+  // Migration 319: a line stores its amount in its own currency, classified by its amount and
+  // currency (`cardLineKindOfAmount`).
   dbi.function(
     "cc_line_kind_native",
     { deterministic: true },
-    (flag: unknown, merchant: unknown, amount: unknown, lineCurrency: unknown, currency: unknown) => {
-      const amt = amount == null ? null : Number(amount);
-      const usd = String(lineCurrency ?? "") === "usd";
-      return cardLineKind({
+    (flag: unknown, merchant: unknown, amount: unknown, lineCurrency: unknown, currency: unknown) =>
+      cardLineKindOfAmount({
         installment_flag: Number(flag ?? 0),
         merchant: merchant == null ? null : String(merchant),
-        amount_clp: usd ? 0 : amt,
-        amount_usd: usd ? amt : null,
+        amount: amount == null ? null : Number(amount),
+        currency: String(lineCurrency ?? ""),
         statement_currency: String(currency ?? ""),
-      });
-    }
+      })
   );
 }

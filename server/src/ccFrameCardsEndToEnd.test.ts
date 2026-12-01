@@ -55,9 +55,8 @@ const monthAfter = (ymd: string) => {
 const monthEndOf = (ymd: string) => addDays(`${monthAfter(ymd)}-01`, -1);
 
 // Two closes on consecutive month-ends, the later on last month's last day, and the open cycle
-// this month. Both closes are month-ends on every day of the year: a card's owed walk starts at
-// its first month-end anchor, so a first close that is not one (the same day a month earlier
-// clamps 30 November to 30 October) has no value on its close day.
+// this month. Both closes are month-ends on every day of the year, so the month-end anchors fall on
+// the closes (the same day a month earlier clamps 30 November to 30 October).
 const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
 const CLOSE_1 = addDays(`${CLOSE_2.slice(0, 7)}-01`, -1);
 const PAYMENT_DAY = addDays(CLOSE_1, 10);

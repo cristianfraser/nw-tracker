@@ -22,7 +22,6 @@ import { listImportSyncDocumentAccounts } from "./importSyncDocumentAccounts.js"
 import { buildImportSyncDocumentPathsByMonth } from "./importSyncDocumentFilePath.js";
 import type { CcStatementCoverageCurrency, ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
 
-export const IMPORT_SYNC_DOCUMENT_SLOTS = ["clp", "usd"] as const satisfies readonly CcStatementCoverageCurrency[]; // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
 
 const PREVIEW_KIND_BY_EXTENSION: Record<string, ImportSyncDocumentPreviewKind> = {
   ".pdf": "pdf",
@@ -46,7 +45,7 @@ export function importSyncDocumentContentType(kind: ImportSyncDocumentPreviewKin
 }
 
 /**
- * The one column of `columns` that `(accountId, slot)` names: a card with CLP and USD columns
+ * The one column of `columns` that `(accountId, slot)` names: a card column with a currency
  * needs the slot, a column without a currency takes none. An account with no column is a 404,
  * a slot missing, unexpected or naming no column a 400 / 404 — never a guess.
  */
@@ -66,7 +65,7 @@ export function pickImportSyncDocumentColumn(
   if (withSlot.length !== ofAccount.length) {
     throw new Error(`account ${accountId} mixes document columns with and without a slot`);
   }
-  if (slot == null) throw new InputError(`account ${accountId}'s documents need a slot (clp or usd)`);
+  if (slot == null) throw new InputError(`account ${accountId}'s documents need a slot (a statement currency)`);
   const matches = withSlot.filter((c) => c.cc_statement_currency === slot);
   if (matches.length === 0) throw new InputError(`account ${accountId} has no ${slot} document column`, 404);
   if (matches.length !== 1) throw new Error(`account ${accountId} has ${matches.length} ${slot} document columns`);

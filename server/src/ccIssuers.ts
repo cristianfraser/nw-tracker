@@ -66,8 +66,6 @@ type CcIssuerDef = {
   display_brand: string;
   sort_order: number;
   statement_currencies: CcStatementCurrencies;
-  /** The issuer offers cuota products: a card of an issuer without them has its statements as the whole evidence. */
-  installments: boolean;
   cuota_split: CcCuotaSplit;
   /**
    * Whether the stored statements evidence `cuota_split` (plans whose printed cuotas tell floor from
@@ -124,7 +122,6 @@ export const CC_ISSUERS = [
     slug: "santander",
     display_brand: "Santander",
     statement_currencies: { primary: "clp", secondary: ["usd"] },
-    installments: true,
     cuota_split: "round_half_up_last_absorbs",
     cuota_split_evidenced: true,
     unbilled_listing: true,
@@ -142,7 +139,6 @@ export const CC_ISSUERS = [
     slug: "bci",
     display_brand: "Lider",
     statement_currencies: { primary: "clp", secondary: ["usd"] },
-    installments: true,
     cuota_split: "round_half_up_last_absorbs",
     cuota_split_evidenced: true,
     unbilled_listing: true,
@@ -160,7 +156,6 @@ export const CC_ISSUERS = [
     slug: "cmr",
     display_brand: "CMR",
     statement_currencies: { primary: "clp", secondary: ["usd"] },
-    installments: true,
     cuota_split: "floor_last_absorbs",
     cuota_split_evidenced: false,
     unbilled_listing: false,
@@ -185,7 +180,6 @@ export const CC_ISSUERS = [
     slug: "lonestar",
     display_brand: "Lonestar",
     statement_currencies: { primary: "usd", secondary: [] },
-    installments: true,
     cuota_split: "floor_last_absorbs",
     cuota_split_evidenced: true,
     unbilled_listing: false,
@@ -209,7 +203,6 @@ export const CC_ISSUERS = [
     slug: "euronova",
     display_brand: "Euronova",
     statement_currencies: { primary: "eur", secondary: [] },
-    installments: true,
     cuota_split: "round_half_up_last_absorbs",
     cuota_split_evidenced: true,
     unbilled_listing: false,
@@ -231,7 +224,6 @@ export const CC_ISSUERS = [
     slug: "atlantic",
     display_brand: "Atlantic",
     statement_currencies: { primary: "usd", secondary: ["eur"] },
-    installments: true,
     cuota_split: "floor_last_absorbs",
     cuota_split_evidenced: false,
     unbilled_listing: false,

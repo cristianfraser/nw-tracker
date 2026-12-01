@@ -41,7 +41,7 @@ const BOOT_CATCH_UP_DELAY_MS = 10 * 60_000;
 export type LateDocumentColumnKey = {
   account_id: number;
   document_kind: ImportSyncDocumentKind;
-  /** A cartola's currency (pesos), or the card's statement column (a card with one column: pesos). */
+  /** A cartola's currency (pesos), or the card column's statement currency (a column naming none: pesos). */
   currency: string;
 };
 
@@ -62,7 +62,7 @@ export function lateDocumentColumnKey(acc: ImportSyncDocumentAccount): LateDocum
   return {
     account_id: acc.account_id,
     document_kind: acc.document_kind,
-    // A card without dollar statements has one column, its peso statements.
+    // A card column with no currency is a peso-only card's.
     currency: acc.document_kind === "cc_statement" ? (acc.cc_statement_currency ?? HOME_CURRENCY) : HOME_CURRENCY,
   };
 }

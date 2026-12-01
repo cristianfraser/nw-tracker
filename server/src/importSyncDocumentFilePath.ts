@@ -195,26 +195,39 @@ function periodToIso(periodTo: string | null | undefined): string | null {
   return parseDdMmYyToIso(t);
 }
 
-export function isCcUsdStatementRow(row: {
-  currency?: string | null;
-  layout?: string | null;
-}): boolean {
-  if (String(row.currency ?? "").toLowerCase() === "usd") return true;
-  return String(row.layout ?? "").trim() === "international_usd";
+/** A statement row's currency (its stream's), never its layout: an international statement may bill in any currency. */
+export function ccStatementRowCurrency(row: { currency?: string | null }): string {
+  const c = String(row.currency ?? "").trim().toLowerCase();
+  if (!c) throw new Error("cc_statements row has no currency");
+  return c;
 }
 
-export function ccCreditCardAccountHasUsdStatements(accountId: number): boolean {
-  const row = db
+/**
+ * Whether a statement's PDF is filed in the corpus's dollar folder (`<last4>/usd/`, «tarjeta usd» in
+ * its name): the corpus files peso and dollar statements only, so any other currency throws.
+ */
+function ccStatementFiledAsDollars(row: { currency?: string | null }): boolean {
+  const c = ccStatementRowCurrency(row);
+  if (c !== "usd" && c !== "clp") { // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
+    throw new CcStatementPdfPathError(`a ${c.toUpperCase()} statement has no folder in the PDF corpus (clp/ and usd/ only)`);
+  }
+  return c === "usd"; // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
+}
+
+/**
+ * The currencies a card's statements (not its listings) are in: its coverage columns, one per
+ * currency, the card's billing frame first, then by code.
+ */
+export function ccStatementCoverageCurrencies(accountId: number, frame: string): string[] {
+  const rows = db
     .prepare(
-      `SELECT 1 AS o FROM cc_statements
+      `SELECT DISTINCT lower(currency) AS currency FROM cc_statements
        WHERE account_id = ?
-         AND (currency = 'usd' OR layout = 'international_usd')
          AND trim(source_pdf) != ''
-         AND source_kind NOT IN ('listing_open', 'listing_other')
-       LIMIT 1`
+         AND source_kind NOT IN ('listing_open', 'listing_other')`
     )
-    .get(accountId);
-  return row != null;
+    .all(accountId) as { currency: string }[];
+  return rows.map((r) => r.currency).sort((a, b) => (a === frame ? -1 : b === frame ? 1 : a.localeCompare(b)));
 }
 
 /** Canonical on-disk basename for a CC statement PDF. */
@@ -240,10 +253,7 @@ export function archivedCreditCardStatementPdfFileName(
   const iso = periodToIso(String(row.period_to ?? "").trim());
   const last4 = String(row.card_last4 ?? "").trim();
   if (!iso || !/^\d{4}$/.test(last4)) return null;
-  const cur = String(row.currency ?? "").toLowerCase();
-  const layout = String(row.parser_layout ?? "").trim();
-  const usd = cur === "usd" || layout === "international_usd";
-  const mid = usd ? "estado de cuenta tarjeta usd" : "estado de cuenta tarjeta";
+  const mid = ccStatementFiledAsDollars(row) ? "estado de cuenta tarjeta usd" : "estado de cuenta tarjeta";
   return `${iso} ${mid} ${last4}.pdf`;
 }
 
@@ -277,7 +287,7 @@ export function assertCcStatementSourcePdfBasename(
       `cc_statements.source_pdf=${base}: last4 in filename (${fromName}) != card_last4 (${last4})`
     );
   }
-  const usd = isCcUsdStatementRow(row);
+  const usd = ccStatementFiledAsDollars(row);
   const hasUsdToken = /\btarjeta\s+usd\s+\d{4}\.pdf$/i.test(base);
   if (usd && !hasUsdToken) {
     throw new CcStatementPdfPathError(
@@ -318,12 +328,12 @@ export function requireCcStatementPdfPath(
   }
 ): string {
   assertCcStatementSourcePdfBasename(sourcePdf, row);
-  const abs = resolveCcStatementPdfPath(sourcePdf, { usd: isCcUsdStatementRow(row) });
+  const abs = resolveCcStatementPdfPath(sourcePdf, { usd: ccStatementFiledAsDollars(row) });
   if (!abs) {
     const last4 = ccCardLast4FromSourcePdf(sourcePdf) ?? String(row.card_last4 ?? "").trim();
     const slotDir = resolveCcStatementSlotDir(
       normalizeCcImportCardLast4(last4),
-      isCcUsdStatementRow(row)
+      ccStatementFiledAsDollars(row)
     );
     throw new CcStatementPdfPathError(
       `missing PDF for source_pdf=${basenameOnly(sourcePdf)} (expected under ${slotDir})`
@@ -388,33 +398,18 @@ function ccStatementRowHasPdfOnDisk(row: CcStmtRow): boolean {
   } catch {
     return false;
   }
-  return resolveCcStatementPdfPath(row.source_pdf, { usd: isCcUsdStatementRow(row) }) != null;
+  return resolveCcStatementPdfPath(row.source_pdf, { usd: ccStatementFiledAsDollars(row) }) != null;
 }
 
-function ccRowsForCurrencySlot(
-  rows: CcStmtRow[],
-  slot: "clp" | "usd" | undefined // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-): CcStmtRow[] {
+/** A column's statements: a card with one column (no currency) has statements in one currency only. */
+function ccRowsForCurrencySlot(rows: CcStmtRow[], slot: string | undefined): CcStmtRow[] {
   const pdfs = rows.filter((r) => isCorpusPdfSourceKind(r.source_kind));
-  if (slot == null) return pdfs;
-  return pdfs.filter((r) =>
-    slot === "usd" ? isCcUsdStatementRow(r) : !isCcUsdStatementRow(r)
-  );
+  return slot == null ? pdfs : pdfs.filter((r) => ccStatementRowCurrency(r) === slot);
 }
 
-function pickPrimaryCcStatement(
-  rows: CcStmtRow[],
-  slot?: "clp" | "usd" // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-): CcStmtRow | null {
-  const pdfs = ccRowsForCurrencySlot(rows, slot);
-  if (pdfs.length === 0) return null;
-  const candidates =
-    slot == null
-      ? (() => {
-          const clp = pdfs.filter((r) => !isCcUsdStatementRow(r));
-          return clp.length > 0 ? clp : pdfs;
-        })()
-      : pdfs;
+function pickPrimaryCcStatement(rows: CcStmtRow[], slot?: string): CcStmtRow | null {
+  const candidates = ccRowsForCurrencySlot(rows, slot);
+  if (candidates.length === 0) return null;
   let best: CcStmtRow | null = null;
   let bestHasFile = false;
   for (const row of candidates) {
@@ -480,10 +475,7 @@ function buildCartolaDocumentPathsByMonth(
   return mergeCartolaPathMaps(fromDb, fromJson);
 }
 
-function buildCcDocumentMonthsSet(
-  accountId: number,
-  slot?: "clp" | "usd" // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-): Set<string> {
+function buildCcDocumentMonthsSet(accountId: number, slot?: string): Set<string> {
   const rows = db
     .prepare(
       `SELECT period_to, source_pdf, source_kind, currency, layout FROM cc_statements WHERE account_id = ?`
@@ -498,18 +490,14 @@ function buildCcDocumentMonthsSet(
 
   const months = new Set<string>();
   for (const row of rows) {
-    if (slot === "usd" && !isCcUsdStatementRow(row)) continue;
-    if (slot === "clp" && isCcUsdStatementRow(row)) continue;
+    if (slot != null && ccStatementRowCurrency(row) !== slot) continue;
     const ym = matrixMonthForCcStatement(row);
     if (ym) months.add(ym);
   }
   return months;
 }
 
-function buildCcDocumentPathsByMonth(
-  accountId: number,
-  slot?: "clp" | "usd" // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-): Map<string, string> {
+function buildCcDocumentPathsByMonth(accountId: number, slot?: string): Map<string, string> {
   const rows = db
     .prepare(
       `SELECT source_pdf, source_kind, currency, layout, period_to, card_last4 FROM cc_statements WHERE account_id = ?`

@@ -107,9 +107,9 @@ export function latestCreditCardDisplayedBalance(
     // no purchase). Billing surfaces still show the live number; this is the balance series.
     const walked = ccOwedWalkClpAtYmd(accountId, asOfYmd);
     if (walked) return { value_clp: walked.value_clp, as_of_date: asOfYmd };
-    // No walk (its only anchor is today's: a first close today): a peso card with plans reads the
-    // live billing total, a plan-less one — or one billing in another currency, whose billing total
-    // is no peso value — its stored row (the anchor's peso value), what each read before the walk.
+    // No walk (a peso card whose only anchor is today's: a first close today; a non-peso card walks
+    // from its opening): a peso card with plans reads the live billing total, a plan-less one its
+    // stored row (the anchor's peso value), what each read before the walk.
     if (hasPlans && isHomeCurrency(cardBillingCurrency(accountId))) {
       const live = creditCardBillingBalanceTotalClpAsOf(accountId, asOfYmd);
       if (live && Number.isFinite(live.value_clp)) {

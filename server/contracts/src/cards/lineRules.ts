@@ -171,3 +171,27 @@ export function cardLineKind(line: CardLineKindInput): CardLineKind {
   if (sign < 0) return "card_refund";
   return "card_purchase";
 }
+
+/**
+ * {@link cardLineKind} fed a line's own amount and currency, the one mapping onto its two slots every
+ * writer of a canonical line uses (the `cc_line_kind_native` SQL function, the listing parser, the
+ * demo's statements): a dollar line reads its dollars, a peso line its pesos, and a line in any other
+ * currency its amount as the peso slot — the rules state a peso and a dollar section-3 wording only
+ * (the dollar rule's floors are dollars), so another currency reads by its sign and the peso wording.
+ */
+export function cardLineKindOfAmount(line: {
+  installment_flag: number | boolean;
+  merchant: string | null;
+  amount: number | null;
+  currency: string;
+  statement_currency: string;
+}): CardLineKind {
+  const usd = String(line.currency).toLowerCase() === "usd"; // convention-ok: the line rules state a peso and a dollar section-3 rule
+  return cardLineKind({
+    installment_flag: line.installment_flag,
+    merchant: line.merchant,
+    amount_clp: usd ? 0 : line.amount,
+    amount_usd: usd ? line.amount : null,
+    statement_currency: line.statement_currency,
+  });
+}

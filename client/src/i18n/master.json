@@ -130,8 +130,8 @@
             "es": "EE. UU."
           },
           "text": {
-            "en": "Payroll with 401(k), HSA and a Roth IRA (dividends reinvested); a US credit card; savings in Texas.",
-            "es": "Nómina con 401(k), HSA y una Roth IRA (dividendos reinvertidos); una tarjeta de crédito de EE. UU.; ahorros en Texas."
+            "en": "Payroll with 401(k), HSA and a Roth IRA (dividends reinvested); a US credit card and a euro card kept from a stay in Lisbon, both with purchases in installments; savings in Texas.",
+            "es": "Nómina con 401(k), HSA y una Roth IRA (dividendos reinvertidos); una tarjeta de crédito de EE. UU. y una en euros que quedó de una estadía en Lisboa, ambas con compras en cuotas; ahorros en Texas."
           }
         },
         "chile": {
@@ -858,8 +858,8 @@
             "es": "Una página por grupo y por cuenta"
           },
           "body": {
-            "en": "Investments, cash (a money-market fund in Chile, a savings account in the US), the two rented apartments and their mortgages under Liabilities, the Chilean and US credit cards: each group opens into its accounts, down to a single stock or a card with its statements.",
-            "es": "Inversiones, efectivo (un fondo money market en Chile, una cuenta de ahorro en EE. UU.), los dos departamentos arrendados y sus hipotecas en Pasivos, las tarjetas chilenas y la de EE. UU.: cada grupo se abre en sus cuentas, hasta una acción o una tarjeta con sus estados de cuenta."
+            "en": "Investments, cash (a money-market fund in Chile, a savings account in the US), the two rented apartments and their mortgages under Liabilities, the Chilean, US and euro credit cards: each group opens into its accounts, down to a single stock or a card with its statements.",
+            "es": "Inversiones, efectivo (un fondo money market en Chile, una cuenta de ahorro en EE. UU.), los dos departamentos arrendados y sus hipotecas en Pasivos, las tarjetas chilenas, la de EE. UU. y la en euros: cada grupo se abre en sus cuentas, hasta una acción o una tarjeta con sus estados de cuenta."
           }
         },
         "flows": {
@@ -2497,14 +2497,6 @@
     "availableDocumentsTitle": {
       "en": "Available documents",
       "es": "Documentos disponibles"
-    },
-    "ccStatementCurrencyClp": {
-      "en": "CLP",
-      "es": "CLP"
-    },
-    "ccStatementCurrencyUsd": {
-      "en": "USD",
-      "es": "USD"
     },
     "availableDocumentsEmpty": {
       "en": "No accounts with monthly documents configured.",

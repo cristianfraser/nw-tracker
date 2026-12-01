@@ -122,13 +122,15 @@ describe("importSyncDocumentFilePath", () => {
         currency: "usd",
       })
     ).toBe("2026-03-26 estado de cuenta tarjeta usd 4141.pdf");
-    expect(
+    // Filed by currency, never by layout: an international statement in euros has no corpus folder.
+    expect(() =>
       archivedCreditCardStatementPdfFileName({
         period_to: "26/03/2026",
         card_last4: "4141",
+        currency: "eur",
         parser_layout: "international_usd",
       })
-    ).toBe("2026-03-26 estado de cuenta tarjeta usd 4141.pdf");
+    ).toThrow(/no folder in the PDF corpus/);
   });
 
   it("resolves CC statement PDF from legacy slot when card dir is empty", () => {

@@ -1,7 +1,8 @@
 # One statement model per card currency («streams»)
 
-Status: plan, 2026-12-01. Follows `docs/card-billing-frame-plan.md` (as built). Nothing of this
-document is built yet.
+Status: built, 2026-12-01 (S0–S6; «As built» below). Follows `docs/card-billing-frame-plan.md`.
+The rules as they stand are in `.claude/rules/cards.md`; the sections before «As built» are the plan
+as written.
 
 ## Decisions (the owner's, 2026-11-30)
 
@@ -155,11 +156,37 @@ the stored layout value `international_usd` (a document-layout fact, read only t
 5. The group ledger and historial merges read the old row shape in about twenty places; the
    reshape transform covers each.
 
-## Open questions
+## Open questions (answered)
 
 1. Where the census finds frame statements with no printed total that count their twin's lines,
-   may those months move to the one-model value?
+   may those months move to the one-model value? Yes: the census found one such facturación on the
+   home copy; under one model it bills its own lines only and its month moved (the twin's line was
+   counted twice before).
 2. An open cycle whose other-currency side nets a credit: does that stream read zero (the primary
-   rule, per stream) or negative (like a closed statement in credit)? Answered after S2's review:
-   both — the displayed facturado reads zero per stream, every balance (anchors, the open roll,
-   a provisional close's balance, what «Próximos pagos» reckons the open row owes from) the net.
+   rule, per stream) or negative (like a closed statement in credit)? Both — the displayed
+   facturado reads zero per stream, every balance (anchors, the open roll, a provisional close's
+   balance, what «Próximos pagos» reckons the open row owes from) the net.
+
+## As built
+
+| Wave | Commit | What deviated from the plan |
+|---|---|---|
+| S0 | `53d81618` Card stream gates: reconcile replay, stream census, reshape for the parity diff | — |
+| S1R | `fd0498da` One statement reconcile: the rules follow the document's layout, cuota lines count the same in every currency | The 14 dollar `statement_other` statements with the `compact` layout reconcile by the national rules; the replay showed no verdict change (they are not gate-enforced). |
+| S1 | `700b9d10` Card streams S1: one open bucket per card currency and billing month; review fixes `9a5b96c6` | Migration 398 (buckets per currency, lines moved by `statement_id`) and 399 (a moved line's evidence states its money). A bucket whose statement is not coming is settled by the bucket rule (`cards/bucketsNotComing.ts`), not in the plan. |
+| S2 | `8bd9a11b` Card streams S2: every card currency is built by one statement model; the per-currency split is gone; review fixes `360767c2` | A credit is billed as printed or as its lines sum; the open-month clamp only shapes the display (question 2); a stale bucket is read once, in the open month. |
+| S3b | `87e8ee1a` Card streams S3b: a cuota plan is in its statement's currency, any currency the card bills in; review fixes `002e8dc5` | Landed before S3a. One rate per facturación row and stream; converted parts add exactly (apportioned); the plan tail ends at zero. |
+| S3a | `c84d9edb` Card streams S3a: a facturación row serves one object per card currency; API version 2; review fixes `ca127015`, `57417ffe` | Migration 400 rewrote the stored cupo verdicts to `streams`. A group's ledger rows and historial bars are built in the display unit from each member's streams (a stream natively in the unit at its own figures), so a group row is the sum of its streams in the unit and a bar adds up to its row. |
+| S4 | `7be28c98` stream readers say stream, frame and currency; `26453c35` card code reads a line's `amount` and `currency`; review fixes `79661acc` | Became a rename plus a refactor of card code onto a line's `amount` + `currency`; the two-slot view (`legacyAmountSlots`) stays only where a stored format or a source needs it. A line's re-import identity carries its amount in every currency; one fingerprint path for stored rows. Left as a follow-up: the expense pipeline's `amount_usd_at_expense`, `installment_total_clp` and `clp_rate_source`, to become a neutral `values` map by unit (as `lineMoney.ts` serves on the wire) and an `installment_total` `Money`. |
+| S5 | `de47d2e6` Demo: cuota plans on the dollar card and a euro card paid from the US checking | The demo's US chapter has three cards with cuotas (peso, `lonestar`, `euronova`). Its review moved the walk rule: a non-peso card's owed walk starts from zero on its opening eve (its first line or plan), so a plan is debt from its purchase day before the card's first anchor; peso-frame cards keep the billing balance there (the walk from zero moves the home copy's cards on those days). The `installments` issuer flag went (every issuer sells cuotas); a hand conversion takes the issuer's first-cuota timing when every kind shares it; import-sync coverage columns follow the statements' currencies. |
+| S6 | (this documentation) | — |
+
+## Before deploying
+
+- On the home server, the owner runs `npm run audit:cc-parse -w nw-tracker-ingest`, then
+  `npm run audit:cc-parse -w nw-tracker-ingest -- --adopt`: the reconcile changed (S1R), so the parser
+  version changed.
+- On the main checkout, a corpus re-import check (`npm run import:cc-parsed -w nw-tracker-server --
+  --dry-run`): it must rewrite no statement.
+- The demo needs regenerating at its next release (`npm run release:demo`); no new market asset
+  is needed.

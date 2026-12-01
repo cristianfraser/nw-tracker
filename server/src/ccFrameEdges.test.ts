@@ -172,8 +172,8 @@ afterAll(() => {
 });
 
 describe("a card with no walk on file, valued in other units", () => {
-  it("a dollar card reads its dollars in dollars, and its dollars at today's debt-side rate in pesos and euros", () => {
-    expect(ccOwedByCurrencyAtYmd(dollarNoWalk, TODAY)).toBeNull();
+  it("a dollar card with no anchor walks from its opening: its dollars in dollars, and at today's debt-side rate in pesos and euros", () => {
+    expect(ccOwedByCurrencyAtYmd(dollarNoWalk, TODAY)!.owed).toEqual({ usd: 130 });
     const v = accountTodayValue(dollarNoWalk)!;
     expect(v.native_currency).toBe("usd");
     expect(v.native_value).toBe(130);

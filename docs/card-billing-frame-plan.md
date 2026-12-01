@@ -3,6 +3,8 @@
 Status: built, 2026-11-30 (waves 0–5; see «As built» at the end). The sections before it are the
 plan as decided, kept as the record. Follows `docs/any-currency-plan.md` (whose «Remaining
 work» left the card billing frame in pesos by design) and `docs/holdings-cards-plan.md`.
+Superseded shapes — `facturado_foreign`, `CcOwedByCurrency.frame` + `foreign`, plans in the frame
+currency, one mixed open bucket — were replaced by streams: `docs/card-statement-streams-plan.md`.
 
 ## Decision
 

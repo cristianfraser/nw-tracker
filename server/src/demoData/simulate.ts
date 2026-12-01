@@ -1011,7 +1011,6 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     const card = cardOf(key);
     if (!isAbroadCard(card)) throw new Error(`demo: a plan abroad on the Chilean card ${key}`);
     const issuer = ccIssuerBySlug(card.issuer)!;
-    if (!issuer.installments) throw new Error(`demo: ${card.issuer} sells no cuotas`);
     const currency = cardCurrencies(card)[0]!;
     const principal = cents(p.amount);
     const r = p.monthlyRatePct / 100;

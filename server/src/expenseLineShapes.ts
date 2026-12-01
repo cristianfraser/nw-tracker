@@ -6,7 +6,6 @@
  */
 import type { FlowCcExpenseLineRow, Money } from "nw-tracker-contracts/dto/flows";
 import { lineAmount } from "./lineMoney.js";
-import { isHomeCurrency } from "./displayUnits.js";
 
 /**
  * The line this step reads: a finished line, wire or server-side (the server's carries the
@@ -23,8 +22,8 @@ export type ExpenseLineShapeRules = {
   isGastosRefundLine: (line: ShapeLine) => boolean;
   /** A card credit the user can name (or un-name) the purchase of (`cardRefundLinks.ts`). */
   isLinkableCardRefund: (line: ShapeLine) => boolean;
-  /** Whether the card's issuer sells in cuotas (`CC_ISSUERS[…].installments`). */
-  cardSellsInCuotas: (accountId: number) => boolean;
+  /** The card's billing frame (`cardBillingCurrency`): a line in it can become a plan. */
+  cardBillingCurrency: (accountId: number) => string;
 };
 
 function isNotaCreditoExcludedLine(line: ShapeLine): boolean {
@@ -86,12 +85,12 @@ export function withExpenseLineShapes<L extends ShapeLine>(
       // Only a line of the open cycle (the card feed or a paste) or one the bank lists in cuotas without
       // the count asks for a cuota count; a statement's one-shot line is settled as printed (user
       // decision 2026-11-08, the pre-F12 rule).
-      // A plan is billed in pesos (`total_amount`), on a card whose issuer sells in cuotas.
+      // A line converts in its own currency, offered for the card's frame (a hand-made plan's): a
+      // Chilean card's dollar side bills no cuotas (the bank prints none on that statement).
       can_make_installment:
         isPlainCardPurchase(line) &&
         (line.cuota_purchase_kind != null || line.web_paste === true) &&
-        isHomeCurrency(lineAmount(line).currency) &&
-        rules.cardSellsInCuotas(line.account_id),
+        lineAmount(line).currency === rules.cardBillingCurrency(line.account_id),
       can_link_refund: rules.isLinkableCardRefund(line),
       can_edit_installment:
         line.source === "cc" && line.installment_source === "manual" && line.installment_purchase_id != null,

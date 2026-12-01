@@ -15,10 +15,11 @@ import {
 } from "./importSyncDocumentCoverage.js";
 import {
   CcStatementPdfPathError,
-  ccCreditCardAccountHasUsdStatements,
+  ccStatementCoverageCurrencies,
+  ccStatementRowCurrency,
   hasImportSyncDocumentForMonth,
-  isCcUsdStatementRow,
 } from "./importSyncDocumentFilePath.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 
 function coveragePayload() {
   try {
@@ -126,14 +127,14 @@ describe("importSyncDocumentCoverage", () => {
     expect(hasImportSyncDocumentForMonth(acc, row.period_month)).toBe(true);
   });
 
-  it("emits CLP and USD columns for cards with USD statements", () => {
+  it("emits one column per statement currency of each card, its frame first", () => {
     const payload = coveragePayload();
     if (!payload) return;
     for (const accountId of listCreditCardMasterAccountIds()) {
       const cols = payload.accounts.filter((a) => a.account_id === accountId);
-      if (ccCreditCardAccountHasUsdStatements(accountId)) {
-        expect(cols).toHaveLength(2);
-        expect(cols.map((c) => c.cc_statement_currency).sort()).toEqual(["clp", "usd"]);
+      const currencies = ccStatementCoverageCurrencies(accountId, cardBillingCurrency(accountId));
+      if (currencies.length > 1 || (currencies.length === 1 && currencies[0] !== "clp")) {
+        expect(cols.map((c) => c.cc_statement_currency)).toEqual(currencies);
       } else {
         expect(cols).toHaveLength(1);
         expect(cols[0]?.cc_statement_currency).toBeUndefined();
@@ -167,9 +168,7 @@ describe("importSyncDocumentCoverage", () => {
             }[];
           const row = rows.find((r) => {
             if (matrixMonthForCcStatement(r) !== rowMonth) return false;
-            if (acc.cc_statement_currency === "usd") return isCcUsdStatementRow(r);
-            if (acc.cc_statement_currency === "clp") return !isCcUsdStatementRow(r);
-            return true;
+            return acc.cc_statement_currency == null || ccStatementRowCurrency(r) === acc.cc_statement_currency;
           });
           expect(row).toBeDefined();
           expect(matrixMonthForCcStatement(row!)).toBe(rowMonth);

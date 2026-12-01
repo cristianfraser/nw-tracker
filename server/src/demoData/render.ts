@@ -22,12 +22,11 @@ import {
   CARD_PARSED_STATEMENT_COLUMNS,
   EMPTY_CARD_STATEMENT_HEADER,
   canonicalStatementsFromParsedRecords,
-  cardLineKind,
+  cardLineKindOfAmount,
   type CardCanonicalLine,
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
 import { ccIssuerBySlug } from "../ccIssuers.js";
-import { legacyAmountColumn } from "../cards/statementStorage.js";
 import { isHomeCurrency } from "../displayUnits.js";
 import type { CcListingParseResult } from "../ccWebPasteParse.js";
 import type { BankListingFacts } from "../movementListingFacts.js";
@@ -199,15 +198,13 @@ function abroadStatement(s: CardStatement, card: CardDef): CardCanonicalStatemen
   let i = 0;
   const line = (day: Ymd, merchant: string, amount: number, installment: CardCanonicalLine["installment"], rawSuffix = ""): CardCanonicalLine => {
     const id = `demo|${card.last4}|${s.currency}|${s.close}|${i++}`;
-    const slot = legacyAmountColumn(s.currency);
     return {
-      kind: cardLineKind({
+      // The import's own classifier for a line in its currency (`cc_line_kind_native`).
+      kind: cardLineKindOfAmount({
         installment_flag: installment != null,
         merchant,
-        // The classifier's two slots, as `cc_line_kind_native` feeds them: a dollar line its dollars,
-        // any other its amount as the peso slot (which only decides the sign and the peso rule).
-        amount_clp: slot === "amount_usd" ? 0 : amount,
-        amount_usd: slot === "amount_usd" ? amount : null,
+        amount,
+        currency: s.currency,
         statement_currency: s.currency,
       }),
       transaction_date: day,

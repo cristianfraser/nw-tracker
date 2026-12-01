@@ -41,7 +41,7 @@ import { getAggregationCached } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { convertCurrency, convertFlow, type CurrencyCode } from "./rates.js";
-import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { convertValue } from "./valueConvert.js";
 import { assertValuationCurrency } from "./valuationValue.js";
 
@@ -112,7 +112,12 @@ function assertPesoValuationAnchors(accountId: number, where: string): void {
 /**
  * What the card owes in each currency at `asOfYmd`, walked from the newest anchor on or before it
  * — strictly before when `strictlyBefore` (today's stamp is derived from this, so the walk for
- * that date must never start at it). Null before the first anchor.
+ * that date must never start at it). With no such anchor a card billing in another currency than
+ * pesos walks from zero on the eve of its opening (`cardOpeningEve`: its first dated line or plan),
+ * so a line or a plan is debt from its own day in its own currency; null before the opening and for
+ * a card with nothing on file. A peso-frame card reads null before its first anchor: its readers
+ * take the billing balance there (`creditCardBillingBalanceTotalClpAsOf`), which the walk from zero
+ * does not reproduce (the home copy's cards move on the days before their first anchor).
  */
 export function ccOwedByCurrencyAtYmd(
   accountId: number,
@@ -127,7 +132,7 @@ export function ccOwedByCurrencyAtYmd(
         d: string | null;
       }
     ).d;
-    if (d == null) return null;
+    if (d == null) return ccOwedFromOpening(accountId, frame, asOfYmd);
     const anchor = nativeAnchorAt(accountId, frame, d);
     const adj = postCloseNativeAdjustment(accountId, d, asOfYmd, { includeInstallmentPurchases: true });
     return { owed: sumCcOwed(frame, anchor, adj), as_of_date: d };
@@ -135,7 +140,7 @@ export function ccOwedByCurrencyAtYmd(
   const row = (strict ? stmtClpAnchorBefore : stmtClpAnchorOnOrBefore).get(accountId, asOfYmd) as
     | { as_of_date: string; value_clp: number; currency: string }
     | undefined;
-  if (!row) return null;
+  if (!row) return ccOwedFromOpening(accountId, frame, asOfYmd);
   assertPesoValuationAnchors(accountId, "ccOwedByCurrencyAtYmd");
   assertValuationCurrency(row.currency, frame, "ccOwedByCurrencyAtYmd");
   if (!Number.isFinite(row.value_clp)) return null;
@@ -143,6 +148,27 @@ export function ccOwedByCurrencyAtYmd(
     includeInstallmentPurchases: true,
   });
   return { owed: sumCcOwed(frame, { [frame]: row.value_clp }, adj), as_of_date: row.as_of_date };
+}
+
+/**
+ * The eve of a card's opening: the day before its first dated evidence (a statement line or a cuota
+ * plan's purchase, the walk's own entries), where the walk starts from an implicit zero anchor.
+ * Null for a card with nothing on file.
+ */
+function cardOpeningEve(accountId: number): string | null {
+  let first: string | null = null;
+  for (const e of [...normalizedPostCloseLines(accountId), ...normalizedInstallmentPurchaseEvents(accountId)]) {
+    if (e.amount != null && (first == null || e.iso < first)) first = e.iso;
+  }
+  return first == null ? null : isoAddDays(first, -1);
+}
+
+/** {@link ccOwedByCurrencyAtYmd} with no anchor on file before the date: the walk from zero on the card's opening eve. */
+function ccOwedFromOpening(accountId: number, frame: string, asOfYmd: string): CcOwedByCurrencyMark | null {
+  if (isHomeCurrency(frame)) return null;
+  const eve = cardOpeningEve(accountId);
+  if (eve == null || asOfYmd <= eve) return null;
+  return { owed: postCloseNativeAdjustment(accountId, eve, asOfYmd, { includeInstallmentPurchases: true }), as_of_date: eve };
 }
 
 /**
@@ -328,6 +354,18 @@ type RevaluationPast = {
  * anchors (a card whose billing frame is pesos only — see `assertPesoValuationAnchors`).
  */
 function walkAnchorsBefore(accountId: number, today: string): { as_of_date: string; owed: CcOwedNative }[] {
+  const anchors = storedWalkAnchorsBefore(accountId, today);
+  // A non-peso card's walk starts from zero on its opening eve when its evidence predates its first
+  // anchor (`ccOwedFromOpening`), so those days revalue too.
+  const frame = cardBillingCurrency(accountId);
+  const eve = isHomeCurrency(frame) ? null : cardOpeningEve(accountId);
+  if (eve != null && eve < today && (anchors.length === 0 || eve < anchors[0]!.as_of_date)) {
+    anchors.unshift({ as_of_date: eve, owed: emptyCcOwed(frame) });
+  }
+  return anchors;
+}
+
+function storedWalkAnchorsBefore(accountId: number, today: string): { as_of_date: string; owed: CcOwedNative }[] {
   const frame = cardBillingCurrency(accountId);
   if (ccHasNativeOwedAnchors(accountId)) {
     const rows = db

@@ -6,7 +6,7 @@ import {
 import type { ImportSyncDocumentAccount } from "../../types";
 
 describe("buildAvailableDocumentsColumns", () => {
-  it("groups CLP+USD into one split column (usd then clp sub-columns)", () => {
+  it("groups a card's currency columns into one split column, in the server's order", () => {
     const accounts: ImportSyncDocumentAccount[] = [
       { account_id: 1, label: "Checking", document_kind: "checking_cartola" },
       {
@@ -29,20 +29,22 @@ describe("buildAvailableDocumentsColumns", () => {
     expect(cols[1]).toMatchObject({
       type: "cc_split",
       accountId: 35,
-      clpIndex: 1,
-      usdIndex: 2,
+      slots: [
+        { currency: "clp", index: 1 },
+        { currency: "usd", index: 2 },
+      ],
     });
     expect(cols[2]).toMatchObject({ type: "single", accountIndex: 3 });
     expect(availableDocumentsColumnsHaveSplit(cols)).toBe(true);
   });
 
-  it("keeps single column when card has no USD statements", () => {
+  it("keeps a single column for a card with statements in one currency", () => {
     const accounts: ImportSyncDocumentAccount[] = [
       { account_id: 42, label: "bci 4343", document_kind: "cc_statement" },
+      { account_id: 36, label: "euro card", document_kind: "cc_statement", cc_statement_currency: "eur" },
     ];
     const cols = buildAvailableDocumentsColumns(accounts);
-    expect(cols).toHaveLength(1);
-    expect(cols[0]?.type).toBe("single");
+    expect(cols.map((c) => c.type)).toEqual(["single", "single"]);
     expect(availableDocumentsColumnsHaveSplit(cols)).toBe(false);
   });
 });

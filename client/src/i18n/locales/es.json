@@ -51,7 +51,7 @@
         },
         "us": {
           "label": "EE. UU.",
-          "text": "Nómina con 401(k), HSA y una Roth IRA (dividendos reinvertidos); una tarjeta de crédito de EE. UU.; ahorros en Texas."
+          "text": "Nómina con 401(k), HSA y una Roth IRA (dividendos reinvertidos); una tarjeta de crédito de EE. UU. y una en euros que quedó de una estadía en Lisboa, ambas con compras en cuotas; ahorros en Texas."
         },
         "chile": {
           "label": "Chile",
@@ -335,7 +335,7 @@
         },
         "sidebar": {
           "title": "Una página por grupo y por cuenta",
-          "body": "Inversiones, efectivo (un fondo money market en Chile, una cuenta de ahorro en EE. UU.), los dos departamentos arrendados y sus hipotecas en Pasivos, las tarjetas chilenas y la de EE. UU.: cada grupo se abre en sus cuentas, hasta una acción o una tarjeta con sus estados de cuenta."
+          "body": "Inversiones, efectivo (un fondo money market en Chile, una cuenta de ahorro en EE. UU.), los dos departamentos arrendados y sus hipotecas en Pasivos, las tarjetas chilenas, la de EE. UU. y la en euros: cada grupo se abre en sus cuentas, hasta una acción o una tarjeta con sus estados de cuenta."
         },
         "flows": {
           "title": "A dónde fue la plata",
@@ -869,8 +869,6 @@
   },
   "importSync": {
     "availableDocumentsTitle": "Documentos disponibles",
-    "ccStatementCurrencyClp": "CLP",
-    "ccStatementCurrencyUsd": "USD",
     "availableDocumentsEmpty": "No hay cuentas con documentos mensuales configuradas.",
     "genericUniqueMerchantsTitle": "Comercios Único automático",
     "genericUniqueMerchants": {

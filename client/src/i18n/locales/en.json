@@ -51,7 +51,7 @@
         },
         "us": {
           "label": "US side",
-          "text": "Payroll with 401(k), HSA and a Roth IRA (dividends reinvested); a US credit card; savings in Texas."
+          "text": "Payroll with 401(k), HSA and a Roth IRA (dividends reinvested); a US credit card and a euro card kept from a stay in Lisbon, both with purchases in installments; savings in Texas."
         },
         "chile": {
           "label": "Chile side",
@@ -335,7 +335,7 @@
         },
         "sidebar": {
           "title": "A page for every group and account",
-          "body": "Investments, cash (a money-market fund in Chile, a savings account in the US), the two rented apartments and their mortgages under Liabilities, the Chilean and US credit cards: each group opens into its accounts, down to a single stock or a card with its statements."
+          "body": "Investments, cash (a money-market fund in Chile, a savings account in the US), the two rented apartments and their mortgages under Liabilities, the Chilean, US and euro credit cards: each group opens into its accounts, down to a single stock or a card with its statements."
         },
         "flows": {
           "title": "Where the money went",
@@ -869,8 +869,6 @@
   },
   "importSync": {
     "availableDocumentsTitle": "Available documents",
-    "ccStatementCurrencyClp": "CLP",
-    "ccStatementCurrencyUsd": "USD",
     "availableDocumentsEmpty": "No accounts with monthly documents configured.",
     "genericUniqueMerchantsTitle": "Automatic One-off merchants",
     "genericUniqueMerchants": {

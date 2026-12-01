@@ -80,6 +80,8 @@ export function cardPaymentMoney(t: CardPaymentTransfer): { amount: Money; value
     };
     if (!isHomeCurrency(t.currency) && !isHomeCurrency(t.counter_currency)) {
       const clpRaw = referenceAmountAtMid(t.amount, t.currency, HOME_CURRENCY, t.occurred_on);
+      // Optional by design: with no rate on file for the day the row has no pesos, and its value in
+      // pesos reads null on the wire, as any line's (`lineConvertedIn`).
       if (clpRaw != null) values[HOME_CURRENCY] = { value: Math.round(clpRaw), rate_source: "day" };
     }
     return { amount: { value: t.amount, currency: t.currency }, values };
@@ -91,7 +93,8 @@ export function cardPaymentMoney(t: CardPaymentTransfer): { amount: Money; value
       values: { clp: { value: t.amount, rate_source: "native" }, ...(usd != null ? { usd: { value: usd, rate_source: "day" as const } } : {}) },
     };
   }
-  // A payment in a foreign currency (from a cash account holding it): its own amount, and pesos at the day's mid.
+  // A payment in a foreign currency (from a cash account holding it): its own amount, and pesos at
+  // the day's mid — none when no rate is on file for the day (optional, as above).
   const clpRaw = referenceAmountAtMid(t.amount, t.currency, HOME_CURRENCY, t.occurred_on);
   const clp = clpRaw == null ? null : Math.round(clpRaw);
   return {

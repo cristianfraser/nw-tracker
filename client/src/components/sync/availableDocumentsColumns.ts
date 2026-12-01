@@ -10,15 +10,15 @@ export type AvailableDocumentsSplitColumn = {
   type: "cc_split";
   accountId: number;
   label: string;
-  usdIndex: number;
-  clpIndex: number;
+  /** One sub-column per statement currency, in the server's order (the card's billing frame first). */
+  slots: { currency: string; index: number }[];
 };
 
 export type AvailableDocumentsColumn =
   | AvailableDocumentsSingleColumn
   | AvailableDocumentsSplitColumn;
 
-/** One table column, or one card column with USD + CLP sub-columns. */
+/** One table column, or one card column with a sub-column per statement currency. */
 export function buildAvailableDocumentsColumns(
   accounts: ImportSyncDocumentAccount[]
 ): AvailableDocumentsColumn[] {
@@ -26,20 +26,22 @@ export function buildAvailableDocumentsColumns(
   let i = 0;
   while (i < accounts.length) {
     const acc = accounts[i]!;
-    const next = accounts[i + 1];
-    if (
-      acc.cc_statement_currency === "clp" && // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
-      next?.account_id === acc.account_id &&
-      next.cc_statement_currency === "usd" // convention-ok: the statement PDF corpus is filed in clp/ and usd/ folders per card
+    let end = i + 1;
+    while (
+      acc.cc_statement_currency != null &&
+      accounts[end]?.account_id === acc.account_id &&
+      accounts[end]!.cc_statement_currency != null
     ) {
+      end += 1;
+    }
+    if (end - i > 1) {
       cols.push({
         type: "cc_split",
         accountId: acc.account_id,
         label: acc.label,
-        clpIndex: i,
-        usdIndex: i + 1,
+        slots: accounts.slice(i, end).map((a, k) => ({ currency: a.cc_statement_currency!, index: i + k })),
       });
-      i += 2;
+      i = end;
       continue;
     }
     cols.push({ type: "single", accountIndex: i, account: acc });

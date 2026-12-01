@@ -1,7 +1,9 @@
-/** The import-sync coverage matrix's columns: one per cartola account, one or two per card. */
+/** The import-sync coverage matrix's columns: one per cartola account, one per statement currency of each card. */
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
-import { ccCreditCardAccountHasUsdStatements } from "./importSyncDocumentFilePath.js";
+import { ccStatementCoverageCurrencies } from "./importSyncDocumentFilePath.js";
+import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
 
@@ -13,8 +15,9 @@ function accountLabel(accountId: number): string {
 }
 
 /**
- * The checking and cuenta vista cartola columns, then each card master: a card with a USD
- * statement has a CLP and a USD column (`cc_statement_currency`), any other card one column.
+ * The checking and cuenta vista cartola columns, then each card master: one column per currency
+ * its statements are in (`cc_statement_currency`, the billing frame first), one column with none
+ * for a peso-only card or a card with no statement yet.
  */
 export function listImportSyncDocumentAccounts(): ImportSyncDocumentAccount[] {
   const accounts: ImportSyncDocumentAccount[] = [];
@@ -36,24 +39,19 @@ export function listImportSyncDocumentAccounts(): ImportSyncDocumentAccount[] {
   }
   for (const accountId of listCreditCardMasterAccountIds()) {
     const label = accountLabel(accountId);
-    if (ccCreditCardAccountHasUsdStatements(accountId)) {
+    const currencies = ccStatementCoverageCurrencies(accountId, cardBillingCurrency(accountId));
+    if (currencies.length === 0) {
+      accounts.push({ account_id: accountId, label, document_kind: "cc_statement" });
+      continue;
+    }
+    // A peso-only card's one column names no currency (its links and late-document keys as they were).
+    const named = currencies.length > 1 || !isHomeCurrency(currencies[0]!);
+    for (const currency of currencies) {
       accounts.push({
         account_id: accountId,
         label,
         document_kind: "cc_statement",
-        cc_statement_currency: "clp",
-      });
-      accounts.push({
-        account_id: accountId,
-        label,
-        document_kind: "cc_statement",
-        cc_statement_currency: "usd",
-      });
-    } else {
-      accounts.push({
-        account_id: accountId,
-        label,
-        document_kind: "cc_statement",
+        ...(named ? { cc_statement_currency: currency } : {}),
       });
     }
   }

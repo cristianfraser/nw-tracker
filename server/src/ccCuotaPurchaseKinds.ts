@@ -16,7 +16,7 @@
  * (`first_cuota_bills`), mapped back to these kinds by `cardListingLines.ts`.
  */
 
-import { ccIssuerBySlug, type CcIssuerSlug } from "./ccIssuers.js";
+import { ccIssuerBySlug, type CcFirstCuotaTiming, type CcIssuerSlug } from "./ccIssuers.js";
 
 export type CcCuotaPurchaseKind = "cuota_comercio" | "precio_contado";
 
@@ -29,7 +29,22 @@ export function firstCuotaBillingMonth(
   kind: CcCuotaPurchaseKind,
   purchaseCycleMonth: string
 ): string {
-  if (ccIssuerBySlug(issuer)!.first_cuota[kind] === "purchase_cycle") return purchaseCycleMonth;
+  return billingMonthForTiming(ccIssuerBySlug(issuer)!.first_cuota[kind], purchaseCycleMonth);
+}
+
+/**
+ * Billing month of cuota 1 for a purchase converted to cuotas by hand from a line the bank did not
+ * type (`cuota_purchase_kind` null): the issuer's timing when it is the same for every kind (a
+ * card whose cuota 1 always bills at the next close, `lonestar`), else null — the kind decides and
+ * the plan keeps the manual guess (the purchase's own cycle, `purchaseFirstDueYm`).
+ */
+export function untypedFirstCuotaBillingMonth(issuer: CcIssuerSlug, purchaseCycleMonth: string): string | null {
+  const { cuota_comercio, precio_contado } = ccIssuerBySlug(issuer)!.first_cuota;
+  return cuota_comercio === precio_contado ? billingMonthForTiming(cuota_comercio, purchaseCycleMonth) : null;
+}
+
+function billingMonthForTiming(timing: CcFirstCuotaTiming, purchaseCycleMonth: string): string {
+  if (timing === "purchase_cycle") return purchaseCycleMonth;
   const [y, m] = purchaseCycleMonth.split("-").map(Number) as [number, number];
   const next = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
   return `${next.y}-${String(next.m).padStart(2, "0")}`;
