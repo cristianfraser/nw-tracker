@@ -19,7 +19,7 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  padding: 0.55rem 0;
+  padding: 0.3rem 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -153,34 +153,36 @@
   transform: none;
 }
 
-/* One lane: the rail under the first label line, today dashed, the events over it. Every lane is
-   two tiers tall, whether or not an event of its own drops to the second, so the rows of a list
-   are one height whatever their dates. */
+/* One lane: the rail at --rail-y, today dashed across it, the events on it, every label on one of
+   two lines (kind over the rail, amount under it). The rail sits in the middle, on the row's centre
+   line beside the card name and figures. */
 .lane {
+  --rail-y: 50%;
   position: relative;
-  height: 4.7rem;
+  height: 3.1rem;
 }
 
 .rail {
   position: absolute;
   left: 0;
   right: 0;
-  top: 1.55rem;
+  top: var(--rail-y);
   border-top: 1px solid var(--hairline);
 }
 
 .today {
   position: absolute;
-  top: 0.2rem;
+  top: calc(var(--rail-y) - 1.35rem);
   height: 2.7rem;
   border-left: 1px dashed var(--muted);
   opacity: 0.6;
 }
 
-/* An event: kind over the dot, amount under it, centred on its day (held inside at the edges). */
+/* An event: kind over the dot, amount under it, centred on its day (held inside at the edges) and
+   on the rail. */
 .event {
   position: absolute;
-  top: 0;
+  top: calc(var(--rail-y) - 1.55rem);
   height: 3.1rem;
   display: flex;
   flex-direction: column;
@@ -210,18 +212,6 @@
 .alignEnd {
   align-items: flex-end;
   transform: translateX(calc(-100% + 5px));
-}
-
-/* A second tier for an event right after another: its dot on the rail, its amount and kind under
-   the first tier's amount line (that order in the markup), in the room every lane keeps. */
-.tier1 {
-  height: auto;
-  justify-content: flex-start;
-  padding-top: calc(1.55rem - 5px);
-}
-
-.tier1 i {
-  margin-bottom: 0.9rem;
 }
 
 .dot,
@@ -268,7 +258,8 @@
   }
 
   .lane {
-    height: 5.7rem;
+    --rail-y: 1.55rem;
+    height: 4.1rem;
   }
 
   .laneTicks {

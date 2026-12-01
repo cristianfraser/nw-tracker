@@ -65,16 +65,27 @@ function CupoCell({ cupo, billing, withTotal }: { cupo: CcGroupLaneCardDto["cupo
 const BLANK = "\u00a0";
 
 /** Where a label sits against its dot: centred, or held inside the lane at either edge. */
-function edgeClass(share: number): string | undefined {
+/** Events closer than this share of the axis would overlap if both were centred on their days. */
+const NEAR_SHARE = 0.16;
+
+/**
+ * Which way an event's labels run from its dot: centred, or — held inside at the lane's edges, and
+ * apart from a near neighbour — ending at the dot (the earlier of two near events) or starting at it
+ * (the later one), so every amount stays on one line.
+ */
+function alignClass(prev: number | null, share: number, next: number | null): string | undefined {
   if (share < 0.08) return styles.alignStart;
   if (share > 0.92) return styles.alignEnd;
+  if (prev != null && share - prev < NEAR_SHARE) return styles.alignStart;
+  if (next != null && next - share < NEAR_SHARE) return styles.alignEnd;
   return undefined;
 }
 
 /**
  * A card's lane: the shared date axis with today marked and each event on its day — a close
  * (ring) and the pay-bys (filled), kind over the dot, amount under it. Two events closer than a
- * label's width go on two tiers so their labels never overlap (layout only).
+ * label's width turn their labels away from each other (the earlier ends at its dot, the later
+ * starts at its own), so every amount stays on one line (layout only).
  */
 function Lane({
   card,
@@ -87,11 +98,6 @@ function Lane({
 }) {
   const { t } = useTranslation();
   const color = `rgb(${card.color_rgb})`;
-  const placed: { e: CcGroupLaneEventDto; tier: 0 | 1 }[] = [];
-  for (const e of card.events) {
-    const prev = placed[placed.length - 1];
-    placed.push({ e, tier: prev != null && prev.tier === 0 && e.share - prev.e.share < 0.16 ? 1 : 0 });
-  }
   const kindLabel = (e: CcGroupLaneEventDto) =>
     e.kind === "close"
       ? t("accountDetail.creditCard.glance.closes")
@@ -102,21 +108,23 @@ function Lane({
     <div className={styles.lane}>
       <div className={styles.rail} />
       <div className={styles.today} style={{ left: `${axis.today_share * 100}%` }} />
-      {placed.map(({ e, tier }) => (
+      {card.events.map((e, i) => (
         <span
           key={`${e.kind}-${e.billing_month}`}
-          className={cn(styles.event, tier === 1 && styles.tier1, edgeClass(e.share), e.kind === "pay_by" && e.days < 0 && styles.overdue)}
+          className={cn(
+            styles.event,
+            alignClass(card.events[i - 1]?.share ?? null, e.share, card.events[i + 1]?.share ?? null),
+            e.kind === "pay_by" && e.days < 0 && styles.overdue
+          )}
           style={{ left: `${e.share * 100}%`, "--lane-color": color } as CSSProperties}
           title={`${e.iso} · ${formatMonthShortLabel(e.billing_month)}${e.estimate ? ` · ${t("groupPage.creditCardLanes.estimateHint")}` : ""}`}
         >
-          {/* Tier 0: kind over the dot, amount under it; tier 1: the dot, then amount and kind under it. */}
-          {tier === 0 ? <em>{kindLabel(e)}</em> : null}
+          <em>{kindLabel(e)}</em>
           <i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />
           <b className="mono">
             {e.estimate ? "≈" : ""}
             {formatMoney({ value: e.amount, currency: billing })}
           </b>
-          {tier === 1 ? <em>{kindLabel(e)}</em> : null}
         </span>
       ))}
       <div className={styles.laneTicks} aria-hidden>
