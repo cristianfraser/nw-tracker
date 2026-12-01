@@ -116,7 +116,7 @@ but its frame: a declared secondary, or a currency a line is in.
 | Surface | Native (card frame; same in every unit) | Display unit (changes with the picker) |
 |---|---|---|
 | Card page: glance, cupo, facturaciones, month detail, cuotas por facturación, active purchases, historial chart (month and day), facturación modal totals | Everything. Foreign sides show their own amount with the frame figure beside it («€40,00 (US$43,12)») | Only the account header and the valuation / performance blocks, as on any account page |
-| Lane of one card (group page, Liabilities) | Owed per side, the frame total, cupo bar, last bill, next payment, cuota segments | One line under the frame total, «≈ value in the unit», when the unit is not the frame (`owed_in_unit`, the card's value today as its page header states it) |
+| Lane of one card (group page, Liabilities) | Owed per side, the frame total, cupo bar, last bill, next payment, cuota segments | The owed cell's main figure, when the unit is not the frame: `owed_in_unit` on top, what the card owes in its own currencies under it (user decision 2026-11-30) |
 | Lanes total row | — | Total owed, cuotas ahead, next payment; cupo only when every card has one |
 | Group «Upcoming payments» by month | Each card's part in its frame | The month total |
 | Home «Próximos pagos» | Each row's amount and «de X» billed, in the card's frame (other sources keep their own currency) | The month total; the row's hover hint, as today |

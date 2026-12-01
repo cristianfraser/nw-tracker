@@ -29,9 +29,10 @@ function OwedSplit({ owed, plain }: { owed: readonly CcGlanceAmountDto[]; plain:
 }
 
 /**
- * The owed figure in `currency` (a lane: its card's billing currency; the total row: the display
- * unit), with its split per currency under it when there is more than one, and a lane's value in
- * the display unit on a quiet line («≈ value») when the server sends one.
+ * The owed figure: the display unit's value on top. A lane whose card bills in another currency
+ * sends that value (`inUnit`), and what the card owes in its own currencies goes under it; a lane
+ * already in the unit (and the total row) shows `owedTotal`, with its split per currency under it
+ * only when there is more than one.
  */
 function OwedCell({
   owedTotal,
@@ -47,17 +48,17 @@ function OwedCell({
   inUnit?: { value: number; unit: string } | null;
 }) {
   const { t } = useTranslation();
+  const converted = inUnit != null;
   return (
     <span className={cn(styles.owed, "mono")}>
-      <b>{formatMoney({ value: owedTotal, currency })}</b>
-      {owed.length > 1 ? (
+      {converted ? (
+        <b title={t("groupPage.creditCardLanes.owedInUnitHint")}>{formatMoney({ value: inUnit.value, currency: inUnit.unit })}</b>
+      ) : (
+        <b>{formatMoney({ value: owedTotal, currency })}</b>
+      )}
+      {converted || owed.length > 1 ? (
         <span className={styles.split}>
           <OwedSplit owed={owed} plain={plain} />
-        </span>
-      ) : null}
-      {inUnit != null ? (
-        <span className={styles.split} title={t("groupPage.creditCardLanes.owedInUnitHint")}>
-          ≈ {formatMoney({ value: inUnit.value, currency: inUnit.unit })}
         </span>
       ) : null}
     </span>
