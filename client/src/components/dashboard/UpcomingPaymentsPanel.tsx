@@ -44,7 +44,7 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
       <span className={styles.dueWord}>
         {item.due_kind === "on" ? t("dashboard.ccUpcoming.payOnDay") : t("dashboard.ccUpcoming.payByDay")}
       </span>{" "}
-      <span className="mono">{day}</span>
+      <span className={`mono ${styles.dueDay}`}>{day}</span>
       {suffix}
     </span>
   );
@@ -168,7 +168,8 @@ function ItemLabel({ item }: { item: UpcomingPaymentItemDto }) {
       : item.card?.is_provisional_close
         ? t("accountDetail.creditCard.provisionalCloseHint")
         : null;
-  const hint = [item.detail ? detailText(t, item.detail) : null, asterisk].filter((s) => s != null).join(" · ");
+  // The name may end in «…» on a narrow tile, so the hover starts with it whole.
+  const hint = [item.name, item.detail ? detailText(t, item.detail) : null, asterisk].filter((s) => s != null).join(" · ");
   return (
     <span title={hint || undefined}>
       {word ? `${word} · ` : ""}
@@ -192,7 +193,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
     : t("dashboard.ccUpcoming.incomingExpectedHint", { date: item.date });
   const estimated = item.amount_certainty === "estimated";
   const label = (
-    <span title={t(`calendar.kinds.${item.kind}`)}>
+    <span title={`${t(`calendar.kinds.${item.kind}`)} · ${item.name}`}>
       {t(`calendar.kinds.${item.kind}`)} · {item.name}
     </span>
   );
@@ -214,7 +215,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
           </span>
         ) : (
           <span className="muted" title={dateHint}>
-            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className="mono">{day}</span>
+            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
             {suffix}
           </span>
         )}
@@ -303,10 +304,15 @@ function UpcomingMonthCards({
             <span className="mono">{formatCurrency(month.total, unit)}</span>
           </div>
           <dl className={styles.lines}>
-            {month.incoming.map((item) => (
-              <IncomingLine key={item.key} item={item} unit={unit} />
-            ))}
-            {month.items.map((item) => (
+            {month.order.map((row) => {
+              if (row.kind === "incoming") {
+                const item = month.incoming.find((i) => i.key === row.key);
+                if (!item) throw new Error(`upcoming payments: incoming row ${row.key} not in its month`);
+                return <IncomingLine key={item.key} item={item} unit={unit} />;
+              }
+              const item = month.items.find((i) => i.key === row.key);
+              if (!item) throw new Error(`upcoming payments: payment row ${row.key} not in its month`);
+              return (
               <div key={item.key} className={styles.paymentLine}>
                 <dt className="muted">
                   {item.route_path ? (
@@ -325,7 +331,8 @@ function UpcomingMonthCards({
                   <AmountCell item={item} unit={unit} />
                 </dd>
               </div>
-            ))}
+              );
+            })}
           </dl>
         </div>
       ))}

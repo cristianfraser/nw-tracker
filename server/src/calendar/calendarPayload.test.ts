@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { db } from "../db.js";
-import { withUpcomingIncoming } from "./upcomingIncoming.js";
+import { mergedOrder, withUpcomingIncoming } from "./upcomingIncoming.js";
+import type { UpcomingIncomingDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { InputError } from "../inputError.js";
 import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
@@ -117,5 +118,18 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
     const baseTotal = base.months.find((m) => m.pay_month === MONTH)?.total ?? 0;
     expect(month.total).toBe(baseTotal);
     expect(buildCalendarEvents(TODAY, calendarRange(MONTH, 1, TODAY)).events.some((e) => e.key === `arrival|${soon}`)).toBe(true);
+  });
+
+  it("orders a month's payments and money coming in as one list: past due first, then by day, money in first on a day", () => {
+    const payment = (key: string, due: string, overdue = false) =>
+      ({ key, due_iso: due, overdue }) as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
+    const incoming = (key: string, date: string, status: UpcomingIncomingDto["status"] = "upcoming") =>
+      ({ key, date, status }) as unknown as UpcomingIncomingDto;
+    const order = mergedOrder(
+      [payment("card-10", "2026-12-10"), payment("hoa-20", "2026-12-20"), payment("card-old", "2026-11-28", true), payment("div-11", "2026-12-11")],
+      [incoming("salary-30", "2026-12-30"), incoming("arrival-11", "2026-12-11"), incoming("arrival-late", "2026-11-29", "late")]
+    );
+    expect(order.map((r) => r.key)).toEqual(["card-old", "arrival-late", "card-10", "arrival-11", "div-11", "hoa-20", "salary-30"]);
+    expect(order.find((r) => r.key === "salary-30")!.kind).toBe("incoming");
   });
 });

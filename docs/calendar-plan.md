@@ -405,6 +405,8 @@ overview inputs).
 - Editing an event on the calendar. Declared payments keep their form; the calendar links to it.
 - An ICS export or reminders by mail / push.
 - Any balance, flow or valuation effect of a pending arrival.
+- Deliveries of goods bought online: planned apart in `docs/deliveries-plan.md` (a `delivery`
+  event kind fed by store mails and carrier tracking).
 
 ## 3. Phases
 

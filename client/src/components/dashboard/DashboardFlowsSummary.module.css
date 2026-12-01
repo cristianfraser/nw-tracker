@@ -114,6 +114,14 @@
   min-width: 0;
 }
 
+/* A payment's name stays on one line: a long one ends in «…», whole on hover. */
+.paymentLine dt > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A faint leader from the payment's name to its date. An empty box's baseline is its bottom
    edge, so the line sits on the text's baseline, lifted a little to its middle. */
 .paymentLine dt::after {
@@ -186,6 +194,14 @@
 /* «hasta el» / «el» before the day: well dimmer than the (already muted) day number. */
 .dueWord {
   opacity: 0.4;
+}
+
+/* The day of the month in a two-digit box, right-aligned, so «el» / «hasta el» line up down the
+   list whether the day is 8 or 20. */
+.dueDay {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: right;
 }
 
 /* An amount no document states yet: in italics, at full color like a stated one. */

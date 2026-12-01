@@ -32,12 +32,40 @@ export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, 
   }
   const incomingOf = (month: string): UpcomingIncomingDto[] =>
     (byMonth.get(month) ?? []).sort(compareCalendarEvents).map(incomingDto);
-  const months = block.months.map((m) => ({ ...m, incoming: incomingOf(m.pay_month) }));
+  const months = block.months.map((m) => {
+    const incoming = incomingOf(m.pay_month);
+    return { ...m, incoming, order: mergedOrder(m.items, incoming) };
+  });
   for (const month of byMonth.keys()) {
-    if (!months.some((m) => m.pay_month === month)) months.push({ pay_month: month, total: 0, items: [], incoming: incomingOf(month) });
+    if (!months.some((m) => m.pay_month === month)) {
+      const incoming = incomingOf(month);
+      months.push({ pay_month: month, total: 0, items: [], incoming, order: mergedOrder([], incoming) });
+    }
   }
   months.sort((a, b) => a.pay_month.localeCompare(b.pay_month));
   return { ...block, months };
+}
+
+type UpcomingMonth = UpcomingPaymentsDto["months"][number];
+
+/**
+ * A month's rows in one list, by the calendar's rule: what is past due first (an overdue payment, a
+ * late arrival or salary), then by day, money in before payments on the same day; payments keep the
+ * order «Próximos pagos» gave them among themselves.
+ */
+export function mergedOrder(items: UpcomingMonth["items"], incoming: UpcomingIncomingDto[]): UpcomingMonth["order"] {
+  type Row = { kind: "payment" | "incoming"; key: string; pastDue: boolean; date: string; index: number };
+  const rows: Row[] = [
+    ...items.map((it, index) => ({ kind: "payment" as const, key: it.key, pastDue: it.overdue, date: it.due_iso, index })),
+    ...incoming.map((it, index) => ({ kind: "incoming" as const, key: it.key, pastDue: it.status === "late", date: it.date, index })),
+  ];
+  rows.sort(
+    (a, b) =>
+      Number(b.pastDue) - Number(a.pastDue) ||
+      a.date.localeCompare(b.date) ||
+      (a.kind === b.kind ? a.index - b.index : a.kind === "incoming" ? -1 : 1)
+  );
+  return rows.map(({ kind, key }) => ({ kind, key }));
 }
 
 function incomingDto(e: CalendarEventDto): UpcomingIncomingDto {

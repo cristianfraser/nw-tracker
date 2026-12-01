@@ -145,7 +145,18 @@ export type UpcomingPaymentsDto = {
    * `incoming`: money expected in that month (arrivals still pending, the month in progress'
    * expected salary), as the calendar builds them; a late one sits in the current month.
    */
-  months: { pay_month: string; total: number; items: UpcomingPaymentItemDto[]; incoming: UpcomingIncomingDto[] }[];
+  months: {
+    pay_month: string;
+    total: number;
+    items: UpcomingPaymentItemDto[];
+    incoming: UpcomingIncomingDto[];
+    /**
+     * Every row of the month in the order to draw them, payments and money coming in together: an
+     * overdue payment or a late arrival first, then by day, money in before payments on one day.
+     * Each names its row in `items` or `incoming` by key.
+     */
+    order: { kind: "payment" | "incoming"; key: string }[];
+  }[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];
 };
