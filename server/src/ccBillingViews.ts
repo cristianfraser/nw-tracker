@@ -444,13 +444,94 @@ export type CcFacturacionBarParts = {
   others: { currency: string; amount: number | null; billing_amount: number | null }[];
 };
 
+/** One facturación row's plan cuotas per stream: in each stream's currency and as the row counts them in the frame. */
+export type RowStreamCuotas = { cuotas: Map<string, number>; frameCuota: number; cuotaInFrame: Map<string, number> };
+
+function rowStreamCuotas(accountId: number, frame: string, row: CcFacturacionRow): RowStreamCuotas {
+  const cuotas = facturacionRowPlanCuotasByStream(accountId, row);
+  const frameCuota = cuotas.get(frame) ?? 0;
+  if (frameCuota < 0) {
+    throw new Error(`Account ${accountId}: facturación ${row.billing_month}'s other streams' cuotas (in the frame) exceed its cuota a pagar ${row.cuota_a_pagar}`);
+  }
+  const cuotaInFrame = new Map<string, number>([[frame, frameCuota]]);
+  for (const [currency, c] of cuotas) {
+    if (currency !== frame) cuotaInFrame.set(currency, facturacionRowStreamCuotaInFrame(accountId, row, currency, c, frame));
+  }
+  const cuotasTotal = sumInCurrency([...cuotaInFrame.values()], frame);
+  if (cuotasTotal !== (row.cuota_a_pagar ?? 0)) {
+    throw new Error(`Account ${accountId}: facturación ${row.billing_month}'s streams bill ${cuotasTotal} of cuotas in the frame, its cuota a pagar is ${row.cuota_a_pagar}`);
+  }
+  return { cuotas, frameCuota, cuotaInFrame };
+}
+
 /**
- * The served rows of a card's facturaciones (rates applied) and their historial bars' parts. Each row's
- * streams: the frame stream (its facturado, its own cuotas, its «deuda en cuotas»), then every other
- * stream that has anything in the row (a figure or a rate), in the card's stream order. Asserted on every row: Σ
- * `billing_amount` = `facturado_total` (when the row states one), Σ every stream's cuotas in the frame (at
- * the rate the row shows that stream at, `facturacionRowStreamCuotaInFrame`) = `cuota_a_pagar`, and Σ
- * the streams' «deuda en cuotas» in the frame = the row's.
+ * One facturación's bar parts, from the same per-stream frame figures as its row: a stream's cuotas
+ * are in the bar exactly when they are in `facturado_total`, i.e. when the stream bills in the row
+ * (the frame stream: a `facturado`; any other: a `billing_amount`, which holds its cuotas). A stream
+ * whose cuotas bill with no statement of its currency in the month (no billing amount) is in neither.
+ * Asserted: the bar's segments add up to `facturado_total` whenever the row states one.
+ */
+export function facturacionBarPartsOf(accountId: number, frame: string, row: CcFacturacionRow, rc: RowStreamCuotas): CcFacturacionBarParts {
+  const cuotasInBar: number[] = row.facturado != null ? [rc.frameCuota] : [];
+  const others: CcFacturacionBarParts["others"] = [];
+  for (const entry of row.facturado_foreign) {
+    if (entry.currency === frame) throw new Error(`Facturación ${row.billing_month} lists its frame ${frame} as a foreign side`);
+    if (entry.amount == null && entry.billing_amount == null) continue;
+    const c = rc.cuotas.get(entry.currency) ?? 0;
+    const inFrame = rc.cuotaInFrame.get(entry.currency) ?? 0;
+    if (entry.billing_amount != null) cuotasInBar.push(inFrame);
+    others.push({
+      currency: entry.currency,
+      // A stream with no cuotas keeps its figures as they are (nothing to take out).
+      amount: entry.amount == null || c === 0 ? entry.amount : roundToCurrency(entry.amount - c, entry.currency),
+      billing_amount: entry.billing_amount == null || inFrame === 0 ? entry.billing_amount : roundToCurrency(entry.billing_amount - inFrame, frame),
+    });
+  }
+  const cuotas = sumInCurrency(cuotasInBar, frame);
+  const streamsTotal = sumInCurrency([row.facturado ?? 0, ...row.facturado_foreign.map((f) => f.billing_amount ?? 0)], frame);
+  const parts: CcFacturacionBarParts = {
+    billing_month: row.billing_month,
+    facturado_total: row.facturado_total,
+    streams_total: streamsTotal,
+    frame_facturado: row.facturado,
+    frame_cuotas: rc.frameCuota > 0 ? rc.frameCuota : null,
+    cuotas: cuotas > 0 ? cuotas : null,
+    others,
+  };
+  if (row.facturado_total != null) {
+    const barTotal = sumInCurrency(
+      [
+        cuotas,
+        row.facturado != null ? row.facturado - rc.frameCuota : 0,
+        ...others.map((o) => o.billing_amount ?? 0),
+      ],
+      frame
+    );
+    if (barTotal !== row.facturado_total) {
+      throw new Error(`Account ${accountId}: facturación ${row.billing_month}'s bar adds up to ${barTotal} in the frame, its total is ${row.facturado_total}`);
+    }
+  }
+  return parts;
+}
+
+/**
+ * The historial bars' parts of a card's facturaciones (rates applied), without the served rows: what
+ * a caller drawing only bars reads (the daily historial), so it never builds the rows' «deuda en
+ * cuotas» readers. The same parts {@link servedFacturaciones} returns.
+ */
+export function facturacionBarParts(accountId: number, rows: readonly CcFacturacionRow[]): CcFacturacionBarParts[] {
+  const frame = cardBillingCurrency(accountId);
+  return rows.map((row) => facturacionBarPartsOf(accountId, frame, row, rowStreamCuotas(accountId, frame, row)));
+}
+
+/**
+ * The served rows of a card's facturaciones (rates applied) and their historial bars' parts
+ * ({@link facturacionBarParts}). Each row's streams: the frame stream (its facturado, its own cuotas,
+ * its «deuda en cuotas»), then every other stream that has anything in the row (a figure or a rate),
+ * in the card's stream order. Asserted on every row: Σ `billing_amount` = `facturado_total` (when the
+ * row states one), Σ every stream's cuotas in the frame (at the rate the row shows that stream at,
+ * `facturacionRowStreamCuotaInFrame`) = `cuota_a_pagar`, Σ the streams' «deuda en cuotas» in the
+ * frame = the row's, and the bar's segments = `facturado_total`.
  */
 export function servedFacturaciones(
   accountId: number,
@@ -461,16 +542,9 @@ export function servedFacturaciones(
   const servedRows: CcFacturacionServedRow[] = [];
   const bars: CcFacturacionBarParts[] = [];
   for (const row of rows) {
-    const cuotas = facturacionRowPlanCuotasByStream(accountId, row);
-    const frameCuota = cuotas.get(frame) ?? 0;
-    if (frameCuota < 0) {
-      throw new Error(`Account ${accountId}: facturación ${row.billing_month}'s other streams' cuotas (in the frame) exceed its cuota a pagar ${row.cuota_a_pagar}`);
-    }
+    const rc = rowStreamCuotas(accountId, frame, row);
+    const { cuotas, frameCuota } = rc;
     const deuda = deudaOf(row);
-    const cuotaInFrame = new Map<string, number>([[frame, frameCuota]]);
-    for (const [currency, c] of cuotas) {
-      if (currency !== frame) cuotaInFrame.set(currency, facturacionRowStreamCuotaInFrame(accountId, row, currency, c, frame));
-    }
     const { facturado: _f, facturado_foreign, ...rest } = row;
     const streams: CcFacturacionStream[] = [
       {
@@ -483,7 +557,6 @@ export function servedFacturaciones(
         rate_source: null,
       },
     ];
-    const others: CcFacturacionBarParts["others"] = [];
     const currencies = [...facturado_foreign.map((f) => f.currency), ...cuotas.keys(), ...(deuda?.keys() ?? [])];
     for (const currency of new Set(currencies)) {
       if (currency === frame) continue;
@@ -503,34 +576,13 @@ export function servedFacturaciones(
       if ([stream.facturado, stream.billing_amount, stream.cuota_a_pagar, stream.deuda_en_cuotas, stream.rate].some((v) => v != null)) {
         streams.push(stream);
       }
-      if (entry.amount != null || entry.billing_amount != null) {
-        const inFrame = cuotaInFrame.get(currency) ?? 0;
-        others.push({
-          currency,
-          // A stream with no cuotas keeps its figures as they are (nothing to take out).
-          amount: entry.amount == null || c === 0 ? entry.amount : roundToCurrency(entry.amount - c, currency),
-          billing_amount: entry.billing_amount == null || inFrame === 0 ? entry.billing_amount : roundToCurrency(entry.billing_amount - inFrame, frame),
-        });
-      }
     }
     const streamsTotal = sumInCurrency(streams.map((st) => st.billing_amount ?? 0), frame);
     if (row.facturado_total != null && streamsTotal !== row.facturado_total) {
       throw new Error(`Account ${accountId}: facturación ${row.billing_month}'s streams bill ${streamsTotal} in the frame, its total is ${row.facturado_total}`);
     }
-    const cuotasTotal = sumInCurrency([...cuotaInFrame.values()], frame);
-    if (cuotasTotal !== (row.cuota_a_pagar ?? 0)) {
-      throw new Error(`Account ${accountId}: facturación ${row.billing_month}'s streams bill ${cuotasTotal} of cuotas in the frame, its cuota a pagar is ${row.cuota_a_pagar}`);
-    }
     servedRows.push({ ...rest, streams });
-    bars.push({
-      billing_month: row.billing_month,
-      facturado_total: row.facturado_total,
-      streams_total: streamsTotal,
-      frame_facturado: row.facturado,
-      frame_cuotas: frameCuota > 0 ? frameCuota : null,
-      cuotas: row.cuota_a_pagar,
-      others,
-    });
+    bars.push(facturacionBarPartsOf(accountId, frame, row, rc));
   }
   return { rows: servedRows, bars };
 }
@@ -561,6 +613,17 @@ function facturacionDeudaByStreamReader(accountId: number): (row: CcFacturacionR
     }
     return new Map([...byStream].map(([currency, p]) => [currency, p.native] as const));
   };
+}
+
+/**
+ * A facturación's «deuda en cuotas» per stream as a figure of the card's billing frame (each stream's
+ * frame value of `ccCupoFrame(...).cupoAfterCloseByStream`, to the frame's coin): what a reader holding
+ * only the served streams (their native figures) needs to take one stream out of the row's total.
+ */
+export function facturacionDeudaFrameByStream(accountId: number, billingMonth: string): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
+  const byStream = ccCupoFrame(accountId, planScheduleMonthsForStream(accountId, frame)).cupoAfterCloseByStream(billingMonth);
+  return new Map([...byStream].map(([currency, p]) => [currency, roundToCurrency(p.frame, frame)] as const));
 }
 
 /**

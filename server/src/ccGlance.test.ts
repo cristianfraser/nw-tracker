@@ -284,6 +284,71 @@ describe("ccGlanceFromInputs", () => {
     expect(usd.segments!.reduce((s, x) => s + x.amount, 0)).toBe(usd.used);
   });
 
+  describe("previous facturación unpaid, the open cycle nets a credit: the credit is netted against the previous part, the same rule on every side", () => {
+    // The open cycle's credits lower what the previous facturación still owes (the «Próximos pagos»
+    // reckoning); the open cycle's displayed facturado reads 0 in that stream, its net is negative.
+    it("the billing currency's side", () => {
+      // October's 2.000.000 unpaid; November: a 700.000 refund and the 300.000 cuota (nets −400.000).
+      const novemberCredit = { ...november, facturado: 300_000, facturado_total: 350_000 };
+      const inp = inputs({
+        facturaciones: [october, novemberCredit],
+        payments: { paid: { clp: [], usd: [{ date_iso: "2026-11-05", amount: 300 }] }, open_credits: { clp: 700_000, usd: 0 } },
+        owed: owedFrame(-700_000, 50 - 300),
+      });
+      const g = ccGlanceFromInputs({ ...inp, payments: { ...inp.payments, open_net: { clp: -400_000, usd: 50 } } })!;
+      const clp = g.sides[0]!;
+      expect(clp.used).toBe(1_900_000);
+      expect(clp.segments!.map((x) => [x.kind, x.billing_month, x.amount])).toEqual([
+        ["previous", "2026-10", 1_300_000],
+        ["cuotas", "2026-11", 300_000],
+        ["cuotas", "2026-12", 200_000],
+        ["cuotas", "2027-01", 100_000],
+      ]);
+      expect(g.previous!.owed).toEqual([{ currency: "clp", amount: 1_300_000 }]);
+    });
+
+    it("another currency's side, mirrored", () => {
+      // October's US$300 unpaid; November: a US$120 refund in dollars (nets −US$120), pesos as before.
+      const novemberCredit = { ...november, facturado_foreign: usdForeign(0, 0), facturado_total: 900_000 };
+      const inp = inputs({
+        facturaciones: [october, novemberCredit],
+        payments: { paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }], usd: [] }, open_credits: { clp: 0, usd: 120 } },
+        owed: owedFrame(600_000 - 2_000_000, -120),
+      });
+      const g = ccGlanceFromInputs({ ...inp, payments: { ...inp.payments, open_net: { clp: 900_000, usd: -120 } } })!;
+      const usd = g.sides.find((x) => x.currency === "usd")!;
+      expect(usd.used).toBe(180);
+      expect(usd.segments!.map((x) => [x.kind, x.billing_month, x.amount])).toEqual([["previous", "2026-10", 180]]);
+      expect(g.previous!.owed).toEqual([{ currency: "usd", amount: 180 }]);
+    });
+
+    it("another currency's side with cuota plans: the credit nets the previous part, the cuotas stay", () => {
+      // October's US$300 unpaid; November: a US$120 refund and a US$40 dollar cuota (nets −US$80); US$40 more in December.
+      const novemberCredit = { ...november, facturado_foreign: usdForeign(40, 40_000), facturado_total: 940_000 };
+      const inp = inputs({
+        facturaciones: [october, novemberCredit],
+        payments: { paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }], usd: [] }, open_credits: { clp: 0, usd: 120 } },
+        owed: (() => {
+          const o = owedFrame(600_000 - 2_000_000, 0);
+          return withStream(o, owedStream("usd", { facturado: 300, open_cycle_lines: -120, installment_remainder: 80, remaining_cuotas: 2, total: 260 }));
+        })(),
+        streamRemainders: new Map([["usd", [{ billing_month: "2026-11", amount: 40 }, { billing_month: "2026-12", amount: 40 }]]]),
+      });
+      const g = ccGlanceFromInputs({
+        ...inp,
+        openCuotas: new Map([["clp", 300_000], ["usd", 40]]),
+        payments: { ...inp.payments, open_net: { clp: 900_000, usd: -80 } },
+      })!;
+      const usd = g.sides.find((x) => x.currency === "usd")!;
+      expect(usd.used).toBe(260);
+      expect(usd.segments!.map((x) => [x.kind, x.billing_month, x.amount])).toEqual([
+        ["previous", "2026-10", 180],
+        ["cuotas", "2026-11", 40],
+        ["cuotas", "2026-12", 40],
+      ]);
+    });
+  });
+
   it("no open facturación: no block", () => {
     expect(ccGlanceFromInputs(inputs({ facturaciones: [october] }))).toBeNull();
   });

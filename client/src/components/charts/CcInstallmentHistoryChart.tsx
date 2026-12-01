@@ -43,7 +43,7 @@ const BAR_SEGMENTS = [
   },
   {
     dataKey: "other_streams_total",
-    labelKey: "accountDetail.creditCard.chartFacturadoForeign",
+    labelKey: "accountDetail.creditCard.chartFacturadoOtherStreams",
     fill: "#fbbf24",
   },
 ] as const;
@@ -205,7 +205,7 @@ export function CcInstallmentHistoryChart({
       <div style={{ paddingLeft: 12 }}>
         {bar.other_streams_total != null ? (
           <div>
-            {t("accountDetail.creditCard.chartFacturadoForeign")}:{" "}
+            {t("accountDetail.creditCard.chartFacturadoOtherStreams")}:{" "}
             {bar.other_streams != null
               ? `${bar.other_streams.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBilling(bar.other_streams_total, billingCurrency)})`
               : formatCardBilling(bar.other_streams_total, billingCurrency)}

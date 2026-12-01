@@ -10,7 +10,7 @@ import {
   memberLedgerInUnit,
   resolveCcMasterAccountIds,
 } from "./creditCardGroupLedger.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
 import { addMonths } from "./periodReturns.js";
 import { convertCurrency } from "./rates.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
@@ -395,13 +395,20 @@ describe("creditCardGroupLedgerResponse", () => {
       const g = creditCardGroupLedgerResponse(slug, unit);
       expect(g).toMatchObject({ unit, billing_currency: unit });
       const at = (v: number, ymd: string) => roundToCurrency(convertCurrency(v, "clp", unit, ymd < today ? ymd : today, { side: "mid" })!, unit);
-      // A closed facturación: each member's total at the stored mid on that member's close, then summed.
+      // A closed facturación: each member's streams in the unit — a stream billed in the unit at its own
+      // figure, any other's frame amount at the stored mid on that member's close — then summed.
       for (const f of closed) {
         const expected = members.reduce((a, m) => {
           const row = rowOf(m, f.billing_month);
-          return row?.facturado_total == null ? a : a + at(row.facturado_total, row.close_date_iso);
+          if (row?.facturado_total == null) return a;
+          return row.streams.reduce(
+            (b, st) => b + (st.currency === unit ? (st.facturado ?? 0) : st.billing_amount == null ? 0 : at(st.billing_amount, row.close_date_iso)),
+            a
+          );
         }, 0);
-        expect(g.facturaciones!.find((x) => x.billing_month === f.billing_month)!.facturado_total).toBeCloseTo(expected, 6);
+        const got = g.facturaciones!.find((x) => x.billing_month === f.billing_month)!;
+        expect(got.facturado_total).toBeCloseTo(expected, 6);
+        expect(got.facturado_total).toBe(sumInCurrency(got.streams.map((st) => st.billing_amount ?? 0), unit));
       }
       // What is ahead: today's mid.
       expect(g.totals.total_remaining_principal).toBeCloseTo(
@@ -500,5 +507,37 @@ describe("a group whose members bill in different currencies", () => {
     expect(eur.streams[1]).toMatchObject({ facturado: 50 });
     expect(eur.streams[1]!.billing_amount).not.toBe(45_000);
     expect(eur.streams[1]!.rate).not.toBe(900);
+    // The row's totals are its streams' sum in the unit: a dollar-billed amount shown in dollars is its dollars.
+    expect(out.facturado_total).toBe(out.streams[0]!.billing_amount);
+    expect(eur.facturado_total).toBe(sumInCurrency([eur.streams[0]!.billing_amount!, eur.streams[1]!.billing_amount!], "eur"));
+  });
+
+  it("a dollar stream with cuotas and «deuda en cuotas» counts its own dollars in the row's totals in dollars", () => {
+    // 900.000 pesos of which 300.000 cuotas and 1.000.000 owed in pesos; US$50 billed at 900 of which US$20 cuotas and US$100 owed (90.000 in the frame).
+    const base = row(900_000, usdForeign(50, 45_000, 900));
+    const served1: CcFacturacionServedRow = {
+      ...served({ ...base, facturado_total: 945_000, cuota_a_pagar: 318_000, deuda_en_cuotas: 1_090_000 }, "clp"),
+      streams: [
+        { currency: "clp", facturado: 900_000, cuota_a_pagar: 300_000, deuda_en_cuotas: 1_000_000, billing_amount: 900_000, rate: null, rate_source: null },
+        { currency: "usd", facturado: 50, cuota_a_pagar: 20, deuda_en_cuotas: 100, billing_amount: 45_000, rate: 900, rate_source: "paid" },
+      ],
+    };
+    const out = memberLedgerInUnit(ledgerStub({ account_id: 2, billing_currency: "clp", facturaciones: [served1] }), "usd", today).facturaciones![0]!;
+    expect(out.streams).toHaveLength(1);
+    expect(out.streams[0]).toMatchObject({
+      currency: "usd",
+      facturado: sumInCurrency([midClpToUsd(900_000), 50], "usd"),
+      cuota_a_pagar: sumInCurrency([midClpToUsd(300_000), 20], "usd"),
+      deuda_en_cuotas: sumInCurrency([midClpToUsd(1_000_000), 100], "usd"),
+    });
+    expect(out.facturado_total).toBe(out.streams[0]!.billing_amount);
+    expect(out.cuota_a_pagar).toBe(out.streams[0]!.cuota_a_pagar);
+    expect(out.deuda_en_cuotas).toBe(out.streams[0]!.deuda_en_cuotas);
+    // In euros the dollar stream keeps its dollars, and the row counts its frame amounts at the mid.
+    const eur = memberLedgerInUnit(ledgerStub({ account_id: 2, billing_currency: "clp", facturaciones: [served1] }), "eur", today).facturaciones![0]!;
+    const midClpToEur = (v: number) => roundToCurrency(convertCurrency(v, "clp", "eur", closeIso, { side: "mid" })!, "eur");
+    expect(eur.facturado_total).toBe(sumInCurrency([midClpToEur(900_000), midClpToEur(45_000)], "eur"));
+    expect(eur.cuota_a_pagar).toBe(sumInCurrency([midClpToEur(300_000), midClpToEur(18_000)], "eur"));
+    expect(eur.deuda_en_cuotas).toBe(sumInCurrency([midClpToEur(1_000_000), midClpToEur(90_000)], "eur"));
   });
 });

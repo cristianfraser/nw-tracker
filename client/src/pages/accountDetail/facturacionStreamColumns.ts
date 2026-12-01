@@ -1,5 +1,4 @@
 import { cn } from "../../cn";
-import { formatMoney } from "../../format";
 import { formatCardBilling } from "../../formatNative";
 import type { CcFacturacionDto, CcFacturacionStreamDto } from "../../types";
 import type { TableColumn } from "../../components/ui/ColumnTable";
@@ -17,7 +16,7 @@ function formatStreamFacturado(
   t: Translate
 ): string | null {
   if (stream.facturado == null || !Number.isFinite(stream.facturado)) return null;
-  const own = formatMoney({ value: stream.facturado, currency: stream.currency });
+  const own = formatCardBilling(stream.facturado, stream.currency);
   const other = stream.currency !== billingCurrency;
   const inBilling =
     other && stream.billing_amount != null && Number.isFinite(stream.billing_amount)
@@ -25,7 +24,7 @@ function formatStreamFacturado(
       : "";
   const cuotas =
     other && stream.cuota_a_pagar != null
-      ? ` · ${t("accountDetail.creditCard.streamCuotas", { amount: formatMoney({ value: stream.cuota_a_pagar, currency: stream.currency }) })}`
+      ? ` · ${t("accountDetail.creditCard.streamCuotas", { amount: formatCardBilling(stream.cuota_a_pagar, stream.currency) })}`
       : "";
   return `${own}${inBilling}${cuotas}`;
 }
@@ -47,8 +46,8 @@ export function facturacionStreamColumns(billingCurrency: string, t: Translate):
       cell: (row) => frameStreamCell(row, billingCurrency, t),
     },
     {
-      key: "facturadoForeign",
-      header: t("accountDetail.creditCard.colFacturadoForeign"),
+      key: "facturadoOtherStreams",
+      header: t("accountDetail.creditCard.colFacturadoOtherStreams"),
       className: cn("mono", styles.nowrap),
       section: 1,
       cell: (row) => otherStreamsCell(row, billingCurrency, t),

@@ -32,7 +32,7 @@ import {
 } from "./ccInstallmentDebtDaily.js";
 import { closeEvidenceForBillingMonth } from "./cards/facturacion.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
-import { servedFacturaciones } from "./ccBillingViews.js";
+import { facturacionBarParts } from "./ccBillingViews.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
@@ -146,7 +146,7 @@ function facturacionBarCards(
       points: buildCcHistorialChartSeries(
         bundle.payload?.installment_history_months ?? [],
         bundle.detail,
-        servedFacturaciones(accountId, bundle.facturaciones).bars
+        facturacionBarParts(accountId, bundle.facturaciones)
       ),
       closeIsoForMonth: (billingMonth: string) => {
         const billed = closeByMonth.get(billingMonth);

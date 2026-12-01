@@ -153,7 +153,9 @@ export interface CcFacturacionDto {
    * frame stream (`billing_currency`) first and always present, then every other stream that has
    * anything in this row (a figure, or the rate the row shows it at). Σ `billing_amount` = `facturado_total`; Σ each stream's `cuota_a_pagar` in
    * the frame (at its `rate`) = `cuota_a_pagar`. In a group payload the first stream is every member's
-   * frame stream converted into the group's unit (a member's stream in that unit is part of it).
+   * frame stream converted into the group's unit (a member's stream in that unit is part of it, at its
+   * own figures), and each member's totals in the unit are the sum of its streams' amounts in the unit,
+   * so Σ `billing_amount` = `facturado_total` there too.
    */
   streams: CcFacturacionStreamDto[];
   /** Every stream's facturado in the frame (Σ `streams[].billing_amount`). */

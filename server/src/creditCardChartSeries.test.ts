@@ -5,7 +5,7 @@ import {
   overlayBillingDetailMonthLines,
   type CcHistorialChartPoint,
 } from "./creditCardChartSeries.js";
-import type { CcBillingDetailStatementRow, CcFacturacionBarParts, CcFacturacionRow } from "./ccBillingViews.js";
+import { facturacionBarPartsOf, type CcBillingDetailStatementRow, type CcFacturacionBarParts, type CcFacturacionRow } from "./ccBillingViews.js";
 import { usdForeign } from "./test/facturadoForeign.js";
 
 const makeDetalle = (
@@ -426,5 +426,52 @@ describe("facturacionBarsOnMonthCloseDates", () => {
       },
     ]);
     expect(bars.map((b) => b.as_of_date)).toEqual(["2026-08-24", "2026-09-24"]);
+  });
+});
+
+describe("facturacionBarPartsOf: a bar adds up to its row's total", () => {
+  // A peso row: 500.000 of pesos (200.000 of them cuotas) and US$20 of dollar cuotas (18.000 in pesos at 900).
+  const rc = {
+    cuotas: new Map([["clp", 200_000], ["usd", 20]]),
+    frameCuota: 200_000,
+    cuotaInFrame: new Map([["clp", 200_000], ["usd", 18_000]]),
+  };
+
+  it("a stream whose cuotas are in the row's total (a dollar statement billed them) is in the bar", () => {
+    const row = makeFacturacionRow("2026-05", {
+      facturado: 500_000,
+      facturado_foreign: usdForeign(25, 22_500, 900, "paid"),
+      facturado_total: 522_500,
+      cuota_a_pagar: 218_000,
+    });
+    const parts = facturacionBarPartsOf(1, "clp", row, rc);
+    expect(parts).toMatchObject({ cuotas: 218_000, frame_cuotas: 200_000, others: [{ currency: "usd", amount: 5, billing_amount: 4_500 }] });
+    const bar = buildCcHistorialChartSeries([], [makeDetalle("2026-05")], [parts]).find((p) => p.month === "2026-05")!;
+    expect(bar).toMatchObject({ facturado_cuotas: 218_000, facturado_rest: 300_000, other_streams_total: 4_500, facturado_total: 522_500 });
+  });
+
+  it("a stream whose cuotas bill with no statement of its currency in the month is in neither the total nor the bar", () => {
+    // The dollar stream has its rate but no statement: no facturado, no billing amount, so its US$20 of
+    // cuotas are not in facturado_total — and not in the bar either.
+    const row = makeFacturacionRow("2026-05", {
+      facturado: 500_000,
+      facturado_foreign: usdForeign(null, null, 900, "pay_by"),
+      facturado_total: 500_000,
+      cuota_a_pagar: 218_000,
+    });
+    const parts = facturacionBarPartsOf(1, "clp", row, rc);
+    expect(parts).toMatchObject({ cuotas: 200_000, others: [] });
+    const bar = buildCcHistorialChartSeries([], [makeDetalle("2026-05")], [parts]).find((p) => p.month === "2026-05")!;
+    expect(bar).toMatchObject({ facturado_cuotas: 200_000, facturado_rest: 300_000, other_streams_total: null, facturado_total: 500_000 });
+  });
+
+  it("throws when the row's total is not its streams'", () => {
+    const row = makeFacturacionRow("2026-05", {
+      facturado: 500_000,
+      facturado_foreign: usdForeign(25, 22_500, 900, "paid"),
+      facturado_total: 522_501,
+      cuota_a_pagar: 218_000,
+    });
+    expect(() => facturacionBarPartsOf(1, "clp", row, rc)).toThrow(/bar adds up to 522500 in the frame, its total is 522501/);
   });
 });

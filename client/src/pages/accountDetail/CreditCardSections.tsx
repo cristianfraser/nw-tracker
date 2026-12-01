@@ -7,7 +7,6 @@ import type {
   CcInstallmentPurchaseComputed,
 } from "../../types";
 import { formatCardBilling } from "../../formatNative";
-import { formatMoney } from "../../format";
 import { cn } from "../../cn";
 import { Trans, useTranslation } from "../../i18n";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -88,7 +87,7 @@ function CreditCardInstallmentsSection({
   const streamTotalsCell = (month: string): string =>
     streamTotals
       .filter((st) => st.byMonth.has(month))
-      .map((st) => formatMoney({ value: st.byMonth.get(month)!, currency: st.currency }))
+      .map((st) => formatCardBilling(st.byMonth.get(month)!, st.currency))
       .join(" · ") || "—";
 
   type MonthRow = (typeof ledger.months)[number];

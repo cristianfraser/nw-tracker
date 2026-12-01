@@ -53,6 +53,6 @@ describe("the facturaciones table's stream columns", () => {
     expect(card).toContain(`<span class="table-mobile-card__value">${frame}</span>`);
     expect(card).toContain(`<span class="table-mobile-card__value">${dollars}</span>`);
     expect(card).toContain(i18n.t("account.creditCard.colFacturadoIn", { currency: "CLP" }));
-    expect(card).toContain(i18n.t("accountDetail.creditCard.colFacturadoForeign"));
+    expect(card).toContain(i18n.t("accountDetail.creditCard.colFacturadoOtherStreams"));
   });
 });

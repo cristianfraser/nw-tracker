@@ -4087,7 +4087,7 @@
         "en": "Billed",
         "es": "Facturado"
       },
-      "chartFacturadoForeign": {
+      "chartFacturadoOtherStreams": {
         "en": "Billed in other currencies",
         "es": "Facturado en otras monedas"
       },
@@ -4175,7 +4175,7 @@
         "en": "Derived from the close by the issuer's rule: no statement prints this pay-by yet.",
         "es": "Derivada del cierre según la regla del emisor: ningún estado de cuenta imprime aún esta fecha."
       },
-      "colFacturadoForeign": {
+      "colFacturadoOtherStreams": {
         "en": "Billed in other currencies",
         "es": "Facturado en otras monedas"
       },
