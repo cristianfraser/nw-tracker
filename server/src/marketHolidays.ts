@@ -1,8 +1,11 @@
 /**
  * Exchange holiday calendars (static lists). NYSE for SPY/VEA; Chile for SBIF context; the
- * London Stock Exchange for the `.L` lines. Extend `NYSE_CLOSED_YMD` / `CHILE_CLOSED_YMD` /
- * `LSE_CLOSED_YMD` when scheduling future years.
+ * London Stock Exchange for the `.L` lines. Extend `NYSE_CLOSED_YMD` / `LSE_CLOSED_YMD` and
+ * `server/contracts/data/chileHolidays.json` when scheduling future years.
  */
+
+import fs from "node:fs";
+import { CHILE_HOLIDAYS_PATH, type ChileHolidaysFile } from "nw-tracker-contracts";
 
 const NYSE_CLOSED_YMD = new Set([
   // 2024
@@ -51,41 +54,54 @@ const NYSE_CLOSED_YMD = new Set([
   "2027-12-24",
 ]);
 
-/** Chile public holidays (banks / SBIF often closed; UF may still publish). */
-const CHILE_CLOSED_YMD = new Set([
-  "2025-01-01",
-  "2025-04-18",
-  "2025-04-19",
-  "2025-05-01",
-  "2025-05-21",
-  "2025-06-20",
-  "2025-06-29",
-  "2025-07-16",
-  "2025-08-15",
-  "2025-09-18",
-  "2025-09-19",
-  "2025-10-12",
-  "2025-10-31",
-  "2025-11-01",
-  "2025-11-16",
-  "2025-12-08",
-  "2025-12-25",
-  "2026-01-01",
-  "2026-04-03",
-  "2026-04-04",
-  "2026-05-01",
-  "2026-05-21",
-  "2026-06-29",
-  "2026-07-16",
-  "2026-08-15",
-  "2026-09-18",
-  "2026-09-19",
-  "2026-10-12",
-  "2026-10-31",
-  "2026-11-01",
-  "2026-12-08",
-  "2026-12-25",
-]);
+/**
+ * Chile public holidays (banks closed; UF may still publish): one list,
+ * `server/contracts/data/chileHolidays.json`, with a name key per date for the calendar. 2027–2028
+ * from feriados.cl (https://www.feriados.cl/2027.php, https://www.feriados.cl/2028.php, read
+ * 2026-12-01; the site cites the Biblioteca del Congreso Nacional — Ley 2.977, 19.668 (Monday
+ * moves), 20.299 (Iglesias Evangélicas), 20.983 (17 September), 21.357 (Pueblos Indígenas)). The
+ * list covers `covered_through_year`: the calendar's reader (`chileHolidayKey`, and the calendar's
+ * window) throws on a later day. The bank-day predicates (`isChileHoliday`, `isChileBusinessDay`)
+ * read a later day as a weekday, as they always have: a cuota plan's projected pay-bys and the
+ * tests' far-future fixtures reach decades ahead, and refusing them would fail those pages. Years
+ * before the list hold no holidays (history only).
+ */
+function loadChileHolidays(): { byDate: Map<string, string>; coveredThroughYear: number } {
+  const raw = JSON.parse(fs.readFileSync(CHILE_HOLIDAYS_PATH, "utf-8")) as ChileHolidaysFile;
+  if (!Number.isInteger(raw.covered_through_year) || !Array.isArray(raw.holidays)) {
+    throw new Error(`${CHILE_HOLIDAYS_PATH}: covered_through_year and holidays are required`);
+  }
+  const byDate = new Map<string, string>();
+  for (const h of raw.holidays) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date) || !h.key || byDate.has(h.date)) {
+      throw new Error(`${CHILE_HOLIDAYS_PATH}: bad or repeated holiday ${JSON.stringify(h)}`);
+    }
+    if (Number(h.date.slice(0, 4)) > raw.covered_through_year) {
+      throw new Error(`${CHILE_HOLIDAYS_PATH}: ${h.date} is past covered_through_year`);
+    }
+    byDate.set(h.date, h.key);
+  }
+  return { byDate, coveredThroughYear: raw.covered_through_year };
+}
+
+const CHILE_HOLIDAYS = loadChileHolidays();
+
+/** The last year the Chile holiday list covers. */
+export const CHILE_HOLIDAYS_COVERED_THROUGH_YEAR = CHILE_HOLIDAYS.coveredThroughYear;
+
+function assertChileHolidayYearCovered(ymd: string): void {
+  if (Number(ymd.slice(0, 4)) > CHILE_HOLIDAYS.coveredThroughYear) {
+    throw new Error(
+      `Chile holidays are listed through ${CHILE_HOLIDAYS.coveredThroughYear}; ${ymd} is past the list (extend server/contracts/data/chileHolidays.json)`,
+    );
+  }
+}
+
+/** The name key (`calendar.holidays.<key>`) of a Chile holiday, null on any other day. */
+export function chileHolidayKey(ymd: string): string | null {
+  assertChileHolidayYearCovered(ymd);
+  return CHILE_HOLIDAYS.byDate.get(ymd) ?? null;
+}
 
 /**
  * London Stock Exchange closures 2023–2027: the England and Wales bank holidays as gov.uk lists
@@ -167,7 +183,7 @@ export function isNyseHoliday(ymd: string): boolean {
 }
 
 export function isChileHoliday(ymd: string): boolean {
-  return CHILE_CLOSED_YMD.has(ymd);
+  return CHILE_HOLIDAYS.byDate.has(ymd);
 }
 
 export function isLseHoliday(ymd: string): boolean {

@@ -513,7 +513,8 @@ function upcomingPlace(row: PlaceRow): UpcomingPlace {
 }
 
 /** An account's detail page. */
-function accountRoutePath(accountId: number): string {
+/** An account page's route (the card or mortgage a payment links to). */
+export function accountRoutePath(accountId: number): string {
   return `/account/${accountId}`;
 }
 
@@ -773,17 +774,23 @@ export function mortgageUpcomingMonthsByLoan(
   }));
 }
 
+/** Every source's items before grouping, and the automatic declared payments apart. */
+export type UpcomingPaymentCollection = {
+  items: UpcomingPaymentItem[];
+  automatic: AutomaticRecurringOccurrence[];
+};
+
 /**
- * The dashboard's «Próximos pagos»: every source's items, grouped by pay month within the horizon.
- * Each amount is a money value in the currency the bill states; `unit` adds each one converted
- * (`*_in_unit`, rounded to the unit's smallest coin).
+ * Every payment due from `todayYmd` through the month `horizonEndMonth` (YYYY-MM), from each source,
+ * ungrouped: the cards' facturaciones, the mortgage cuotas, gastos comunes, contribuciones and the
+ * declared payments (the automatic ones apart). «Próximos pagos» groups these; the calendar maps the
+ * same items to events, so the two cannot disagree.
  */
-export function buildUpcomingPayments(
-  todayYmd: string = chileCalendarTodayYmd(),
-  unit: CurrencyCode = "clp"
-): UpcomingPaymentsBlock {
-  const horizonEnd = addCalendarMonths(todayYmd.slice(0, 7), UPCOMING_PAYMENTS_HORIZON_MONTHS - 1);
-  const uf = ufProjector();
+export function collectUpcomingPaymentItems(
+  todayYmd: string,
+  horizonEndMonth: string,
+  uf: { ufOn: (ymd: string) => number; knownThrough: string }
+): UpcomingPaymentCollection {
   const items: UpcomingPaymentItem[] = [];
 
   for (const m of buildDashboardCcUpcomingPayments().months) {
@@ -808,22 +815,40 @@ export function buildUpcomingPayments(
     }
   }
 
-  for (const mortgage of mortgageInputs(todayYmd, horizonEnd)) {
-    items.push(...mortgageUpcomingItems(mortgage, todayYmd, horizonEnd, uf.ufOn));
+  for (const mortgage of mortgageInputs(todayYmd, horizonEndMonth)) {
+    items.push(...mortgageUpcomingItems(mortgage, todayYmd, horizonEndMonth, uf.ufOn));
   }
 
-  for (const h of hoaPlaces()) items.push(...hoaUpcomingItems(h.place, h.statements, h.paid, todayYmd, horizonEnd));
+  for (const h of hoaPlaces()) items.push(...hoaUpcomingItems(h.place, h.statements, h.paid, todayYmd, horizonEndMonth));
 
-  for (const o of ownedPlaces()) items.push(...contribucionesUpcomingItems(o.place, o.payments, todayYmd, horizonEnd, uf.ufOn));
+  for (const o of ownedPlaces()) items.push(...contribucionesUpcomingItems(o.place, o.payments, todayYmd, horizonEndMonth, uf.ufOn));
 
-  const recurring = recurringSection(todayYmd, dayInMonth(horizonEnd, 31), uf);
+  const recurring = recurringSection(todayYmd, dayInMonth(horizonEndMonth, 31), uf);
   items.push(...recurring.items);
 
+  return { items, automatic: recurring.automatic };
+}
+
+/** The last month (YYYY-MM) «Próximos pagos» covers from `todayYmd`. */
+export function upcomingPaymentsHorizonEndMonth(todayYmd: string): string {
+  return addCalendarMonths(todayYmd.slice(0, 7), UPCOMING_PAYMENTS_HORIZON_MONTHS - 1);
+}
+
+/**
+ * The dashboard's «Próximos pagos»: every source's items (`collectUpcomingPaymentItems`), grouped by
+ * pay month within the horizon. Each amount is a money value in the currency the bill states; `unit`
+ * adds each one converted (`*_in_unit`, rounded to the unit's smallest coin).
+ */
+export function buildUpcomingPayments(
+  todayYmd: string = chileCalendarTodayYmd(),
+  unit: CurrencyCode = "clp"
+): UpcomingPaymentsBlock {
+  const { items, automatic } = collectUpcomingPaymentItems(todayYmd, upcomingPaymentsHorizonEndMonth(todayYmd), ufProjector());
   return {
     schema_version: DTO_SCHEMA_VERSIONS.upcoming_payments,
     unit,
     months: upcomingPaymentsDtoMonths(upcomingMonthsInUnit(groupUpcomingByMonth(items, todayYmd), unit, todayYmd)),
-    automatic_recurring: recurring.automatic.map(automaticRecurringDto),
+    automatic_recurring: automatic.map(automaticRecurringDto),
   };
 }
 

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { ufProjector } from "./ufProjection.js";
 import {
   buildUpcomingPayments,
+  collectUpcomingPaymentItems,
   contribucionesUpcomingItems,
   dayInMonth,
   groupUpcomingByMonth,
@@ -17,6 +19,7 @@ import {
   type UpcomingPaymentItem,
   upcomingMonthsInUnit,
   upcomingPaymentsDtoMonths,
+  upcomingPaymentsHorizonEndMonth,
 } from "./upcomingPayments.js";
 
 const TODAY = "2026-11-02";
@@ -452,6 +455,17 @@ describe("buildUpcomingPayments", () => {
         const same = pesos.months.find((p) => p.pay_month === m.pay_month)!;
         expect(m.items.map((i) => i.amount)).toEqual(same.items.map((i) => i.amount));
       }
+    }
+  });
+
+  it("serves exactly the collected items, grouped and converted: collect, group, convert", () => {
+    const collected = collectUpcomingPaymentItems(TODAY, upcomingPaymentsHorizonEndMonth(TODAY), ufProjector());
+    for (const unit of ["clp", "usd"] as const) {
+      const block = buildUpcomingPayments(TODAY, unit);
+      expect(block.months).toEqual(
+        upcomingPaymentsDtoMonths(upcomingMonthsInUnit(groupUpcomingByMonth(collected.items, TODAY), unit, TODAY))
+      );
+      expect(block.automatic_recurring.map((o) => o.key)).toEqual(collected.automatic.map((o) => o.key));
     }
   });
 });
