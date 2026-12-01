@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar mockups, round 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Tokens copied from client/src/styles/tokens.css. All names and amounts are synthetic. */
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14; --surface: #141a22; --surface2: #1c2430; --border: #2a3544;
+  --text: #e8edf4; --muted: #8b98a8; --accent: #3d9cf9; --positive: #34d399; --negative: #f87171;
+  --estimate: #f59e0b;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #06080b; color: var(--text); font: 14.4px/1.45 "DM Sans", system-ui, sans-serif; }
+.doc { width: 1254px; max-width: 100%; margin: 0 auto; padding: 24px; }
+.doc > h1 { font-size: 1.5rem; margin: 0 0 4px; }
+.doc p, .doc li { color: #b7c1ce; max-width: 62rem; }
+.doc h2.opt { font-size: 1.2rem; margin: 56px 0 6px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--text); }
+.doc h2.opt small { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; }
+.toc a, .doc a { color: var(--accent); }
+.notes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin: 10px 0 16px; font-size: 0.82rem; }
+.notes h4 { margin: 0 0 3px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.notes p { margin: 0; color: #b7c1ce; }
+.cap { margin: 18px 0 6px; font: 0.72rem var(--mono); color: var(--muted); }
+.pair { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8rem; color: var(--muted); align-items: center; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+table.cmp { border-collapse: collapse; font-size: 0.82rem; margin: 10px 0; }
+table.cmp th, table.cmp td { text-align: left; vertical-align: top; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--border); color: #b7c1ce; }
+table.cmp th { color: var(--muted); font-weight: 500; }
+.idea { display: inline-block; font: 0.62rem var(--mono); color: var(--estimate); border: 1px solid color-mix(in srgb, var(--estimate) 50%, transparent); border-radius: 3px; padding: 0 4px; vertical-align: 1px; }
+
+/* ---- The page frame: the content region of the app at one width (the sidebar is left out). ---- */
+.frame { background: var(--bg); border: 1px solid var(--border); padding: 16px 24px 24px; container: page / inline-size; font-size: 14.4px; }
+.frame[data-w="806"] { padding-inline: 16px; }
+.frame[data-w="351"] { padding-inline: 12px; }
+.pg { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.t { grid-column: span 12; min-width: 0; }
+.s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s6 { grid-column: span 6; } .s7 { grid-column: span 7; } .s8 { grid-column: span 8; }
+.frame h1 { font-size: 1.35rem; margin: 0 0 2px; }
+.frame h2 { font-size: 1.1rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.neg { color: var(--negative); }
+.est { font-style: italic; }
+.headline { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 0.9rem; color: var(--muted); }
+.headline b { color: var(--text); font-weight: 400; font-family: var(--mono); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.cols { display: grid; gap: 14px 24px; }
+.cols.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cols.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cols.c5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cols.c6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* ---- Month grid: the geometry of ExpensesCalendar (7 columns, Monday first, five week rows). ---- */
+.ct { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 0.9rem; color: var(--muted); }
+.ct b, .ct button { color: var(--text); font-weight: 600; }
+.ct button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; }
+.ct button.on { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
+.ct .mono { font-size: 0.78rem; white-space: nowrap; }
+.wd, .g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.wd { margin-bottom: 4px; font-size: 0.66rem; text-align: center; color: var(--muted); }
+.cell { position: relative; aspect-ratio: 1.25; padding: 3px 4px; border: 1px solid transparent; border-radius: 3px; background: var(--surface);
+  color: var(--muted); font: inherit; font-size: 0.66rem; text-align: left; cursor: pointer; min-width: 0; overflow: hidden; display: block; }
+.cell .n { display: inline-block; line-height: 1.1; }
+.cell.off { background: color-mix(in srgb, var(--surface) 40%, var(--bg)); }
+.cell.hol .n { font-style: italic; }
+.cell.past { opacity: 0.45; }
+.cell.today { border-color: var(--border); background: var(--surface2); }
+.cell.today .n { color: var(--text); font-weight: 700; box-shadow: 0 2px 0 var(--accent); }
+.cell.hl, .cell.sel { outline: 2px solid var(--text); outline-offset: 1px; opacity: 1; }
+.split { position: relative; aspect-ratio: 1.25; }
+.split > .cell { position: absolute; inset: 0; aspect-ratio: auto; }
+.split > .top { clip-path: polygon(0 0, calc(100% - 3px) 0, 0 calc(100% - 3px)); }
+.split > .bot { clip-path: polygon(100% 3px, 100% 100%, 3px 100%); display: flex; align-items: flex-end; justify-content: flex-end; }
+/* Marks: one per event, the same mark its list row carries. */
+.mk { position: absolute; left: 4px; right: 2px; bottom: 3px; display: flex; gap: 3px; align-items: center; flex-wrap: nowrap; }
+.m { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); display: inline-block; }
+.m.close { background: none; border: 1.5px solid var(--c); }
+.m.in { border-radius: 1px; transform: rotate(45deg) scale(0.86); background: var(--text); }
+.m.in.hollow { background: none; border: 1.5px solid var(--text); }
+.m.over { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--negative); }
+.m.paid { background: none; width: auto; height: auto; border-radius: 0; color: var(--muted); font-size: 0.62rem; line-height: 7px; }
+.m.paid::before { content: "✓"; }
+.mk .more { font-size: 0.56rem; color: var(--muted); }
+/* Heat (option E): the Expenses calendar's own tint, here by the amount due that day. */
+.cell[data-level="1"] { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--text); }
+.cell[data-level="2"] { background: color-mix(in srgb, var(--accent) 40%, var(--surface)); color: var(--text); }
+.cell[data-level="3"] { background: color-mix(in srgb, var(--accent) 62%, var(--surface)); color: var(--text); }
+.cell[data-level="4"] { background: var(--accent); color: var(--bg); }
+.cal.heat .cell { padding: 2px 3px; }
+.cal.heat .corner { position: absolute; right: 3px; top: 3px; }
+/* Amounts in the cell (option D). */
+.cal.amt .cell { aspect-ratio: 1.08; }
+.cal.amt .cell .a { display: block; font: 0.6rem var(--mono); color: var(--text); margin-top: 1px; white-space: nowrap; }
+.cal.amt .cell .a.inn { color: var(--muted); }
+/* Chips (option C): the day's events written in the cell. */
+.cal.chips .cell { aspect-ratio: auto; min-height: 92px; display: flex; flex-direction: column; gap: 2px; padding: 4px 5px; }
+.cal.chips .mk { display: none; }
+.chip { display: flex; gap: 4px; align-items: center; font-size: 0.64rem; color: var(--muted); min-width: 0; }
+.chip .cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.chip b { font: 0.62rem var(--mono); color: var(--text); font-weight: 400; white-space: nowrap; }
+.chip.done { text-decoration: line-through; text-decoration-color: var(--border); }
+.calnav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.calnav b { white-space: nowrap; }
+.calnav .nb { border: 1px solid var(--border); background: none; color: var(--muted); border-radius: 3px; font: inherit; font-size: 0.8rem; padding: 0 7px; cursor: pointer; }
+.calnav b { font-size: 1rem; }
+.calnav .sp { flex: 1; }
+
+/* ---- Lists ---- */
+.mh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.85rem; padding-bottom: 3px; margin-bottom: 3px; border-bottom: 1px solid var(--border); }
+.mh .tt { display: flex; gap: 10px; font-size: 0.78rem; white-space: nowrap; }
+.row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto 8px auto; gap: 7px; align-items: center; font-size: 0.8rem; padding: 2px 4px; margin-inline: -4px; border-radius: 3px; }
+.row .lb { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .due { color: var(--muted); font-size: 0.74rem; white-space: nowrap; }
+.row .amt { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.row.hl, .aev.hl, .dayrow.hl { background: var(--surface2); }
+.row.done .lb, .row.done .amt { color: var(--muted); }
+.soon { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0.45; animation: breathe 3s ease-in-out infinite; }
+.soon.now { opacity: 1; }
+@keyframes breathe { 50% { transform: scale(0.6); } }
+.sum { font-size: 0.76rem; color: var(--muted); margin-top: 8px; }
+.bar { height: 4px; border-radius: 2px; background: var(--surface2); overflow: hidden; margin-top: 4px; }
+.bar i { display: block; height: 100%; background: var(--muted); }
+/* Agenda (today's page): a day, its lines. */
+.amonth { margin-bottom: 18px; }
+.dayrow { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 8px; padding: 5px 4px; margin-inline: -4px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); border-radius: 3px; }
+.dayrow .dn { font-family: var(--mono); font-weight: 600; }
+.dayrow .dw { font-size: 0.7rem; color: var(--muted); margin-left: 4px; }
+.dayrow .when { display: block; font-size: 0.68rem; color: var(--accent); }
+.dayrow.offd .dn { color: var(--muted); }
+.aev { display: grid; grid-template-columns: 9px 5.6rem minmax(0, 1fr) auto; gap: 7px; align-items: center; font-size: 0.82rem; border-radius: 3px; }
+.aev .kd { font-size: 0.7rem; color: var(--muted); }
+.aev .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aev .amt { font-family: var(--mono); white-space: nowrap; }
+.aev.quiet .amt, .aev.quiet .nm { color: var(--muted); }
+/* Month bars (the Liabilities page's «Upcoming payments» rows). */
+.brow { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 0.8rem; padding: 4px 0; }
+.brow .b { display: flex; height: 9px; gap: 1px; }
+.brow .b i { background: var(--c); height: 100%; }
+.brow .tot { font-family: var(--mono); }
+/* Week strip (option B on a phone). */
+.week { display: none; }
+.rail { position: sticky; top: 8px; display: grid; gap: 18px; }
+.morebtn { display: none; border: 1px solid var(--border); background: none; color: var(--muted); border-radius: 3px; font: inherit; font-size: 0.8rem; padding: 3px 10px; cursor: pointer; margin-top: 10px; }
+
+/* ---- Small desktop (content under 1000px): spans named m*. ---- */
+@container page (max-width: 999px) {
+  .pg { gap: 16px; }
+  .m6 { grid-column: span 6; } .m12 { grid-column: span 12; } .m5 { grid-column: span 5; } .m7 { grid-column: span 7; }
+  .m12 > .two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .cols.c4, .cols.c5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols.c6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cols.c3.m2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols.c5.keep3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* ---- Phone (content under 600px): four columns. ---- */
+@container page (max-width: 599px) {
+  .pg { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; }
+  .t { grid-column: span 4; }
+  .p2 { grid-column: span 2; }
+  .m12 > .two, .cols.c2, .cols.c3, .cols.c4, .cols.c5, .cols.c5.keep3 { grid-template-columns: minmax(0, 1fr); }
+  .cols.c6 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  .p2 .ct { font-size: 0.8rem; } .p2 .ct .mono { font-size: 0.66rem; }
+  .p2 .cell { padding: 2px 3px; font-size: 0.6rem; aspect-ratio: 0.88; }
+  .p2 .wd { font-size: 0.56rem; }
+  .p2 .m { width: 5px; height: 5px; } .p2 .mk { gap: 2px; left: 2px; bottom: 2px; }
+  .p2 .sum { font-size: 0.68rem; }
+  .cal.amt .cell .a { display: none; }
+  .cal.chips .cell { min-height: 0; aspect-ratio: 1; display: block; }
+  .cal.chips .chip { display: none; }
+  .cal.chips .mk { display: flex; }
+  .aev { grid-template-columns: 9px minmax(0, 1fr) auto; }
+  .aev .kd { display: none; }
+  .aev .nm { white-space: normal; }
+  .rail { position: static; }
+  .rail .full { display: none; }
+  .week { display: block; position: sticky; top: 0; background: var(--bg); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .week .cell { aspect-ratio: 1; text-align: center; }
+  .week .mk { justify-content: center; left: 0; right: 0; }
+  .strip .extra { display: none; }
+  .strip.open .extra { display: block; }
+  .morebtn { display: inline-block; }
+}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>Calendar page — mockups, round 1</h1>
+  <p>Five layouts for <code>/calendar</code>, each drawn as the app's content region at 1440, 1024 and 375 wide (the sidebar is left out: content = 1206, 806 and 351 px). Synthetic data, «today» is <span class="mono">2026-12-09</span>. Hover a day or a row to see the two highlight each other; in C a click on a day moves the side list to its week, in E a click on a month title moves the lists to it.</p>
+  <div class="toc"><a href="#A">A · baseline</a><a href="#B">B · calendars rail + agenda</a><a href="#C">C · one big month</a><a href="#D">D · amounts in the cells</a><a href="#E">E · six-month strip</a><a href="#ideas">Ideas</a><a href="#cmp">Comparison</a></div>
+  <div class="legend">
+    <span><i class="m" style="--c:#5b8def"></i> payment due, in its item's colour</span>
+    <span><i class="m close" style="--c:#5b8def"></i> card close (not a payment)</span>
+    <span><i class="m in"></i> money in</span>
+    <span><i class="m over" style="--c:#94a3b8"></i> overdue</span>
+    <span><i class="m paid"></i> paid <span class="idea">idea</span></span>
+    <span><i class="soon now"></i> due today / tomorrow (the dashboard's dot)</span>
+    <span><i>italic</i> = estimated amount</span>
+  </div>
+  <p style="font-size:0.82rem"><b>What exists today.</b> <code>GET /api/calendar</code> already sends every day of six months (bank day, holiday, the day's totals, its events with kind, direction, certainty, status and link), month totals, «next 7 days» and the overdue list, and the page draws it as an agenda only. The dashboard's «Upcoming» list is a second payload (<code>upcoming_payments</code> on the page bundle) with the same payments; it has no card closes, holidays or deliveries. So a month grid needs no new endpoint. What is missing for these mockups: an event's <b>colour</b>, the <b>marks / heat level</b> of a day as the server's shape, and anything about the <b>past</b> (past days carry their holiday only; a paid item leaves).</p>
+
+  <h2 class="opt" id="A">A · Baseline <small>— this month | next month | the upcoming list, later months below</small></h2>
+  <div class="notes">
+    <div><h4>Calendar ↔ list</h4><p>A day carries one dot per payment in the item's colour, the swatch its row carries. Hovering a day lights its rows; hovering a row lights its day. Closes are hollow rings on the grid only (the dashboard list has none).</p></div>
+    <div><h4>States and totals</h4><p>Overdue: first row of the month, full date in red, red ring on its own day. Tomorrow / today: the dashboard's breathing dot. Estimates italic, as on the dashboard. Each calendar's title holds «to pay»; under it «arriving» and a paid / left bar <span class="idea">idea</span>.</p></div>
+    <div><h4>Phone</h4><p>The two calendars stay side by side at half width each (the Expenses page already does this at 166 px), dots smaller; then the list, then later months stacked. On the small desktop the list moves under the calendars, two months side by side.</p></div>
+    <div><h4>To build · M</h4><p>A shared month grid out of <code>ExpensesCalendar</code> (cell content as a slot); the dashboard's month cards exported from <code>UpcomingPaymentsPanel</code> and fed from the calendar payload; server: event colour + day marks. Paid / left bar is extra (needs the past).</p></div>
+  </div>
+  <div class="cap">1440 · content 1206 px</div><div class="frame" data-opt="A" data-w="1206" style="width:1206px"></div>
+  <div class="pair"><div><div class="cap">1024 · content 806 px</div><div class="frame" data-opt="A" data-w="806" style="width:806px"></div></div>
+  <div><div class="cap">375 · content 351 px</div><div class="frame" data-opt="A" data-w="351" style="width:375px"></div></div></div>
+
+  <h2 class="opt" id="B">B · Calendars as a rail, agenda beside <small>— two months stacked on the left, today's day-by-day agenda on the right</small></h2>
+  <div class="notes">
+    <div><h4>Calendar ↔ list</h4><p>The agenda is today's page, kept whole (closes, holidays, deliveries, six months). The calendars are its navigator: they stay in view while the agenda scrolls, a click scrolls to the day, ‹ › pages the pair. Same dots, same hover both ways.</p></div>
+    <div><h4>States and totals</h4><p>Overdue sits on today in the agenda (the server's rule) and as a red ring on its own day. «today» / «tomorrow» beside the day number. Estimates «≈», as the page reads now. Month totals in each agenda heading and each calendar title.</p></div>
+    <div><h4>Phone</h4><p>The rail collapses to one week strip that sticks under the ticker (‹ › by week, «month» opens the full grid); the agenda below is unchanged. Nothing is lost: the agenda is the phone page of today.</p></div>
+    <div><h4>To build · S–M</h4><p>Smallest change: the agenda stays as is. New: the shared month grid, the week strip, scroll-to-day. Server: event colour + day marks. This is the grid the calendar plan called C4.</p></div>
+  </div>
+  <div class="cap">1440 · content 1206 px</div><div class="frame" data-opt="B" data-w="1206" style="width:1206px"></div>
+  <div class="pair"><div><div class="cap">1024 · content 806 px</div><div class="frame" data-opt="B" data-w="806" style="width:806px"></div></div>
+  <div><div class="cap">375 · content 351 px</div><div class="frame" data-opt="B" data-w="351" style="width:375px"></div></div></div>
+
+  <h2 class="opt" id="C">C · One big month <small>— a month with a switcher whose days carry the payments, the picked week beside it</small></h2>
+  <div class="notes">
+    <div><h4>Calendar ↔ list</h4><p>The calendar is the page: each day lists its events (short name, amount). The side list is the picked day's week, day by day; click another day to move it. Money in, closes and paid items <span class="idea">idea</span> are all in the cells, so a month reads as cash in versus cash out.</p></div>
+    <div><h4>States and totals</h4><p>Overdue heads the side list in red. Paid items stay on their day, ticked and struck. The month's to pay / arriving / paid sit beside the switcher; the week's total closes the side list.</p></div>
+    <div><h4>Phone</h4><p>One month fits at full width, but cells are 47 px: the text goes, dots stay. The week list under it does the reading. Works, though the calendar loses what made it worth the space.</p></div>
+    <div><h4>To build · M–L</h4><p>A new big-cell grid (not <code>ExpensesCalendar</code>'s cell; the week geometry can be shared), month paging on <code>?from=</code>, short names for chips from the server, the week list. Paid items need the past on the payload (the large part).</p></div>
+  </div>
+  <div class="cap">1440 · content 1206 px</div><div class="frame" data-opt="C" data-w="1206" style="width:1206px"></div>
+  <div class="pair"><div><div class="cap">1024 · content 806 px</div><div class="frame" data-opt="C" data-w="806" style="width:806px"></div></div>
+  <div><div class="cap">375 · content 351 px</div><div class="frame" data-opt="C" data-w="351" style="width:375px"></div></div></div>
+
+  <h2 class="opt" id="D">D · Two wide calendars over month columns <small>— each day shows its total; every month is a column of the list</small></h2>
+  <div class="notes">
+    <div><h4>Calendar ↔ list</h4><p>Two calendars take the full row, wide enough for each day's total to pay (and «+» arriving) under its number, with the dots. Below, all six months as cards three across — the dashboard's month card, repeated. Hover links as in A.</p></div>
+    <div><h4>States and totals</h4><p>As A. The day totals are in the display unit (the payload's <code>out_total</code> / <code>in_total</code>), the rows in their own currency.</p></div>
+    <div><h4>Phone</h4><p>Calendars side by side, amounts dropped (dots only); months stacked. On a phone it is the same page as A.</p></div>
+    <div><h4>To build · M</h4><p>As A, plus a compact amount format for the cells (a formatter in <code>format.ts</code>). No rail: the list is far from the grid on a desktop, so the hover link matters less.</p></div>
+  </div>
+  <div class="cap">1440 · content 1206 px</div><div class="frame" data-opt="D" data-w="1206" style="width:1206px"></div>
+  <div class="pair"><div><div class="cap">1024 · content 806 px</div><div class="frame" data-opt="D" data-w="806" style="width:806px"></div></div>
+  <div><div class="cap">375 · content 351 px</div><div class="frame" data-opt="D" data-w="351" style="width:375px"></div></div></div>
+
+  <h2 class="opt" id="E">E · Six-month strip <small>— the whole horizon as small heat calendars, two months of list, the months as bars</small></h2>
+  <div class="notes">
+    <div><h4>Calendar ↔ list</h4><p>The Expenses calendar almost as it is: a day is tinted by how much is due (one hue, four levels), a corner mark says money arrives. A month's title picks the month: the two lists show it and the next. Hover links day and rows.</p></div>
+    <div><h4>States and totals</h4><p>Every month's «to pay» is its title. The bars beside the lists are the Liabilities page's rows: each month's total split by item colour on one scale, so heavy months stand out. No per-item colour on the grid: it answers «when is it heavy», not «what is it».</p></div>
+    <div><h4>Phone</h4><p>Two months side by side, the other four behind «4 more months»; then lists, then bars. On the small desktop the strip is 3 × 2.</p></div>
+    <div><h4>To build · M</h4><p>Closest to <code>ExpensesCalendar</code> untouched (heat level per day from the server, future days drawn solid, no dimmed top row). The bars need a by-item split per month on the calendar payload (today only on <code>liabilities-glance</code>).</p></div>
+  </div>
+  <div class="cap">1440 · content 1206 px</div><div class="frame" data-opt="E" data-w="1206" style="width:1206px"></div>
+  <div class="pair"><div><div class="cap">1024 · content 806 px</div><div class="frame" data-opt="E" data-w="806" style="width:806px"></div></div>
+  <div><div class="cap">375 · content 351 px</div><div class="frame" data-opt="E" data-w="351" style="width:375px"></div></div></div>
+
+  <h2 class="opt" id="ideas">Ideas beyond the layout</h2>
+  <ul>
+    <li><b>Cash in versus cash out.</b> The payload already carries the expected salary and pending arrivals with <code>in_total</code> per day and month. Draw them on the grid (the ◆ mark, in every option above) and close each month with «to pay − arriving». Rent received is not an event yet (it would be a declared income, a small server addition).</li>
+    <li><b>«Left to pay this month».</b> One figure in the head: what the month still owes, with the paid part as a bar (drawn under A's calendars). Needs paid amounts, which the payload drops today.</li>
+    <li><b>Paid items stay on their day, ticked</b> (drawn in C). The past half of the current month then shows what was actually paid and when, and an item does not vanish the moment it is settled. Server: each source keeps its settled occurrences for the month in progress (card payments matched, <code>loan_payments</code>, settled bills, matched declared payments) with a <code>paid</code> status. This is the largest single addition; everything else here is client work plus small fields.</li>
+    <li><b>Card closes as well as pay-bys.</b> Already events (hollow rings above). Worth keeping on the grid: «buy after the 22nd and it bills in January» is a real use of a calendar.</li>
+    <li><b>Will the account cover it?</b> A step line under the calendars: the checking balance today, down at each payment, up at each arrival, through the two months, with the lowest point named. Needs one server series (balance today ± the events in the unit). Sketch:</li>
+  </ul>
+  <div class="frame" style="width:806px" id="runway"></div>
+  <ul>
+    <li><b>Later facturaciones' cuotas</b> (the plan's C4): from the third month on the cards show closes without amounts; the card group page already knows each later facturación's cuotas. With them the six-month totals stop looking light after January.</li>
+    <li><b>Estimates: one convention.</b> The dashboard uses italics, the calendar page «≈». The mockups keep both where each list comes from; pick one for the page.</li>
+  </ul>
+
+  <h2 class="opt" id="cmp">Comparison</h2>
+  <table class="cmp">
+    <tr><th></th><th>Reads best for</th><th>Phone</th><th>Reuses</th><th>New</th><th>Size</th></tr>
+    <tr><td><b>A</b></td><td>«what is due and when» in one screen, the two months that matter</td><td>2 calendars + list</td><td>month grid geometry, dashboard month cards, calendar payload</td><td>grid slot, colour + marks on the payload</td><td>M</td></tr>
+    <tr><td><b>B</b></td><td>the full agenda, with the grid as a map of it</td><td>week strip + agenda</td><td>today's agenda untouched</td><td>grid, week strip, scroll-to-day</td><td>S–M</td></tr>
+    <tr><td><b>C</b></td><td>one month in depth, cash in / out, what was paid</td><td>dots + week list (weakest)</td><td>week geometry only</td><td>big cells, paging, past events</td><td>M–L</td></tr>
+    <tr><td><b>D</b></td><td>day totals at a glance, all six months listed</td><td>same as A</td><td>as A</td><td>compact amount format</td><td>M</td></tr>
+    <tr><td><b>E</b></td><td>the whole horizon, which months are heavy</td><td>2 calendars (+4 folded), lists, bars</td><td><code>ExpensesCalendar</code> nearly as is, Liabilities bars</td><td>heat level, month split by item</td><td>M</td></tr>
+  </table>
+  <p><b>Recommendation: A's first row over B's agenda.</b> Row one as you described it (this month | next month | the upcoming list for both), because that is the question the page answers nine times out of ten; then, instead of «later months as a list», the day-by-day agenda for the whole horizon below, which keeps the closes, holidays and deliveries the dashboard list does not have. On a phone: the two small calendars, the list, the agenda. C's ticked paid items and the cash line are worth a second phase once the payload carries the past.</p>
+</div>
+
+<script>
+const TODAY = "2026-12-09", TOM = "2026-12-10", USD = 950;
+const MN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const WD = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const pad = (n) => String(n).padStart(2, "0");
+const ymOf = (d) => d.slice(0, 7);
+const utc = (d) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)); };
+const dow = (d) => (utc(d).getUTCDay() + 6) % 7;
+const addDays = (d, n) => new Date(utc(d).getTime() + n * 864e5).toISOString().slice(0, 10);
+const dim = (ym) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+const mlabel = (ym) => MN[+ym.slice(5) - 1] + " " + ym.slice(0, 4);
+const nf = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const money = (a, c) => c === "usd" ? "US$" + nf(Math.floor(a)) + "," + pad(Math.round((a % 1) * 100)) : "$" + nf(a);
+const short = (a, c) => { const p = c === "usd" ? "US$" : "$";
+  return a >= 1e6 ? p + (a / 1e6).toFixed(2).replace(".", ",") + "M" : a >= 1000 ? p + (a / 1000).toFixed(c === "usd" ? 1 : 0).replace(".", ",") + "k" : p + Math.round(a); };
+const ord = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
+
+// who: [name, short name, colour]
+const WHO = {
+  visa: ["Visa Platinum 4417", "Visa", "#5b8def"], mc: ["Mastercard Black 8823", "MC Black", "#f472b6"], lone: ["Lonestar Rewards 7316", "Lonestar", "#2dd4bf"],
+  centro: ["Centro", "Centro", "#a78bfa"], vita: ["Vitacura", "Vitacura", "#818cf8"], hoa: ["Centro", "HOA", "#94a3b8"], contrib: ["Vitacura", "Contrib.", "#94a3b8"],
+  net: ["Fibra Andina", "Fibra", "#fbbf24"], elec: ["Luz del Valle", "Luz", "#fb923c"], pay: ["Acme Corp", "Salary", "#e8edf4"], arr: ["Reserva fund", "Reserva", "#e8edf4"],
+};
+const KIND = { card: "Card", close: "Card close", mortgage: "Mortgage", bill: "Bill", declared: "Declared", salary: "Salary", payday: "Pay day", arrival: "Arrival" };
+const HOL = { "2026-12-08": "Immaculate Conception", "2026-12-25": "Christmas", "2027-01-01": "New Year's Day", "2027-03-26": "Good Friday", "2027-03-27": "Holy Saturday", "2027-05-01": "Labour Day", "2027-05-21": "Navy Day" };
+const E = [];
+const ev = (d, k, w, detail, amt, cur, f = {}) => E.push({ d, k, w, detail, amt, cur: cur || "clp", ...f });
+ev("2026-12-02", "bill", "elec", "Nov 2026", 38420, "clp", { paid: 1 });
+ev("2026-12-04", "bill", "hoa", "HOA · Nov 2026", 84300, "clp", { overdue: 1 });
+ev("2026-12-05", "declared", "net", "internet", 24990, "clp", { paid: 1 });
+ev("2026-12-10", "card", "visa", "Statement Nov 2026", 1919767);
+ev("2026-12-10", "card", "mc", "Statement Nov 2026", 328460);
+ev("2026-12-10", "card", "lone", "Statement Nov 2026", 1643.28, "usd");
+ev("2026-12-11", "mortgage", "centro", "cuota 81", 291947, "clp", { est: 1 });
+ev("2026-12-11", "mortgage", "vita", "cuota 33", 1389560, "clp", { est: 1 });
+ev("2026-12-15", "close", "lone", "Statement Dec 2026", 1395.78, "usd", { est: 1 });
+ev("2026-12-18", "arrival", "arr", "withdrawal requested", 2500000);
+ev("2026-12-22", "close", "visa", "Statement Dec 2026", 237170, "clp", { est: 1 });
+ev("2026-12-25", "close", "mc", "Statement Dec 2026", 306670, "clp", { est: 1 });
+ev("2026-12-30", "salary", "pay", "expected", 4850000, "clp", { est: 1 });
+ev("2027-01-08", "card", "visa", "Statement Dec 2026", 237170, "clp", { est: 1 });
+ev("2027-01-09", "card", "lone", "Statement Dec 2026", 1395.78, "usd", { est: 1 });
+ev("2027-01-10", "card", "mc", "Statement Dec 2026", 306670, "clp", { est: 1 });
+const PAYDAY = { "2027-01": 29, "2027-02": 26, "2027-03": 31, "2027-04": 30, "2027-05": 31 };
+["2027-01", "2027-02", "2027-03", "2027-04", "2027-05"].forEach((ym, i) => {
+  ev(`${ym}-05`, "bill", "hoa", "HOA · " + mlabel(i === 0 ? "2026-12" : "2027-" + pad(i)), 84300, "clp", { est: 1 });
+  ev(`${ym}-05`, "declared", "net", "internet", 24990);
+  ev(`${ym}-11`, "mortgage", "centro", "cuota " + (82 + i), 293085 + i * 1120, "clp", { est: 1 });
+  ev(`${ym}-11`, "mortgage", "vita", "cuota " + (34 + i), 1391979 + i * 2310, "clp", { est: 1 });
+  ev(`${ym}-15`, "close", "lone", "Statement " + mlabel(ym), null);
+  ev(`${ym}-22`, "close", "visa", "Statement " + mlabel(ym), null);
+  ev(`${ym}-25`, "close", "mc", "Statement " + mlabel(ym), null);
+  ev(`${ym}-${PAYDAY[ym]}`, "payday", "pay", "", null);
+});
+ev("2027-04-30", "bill", "hoa", "Contribuciones · cuota 1/4", 13299, "clp", { est: 1 });
+ev("2027-04-30", "bill", "contrib", "Contribuciones · cuota 1/4", 116386, "clp", { est: 1 });
+E.sort((a, b) => a.d.localeCompare(b.d));
+
+const MONTHS = ["2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"];
+const byDay = {}; E.forEach((e) => (byDay[e.d] ??= []).push(e));
+const inUnit = (e) => e.amt == null ? 0 : e.cur === "usd" ? e.amt * USD : e.amt;
+const isOut = (e) => ["card", "mortgage", "bill", "declared"].includes(e.k) && !e.paid;
+const isIn = (e) => (e.k === "salary" || e.k === "arrival") && e.amt != null;
+const sum = (a) => a.reduce((s, e) => s + inUnit(e), 0);
+const mev = (ym) => E.filter((e) => ymOf(e.d) === ym);
+const tot = (ym) => ({ out: sum(mev(ym).filter(isOut)), inn: sum(mev(ym).filter(isIn)), paid: sum(mev(ym).filter((e) => e.paid)) });
+const offDay = (d) => dow(d) >= 5 || HOL[d] != null;
+/** The events a list shows on a day: an overdue one sits on today (the server's rule). */
+const eventsOn = (d) => [...(d === TODAY ? E.filter((e) => e.overdue) : []), ...(byDay[d] || []).filter((e) => !e.overdue)];
+
+function mark(e, extra = "") {
+  const c = WHO[e.w][2];
+  const cls = e.paid ? "paid" : e.k === "close" ? "close" : e.k === "payday" ? "in hollow" : isIn(e) ? "in" : e.overdue ? "over" : "";
+  return `<i class="m ${cls} ${extra}" style="--c:${c}"></i>`;
+}
+function cellTitle(d) {
+  const lines = [d]; if (HOL[d]) lines.push(HOL[d]);
+  (byDay[d] || []).forEach((e) => lines.push(`${KIND[e.k]} · ${WHO[e.w][0]}${e.amt != null ? " " + (isIn(e) ? "+" : "") + money(e.amt, e.cur) : ""}${e.paid ? " (paid)" : e.overdue ? " (overdue)" : ""}`));
+  return lines.join("\n");
+}
+function cell(d, mode, half = "") {
+  const evs = byDay[d] || [], n = +d.slice(8);
+  const cls = ["cell", half, offDay(d) ? "off" : "", HOL[d] ? "hol" : "", d < TODAY ? "past" : "", d === TODAY ? "today" : ""].join(" ");
+  let inner = `<span class="n">${n}</span>`, attr = "";
+  const marks = [...evs, ...(d === TODAY ? E.filter((e) => e.overdue) : [])];
+  const mk = marks.length ? `<span class="mk">${marks.slice(0, 4).map((e) => mark(e)).join("")}${marks.length > 4 ? `<span class="more">+${marks.length - 4}</span>` : ""}</span>` : "";
+  if (mode === "heat") {
+    const out = sum(evs.filter(isOut));
+    const lvl = out > 1.5e6 ? 4 : out > 5e5 ? 3 : out > 1e5 ? 2 : out > 0 ? 1 : 0;
+    if (lvl) attr = ` data-level="${lvl}"`;
+    if (evs.some((e) => isIn(e) || e.k === "payday")) inner += `<span class="corner">${mark(evs.find((e) => isIn(e) || e.k === "payday"))}</span>`;
+  } else if (mode === "amt") {
+    const out = sum(evs.filter(isOut)), inn = sum(evs.filter(isIn));
+    if (out) inner += `<span class="a">${short(out)}</span>`;
+    if (inn) inner += `<span class="a inn">+${short(inn)}</span>`;
+    inner += mk;
+  } else if (mode === "chips") {
+    inner += marks.map((e) => `<span class="chip ${e.paid ? "done" : ""}">${mark(e)}<span class="cn ${e.overdue ? "neg" : ""}">${WHO[e.w][1]}</span>${e.amt != null ? `<b class="${e.est ? "est" : ""}">${isIn(e) ? "+" : ""}${short(e.amt, e.cur)}</b>` : ""}</span>`).join("") + mk;
+  } else inner += mk;
+  return `<button type="button" class="${cls}" data-d="${d}"${attr} title="${cellTitle(d)}">${inner}</button>`;
+}
+function cal(ym, mode = "dots", o = {}) {
+  const lead = dow(ym + "-01"), n = dim(ym), t = tot(ym), day = (i) => `${ym}-${pad(i)}`;
+  let cells = "<span></span>".repeat(lead);
+  for (let i = 1; i <= Math.min(n, 35 - lead); i++) {
+    const folded = lead + i - 1 + 7 >= 35 && i + 7 <= n ? i + 7 : null;
+    cells += folded == null ? cell(day(i), mode) : `<span class="split">${cell(day(i), mode, "top")}${cell(day(folded), mode, "bot")}</span>`;
+  }
+  const title = o.pick ? `<button type="button" class="mt ${o.on ? "on" : ""}" data-m="${ym}">${mlabel(ym)}</button>` : `<b>${mlabel(ym)}</b>`;
+  return `<div class="cal ${mode}">${o.noTitle ? "" : `<div class="ct">${title}<span class="mono" title="to pay">${money(t.out)}</span></div>`}
+    <div class="wd">${WD.map((w) => `<span>${o.initials ? w[0] : w}</span>`).join("")}</div><div class="g">${cells}</div></div>`;
+}
+/** A calendar's foot (idea): arriving, and what the month has paid against what is left. */
+function calFoot(ym) {
+  const t = tot(ym);
+  const paid = t.paid ? `<div>paid <span class="mono">${money(t.paid)}</span> · left <span class="mono">${money(t.out)}</span></div><div class="bar"><i style="width:${Math.max(3, (t.paid / (t.paid + t.out)) * 100)}%"></i></div>` : "";
+  return `<div class="sum">${t.inn ? `arriving <span class="mono">+${money(t.inn)}</span>` : "&nbsp;"}${paid}</div>`;
+}
+/** A row of the dashboard's «Upcoming» list. */
+function row(e) {
+  const [name] = WHO[e.w], day = +e.d.slice(8);
+  const label = e.k === "card" ? name : e.k === "mortgage" ? "Mortgage · " + name : e.k === "bill" ? e.detail.split(" · ")[0] + " · " + name : e.k === "declared" ? name + "*" : KIND[e.k] + " · " + name;
+  const word = e.k === "mortgage" || isIn(e) ? "on" : "by";
+  const due = e.overdue ? `<span class="neg">${word} <span class="mono">${e.d}</span></span>` : e.paid ? `paid <span class="mono">${day}</span>` : `${word} the <span class="mono">${day}</span>${ord(day).slice(String(day).length)}`;
+  const soon = e.paid ? "" : e.d === TODAY || e.overdue ? `<i class="soon now" title="due today"></i>` : e.d === TOM ? `<i class="soon" title="due tomorrow"></i>` : "";
+  return `<div class="row ${e.paid ? "done" : ""}" data-d="${e.d}" title="${name} · ${e.detail}">${mark(e)}<span class="lb">${label}</span><span class="due">${due}</span><span>${soon}</span><span class="amt ${e.est ? "est" : ""}">${isIn(e) ? "+" : ""}${money(e.amt, e.cur)}</span></div>`;
+}
+function monthCard(ym, o = {}) {
+  const t = tot(ym);
+  const evs = mev(ym).filter((e) => e.amt != null && e.k !== "close" && (o.paid || !e.paid)).sort((a, b) => (b.overdue || 0) - (a.overdue || 0) || a.d.localeCompare(b.d));
+  return `<div class="mcard"><div class="mh"><span>${mlabel(ym)}</span><span class="tt mono"><span title="to pay">${money(t.out)}</span>${t.inn ? `<span class="muted" title="arriving">+${money(t.inn)}</span>` : ""}</span></div>${evs.map(row).join("") || `<div class="row"><span></span><span class="lb">Nothing due.</span></div>`}</div>`;
+}
+/** Today's agenda: a day, its lines. */
+function agendaLine(e, d) {
+  const [name] = WHO[e.w];
+  const quiet = e.k === "close" || e.k === "payday" || e.paid;
+  const amt = e.amt == null ? "" : `${e.est ? "≈ " : ""}${isIn(e) ? "+" : ""}${money(e.amt, e.cur)}`;
+  const st = e.overdue ? ` <span class="neg">· overdue <span class="mono">${e.d}</span></span>` : e.paid ? ` <span class="muted">· paid ✓</span>` : "";
+  return `<div class="aev ${quiet ? "quiet" : ""}" data-d="${e.overdue ? e.d : d}">${mark(e)}<span class="kd">${KIND[e.k]}</span><span class="nm">${name}${e.detail ? ` <span class="muted">· ${e.detail}</span>` : ""}${st}</span><span class="amt">${amt}</span></div>`;
+}
+function dayRow(d, o = {}) {
+  const evs = eventsOn(d).filter((e) => o.paid || !e.paid);
+  if (!evs.length && !HOL[d]) return "";
+  const when = d === TODAY ? "today" : d === TOM ? "tomorrow" : "";
+  const hol = HOL[d] ? `<div class="aev quiet"><span></span><span class="kd">Holiday</span><span class="nm">${HOL[d]}</span><span></span></div>` : "";
+  return `<div class="dayrow ${offDay(d) ? "offd" : ""}" data-d="${d}"><div><span class="dn">${d.slice(8)}</span><span class="dw">${WD[dow(d)]}</span>${when ? `<span class="when">${when}</span>` : ""}</div><div>${hol}${evs.map((e) => agendaLine(e, d)).join("")}</div></div>`;
+}
+function agendaMonth(ym, o = {}) {
+  const t = tot(ym); let rows = "";
+  for (let i = 1; i <= dim(ym); i++) { const d = `${ym}-${pad(i)}`; if (d >= TODAY || o.paid) rows += dayRow(d, o); }
+  return `<div class="amonth"><div class="mh"><span>${mlabel(ym)}</span><span class="tt"><span><span class="muted">To pay</span> <span class="mono">${money(t.out)}</span></span>${t.inn ? `<span><span class="muted">Arriving</span> <span class="mono">+${money(t.inn)}</span></span>` : ""}</span></div>${rows}</div>`;
+}
+function head() {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i));
+  const evs = days.flatMap(eventsOn), o = E.find((e) => e.overdue);
+  return `<section class="t"><h1>Calendar</h1><div class="headline"><span>Next 7 days</span><span>To pay <b>${money(sum(evs.filter(isOut)))}</b></span>${sum(evs.filter(isIn)) ? `<span>Arriving <b>+${money(sum(evs.filter(isIn)))}</b></span>` : ""}
+    <span class="neg">1 overdue: ${o.detail.split(" · ")[0]} · ${WHO[o.w][0]} <span class="mono">${money(o.amt)}</span>, due <span class="mono">${o.d}</span></span></div></section>`;
+}
+function bars() {
+  const scale = Math.max(...MONTHS.map((m) => tot(m).out));
+  return MONTHS.map((ym) => { const parts = {}; mev(ym).filter(isOut).forEach((e) => (parts[e.w] = (parts[e.w] || 0) + inUnit(e)));
+    return `<div class="brow"><span>${mlabel(ym)}</span><span class="b">${Object.entries(parts).map(([w, v]) => `<i title="${WHO[w][0]}: ${money(v)}" style="--c:${WHO[w][2]};width:${(v / scale) * 100}%"></i>`).join("")}</span><span class="tot">${money(tot(ym).out)}</span></div>`; }).join("");
+}
+function weekPanel(d) {
+  const ws = addDays(d, -dow(d)), days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const evs = days.flatMap(eventsOn);
+  const label = `${+ws.slice(8)} ${MN[+ws.slice(5, 7) - 1]} – ${+days[6].slice(8)} ${MN[+days[6].slice(5, 7) - 1]}`;
+  const rows = days.map((x) => dayRow(x, { paid: 1 }).replace('class="dayrow', `class="dayrow ${x === d ? "hl" : ""}`)).join("");
+  return `<div class="calnav"><button class="nb" type="button">‹</button><b style="font-size:0.9rem">Week ${label}</b><button class="nb" type="button">›</button></div>${rows || `<p class="muted">Nothing this week.</p>`}
+    <div class="sum">Week: to pay <span class="mono">${money(sum(evs.filter(isOut)))}</span>${sum(evs.filter(isIn)) ? ` · arriving <span class="mono">+${money(sum(evs.filter(isIn)))}</span>` : ""}</div>`;
+}
+const eLists = (ym) => { const i = Math.min(MONTHS.indexOf(ym), MONTHS.length - 2); return monthCard(MONTHS[i], { paid: 1 }) + monthCard(MONTHS[i + 1]); };
+
+const OPTIONS = {
+  A: () => `<div class="pg">${head()}
+    <section class="t s4 m6 p2">${cal("2026-12")}${calFoot("2026-12")}</section>
+    <section class="t s4 m6 p2">${cal("2027-01")}${calFoot("2027-01")}</section>
+    <section class="t s4 m12"><h2>Upcoming</h2><div class="two">${monthCard("2026-12")}${monthCard("2027-01")}</div></section>
+    <section class="t"><h2>Later</h2><div class="cols c4">${MONTHS.slice(2).map((m) => monthCard(m)).join("")}</div></section></div>`,
+  B: () => { const ws = addDays(TODAY, -dow(TODAY));
+    return `<div class="pg">${head()}
+    <section class="t s5 m5"><div class="rail"><div class="full"><div class="calnav"><button class="nb" type="button">‹</button><button class="nb" type="button">Today</button><button class="nb" type="button">›</button></div>${cal("2026-12")}</div><div class="full">${cal("2027-01")}</div>
+      <div class="week"><div class="calnav"><button class="nb" type="button">‹</button><b style="font-size:0.9rem">7 – 13 Dec</b><button class="nb" type="button">›</button><span class="sp"></span><button class="nb" type="button">month</button></div>
+      <div class="cal"><div class="wd">${WD.map((w) => `<span>${w}</span>`).join("")}</div><div class="g">${Array.from({ length: 7 }, (_, i) => cell(addDays(ws, i), "dots")).join("")}</div></div></div></div></section>
+    <section class="t s7 m7">${agendaMonth("2026-12")}${agendaMonth("2027-01")}${agendaMonth("2027-02")}<p class="muted" style="font-size:0.8rem">Mar – May 2027 continue below…</p></section></div>`; },
+  C: () => { const t = tot("2026-12");
+    return `<div class="pg">${head()}
+    <section class="t s8 m12"><div class="calnav"><button class="nb" type="button">‹</button><b>Dec 2026</b><button class="nb" type="button">›</button><button class="nb" type="button">Today</button><span class="sp"></span>
+      <span class="headline" style="font-size:0.8rem"><span>To pay <b>${money(t.out)}</b></span><span>Arriving <b>+${money(t.inn)}</b></span><span>Paid <b>${money(t.paid)}</b></span></span></div>${cal("2026-12", "chips", { noTitle: 1 })}</section>
+    <section class="t s4 m12 panel">${weekPanel(TODAY)}</section>
+    <section class="t"><h2>Later</h2><div class="cols c3 m2">${MONTHS.slice(1).map((m) => monthCard(m)).join("")}</div></section></div>`; },
+  D: () => `<div class="pg">${head()}
+    <section class="t s6 m6 p2">${cal("2026-12", "amt")}</section>
+    <section class="t s6 m6 p2">${cal("2027-01", "amt")}</section>
+    <section class="t"><div class="cols c3 m2">${MONTHS.map((m) => monthCard(m)).join("")}</div></section></div>`,
+  E: () => `<div class="pg">${head()}
+    <section class="t strip"><div class="cols c6">${MONTHS.map((m, i) => `<div class="${i > 1 ? "extra" : ""}">${cal(m, "heat", { pick: 1, on: i === 0, initials: 1 })}</div>`).join("")}</div><button class="morebtn" type="button">4 more months</button></section>
+    <section class="t s8 m12"><div class="two elist" style="grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:14px 24px">${eLists("2026-12")}</div></section>
+    <section class="t s4 m12"><h2>By month</h2>${bars()}</section></div>`,
+};
+document.querySelectorAll(".frame[data-opt]").forEach((f) => (f.innerHTML = OPTIONS[f.dataset.opt]()));
+
+// The cash line sketch: balance today, down at each payment, up at each arrival.
+(() => {
+  const W = 760, H = 110, days = Array.from({ length: 54 }, (_, i) => addDays(TODAY, i));
+  let bal = 6200000; const pts = days.map((d) => (bal += sum(eventsOn(d).filter(isIn)) - sum(eventsOn(d).filter(isOut))));
+  const max = Math.max(...pts, 6200000), min = Math.min(...pts, 0), x = (i) => (i / (days.length - 1)) * W, y = (v) => 8 + (1 - (v - min) / (max - min)) * (H - 16);
+  let p = `M0 ${y(6200000).toFixed(1)}`; pts.forEach((v, i) => (p += ` H${x(i).toFixed(1)} V${y(v).toFixed(1)}`));
+  const lowI = pts.indexOf(Math.min(...pts));
+  document.getElementById("runway").innerHTML = `<h2>Checking balance through the payments <span class="idea">idea</span></h2>
+    <svg viewBox="0 0 ${W} ${H + 18}" width="100%" style="display:block"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#2a3544"/><path d="${p}" fill="none" stroke="#3d9cf9" stroke-width="1.5"/>
+    <circle cx="${x(lowI)}" cy="${y(pts[lowI])}" r="3" fill="#e8edf4"/><text x="${x(lowI) + 8}" y="${y(pts[lowI]) - 6}" fill="#8b98a8" font-size="10" font-family="JetBrains Mono, monospace">lowest ${money(pts[lowI])} on ${days[lowI]}</text>
+    ${[0, 22, 53].map((i) => `<text x="${Math.min(x(i), W - 60)}" y="${H + 14}" fill="#8b98a8" font-size="10" font-family="JetBrains Mono, monospace">${days[i]}</text>`).join("")}</svg>`;
+})();
+
+// ?only=A shows one section (for screenshots).
+(() => { const only = new URLSearchParams(location.search).get("only"); if (!only) return;
+  let keep = false; [...document.querySelector(".doc").children].forEach((el) => { if (el.matches("h2.opt")) keep = el.id === only; if (!keep) el.remove(); }); })();
+// A day and its rows highlight each other, inside one frame.
+const frameOf = (el) => el.closest(".frame");
+document.addEventListener("mouseover", (ev) => {
+  const el = ev.target.closest("[data-d]"); const f = el && frameOf(el);
+  document.querySelectorAll(".hl:not(.keep)").forEach((x) => x.classList.remove("hl"));
+  if (f) f.querySelectorAll(`[data-d="${el.dataset.d}"]`).forEach((x) => x.classList.add("hl"));
+});
+document.addEventListener("click", (ev) => {
+  const f = frameOf(ev.target); if (!f) return;
+  const c = ev.target.closest(".cell"), mt = ev.target.closest(".mt"), more = ev.target.closest(".morebtn");
+  if (c && f.dataset.opt === "C") { f.querySelectorAll(".cell.sel").forEach((x) => x.classList.remove("sel")); c.classList.add("sel"); f.querySelector(".panel").innerHTML = weekPanel(c.dataset.d); }
+  if (mt) { f.querySelectorAll(".mt").forEach((x) => x.classList.toggle("on", x === mt)); f.querySelector(".elist").innerHTML = eLists(mt.dataset.m); }
+  if (more) { more.closest(".strip").classList.toggle("open"); more.remove(); }
+});
+</script>
+</body>
+</html>
