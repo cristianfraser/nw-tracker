@@ -123,7 +123,7 @@
   min-width: 0;
 }
 
-/* An investment group: name | line | hoy | weight | mes | año | total.
+/* An investment group: name | hoy | line | weight | mes | año | total.
    The figure columns have floors near their loaded width in pesos (dollars are narrower): while
    the table loads its cells are blank, and content-sized columns collapsed to their headers, which
    then moved when the figures landed. A wider figure still widens its column. */
@@ -136,7 +136,7 @@
   --col-change: minmax(6rem, max-content);
   display: grid;
   grid-template-columns:
-    minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-today) minmax(6rem, 0.9fr)
+    minmax(7rem, 1.1fr) var(--col-today) minmax(4rem, 1fr) minmax(6rem, 0.9fr)
     var(--col-period) var(--col-period) var(--col-total);
   column-gap: 1.5rem;
   font-size: var(--font-size-ui);
@@ -417,7 +417,9 @@ a.name:hover {
 
 .todayChange {
   display: flex;
+  align-items: baseline;
   gap: 0.6rem;
+  line-height: 1.2;
   font-size: var(--font-size-card-meta);
   font-weight: 400;
 }
@@ -469,11 +471,11 @@ a.name:hover {
   display: none;
 }
 
-/* Middle frame (a small desktop's tile): año gives way; the line, hoy, weight, mes and total stay. */
+/* Middle frame (a small desktop's tile): año gives way; hoy, the line, weight, mes and total stay. */
 @container group-glance (max-width: 60rem) {
   .table {
     grid-template-columns:
-      minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-today) minmax(6rem, 0.9fr)
+      minmax(7rem, 1.1fr) var(--col-today) minmax(4rem, 1fr) minmax(6rem, 0.9fr)
       var(--col-period) var(--col-total);
   }
 

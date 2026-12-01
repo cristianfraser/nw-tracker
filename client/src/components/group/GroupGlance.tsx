@@ -274,6 +274,7 @@ function CashGlanceRow({
           {label}
         </Link>
       </span>
+      <TodayCell row={row} sold={sold} />
       <span role="cell" className={styles.sparkCell}>
         <Spark points={row.spark} className={variant !== "total" ? styles.sparkChild : styles.sparkTotalPerf} />
       </span>
@@ -388,7 +389,7 @@ function PeriodCell({
 }
 
 /**
- * One line of the table: dot + name | sparkline | hoy (value, the day's P/L and %) | peso | mes |
+ * One line of the table: dot + name | hoy (value, the day's P/L and %) | sparkline | peso | mes |
  * año | total — each period its %, P/L and aportes stacked. A member row is indented by its `depth`
  * under the page's rows. A liquidated row has no page: a click on its name opens it, like its caret.
  */
@@ -460,7 +461,6 @@ function GlanceRow({
           }
         />
       </span>
-      <TodayCell row={row} sold={sold} />
       <span role="cell" className={styles.shareCell}>
         {sold ? null : (
           <>
@@ -532,16 +532,14 @@ function PendingRow({
   const { t } = useTranslation();
   const member = depth > 0;
   const memberStyle = member && !cash ? ({ "--glance-depth": depth } as CSSProperties) : undefined;
-  const head = (
-    <>
-      <span role="cell" className={styles.nameCell}>
-        <span className={styles.caretSpace} />
-        <span className={cn(styles.dot, styles.dotPending)} />
-        <span className={styles.name}>{label || BLANK}</span>
-      </span>
-      <span role="cell" className={styles.sparkCell} />
-    </>
+  const nameCell = (
+    <span role="cell" className={styles.nameCell}>
+      <span className={styles.caretSpace} />
+      <span className={cn(styles.dot, styles.dotPending)} />
+      <span className={styles.name}>{label || BLANK}</span>
+    </span>
   );
+  const sparkCell = <span role="cell" className={styles.sparkCell} />;
   const shareCell = (
     <span role="cell" className={styles.shareCell}>
       <span className={styles.shareBar} />
@@ -551,7 +549,8 @@ function PendingRow({
   if (cash) {
     return (
       <div role="row" className={cn(styles.row, total && styles.totalRow, member && styles.memberRow, sold && styles.soldRow)}>
-        {head}
+        {nameCell}
+        {sparkCell}
         <span role="cell" className={cn("mono", styles.num, styles.native)}>
           <span>{BLANK}</span>
         </span>
@@ -574,13 +573,14 @@ function PendingRow({
       className={cn(styles.row, styles.periodRow, total && styles.totalRow, member && styles.memberRow, sold && styles.soldRow)}
       style={memberStyle}
     >
-      {head}
+      {nameCell}
       <span role="cell" className={cn("mono", styles.num, styles.today)}>
         <span className={styles.value}>{BLANK}</span>
         <span className={styles.todayChange}>
           <span className={styles.figureAmount}>{BLANK}</span>
         </span>
       </span>
+      {sparkCell}
       {shareCell}
       <PendingPeriodCell label={t("groupPage.investmentGlance.col.month")} className={styles.month} />
       <PendingPeriodCell label={t("groupPage.investmentGlance.col.year")} className={styles.year} />
@@ -809,6 +809,9 @@ export function GroupGlanceTable({
       <div role="table" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
         <div role="row" className={cn(styles.row, styles.headRow)}>
           <span role="columnheader" className={styles.nameCell} />
+          <span role="columnheader" className={cn(styles.num, styles.today)}>
+            {t("groupPage.investmentGlance.col.today")}
+          </span>
           <span role="columnheader" className={styles.sparkCell}>
             <span
               className={cn("surface-controls__set", styles.sparkToggle)}
@@ -827,9 +830,6 @@ export function GroupGlanceTable({
                 </button>
               ))}
             </span>
-          </span>
-          <span role="columnheader" className={cn(styles.num, styles.today)}>
-            {t("groupPage.investmentGlance.col.today")}
           </span>
           <span role="columnheader" className={styles.shareCell}>
             {t("groupPage.investmentGlance.col.share")}
