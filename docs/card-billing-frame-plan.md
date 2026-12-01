@@ -1,6 +1,7 @@
 # A card's billing frame is the card's own currency
 
-Status: plan, 2026-11-30. Nothing built. Follows `docs/any-currency-plan.md` (whose «Remaining
+Status: built, 2026-11-30 (waves 0–5; see «As built» at the end). The sections before it are the
+plan as decided, kept as the record. Follows `docs/any-currency-plan.md` (whose «Remaining
 work» left the card billing frame in pesos by design) and `docs/holdings-cards-plan.md`.
 
 ## Decision
@@ -313,3 +314,59 @@ for every card, Lonestar's wrong figures included.
   the same client files; it should land after those merges or be coordinated with them.
 - **Migration in wave 4** rebuilds tables other tables reference; with foreign keys on, a
   `DROP TABLE` would delete children. The runner's `foreign_key_check` and the rehearsal cover it.
+
+## As built
+
+All waves landed on 2026-11-30, on branch `claude/card-billing-frame-plan-e29cc2`.
+
+| Wave | Commits | Delivered |
+|---|---|---|
+| 0 | `bd29d9cf` | `server/scripts/capture-card-payloads.ts` (`--db=<copy>`, `--out`, `--now` freezing the clock, `--diff`, `--renames`; refuses the real and test databases and an output folder inside the repo); the `atlantic` test issuer |
+| 1 | `469fcbea`, `a2531a46` | `cc-lanes` and `cc-ledger` take `?unit=`: lanes native with `billing_currency` and `owed_in_unit`, total row, upcoming months and the merged ledger in the unit; the group day block per member frame; daily and monthly group bars at one rate, a missing rate throws; Liabilities glance reads the lanes' total; home «Próximos pagos» month totals in the unit (`upcoming_payments` schema 9); cache keys and warmers per unit |
+| 2e (client) | `1b7e0884` | `formatCardBillingPesos` deleted; card figures print through `formatCardBilling` with the payload's `billing_currency`; chart labels «Facturado» / «Facturado (cuotas)» / «Facturado en otras monedas»; cupo form one input per issuer currency |
+| 2a–2d | `e4b43602`, `b36619fb`, `e036687b`, `4bf909ff`, `bc25d5d2` | The billing core, owed map, walk, anchors (`cc_owed_anchors`: the frame row always), metrics and the bank cupo check (`CcOwedByCurrency.frame` + `foreign`; migration 395 rewrites stored verdicts' `owed.clp`) key on the frame; payments, glance, paid rate, financing cost and historial in the frame; expense lines carry `billing_value` / `installment_total` (`Money`), the facturación selector serves `facturacion_totals`; payment evidence, financing links and plan writes follow the frame |
+| 3 | `5338ce88`, `d821f6ed` | `cardBillingCurrency` answers the issuer's primary; `requireCardCurrency` per decision 4; demo cupos per issuer currency; dollar-only and euro-only cards proven end to end through the import; non-peso lines keep their own money; payment names and the historial owed follow the frame |
+| 4 + 5 | `41513149`, `46eebcc7`, `b6880c13` | Migration 396: plan tables `amount` + `currency` (`stamp_tax` + `stamp_tax_currency`), `cc_billing_facturado_placeholders` dropped; `requirePlanCurrency` / `assertPlanRowsInFrame`; cuota splits in minor units; tolerances per currency scale (`cards/planScale.ts`); plan keys state the total in minor units (peso keys unchanged); plan lines in the plan's currency (`cards/planLineMoney.ts`); decision 7's rules; the conventions text; the glance's segment sums rounded to the frame's coin |
+
+**Where the build departed from the plan.**
+
+- Wave 2 threaded the frame behind one switch answering pesos, as planned (byte-identical for
+  every card); wave 3 flipped the switch and rewrote the non-peso cards' tests.
+- **The open-month clamp stayed one clamp** on the frame-valued sum of every currency, not one per
+  currency: a per-currency clamp would change what an open month with a foreign refund reads
+  (`e036687b`). The affine split still holds.
+- **`owed_in_unit` is the lane's own owed sides at today's debt-side rate** (asset side for a side
+  in credit), summed and rounded to the unit's coin — not the account value of the page header,
+  so the lane and its total row always agree.
+- **The card page's daily historial block is served in the frame** (`cc_currency`) whatever unit
+  the series is asked in; a group's block is in the unit.
+- Migration 395 (stored cupo verdicts) was not in the plan; 396 is wave 4's.
+- `hasBillingLedger` writes anchors for every card whose frame is not pesos, plans or not: its peso
+  valuation is no anchor of its per-currency walk.
+- The statement reconcile's layout rules are untouched: a dollar statement reconciles by the
+  international layout.
+
+**Parity.** On a copy of the home database every captured payload and every derived table
+(`cc_owed_anchors`, `cc_billing_month_metrics`, the card `valuations`, before and after the derived
+writers re-ran) was identical after each wave, renamed keys mapped with `--renames`. On the
+generated demo, peso cards were identical; the US card moved to dollars (its fictional facturado
+and cupo now read US$) with its peso value unchanged.
+
+**Known limits.**
+
+- A dollar statement is reconciled by the international layout, which does not check cuota
+  sections (`ccStatementImportReconcile.ts` keys its section rules on the Chilean national layout
+  on purpose).
+- The Santander feed, statement JSON, receipts and paste pipelines stay a peso and a dollar side by
+  source.
+- The open facturación row computes its frame figure as its total minus the unclamped foreign part
+  (unchanged from before).
+- The open-month facturado keeps one clamp on the frame-valued sum of all currencies, on purpose.
+
+**What a later change should watch.**
+
+- Group payloads are cached and warmed per display unit (three per group): a new group surface
+  needs its unit in the cache key and the warmer's loop.
+- Migrations 395 and 396 are not rollback-safe: a deploy rolled back past them leaves the rewritten
+  verdicts and the renamed plan columns in place; restore the `before-deploy-<sha>` snapshot by
+  hand if the old code must run.

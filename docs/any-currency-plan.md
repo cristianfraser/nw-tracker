@@ -321,4 +321,10 @@ model by one keyed by currency; parity for CLP / USD as above, and a synthetic E
    until C3's leftovers move. (`BigGroupUsage.total` and the gastos / income month rows already
    carry one value in the unit since Phase A item 3.)
 
+   *2026-11-30:* `docs/card-billing-frame-plan.md` changed this for cards: a card's billing frame
+   is its issuer's primary currency (pesos only for the Chilean issuers), its card-frame DTO keys
+   lost the `_clp` suffix (`billing_value`, `installment_total` as `Money`), the cuota plan tables
+   store `amount` + `currency` (migration 396), and the group card surfaces follow the display
+   unit. The Santander pipelines keep their peso/dollar sides by source.
+
 Order: A (the guard first), then B, then C1 → C7; C3 is the largest and can split by table.
