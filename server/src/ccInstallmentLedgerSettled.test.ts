@@ -53,17 +53,17 @@ describe("plan settlement is exact", () => {
 
   it("a summary row completing the contract is its cuota N, whatever its amount", () => {
     // The stored total is a peso above the principal the statements print beside the cuotas
-    // (34.935 = 3 × 11.645): the summary row after cuota N − 1 settles it, printed principal or not.
-    const pays = [billed("2036-02", 11_645, 1, 3), billed("2036-03", 11_645, 2, 3), billed("2036-04", 11_645, null, 3)];
-    expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", 34_935)).toBe(3);
+    // (34.965 = 3 × 11.655): the summary row after cuota N − 1 settles it, printed principal or not.
+    const pays = [billed("2036-02", 11_655, 1, 3), billed("2036-03", 11_655, 2, 3), billed("2036-04", 11_655, null, 3)];
+    expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", 34_965)).toBe(3);
     expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", null)).toBe(3);
     // A printed principal that disagrees changes nothing either.
     expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-04", "floor_last_absorbs", 34_000)).toBe(3);
     // Before its statement the plan is at N − 1.
     expect(ledgerInstallmentsPaid(plan(34_936, 3), pays, "2036-03", "floor_last_absorbs", null)).toBe(2);
     // A plan billed in full by its cuota lines settles at its cuota N, a peso short or not.
-    const indexed = [billed("2036-02", 11_645, 1, 3), billed("2036-03", 11_645, 2, 3), billed("2036-04", 11_645, 3, 3)];
-    expect(ledgerInstallmentsPaid(plan(34_936, 3), indexed, "2036-04", "floor_last_absorbs", 34_935)).toBe(3);
+    const indexed = [billed("2036-02", 11_655, 1, 3), billed("2036-03", 11_655, 2, 3), billed("2036-04", 11_655, 3, 3)];
+    expect(ledgerInstallmentsPaid(plan(34_936, 3), indexed, "2036-04", "floor_last_absorbs", 34_965)).toBe(3);
   });
 
   it("an interest plan bills more than its principal and settles at its cuota N", () => {
