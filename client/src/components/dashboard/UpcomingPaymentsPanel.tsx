@@ -240,7 +240,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
  * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
  * beside its name, its payments below with the date and amount on the right. The first two months
  * show, in a tile with a minimum height (`.upcomingTile`) so the panel does not grow when the data
- * lands or a month lists a payment more; «Show more» links to the calendar, which shows every month. Each month also lists the
+ * lands or a month lists a payment more; the title links to the calendar, which shows every month. Each month also lists the
  * money expected in (`incoming`: pending arrivals, the expected salary) with a «+», outside its total. The bills read in their own currency whatever the
  * display unit; in another unit the hover adds each amount in it (in the payload's own `unit`). The
  * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
@@ -280,11 +280,6 @@ export function UpcomingPaymentsPanel({
         </h2>
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
       <UpcomingMonthCards months={allMonths.slice(0, COLLAPSED_MONTHS)} unit={unit} loading={loading || data == null} />
-      {allMonths.length > COLLAPSED_MONTHS ? (
-        <Link to="/calendar" className={styles.toggle}>
-          {t("dashboard.ccUpcoming.showCalendar")}
-        </Link>
-      ) : null}
     </PageGridTile>
   );
 }

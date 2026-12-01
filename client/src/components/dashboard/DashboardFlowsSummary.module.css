@@ -210,20 +210,6 @@
 }
 
 /* «Show more» / «Show less»: a button under the months that reads as text, underlined on hover. */
-.toggle {
-  font: inherit;
-  font-size: var(--font-size-card-meta);
-  color: var(--muted);
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-
-.toggle:hover {
-  text-decoration: underline;
-}
-
 .periodTitle {
   font-size: var(--font-size-card-label);
   color: var(--muted);

@@ -1663,10 +1663,6 @@
         "en": "Mortgage",
         "es": "Dividendo"
       },
-      "showCalendar": {
-        "en": "Open the calendar",
-        "es": "Ver calendario"
-      },
       "incomingLateHint": {
         "en": "Expected on {{date}} and not arrived yet.",
         "es": "Esperado el {{date}} y aún no llega."

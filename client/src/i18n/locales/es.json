@@ -601,7 +601,6 @@
       "billingMonthHint": "Facturación {{month}}",
       "kindContribuciones": "Contribuciones",
       "kindMortgage": "Dividendo",
-      "showCalendar": "Ver calendario",
       "incomingLateHint": "Esperado el {{date}} y aún no llega.",
       "incomingExpectedHint": "Esperado el {{date}}.",
       "incomingEstimatedHint": "Estimado: el monto aún puede variar.",

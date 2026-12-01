@@ -601,7 +601,6 @@
       "billingMonthHint": "Statement {{month}}",
       "kindContribuciones": "Contribuciones",
       "kindMortgage": "Mortgage",
-      "showCalendar": "Open the calendar",
       "incomingLateHint": "Expected on {{date}} and not arrived yet.",
       "incomingExpectedHint": "Expected on {{date}}.",
       "incomingEstimatedHint": "An estimate: the amount may still vary.",
