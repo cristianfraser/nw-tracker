@@ -1,4 +1,5 @@
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
+import type { CalendarEventDto, UpcomingPaymentDetailDto } from "./calendar.js";
 import type { AccountMortgageLedgerResponse } from "./mortgage.js";
 
 import type { DataOrigin, DisplayUnitCode } from "./core.js";
@@ -54,13 +55,9 @@ export type CcUpcomingPaymentRowDto = {
 
 export type UpcomingPaymentKind = "card" | "mortgage" | "hoa" | "contribuciones" | "recurring";
 
-/** One payment due (server `upcomingPayments.ts`). */
-export type UpcomingPaymentDetailDto =
-  | { kind: "billing_month"; month: string }
-  | { kind: "cuota"; n: number; count: number | null }
-  | { kind: "bill_month"; month: string }
-  | { kind: "text"; text: string };
+export type { UpcomingPaymentDetailDto } from "./calendar.js";
 
+/** One payment due (server `upcomingPayments.ts`). */
 export type UpcomingPaymentItemDto = {
   key: string;
   kind: UpcomingPaymentKind;
@@ -134,6 +131,14 @@ export interface UpcomingIncomingDto {
   route_path: string | null;
 }
 
+/**
+ * What else the calendar has in a month that the tile shows beside its payments (server
+ * `calendar/upcomingIncoming.ts`): a card's close (the bill so far, never in the month's total) and
+ * goods on their way — the calendar's own events, with the same key and amount, on the day the
+ * calendar shows them (a delivery past its day, on today).
+ */
+export type UpcomingNoteDto = CalendarEventDto & { kind: "card_close" | "delivery" };
+
 export type UpcomingPaymentsDto = {
   /** `DTO_SCHEMA_VERSIONS.upcoming_payments`: the client stores this payload under that version. */
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["upcoming_payments"];
@@ -150,12 +155,14 @@ export type UpcomingPaymentsDto = {
     total: number;
     items: UpcomingPaymentItemDto[];
     incoming: UpcomingIncomingDto[];
+    /** The month's card closes and deliveries (a delivery past its day sits in the current month). */
+    notes: UpcomingNoteDto[];
     /**
-     * Every row of the month in the order to draw them, payments and money coming in together: an
-     * overdue payment or a late arrival first, then by day, money in before payments on one day.
-     * Each names its row in `items` or `incoming` by key.
+     * Every row of the month in the order to draw them, payments, money coming in and notes
+     * together: an overdue payment or a late arrival first, then by day — money in, then payments,
+     * then notes on one day. Each names its row in `items`, `incoming` or `notes` by key.
      */
-    order: { kind: "payment" | "incoming"; key: string }[];
+    order: { kind: "payment" | "incoming" | "note"; key: string }[];
   }[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
@@ -11,10 +10,11 @@ import { Loadable } from "../components/ui/Loadable";
 import { MonthGrid, type MonthGridHalf } from "../components/ui/MonthGrid";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatCurrency, formatMoney } from "../format";
-import { formatDayMonthShortLabel, formatWeekdayShort, formatYearMonthLabel } from "../formatDateLabel";
+import { formatWeekdayShort, formatYearMonthLabel } from "../formatDateLabel";
 import { useTranslation } from "../i18n";
+import { calendarEventDetailText } from "../calendarEventText";
 import { useHeldCalendar } from "../queries/hooks";
-import type { CalendarDayDto, CalendarEventDetail, CalendarEventDto, CalendarMonthDto } from "../types";
+import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto } from "../types";
 import styles from "./CalendarPage.module.css";
 
 /** The months asked at once: the current one and the two after it. */
@@ -57,39 +57,6 @@ function EventMark({ event }: { event: CalendarEventDto }) {
   return <i className={cn(styles.mark, shape, pastDue && styles.markPastDue)} style={style} aria-hidden="true" />;
 }
 
-/** An event's detail as its line reads it (the facturación month, the cuota, the declared text, a partial salary). */
-function detailText(t: TFunction, detail: CalendarEventDetail, date: string): string | null {
-  switch (detail.kind) {
-    case "billing_month":
-      return t("dashboard.ccUpcoming.billingMonthHint", { month: formatYearMonthLabel(detail.month) });
-    case "bill_month":
-      return formatYearMonthLabel(detail.month);
-    case "cuota":
-      return detail.count == null
-        ? t("dashboard.ccUpcoming.cuota", { n: detail.n })
-        : t("dashboard.ccUpcoming.cuotaOf", { n: detail.n, count: detail.count });
-    case "text":
-      return detail.text;
-    case "pay_day":
-      return t("calendar.payDay");
-    case "cuotas_only":
-      return t("calendar.cuotasOnly", { month: formatYearMonthLabel(detail.month) });
-    case "salary":
-      return detail.days_paid != null && detail.days_paid < 30 ? t("calendar.salaryPartial", { days: detail.days_paid }) : null;
-    case "arrival":
-      return t("calendar.arrivalFrom", { label: detail.from_label });
-    case "delivery":
-      // What is in it, then a range's last day, the day it moved from and where it stands.
-      return [
-        detail.label,
-        detail.date_to !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(detail.date_to) }) : null,
-        detail.previous_date ? t("calendar.delivery.was", { date: formatDayMonthShortLabel(detail.previous_date) }) : null,
-        detail.status === "in_transit" ? t("calendar.delivery.inTransit") : detail.status === "unconfirmed" ? t("calendar.delivery.unconfirmed") : null,
-      ]
-        .filter((x): x is string => x != null)
-        .join(" · ");
-  }
-}
 
 /**
  * The amount in its own currency, «+» on money in; an estimated or expected amount reads in
@@ -125,7 +92,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const paid = event.status === "paid";
   // A delivery past its date with no delivered signal reads muted (it leaves the calendar a week later).
   const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
-  const detail = event.detail ? detailText(t, event.detail, event.date) : null;
+  const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date) : null;
   const dateHint = event.date_certainty === "estimated" ? `≈ ${event.date}` : event.date;
   const name = event.route_path ? (
     <Link to={event.route_path} className="text-link">
