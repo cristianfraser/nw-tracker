@@ -418,35 +418,53 @@ export function paymentAbonosForBillingMonth(accountId: number, billingMonth: st
 }
 
 /**
- * One stream's open-month facturado before rounding: its lines less its pending cuota purchases,
- * clamped at zero — the primary statement's rule, applied to every stream on its own
- * (docs/card-statement-streams-plan.md: one model; a stream whose open cycle nets a credit bills 0,
- * whatever the other streams bill).
+ * One stream's displayed open-month facturado before rounding: its lines less its pending cuota
+ * purchases, clamped at zero — the primary statement's rule, applied to every stream on its own
+ * (docs/card-statement-streams-plan.md: one model; a stream whose open cycle nets a credit shows 0,
+ * whatever the other streams bill). Display only: what the cycle nets to, credit included, is
+ * `charges − pendingCuotaPurchases` itself (`OpenMonthStreams.net`).
  */
-export function openMonthFacturadoFrameSum(charges: number, pendingCuotaPurchases: number): number {
+function openMonthFacturadoFrameSum(charges: number, pendingCuotaPurchases: number): number {
   const net = charges - pendingCuotaPurchases;
   return net > 0 ? net : 0;
 }
+
+/**
+ * An open (or provisionally closed, by the app's estimate) cycle's figures per stream, each in its
+ * currency and in the card's billing frame, in two readings:
+ * - `shown`: the facturado the facturación row and the detalle show so far, each stream clamped at
+ *   zero ({@link openMonthFacturadoFrameSum});
+ * - `net`: what the stream's cycle nets to, a credit included — the reading of every balance (the
+ *   detalle row's `balance_statement` and per-stream balances, so the month-end anchors and the open
+ *   roll's base), and of what a payment row still owes («Próximos pagos», `cardPayments`).
+ */
+export type OpenMonthStreams = {
+  shown: Map<string, StreamPair>;
+  net: Map<string, StreamPair>;
+  /** The streams whose open cycle has a line that bills something. */
+  withLines: Set<string>;
+  /** Σ of `shown` in the frame, to its coin. */
+  shownTotal: number;
+  /** Σ of `net` in the frame, to its coin. */
+  netTotal: number;
+};
 
 /**
  * What the open cycle of a billing month bills so far, per stream (every stream of the card, the frame
  * first, `cardStreams`): its one-shot lines (payments out: a PAGO in the open cycle settles the
  * *prior* facturación, so it must not reduce this cycle's billed únicos — pasted «últimos
  * movimientos» always carry the prior bill's PAGO; refunds net in) less its feed-typed cuota
- * purchases of unknown count (not billed in their cycle — `ccFeedCuotaPurchases.ts`), clamped at zero
- * per stream ({@link openMonthFacturadoFrameSum}); the frame stream adds `cuotaAPagar` (the plans'
- * cuotas billed at the month's close). Each in its currency (to its coin) and in the frame (to the
- * frame's coin). `withLines`: the streams whose open cycle has a line that bills something.
+ * purchases of unknown count (not billed in their cycle — `ccFeedCuotaPurchases.ts`); the frame
+ * stream adds `cuotaAPagar` (the plans' cuotas billed at the month's close). Both readings of
+ * {@link OpenMonthStreams}: shown (clamped at zero per stream) and net. Each in its currency (to its
+ * coin) and in the frame (to the frame's coin).
  */
-function openMonthStreamFacturado(
-  accountId: number,
-  billingMonth: string,
-  cuotaAPagar: number
-): { byStream: Map<string, StreamPair>; withLines: Set<string>; total: number } {
+function openMonthStreamFacturado(accountId: number, billingMonth: string, cuotaAPagar: number): OpenMonthStreams {
   const frame = cardBillingCurrency(accountId);
   const charges = openCycleChargesByStream(accountId, billingMonth);
   const pending = pendingCuotaPurchasesByStream(accountId).get(billingMonth) ?? new Map<string, StreamPair>();
-  const byStream = new Map<string, StreamPair>();
+  const shown = new Map<string, StreamPair>();
+  const net = new Map<string, StreamPair>();
   const withLines = new Set<string>();
   for (const { currency, frame: isFrame } of cardStreams(accountId)) {
     const c = charges.get(currency) ?? { native: 0, frame: 0 };
@@ -454,29 +472,75 @@ function openMonthStreamFacturado(
     if (c.native !== 0 || c.frame !== 0) withLines.add(currency);
     if (isFrame) {
       const v = roundToCurrency(openMonthFacturadoFrameSum(c.frame, p.frame) + cuotaAPagar, frame);
-      byStream.set(currency, { native: v, frame: v });
+      shown.set(currency, { native: v, frame: v });
+      const n = roundToCurrency(c.frame - p.frame + cuotaAPagar, frame);
+      net.set(currency, { native: n, frame: n });
       continue;
     }
-    const billed = openMonthFacturadoFrameSum(c.native, p.native) > 0;
-    byStream.set(currency, {
-      native: billed ? roundToCurrency(c.native - p.native, currency) : 0,
-      frame: billed ? roundToCurrency(c.frame - p.frame, frame) : 0,
-    });
+    const n = { native: roundToCurrency(c.native - p.native, currency), frame: roundToCurrency(c.frame - p.frame, frame) };
+    net.set(currency, n);
+    shown.set(currency, openMonthFacturadoFrameSum(c.native, p.native) > 0 ? n : { native: 0, frame: 0 });
   }
   for (const currency of charges.keys()) {
-    if (!byStream.has(currency)) throw new Error(`Account ${accountId}: open-cycle lines in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
+    if (!shown.has(currency)) throw new Error(`Account ${accountId}: open-cycle lines in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
   }
-  return { byStream, withLines, total: roundToCurrency(streamsFrameSum(byStream), frame) };
+  return {
+    shown,
+    net,
+    withLines,
+    shownTotal: roundToCurrency(streamsFrameSum(shown), frame),
+    netTotal: roundToCurrency(streamsFrameSum(net), frame),
+  };
+}
+
+/**
+ * What a facturación row's cycle nets to per stream, in each stream's currency, a credit included —
+ * the reading of what is still owed on it (`cardPayments` for «Próximos pagos», `ccOwedByCurrency`
+ * for the bank cupo check): a statement-closed or feed-observed row's own figures (`facturado`, each
+ * `facturado_foreign` amount; a stream with no statement reads 0); an open row's, or a provisional
+ * row's the app estimated, `OpenMonthStreams.net` (the frame stream with the row's `cuota_a_pagar`),
+ * where the row's displayed facturado clamps each stream at zero and would drop a credit.
+ */
+export function facturacionNetByStream(
+  accountId: number,
+  row: Pick<CcFacturacionRow, "billing_month" | "is_open_month" | "is_provisional_close" | "cuota_a_pagar" | "facturado" | "facturado_foreign">
+): Record<string, number> {
+  const estimated = row.is_open_month || (row.is_provisional_close && feedBillingCloseForMonth(accountId, row.billing_month) == null);
+  const out: Record<string, number> = {};
+  if (estimated) {
+    for (const [currency, p] of openMonthStreamFacturado(accountId, row.billing_month, row.cuota_a_pagar ?? 0).net) out[currency] = p.native;
+    return out;
+  }
+  return facturacionRowFigures(row, cardBillingCurrency(accountId));
+}
+
+/**
+ * A facturación row's own figures per stream, in each stream's currency: `facturado` in the card's
+ * billing frame `frame`, each `facturado_foreign` entry's amount (a stream with none reads 0).
+ */
+export function facturacionRowFigures(
+  row: Pick<CcFacturacionRow, "billing_month" | "facturado" | "facturado_foreign">,
+  frame: string
+): Record<string, number> {
+  const out: Record<string, number> = { [frame]: row.facturado ?? 0 };
+  for (const f of row.facturado_foreign) {
+    if (f.currency === frame) {
+      throw new Error(`Facturación ${row.billing_month} lists its frame ${frame} as a foreign side`);
+    }
+    out[f.currency] = f.amount ?? 0;
+  }
+  return out;
 }
 
 /**
  * Open-month facturado from imported statement lines only (matches facturación modal scope), in the
  * card's billing frame: Σ over the streams of each one's clamped open-cycle lines
- * (`openMonthStreamFacturado` without the cuotas). PAGOs are NOT netted: they belong to the balance
+ * (`openMonthStreamFacturado`'s shown reading, without the cuotas) — the displayed figure, which
+ * the daily plan tail splits the open carry by (`ccInstallmentDebtDaily.ts`, clamped to the carry). PAGOs are NOT netted: they belong to the balance
  * roll-forward only (see `buildBillingDetailByMonthInner`).
  */
 export function facturadoFromOpenMonthStatementLines(accountId: number, billingMonth: string): number {
-  return openMonthStreamFacturado(accountId, billingMonth, 0).total;
+  return openMonthStreamFacturado(accountId, billingMonth, 0).shownTotal;
 }
 
 /** A feed-typed cuota purchase still waiting for its plan: the count is not known yet. */
@@ -599,26 +663,33 @@ type ProvisionalFacturado = {
    * each currency it states one, else the open cycle's lines of each stream that has some.
    */
   foreign: Map<string, { amount: number | null; frame: number | null }>;
+  /** In the frame: what the row shows it billed (the feed's figures, else the estimate's shown reading). */
   total: number;
-  /** What it billed per stream (each in its currency and in the frame); a stream the feed stated nothing for is absent. */
-  byStream: Map<string, StreamPair>;
+  /**
+   * What the close nets to per stream (each in its currency and in the frame), a credit included: the
+   * feed's figures, else the estimate's net reading ({@link OpenMonthStreams}); a stream the feed
+   * stated nothing for is absent. The detalle row's balance and per-stream balances read it.
+   */
+  netByStream: Map<string, StreamPair>;
+  /** Σ of `netByStream` in the frame, to its coin: the balance's facturado. */
+  netTotal: number;
   /** The app's own estimate for the month (únicos billed so far + cuota a pagar). */
   estimate_total: number;
 };
 
 /**
  * The open cycle of a billing month as facturado entries per stream: each stream after the frame's
- * whose open cycle has a line ({@link openMonthStreamFacturado}), what it bills — in its currency
- * and in the card's billing frame.
+ * whose open cycle has a line ({@link openMonthStreamFacturado}), what it shows it billed — in its
+ * currency and in the card's billing frame (the row's `facturado_foreign` entries).
  */
 function openCycleForeignFacturado(
   accountId: number,
-  open: ReturnType<typeof openMonthStreamFacturado>
+  open: OpenMonthStreams
 ): Map<string, { amount: number; frame: number }> {
   const out = new Map<string, { amount: number; frame: number }>();
   for (const { currency } of otherStreams(accountId)) {
     if (!open.withLines.has(currency)) continue;
-    const v = open.byStream.get(currency)!;
+    const v = open.shown.get(currency)!;
     out.set(currency, { amount: v.native, frame: v.frame });
   }
   return out;
@@ -630,13 +701,13 @@ function openCycleForeignFacturado(
  * statements) and it replaces the app's estimate outright; another stream's side is valued as debt
  * in the card's billing frame (pay-by − 1) like a statement's — the facturaciones row then shows it
  * at its own rate. When only the announced close has passed, the estimate stands: each stream's open
- * cycle ({@link openMonthStreamFacturado}).
+ * cycle ({@link openMonthStreamFacturado}), shown clamped on the row, net in the balance.
  */
 function provisionalFacturado(accountId: number, frame: string, billingMonth: string, cuotaAPagar: number): ProvisionalFacturado {
   const close = closeDateForBillingMonth(accountId, billingMonth);
   const pay_by_iso = derivedPayByIso(close.close_iso, ccDerivedPayByRuleForAccount(accountId));
   const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar);
-  const estimate_total = open.total;
+  const estimate_total = open.shownTotal;
   const base = {
     close_iso: close.close_iso,
     close_ddmmyyyy: close.close_ddmmyyyy,
@@ -655,7 +726,8 @@ function provisionalFacturado(accountId: number, frame: string, billingMonth: st
       facturado: roundToCurrency(estimate_total - foreignInFrame, frame),
       foreign,
       total: estimate_total,
-      byStream: open.byStream,
+      netByStream: open.net,
+      netTotal: open.netTotal,
     };
   }
   // The bank's figure per currency it stated one in; a stream of the card that the feed did not
@@ -684,7 +756,7 @@ function provisionalFacturado(accountId: number, frame: string, billingMonth: st
     byStream.set(currency, { native: amount, frame: value });
     total = roundToCurrency(total + value, frame);
   }
-  return { ...base, source: "feed", facturado, foreign, total, byStream };
+  return { ...base, source: "feed", facturado, foreign, total, netByStream: byStream, netTotal: total };
 }
 
 /**
@@ -819,6 +891,10 @@ function buildBillingDetailByMonthInner(
         ? snap.facturado_frame
         : null;
     let totalFacturado = fromStatement?.total ?? fromBalance;
+    // What the balance adds as the month's facturado, in the frame and per stream: the facturado
+    // itself, but for an open or estimated month — whose shown facturado clamps each stream at zero —
+    // what the cycle nets to, a credit included.
+    let balanceFacturado = totalFacturado;
     let facturadoNative: NativeBalance =
       fromStatement != null ? nativeOf(fromStatement.byStream) : fromBalance != null ? { [frame]: fromBalance } : {};
 
@@ -831,13 +907,15 @@ function buildBillingDetailByMonthInner(
     if (provisional) {
       // Closed at the bank: the billed total (the feed's, else the estimate) at the real close.
       totalFacturado = provisional.total;
-      facturadoNative = nativeOf(provisional.byStream);
+      balanceFacturado = provisional.netTotal;
+      facturadoNative = nativeOf(provisional.netByStream);
     } else if (!hasPdfClose && !inactive) {
       // Open month: facturado is what is billed this cycle (matches Facturaciones), not the
       // prior balance rolled forward.
       const open = openMonthStreamFacturado(accountId, billingMonth, cuotaNext);
-      totalFacturado = open.total;
-      facturadoNative = nativeOf(open.byStream);
+      totalFacturado = open.shownTotal;
+      balanceFacturado = open.netTotal;
+      facturadoNative = nativeOf(open.net);
     }
 
     // The open month is `manual` with or without its bucket or snapshot row; without either it is
@@ -858,7 +936,7 @@ function buildBillingDetailByMonthInner(
       (isOpenMonth ? chileCalendarTodayYmd() : `${billingMonth}-01`);
 
     const cupo = cupoFrame.cupoEnCuotas(billingMonth);
-    const balanceTotal = billingDetailBalance(totalFacturado, cupo, frame);
+    const balanceTotal = billingDetailBalance(balanceFacturado, cupo, frame);
     const native: NativeBalance = { ...facturadoNative };
     addToCcOwed(native, frame, cupo);
     nativeByMonth.set(billingMonth, native);
@@ -1310,7 +1388,9 @@ function openFacturacionRow(
 ): CcFacturacionRow {
   const cuotaAPagar = cuotaAPagarNext > 0 ? cuotaAPagarNext : null;
   const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar ?? 0);
-  const facturadoTotal = open.total;
+  // The row shows the facturado so far (each stream clamped at zero); what a payment row still owes
+  // on it reads the net (`facturacionNetByStream`).
+  const facturadoTotal = open.shownTotal;
   // What the open cycle bills per stream after the frame's: its lines in that stream (manually-entered
   // purchases too), each its own stacked bar instead of being lumped into the frame's facturado; a
   // stream no line has landed in yet bills 0 (or the slot's own statement in that currency — the slot

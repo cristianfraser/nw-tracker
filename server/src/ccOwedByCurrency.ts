@@ -1,5 +1,6 @@
 import { ymCompare } from "./calendarMonth.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
+import { facturacionNetByStream } from "./ccBillingViews.js";
 import { cardLineNativeAmount } from "./ccExpenseAmountClp.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
@@ -137,14 +138,10 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
     if (!row) {
       throw new Error(`Account ${accountId}: no facturación row for the closed month ${lastClosed}`);
     }
-    // A stream the facturación never billed carries no figure: nothing owed in it.
-    facturado.set(frame, row.facturado ?? 0);
-    for (const f of row.facturado_foreign) {
-      if (f.currency === frame) {
-        throw new Error(`Account ${accountId}: facturación ${lastClosed} lists its frame ${frame} as a foreign side`);
-      }
-      facturado.set(f.currency, f.amount ?? 0);
-    }
+    // What it nets to per stream, a credit included (`facturacionNetByStream`: a provisional close the
+    // app estimated is read net, not as its row's clamped figure); a stream the facturación never
+    // billed carries no figure: nothing owed in it.
+    for (const [currency, amount] of Object.entries(facturacionNetByStream(accountId, row))) facturado.set(currency, amount);
   }
 
   // The lines of every later facturación, by the one rule that files a statement's lines under a

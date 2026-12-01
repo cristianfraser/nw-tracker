@@ -928,10 +928,10 @@ export function paymentLinesInStream(accountId: number, currency: string): CardP
     .map(({ statement_currency: _currency, ...r }) => r);
 }
 
-// Matched by the LINE's currency, not the statement's — the open web-paste bucket is a frame-currency
-// statement that carries the foreign lines too, and an abono must be pairable the day the feed
-// delivers it. Traspaso-linked abonos are not payments: they reclassify foreign debt onto the frame
-// side of the same card, no cash moved.
+// Matched by the LINE's currency (a line is in its statement's currency, migration 319, so its
+// statement's too): an ABONO DE DIVISAS in the open bucket of its currency is pairable the day the
+// feed delivers it. Traspaso-linked abonos are not payments: they reclassify foreign debt onto the
+// frame side of the same card, no cash moved.
 const stmtForeignAbonoLines = db.prepare(
   `SELECT l.id AS line_id, s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name,
           l.transaction_date, l.amount AS amount, l.currency, l.merchant
@@ -1136,6 +1136,7 @@ export function lineForPayment(paymentId: number): CardLine | null {
 /** A one-shot line as a debt event: its stored amounts, statement context and the day it counts. */
 export type DebtEventLine = {
   id: number;
+  statement_id: number;
   /** The stored line kind (`cards/lineKinds.ts`, migration 276). */
   kind: string | null;
   merchant: string | null;
@@ -1175,7 +1176,7 @@ function backdatedPostingCutoffIso(closeIso: string): string {
 export function debtEventLines(accountId: number): DebtEventLine[] {
   const rows = db
     .prepare(
-      `SELECT l.id, l.kind, l.merchant, l.amount, l.currency, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, s.currency AS statement_currency,
+      `SELECT l.id, l.statement_id, l.kind, l.merchant, l.amount, l.currency, ${lineAmountClpSql("l")} AS amount_clp, ${lineAmountUsdSql("l")} AS amount_usd, s.currency AS statement_currency,
               l.installment_flag, ${lineCuotaClpSql("l")} AS valor_cuota_mensual_clp, ${lineCuotaUsdSql("l")} AS valor_cuota_mensual_usd,
               l.transaction_date, l.posting_date, s.statement_date, l.dedupe_key
        FROM cc_statement_lines l

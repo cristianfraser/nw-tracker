@@ -20,7 +20,7 @@ import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { annulledPurchaseRowsForAccount } from "./ccAnnulledPurchasesRead.js";
 import { planPrepaymentPayoffEvents } from "./ccPlanPrepaymentsRead.js";
 import { ccTraspasoLinkedFrameByForeignLineId } from "./ccTraspasoDeudaLinks.js";
-import { statementLinesBilled } from "./ccForeignStatementBilled.js";
+import { statementOwnBilling } from "./ccForeignStatementBilled.js";
 import { db } from "./db.js";
 import { loadCreditCardBillingConfig } from "./cards/config.js";
 import { ledgerFacturadoClpForBillingMonth } from "./ccInstallmentLedgerDb.js";
@@ -32,7 +32,7 @@ import { isCardDebtTransferLine, isCardPaymentLine } from "./ccPaymentLines.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 import { requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { balanceUsdFxDateIso } from "./cards/debtFxDate.js";
-import { headerPaymentEvents } from "./cards/headerPayments.js";
+import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { statementLineDateIso } from "./ccInstallmentPayBy.js";
 
@@ -116,8 +116,9 @@ export type PostCloseStreamEntry = {
   /**
    * The entry in the card's billing frame (`cardBillingCurrency`; a foreign amount at its
    * facturación's pay-by − 1), rounded to the frame's coin: what the evidence showed it cost — the
-   * financing P/L and the frame sums (`postCloseLiveBalanceAdjustmentFrame`) read it. Null when the
-   * foreign amount has no rate. A VALUE on a date reads {@link amount} in {@link currency} instead.
+   * financing P/L and the frame sums (`postCloseLiveBalanceAdjustmentFrame`) read it. Null when a
+   * foreign line's amount has no rate (a header payment or a dated leg with none throws). A VALUE on a
+   * date reads {@link amount} in {@link currency} instead.
    */
   frame_value: number | null;
   /** The currency the evidence is stated in: a line, payment, header leg or traspaso leg in its own currency. */
@@ -207,6 +208,9 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     // The frame value stays null when FX/amount is unresolvable — the line still consumes its dedupe key
     // inside a window (same as the single-window loop did).
     const lines: PostCloseStreamEntry[] = [];
+    // The payments the statements' bodies carry (`statementPaymentKey`): a header one of them repeats
+    // is not a second payment (`headerCarriedByBodyLine`).
+    const bodyPayments = new Set<string>();
     // The lines come with their debt day (`debtEventLines`: superseded lines and contract summaries
     // out, a backdated posting at its statement's close). Each is read in its own currency.
     for (const r of rows) {
@@ -214,6 +218,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       const native = cardLineNativeAmount({ installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null });
       const key = r.dedupe_key ?? `${iso}|${r.merchant}|${r.currency}|${r.amount}`;
       const financing = isFinancingChargeLine(r) ? { financing: true } : {};
+      if (native != null && native.amount < 0 && isCardPaymentLine(r)) bodyPayments.add(statementPaymentKey(r.statement_id, r.currency, native.amount));
       if (r.currency === frame) {
         const v = native != null ? roundToCurrency(native.amount, frame) : null;
         lines.push({ iso, key, frame_value: v, currency: r.currency, amount: v, ...financing, statement_date: r.statement_date });
@@ -248,8 +253,9 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     // statement meta, never a line — the parser drops the pagado-anterior row by design and only the
     // header carries the amount, with the printed payment date stored alongside (migration 166).
     // Synthesize the PAGO event so the between-anchors daily walk sees payments, not just charges.
-    // Legacy statements that DO carry the payment as a real line of the stream's currency are skipped
-    // (no double count); duplicate statement versions collapse on the shared synthetic key. A header
+    // A header a line of the stream's currency carries is skipped (no double count): a line on its
+    // date, or a payment line of its own statement whatever date that prints; duplicate statement
+    // versions collapse on the shared synthetic key. A header
     // in another currency than the frame is valued like a payment line of it: at the debt fx of the
     // facturación it paid.
     const { headers, legs } = headerPaymentEvents(accountId, null, { dated: true });
@@ -261,17 +267,23 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       const covered = lines.some(
         (l) => l.iso === pagoIso && l.currency === h.currency && l.amount != null && sameCoin(l.amount, -amtAbs, h.currency)
       );
-      if (covered) continue;
+      if (covered || headerCarriedByBodyLine(h, bodyPayments)) continue;
       const inFrame = h.currency === frame;
-      let v: number | null = amtAbs;
-      if (!inFrame) {
-        const rate = debtFramePerUnit(h.currency, frame, fxDateFor(paidFacturacionStatementDate(h.currency, pagoIso) ?? h.statement_date));
-        v = rate != null ? roundToCurrency(amtAbs * rate, frame) : null;
-      }
+      // A header in another stream with no rate on file throws (`debtFrameAmount`): left out of the
+      // frame figure, the frame and per-stream balances would part without a word.
+      const v = inFrame
+        ? amtAbs
+        : debtFrameAmount(
+            amtAbs,
+            h.currency,
+            frame,
+            fxDateFor(paidFacturacionStatementDate(h.currency, pagoIso) ?? h.statement_date),
+            `Account ${accountId} statement ${h.statement_id} (${h.statement_date}): the ${h.currency.toUpperCase()} header payment of ${pagoIso}`
+          );
       lines.push({
         iso: pagoIso,
         key: `hdr-pago|${inFrame ? "" : `${h.currency}|`}${pagoIso}|${amtAbs}`,
-        frame_value: v != null ? -v : null,
+        frame_value: -v,
         currency: h.currency,
         amount: -amtAbs,
         statement_date: h.statement_date,
@@ -287,15 +299,22 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     for (const g of legs) {
       const statementDate = g.statement_date;
       const inFrame = g.currency === frame;
-      let v: number | null = g.amount;
+      let v = g.amount;
       if (!inFrame) {
-        const rate = debtFramePerUnit(g.currency, frame, fxDateFor(paidFacturacionStatementDate(g.currency, g.paid_on) ?? statementDate));
-        v = rate != null ? g.amount * rate : null;
+        const fxDateIso = fxDateFor(paidFacturacionStatementDate(g.currency, g.paid_on) ?? statementDate);
+        const rate = debtFramePerUnit(g.currency, frame, fxDateIso);
+        if (rate == null) {
+          throw new Error(
+            `Account ${accountId} header payment leg ${g.leg_id} (close ${g.statement_close_iso}, paid ${g.paid_on}): ` +
+              `no ${g.currency.toUpperCase()}/${frame.toUpperCase()} rate on or before ${fxDateIso ?? "an unknown date"}`
+          );
+        }
+        v = g.amount * rate;
       }
       lines.push({
         iso: g.paid_on,
         key: `hdr-leg|${g.statement_close_iso}|${inFrame ? "" : `${g.currency}|`}${g.paid_on}|${g.amount}`,
-        frame_value: v != null ? -v : null,
+        frame_value: -v,
         currency: g.currency,
         amount: -g.amount,
         statement_date: statementDate,
@@ -753,7 +772,7 @@ export function statementHeaderFacturado(stmt: { monto_facturado: number | null 
  */
 export type StatementFacturado = {
   currency: string;
-  /** In `currency`; null when the statement prints no total and its lines and plans bill nothing. */
+  /** In `currency`, signed; null when the statement prints no total, has no billing line of its own and its plans bill nothing. */
   amount: number | null;
   /** In the frame, to its coin; null with `amount`, or for an amount in another currency whose debt-frame rate is not on file. */
   frame: number | null;
@@ -770,11 +789,17 @@ function streamLedgerFacturadoForBillingMonth(stream: CardStream, billingMonth: 
 
 /**
  * What a statement of a stream billed (docs/card-statement-streams-plan.md §A: one model for every
- * currency of a card): its printed total, credit included; else its OWN lines less settlement
- * credits plus its own billed cuotas (`statementLinesBilled`, by `statement_id`: a co-dated statement
- * of another stream bills its own); else, when those bill nothing and it is a statement (not a
- * listing), the stream's plan-ledger month; nothing billed reads null. The frame value: the amount
- * itself in the frame stream, else at the debt fx of the statement's own pay-by (`balanceUsdFxDateIso`).
+ * currency of a card; «a statement billed what it printed, credit included»):
+ * 1. its printed total, whatever its sign;
+ * 2. else, when it has billing lines of its own (`statementOwnBilling`, by `statement_id`: its
+ *    one-shot lines less settlement credits, plus its billed cuotas — a co-dated statement of
+ *    another stream bills its own), their signed sum, whatever its sign: a period whose only line
+ *    is a refund billed that credit;
+ * 3. else, when it is a statement (not a listing), the stream's plan-ledger month, when it bills
+ *    something;
+ * 4. else null: nothing to read.
+ * The frame value: the amount itself in the frame stream, else at the debt fx of the statement's own
+ * pay-by (`balanceUsdFxDateIso`).
  */
 export function streamStatementFacturado(
   stream: CardStream,
@@ -786,16 +811,18 @@ export function streamStatementFacturado(
   }
   const frame = cardBillingCurrency(accountId);
   const header = statementHeaderFacturado(stmt);
-  let amount: number | null;
+  let amount: number | null = null;
   if (header != null) {
     amount = roundToCurrency(header, currency);
   } else {
-    let v = statementLinesBilled(stmt.id, currency);
-    // The statement's own facturación (`billingMonthForCcStatement`, stamped by the loader).
-    if (v <= 0 && !isListingSourceKind(stmt.source_kind) && stmt.billing_month) {
-      v = streamLedgerFacturadoForBillingMonth(stream, stmt.billing_month);
+    const own = statementOwnBilling(stmt.id, currency);
+    if (own.lines > 0) {
+      amount = own.amount;
+    } else if (!isListingSourceKind(stmt.source_kind) && stmt.billing_month) {
+      // The statement's own facturación (`billingMonthForCcStatement`, stamped by the loader).
+      const ledger = streamLedgerFacturadoForBillingMonth(stream, stmt.billing_month);
+      if (ledger > 0) amount = ledger;
     }
-    amount = v > 0 ? v : null;
   }
   if (amount == null) return { currency, amount: null, frame: null };
   if (stream.frame) return { currency, amount, frame: amount };

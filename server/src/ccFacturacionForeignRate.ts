@@ -254,7 +254,9 @@ export function foreignPaymentLineFrameResolver(
     for (const p of listCcPaymentPairings(accountId)) {
       if (p.currency === currency) divisasByKey.set(p.key, p);
     }
+    // Keyed by line id: a header row's id is a statement id, never a line's.
     for (const r of listCcPaymentEvidenceRows(accountId)) {
+      if (r.kind !== "line") continue;
       const paired = r.currency === currency ? divisasByKey.get(r.key) : undefined;
       if (paired) divisasByLine.set(r.id, paired);
     }

@@ -8,6 +8,7 @@ import { billingMonthForManualLedgerPurchase, pdfClosedBillingMonthsForAccount }
 import { settleBucketsOfStatementsNotComing } from "./bucketsNotComing.js";
 import { withCardLineSession } from "./lineWriteSession.js";
 import { ccOwedByCurrency, foreignOwedIn } from "../ccOwedByCurrency.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "../ccBillingViews.js";
 
 /**
  * A month that closes with its dollar statement proven not coming (the bank closed a later
@@ -114,5 +115,40 @@ describe("a bucket whose statement is not coming", () => {
 
     // Idempotent: nothing left to settle.
     expect(withCardLineSession(accountId, "vitest", () => settleBucketsOfStatementsNotComing(accountId)).settled).toEqual([]);
+  });
+
+  it("until a write settles it, a closed month's dollar bucket is no slot of its month: its lines count once, in the open month", () => {
+    const juneUsd = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
+           VALUES (?, 'santander', ?, '20/06/2026', ?, 'compact', 'usd')`
+        )
+        .run(accountId, openWebPasteSourcePdf("2026-06", "usd"), LAST4).lastInsertRowid
+    );
+    line(juneUsd, "10/06/2026", "CLOUD NC", 12.5);
+    // July's peso statement lands with no card write behind it: June is closed, its dollars proven
+    // not coming, and the bucket is still on file (`settleBucketsOfStatementsNotComing` not run).
+    db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado)
+       VALUES (?, 'santander', 'vitest-not-coming 2026-07-20 clp raw.pdf', '20/07/2026', '21/06/2026', '20/07/2026', ?, 'compact', 'clp', 30000)`
+    ).run(accountId, LAST4);
+    expect(pdfClosedBillingMonthsForAccount(accountId).has("2026-06")).toBe(true);
+    const openBm = billingMonthForManualLedgerPurchase(accountId)!;
+    expect(openBm).toBe("2026-08");
+
+    // June's row bills no dollars from the bucket (no statement in them); the open month counts the line.
+    const byMonth = new Map(buildFacturaciones(accountId, []).map((f) => [f.billing_month, f]));
+    expect(facturadoForeignIn(byMonth.get("2026-06")!, "usd")!.amount).toBeNull();
+    expect(facturadoForeignIn(byMonth.get(openBm)!, "usd")!.amount).toBe(12.5);
+
+    // The month-end anchors count it once: owed at June's and July's month-ends (billed by August),
+    // and in August's open roll.
+    const { owedByMonth } = buildBillingDetailByMonthWithOwed(accountId, []);
+    expect(owedByMonth.get("2026-06")!.usd).toBe(12.5);
+    expect(owedByMonth.get("2026-07")!.usd).toBe(12.5);
+    expect(owedByMonth.get(openBm)!.usd).toBe(12.5);
+    // The cupo check's app side, once.
+    expect(foreignOwedIn(ccOwedByCurrency(accountId, "2026-08-09"), "usd").total).toBe(12.5);
   });
 });

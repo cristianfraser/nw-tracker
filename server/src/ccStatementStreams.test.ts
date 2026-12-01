@@ -8,9 +8,12 @@ import {
   openFacturacionCredits,
   streamStatementFacturado,
 } from "./ccBillingBalances.js";
-import { debtFramePerUnit } from "./ccExpenseAmountClp.js";
+import { debtFrameAmount, debtFramePerUnit } from "./ccExpenseAmountClp.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
-import { buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
+import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoForeignIn } from "./ccBillingViews.js";
+import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
+import { ccOwedByCurrency, foreignOwedIn } from "./ccOwedByCurrency.js";
+import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 import { insertLines } from "./cards/lineWrites.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { headerPaymentEvents } from "./cards/headerPayments.js";
@@ -162,11 +165,42 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     expect(usdBilled.frame).toBe(roundToCurrency(30.52 * rate, "clp"));
   });
 
-  it("a stream whose own lines bill nothing reads null, and a statement of another stream throws", () => {
+  it("a statement whose own lines net a credit bills that credit, in every stream (a statement billed what it printed)", () => {
     const usd = insertStatement(accountId, { source: "vitest streams usd.pdf", ...period, currency: "usd" });
-    insertLine(usd, { date: "05/09/2026", merchant: "NOTA DE CREDITO", amount: -3, currency: "usd" });
+    insertLine(usd, { date: "05/09/2026", merchant: "NOTA DE CREDITO", amount: -50, currency: "usd" });
+    // The previous facturación's payment is no part of what this one billed.
+    insertLine(usd, { date: "06/09/2026", merchant: "MONTO CANCELADO", amount: -20, currency: "usd" });
+    const rate = debtFramePerUnit("usd", "clp", balanceUsdFxDateIso(accountId, period.date))!;
     expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
       currency: "usd",
+      amount: -50,
+      frame: roundToCurrency(-50 * rate, "clp"),
+    });
+    const clp = insertStatement(accountId, { source: "vitest streams clp.pdf", ...period, currency: "clp" });
+    insertLine(clp, { date: "04/09/2026", merchant: "NOTA DE CREDITO", amount: -9_000, currency: "clp" });
+    insertLine(clp, { date: "08/09/2026", merchant: "SUPERMERCADO VITEST", amount: 4_000, currency: "clp" });
+    expect(streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
+      currency: "clp",
+      amount: -5_000,
+      frame: -5_000,
+    });
+    // The facturación row shows both credits; the month's statement-frame balance carries them.
+    const september = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-09")!;
+    expect(september.facturado).toBe(-5_000);
+    expect(facturadoForeignIn(september, "usd")!.amount).toBe(-50);
+  });
+
+  it("a statement with no billing line of its own and no plan reads null, and a statement of another stream throws", () => {
+    const usd = insertStatement(accountId, { source: "vitest streams usd.pdf", ...period, currency: "usd" });
+    insertLine(usd, { date: "09/09/2026", merchant: "MONTO CANCELADO", amount: -50, currency: "usd" });
+    expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
+      currency: "usd",
+      amount: null,
+      frame: null,
+    });
+    const clp = insertStatement(accountId, { source: "vitest streams clp.pdf", ...period, currency: "clp" });
+    expect(streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
+      currency: "clp",
       amount: null,
       frame: null,
     });
@@ -211,6 +245,23 @@ describe("the open month per stream", () => {
     expect(facturadoForeignIn(june, "usd")!.amount).toBe(12.5);
   });
 
+  it("«Próximos pagos» reckons the open row from what its cycle nets: a dollar refund in the open cycle lowers the closed bill once", () => {
+    // May billed US$100 (and no pesos); June's cycle so far is a US$50 refund.
+    insertStatement(accountId, { source: "vitest-s2 2026-05-20 usd.pdf", date: "20/05/2026", from: "21/04/2026", to: "20/05/2026", currency: "usd", monto: 100 });
+    expect(insertLines(accountId, { lines: [listing("2026-06-03", "NOTA DE CREDITO", -50, "usd")], errors: [] }, "cc_web_paste").inserted).toBe(1);
+    const facturaciones = buildFacturaciones(accountId, []);
+    const june = facturaciones.find((f) => f.billing_month === "2026-06")!;
+    // The row shows the dollars billed so far clamped at zero; what the cycle nets is the refund.
+    expect(june.is_open_month).toBe(true);
+    expect(facturadoForeignIn(june, "usd")!.amount).toBe(0);
+    const payments = cardPayments(accountId, facturaciones);
+    expect(payments.open_credits.usd).toBe(50);
+    expect(payments.open_net.usd).toBe(-50);
+    const rows = upcomingPaymentRows(facturaciones, payments, "2026-06-10", "clp", () => 1_000);
+    // US$100 billed less the US$50 refund: US$50 owed in all, on the closed bill; the open one owes nothing.
+    expect(rows.map((r) => [r.billing_month, r.owed.usd])).toEqual([["2026-05", 50]]);
+  });
+
   it("clamps each stream on its own: a dollar cycle in credit bills 0 dollars and leaves the pesos whole", () => {
     const lines = [listing("2026-06-02", "FARMACIA S2", 8_500), listing("2026-06-03", "NOTA DE CREDITO", -20, "usd")];
     expect(insertLines(accountId, { lines, errors: [] }, "cc_web_paste").inserted).toBe(2);
@@ -221,6 +272,57 @@ describe("the open month per stream", () => {
     expect(june.facturado_total).toBe(8_500);
     // The credit is the open cycle's, for the still-owed reckoning.
     expect(openFacturacionCredits(accountId, "2026-06")).toEqual({ clp: 0, usd: 20 });
+    // The detalle row shows the same clamped facturado; the cycle's net (the refund included) is the
+    // balance's, per stream.
+    const { rows, owedByMonth } = buildBillingDetailByMonthWithOwed(accountId, []);
+    const juneRow = rows.find((r) => r.billing_month === "2026-06")!;
+    expect(juneRow.total_facturado).toBe(8_500);
+    expect(owedByMonth.get("2026-06")!.usd).toBe(-20);
+  });
+});
+
+describe("a provisional close the app estimated", () => {
+  let accountId = 0;
+  const JUNE_CLOSE = "20/06/2026";
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // May closed by its statement, which announced June's close for the 20th: June is closed at the
+    // bank with no statement and no feed figure (the estimate), July open.
+    vi.setSystemTime(new Date("2026-06-25T15:00:00Z"));
+    accountId = createTempCardMaster({ issuer: "santander", last4: LAST4, key: `${KEY}-provisional` });
+    const may = insertStatement(accountId, { source: "vitest-s2p 2026-05-20 clp.pdf", date: "20/05/2026", from: "21/04/2026", to: "20/05/2026", currency: "clp", monto: 0 });
+    db.prepare(`UPDATE cc_statements SET next_period_to = ? WHERE id = ?`).run(JUNE_CLOSE, may);
+    // June's buckets: a peso purchase, and a dollar refund.
+    const clpBucket = insertStatement(accountId, { source: openWebPasteSourcePdf("2026-06", "clp"), date: JUNE_CLOSE, from: "21/05/2026", to: JUNE_CLOSE, currency: "clp" });
+    const usdBucket = insertStatement(accountId, { source: openWebPasteSourcePdf("2026-06", "usd"), date: JUNE_CLOSE, from: "21/05/2026", to: JUNE_CLOSE, currency: "usd" });
+    insertLine(clpBucket, { date: "02/06/2026", merchant: "FARMACIA S2P", amount: 8_500, currency: "clp" });
+    insertLine(usdBucket, { date: "03/06/2026", merchant: "NOTA DE CREDITO", amount: -20, currency: "usd" });
+  });
+  afterEach(() => {
+    deleteTempCardMaster(accountId);
+    vi.useRealTimers();
+  });
+
+  it("shows its dollars clamped on the row, while its anchor and the open roll carry the dollar credit", () => {
+    const june = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-06")!;
+    expect(june.is_provisional_close).toBe(true);
+    expect(june.facturado).toBe(8_500);
+    expect(facturadoForeignIn(june, "usd")!.amount).toBe(0);
+    expect(june.facturado_total).toBe(8_500);
+
+    const credit = debtFrameAmount(-20, "usd", "clp", balanceUsdFxDateIso(accountId, JUNE_CLOSE), "vitest");
+    expect(credit).toBeLessThan(0);
+    const { rows, owedByMonth } = buildBillingDetailByMonthWithOwed(accountId, []);
+    const juneRow = rows.find((r) => r.billing_month === "2026-06")!;
+    expect(juneRow).toMatchObject({ provisional: true, as_of_kind: "statement", total_facturado: 8_500 });
+    // The month-end anchor: 8.500 pesos and the US$20 credit (nothing in cuotas, nothing after the close).
+    expect(juneRow.balance_statement).toBe(8_500 + credit);
+    expect(owedByMonth.get("2026-06")).toEqual({ clp: 8_500, usd: -20 });
+    // July rolls from June's balance: the credit carries.
+    expect(rows.find((r) => r.billing_month === "2026-07")!.balance_statement).toBe(8_500 + credit);
+    expect(owedByMonth.get("2026-07")).toEqual({ clp: 8_500, usd: -20 });
+    // The bank cupo check's app side reads the close net too.
+    expect(foreignOwedIn(ccOwedByCurrency(accountId, "2026-06-25"), "usd").facturado).toBe(-20);
   });
 });
 

@@ -14,8 +14,9 @@
  *     or a statement JSON; OCR not told apart here, see `replay-cc-statement-reconcile.ts`) and
  *     which printed totals it carries;
  * (c) frame-currency statements with no printed billed total that share their `statement_date`
- *     with a statement in another currency of the same card that has lines: `facturadoFromStatement`'s
- *     frame branch sums every line of that date (`billedOneShotLines`: one-shot lines of every
+ *     with a statement in another currency of the same card that has lines: the pre-S2 frame
+ *     branch (`facturadoFromStatement`, replaced by `streamStatementFacturado` in
+ *     docs/card-statement-streams-plan.md S2) sums every line of that date (`billedOneShotLines`: one-shot lines of every
  *     statement of the date, named payments left out, divisas abonos kept, plan-superseded lines and
  *     contract summaries left out; `linesOfClose`: every cuota line of the date, summary rows a
  *     cuota line supersedes left out), so it counts the twin's lines, converted at the debt-frame
@@ -231,7 +232,7 @@ for (const s of statements) {
     error: null,
   };
   try {
-    // The frame branch of `facturadoFromStatement`, split into the frame statements' part and the twins'.
+    // The pre-S2 frame branch (`facturadoFromStatement`, before `streamStatementFacturado`), split into the frame statements' part and the twins'.
     const fxDateIso = balanceUsdFxDateIso(s.account_id, s.statement_date);
     let own = 0;
     let twin = 0;

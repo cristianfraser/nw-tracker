@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CcFacturacionRow } from "./ccBillingViews.js";
+import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import type { CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import type { CcCardPayments } from "./dashboardCcUpcomingPayments.js";
 import { buildCcGlanceForAccount, ccGlanceFromInputs, type CcGlanceInputs } from "./ccGlance.js";
@@ -77,14 +77,19 @@ function owedFrame(clpLines: number, usdLines: number): CcOwedByCurrency {
   };
 }
 
-const paidOctober: CcCardPayments = {
+/** A card's payments as a test states them; what the open facturación nets is its row's figures (`inputs`). */
+type TestPayments = Omit<CcCardPayments, "open_net">;
+type TestInputs = Partial<Omit<CcGlanceInputs, "payments">> & { payments?: TestPayments };
+
+const paidOctober: TestPayments = {
   paid: { clp: [{ date_iso: "2026-11-05", amount: 2_000_000 }], usd: [{ date_iso: "2026-11-05", amount: 300 }] },
   open_credits: { clp: 0, usd: 0 },
 };
-const unpaid: CcCardPayments = { paid: { clp: [], usd: [] }, open_credits: { clp: 0, usd: 0 } };
+const unpaid: TestPayments = { paid: { clp: [], usd: [] }, open_credits: { clp: 0, usd: 0 } };
 
-function inputs(over: Partial<CcGlanceInputs>): CcGlanceInputs {
-  return {
+function inputs(over: TestInputs): CcGlanceInputs {
+  const { payments, ...rest } = over;
+  const base = {
     accountId: 1,
     billingCurrency: "clp",
     today: TODAY,
@@ -100,8 +105,13 @@ function inputs(over: Partial<CcGlanceInputs>): CcGlanceInputs {
       { currency: "clp", value: 3_000_000 },
       { currency: "usd", value: 1_000 },
     ],
-    toBillingCurrency: (qty) => qty * RATE,
-    ...over,
+    toBillingCurrency: (qty: number) => qty * RATE,
+    ...rest,
+  };
+  const open = base.facturaciones.find((f) => f.is_open_month);
+  return {
+    ...base,
+    payments: { ...(payments ?? paidOctober), open_net: open ? facturacionRowFigures(open, base.billingCurrency) : {} },
   };
 }
 
@@ -248,7 +258,7 @@ describe("ccGlanceFromInputs", () => {
         foreign: { eur: { facturado: 300, open_cycle_lines: eurLines, total: 300 + eurLines } },
       };
     };
-    const usdInputs = (over: Partial<CcGlanceInputs>): CcGlanceInputs =>
+    const usdInputs = (over: TestInputs): CcGlanceInputs =>
       inputs({
         billingCurrency: "usd",
         facturaciones: [octoberUsd, novemberUsd],

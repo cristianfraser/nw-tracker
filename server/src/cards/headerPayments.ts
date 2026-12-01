@@ -10,7 +10,7 @@
  * statements and the legs in its currency, by the same rule whatever the currency.
  */
 import { db } from "../db.js";
-import { roundToCurrency } from "../displayUnits.js";
+import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
 import { requireHeaderPagoIso } from "../ccPaymentLines.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 
@@ -98,4 +98,26 @@ export function headerPaymentEvents(
     statement_date: ddMmYyyyFromIso(g.statement_close_iso),
   }));
   return { headers, legs };
+}
+
+/**
+ * The key of a payment a statement's body carries: its statement, currency and positive amount in
+ * that currency's smallest coin. A payment line of a statement and that statement's header payment
+ * of the same amount share it.
+ */
+export function statementPaymentKey(statementId: number, currency: string, amount: number): string {
+  const scale = 10 ** currencyMinorDigits(currency);
+  return `${statementId}|${currency}|${Math.round(Math.abs(amount) * scale)}`;
+}
+
+/**
+ * Whether a header payment is one a body line of its own statement carries (`bodyPayments`: the
+ * {@link statementPaymentKey} of every payment line, its amount whatever its sign): then it is not a
+ * second payment, whatever date each prints (a legacy statement printing the payment as a line
+ * and in its header; a secondary statement whose header repeats its ABONO DE DIVISAS line). One
+ * rule for every reader of header payments beside lines: the owed walk's line stream, the
+ * payment-mirror evidence and the cuota retirement.
+ */
+export function headerCarriedByBodyLine(h: Pick<HeaderPayment, "statement_id" | "currency" | "amount">, bodyPayments: ReadonlySet<string>): boolean {
+  return bodyPayments.has(statementPaymentKey(h.statement_id, h.currency, h.amount));
 }

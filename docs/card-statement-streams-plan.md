@@ -67,8 +67,9 @@ PDFs and JSON, the periodic full re-import of the parsed corpus.
 **A. Streams.** The unit is (card, currency). `cardStreams(accountId)` in
 `cards/cardCurrencies.ts`: the issuer's primary, its secondaries, then any other currency a
 statement of the card is in; frame first. Per-stream builders: `streamStatementFacturado(stream,
-statement)` (printed total; else the statement's own lines less settlement credits plus its own
-billed cuotas; else that stream's plan ledger month), the statement slots, the open-month sums,
+statement)` (printed total, whatever its sign; else, when the statement has billing lines of its
+own, those lines less settlement credits plus its own billed cuotas, whatever the sign of their
+sum; else that stream's plan ledger month; else null), the statement slots, the open-month sums,
 the provisional close, the facturaciones and billing-detail builders, `ccCupoFrame`, the plan
 ledger months, cuota retirement, `ccOwedByCurrency`, the glance, upcoming payments. Each stream
 accumulates pairs `{native, frame}`; the card's frame figure is the sum of per-entry frame values
@@ -159,4 +160,6 @@ the stored layout value `international_usd` (a document-layout fact, read only t
 1. Where the census finds frame statements with no printed total that count their twin's lines,
    may those months move to the one-model value?
 2. An open cycle whose other-currency side nets a credit: does that stream read zero (the primary
-   rule, per stream) or negative (like a closed statement in credit)?
+   rule, per stream) or negative (like a closed statement in credit)? Answered after S2's review:
+   both — the displayed facturado reads zero per stream, every balance (anchors, the open roll,
+   a provisional close's balance, what «Próximos pagos» reckons the open row owes from) the net.

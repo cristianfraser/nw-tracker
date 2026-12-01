@@ -8,26 +8,36 @@ import { parseOpenWebPasteBillingMonth } from "./openWebPasteSource.js";
 import { listCcStatementsForAccount } from "../ccStatementsDb.js";
 
 /**
- * Stale `open|{bm}` web-paste statements: a bucket before the current open month whose month a
- * STATEMENT closed — leftovers the reconcile could not place, attributed to the open month by the
- * read paths. A provisionally closed month's bucket is not stale: until its statement arrives its
- * lines are that month's only evidence (its facturado, the modal lines), so carrying them into
- * the open month would count them twice.
+ * Whether a statement is a stale open bucket: an `open|{bm}` web-paste bucket before the current open
+ * month whose month a STATEMENT closed (`pdfClosedBillingMonthsForAccount`: every required currency's
+ * statement in, or the missing ones proven not coming) — leftovers the reconcile could not place
+ * (or that a bucket of a currency whose statement is not coming holds until a write settles it,
+ * `settleBucketsOfStatementsNotComing`), attributed to the open month by the read paths. A
+ * provisionally closed month's bucket is not stale: until its statement arrives its lines are that
+ * month's only evidence (its facturado, the modal lines), so carrying them into the open month would
+ * count them twice. A stale bucket is never its month's statement slot (`statementSlotsByBillingMonth`):
+ * its lines are read once, in the open month.
  */
+export function isStaleOpenBucket(
+  st: { source_pdf: string },
+  openBillingMonth: string | null,
+  pdfClosed: ReadonlySet<string>
+): boolean {
+  if (openBillingMonth == null) return false;
+  const bucketBm = parseOpenWebPasteBillingMonth(st.source_pdf);
+  if (!bucketBm) return false;
+  return bucketBm.localeCompare(openBillingMonth) < 0 && pdfClosed.has(bucketBm);
+}
+
+/** The statement dates of the stale open buckets ({@link isStaleOpenBucket}). */
 export function listStaleOpenWebPasteStatementDates(
   accountId: number,
   openBillingMonth: string
 ): string[] {
-  const dates: string[] = [];
   const pdfClosed = pdfClosedBillingMonthsForAccount(accountId);
-  for (const st of listCcStatementsForAccount(accountId)) {
-    const bucketBm = parseOpenWebPasteBillingMonth(st.source_pdf);
-    if (!bucketBm) continue;
-    if (bucketBm.localeCompare(openBillingMonth) >= 0) continue;
-    if (!pdfClosed.has(bucketBm)) continue;
-    dates.push(st.statement_date);
-  }
-  return dates;
+  return listCcStatementsForAccount(accountId)
+    .filter((st) => isStaleOpenBucket(st, openBillingMonth, pdfClosed))
+    .map((st) => st.statement_date);
 }
 
 /**

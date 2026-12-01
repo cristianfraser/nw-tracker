@@ -20,7 +20,7 @@
  */
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { framePaymentLines, foreignDebtAbonoLines } from "./cards/purchases.js";
-import { headerPaymentEvents } from "./cards/headerPayments.js";
+import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
@@ -95,8 +95,10 @@ const stmtHeaderLegs = db.prepare(
  * (`headerPaymentEvents`) and the dated legs of undated ones (`cc_header_payment_legs`, in their own
  * currency) — the same payment lines
  * (`framePaymentLines`, by stored kind) and date readers as the cuota retirement's
- * `listStreamPaymentEventsForAccount` — then the foreign sides' ABONO DE DIVISAS lines. Lines come
- * before headers, so a reader keeping the first row per key prefers the line.
+ * `listStreamPaymentEventsForAccount` — and the foreign sides' ABONO DE DIVISAS lines. Every line
+ * comes before every header, so a reader keeping the first row per key prefers the line; a header a
+ * payment line of its own statement and currency carries is not listed at all (one payment, one
+ * row, whatever date each prints).
  */
 export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidenceRow[] {
   const params = { account_id: accountId ?? null };
@@ -130,6 +132,28 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
       label: (r.merchant ?? "PAGO").trim(),
     });
   }
+  for (const r of foreignDebtAbonoLines(accountId)) {
+    const iso = normalizeTransactionDateIso(r.transaction_date);
+    if (!iso) continue;
+    const foreign = Math.abs(r.amount);
+    if (foreign === 0) continue;
+    push({
+      kind: "line",
+      id: r.line_id,
+      statement_id: r.statement_id,
+      source_pdf: r.source_pdf,
+      cc_account_id: r.account_id,
+      cc_account_name: r.account_name,
+      pago_iso: iso,
+      currency: r.currency,
+      amount: foreign,
+      label: `${(r.merchant ?? "ABONO DE DIVISAS").trim()} ${foreignPaymentAmountLabel(foreign, r.currency)}`,
+    });
+  }
+  // The payments the lines above carry, by statement (`statementPaymentKey`): a header payment a body
+  // line of its own statement and currency carries is that line's payment, not a second one, whatever
+  // date each prints (`headerCarriedByBodyLine`).
+  const bodyPayments = new Set(out.map((r) => statementPaymentKey(r.statement_id, r.currency, r.amount)));
   // Every stream's dated header payments, one reader (`headerPaymentEvents`), each in the currency of
   // the debt it paid: its statement's.
   const names = new Map<number, string>();
@@ -142,6 +166,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     return name;
   };
   for (const h of headerPaymentEvents(accountId ?? null, null, { dated: true }).headers) {
+    if (headerCarriedByBodyLine(h, bodyPayments)) continue;
     push({
       kind: "header",
       id: h.statement_id,
@@ -184,24 +209,6 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
         r.currency !== frameOf(r.account_id)
           ? `ABONO DE DIVISAS ${foreignPaymentAmountLabel(r.amount, r.currency)} (header leg)`
           : "MONTO CANCELADO (header leg)",
-    });
-  }
-  for (const r of foreignDebtAbonoLines(accountId)) {
-    const iso = normalizeTransactionDateIso(r.transaction_date);
-    if (!iso) continue;
-    const foreign = Math.abs(r.amount);
-    if (foreign === 0) continue;
-    push({
-      kind: "line",
-      id: r.line_id,
-      statement_id: r.statement_id,
-      source_pdf: r.source_pdf,
-      cc_account_id: r.account_id,
-      cc_account_name: r.account_name,
-      pago_iso: iso,
-      currency: r.currency,
-      amount: foreign,
-      label: `${(r.merchant ?? "ABONO DE DIVISAS").trim()} ${foreignPaymentAmountLabel(foreign, r.currency)}`,
     });
   }
   return out;

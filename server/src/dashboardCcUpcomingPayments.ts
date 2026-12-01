@@ -1,7 +1,7 @@
 import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
-import { facturadoForeignIn, type CcFacturacionRow } from "./ccBillingViews.js";
+import { facturadoForeignIn, facturacionNetByStream, type CcFacturacionRow } from "./ccBillingViews.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { foreignDebtPaymentsForAccount } from "./ccFacturacionForeignRate.js";
 import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
@@ -72,13 +72,16 @@ export type CcUpcomingPaymentsBlock = {
 export type CcCardPayment = { date_iso: string; amount: number };
 
 /**
- * A card's payments per debt currency (its frame, and each foreign currency it owes in), and the
+ * A card's payments per debt currency (its frame, and each foreign currency it owes in), the
  * credits of its open facturación per currency (refunds, notas de crédito: positive totals, see
- * `openFacturacionCredits`).
+ * `openFacturacionCredits`) and what that open facturación's cycle nets to per currency, a credit
+ * included (`facturacionNetByStream`; its row shows each stream clamped at zero, which would drop
+ * a credit the closed facturación's reckoning gives back to it). No open facturación: both empty.
  */
 export type CcCardPayments = {
   paid: Readonly<Record<string, readonly CcCardPayment[]>>;
   open_credits: Readonly<Record<string, number>>;
+  open_net: Readonly<Record<string, number>>;
 };
 
 function paidAfter(payments: readonly CcCardPayment[] | undefined, closeIso: string): number {
@@ -91,7 +94,7 @@ function paidAfter(payments: readonly CcCardPayment[] | undefined, closeIso: str
 function foreignCurrenciesOf(facturaciones: readonly CcFacturacionRow[], payments: CcCardPayments, frame: string): string[] {
   const out = new Set<string>();
   for (const f of facturaciones) for (const e of f.facturado_foreign) out.add(e.currency);
-  for (const c of [...Object.keys(payments.paid), ...Object.keys(payments.open_credits)]) out.add(c);
+  for (const c of [...Object.keys(payments.paid), ...Object.keys(payments.open_credits), ...Object.keys(payments.open_net)]) out.add(c);
   out.delete(frame);
   return [...out];
 }
@@ -122,8 +125,8 @@ export function openAndLatestClosedFacturacion<T extends Pick<CcFacturacionRow, 
  * facturación still owes is its amount less the payments made after its close and the credits the
  * open cycle has received (a nota de crédito after the close lowers what is left to pay, as the bank
  * applies it). The bank's next statement bills whatever an earlier facturación left unpaid, so only
- * the latest closed one can be owed. The open facturación's facturado already nets its credits, so
- * it gets back the ones the closed one used and loses what payments and credits put above the
+ * the latest closed one can be owed. The open facturación's cycle net (`payments.open_net`, never
+ * its clamped displayed facturado) already nets its credits, so it gets back the ones the closed one used and loses what payments and credits put above the
  * closed one's amount (a credit the bank carries into the cycle). A closed facturación still owing
  * after its pay-by stays, marked overdue, until the next close bills it. Everything is in the card's
  * billing frame `frame` (`cardBillingCurrency`): a foreign currency still owed is valued at
@@ -198,8 +201,10 @@ export function upcomingPaymentRows(
   }
   if (openRow) {
     if (openRow.pay_by_iso == null) throw new Error(`Open facturación ${openRow.billing_month} has no pay-by date`);
-    const open = openRow;
-    push(open, new Map(currencies.map((c) => [c, billedIn(open, c) + (openAdjust.get(c) ?? 0)])));
+    // What the open cycle nets to, a credit included — never its displayed facturado, which clamps each
+    // stream at zero: the closed row's reckoning already took the open cycle's credits, and gives
+    // them back here (`openAdjust`).
+    push(openRow, new Map(currencies.map((c) => [c, (payments.open_net[c] ?? 0) + (openAdjust.get(c) ?? 0)])));
   }
   return out;
 }
@@ -253,9 +258,10 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
   for (const { currency } of cardStreams(accountId).filter((s) => !s.frame)) {
     paid[currency] = foreignDebtPaymentsForAccount(accountId, currency, frame).map((p) => ({ date_iso: p.date_iso, amount: p.amount }));
   }
-  const open = facturaciones.find((f) => f.is_open_month);
+  const { open } = openAndLatestClosedFacturacion(facturaciones);
   const open_credits = open ? openFacturacionCredits(accountId, open.billing_month) : {};
-  return { paid, open_credits };
+  const open_net = open ? facturacionNetByStream(accountId, open) : {};
+  return { paid, open_credits, open_net };
 }
 
 const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);

@@ -33,7 +33,7 @@ import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { paymentLinesInStream } from "./cards/purchases.js";
-import { headerPaymentEvents } from "./cards/headerPayments.js";
+import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -69,7 +69,8 @@ export type CuotaRetirementResult = {
  * (`headerPaymentEvents`, one reader for every stream: an undated header is invisible here). The
  * mirror-pair evidence collector (`ccPaymentMirrors.ts`) reads the same lines and headers through
  * the same predicate and date readers. Versions and the legacy line+header double-description of
- * one payment collapse on (date, amount), lines preferred. Everything is in the stream's currency:
+ * one payment collapse on (date, amount), lines preferred; a header a payment line of its own
+ * statement carries is that line's payment whatever date each prints. Everything is in the stream's currency:
  * a payment in another stream never pays this one's facturado.
  */
 export function listStreamPaymentEventsForAccount(accountId: number, currency: string): StreamPaymentEvent[] {
@@ -78,6 +79,8 @@ export function listStreamPaymentEventsForAccount(accountId: number, currency: s
     const { headers, legs } = headerPaymentEvents(accountId, currency, { dated: true });
 
     const byKey = new Map<string, StreamPaymentEvent>();
+    // A header a payment line of its own statement carries is that line's payment (`headerCarriedByBodyLine`).
+    const bodyPayments = new Set(lineRows.map((r) => statementPaymentKey(r.statement_id, currency, r.amount)));
     for (const r of lineRows) {
       const iso = normalizeTransactionDateIso(r.transaction_date);
       if (!iso) continue;
@@ -87,6 +90,7 @@ export function listStreamPaymentEventsForAccount(accountId: number, currency: s
       if (!byKey.has(key)) byKey.set(key, { iso, amount });
     }
     for (const h of headers) {
+      if (headerCarriedByBodyLine(h, bodyPayments)) continue;
       const iso = h.paid_on!;
       const key = `${iso}|${h.amount}`;
       if (!byKey.has(key)) byKey.set(key, { iso, amount: h.amount });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { CcFacturacionRow } from "./ccBillingViews.js";
+import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
@@ -85,7 +85,8 @@ describe("a card billed in dollars (frame usd)", () => {
       facturado_total: 40.1,
       is_open_month: true,
     });
-    const rows = upcomingPaymentRows([september, october], payments, "2026-10-20", "usd", noRate);
+    // The open October as its row states it (no line of it on file here).
+    const rows = upcomingPaymentRows([september, october], { ...payments, open_net: facturacionRowFigures(october, "usd") }, "2026-10-20", "usd", noRate);
     expect(rows.map((r) => [r.billing_month, r.currency, r.amount, r.owed])).toEqual([["2026-10", "usd", 40.1, { usd: 40.1 }]]);
   });
 
@@ -109,7 +110,7 @@ describe("a card billed in dollars (frame usd)", () => {
       is_open_month: true,
     });
     const rows = (paid: { date_iso: string; amount: number }[]) =>
-      upcomingPaymentRows([closed, open], { paid: { usd: paid }, open_credits: { usd: 0 } }, "2026-10-20", "usd", noRate).map((r) => [
+      upcomingPaymentRows([closed, open], { paid: { usd: paid }, open_credits: { usd: 0 }, open_net: facturacionRowFigures(open, "usd") }, "2026-10-20", "usd", noRate).map((r) => [
         r.billing_month,
         r.amount,
         r.owed,

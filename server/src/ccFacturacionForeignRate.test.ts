@@ -7,6 +7,9 @@ import { relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js"
 import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { storedPairRate } from "./rates.js";
 import { facturadoForeignIn } from "./ccBillingViews.js";
+import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
+import { normalizedPostCloseLines } from "./ccBillingBalances.js";
+import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 
 describe("facturacionForeignRates", () => {
   const rows = [
@@ -364,6 +367,44 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     expect(lines.get(reimported)?.amount_clp).toBe(-372_000);
     // The row now under the recorded id is another payment: its facturación's rate, not the pairing.
     expect(lines.get(recordedId)?.amount_clp).toBe(Math.round(-50 * facturadoForeignIn(july, "usd")!.rate!));
+  });
+
+  it("a dollar statement's header repeating its ABONO DE DIVISAS line is that line's payment, on its date or another", () => {
+    const usdPayments = () =>
+      listCcPaymentEvidenceRows(accountId).filter((r) => r.currency === "usd" && r.amount === 400).map((r) => [r.kind, r.id, r.pago_iso]);
+    const headerEntries = () => normalizedPostCloseLines(accountId).filter((e) => e.key.startsWith("hdr-pago|usd|"));
+    for (const printedOn of ["2026-08-07", "2026-08-08"]) {
+      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = -400, monto_pagado_anterior_date = ? WHERE id = ?`).run(
+        printedOn,
+        statementIds["25/08/2026 usd"]
+      );
+      clearAggregationCache();
+      // One evidence row, the line's; the pairing still finds it; the owed walk counts it once.
+      expect(usdPayments()).toEqual([["line", lineIds.abonoPaired, "2026-08-07"]]);
+      expect(linesById().get(lineIds.abonoPaired!)?.amount_clp).toBe(-372_000);
+      expect(headerEntries()).toEqual([]);
+    }
+  });
+
+  it("a header row is never keyed as a line: a statement id equal to a line id takes no pairing to that line", () => {
+    // October's dollar bucket, under the id of September's unpaired ABONO line, prints a header
+    // payment of US$30 on 2026-09-05 that a divisas purchase converted.
+    const collidingId = lineIds.abonoUnpaired!;
+    expect(db.prepare(`SELECT id FROM cc_statements WHERE id = ?`).get(collidingId)).toBeUndefined();
+    db.prepare(
+      `INSERT INTO cc_statements (id, account_id, card_group, source_pdf, statement_date, card_last4, layout, currency,
+         monto_pagado_anterior, monto_pagado_anterior_date)
+       VALUES (?, ?, 'santander', ?, '20/10/2026', ?, 'compact', 'usd', -30, '2026-09-05')`
+    ).run(collidingId, accountId, openWebPasteSourcePdf("2026-10", "usd"), LAST4);
+    insertDivisas("2026-09-05", 28_000, 30, lineIds.septemberShopUsd!);
+    clearAggregationCache();
+    const header = listCcPaymentEvidenceRows(accountId).find((r) => r.kind === "header" && r.currency === "usd");
+    expect(header).toMatchObject({ id: collidingId, amount: 30, pago_iso: "2026-09-05" });
+    // The ABONO line under that id still shows the rate of the facturación it paid (August's), not the header's pesos.
+    const august = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-08")!;
+    const abono = linesById().get(collidingId)!;
+    expect(abono.amount_clp).not.toBe(-28_000);
+    expect(abono.amount_clp).toBe(-facturadoForeignIn(august, "usd")!.billing_amount!);
   });
 
   it("a traspaso de deuda's USD leg: minus its CLP leg", () => {

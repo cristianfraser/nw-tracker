@@ -446,22 +446,27 @@ for (const c of FRAME_CARDS) {
       }
     });
 
-    it("lists its frame payment line and frame header payment as payment evidence in its currency", () => {
+    it("lists its frame payment line and frame header payment as payment evidence in its currency, a header its own line carries once", () => {
       const line = listCcPaymentEvidenceRows(c.id).filter((r) => r.kind === "line");
       expect(line).toHaveLength(2);
       expect(line[0]).toMatchObject({ pago_iso: PAYMENT_DAY, currency: c.currency, amount: PAID_1, key: `${c.id}|${PAYMENT_DAY}|${c.currency}|12034` });
       expect(line[1]).toMatchObject({ pago_iso: PAYMENT_DAY_2, currency: c.currency, amount: PAID_2, key: `${c.id}|${PAYMENT_DAY_2}|${c.currency}|10` });
-      // The second close's header states the same payment, dated.
+      // The second close's header states the same payment its body line carries: one payment, the line.
       const stmt = db
         .prepare(`SELECT id, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
         .get(c.id, ddmm(CLOSE_2)) as { id: number; amt: number | null; day: string | null };
+      expect(line[0]!.statement_id).toBe(stmt.id);
       db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(PAID_1, PAYMENT_DAY, stmt.id);
       try {
         const rows = listCcPaymentEvidenceRows(c.id);
-        const header = rows.filter((r) => r.kind === "header");
-        expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: PAID_1, key: line[0]!.key })]);
-        // Lines first: a reader keeping the first row per key keeps the line.
-        expect(rows.findIndex((r) => r.kind === "line")).toBeLessThan(rows.findIndex((r) => r.kind === "header"));
+        expect(rows.filter((r) => r.kind === "header")).toEqual([]);
+        expect(rows.filter((r) => r.key === line[0]!.key).map((r) => r.kind)).toEqual(["line"]);
+        // A header payment no line carries is listed, in the frame currency, after every line.
+        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(-7, PAYMENT_DAY, stmt.id);
+        const withHeader = listCcPaymentEvidenceRows(c.id);
+        const header = withHeader.filter((r) => r.kind === "header");
+        expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: 7 })]);
+        expect(withHeader.at(-1)!.kind).toBe("header");
       } finally {
         db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(stmt.amt, stmt.day, stmt.id);
       }

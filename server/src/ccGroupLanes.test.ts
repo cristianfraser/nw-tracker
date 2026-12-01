@@ -7,7 +7,7 @@ import {
   type CcGroupLaneCardInput,
   type CcGroupLanesUnit,
 } from "./ccGroupLanes.js";
-import type { CcFacturacionRow } from "./ccBillingViews.js";
+import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import { upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -388,12 +388,13 @@ describe("ccGroupLanesFromInputs", () => {
       ...over,
     });
     const eur = (amount: number) => [{ currency: "eur", amount, billing_amount: amount * 1.1, rate: 1.1, rate_source: null }];
+    const open = fact({ billing_month: "2026-12", close_date_iso: "2026-12-20", pay_by_iso: "2027-01-05", pay_by_source: "derived", facturado: 120, facturado_foreign: eur(0), facturado_total: 120, is_open_month: true });
     const rows = upcomingPaymentRows(
       [
         fact({ billing_month: "2026-11", close_date_iso: "2026-11-20", pay_by_iso: "2026-12-05", pay_by_source: "statement", facturado: 200, facturado_foreign: eur(100), facturado_total: 310 }),
-        fact({ billing_month: "2026-12", close_date_iso: "2026-12-20", pay_by_iso: "2027-01-05", pay_by_source: "derived", facturado: 120, facturado_foreign: eur(0), facturado_total: 120, is_open_month: true }),
+        open,
       ],
-      { paid: { usd: [], eur: [] }, open_credits: { usd: 0, eur: 0 } },
+      { paid: { usd: [], eur: [] }, open_credits: { usd: 0, eur: 0 }, open_net: facturacionRowFigures(open, "usd") },
       TODAY,
       "usd",
       () => 1.1

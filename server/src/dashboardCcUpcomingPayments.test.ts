@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
-import type { CcFacturacionRow } from "./ccBillingViews.js";
+import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import {
   buildDashboardCcUpcomingPayments,
   ccUpcomingPaymentsFromCards,
@@ -34,13 +34,13 @@ function fact(over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_
 const TODAY = "2026-10-29";
 const RATE = 1000;
 const live = () => RATE;
-type Paid = { clp?: CcCardPayment[]; usd?: CcCardPayment[]; open_credits?: Record<string, number> };
-/** A card's payments in pesos and dollars, as the builder hands them over. */
+type Paid = { clp?: CcCardPayment[]; usd?: CcCardPayment[]; open_credits?: Record<string, number>; open_net?: Record<string, number> };
+/** A card's payments in pesos and dollars, as the builder hands them over (the open November nets what its row shows). */
 const pays = (p: Paid): CcCardPayments => ({
   paid: { clp: p.clp ?? [], usd: p.usd ?? [] },
   open_credits: p.open_credits ?? { clp: 0, usd: 0 },
+  open_net: p.open_net ?? facturacionRowFigures(november, "clp"),
 });
-const none = pays({});
 
 // A card that closed October on the 26th (pesos and dollars) and keeps billing November.
 const october = fact({
@@ -72,6 +72,7 @@ const september = fact({
   facturado_total: 900_000,
 });
 const card = [september, october, november];
+const none = pays({});
 
 describe("upcoming card payments", () => {
   it("lists the latest closed facturación and the open one, oldest first", () => {
@@ -183,6 +184,7 @@ describe("upcoming card payments", () => {
     const usdPays = (usd: CcCardPayment[], eur: CcCardPayment[]): CcCardPayments => ({
       paid: { usd, eur },
       open_credits: { usd: 0, eur: 0 },
+      open_net: facturacionRowFigures(novemberUsd, "usd"),
     });
     /** Today's mid in the dollar frame: only euros have one; pesos must never be asked for. */
     const usdLive = (c: string): number => {
