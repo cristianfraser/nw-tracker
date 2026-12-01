@@ -1971,9 +1971,9 @@
     "overview": {
       "title": "Overview",
       "chartTitle": "Flows and P/L",
-      "expensesExpectedTag": "Expenses (with the expected salary)",
-      "depositsExpectedTag": "Deposits (with the expected salary)",
-      "incomeExpectedTag": "Income (with the expected salary)",
+      "expensesExpectedTag": "Expenses *",
+      "depositsExpectedTag": "Deposits *",
+      "incomeExpectedTag": "Income *",
       "expectedHint": "Includes the expected salary that has not arrived yet.",
       "expectedSalary": "Expected salary on {{date}}: {{net}} net ({{employer}})",
       "expectedSalaryError": "The salary of {{employer}} could not be estimated: {{message}}",

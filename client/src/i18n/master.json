@@ -5932,16 +5932,16 @@
         "es": "Flujos y PL"
       },
       "expensesExpectedTag": {
-        "en": "Expenses (with the expected salary)",
-        "es": "Gastos (con el sueldo esperado)"
+        "en": "Expenses *",
+        "es": "Gastos *"
       },
       "depositsExpectedTag": {
-        "en": "Deposits (with the expected salary)",
-        "es": "Depósitos (con el sueldo esperado)"
+        "en": "Deposits *",
+        "es": "Depósitos *"
       },
       "incomeExpectedTag": {
-        "en": "Income (with the expected salary)",
-        "es": "Ingresos (con el sueldo esperado)"
+        "en": "Income *",
+        "es": "Ingresos *"
       },
       "expectedHint": {
         "en": "Includes the expected salary that has not arrived yet.",

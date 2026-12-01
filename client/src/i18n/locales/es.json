@@ -1971,9 +1971,9 @@
     "overview": {
       "title": "Resumen",
       "chartTitle": "Flujos y PL",
-      "expensesExpectedTag": "Gastos (con el sueldo esperado)",
-      "depositsExpectedTag": "Depósitos (con el sueldo esperado)",
-      "incomeExpectedTag": "Ingresos (con el sueldo esperado)",
+      "expensesExpectedTag": "Gastos *",
+      "depositsExpectedTag": "Depósitos *",
+      "incomeExpectedTag": "Ingresos *",
       "expectedHint": "Incluye el sueldo esperado que aún no llega.",
       "expectedSalary": "Sueldo esperado el {{date}}: {{net}} líquido ({{employer}})",
       "expectedSalaryError": "No se pudo estimar el sueldo de {{employer}}: {{message}}",
