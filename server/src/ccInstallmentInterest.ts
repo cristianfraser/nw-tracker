@@ -22,14 +22,13 @@ import { closeDateForBillingMonth } from "./cards/facturacion.js";
 import { db } from "./db.js";
 import { planPrintedCuotaLines } from "./cards/purchases.js";
 import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
-import { cardPlanCurrency } from "./cards/cardCurrencies.js";
 import { parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
 
 export type CcInstallmentInterest = {
   purchase_id: number;
   /** ISO purchase date. */
   iso: string;
-  /** In the plan's currency (the card's billing frame), as are `total` and `interest`. */
+  /** In the plan's currency (its statement's: `planCurrencyById`), as are `total` and `interest`. */
   principal: number;
   total: number;
   interest: number;
@@ -131,24 +130,38 @@ export function ccInstallmentInterestForAccount(accountId: number): CcInstallmen
 }
 
 /**
+ * {@link ccInstallmentInterestForAccount} with each plan's currency (its statement's): the readers
+ * that put interest into a stream or a unit (the financing cost, the plan-debt walk).
+ */
+export function ccInstallmentInterestWithCurrency(accountId: number): (CcInstallmentInterest & { currency: string })[] {
+  const currencyOf = new Map(planPrintedCuotaLines(accountId).map((r) => [r.purchase_id, r.currency] as const));
+  return ccInstallmentInterestForAccount(accountId).map((p) => {
+    const currency = currencyOf.get(p.purchase_id);
+    if (currency == null) throw new Error(`installment plan ${p.purchase_id}: interest with no printed cuota line`);
+    return { ...p, currency };
+  });
+}
+
+/**
  * When a plan's interest becomes debt, cuota by cuota: each cuota bills its share of the interest
  * (the total split evenly, the remainder on the last cuota) at the close of the statement that
  * bills it — the printed close for a billed cuota, the projected close of its month for one not
  * billed yet. The bank's owed counts a plan's principal from the purchase and each cuota's interest
  * once billed, so the «deuda en cuotas» walk adds the principal on the purchase date
  * (`listSchedulePurchaseEvents`) and these events after; the retirement still removes whole cuotas,
- * so principal + interest − cuotas nets to zero. Amounts in the plans' currency (the card's billing
- * frame), split in its smallest coin.
+ * so principal + interest − cuotas nets to zero. Amounts in the plans' `currency` (a plan's is its
+ * statement's; the caller reads one stream's plans), split in its smallest coin.
  */
 export function ccInstallmentInterestBillingEvents(
   accountId: number,
+  currency: string,
   onlyPurchaseIds?: ReadonlySet<number>
 ): { iso: string; amount: number }[] {
   const plans = ccInstallmentInterestForAccount(accountId).filter(
     (p) => onlyPurchaseIds == null || onlyPurchaseIds.has(p.purchase_id)
   );
   if (plans.length === 0) return [];
-  const coin = 10 ** currencyMinorDigits(cardPlanCurrency(accountId));
+  const coin = 10 ** currencyMinorDigits(currency);
   const rowsStmt = db.prepare(
     `SELECT cuota_current, cuota_total, statement_date, statement_period_month
      FROM cc_installment_payments

@@ -20,7 +20,7 @@ import {
 } from "./ccInstallmentLineDedupe.js";
 import { dedupeInstallmentPurchaseLedgerRows, planRows, printedCuotasByPlanForAccount, withOwnLines } from "./cards/purchases.js";
 import type { FlowCcExpenseLineBeforeNotes } from "./ccExpensePurchaseNotes.js";
-import { draftFrameAmount, draftFrameCurrency, moneyOfPlanLine, planLineMoney } from "./cards/planLineMoney.js";
+import { draftOwnAmount, draftOwnCurrency, moneyOfPlanLine, planLineMoney } from "./cards/planLineMoney.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
 import { roundToCurrency } from "./displayUnits.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
@@ -29,7 +29,7 @@ export type InstallmentPurchaseRow = {
   id: number;
   account_id: number;
   purchase_date: string;
-  /** In `currency`, the plan's: its card's frame. */
+  /** In `currency`, the plan's: its statement's. */
   total_amount: number;
   currency: string;
   cuotas_totales: number;
@@ -65,9 +65,9 @@ function identityKeyFromLine(ln: FlowCcExpenseLineBeforeNotes): string | null {
   );
 }
 
-/** A card line's figure in its card's frame as a key states it (`planKeyTotalIn`: whole pesos, a dollar card's cents). */
+/** A card line's own money as a key states it (`planKeyTotalIn`: whole pesos, a dollar or euro line's cents). */
 function frameKeyAmount(ln: FlowCcExpenseLineBeforeNotes): number {
-  return planKeyTotalIn(draftFrameAmount(ln), draftFrameCurrency(ln));
+  return planKeyTotalIn(draftOwnAmount(ln), draftOwnCurrency(ln));
 }
 
 /**
@@ -146,8 +146,8 @@ function plainPurchaseLineAmountBlocksInstallmentMatch(
   return !amountIsPrincipalOrOneCuota(
     installmentTotal,
     cuotasTotal,
-    draftFrameAmount(ln),
-    draftFrameCurrency(ln),
+    draftOwnAmount(ln),
+    draftOwnCurrency(ln),
     ccCuotaSplitRuleForAccount(ln.account_id),
     printedCuotas
   );
@@ -155,7 +155,7 @@ function plainPurchaseLineAmountBlocksInstallmentMatch(
 
 /**
  * The cuotas statements printed for the plans a total row or synthetic stands for: the plans of its
- * purchase identity (account, day, count, merchant) and total, in the card's frame.
+ * purchase identity (account, day, count, merchant) and total, in the lines' own money.
  */
 function printedCuotasOfPlansLike(
   purchases: readonly InstallmentPurchaseRow[],
@@ -236,10 +236,10 @@ function assertSingleInstallmentInCuotaGroup(group: readonly FlowCcExpenseLineBe
     const idx = ln.nro_cuota_current;
     if (idx == null || idx <= 0) continue;
     const list = amountsByCuota.get(idx) ?? [];
-    list.push(draftFrameAmount(ln));
+    list.push(draftOwnAmount(ln));
     amountsByCuota.set(idx, list);
   }
-  const frame = group.length > 0 ? draftFrameCurrency(group[0]!) : null;
+  const frame = group.length > 0 ? draftOwnCurrency(group[0]!) : null;
   for (const [idx, amounts] of amountsByCuota) {
     for (let i = 1; i < amounts.length; i++) {
       if (!purchaseAmountsMatch(amounts[0]!, amounts[i]!, frame!)) {
@@ -256,20 +256,20 @@ function assertSingleInstallmentInCuotaGroup(group: readonly FlowCcExpenseLineBe
   }
 }
 
-/** A cuota group's purchase total, in its card's frame (the cuotas' frame figures). */
+/** A cuota group's purchase total, in its cuotas' own money (the plan's currency). */
 function estimateInstallmentTotalFromCuotas(group: readonly FlowCcExpenseLineBeforeNotes[]): number {
   const first = group[0]!;
   const n = first.nro_cuota_total ?? group.length;
   if (n <= 0) return 0;
-  const frame = draftFrameCurrency(first);
+  const frame = draftOwnCurrency(first);
   const distinctCuotas = new Set(
     group.map((ln) => ln.nro_cuota_current).filter((c): c is number => c != null && c > 0)
   );
   if (distinctCuotas.size >= n) {
-    return roundToCurrency(group.reduce((s, ln) => s + draftFrameAmount(ln), 0), frame);
+    return roundToCurrency(group.reduce((s, ln) => s + draftOwnAmount(ln), 0), frame);
   }
   const cuota1 = group.find((ln) => ln.nro_cuota_current === 1);
-  const perCuota = cuota1 != null ? draftFrameAmount(cuota1) : Math.max(...group.map(draftFrameAmount));
+  const perCuota = cuota1 != null ? draftOwnAmount(cuota1) : Math.max(...group.map(draftOwnAmount));
   return roundToCurrency(perCuota * n, frame);
 }
 
@@ -309,7 +309,7 @@ function resolveCategoryStatementLineId(
   return sibling?.statement_line_id ?? null;
 }
 
-/** A plan's «Total» row, worth `amount` of `currency` (the plan's: the card's frame, `planLineMoney`). */
+/** A plan's «Total» row, worth `amount` of `currency` (the plan's: its statement's, `planLineMoney`). */
 function buildSyntheticRow(opts: {
   statementLineId: number;
   accountId: number;
@@ -373,10 +373,10 @@ function representativeScore(
   if (ln.line_role !== "purchase") return 0;
   if (isInstallmentContractSummaryMerchant(ln.merchant)) return 100;
   if (isUnindexedInstallmentResumenLine(ln)) return 80;
-  if (purchaseAmountsMatch(draftFrameAmount(ln), draftFrameAmount(synth), draftFrameCurrency(ln))) return 60;
+  if (purchaseAmountsMatch(draftOwnAmount(ln), draftOwnAmount(synth), draftOwnCurrency(ln))) return 60;
   // Promote a first-cuota-amount purchase line, but never an unrelated same-merchant/same-day
   // sibling whose amount matches neither the principal nor a cuota (that is a different purchase).
-  if (!plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftFrameAmount(synth), synth.nro_cuota_total, synthPrintedCuotas)) {
+  if (!plainPurchaseLineAmountBlocksInstallmentMatch(ln, draftOwnAmount(synth), synth.nro_cuota_total, synthPrintedCuotas)) {
     return 40;
   }
   return 0;
@@ -417,7 +417,7 @@ function convertedLineAsPlanTotal(
     ...line,
     line_role: "installment_purchase_total",
     installment_flag: 1,
-    installment_total_clp: draftFrameAmount(plan),
+    installment_total_clp: draftOwnAmount(plan),
     nro_cuota_current: null,
     nro_cuota_total: plan.nro_cuota_total,
     // The plan's total, from the plan tables: the line's own frame figure no longer applies.
@@ -439,7 +439,7 @@ export function promoteLineToInstallmentPurchaseTotal(
     ...ln,
     line_role: "installment_purchase_total",
     installment_flag: 1,
-    installment_total_clp: draftFrameAmount(synth),
+    installment_total_clp: draftOwnAmount(synth),
     nro_cuota_current: null,
     nro_cuota_total: synth.nro_cuota_total,
     ...moneyOfPlanLine(synth),
@@ -485,7 +485,7 @@ function purchaseLineSupersededByExistingTotal(
     if (
       plainPurchaseLineAmountBlocksInstallmentMatch(
         ln,
-        draftFrameAmount(total),
+        draftOwnAmount(total),
         total.nro_cuota_total,
         printedCuotasOfPlansLike(purchases, total)
       )
@@ -658,7 +658,7 @@ export function buildInstallmentPurchaseTotalLines(
         purchaseOn,
         purchaseMonth,
         amount,
-        currency: draftFrameCurrency(first),
+        currency: draftOwnCurrency(first),
         merchant: first.merchant,
         merchantKey: first.merchant_key,
         cuotasTotales: first.nro_cuota_total ?? group.length,

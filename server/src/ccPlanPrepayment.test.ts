@@ -163,7 +163,7 @@ describe("a plan the bank prepaid", () => {
 
   it("the card owes what the bank's cupo identity gives: the plan leaves the remainder, the prepayment and the refund net to zero", () => {
     addPlan();
-    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-10", "2026-11-14").amount_clp).toBe(PRINCIPAL);
+    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-10", "2026-11-14", "clp").amount_clp).toBe(PRINCIPAL);
     feed([notaRow(), prepagoRow()]);
     clearAggregationCache();
 

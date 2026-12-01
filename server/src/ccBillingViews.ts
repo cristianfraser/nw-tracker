@@ -15,7 +15,10 @@ import {
   type StreamPair,
 } from "./ccBillingBalances.js";
 import { debtFrameAmount, debtFramePerUnit } from "./ccExpenseAmountClp.js";
-import { cardBillingCurrency, cardStreams, type CardStream } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardNonFramePlanCurrencies, cardStreams, type CardStream } from "./cards/cardCurrencies.js";
+import { planStreamAmountInFrame } from "./cards/planStreamFrame.js";
+import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
+import { getAggregationCached } from "./cacheRegistry.js";
 import {
   accountHasStatementsIn,
   facturacionForeignRatesForAccount,
@@ -268,20 +271,103 @@ export type CcCupoFrame = {
   openBillingMonth: string | null;
   /** Closed at the bank, statement not imported yet. */
   provisionalMonths: Set<string>;
-  /** Cupo en cuotas of a billing month ({@link cupoEnCuotasForBillingMonth}). */
+  /** Cupo en cuotas of a billing month ({@link cupoEnCuotasForBillingMonth}), in the frame: Σ of {@link CcCupoFrame.cupoEnCuotasByStream}'s frame values. */
   cupoEnCuotas: (billingMonth: string) => number;
   /**
    * The cuotas left unbilled after a billing month's close ({@link cupoAfterCloseForBillingMonth}):
    * equal to `cupoEnCuotas` on a closed month, the post-close rule instead of the live figure
-   * on the open one — the facturaciones' «deuda en cuotas» column.
+   * on the open one — the facturaciones' «deuda en cuotas» column. In the frame.
    */
   cupoAfterClose: (billingMonth: string) => number;
+  /**
+   * {@link CcCupoFrame.cupoEnCuotas} per stream (docs/card-statement-streams-plan.md §C: a plan is a
+   * contract in its statement's currency, so each stream has its own cupo en cuotas — the bank states
+   * the cupo per currency): the frame stream always, every other stream with plans or pending cuota
+   * purchases; each in its currency (`native`) and in the frame (`frame`: a plan figure at the stored
+   * mid on the month's pay-by − 1, `planStreamAmountInFrame`).
+   */
+  cupoEnCuotasByStream: (billingMonth: string) => Map<string, StreamPair>;
+  /** {@link CcCupoFrame.cupoAfterClose} per stream, as {@link CcCupoFrame.cupoEnCuotasByStream}. */
+  cupoAfterCloseByStream: (billingMonth: string) => Map<string, StreamPair>;
 };
 
 /**
- * The cupo frame of one card, in its billing frame (`cardBillingCurrency`; plan amounts are in it
- * by definition: each plan row states it, the plan readers refusing any other). `ledgerMonths` is the plan schedule by facturación,
- * full history (the detalle's cuota-a-pagar source): what a provisional close billed is read from it.
+ * One non-frame stream's plan schedule, natively in its currency (docs/card-statement-streams-plan.md
+ * §C, S3b: a statement in any currency the card bills in carries cuota plans in that currency).
+ */
+export type CcPlanStream = {
+  currency: string;
+  /** The cuotas each facturación's close bills (`creditCardInstallmentPaymentsByBillingMonth`). */
+  cuotasByMonth: ReadonlyMap<string, number>;
+  /** The plan remainder after each calendar month (`installmentRemainingClpByCalendarMonth`). */
+  remainingAfterMonth: ReadonlyMap<string, number>;
+  /** The live «cupo utilizado en cuotas» (`liveCreditCardOutstandingClp`). */
+  live: number;
+};
+
+/** The card's plan streams after the frame's (`cardNonFramePlanCurrencies`), natively; none on a card whose plans are all in its frame. */
+export function nonFramePlanStreams(accountId: number): CcPlanStream[] {
+  const currencies = cardNonFramePlanCurrencies(accountId);
+  if (currencies.length === 0) return [];
+  return getAggregationCached(cacheKeyCcBillingPart(accountId, "plan_streams"), () =>
+    currencies.map((currency) => ({
+      currency,
+      cuotasByMonth: creditCardInstallmentPaymentsByBillingMonth(accountId, currency),
+      remainingAfterMonth: installmentRemainingClpByCalendarMonth(accountId, currency),
+      live: liveCreditCardOutstandingClp(accountId, currency) ?? 0,
+    }))
+  );
+}
+
+/**
+ * The plan cuotas a facturación bills per stream, each in its currency (positive streams only): the
+ * frame stream's `frameCuota` (the detalle's `ledgerMonths` figure) and every other stream's from its
+ * schedule ({@link nonFramePlanStreams}).
+ */
+export function planCuotasByStream(accountId: number, billingMonth: string, frameCuota: number): Map<string, number> {
+  const out = new Map<string, number>();
+  out.set(cardBillingCurrency(accountId), frameCuota);
+  for (const st of nonFramePlanStreams(accountId)) {
+    const c = st.cuotasByMonth.get(billingMonth) ?? 0;
+    if (c > 0) out.set(st.currency, c);
+  }
+  return out;
+}
+
+/**
+ * The cuotas of {@link planCuotasByStream} in the card's billing frame: the frame stream's as they are
+ * plus every other stream's at the stored mid on the facturación's pay-by − 1, to the frame's coin
+ * — the facturación row's `cuota_a_pagar` and the detalle's `cuota_a_pagar_next_mes`.
+ */
+export function planCuotasInFrame(accountId: number, billingMonth: string, cuotas: ReadonlyMap<string, number>): number {
+  const frame = cardBillingCurrency(accountId);
+  let total = cuotas.get(frame) ?? 0;
+  for (const [currency, c] of cuotas) {
+    if (currency === frame) continue;
+    total = roundToCurrency(total + planStreamAmountInFrame(accountId, currency, c, billingMonth, `Account ${accountId} ${currency.toUpperCase()} cuotas of ${billingMonth}`, frame), frame);
+  }
+  return total;
+}
+
+/**
+ * The plan cuotas a facturación row bills per stream ({@link planCuotasByStream}), read back from the
+ * row's frame `cuota_a_pagar`: the frame stream's is what is left of it once every other stream's
+ * cuotas are taken out at their frame value.
+ */
+export function facturacionPlanCuotasByStream(accountId: number, billingMonth: string, rowCuotaAPagar: number | null): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
+  const others = planCuotasByStream(accountId, billingMonth, 0);
+  others.delete(frame);
+  const othersInFrame = planCuotasInFrame(accountId, billingMonth, others);
+  return new Map([[frame, roundToCurrency((rowCuotaAPagar ?? 0) - othersInFrame, frame)], ...others]);
+}
+
+/**
+ * The cupo frame of one card, in its billing frame (`cardBillingCurrency`): per stream (a plan is a
+ * contract in its statement's currency), each stream's figure in its currency and in the frame, the
+ * card's figure the sum of the frame values. `ledgerMonths` is the frame stream's plan schedule by
+ * facturación, full history (the detalle's cuota-a-pagar source): what a provisional close billed is
+ * read from it (another stream's from its own schedule).
  */
 export function ccCupoFrame(accountId: number, ledgerMonths: readonly CcInstallmentMonthRow[]): CcCupoFrame {
   const inactive = cardStoppedBilling(accountId);
@@ -290,37 +376,84 @@ export function ccCupoFrame(accountId: number, ledgerMonths: readonly CcInstallm
     ? new Set<string>()
     : provisionallyClosedBillingMonthsForAccount(accountId);
   const openBillingMonth = billingMonthForManualLedgerPurchase(accountId);
-  const cupoLive = liveCreditCardOutstandingClp(accountId) ?? 0;
-  const remainingAfterMonth = installmentRemainingClpByCalendarMonth(accountId);
-  const pendingCuotaPurchases = cuotaPurchaseLinesByBucketMonth(accountId);
-  // Cuotas the bank billed at a close whose statement has not arrived (see the cupo rule).
-  let provisionalBilledCuotas = 0;
-  for (const bm of provisionalMonths) {
-    if (openBillingMonth == null || bm < openBillingMonth) {
-      provisionalBilledCuotas += cuotaAPagarNextMes(bm, ledgerMonths);
-    }
-  }
-  // Plan amounts in the frame with cents: each figure to the frame's coin.
   const frame = cardBillingCurrency(accountId);
+  const cupoLive = liveCreditCardOutstandingClp(accountId, frame) ?? 0;
+  const remainingAfterMonth = installmentRemainingClpByCalendarMonth(accountId, frame);
+  const pendingByMonth = pendingCuotaPurchasesByStream(accountId);
+  const others = nonFramePlanStreams(accountId);
+  const otherCurrencies = new Set(others.map((s) => s.currency));
+  for (const byStream of pendingByMonth.values()) for (const c of byStream.keys()) if (c !== frame) otherCurrencies.add(c);
+  // The frame stream's pending cuota purchases (every one, when no other stream has any: the frame
+  // stream's figure is then the card's, `cuotaPurchaseLinesByBucketMonth`).
+  const pendingCuotaPurchases =
+    otherCurrencies.size === 0 ? cuotaPurchaseLinesByBucketMonth(accountId) : pendingNativeByMonth(pendingByMonth, frame);
+  // Cuotas the bank billed at a close whose statement has not arrived (see the cupo rule), per stream.
+  const provisionalBilled = (cuotaOf: (bm: string) => number): number => {
+    let sum = 0;
+    for (const bm of provisionalMonths) {
+      if (openBillingMonth == null || bm < openBillingMonth) sum += cuotaOf(bm);
+    }
+    return sum;
+  };
+  const provisionalBilledCuotas = provisionalBilled((bm) => cuotaAPagarNextMes(bm, ledgerMonths));
+  const streamOf = new Map(others.map((s) => [s.currency, s] as const));
+  const otherStream = (currency: string, billingMonth: string, after: boolean): StreamPair | null => {
+    const st = streamOf.get(currency);
+    const pending = pendingByMonth.get(billingMonth)?.get(currency) ?? { native: 0, frame: 0 };
+    let plan: number;
+    let pendingPair: StreamPair = pending;
+    if (!after && openBillingMonth && billingMonth === openBillingMonth) {
+      const live = st?.live ?? 0;
+      plan = Math.max(0, live - provisionalBilled((bm) => st?.cuotasByMonth.get(bm) ?? 0));
+      pendingPair = { native: 0, frame: 0 };
+      for (const byStream of pendingByMonth.values()) {
+        const p = byStream.get(currency);
+        if (p) pendingPair = { native: pendingPair.native + p.native, frame: pendingPair.frame + p.frame };
+      }
+    } else {
+      plan = st?.remainingAfterMonth.get(billingMonth) ?? 0;
+    }
+    const native = roundToCurrency(plan + pendingPair.native, currency);
+    const value = roundToCurrency(
+      (plan !== 0 ? planStreamAmountInFrame(accountId, currency, plan, billingMonth, `Account ${accountId} ${currency.toUpperCase()} cupo en cuotas of ${billingMonth}`, frame) : 0) +
+        pendingPair.frame,
+      frame
+    );
+    return native === 0 && value === 0 ? null : { native, frame: value };
+  };
+  const byStream = (billingMonth: string, after: boolean): Map<string, StreamPair> => {
+    const f = roundToCurrency(
+      after
+        ? cupoAfterCloseForBillingMonth(billingMonth, remainingAfterMonth, pendingCuotaPurchases)
+        : cupoEnCuotasForBillingMonth(billingMonth, cupoLive, openBillingMonth, remainingAfterMonth, pendingCuotaPurchases, provisionalBilledCuotas),
+      frame
+    );
+    const out = new Map<string, StreamPair>([[frame, { native: f, frame: f }]]);
+    for (const currency of otherCurrencies) {
+      const pair = otherStream(currency, billingMonth, after);
+      if (pair) out.set(currency, pair);
+    }
+    return out;
+  };
   return {
     inactive,
     openBillingMonth,
     provisionalMonths,
-    cupoEnCuotas: (billingMonth) =>
-      roundToCurrency(
-        cupoEnCuotasForBillingMonth(
-          billingMonth,
-          cupoLive,
-          openBillingMonth,
-          remainingAfterMonth,
-          pendingCuotaPurchases,
-          provisionalBilledCuotas
-        ),
-        frame
-      ),
-    cupoAfterClose: (billingMonth) =>
-      roundToCurrency(cupoAfterCloseForBillingMonth(billingMonth, remainingAfterMonth, pendingCuotaPurchases), frame),
+    cupoEnCuotas: (billingMonth) => roundToCurrency(streamsFrameSum(byStream(billingMonth, false)), frame),
+    cupoAfterClose: (billingMonth) => roundToCurrency(streamsFrameSum(byStream(billingMonth, true)), frame),
+    cupoEnCuotasByStream: (billingMonth) => byStream(billingMonth, false),
+    cupoAfterCloseByStream: (billingMonth) => byStream(billingMonth, true),
   };
+}
+
+/** The native amounts of `currency`'s pending cuota purchases per open-bucket month. */
+function pendingNativeByMonth(pendingByMonth: ReadonlyMap<string, ReadonlyMap<string, StreamPair>>, currency: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [bm, byStream] of pendingByMonth) {
+    const p = byStream.get(currency);
+    if (p) out.set(bm, p.native);
+  }
+  return out;
 }
 
 export type { CcStatementSlotByCurrency } from "./ccBillingStatementSlots.js";
@@ -454,12 +587,14 @@ export type OpenMonthStreams = {
  * first, `cardStreams`): its one-shot lines (payments out: a PAGO in the open cycle settles the
  * *prior* facturación, so it must not reduce this cycle's billed únicos — pasted «últimos
  * movimientos» always carry the prior bill's PAGO; refunds net in) less its feed-typed cuota
- * purchases of unknown count (not billed in their cycle — `ccFeedCuotaPurchases.ts`); the frame
- * stream adds `cuotaAPagar` (the plans' cuotas billed at the month's close). Both readings of
- * {@link OpenMonthStreams}: shown (clamped at zero per stream) and net. Each in its currency (to its
- * coin) and in the frame (to the frame's coin).
+ * purchases of unknown count (not billed in their cycle — `ccFeedCuotaPurchases.ts`); each stream
+ * adds its plans' cuotas billed at the month's close (`cuotas`, per stream in its currency,
+ * {@link planCuotasByStream}: a plan is a contract in its statement's currency, so a dollar plan's
+ * cuotas are the dollar stream's facturado), another stream's in the frame at the stored mid on the
+ * month's pay-by − 1. Both readings of {@link OpenMonthStreams}: shown (clamped at zero per stream,
+ * the lines only) and net. Each in its currency (to its coin) and in the frame (to the frame's coin).
  */
-function openMonthStreamFacturado(accountId: number, billingMonth: string, cuotaAPagar: number): OpenMonthStreams {
+function openMonthStreamFacturado(accountId: number, billingMonth: string, cuotas: ReadonlyMap<string, number>): OpenMonthStreams {
   const frame = cardBillingCurrency(accountId);
   const charges = openCycleChargesByStream(accountId, billingMonth);
   const pending = pendingCuotaPurchasesByStream(accountId).get(billingMonth) ?? new Map<string, StreamPair>();
@@ -470,6 +605,7 @@ function openMonthStreamFacturado(accountId: number, billingMonth: string, cuota
     const c = charges.get(currency) ?? { native: 0, frame: 0 };
     const p = pending.get(currency) ?? { native: 0, frame: 0 };
     if (c.native !== 0 || c.frame !== 0) withLines.add(currency);
+    const cuotaAPagar = cuotas.get(currency) ?? 0;
     if (isFrame) {
       const v = roundToCurrency(openMonthFacturadoFrameSum(c.frame, p.frame) + cuotaAPagar, frame);
       shown.set(currency, { native: v, frame: v });
@@ -478,8 +614,17 @@ function openMonthStreamFacturado(accountId: number, billingMonth: string, cuota
       continue;
     }
     const n = { native: roundToCurrency(c.native - p.native, currency), frame: roundToCurrency(c.frame - p.frame, frame) };
-    net.set(currency, n);
-    shown.set(currency, openMonthFacturadoFrameSum(c.native, p.native) > 0 ? n : { native: 0, frame: 0 });
+    const lines = openMonthFacturadoFrameSum(c.native, p.native) > 0 ? n : { native: 0, frame: 0 };
+    if (cuotaAPagar === 0) {
+      net.set(currency, n);
+      shown.set(currency, lines);
+      continue;
+    }
+    // The stream's plans bill their cuotas at its close: part of what its open cycle bills.
+    withLines.add(currency);
+    const cuotaFrame = planStreamAmountInFrame(accountId, currency, cuotaAPagar, billingMonth, `Account ${accountId} ${currency.toUpperCase()} cuotas of ${billingMonth}`, frame);
+    net.set(currency, { native: roundToCurrency(n.native + cuotaAPagar, currency), frame: roundToCurrency(n.frame + cuotaFrame, frame) });
+    shown.set(currency, { native: roundToCurrency(lines.native + cuotaAPagar, currency), frame: roundToCurrency(lines.frame + cuotaFrame, frame) });
   }
   for (const currency of charges.keys()) {
     if (!shown.has(currency)) throw new Error(`Account ${accountId}: open-cycle lines in ${currency.toUpperCase()}, a currency none of the card's streams is in`);
@@ -508,7 +653,8 @@ export function facturacionNetByStream(
   const estimated = row.is_open_month || (row.is_provisional_close && feedBillingCloseForMonth(accountId, row.billing_month) == null);
   const out: Record<string, number> = {};
   if (estimated) {
-    for (const [currency, p] of openMonthStreamFacturado(accountId, row.billing_month, row.cuota_a_pagar ?? 0).net) out[currency] = p.native;
+    const cuotas = facturacionPlanCuotasByStream(accountId, row.billing_month, row.cuota_a_pagar);
+    for (const [currency, p] of openMonthStreamFacturado(accountId, row.billing_month, cuotas).net) out[currency] = p.native;
     return out;
   }
   return facturacionRowFigures(row, cardBillingCurrency(accountId));
@@ -540,7 +686,7 @@ export function facturacionRowFigures(
  * roll-forward only (see `buildBillingDetailByMonthInner`).
  */
 export function facturadoFromOpenMonthStatementLines(accountId: number, billingMonth: string): number {
-  return openMonthStreamFacturado(accountId, billingMonth, 0).shownTotal;
+  return openMonthStreamFacturado(accountId, billingMonth, new Map()).shownTotal;
 }
 
 /** A feed-typed cuota purchase still waiting for its plan: the count is not known yet. */
@@ -703,10 +849,10 @@ function openCycleForeignFacturado(
  * at its own rate. When only the announced close has passed, the estimate stands: each stream's open
  * cycle ({@link openMonthStreamFacturado}), shown clamped on the row, net in the balance.
  */
-function provisionalFacturado(accountId: number, frame: string, billingMonth: string, cuotaAPagar: number): ProvisionalFacturado {
+function provisionalFacturado(accountId: number, frame: string, billingMonth: string, cuotas: ReadonlyMap<string, number>): ProvisionalFacturado {
   const close = closeDateForBillingMonth(accountId, billingMonth);
   const pay_by_iso = derivedPayByIso(close.close_iso, ccDerivedPayByRuleForAccount(accountId));
-  const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar);
+  const open = openMonthStreamFacturado(accountId, billingMonth, cuotas);
   const estimate_total = open.shownTotal;
   const base = {
     close_iso: close.close_iso,
@@ -899,10 +1045,12 @@ function buildBillingDetailByMonthInner(
       fromStatement != null ? nativeOf(fromStatement.byStream) : fromBalance != null ? { [frame]: fromBalance } : {};
 
     const hasPdfClose = pdfClosed.has(billingMonth);
-    const cuotaNext = cuotaAPagarNextMes(billingMonth, ledgerMonths);
+    // The plans' cuotas this close bills, per stream (each stream's facturado carries its own).
+    const cuotas = planCuotasByStream(accountId, billingMonth, cuotaAPagarNextMes(billingMonth, ledgerMonths));
+    const cuotaNext = planCuotasInFrame(accountId, billingMonth, cuotas);
     const provisional =
       !hasPdfClose && provisionalMonths.has(billingMonth)
-        ? provisionalFacturado(accountId, frame, billingMonth, cuotaNext)
+        ? provisionalFacturado(accountId, frame, billingMonth, cuotas)
         : null;
     if (provisional) {
       // Closed at the bank: the billed total (the feed's, else the estimate) at the real close.
@@ -912,7 +1060,7 @@ function buildBillingDetailByMonthInner(
     } else if (!hasPdfClose && !inactive) {
       // Open month: facturado is what is billed this cycle (matches Facturaciones), not the
       // prior balance rolled forward.
-      const open = openMonthStreamFacturado(accountId, billingMonth, cuotaNext);
+      const open = openMonthStreamFacturado(accountId, billingMonth, cuotas);
       totalFacturado = open.shownTotal;
       balanceFacturado = open.netTotal;
       facturadoNative = nativeOf(open.net);
@@ -938,7 +1086,8 @@ function buildBillingDetailByMonthInner(
     const cupo = cupoFrame.cupoEnCuotas(billingMonth);
     const balanceTotal = billingDetailBalance(balanceFacturado, cupo, frame);
     const native: NativeBalance = { ...facturadoNative };
-    addToCcOwed(native, frame, cupo);
+    // Each stream's cupo en cuotas in its own currency (a plan is debt of its stream).
+    for (const [currency, p] of cupoFrame.cupoEnCuotasByStream(billingMonth)) addToCcOwed(native, currency, p.native);
     nativeByMonth.set(billingMonth, native);
     out.push({
       billing_month: billingMonth,
@@ -967,25 +1116,29 @@ function buildBillingDetailByMonthInner(
         const charges = openCycleChargesByStream(accountId, openBmRoll);
         const plans = installmentPurchasesAfter(accountId, ccLedgerMonthEndIso(priorClosed.billing_month));
         const payments = openCyclePaymentsByStream(accountId, openBmRoll);
-        const netCharges = streamsFrameSum(charges) + plans - streamsFrameSum(payments);
+        const netCharges = streamsFrameSum(charges) + streamsFrameSum(plans) - streamsFrameSum(payments);
         out[openIdx]!.balance_statement = roundToCurrency(priorClosed.balance_statement + netCharges, frame);
         const native: NativeBalance = { ...nativeByMonth.get(priorClosed.billing_month)! };
         for (const [currency, p] of charges) addToCcOwed(native, currency, p.native);
-        addToCcOwed(native, frame, plans);
+        for (const [currency, p] of plans) addToCcOwed(native, currency, p.native);
         for (const [currency, p] of payments) addToCcOwed(native, currency, -p.native);
         nativeByMonth.set(openBmRoll, native);
       }
     }
   }
 
+  // A projected month's balance per stream, when the card has plans (or pending cuota purchases) in
+  // more than its frame stream; otherwise its frame balance is its one stream's.
+  const projectedNative = new Map<string, NativeBalance>();
   const withProjected = appendProjectedBillingDetailRows(
     accountId,
     ledgerMonths,
     slots,
-    out
+    out,
+    projectedNative
   );
   for (const row of withProjected) {
-    if (row.projected) nativeByMonth.set(row.billing_month, { [frame]: row.balance_statement });
+    if (row.projected) nativeByMonth.set(row.billing_month, projectedNative.get(row.billing_month) ?? { [frame]: row.balance_statement });
   }
 
   // Live end-of-month balance: closed statement months carry their statement-close anchor plus any
@@ -1044,31 +1197,46 @@ function appendProjectedBillingDetailRows(
   accountId: number,
   ledgerMonths: CcInstallmentMonthRow[],
   slots: Map<string, CcStatementSlotByCurrency>,
-  existing: CcBillingDetailStatementRow[]
+  existing: CcBillingDetailStatementRow[],
+  /** Filled with each projected month's balance per stream when the card has more than its frame stream. */
+  nativeOut: Map<string, CcOwedNative>
 ): CcBillingDetailStatementRow[] {
   if (planCount(accountId) === 0 || existing.length === 0) {
     return existing;
   }
 
+  const frame = cardBillingCurrency(accountId);
   const existingMonths = new Set(existing.map((r) => r.billing_month));
   const lastDetalleYm = [...existingMonths].sort((a, b) => b.localeCompare(a))[0]!;
-  const payByMonth = creditCardInstallmentPaymentsByBillingMonth(accountId);
-  const remainingByMonth = installmentRemainingClpByCalendarMonth(accountId);
+  // Every plan stream: the frame's, then the others (natively, a plan being a contract in its
+  // statement's currency); a month's figure in the frame is the frame stream's plus the others' at
+  // the stored mid on that month's pay-by − 1 (a projected month's: the latest stored mid).
+  const streams = [
+    {
+      currency: frame,
+      cuotasByMonth: creditCardInstallmentPaymentsByBillingMonth(accountId, frame) as ReadonlyMap<string, number>,
+      remainingAfterMonth: installmentRemainingClpByCalendarMonth(accountId, frame) as ReadonlyMap<string, number>,
+    },
+    ...nonFramePlanStreams(accountId),
+  ];
 
-  /** Cuotas still owed at month-end `ym`: the plan remainder after (ym − 1)'s close. */
-  const owedAtMonthEnd = (ym: string): number =>
-    remainingByMonth.get(addCalendarMonths(ym, -1)) ?? 0;
+  /** Cuotas of `stream` still owed at month-end `ym`: its plan remainder after (ym − 1)'s close. */
+  const owedAtMonthEnd = (stream: (typeof streams)[number], ym: string): number =>
+    stream.remainingAfterMonth.get(addCalendarMonths(ym, -1)) ?? 0;
   // A month is worth projecting while a cuota bills at its close, something is still owed at
   // its month-end, or the previous month-end owed something (the trailing month landing at 0).
   const monthHasProjectedData = (ym: string): boolean =>
-    (payByMonth.get(ym) ?? 0) > 0 ||
-    owedAtMonthEnd(ym) > 0 ||
-    owedAtMonthEnd(addCalendarMonths(ym, -1)) > 0;
+    streams.some(
+      (st) =>
+        (st.cuotasByMonth.get(ym) ?? 0) > 0 || owedAtMonthEnd(st, ym) > 0 || owedAtMonthEnd(st, addCalendarMonths(ym, -1)) > 0
+    );
 
   const candidateMonths = new Set<string>();
-  for (const ym of [...payByMonth.keys(), ...remainingByMonth.keys()]) {
-    candidateMonths.add(ym);
-    candidateMonths.add(addCalendarMonths(ym, 1));
+  for (const st of streams) {
+    for (const ym of [...st.cuotasByMonth.keys(), ...st.remainingAfterMonth.keys()]) {
+      candidateMonths.add(ym);
+      candidateMonths.add(addCalendarMonths(ym, 1));
+    }
   }
   let maxProjectedYm: string | null = null;
   for (const ym of candidateMonths) {
@@ -1084,6 +1252,10 @@ function appendProjectedBillingDetailRows(
   // until its plan replaces it — the daily walk carries it the same way, so the charts agree.
   let pendingCuotaPurchases = 0;
   for (const v of cuotaPurchaseLinesByBucketMonth(accountId).values()) pendingCuotaPurchases += v;
+  const pendingByMonth = pendingCuotaPurchasesByStream(accountId);
+  const pendingNative: CcOwedNative = {};
+  for (const byStream of pendingByMonth.values()) for (const [c, p] of byStream) addToCcOwed(pendingNative, c, p.native);
+  const perStream = streams.length > 1 || Object.keys(pendingNative).some((c) => c !== frame);
 
   const projected: CcBillingDetailStatementRow[] = [];
   for (const ym of [...candidateMonths].sort(ymCompare)) {
@@ -1092,8 +1264,21 @@ function appendProjectedBillingDetailRows(
     if (existingMonths.has(ym)) continue;
     if (!monthHasProjectedData(ym)) continue;
 
-    const cupo = owedAtMonthEnd(ym) + pendingCuotaPurchases;
-    const cuotaNext = cuotaAPagarNextMes(ym, ledgerMonths);
+    let cupo = owedAtMonthEnd(streams[0]!, ym) + pendingCuotaPurchases;
+    const cuotas = planCuotasByStream(accountId, ym, cuotaAPagarNextMes(ym, ledgerMonths));
+    if (perStream) {
+      const native: CcOwedNative = { ...pendingNative };
+      addToCcOwed(native, frame, owedAtMonthEnd(streams[0]!, ym));
+      for (const st of streams.slice(1)) {
+        const owed = owedAtMonthEnd(st, ym);
+        addToCcOwed(native, st.currency, owed);
+        if (owed !== 0) {
+          cupo += planStreamAmountInFrame(accountId, st.currency, owed, ym, `Account ${accountId} ${st.currency.toUpperCase()} cuota debt at ${ym}`, frame);
+        }
+      }
+      cupo = roundToCurrency(cupo, frame);
+      nativeOut.set(ym, native);
+    }
     projected.push({
       billing_month: ym,
       as_of_date: `${ym}-01`,
@@ -1101,8 +1286,8 @@ function appendProjectedBillingDetailRows(
       total_facturado_actual: null,
       total_facturado: null,
       cupo_statement: cupo,
-      cuota_a_pagar_next_mes: cuotaNext,
-      balance_statement: billingDetailBalance(null, cupo, cardBillingCurrency(accountId)),
+      cuota_a_pagar_next_mes: planCuotasInFrame(accountId, ym, cuotas),
+      balance_statement: billingDetailBalance(null, cupo, frame),
       projected: true,
     });
   }
@@ -1295,13 +1480,15 @@ function buildFacturacionesInner(
     const billed = slotFacturado(accountId, frame, slot, payByIso);
     const facturado = billed.frame;
     const billedForeign = billed.foreign;
-    const cuotaAPagarNext = cuotaAPagarNextMes(billingMonth, ledgerMonths);
+    // Each stream's plans bill their cuotas at this close; the row's cuota a pagar is all of them in the frame.
+    const cuotas = planCuotasByStream(accountId, billingMonth, cuotaAPagarNextMes(billingMonth, ledgerMonths));
+    const cuotaAPagarNext = planCuotasInFrame(accountId, billingMonth, cuotas);
     const cuotaAPagar = cuotaAPagarNext > 0 ? cuotaAPagarNext : null;
     const facturadoTotal = facturadoTotalForStatementSlot(accountId, frame, slot)?.total ?? null;
     const hasPdfClose = pdfClosed.has(billingMonth);
     if (!hasPdfClose && provisionalMonths.has(billingMonth)) {
       out.push(
-        provisionalFacturacionRow(accountId, frame, billingMonth, cuotaAPagarNext, deudaEnCuotas(billingMonth))
+        provisionalFacturacionRow(accountId, frame, billingMonth, cuotas, deudaEnCuotas(billingMonth))
       );
       continue;
     }
@@ -1310,7 +1497,7 @@ function buildFacturacionesInner(
       // A bucket after the open month is the next cycle (a Santander close-day purchase).
       const nextCycle = cupoFrame.openBillingMonth != null && ymCompare(billingMonth, cupoFrame.openBillingMonth) > 0;
       out.push(
-        openFacturacionRow(accountId, frame, billingMonth, cuotaAPagarNext, deudaEnCuotas(billingMonth), billedForeign, nextCycle)
+        openFacturacionRow(accountId, frame, billingMonth, cuotas, deudaEnCuotas(billingMonth), billedForeign, nextCycle)
       );
       continue;
     }
@@ -1342,7 +1529,7 @@ function buildFacturacionesInner(
         accountId,
         frame,
         billingMonth,
-        cuotaAPagarNextMes(billingMonth, ledgerMonths),
+        planCuotasByStream(accountId, billingMonth, cuotaAPagarNextMes(billingMonth, ledgerMonths)),
         deudaEnCuotas(billingMonth)
       )
     );
@@ -1354,7 +1541,14 @@ function buildFacturacionesInner(
   const openBm = cupoFrame.openBillingMonth;
   if (openBm && !cupoFrame.inactive && !byMonth.has(openBm) && !pdfClosed.has(openBm)) {
     out.push(
-      openFacturacionRow(accountId, frame, openBm, cuotaAPagarNextMes(openBm, ledgerMonths), deudaEnCuotas(openBm), new Map())
+      openFacturacionRow(
+        accountId,
+        frame,
+        openBm,
+        planCuotasByStream(accountId, openBm, cuotaAPagarNextMes(openBm, ledgerMonths)),
+        deudaEnCuotas(openBm),
+        new Map()
+      )
     );
   }
 
@@ -1381,13 +1575,15 @@ function openFacturacionRow(
   accountId: number,
   frame: string,
   billingMonth: string,
-  cuotaAPagarNext: number,
+  /** The plans' cuotas the month's close bills, per stream ({@link planCuotasByStream}). */
+  cuotas: ReadonlyMap<string, number>,
   deudaEnCuotas: number | null,
   slotForeign: ReadonlyMap<string, { amount: number; frame: number }>,
   nextCycle = false
 ): CcFacturacionRow {
+  const cuotaAPagarNext = planCuotasInFrame(accountId, billingMonth, cuotas);
   const cuotaAPagar = cuotaAPagarNext > 0 ? cuotaAPagarNext : null;
-  const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar ?? 0);
+  const open = openMonthStreamFacturado(accountId, billingMonth, cuotaAPagar == null ? new Map() : cuotas);
   // The row shows the facturado so far (each stream clamped at zero); what a payment row still owes
   // on it reads the net (`facturacionNetByStream`).
   const facturadoTotal = open.shownTotal;
@@ -1430,10 +1626,12 @@ function provisionalFacturacionRow(
   accountId: number,
   frame: string,
   billingMonth: string,
-  cuotaAPagarNext: number,
+  /** The plans' cuotas the month's close bills, per stream ({@link planCuotasByStream}). */
+  cuotas: ReadonlyMap<string, number>,
   deudaEnCuotas: number | null
 ): CcFacturacionRow {
-  const pv = provisionalFacturado(accountId, frame, billingMonth, cuotaAPagarNext);
+  const cuotaAPagarNext = planCuotasInFrame(accountId, billingMonth, cuotas);
+  const pv = provisionalFacturado(accountId, frame, billingMonth, cuotas);
   return {
     billing_month: billingMonth,
     close_date: pv.close_ddmmyyyy,

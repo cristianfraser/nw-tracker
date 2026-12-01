@@ -11,6 +11,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
         cuotas_totales: 12,
         merchant: "ROCA WEBPAY N/CUOTAS PRECIO",
         twin_index: 0,
+        currency: "clp",
       },
       {
         id: 431,
@@ -19,6 +20,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
         cuotas_totales: 12,
         merchant: "ROCA WEBPAY",
         twin_index: 0,
+        currency: "clp",
       },
       {
         id: 478,
@@ -27,6 +29,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
         cuotas_totales: 12,
         merchant: "ROCA WEBPAY",
         twin_index: 0,
+        currency: "clp",
       },
     ]);
     expect(rows).toHaveLength(1);
@@ -43,6 +46,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
         cuotas_totales: 6,
         merchant: "MP     *MERCADO LIBRE",
         twin_index: 0,
+        currency: "clp",
       },
       {
         id: 59,
@@ -51,6 +55,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
         cuotas_totales: 6,
         merchant: "MP    *MERCADO LIBRE",
         twin_index: 0,
+        currency: "clp",
       },
     ]);
     expect(rows).toHaveLength(1);

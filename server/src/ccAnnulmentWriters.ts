@@ -43,7 +43,6 @@ import { ensureFlowForKey, flowIdForKey } from "./flows/flowIdentity.js";
 import { compareArrival, flowArrival, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { listPlansForLineMatching, planMatchesOneShotLine, type CardPlanForMatching } from "./cards/purchases.js";
 import { planExpenseKey } from "./ccCrossImportDedupe.js";
-import { isHomeCurrency } from "./displayUnits.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 
 export type Currency = ListingCurrency;
@@ -216,9 +215,10 @@ export function settleRelistedAnnulments(
     }
     // The listing wrote no line for it: a row on file stood for the purchase already.
     const f = p.feedLine;
-    if (isHomeCurrency(f.currency)) {
+    {
+      // Only a plan in the row's currency can be its purchase (a plan is a contract in its statement's currency).
       plans ??= listPlansForLineMatching(accountId);
-      const matching = plans.filter((plan) => planMatchesOneShotLine(plan, f.merchant, f.transaction_date, Math.abs(Math.trunc(f.amount))));
+      const matching = plans.filter((plan) => planMatchesOneShotLine(plan, f.merchant, f.transaction_date, Math.abs(f.amount), f.currency));
       if (matching.length > 1) return report("left_standing", null, `${matching.length} cuota plans match its listing row`);
       if (matching.length === 1) {
         const plan = matching[0]!;

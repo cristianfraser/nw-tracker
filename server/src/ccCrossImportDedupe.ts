@@ -49,9 +49,11 @@ export function shouldSkipOneShotStatementImport(
   accountId: number,
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number
+  amount: number,
+  /** The line's currency: only a plan in it stands for the line. */
+  currency: string
 ): boolean {
-  return findPlanForOneShotLine(accountId, merchant, purchaseDateIso, amountClp) != null;
+  return findPlanForOneShotLine(accountId, merchant, purchaseDateIso, amount, currency) != null;
 }
 
 const dbOneShotCandidates = db.prepare<[number, number]>(
@@ -221,7 +223,7 @@ export function applyCardLinePlanDetailed(
 export type CcCrossImportDedupePlan = CardLinePlan & { removed_line_ids: number[] };
 
 const selPlanForKey = db.prepare(
-  `SELECT id, flow_id, source, twin_index, purchase_date, total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
+  `SELECT id, flow_id, source, twin_index, purchase_date, total_amount, currency, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
 );
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
 
@@ -235,6 +237,7 @@ export function planExpenseKey(
     purchase_date: string;
     cuotas_totales: number;
     total_amount: number;
+    currency: string;
     merchant: string | null;
   }
 ): string | null {
@@ -330,7 +333,7 @@ export function foldLineFlowOntoPlan(
 ): CardLinePiecesDropped | null {
   const planRow = () =>
     selPlanForKey.get(planId, accountId) as
-      | { id: number; flow_id: number | null; source: string; twin_index: number; purchase_date: string; total_amount: number; cuotas_totales: number; merchant: string | null }
+      | { id: number; flow_id: number | null; source: string; twin_index: number; purchase_date: string; total_amount: number; currency: string; cuotas_totales: number; merchant: string | null }
       | undefined;
   const plan = planRow();
   if (!plan) throw new Error(`card line ${lineId}: plan ${planId} is not on account ${accountId}`);
@@ -357,7 +360,7 @@ export function foldLineFlowOntoPlan(
 }
 
 const selPlan = selPlanForKey;
-type PlanRow = { id: number; flow_id: number; source: string; twin_index: number; purchase_date: string; total_amount: number; cuotas_totales: number; merchant: string | null };
+type PlanRow = { id: number; flow_id: number; source: string; twin_index: number; purchase_date: string; total_amount: number; currency: string; cuotas_totales: number; merchant: string | null };
 
 /**
  * Folds a sibling plan's flow into the kept plan's, before the sibling is deleted: the flow that

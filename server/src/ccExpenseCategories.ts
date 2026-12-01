@@ -24,8 +24,8 @@ import { ccCuotaSplitRuleForAccount } from "./ccIssuerForAccount.js";
 import { identityPlanTotalForCuotaLine, identityPlanTotals } from "./cards/planIdentityTotals.js";
 import { sameCoin } from "./matching/money.js";
 import { lineCuotaClpSql } from "./cards/lineAmountSql.js";
-import { cardPlanCurrency } from "./cards/cardCurrencies.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
+import { planRows } from "./cards/purchases.js";
 import { HOME_CURRENCY, currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
@@ -503,8 +503,10 @@ export type CcStatementLineExpenseCtx = {
   posting_date: string | null;
   nro_cuota_total: number | null;
   valor_cuota_mensual_clp: number | null;
-  /** Ledger `total_amount` for the installment purchase (disambiguates same-identity purchases). */
+  /** Ledger `total_amount` for the installment purchase (disambiguates same-identity purchases), in `currency`. */
   installment_total_clp: number | null;
+  /** The line's currency (its statement's: a plan's total is in its cuota lines' currency); set with a total. */
+  currency?: string;
   parser_row_id: string | null;
   /** The plan the line was matched to at import (its payment row), when it has one. */
   ledger_plan?: LedgerPlanOfLine | null;
@@ -516,16 +518,18 @@ type LedgerPlanOfLine = { id: number; source: string; twin_index: number; total_
 /**
  * Canonical `installment-h:` key. Includes the ledger total so two purchases that share
  * account/date/cuotas/merchant but differ by amount get distinct keys; without a total (no ledger
- * plan) it is the identity-only form. The total is the plan's, in its currency — the card's plan
- * currency (`cardPlanCurrency`) unless `totalCurrency` names it — and the key states it in that
- * currency's minor units (`planKeyTotalIn`: whole pesos, a dollar plan's cents).
+ * plan) it is the identity-only form. The total is the plan's, in its currency (`totalCurrency`, any
+ * currency the card bills in), and the key states it in that currency's minor units
+ * (`planKeyTotalIn`: whole pesos, a dollar plan's cents) without naming the currency — flows are keyed
+ * by it, so two plans of one card in different currencies must never produce one key
+ * ({@link assertPlanKeysOneCurrency}).
  */
 export function stableInstallmentHPurchaseKeyFromLedgerArgs(opts: {
   accountId: number;
   purchaseDateIso: string;
   cuotasTotales: number;
   totalAmount?: number | null;
-  /** The total's currency; default the card's plan currency (every plan of a card is in it). */
+  /** The total's currency (the plan's); required with a total. */
   totalCurrency?: string;
   merchant: string | null | undefined;
   /** The plan's `twin_index` (identical purchases on one statement); 0 / absent for the first. */
@@ -534,15 +538,16 @@ export function stableInstallmentHPurchaseKeyFromLedgerArgs(opts: {
   const merchantKey = normalizeCcExpenseMerchantKey(opts.merchant);
   if (!opts.purchaseDateIso || !merchantKey || opts.cuotasTotales <= 0) return null;
   const total = opts.totalAmount;
+  const hasTotal = total != null && Number.isFinite(total);
+  if (hasTotal && opts.totalCurrency == null) {
+    throw new Error(`installment-h key (account ${opts.accountId}, ${opts.purchaseDateIso}): a plan total with no currency`);
+  }
   return buildExpenseKey({
     kind: "installment_h",
     accountId: opts.accountId,
     purchaseIso: opts.purchaseDateIso,
     cuotasTotal: opts.cuotasTotales,
-    totalMinor:
-      total != null && Number.isFinite(total)
-        ? planKeyTotalIn(total, opts.totalCurrency ?? cardPlanCurrency(opts.accountId))
-        : null,
+    totalMinor: hasTotal ? planKeyTotalIn(total, opts.totalCurrency!) : null,
     merchantKey,
     ...(opts.twinIndex ? { twin: opts.twinIndex } : {}),
   });
@@ -562,8 +567,8 @@ export function planPurchaseKey(
     purchase_date: string;
     cuotas_totales: number;
     total_amount: number;
-    /** The plan's currency (its card's plan currency when absent). */
-    currency?: string;
+    /** The plan's currency. */
+    currency: string;
     merchant: string | null;
     twin_index?: number;
   }
@@ -574,10 +579,37 @@ export function planPurchaseKey(
     purchaseDateIso: plan.purchase_date.length >= 10 ? plan.purchase_date.slice(0, 10) : plan.purchase_date,
     cuotasTotales: plan.cuotas_totales,
     totalAmount: plan.total_amount,
-    ...(plan.currency ? { totalCurrency: plan.currency } : {}),
+    totalCurrency: plan.currency,
     merchant: plan.merchant,
     twinIndex: plan.twin_index,
   });
+}
+
+/**
+ * Fails fast when two plans of the card in different currencies produce one expense key
+ * ({@link planPurchaseKey}): an `installment-h:` key states the plan total in minor units without
+ * the currency (flows are keyed by it, so it does not change), and a peso plan of 15.000 and a
+ * dollar plan of 150,00 bought the same day, at the same merchant, in the same count would share a
+ * flow. The writer that wrote a statement plan (the ledger merge) asks inside its transaction, so
+ * nothing is written; the error names both plans.
+ */
+export function assertPlanKeysOneCurrency(accountId: number): void {
+  const byKey = new Map<string, { id: number; currency: string }>();
+  for (const p of planRows([accountId])) {
+    const key = planPurchaseKey(accountId, p);
+    if (key == null) continue;
+    const prev = byKey.get(key);
+    if (prev == null) {
+      byKey.set(key, p);
+      continue;
+    }
+    if (prev.currency !== p.currency) {
+      throw new Error(
+        `Account ${accountId}: cuota plans ${prev.id} (${prev.currency.toUpperCase()}) and ${p.id} (${p.currency.toUpperCase()}) ` +
+          `produce one expense key ${key} — plans in two currencies cannot share a flow`
+      );
+    }
+  }
 }
 
 /** Stable across PDF reimports (uses parser_row_id / installment-h, not DB line id). */
@@ -592,6 +624,8 @@ export function stableCcExpensePurchaseKeyFromCtx(ctx: CcStatementLineExpenseCtx
         purchaseDateIso: purchaseIso,
         cuotasTotales: ctx.nro_cuota_total,
         totalAmount: ctx.installment_total_clp,
+        // The plan's total is in the plan's currency: its cuota lines' (their statement's).
+        totalCurrency: ctx.ledger_plan?.currency ?? ctx.currency,
         merchant: ctx.merchant,
         // Identical purchases on one statement: the line's own plan says which one it is.
         twinIndex: ctx.ledger_plan?.twin_index,
@@ -621,7 +655,7 @@ function purchaseDateIsoFromLine(ctx: CcStatementLineExpenseCtx): string | null 
 /**
  * Whether a candidate line's printed cuota (`row`) is a cuota of the plan whose cuota line printed
  * `anchor`, both the lines' pesos (`lineCuotaClpSql`): the same cuota to the peso, or — the anchor's
- * plan total known (`plan.total`, a peso plan: the card's plan currency) — both cuotas of that plan
+ * plan total known (`plan.total`) and the plan a peso plan (`plan.currency`) — both cuotas of that plan
  * (`printedCuotaFitsPlan`): amounts the issuer's split of its total gives (the regular cuota or the
  * last, which absorbs up to N − 1 pesos of remainder) or cuotas statements printed for the anchor's
  * plan (`plan.planId`; an interest plan's cuotas are no split of its total). Never a band.
@@ -629,13 +663,13 @@ function purchaseDateIsoFromLine(ctx: CcStatementLineExpenseCtx): string | null 
 function cuotaAmountMatches(
   anchor: number | null,
   row: number | null,
-  plan: { accountId: number; total: number | null; cuotas: number; planId: number | null }
+  plan: { accountId: number; total: number | null; currency: string | null; cuotas: number; planId: number | null }
 ): boolean {
   if (anchor == null || row == null || !Number.isFinite(anchor) || !Number.isFinite(row) || anchor <= 0 || row <= 0) {
     return anchor === row;
   }
   if (sameCoin(anchor, row, HOME_CURRENCY)) return true;
-  if (plan.total == null || !isHomeCurrency(cardPlanCurrency(plan.accountId))) return false;
+  if (plan.total == null || plan.currency == null || !isHomeCurrency(plan.currency)) return false;
   const split = ccCuotaSplitRuleForAccount(plan.accountId);
   const printedCuotas = plan.planId == null ? [] : printedCuotasOfPlan(plan.planId);
   const facts = { total: plan.total, cuotas: plan.cuotas, split, printedCuotas };
@@ -657,7 +691,8 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
     | (Omit<CcStatementLineExpenseCtx, "installment_total_clp"> & { cuota_amount: number | null; currency: string })
     | undefined;
   if (!row) return null;
-  const { cuota_amount, currency, ...ctx } = row;
+  const { cuota_amount, ...ctx } = row;
+  const { currency } = row;
   const ledger_plan = ctx.installment_flag === 1 ? ledgerPlanViaPaymentRow(ctx.account_id, ctx.parser_row_id) : null;
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
   const installment_total_clp =
@@ -934,6 +969,7 @@ function listInstallmentSiblingCandidatesByIdentity(
     if (!cuotaAmountMatches(anchorCuota, row.valor_cuota_mensual_clp, {
         accountId: ctx.account_id,
         total: ctx.installment_total_clp,
+        currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null,
         cuotas: cuotasTotal,
         planId: ctx.ledger_plan?.id ?? null,
       })) {
@@ -956,7 +992,7 @@ function listInstallmentHHeuristicStatementLineIds(
   anchorCuotaClp: number | null | undefined,
   applyCuotaAmountFilter: boolean,
   /** The anchor line's plan total (`installment_total_clp`) and plan, when known. */
-  anchorPlan: { total: number | null; planId: number | null } = { total: null, planId: null }
+  anchorPlan: { total: number | null; currency: string | null; planId: number | null } = { total: null, currency: null, planId: null }
 ): number[] {
   const heuristicCtx: CcStatementLineExpenseCtx = {
     account_id: accountId,
@@ -1000,6 +1036,7 @@ function listInstallmentHHeuristicStatementLineIds(
       !cuotaAmountMatches(heuristicCtx.valor_cuota_mensual_clp, row.valor_cuota_mensual_clp, {
         accountId,
         total: anchorPlan.total,
+        currency: anchorPlan.currency,
         cuotas: nroTotal,
         planId: anchorPlan.planId,
       })
@@ -1060,7 +1097,7 @@ export function listStatementLineIdsForPurchaseKey(
       key.merchantKey,
       Number.isFinite(cuotaClp as number) ? (cuotaClp as number) : null,
       true,
-      { total: ctx.installment_total_clp, planId: ctx.ledger_plan?.id ?? null }
+      { total: ctx.installment_total_clp, currency: ctx.ledger_plan?.currency ?? ctx.currency ?? null, planId: ctx.ledger_plan?.id ?? null }
     );
     if (out.length > 0) return out;
     return listInstallmentPurchaseSiblingStatementLineIds(statementLineId);
@@ -1135,7 +1172,7 @@ function statementLineIdsForManualInstallmentHPurchaseKey(purchaseKey: string): 
 export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetFacts {
   const pr = db
     .prepare(
-      `SELECT id, account_id, source, purchase_date, cuotas_totales, total_amount, merchant FROM cc_installment_purchases WHERE id = ?`
+      `SELECT id, account_id, source, purchase_date, cuotas_totales, total_amount, currency, merchant FROM cc_installment_purchases WHERE id = ?`
     )
     .get(purchaseId) as
     | {
@@ -1145,6 +1182,7 @@ export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetF
         purchase_date: string;
         cuotas_totales: number;
         total_amount: number;
+        currency: string;
         merchant: string | null;
       }
     | undefined;

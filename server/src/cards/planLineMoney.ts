@@ -1,7 +1,9 @@
 /**
  * The money of an expense line a cuota plan gives (docs/card-billing-frame-plan.md, wave 4): a
- * plan's cuota, its «Total» row, a financed purchase's slice. A plan is a contract in its card's
- * frame currency, so such a line is built in that currency, the way a statement line of the card is:
+ * plan's cuota, its «Total» row, a financed purchase's slice. A plan is a contract in its statement's
+ * currency (docs/card-statement-streams-plan.md §C), so such a line is built in that currency, the
+ * way a statement line of that stream is (a plan outside the card's frame reaches the frame at its
+ * facturación's rate, `withPlanLinesInFrame` in `flowsExpenses.ts`):
  *
  * - on a peso card, its pesos (`amount_clp`) ARE its frame figure, as they always were (the «card
  *   billing values» step states its `billing_value` from them);
@@ -63,21 +65,27 @@ export function planLineMoney(value: number, currency: string, day: string, what
 }
 
 /**
- * A card line's figure in its card's billing frame while the pipeline builds it: its billing value
- * when a builder stated one (every line of a card off a peso frame, a peso card's statement lines),
- * else its pesos (a peso card's plan lines, whose pesos are the frame figure).
+ * A card line's own money while the pipeline builds it — in the currency it happened in, the way
+ * `lineMoney.ts` reads the builders' fields: `amount` when a builder stated it (a third currency),
+ * else its dollars (`amount_usd`, the legacy dollar path), else its pesos. A plan and the lines of its
+ * purchase are compared in it (a plan is a contract in its statement's currency,
+ * docs/card-statement-streams-plan.md §C): a statement line of another stream than the card's frame
+ * already states its frame figure in `billing_value`, which no plan of its own currency is in.
  */
-export function draftFrameAmount(l: { amount_clp: number; billing_value?: Money | null }): number {
-  return l.billing_value != null ? l.billing_value.value : l.amount_clp;
+export function draftOwnAmount(l: { amount_clp: number; amount_usd?: number | null; amount?: Money | null }): number {
+  if (l.amount != null) return l.amount.value;
+  return draftStatesDollars(l) ? l.amount_usd! : l.amount_clp;
 }
 
-/**
- * The currency of {@link draftFrameAmount}: the card's frame. A line of a card off a peso frame
- * always states its billing value (the «card billing values» step throws on one that does not), so
- * a card line without one is a peso card's.
- */
-export function draftFrameCurrency(l: { billing_value?: Money | null }): string {
-  return l.billing_value != null ? l.billing_value.currency : HOME_CURRENCY;
+/** The currency of {@link draftOwnAmount}. */
+export function draftOwnCurrency(l: { amount_usd?: number | null; amount?: Money | null }): string {
+  if (l.amount != null) return l.amount.currency;
+  return draftStatesDollars(l) ? "usd" : HOME_CURRENCY; // convention-ok: dollars keep their legacy path (amount_usd), as the builders write them
+}
+
+/** Whether a line states its money in dollars (`amount_usd`, as `lineMoney.ts` reads it: non-zero). */
+function draftStatesDollars(l: { amount_usd?: number | null }): boolean {
+  return l.amount_usd != null && Number.isFinite(l.amount_usd) && l.amount_usd !== 0;
 }
 
 /**

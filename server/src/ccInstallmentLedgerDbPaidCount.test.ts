@@ -91,7 +91,7 @@ describe("ccInstallmentsDbApiPayload", () => {
     insPurchase.run(master.id, "dup-2", "2025-02-26", 120_000, 3, "VITEST DUP", "VITEST DUP");
     const rows = db
       .prepare(
-        `SELECT id, canonical_row_id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, source
+        `SELECT id, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, source
          FROM cc_installment_purchases
          WHERE account_id = ? AND canonical_row_id IN ('dup-1','dup-2') ORDER BY id`
       )
@@ -101,6 +101,7 @@ describe("ccInstallmentsDbApiPayload", () => {
       canonical_row_id: string;
       purchase_date: string;
       total_amount: number;
+      currency: string;
       cuotas_totales: number;
       merchant: string | null;
       twin_index: number;

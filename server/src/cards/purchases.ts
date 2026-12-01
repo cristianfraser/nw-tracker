@@ -27,8 +27,7 @@ import type { CcCuotaSplitRule } from "./cuotaSplit.js";
 import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
 import { db } from "../db.js";
 import { roundToCurrency } from "../displayUnits.js";
-import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
-import { cardBillingCurrency, cardPlanCurrency, requirePlanCurrency } from "./cardCurrencies.js";
+import { cardBillingCurrency, cardPlanCurrencies } from "./cardCurrencies.js";
 import {
   isInstallmentContractSummaryMerchant,
   merchantStemForInstallmentDedupe,
@@ -44,7 +43,7 @@ import { lineAmountClpSql, lineAmountUsdSql, lineCuotaClpSql, lineCuotaUsdSql } 
 export type CardPlanForMatching = {
   id: number;
   purchase_date: string;
-  /** The principal, in `currency` (the plan's: the card's frame). */
+  /** The principal, in `currency` (the plan's: its statement's). */
   total_amount: number;
   currency: string;
   cuotas_totales: number;
@@ -77,13 +76,15 @@ export type CardPlanForMatching = {
   own_line_ids?: readonly number[];
 };
 
-/** A one-shot statement line (`installment_flag = 0`) with a positive peso amount. */
+/** A one-shot statement line (`installment_flag = 0`) with a positive amount. */
 export type CardOneShotLine = {
   statement_line_id: number;
   merchant: string | null;
   transaction_date: string | null;
   posting_date: string | null;
+  /** The line's amount in its own `currency` (a plan matches it only in that currency). */
   amount_clp: number;
+  currency: string;
   purchase_date_iso: string | null;
 };
 
@@ -98,6 +99,8 @@ export type CardOneShotLine = {
 export function installmentPurchaseLedgerDedupeKey(pr: {
   purchase_date: string;
   total_amount: number;
+  /** The plan's currency: two plans in different currencies are two purchases (docs/card-statement-streams-plan.md §C). */
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -108,6 +111,7 @@ export function installmentPurchaseLedgerDedupeKey(pr: {
     String(pr.cuotas_totales),
     merchantStemForInstallmentDedupe(pr.merchant),
     String(pr.twin_index),
+    pr.currency,
   ].join("\t");
 }
 
@@ -122,6 +126,7 @@ export function dedupeInstallmentPurchaseLedgerRows<
     id: number;
     purchase_date: string;
     total_amount: number;
+    currency: string;
     cuotas_totales: number;
     merchant: string | null;
     twin_index: number;
@@ -291,7 +296,7 @@ export function withTakenRenderings<P extends CardPlanForMatching>(accountId: nu
   const byId = [...plans].sort((a, b) => a.id - b.id);
   for (const r of rows) {
     const amount = Math.abs(roundToCurrency(r.stated_amount, r.stated_currency));
-    const holders = byId.filter((p) => flowOf.get(p.id) === r.flow_id && planMatchesOneShotLine(p, r.stated_description, r.stated_on, amount));
+    const holders = byId.filter((p) => flowOf.get(p.id) === r.flow_id && planMatchesOneShotLine(p, r.stated_description, r.stated_on, amount, r.stated_currency));
     if (holders.length === 0) continue;
     const rendering = oneShotLineRendering(r.stated_description, amount);
     const free = holders.find((p) => !(taken.get(p.id) ?? []).includes(rendering)) ?? holders[0]!;
@@ -348,16 +353,19 @@ export function purchaseDateIsoFromLine(transaction_date: string | null, posting
 }
 
 /**
- * A one-shot line represents a plan's purchase when its amount (in the plan's currency) is the full
- * principal or a single cuota (the bank lists the purchase at its total, then re-lists the cuota that
- * will post), the merchants match and, when the line has a date, it is the plan's purchase date.
+ * A one-shot line represents a plan's purchase when it is in the plan's currency (a plan is a
+ * contract in its statement's currency), its amount is the full principal or a single cuota (the bank
+ * lists the purchase at its total, then re-lists the cuota that will post), the merchants match and,
+ * when the line has a date, it is the plan's purchase date. `amountClp` is in `currency`.
  */
 export function planMatchesOneShotLine(
   plan: CardPlanForMatching,
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number
+  amountClp: number,
+  currency: string
 ): boolean {
+  if (plan.currency !== currency) return false;
   if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amountClp, plan.currency, plan.cuota_split, plan.printed_cuotas)) {
     return false;
   }
@@ -371,9 +379,10 @@ export function findPlanForOneShotLine(
   accountId: number,
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number
+  amountClp: number,
+  currency: string
 ): CardPlanForMatching | null {
-  return findPlanAmong(listPlansForLineMatching(accountId), merchant, purchaseDateIso, amountClp);
+  return findPlanAmong(listPlansForLineMatching(accountId), merchant, purchaseDateIso, amountClp, currency);
 }
 
 /** {@link findPlanForOneShotLine} over given plans (one per identity, as the matchers read them). */
@@ -381,23 +390,25 @@ export function findPlanAmong<P extends CardPlanForMatching>(
   plans: readonly P[],
   merchant: string | null,
   purchaseDateIso: string | null,
-  amountClp: number
+  amountClp: number,
+  currency: string
 ): P | null {
-  const abs = Math.abs(Math.trunc(amountClp));
+  const abs = Math.abs(roundToCurrency(amountClp, currency));
   if (abs <= 0) return null;
   for (const p of plans) {
-    if (planMatchesOneShotLine(p, merchant, purchaseDateIso, abs)) return p;
+    if (planMatchesOneShotLine(p, merchant, purchaseDateIso, abs, currency)) return p;
   }
   return null;
 }
 
 /**
- * The account's plans whose purchase a one-shot line on file in the card's frame currency stands for
- * ({@link findPlanAmong}'s rule, every match): the bucket settlement's «covered by a plan» test, read
- * once the plans are on file. A line in another currency is no plan's (a plan is a contract in the
- * card's frame, `cardBillingCurrency`).
+ * The account's plans whose purchase a one-shot line on file stands for ({@link findPlanAmong}'s
+ * rule, every match, in the line's currency): the bucket settlement's «covered by a plan» test, read
+ * once the plans are on file. A plan is a contract in its statement's currency: only a plan in the
+ * line's currency can be its purchase.
  */
 export function plansCoveringOneShotLine(accountId: number, lineId: number): CardPlanForMatching[] {
+  // A plan is a contract in its statement's currency: only a plan in the line's currency covers it.
   const line = db
     .prepare(
       `SELECT l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency, l.installment_flag
@@ -407,11 +418,11 @@ export function plansCoveringOneShotLine(accountId: number, lineId: number): Car
     | { merchant: string | null; transaction_date: string | null; posting_date: string | null; amount: number | null; currency: string; installment_flag: number }
     | undefined;
   if (!line) throw new Error(`card line ${lineId} is not on account ${accountId}`);
-  if (line.installment_flag !== 0 || line.currency !== cardBillingCurrency(accountId) || line.amount == null) return [];
+  if (line.installment_flag !== 0 || line.amount == null) return [];
   const iso = purchaseDateIsoFromLine(line.transaction_date, line.posting_date);
   const abs = Math.abs(roundToCurrency(line.amount, line.currency));
   if (abs <= 0) return [];
-  return listPlansForLineMatching(accountId).filter((p) => planMatchesOneShotLine(p, line.merchant, iso, abs));
+  return listPlansForLineMatching(accountId).filter((p) => planMatchesOneShotLine(p, line.merchant, iso, abs, line.currency));
 }
 
 /**
@@ -462,22 +473,19 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
     statement_date: string;
   }[];
 
-  // A plan is a contract in the card's frame currency: its lines are compared in the frame.
-  const frame = cardBillingCurrency(accountId);
+  // A plan is a contract in its statement's currency: a line is compared in its own.
   const out: CardOneShotLine[] = [];
   for (const r of rows) {
-    const amount = cardLineFrameAmountAtStoredRate(
-      { installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null },
-      frame,
-      parseDdMmYyToIso(r.statement_date)
-    );
-    if (amount == null || amount <= 0) continue;
+    if (r.amount == null) continue;
+    const amount = roundToCurrency(r.amount, r.currency);
+    if (amount <= 0) continue;
     out.push({
       statement_line_id: r.statement_line_id,
       merchant: r.merchant,
       transaction_date: r.transaction_date,
       posting_date: r.posting_date,
       amount_clp: amount,
+      currency: r.currency,
       purchase_date_iso: purchaseDateIsoFromLine(r.transaction_date, r.posting_date),
     });
   }
@@ -525,7 +533,7 @@ export function oneShotLinesSupersededByPlans(accountId: number): Map<number, Ca
  * it too.
  */
 export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
-  lines: readonly Pick<CardOneShotLine, "statement_line_id" | "merchant" | "purchase_date_iso" | "amount_clp">[],
+  lines: readonly Pick<CardOneShotLine, "statement_line_id" | "merchant" | "purchase_date_iso" | "amount_clp" | "currency">[],
   plans: readonly P[]
 ): Map<number, P> {
   const superseded = new Map<number, P>();
@@ -545,7 +553,7 @@ export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
     if (superseded.has(line.statement_line_id)) continue;
     const rendering = oneShotLineRendering(line.merchant, line.amount_clp);
     for (const p of plans) {
-      if (!planMatchesOneShotLine(p, line.merchant, line.purchase_date_iso, line.amount_clp)) continue;
+      if (!planMatchesOneShotLine(p, line.merchant, line.purchase_date_iso, line.amount_clp, line.currency)) continue;
       const slot = `${p.id}|${rendering}`;
       if (taken.has(slot)) continue;
       taken.add(slot);
@@ -993,7 +1001,7 @@ export type CardPlanRow = {
   account_id: number;
   canonical_row_id: string;
   purchase_date: string;
-  /** The plan's total, in `currency` — the card's billing frame (migration 396). */
+  /** The plan's total, in `currency` — its statement's (migration 396; docs/card-statement-streams-plan.md §C). */
   total_amount: number;
   currency: string;
   cuotas_totales: number;
@@ -1009,25 +1017,30 @@ const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, total_amo
   merchant, twin_index, source, first_due_month, flow_id`;
 
 /**
- * Plan rows (or their cuotas) as frame figures: each row's currency must be its card's plan
- * currency (`requirePlanCurrency`), checked once per card. `what` names the reader.
+ * Plan rows (or their cuotas) of card masters: each row's currency must be one of its card's
+ * streams (`cardPlanCurrencies`, docs/card-statement-streams-plan.md §C: a plan is a contract in its
+ * statement's currency, any currency the card bills in), checked once per card. Readers group the
+ * rows by currency; a frame figure converts every other stream into the frame. `what` names the
+ * reader.
  *
- * A plan lives on a card master: both writers (the statement ledger merge, a hand-made plan) read
- * its currency from the card's config row, which only the account's own deletion removes (with
- * the plans). A row on an account with no config row is a broken store, refused naming the plan.
+ * A plan lives on a card master: both writers (the statement ledger merge, a hand-made plan) write
+ * it on one, whose config row only the account's own deletion removes (with the plans). A row on an
+ * account with no config row is a broken store, refused naming the plan.
  */
-export function assertPlanRowsInFrame<T extends { account_id: number; currency: string }>(rows: T[], what: string): T[] {
-  const frames = new Map<number, string>();
+export function assertPlanRowsOnCardStreams<T extends { account_id: number; currency: string }>(rows: T[], what: string): T[] {
+  const currencies = new Map<number, string[]>();
   for (const r of rows) {
-    let frame = frames.get(r.account_id);
-    if (frame == null) {
+    let ok = currencies.get(r.account_id);
+    if (ok == null) {
       if (stmtIsCardMaster.get(r.account_id) == null) {
         throw new Error(`${what}: ${planRowLabel(r)} is on account ${r.account_id}, which is not a card master (no credit_card_account_config row)`);
       }
-      frame = cardPlanCurrency(r.account_id);
-      frames.set(r.account_id, frame);
+      ok = cardPlanCurrencies(r.account_id);
+      currencies.set(r.account_id, ok);
     }
-    requirePlanCurrency(r.account_id, r.currency, what, frame);
+    if (!ok.includes(r.currency)) {
+      throw new Error(`${what}: ${planRowLabel(r)} is in ${r.currency.toUpperCase()}, a currency none of card ${r.account_id}'s streams is in`);
+    }
   }
   return rows;
 }
@@ -1045,13 +1058,13 @@ function planRowLabel(r: object): string {
 /** The plans of these cards (by card, then id), or of every card (by id). */
 export function planRows(accountIds?: readonly number[]): CardPlanRow[] {
   if (accountIds == null) {
-    return assertPlanRowsInFrame(
+    return assertPlanRowsOnCardStreams(
       db.prepare(`SELECT ${PLAN_COLUMNS} FROM cc_installment_purchases ORDER BY id`).all() as CardPlanRow[],
       "planRows"
     );
   }
   if (accountIds.length === 0) return [];
-  return assertPlanRowsInFrame(
+  return assertPlanRowsOnCardStreams(
     db
       .prepare(
         `SELECT ${PLAN_COLUMNS} FROM cc_installment_purchases
@@ -1068,7 +1081,7 @@ export function planRow(planId: number): CardPlanRow {
     | CardPlanRow
     | undefined;
   if (!row) throw new Error(`cc_installment_purchases ${planId} not found`);
-  return assertPlanRowsInFrame([row], "planRow")[0]!;
+  return assertPlanRowsOnCardStreams([row], "planRow")[0]!;
 }
 
 /** A plan's stored cuota (`cc_installment_payments`) with the plan it belongs to. */
@@ -1078,7 +1091,7 @@ export type CardPlanCuota = {
   pay_by_date: string;
   statement_date: string | null;
   statement_period_month: string | null;
-  /** The cuota, in `currency` (the plan's: the card's billing frame). */
+  /** The cuota, in `currency` (the plan's: its statement's). */
   amount: number;
   currency: string;
   cuota_current: number | null;
@@ -1103,7 +1116,7 @@ export function planCuotas(accountIds: readonly number[]): CardPlanCuota[] {
        ORDER BY p.pay_by_date, p.id`
     )
     .all(...accountIds) as CardPlanCuota[];
-  return assertPlanRowsInFrame(rows, "planCuotas");
+  return assertPlanRowsOnCardStreams(rows, "planCuotas");
 }
 
 /**
@@ -1200,10 +1213,10 @@ export function debtEventLines(accountId: number): DebtEventLine[] {
 }
 
 /** The card's plans as debt events: the whole contract on its purchase day (cupo is consumed then). */
-export function planPurchaseEvents(accountId: number): { id: number; purchase_date: string; total_amount: number }[] {
+export function planPurchaseEvents(accountId: number): { id: number; purchase_date: string; total_amount: number; currency: string }[] {
   return planRows([accountId])
     .filter((p) => p.purchase_date != null && p.total_amount != null)
-    .map((p) => ({ id: p.id, purchase_date: p.purchase_date, total_amount: p.total_amount }));
+    .map((p) => ({ id: p.id, purchase_date: p.purchase_date, total_amount: p.total_amount, currency: p.currency }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1421,7 +1434,7 @@ export type LedgerPlan = {
   canonical_row_id: string;
   card_group: string;
   purchase_date: string;
-  /** The plan's total, in `currency` — the card's billing frame (migration 396). */
+  /** The plan's total, in `currency` — its statement's (migration 396; docs/card-statement-streams-plan.md §C). */
   total_amount: number;
   currency: string;
   cuotas_totales: number;
@@ -1445,7 +1458,7 @@ export type LedgerPlanCuota = {
   /** `period_to` of the statement whose line carries this cuota (joined by `parser_row_id`). */
   period_to_join: string | null;
   source_pdf: string | null;
-  /** The cuota, in `currency` (the plan's: the card's billing frame). */
+  /** The cuota, in `currency` (the plan's: its statement's). */
   amount: number;
   currency: string;
   cuota_current: number | null;
@@ -1464,7 +1477,7 @@ export function ledgerPlans(accountId: number): LedgerPlan[] {
        ORDER BY purchase_date, id`
     )
     .all(accountId) as (LedgerPlan & { account_id: number })[];
-  return assertPlanRowsInFrame(rows, "ledgerPlans").map(({ account_id: _a, ...p }) => p);
+  return assertPlanRowsOnCardStreams(rows, "ledgerPlans").map(({ account_id: _a, ...p }) => p);
 }
 
 /** How many plans the card has (every source). */
@@ -1493,7 +1506,7 @@ export function ledgerPlanCuotas(accountId: number): LedgerPlanCuota[] {
        ORDER BY p.pay_by_date, p.id`
     )
     .all(accountId) as (LedgerPlanCuota & { account_id: number })[];
-  return assertPlanRowsInFrame(rows, "ledgerPlanCuotas").map(({ account_id: _a, ...p }) => p);
+  return assertPlanRowsOnCardStreams(rows, "ledgerPlanCuotas").map(({ account_id: _a, ...p }) => p);
 }
 
 /**
@@ -1510,7 +1523,7 @@ export function planPrintedCuotaLines(accountId: number): {
   principal: number | null;
   rate_text: string | null;
 }[] {
-  return assertPlanRowsInFrame(
+  return assertPlanRowsOnCardStreams(
     db
       .prepare(
         `SELECT ip.id AS purchase_id, ip.account_id, ip.purchase_date, ip.total_amount, ip.currency,

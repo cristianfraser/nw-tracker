@@ -24,11 +24,11 @@ const plan = (over: Partial<CardPlanForMatching> = {}): CardPlanForMatching => (
 
 describe("purchases: a line that has a plan", () => {
   it("is the plan's purchase at its principal or one cuota, same merchant and day", () => {
-    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-06-30", 300_000)).toBe(true);
-    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-06-30", 100_000)).toBe(true);
-    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-07-01", 300_000)).toBe(false);
-    expect(planMatchesOneShotLine(plan(), "OTRA TIENDA", "2026-06-30", 300_000)).toBe(false);
-    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-06-30", 250_000)).toBe(false);
+    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-06-30", 300_000, "clp")).toBe(true);
+    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-06-30", 100_000, "clp")).toBe(true);
+    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-07-01", 300_000, "clp")).toBe(false);
+    expect(planMatchesOneShotLine(plan(), "OTRA TIENDA", "2026-06-30", 300_000, "clp")).toBe(false);
+    expect(planMatchesOneShotLine(plan(), "TIENDA EJEMPLO", "2026-06-30", 250_000, "clp")).toBe(false);
   });
 
   it("matches merchants across the statement and the web table (BCI suffixes)", () => {
@@ -78,7 +78,7 @@ describe("purchases: a plan's first cuota month", () => {
  * unverified split is not the only way in.
  */
 describe("a re-listed cuota is superseded by its plan", () => {
-  const line = (amount: number) => [{ statement_line_id: 7, merchant: "TIENDA EJEMPLO", purchase_date_iso: "2026-06-30", amount_clp: amount }];
+  const line = (amount: number) => [{ statement_line_id: 7, merchant: "TIENDA EJEMPLO", purchase_date_iso: "2026-06-30", amount_clp: amount, currency: "clp" }];
   const supersedes = (p: CardPlanForMatching, amount: number) => oneShotLinesSupersededAmong(line(amount), [p]).has(7);
 
   it("an interest plan's re-listed cuota, through the cuotas printed for it", () => {

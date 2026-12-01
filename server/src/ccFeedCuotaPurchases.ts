@@ -174,7 +174,7 @@ function createPlansInSession(
       used.add(rowLines[0]!.id);
       continue;
     }
-    if (ownLine == null && findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, principal)) continue;
+    if (ownLine == null && findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, principal, line.currency)) continue;
     if (ownLine != null) used.add(ownLine.id);
     const firstDue = firstCuotaBillingMonth(
       ccIssuerSlugForMasterAccount(accountId),
@@ -185,6 +185,8 @@ function createPlansInSession(
       const p = createManualCcInstallmentPurchase(accountId, {
         purchase_date: line.transaction_date,
         total_amount: principal,
+        // The Santander feed's cuota products bill in pesos (a fact of that source).
+        currency: line.currency,
         cuotas_totales: cp.cuota_count!,
         merchant: line.merchant,
         card_group: meta.cardGroup,
@@ -236,7 +238,7 @@ function tagInSession(accountId: number, lines: readonly CcListingLine[]): numbe
   const tagged: number[] = [];
   for (const feed of typed) {
     const principal = Math.abs(Math.round(feed.amount));
-    if (findPlanForOneShotLine(accountId, feed.merchant, feed.transaction_date, principal)) continue;
+    if (findPlanForOneShotLine(accountId, feed.merchant, feed.transaction_date, principal, feed.currency)) continue;
     const hit = bucket.find(
       (b) => !used.has(b.id) && !b.installment_flag && bucketLineMatchesFeedLine(b, feed, 0)
     );

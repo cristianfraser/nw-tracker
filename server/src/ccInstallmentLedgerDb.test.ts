@@ -116,7 +116,7 @@ describe("installment ledger cupo (synthetic)", () => {
     cleanup();
     seedPurchase();
 
-    const live = liveCreditCardOutstandingClp(accountId);
+    const live = liveCreditCardOutstandingClp(accountId, "clp");
     expect(live).not.toBeNull();
     expect(live!).toBeGreaterThan(0);
 
@@ -126,7 +126,7 @@ describe("installment ledger cupo (synthetic)", () => {
     const open = frame.openBillingMonth;
     expect(open).not.toBeNull();
     expect(frame.cupoEnCuotas(open!)).toBe(live);
-    const remaining = installmentRemainingClpByCalendarMonth(accountId);
+    const remaining = installmentRemainingClpByCalendarMonth(accountId, "clp");
     expect(remaining.size).toBeGreaterThan(1);
     for (const [ym, planSaldo] of remaining) {
       expect(frame.cupoEnCuotas(ym)).toBe(ym === open ? live : planSaldo);
@@ -150,7 +150,7 @@ describe("installment ledger cupo (synthetic)", () => {
            merchant, description_merged, source
          ) VALUES (?, 'A', 'cupo-synth', '2026-03-05', 300000, 'clp', 3, 'VITEST CUPO', 'VITEST CUPO', 'pdf')`
       ).run(accountId);
-      const months = [...installmentRemainingClpByCalendarMonth(accountId).keys()];
+      const months = [...installmentRemainingClpByCalendarMonth(accountId, "clp").keys()];
       expect(months.at(-1)).toBe("2026-09");
     } finally {
       vi.useRealTimers();

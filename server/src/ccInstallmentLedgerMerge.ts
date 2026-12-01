@@ -1,5 +1,5 @@
 import type { ListingOrder } from "nw-tracker-contracts";
-import { requirePlanCurrency } from "./cards/cardCurrencies.js";
+import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { compareArrival, flowArrival, recordPlanFlowFirstSeen, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
@@ -35,6 +35,7 @@ import {
 import { learnGroceryBranchesFromCardLines, type GroceryBranchLearningResult } from "./groceryBranchLearning.js";
 import { relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { installmentPurchaseLedgerDedupeKey } from "./cards/purchases.js";
+import { assertPlanKeysOneCurrency } from "./ccExpenseCategories.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
 import {
   cardStatementKey,
@@ -291,6 +292,7 @@ type StalePlan = {
   id: number;
   purchase_date: string;
   total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -330,7 +332,7 @@ function removeStaleStatementPlans(
   const stale = (
     db
       .prepare(
-        `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, dedupe_key, flow_id
+        `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, dedupe_key, flow_id
          FROM cc_installment_purchases p WHERE account_id = ? AND source != 'manual'
            AND NOT (p.source_pdf_sample IN (SELECT value FROM json_each(?))
              OR EXISTS (SELECT 1 FROM cc_installment_payments y WHERE y.purchase_id = p.id AND y.source_pdf IN (SELECT value FROM json_each(?))))
@@ -341,7 +343,7 @@ function removeStaleStatementPlans(
   if (stale.length === 0) return { retired_with_assignments: [], earliest_removed_on: null };
 
   const sel = db.prepare(
-    `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index, dedupe_key
+    `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, dedupe_key
      FROM cc_installment_purchases WHERE id = ?`
   );
   const keptByIdentity = new Map<string, number>();
@@ -480,6 +482,9 @@ function mergeInstallmentLedgerInSession(
   };
   let retiredStale: RetiredStalePlan[] = [];
   const selPlanFacts = db.prepare(`SELECT purchase_date, total_amount, cuotas_totales FROM cc_installment_purchases WHERE id = ?`);
+  const selPlanCurrency = db.prepare(
+    `SELECT id, currency FROM cc_installment_purchases WHERE account_id = ? AND card_group = ? AND canonical_row_id = ?`
+  );
   /** A plan on file the rebuild restates: when its date or amounts change, both days are evidence. */
   const noteChangedRow = (row: { id: number }, date: string, total: number, cuotas: number) => {
     const old = selPlanFacts.get(row.id) as { purchase_date: string; total_amount: number; cuotas_totales: number };
@@ -500,13 +505,14 @@ function mergeInstallmentLedgerInSession(
     const purchaseIdByFingerprint = new Map<string, number>();
     for (const row of db
       .prepare(
-        `SELECT id, purchase_date, total_amount, cuotas_totales, merchant, twin_index
+        `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
          FROM cc_installment_purchases WHERE account_id = ?`
       )
       .all(accountId) as {
       id: number;
       purchase_date: string;
       total_amount: number;
+      currency: string;
       cuotas_totales: number;
       merchant: string | null;
       twin_index: number;
@@ -522,8 +528,9 @@ function mergeInstallmentLedgerInSession(
       const facts = loanChainPlanFacts(agg);
       if (!facts) continue;
       const { sorted, first, purchase_date: purchaseDate, total_amount: maxTotal, cuotas_totales: maxCuotas } = facts;
-      // A plan is a contract in its card's billing frame: a chain in another currency is refused.
-      const currency = requirePlanCurrency(accountId, facts.currency, `installment ledger merge (plan ${agg.canonical_row_id})`);
+      // A plan is a contract in its statement's currency (its cuota lines'; one currency per chain,
+      // `loanChainPlanFacts`), one the card's issuer bills in (docs/card-statement-streams-plan.md §C).
+      const currency = requireCardCurrency(facts.currency, accountId, `installment ledger merge (plan ${agg.canonical_row_id})`);
 
       // Parser-provided baseline match (the Python parser matched it against the archived
       // installments CSV at parse time) — trusted as-is; runtime never re-reads cfraser CSVs.
@@ -534,6 +541,7 @@ function mergeInstallmentLedgerInSession(
       const fingerprint = installmentPurchaseLedgerDedupeKey({
         purchase_date: purchaseDate,
         total_amount: maxTotal,
+        currency,
         cuotas_totales: maxCuotas,
         merchant,
         twin_index: agg.twin_index,
@@ -542,6 +550,17 @@ function mergeInstallmentLedgerInSession(
       if (pid == null) {
         const onFile = selId.get(accountId, agg.card_group, agg.canonical_row_id) != null;
         if (replaceLedger && onFile) noteChangedRow(selId.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number }, purchaseDate, maxTotal, maxCuotas);
+        if (onFile) {
+          // The row on file under the chain's canonical row is one plan in one currency: a chain in
+          // another currency is not its purchase (an upsert would restate a peso plan's cuotas in dollars).
+          const onFileRow = selPlanCurrency.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number; currency: string };
+          if (onFileRow.currency !== currency) {
+            throw new Error(
+              `installment ledger merge: plan ${onFileRow.id} (${agg.canonical_row_id}) is in ${onFileRow.currency.toUpperCase()}, ` +
+                `its statement chain in ${currency.toUpperCase()} — one plan is one currency`
+            );
+          }
+        }
         insP.run({
           account_id: accountId,
           card_group: agg.card_group,
@@ -661,6 +680,9 @@ function mergeInstallmentLedgerInSession(
       }
     }
     assertTwinPlansStartTogether(accountId, planIdsByLoan);
+    // Plans of the card in two currencies must never share an expense key (the key states the total
+    // in minor units without the currency): refused inside the transaction, nothing written.
+    assertPlanKeysOneCurrency(accountId);
     if (replaceLedger) {
       const removed = removeStaleStatementPlans(accountId, touchedPlanIds, createdPlanIds, withheld);
       retiredStale = removed.retired_with_assignments;

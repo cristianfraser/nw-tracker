@@ -94,7 +94,7 @@ describe("financingChargesByDateInUnit: a card billed in dollars with a euro sid
     { key: "b", iso: "2037-03-12", financing: true, frame_value: 4.4, amount: 4, currency: "eur" },
     { key: "c", iso: "2037-03-12", financing: false, frame_value: 80, amount: 80, currency: "usd" },
   ];
-  const plans = [{ iso: "2037-03-01", interest: 3 }];
+  const plans = [{ iso: "2037-03-01", interest: 3, currency: "usd" }];
   /** Debt-side stand-in rates: pesos per unit (a dollar 950, a euro 1 045). */
   const PESOS: Record<string, number> = { usd: 950, eur: 1045, clp: 1 };
   const toUnit = (unit: string) => (qty: number, from: string) => {

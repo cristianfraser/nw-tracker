@@ -125,6 +125,18 @@ export function buildSantanderStatement(
 ): CardCanonicalStatement {
   const main = currency === ctx.mainCurrency;
   const digits = currencyMinorDigits(currency);
+  // A fact of this source: the Santander international (secondary) statement JSON prints no cuota
+  // lines — the bank sells its cuota products on the national statement only. A cuota line there
+  // is not a document this importer understands (storing it would read a cuota as a charge, or start
+  // a plan from half a contract), so it is refused, never stored (docs/card-statement-streams-plan.md
+  // §C; a parsed statement of any currency carries its own plans through the canonical import).
+  const cuotaLine = main ? undefined : lines.find((l) => l.installment != null);
+  if (cuotaLine) {
+    throw new Error(
+      `Santander ${currency.toUpperCase()} statement ${ctx.statementDate}: cuota line «${cuotaLine.merchant.trim()}» ` +
+        `${cuotaLine.installment!.number}/${cuotaLine.installment!.count} — the international statement JSON prints no cuotas`
+    );
+  }
   const paymentRows = main ? lines.filter((l) => l.kind === "payment") : [];
   const nonPaymentRows = lines.filter((l) => !paymentRows.includes(l));
   // Payment-only months (dormant cards) keep the payment row as a negative line — a statement
@@ -151,7 +163,8 @@ export function buildSantanderStatement(
   // A currency with no minor unit (pesos) is kept as the feed states it; any other at its coin.
   const atCoin = (v: number): number => (digits > 0 ? Number(v.toFixed(digits)) : v);
   const lineAmount = (line: CardStatementLine): number =>
-    // A cuota line's amount is the purchase's total; its cuota rides apart. Cuotas are the main statement's.
+    // A cuota line's amount is the purchase's total; its cuota rides apart. Cuotas are the main
+    // statement's (the international one prints none, refused above).
     main ? atCoin(line.installment ? line.installment.total_amount : line.amount) : atCoin(line.amount);
   // The classifier's two slots (`cardLineKind`): a dollar line its dollars, any other its amount in the peso slot.
   const dollarSlot = legacyAmountColumn(currency) === "amount_usd";

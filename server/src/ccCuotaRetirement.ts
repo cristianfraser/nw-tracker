@@ -25,9 +25,10 @@
  *   A payment dated after the pay-by retires late (frame-consistent with the owed walk);
  *   leftover money with no closed facturación to pay is discarded.
  *
- * Every amount is in the card's billing frame (`cardBillingCurrency`), the currency its plans and
- * their cuotas state, and the arithmetic is in that currency's smallest coin (whole pesos on a peso
- * card, cents on a dollar one).
+ * Every amount is in one stream's currency (docs/card-statement-streams-plan.md §C: a plan is a
+ * contract in its statement's currency, so each stream's cuotas retire against that stream's
+ * payments — a dollar stream's ABONO DE DIVISAS), and the arithmetic is in that currency's smallest
+ * coin (whole pesos, a dollar or euro stream's cents).
  */
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -44,18 +45,18 @@ export type StreamPaymentEvent = { iso: string; amount: number };
 export type CuotaRetirementMonth = {
   /** Billing month (YYYY-MM). */
   month: string;
-  /** Plan cuotas billed at this month's close (0 for capacity-only months), in the frame. */
+  /** Plan cuotas billed at this month's close (0 for capacity-only months), in the stream's currency. */
   cuota: number;
   /** Fallback drop date (PAGAR HASTA / derived ~10th); null = month cannot drop at all. */
   pay_by_iso: string | null;
   /** Statement close date; null = not closed (open/projected/manual) — never evidence-paid. */
   close_iso: string | null;
-  /** The frame statement's facturado (payment capacity); null = header unknown, capacity clamps to the cuota. */
+  /** The stream's statement's facturado (payment capacity); null = header unknown, capacity clamps to the cuota. */
   facturado: number | null;
 };
 
 export type CuotaRetirementResult = {
-  /** Dated cuota drops (positive, in the frame) for the daily deuda-en-cuotas walk. */
+  /** Dated cuota drops (positive, in the stream's currency) for the daily deuda-en-cuotas walk. */
   drops: { iso: string; amount: number }[];
   /** Billing month → date its cuota component fully retired via payment evidence. */
   retired_on_by_month: Map<string, string>;
@@ -63,7 +64,7 @@ export type CuotaRetirementResult = {
 
 /**
  * Dated payments of billed debt in one stream of a CC master (`currency`; the cuota retirement reads
- * the frame stream's, where the plans and their cuotas are): payment lines (stored kind
+ * each stream's for that stream's plans): payment lines (stored kind
  * `card_payment` — PAGO, MONTO CANCELADO, ABONO, as the open-month sums read it) of the stream's
  * statements, plus its dated header payments and the dated legs of its undated ones
  * (`headerPaymentEvents`, one reader for every stream: an undated header is invisible here). The
@@ -104,16 +105,17 @@ export function listStreamPaymentEventsForAccount(accountId: number, currency: s
 }
 
 /**
- * Facturado header by statement close date (ISO) for one CC master — the payment
- * capacity source for callers that assemble retirement months without the facturaciones
+ * Facturado header by statement close date (ISO) of one stream of a CC master (`currency`) — the
+ * payment capacity source for callers that assemble retirement months without the facturaciones
  * view (the installment months builder, which the billing-detail cache builds ON TOP of —
- * reading the view from there would recurse). The frame's statements (`cardBillingCurrency`), in
- * the frame.
+ * reading the view from there would recurse). The stream's statements, in its currency: a stream's
+ * cuotas retire against its own payments (docs/card-statement-streams-plan.md §C).
  */
-export function frameFacturadoByCloseIso(accountId: number): Map<string, number> {
-  const frame = cardBillingCurrency(accountId);
+export function streamFacturadoByCloseIso(accountId: number, currency: string): Map<string, number> {
+  // The frame stream keeps its cache key (`clp_facturado_by_close`, docs/card-billing-frame-plan.md).
+  const part = currency === cardBillingCurrency(accountId) ? `clp_facturado_by_close` : `facturado_by_close|${currency}`;
   return getAggregationCached(
-    cacheKeyCcBillingPart(accountId, `clp_facturado_by_close`),
+    cacheKeyCcBillingPart(accountId, part),
     () => {
       const rows = db
         .prepare(
@@ -122,12 +124,12 @@ export function frameFacturadoByCloseIso(accountId: number): Map<string, number>
            WHERE account_id = ? AND currency = ?
              AND monto_facturado IS NOT NULL AND monto_facturado > 0`
         )
-        .all(accountId, frame) as { statement_date: string; amt: number }[];
+        .all(accountId, currency) as { statement_date: string; amt: number }[];
       const out = new Map<string, number>();
       for (const r of rows) {
         const iso = normalizeTransactionDateIso(r.statement_date);
         if (!iso) continue;
-        if (!out.has(iso)) out.set(iso, roundToCurrency(r.amt, frame));
+        if (!out.has(iso)) out.set(iso, roundToCurrency(r.amt, currency));
       }
       return out;
     }

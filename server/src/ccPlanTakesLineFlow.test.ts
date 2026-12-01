@@ -414,7 +414,7 @@ describe("a genuine twin purchase beside a plan's", () => {
 
   it("the matcher: one line per plan and rendering, in line order; twin plans take one each", () => {
     const plan = (id: number, twin = 0) => ({ id, purchase_date: "2026-05-11", total_amount: 20_000, currency: "clp", cuotas_totales: 2, merchant: "SHOP", twin_index: twin, source: "pdf", cuota_split: { split: "floor_last_absorbs" as const, evidenced: true }, printed_cuotas: [] });
-    const line = (id: number, merchant = "SHOP", amount = 20_000) => ({ statement_line_id: id, merchant, purchase_date_iso: "2026-05-11", amount_clp: amount });
+    const line = (id: number, merchant = "SHOP", amount = 20_000) => ({ statement_line_id: id, merchant, purchase_date_iso: "2026-05-11", amount_clp: amount, currency: "clp" });
     const one = oneShotLinesSupersededAmong([line(3), line(2), line(4, "SHOP 1234"), line(5, "SHOP", 10_000)], [plan(1)]);
     expect([...one.keys()].sort()).toEqual([2, 4, 5]);
     const twins = oneShotLinesSupersededAmong([line(2), line(3), line(6)], [plan(1), plan(7, 1)]);

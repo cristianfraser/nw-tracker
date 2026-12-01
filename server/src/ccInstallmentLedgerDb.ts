@@ -17,7 +17,7 @@ import { sortActivePurchases, sortCuotaLinesInActiveOrder } from "./ccActivePurc
 import { withActivePurchaseBars } from "./ccActivePurchaseBars.js";
 import {
   computeCuotaRetirements,
-  frameFacturadoByCloseIso,
+  streamFacturadoByCloseIso,
   listStreamPaymentEventsForAccount,
 } from "./ccCuotaRetirement.js";
 import { derivedPayByIso, normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
@@ -39,6 +39,7 @@ import type {
   CcCuotaProgressCuota,
   CcInstallmentCalendarMonthRow,
   CcInstallmentMonthBreakdown,
+  CcInstallmentMonthRow,
   CcInstallmentPurchaseComputed,
 } from "./cards/planTypes.js";
 import {
@@ -51,7 +52,8 @@ import {
   ccInstallmentPrintedPrincipalByPlan,
 } from "./ccInstallmentInterest.js";
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
-import { cardPlanCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardPlanCurrencies } from "./cards/cardCurrencies.js";
+import { planStreamAmountInFrame } from "./cards/planStreamFrame.js";
 import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
 import { pesoScaledCardThreshold } from "./cards/planScale.js";
 import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
@@ -602,6 +604,7 @@ export function assertNoDuplicateInstallmentPurchaseFingerprints(
     | "canonical_row_id"
     | "purchase_date"
     | "total_amount"
+    | "currency"
     | "cuotas_totales"
     | "merchant"
     | "twin_index"
@@ -645,7 +648,12 @@ export function filterLedgerPurchasesForSchedule(purchases: PurchaseRow[]): Purc
   return filterInstallmentContractSummaryPurchases(purchases);
 }
 
-function loadLedgerPurchasesAndPayments(accountId: number): {
+/**
+ * One stream's plan ledger (docs/card-statement-streams-plan.md §C): the card's plans in `currency`
+ * (a plan's currency is its statement's) and their stored cuotas. Every schedule figure is built per
+ * stream, natively; a frame figure converts every other stream into the frame (`planStreamFrame.ts`).
+ */
+function loadLedgerPurchasesAndPayments(accountId: number, currency: string): {
   purchasesRaw: PurchaseRow[];
   paymentsByPurchase: Map<number, PaymentRow[]>;
   cancelledPurchaseIds: Set<number>;
@@ -654,12 +662,13 @@ function loadLedgerPurchasesAndPayments(accountId: number): {
   /** `purchasesRaw` minus nota-cancelled and prepaid plans — the only set schedule math may see. */
   schedulePurchases: PurchaseRow[];
 } {
-  const purchasesDb = ledgerPlans(accountId);
+  const purchasesDb = ledgerPlans(accountId).filter((p) => p.currency === currency);
 
   assertNoDuplicateInstallmentPurchaseFingerprints(accountId, purchasesDb);
   const purchasesRaw = filterLedgerPurchasesForSchedule(purchasesDb);
 
-  const allPayments = ledgerPlanCuotas(accountId);
+  const streamPlanIds = new Set(purchasesDb.map((p) => p.id));
+  const allPayments = ledgerPlanCuotas(accountId).filter((c) => streamPlanIds.has(c.purchase_id));
 
   const paymentsByPurchase = new Map<number, PaymentRow[]>();
   for (const row of allPayments) {
@@ -680,6 +689,7 @@ function loadLedgerPurchasesAndPayments(accountId: number): {
   // printed «cupo utilizado en cuotas» matches the plan outstanding only with these excluded.
   const cancelledPurchaseIds = loadCancelledInstallmentPurchaseIds(
     accountId,
+    currency,
     purchasesRaw,
     paymentsByPurchase
   );
@@ -694,13 +704,13 @@ function loadLedgerPurchasesAndPayments(accountId: number): {
 }
 
 /**
- * Schedule purchases as daily plan-debt events in the card's billing frame (plans are contracts
- * in the frame: their rows state it, `ledgerPlans`): +the contract value on the purchase date — its principal for a
+ * One stream's schedule purchases as daily plan-debt events, in `currency` (a plan is a contract in
+ * its statement's currency): +the contract value on the purchase date — its principal for a
  * plan the statements print with interest, whose interest then bills cuota by cuota at each
  * statement close (`ccInstallmentInterestBillingEvents`), as the bank counts it.
  */
-export function listSchedulePurchaseEvents(accountId: number): { iso: string; amount: number }[] {
-  const { schedulePurchases } = loadLedgerPurchasesAndPayments(accountId);
+export function listSchedulePurchaseEvents(accountId: number, currency: string): { iso: string; amount: number }[] {
+  const { schedulePurchases } = loadLedgerPurchasesAndPayments(accountId, currency);
   const interest = new Map(ccInstallmentInterestForAccount(accountId).map((p) => [p.purchase_id, p] as const));
   const scheduled = schedulePurchases.filter(
     (p) =>
@@ -714,15 +724,24 @@ export function listSchedulePurchaseEvents(accountId: number): { iso: string; am
   }));
   const scheduledIds = new Set(scheduled.map((p) => p.id));
   if ([...interest.keys()].some((id) => scheduledIds.has(id))) {
-    events.push(...ccInstallmentInterestBillingEvents(accountId, scheduledIds));
+    events.push(...ccInstallmentInterestBillingEvents(accountId, currency, scheduledIds));
   }
   return events;
 }
 
-/** Plan cuota breakdown keyed by calendar due month (YYYY-MM). */
+/**
+ * Plan cuota breakdown keyed by calendar due month (YYYY-MM), every stream's plans: each entry in its
+ * plan's currency (the expense lines build each cuota in its plan's money).
+ */
 export function installmentPlanBreakdownByMonth(accountId: number): Map<string, CcInstallmentMonthBreakdown[]> {
-  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId);
-  return scheduledPaymentsPlanBreakdownByMonth(schedulePurchases, paymentsByPurchase, accountId);
+  const out = new Map<string, CcInstallmentMonthBreakdown[]>();
+  for (const currency of cardPlanCurrencies(accountId)) {
+    const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
+    for (const [month, entries] of scheduledPaymentsPlanBreakdownByMonth(schedulePurchases, paymentsByPurchase, accountId)) {
+      out.set(month, [...(out.get(month) ?? []), ...entries]);
+    }
+  }
+  return out;
 }
 
 function purchaseDateIso(iso: string): string {
@@ -805,7 +824,11 @@ export function cancelledInstallmentPurchaseIdsForAccount(accountId: number): Se
   const memo = historyTierMemo<number, Set<number>>("cancelled_installment_purchase_ids");
   let ids = memo.get(accountId);
   if (!ids) {
-    ids = loadLedgerPurchasesAndPayments(accountId).cancelledPurchaseIds;
+    // Every stream's (a nota cancels a plan of its own currency).
+    ids = new Set<number>();
+    for (const currency of cardPlanCurrencies(accountId)) {
+      for (const id of loadLedgerPurchasesAndPayments(accountId, currency).cancelledPurchaseIds) ids.add(id);
+    }
     memo.set(accountId, ids);
   }
   return new Set(ids);
@@ -823,12 +846,13 @@ function purchaseFirstBilledYm(payList: readonly PaymentRow[]): string | null {
 
 function loadCancelledInstallmentPurchaseIds(
   accountId: number,
+  /** The plans' stream: a nota cancels a plan in its own currency. */
+  frame: string,
   purchasesRaw: readonly Pick<PurchaseRow, "id" | "purchase_date" | "total_amount">[],
   paymentsByPurchase: ReadonlyMap<number, PaymentRow[]>
 ): Set<number> {
   // No plan, nothing to cancel (and no frame to read: the ledger is read for any account).
   if (purchasesRaw.length === 0) return new Set();
-  const frame = cardPlanCurrency(accountId);
   const notaRows = oneShotCreditLines(accountId, frame);
   const notaCredits: NotaCreditRow[] = [];
   for (const row of notaRows) {
@@ -854,10 +878,10 @@ function loadCancelledInstallmentPurchaseIds(
   });
 }
 
-/** Plan cuotas due in each calendar month (for tarjeta monthly P/L when saldo is flat). */
-export function creditCardInstallmentPaymentsByBillingMonth(accountId: number): Map<string, number> {
+/** One stream's plan cuotas billed in each facturación month, in `currency`. */
+export function creditCardInstallmentPaymentsByBillingMonth(accountId: number, currency: string): Map<string, number> {
   if (planCount(accountId) === 0) return new Map();
-  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId);
+  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   return scheduledPaymentsPlanDueByMonth(schedulePurchases, paymentsByPurchase, accountId);
 }
 
@@ -865,9 +889,9 @@ export function creditCardInstallmentPaymentsByBillingMonth(accountId: number): 
  * Month-end remaining installment principal by calendar month (YYYY-MM).
  * Same series as historial de cuotas and valorización (scheduled plan saldo).
  */
-export function installmentRemainingClpByCalendarMonth(accountId: number): Map<string, number> {
+export function installmentRemainingClpByCalendarMonth(accountId: number, currency: string): Map<string, number> {
   if (planCount(accountId) === 0) return new Map();
-  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId);
+  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   return scheduledTotalRemainingByMonth(schedulePurchases, paymentsByPurchase, accountId);
 }
 
@@ -891,10 +915,12 @@ export function installmentRemainingClpByCalendarMonth(accountId: number): Map<s
 export function installmentRemainderAfterFacturacionClp(
   accountId: number,
   billingMonth: string | null,
-  purchasedThroughIso: string
+  purchasedThroughIso: string,
+  /** The stream: the remainder of the plans in this currency, in it. */
+  currency: string
 ): { amount_clp: number; cuotas: number } {
   if (planCount(accountId) === 0) return { amount_clp: 0, cuotas: 0 };
-  return installmentRemainderReader(accountId, purchasedThroughIso)(billingMonth);
+  return installmentRemainderReader(accountId, purchasedThroughIso, currency)(billingMonth);
 }
 
 /**
@@ -907,16 +933,18 @@ export function installmentRemainderAfterFacturacionClp(
 export function installmentRemainderByFacturacionClp(
   accountId: number,
   billingMonth: string | null,
-  purchasedThroughIso: string
+  purchasedThroughIso: string,
+  /** The stream: the plans in this currency, in it. */
+  currency: string
 ): { billing_month: string; amount_clp: number }[] {
   if (planCount(accountId) === 0) return [];
-  const read = installmentRemainderReader(accountId, purchasedThroughIso);
+  const read = installmentRemainderReader(accountId, purchasedThroughIso, currency);
   const months = read.unbilledMonths(billingMonth);
   const out: { billing_month: string; amount_clp: number }[] = [];
   let before = read(billingMonth).amount_clp;
   for (const month of months) {
     const after = read(month).amount_clp;
-    out.push({ billing_month: month, amount_clp: roundToCurrency(before - after, cardPlanCurrency(accountId)) });
+    out.push({ billing_month: month, amount_clp: roundToCurrency(before - after, currency) });
     before = after;
   }
   if (before !== 0) {
@@ -930,14 +958,13 @@ type InstallmentRemainderReader = ((billingMonth: string | null) => { amount_clp
   unbilledMonths: (billingMonth: string | null) => string[];
 };
 
-function installmentRemainderReader(accountId: number, purchasedThroughIso: string): InstallmentRemainderReader {
-  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId);
+function installmentRemainderReader(accountId: number, purchasedThroughIso: string, currency: string): InstallmentRemainderReader {
+  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   const schedules = [...buildSchedulesByPurchaseId(schedulePurchases, paymentsByPurchase, undefined, accountId).values()].filter(
     (sched) => String(sched.purchase.purchase_date).trim() <= purchasedThroughIso
   );
   const printed = ccInstallmentPrintedPrincipalByPlan(accountId);
   const interestByPlan = new Map(ccInstallmentInterestForAccount(accountId).map((p) => [p.purchase_id, p]));
-  const currency = cardPlanCurrency(accountId);
   const coin = 10 ** currencyMinorDigits(currency);
   const read = (billingMonth: string | null): { amount_clp: number; cuotas: number } => {
     let amount = 0;
@@ -987,10 +1014,10 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
   return Object.assign(read, { unbilledMonths });
 }
 
-/** Live outstanding installment principal (cupo utilizado en cuotas) from PDF ledger schedules. */
-export function liveCreditCardOutstandingClp(accountId: number): number | null {
+/** One stream's live outstanding installment principal (cupo utilizado en cuotas), in `currency`. */
+export function liveCreditCardOutstandingClp(accountId: number, currency: string): number | null {
   if (planCount(accountId) === 0) return null;
-  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId);
+  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   const nowYm = currentCalendarYm();
   const schedules = buildSchedulesByPurchaseId(schedulePurchases, paymentsByPurchase, nowYm, accountId);
   let total = 0;
@@ -1000,13 +1027,14 @@ export function liveCreditCardOutstandingClp(accountId: number): number | null {
   return roundPlanSum(total, schedules);
 }
 
-/** Facturado CLP from manual/PDF ledger purchases billing on `billingMonth` (one cuota per purchase). */
+/** One stream's facturado from its ledger purchases billing on `billingMonth` (one cuota per purchase), in `currency`. */
 export function ledgerFacturadoClpForBillingMonth(
   accountId: number,
-  billingMonth: string
+  billingMonth: string,
+  currency: string
 ): number {
   if (planCount(accountId) === 0) return 0;
-  const { purchasesRaw, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId);
+  const { purchasesRaw, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   const schedules = buildSchedulesByPurchaseId(
     purchasesRaw,
     paymentsByPurchase,
@@ -1023,7 +1051,7 @@ export function ledgerFacturadoClpForBillingMonth(
     if (idx >= sched.cuotaAmounts.length) continue;
     sum += sched.cuotaAmounts[idx]!;
   }
-  return roundToCurrency(sum, cardPlanCurrency(accountId));
+  return roundToCurrency(sum, currency);
 }
 
 /**
@@ -1065,7 +1093,7 @@ function installmentHistoryMonthsFromLedgerData(
   });
 }
 
-export function ccInstallmentsDbApiPayload(accountId: number): {
+export type CcInstallmentsDbPayload = {
   account_id: number;
   meta: {
     installment_purchase_count: number;
@@ -1089,9 +1117,186 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     next_calendar_month_total: number | null;
     next_calendar_month: string | null;
   };
+};
+
+/**
+ * One stream's plan schedule as the card payload reads it, every figure in the stream's `currency`
+ * (docs/card-statement-streams-plan.md §C: a plan is a contract in its statement's currency).
+ */
+export type CcInstallmentStreamSchedule = {
+  currency: string;
+  purchase_count: number;
+  payment_count: number;
+  /** «Compras activas» of the stream, in their order, before the money bars (`withActivePurchaseBars`). */
+  active: CcInstallmentPurchaseComputed[];
+  purchases_completed: CcInstallmentPurchaseComputed[];
+  hidden_cancelled_purchases: CcInstallmentPurchaseComputed[];
+  /**
+   * «Cuotas por facturación» over the stream's whole schedule (none rolled off): each month's cuotas
+   * and `debt_after` in the stream's currency, with the day its cuotas were actually paid
+   * (`retired_on`, the cuota retirement against the stream's own payments; null: the pay-by).
+   */
+  months: (CcInstallmentCalendarMonthRow & { retired_on: string | null })[];
+  installment_history_months: CcInstallmentsDbPayload["installment_history_months"];
+  total_remaining_principal: number;
+};
+
+/**
+ * The card's plan payload in its billing frame (`cardBillingCurrency`): the frame stream's schedule
+ * as it is, and every other stream's plans converted into the frame (`planStreamAmountInFrame`: a
+ * facturación's cuotas and the debt after it at the stored mid on that facturación's pay-by − 1 —
+ * a closed month's own, an open or projected month's latest stored mid, today's —; the remaining
+ * principal at the current month's). Each purchase row keeps its own plan's money (the served shape
+ * gains its currency in docs/card-statement-streams-plan.md S3a). The per-stream schedules are
+ * {@link ccInstallmentStreamSchedules}.
+ */
+export function ccInstallmentsDbApiPayload(accountId: number): CcInstallmentsDbPayload {
+  return ccInstallmentsDbApiPayloadWithStreams(accountId).payload;
+}
+
+/**
+ * {@link ccInstallmentsDbApiPayload} with the per-stream schedules it was built from
+ * ({@link ccInstallmentStreamSchedules}: each stream natively, the frame stream's being what the
+ * billing views read as `ledgerMonths`, `planScheduleMonths`).
+ */
+export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
+  payload: CcInstallmentsDbPayload;
+  streams: Map<string, CcInstallmentStreamSchedule>;
 } {
+  const frame = cardBillingCurrency(accountId);
+  const streams = ccInstallmentStreamSchedules(accountId);
+  const own = streams.get(frame) ?? streamInstallmentSchedule(accountId, frame);
+  const others = [...streams.values()].filter((s) => s.currency !== frame);
+  const todayYmd = chileCalendarTodayYmd();
+  const toFrame = (st: CcInstallmentStreamSchedule, amount: number, month: string, what: string): number =>
+    planStreamAmountInFrame(accountId, st.currency, amount, month, `Account ${accountId} ${what} (${st.currency.toUpperCase()} cuota plans)`, frame);
+
+  // Months: the frame stream's figures plus every other stream's in the frame.
+  const monthRows = new Map<string, CcInstallmentStreamSchedule["months"][number]>();
+  for (const m of own.months) monthRows.set(m.month, { ...m, breakdown: [...m.breakdown] });
+  const retiredByStream: Map<string, string | null>[] = [new Map(own.months.map((m) => [m.month, m.total > 0 ? m.retired_on : "-"]))];
+  for (const st of others) {
+    const retired = new Map<string, string | null>();
+    for (const m of st.months) {
+      retired.set(m.month, m.total > 0 ? m.retired_on : "-");
+      const total = toFrame(st, m.total, m.month, `cuotas of ${m.month}`);
+      const breakdown = m.breakdown.map((b) => ({ ...b, amount: toFrame(st, b.amount, m.month, `cuota of ${b.purchase_id} in ${m.month}`) }));
+      const row = monthRows.get(m.month);
+      if (row) {
+        row.total = roundToCurrency(row.total + total, frame);
+        row.breakdown.push(...breakdown);
+      } else {
+        monthRows.set(m.month, { ...m, total, breakdown, debt_after: 0 });
+      }
+    }
+    retiredByStream.push(retired);
+  }
+  const allMonths = [...monthRows.values()].sort((a, b) => ymCompare(a.month, b.month));
+  // Debt left after each facturación, in the frame: the suffix sum of the frame totals.
+  let acc = 0;
+  for (let i = allMonths.length - 1; i >= 0; i--) {
+    allMonths[i]!.debt_after = acc;
+    acc = roundToCurrency(acc + allMonths[i]!.total, frame);
+  }
+  // A month's cuotas are paid once every stream's are (the day the last stream's were), else on its pay-by.
+  const retiredOn = (month: string): string | null => {
+    let latest: string | null = null;
+    for (const byMonth of retiredByStream) {
+      if (!byMonth.has(month)) continue;
+      const d = byMonth.get(month)!;
+      if (d === "-") continue;
+      if (d == null) return null;
+      if (latest == null || d > latest) latest = d;
+    }
+    return latest;
+  };
+  const months: CcInstallmentCalendarMonthRow[] = allMonths
+    .filter((row) => (retiredOn(row.month) ?? row.pay_by_date) >= todayYmd)
+    .map(({ retired_on: _r, ...row }) => row);
+
+  // History: per calendar month, the frame stream's plus every other stream's in the frame.
+  const history = new Map<string, CcInstallmentsDbPayload["installment_history_months"][number]>(
+    own.installment_history_months.map((h) => [h.month, { ...h }])
+  );
+  for (const st of others) {
+    for (const h of st.installment_history_months) {
+      const remaining = toFrame(st, h.remaining_balance, h.month, `cuota debt after ${h.month}`);
+      const payments = toFrame(st, h.installment_payments, h.month, `cuotas of ${h.month}`);
+      const row = history.get(h.month) ?? { month: h.month, remaining_balance: 0, installment_payments: 0, ledger_remaining_installments: 0 };
+      row.remaining_balance = roundToCurrency(row.remaining_balance + remaining, frame);
+      row.ledger_remaining_installments = row.remaining_balance;
+      row.installment_payments = roundToCurrency(row.installment_payments + payments, frame);
+      history.set(h.month, row);
+    }
+  }
+  const installment_history_months = [...history.values()].sort((a, b) => ymCompare(a.month, b.month));
+
+  const activeBars = withActivePurchaseBars(sortActivePurchases([...own.active, ...others.flatMap((st) => st.active)]));
+  let total_remaining_principal = own.total_remaining_principal;
+  for (const st of others) {
+    total_remaining_principal = roundToCurrency(
+      total_remaining_principal + toFrame(st, st.total_remaining_principal, currentCalendarYm(), "remaining principal"),
+      frame
+    );
+  }
+
+  // Próximo pago = the next upcoming cuota payment, by its PAY month (when the money leaves): `months`
+  // rows roll off once their pay-by passes, so the first with a positive total is the next payment.
+  let next_calendar_month: string | null = null;
+  let next_calendar_month_total: number | null = null;
+  const nextPaymentMonth = months.find((m) => m.total > 0);
+  if (nextPaymentMonth) {
+    next_calendar_month = nextPaymentMonth.pay_by_date.slice(0, 7);
+    next_calendar_month_total = nextPaymentMonth.total;
+  }
+  const all = [own, ...others];
+  const payload: CcInstallmentsDbPayload = {
+    account_id: accountId,
+    meta: {
+      installment_purchase_count: all.reduce((n, st) => n + st.purchase_count, 0),
+      installment_payment_count: all.reduce((n, st) => n + st.payment_count, 0),
+      pay_by_rule_i18n_key: PAY_BY_RULE_I18N_KEY,
+    },
+    purchases: activeBars.purchases,
+    active_purchases_max_installments: activeBars.max_installments,
+    purchases_completed: others.length === 0 ? own.purchases_completed : all.flatMap((st) => st.purchases_completed).sort(completedOrder),
+    hidden_cancelled_purchases: all.flatMap((st) => st.hidden_cancelled_purchases),
+    months,
+    installment_history_months,
+    totals: {
+      total_remaining_principal,
+      next_calendar_month_total,
+      next_calendar_month,
+    },
+  };
+  return { payload, streams };
+}
+
+/** «Compras completadas» order: the latest purchase month first, then by label. */
+function completedOrder(a: CcInstallmentPurchaseComputed, b: CcInstallmentPurchaseComputed): number {
+  const cmp = ymCompare(b.purchase_month ?? "1970-01", a.purchase_month ?? "1970-01");
+  if (cmp !== 0) return cmp;
+  return a.label.localeCompare(b.label);
+}
+
+/** Each stream's plan schedule (`cardPlanCurrencies`, the frame first), natively in its currency. */
+export function ccInstallmentStreamSchedules(accountId: number): Map<string, CcInstallmentStreamSchedule> {
+  return new Map(cardPlanCurrencies(accountId).map((currency) => [currency, streamInstallmentSchedule(accountId, currency)] as const));
+}
+
+/**
+ * One stream's facturación months as the billing views read them (`CcInstallmentMonthRow`, the
+ * cuotas each close bills, over the whole history), in `currency`: what the facturaciones' and the
+ * detalle's cuota a pagar read. The frame stream's is the `ledgerMonths` the billing-detail bundle
+ * builds the views from.
+ */
+export function planScheduleMonthsForStream(accountId: number, currency: string): CcInstallmentMonthRow[] {
+  return [...creditCardInstallmentPaymentsByBillingMonth(accountId, currency)].map(([month, total]) => ({ month, total, breakdown: [] }));
+}
+
+function streamInstallmentSchedule(accountId: number, currency: string): CcInstallmentStreamSchedule {
   const { purchasesRaw, paymentsByPurchase, cancelledPurchaseIds: nota_cancelled_ids, prepaidPurchaseIds, schedulePurchases } =
-    loadLedgerPurchasesAndPayments(accountId);
+    loadLedgerPurchasesAndPayments(accountId, currency);
   // Neither has a cuota left to show: «Compras activas» lists neither.
   const cancelledPurchaseIds = new Set([...nota_cancelled_ids, ...prepaidPurchaseIds]);
   let db_payment_count = 0;
@@ -1231,7 +1436,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
 
   // Suffix sums over the full plan: debt left after each facturación's cuotas are paid.
   const allPlanMonths = [...payByMonth.keys()].sort(ymCompare);
-  const planCurrency = cardPlanCurrency(accountId);
+  const planCurrency = currency;
   const debtAfterByMonth = new Map<string, number>();
   {
     let acc = 0;
@@ -1242,7 +1447,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     }
   }
 
-  const facturadoByClose = frameFacturadoByCloseIso(accountId);
+  const facturadoByClose = streamFacturadoByCloseIso(accountId, currency);
   const { retired_on_by_month } = computeCuotaRetirements(
     allPlanMonths.map((month) => {
       const closeIso = closeIsoByMonth.get(month) ?? null;
@@ -1258,7 +1463,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     currencyMinorDigits(planCurrency)
   );
 
-  const months: CcInstallmentCalendarMonthRow[] = allPlanMonths
+  const months: CcInstallmentStreamSchedule["months"] = allPlanMonths
     .map((month) => {
       // Listed in the «Compras activas» order, so the two tables read the plans the same way.
       const breakdown = sortCuotaLinesInActiveOrder(breakdownByMonth.get(month) ?? [], computed);
@@ -1276,12 +1481,12 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
         breakdown,
         pay_by_date,
         debt_after: debtAfterByMonth.get(month) ?? 0,
+        // A facturación row stays visible through the day its cuotas are actually paid (real
+        // payment date when evidence exists, else its pay-by), then rolls off — the same clock
+        // that flips its final-cuota purchases to completed (`ccInstallmentsDbApiPayload`).
+        retired_on: retired_on_by_month.get(month) ?? null,
       };
-    })
-    // A facturación row stays visible through the day its cuotas are actually paid (real
-    // payment date when evidence exists, else its pay-by), then rolls off — the same clock
-    // that flips its final-cuota purchases to completed.
-    .filter((row) => (retired_on_by_month.get(row.month) ?? row.pay_by_date) >= todayYmd);
+    });
 
   // A billed cuota is paid on the day its facturación is: the real payment date when the evidence
   // has one, else its pay-by — the clock `installmentPurchaseShowsActive` reads.
@@ -1318,50 +1523,24 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
   };
   // «Compras activas» order is a display shape the server owns: fewest cuotas left first, ties
   // broken by the first-cuota month, not by name (`ccActivePurchaseOrder.ts`).
-  const activeBars = withActivePurchaseBars(sortActivePurchases(computed.filter(purchaseIsActive)));
-  const purchases_active = activeBars.purchases;
-  for (const c of purchases_active) total_remaining_principal += c.remaining_principal;
+  const active = sortActivePurchases(computed.filter(purchaseIsActive));
+  for (const c of active) total_remaining_principal += c.remaining_principal;
   total_remaining_principal = roundToCurrency(total_remaining_principal, planCurrency);
 
   const purchases_completed = computed
     .filter((c) => !cancelledPurchaseIds.has(c.purchase_db_id ?? -1) && !purchaseIsActive(c))
-    .sort((a, b) => {
-      const cmp = ymCompare(b.purchase_month ?? "1970-01", a.purchase_month ?? "1970-01");
-      if (cmp !== 0) return cmp;
-      return a.label.localeCompare(b.label);
-    });
+    .sort(completedOrder);
   const hidden_cancelled_purchases = computed.filter((c) => cancelledPurchaseIds.has(c.purchase_db_id ?? -1));
 
-  // Próximo pago = the next upcoming cuota payment. `months` rows roll off once their pay-by
-  // passes, so the first entry with a positive total is the next real payment event; report it
-  // by its PAY month (when the money leaves), not the facturación month that billed it.
-  // Deriving this from per-purchase next_due_month instead let a stale/behind purchase whose
-  // next_due_month lags today drag "próximo pago" into the past.
-  let next_calendar_month: string | null = null;
-  let next_calendar_month_total: number | null = null;
-  const nextPaymentMonth = months.find((m) => m.total > 0);
-  if (nextPaymentMonth) {
-    next_calendar_month = nextPaymentMonth.pay_by_date.slice(0, 7);
-    next_calendar_month_total = nextPaymentMonth.total;
-  }
-
   return {
-    account_id: accountId,
-    meta: {
-      installment_purchase_count: purchasesRaw.length,
-      installment_payment_count: db_payment_count,
-      pay_by_rule_i18n_key: PAY_BY_RULE_I18N_KEY,
-    },
-    purchases: purchases_active,
-    active_purchases_max_installments: activeBars.max_installments,
+    currency,
+    purchase_count: purchasesRaw.length,
+    payment_count: db_payment_count,
+    active,
     purchases_completed,
     hidden_cancelled_purchases,
     months,
     installment_history_months,
-    totals: {
-      total_remaining_principal,
-      next_calendar_month_total,
-      next_calendar_month,
-    },
+    total_remaining_principal,
   };
 }

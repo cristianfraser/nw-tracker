@@ -8,7 +8,9 @@ import {
   debtFrameAmount,
   debtFramePerUnit,
 } from "./ccExpenseAmountClp.js";
-import { cardBillingCurrency, cardStreams, requirePlanCurrency, type CardStream } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardStreams, type CardStream } from "./cards/cardCurrencies.js";
+import { planStreamAmountInFrame } from "./cards/planStreamFrame.js";
+import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import {
   billedOneShotLines,
   debtEventLines,
@@ -365,8 +367,11 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
 
 /**
  * Installment purchases as owed events: +full contract value on the purchase date (cupo is
- * consumed at purchase), in the card's billing frame (a plan is a contract in the frame: its rows
- * state it, `planRows` / `requirePlanCurrency`). Consumed only by the daily owed walk / daily CC netting between
+ * consumed at purchase), in the plan's currency — a plan is a contract in its statement's currency,
+ * so a dollar plan on a peso card is debt of the dollar sub-balance (docs/card-statement-streams-plan.md
+ * §C) —, with its statement-frame value (`frame_value`: as it is in the frame stream, else at the
+ * stored mid on the pay-by − 1 of the facturación its purchase falls in, `planStreamAmountInFrame`).
+ * Consumed only by the daily owed walk / daily CC netting between
  * stored anchors — anchors already carry outstanding cuota principal (cupo-based), and the
  * walk resets at every anchor, so there is no double count. The superseded one-shot lines
  * are dropped from the line stream (they duplicate these contracts) and a nota-cancelled
@@ -381,17 +386,22 @@ export function normalizedInstallmentPurchaseEvents(
       const frame = cardBillingCurrency(accountId);
       const purchases = planPurchaseEvents(accountId);
       const events: { iso: string; key: string; frame_value: number; currency: string; amount: number; statement_date: null }[] = [];
+      const frameValue = (amount: number, currency: string, iso: string, what: string): number =>
+        currency === frame
+          ? amount
+          : planStreamAmountInFrame(accountId, currency, amount, billingMonthContainingPurchase(accountId, iso), `Account ${accountId} ${what}`, frame);
       for (const pu of purchases) {
         const iso = normalizeTransactionDateIso(pu.purchase_date);
         if (!iso) continue;
-        const amt = roundToCurrency(pu.total_amount, frame);
+        const amt = roundToCurrency(pu.total_amount, pu.currency);
         if (!Number.isFinite(amt) || amt === 0) continue;
-        events.push({ iso, key: `inst-purchase|${pu.id}`, frame_value: amt, currency: frame, amount: amt, statement_date: null });
+        const key = `inst-purchase|${pu.id}`;
+        events.push({ iso, key, frame_value: frameValue(amt, pu.currency, iso, key), currency: pu.currency, amount: amt, statement_date: null });
       }
-      // A plan the bank paid off at once leaves the plan frame on that day; its prepayment line is
-      // billed (`ccPlanPrepaymentsRead.ts`).
+      // A plan the bank paid off at once leaves the plan frame on that day, in its currency; its
+      // prepayment line is billed (`ccPlanPrepaymentsRead.ts`).
       for (const e of planPrepaymentPayoffEvents(accountId)) {
-        events.push({ ...e, currency: requirePlanCurrency(accountId, e.currency, `plan prepayment ${e.key}`, frame) });
+        events.push({ ...e, frame_value: frameValue(e.amount, e.currency, e.iso, e.key) });
       }
       return events;
     }
@@ -637,7 +647,8 @@ export function incrementalChargesForBillingMonth(accountId: number, billingMont
 }
 
 /**
- * Installment plans bought after `afterIso` (exclusive), at the value the owed walk adds them
+ * Installment plans bought after `afterIso` (exclusive), per stream (the plan's currency) — each in
+ * its currency and in the frame — at the value the owed walk adds them
  * (`normalizedInstallmentPurchaseEvents`: the plan's total on its purchase date). The open month's
  * balance roll-forward adds them beside the cycle's lines: a cuota purchase is debt from the day
  * it is made, and once a line becomes a plan it leaves the line sums (a converted or feed-created
@@ -646,12 +657,12 @@ export function incrementalChargesForBillingMonth(accountId: number, billingMont
  * is the plan remainder by calendar month), so a plan bought between the close and the month-end
  * (·0101, 28/09/2026) is already in it. In the frame stream (a plan is a contract in the frame).
  */
-export function installmentPurchasesAfter(accountId: number, afterIso: string): number {
-  let sum = 0;
+export function installmentPurchasesAfter(accountId: number, afterIso: string): Map<string, StreamPair> {
+  const out = new Map<string, StreamPair>();
   for (const e of normalizedInstallmentPurchaseEvents(accountId)) {
-    if (e.iso > afterIso) sum += e.frame_value;
+    if (e.iso > afterIso) addStreamPair(out, e.currency, { native: e.amount, frame: e.frame_value });
   }
-  return sum;
+  return out;
 }
 
 /**
@@ -779,12 +790,11 @@ export type StatementFacturado = {
 };
 
 /**
- * What a stream's plans bill in a billing month: the plan ledger's month for the frame stream (a
- * plan is a contract in the card's frame, migration 396); none in another stream until plans exist
- * in any card currency (docs/card-statement-streams-plan.md S3b).
+ * What a stream's plans bill in a billing month: the stream's plan-ledger month, in its currency (a
+ * plan is a contract in its statement's currency, docs/card-statement-streams-plan.md §C).
  */
 function streamLedgerFacturadoForBillingMonth(stream: CardStream, billingMonth: string): number {
-  return stream.frame ? ledgerFacturadoClpForBillingMonth(stream.accountId, billingMonth) : 0;
+  return ledgerFacturadoClpForBillingMonth(stream.accountId, billingMonth, stream.currency);
 }
 
 /**

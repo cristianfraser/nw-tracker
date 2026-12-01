@@ -9,7 +9,7 @@
  */
 import { allPlanPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
 import { merchantsMatchForCrossDedupe, planRows } from "./cards/purchases.js";
-import { draftFrameAmount } from "./cards/planLineMoney.js";
+import { draftOwnAmount } from "./cards/planLineMoney.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
 import type { Money } from "nw-tracker-contracts/dto/flows";
 
@@ -51,7 +51,7 @@ function planTotalLineByCredit<L extends PrepaymentStepLine>(lines: readonly L[]
         t.account_id === plan.account_id &&
         t.purchase_on === String(plan.purchase_date).slice(0, 10) &&
         // The «Total» line's frame figure is the plan's total, in the plan's currency (to its coin).
-        planKeyTotalIn(draftFrameAmount(t), plan.currency) === planKeyTotalIn(plan.total_amount, plan.currency) &&
+        planKeyTotalIn(draftOwnAmount(t), plan.currency) === planKeyTotalIn(plan.total_amount, plan.currency) &&
         merchantsMatchForCrossDedupe(t.merchant, plan.merchant)
     );
     // No (or an ambiguous) purchase line to net against: the credit stays an ordinary refund.

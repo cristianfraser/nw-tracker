@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
-  frameFacturadoByCloseIso,
+  streamFacturadoByCloseIso,
   computeCuotaRetirements,
   type CuotaRetirementMonth,
 } from "./ccCuotaRetirement.js";
@@ -172,7 +172,7 @@ describe("computeCuotaRetirements", () => {
   });
 });
 
-describe("frameFacturadoByCloseIso", () => {
+describe("streamFacturadoByCloseIso", () => {
   let accountId = 0;
 
   afterEach(() => {
@@ -186,6 +186,6 @@ describe("frameFacturadoByCloseIso", () => {
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, layout, currency, monto_facturado)
        VALUES (?, 'A', 'vitest jammed close.pdf', '25/08/2511', 'compact', 'clp', 100000)`
     ).run(accountId);
-    expect([...frameFacturadoByCloseIso(accountId)]).toEqual([["2025-08-25", 100_000]]);
+    expect([...streamFacturadoByCloseIso(accountId, "clp")]).toEqual([["2025-08-25", 100_000]]);
   });
 });

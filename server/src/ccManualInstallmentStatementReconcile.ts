@@ -1,10 +1,10 @@
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { db } from "./db.js";
 import { adoptFlow } from "./flows/flowAdoption.js";
 import { ensureFlowForKey } from "./flows/flowIdentity.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import {
+  assertPlanKeysOneCurrency,
   installmentPurchaseSiblingStatementLines,
   loadCcStatementLineExpenseCtx,
   normalizeCcExpenseMerchantKey,
@@ -28,7 +28,7 @@ const findStmtId = db.prepare(
 );
 
 const listManualPurchases = db.prepare(
-  `SELECT id, card_group, purchase_date, total_amount, cuotas_totales, merchant
+  `SELECT id, card_group, purchase_date, total_amount, currency, cuotas_totales, merchant
    FROM cc_installment_purchases
    WHERE account_id = ? AND source = 'manual'`
 );
@@ -47,12 +47,13 @@ type ReconcilePlan = {
   twin_index: number;
   purchase_date: string;
   total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
 };
 
 const selPlansPaidByLine = db.prepare(
-  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, p.total_amount, p.cuotas_totales, p.merchant
+  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, p.total_amount, p.currency, p.cuotas_totales, p.merchant
    FROM cc_installment_payments pay
    JOIN cc_installment_purchases p ON p.id = pay.purchase_id
    WHERE pay.parser_row_id = ?`
@@ -119,7 +120,7 @@ const delUniqueByKey = { run: (account: number, key: string) => deleteFlowCatego
 
 
 const findPdfPlansForLineIdentity = db.prepare(
-  `SELECT id, source, twin_index, purchase_date, total_amount, cuotas_totales, merchant
+  `SELECT id, source, twin_index, purchase_date, total_amount, currency, cuotas_totales, merchant
    FROM cc_installment_purchases
    WHERE account_id = ? AND source <> 'manual'
      AND date(purchase_date) = date(?) AND cuotas_totales = ? AND total_amount = ?`
@@ -209,6 +210,7 @@ function pdfPurchaseKeyForMatchedLine(
         twin_index: number;
         purchase_date: string;
         total_amount: number;
+        currency: string;
         cuotas_totales: number;
         merchant: string | null;
       }[]
@@ -451,6 +453,7 @@ export function reconcileManualInstallmentPurchasesForStatements(
       card_group: string;
       purchase_date: string;
       total_amount: number;
+      currency: string;
       cuotas_totales: number;
       merchant: string | null;
     }[];
@@ -476,8 +479,14 @@ export function reconcileManualInstallmentPurchasesForStatements(
       if (!st || st.account_id !== accountId) continue;
       if (isListingSourceKind(st.source_kind)) continue;
 
-      const frame = cardBillingCurrency(accountId);
-      const lines = installmentLinesForStatement(stmtId, st.statement_date, frame);
+      // A hand-made plan is compared with the statement's cuota lines in its own currency (a plan is
+      // a contract in its statement's currency; a peso plan reads a peso statement's lines as printed).
+      const linesIn = new Map<string, InstallmentLine[]>();
+      const linesOf = (currency: string): InstallmentLine[] => {
+        let l = linesIn.get(currency);
+        if (!l) linesIn.set(currency, (l = installmentLinesForStatement(stmtId, st.statement_date, currency)));
+        return l;
+      };
 
       for (const manual of manuals) {
         if (consumedManualIds.has(manual.id)) continue;
@@ -494,11 +503,11 @@ export function reconcileManualInstallmentPurchasesForStatements(
         // hand-made plan is that plan's, never this one's (identical purchases fit each other's
         // lines); a line paid against a statement plan is that plan's purchase, which takes this
         // plan over.
-        const fitting = lines.filter(
+        const fitting = linesOf(manual.currency).filter(
           (line) =>
             !consumedLineIds.has(line.id) &&
             !isInstallmentContractSummaryMerchant(String(line.merchant ?? "")) &&
-            manualMatchesInstallmentLine(manual, line, frame)
+            manualMatchesInstallmentLine(manual, line, manual.currency)
         );
         const paidPlan = new Map(fitting.map((line) => [line.id, planPaidByLine(line)]));
         const hitLine =
@@ -533,6 +542,8 @@ export function reconcileManualInstallmentPurchasesForStatements(
           // payments, categories, notes and financing-link keys are live. Adopt it as the
           // statement-backed plan instead of deleting real data.
           convertManualPurchaseToPdf.run(st.source_pdf, manual.id, accountId);
+          // Now keyed by its identity: never one key with a plan in another currency.
+          assertPlanKeysOneCurrency(accountId);
           // Now a statement plan, it answers to the key its statement cuota lines carry: its flow
           // takes that key (and any flow already answering to it folds in).
           const statementKey = planPurchaseKey(accountId, { ...manual, source: "pdf" });

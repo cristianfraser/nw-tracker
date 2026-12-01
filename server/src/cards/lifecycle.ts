@@ -25,6 +25,7 @@ import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
 
 import { planCount } from "./purchases.js";
+import { cardPlanCurrencies } from "./cardCurrencies.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import { billingMonthContainingPurchase } from "./facturacion.js";
 
@@ -77,7 +78,7 @@ export function cardStoppedBilling(accountId: number): boolean {
     // its projected valuation tail reaches zero at payoff. A ledger whose plans are all
     // settled (e.g. a superseded card) must fall through to the tail heuristic — otherwise
     // the open-month rollforward resurrects the last pre-settlement statement balance.
-    if (planCount(accountId) > 0 && (liveCreditCardOutstandingClp(accountId) ?? 0) > 0) return false;
+    if (planCount(accountId) > 0 && liveOutstandingInAnyStream(accountId) > 0) return false;
     if (accountInactiveByValuationTail(accountId)) return true;
 
     const lastStatementMonth = lastImportedStatementBillingMonth(accountId);
@@ -94,9 +95,21 @@ export function cardStoppedBilling(accountId: number): boolean {
     const lastExpected = addCalendarMonths(lastStatementMonth, 1);
     if (!todayMonth || todayMonth.localeCompare(lastExpected) <= 0) return false;
 
-    const live = liveCreditCardOutstandingClp(accountId);
-    return live == null || live === 0;
+    return planCount(accountId) === 0 || liveOutstandingInAnyStream(accountId) === 0;
   });
+}
+
+/**
+ * Whether any plan stream of the card still has cuotas to bill: the live cupo en cuotas of each
+ * stream (`cardPlanCurrencies`; a plan is a contract in its statement's currency), the first that
+ * owes something. Never a sum across currencies: only «something left» is read.
+ */
+function liveOutstandingInAnyStream(accountId: number): number {
+  for (const currency of cardPlanCurrencies(accountId)) {
+    const live = liveCreditCardOutstandingClp(accountId, currency) ?? 0;
+    if (live !== 0) return live;
+  }
+  return 0;
 }
 
 /**

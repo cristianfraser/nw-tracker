@@ -1,5 +1,5 @@
 import { requireStoredCardLineKind } from "./cards/lineKinds.js";
-import { lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
+import { lineAmount, lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
 import { convertCurrency } from "./rates.js";
 import { currencySmallestCoin, roundToCurrency, isHomeCurrency, HOME_CURRENCY } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
@@ -644,16 +644,63 @@ export function buildCcExpenseLines(
   const planGastosLines = buildInstallmentPlanGastosLines(accountIds, withPaymentCuotas);
   const withLedgerCuotas = [...withPaymentCuotas, ...planGastosLines];
   const cuotaLines = dedupeDisplay ? dedupeFlowCcExpenseLines(withLedgerCuotas) : withLedgerCuotas;
-  const merged = mergeInstallmentPurchaseTotalsIntoLines(cuotaLines, accountIds, {
-    lineOverrides,
-    merchantRules,
-    uniquePurchases,
-    uniquePurchaseModeKeys,
-  });
+  const merged = withPlanLinesInFrame(
+    mergeInstallmentPurchaseTotalsIntoLines(cuotaLines, accountIds, {
+      lineOverrides,
+      merchantRules,
+      uniquePurchases,
+      uniquePurchaseModeKeys,
+    })
+  );
   return [
     ...merged,
     ...annulledPurchaseLineDrafts(accountIds, { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys }),
   ];
+}
+
+/**
+ * The lines of a cuota plan outside its card's frame (docs/card-statement-streams-plan.md §C: a plan
+ * is a contract in its statement's currency) in the frame: the plan line builders state a plan
+ * line's money in its plan's currency (`planLineMoney`, its `billing_value` in that currency); its
+ * figure in the card's frame is that amount at its facturación's rate for that stream — the rate the
+ * facturación's row shows (`facturacionForeignRateWithSourceResolver`), so the modal's lines add up to
+ * the row as a statement line of that stream does —, and on a peso frame its pesos are that figure
+ * too (a statement line's rule). Every other line as it is.
+ */
+function withPlanLinesInFrame(lines: FlowCcExpenseLineRowDraft[]): FlowCcExpenseLineRowDraft[] {
+  const frames = new Map<number, string>();
+  const resolvers = new Map<string, ReturnType<typeof facturacionForeignRateWithSourceResolver>>();
+  return lines.map((l) => {
+    if (l.source !== "cc" || l.billing_value == null) return l;
+    let frame = frames.get(l.account_id);
+    if (frame == null) frames.set(l.account_id, (frame = cardBillingCurrency(l.account_id)));
+    const { currency, value } = l.billing_value;
+    if (currency === frame) return l;
+    const k = `${l.account_id}|${currency}`;
+    let resolve = resolvers.get(k);
+    if (!resolve) {
+      resolve = facturacionForeignRateWithSourceResolver(l.account_id, currency, billingDetailCacheForAccount(l.account_id).facturaciones);
+      resolvers.set(k, resolve);
+    }
+    const rate = resolve(l.billing_month);
+    const billing = roundToCurrency(value * rate.frame_per_unit, frame);
+    const pesoFrame = isHomeCurrency(frame);
+    const day = l.purchase_on ?? l.occurred_on;
+    // On a peso frame the pesos ARE the frame figure (no rate hint: `lineMoney.ts`), as on a statement
+    // line of the card's dollar stream; off it the frame figure rides as the billing value's hint.
+    return {
+      ...l,
+      ...(pesoFrame
+        ? {
+            amount_clp: billing,
+            clp_rate_source: rate.source,
+            amount_usd_at_expense: day ? expenseGastosAmountUsdAtDate(billing, l.amount_usd ?? null, day) : l.amount_usd_at_expense,
+            billing_rate_source: undefined,
+          }
+        : { billing_rate_source: rate.source }),
+      billing_value: { value: billing, currency: frame },
+    };
+  });
 }
 
 /**
@@ -1264,7 +1311,23 @@ export function withCardBillingValues<L extends ExpenseLineWithMoney>(lines: rea
       if (!isHomeCurrency(frame)) throw new Error(`${what}: no billing value on a card that bills in ${frame} (its builder states one)`);
       billing = { value: l.amount_clp, currency: frame };
     }
-    const installment_total = planTotal == null ? null : { value: planTotal, currency: frame };
+    // The plan total is in the plan's currency, the line's own (a plan is a contract in its
+    // statement's currency): another stream's at its facturación's rate, like its billing value.
+    const own = lineAmount(l).currency;
+    const installment_total =
+      planTotal == null
+        ? null
+        : own === frame
+          ? { value: planTotal, currency: frame }
+          : {
+              value: roundToCurrency(
+                planTotal *
+                  facturacionForeignRateWithSourceResolver(l.account_id, own, billingDetailCacheForAccount(l.account_id).facturaciones)(l.billing_month)
+                    .frame_per_unit,
+                frame
+              ),
+              currency: frame,
+            };
     return { ...l, billing_value: billing, installment_total };
   });
 }

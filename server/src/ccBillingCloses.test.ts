@@ -675,7 +675,7 @@ describe("credit-card close evidence", () => {
     const october = detail.find((d) => d.billing_month === "2026-10")!;
     expect(september).toMatchObject({ provisional: true, cuota_a_pagar_next_mes: 30_000, cupo_statement: 60_000 });
     expect(september.balance_statement).toBe((september.total_facturado ?? 0) + 60_000);
-    expect(liveCreditCardOutstandingClp(accountId)).toBe(90_000);
+    expect(liveCreditCardOutstandingClp(accountId, "clp")).toBe(90_000);
     expect(october.cupo_statement).toBe(60_000);
   });
 

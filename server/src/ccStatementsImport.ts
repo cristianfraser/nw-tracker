@@ -380,13 +380,15 @@ export function importCcStatementsMerge(
       }
 
       const lineDateIso = line.transaction_date ?? line.posting_date;
+      // A plan on file in the line's own currency stands for it (a plan is a contract in its
+      // statement's currency).
+      if (!inst && line.amount != null && line.amount > 0 && shouldSkipOneShotStatementImport(accountId, columns.merchant, lineDateIso, line.amount, line.currency)) {
+        linesSkippedInstallmentOverlap += 1;
+        skipped_flows.push({ ...flowItem, reason: "installment_overlap" });
+        continue;
+      }
       if (!inst && amountClp > 0) {
         const merchant = columns.merchant;
-        if (shouldSkipOneShotStatementImport(accountId, merchant, lineDateIso, amountClp)) {
-          linesSkippedInstallmentOverlap += 1;
-          skipped_flows.push({ ...flowItem, reason: "installment_overlap" });
-          continue;
-        }
         // A #dup-keyed row is an affirmed same-listing twin — its sibling in the DB is exactly what
         // the fuzzy match would find, so skip that check.
         const isSameStatementTwin = dedupeKeys.some((k) => k.includes("#dup"));

@@ -52,7 +52,7 @@ describe("ccCrossImportDedupe", () => {
         purchase,
         "MERCADOPAGO*TIENDAEJ",
         "2026-05-19",
-        480_000
+        480_000, "clp"
       )
     ).toBe(true);
     expect(
@@ -60,7 +60,7 @@ describe("ccCrossImportDedupe", () => {
         purchase,
         "MERCADOPAGO*TIENDAEJ",
         "2026-05-20",
-        480_000
+        480_000, "clp"
       )
     ).toBe(false);
     expect(
@@ -68,7 +68,7 @@ describe("ccCrossImportDedupe", () => {
         purchase,
         "JUMBO COSTANERA",
         "2026-05-19",
-        480_000
+        480_000, "clp"
       )
     ).toBe(false);
   });
@@ -89,14 +89,14 @@ describe("ccCrossImportDedupe", () => {
       printed_cuotas: [],
     };
     expect(
-      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 90_005)
+      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 90_005, "clp")
     ).toBe(true);
     expect(
-      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 15_001)
+      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 15_001, "clp")
     ).toBe(true);
     // Unrelated amount at the same merchant/date is still a distinct purchase.
     expect(
-      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 30_000)
+      planMatchesOneShotLine(purchase, "TIENDA DEMO", "2026-06-28", 30_000, "clp")
     ).toBe(false);
   });
 });

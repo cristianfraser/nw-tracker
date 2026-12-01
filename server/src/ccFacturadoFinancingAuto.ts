@@ -181,10 +181,7 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
   // left out with it (`listCreditCardMasterAccountIds` lists the operational masters only).
   const plans = allPlans.filter((p) => p.total_amount > 0 && masters.has(p.account_id));
   const principalByPlan = new Map<number, number>();
-  const planCurrency = new Map<number, string>();
   for (const accountId of new Set(plans.map((p) => p.account_id))) {
-    // A plan's amounts are its card's frame's (`planRows` refuses a row in another currency).
-    planCurrency.set(accountId, cardBillingCurrency(accountId));
     for (const i of ccInstallmentInterestForAccount(accountId)) principalByPlan.set(i.purchase_id, i.principal);
   }
   for (const p of plans) {
@@ -196,8 +193,9 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       kind: "plan",
       account_id: p.account_id,
       iso,
-      principal: principalByPlan.get(p.id) ?? roundToCurrency(p.total_amount, planCurrency.get(p.account_id)!),
-      currency: planCurrency.get(p.account_id)!,
+      // In the plan's own currency (its statement's): a plan outside the paid card's frame is never a candidate.
+      principal: principalByPlan.get(p.id) ?? roundToCurrency(p.total_amount, p.currency),
+      currency: p.currency,
       merchant: String(p.merchant ?? ""),
       plan_id: p.id,
       purchase_key: key,

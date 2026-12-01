@@ -77,6 +77,7 @@ function plan(key: string, iso: string, total: number): { id: number; key: strin
   const pk = planPurchaseKey(paying, {
     id,
     source: "pdf",
+    currency: "clp",
     purchase_date: iso,
     cuotas_totales: 3,
     total_amount: total,

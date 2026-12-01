@@ -1,5 +1,5 @@
 import { db } from "./db.js";
-import { cardBillingCurrency, requirePlanCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, requireFrameCurrency } from "./cards/cardCurrencies.js";
 import { expenseKeySql } from "./expenseKeys.js";
 import { keyTarget, targetParams } from "./flows/flowKeyedAssignments.js";
 
@@ -139,7 +139,7 @@ export function recordCcFacturadoPayment(args: {
   if (args.charges.length > 0) {
     const frame = cardBillingCurrency(args.financedAccountId);
     for (const c of args.charges) {
-      requirePlanCurrency(args.financedAccountId, c.currency, `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}`, frame);
+      requireFrameCurrency(args.financedAccountId, c.currency, `facturado payment ${args.financedAccountId}|${args.financedBillingMonth}`, frame);
     }
   }
   if (args.plans.length + args.charges.length === 0) throw new Error("a facturado payment needs at least one purchase");

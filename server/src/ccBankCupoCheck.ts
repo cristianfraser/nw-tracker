@@ -274,8 +274,15 @@ export function formatBankCupoReport(
         ? `     app = facturado ${fmtAmount(o.frame.facturado, s.currency)} (${month}) + cuotas por facturar ` +
             `${fmtAmount(o.frame.installment_remainder, s.currency)} (${o.frame.remaining_cuotas}) + later lines ` +
             `${fmtAmount(o.frame.open_cycle_lines, s.currency)}`
-        : `     app = facturado ${fmtAmount(foreignOwedIn(o, s.currency).facturado, s.currency)} (${month}) + later lines ` +
-            `${fmtAmount(foreignOwedIn(o, s.currency).open_cycle_lines, s.currency)}`
+        : (() => {
+            // A stream with cuota plans states its own cuotas por facturar (docs/card-statement-streams-plan.md §C).
+            const f = foreignOwedIn(o, s.currency);
+            const cuotas =
+              f.installment_remainder != null
+                ? ` + cuotas por facturar ${fmtAmount(f.installment_remainder, s.currency)} (${f.remaining_cuotas})`
+                : "";
+            return `     app = facturado ${fmtAmount(f.facturado, s.currency)} (${month})${cuotas} + later lines ${fmtAmount(f.open_cycle_lines, s.currency)}`;
+          })()
     );
   }
   return lines.join("\n");

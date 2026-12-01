@@ -92,7 +92,7 @@ describe("projected future billing months", () => {
       // the debt on their pay-by, ~10th of the next month, not at the close billing them).
       const projectedRows = det.filter((d) => ymCompare(d.billing_month, openBm!) > 0);
       expect(projectedRows.length).toBeGreaterThan(0);
-      const remainingByMonth = installmentRemainingClpByCalendarMonth(accountId);
+      const remainingByMonth = installmentRemainingClpByCalendarMonth(accountId, "clp");
       for (const row of projectedRows) {
         expect(row.projected).toBe(true);
         expect(row.total_facturado).toBeNull();
@@ -440,7 +440,7 @@ describe("buildFacturaciones", () => {
       if (!lastPdf || !openBm) throw new Error("the Vitest person's card lacks the state this test reads");
       expect(ymCompare(openBm, addCalendarMonths(lastPdf, 1))).toBeGreaterThanOrEqual(0);
 
-      const before = ledgerFacturadoClpForBillingMonth(master.id, openBm);
+      const before = ledgerFacturadoClpForBillingMonth(master.id, openBm, "clp");
 
       const created = createManualCcInstallmentPurchase(master.id, {
         purchase_date: purchaseDate,
@@ -450,7 +450,7 @@ describe("buildFacturaciones", () => {
       });
       purchaseId = created.id;
 
-      expect(ledgerFacturadoClpForBillingMonth(master.id, openBm)).toBe(before + firstCuota);
+      expect(ledgerFacturadoClpForBillingMonth(master.id, openBm, "clp")).toBe(before + firstCuota);
 
       recomputeCcBillingMonthBalances(master.id);
     });
@@ -466,7 +466,7 @@ describe("buildFacturaciones", () => {
       const lastPdf = lastPdfBillingMonthForAccount(master.id);
       const openBm = billingMonthForManualLedgerPurchase(master.id);
       if (!lastPdf || !openBm) throw new Error("the Vitest person's card lacks the state this test reads");
-      const before = ledgerFacturadoClpForBillingMonth(master.id, openBm);
+      const before = ledgerFacturadoClpForBillingMonth(master.id, openBm, "clp");
 
       const created = createManualCcInstallmentPurchase(master.id, {
         purchase_date: "2026-03-15",
@@ -476,7 +476,7 @@ describe("buildFacturaciones", () => {
       });
       purchaseId = created.id;
 
-      expect(ledgerFacturadoClpForBillingMonth(master.id, openBm)).toBe(before + firstCuota);
+      expect(ledgerFacturadoClpForBillingMonth(master.id, openBm, "clp")).toBe(before + firstCuota);
     });
   });
 });

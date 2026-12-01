@@ -13,8 +13,9 @@
  *   utilizado» identity (closed facturado + unbilled plan principal + later lines), and the
  *   configured cupo per currency (`credit_card_cupos`); the bank's own snapshot is evidence for the
  *   nightly check and never drawn here;
- * - the plan remainder by billing month (`installmentRemainderByFacturacionClp`, a frame amount:
- *   the plan rows state the card's frame): one cuota segment per month, the open month first.
+ * - the plan remainder by billing month (`installmentRemainderByFacturacionClp`) per stream, each in
+ *   its currency (a plan is a contract in its statement's currency): one cuota segment per month on
+ *   the side of the plans' currency, the open month first.
  *
  * The billing currency is the card's frame (`cardBillingCurrency`): its figures count as they are,
  * every other currency is a foreign side.
@@ -33,6 +34,7 @@ import {
   upcomingPaymentRows,
 } from "./dashboardCcUpcomingPayments.js";
 import {
+  facturacionPlanCuotasByStream,
   facturadoForeignIn,
   nextCycleOneShotNet,
   pendingCuotaPurchaseLines,
@@ -46,7 +48,7 @@ import { installmentRemainderByFacturacionClp } from "./ccInstallmentLedgerDb.js
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardNonFramePlanCurrencies } from "./cards/cardCurrencies.js";
 import { convertCurrency } from "./rates.js";
 
 export type CcGlanceAmount = { currency: string; amount: number };
@@ -124,8 +126,19 @@ export type CcGlanceInputs = {
   /** Today's mid, billing-currency units per unit (what «Próximos pagos» values a foreign amount still owed at). */
   liveRate: (currency: string) => number;
   owed: CcOwedByCurrency;
-  /** The unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacionClp`), in the billing currency. */
+  /** The frame stream's unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacionClp`), in the billing currency. */
   remainderByMonth: readonly { billing_month: string; amount: number }[];
+  /**
+   * The plan cuotas the open facturación bills per stream, each in its currency
+   * (`facturacionPlanCuotasByStream`): the open cycle's purchases segment of a side is what it owes
+   * less its own cuotas.
+   */
+  openCuotas: ReadonlyMap<string, number>;
+  /**
+   * Every other stream with cuota plans: its unbilled plan principal by billing month after the
+   * latest close, in its currency — that side gets segments of its own (previous, purchases, cuotas).
+   */
+  streamRemainders: ReadonlyMap<string, readonly { billing_month: string; amount: number }[]>;
   pendingCuotaPurchases: readonly CcPendingCuotaPurchase[];
   /**
    * The next cycle's net one-shot frame amount per month (`nextCycleOneShotNet`, a Santander close
@@ -183,7 +196,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     .reduce((s, p) => s + p.amount, 0);
   // Sums of amounts in a currency with cents carry float noise: every step rounds to the frame's coin.
   const toCoin = (v: number): number => roundToCurrency(v, billing);
-  const purchases = toCoin((openOwed[billing] ?? 0) - (open.cuota_a_pagar ?? 0) + taggedCuotaPurchases);
+  const purchases = toCoin((openOwed[billing] ?? 0) - (inp.openCuotas.get(billing) ?? 0) + taggedCuotaPurchases);
   const cuotaMonths = inp.remainderByMonth.filter((m) => m.amount !== 0);
   const segAmounts: Omit<CcGlanceSegment, "share">[] = [];
   if (previousUnpaid !== 0 && latestClosed) {
@@ -250,7 +263,11 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
       segments: null,
       bracket: null,
     };
-    if (currency !== billing) return side;
+    if (currency !== billing) {
+      const remainder = inp.streamRemainders.get(currency);
+      if (remainder) side.segments = streamSideSegments(inp, currency, remainder, used, closedOwed, openOwed, latestClosed, open).map((s) => ({ ...s, share: share(s.amount) }));
+      return side;
+    }
     side.segments = segAmounts.map((s) => ({ ...s, share: share(s.amount) }));
     // The bracket spans the open facturación's segments: its purchases and its own month's cuotas.
     let start = 0;
@@ -319,6 +336,39 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
 }
 
 /**
+ * The segments of a side whose stream has cuota plans (docs/card-statement-streams-plan.md §C: a
+ * plan's cuotas sit on the side of its currency): the previous facturación's unpaid part, the open
+ * cycle's purchases (what it owes less its own cuotas) and the stream's cuota months, each in its
+ * currency, zero amounts left out. They must add up to the side's used cupo: a difference throws.
+ */
+function streamSideSegments(
+  inp: CcGlanceInputs,
+  currency: string,
+  remainder: readonly { billing_month: string; amount: number }[],
+  used: number,
+  closedOwed: Record<string, number>,
+  openOwed: Record<string, number>,
+  latestClosed: CcFacturacionRow | null,
+  open: CcFacturacionRow
+): Omit<CcGlanceSegment, "share">[] {
+  const toCoin = (v: number): number => roundToCurrency(v, currency);
+  const out: Omit<CcGlanceSegment, "share">[] = [];
+  const previous = toCoin(closedOwed[currency] ?? 0);
+  if (previous !== 0 && latestClosed) out.push({ kind: "previous", billing_month: latestClosed.billing_month, amount: previous });
+  const purchases = toCoin((openOwed[currency] ?? 0) - (inp.openCuotas.get(currency) ?? 0));
+  if (purchases !== 0) out.push({ kind: "purchases", billing_month: open.billing_month, amount: purchases });
+  for (const m of remainder) if (m.amount !== 0) out.push({ kind: "cuotas", billing_month: m.billing_month, amount: m.amount });
+  const sum = toCoin(out.reduce((acc, x) => acc + x.amount, 0));
+  if (sum !== toCoin(used) || out.some((x) => x.amount < 0)) {
+    throw new Error(
+      `Account ${inp.accountId}: the ${currency.toUpperCase()} side's segments (${out.map((x) => `${x.kind} ${x.amount}`).join(", ")}) ` +
+        `add up to ${sum}, but the cupo frame uses ${used}`
+    );
+  }
+  return out;
+}
+
+/**
  * The block for a card master as of today (Chile day), from the DB, in the card's frame
  * (`cardBillingCurrency`); null for a card that stopped billing (the «Próximos pagos» rule: it has
  * no open cycle to show).
@@ -337,10 +387,20 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     payments: cardPayments(accountId, facturaciones),
     liveRate: upcomingPaymentLiveRate(today, billingCurrency),
     owed,
-    remainderByMonth: installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today).map((m) => ({
+    remainderByMonth: installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today, billingCurrency).map((m) => ({
       billing_month: m.billing_month,
       amount: m.amount_clp,
     })),
+    openCuotas: openCuotasOf(accountId, facturaciones),
+    streamRemainders: new Map(
+      cardNonFramePlanCurrencies(accountId).map((currency) => [
+        currency,
+        installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today, currency).map((m) => ({
+          billing_month: m.billing_month,
+          amount: m.amount_clp,
+        })),
+      ])
+    ),
     pendingCuotaPurchases: pendingCuotaPurchaseLines(accountId),
     nextCycles: facturaciones
       .filter((f) => f.is_next_cycle)
@@ -348,6 +408,12 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     cupos: getCreditCardAccountConfig(accountId).cupo,
     toBillingCurrency: billingCurrencyConverter(today, billingCurrency),
   });
+}
+
+/** The open facturación's plan cuotas per stream (none without an open row). */
+function openCuotasOf(accountId: number, facturaciones: readonly CcFacturacionRow[]): Map<string, number> {
+  const { open } = openAndLatestClosedFacturacion(facturaciones);
+  return open ? facturacionPlanCuotasByStream(accountId, open.billing_month, open.cuota_a_pagar) : new Map();
 }
 
 /**

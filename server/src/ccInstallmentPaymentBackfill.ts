@@ -1,4 +1,4 @@
-import { requirePlanCurrency } from "./cards/cardCurrencies.js";
+import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 
@@ -7,7 +7,7 @@ const SYNTH_PARSER_PREFIX = "synthetic:cuota-";
 type PurchaseRow = {
   id: number;
   purchase_date: string;
-  /** In `currency`, the plan's (its card's billing frame). */
+  /** In `currency`, the plan's (its statement's). */
   total_amount: number;
   currency: string;
   cuotas_totales: number;
@@ -68,7 +68,8 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
   for (const id of [...new Set(planIds)].sort((a, b) => a - b)) {
     const pr = selPurchase.get(id) as (PurchaseRow & { account_id: number }) | undefined;
     if (!pr) throw new Error(`installment gap fill: plan ${id} not found`);
-    requirePlanCurrency(pr.account_id, pr.currency, `installment gap fill (plan ${id})`);
+    // Its cuotas are in the plan's currency, one the card bills in (a plan is a contract in its statement's).
+    requireCardCurrency(pr.currency, pr.account_id, `installment gap fill (plan ${id})`);
     delSynth.run(id, `${SYNTH_PARSER_PREFIX}%`);
     purchases.push(pr);
   }

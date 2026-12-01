@@ -3,7 +3,7 @@ import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { facturacionNetByStream } from "./ccBillingViews.js";
 import { cardLineNativeAmount } from "./ccExpenseAmountClp.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardNonFramePlanCurrencies, cardStreams } from "./cards/cardCurrencies.js";
 import { installmentRemainderAfterFacturacionClp } from "./ccInstallmentLedgerDb.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { findLines, supersededOneShotLineIds } from "./cards/purchases.js";
@@ -34,7 +34,8 @@ export type CcOwedByCurrency = {
   /**
    * Each other stream of the card (`cardStreams` after the frame — dollars for the Chilean issuers —,
    * and every currency its latest closed facturación bills or a later line is in), to the currency's
-   * coin: no plans in those streams yet (docs/card-statement-streams-plan.md S3b), so no remainder.
+   * coin, with its own plan remainder when it has plans (docs/card-statement-streams-plan.md §C: a
+   * plan is a contract in its statement's currency, and the bank states the cupo per currency).
    */
   foreign: Record<string, CcForeignOwed>;
 };
@@ -53,6 +54,10 @@ export type CcForeignOwed = {
   facturado: number;
   open_cycle_lines: number;
   total: number;
+  /** The stream's plan cuotas no close has billed yet, in its currency; present only on a stream with cuota plans. */
+  installment_remainder?: number;
+  /** Unbilled cuotas behind `installment_remainder`; present with it. */
+  remaining_cuotas?: number;
 };
 
 /** The entry of `currency` (all zeros when the card owes nothing in it). */
@@ -78,15 +83,18 @@ export type CcOwedByCurrencyInputs = {
   facturado: ReadonlyMap<string, number>;
   /** Every later line and annulled purchase, each in its own currency (signed). */
   lines: readonly { currency: string; amount: number }[];
-  /** The plan cuotas no close has billed yet, in the frame. */
+  /** The frame stream's plan cuotas no close has billed yet, in the frame. */
   installment_remainder: { amount: number; cuotas: number };
+  /** Every other stream's with cuota plans (its currency's), each in its currency. */
+  other_remainders?: ReadonlyMap<string, { amount: number; cuotas: number }>;
 };
 
 /**
  * The pure core of {@link ccOwedByCurrency}, one rule per stream: what its latest closed facturación
  * billed in it, plus its later lines (each to the stream's coin, as the bank books it, then summed),
- * plus — in the frame stream, the one with plans — the plan remainder; each stream's total to its
- * coin. The frame stream is the `frame` block, every other one a `foreign` entry.
+ * plus the stream's own plan remainder (a plan is a contract in its statement's currency); each
+ * stream's total to its coin. The frame stream is the `frame` block, every other one a `foreign`
+ * entry (which states its remainder only when it has plans).
  */
 export function assembleCcOwedByCurrency(inp: CcOwedByCurrencyInputs): CcOwedByCurrency {
   const { frame } = inp;
@@ -102,8 +110,14 @@ export function assembleCcOwedByCurrency(inp: CcOwedByCurrencyInputs): CcOwedByC
   };
 
   const foreign: Record<string, CcForeignOwed> = {};
-  const currencies = [...inp.streams, ...inp.facturado.keys(), ...linesByStream.keys()];
-  for (const currency of new Set(currencies.filter((c) => c !== frame))) foreign[currency] = block(currency, 0);
+  const others = inp.other_remainders ?? new Map<string, { amount: number; cuotas: number }>();
+  const currencies = [...inp.streams, ...inp.facturado.keys(), ...linesByStream.keys(), ...others.keys()];
+  for (const currency of new Set(currencies.filter((c) => c !== frame))) {
+    const plans = others.get(currency);
+    foreign[currency] = plans
+      ? { ...block(currency, plans.amount), installment_remainder: plans.amount, remaining_cuotas: plans.cuotas }
+      : block(currency, 0);
+  }
 
   const frameBlock = block(frame, remainder);
   return {
@@ -165,8 +179,13 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
   // until it dropped it from the listing (`cc_annulled_purchases`).
   for (const [currency, amount] of annulledOwedAtYmd(accountId, asOfIso)) lines.push({ currency, amount });
 
-  // The plan remainder is in the frame (the plan rows state it).
-  const remainder = installmentRemainderAfterFacturacionClp(accountId, lastClosed, asOfIso);
+  // The plan remainder per stream, each in its currency (a plan is a contract in its statement's).
+  const remainder = installmentRemainderAfterFacturacionClp(accountId, lastClosed, asOfIso, frame);
+  const otherRemainders = new Map<string, { amount: number; cuotas: number }>();
+  for (const currency of cardNonFramePlanCurrencies(accountId)) {
+    const r = installmentRemainderAfterFacturacionClp(accountId, lastClosed, asOfIso, currency);
+    otherRemainders.set(currency, { amount: r.amount_clp, cuotas: r.cuotas });
+  }
 
   return assembleCcOwedByCurrency({
     account_id: accountId,
@@ -177,5 +196,6 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
     facturado,
     lines,
     installment_remainder: { amount: remainder.amount_clp, cuotas: remainder.cuotas },
+    other_remainders: otherRemainders,
   });
 }

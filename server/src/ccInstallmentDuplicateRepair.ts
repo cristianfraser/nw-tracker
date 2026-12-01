@@ -16,6 +16,7 @@ type PurchaseRow = {
   canonical_row_id: string;
   purchase_date: string;
   total_amount: number;
+  currency: string;
   cuotas_totales: number;
   merchant: string | null;
   twin_index: number;
@@ -33,7 +34,7 @@ export function repairAccountInstallmentDuplicates(accountId: number, apply: boo
   // purchase (two identical purchases converted to cuotas are two plans).
   const purchases = db
     .prepare(
-      `SELECT id, canonical_row_id, purchase_date, total_amount, cuotas_totales, merchant, twin_index
+      `SELECT id, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
        FROM cc_installment_purchases WHERE account_id = ? AND source <> 'manual' ORDER BY id`
     )
     .all(accountId) as PurchaseRow[];

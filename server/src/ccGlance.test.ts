@@ -99,6 +99,7 @@ function inputs(over: TestInputs): CcGlanceInputs {
     // The payments of October sit in November's bucket as lines.
     owed: owedFrame(600_000 - 2_000_000, 50 - 300),
     remainderByMonth,
+    streamRemainders: new Map(),
     pendingCuotaPurchases: [],
     nextCycles: [],
     cupos: [
@@ -110,6 +111,8 @@ function inputs(over: TestInputs): CcGlanceInputs {
   };
   const open = base.facturaciones.find((f) => f.is_open_month);
   return {
+    // The open facturación's cuotas, all its frame stream's (no plan in another currency here).
+    openCuotas: new Map([[base.billingCurrency, open?.cuota_a_pagar ?? 0]]),
     ...base,
     payments: { ...(payments ?? paidOctober), open_net: open ? facturacionRowFigures(open, base.billingCurrency) : {} },
   };
@@ -370,9 +373,9 @@ describe("buildCcGlanceForAccount (Vitest person)", () => {
       expect(side.segments!.reduce((s, x) => s + x.amount, 0)).toBe(side.used);
       const today = chileCalendarTodayYmd();
       const owed = ccOwedByCurrency(accountId, today);
-      const byMonth = installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today);
+      const byMonth = installmentRemainderByFacturacionClp(accountId, owed.last_closed_billing_month, today, g.billing_currency);
       expect(byMonth.reduce((s, m) => s + m.amount_clp, 0)).toBe(
-        installmentRemainderAfterFacturacionClp(accountId, owed.last_closed_billing_month, today).amount_clp
+        installmentRemainderAfterFacturacionClp(accountId, owed.last_closed_billing_month, today, g.billing_currency).amount_clp
       );
     }
     expect(built.length).toBeGreaterThan(0);

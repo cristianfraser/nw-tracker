@@ -407,7 +407,6 @@ describe("planCardStatementLines (pure)", () => {
       ],
       plans_before: [],
       plans_after: [],
-      plan_currency: "clp",
       plan_source_lines: [],
       closed_months: [
         {

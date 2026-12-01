@@ -40,7 +40,7 @@ type PurchaseMeta = {
   purchase_date: string;
   merchant: string | null;
   cuotas_totales: number;
-  /** In `currency`, the plan's (its card's frame). */
+  /** In `currency`, the plan's (its statement's). */
   total_amount: number;
   currency: string;
 };

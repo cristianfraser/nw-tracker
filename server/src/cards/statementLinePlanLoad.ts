@@ -18,6 +18,7 @@ import {
   loanChainPlanFacts,
 } from "../ccInstallmentLedgerMerge.js";
 import { canonicalLineDedupeKeys, storedCardLineAmounts, storedLineColumns } from "./statementStorage.js";
+import { roundToCurrency } from "../displayUnits.js";
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
 import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
 import {
@@ -47,8 +48,6 @@ import {
 } from "./facturacion.js";
 import { misplacedBucketLineTarget, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth } from "../ccOpenWebPasteRepair.js";
 import { creditCardMasterMetaForAccount } from "../ccWebPasteParse.js";
-import { cardLineFrameAmountAtStoredRate } from "../ccExpenseAmountClp.js";
-import { cardBillingCurrency } from "./cardCurrencies.js";
 import { isStatementSourceKind } from "../ccStatementSourceKind.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 import type {
@@ -163,6 +162,7 @@ export function loadCardStatementLinePlanInput(
       id: 0,
       purchase_date: facts.purchase_date,
       total_amount: facts.total_amount,
+      currency: facts.currency,
       cuotas_totales: facts.cuotas_totales,
       merchant: facts.merchant,
       twin_index: facts.twin_index,
@@ -183,7 +183,6 @@ export function loadCardStatementLinePlanInput(
       ...plan,
       id: nextPlanId++,
       source: "pdf",
-      currency: facts.currency,
       cuota_split: ccCuotaSplitRuleForAccount(accountId),
       printed_cuotas,
     });
@@ -197,11 +196,9 @@ export function loadCardStatementLinePlanInput(
     if (r.credit_line_id != null) prepayment_roles.push([r.credit_line_id, "credit"]);
   }
 
-  const frame = cardBillingCurrency(accountId);
   const incoming: PlanDocStatement[] = [...byStmt].map(([key, { statement, lines }]) => {
     const close = closeKey(statement.close, statement.currency);
     const cardGroup = ccCardGroupOrDefault(statement.card_group);
-    const statementIso = parseDdMmYyToIso(statement.close.trim());
     return {
       key,
       statement_id: afterHeaders.statementIdByKey.get(key)!,
@@ -210,10 +207,8 @@ export function loadCardStatementLinePlanInput(
       close,
       lines: lines.map((line) => {
         const columns = storedLineColumns(statement, line);
-        const oneShotClp =
-          line.installment == null
-            ? cardLineFrameAmountAtStoredRate({ installment_flag: 0, amount: line.amount, currency: line.currency, cuota_amount: null }, frame, statementIso)
-            : null;
+        // In the line's own currency: a plan matches a line only in its currency.
+        const oneShotClp = line.installment == null && line.amount != null ? roundToCurrency(line.amount, line.currency) : null;
         return {
           id: 0,
           transaction_date: columns.transaction_date,
@@ -247,7 +242,6 @@ export function loadCardStatementLinePlanInput(
     incoming,
     plans_before: listPlansForLineMatching(accountId),
     plans_after: dedupeInstallmentPurchaseLedgerRows([...rawPlans, ...documentPlans]),
-    plan_currency: frame,
     plan_source_lines: [...sourceLinesOfPlans(accountId)],
     closed_months: afterHeaders.closedMonths,
     open_billing_month: afterHeaders.openBillingMonth,

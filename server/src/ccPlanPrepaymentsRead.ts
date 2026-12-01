@@ -15,7 +15,7 @@ export type PlanPrepaymentRow = {
   purchase_id: number;
   account_id: number;
   paid_on: string;
-  /** The principal paid off, in `currency` (the plan's: its card's billing frame). */
+  /** The principal paid off, in `currency` (the plan's: its statement's). */
   amount: number;
   currency: string;
   /** The bucket (later statement) line of the prepayment itself; null once that line is gone. */
@@ -57,7 +57,8 @@ export function planPrepaymentCreditLines(accountId: number): Map<number, number
 
 /**
  * The owed walk's event for each prepaid plan: its principal leaves the plan frame on the payoff
- * day, in the plan's currency — the card's billing frame, so its frame value is the amount itself.
+ * day, in the plan's currency (its statement's); `normalizedInstallmentPurchaseEvents` values it in
+ * the frame like the plan's purchase.
  */
 export function planPrepaymentPayoffEvents(
   accountId: number

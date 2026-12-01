@@ -92,11 +92,11 @@ describe("installment interest", () => {
   it("enters the cuota line as principal at purchase and each billed cuota's share of the interest at its close", () => {
     if (!accountId) return;
     const mine = (e: { iso: string }) => e.iso.startsWith("2036") || e.iso.startsWith("2037");
-    const purchases = listSchedulePurchaseEvents(accountId).filter(mine);
+    const purchases = listSchedulePurchaseEvents(accountId, "clp").filter(mine);
     expect(purchases).toContainEqual({ iso: "2036-11-08", amount: 295_141 });
     expect(purchases).not.toContainEqual({ iso: "2036-11-08", amount: 323_698 });
     // 2x.xxx over 3 cuotas: 9.519 + 9.519 + 9.519; cuotas 1 and 2 at their printed closes.
-    const interest = ccInstallmentInterestBillingEvents(accountId).filter(mine);
+    const interest = ccInstallmentInterestBillingEvents(accountId, "clp").filter(mine);
     expect(interest.slice(0, 2)).toEqual([
       { iso: "2036-12-22", amount: 9_519 },
       { iso: "2037-01-24", amount: 9_519 },

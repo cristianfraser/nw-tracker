@@ -172,14 +172,14 @@ describe("bank cupo check", () => {
   });
 
   it("counts a plan bought in the open cycle whatever calendar month it was bought in", () => {
-    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-09", "2026-10-02")).toEqual({
+    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-09", "2026-10-02", "clp")).toEqual({
       amount_clp: 400_000,
       cuotas: 5,
     });
     // The calendar-month frame stops at September 30 and misses the October plan.
-    expect(installmentRemainingClpByCalendarMonth(accountId).get("2026-09")).toBe(300_000);
+    expect(installmentRemainingClpByCalendarMonth(accountId, "clp").get("2026-09")).toBe(300_000);
     // Bounded by the close, it is the bank's «saldo capital cuotas» frame.
-    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-09", "2026-09-24").amount_clp).toBe(300_000);
+    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-09", "2026-09-24", "clp").amount_clp).toBe(300_000);
   });
 
   it("records the summary with the import and judges it against the app's owed per currency", () => {
@@ -278,7 +278,7 @@ describe("bank cupo check", () => {
     plan("interest", "2026-07-07", 120_000, 3, 108_000, 40_000, "2,50 %");
 
     const fixturePlans = 400_000;
-    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-08", "2026-10-02")).toEqual({
+    expect(installmentRemainderAfterFacturacionClp(accountId, "2026-08", "2026-10-02", "clp")).toEqual({
       amount_clp: fixturePlans + (120_006 - 10_001) + (17_993 - 1_000) + (108_000 - 40_000 + 4_000),
       cuotas: 5 + 11 + 17 + 2,
     });

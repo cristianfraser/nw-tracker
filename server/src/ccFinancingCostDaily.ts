@@ -24,7 +24,7 @@
  */
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { normalizedPostCloseLines } from "./ccBillingBalances.js";
-import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
+import { ccInstallmentInterestWithCurrency } from "./ccInstallmentInterest.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { ccPastRevaluationCostByDate, ccRevaluationCostByDate } from "./ccOwedWalk.js";
@@ -46,9 +46,9 @@ export type CcFinancingLineInput = {
 
 /**
  * The bank's charges and plan interest per day in `unit` (pure): when `unit` is the card's frame,
- * each charge's frame value and the plans' interest as they are; in another unit each charge in
- * the currency it was billed in and the plan interest in the frame, converted once at its own
- * day's rate at the debt side (`toUnit`: a charge adds to what is owed), so with the card's value
+ * each charge's frame value and the frame stream's plans' interest as they are, another stream's at
+ * its purchase day's rate; in another unit each charge in the currency it was billed in and each
+ * plan's interest in its plan's currency, converted once at its own day's rate at the debt side (`toUnit`: a charge adds to what is owed), so with the card's value
  * in that unit the derived flow is the evidence at each day's rate. Deduped by the owed walk's
  * keys, so a charge billed on both a web-paste and a PDF statement counts once. `throughYmd`
  * keeps only the charges dated on or before it, in another unit than the frame (a window that ends
@@ -56,8 +56,8 @@ export type CcFinancingLineInput = {
  */
 export function financingChargesByDateInUnit(input: {
   lines: Iterable<CcFinancingLineInput>;
-  /** The plans' interest, in the frame (`ccInstallmentInterestForAccount`). */
-  plans: readonly { iso: string; interest: number }[];
+  /** The plans' interest, each in its plan's currency (`ccInstallmentInterestWithCurrency`; a plan is a contract in its statement's). */
+  plans: readonly { iso: string; interest: number; currency: string }[];
   frame: string;
   unit: string;
   toUnit: (qty: number, from: string, iso: string) => number | null;
@@ -77,7 +77,14 @@ export function financingChargesByDateInUnit(input: {
       // Frame amounts with cents summed per day: to the frame's coin at each step.
       byDate.set(l.iso, roundToCurrency((byDate.get(l.iso) ?? 0) + l.frame_value, frame));
     }
-    for (const plan of input.plans) byDate.set(plan.iso, roundToCurrency((byDate.get(plan.iso) ?? 0) + plan.interest, frame));
+    for (const plan of input.plans) {
+      // A plan in another stream than the frame's: its interest at its purchase day's rate (debt side), like a charge in another unit.
+      const v = plan.currency === frame ? plan.interest : input.toUnit(plan.interest, plan.currency, plan.iso);
+      if (v == null || !Number.isFinite(v)) {
+        throw new Error(`${input.what}: no ${plan.currency}→${frame} rate on or before ${plan.iso} for a plan's interest`);
+      }
+      byDate.set(plan.iso, roundToCurrency((byDate.get(plan.iso) ?? 0) + v, frame));
+    }
     return byDate;
   }
   const add = (iso: string, qty: number, from: string) => {
@@ -95,14 +102,13 @@ export function financingChargesByDateInUnit(input: {
     if (l.amount == null || !Number.isFinite(l.amount) || l.amount === 0) continue;
     add(l.iso, l.amount, l.currency);
   }
-  for (const plan of input.plans) add(plan.iso, plan.interest, frame);
+  for (const plan of input.plans) add(plan.iso, plan.interest, plan.currency);
   return byDate;
 }
 
-/** The plans' interest of a card, a frame amount (the plan rows state the frame, `planPrintedCuotaLines`). */
-function planInterestInFrame(accountId: number): { iso: string; interest: number }[] {
-  const plans = ccInstallmentInterestForAccount(accountId);
-  return plans.map((p) => ({ iso: p.iso, interest: p.interest }));
+/** The plans' interest of a card, each in its plan's currency (its statement's, `planPrintedCuotaLines`). */
+function planInterest(accountId: number): { iso: string; interest: number; currency: string }[] {
+  return ccInstallmentInterestWithCurrency(accountId).map((p) => ({ iso: p.iso, interest: p.interest, currency: p.currency }));
 }
 
 /**
@@ -120,7 +126,7 @@ export function ccSection3FinancingFrameByDate(accountId: number): Map<string, n
 /** {@link financingChargesByDateInUnit} over the card's own evidence and plans. */
 function ccChargesByDateInUnit(accountId: number, unit: CurrencyCode, throughYmd: string | null = null): Map<string, number> {
   const frame = cardBillingCurrency(accountId);
-  const plans = planInterestInFrame(accountId);
+  const plans = planInterest(accountId);
   return financingChargesByDateInUnit({
     lines: normalizedPostCloseLines(accountId),
     plans,

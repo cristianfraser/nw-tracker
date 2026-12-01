@@ -12,7 +12,7 @@ import { purchaseAmountsMatch } from "./ccCrossImportDedupe.js";
 import { installmentMerchantStemsMatch } from "./matching/installmentAmount.js";
 import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
-import { draftFrameAmount, planLineMoney } from "./cards/planLineMoney.js";
+import { draftOwnAmount, draftOwnCurrency, planLineMoney } from "./cards/planLineMoney.js";
 import { roundToCurrency } from "./displayUnits.js";
 import type { CcExpenseLineRole } from "./ccExpensePeriodMonth.js";
 import { planCuotas, type CardPlanCuota } from "./cards/purchases.js";
@@ -24,13 +24,14 @@ export function installmentPaymentGastosLineId(paymentId: number): number {
   return -PAYMENT_LINE_ID_OFFSET - paymentId;
 }
 
-/** A cuota slot: account, purchase day, cuota number, merchant and the cuota in the card's frame. */
+/** A cuota slot: account, purchase day, cuota number, merchant and the cuota in its own currency (a plan's is its statement's). */
 function cuotaCoverageKey(opts: {
   account_id: number;
   purchase_on: string | null;
   nro_cuota_current: number | null;
   merchant_key: string;
   amount: number;
+  currency: string;
 }): string {
   return [
     opts.account_id,
@@ -38,10 +39,11 @@ function cuotaCoverageKey(opts: {
     opts.nro_cuota_current ?? "",
     opts.merchant_key,
     opts.amount,
+    opts.currency,
   ].join("\t");
 }
 
-/** The cuota slots the lines already show, each at its figure in its card's frame (`draftFrameAmount`). */
+/** The cuota slots the lines already show, each in its own money (`draftOwnAmount`, the plan's currency). */
 export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRowDraft[]): Set<string> {
   const keys = new Set<string>();
   for (const ln of lines) {
@@ -52,7 +54,8 @@ export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRo
         purchase_on: ln.purchase_on,
         nro_cuota_current: ln.nro_cuota_current,
         merchant_key: ln.merchant_key,
-        amount: draftFrameAmount(ln),
+        amount: draftOwnAmount(ln),
+        currency: draftOwnCurrency(ln),
       })
     );
     const stem = merchantStemForInstallmentDedupe(ln.merchant);
@@ -63,7 +66,8 @@ export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRo
           ln.purchase_on ?? "",
           ln.nro_cuota_current ?? "",
           normalizeCcExpenseMerchantKey(stem),
-          draftFrameAmount(ln),
+          draftOwnAmount(ln),
+          draftOwnCurrency(ln),
         ].join("\t")
       );
     }
@@ -71,7 +75,7 @@ export function installmentCuotaCoverageKeys(lines: readonly FlowCcExpenseLineRo
   return keys;
 }
 
-/** Whether a plan's cuota (`amount` in `currency`, the plan's: the card's frame) is a slot the lines already show. */
+/** Whether a plan's cuota (`amount` in `currency`, the plan's) is a slot the lines already show. */
 export function installmentCuotaSlotCovered(
   pay: {
     purchase_on: string;
@@ -89,11 +93,13 @@ export function installmentCuotaSlotCovered(
     nro_cuota_current: pay.cuota_current,
     merchant_key: pay.merchant_key,
     amount: pay.amount,
+    currency: pay.currency,
   });
   if (coverage.has(exact)) return true;
   for (const key of coverage) {
-    const [acc, purchaseOn, cuota, merchant, amt] = key.split("\t");
+    const [acc, purchaseOn, cuota, merchant, amt, currency] = key.split("\t");
     if (Number(acc) !== accountId) continue;
+    if (currency !== pay.currency) continue;
     if (purchaseOn !== pay.purchase_on) continue;
     if (cuota !== String(pay.cuota_current ?? "")) continue;
     if (merchant !== pay.merchant_key && !installmentMerchantStemsMatch(merchant, pay.merchant_key)) continue;
@@ -102,7 +108,7 @@ export function installmentCuotaSlotCovered(
   return false;
 }
 
-/** A plan's stored cuota (`planCuotas`), in its plan's currency (the card's frame). */
+/** A plan's stored cuota (`planCuotas`), in its plan's currency (its statement's). */
 type PaymentRow = CardPlanCuota;
 
 /**

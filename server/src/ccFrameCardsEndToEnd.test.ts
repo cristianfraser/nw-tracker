@@ -595,7 +595,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
     }
   });
 
-  it("writes a cuota plan in its frame at every plan writer, and refuses one in another currency", () => {
+  it("writes a cuota plan in its statement's currency at every plan writer, and refuses one the issuer does not bill in", () => {
     const k = `${NOTE}|atlantic-plan`;
     const cuota = (currency: string, n: number): CardCanonicalLine => ({
       ...line(currency, addDays(CLOSE_2, -3), "PLAN STORE VITEST", 100.01, "card_purchase", `${k}|${currency}|${n}`),
@@ -603,10 +603,13 @@ describe("a dollar card with a euro side (atlantic)", () => {
     });
     const stmt = (currency: string) =>
       statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100.01, lines: [cuota(currency, 1)] });
-    // The euro side's cuota line is no contract of a dollar card: refused, nothing written.
-    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")])).toThrow(
-      /installment ledger merge \(plan .*\): card \d+ bills in USD — a cuota plan amount in EUR is not in its frame/
-    );
+    // A plan's currency is its statement's (docs/card-statement-streams-plan.md §C): the euro side's
+    // cuota line is a euro plan of the card (S3b), removed again before the dollar one is written.
+    const euro = mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")]);
+    expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency])).toEqual([[300.03, "eur"]]);
+    for (const c of euro.chain_plans) db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(c.plan_id);
+    // A currency the issuer does not bill in is refused, nothing written.
+    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt("clp")])).toThrow(/CLP is not a currency the card's issuer \(atlantic\) bills in/);
     expect(planRows([atlantic])).toEqual([]);
 
     const merged = mergeInstallmentLedgerFromStatements(atlantic, [stmt("usd")]);
@@ -621,18 +624,18 @@ describe("a dollar card with a euro side (atlantic)", () => {
       const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200.02, raw_line: "vitest", plan_prepayment: true as const };
       recordPlanPrepayments(atlantic, [feed], [{ feed, plan }]);
       expect(db.prepare(`SELECT amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
-      // A plan row on file in another currency than the card's frame (bad stored state): the gap
+      // A plan row on file in a currency none of the card's streams is in (bad stored state): the gap
       // fill and the plan readers refuse it.
       db.prepare(`UPDATE cc_installment_purchases SET currency = 'clp' WHERE id = ?`).run(plan.id);
-      expect(() => backfillMissingInstallmentPaymentsForPlans([plan.id])).toThrow(/installment gap fill \(plan \d+\): card \d+ bills in USD — a cuota plan amount in CLP/);
-      expect(() => planRows([atlantic])).toThrow(/planRows: card \d+ bills in USD — a cuota plan amount in CLP/);
+      expect(() => backfillMissingInstallmentPaymentsForPlans([plan.id])).toThrow(/installment gap fill \(plan \d+\): CLP is not a currency the card's issuer \(atlantic\) bills in/);
+      expect(() => planRows([atlantic])).toThrow(/a cuota plan in CLP, a currency none of the card's streams is in/);
     } finally {
       for (const id of planIds) db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
       clearAggregationCache();
     }
   });
 
-  it("writes a hand-made plan in the card's dollars and converts only a dollar line to cuotas", () => {
+  it("writes a hand-made plan in the card's dollars and converts a euro line to a euro plan", () => {
     const { id } = createManualCcInstallmentPurchase(atlantic, {
       purchase_date: OPEN_DAY,
       total_amount: 300.5,
@@ -645,11 +648,18 @@ describe("a dollar card with a euro side (atlantic)", () => {
       db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
       clearAggregationCache();
     }
-    // The euro hotel line is a foreign side: no contract of this card.
+    // The euro hotel line converts in its own currency, a euro plan (a plan's currency is its
+    // statement's); undone again, the card keeps no plan.
     const hotel = db
       .prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = 'HOTEL VITEST'`)
       .get(atlantic) as { id: number };
-    expect(() => setStatementLineCuotas(atlantic, hotel.id, 3)).toThrow(/only a charge in the card's billing currency can be paid in cuotas/);
+    const euroPlan = setStatementLineCuotas(atlantic, hotel.id, 3)!;
+    try {
+      expect(db.prepare(`SELECT currency FROM cc_installment_purchases WHERE id = ?`).get(euroPlan)).toEqual({ currency: "eur" });
+    } finally {
+      setStatementLineCuotas(atlantic, hotel.id, null);
+      clearAggregationCache();
+    }
     expect(planRows([atlantic])).toEqual([]);
   });
 });

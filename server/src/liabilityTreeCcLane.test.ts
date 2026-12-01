@@ -253,7 +253,7 @@ describe("«owes nothing» is a positive finding of the owed walk", () => {
     }
     valuation(settled, today, 0);
     clearAggregationCache();
-    expect(liveCreditCardOutstandingClp(settled)).toBe(0);
+    expect(liveCreditCardOutstandingClp(settled, "clp")).toBe(0);
     expect(cardStoppedBilling(settled)).toBe(true);
     // Memoized under `dbStateMemo`, which throws if the build reads a live input.
     expect(() => cardIdleSettled(settled)).not.toThrow();

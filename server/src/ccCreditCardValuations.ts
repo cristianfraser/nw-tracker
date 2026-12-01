@@ -7,7 +7,7 @@ import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { billingDetailBaseForAccount, billingDetailCacheForAccount, planScheduleMonths } from "./ccBillingDetailCache.js";
+import { billingDetailBaseForAccount, billingDetailCacheForAccount, planScheduleMonthsOfAccount } from "./ccBillingDetailCache.js";
 import { buildBillingDetailByMonthWithOwed, ccCupoFrame, type CcCupoFrame } from "./ccBillingViews.js";
 import { planCount } from "./cards/purchases.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
@@ -195,7 +195,7 @@ export function ccLedgerStatementClosingPointsFrame(
   // Built only when a month needs it (rare: every month usually has its detalle row).
   let cupo: CcCupoFrame | null = null;
   const cupoEnCuotas = (ym: string): number =>
-    (cupo ??= ccCupoFrame(accountId, payload ? planScheduleMonths(payload) : [])).cupoEnCuotas(ym);
+    (cupo ??= ccCupoFrame(accountId, payload ? planScheduleMonthsOfAccount(accountId) : [])).cupoEnCuotas(ym);
   return months.map((ym) => ({
     as_of_date: ccLedgerMonthEndIso(ym),
     value: roundToCurrency(balanceByMonth.get(ym) ?? cupoEnCuotas(ym), billing),
@@ -206,7 +206,7 @@ export function ccLedgerStatementClosingPointsFrame(
  * {@link ccLedgerStatementClosingPointsFrame} per stream: the same months and the same statement
  * frame, each stream's balance in its own currency (`buildBillingDetailByMonthWithOwed`: the native
  * sums the builder accumulates beside the frame figure, every stream of the card, the frame first).
- * A month the detalle has no row for is its cupo en cuotas, all in the frame stream. The month-end
+ * A month the detalle has no row for is its cupo en cuotas, each stream's in its currency. The month-end
  * anchors the owed walk starts from.
  */
 export function ccLedgerStatementClosingPointsNative(
@@ -214,20 +214,24 @@ export function ccLedgerStatementClosingPointsNative(
 ): { as_of_date: string; owed: CcOwedNative }[] | null {
   if (!hasBillingLedger(accountId)) return null;
   const { payload, detail } = billingDetailCacheForAccount(accountId);
-  const scheduleMonths = payload ? planScheduleMonths(payload) : [];
+  const scheduleMonths = payload ? planScheduleMonthsOfAccount(accountId) : [];
   const ledgerMonths = payload?.months ?? [];
   const { owedByMonth } = buildBillingDetailByMonthWithOwed(accountId, scheduleMonths);
   const months = [
     ...new Set([...ledgerMonths.map((h) => h.month), ...detail.map((d) => d.billing_month)]),
   ].sort((a, b) => a.localeCompare(b));
   if (months.length === 0) return null;
-  const billing = cardBillingCurrency(accountId);
   let cupo: CcCupoFrame | null = null;
   return months.map((ym) => ({
     as_of_date: ccLedgerMonthEndIso(ym),
-    owed: owedByMonth.get(ym) ?? {
-      [billing]: roundToCurrency((cupo ??= ccCupoFrame(accountId, scheduleMonths)).cupoEnCuotas(ym), billing),
-    },
+    owed:
+      owedByMonth.get(ym) ??
+      Object.fromEntries(
+        [...(cupo ??= ccCupoFrame(accountId, scheduleMonths)).cupoEnCuotasByStream(ym)].map(([currency, p]) => [
+          currency,
+          roundToCurrency(p.native, currency),
+        ])
+      ),
   }));
 }
 

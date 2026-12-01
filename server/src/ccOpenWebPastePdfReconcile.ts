@@ -67,18 +67,17 @@ export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlem
   /** A bucket line's `cuota_purchase_kind` tag. */
   cuotaPurchaseKind: (lineId: number) => string | null;
   /**
-   * The currency the card's cuota plans are contracts in (its billing frame, `cardPlanCurrency`):
-   * only a line in it can be a plan's purchase.
+   * Whether a plan on file is the one-shot line's purchase, the line's amount in its `currency`
+   * (`findPlanForOneShotLine`: a plan is a contract in its statement's currency, so only a plan in
+   * the line's currency can be its purchase).
    */
-  planCurrency: string;
-  /** Whether a plan on file is the one-shot line's purchase, the line in `planCurrency` (`findPlanForOneShotLine`). */
-  planCoversOneShot: (merchant: string | null, purchaseIso: string, amount: number) => boolean;
+  planCoversOneShot: (merchant: string | null, purchaseIso: string, amount: number, currency: string) => boolean;
   /**
    * The plans the import's documents bring that no line has taken yet: a cuota-tagged bucket line
    * the exact plan match misses (another merchant, a day or two apart) hands its flow to the one
    * such plan of its principal near its day.
    */
-  documentPlans: readonly { id: number; purchase_date: string; total_amount: number }[];
+  documentPlans: readonly { id: number; purchase_date: string; total_amount: number; currency: string }[];
   /** A line's stored kind (`cc_statement_lines.kind`; the import's own for a document line). */
   lineKind: (lineId: number) => CardLineKind;
   /**
@@ -253,13 +252,9 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
       else if (cuotaKind != null && taggedLineGetsSecondChance(line, purchaseIso, input)) tagged.push({ line, iso: purchaseIso });
       continue;
     }
-    // A cuota plan is a contract in the card's frame (`cc_installment_purchases.currency`): only a
-    // line in that currency can be one's purchase.
-    if (
-      line.currency === input.planCurrency &&
-      line.amount != null &&
-      input.planCoversOneShot(line.merchant, purchaseIso, Math.abs(line.amount))
-    ) {
+    // A cuota plan is a contract in its statement's currency (`cc_installment_purchases.currency`):
+    // only a plan in the line's currency can be its purchase.
+    if (line.amount != null && input.planCoversOneShot(line.merchant, purchaseIso, Math.abs(line.amount), line.currency)) {
       continue;
     }
     const restating = statementLineRestatingBucketLine(
@@ -307,7 +302,10 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   // bring of its principal within the window of its day, when no other tagged line fits that plan.
   const planPairs = pairOneToOne(tagged, input.documentPlans, {
     strategy: "mutual_unique",
-    accepts: (t, p) => purchaseAmountsMatch(p.total_amount, t.line.amount!, input.planCurrency) && Math.abs(daysBetweenIso(t.iso, p.purchase_date)) <= window,
+    accepts: (t, p) =>
+      p.currency === t.line.currency &&
+      purchaseAmountsMatch(p.total_amount, t.line.amount!, p.currency) &&
+      Math.abs(daysBetweenIso(t.iso, p.purchase_date)) <= window,
   });
   const taggedOntoPlan = planPairs.pairs.map((p) => ({ fromLineId: p.left.line.id, planId: p.right.id }));
   severalCandidates.push(...planPairs.ambiguous.map((a) => a.left.line.id));
@@ -344,14 +342,14 @@ function isGenericCreditWording(merchant: string | null, currency: string): bool
   return isHomeCurrency(currency) ? isClpSection3Merchant(m) : RE_USD_SECTION3.test(m);
 }
 
-/** A cuota-tagged one-shot purchase in the plan currency no plan on file matches exactly ({@link planBucketSettlement}). */
+/** A cuota-tagged one-shot purchase no plan on file in its currency matches exactly ({@link planBucketSettlement}). */
 function taggedLineGetsSecondChance(
   line: BucketSettlementLine,
   iso: string,
-  input: Pick<BucketSettlementInput, "planCurrency" | "planCoversOneShot">
+  input: Pick<BucketSettlementInput, "planCoversOneShot">
 ): boolean {
-  if (line.installment_flag || line.currency !== input.planCurrency || line.amount == null || !(line.amount > 0)) return false;
-  return !input.planCoversOneShot(line.merchant, iso, Math.abs(line.amount));
+  if (line.installment_flag || line.amount == null || !(line.amount > 0)) return false;
+  return !input.planCoversOneShot(line.merchant, iso, Math.abs(line.amount), line.currency);
 }
 
 /** A bucket line's currency: the one it stores. */

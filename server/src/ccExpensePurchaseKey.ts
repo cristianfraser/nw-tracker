@@ -6,7 +6,7 @@ import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { annulledPurchaseKeyFor } from "./ccAnnulledPurchasesRead.js";
 import { buildExpenseKey } from "./expenseKeys.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
-import { draftFrameCurrency } from "./cards/planLineMoney.js";
+import { draftOwnCurrency } from "./cards/planLineMoney.js";
 
 /** Stable purchase identity (installment-h / line-pr / line-fallback), shared with categories and notes. */
 export function resolvePurchaseKeyForGastosLine(
@@ -22,7 +22,7 @@ export function resolvePurchaseKeyForGastosLine(
     | "nro_cuota_total"
     | "installment_total_clp"
     | "billing_value"
-  > & { checking_purchase_portion?: "deposit"; annulled?: { annulled_purchase_id: number }; annulment?: { annulled_purchase_id: number } }
+  > & { amount_usd?: number | null; amount?: { value: number; currency: string } | null } & { checking_purchase_portion?: "deposit"; annulled?: { annulled_purchase_id: number }; annulment?: { annulled_purchase_id: number } }
 ): string {
   // An annulled card purchase: the key its bucket line carried (so the flow's category, note and big
   // group still reach it); its annulment is the refund line of the same purchase.
@@ -64,9 +64,9 @@ export function resolvePurchaseKeyForGastosLine(
       accountId: line.account_id,
       purchaseDateIso: line.purchase_on,
       cuotasTotales: line.nro_cuota_total,
-      // The plan's total is in its card's frame (`draftFrameCurrency`).
+      // The plan's total is in the plan's currency, the line's own (`draftOwnCurrency`).
       totalAmount: line.installment_total_clp,
-      totalCurrency: draftFrameCurrency(line),
+      totalCurrency: draftOwnCurrency(line),
       merchant: line.merchant_key,
     });
     if (hKey) return hKey;

@@ -14,7 +14,6 @@
  * purchase and the payoff, a refund credit still unpaired): it is the purchase's refund in gastos,
  * under the plan's category.
  */
-import { requirePlanCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { ledgerPlanCuotas, planRows, type CardPlanRow } from "./cards/purchases.js";
@@ -67,8 +66,10 @@ export function matchPlanPrepayments(accountId: number, lines: readonly CcListin
       (r) => r.paid_on === feed.transaction_date && r.amount === amount && merchantsSame(planById.get(r.purchase_id)?.merchant, feed.merchant)
     );
     if (already) continue;
+    // The feed's prepayment is a peso debit (Santander's feed, by source): only a peso plan pairs.
     const candidates = plans.filter(
       (p) =>
+        p.currency === feed.currency &&
         !taken.has(p.id) &&
         !billedPlanIds.has(p.id) &&
         String(p.purchase_date).slice(0, 10) <= feed.transaction_date &&
@@ -129,9 +130,12 @@ export function recordPlanPrepayments(
 
     for (const { feed, plan } of matches) {
       const hit = lineFor(feed, takenLines, 1);
-      // The prepayment pays the plan off in the plan's currency (its card's frame); the feed row is
-      // a peso debit, so only a peso plan pairs.
-      const currency = requirePlanCurrency(accountId, feed.currency, `plan prepayment of plan ${plan.id}`, plan.currency);
+      // The prepayment pays the plan off in the plan's currency; the feed row is a peso debit (by
+      // source), and only a plan in its currency paired.
+      if (feed.currency !== plan.currency) {
+        throw new Error(`plan prepayment of plan ${plan.id}: the feed row is in ${feed.currency.toUpperCase()}, the plan in ${plan.currency.toUpperCase()}`);
+      }
+      const currency = plan.currency;
       insPrepayment.run(plan.id, accountId, feed.transaction_date, roundToCurrency(Math.abs(feed.amount), currency), currency, hit?.id ?? null);
       if (hit) takenLines.add(hit.id);
       // The plan leaves every anchor's remainder from its purchase day on.

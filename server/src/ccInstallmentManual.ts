@@ -1,5 +1,5 @@
 import { InputError } from "./inputError.js";
-import { cardPlanCurrency } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccCardGroupOrDefault, ccIssuerBySlug } from "./ccIssuers.js";
@@ -29,8 +29,15 @@ import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 export type ManualCcPurchaseInput = {
   purchase_date: string;
-  /** In the card's plan currency (its billing frame, `cardPlanCurrency`), at most to its coin. */
+  /** In `currency`, at most to its coin. */
   total_amount: number;
+  /**
+   * The plan's currency: one the card's issuer bills in (docs/card-statement-streams-plan.md §C — a
+   * plan's currency is its statement's). A line converted to cuotas names its own; a plan typed by
+   * hand on the card page is entered in the card's billing frame (`cardBillingCurrency`), the
+   * currency the form shows.
+   */
+  currency?: string;
   cuotas_totales: number;
   merchant?: string;
   description?: string;
@@ -71,8 +78,8 @@ export function createManualCcInstallmentPurchase(
 ): { id: number; canonical_row_id: string; pieces_dropped: CardLinePiecesDropped[] } {
   const purchaseDate = parsePurchaseDateIso(input.purchase_date);
   if (!purchaseDate) throw new InputError("invalid purchase_date");
-  // A plan is a contract in the card's billing frame: written in that currency.
-  const currency = cardPlanCurrency(accountId);
+  // A plan is a contract in its statement's currency, one the card bills in.
+  const currency = requireCardCurrency(input.currency ?? cardBillingCurrency(accountId), accountId, "cuota plan");
   const principal = planTotalInCurrency(input.total_amount, currency);
   const cuotas = Math.trunc(input.cuotas_totales);
   if (cuotas <= 0) throw new InputError("principal and cuotas must be positive");
@@ -143,11 +150,12 @@ export function updateManualCcInstallmentPurchase(
 ): void {
   const row = db
     .prepare(
-      `SELECT id, source, purchase_date FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
+      `SELECT id, source, purchase_date, currency FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
     )
-    .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null } | undefined;
+    .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null; currency: string } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be edited");
+  if (patch.currency != null && patch.currency !== row.currency) throw new InputError("a plan's currency cannot change");
   if (feedCreatedPlanIds().has(purchaseId)) throw new InputError("the bank's listing states this purchase's cuotas: it cannot be edited");
   // A plan converted from a line (its line on its flow) takes its day, principal and merchant from
   // the line: only the count is the plan's own.
@@ -171,7 +179,8 @@ export function updateManualCcInstallmentPurchase(
   }
   if (patch.total_amount != null) {
     fields.push("total_amount = ?");
-    params.push(planTotalInCurrency(patch.total_amount, cardPlanCurrency(accountId)));
+    // In the plan's own currency.
+    params.push(planTotalInCurrency(patch.total_amount, row.currency));
   }
   if (patch.cuotas_totales != null) {
     fields.push("cuotas_totales = ?");
@@ -199,7 +208,7 @@ export function updateManualCcInstallmentPurchase(
 
 const selStatementLineForConvert = db.prepare(`
   SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency,
-         l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group
+         l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group, s.currency AS statement_currency
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id
   WHERE l.id = ?
@@ -225,22 +234,27 @@ export function convertStatementLineToInstallmentPurchase(
         cuota_purchase_kind: CcCuotaPurchaseKind | null;
         account_id: number;
         card_group: string | null;
+        statement_currency: string;
       }
     | undefined;
 
   if (!line) throw new InputError("statement line not found");
+  if (line.currency !== line.statement_currency) {
+    throw new Error(
+      `card line ${lineId} is in ${line.currency.toUpperCase()}, its statement in ${line.statement_currency.toUpperCase()}: a line is in its statement's currency`
+    );
+  }
   if (line.account_id !== accountId) throw new InputError("line does not belong to this account");
   if (line.installment_flag !== 0) throw new InputError("line is already an installment line");
-  // A plan is a contract in the card's billing frame, on a card whose issuer sells in cuotas: only a
-  // charge in that currency converts.
+  // A plan is a contract in its statement's currency, on a card whose issuer sells in cuotas: a
+  // charge converts in the line's own currency (its statement's, one the card bills in).
   const issuerSlug = ccIssuerSlugForMasterAccount(accountId);
   const issuer = ccIssuerBySlug(issuerSlug);
   if (!issuer) throw new Error(`card ${accountId}: unknown issuer «${issuerSlug}»`);
   if (!issuer.installments) throw new InputError("this card has no purchases in cuotas");
   const amount = line.amount;
-  if (line.currency !== cardPlanCurrency(accountId) || amount == null || amount <= 0) {
-    throw new InputError("only a charge in the card's billing currency can be paid in cuotas");
-  }
+  if (amount == null || amount <= 0) throw new InputError("only a charge can be paid in cuotas");
+  requireCardCurrency(line.currency, accountId, "convert a line to cuotas");
 
   const purchaseDateIso =
     parseDdMmYyToIso(line.transaction_date ?? "") ??
@@ -270,6 +284,7 @@ export function convertStatementLineToInstallmentPurchase(
       {
         purchase_date: purchaseDateIso,
         total_amount: amount,
+        currency: line.currency,
         cuotas_totales: cuotas,
         merchant: line.merchant ?? undefined,
         card_group: line.card_group ?? undefined,

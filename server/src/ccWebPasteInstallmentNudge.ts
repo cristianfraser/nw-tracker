@@ -78,7 +78,8 @@ function nudgeInSession(accountId: number, parsedLines: readonly CcListingLine[]
       accountId,
       line.merchant,
       line.transaction_date,
-      amountClp
+      amountClp,
+      line.currency
     );
     if (!match || nudged.has(match.id)) continue;
 

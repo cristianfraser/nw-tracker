@@ -112,28 +112,40 @@ export function assertCardFrameIsHome(accountId: number, where: string): void {
 }
 
 /**
- * The currency a cuota plan of the card is a contract in: its billing frame
- * ({@link cardBillingCurrency}). Every plan row of the card — the plan, its stored cuotas, its
- * prepayment — and every facturado payment charge on it states this currency (migration 396).
+ * Throws unless `currency` is the card's billing frame ({@link cardBillingCurrency}): for what works
+ * only within one frame — a facturado payment charge, a card-to-card transfer, a financing link's
+ * pool (a facturado is paid in the paid card's frame, docs/card-statement-streams-plan.md §C). `what`
+ * names the caller. Returns the currency.
  */
-export function cardPlanCurrency(accountId: number): string {
-  return cardBillingCurrency(accountId);
-}
-
-/**
- * Throws unless `currency` is the card's plan currency (its billing frame): a plan, a cuota, a
- * plan prepayment or a facturado payment charge in any other currency is not a contract the card
- * bills — the writer refuses it, and a reader summing plan amounts into a frame figure refuses a
- * row on file that is not one. `what` names the caller. Returns the currency.
- */
-export function requirePlanCurrency(
+export function requireFrameCurrency(
   accountId: number,
   currency: string,
   what: string,
   frame: string = cardBillingCurrency(accountId)
 ): string {
   if (currency === frame) return currency;
-  throw new Error(
-    `${what}: card ${accountId} bills in ${frame.toUpperCase()} — a cuota plan amount in ${currency.toUpperCase()} is not in its frame`
-  );
+  throw new Error(`${what}: card ${accountId} bills in ${frame.toUpperCase()} — an amount in ${currency.toUpperCase()} is not in its frame`);
 }
+
+/**
+ * The currencies the card's cuota plans are in (docs/card-statement-streams-plan.md §C: a plan's
+ * currency is its statement's), in stream order (`cardStreams`: the frame first). A plan in a
+ * currency none of the card's streams is in throws.
+ */
+export function cardPlanCurrencies(accountId: number): string[] {
+  const stored = (stmtPlanCurrencies.all(accountId) as { currency: string }[]).map((r) => r.currency);
+  if (stored.length === 0) return [];
+  const streams = cardStreams(accountId).map((s) => s.currency);
+  for (const c of stored) {
+    if (!streams.includes(c)) throw new Error(`Account ${accountId}: a cuota plan in ${c.toUpperCase()}, a currency none of the card's streams is in`);
+  }
+  return streams.filter((c) => stored.includes(c));
+}
+
+/** {@link cardPlanCurrencies} after the frame's: the streams whose plans convert into the frame. */
+export function cardNonFramePlanCurrencies(accountId: number): string[] {
+  const frame = cardBillingCurrency(accountId);
+  return cardPlanCurrencies(accountId).filter((c) => c !== frame);
+}
+
+const stmtPlanCurrencies = db.prepare(`SELECT DISTINCT currency FROM cc_installment_purchases WHERE account_id = ?`);

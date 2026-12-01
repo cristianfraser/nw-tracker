@@ -19,7 +19,6 @@ import { listCcStatementsForAccount, type CcStatementRow } from "../ccStatements
 import { isStatementSourceKind } from "../ccStatementSourceKind.js";
 import { billingMonthForManualLedgerPurchase, nextPeriodStartIsoForBillingMonth, pdfClosedBillingMonthsForAccount } from "./facturacion.js";
 import { parseOpenWebPasteBucket } from "./openWebPasteSource.js";
-import { cardBillingCurrency } from "./cardCurrencies.js";
 import { closedPeriodIsoRange, planBucketSettlement, type BucketSettlementLine } from "../ccOpenWebPastePdfReconcile.js";
 import { listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
@@ -62,7 +61,6 @@ export function settleBucketsOfStatementsNotComing(accountId: number): CcBuckets
   const closed = pdfClosedBillingMonthsForAccount(accountId);
   const openBm = billingMonthForManualLedgerPurchase(accountId);
   if (openBm == null) return out;
-  const planCurrency = cardBillingCurrency(accountId);
 
   for (const bucket of candidates) {
     const { month, currency } = parseOpenWebPasteBucket(bucket.source_pdf)!;
@@ -76,7 +74,7 @@ export function settleBucketsOfStatementsNotComing(accountId: number): CcBuckets
     if (lines.length === 0) continue;
     const closedPeriod = closedPeriodIsoRange(monthStatements);
     if (closedPeriod == null) continue;
-    const settled = settleOne(accountId, bucket, month, currency, lines, monthStatements, statements, closedPeriod, openBm, planCurrency, out);
+    const settled = settleOne(accountId, bucket, month, currency, lines, monthStatements, statements, closedPeriod, openBm, out);
     if (settled) {
       out.settled.push({ billing_month: month, currency, close: closedPeriod.to, evidence: evidenceOf(monthStatements) });
     }
@@ -100,7 +98,6 @@ function settleOne(
   statements: readonly CcStatementRow[],
   closedPeriod: { from: string; to: string },
   openBm: string,
-  planCurrency: string,
   out: CcBucketsNotComingResult
 ): boolean {
   const byId = new Map(lines.map((l) => [l.id, l]));
@@ -122,8 +119,7 @@ function settleOne(
     planted: new Map(listPlantedPaymentLines(accountId).map((p) => [p.line_id, p])),
     prepaymentRoles,
     cuotaPurchaseKind: (id) => byId.get(id)?.cuota_purchase_kind ?? null,
-    planCurrency,
-    planCoversOneShot: (merchant, iso, amount) => findPlanForOneShotLine(accountId, merchant, iso, amount) != null,
+    planCoversOneShot: (merchant, iso, amount, currency) => findPlanForOneShotLine(accountId, merchant, iso, amount, currency) != null,
     documentPlans: [],
     lineKind: (id) => requireStoredCardLineKind(byId.get(id)?.kind, id),
     pendingPrepaymentCreditsClp,

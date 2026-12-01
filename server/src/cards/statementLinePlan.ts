@@ -77,7 +77,7 @@ export type PlanLineColumns = BucketSettlementLine & {
   nro_cuota_current: number | null;
   nro_cuota_total: number | null;
   parser_row_id: string | null;
-  /** The peso figure the plan matchers read (`listOneShotLinesForAccount`): one-shot, positive, else null. */
+  /** The figure the plan matchers read (`listOneShotLinesForAccount`), in the line's `currency`: one-shot, positive, else null. */
   plan_match_amount_clp: number | null;
 };
 
@@ -163,8 +163,6 @@ export type CardStatementLinePlanInput = {
   /** The plans before the write (`listPlansForLineMatching`) and after the ledger merge (with the document's). */
   plans_before: CardPlanForMatching[];
   plans_after: CardPlanForMatching[];
-  /** The currency the card's plans are contracts in (its billing frame, `cardPlanCurrency`). */
-  plan_currency: string;
   /** Plan id → the line it was converted from. */
   plan_source_lines: [number, number][];
   closed_months: PlanClosedMonth[];
@@ -241,7 +239,7 @@ export type CardPlanRemove = {
    * `covered_by_plan` by a plan the documents bring (a cuota-tagged bucket line): the plan's facts,
    * since its id is only known once the ledger merge writes it.
    */
-  plan_facts?: Pick<CardPlanForMatching, "purchase_date" | "total_amount" | "cuotas_totales" | "merchant" | "twin_index">;
+  plan_facts?: Pick<CardPlanForMatching, "purchase_date" | "total_amount" | "currency" | "cuotas_totales" | "merchant" | "twin_index">;
   /**
    * Why a pairing that could have kept the row's flow did not: its re-import identity group has
    * another count of document lines (`counts_differ`), or a second-chance pairing found several
@@ -409,12 +407,15 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         }
       }
       const iso = line.date_iso;
-      if (!line.installment_flag && line.amount_clp > 0) {
-        const planOnFile = findPlanAmong(input.plans_before, line.merchant, iso, line.amount_clp);
+      // A plan on file in the line's currency (a plan is a contract in its statement's currency).
+      if (!line.installment_flag && line.plan_match_amount_clp != null) {
+        const planOnFile = findPlanAmong(input.plans_before, line.merchant, iso, line.plan_match_amount_clp, line.currency);
         if (planOnFile) {
           skips.set(refOf(doc), { doc, why: "plan_on_file", plan_id: planOnFile.id });
           return;
         }
+      }
+      if (!line.installment_flag && line.amount_clp > 0) {
         const twin = keys.some((k) => k.includes("#dup"));
         if (!twin && iso) {
           const candidates = onFile
@@ -462,6 +463,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       merchant: l.merchant,
       purchase_date_iso: linePurchaseIso(l),
       amount_clp: l.plan_match_amount_clp!,
+      currency: l.currency,
     }));
   const superseded = supersededLinesLessPlanSources(
     oneShotLinesSupersededAmong(oneShots, input.plans_after),
@@ -548,8 +550,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       planted,
       prepaymentRoles,
       cuotaPurchaseKind: (id) => live.get(id)?.cuota_purchase_kind ?? null,
-      planCurrency: input.plan_currency,
-      planCoversOneShot: (merchant, iso, amount) => findPlanAmong(input.plans_after, merchant, iso, amount) != null,
+      planCoversOneShot: (merchant, iso, amount, currency) => findPlanAmong(input.plans_after, merchant, iso, amount, currency) != null,
       documentPlans: input.plans_after.filter((p) => !planIdsBefore.has(p.id) && !plansTaken.has(p.id)),
       lineKind: (id) => {
         const l = live.get(id);
@@ -962,7 +963,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     if (why === "settled_by_statement" && !settledFrom.has(id)) {
       why = restated.some((x) => x.from === id)
         ? "another_shape"
-        : tagged || findPlanAmong(input.plans_after, line.merchant, linePurchaseIso(line) ?? "", Math.abs(Math.trunc(line.amount ?? 0)))
+        : tagged || findPlanAmong(input.plans_after, line.merchant, linePurchaseIso(line) ?? "", Math.abs(line.amount ?? 0), line.currency)
           ? "covered_by_plan"
           : "not_annullable";
     }
@@ -976,6 +977,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
             plan_facts: {
               purchase_date: tagged.purchase_date,
               total_amount: tagged.total_amount,
+              currency: tagged.currency,
               cuotas_totales: tagged.cuotas_totales,
               merchant: tagged.merchant,
               twin_index: tagged.twin_index,

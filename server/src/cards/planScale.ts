@@ -1,7 +1,7 @@
 /**
  * The two places a card amount meets a fixed number (docs/card-billing-frame-plan.md, wave 4): a
- * matcher's absolute tolerance or floor, and a plan key's total. A plan is a contract in its card's
- * frame currency (`cardPlanCurrency`), so both are stated per currency scale here, once.
+ * matcher's absolute tolerance or floor, and a plan key's total. A plan is a contract in its
+ * currency (its statement's, any the card bills in), so both are stated per currency scale here, once.
  */
 import { planKeyTotal } from "../expenseKeys.js";
 import { currencyMinorDigits } from "../displayUnits.js";
