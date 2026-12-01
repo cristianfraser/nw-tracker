@@ -246,12 +246,16 @@ function NoteLine({ item }: { item: UpcomingNoteDto }) {
   const { t } = useTranslation();
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date) : null;
-  const kindWord = t(`calendar.kinds.${item.kind}`);
-  const hint = [kindWord, item.name, detail].filter((s) => s != null).join(" · ");
+  const hint = [t(`calendar.kinds.${item.kind}`), item.name, detail].filter((s) => s != null).join(" · ");
+  // A delivery is its parcel and the store; a close says «Close» before the card (the full kind on hover).
   const label = (
     <span title={hint} className={styles.noteLabel}>
-      {item.kind === "delivery" ? <PackageIcon size={11} className={styles.noteIcon} /> : null}
-      {kindWord} · {item.name}
+      {item.kind === "delivery" ? (
+        <PackageIcon size={11} className={styles.noteIcon} aria-label={t("calendar.kinds.delivery")} />
+      ) : (
+        `${t("dashboard.ccUpcoming.closeShort")} · `
+      )}
+      {item.name}
     </span>
   );
   return (

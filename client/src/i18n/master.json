@@ -1603,6 +1603,10 @@
         "en": "by the",
         "es": "hasta el"
       },
+      "closeShort": {
+        "en": "Close",
+        "es": "Cierre"
+      },
       "dueTodayHint": {
         "en": "Last day to pay: today.",
         "es": "Último día de pago: hoy."
