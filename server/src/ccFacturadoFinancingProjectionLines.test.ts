@@ -318,7 +318,7 @@ describe("ccFacturadoFinancingProjection", () => {
     expect(MONTHS.reduce((s, m) => s + monthGastos(by_month, m), 0)).toBe(F);
   });
 
-  it("cuotas the financed card billed that month are not interest; a peso per cuota is rounding", () => {
+  it("cuotas the financed card billed that month are not interest; any peso above the facturado is", () => {
     // ·0101 August 2026: facturado 1.xxx.xxx = purchases 1.xxx.xxx + 3x.xxx of the card's own
     // cuotas; paid by one 3-cuota Santander purchase whose cuotas sum to the facturado.
     const PURCHASES = 1_566_160;
@@ -341,9 +341,9 @@ describe("ccFacturadoFinancingProjection", () => {
     expect(gapOf(exact)).toBe(0);
     const { by_month } = aggregateGastosFromLines(exact, CATS, "split");
     expect(MONTHS.reduce((s, m) => s + monthGastos(by_month, m), 0)).toBe(PURCHASES);
-    // Σ cuotas == facturado + 3 (one peso per cuota): still rounding.
-    expect(gapOf(build([532_976, 532_976, 532_975]))).toBe(0);
-    // Σ cuotas == facturado + 4: interest, carried as bills.
+    // A plan without interest bills its principal exactly (its last cuota absorbs the split's
+    // remainder), so one peso above the facturado is interest, carried as bills.
+    expect(gapOf(build([532_975, 532_975, 532_975]))).toBe(1);
     expect(gapOf(build([532_976, 532_976, 532_976]))).toBe(4);
     // Partly financed (Σ cuotas < facturado): nothing to show.
     expect(gapOf(build([500_000, 500_000, 500_000]))).toBe(0);

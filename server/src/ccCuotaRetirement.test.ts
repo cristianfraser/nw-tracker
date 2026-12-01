@@ -42,6 +42,21 @@ describe("computeCuotaRetirements", () => {
     expect(retired_on_by_month.get("2026-01")).toBe("2026-01-31");
   });
 
+  it("a payment claims a facturación wholly only when it equals it to the coin", () => {
+    const months = [
+      month({ month: "2026-01", cuota: 100_000, pay_by_iso: "2026-02-10", close_iso: "2026-01-22", facturado: 900_000 }),
+      month({ month: "2026-02", cuota: 200_000, pay_by_iso: "2026-03-10", close_iso: "2026-02-23", facturado: 500_000 }),
+    ];
+    // Exactly February's facturado: it pays February, whose cuota retires.
+    const exact = computeCuotaRetirements(months, [{ iso: "2026-02-25", amount: 500_000 }], 0);
+    expect(exact.retired_on_by_month.get("2026-02")).toBe("2026-02-25");
+    expect(exact.retired_on_by_month.has("2026-01")).toBe(false);
+    // A peso off is no exact payment: it pays oldest first, retiring January's cuota instead.
+    const off = computeCuotaRetirements(months, [{ iso: "2026-02-25", amount: 499_999 }], 0);
+    expect(off.retired_on_by_month.get("2026-01")).toBe("2026-02-25");
+    expect(off.retired_on_by_month.has("2026-02")).toBe(false);
+  });
+
   it("a late payment retires late — evidence outranks the pay-by", () => {
     const { drops, retired_on_by_month } = computeCuotaRetirements(
       [month({ month: "2026-01", cuota: 100_000, pay_by_iso: "2026-02-10", close_iso: "2026-01-22", facturado: 900_000 })],

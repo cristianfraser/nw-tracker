@@ -146,9 +146,6 @@ export function frameFacturadoByCloseIso(accountId: number): Map<string, number>
   );
 }
 
-/** A payment within this many coins of a facturado pays it exactly. */
-const EXACT_MATCH_TOL_COINS = 2;
-
 /**
  * Pure retirement computation — see the module doc for the attribution rules. `minorDigits`: the
  * frame currency's (0 for pesos, 2 for dollars); the arithmetic runs in its smallest coin.
@@ -185,7 +182,8 @@ export function computeCuotaRetirements(
     if (m.cuotaLeft <= 0) m.evidenceRetiredOn = iso;
   };
 
-  // Pass 1 — exact facturado matches claim their facturación wholly.
+  // Pass 1 — a payment equal to a facturado to the coin claims that facturación wholly (no band:
+  // none of the 234 real payments sat 1–2 coins off one, 2026-11-30).
   const exactMatched = new Set<(typeof pays)[number]>();
   for (const p of pays) {
     const m = ms.find(
@@ -193,7 +191,7 @@ export function computeCuotaRetirements(
         x.closeIso != null &&
         x.closeIso <= p.iso &&
         x.capacityLeft > 0 &&
-        Math.abs(x.capacityLeft - p.coins) <= EXACT_MATCH_TOL_COINS
+        x.capacityLeft === p.coins
     );
     if (!m) continue;
     exactMatched.add(p);

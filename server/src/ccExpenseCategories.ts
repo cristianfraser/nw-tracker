@@ -17,13 +17,15 @@ import {
   expenseKeyKind,
   isInstallmentContractKind,
   parseExpenseKey,
-  printedCuotaFitsPlanTotal,
   type ExpenseKey,
 } from "./expenseKeys.js";
+import { printedCuotaFitsPlan } from "./cards/cuotaSplit.js";
+import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
+import { sameCoin } from "./matching/money.js";
 import { lineCuotaClpSql } from "./cards/lineAmountSql.js";
 import { cardPlanCurrency } from "./cards/cardCurrencies.js";
-import { planKeyTotalIn, pesoScaledCardThreshold } from "./cards/planScale.js";
-import { HOME_CURRENCY, currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { planKeyTotalIn } from "./cards/planScale.js";
+import { HOME_CURRENCY, currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
 /** Where a charge a document shows is a subscription's lands when nothing else categorizes it. */
@@ -615,13 +617,29 @@ function purchaseDateIsoFromLine(ctx: CcStatementLineExpenseCtx): string | null 
   );
 }
 
-/** Two printed cuotas agree (2 %, at least the plan tolerance of 500 pesos): both are the lines' pesos (`lineCuotaClpSql`). */
-function cuotaAmountMatches(a: number | null, b: number | null): boolean {
-  if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) {
-    return a === b;
+/**
+ * Whether a candidate line's printed cuota (`row`) is a cuota of the plan whose cuota line printed
+ * `anchor`, both the lines' pesos (`lineCuotaClpSql`): the same cuota to the peso, or — the anchor's
+ * plan total known (`plan.total`, a peso plan: the card's plan currency) — both cuotas of that plan
+ * (`printedCuotaFitsPlan`): amounts the issuer's split of its total gives (the regular cuota or the
+ * last, which absorbs up to N − 1 pesos of remainder) or cuotas statements printed for the anchor's
+ * plan (`plan.planId`; an interest plan's cuotas are no split of its total). Never a band.
+ */
+function cuotaAmountMatches(
+  anchor: number | null,
+  row: number | null,
+  plan: { accountId: number; total: number | null; cuotas: number; planId: number | null }
+): boolean {
+  if (anchor == null || row == null || !Number.isFinite(anchor) || !Number.isFinite(row) || anchor <= 0 || row <= 0) {
+    return anchor === row;
   }
-  const tol = Math.max(pesoScaledCardThreshold(500, HOME_CURRENCY), Math.round(0.02 * a));
-  return Math.abs(a - b) <= tol;
+  if (sameCoin(anchor, row, HOME_CURRENCY)) return true;
+  if (plan.total == null || !isHomeCurrency(cardPlanCurrency(plan.accountId))) return false;
+  const split = ccCuotaSplitForAccount(plan.accountId);
+  const printedCuotas = plan.planId == null ? [] : printedCuotasOfPlan(plan.planId);
+  const facts = { total: plan.total, cuotas: plan.cuotas, split, printedCuotas };
+  const digits = currencyMinorDigits(HOME_CURRENCY);
+  return printedCuotaFitsPlan(facts, anchor, digits) && printedCuotaFitsPlan(facts, row, digits);
 }
 
 export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatementLineExpenseCtx | null {
@@ -678,10 +696,10 @@ export type StatementLineCuota = { amount: number | null | undefined; currency: 
  *    statement was matched to the ledger) — exact;
  * 2. identity, when every plan that matches carries one total
  *    (by identity: date, merchant, cuota count) — twin plans of identical purchases share it;
- * 3. among same-identity plans of different totals, the unique plan whose monthly cuota (total ÷
- *    cuotas) is the line's printed cuota, read in the line's own currency, which must be the
- *    plan's (the card's frame), within one coin of rounding — a peso, a cent
- *    (`printedCuotaFitsPlanTotal`).
+ * 3. among same-identity plans of different totals, the unique plan of which the line's printed cuota
+ *    is one cuota, read in the line's own currency, which must be the plan's (the card's frame): one
+ *    of the amounts the issuer's split of its total gives (the regular cuota or the last), or one of
+ *    the cuotas statements printed for it — to the coin (`printedCuotaFitsPlan`).
  *
  * Null otherwise → the legacy no-total key. Every caller that stamps `installment_total_clp` on a
  * statement line must go through here, so the stamped total and the resolved key agree.
@@ -709,10 +727,11 @@ export function installmentLedgerTotalForStatementLine(args: {
   if (totals.length === 1) return totals[0]!.total;
   const cuota = args.lineCuota.amount;
   if (totals.length > 1 && cuota != null && Number.isFinite(cuota) && cuota > 0) {
+    const split = ccCuotaSplitForAccount(args.accountId);
     const byCuota = totals.filter(
       (t) =>
         t.currency === args.lineCuota.currency &&
-        printedCuotaFitsPlanTotal(planKeyTotalIn(t.total, t.currency), cuotas, cuota, currencyMinorDigits(t.currency))
+        printedCuotaFitsPlan({ total: t.total, cuotas, split, printedCuotas: t.printed_cuotas }, cuota, currencyMinorDigits(t.currency))
     );
     if (byCuota.length === 1) return byCuota[0]!.total;
   }
@@ -772,25 +791,37 @@ function installmentLedgerTotalsForIdentity(
   purchaseDateIso: string,
   cuotasTotales: number,
   merchantKey: string
-): { total: number; currency: string }[] {
+): { total: number; currency: string; printed_cuotas: number[] }[] {
   const rows = db
     .prepare(
-      `SELECT total_amount, currency, merchant FROM cc_installment_purchases
+      `SELECT id, total_amount, currency, merchant FROM cc_installment_purchases
        WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
        ORDER BY id`
     )
     .all(accountId, purchaseDateIso, cuotasTotales) as {
+    id: number;
     total_amount: number;
     currency: string;
     merchant: string | null;
   }[];
-  const byTotal = new Map<string, { total: number; currency: string }>();
+  const byTotal = new Map<string, { total: number; currency: string; printed_cuotas: number[] }>();
   for (const r of rows) {
     if (normalizeCcExpenseMerchantKey(r.merchant) !== merchantKey) continue;
     const total = roundToCurrency(r.total_amount, r.currency);
-    byTotal.set(`${r.currency}|${total}`, { total, currency: r.currency });
+    const entry = byTotal.get(`${r.currency}|${total}`) ?? { total, currency: r.currency, printed_cuotas: [] };
+    entry.printed_cuotas.push(...printedCuotasOfPlan(r.id));
+    byTotal.set(`${r.currency}|${total}`, entry);
   }
   return [...byTotal.values()];
+}
+
+/** The cuota amounts the statements printed for a plan (its indexed `cc_installment_payments`), in its currency. */
+function printedCuotasOfPlan(planId: number): number[] {
+  return (
+    db.prepare(`SELECT amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`).all(planId) as {
+      amount: number;
+    }[]
+  ).map((r) => r.amount);
 }
 
 /** Statement line ids that share one installment purchase (cuotas 1..N). */
@@ -941,7 +972,14 @@ function listInstallmentSiblingCandidatesByIdentity(
       parser_row_id: null,
     };
     if (purchaseDateIsoFromLine(rowCtx) !== purchaseIso) continue;
-    if (!cuotaAmountMatches(anchorCuota, row.valor_cuota_mensual_clp)) continue;
+    if (!cuotaAmountMatches(anchorCuota, row.valor_cuota_mensual_clp, {
+        accountId: ctx.account_id,
+        total: ctx.installment_total_clp,
+        cuotas: cuotasTotal,
+        planId: ctx.ledger_plan?.id ?? null,
+      })) {
+      continue;
+    }
     out.push({ id: row.id, parser_row_id: row.parser_row_id });
   }
   return out.sort((a, b) => a.id - b.id);
@@ -957,7 +995,9 @@ function listInstallmentHHeuristicStatementLineIds(
   nroTotal: number,
   merchantKey: string,
   anchorCuotaClp: number | null | undefined,
-  applyCuotaAmountFilter: boolean
+  applyCuotaAmountFilter: boolean,
+  /** The anchor line's plan total (`installment_total_clp`) and plan, when known. */
+  anchorPlan: { total: number | null; planId: number | null } = { total: null, planId: null }
 ): number[] {
   const heuristicCtx: CcStatementLineExpenseCtx = {
     account_id: accountId,
@@ -998,7 +1038,12 @@ function listInstallmentHHeuristicStatementLineIds(
     if (purchaseDateIsoFromLine(rowCtx) !== purchaseIso) continue;
     if (
       applyCuotaAmountFilter &&
-      !cuotaAmountMatches(heuristicCtx.valor_cuota_mensual_clp, row.valor_cuota_mensual_clp)
+      !cuotaAmountMatches(heuristicCtx.valor_cuota_mensual_clp, row.valor_cuota_mensual_clp, {
+        accountId,
+        total: anchorPlan.total,
+        cuotas: nroTotal,
+        planId: anchorPlan.planId,
+      })
     ) {
       continue;
     }
@@ -1055,7 +1100,8 @@ export function listStatementLineIdsForPurchaseKey(
       key.cuotasTotal,
       key.merchantKey,
       Number.isFinite(cuotaClp as number) ? (cuotaClp as number) : null,
-      true
+      true,
+      { total: ctx.installment_total_clp, planId: ctx.ledger_plan?.id ?? null }
     );
     if (out.length > 0) return out;
     return listInstallmentPurchaseSiblingStatementLineIds(statementLineId);

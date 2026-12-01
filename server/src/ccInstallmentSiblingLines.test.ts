@@ -98,9 +98,11 @@ describe("installmentPurchaseSiblingStatementLines", () => {
   it("spreads nothing from a 00/N row whose look-alikes belong to two plans of different totals", () => {
     const row00 = line(stmt00!, { prid: "00", cur: 0, amount: 300_000, cuota: 100_000 });
     const a1 = line(stmtCuotas!, { prid: "a1", cur: 1, amount: 100_000, cuota: 100_000 });
-    const b1 = line(stmtCuotas!, { prid: "b1", cur: 1, amount: 100_300, cuota: 100_300 });
+    // Plan B (300.001 by Santander's half-up split: 100.000 + 100.000 + 100.001) prints the same
+    // first cuota as plan A, so its line looks like the 00/N row's purchase too.
+    const b1 = line(stmtCuotas!, { prid: "b1", cur: 1, amount: 100_000, cuota: 100_000 });
     const planA = plan(300_000, "a1", 100_000);
-    const planB = plan(300_900, "b1", 100_300);
+    const planB = plan(300_001, "b1", 100_000);
     clearAggregationCache();
     expect(installmentPurchaseSiblingStatementLines(row00)).toEqual({
       line_ids: [row00],

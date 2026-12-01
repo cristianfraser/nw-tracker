@@ -52,8 +52,11 @@ import {
 } from "./ccInstallmentInterest.js";
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
 import { cardPlanCurrency } from "./cards/cardCurrencies.js";
-import { currencyMinorDigits, currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
 import { pesoScaledCardThreshold } from "./cards/planScale.js";
+import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
+export { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
+import { sameCoin } from "./matching/money.js";
 
 type PurchaseRow = LedgerPlan;
 
@@ -248,24 +251,31 @@ export function cuotaProgressForPurchase(
   };
 }
 
-/** Float slack when comparing amounts already rounded to a coin. */
-const PLAN_AMOUNT_EPS = 1e-9;
-
 /**
- * How far below its principal the billed cuotas of a plan may sum and still settle it: 0,1 % of the
- * principal, at least the plan tolerance of 2.000 pesos (`pesoScaledCardThreshold`: 2,00 of a dollar or a euro).
+ * Whether billed cuotas summing to `sum` pay the plan's principal, to the coin: its total, or the
+ * principal its statements print (`printedPrincipal`, the amount every cuota line of the plan states
+ * — a 00/N row stores it too): a plan's stored total can be a coin off the principal printed
+ * beside its cuotas, and the issuer's cuotas sum to the printed one. A plan with interest bills more
+ * than its principal by design; it is settled by its cuota N (`ledgerInstallmentsPaid`), never by a
+ * sum.
  */
-function planSettledTolerance(principal: number, currency: string): number {
-  return Math.max(pesoScaledCardThreshold(2000, currency), roundToCurrency(principal * 0.001, currency));
+function cuotasPayPrincipal(sum: number, pr: PurchaseRow, printedPrincipal: number | null): boolean {
+  if (sameCoin(sum, pr.total_amount, pr.currency)) return true;
+  return printedPrincipal != null && sameCoin(sum, printedPrincipal, pr.currency);
 }
 
-/** Unindexed row counts toward full principal only when it completes the contract (not «00/N» preamble). */
+/**
+ * An unindexed row (a «03 CUOTAS COMERC» summary, no cuota number) bills the plan's last cuota when
+ * it completes the contract: the indexed cuotas reach N − 1, it is on or after their latest
+ * statement, and with them it pays the principal exactly ({@link cuotasPayPrincipal}). A «00/N»
+ * preamble bills nothing.
+ */
 function unindexedPaymentCompletesContract(
   pr: PurchaseRow,
   p: PaymentRow,
   payList: PaymentRow[],
   installmentCount: number,
-  principal: number,
+  printedPrincipal: number | null,
   referenceYm: string
 ): boolean {
   if (p.cuota_current != null && p.cuota_current > 0) return false;
@@ -292,22 +302,25 @@ function unindexedPaymentCompletesContract(
     if (!ym || ymCompare(ym, referenceYm) > 0) return sum;
     return sum + row.amount;
   }, 0);
-  return indexedSum + p.amount >= principal - planSettledTolerance(principal, pr.currency);
+  return cuotasPayPrincipal(indexedSum + p.amount, pr, printedPrincipal);
 }
 
 /**
- * Installments settled through prior statements (PAGADAS).
- * Indexed rows count when statement month is before the reference month, or same month with cuota > 1.
- * Cuota 1 on the current month's statement is still outstanding (plan not started yet).
+ * Installments settled through prior statements (PAGADAS): the highest cuota number billed through
+ * the reference month. The plan is settled (all N) when its cuota N is billed, or when its billed
+ * cuotas pay its principal exactly ({@link cuotasPayPrincipal}: an unindexed summary row billing the
+ * last cuota) — never within a band, which settled a plan whose last cuota is small a cuota early.
+ * `printedPrincipal`: the principal the plan's statements print (`ccInstallmentPrintedPrincipalByPlan`),
+ * null when none does.
  */
 export function ledgerInstallmentsPaid(
   pr: PurchaseRow,
   payList: PaymentRow[],
   referenceYm?: string,
-  split?: CcCuotaSplit
+  split?: CcCuotaSplit,
+  printedPrincipal: number | null = null
 ): number {
   const nowYm = referenceYm ?? currentCalendarYm();
-  const principal = pr.total_amount;
   const progress = installmentProgressPayments(payList);
   const totalPaid = payList.reduce((sum, p) => {
     if (p.cuota_current == null || p.cuota_current <= 0) return sum;
@@ -317,10 +330,10 @@ export function ledgerInstallmentsPaid(
     return sum;
   }, 0);
   const unindexedSettled = payList.reduce((sum, p) => {
-    if (!unindexedPaymentCompletesContract(pr, p, payList, pr.cuotas_totales, principal, nowYm)) return sum;
+    if (!unindexedPaymentCompletesContract(pr, p, payList, pr.cuotas_totales, printedPrincipal, nowYm)) return sum;
     return sum + p.amount;
   }, 0);
-  if (totalPaid + unindexedSettled >= principal - planSettledTolerance(principal, pr.currency)) return pr.cuotas_totales;
+  if (cuotasPayPrincipal(totalPaid + unindexedSettled, pr, printedPrincipal)) return pr.cuotas_totales;
 
   let paid = 0;
   for (const p of progress) {
@@ -340,7 +353,7 @@ export function ledgerInstallmentsPaid(
     if (!stmtYm || ymCompare(stmtYm, nowYm) > 0) continue;
     if (p.amount <= 0) continue;
     for (let i = 0; i < cuotaAmounts.length; i++) {
-      if (Math.abs(cuotaAmounts[i]! - p.amount) <= currencySmallestCoin(pr.currency) + PLAN_AMOUNT_EPS) {
+      if (sameCoin(cuotaAmounts[i]!, p.amount, pr.currency)) {
         paid = Math.max(paid, i + 1);
         break;
       }
@@ -358,9 +371,10 @@ export function planInstallmentsConsumed(
   pr: PurchaseRow,
   payList: PaymentRow[],
   referenceYm?: string,
-  split?: CcCuotaSplit
+  split?: CcCuotaSplit,
+  printedPrincipal: number | null = null
 ): number {
-  return ledgerInstallmentsPaid(pr, payList, referenceYm, split);
+  return ledgerInstallmentsPaid(pr, payList, referenceYm, split, printedPrincipal);
 }
 
 /**
@@ -377,26 +391,9 @@ export function cuotaAmountsForPurchase(pr: PurchaseRow, payList: PaymentRow[], 
   return amounts;
 }
 
-/**
- * Split principal into `n` cuotas by the issuer's rule, in the plan currency's smallest coin
- * (`minorDigits`: 0 for pesos, 2 for dollars): each cuota principal ÷ n rounded down to the coin
- * (`floor_last_absorbs`, the default) or half up (`round_half_up_last_absorbs`, Santander), the
- * last cuota absorbing what is left. In pesos that is whole-peso arithmetic; in dollars, cents.
- */
-export function splitPrincipalIntoCuotaAmounts(
-  principal: number,
-  installmentCount: number,
-  minorDigits: number,
-  split: CcCuotaSplit = "floor_last_absorbs"
-): number[] {
-  if (installmentCount <= 0 || principal <= 0) return [];
-  const coin = 10 ** minorDigits;
-  const minor = Math.round(principal * coin);
-  const share = minor / installmentCount;
-  const base = split === "round_half_up_last_absorbs" ? Math.floor(share + 0.5) : Math.floor(share);
-  const out = Array.from({ length: installmentCount }, () => base / coin);
-  out[installmentCount - 1] = (minor - base * (installmentCount - 1)) / coin;
-  return out;
+/** The principal the plan's statements print (`ccInstallmentPrintedPrincipalByPlan`); null when none does or they disagree. */
+function printedPrincipalOfPlan(accountId: number, planId: number): number | null {
+  return ccInstallmentPrintedPrincipalByPlan(accountId).principal.get(planId) ?? null;
 }
 
 type PurchaseInstallmentSchedule = {
@@ -419,8 +416,9 @@ function buildPurchaseInstallmentSchedule(
   if (n <= 0 || pr.total_amount <= 0) return null;
   const firstDueYm = purchaseFirstDueYm(pr, payList, accountId);
   const split = accountId != null ? ccCuotaSplitForAccount(accountId) : undefined;
-  const installmentsPaid = ledgerInstallmentsPaid(pr, payList, referenceYm, split);
-  const planSlotsConsumed = planInstallmentsConsumed(pr, payList, referenceYm, split);
+  const printedPrincipal = accountId != null ? printedPrincipalOfPlan(accountId, pr.id) : null;
+  const installmentsPaid = ledgerInstallmentsPaid(pr, payList, referenceYm, split, printedPrincipal);
+  const planSlotsConsumed = planInstallmentsConsumed(pr, payList, referenceYm, split, printedPrincipal);
   return {
     purchase: pr,
     firstDueYm,
@@ -1117,13 +1115,14 @@ export function ccInstallmentsDbApiPayload(accountId: number): {
     const principal = pr.total_amount;
     const sched = schedules.get(pr.id);
     const split = ccCuotaSplitForAccount(accountId);
+    const printedPrincipal = printedPrincipalOfPlan(accountId, pr.id);
     const installments_paid =
-      sched?.installmentsPaid ?? ledgerInstallmentsPaid(pr, payList, nowYm, split);
+      sched?.installmentsPaid ?? ledgerInstallmentsPaid(pr, payList, nowYm, split, printedPrincipal);
     const first_due_month = sched?.firstDueYm ?? purchaseFirstDueYm(pr, payList, accountId);
     const cuotaAmounts =
       sched?.cuotaAmounts ?? cuotaAmountsForPurchase(pr, payList, split);
     const planSlotsConsumed =
-      sched?.planSlotsConsumed ?? planInstallmentsConsumed(pr, payList, nowYm, split);
+      sched?.planSlotsConsumed ?? planInstallmentsConsumed(pr, payList, nowYm, split, printedPrincipal);
     const nextIndex = planSlotsConsumed;
     const cuota_clp =
       nextIndex < cuotaAmounts.length

@@ -44,6 +44,7 @@ describe("ccCrossImportDedupe", () => {
       merchant: "MERCADOPAGO*MIBICIO",
       twin_index: 0,
       source: "pdf",
+      cuota_split: "round_half_up_last_absorbs" as const,
     };
     expect(
       planMatchesOneShotLine(
@@ -83,6 +84,7 @@ describe("ccCrossImportDedupe", () => {
       merchant: "TGR",
       twin_index: 0,
       source: "pdf",
+      cuota_split: "round_half_up_last_absorbs" as const,
     };
     expect(
       planMatchesOneShotLine(purchase, "TGR", "2026-06-28", 92_918)

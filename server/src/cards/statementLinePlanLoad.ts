@@ -19,6 +19,7 @@ import {
 } from "../ccInstallmentLedgerMerge.js";
 import { canonicalLineDedupeKeys, storedCardLineAmounts, storedLineColumns } from "./statementStorage.js";
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
+import { ccCuotaSplitForAccount } from "../ccIssuerForAccount.js";
 import {
   dedupeInstallmentPurchaseLedgerRows,
   installmentPurchaseLedgerDedupeKey,
@@ -172,7 +173,7 @@ export function loadCardStatementLinePlanInput(
     if (fingerprints.has(fp)) continue;
     fingerprints.add(fp);
     // A plan a statement brings is a statement plan.
-    documentPlans.push({ ...plan, id: nextPlanId++, source: "pdf", currency: facts.currency });
+    documentPlans.push({ ...plan, id: nextPlanId++, source: "pdf", currency: facts.currency, cuota_split: ccCuotaSplitForAccount(accountId) });
   }
 
   const prepayment_roles: [number, PlanPrepaymentLineRole][] = [];

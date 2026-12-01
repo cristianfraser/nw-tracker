@@ -1,7 +1,6 @@
 import { cardLineFrameAmountAtStoredRate } from "./ccExpenseAmountClp.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { pesoScaledCardThreshold } from "./cards/planScale.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { sameCoin } from "./matching/money.js";
 
 /**
  * Santander wide-layout statements often list each installment twice: * a contract summary row (N/CUOTAS PRECIO, TRES CUOTAS PREC, NN CUOTAS COMERC)
@@ -130,11 +129,8 @@ export function redundantInstallmentSummaryLineIds(
       const cuota = installmentCuotaAmountClp(ln);
       if (cuota == null || cuota <= 0) continue;
       const stem = merchantStemForInstallmentDedupe(ln.merchant);
-      const hasCanonical = canonical.some(
-        (c) =>
-          stemsMatch(c.stem, stem) &&
-          Math.abs(c.cuota - cuota) <= Math.max(pesoScaledCardThreshold(500, frame), roundToCurrency(0.02 * c.cuota, frame))
-      );
+      // The summary bills the very cuota its canonical line prints on the statement: to the coin.
+      const hasCanonical = canonical.some((c) => stemsMatch(c.stem, stem) && sameCoin(c.cuota, cuota, frame));
       if (hasCanonical) redundant.add(ln.statement_line_id);
     }
   }

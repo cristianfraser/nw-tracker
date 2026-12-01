@@ -10,7 +10,7 @@ import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
 import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { planLineMoney } from "./cards/planLineMoney.js";
-import { currencyMinorDigits, currencySmallestCoin, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLineTypes.js";
 
 
@@ -270,9 +270,10 @@ export function applyCcFacturadoFinancingProjection(
     }
     const n = months.length;
     const totalCuotas = financingCuotaIdx.reduce((s, i) => s + amt(lines[i]!), 0);
-    // Interest = what the cuotas add on top of the facturado they paid; up to one peso per cuota
-    // is rounding (each cuota rounds on its own), and a facturado only partly financed (gap < 0)
-    // has no cost to show.
+    // Interest = what the cuotas add on top of the facturado they paid, to the coin: a plan without
+    // interest bills its principal exactly (the issuer's split lets the last cuota absorb the
+    // remainder, `splitPrincipalIntoCuotaAmounts`), so any gap above zero is interest; a facturado
+    // only partly financed (gap < 0) has no cost to show.
     const facturado = facturadoFor(link.financed_account_id, link.financed_billing_month);
     // A facturado paid partly in one charge (the matcher's `charges`, migration 297): the cuotas
     // financed only the rest, so each financed purchase spreads that share and keeps the remainder
@@ -407,8 +408,8 @@ export function applyCcFacturadoFinancingProjection(
       });
     }
 
-    // Financing interest gap as a `bills` line per month (up to one coin per cuota is rounding).
-    if (gap > n * currencySmallestCoin(frame)) {
+    // Financing interest gap as a `bills` line per month.
+    if (gap > 0) {
       const gapSlices = splitEvenlyInCoins(gap, n, frame);
       const anchor = lines[financedIdx[0]!]!;
       months.forEach((m, k) => {

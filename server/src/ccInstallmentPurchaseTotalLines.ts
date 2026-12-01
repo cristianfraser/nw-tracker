@@ -12,6 +12,7 @@ import {
   stableInstallmentHPurchaseKeyFromLedgerArgs,
 } from "./ccExpenseCategories.js";
 import { prepaidPlanIds } from "./ccPlanPrepaymentsRead.js";
+import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
 import {
   isInstallmentContractSummaryMerchant,
   isUnindexedInstallmentResumenLine,
@@ -135,7 +136,13 @@ function plainPurchaseLineAmountBlocksInstallmentMatch(
   if (ln.line_role !== "purchase") return false;
   if (isInstallmentContractSummaryMerchant(ln.merchant)) return false;
   if (isUnindexedInstallmentResumenLine(ln)) return false;
-  return !amountIsPrincipalOrOneCuota(installmentTotal, cuotasTotal, draftFrameAmount(ln), draftFrameCurrency(ln));
+  return !amountIsPrincipalOrOneCuota(
+    installmentTotal,
+    cuotasTotal,
+    draftFrameAmount(ln),
+    draftFrameCurrency(ln),
+    ccCuotaSplitForAccount(ln.account_id)
+  );
 }
 
 function findMatchingCuotaLine(

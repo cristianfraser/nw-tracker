@@ -21,12 +21,10 @@ import {
   type CardCanonicalStatement,
   type CardStatementUnverifiedLines,
 } from "nw-tracker-contracts";
-import { isHomeCurrency } from "./displayUnits.js";
+import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { sameCoin } from "./matching/money.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 import { lineHasPesoDollarView } from "./cards/lineAmountSql.js";
-
-const TOL_CLP = 1;
-const TOL_USD = 0.02;
 
 /**
  * A reconcile row: `currency` is the statement's — pesos, or the foreign currency of a foreign
@@ -221,8 +219,12 @@ export function sumParsedSectionsClp(rows: readonly CcReconcileRow[]): CcParsedS
   };
 }
 
-/** Sum movements for international USD statements (same line rules as {@link sumParsedSectionsClp}). */
+/**
+ * Sum movements for international statements, in the statement's foreign currency (same line rules
+ * as {@link sumParsedSectionsClp}); each sum rounded to that currency's coin.
+ */
 export function sumParsedSectionsUsd(rows: readonly CcReconcileRow[]): CcParsedSectionSums {
+  const currency = reconcileCurrencyFromRows(rows);
   const seenDedupe = new Set<string>();
   let operaciones = 0;
   let cargos_abonos = 0;
@@ -254,45 +256,19 @@ export function sumParsedSectionsUsd(rows: readonly CcReconcileRow[]): CcParsedS
   }
 
   return {
-    parsed_operaciones: Math.round(operaciones * 100) / 100,
+    parsed_operaciones: roundToCurrency(operaciones, currency),
     parsed_operaciones_credits: 0,
-    parsed_cargos_abonos: Math.round(cargos_abonos * 100) / 100,
+    parsed_cargos_abonos: roundToCurrency(cargos_abonos, currency),
     parsed_cuotas: 0,
     parsed_mid_period_payments: 0,
-    parsed_traspaso_nacional: Math.round(traspaso_nacional * 100) / 100,
+    parsed_traspaso_nacional: roundToCurrency(traspaso_nacional, currency),
   };
-}
-
-function closeEnough(a: number, b: number, tol: number): boolean {
-  return Math.abs(a - b) <= tol;
-}
-
-/**
- * Does the sum of parsed operaciones match the statement's own printed total?
- *
- * USD is held to the cent. Its line amounts are exact two-decimal values, so the sum must equal the
- * printed total — there is nothing to accumulate rounding from. The previous band allowed the larger
- * of 15% or a flat US$35 (and reached for `TOL_CLP`, one *peso*, as a dollar floor), which is wide
- * enough to swallow an entire line: statement ·0781 23/07/2026 imported short of its printed
- * TOTAL OPERACIONES by one small subscription charge — one of a same-day twin pair — without failing. On a
- * card whose USD side is mostly small subscriptions, almost any dropped line fell inside that band.
- *
- * CLP keeps its wider band: those amounts are whole pesos in the millions and the legacy layouts
- * genuinely round.
- */
-function closeEnoughOperaciones(actual: number, expected: number, currency: string): boolean {
-  if (!isHomeCurrency(currency)) return Math.abs(actual - expected) <= TOL_USD;
-  const pct = 0.03;
-  const floor = Math.min(5000, Math.max(500, Math.abs(expected) * pct));
-  const band = Math.max(TOL_CLP, floor, Math.abs(expected) * pct);
-  return Math.abs(actual - expected) <= band;
 }
 
 /**
  * The issuer whose «Monto total facturado» identity the statement follows: the one an
  * issuer-specific parser layout names (BCI Lider), else Santander's — the layout-less statements
- * (Santander, the CMR card's) reconcile by its candidates. The band is the issuer's
- * (`CC_ISSUERS[…].monto_facturado_tolerance_pct`).
+ * (Santander, the CMR card's) reconcile by its candidates.
  */
 function reconcileIssuerForRows(rows: readonly CcReconcileRow[]): CcIssuer {
   for (const r of rows) {
@@ -323,16 +299,18 @@ function isOcrScan(rows: readonly CcReconcileRow[]): boolean {
  * Reconciles one statement's parsed lines (`rows`, one currency) with the figures it prints
  * (`header`). The rule: wherever the statement prints a figure its lines can reproduce, the PARSED
  * LINES must reproduce it — a check of printed figures against each other is no evidence about
- * the parse (`reads_lines: false`) and never verifies a statement by itself.
+ * the parse (`reads_lines: false`) and never verifies a statement by itself. Every identity holds to
+ * the statement currency's coin (`sameCoin`: a peso, a cent), never within a band: replayed over
+ * every stored statement (2026-11-30), no statement whose checks are enforced needed one.
  *
  * - Pesos, «TOTAL OPERACIONES» printed (Santander, BCI's operaciones subtotal): the parsed
  *   operaciones, refunds netted, equal it to the peso, both ways (`operaciones_lines`) — a doubled
  *   reading of a line is as wrong as a lost one.
  * - Santander pesos, «Monto Total Facturado» printed: one of the bank's identities built from the
  *   parsed lines (operaciones — or the printed total once `operaciones_lines` holds it equal — plus
- *   the parsed section 3, with the saldo / previous period's carries) equals it within the issuer's
- *   band; never the header alone.
- * - BCI pesos: parsed operaciones + section 3 = Monto Total Facturado (the issuer's band).
+ *   the parsed section 3, with the saldo / previous period's carries) equals it; never the header
+ *   alone.
+ * - BCI pesos: parsed operaciones + section 3 = Monto Total Facturado.
  * - Foreign currency: the parsed operaciones equal the printed compras to the cent
  *   (`header_compras_vs_operaciones`); with no compras printed, the monto check reads the lines.
  *
@@ -366,7 +344,7 @@ export function reconcileBillingMonthMovements(
     const actual = parsed.parsed_operaciones + parsed.parsed_operaciones_credits;
     add({
       code: "operaciones_lines",
-      ok: closeEnough(actual, opPdf, TOL_CLP),
+      ok: sameCoin(actual, opPdf, currency),
       expected: opPdf,
       actual,
       delta: actual - opPdf,
@@ -378,10 +356,9 @@ export function reconcileBillingMonthMovements(
   if (currency === "clp" && monto != null && monto > 0) { // convention-ok: the Chilean issuers' national statement layout is in pesos; every other statement reconciles by the international layout
     if (bciLider) {
       const billed = parsed.parsed_operaciones + parsed.parsed_cargos_abonos;
-      const tol = Math.max(TOL_CLP, Math.abs(monto) * reconcileIssuer.monto_facturado_tolerance_pct);
       add({
         code: "monto_facturado",
-        ok: closeEnough(billed, monto, tol),
+        ok: sameCoin(billed, monto, currency),
         expected: monto,
         actual: billed,
         delta: billed - monto,
@@ -390,15 +367,8 @@ export function reconcileBillingMonthMovements(
       });
     } else {
       const saldo = header.saldo_anterior ?? 0;
-      let cargos = parsed.parsed_cargos_abonos;
+      const cargos = parsed.parsed_cargos_abonos;
       const pagado = header.monto_pagado_anterior;
-      if (
-        pagado != null &&
-        cargos !== 0 &&
-        Math.abs(Math.abs(cargos) - Math.abs(pagado)) <= Math.max(TOL_CLP, Math.abs(pagado) * 0.01)
-      ) {
-        cargos = 0;
-      }
       const pay = parsed.parsed_mid_period_payments;
       const montoPrev = header.monto_facturado_anterior;
       // The printed operaciones stand for the parsed ones only beside `operaciones_lines`, which
@@ -411,10 +381,9 @@ export function reconcileBillingMonthMovements(
         if (montoPrev != null && pagado != null) candidates.push(montoPrev + op + cargos + pagado);
       }
       const billed = candidates.reduce((best, c) => (Math.abs(c - monto) < Math.abs(best - monto) ? c : best));
-      const tol = Math.max(TOL_CLP, Math.abs(monto) * reconcileIssuer.monto_facturado_tolerance_pct);
       add({
         code: "monto_facturado",
-        ok: closeEnough(billed, monto, tol),
+        ok: sameCoin(billed, monto, currency),
         expected: monto,
         actual: billed,
         delta: billed - monto,
@@ -433,7 +402,7 @@ export function reconcileBillingMonthMovements(
       const expected = saldo + abono + compras + traspaso;
       // A card can bill interest and fees (section 3) on top of the purchases.
       const ok =
-        closeEnough(expected, deuda, TOL_USD) || closeEnough(expected + parsed.parsed_cargos_abonos, deuda, TOL_USD);
+        sameCoin(expected, deuda, currency) || sameCoin(expected + parsed.parsed_cargos_abonos, deuda, currency);
       add({
         code: "usd_balance",
         ok,
@@ -451,7 +420,7 @@ export function reconcileBillingMonthMovements(
   if (compras != null && compras > 0) {
     add({
       code: "header_compras_vs_operaciones",
-      ok: closeEnoughOperaciones(parsed.parsed_operaciones, compras, currency),
+      ok: sameCoin(parsed.parsed_operaciones, compras, currency),
       expected: compras,
       actual: parsed.parsed_operaciones,
       delta: compras - parsed.parsed_operaciones,
@@ -493,7 +462,7 @@ export function reconcileBillingMonthMovements(
     const best = candidates.reduce((a, b) => (Math.abs(b - monto) < Math.abs(a - monto) ? b : a));
     add({
       code: "monto_facturado",
-      ok: candidates.some((c) => closeEnough(c, monto, TOL_USD)),
+      ok: candidates.some((c) => sameCoin(c, monto, currency)),
       expected: monto,
       actual: best,
       delta: monto - best,
@@ -702,6 +671,11 @@ function findPdfAnchorForBillingMonth(
   return header;
 }
 
+/**
+ * The figures a statement's reconcile reads: the incoming document's own (`csvHeader`), else the
+ * stored statement's (`dbAnchor`). The incoming document wins for every figure it prints — a corrected
+ * re-send restates its total, and the copy on file still holds the old one until this write.
+ */
 export function mergeImportReconcileHeader(
   dbAnchor: CcReconcileHeader | null,
   csvHeader: CcReconcileHeader | null
@@ -716,7 +690,7 @@ export function mergeImportReconcileHeader(
       ? dbAnchor.compras_cargos
       : null;
   return {
-    monto_facturado: dbAnchor.monto_facturado ?? csvHeader.monto_facturado,
+    monto_facturado: csvHeader.monto_facturado ?? dbAnchor.monto_facturado,
     compras_cargos: csvHeader.compras_cargos ?? dbCompras,
     source_pdf: dbAnchor.source_pdf ?? csvHeader.source_pdf,
     saldo_anterior: csvHeader.saldo_anterior ?? dbAnchor.saldo_anterior,
@@ -729,10 +703,10 @@ export function mergeImportReconcileHeader(
   };
 }
 
-/** A header amount as the reconcile reads it: dollars to the cent, pesos whole; null when not printed. */
+/** A header amount as the reconcile reads it: a foreign currency to its coin, pesos whole; null when not printed. */
 function headerAmount(statement: CardCanonicalStatement, raw: number | null): number | null {
   if (raw == null) return null;
-  if (!isHomeCurrency(statement.currency)) return Number.isFinite(raw) ? Math.round(raw * 100) / 100 : null;
+  if (!isHomeCurrency(statement.currency)) return Number.isFinite(raw) ? roundToCurrency(raw, statement.currency) : null;
   const n = Math.trunc(raw);
   return n !== 0 ? n : raw === 0 ? 0 : null;
 }
@@ -745,10 +719,10 @@ function headerFromStatement(statement: CardCanonicalStatement | undefined): CcR
   const montoRaw = h.monto_facturado ?? 0;
   const comprasRaw = h.compras_cargos ?? 0;
   const usd = !isHomeCurrency(statement.currency);
-  const monto = usd ? (montoRaw > 0 ? Math.round(montoRaw * 100) / 100 : null) : Math.trunc(montoRaw) > 0 ? Math.trunc(montoRaw) : null;
+  const monto = usd ? (montoRaw > 0 ? roundToCurrency(montoRaw, statement.currency) : null) : Math.trunc(montoRaw) > 0 ? Math.trunc(montoRaw) : null;
   const compras = usd
     ? comprasRaw !== 0
-      ? Math.round(comprasRaw * 100) / 100
+      ? roundToCurrency(comprasRaw, statement.currency)
       : null
     : Math.trunc(comprasRaw) > 0
       ? Math.trunc(comprasRaw)

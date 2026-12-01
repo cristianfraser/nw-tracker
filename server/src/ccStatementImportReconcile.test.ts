@@ -69,14 +69,15 @@ describe("ccStatementImportReconcile", () => {
     expect(check?.delta).toBeCloseTo(14.07, 2);
   });
 
-  it("tolerates only cent-level rounding on a USD statement", () => {
-    const rows = [line({ currency: "usd", amount_clp: 0, amount_usd: 705.49, merchant: "APPLE.COM/BILL" })];
-    const result = reconcileBillingMonthMovements("2026-07", rows, {
-      monto_facturado: null,
-      compras_cargos: 705.5,
-      source_pdf: "test-usd.pdf",
-    });
-    expect(result.checks.find((c) => c.code === "header_compras_vs_operaciones")?.ok).toBe(true);
+  it("holds a USD statement's operaciones to the cent: one cent off fails", () => {
+    const at = (usd: number) =>
+      reconcileBillingMonthMovements("2026-07", [line({ currency: "usd", amount_clp: 0, amount_usd: usd, merchant: "APPLE.COM/BILL" })], {
+        monto_facturado: null,
+        compras_cargos: 705.5,
+        source_pdf: "test-usd.pdf",
+      }).checks.find((c) => c.code === "header_compras_vs_operaciones")?.ok;
+    expect(at(705.5)).toBe(true);
+    expect(at(705.49)).toBe(false);
   });
 
   it("counts duplicate merchant lines on the same statement toward monto", () => {
@@ -209,12 +210,12 @@ describe("ccStatementImportReconcile", () => {
 
   it("uses CSV rolling headers when DB anchor only has monto facturado", () => {
     const dbAnchor = {
-      monto_facturado: 736_434,
+      monto_facturado: 736_499,
       compras_cargos: null,
       source_pdf: "2020-12-22 estado de cuenta tarjeta 4141.pdf",
     };
     const csvHeader = {
-      monto_facturado: 736_434,
+      monto_facturado: 736_499,
       compras_cargos: null,
       source_pdf: "2020-12-22 estado de cuenta tarjeta 4141.pdf",
       monto_facturado_anterior: 452_984,

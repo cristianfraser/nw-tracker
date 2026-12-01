@@ -95,12 +95,6 @@ type CcIssuerDef = {
    */
   parser_layout_prefixes: readonly string[];
   /**
-   * The import-time reconcile's band for «Monto total facturado» against the parsed lines, as a
-   * share of the printed total (`ccStatementImportReconcile.ts`): BCI's identity is exact
-   * (operaciones + cargos), Santander's legacy layouts round.
-   */
-  monto_facturado_tolerance_pct: number;
-  /**
    * The merchant renderings the issuer adds that cross-source matching strips: BCI's statement
    * appends « (T)» and its web table «,CITY».
    */
@@ -131,7 +125,6 @@ export const CC_ISSUERS = [
     close_day_offset_days: 0,
     first_cuota: { cuota_comercio: "next_cycle", precio_contado: "purchase_cycle" },
     parser_layout_prefixes: [],
-    monto_facturado_tolerance_pct: 0.025,
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },
@@ -149,7 +142,6 @@ export const CC_ISSUERS = [
     close_day_offset_days: 1,
     first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
     parser_layout_prefixes: ["bci_lider"],
-    monto_facturado_tolerance_pct: 0.005,
     merchant_suffixes: "bci_terminal_and_city",
     facturado_paid_at_merchant_prefixes: ["RECAUDACION", "EXPRESS", "EXP LIDER", "HIP LIDER", "HIPER LIDER", "LIDER"],
   },
@@ -167,7 +159,6 @@ export const CC_ISSUERS = [
     close_day_offset_days: 1,
     first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
     parser_layout_prefixes: [],
-    monto_facturado_tolerance_pct: 0.025,
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },
@@ -188,7 +179,6 @@ export const CC_ISSUERS = [
     close_day_offset_days: 1,
     first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
     parser_layout_prefixes: [],
-    monto_facturado_tolerance_pct: 0.005,
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },
@@ -209,7 +199,6 @@ export const CC_ISSUERS = [
     close_day_offset_days: 1,
     first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
     parser_layout_prefixes: [],
-    monto_facturado_tolerance_pct: 0.005,
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },
@@ -231,7 +220,6 @@ export const CC_ISSUERS = [
     close_day_offset_days: 1,
     first_cuota: { cuota_comercio: "purchase_cycle", precio_contado: "purchase_cycle" },
     parser_layout_prefixes: [],
-    monto_facturado_tolerance_pct: 0.005,
     merchant_suffixes: null,
     facturado_paid_at_merchant_prefixes: [],
   },

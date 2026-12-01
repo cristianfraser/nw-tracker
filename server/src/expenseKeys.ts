@@ -109,19 +109,6 @@ export function planKeyTotal(amount: number, minorDigits: number): number {
   return Math.round(amount * 10 ** minorDigits);
 }
 
-/**
- * Whether a statement cuota line's printed cuota (`cuota`) is the monthly cuota of a plan whose
- * total is `totalMinor` (its key total, {@link planKeyTotal}) in `cuotas` cuotas, both in one
- * currency counted in `minorDigits`: total ÷ cuotas within one coin — a peso, a cent — of the
- * printed cuota. The third tier of a statement cuota line's plan total (same-identity plans of
- * different totals); the key resolver reads it the same way.
- */
-export function printedCuotaFitsPlanTotal(totalMinor: number, cuotas: number, cuota: number, minorDigits: number): boolean {
-  // A cuota stated in cents is read in whole cents (30,10 × 100 is not exactly 3010 in floats).
-  const cuotaMinor = minorDigits === 0 ? cuota : Math.round(cuota * 10 ** minorDigits);
-  return Math.abs(totalMinor / cuotas - cuotaMinor) <= 1;
-}
-
 export function buildExpenseKey(key: ExpenseKey): string {
   switch (key.kind) {
     case "installment_h": {

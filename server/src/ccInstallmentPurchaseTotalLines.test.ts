@@ -7,12 +7,16 @@ import {
   purchaseLineMatchesInstallmentPurchase,
   type InstallmentPurchaseRow,
 } from "./ccInstallmentPurchaseTotalLines.js";
+import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
+
+/** A card master (its issuer splits a plan into the cuotas a line is compared with). */
+const CARD = getVitestSantanderCcMasterAccountId()!;
 
 function line(partial: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
   return {
     source: "cc",
     statement_line_id: 1,
-    account_id: 32,
+    account_id: CARD,
     expense_month: "2024-12",
     billing_month: "2024-12",
     purchase_month: "2024-12",
@@ -120,7 +124,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
   it("matches installment purchases by merchant stem", () => {
     const pr: InstallmentPurchaseRow = {
       id: 1,
-      account_id: 32,
+      account_id: CARD,
       purchase_date: "2024-12-12",
       total_amount: 149_970,
       currency: "clp",

@@ -16,6 +16,7 @@ const plan = (over: Partial<CardPlanForMatching> = {}): CardPlanForMatching => (
   cuotas_totales: 3,
   merchant: "TIENDA EJEMPLO",
   twin_index: 0,
+  cuota_split: "floor_last_absorbs",
   ...over,
 });
 

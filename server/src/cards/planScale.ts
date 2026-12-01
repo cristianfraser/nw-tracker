@@ -8,9 +8,9 @@ import { currencyMinorDigits } from "../displayUnits.js";
 
 /**
  * A card threshold stated in pesos, in `currency` (the card's frame, or the currency of the line it
- * judges): the scale the card rules were tuned on — the 500 of two purchase amounts agreeing, the
- * 2.000 a plan's billed cuotas may fall short of its principal, the 10.000 below which a nota de
- * crédito annuls no purchase:
+ * judges): the scale the card rules were tuned on — the 500 of a listing amount agreeing with a
+ * statement's (`purchaseAmountsMatch`), the 10.000 below which a nota de crédito annuls no purchase.
+ * Cuotas and plan settlement are matched exactly, to the coin (`cards/cuotaSplit.ts`):
  *
  * - a currency counted in whole units (pesos): `pesos` exactly;
  * - a currency counted in cents (dollars, euros): `pesos` ÷ 1.000 — 0,50 / 2,00 / 10,00, about the

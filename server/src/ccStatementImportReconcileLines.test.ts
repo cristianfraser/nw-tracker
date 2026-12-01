@@ -253,18 +253,23 @@ describe("reconcile rows: cuotas and BCI", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("BCI: refuses lines over the operaciones subtotal even inside the monto band, and keeps the hard monto gate", () => {
+  it("BCI: refuses lines over the operaciones subtotal, and the monto identity holds to the peso", () => {
     const bci = (merchant: string, amount: number, id: string) =>
       row({ merchant, amount_clp: amount, parser_layout: "bci_lider_operaciones", row_id: id });
     const header = { monto_facturado: 200_000, compras_cargos: null, source_pdf: "vitest-bci.pdf", pdf_total_operaciones: 200_000 };
     const once = [bci("TIENDA UNO (T)", 150_000, "a"), bci("TIENDA DOS (T)", 50_000, "b")];
     expect(reconcileBillingMonthMovements("2036-07", once, header).ok).toBe(true);
 
-    // 800 more is inside BCI's 0,5% monto band: only the operaciones check sees it.
+    // 800 more fails both: the operaciones subtotal and the monto identity, each to the peso.
     const doubled = reconcileBillingMonthMovements("2036-07", [...once, bci("TIENDA TRES (T)", 800, "c")], header);
     expect(doubled.ok).toBe(false);
-    expect(doubled.checks.find((c) => c.code === "monto_facturado")?.ok).toBe(true);
+    expect(doubled.checks.find((c) => c.code === "monto_facturado")).toMatchObject({ ok: false, delta: 800 });
     expect(doubled.checks.find((c) => c.code === "operaciones_lines")).toMatchObject({ ok: false, delta: 800 });
+
+    // One peso off is off: no band on either identity.
+    const onePeso = reconcileBillingMonthMovements("2036-07", [once[0]!, bci("TIENDA DOS (T)", 50_001, "b")], header);
+    expect(onePeso.checks.find((c) => c.code === "monto_facturado")).toMatchObject({ ok: false, delta: 1 });
+    expect(onePeso.checks.find((c) => c.code === "operaciones_lines")).toMatchObject({ ok: false, delta: 1 });
 
     const lost = reconcileBillingMonthMovements("2036-07", [once[0]!], header);
     expect(lost.checks.find((c) => c.code === "monto_facturado")?.ok).toBe(false);
