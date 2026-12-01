@@ -87,7 +87,7 @@ function SplitBar({ bar, scale, loanCurrency }: { bar: DeptoPaymentBarDto; scale
   );
 }
 
-/** Prepaid vs invested today: two thin bars, then Δ and its % (tone by sign). */
+/** Prepaid vs invested today: two thin bars, then Δ (prepaid − invested) and its % (tone by sign: red when investing would have come out ahead). */
 function PrepayCell({ cell, unit, irr }: { cell: DeptoPrepayCellDto | undefined; unit: string; irr?: ReactNode }) {
   const { t } = useTranslation();
   if (!cell || cell.delta == null) return <span className={cn("mono", styles.r, styles.muted)}>—</span>;
@@ -106,7 +106,7 @@ function PrepayCell({ cell, unit, irr }: { cell: DeptoPrepayCellDto | undefined;
         </span>
         {irr}
       </span>
-      <span className={cn(styles.r, styles[toneOf(cell.delta) ?? "muted"])}>
+      <span className={cn(styles.r, styles[toneOf(cell.delta) ?? "muted"])} title={t("accountDetail.depto.prepayDeltaTitle")}>
         <span className={styles.line}>{signedMoney(cell.delta, unit)}</span>
         {cell.delta_pct != null ? <span className={styles.sub}>{pct1Signed(cell.delta_pct)}</span> : null}
       </span>
@@ -184,7 +184,7 @@ export function DeptoPaymentsList({
           <span className={styles.r}>{t("accountDetail.depto.colInterest")}</span>
           <span className={styles.r}>{t("accountDetail.depto.colBalance")}</span>
           <span className={styles.r}>{t("accountDetail.depto.colMin")}</span>
-          <span className={styles.r}>
+          <span className={styles.r} title={t("accountDetail.depto.prepayDeltaTitle")}>
             {options.length ? (
               <select
                 className={styles.benchSelect}

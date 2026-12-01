@@ -12,18 +12,22 @@ import type { TsUnit } from "./valuationTimeseries.js";
 /**
  * The mortgage's prepayments against a benchmark: every peso paid above the minimum cuota is
  * followed to today two ways. Above the minimum is the extra amortization inside a regular payment
- * (`loan_payments.extra_principal`, in the payment's currency) and the WHOLE of a prepago made outside a cuota
- * (`flow_kind = 'prepago_parcial_hipotecario'`), interest included: it has no minimum, so all of it
- * is money that could have been invested instead.
+ * (`loan_payments.extra_principal`, in the payment's currency) and, of a prepago made outside a cuota
+ * (`flow_kind = 'prepago_parcial_hipotecario'`), its principal and the bank's prepayment charge: the
+ * charge is the cost of prepaying, while the interest and insurance it settles had accrued and would
+ * have been paid at the next cuota anyway, so they are neither prepaid nor money that could have been
+ * invested.
  *
  * - **prepaid** — what it is worth having gone into the mortgage: only the amortization reduced
  *   the loan, so only it stopped accruing the loan's rate and grows at the loan's currency
  *   compounded at THAT loan's own rate (`loanMonthlyRate`, read from its ledger; two loans at
- *   two rates each grow at their own); the interest a prepago carries is worth nothing on this side;
+ *   two rates each grow at their own); a prepago's charge is worth nothing on this side;
  * - **invested** — what the whole extra would be worth had it gone into the chosen benchmark on
  *   the same day.
  *
- * Δ = invested − prepaid: positive means investing the extra would have come out ahead so far.
+ * Δ = prepaid − invested, from the side of what was done (like the Rentabilidad table's real − shadow):
+ * negative means investing the extra would have come out ahead so far. A prepago with a charge starts
+ * behind by it: the invested side grows the charge, the prepaid side does not.
  * Before tax on both sides; the insurance that shrinks with the balance is left out.
  */
 
@@ -31,12 +35,12 @@ export type PrepaymentRow = {
   date: string;
   /** The ledger's cuota label: a cuota number, or `prepago N`. */
   cuota: string;
-  /** Paid above the minimum cuota (a prepago's whole payment), in the display unit at that day's rate. */
+  /** Paid above the minimum cuota (a prepago's principal and charge), in the display unit at that day's rate. */
   extra: number;
   prepaid_value: number | null;
   invested_value: number | null;
   delta: number | null;
-  /** Δ ÷ prepaid value (a fraction): how much more (or less) investing is worth than prepaying. */
+  /** Δ ÷ prepaid value (a fraction): how much more (or less) prepaying is worth than investing. */
   delta_pct: number | null;
 };
 
@@ -67,7 +71,7 @@ export type MortgagePrepaymentComparison = {
 };
 
 function deltaPct(prepaid: number | null, invested: number | null): number | null {
-  return prepaid != null && invested != null && prepaid > 0 ? invested / prepaid - 1 : null;
+  return prepaid != null && invested != null && prepaid > 0 ? 1 - invested / prepaid : null;
 }
 
 type ExtraPayment = {
@@ -113,8 +117,9 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
     }
     const amortization = r.amortizacion_ext_clp ?? 0;
     if (r.flow_kind === "prepago_parcial_hipotecario") {
-      // A prepago outside a cuota has no minimum: the whole payment is above it, the bank's
-      // prepayment charge included (money that could have been invested, and pays nothing down).
+      // A prepago outside a cuota: its principal and the bank's prepayment charge are what prepaying
+      // cost (the charge pays nothing down); its interest and insurance had accrued and would have been
+      // paid at the next cuota anyway. The parts must still add up to the payment.
       const paid =
         (r.amortizacion_clp ?? 0) +
         amortization +
@@ -127,8 +132,11 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
           `mortgage prepago ${r.cuota} (movement ${r.movement_id}): its parts add up to ${paid}, the payment is ${r.amount}`
         );
       }
-      if (!(paid > 0)) continue;
-      out.push({ date: r.date, cuota: r.cuota, extra_clp: paid, amortization_clp: amortization });
+      // Its principal pays the loan down whichever column holds it.
+      const principal = (r.amortizacion_clp ?? 0) + amortization;
+      const extra = principal + (r.prepayment_charge_clp ?? 0);
+      if (!(extra > 0)) continue;
+      out.push({ date: r.date, cuota: r.cuota, extra_clp: extra, amortization_clp: principal });
       continue;
     }
     if (!(amortization > 0)) continue;
@@ -196,7 +204,7 @@ export function computeMortgagePrepaymentComparison(input: {
       extra,
       prepaid_value: prepaid,
       invested_value: invested,
-      delta: prepaid != null && invested != null ? invested - prepaid : null,
+      delta: prepaid != null && invested != null ? prepaid - invested : null,
       delta_pct: deltaPct(prepaid, invested),
     };
   });
@@ -242,7 +250,7 @@ export function prepaymentTotals(rows: readonly PrepaymentRow[], todayYmd: strin
     extra,
     prepaid_value: prepaidValue,
     invested_value: investedValue,
-    delta: prepaidValue != null && investedValue != null ? investedValue - prepaidValue : null,
+    delta: prepaidValue != null && investedValue != null ? prepaidValue - investedValue : null,
     delta_pct: deltaPct(prepaidValue, investedValue),
     prepaid_irr_pct: prepaidIrr?.pct ?? null,
     invested_irr_pct: investedIrr?.pct ?? null,

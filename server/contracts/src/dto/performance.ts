@@ -61,7 +61,7 @@ export interface PrepaymentRow {
   extra: number;
   prepaid_value: number | null;
   invested_value: number | null;
-  /** Invested − prepaid (positive: investing would have come out ahead). */
+  /** Prepaid − invested (negative: investing would have come out ahead). */
   delta: number | null;
   /** Δ ÷ prepaid value (a fraction). */
   delta_pct: number | null;

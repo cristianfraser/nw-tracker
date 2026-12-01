@@ -4387,6 +4387,10 @@
       "colBalance": { "en": "balance", "es": "saldo" },
       "colMin": { "en": "min", "es": "mín" },
       "compareWith": { "en": "Compare prepayments with", "es": "Comparar prepagos con" },
+      "prepayDeltaTitle": {
+        "en": "What was paid above the minimum, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago counts its principal and prepayment charge (its interest had accrued and would have been paid anyway), so one with a charge starts behind by it.",
+        "es": "Lo pagado sobre el mínimo, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago (sus intereses ya estaban devengados y se habrían pagado igual), así que uno con comisión parte atrás por ella."
+      },
       "prepagoNumber": { "en": "P{{n}}", "es": "P{{n}}" },
       "registerPayment": { "en": "Record payment", "es": "Registrar pago" },
       "paymentsCount": { "en": "{{count}} payments", "es": "{{count}} pagos" },
