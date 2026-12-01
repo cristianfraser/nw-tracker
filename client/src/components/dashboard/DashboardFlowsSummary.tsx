@@ -91,8 +91,9 @@ const SUMMARY_LINES: readonly SummaryLine[] = [
 /**
  * Home dashboard «Flujos» summary: the month in progress and the twelve months ending with it, as
  * the server states them (`recent` of `GET /api/flows/overview`). Income, expenses, savings and
- * deposits read the expected figures (real plus what a declared income regime still has to pay),
- * italic with a hint while a projected part is in them; every other line is real. Two cards of a 4-up `.cards` block,
+ * deposits read the expected figures (real plus what a declared income regime still has to pay);
+ * only the month in progress marks them (italic with a hint while a projected part is in them) —
+ * the twelve months hold the same figures as plain numbers; every other line is real. Two cards of a 4-up `.cards` block,
  * so they take the same quarter width and dividers as the strip cards — a `cards--pair` block,
  * so on a phone they stay side by side instead of stacking; its own tile, so the
  * big-desktop rail can hold it apart from the chart (`DashboardFlowsChart`). Both halves read the
@@ -112,8 +113,8 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
   const error = overview.error;
 
   const periods = [
-    { labelKey: "dashboard.flows.currentMonth", row: recent?.current_month ?? ZERO_ROW },
-    { labelKey: "dashboard.flows.last12Months", row: recent?.last_12_months ?? ZERO_ROW },
+    { labelKey: "dashboard.flows.currentMonth", row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
+    { labelKey: "dashboard.flows.last12Months", row: recent?.last_12_months ?? ZERO_ROW, marksEstimates: false },
   ] as const;
 
   return (
@@ -125,13 +126,13 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       ) : (
       <div className={loadableClass(loading, "cards cards--pair", styles.periods)}>
-        {periods.map(({ labelKey, row }) => (
+        {periods.map(({ labelKey, row, marksEstimates }) => (
           <div key={labelKey} className={`card ${styles.period}`}>
             <div className={styles.periodTitle}>{t(labelKey)}</div>
             <dl className={styles.lines}>
               {SUMMARY_LINES.map((line) => {
                 const value = line.value(row);
-                const estimated = line.estimated?.(row) === true;
+                const estimated = marksEstimates && line.estimated?.(row) === true;
                 return (
                   <div key={line.id} className={line.section ? styles.lineSection : styles.line}>
                     <dt title={t(line.labelKey)}>

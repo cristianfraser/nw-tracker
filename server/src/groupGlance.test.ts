@@ -165,6 +165,13 @@ afterAll(() => {
   for (const id of [...created.groups].reverse()) db.prepare(`DELETE FROM portfolio_groups WHERE id = ?`).run(id);
   for (const id of created.accounts) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
   db.prepare(`DELETE FROM equity_daily WHERE ticker IN (?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D);
+  // Creating a stock account files its ticker as a watchlist series (kind 'equity'); remove those rows too.
+  db.prepare(`DELETE FROM market_display_series WHERE kind = 'equity' AND series_key IN (?, ?, ?, ?)`).run(
+    TICKER_A,
+    TICKER_B,
+    TICKER_C,
+    TICKER_D
+  );
   db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D);
 });
 
