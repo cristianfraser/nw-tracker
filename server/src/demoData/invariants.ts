@@ -36,6 +36,9 @@ import { ccOwedByCurrency } from "../ccOwedByCurrency.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
 
+/** A UF figure as the generator stores it: 4 decimals. */
+export const roundStoredUf = (v: number): number => Math.round(v * 1e4) / 1e4;
+
 export type DemoDbReport = {
   today: Ymd;
   movements: number;
@@ -504,7 +507,10 @@ function checkProperties(ledger: Ledger, ids: Map<Acct, number>, market: MarketR
     const uf = market.uf(today);
     const balanceUf = mortgageBalanceUf(m, today);
     const loanClp = accountMarkClpAtYmd(loanId, today)?.value_clp ?? NaN;
-    if (Math.abs(loanClp - balanceUf * uf) > 2) problems.push(`${h.key}: the app's loan ${Math.round(loanClp)}, the story's ${Math.round(balanceUf * uf)}`);
+    // The app values the balance as stored (4 decimals of UF, `roundStoredUf`), so the story's balance is
+    // compared rounded the same way; what is left is the app's rounding of pesos, at most 1 peso.
+    const storedLoanClp = roundStoredUf(balanceUf) * uf;
+    if (Math.abs(loanClp - storedLoanClp) > 1) problems.push(`${h.key}: the app's loan ${Math.round(loanClp)}, the story's ${Math.round(storedLoanClp)}`);
     const last = [...m.cuotas].filter((c) => c.date <= today).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     const appraisalDay = last?.date ?? m.pieDate;
     const valueUf = Math.round(h.valueUf * Math.pow(1 + h.monthlyAppreciation, Math.max(0, (Date.parse(appraisalDay) - Date.parse(m.pieDate)) / (30.44 * 86_400_000))) * 1e4) / 1e4;

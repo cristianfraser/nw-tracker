@@ -109,7 +109,7 @@ import {
   type Ledger,
 } from "./simulate.js";
 import { DEMO_US_BANK_ISSUER } from "../taxFacts/payers.js";
-import { assertDemoInvariants, type DemoDbReport } from "./invariants.js";
+import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invariants.js";
 import { writeIngestHistory } from "./ingestHistory.js";
 import {
   aprilSettlementsFromTaxModules,
@@ -516,7 +516,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
   const loanId = ids.get(`loan:${h.key}`)!;
   // The card line that pays a cuota must be one the app recognizes as this loan's lender.
   if (!isLoanLenderMerchant(h.lender.merchant, loanId)) throw new Error(`demo: ${h.lender.merchant} is not ${h.label}'s lender`);
-  const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+  const r4 = roundStoredUf;
   const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
   const valueUfAt = (day: Ymd) => h.valueUf * Math.pow(1 + h.monthlyAppreciation, Math.max(0, (Date.parse(day) - Date.parse(m.pieDate)) / (30.44 * 86_400_000)));
   // Not one transaction: each payment is the writer's own, and inside an outer one the depto
