@@ -1,6 +1,6 @@
 import { isNotaDeCreditoMerchant, NOTA_DE_CREDITO_MATCH_MIN_CLP } from "./cards/notaDeCredito.js";
 import { pesoScaledCardThreshold } from "./cards/planScale.js";
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { ExpenseLineNotaPaired, FlowCcExpenseLineRowDraft, NotaDeCreditoRole } from "./expenseLineTypes.js";
 
 export type { NotaDeCreditoRole };
@@ -44,7 +44,8 @@ function nativeMatchAmount(line: FlowCcExpenseLineRowDraft): { value: number; cu
 
 function nativeMatchKey(line: FlowCcExpenseLineRowDraft): string {
   const m = nativeMatchAmount(line);
-  return `${m.currency}|${m.value}`;
+  // Rounded to the coin: a computed amount with float noise must key like the stored one.
+  return `${m.currency}|${roundToCurrency(m.value, m.currency)}`;
 }
 
 export function pairNotaDeCreditoAnnulments(
