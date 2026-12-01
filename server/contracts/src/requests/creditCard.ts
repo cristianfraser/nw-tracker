@@ -5,8 +5,9 @@ import { z } from "zod";
 export const ccPurchasePatchSchema = z.object({
   purchase_date: z.string().nullish(),
   /**
-   * The plan's total in its own currency — the card's billing frame (`billing_currency`), at most
-   * to that currency's coin (the route refuses finer decimals).
+   * The plan's total in its own currency (the plan's, which no patch changes: a hand-made plan's is
+   * the card's billing frame, a line converted to cuotas the line's), at most to that currency's
+   * coin (the route refuses finer decimals).
    */
   total_amount: z.number().nullish(),
   cuotas_totales: z.number().nullish(),

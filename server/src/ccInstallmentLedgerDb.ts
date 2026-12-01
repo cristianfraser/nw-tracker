@@ -53,7 +53,7 @@ import {
 } from "./ccInstallmentInterest.js";
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
 import { cardBillingCurrency, cardPlanCurrencies } from "./cards/cardCurrencies.js";
-import { planStreamAmountInFrame } from "./cards/planStreamFrame.js";
+import { planStreamAmountInFrame, planStreamPartsInFrame } from "./cards/planStreamFrame.js";
 import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
 import { pesoScaledCardThreshold } from "./cards/planScale.js";
 import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
@@ -1157,7 +1157,7 @@ export function ccInstallmentsDbApiPayload(accountId: number): CcInstallmentsDbP
 /**
  * {@link ccInstallmentsDbApiPayload} with the per-stream schedules it was built from
  * ({@link ccInstallmentStreamSchedules}: each stream natively, the frame stream's being what the
- * billing views read as `ledgerMonths`, `planScheduleMonths`).
+ * billing views read as `ledgerMonths`, `planScheduleMonthsFromHistory`).
  */
 export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
   payload: CcInstallmentsDbPayload;
@@ -1170,26 +1170,48 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
   const todayYmd = chileCalendarTodayYmd();
   const toFrame = (st: CcInstallmentStreamSchedule, amount: number, month: string, what: string): number =>
     planStreamAmountInFrame(accountId, st.currency, amount, month, `Account ${accountId} ${what} (${st.currency.toUpperCase()} cuota plans)`, frame);
+  // Today's figures of another stream (its remaining principal, its plans' money bars) are read in the
+  // facturación today falls in, whose pay-by is ahead: the latest stored mid, today's.
+  const currentFacturacion = billingMonthContainingPurchase(accountId, todayYmd);
 
-  // Months: the frame stream's figures plus every other stream's in the frame.
+  // Months: the frame stream's figures plus every other stream's in the frame. A month's cuotas of
+  // another stream are converted once and its plans' cuotas apportioned to that figure, so the
+  // breakdown adds up to the month's total exactly (as the frame stream's does).
   const monthRows = new Map<string, CcInstallmentStreamSchedule["months"][number]>();
   for (const m of own.months) monthRows.set(m.month, { ...m, breakdown: [...m.breakdown] });
+  // A stream's month with cuotas and no breakdown (none listed) leaves the merged month unchecked.
+  const hasBreakdown = (m: { total: number; breakdown: readonly unknown[] }) => m.total === 0 || m.breakdown.length > 0;
+  const mergedMonths = new Map<string, boolean>(own.months.map((m) => [m.month, hasBreakdown(m)]));
+  // Months another stream contributes to (the frame stream's alone are checked by its own builder).
+  const merged = new Set<string>();
   const retiredByStream: Map<string, string | null>[] = [new Map(own.months.map((m) => [m.month, m.total > 0 ? m.retired_on : "-"]))];
   for (const st of others) {
     const retired = new Map<string, string | null>();
     for (const m of st.months) {
       retired.set(m.month, m.total > 0 ? m.retired_on : "-");
-      const total = toFrame(st, m.total, m.month, `cuotas of ${m.month}`);
-      const breakdown = m.breakdown.map((b) => ({ ...b, amount: toFrame(st, b.amount, m.month, `cuota of ${b.purchase_id} in ${m.month}`) }));
+      const what = `Account ${accountId} cuotas of ${m.month} (${st.currency.toUpperCase()} cuota plans)`;
+      const converted = planStreamPartsInFrame(accountId, st.currency, m.total, m.breakdown.map((b) => b.amount), m.month, what, frame);
+      const breakdown = m.breakdown.map((b, i) => ({ ...b, amount: converted.parts[i]! }));
       const row = monthRows.get(m.month);
       if (row) {
-        row.total = roundToCurrency(row.total + total, frame);
+        row.total = roundToCurrency(row.total + converted.total, frame);
         row.breakdown.push(...breakdown);
       } else {
-        monthRows.set(m.month, { ...m, total, breakdown, debt_after: 0 });
+        monthRows.set(m.month, { ...m, total: converted.total, breakdown, debt_after: 0 });
       }
+      mergedMonths.set(m.month, (mergedMonths.get(m.month) ?? true) && hasBreakdown(m));
+      merged.add(m.month);
     }
     retiredByStream.push(retired);
+  }
+  // Every stream's breakdown adds up to its total, so the merged month's does too: a difference throws.
+  for (const month of merged) {
+    const row = monthRows.get(month)!;
+    if (!mergedMonths.get(month) || row.breakdown.length === 0) continue;
+    const breakdownSum = roundToCurrency(row.breakdown.reduce((s, b) => s + b.amount, 0), frame);
+    if (breakdownSum !== row.total) {
+      throw new Error(`installment month breakdown mismatch for account ${accountId} month ${month} (every stream in the frame): breakdown=${breakdownSum} total=${row.total}`);
+    }
   }
   const allMonths = [...monthRows.values()].sort((a, b) => ymCompare(a.month, b.month));
   // Debt left after each facturación, in the frame: the suffix sum of the frame totals.
@@ -1214,7 +1236,10 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
     .filter((row) => (retiredOn(row.month) ?? row.pay_by_date) >= todayYmd)
     .map(({ retired_on: _r, ...row }) => row);
 
-  // History: per calendar month, the frame stream's plus every other stream's in the frame.
+  // History: per month, the frame stream's plus every other stream's in the frame. A history month is a
+  // facturación month (`installmentHistoryMonthsFromLedgerData`: the cuotas that facturación's close
+  // bills and the remainder after it, the schedule's billing months), so another stream's figures
+  // convert at that facturación's statement frame, as its `months` row does.
   const history = new Map<string, CcInstallmentsDbPayload["installment_history_months"][number]>(
     own.installment_history_months.map((h) => [h.month, { ...h }])
   );
@@ -1231,11 +1256,24 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
   }
   const installment_history_months = [...history.values()].sort((a, b) => ymCompare(a.month, b.month));
 
-  const activeBars = withActivePurchaseBars(sortActivePurchases([...own.active, ...others.flatMap((st) => st.active)]));
+  // The money bars compare plans in one money: each plan's total in the frame (another stream's at the
+  // current facturación's rate); each row keeps its own plan's money.
+  const frameTotalOf = new Map<number, number>();
+  for (const st of others) {
+    for (const p of st.active) {
+      const total = p.cuota_progress?.total;
+      if (total == null || p.purchase_db_id == null) continue;
+      frameTotalOf.set(p.purchase_db_id, toFrame(st, total, currentFacturacion, `total of plan ${p.purchase_db_id}`));
+    }
+  }
+  const activeBars = withActivePurchaseBars(
+    sortActivePurchases([...own.active, ...others.flatMap((st) => st.active)]),
+    frameTotalOf.size === 0 ? undefined : (p) => (p.purchase_db_id != null ? frameTotalOf.get(p.purchase_db_id) : undefined) ?? p.cuota_progress!.total
+  );
   let total_remaining_principal = own.total_remaining_principal;
   for (const st of others) {
     total_remaining_principal = roundToCurrency(
-      total_remaining_principal + toFrame(st, st.total_remaining_principal, currentCalendarYm(), "remaining principal"),
+      total_remaining_principal + toFrame(st, st.total_remaining_principal, currentFacturacion, "remaining principal"),
       frame
     );
   }
@@ -1287,11 +1325,19 @@ export function ccInstallmentStreamSchedules(accountId: number): Map<string, CcI
 /**
  * One stream's facturación months as the billing views read them (`CcInstallmentMonthRow`, the
  * cuotas each close bills, over the whole history), in `currency`: what the facturaciones' and the
- * detalle's cuota a pagar read. The frame stream's is the `ledgerMonths` the billing-detail bundle
- * builds the views from.
+ * detalle's cuota a pagar read (`ledgerMonths`). The one source: the stream schedule's history
+ * months ({@link planScheduleMonthsFromHistory} over `installment_history_months`, which the
+ * billing-detail bundle reads from the schedule it already built); empty without plans.
  */
 export function planScheduleMonthsForStream(accountId: number, currency: string): CcInstallmentMonthRow[] {
-  return [...creditCardInstallmentPaymentsByBillingMonth(accountId, currency)].map(([month, total]) => ({ month, total, breakdown: [] }));
+  if (planCount(accountId) === 0) return [];
+  const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
+  return planScheduleMonthsFromHistory(installmentHistoryMonthsFromLedgerData(schedulePurchases, paymentsByPurchase, accountId));
+}
+
+/** A stream schedule's history months as `ledgerMonths` rows: each facturación's billed cuotas. */
+export function planScheduleMonthsFromHistory(history: CcInstallmentsDbPayload["installment_history_months"]): CcInstallmentMonthRow[] {
+  return history.map((h) => ({ month: h.month, total: h.installment_payments, breakdown: [] }));
 }
 
 function streamInstallmentSchedule(accountId: number, currency: string): CcInstallmentStreamSchedule {

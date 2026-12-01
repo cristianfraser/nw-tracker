@@ -1,5 +1,5 @@
 import { billingDetailCacheForAccount } from "../../src/ccBillingDetailCache.js";
-import { facturacionPlanCuotasByStream } from "../../src/ccBillingViews.js";
+import { facturacionRowPlanCuotasByStream } from "../../src/ccBillingViews.js";
 import { cancelledInstallmentPurchaseIdsForAccount } from "../../src/ccInstallmentLedgerDb.js";
 import { isStatementSourceKind } from "../../src/ccStatementSourceKind.js";
 import { listCcStatementsForAccount } from "../../src/ccStatementsDb.js";
@@ -74,7 +74,7 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
     .map((f) => {
       const billed = billedByMonth.get(f.billing_month) ?? 0;
       // The row's cuota a pagar is every stream's in the frame: this stream's own, in its currency.
-      const cuotaAPagar = facturacionPlanCuotasByStream(accountId, f.billing_month, f.cuota_a_pagar).get(currency) ?? 0;
+      const cuotaAPagar = facturacionRowPlanCuotasByStream(accountId, f).get(currency) ?? 0;
       const cancelled = cancelledByMonth.get(f.billing_month) ?? 0;
       return {
         billing_month: f.billing_month,

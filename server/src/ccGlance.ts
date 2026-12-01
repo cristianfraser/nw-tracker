@@ -34,10 +34,10 @@ import {
   upcomingPaymentRows,
 } from "./dashboardCcUpcomingPayments.js";
 import {
-  facturacionPlanCuotasByStream,
+  facturacionRowPlanCuotasByStream,
+  pendingCuotaPurchasesByStream,
   facturadoForeignIn,
   nextCycleOneShotNet,
-  pendingCuotaPurchaseLines,
   type CcFacturacionRow,
   type CcPendingCuotaPurchase,
 } from "./ccBillingViews.js";
@@ -130,7 +130,7 @@ export type CcGlanceInputs = {
   remainderByMonth: readonly { billing_month: string; amount: number }[];
   /**
    * The plan cuotas the open facturación bills per stream, each in its currency
-   * (`facturacionPlanCuotasByStream`): the open cycle's purchases segment of a side is what it owes
+   * (`facturacionRowPlanCuotasByStream`): the open cycle's purchases segment of a side is what it owes
    * less its own cuotas.
    */
   openCuotas: ReadonlyMap<string, number>;
@@ -139,12 +139,20 @@ export type CcGlanceInputs = {
    * latest close, in its currency — that side gets segments of its own (previous, purchases, cuotas).
    */
   streamRemainders: ReadonlyMap<string, readonly { billing_month: string; amount: number }[]>;
-  pendingCuotaPurchases: readonly CcPendingCuotaPurchase[];
+  /** The frame stream's feed-typed cuota purchases of unknown count (open-bucket month, principal in the frame currency). */
+  pendingCuotaPurchases: readonly Pick<CcPendingCuotaPurchase, "billing_month" | "amount">[];
   /**
    * The next cycle's net one-shot frame amount per month (`nextCycleOneShotNet`, a Santander close
    * day): never clamped, so the segments add up to the cupo frame's lines.
    */
   nextCycles: readonly { billing_month: string; net: number }[];
+  /**
+   * {@link CcGlanceInputs.pendingCuotaPurchases} and {@link CcGlanceInputs.nextCycles} of every other
+   * stream with cuota plans (each in its currency): its side's segments count them as the frame
+   * side's do (absent: none).
+   */
+  streamPendingCuotaPurchases?: ReadonlyMap<string, readonly Pick<CcPendingCuotaPurchase, "billing_month" | "amount">[]>;
+  streamNextCycles?: ReadonlyMap<string, readonly { billing_month: string; net: number }[]>;
   /** The configured cupo per currency, the issuer's currencies first (`getCreditCardAccountConfig().cupo`). */
   cupos: readonly { currency: string; value: number | null }[];
   /** `qty` of `currency` in the billing currency at today's debt-side rate (credit at the asset side). */
@@ -190,64 +198,17 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
         `before the open one (${latestClosed?.billing_month ?? "none"})`
     );
   }
-  const previousUnpaid = closedOwed[billing] ?? 0;
-  const taggedCuotaPurchases = inp.pendingCuotaPurchases
-    .filter((p) => lastClosed == null || p.billing_month > lastClosed)
-    .reduce((s, p) => s + p.amount, 0);
-  // Sums of amounts in a currency with cents carry float noise: every step rounds to the frame's coin.
-  const toCoin = (v: number): number => roundToCurrency(v, billing);
-  const purchases = toCoin((openOwed[billing] ?? 0) - (inp.openCuotas.get(billing) ?? 0) + taggedCuotaPurchases);
-  const cuotaMonths = inp.remainderByMonth.filter((m) => m.amount !== 0);
-  const segAmounts: Omit<CcGlanceSegment, "share">[] = [];
-  if (previousUnpaid !== 0 && latestClosed) {
-    segAmounts.push({ kind: "previous", billing_month: latestClosed.billing_month, amount: previousUnpaid });
-  }
-  if (purchases !== 0) segAmounts.push({ kind: "purchases", billing_month: open.billing_month, amount: purchases });
-  for (const m of cuotaMonths) segAmounts.push({ kind: "cuotas", billing_month: m.billing_month, amount: m.amount });
-  // On a Santander close day a purchase dated that day already bills the next cycle: its own
-  // purchases segment, right after the open facturación's segments (outside its bracket). A
-  // cycle whose credits outweigh its purchases lowers what is owed before it: the open cycle's
-  // purchases first, then the previous facturación's unpaid part.
-  for (const next of inp.nextCycles) {
-    if (next.net > 0) {
-      let at = 0;
-      segAmounts.forEach((s, i) => {
-        if (s.kind === "previous" || s.billing_month === open.billing_month) at = i + 1;
-      });
-      segAmounts.splice(at, 0, { kind: "purchases", billing_month: next.billing_month, amount: next.net });
-      continue;
-    }
-    let credit = -next.net;
-    for (const kind of ["purchases", "previous"] as const) {
-      const seg = segAmounts.find((s) => s.kind === kind && (kind === "previous" || s.billing_month === open.billing_month));
-      if (!seg || credit === 0) continue;
-      const used = Math.min(seg.amount, credit);
-      seg.amount = toCoin(seg.amount - used);
-      credit = toCoin(credit - used);
-    }
-    if (credit !== 0) {
-      throw new Error(
-        `Account ${inp.accountId}: the next cycle ${next.billing_month}'s credits (${-next.net}) exceed the open and previous facturaciones`
-      );
-    }
-  }
-  for (let i = segAmounts.length - 1; i >= 0; i--) if (segAmounts[i]!.amount === 0) segAmounts.splice(i, 1);
-  const negative = segAmounts.find((s) => s.amount < 0);
-  if (negative) {
-    throw new Error(
-      `Account ${inp.accountId}: glance segment ${negative.kind} ${negative.billing_month} is negative (${negative.amount})`
-    );
-  }
-  const usedBilling = inp.owed.frame.total;
-  const segSum = toCoin(segAmounts.reduce((s, x) => s + x.amount, 0));
-  if (segSum !== usedBilling) {
-    throw new Error(
-      `Account ${inp.accountId}: the glance segments add up to ${segSum} (previous unpaid ${previousUnpaid}, ` +
-        `purchases ${purchases}, cuotas ${segSum - previousUnpaid - purchases}) but the cupo frame uses ${usedBilling} ` +
-        `(closed facturado ${inp.owed.frame.facturado}, later lines ${inp.owed.frame.open_cycle_lines}, ` +
-        `plan remainder ${inp.owed.frame.installment_remainder})`
-    );
-  }
+  const segAmounts = sideSegments(inp, {
+    currency: billing,
+    remainder: inp.remainderByMonth,
+    pendingCuotaPurchases: inp.pendingCuotaPurchases,
+    nextCycles: inp.nextCycles,
+    used: inp.owed.frame.total,
+    closedOwed,
+    openOwed,
+    latestClosed,
+    open,
+  });
 
   const sides: CcGlanceSide[] = sideCurrencies.map((currency) => {
     const used = usedBy.get(currency) ?? 0;
@@ -265,7 +226,19 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     };
     if (currency !== billing) {
       const remainder = inp.streamRemainders.get(currency);
-      if (remainder) side.segments = streamSideSegments(inp, currency, remainder, used, closedOwed, openOwed, latestClosed, open).map((s) => ({ ...s, share: share(s.amount) }));
+      if (remainder) {
+        side.segments = sideSegments(inp, {
+          currency,
+          remainder,
+          pendingCuotaPurchases: inp.streamPendingCuotaPurchases?.get(currency) ?? [],
+          nextCycles: inp.streamNextCycles?.get(currency) ?? [],
+          used,
+          closedOwed,
+          openOwed,
+          latestClosed,
+          open,
+        }).map((s) => ({ ...s, share: share(s.amount) }));
+      }
       return side;
     }
     side.segments = segAmounts.map((s) => ({ ...s, share: share(s.amount) }));
@@ -336,36 +309,86 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
 }
 
 /**
- * The segments of a side whose stream has cuota plans (docs/card-statement-streams-plan.md §C: a
- * plan's cuotas sit on the side of its currency): the previous facturación's unpaid part, the open
- * cycle's purchases (what it owes less its own cuotas) and the stream's cuota months, each in its
- * currency, zero amounts left out. They must add up to the side's used cupo: a difference throws.
+ * The segments of one side, in its currency (docs/card-statement-streams-plan.md §C: every side whose
+ * stream has cuota plans is built by this one rule, the frame side always): the previous
+ * facturación's unpaid part, the open cycle's purchases (what it owes less its own cuotas, plus its
+ * feed-typed cuota purchases of unknown count, which it does not owe as a bill), the stream's cuota
+ * months and the next cycle's purchases (a Santander close day; a next cycle whose credits outweigh
+ * its purchases lowers the open cycle's purchases first, then the previous facturación's unpaid
+ * part), zero amounts left out. They must add up to the side's used cupo: a difference, or a
+ * negative segment, throws.
  */
-function streamSideSegments(
+function sideSegments(
   inp: CcGlanceInputs,
-  currency: string,
-  remainder: readonly { billing_month: string; amount: number }[],
-  used: number,
-  closedOwed: Record<string, number>,
-  openOwed: Record<string, number>,
-  latestClosed: CcFacturacionRow | null,
-  open: CcFacturacionRow
+  s: {
+    currency: string;
+    remainder: readonly { billing_month: string; amount: number }[];
+    pendingCuotaPurchases: readonly Pick<CcPendingCuotaPurchase, "billing_month" | "amount">[];
+    nextCycles: readonly { billing_month: string; net: number }[];
+    used: number;
+    closedOwed: Record<string, number>;
+    openOwed: Record<string, number>;
+    latestClosed: CcFacturacionRow | null;
+    open: CcFacturacionRow;
+  }
 ): Omit<CcGlanceSegment, "share">[] {
+  const { currency, latestClosed, open } = s;
+  const lastClosed = inp.owed.last_closed_billing_month;
+  // Sums of amounts in a currency with cents carry float noise: every step rounds to the side's coin.
   const toCoin = (v: number): number => roundToCurrency(v, currency);
-  const out: Omit<CcGlanceSegment, "share">[] = [];
-  const previous = toCoin(closedOwed[currency] ?? 0);
-  if (previous !== 0 && latestClosed) out.push({ kind: "previous", billing_month: latestClosed.billing_month, amount: previous });
-  const purchases = toCoin((openOwed[currency] ?? 0) - (inp.openCuotas.get(currency) ?? 0));
-  if (purchases !== 0) out.push({ kind: "purchases", billing_month: open.billing_month, amount: purchases });
-  for (const m of remainder) if (m.amount !== 0) out.push({ kind: "cuotas", billing_month: m.billing_month, amount: m.amount });
-  const sum = toCoin(out.reduce((acc, x) => acc + x.amount, 0));
-  if (sum !== toCoin(used) || out.some((x) => x.amount < 0)) {
+  const previousUnpaid = toCoin(s.closedOwed[currency] ?? 0);
+  const taggedCuotaPurchases = s.pendingCuotaPurchases
+    .filter((p) => lastClosed == null || p.billing_month > lastClosed)
+    .reduce((acc, p) => acc + p.amount, 0);
+  const purchases = toCoin((s.openOwed[currency] ?? 0) - (inp.openCuotas.get(currency) ?? 0) + taggedCuotaPurchases);
+  const segAmounts: Omit<CcGlanceSegment, "share">[] = [];
+  if (previousUnpaid !== 0 && latestClosed) {
+    segAmounts.push({ kind: "previous", billing_month: latestClosed.billing_month, amount: previousUnpaid });
+  }
+  if (purchases !== 0) segAmounts.push({ kind: "purchases", billing_month: open.billing_month, amount: purchases });
+  for (const m of s.remainder) if (m.amount !== 0) segAmounts.push({ kind: "cuotas", billing_month: m.billing_month, amount: m.amount });
+  // On a Santander close day a purchase dated that day already bills the next cycle: its own
+  // purchases segment, right after the open facturación's segments (outside its bracket). A
+  // cycle whose credits outweigh its purchases lowers what is owed before it: the open cycle's
+  // purchases first, then the previous facturación's unpaid part.
+  for (const next of s.nextCycles) {
+    if (next.net > 0) {
+      let at = 0;
+      segAmounts.forEach((seg, i) => {
+        if (seg.kind === "previous" || seg.billing_month === open.billing_month) at = i + 1;
+      });
+      segAmounts.splice(at, 0, { kind: "purchases", billing_month: next.billing_month, amount: next.net });
+      continue;
+    }
+    let credit = -next.net;
+    for (const kind of ["purchases", "previous"] as const) {
+      const seg = segAmounts.find((x) => x.kind === kind && (kind === "previous" || x.billing_month === open.billing_month));
+      if (!seg || credit === 0) continue;
+      const used = Math.min(seg.amount, credit);
+      seg.amount = toCoin(seg.amount - used);
+      credit = toCoin(credit - used);
+    }
+    if (credit !== 0) {
+      throw new Error(
+        `Account ${inp.accountId}: the next cycle ${next.billing_month}'s ${currency.toUpperCase()} credits (${-next.net}) exceed the open and previous facturaciones`
+      );
+    }
+  }
+  for (let i = segAmounts.length - 1; i >= 0; i--) if (segAmounts[i]!.amount === 0) segAmounts.splice(i, 1);
+  const negative = segAmounts.find((x) => x.amount < 0);
+  if (negative) {
     throw new Error(
-      `Account ${inp.accountId}: the ${currency.toUpperCase()} side's segments (${out.map((x) => `${x.kind} ${x.amount}`).join(", ")}) ` +
-        `add up to ${sum}, but the cupo frame uses ${used}`
+      `Account ${inp.accountId}: ${currency.toUpperCase()} glance segment ${negative.kind} ${negative.billing_month} is negative (${negative.amount})`
     );
   }
-  return out;
+  const segSum = toCoin(segAmounts.reduce((acc, x) => acc + x.amount, 0));
+  if (segSum !== toCoin(s.used)) {
+    throw new Error(
+      `Account ${inp.accountId}: the ${currency.toUpperCase()} side's segments add up to ${segSum} ` +
+        `(${segAmounts.map((x) => `${x.kind} ${x.billing_month} ${x.amount}`).join(", ")}), but the cupo frame uses ${s.used}`
+    );
+  }
+  return segAmounts;
 }
 
 /**
@@ -379,6 +402,18 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
   const today = chileCalendarTodayYmd();
   const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;
   const owed = ccOwedByCurrency(accountId, today);
+  const planSides = cardNonFramePlanCurrencies(accountId);
+  // Each side's feed-typed cuota purchases (in its currency) and next-cycle purchases.
+  const pendingByMonth = pendingCuotaPurchasesByStream(accountId);
+  const pendingOf = (currency: string): { billing_month: string; amount: number }[] =>
+    [...pendingByMonth].flatMap(([billing_month, byStream]) => {
+      const p = byStream.get(currency);
+      return p ? [{ billing_month, amount: p.native }] : [];
+    });
+  const nextCyclesOf = (currency: string): { billing_month: string; net: number }[] =>
+    facturaciones
+      .filter((f) => f.is_next_cycle)
+      .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNet(accountId, f.billing_month, currency) }));
   return ccGlanceFromInputs({
     accountId,
     billingCurrency,
@@ -401,10 +436,10 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
         })),
       ])
     ),
-    pendingCuotaPurchases: pendingCuotaPurchaseLines(accountId),
-    nextCycles: facturaciones
-      .filter((f) => f.is_next_cycle)
-      .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNet(accountId, f.billing_month, billingCurrency) })),
+    pendingCuotaPurchases: pendingOf(billingCurrency),
+    nextCycles: nextCyclesOf(billingCurrency),
+    streamPendingCuotaPurchases: new Map(planSides.map((c) => [c, pendingOf(c)])),
+    streamNextCycles: new Map(planSides.map((c) => [c, nextCyclesOf(c)])),
     cupos: getCreditCardAccountConfig(accountId).cupo,
     toBillingCurrency: billingCurrencyConverter(today, billingCurrency),
   });
@@ -413,7 +448,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
 /** The open facturación's plan cuotas per stream (none without an open row). */
 function openCuotasOf(accountId: number, facturaciones: readonly CcFacturacionRow[]): Map<string, number> {
   const { open } = openAndLatestClosedFacturacion(facturaciones);
-  return open ? facturacionPlanCuotasByStream(accountId, open.billing_month, open.cuota_a_pagar) : new Map();
+  return open ? facturacionRowPlanCuotasByStream(accountId, open) : new Map();
 }
 
 /**

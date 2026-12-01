@@ -215,9 +215,40 @@ function planDebtInFrameAt(qty: number, currency: string, frame: string, ymd: st
 }
 
 /**
+ * A plan stream's events (in its `currency`) as events in the frame that walk its BALANCE valued on
+ * `ymd`: after each day's events the stream's running native balance is valued at `ymd`'s rate
+ * ({@link planDebtInFrameAt}: debt side while owed, asset side in credit) to the frame's coin, and the
+ * day's event is the change of that value. The sum of the events up to any day is that day's balance
+ * valued so — never a cuota drop valued at the other side of the debt it reduces —, and a stream
+ * that ends at zero natively ends at exactly zero in the frame.
+ */
+function streamBalanceEventsInFrame(
+  events: readonly CcPlanDebtEvent[],
+  currency: string,
+  frame: string,
+  ymd: string,
+  accountId: number
+): CcPlanDebtEvent[] {
+  const byDay = new Map<string, number>();
+  for (const e of events) byDay.set(e.iso, (byDay.get(e.iso) ?? 0) + e.amount);
+  const out: CcPlanDebtEvent[] = [];
+  let balance = 0;
+  let valued = 0;
+  for (const iso of [...byDay.keys()].sort()) {
+    balance = roundToCurrency(balance + byDay.get(iso)!, currency);
+    const v = roundToCurrency(planDebtInFrameAt(balance, currency, frame, ymd, accountId), frame);
+    out.push({ iso, amount: roundToCurrency(v - valued, frame) });
+    valued = v;
+  }
+  return out;
+}
+
+/**
  * Per-day plan debt in the card's billing frame, aligned with `datesAsc`; null when the account has
  * no schedule. The frame stream's walk plus every other plan stream's sub-balance at each date's
- * rate, to the frame's coin.
+ * rate, to the frame's coin — the rule a card's value follows for a one-shot purchase of that stream
+ * too (its owed sub-balance at the date's rate, `cardOwedInFrameAtYmd`), so a plan and a one-shot
+ * line of one stream are valued alike on every day.
  */
 export function ccInstallmentDebtDailyFrame(
   accountId: number,
@@ -318,12 +349,12 @@ type CcPlanTailEvents = {
 function ccPlanTailEvents(accountId: number): CcPlanTailEvents | null {
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
-  // The future has no rate: every other plan stream's events count in the frame at today's (the
-  // tail's first point is today's walk, at today's rate).
+  // The future has no rate: every other plan stream counts in the frame at today's (the tail's first
+  // point is today's walk, at today's rate), as a balance — see `streamBalanceEventsInFrame`.
   const today = chileCalendarTodayYmd();
   const events = [
     ...loaded.events,
-    ...loaded.others.flatMap((o) => o.events.map((e) => ({ iso: e.iso, amount: planDebtInFrameAt(e.amount, o.currency, loaded.frame, today, accountId) }))),
+    ...loaded.others.flatMap((o) => streamBalanceEventsInFrame(o.events, o.currency, loaded.frame, today, accountId)),
   ];
   const planEndYmd = events.reduce((max, e) => (e.iso > max ? e.iso : max), "");
   return { accountId, frame: loaded.frame, events, facturaciones: loaded.facturaciones, planEndYmd };

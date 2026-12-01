@@ -386,6 +386,10 @@ export function normalizedInstallmentPurchaseEvents(
       const frame = cardBillingCurrency(accountId);
       const purchases = planPurchaseEvents(accountId);
       const events: { iso: string; key: string; frame_value: number; currency: string; amount: number; statement_date: null }[] = [];
+      // A plan of another stream is valued as a one-shot line of that stream bought the same day: at
+      // the statement frame of the facturación that day falls in (a one-shot line's is its statement's,
+      // `debtCardLineFrameAmount` in `normalizedPostCloseLines`), and only until the walk's next anchor,
+      // which re-values the remainder in its own month's statement frame (`ccCupoFrame`).
       const frameValue = (amount: number, currency: string, iso: string, what: string): number =>
         currency === frame
           ? amount

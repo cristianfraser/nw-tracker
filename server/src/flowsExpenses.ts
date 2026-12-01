@@ -3,7 +3,8 @@ import { lineAmount, lineMoneyFromBuilderFields, withLineMoney } from "./lineMon
 import { convertCurrency } from "./rates.js";
 import { currencySmallestCoin, roundToCurrency, isHomeCurrency, HOME_CURRENCY } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { nativePesosAtDay } from "./cards/planLineMoney.js";
+import { draftOwnAmount, draftOwnCurrency, nativePesosAtDay } from "./cards/planLineMoney.js";
+import { apportionToCoin } from "./coinApportionment.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 import type {
   FlowCcExpenseLineRow as WireExpenseLine,
@@ -666,24 +667,31 @@ export function buildCcExpenseLines(
  * facturación's row shows (`facturacionForeignRateWithSourceResolver`), so the modal's lines add up to
  * the row as a statement line of that stream does —, and on a peso frame its pesos are that figure
  * too (a statement line's rule). Every other line as it is.
+ *
+ * Then the cuota lines of each (card, facturación, stream outside the frame) — the plan's scheduled
+ * cuotas and the statement's printed ones alike — are apportioned to that stream's cuotas converted
+ * once at that rate (`apportionToCoin`): the row counts them so in its `cuota_a_pagar` and
+ * `billing_amount` (`facturacionRowStreamCuotaInFrame`), and the lines add up to it exactly.
  */
 function withPlanLinesInFrame(lines: FlowCcExpenseLineRowDraft[]): FlowCcExpenseLineRowDraft[] {
   const frames = new Map<number, string>();
+  const frameOf = (accountId: number): string => {
+    let frame = frames.get(accountId);
+    if (frame == null) frames.set(accountId, (frame = cardBillingCurrency(accountId)));
+    return frame;
+  };
   const resolvers = new Map<string, ReturnType<typeof facturacionForeignRateWithSourceResolver>>();
-  return lines.map((l) => {
-    if (l.source !== "cc" || l.billing_value == null) return l;
-    let frame = frames.get(l.account_id);
-    if (frame == null) frames.set(l.account_id, (frame = cardBillingCurrency(l.account_id)));
-    const { currency, value } = l.billing_value;
-    if (currency === frame) return l;
-    const k = `${l.account_id}|${currency}`;
+  const rateOf = (accountId: number, currency: string, billingMonth: string) => {
+    const k = `${accountId}|${currency}`;
     let resolve = resolvers.get(k);
     if (!resolve) {
-      resolve = facturacionForeignRateWithSourceResolver(l.account_id, currency, billingDetailCacheForAccount(l.account_id).facturaciones);
+      resolve = facturacionForeignRateWithSourceResolver(accountId, currency, billingDetailCacheForAccount(accountId).facturaciones);
       resolvers.set(k, resolve);
     }
-    const rate = resolve(l.billing_month);
-    const billing = roundToCurrency(value * rate.frame_per_unit, frame);
+    return resolve(billingMonth);
+  };
+  /** `l` with its frame figure `billing` (reached at `source`): on a peso frame its pesos too. */
+  const withFrameFigure = (l: FlowCcExpenseLineRowDraft, frame: string, billing: number, source: LineRateSource): FlowCcExpenseLineRowDraft => {
     const pesoFrame = isHomeCurrency(frame);
     const day = l.purchase_on ?? l.occurred_on;
     // On a peso frame the pesos ARE the frame figure (no rate hint: `lineMoney.ts`), as on a statement
@@ -693,14 +701,51 @@ function withPlanLinesInFrame(lines: FlowCcExpenseLineRowDraft[]): FlowCcExpense
       ...(pesoFrame
         ? {
             amount_clp: billing,
-            clp_rate_source: rate.source,
+            clp_rate_source: source,
             amount_usd_at_expense: day ? expenseGastosAmountUsdAtDate(billing, l.amount_usd ?? null, day) : l.amount_usd_at_expense,
             billing_rate_source: undefined,
           }
-        : { billing_rate_source: rate.source }),
+        : { billing_rate_source: source }),
       billing_value: { value: billing, currency: frame },
     };
+  };
+  const converted = lines.map((l) => {
+    if (l.source !== "cc" || l.billing_value == null) return l;
+    const frame = frameOf(l.account_id);
+    const { currency, value } = l.billing_value;
+    if (currency === frame) return l;
+    const rate = rateOf(l.account_id, currency, l.billing_month);
+    return withFrameFigure(l, frame, roundToCurrency(value * rate.frame_per_unit, frame), rate.source);
   });
+
+  // The cuota lines of a (card, facturación, stream outside the frame), apportioned to the stream's cuotas in the frame.
+  const groups = new Map<string, number[]>();
+  converted.forEach((l, i) => {
+    if (l.source !== "cc" || l.line_role !== "installment_cuota" || l.billing_value == null) return;
+    const frame = frameOf(l.account_id);
+    const currency = draftOwnCurrency(l);
+    if (currency === frame) return;
+    if (l.billing_value.currency !== frame) throw new Error(`cuota line ${l.statement_line_id}: its billing value is in ${l.billing_value.currency}, not its card's frame ${frame}`);
+    const k = `${l.account_id}|${currency}|${l.billing_month}`;
+    const at = groups.get(k);
+    if (at) at.push(i);
+    else groups.set(k, [i]);
+  });
+  for (const at of groups.values()) {
+    const first = converted[at[0]!]!;
+    const frame = frameOf(first.account_id);
+    const currency = draftOwnCurrency(first);
+    const rate = rateOf(first.account_id, currency, first.billing_month);
+    const own = at.map((i) => draftOwnAmount(converted[i]!));
+    const total = roundToCurrency(roundToCurrency(own.reduce((s, v) => s + v, 0), currency) * rate.frame_per_unit, frame);
+    const parts = apportionToCoin(own.map((v) => v * rate.frame_per_unit), frame, { total }).parts;
+    at.forEach((i, j) => {
+      const l = converted[i]!;
+      const value = parts[j]!;
+      if (value !== l.billing_value!.value) converted[i] = withFrameFigure(l, frame, value, rate.source);
+    });
+  }
+  return converted;
 }
 
 /**

@@ -1,29 +1,26 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement, type CardStatementLine } from "nw-tracker-contracts";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { EMPTY_CARD_STATEMENT_HEADER, cardStatementLineSchema, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
   facturacionForeignRateWithSourceResolver,
-  facturacionPlanCuotasByStream,
+  facturacionRowPlanCuotasByStream,
   nonFramePlanStreams,
   planCuotasByStream,
   ccCupoFrame,
 } from "./ccBillingViews.js";
-import { debtFrameAmount } from "./ccExpenseAmountClp.js";
 import { ccFinancingCostByDateInUnit } from "./ccFinancingCostDaily.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
-import { ccInstallmentDebtDailyFrame } from "./ccInstallmentDebtDaily.js";
-import { ccInstallmentStreamSchedules, planScheduleMonthsForStream } from "./ccInstallmentLedgerDb.js";
+import { ccInstallmentDebtDailyFrame, ccInstallmentPlanTailFrameForAccounts } from "./ccInstallmentDebtDaily.js";
+import { ccInstallmentsDbApiPayload, ccInstallmentStreamSchedules, planScheduleMonthsForStream } from "./ccInstallmentLedgerDb.js";
 import { createManualCcInstallmentPurchase, setStatementLineCuotas } from "./ccInstallmentManual.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { buildSantanderStatement } from "./santanderStatementImport.js";
-import { facturacionDebtFxDateIso } from "./cards/planStreamFrame.js";
 import { insertLines } from "./cards/lineWrites.js";
 import { planRows } from "./cards/purchases.js";
-import { chileCalendarTodayYmd } from "./chileDate.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
@@ -44,10 +41,25 @@ import { ccBilledCuotasIdentity } from "../scripts/lib/ccBilledCuotasIdentity.js
  * closes — one with interest — beside a peso plan on its peso statements, every statement through
  * the real import. (B) A dollar card with a euro side (`atlantic`) with a euro plan on its euro
  * statements. (C) The writers. (D) The Santander international statement JSON prints no cuotas.
+ *
+ * Every date is fixed (the clock is pinned, `vi.setSystemTime`), and the fixture's window carries its
+ * own rates (`pinRates`: US$1 = $905,50 through 2026-07-15 and $912 from 2026-07-16, €1 = US$1,10,
+ * restored afterwards), so the frame figures below are amounts × those rates worked out by hand. The
+ * step sets apart what a facturación row shows (today's mid, $905,50) from the statement frame of
+ * the third facturación and of the open one (their pay-by − 1, after the step: $912).
  */
 
 const NOTE = "vitest-s3b-plans";
-const TODAY = chileCalendarTodayYmd();
+// Inside the open cycle (July), before the third facturación's pay-by (2026-07-25)…
+const TODAY = "2026-07-10";
+// …and after it, still inside the open cycle.
+const AFTER_PAY_BY = "2026-07-28";
+const CLP_PER_USD = 905.5;
+const CLP_PER_USD_FROM_STEP = 912;
+const RATE_STEP = "2026-07-16";
+const USD_PER_EUR = 1.1;
+const RATES_FROM = "2026-03-01";
+const RATES_TO = "2026-08-31";
 const UNITS = ["clp", "usd", "eur"] as const;
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -64,8 +76,8 @@ const monthAdd = (month: string, n: number) => {
 };
 const monthEndOf = (month: string) => addDays(`${monthAdd(month, 1)}-01`, -1);
 
-// Three closes one calendar month apart, the last on last month's last day; the open cycle is this month.
-const C3 = addDays(`${ym(TODAY)}-01`, -1);
+// Three closes one calendar month apart, the last on June's last day; the open cycle is July.
+const C3 = "2026-06-30";
 const C2 = monthBefore(C3);
 const C1 = monthBefore(C2);
 const P1 = addDays(C1, 10);
@@ -165,9 +177,34 @@ function importStatements(statements: CardCanonicalStatement[]): void {
   expect(details.applied).toBe(true);
 }
 
-/** A stream amount in the frame for a facturación: the stored mid on its pay-by − 1. */
-const inFrame = (card: number, amount: number, currency: string, frame: string, month: string) =>
-  debtFrameAmount(amount, currency, frame, facturacionDebtFxDateIso(card, month), "test");
+const setClock = (ymd: string) => {
+  vi.setSystemTime(new Date(`${ymd}T15:00:00Z`));
+  clearAggregationCache();
+};
+
+/** Every stored rate the fixture's window reads set to the fixture's own (the rows found restored at the end). */
+function pinRates(): () => void {
+  const days: string[] = [];
+  for (let d = RATES_FROM; d <= RATES_TO; d = addDays(d, 1)) days.push(d);
+  const fx = db.prepare(`SELECT date, clp_per_usd FROM fx_daily WHERE date BETWEEN ? AND ?`).all(RATES_FROM, RATES_TO) as { date: string; clp_per_usd: number }[];
+  const eur = db
+    .prepare(`SELECT date, mid, source FROM fx_rates WHERE base = 'eur' AND quote = 'usd' AND date BETWEEN ? AND ?`)
+    .all(RATES_FROM, RATES_TO) as { date: string; mid: number; source: string }[];
+  const upsertFx = db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET clp_per_usd = excluded.clp_per_usd`);
+  const upsertEur = db.prepare(
+    `INSERT INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', ?, ?, ?) ON CONFLICT(base, quote, date) DO UPDATE SET mid = excluded.mid, source = excluded.source`
+  );
+  for (const d of days) {
+    upsertFx.run(d, d < RATE_STEP ? CLP_PER_USD : CLP_PER_USD_FROM_STEP);
+    upsertEur.run(d, USD_PER_EUR, "vitest");
+  }
+  return () => {
+    db.prepare(`DELETE FROM fx_daily WHERE date BETWEEN ? AND ?`).run(RATES_FROM, RATES_TO);
+    db.prepare(`DELETE FROM fx_rates WHERE base = 'eur' AND quote = 'usd' AND date BETWEEN ? AND ?`).run(RATES_FROM, RATES_TO);
+    for (const r of fx) upsertFx.run(r.date, r.clp_per_usd);
+    for (const r of eur) upsertEur.run(r.date, r.mid, r.source);
+  };
+}
 
 function removeFixture(): void {
   for (const r of db.prepare(`SELECT id FROM accounts WHERE import_key LIKE ?`).all(`credit_card_master|%|${NOTE}%`) as { id: number }[]) {
@@ -178,6 +215,7 @@ function removeFixture(): void {
 
 let peso = 0;
 let atlantic = 0;
+let restoreRates: (() => void) | null = null;
 
 // (A) The peso card. Dollar plan D (interest: 4 × 77,53 = 310,12 on a principal of 301,13 — 8,99 of
 // interest, 2,25 + 2,25 + 2,24 + 2,25 billed cuota by cuota) and dollar plan E (150,05 in 3: 50,02 +
@@ -207,6 +245,9 @@ const atlStatement = (currency: string, close: string, from: string, saldo: numb
   statement({ card: "atlantic", group: "ATLANTIC", last4: "7732", currency, close, from, saldoAnterior: saldo, paid, facturado, lines });
 
 beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setClock(TODAY);
+  restoreRates = pinRates();
   removeFixture();
   peso = createTempCardMaster({ issuer: "bci", last4: "7731", key: `${NOTE}-bci` });
   db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, 'clp', 3000000), (?, 'usd', 2000)`).run(peso, peso);
@@ -247,11 +288,12 @@ beforeAll(() => {
 
 afterAll(() => {
   removeFixture();
+  restoreRates?.();
+  vi.useRealTimers();
+  clearAggregationCache();
 });
 
 describe("(A) a peso card with dollar cuota plans on its dollar statements", () => {
-  const usdOfMonth = (month: string) => inFrame(peso, 1, "usd", "clp", month);
-
   it("stores each plan in its statement's currency", () => {
     expect(planRows([peso]).map((p) => [p.merchant, p.total_amount, p.currency, p.cuotas_totales])).toEqual([
       ["SOFA PESO VITEST", 400_000, "clp", 4],
@@ -261,20 +303,24 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
     expect(nonFramePlanStreams(peso).map((s) => s.currency)).toEqual(["usd"]);
   });
 
-  it("bills each facturación's cuotas per stream: the peso row's cuota a pagar is the pesos plus the dollars at pay-by − 1", () => {
+  it("bills each facturación's cuotas per stream: the peso row's cuota a pagar is the pesos plus the dollars at the row's rate", () => {
     const rows = billingDetailCacheForAccount(peso).facturaciones;
     const row = (close: string) => rows.find((r) => r.billing_month === ym(close))!;
-    const usdCuotas = new Map([
-      [C1, 77.53],
-      [C2, 127.55],
-      [C3, 127.55],
+    // At $905,50: US$77,53 = $70.203 (70.203,415); US$127,55 = $115.497 (115.496,525). The third
+    // facturación is unpaid with its pay-by ahead: today's mid, not its statement frame ($912).
+    const expected = new Map([
+      [C1, { usd: 77.53, total: 170_203 }],
+      [C2, { usd: 127.55, total: 215_497 }],
+      [C3, { usd: 127.55, total: 215_497 }],
     ]);
-    for (const [close, usd] of usdCuotas) {
-      const month = ym(close);
+    for (const [close, { usd, total }] of expected) {
       // Per stream, natively.
-      expect(facturacionPlanCuotasByStream(peso, month, row(close).cuota_a_pagar)).toEqual(new Map([["clp", 100_000], ["usd", usd]]));
-      // The frame total: the dollar cuotas at that facturación's statement frame.
-      expect(row(close).cuota_a_pagar).toBe(100_000 + inFrame(peso, usd, "usd", "clp", month));
+      expect(facturacionRowPlanCuotasByStream(peso, row(close))).toEqual(new Map([["clp", 100_000], ["usd", usd]]));
+      expect(row(close).cuota_a_pagar).toBe(total);
+      // The dollar cuotas at the rate the row shows its dollars at, as inside its dollar billing amount.
+      const usdSide = row(close).facturado_foreign.find((f) => f.currency === "usd")!;
+      expect(usdSide.rate).toBe(CLP_PER_USD);
+      expect(row(close).cuota_a_pagar! - 100_000).toBe(Math.round(usd * usdSide.rate!));
     }
     // The dollar statement's facturado (its lines, its cuotas included) is the dollar side.
     expect(row(C3).facturado_foreign.find((f) => f.currency === "usd")!.amount).toBe(127.55);
@@ -287,20 +333,20 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
     // Dollars: D's cuota 4 (77,53, its interest share in it) and E's cuota 3 (50,01).
     const byStream = frame.cupoAfterCloseByStream(month);
     expect(byStream.get("clp")).toEqual({ native: 100_000, frame: 100_000 });
-    expect(byStream.get("usd")).toEqual({ native: 127.54, frame: inFrame(peso, 127.54, "usd", "clp", month) });
+    // The statement frame (pay-by − 1, 2026-07-24): US$127,54 × 912 = $116.316 (116.316,48).
+    expect(byStream.get("usd")).toEqual({ native: 127.54, frame: 116_316 });
     const row = billingDetailCacheForAccount(peso).facturaciones.find((r) => r.billing_month === month)!;
-    expect(row.deuda_en_cuotas).toBe(100_000 + inFrame(peso, 127.54, "usd", "clp", month));
+    expect(row.deuda_en_cuotas).toBe(216_316);
   });
 
   it("keeps the statement frame: facturado + cupo en cuotas = balance, the dollar part at pay-by − 1", () => {
     const detail = billingDetailCacheForAccount(peso).detail;
     const row = (close: string) => detail.find((r) => r.billing_month === ym(close))!;
     for (const close of [C1, C2, C3]) expect(row(close).balance_statement).toBe(row(close).total_facturado! + row(close).cupo_statement);
-    const month = ym(C3);
-    expect(row(C3).total_facturado).toBe(100_000 + inFrame(peso, 127.55, "usd", "clp", month));
-    expect(row(C3).cupo_statement).toBe(100_000 + inFrame(peso, 127.54, "usd", "clp", month));
-    expect(row(C3).cuota_a_pagar_next_mes).toBe(100_000 + inFrame(peso, 127.55, "usd", "clp", month));
-    expect(usdOfMonth(month)).toBeGreaterThan(0);
+    // US$127,55 × 912 = $116.326 (116.325,6); US$127,54 × 912 = $116.316.
+    expect(row(C3).total_facturado).toBe(216_326);
+    expect(row(C3).cupo_statement).toBe(216_316);
+    expect(row(C3).cuota_a_pagar_next_mes).toBe(216_326);
   });
 
   it("schedules «Cuotas por facturación» per stream and in the frame", () => {
@@ -316,8 +362,43 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
     const ledger = creditCardInstallmentsResponse(peso);
     expect(ledger.billing_currency).toBe("clp");
     const open = ledger.months.find((m) => m.month === M0)!;
-    expect(open.total).toBe(100_000 + inFrame(peso, 127.54, "usd", "clp", M0));
+    // The open month's statement frame (its pay-by − 1, after the step): US$127,54 × 912 = $116.316.
+    expect(open.total).toBe(216_316);
     expect(open.debt_after).toBe(0);
+    // Every month's breakdown adds up to its total exactly, the dollar cuotas apportioned to the converted month.
+    for (const m of ccInstallmentsDbApiPayload(peso).months) {
+      expect(roundToCurrency(m.breakdown.reduce((s, b) => s + b.amount, 0), "clp")).toBe(m.total);
+    }
+    expect(ccInstallmentsDbApiPayload(peso).months.find((m) => m.month === M0)!.breakdown.map((b) => b.amount).sort((a, b) => a - b)).toEqual([
+      // E's cuota 3 (US$50,01 → 45.609,12) and D's cuota 4 (US$77,53 → 70.707,36): $116.316 between them.
+      45_609, 70_707, 100_000,
+    ]);
+  });
+
+  it("rolls a facturación's cuotas off the schedule once its pay-by passes", () => {
+    try {
+      expect(creditCardInstallmentsResponse(peso).months.map((m) => m.month)).toContain(ym(C3));
+      setClock(AFTER_PAY_BY);
+      expect(creditCardInstallmentsResponse(peso).months.map((m) => m.month)).not.toContain(ym(C3));
+      expect(creditCardInstallmentsResponse(peso).months.map((m) => m.month)).toContain(M0);
+    } finally {
+      setClock(TODAY);
+    }
+  });
+
+  it("draws the money bars in one money: each plan's total in the frame", () => {
+    const bars = new Map(ccInstallmentsDbApiPayload(peso).purchases.map((p) => [p.label, p.money_bar!.share_of_largest]));
+    // P's $400.000 fills the bar; at the current facturación's rate ($912) D's US$310,12 is $282.829,
+    // E's US$150,05 $136.846.
+    expect(bars.get("SOFA PESO VITEST")).toBe(1);
+    expect(bars.get("TV STORE VITEST")).toBeCloseTo(282_829 / 400_000, 12);
+    expect(bars.get("CAMERA VITEST")).toBeCloseTo(136_846 / 400_000, 12);
+  });
+
+  it("ends the projected plan tail at exactly zero in the frame", () => {
+    const tail = ccInstallmentPlanTailFrameForAccounts([peso], "clp", TODAY)!;
+    expect(tail.length).toBeGreaterThan(0);
+    expect(tail.at(-1)!.plan_debt).toBe(0);
   });
 
   it("walks the plan debt per currency: the dollar sub-balance at each date's rate", () => {
@@ -404,10 +485,22 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
       expect(l.billing_value).toEqual({ value: roundToCurrency(l.amount!.value * r.frame_per_unit, "clp"), currency: "clp" });
       expect(l.installment_total!.currency).toBe("clp");
     }
-    // A closed facturación's modal adds up to its row (to the peso: each line rounds on its own).
-    const row = billingDetailCacheForAccount(peso).facturaciones.find((r) => r.billing_month === ym(C3))!;
-    const t = cachedFlowsExpenseLinesList("clp", { kind: "facturacion", account_id: peso, billing_month: row.billing_month }).facturacion_totals!;
-    expect(Math.abs(t.gastos.value + t.financing_cost.value - row.facturado_total!)).toBeLessThanOrEqual(1);
+    // Each facturación's modal adds up to its row exactly, and its dollar cuota lines to the dollar
+    // part of the row's cuota a pagar (apportioned to it): the third facturación's US$77,53 and
+    // US$50,02 at $905,50 are 70.203,415 and 45.293,11, each rounding down, while the row's
+    // US$127,55 is $115.497.
+    const rows = billingDetailCacheForAccount(peso).facturaciones;
+    for (const month of [ym(C3), M0]) {
+      const row = rows.find((r) => r.billing_month === month)!;
+      const list = cachedFlowsExpenseLinesList("clp", { kind: "facturacion", account_id: peso, billing_month: month });
+      if (month === ym(C3)) {
+        const t = list.facturacion_totals!;
+        expect(t.gastos.value + t.financing_cost.value).toBe(row.facturado_total);
+      }
+      const usdCuotas = lines.filter((l) => l.billing_month === month && l.line_role === "installment_cuota" && l.amount_usd != null && l.amount_usd !== 0);
+      expect(usdCuotas.length).toBeGreaterThan(0);
+      expect(usdCuotas.reduce((s, l) => s + l.billing_value!.value, 0)).toBe(row.cuota_a_pagar! - 100_000);
+    }
   });
 });
 
@@ -417,11 +510,14 @@ describe("(B) a dollar card with a euro plan on its euro statements", () => {
     const rows = billingDetailCacheForAccount(atlantic).facturaciones;
     const row = rows.find((r) => r.billing_month === ym(C3))!;
     expect(planCuotasByStream(atlantic, ym(C3), 0)).toEqual(new Map([["usd", 0], ["eur", 80.12]]));
-    expect(row.cuota_a_pagar).toBe(inFrame(atlantic, 80.12, "eur", "usd", ym(C3)));
-    expect(row.deuda_en_cuotas).toBe(inFrame(atlantic, 80.12, "eur", "usd", ym(C3)));
+    // €80,12 × 1,10 = US$88,13 (88,132).
+    expect(row.cuota_a_pagar).toBe(88.13);
+    expect(row.deuda_en_cuotas).toBe(88.13);
     const detail = billingDetailCacheForAccount(atlantic).detail.find((r) => r.billing_month === ym(C3))!;
     expect(detail.balance_statement).toBe(roundToCurrency(detail.total_facturado! + detail.cupo_statement, "usd"));
-    expect(detail.cupo_statement).toBe(inFrame(atlantic, 80.12, "eur", "usd", ym(C3)));
+    expect(detail.cupo_statement).toBe(88.13);
+    // US$15,15 of dollar lines and the euro statement's €80,12 (US$88,13).
+    expect(detail.total_facturado).toBe(103.28);
   });
 
   it("owes the plan in its euro sub-balance, its remainder in the euro cupo, its walk at each date's rate", () => {
@@ -431,7 +527,9 @@ describe("(B) a dollar card with a euro plan on its euro statements", () => {
     expect(owed.foreign.eur).toEqual({ facturado: 80.12, open_cycle_lines: 0, total: 160.24, installment_remainder: 80.12, remaining_cuotas: 1 });
     // F's 240,36 less cuota 1 (paid by the euro PAGO on P2).
     const [atC3] = ccInstallmentDebtDailyFrame(atlantic, [C3])!;
-    expect(atC3).toBe(roundToCurrency(convertCurrency(160.24, "eur", "usd", C3, { side: "debt" })!, "usd"));
+    // Euros have no spread: €160,24 × 1,10 = US$176,26 (176,264).
+    expect(atC3).toBe(176.26);
+    expect(ccInstallmentPlanTailFrameForAccounts([atlantic], "usd", TODAY)!.at(-1)!.plan_debt).toBe(0);
     for (const unit of UNITS) {
       const expected =
         (unit === "usd" ? 15.15 : convertValue(15.15, "usd", unit, C3, "debt")!) +
@@ -534,14 +632,21 @@ describe("(C) the writers", () => {
 
 describe("(D) the Santander international statement JSON", () => {
   it("refuses a cuota line: the bank prints none on that statement", () => {
-    const cuotaRow = {
+    // A row the contract accepts: an installment line billing its cuota.
+    const cuotaRow = cardStatementLineSchema.parse({
+      kind: "installment",
       transaction_date: C3,
+      posting_date: null,
       merchant: "CUOTA VITEST",
-      amount: 30,
-      kind: "purchase",
-      raw_text: "CUOTA VITEST",
+      amount: 10,
+      origin_amount: null,
+      country: null,
+      place: null,
+      card_last4: null,
+      authorization_code: null,
       installment: { number: 1, count: 3, cuota_amount: 10, total_amount: 30 },
-    } as unknown as CardStatementLine;
+      raw_text: "CUOTA VITEST",
+    });
     expect(() =>
       buildSantanderStatement("usd", [cuotaRow], { billed_total: 10, payments_total: 0 }, {
         accountId: peso,

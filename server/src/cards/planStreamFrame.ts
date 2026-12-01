@@ -6,7 +6,8 @@
  * amounts already use: the stored mid on the facturación's pay-by − 1 (`balanceUsdFxDateIso`), which
  * on an open or projected month (a pay-by still ahead) is the latest stored mid, today's.
  */
-import { debtFrameAmount } from "../ccExpenseAmountClp.js";
+import { debtFrameAmount, debtFramePerUnit } from "../ccExpenseAmountClp.js";
+import { apportionToCoin } from "../coinApportionment.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
 import { balanceUsdFxDateIso } from "./debtFxDate.js";
@@ -37,4 +38,32 @@ export function planStreamAmountInFrame(
 ): number {
   if (currency === frame) return roundToCurrency(amount, frame);
   return debtFrameAmount(amount, currency, frame, facturacionDebtFxDateIso(accountId, billingMonth), what);
+}
+
+/**
+ * A figure of a plan stream given with its parts (a month's cuotas and the cuota of each plan in it),
+ * in the frame for facturación `billingMonth` by {@link planStreamAmountInFrame}'s rule: the total
+ * converted once, the parts apportioned to it to the frame's coin (`apportionToCoin`: largest
+ * remainder), so they add up to it exactly. `total` must be the parts' sum in `currency`.
+ */
+export function planStreamPartsInFrame(
+  accountId: number,
+  currency: string,
+  total: number,
+  parts: readonly number[],
+  billingMonth: string,
+  what: string,
+  frame: string = cardBillingCurrency(accountId)
+): { total: number; parts: number[] } {
+  const totalInFrame = planStreamAmountInFrame(accountId, currency, total, billingMonth, what, frame);
+  if (parts.length === 0) return { total: totalInFrame, parts: [] };
+  if (currency === frame) return { total: totalInFrame, parts: parts.map((p) => roundToCurrency(p, frame)) };
+  const perUnit = debtFramePerUnit(currency, frame, facturacionDebtFxDateIso(accountId, billingMonth));
+  if (perUnit == null) throw new Error(`${what}: no ${currency.toUpperCase()}/${frame.toUpperCase()} rate for facturación ${billingMonth}`);
+  const out = apportionToCoin(
+    parts.map((p) => p * perUnit),
+    frame,
+    { total: totalInFrame }
+  );
+  return { total: totalInFrame, parts: out.parts.map((p) => p!) };
 }

@@ -350,9 +350,10 @@ export function planCuotasInFrame(accountId: number, billingMonth: string, cuota
 }
 
 /**
- * The plan cuotas a facturación row bills per stream ({@link planCuotasByStream}), read back from the
- * row's frame `cuota_a_pagar`: the frame stream's is what is left of it once every other stream's
- * cuotas are taken out at their frame value.
+ * The plan cuotas a detalle row bills per stream ({@link planCuotasByStream}), read back from the
+ * row's statement-frame `cuota_a_pagar_next_mes`: the frame stream's is what is left of it once every
+ * other stream's cuotas are taken out at their statement-frame value (the stored mid on the pay-by − 1).
+ * A facturación row shows its cuotas at its own rates: {@link facturacionRowPlanCuotasByStream}.
  */
 export function facturacionPlanCuotasByStream(accountId: number, billingMonth: string, rowCuotaAPagar: number | null): Map<string, number> {
   const frame = cardBillingCurrency(accountId);
@@ -363,11 +364,57 @@ export function facturacionPlanCuotasByStream(accountId: number, billingMonth: s
 }
 
 /**
+ * `cuotas` of plan stream `currency` (≠ the frame) as a facturación row counts them in the frame: at
+ * the rate the row shows that stream at (its entry's `rate`: the paid rate, today's mid while
+ * unpaid, the pay-by − 1 mid — `applyFacturacionForeignRates`), so the stream's cuotas are valued
+ * in `cuota_a_pagar` exactly as they are inside its `billing_amount` and `facturado_total`; a row
+ * whose rates are not applied yet (the bundle's base) at the statement frame (the stored mid on the
+ * facturación's pay-by − 1). To the frame's coin.
+ */
+export function facturacionRowStreamCuotaInFrame(
+  accountId: number,
+  row: Pick<CcFacturacionRow, "billing_month" | "facturado_foreign">,
+  currency: string,
+  cuotas: number,
+  frame: string
+): number {
+  if (cuotas === 0) return 0;
+  const entry = facturadoForeignIn(row, currency);
+  if (!entry) throw new Error(`Account ${accountId}: facturación ${row.billing_month} has no ${currency.toUpperCase()} side for its ${currency.toUpperCase()} cuota plans`);
+  if (entry.rate == null) {
+    return planStreamAmountInFrame(accountId, currency, cuotas, row.billing_month, `Account ${accountId} ${currency.toUpperCase()} cuotas of ${row.billing_month}`, frame);
+  }
+  return roundToCurrency(cuotas * entry.rate, frame);
+}
+
+/**
+ * The plan cuotas a facturación row bills per stream, each in its currency: every other stream's
+ * from its schedule ({@link planCuotasByStream}), the frame stream's what is left of the row's
+ * `cuota_a_pagar` once those are taken out as the row values them
+ * ({@link facturacionRowStreamCuotaInFrame}).
+ */
+export function facturacionRowPlanCuotasByStream(
+  accountId: number,
+  row: Pick<CcFacturacionRow, "billing_month" | "cuota_a_pagar" | "facturado_foreign">
+): Map<string, number> {
+  const frame = cardBillingCurrency(accountId);
+  const others = planCuotasByStream(accountId, row.billing_month, 0);
+  others.delete(frame);
+  let othersInFrame = 0;
+  for (const [currency, c] of others) {
+    othersInFrame = roundToCurrency(othersInFrame + facturacionRowStreamCuotaInFrame(accountId, row, currency, c, frame), frame);
+  }
+  return new Map([[frame, roundToCurrency((row.cuota_a_pagar ?? 0) - othersInFrame, frame)], ...others]);
+}
+
+/**
  * The cupo frame of one card, in its billing frame (`cardBillingCurrency`): per stream (a plan is a
  * contract in its statement's currency), each stream's figure in its currency and in the frame, the
  * card's figure the sum of the frame values. `ledgerMonths` is the frame stream's plan schedule by
  * facturación, full history (the detalle's cuota-a-pagar source): what a provisional close billed is
- * read from it (another stream's from its own schedule).
+ * read from it (another stream's from its own schedule). Another stream's plan remainder of a month is
+ * valued in that month's statement frame (the stored mid on its pay-by − 1), the rule every foreign
+ * one-shot line billed in that facturación follows in the same detalle row (`debtCardLineFrameAmount`).
  */
 export function ccCupoFrame(accountId: number, ledgerMonths: readonly CcInstallmentMonthRow[]): CcCupoFrame {
   const inactive = cardStoppedBilling(accountId);
@@ -653,7 +700,7 @@ export function facturacionNetByStream(
   const estimated = row.is_open_month || (row.is_provisional_close && feedBillingCloseForMonth(accountId, row.billing_month) == null);
   const out: Record<string, number> = {};
   if (estimated) {
-    const cuotas = facturacionPlanCuotasByStream(accountId, row.billing_month, row.cuota_a_pagar);
+    const cuotas = facturacionRowPlanCuotasByStream(accountId, row);
     for (const [currency, p] of openMonthStreamFacturado(accountId, row.billing_month, cuotas).net) out[currency] = p.native;
     return out;
   }
@@ -753,7 +800,7 @@ function pendingCuotaPrincipal(accountId: number, frame: string, r: OpenCycleCuo
  * each in its line's currency and in the card's billing frame (its principal as the cupo figures
  * count it, {@link pendingCuotaPrincipal}).
  */
-function pendingCuotaPurchasesByStream(accountId: number): Map<string, Map<string, StreamPair>> {
+export function pendingCuotaPurchasesByStream(accountId: number): Map<string, Map<string, StreamPair>> {
   const frame = cardBillingCurrency(accountId);
   const out = new Map<string, Map<string, StreamPair>>();
   for (const r of openCycleCuotaPurchaseLines(accountId)) {
@@ -1303,6 +1350,15 @@ function appendProjectedBillingDetailRows(
  */
 function applyFacturacionForeignRates(accountId: number, rows: CcFacturacionRow[]): void {
   const frame = cardBillingCurrency(accountId);
+  // Each row's plan cuotas per stream, read while the row is still in the statement frame: a row
+  // whose cuotas include another stream's shows them at that stream's rate too (below).
+  const rowCuotas = new Map<CcFacturacionRow, Map<string, number>>();
+  if (cardNonFramePlanCurrencies(accountId).length > 0) {
+    for (const row of rows) {
+      const cuotas = facturacionRowPlanCuotasByStream(accountId, row);
+      if ([...cuotas].some(([c, v]) => c !== frame && v !== 0)) rowCuotas.set(row, cuotas);
+    }
+  }
   for (const { currency } of otherStreams(accountId)) {
     if (!accountHasStatementsIn(accountId, currency)) continue;
     const rates = facturacionForeignRatesForAccount(accountId, currency, rows);
@@ -1317,6 +1373,16 @@ function applyFacturacionForeignRates(accountId: number, rows: CcFacturacionRow[
       const total = sumInCurrency([row.facturado ?? 0, ...row.facturado_foreign.map((f) => f.billing_amount ?? 0)], frame);
       row.facturado_total = row.facturado_total == null && total <= 0 ? null : total;
     }
+  }
+  // The row's cuota a pagar: the frame stream's cuotas plus every other stream's at the rate the row
+  // shows that stream at — the rate inside its billing amount and facturado total, so a stream's
+  // cuotas read the same in every column of the row. The detalle keeps the statement frame.
+  for (const [row, cuotas] of rowCuotas) {
+    let total = cuotas.get(frame) ?? 0;
+    for (const [currency, c] of cuotas) {
+      if (currency !== frame) total = roundToCurrency(total + facturacionRowStreamCuotaInFrame(accountId, row, currency, c, frame), frame);
+    }
+    row.cuota_a_pagar = total > 0 ? total : null;
   }
 }
 

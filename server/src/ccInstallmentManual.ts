@@ -146,7 +146,8 @@ export function createManualCcInstallmentPurchase(
 export function updateManualCcInstallmentPurchase(
   accountId: number,
   purchaseId: number,
-  patch: Partial<ManualCcPurchaseInput>
+  /** A plan's currency is not editable: the patch carries none (a plan is in its statement's currency for life). */
+  patch: Partial<Omit<ManualCcPurchaseInput, "currency">>
 ): void {
   const row = db
     .prepare(
@@ -155,7 +156,6 @@ export function updateManualCcInstallmentPurchase(
     .get(purchaseId, accountId) as { id: number; source: string; purchase_date: string | null; currency: string } | undefined;
   if (!row) throw new InputError("purchase not found");
   if (row.source !== "manual") throw new InputError("only manual purchases can be edited");
-  if (patch.currency != null && patch.currency !== row.currency) throw new InputError("a plan's currency cannot change");
   if (feedCreatedPlanIds().has(purchaseId)) throw new InputError("the bank's listing states this purchase's cuotas: it cannot be edited");
   // A plan converted from a line (its line on its flow) takes its day, principal and merchant from
   // the line: only the count is the plan's own.

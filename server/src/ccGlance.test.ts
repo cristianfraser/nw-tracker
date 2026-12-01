@@ -241,6 +241,31 @@ describe("ccGlanceFromInputs", () => {
     );
   });
 
+  it("a dollar side with cuota plans counts its next-cycle purchases and its cuota purchases of unknown count", () => {
+    // The dollar stream: US$50 of open-cycle lines (its open row's net, no dollar cuota this month),
+    // a US$40 cuota purchase whose count is unknown (out of the open net, in the cupo), US$12,50 of
+    // next-cycle purchases (a close day) and the dollar plans' US$120 of cuotas in December.
+    const december = fact({ billing_month: "2026-12", close_date_iso: "2026-12-24", is_next_cycle: true, facturado: 200_000, cuota_a_pagar: 200_000 });
+    const owed = owedFrame(600_000 - 2_000_000, 50 + 40 + 12.5 - 300);
+    const g = ccGlanceFromInputs(
+      inputs({
+        facturaciones: [october, november, december],
+        owed: { ...owed, foreign: { usd: { ...owed.foreign.usd!, total: 222.5, installment_remainder: 120, remaining_cuotas: 2 } } },
+        streamRemainders: new Map([["usd", [{ billing_month: "2026-12", amount: 120 }]]]),
+        streamPendingCuotaPurchases: new Map([["usd", [{ billing_month: "2026-11", amount: 40 }]]]),
+        streamNextCycles: new Map([["usd", [{ billing_month: "2026-12", net: 12.5 }]]]),
+      })
+    )!;
+    const usd = g.sides.find((s) => s.currency === "usd")!;
+    expect(usd.used).toBe(222.5);
+    expect(usd.segments!.map((s) => [s.kind, s.billing_month, s.amount])).toEqual([
+      ["purchases", "2026-11", 90],
+      ["purchases", "2026-12", 12.5],
+      ["cuotas", "2026-12", 120],
+    ]);
+    expect(usd.segments!.reduce((s, x) => s + x.amount, 0)).toBe(usd.used);
+  });
+
   it("no open facturación: no block", () => {
     expect(ccGlanceFromInputs(inputs({ facturaciones: [october] }))).toBeNull();
   });
