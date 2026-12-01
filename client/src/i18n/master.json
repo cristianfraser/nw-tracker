@@ -1936,6 +1936,10 @@
       "en": "Nothing coming up",
       "es": "Nada próximo"
     },
+    "paid": {
+      "en": "Paid",
+      "es": "Pagado"
+    },
     "monthEmpty": {
       "en": "Nothing this month",
       "es": "Nada este mes"

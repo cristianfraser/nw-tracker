@@ -700,6 +700,7 @@
     "arriving": "Arriving",
     "nextSevenDays": "Next 7 days",
     "empty": "Nothing coming up",
+    "paid": "Paid",
     "monthEmpty": "Nothing this month",
     "monthsAria": "Months",
     "dayEvents": "{{date}}: {{count}} events",

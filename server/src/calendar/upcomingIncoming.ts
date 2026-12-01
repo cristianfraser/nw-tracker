@@ -70,7 +70,7 @@ export function mergedOrder(items: UpcomingMonth["items"], incoming: UpcomingInc
 
 function incomingDto(e: CalendarEventDto): UpcomingIncomingDto {
   if (e.kind !== "arrival" && e.kind !== "salary") throw new Error(`upcoming incoming: event ${e.key} is a ${e.kind}`);
-  if (e.status === "overdue") throw new Error(`upcoming incoming: money in ${e.key} cannot be overdue`);
+  if (e.status === "overdue" || e.status === "paid") throw new Error(`upcoming incoming: money in ${e.key} cannot be ${e.status}`);
   if (e.amount == null || e.amount_in_unit == null || e.amount_certainty == null) throw new Error(`upcoming incoming: ${e.key} has no amount`);
   return {
     key: e.key,

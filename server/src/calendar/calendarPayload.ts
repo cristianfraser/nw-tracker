@@ -38,7 +38,8 @@ const KIND_ORDER: Record<CalendarEventKind, number> = {
 };
 
 export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto): number {
-  const urgent = (e: CalendarEventDto) => (e.status === "overdue" || e.status === "late" ? 0 : 1);
+  // What is still to do first; a payment made last.
+  const urgent = (e: CalendarEventDto) => (e.status === "overdue" || e.status === "late" ? 0 : e.status === "paid" ? 2 : 1);
   const inFirst = (e: CalendarEventDto) => (e.direction === "in" ? 0 : 1);
   return (
     urgent(a) - urgent(b) ||
@@ -93,7 +94,8 @@ export function calendarRange(fromMonth: string, months: number, today: string):
 /**
  * The calendar for `months` months from `fromMonth`, built for `today`: every day of each month,
  * each with its holiday and its events; an overdue payment or a late arrival on today (and in
- * `overdue` for a payment); nothing else on a past day.
+ * `overdue` for a payment); on a past day only the payments made on it (an automatic charge is
+ * inside its card's bill, so `paid_total` leaves it out).
  */
 export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, months: number, today: string): CalendarDto {
   const range = calendarRange(fromMonth, months, today);
@@ -111,7 +113,8 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     if (e.status === "overdue") overdue.push(e);
     // A delivery past its date stays on today until it is closed or gone (`listOpenShipments`).
     const day = pastDue || (e.kind === "delivery" && e.date < today) ? today : e.date;
-    if (day < today || day < range.from || day > range.to) continue;
+    // A past day holds only what was paid on it.
+    if ((day < today && e.status !== "paid") || day < range.from || day > range.to) continue;
     byDay.set(day, [...(byDay.get(day) ?? []), e]);
   }
   const outMonths: CalendarDto["months"] = [];
@@ -124,11 +127,13 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     const days: CalendarDayDto[] = [];
     let monthOut = 0;
     let monthIn = 0;
+    let monthPaid = 0;
     for (let day = `${month}-01`; day <= last; day = addDaysIso(day, 1)) {
       const dayEvents = (byDay.get(day) ?? []).sort(compareCalendarEvents);
       let out = 0;
       let inn = 0;
       for (const e of dayEvents) {
+        if (e.status === "paid" && e.kind !== "automatic_charge") monthPaid += e.amount_in_unit ?? 0;
         if (!e.counts_in_totals || e.amount_in_unit == null) continue;
         if (e.direction === "out") out += e.amount_in_unit;
         else if (e.direction === "in") inn += e.amount_in_unit;
@@ -152,7 +157,13 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
         events: dayEvents,
       });
     }
-    outMonths.push({ month, out_total: roundToCurrency(monthOut, unit), in_total: roundToCurrency(monthIn, unit), days });
+    outMonths.push({
+      month,
+      out_total: roundToCurrency(monthOut, unit),
+      in_total: roundToCurrency(monthIn, unit),
+      paid_total: roundToCurrency(monthPaid, unit),
+      days,
+    });
   }
   return {
     schema_version: DTO_SCHEMA_VERSIONS.calendar,

@@ -25,9 +25,17 @@ const CELL_MARKS = 4;
 /**
  * An event's mark, the same on its day's cell and on its line: a dot in its item's colour (the
  * server's `color_rgb`, neutral without one), a ring for a card close, a diamond for money in
- * (hollow for a pay day with no amount), a red ring around a payment past its date.
+ * (hollow for a pay day with no amount), a red ring around a payment past its date, a tick for a
+ * payment made.
  */
 function EventMark({ event }: { event: CalendarEventDto }) {
+  if (event.status === "paid") {
+    return (
+      <i className={cn(styles.mark, styles.markPaid)} aria-hidden="true">
+        ✓
+      </i>
+    );
+  }
   const shape =
     event.kind === "card_close" ? styles.markClose : event.direction === "in" ? (event.amount == null ? styles.markInHollow : styles.markIn) : null;
   const pastDue = event.status === "overdue" || event.status === "late";
@@ -97,6 +105,7 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
 function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const { t } = useTranslation();
   const pastDue = event.status === "overdue" || event.status === "late";
+  const paid = event.status === "paid";
   // A delivery past its date with no delivered signal reads muted (it leaves the calendar a week later).
   const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
   const detail = event.detail ? detailText(t, event.detail, event.date) : null;
@@ -110,7 +119,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   );
   return (
     <li
-      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed)}
+      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed, paid && styles.paid)}
       title={unconfirmed ? `${dateHint} · ${t("calendar.delivery.unconfirmedHint")}` : dateHint}
     >
       <span className={cn(styles.kind, styles[`kind_${event.direction}`])}>
@@ -120,6 +129,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
       <span className={styles.name}>
         {name}
         {detail ? <span className="muted"> · {detail}</span> : null}
+        {paid ? <span className="muted"> · {t("calendar.paid")}</span> : null}
         {pastDue ? (
           <span className={styles.status}>
             {" "}
@@ -183,8 +193,8 @@ function DayRow({
 /**
  * A day of the month grid: its number over its events' marks. A weekend is shaded, a holiday red-edged,
  * a past day dimmed, today outlined. A day with something on it is a button that brings its lines
- * into view; hovering or focusing it lights them, and the reverse. An overdue payment is on today
- * (the server's rule) and also marks the day it was due.
+ * into view; hovering or focusing it lights them, and the reverse. A past day shows what was paid
+ * on it, ticked. An overdue payment is on today (the server's rule) and also marks the day it was due.
  */
 function DayCell({
   day,
@@ -205,7 +215,8 @@ function DayCell({
   onLit: (date: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const marks = day.date < today ? overdue : day.events;
+  // A past day: what was paid on it, and a payment due then and still unpaid.
+  const marks = day.date < today ? [...overdue, ...day.events] : day.events;
   const className = cn(
     styles.cell,
     !day.bank_day && styles.cellOff,
@@ -229,8 +240,8 @@ function DayCell({
   );
   const title = day.holiday ? `${day.date} · ${t(`calendar.holidays.${day.holiday.key}`)}` : day.date;
   const listed = day.events.length > 0 || day.holiday != null;
-  // A past day's overdue payment is listed on today: its cell points there.
-  const target = day.date < today && overdue.length > 0 ? today : listed ? day.date : null;
+  // A past day's overdue payment is listed on today: a cell with nothing else points there.
+  const target = listed ? day.date : overdue.length > 0 ? today : null;
   if (target == null) {
     return (
       <span className={className} data-half={half ?? undefined} title={title}>
@@ -256,14 +267,19 @@ function DayCell({
   );
 }
 
-/** A month's «to pay» and «arriving» totals, in the payload's unit. */
-function Totals({ out, inn, unit }: { out: number; inn: number; unit: string }) {
+/** A month's «to pay», «paid» (the month in progress) and «arriving» totals, in the payload's unit. */
+function Totals({ out, inn, paid = 0, unit }: { out: number; inn: number; paid?: number; unit: string }) {
   const { t } = useTranslation();
   return (
     <span className={styles.totals}>
       <span>
         <span className="muted">{t("calendar.toPay")}</span> <span className="mono">{formatCurrency(out, unit)}</span>
       </span>
+      {paid !== 0 ? (
+        <span>
+          <span className="muted">{t("calendar.paid")}</span> <span className="mono">{formatCurrency(paid, unit)}</span>
+        </span>
+      ) : null}
       {inn !== 0 ? (
         <span>
           <span className="muted">{t("calendar.arriving")}</span> <span className="mono">+{formatCurrency(inn, unit)}</span>
@@ -300,7 +316,7 @@ function MonthRow({
     <PageGridTile id={monthTileId(month.month)} className={styles.monthTile} aria-labelledby={headingId}>
       <h2 id={headingId} className={styles.monthHeading}>
         <span>{formatYearMonthLabel(month.month)}</span>
-        <Totals out={month.out_total} inn={month.in_total} unit={unit} />
+        <Totals out={month.out_total} inn={month.in_total} paid={month.paid_total} unit={unit} />
       </h2>
       <div className={styles.rowFrame}>
         <div className={styles.row}>

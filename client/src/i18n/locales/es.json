@@ -700,6 +700,7 @@
     "arriving": "Por recibir",
     "nextSevenDays": "Próximos 7 días",
     "empty": "Nada próximo",
+    "paid": "Pagado",
     "monthEmpty": "Nada este mes",
     "monthsAria": "Meses",
     "dayEvents": "{{date}}: {{count}} eventos",

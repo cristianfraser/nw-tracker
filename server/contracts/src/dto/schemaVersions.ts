@@ -48,7 +48,7 @@ export const DTO_SCHEMA_VERSIONS = {
   /** `GET /api/flows/overview` (the home «Flujos» periods store its `recent` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits; v4: `closed` gives way to `recent` (the month in progress and the twelve ending with it), rows carry `projected_*` / `expected_*` and the payload `income_projection` (a declared income regime's expected salary of the month in progress); v5: a projected salary states its `jurisdiction` and `currency`, a US regime's pays are one entry each, and `days_paid` / `segments` are null on them; v6: an `income_projection` salary and error carry `display_name` (the regime's short name, else its legal name). */
   flows_overview: 6,
   /** `GET /api/calendar` (what is coming up, by date: `dto/calendar.ts`); v2: `delivery` events (shipments) with their `delivery` detail; v3: a salary's `days_paid` is null on a US regime's pay, each pay its own event. */
-  calendar: 4,
+  calendar: 5,
 } as const;
 
 export type DtoSchemaVersionName = keyof typeof DTO_SCHEMA_VERSIONS;

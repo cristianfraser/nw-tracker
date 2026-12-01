@@ -4,12 +4,13 @@ import { db } from "../db.js";
 import { mergedOrder, withUpcomingIncoming } from "./upcomingIncoming.js";
 import type { UpcomingIncomingDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { chileCalendarTodayYmd } from "../chileDate.js";
+import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { getAccountColorRgb } from "../chartColorRgb.js";
 import { InputError } from "../inputError.js";
 import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
 import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
-import { buildCalendarEvents, pendingArrivalEvents } from "./calendarEvents.js";
+import { buildCalendarEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
 
 const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
@@ -42,7 +43,8 @@ describe("calendar payload", () => {
       expect(m.days[0]!.date).toBe(`${m.month}-01`);
       let out = 0;
       for (const d of m.days) {
-        if (d.date < TODAY) expect(d.events).toEqual([]);
+        if (d.date < TODAY) for (const e of d.events) expect(e.status).toBe("paid");
+        for (const e of d.events) if (e.status === "paid") expect(e.counts_in_totals).toBe(false);
         const counted = d.events.filter((e) => e.counts_in_totals && e.direction === "out");
         expect(d.out_total).toBe(counted.reduce((a, e) => a + (e.amount_in_unit ?? 0), 0));
         for (const e of d.events) expect(e.kind).not.toBe("holiday");
@@ -64,6 +66,34 @@ describe("calendar payload", () => {
       if (e.kind === "card_payment" || e.kind === "mortgage") expect(e.color_rgb, e.key).not.toBeNull();
       if (e.kind === "salary" || e.kind === "delivery") expect(e.color_rgb, e.key).toBeNull();
     }
+  });
+
+  it("keeps the month's payments made on their day: a card's payments, a loan's cuota, each once, never in what is left to pay", () => {
+    // The last full month on file, read on its last day: every payment of that month is in the window.
+    const month = addCalendarMonths(MONTH, -1);
+    const lastDay = addDaysIso(`${MONTH}-01`, -1);
+    const collected = { automatic: [], manual_recurring_paid: [] };
+    const paid = paidEvents(lastDay, { from: `${month}-01`, to: lastDay }, collected);
+    expect(paid.length).toBeGreaterThan(0);
+    expect(new Set(paid.map((e) => e.key)).size).toBe(paid.length);
+    for (const e of paid) {
+      expect(e.status).toBe("paid");
+      expect(e.direction).toBe("out");
+      expect(e.counts_in_totals).toBe(false);
+      expect(e.date >= `${month}-01` && e.date <= lastDay, e.key).toBe(true);
+      expect(e.amount!.value).toBeGreaterThan(0);
+    }
+    expect(paid.some((e) => e.kind === "card_payment")).toBe(true);
+    // Every loan payment of the month is one of them, at its pesos.
+    for (const { loanAccountId, rows } of loadAllDeptoLedgers()) {
+      for (const r of rows) {
+        if (loanAccountId == null || r.occurred_on < `${month}-01` || r.occurred_on > lastDay || !(r.pago_clp > 0)) continue;
+        const e = paid.find((x) => x.key === `paid|mortgage|${loanAccountId}|${r.cuota}|${r.occurred_on}`);
+        expect(e?.amount).toEqual({ value: r.pago_clp, currency: "clp" });
+      }
+    }
+    // A window that does not hold the month in progress has none.
+    expect(paidEvents(lastDay, { from: `${MONTH}-01`, to: `${MONTH}-28` }, collected)).toEqual([]);
   });
 
   it("names Chile's holidays on their days", () => {

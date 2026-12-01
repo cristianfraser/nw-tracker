@@ -491,14 +491,9 @@ function mortgageInput(
     reminder.show && reminder.cycle_month && reminder.best_pay_date
       ? { month: reminder.cycle_month, date: reminder.best_pay_date }
       : null;
-  const account = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(mortgageId) as { name: string } | undefined;
-  if (!account) throw new Error(`Mortgage account ${mortgageId} not found`);
-  const place = db
-    .prepare(`SELECT label FROM expense_accounts WHERE property_account_id = ? ORDER BY active_to IS NOT NULL, id LIMIT 1`)
-    .get(propertyAccountId) as { label: string } | undefined;
   return {
     loanAccountId: mortgageId,
-    name: place?.label ?? account.name,
+    name: mortgagePaymentName(propertyAccountId, mortgageId),
     route_path: accountRoutePath(mortgageId),
     nextCuota,
     nextScheduleYmd,
@@ -517,6 +512,16 @@ function upcomingPlace(row: PlaceRow): UpcomingPlace {
 }
 
 /** An account's detail page. */
+/** What a loan's payments are named by: the tracked place whose property it pays for, else the loan account's name. */
+export function mortgagePaymentName(propertyAccountId: number, mortgageId: number): string {
+  const account = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(mortgageId) as { name: string } | undefined;
+  if (!account) throw new Error(`Mortgage account ${mortgageId} not found`);
+  const place = db
+    .prepare(`SELECT label FROM expense_accounts WHERE property_account_id = ? ORDER BY active_to IS NOT NULL, id LIMIT 1`)
+    .get(propertyAccountId) as { label: string } | undefined;
+  return place?.label ?? account.name;
+}
+
 /** An account page's route (the card or mortgage a payment links to). */
 export function accountRoutePath(accountId: number): string {
   return `/account/${accountId}`;
@@ -645,9 +650,9 @@ function recurringSection(
   todayYmd: string,
   horizonEndYmd: string,
   uf: { ufOn: (ymd: string) => number; knownThrough: string }
-): { items: UpcomingPaymentItem[]; automatic: AutomaticRecurringOccurrence[] } {
+): { items: UpcomingPaymentItem[]; automatic: AutomaticRecurringOccurrence[]; manual_paid: AutomaticRecurringOccurrence[] } {
   const entries = listRecurringPayments();
-  if (entries.length === 0) return { items: [], automatic: [] };
+  if (entries.length === 0) return { items: [], automatic: [], manual_paid: [] };
   const occurrences = matchRecurringPayments({
     entries,
     lines: recurringLines(),
@@ -658,15 +663,17 @@ function recurringSection(
   });
   const items: UpcomingPaymentItem[] = [];
   const automatic: AutomaticRecurringOccurrence[] = [];
+  const manualPaid: AutomaticRecurringOccurrence[] = [];
   for (const o of occurrences) {
     if (!o.exposed) continue;
     if (o.entry.manual) {
       if (o.status === "overdue" || o.status === "upcoming") items.push(recurringItem(o));
+      else if (o.status === "paid") manualPaid.push(automaticRecurringItem(o));
     } else {
       automatic.push(automaticRecurringItem(o));
     }
   }
-  return { items, automatic };
+  return { items, automatic, manual_paid: manualPaid };
 }
 
 /**
@@ -785,6 +792,8 @@ export function mortgageUpcomingMonthsByLoan(
 export type UpcomingPaymentCollection = {
   items: UpcomingPaymentItem[];
   automatic: AutomaticRecurringOccurrence[];
+  /** The manual declared payments a line has paid, each with that line: off «Próximos pagos», on the calendar's day. */
+  manual_recurring_paid: AutomaticRecurringOccurrence[];
 };
 
 /**
@@ -834,7 +843,7 @@ export function collectUpcomingPaymentItems(
   const recurring = recurringSection(todayYmd, dayInMonth(horizonEndMonth, 31), uf);
   items.push(...recurring.items);
 
-  return { items, automatic: recurring.automatic };
+  return { items, automatic: recurring.automatic, manual_recurring_paid: recurring.manual_paid };
 }
 
 /** The last month (YYYY-MM) «Próximos pagos» covers from `todayYmd`. */

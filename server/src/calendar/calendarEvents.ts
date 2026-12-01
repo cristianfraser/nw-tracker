@@ -10,6 +10,10 @@
  * - salary: the month in progress from the flows overview's cached income projection (never a
  *   second simulation), later months as the pay day alone from the declared regimes;
  * - holidays: the Chile table (`chileHolidayKey`);
+ * - payments made (`paidEvents`, the month in progress): each card's dated payments (the payment
+ *   evidence «Próximos pagos» subtracts), each loan's ledger rows, each place's gastos comunes and
+ *   contribuciones bill on the day of the purchase that backs it, each declared payment on the day
+ *   of the line that paid it — so a payment stays on the calendar after it leaves «Próximos pagos»;
  * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`);
  * - deliveries: `deliveryEvents`, from `listOpenShipments` (`shipments.ts`): never money.
  *
@@ -32,10 +36,17 @@ import { HOME_CURRENCY } from "../displayUnits.js";
 import { groupExpectedPayDay, isClRegime, listClIncomeRegimes, listIncomeRegimes, payslipGroupsForMonth, regimeDisplayName } from "../incomeRegimes.js";
 import { usBiweeklyPayDates } from "../usBankCalendar.js";
 import { chileHolidayKey } from "../marketHolidays.js";
+import { listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
+import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
+import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
+import { numericCuota } from "../mortgagePaymentCompute.js";
+import { CONTRIBUCIONES_DUE_MONTHS } from "../realEstateExpenseMerchants.js";
 import { ufProjector } from "../ufProjection.js";
 import {
   accountRoutePath,
   collectUpcomingPaymentItems,
+  mortgagePaymentName,
+  realEstatePlaceRoutePath,
   type AutomaticRecurringOccurrence,
   type UpcomingPaymentItem,
 } from "../upcomingPayments.js";
@@ -378,6 +389,151 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
   };
 }
 
+/** A payment made, on its day: money that left, stated by a document, never in the totals still to pay. */
+function paidEvent(
+  e: Pick<CalendarEvent, "key" | "kind" | "date" | "amount" | "name" | "detail" | "route_path" | "color_rgb">,
+  ref: string
+): CalendarEvent {
+  return {
+    ...e,
+    date_kind: "on",
+    date_certainty: "fixed",
+    direction: "out",
+    owed_by_currency: null,
+    amount_certainty: "fixed",
+    counts_in_totals: false,
+    status: "paid",
+    source: { type: "payment_made", ref },
+  };
+}
+
+/** A declared payment a line has paid, on that line's day, when it falls in the window. */
+function recurringPaidEvent(o: AutomaticRecurringOccurrence, kind: CalendarEventKind, from: string, to: string): CalendarEvent | null {
+  if (o.status !== "paid" || o.matched_line == null) return null;
+  const on = o.matched_line.purchase_on;
+  if (on < from || on > to) return null;
+  return paidEvent(
+    {
+      key: `paid|${o.key}`,
+      kind,
+      date: on,
+      amount: { value: o.matched_line.amount_clp, currency: HOME_CURRENCY },
+      name: o.name,
+      detail: o.detail == null ? null : { kind: "text", text: o.detail },
+      route_path: null,
+      color_rgb: null,
+    },
+    o.key
+  );
+}
+
+/**
+ * The payments made in the month in progress, from its first day through `today`, each on the day
+ * it was made, from the record that states it: a card's dated payments (`listCcPaymentEvidenceRows`,
+ * one per payment key, in the currency of the debt paid), a loan's ledger rows, a place's gastos
+ * comunes and contribuciones bills on the day of the purchase that backs them, and the declared
+ * payments' paying lines (`collected`). Nothing for a window that does not hold the month in progress.
+ */
+export function paidEvents(
+  today: string,
+  range: CalendarRange,
+  collected: Pick<ReturnType<typeof collectUpcomingPaymentItems>, "automatic" | "manual_recurring_paid">
+): CalendarEvent[] {
+  const from = `${today.slice(0, 7)}-01`;
+  if (range.from > today || range.to < from) return [];
+  const inWindow = (day: string | null): day is string => day != null && day >= from && day <= today;
+  const out: CalendarEvent[] = [];
+
+  for (const accountId of listCreditCardMasterAccountIds()) {
+    const seen = new Set<string>();
+    for (const row of listCcPaymentEvidenceRows(accountId)) {
+      // Lines come before headers: the first row of a key is the payment.
+      if (seen.has(row.key)) continue;
+      seen.add(row.key);
+      if (!inWindow(row.pago_iso)) continue;
+      out.push(
+        paidEvent(
+          {
+            key: `paid|card|${accountId}|${row.key}`,
+            kind: "card_payment",
+            date: row.pago_iso,
+            amount: { value: row.amount, currency: row.currency },
+            name: accountName(accountId),
+            detail: null,
+            route_path: accountRoutePath(accountId),
+            color_rgb: getAccountColorRgb(accountId),
+          },
+          row.key
+        )
+      );
+    }
+  }
+
+  for (const { propertyAccountId, loanAccountId, rows } of loadAllDeptoLedgers()) {
+    if (loanAccountId == null) continue;
+    for (const row of rows) {
+      if (!inWindow(row.occurred_on) || !(row.pago_clp > 0)) continue;
+      const cuota = numericCuota(row.cuota);
+      out.push(
+        paidEvent(
+          {
+            key: `paid|mortgage|${loanAccountId}|${row.cuota}|${row.occurred_on}`,
+            kind: "mortgage",
+            date: row.occurred_on,
+            amount: { value: row.pago_clp, currency: HOME_CURRENCY },
+            name: mortgagePaymentName(propertyAccountId, loanAccountId),
+            detail: cuota == null ? { kind: "text", text: row.cuota } : { kind: "cuota", n: cuota, count: null },
+            route_path: accountRoutePath(loanAccountId),
+            color_rgb: getAccountColorRgb(loanAccountId),
+          },
+          `${loanAccountId}|${row.cuota}`
+        )
+      );
+    }
+  }
+
+  const { places, slots } = realEstateBillSlotsReadOnly();
+  const placeBySlug = new Map(places.map((p) => [p.slug, p]));
+  for (const slot of slots) {
+    if (slot.expense_entry_id == null || (slot.kind !== "gastos_comunes" && slot.kind !== "contribuciones")) continue;
+    const on = slot.link?.purchase_on ?? null;
+    if (!inWindow(on)) continue;
+    const place = placeBySlug.get(slot.account_slug);
+    if (!place) throw new Error(`calendar: bill ${slot.expense_entry_id} names no tracked place (${slot.account_slug})`);
+    const cuota = (CONTRIBUCIONES_DUE_MONTHS as readonly number[]).indexOf(Number(slot.bill_month.slice(5, 7)));
+    out.push(
+      paidEvent(
+        {
+          key: `paid|bill|${slot.expense_entry_id}`,
+          kind: "bill",
+          date: on,
+          amount: { value: slot.display_amount, currency: slot.currency },
+          name: place.label,
+          detail:
+            slot.kind === "gastos_comunes"
+              ? { kind: "bill_month", month: slot.bill_month }
+              : cuota < 0
+                ? null
+                : { kind: "cuota", n: cuota + 1, count: CONTRIBUCIONES_DUE_MONTHS.length },
+          route_path: realEstatePlaceRoutePath(place.slug),
+          color_rgb: null,
+        },
+        String(slot.expense_entry_id)
+      )
+    );
+  }
+
+  for (const o of collected.manual_recurring_paid) {
+    const e = recurringPaidEvent(o, "declared_payment", from, today);
+    if (e) out.push(e);
+  }
+  for (const o of collected.automatic) {
+    const e = recurringPaidEvent(o, "automatic_charge", from, today);
+    if (e) out.push(e);
+  }
+  return out;
+}
+
 export type CalendarEvents = {
   events: CalendarEvent[];
   /** Salaries of the month in progress the server could not simulate. */
@@ -386,7 +542,8 @@ export type CalendarEvents = {
 
 /**
  * Every event from `today` through `range.to` (holidays from `range.from`): payments due, card
- * closes, salaries, arrivals and holidays. A payment before the range is kept only when overdue.
+ * closes, salaries, arrivals and holidays; and, before today, the payments made in the month in
+ * progress. A payment due before the range is kept only when overdue.
  */
 export function buildCalendarEvents(today: string, range: CalendarRange): CalendarEvents {
   const collected = collectUpcomingPaymentItems(today, range.to.slice(0, 7), ufProjector());
@@ -396,6 +553,7 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
     const e = automaticChargeEvent(o, today);
     if (e) events.push(e);
   }
+  events.push(...paidEvents(today, range, collected));
   events.push(...cardCloseEvents(today, range));
   const salary = salaryEvents(today, range);
   events.push(...salary.events);

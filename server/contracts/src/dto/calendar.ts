@@ -35,8 +35,11 @@ export type CalendarEventKind =
  */
 export type CalendarCertainty = "fixed" | "expected" | "estimated";
 
-/** `overdue`: a payment unpaid past its date; `late`: money expected in that has not arrived. */
-export type CalendarEventStatus = "upcoming" | "today" | "tomorrow" | "overdue" | "late";
+/**
+ * `overdue`: a payment unpaid past its date; `late`: money expected in that has not arrived;
+ * `paid`: a payment made, on the day it was made (the month in progress only).
+ */
+export type CalendarEventStatus = "upcoming" | "today" | "tomorrow" | "overdue" | "late" | "paid";
 
 /** What an event is beyond its name: «Próximos pagos»' details, plus the salary's and an arrival's. */
 export type CalendarEventDetail =
@@ -61,7 +64,9 @@ export type CalendarEventSourceType =
   | "pending_arrival"
   | "shipment"
   | "holiday_table"
-  | "document_coverage";
+  | "document_coverage"
+  /** A payment on file: a card's payment line or header, a loan payment, a place's bill, a declared payment's line. */
+  | "payment_made";
 
 export interface CalendarEventDto {
   /** Stable: «Próximos pagos»' key for a payment, else `<kind>|<source ids>`. */
@@ -79,7 +84,7 @@ export interface CalendarEventDto {
   /** `amount` in the payload's unit at today's mid, each currency a card owes converted on its own, to the unit's coin. */
   amount_in_unit: number | null;
   amount_certainty: CalendarCertainty | null;
-  /** False: a card close, an automatic charge, a holiday, an amountless pay day. */
+  /** False: a card close, an automatic charge, a holiday, an amountless pay day, a payment made. */
   counts_in_totals: boolean;
   status: CalendarEventStatus;
   /** The card, place, employer or declared payment; a holiday's name key (`calendar.holidays.<name>`). */
@@ -106,7 +111,7 @@ export interface CalendarDayDto {
   /** Σ `amount_in_unit` of the day's events that count, money out and money in, in the unit. */
   out_total: number;
   in_total: number;
-  /** Overdue and late first, then money in, then by kind and name. A holiday is the day's `holiday`, not an event here. */
+  /** Overdue and late first, then money in, then by kind and name, payments made last. A holiday is the day's `holiday`, not an event here. */
   events: CalendarEventDto[];
 }
 
@@ -115,14 +120,17 @@ export interface CalendarMonthDto {
   month: string;
   out_total: number;
   in_total: number;
+  /** Σ `amount_in_unit` of the month's payments made (status `paid`); 0 for every month but the one in progress. */
+  paid_total: number;
   /** Every day of the month (the grid needs no date maths). */
   days: CalendarDayDto[];
 }
 
 /**
  * `GET /api/calendar?unit=&from=YYYY-MM&months=1..12` (default: the current month, 6 months, the
- * «Próximos pagos» horizon): what is coming up, by date. Past days carry their holiday only; an
- * overdue payment and a late arrival sit on today.
+ * «Próximos pagos» horizon): what is coming up, by date. A past day carries its holiday and the
+ * payments made on it (the month in progress: a paid item leaves «Próximos pagos», not the
+ * calendar); an overdue payment and a late arrival sit on today.
  */
 export interface CalendarDto {
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["calendar"];

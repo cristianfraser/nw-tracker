@@ -230,6 +230,18 @@ button.cell {
   background: none;
 }
 
+/* A payment made: a tick, no colour. */
+.markPaid {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-style: normal;
+  line-height: 7px;
+}
+
 .markPastDue {
   box-shadow:
     0 0 0 2px var(--bg),
@@ -336,7 +348,9 @@ button.cell {
 }
 
 .holiday,
-.unconfirmed {
+.unconfirmed,
+.paid,
+.paid .name a {
   color: var(--muted);
 }
 
