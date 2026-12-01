@@ -64,7 +64,8 @@
 /* What names a holiday (its day number, its line): the cell edge's red, whitened to a soft rose
    that sits between a plain day's grey and today's white. */
 .monthTile {
-  --holiday-ink: color-mix(in oklch, var(--negative) 38%, color-mix(in oklch, var(--text) 70%, var(--muted)));
+  /* Mixed in sRGB: through OKLCH the hue passes by purple on its way to the grey. */
+  --holiday-ink: color-mix(in srgb, var(--negative) 38%, color-mix(in srgb, var(--text) 70%, var(--muted)));
 }
 
 .monthHeading {
