@@ -43,12 +43,28 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
   let feedSeq = 0;
   const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
-  function feed(lines: CardListingLine[], observedAt: string) {
+  /** One feed of the card; `stated` = the listing states the close's SALDO INICIAL (pesos proved complete), else no close (unproved). */
+  function feed(lines: CardListingLine[], observedAt: string, close: "stated" | "none" = "stated") {
     return applyListing(
-      listing([listingCard(BANK_ACCOUNT, lines, { date: "2026-11-25", clp: CLOSE_CLP, usd: null })], undefined, observedAt),
+      listing(
+        [listingCard(BANK_ACCOUNT, lines, close === "stated" ? { date: "2026-11-25", clp: CLOSE_CLP, usd: null } : null)],
+        undefined,
+        observedAt
+      ),
       `card-movements-vitest-restate-${++feedSeq}.json`
     ).accounts[0]!;
   }
+
+  /** The card's latest import batch log (the counters `insertLines` writes). */
+  function lastBatchLog(): Record<string, unknown> {
+    const row = db
+      .prepare(`SELECT raw_text FROM import_batches WHERE raw_text LIKE ? ORDER BY id DESC LIMIT 1`)
+      .get(`%"account_id":${accountId},%`) as { raw_text: string };
+    return JSON.parse(row.raw_text) as Record<string, unknown>;
+  }
+
+  const planCountOnFlow = (flowId: number) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM cc_installment_purchases WHERE flow_id = ?`).get(flowId) as { n: number }).n;
 
   type LineRow = { id: number; merchant: string; transaction_date: string; amount: number; flow_id: number; cuota_purchase_kind: string | null };
   function cardLines(): LineRow[] {
@@ -209,5 +225,119 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     expect(third.inserted).toBe(0);
     expect(third.listing_plan).toMatchObject({ exact_key: 5, restated: [], inserted: 0, moved_line_ids: [] });
     expect(snapshot()).toEqual(before);
+  });
+  for (const close of ["stated", "none"] as const) {
+    it(`identical purchases, one converted to cuotas, both re-dated and reworded: two restates, the plan stays on its line (${close === "stated" ? "proved" : "unproved"} pesos)`, () => {
+      feed([plain("2026-11-26", CUT, B), plain("2026-11-26", CUT, B)], "2026-11-27T01:00:00.000Z");
+      const [l1, l2] = cardLines();
+      const plan = convertStatementLineToInstallmentPurchase(accountId, l1!.id, 12).id;
+      const planFlow = (db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE id = ?`).get(plan) as { flow_id: number }).flow_id;
+      expect(cardLines().find((l) => l.id === l1!.id)!.flow_id).toBe(planFlow);
+
+      vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
+      const again = feed([plain("2026-11-27", FULL, B), plain("2026-11-27", FULL, B)], "2026-11-30T01:00:00.000Z", close);
+      expect(again.listing_plan).toMatchObject({ inserted: 0, skipped: [], ambiguous: [], unpaired_line_ids: [] });
+      expect(again.listing_plan!.restated.map((r) => r.line_id).sort()).toEqual([l1!.id, l2!.id].sort());
+      expect(again.mirror?.removed ?? []).toEqual([]);
+      const after = cardLines();
+      expect(after.map((l) => [l.id, l.merchant, l.transaction_date])).toEqual([
+        [l1!.id, FULL, "27/11/2026"],
+        [l2!.id, FULL, "27/11/2026"],
+      ]);
+      // The plan stays alone on its line's flow; the other line keeps its own.
+      expect(after[0]!.flow_id).toBe(planFlow);
+      expect(planCountOnFlow(planFlow)).toBe(1);
+      expect(after[1]!.flow_id).toBe(l2!.flow_id);
+      expect(planCountOnFlow(l2!.flow_id)).toBe(0);
+    });
+  }
+
+  it("a restate patches the line's plastic from its row and counts it, as the dedupe hit did", () => {
+    // The last statement prints the additional card (what makes a feed row's «additional» its plastic).
+    const closed = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'vitest-listing-restate %'`).get(accountId) as { id: number };
+    db.prepare(
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, origin_card_last4)
+       VALUES (?, '15/11/2026', 'KIOSKO VITEST', 1000, 0, 'vitest-listing-restate-additional', '4999')`
+    ).run(closed.id);
+    const additional = { ...plain("2026-11-26", CUT, B), holder: "additional" as const };
+    feed([additional], "2026-11-27T01:00:00.000Z");
+    const line = cardLines().find((l) => l.merchant === CUT);
+    const origin = () => (db.prepare(`SELECT origin_card_last4 FROM cc_statement_lines WHERE id = ?`).get(line!.id) as { origin_card_last4: string | null }).origin_card_last4;
+    expect(origin()).toBe("4999");
+    // The same row again: nothing to patch.
+    feed([additional], "2026-11-27T02:00:00.000Z");
+    expect(origin()).toBe("4999");
+    expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 0 });
+    // A row that names no plastic is stored under the card's own (as the dedupe hit's patch wrote it).
+    feed([plain("2026-11-26", CUT, B)], "2026-11-27T03:00:00.000Z");
+    expect(origin()).toBe(LAST4);
+    expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 1 });
+    // The additional card's row patches it back, counted.
+    feed([additional], "2026-11-27T04:00:00.000Z");
+    expect(origin()).toBe("4999");
+    expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 1 });
+  });
+
+  it("a line whose flow holds two cuota plans (legacy data) is restated, its first-cuota nudge skipped and reported, never a throw", () => {
+    feed([plain("2026-11-26", CUT, A)], "2026-11-27T01:00:00.000Z");
+    const [line] = cardLines();
+    const plan = convertStatementLineToInstallmentPurchase(accountId, line!.id, 12).id;
+    const flowId = (db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE id = ?`).get(plan) as { flow_id: number }).flow_id;
+    const second = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           VALUES (?, ?, 'vitest-listing-restate-second-plan', '2026-11-26', ?, 'clp', 6, ?, 'manual')`
+        )
+        .run(accountId, CARD_GROUP, A, CUT).lastInsertRowid
+    );
+    db.prepare(`UPDATE cc_installment_purchases SET flow_id = ? WHERE id = ?`).run(flowId, second);
+    expect(planCountOnFlow(flowId)).toBe(2);
+
+    vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
+    const again = feed([plain("2026-11-27", FULL, A)], "2026-11-30T01:00:00.000Z");
+    expect(again.listing_plan!.restated.map((r) => r.line_id)).toEqual([line!.id]);
+    expect(again.listing_plan!.nudges_skipped).toEqual([{ row_key: expect.any(String), line_id: line!.id, plan_ids: [plan, second].sort((a, b) => a - b) }]);
+    expect(again.first_due_nudges).toEqual([]);
+    expect(again.inserted).toBe(0);
+  });
+
+  it("a restate moves a line listed before the close into the row's bucket (lines_moved_forward)", () => {
+    // A purchase listed before the close, in the closing month's open bucket under the feed's key.
+    feed([plain("2026-11-26", CUT, B)], "2026-11-27T01:00:00.000Z", "none");
+    const [line] = cardLines();
+    const bucketOf = (id: number) =>
+      (db.prepare(`SELECT s.source_pdf FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`).get(id) as { source_pdf: string }).source_pdf;
+    const earlier = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
+           VALUES (?, ?, 'import:web-paste|open|2026-11|clp', '25/11/2026', ?, 'compact', 'clp')`
+        )
+        .run(accountId, CARD_GROUP, LAST4).lastInsertRowid
+    );
+    db.prepare(`UPDATE cc_statement_lines SET statement_id = ? WHERE id = ?`).run(earlier, line!.id);
+    const before = bucketOf(line!.id);
+    // The listing with its close: the row belongs to the next facturación, its line moves there in place.
+    const withClose = feed([plain("2026-11-26", CUT, B)], "2026-11-27T02:00:00.000Z");
+    expect(withClose.listing_plan).toMatchObject({ exact_key: 1, inserted: 0, moved_line_ids: [line!.id] });
+    expect(withClose.feed_close?.lines_moved_forward).toBe(1);
+    expect(bucketOf(line!.id)).not.toBe(before);
+    expect(cardLines().map((l) => [l.id, l.flow_id])).toEqual([[line!.id, line!.flow_id]]);
+  });
+
+  it("a re-dating restate purges the daily stamps its old day contradicts", () => {
+    feed([plain("2026-11-26", CUT, B)], "2026-11-27T01:00:00.000Z");
+    const stamp = db.prepare(`INSERT OR REPLACE INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')`);
+    stamp.run(accountId, "2026-11-24", 111_111);
+    stamp.run(accountId, "2026-11-27", 222_222);
+    vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
+    // The bank re-dates the purchase two days later: evidence moved from the 26th, so the stamp of
+    // the 27th (between the old and the new day) is contradicted; the 24th's is not.
+    const again = feed([plain("2026-11-28", CUT, B)], "2026-11-30T01:00:00.000Z");
+    expect(again.listing_plan!.restated).toEqual([expect.objectContaining({ rule: "reworded", date: "2026-11-28" })]);
+    const dates = (db.prepare(`SELECT as_of_date FROM valuations WHERE account_id = ?`).all(accountId) as { as_of_date: string }[]).map((r) => r.as_of_date);
+    expect(dates).toContain("2026-11-24");
+    expect(dates).not.toContain("2026-11-27");
   });
 });

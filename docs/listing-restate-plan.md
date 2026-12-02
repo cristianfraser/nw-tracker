@@ -82,7 +82,7 @@ neighbour). The feed mirror shares the classifier, so the Santander card has the
 | Cut-name / pending-authorization dedupe | `ccTruncatedMerchantDedupe.ts:160-207`; run by `runBucketPasses` after every listing write and every statement import; also `server/scripts/remove-cc-merchant-duplicate-lines.ts` | delete the shorter line, carry to the closest fuller one, many-to-one, all months, lines under a plan included | the planner pairs the row with the stored line and restates it; the pass is retired from the passes (the script keeps a one-to-one version) |
 | Fuzzy duplicate skip | `ccCrossImportDedupe.ts:85-121`, `ccStatementsImport.ts:388-403` | skip a row when some line of the day, amount and fuzzy merchant exists; nothing claimed | the planner's claiming passes; `mortgagePaymentReceiptsApply.ts` relies on it (a lender's name cut by the site) and moves with it |
 | Feed mirror, restatement | `ccFeedMirror.ts:273-306` | delete + carry when exactly one row restates | already paired by the planner: restated, never reaches the mirror |
-| Feed mirror, re-settlement | same | delete, no carry | restate at the new amount when one to one (pieces that no longer fit: refuse that pair, report) |
+| Feed mirror, re-settlement | same | delete, no carry | unchanged: the planner never restates the same shop at another amount (a settled pre-authorization and a voided purchase beside a new one at the shop read alike; see «Wave 1 as built») |
 | Feed mirror, credit | same | delete, no carry | unchanged (reported) |
 | Feed mirror, dropped | `ccAnnulmentWriters.ts:62-78` | annul (flow kept) | unchanged |
 | Cupo gap, `toRemove` | `cardUnbilledMovementsApply.ts:402-405` | delete, carry only on the restatement branch | gone: pairing happens before insert; the cupo gap keeps only `toAnnul` |
@@ -133,9 +133,10 @@ candidates only).
    it; the bank row is a named skip); a planted payment and a pending line are restated with the
    bank's wording; a standing annulment is settled onto the row (`settleRelistedAnnulments`' rule,
    fed by this pairing).
-5. **Cross-name, cross-amount** (only in a currency the listing proves complete): same amount under
-   another name within the window (`restatement`), then the same shop at another amount
-   (`re_settlement`), each `mutual_unique` among non-interchangeable candidates.
+5. **Cross-name** (only in a currency the listing proves complete): same amount under another name
+   within the window (`restatement`), `mutual_unique` among non-interchangeable candidates. (The
+   same shop at another amount was planned here as `re_settlement`; wave 1 dropped it, see «Wave 1
+   as built».)
 
 Then a paired line is **restated** (`restateCardLineRow`): id, flow, arrival stamp and event time
 kept; `dedupe_key` / `parser_row_id` take the row's; the listing's earlier evidence kept as
@@ -367,10 +368,36 @@ path for batch kind `cc_santander_fetch` only. Where the code differs from the d
   `statement_line` skip (the old fuzzy duplicate's statement half — the plan's row side names it);
   4a planted charges, 4b standing annulments, 4c `plan_on_file` (facts, only plans whose own line no
   row of this listing took, each plan once; it also applies to a row blocked as ambiguous, since
-  inserting a plan's purchase would count it twice); 5 restatement, then re-settlement. Passes 2–4 pair
+  inserting a plan's purchase would count it twice); 5 restatement. Passes 2–4 pair
   nearest day first (one tier per day); pass 5 pairs over the whole window with no day tiers, as the
   design says (two rows of the amount on different days are ambiguous even when one is same-day).
 - *Ambiguity blocks both sides* for every later pass: the rows are inserted, the lines go unpaired.
+- *Identical rows over lines that differ only by a plan, a tag or pieces.* A class of identical rows
+  that fits several line classes (a line's class also says whether it is a plan's line), each wanted
+  by no other row class, with no more lines in all than rows, takes them all: rows in print order,
+  lines in id order — the rows are identical, so which row takes which line does not matter. Without
+  it, two identical purchases with one converted to cuotas, both re-dated by the bank, read as
+  ambiguous: one row was skipped as the plan's purchase (4c) and the other inserted beside the plain
+  line (a duplicate charge until the statement in an unproved currency; the mirror deleted the plain
+  line in a proved one). More lines than rows is a real choice, still ambiguous.
+- *No re-settlement restate.* The same shop at another amount is never restated: a row at another
+  amount may be the settlement of a pre-authorization or a new purchase at the shop beside one the
+  bank voided (an Uber 5.000 voided, a new Uber 7.300 two days later), and the listing cannot tell
+  them apart; restating the voided line onto the new purchase would keep the new purchase from ever
+  arriving. Such a line is left unpaired and the row inserted, stamped as an arrival; in a proved
+  currency the mirror's `re_settlement` verdict deletes the line with no carry, as before wave 1.
+  The cost, accepted: a genuine settlement also arrives as a new line and what was filed on the
+  pre-authorization does not follow it.
+- *Known limit: twins on consecutive days both re-dated by one day can swap identities.* Purchases
+  of one shop and amount on D (line L1) and D+1 (line L2), both re-listed a day later: the row of
+  D+1 takes L2 by its exact key (pass 1), and the row of D+2 takes L1 in pass 3. Each row stands on
+  a line and nothing is inserted or lost, but L1 (bought on D) now states D+2 and L2 states D+1, so
+  what was filed on each purchase reads under the other's day.
+- *A flow holding several plans* (legacy data): the first-cuota nudge cannot name the plan of a row
+  restated onto its line, so it skips that row and the plan result reports it (`nudges_skipped`);
+  never a throw on the hourly feed.
+- *A re-listed annulment whose written line a later pass removed* (the bucket passes run before the
+  annulments settle) is left standing and reported, never a throw.
 - *What the fuzzy passes read.* Rows and lines that are charges only (positive one-shot); payments,
   credits, plan prepayments (rows flagged `plan_prepayment`, lines registered in
   `cc_plan_prepayments`) and planted payments pair by exact key only. A prepayment row is inserted (it

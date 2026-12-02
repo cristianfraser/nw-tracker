@@ -61,7 +61,6 @@ function fileLine(
     type: null,
     role: "charge",
     under_plan: false,
-    has_pieces: false,
     installment: false,
     ...opts,
   };
@@ -218,13 +217,51 @@ describe("listing line planner", () => {
     expect(outcomes(planListingLines(input(rows(), lines)))).toEqual(["restate:61:restatement"]);
     expect(outcomes(planListingLines(input(rows(), lines, { proved_currencies: new Set() })))).toEqual(["insert"]);
 
-    // The same shop at another amount (a pre-authorization that settled), refused when split into pieces.
-    const settle = (pieces: boolean) =>
-      planListingLines(input([row("2026-11-10", "HOTEL VITEST", 51_000)], [fileLine(62, "2026-11-09", "HOTEL VITEST", 50_000, { has_pieces: pieces })]));
-    expect(outcomes(settle(false))).toEqual(["restate:62:re_settlement"]);
-    const refused = settle(true);
-    expect(outcomes(refused)).toEqual(["insert"]);
-    expect(refused.refused).toEqual([{ row_key: refused.rows[0]!.row_key, line_id: 62, reason: "pieces" }]);
+    // The same shop at another amount is never restated, even in a proved currency: a settled
+    // pre-authorization and a voided purchase beside a new one read alike. The row is a new line,
+    // the line is left for the mirror.
+    const settle = planListingLines(input([row("2026-11-12", "HOTEL VITEST", 51_000)], [fileLine(62, "2026-11-10", "HOTEL VITEST", 50_000)]));
+    expect(outcomes(settle)).toEqual(["insert"]);
+    expect(settle.unpaired_line_ids).toEqual([62]);
+    expect(settle.ambiguous).toEqual([]);
+  });
+
+  it("identical rows take identical purchases' lines that differ only by a plan, pieces or a tag", () => {
+    // Two identical purchases on file, one converted to cuotas (or tagged as a cuota purchase); the
+    // bank re-dates and rewords both. Which row takes which line does not matter: both restate.
+    for (const proved of [new Set(["clp"]), new Set<string>()]) {
+      for (const other of [{ under_plan: true }, { type: "cuota_comercio" }]) {
+        const lines = [fileLine(91, "2026-11-20", CUT_A, 30_000, other), fileLine(92, "2026-11-20", CUT_A, 30_000)];
+        const rows = [row("2026-11-21", FULL_A, 30_000), row("2026-11-21", FULL_A, 30_000)];
+        const plan = planListingLines(input(rows, lines, { proved_currencies: proved, plans: [linePlan(903, CUT_A, 30_000, "2026-11-20", [91])] }));
+        // (A tagged line pairs after the untagged one: the same listing type first.)
+        expect(outcomes(plan).sort()).toEqual(["restate:91:reworded", "restate:92:reworded"]);
+        expect(plan.ambiguous).toEqual([]);
+        expect(plan.unpaired_line_ids).toEqual([]);
+      }
+    }
+    // More lines than identical rows: which lines the rows are is a real choice, reported.
+    const three = [
+      fileLine(91, "2026-11-20", CUT_A, 30_000, { under_plan: true }),
+      fileLine(92, "2026-11-20", CUT_A, 30_000),
+      fileLine(93, "2026-11-20", CUT_A, 30_000),
+    ];
+    const over = planListingLines(input([row("2026-11-21", FULL_A, 30_000), row("2026-11-21", FULL_A, 30_000)], three, { proved_currencies: new Set() }));
+    expect(outcomes(over)).toEqual(["insert", "insert"]);
+    expect(over.ambiguous).toEqual([{ pass: "reworded", row_keys: over.rows.map((o) => o.row_key), line_ids: [91, 92, 93] }]);
+  });
+
+  it("pairs dollar rows by exact key and reworded, as pesos", () => {
+    const usd = { currency: "usd" };
+    const rows = [row("2026-11-20", "STEAM VITEST", 19.99, { ...usd, key: "usd-key" }), row("2026-11-21", "APPLE.COM/BILL VITEST", 4.99, usd)];
+    const lines = [
+      fileLine(101, "2026-11-20", "STEAM VITEST", 19.99, { ...usd, dedupe_key: "usd-key" }),
+      fileLine(102, "2026-11-20", "APPLE.COM/BILL", 4.99, usd),
+    ];
+    const plan = planListingLines(input(rows, lines, { proved_currencies: new Set(["usd"]) }));
+    expect(outcomes(plan)).toEqual(["restate:101:exact_key", "restate:102:reworded"]);
+    // Another dollar amount is another purchase.
+    expect(outcomes(planListingLines(input([row("2026-11-21", "APPLE.COM/BILL VITEST", 5.99, usd)], [lines[1]!])))).toEqual(["insert"]);
   });
 
   it("skips a row a statement line or a plan on file already is, and a planted charge's later listing", () => {

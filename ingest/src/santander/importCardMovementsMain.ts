@@ -87,8 +87,8 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): void {
     for (const a of plan?.ambiguous ?? []) {
       console.log(`    AMBIGUOUS (${a.pass}): row(s) ${a.row_keys.join(", ")} vs line(s) ${a.line_ids.join(", ") || "—"} — nothing paired, rows written`);
     }
-    for (const r of plan?.refused ?? []) {
-      console.log(`    REFUSED re-settlement of line ${r.line_id} by row ${r.row_key} (${r.reason})`);
+    for (const n of plan?.nudges_skipped ?? []) {
+      console.log(`    first-cuota nudge skipped: line ${n.line_id} is on the flow of plans ${n.plan_ids.join(", ")}`);
     }
     for (const r of card.removed_by_mirror ?? []) {
       console.log(

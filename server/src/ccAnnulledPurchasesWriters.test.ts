@@ -12,6 +12,7 @@ import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
+import { lastCardLineId, settleRelistedAnnulments } from "./ccAnnulmentWriters.js";
 import { getFlowCategory } from "./flows/flowCategories.js";
 import { getFlowNote, setFlowNote } from "./flows/flowNotes.js";
 import { foldRetiredFlowOfDocumentInto } from "./flows/flowAdoption.js";
@@ -227,7 +228,7 @@ describe("annulled purchases: the writers", () => {
     ]);
   });
 
-  it("deletes a renamed restatement another row's line already stands for; restates a re-settled pre-authorization in place", () => {
+  it("deletes a renamed restatement another row's line already stands for, and a re-settled pre-authorization", () => {
     const sept = bucket();
     const voided = insertLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436);
     const settled = insertLine(sept, "2026-09-07", "SEG AUTO VITEST", 29_436);
@@ -238,17 +239,36 @@ describe("annulled purchases: the writers", () => {
         listingLine("2026-09-09", "SUPERMERCADO VITEST", 10_500),
       ],
     });
+    // The same shop at another amount is never restated (the listing line planner): the settled row
+    // is a new line, the pre-authorization goes as a re-settlement, with no carry. A genuine
+    // settlement and a voided purchase beside a new one at the shop read alike (see the next test).
+    expect(result.mirror!.removed.map((r) => r.id)).toEqual([voided, preAuth]);
+    expect(lineExists(voided)).toBe(false);
+    expect(lineExists(preAuth)).toBe(false);
+    expect(lineExists(settled)).toBe(true);
+    expect(result.listing_plan?.restated).toEqual([]);
+    expect(result.listing_plan?.inserted).toBe(1);
+    expect(annulments()).toEqual([]);
+  });
+
+  it("a purchase the bank voided beside a new one at the same shop: the new one arrives, the voided line goes", () => {
+    const sept = bucket();
+    const voided = insertLine(sept, "2026-09-08", "UBER VITEST", 5_000);
+    overrideCategory(voided);
+    const voidedFlow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(voided) as { flow_id: number }).flow_id;
+    const result = feed({ lines: [listingLine("2026-09-10", "UBER VITEST", 7_300)] });
+    // The new purchase is its own line, stamped as an arrival; the voided line is removed as a
+    // re-settlement (no annulment, nothing carried onto the new line).
+    expect(result.listing_plan).toMatchObject({ inserted: 1, restated: [], unpaired_line_ids: [voided] });
     expect(result.mirror!.removed.map((r) => r.id)).toEqual([voided]);
     expect(lineExists(voided)).toBe(false);
-    expect(lineExists(settled)).toBe(true);
-    // The pre-authorization the bank settled at another amount is the same purchase: its line
-    // stays, under the bank's day and amount (the listing line planner's re-settlement).
-    expect(db.prepare(`SELECT transaction_date, amount FROM cc_statement_lines WHERE id = ?`).get(preAuth)).toEqual({
-      transaction_date: "09/09/2026",
-      amount: 10_500,
-    });
-    expect(result.listing_plan?.restated).toEqual([expect.objectContaining({ line_id: preAuth, rule: "re_settlement" })]);
     expect(annulments()).toEqual([]);
+    const fresh = db
+      .prepare(`SELECT l.id, l.amount, l.flow_id FROM cc_statement_lines l WHERE l.statement_id = ? ORDER BY l.id`)
+      .all(sept) as { id: number; amount: number; flow_id: number }[];
+    expect(fresh.map((l) => l.amount)).toEqual([7_300]);
+    expect(fresh[0]!.flow_id).not.toBe(voidedFlow);
+    expect(flowArrival(fresh[0]!.flow_id).kind).toBe("stamped");
   });
 
   it("a pre-authorization dropped an import after its settled row was written is still a re-settlement", () => {
@@ -535,6 +555,27 @@ describe("annulled purchases: the writers", () => {
     expect(again.relisted_annulments.map((r) => r.outcome)).toEqual(["line", "line"]);
     expect(new Set(again.relisted_annulments.map((r) => r.row_id)).size).toBe(2);
     expect(annulments()).toEqual([]);
+  });
+
+  it("a re-listing whose written line a later pass removed leaves the annulment standing, never a throw", () => {
+    const sept = bucket();
+    insertLine(sept, "2026-09-10", "VITEST GONE LINE", 6_000);
+    feed({ lines: [listingLine("2026-09-03", "VITEST TIENDA", 10_000)] });
+    const [annulment] = annulments();
+    expect(annulment).toBeDefined();
+    // The planner wrote the row on a line, which a bucket pass of the same write then removed.
+    const goneLineId = lastCardLineId() + 1_000;
+    const settled = settleRelistedAnnulments(
+      accountId,
+      [{ annulment: annulment!, feedLine: webLine("2026-09-10", "VITEST GONE LINE", 6_000) }],
+      0,
+      0,
+      () => goneLineId
+    );
+    expect(settled).toEqual([
+      expect.objectContaining({ annulled_purchase_id: annulment!.id, outcome: "left_standing", row_id: null, reason: expect.stringContaining(`line ${goneLineId}`) }),
+    ]);
+    expect(annulments().map((a) => a.id)).toEqual([annulment!.id]);
   });
 
   it("a re-listing a plan and no line stands for leaves the annulment standing when two plans fit", () => {

@@ -429,11 +429,11 @@ export function importCcStatementsMerge(
         }
         if (outcome.kind === "restate") {
           const target = outcome.keep_statement_id ?? statementId;
-          const restated = restateCardLineRow(
-            outcome.line_id,
-            accountId,
-            storedDocumentLine(target, statement, line, rowKey, `CC listing restate (${sourcePdf})`)
-          );
+          const restatedRow = storedDocumentLine(target, statement, line, rowKey, `CC listing restate (${sourcePdf})`);
+          // The row's plastic patches the line's, counted as the dedupe hit counted it (a row that
+          // names none stores the card's own, `storedLineColumns`, as that patch did).
+          const restated = restateCardLineRow(outcome.line_id, accountId, restatedRow);
+          if (restatedRow.origin_card_last4 !== restated.before.origin_card_last4) linesOriginCardPatched += 1;
           if (restated.moneyOrDayChanged) {
             noteEvidenceDay(normalizeTransactionDateIso(restated.before.transaction_date));
             noteEvidenceDay(lineDateIso);

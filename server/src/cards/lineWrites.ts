@@ -46,7 +46,7 @@ import {
 } from "../ccWebPasteParse.js";
 import { planListingLines, type ListingRowOutcome } from "./listingLinePlan.js";
 import { loadListingLinePlanInput } from "./listingLinePlanLoad.js";
-import { listingLinePlanReport, planOnLineFlow, plantedSamePurchasesOfPlan, type ListingLinePlanReport } from "./listingLinePlanApply.js";
+import { listingLinePlanReport, plansOnLineFlow, plantedSamePurchasesOfPlan, type ListingLinePlanReport } from "./listingLinePlanApply.js";
 import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge } from "../ccWebPasteInstallmentNudge.js";
 import type { RecurringPendingResult } from "../ccRecurringPendingLines.js";
 import { createImportBatch, type ImportBatchKind } from "../importBatches.js";
@@ -238,6 +238,7 @@ export function insertLines(
     // names each row's plan: through its line's flow, the plan it was skipped for, none for a new line.
     const outcomes = new Map<string, ListingRowOutcome>((listingPlan?.plan.rows ?? []).map((o) => [o.row_key, o]));
     const keyOfRow = new Map<CcListingLine, string>(rowKeys.map((k, i) => [parsed.lines[i]!, k]));
+    const nudgesSkipped: ListingLinePlanReport["nudges_skipped"] = [];
     const firstDueNudges = applyWebPasteInstallmentFirstDueNudges(
       accountId,
       parsed.lines,
@@ -245,14 +246,22 @@ export function insertLines(
         ? (line) => {
             const o = outcomes.get(keyOfRow.get(line) ?? "");
             if (!o) return "facts";
-            if (o.kind === "restate") return planOnLineFlow(o.line_id);
+            if (o.kind === "restate") {
+              // A flow holding several plans (legacy data) names no one plan: reported, the row not nudged.
+              const plans = plansOnLineFlow(o.line_id);
+              if (plans.length > 1) {
+                nudgesSkipped.push({ row_key: o.row_key, line_id: o.line_id, plan_ids: plans });
+                return null;
+              }
+              return plans[0] ?? null;
+            }
             if (o.kind === "insert") return null;
             return o.reason === "plan_on_file" ? o.plan_id : "facts";
           }
         : undefined
     );
     const listingPlanReport = listingPlan
-      ? listingLinePlanReport(listingPlan.input, listingPlan.plan, merged.statements.lines_moved)
+      ? listingLinePlanReport(listingPlan.input, listingPlan.plan, merged.statements.lines_moved, nudgesSkipped)
       : null;
 
     // Per-line arrays stay out of the batch log — counters only.

@@ -186,7 +186,8 @@ export function settleRelistedAnnulments(
   /**
    * A planned listing (`cards/listingLinePlan.ts`): the line the planner wrote each re-listed
    * purchase's row on, else null (the row was skipped: a plan or a statement line stands for it).
-   * The pairing is the planner's, never re-matched.
+   * The pairing is the planner's, never re-matched. A line a later pass of the write removed (the
+   * bucket passes run before this) stands for nothing: the annulment is left standing and reported.
    */
   lineOfPending?: (p: CcRelistedAnnulmentPending) => number | null
 ): CcRelistedAnnulment[] {
@@ -194,13 +195,14 @@ export function settleRelistedAnnulments(
   const window = MATCH_WINDOWS.feed_mirror.daysAfter;
   const lineOf = new Map<CcRelistedAnnulmentPending, LineFacts>();
   const ambiguous = new Set<CcRelistedAnnulmentPending>();
+  const lineGone = new Map<CcRelistedAnnulmentPending, number>();
   if (lineOfPending) {
     for (const p of pending) {
       const id = lineOfPending(p);
       if (id == null) continue;
       const line = selLineFacts.get(id, accountId) as LineFacts | undefined;
-      if (!line) throw new Error(`relisted annulment ${p.annulment.id}: the listing wrote its row on line ${id}, which is not on the card`);
-      lineOf.set(p, line);
+      if (line) lineOf.set(p, line);
+      else lineGone.set(p, id);
     }
   } else {
     const written = selWrittenListingLines.all(accountId, lastLineIdBefore) as LineFacts[];
@@ -221,6 +223,8 @@ export function settleRelistedAnnulments(
       return { annulled_purchase_id: a.id, merchant: a.merchant, amount: a.amount, currency: a.currency, purchase_date: a.purchase_date, outcome, row_id: rowId, reason };
     };
     if (ambiguous.has(p)) return report("left_standing", null, "several new lines fit it, or it and another re-listed purchase fit one line");
+    const gone = lineGone.get(p);
+    if (gone != null) return report("left_standing", null, `the listing wrote its row on line ${gone}, which a later pass of the write removed`);
     const line = lineOf.get(p);
     if (line) {
       if (line.flow_id == null) throw new Error(`relisted annulment ${a.id}: line ${line.id} has no flow`);

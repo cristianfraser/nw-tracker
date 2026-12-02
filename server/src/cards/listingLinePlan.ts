@@ -29,14 +29,23 @@
  *     file whose facts the row repeats (`plan_on_file` skip; only a plan whose own line no row of this
  *     listing took);
  *  5. only in a currency the listing proves complete: the same amount under another name
- *     (`restatement`), then the same shop at another amount (`re_settlement`; a line split into
- *     pieces refuses the pair, reported).
+ *     (`restatement`).
+ *
+ * **The same shop at another amount is never restated.** A row at another amount than the shop's
+ * line may be a pre-authorization that settled, or the line voided beside a new purchase at the same
+ * shop; the listing cannot tell them apart, and restating a voided purchase onto a new one would keep
+ * the new purchase from ever arriving. Such a line is left unpaired and the row inserted (an
+ * arrival): in a proved currency the mirror's `re_settlement` verdict removes the line with no carry,
+ * as before the planner.
  *
  * Identical rows and identical lines form equivalence classes (same currency, amount, merchant text,
- * day, type and role) that pair in order within a class — interchangeable, not ambiguous. Between
- * classes a pass pairs only when the choice is mutual and unique (`mutual_unique`): anything else is
- * real ambiguity, which pairs nothing — the rows are inserted, the lines stay for the mirror — and is
- * reported. Never a guess, never a failure of the import.
+ * day, type and role; a line also by whether it is a plan's line) that pair in order within a class —
+ * interchangeable, not ambiguous. Between classes a pass pairs only when the choice is mutual and
+ * unique (`mutual_unique`), with one widening: identical rows that fit several line classes no other
+ * row class wants, no more lines than rows, take them all (rows in print order, lines in id order —
+ * the rows being identical, which row takes which line does not matter; a plan's line, a tagged or a
+ * split one included). Anything else is real ambiguity, which pairs nothing — the rows are inserted,
+ * the lines stay for the mirror — and is reported. Never a guess, never a failure of the import.
  *
  * Then {@link assertListingLinePlanInvariant} holds the plan to the rule (row side, line side,
  * nothing claimed twice); a violation throws, writing nothing: it can only be a planner bug.
@@ -97,8 +106,6 @@ export type ListingPlanFileLine = {
   role: ListingLineRole;
   /** On a cuota plan's flow: the plan's line. */
   under_plan: boolean;
-  /** Split into pieces (a re-settlement at another amount would not fit them). */
-  has_pieces: boolean;
   installment: boolean;
 };
 
@@ -125,7 +132,7 @@ export type ListingLinePlanInput = {
 
 // ── output ───────────────────────────────────────────────────────────────────────────────────────
 
-export type ListingRestateRule = "exact_key" | "plan_line" | "reworded" | "restatement" | "re_settlement";
+export type ListingRestateRule = "exact_key" | "plan_line" | "reworded" | "restatement";
 export type ListingSkipReason = "repeat" | "statement_line" | "plan_on_file" | "planted_charge" | "paste_cut_of_fuller";
 
 export type ListingRowOutcome =
@@ -151,7 +158,7 @@ export type ListingRowOutcome =
     };
 
 export type ListingPlanAmbiguity = {
-  pass: "plan_line" | "reworded" | "planted_charge" | "annulment" | "restatement" | "re_settlement";
+  pass: "plan_line" | "reworded" | "planted_charge" | "annulment" | "restatement";
   row_keys: string[];
   line_ids: number[];
 };
@@ -160,8 +167,6 @@ export type ListingLinePlan = {
   /** One outcome per input row, in the input's order. */
   rows: ListingRowOutcome[];
   ambiguous: ListingPlanAmbiguity[];
-  /** Re-settlements refused: the line is split into pieces the new amount would not fit. */
-  refused: { row_key: string; line_id: number; reason: "pieces" }[];
   /** In-window lines no row took (the mirror's to judge in a proved currency, kept otherwise). */
   unpaired_line_ids: number[];
 };
@@ -175,7 +180,7 @@ function rowClass(r: ListingPlanRow): string {
 }
 
 function lineClass(l: ListingPlanFileLine): string {
-  return [l.currency, l.amount, norm(l.merchant), l.date ?? "", l.type ?? "", l.role, l.under_plan ? 1 : 0, l.has_pieces ? 1 : 0].join("\t");
+  return [l.currency, l.amount, norm(l.merchant), l.date ?? "", l.type ?? "", l.role, l.under_plan ? 1 : 0].join("\t");
 }
 
 function groupBy<T>(items: readonly T[], key: (t: T) => string): T[][] {
@@ -192,8 +197,10 @@ function groupBy<T>(items: readonly T[], key: (t: T) => string): T[][] {
 /**
  * One tier of a pass: rows and lines collapsed into classes of interchangeable members; a row class
  * pairs with its line class when each is the other's only acceptable class (`mutual_unique`), its
- * members zipped in order (rows in print order, lines in id order). Anything else that fits is
- * ambiguous.
+ * members zipped in order (rows in print order, lines in the given order — id order). A row class
+ * that fits several line classes, each wanted by it alone, with no more lines in all than rows,
+ * takes every one of those lines the same way: its rows are identical, so which row takes which line
+ * does not matter. Anything else that fits is ambiguous.
  */
 export function pairInterchangeable<R, L>(
   rows: readonly R[],
@@ -206,17 +213,19 @@ export function pairInterchangeable<R, L>(
   const fits = rowClasses.map((rc) => lineClasses.filter((lc) => accepts(rc[0]!, lc[0]!)));
   const wanted = new Map<L[], number>();
   for (const f of fits) for (const lc of f) wanted.set(lc, (wanted.get(lc) ?? 0) + 1);
+  const lineOrder = new Map(lines.map((l, i) => [l, i]));
   const pairs: [R, L][] = [];
   const ambiguous: { rows: R[]; lines: L[] }[] = [];
   rowClasses.forEach((rc, i) => {
     const f = fits[i]!;
     if (f.length === 0) return;
-    if (f.length > 1 || wanted.get(f[0]!) !== 1) {
-      ambiguous.push({ rows: rc, lines: f.flat() });
+    const fitting = f.flat().sort((a, b) => lineOrder.get(a)! - lineOrder.get(b)!);
+    const own = f.every((lc) => wanted.get(lc) === 1);
+    if (!own || (f.length > 1 && fitting.length > rc.length)) {
+      ambiguous.push({ rows: rc, lines: fitting });
       return;
     }
-    const lc = f[0]!;
-    for (let k = 0; k < Math.min(rc.length, lc.length); k++) pairs.push([rc[k]!, lc[k]!]);
+    for (let k = 0; k < Math.min(rc.length, fitting.length); k++) pairs.push([rc[k]!, fitting[k]!]);
   });
   return { pairs, ambiguous };
 }
@@ -239,7 +248,6 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
   const blockedRows = new Set<ListingPlanRow>();
   const blockedLines = new Set<number>();
   const ambiguous: ListingPlanAmbiguity[] = [];
-  const refused: ListingLinePlan["refused"] = [];
   const annulmentOf = new Map<ListingPlanRow, number>();
 
   const free = (r: ListingPlanRow) => !outcome.has(r) && !blockedRows.has(r);
@@ -380,7 +388,8 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
     skip(r, "plan_on_file", null, plan.id);
   }
 
-  // 5. Only in a currency the listing proves complete: another name, then another amount.
+  // 5. Only in a currency the listing proves complete: another name. Never another amount (the same
+  // shop at another amount): see the header.
   const proved = (r: ListingPlanRow) => input.proved_currencies.has(r.currency);
   const crossRows = () => input.rows.filter((r) => free(r) && charge(r) && proved(r) && !annulmentOf.has(r));
   const crossLines = () =>
@@ -394,23 +403,6 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
     for (const [r, l] of res.pairs) restate(r, l, "restatement");
     for (const a of res.ambiguous) block("restatement", a);
   }
-  {
-    const res = pairInterchangeable(
-      crossRows(),
-      crossLines(),
-      (r, l) => near(r, l) && r.currency === l.currency && !sameMoney(r, l) && listingMerchantsMatch(r.merchant, l.merchant, r.date === l.date),
-      { row: rowClass, line: lineClass }
-    );
-    for (const [r, l] of res.pairs) {
-      if (l.has_pieces) {
-        refused.push({ row_key: r.key, line_id: l.id, reason: "pieces" });
-        blockedLines.add(l.id);
-        continue;
-      }
-      restate(r, l, "re_settlement");
-    }
-    for (const a of res.ambiguous) block("re_settlement", a);
-  }
 
   // Every other row is a new purchase.
   for (const r of input.rows) {
@@ -419,7 +411,6 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
   const plan: ListingLinePlan = {
     rows: input.rows.map((r) => outcome.get(r)!),
     ambiguous,
-    refused,
     unpaired_line_ids: input.lines.filter((l) => windowCharge(l) && !claimed.has(l.id)).map((l) => l.id),
   };
   assertListingLinePlanInvariant(input, plan);

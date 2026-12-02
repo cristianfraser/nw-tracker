@@ -100,7 +100,7 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
             restated: a.listing_plan.restated.map(({ row_key: _key, ...r }) => r),
             skipped: a.listing_plan.skipped,
             ambiguous: a.listing_plan.ambiguous,
-            refused: a.listing_plan.refused,
+            nudges_skipped: a.listing_plan.nudges_skipped.map(({ row_key: _key, ...n }) => n),
             unpaired_line_ids: a.listing_plan.unpaired_line_ids,
           }
         : null,

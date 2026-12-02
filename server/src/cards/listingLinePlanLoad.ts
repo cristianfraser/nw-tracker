@@ -37,7 +37,6 @@ type LineRow = {
   source_kind: string;
   source_pdf: string;
   under_plan: 0 | 1;
-  has_pieces: 0 | 1;
   planted_charge: 0 | 1;
   planted_payment: 0 | 1;
   prepayment: 0 | 1;
@@ -47,7 +46,6 @@ const LINE_COLUMNS = `
   l.id, l.statement_id, l.dedupe_key, l.currency, l.amount, l.merchant, l.transaction_date, l.posting_date,
   l.installment_flag, l.cuota_purchase_kind, l.raw_line, s.source_kind, s.source_pdf,
   EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan,
-  EXISTS (SELECT 1 FROM flow_parts fp WHERE fp.flow_id = l.flow_id) AS has_pieces,
   EXISTS (SELECT 1 FROM cc_planted_charge_lines pc WHERE pc.line_id = l.id) AS planted_charge,
   EXISTS (SELECT 1 FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS planted_payment,
   EXISTS (SELECT 1 FROM cc_plan_prepayments pr WHERE pr.line_id = l.id OR pr.credit_line_id = l.id) AS prepayment`;
@@ -147,7 +145,6 @@ export function loadListingLinePlanInput(
         type: listingType(r.cuota_purchase_kind, r.raw_line),
         role: lineRole(r),
         under_plan: r.under_plan === 1,
-        has_pieces: r.has_pieces === 1,
         installment: r.installment_flag === 1,
       };
     });

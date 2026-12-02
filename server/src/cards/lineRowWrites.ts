@@ -118,13 +118,15 @@ type LineBefore = {
   transaction_date: string | null;
   posting_date: string | null;
   merchant: string | null;
+  origin_card_last4: string | null;
 };
 
 /** A line on file as a restate or a fold reads it; throws when it is gone or on another card. */
 export function cardLineOnAccount(lineId: number, accountId: number): LineBefore {
   const row = db
     .prepare(
-      `SELECT l.id, s.account_id, l.statement_id, l.flow_id, l.installment_flag, l.parser_row_id, l.transaction_date, l.posting_date, l.merchant
+      `SELECT l.id, s.account_id, l.statement_id, l.flow_id, l.installment_flag, l.parser_row_id, l.transaction_date, l.posting_date, l.merchant,
+              l.origin_card_last4
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`
     )
     .get(lineId) as LineBefore | undefined;
