@@ -269,7 +269,11 @@ export function listingStatements(
       amount,
       origin_amount: null,
       installment: null,
-      origin_card_last4: line.holder === "additional" ? additionalCardLast4() : null,
+      // Whose plastic, when the row says: the additional card's, or the card's own for «Titular». A row
+      // that names none (a pending feed row, a hand paste) stays null — «not stated»: a new line takes
+      // the card's own (`storedLineColumns`), a restated line keeps the plastic it has.
+      origin_card_last4:
+        line.holder === "additional" ? additionalCardLast4() : line.holder === "titular" ? cardLast4 : null,
       cuota_purchase: line.cuota_purchase ?? null,
       document: {
         line_id: `web:${dedupe_key}`,

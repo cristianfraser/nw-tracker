@@ -153,6 +153,9 @@ const SKIP_REASON_OF_PLANNED: Record<Extract<ListingRowOutcome, { kind: "skip" }
   recurring_pending: "duplicate",
 };
 
+/** A line's stored plastic, kept when a restating listing row names none. */
+const selLineOrigin = db.prepare(`SELECT origin_card_last4 FROM cc_statement_lines WHERE id = ?`);
+
 const findStmtId = db.prepare(
   `SELECT id FROM cc_statements
    WHERE account_id = ? AND card_group = ? AND source_pdf = ? AND statement_date = ?`
@@ -388,8 +391,12 @@ export function importCcStatementsMerge(
       if (outcome.kind === "restate") {
         const target = outcome.keep_statement_id ?? statementId;
         const restatedRow = storedDocumentLine(target, statement, line, rowKey, `CC listing restate (${sourcePdf})`);
-        // The row's plastic patches the line's, counted as the dedupe hit counted it (a row that
-        // names none stores the card's own, `storedLineColumns`, as that patch did).
+        // The row's plastic patches the line's when the row names one; a row that names none (a
+        // pending feed row, a hand paste) keeps the plastic the line has — an additional card's
+        // charge never turns into the titular's because a later listing left the holder out.
+        if (line.origin_card_last4 == null) {
+          restatedRow.origin_card_last4 = (selLineOrigin.get(outcome.line_id) as { origin_card_last4: string | null }).origin_card_last4;
+        }
         const restated = restateCardLineRow(outcome.line_id, accountId, restatedRow);
         if (restatedRow.origin_card_last4 !== restated.before.origin_card_last4) linesOriginCardPatched += 1;
         if (restated.moneyOrDayChanged) {
@@ -404,7 +411,7 @@ export function importCcStatementsMerge(
           linesRestated += 1;
           skipped_flows.push({ ...flowItem, reason: "restated" });
         }
-        if (maybeApplyAdditionalCardNoCuenta(accountId, outcome.line_id, columns.origin_card_last4, cardLast4)) {
+        if (maybeApplyAdditionalCardNoCuenta(accountId, outcome.line_id, restatedRow.origin_card_last4, cardLast4)) {
           additionalCardCategoriesApplied += 1;
         }
         row_line_ids.set(rowKey, outcome.line_id);

@@ -252,7 +252,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     });
   }
 
-  it("a restate patches the line's plastic from its row and counts it, as the dedupe hit did", () => {
+  it("a restate patches the line's plastic from a row that names one, and keeps it when the row names none", () => {
     // The last statement prints the additional card (what makes a feed row's «additional» its plastic).
     const closed = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'vitest-listing-restate %'`).get(accountId) as { id: number };
     db.prepare(
@@ -268,8 +268,13 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     feed([additional], "2026-11-27T02:00:00.000Z");
     expect(origin()).toBe("4999");
     expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 0 });
-    // A row that names no plastic is stored under the card's own (as the dedupe hit's patch wrote it).
+    // A row that names no plastic (a pending feed row) keeps the additional card's: «not stated» is
+    // not «Titular».
     feed([plain("2026-11-26", CUT, B)], "2026-11-27T03:00:00.000Z");
+    expect(origin()).toBe("4999");
+    expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 0 });
+    // A «Titular» row moves it to the card's own, counted.
+    feed([{ ...plain("2026-11-26", CUT, B), holder: "titular" as const }], "2026-11-27T03:30:00.000Z");
     expect(origin()).toBe(LAST4);
     expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 1 });
     // The additional card's row patches it back, counted.
