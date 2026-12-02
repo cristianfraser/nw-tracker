@@ -3,11 +3,13 @@
  * mínima» in the loan currency) — `PATCH /api/accounts/:id/mortgage-payments/:cuota/minimum`.
  *
  * - A prepago has no minimum: refused.
- * - A cuota logged by hand (`origin = 'manual'`) was split into scheduled and extra principal off
- *   its minimum (`computeMortgagePaymentRow`), so the split is done again with the new minimum:
- *   same pesos, same parts, the stored balance after it as the stated balance (the compute's
- *   tolerance guard holds it). The two principal parts move between each other and the balance
- *   stays, so no later cuota changes.
+ * - A cuota logged by hand (`origin = 'manual'`) whose stored split is the one its stored minimum
+ *   gives (`computeMortgagePaymentRow`) was split off that minimum, so the split is done again
+ *   with the new minimum: same pesos, same parts, the stored balance after it as the stated
+ *   balance (the compute's tolerance guard holds it). The two principal parts move between each
+ *   other and the balance stays, so no later cuota changes. A hand-logged cuota with no minimum,
+ *   or whose split is not its minimum's (the form took an explicit extra principal), keeps its
+ *   split: only the minimum changes.
  * - A cuota the lender's portal wrote (`origin = 'import'`) carries the lender's own extra
  *   principal: only the minimum changes.
  *
@@ -56,8 +58,8 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
 
   let principal = loanLeg.principal;
   let extra = loanLeg.extra_principal;
-  const resplit = loanLeg.origin === "manual";
-  if (resplit) {
+  let resplit = false;
+  if (loanLeg.origin === "manual" && loanLeg.min_payment != null) {
     const ledger = [...deptoLedgerForLoan(loanAccountId)].sort(deptoLedgerChronoCompare);
     const at = ledger.findIndex((r) => r.cuota === label);
     if (at < 0) throw new Error(`depto ledger: loan ${loanAccountId} has loan_payments for cuota ${label} but no ledger row`);
@@ -66,22 +68,29 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
       if (v == null) throw new Error(`depto ledger: cuota ${label} of loan ${loanAccountId} has no ${field}`);
       return v;
     };
-    const computed = computeMortgagePaymentRow(ledger.slice(0, at), {
-      occurred_on: row.occurred_on,
-      pago_clp: row.pago_clp,
-      interes_clp: need(row.interes_clp, "interest"),
-      incendio_clp: need(row.incendio_clp, "fire insurance"),
-      desgravamen_clp: need(row.desgravamen_clp, "life insurance"),
-      cuota: label,
-      min_uf: minLoan,
-      max_uf: row.max_uf,
-      amortizacion_ext_clp: null,
-      credito_restante_uf: need(row.credito_restante_uf, "balance after"),
-    });
-    // Stored as the create path stores them (whole pesos, no extra = null).
-    const cols = loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet));
-    principal = cols.principal;
-    extra = cols.extra_principal;
+    // The split a minimum gives, stored as the create path stores it (whole pesos, no extra = null).
+    const splitFor = (min: number) => {
+      const computed = computeMortgagePaymentRow(ledger.slice(0, at), {
+        occurred_on: row.occurred_on,
+        pago_clp: row.pago_clp,
+        interes_clp: need(row.interes_clp, "interest"),
+        incendio_clp: need(row.incendio_clp, "fire insurance"),
+        desgravamen_clp: need(row.desgravamen_clp, "life insurance"),
+        cuota: label,
+        min_uf: min,
+        max_uf: row.max_uf,
+        amortizacion_ext_clp: null,
+        credito_restante_uf: need(row.credito_restante_uf, "balance after"),
+      });
+      return loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet));
+    };
+    const current = splitFor(loanLeg.min_payment);
+    if (current.principal === loanLeg.principal && current.extra_principal === loanLeg.extra_principal) {
+      const cols = splitFor(minLoan);
+      principal = cols.principal;
+      extra = cols.extra_principal;
+      resplit = true;
+    }
   }
 
   db.transaction(() => {

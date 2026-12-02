@@ -355,7 +355,7 @@ function PaymentRow({
       />
       <Cell lines={[formatMoney({ value: row.balance_loan, currency: loanCurrency }), formatMoney({ value: row.balance_pay, currency: payCurrency })]} />
       <span className={cn("mono", styles.r, styles.muted)}>
-        {onEditMinimum && !isPrepago ? (
+        {onEditMinimum && !isPrepago && /^\d+$/.test(row.key.trim()) ? (
           <button
             type="button"
             className={styles.lnk}

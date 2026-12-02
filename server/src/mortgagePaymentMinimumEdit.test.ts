@@ -20,7 +20,7 @@ import { editMortgagePaymentMinimum } from "./mortgagePaymentMinimumEdit.js";
  * total, same balance), a portal cuota only changes its minimum, a prepago is refused. Cleaned up.
  */
 const UF = 40_000;
-const FIXTURE_UF = ["1991-01-10", "1991-02-11", "1991-03-11"];
+const FIXTURE_UF = ["1991-01-10", "1991-02-11", "1991-03-11", "1991-04-10"];
 const KEY = "vitest_min_edit";
 
 type Leg = { leg: string; min_payment: number | null; principal: number | null; extra_principal: number | null; balance_after: number | null };
@@ -105,6 +105,18 @@ describe("editMortgagePaymentMinimum", () => {
       max_uf: 80,
       credito_restante_uf: 2988.6,
     });
+    // Cuota 3 through the form with an explicit extra principal: its split is not its minimum's.
+    commitMortgagePayment(loan, {
+      occurred_on: "1991-04-10",
+      pago_clp: 800_000,
+      interes_clp: 300_000,
+      incendio_clp: 40_000,
+      desgravamen_clp: 4_000,
+      cuota: "3",
+      min_uf: 11,
+      max_uf: 80,
+      amortizacion_ext_clp: 100_000,
+    });
     clearAggregationCache();
   });
 
@@ -136,6 +148,14 @@ describe("editMortgagePaymentMinimum", () => {
     }
     // A lower minimum leaves less scheduled principal, so more of the same pesos is extra.
     expect(after[0]!.extra_principal ?? 0).toBeGreaterThan(before[0]!.extra_principal ?? 0);
+  });
+
+  it("keeps the split of a hand-logged cuota whose extra principal was stated, changing only its minimum", () => {
+    if (skip) return;
+    const before = legs("3");
+    const result = editMortgagePaymentMinimum(loan, "3", 10);
+    expect(result.resplit).toBe(false);
+    expect(legs("3")).toEqual(before.map((l) => ({ ...l, min_payment: 10 })));
   });
 
   it("changes only the minimum of a cuota the lender's portal wrote", () => {
