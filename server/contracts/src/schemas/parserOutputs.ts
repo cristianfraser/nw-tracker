@@ -74,6 +74,8 @@ export const parsedCartolaPdfEntrySchema = z.looseObject({
   skipped: z.array(z.record(z.string(), z.unknown())).optional(),
   parse_status: z.enum(["ok", "unreadable", "error", "skipped"]),
   parse_error: z.string().nullable().optional(),
+  /** The bytes this reading was read from: a PDF whose bytes change under its name is read again. */
+  pdf_sha256: z.string().optional(),
 });
 
 /** A cartola parser's whole file. */

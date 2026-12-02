@@ -46,6 +46,12 @@ class ReadableTextTest(unittest.TestCase):
             )
         )
 
+    def test_a_santander_worldmember_page_is_not_bci(self) -> None:
+        header = "NUMERO TARJETA XXXXXXXXXXXX0001\nMONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031\n"
+        self.assertTrue(mod.is_readable_bci_lider_statement_text(header))
+        self.assertFalse(mod.is_readable_bci_lider_statement_text("TARJETA WORLD MEMBER\n" + header))
+        self.assertFalse(mod.is_readable_bci_lider_statement_text("TARJETA WORLDMEMBER\n" + header))
+
     def test_combined_readable(self) -> None:
         self.assertTrue(
             mod.is_readable_cc_statement_text(

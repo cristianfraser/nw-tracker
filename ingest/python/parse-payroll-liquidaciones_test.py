@@ -227,6 +227,18 @@ class StoredReadingTest(unittest.TestCase):
         self.assertTrue(fresh)
         self.assertEqual(again["liquido_clp"], 2_000)
 
+    def test_a_stored_reading_is_written_whole(self) -> None:
+        mod.stored_or_parsed(self.pdf, "v1")
+        self.assertEqual([p.name for p in mod.PARSE_CACHE_PER_PDF_DIR.iterdir()], [mod.cache_path_for_pdf(self.pdf).name])
+
+    def test_a_stored_reading_that_does_not_load_fails_naming_it(self) -> None:
+        mod.stored_or_parsed(self.pdf, "v1")
+        cache_file = mod.cache_path_for_pdf(self.pdf)
+        cache_file.write_text('{"parsed": ', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, f"{cache_file.name} is unreadable"):
+            mod.stored_or_parsed(self.pdf, "v2")
+        self.assertEqual(self.reads, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

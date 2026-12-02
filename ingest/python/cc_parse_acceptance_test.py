@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from typing import Any, Dict, List
 
 _TMP = tempfile.TemporaryDirectory()
@@ -35,7 +37,7 @@ def _payload(pdf: Path, lines: List[Dict[str, Any]]) -> Dict[str, Any]:
         "card_group": "A",
         "effective_group": "A",
         "parser": "compact",
-        "meta": {"statement_date": "20/01/2031", "card_last4": "0001"},
+        "meta": {"statement_date": "20/01/2031", "card_last4": "0001", "period_from": "21/12/2030", "period_to": "20/01/2031"},
         "parsed": lines,
         "full": "synthetic text",
         "layout": "",
@@ -86,11 +88,33 @@ class AcceptedParseTest(unittest.TestCase):
         self.assertEqual(kept["parser_version"], "v1")
         self.assertEqual(kept["parsed"], [LINE_A])
 
-    def test_acceptance_names_the_version_it_accepted(self) -> None:
+    def test_an_accepted_parse_whose_entry_is_another_reading_fails_naming_it(self) -> None:
         self._accept_run("v1", [LINE_A])
-        # The entry is read again by v2 and that reading was never imported.
+        # The accepted reading was overwritten by another one: the record is gone, never re-read.
         mod.save_parse_cache(self.pdf, "v2", _payload(self.pdf, [LINE_A, LINE_B]))
-        self.assertIsNone(mod.load_parse_cache(self.pdf, "v3", acceptance.load_accepted(CACHE_DIR)))
+        for version in ("v2", "v3"):
+            with self.assertRaisesRegex(mod.AcceptedReadingUnreadable, "is not its accepted parse"):
+                mod.load_parse_cache(self.pdf, version, acceptance.load_accepted(CACHE_DIR))
+
+    def test_an_accepted_parse_whose_entry_is_corrupt_fails_naming_it(self) -> None:
+        pdf_hash = self._accept_run("v1", [LINE_A])
+        entry = mod.parse_cache_file_path(pdf_hash)
+        entry.write_text('{"parser_version": "v1", "pdf_sha', encoding="utf-8")
+        with self.assertRaisesRegex(mod.AcceptedReadingUnreadable, f"{pdf_hash}.json is unreadable"):
+            mod.load_parse_cache(self.pdf, "v2", acceptance.load_accepted(CACHE_DIR))
+        entry.unlink()
+        with self.assertRaisesRegex(mod.AcceptedReadingUnreadable, "is unreadable"):
+            mod.load_parse_cache(self.pdf, "v2", acceptance.load_accepted(CACHE_DIR))
+
+    def test_a_corrupt_entry_no_acceptance_names_is_a_miss(self) -> None:
+        pdf_hash = mod.save_parse_cache(self.pdf, "v1", _payload(self.pdf, [LINE_A]))
+        mod.parse_cache_file_path(pdf_hash).write_text("{", encoding="utf-8")
+        self.assertIsNone(mod.load_parse_cache(self.pdf, "v1", {}))
+
+    def test_a_cache_entry_is_written_whole(self) -> None:
+        pdf_hash = mod.save_parse_cache(self.pdf, "v1", _payload(self.pdf, [LINE_A]))
+        names = [p.name for p in mod.PARSE_CACHE_PER_PDF_DIR.iterdir() if pdf_hash in p.name]
+        self.assertEqual(names, [f"{pdf_hash}.json"])
 
     def test_nothing_is_accepted_when_the_csv_changed_after_the_run(self) -> None:
         pdf_hash = mod.save_parse_cache(self.pdf, "v1", _payload(self.pdf, [LINE_A]))
@@ -110,12 +134,10 @@ class AcceptedParseTest(unittest.TestCase):
         self.assertEqual(kept["parsed"], [LINE_A])
 
     def test_force_reparse_reads_a_parse_no_acceptance_names(self) -> None:
-        self._accept_run("v1", [LINE_A])
-        # Read again by v2 (the import of that reading failed): not the accepted one.
+        # Read by v2, never imported: not accepted.
         mod.save_parse_cache(self.pdf, "v2", _payload(self.pdf, [LINE_A, LINE_B]))
-        accepted = acceptance.load_accepted(CACHE_DIR)
-        self.assertIsNotNone(mod.load_parse_cache(self.pdf, "v2", accepted))
-        self.assertIsNone(mod.load_parse_cache(self.pdf, "v2", accepted, force=True))
+        self.assertIsNotNone(mod.load_parse_cache(self.pdf, "v2", {}))
+        self.assertIsNone(mod.load_parse_cache(self.pdf, "v2", {}, force=True))
 
     def test_is_accepted_names_the_entry_version(self) -> None:
         pdf_hash = self._accept_run("v1", [LINE_A])
@@ -123,6 +145,84 @@ class AcceptedParseTest(unittest.TestCase):
         self.assertTrue(acceptance.is_accepted({"pdf_sha256": pdf_hash, "parser_version": "v1"}, accepted))
         self.assertFalse(acceptance.is_accepted({"pdf_sha256": pdf_hash, "parser_version": "v2"}, accepted))
         self.assertFalse(acceptance.is_accepted({"pdf_sha256": "f" * 64, "parser_version": "v1"}, accepted))
+
+
+class ReparseTest(unittest.TestCase):
+    """`--reparse`: a named PDF's acceptance is dropped, its accepted entry kept aside, and the PDF
+    read again (a new statement imported with a misread, after the parser fix)."""
+
+    def setUp(self) -> None:
+        self._work = tempfile.TemporaryDirectory()
+        self.pdfs = Path(self._work.name) / "statements"
+        (self.pdfs / "0001" / "clp").mkdir(parents=True)
+        self.pdf = self.pdfs / "0001" / "clp" / "2031-01-20 estado de cuenta tarjeta 0001.pdf"
+        self.pdf.write_bytes(os.urandom(32))
+        self.csv = Path(self._work.name) / "parsed.csv"
+        self.saved = {k: getattr(mod, k) for k in ("parse_one_pdf", "is_readable_cc_statement_text", "peek_pdf_text", "ensure_readable_for_parse")}
+        self.reads: List[Path] = []
+
+    def tearDown(self) -> None:
+        for k, v in self.saved.items():
+            setattr(mod, k, v)
+        (CACHE_DIR / "accepted.json").unlink(missing_ok=True)
+        self._work.cleanup()
+
+    def _fake_parse(self, card_group: str, pdf: Path, *, cc_root: Any = None) -> Any:
+        self.reads.append(pdf)
+        meta = {"statement_date": "20/01/2031", "card_last4": "0001", "period_from": "21/12/2030", "period_to": "20/01/2031"}
+        return [], {"parser": "compact", "pdf_path": str(pdf), "source_pdf": pdf.name, "meta": meta,
+                    "parsed": [], "full": "fixed reading", "layout": ""}
+
+    def _main(self, *args: str) -> int:
+        mod.parse_one_pdf = self._fake_parse
+        env = {"CFRASER_PDFS_DIR": str(self.pdfs), "CC_PARSE_OUTPUT_CSV": str(self.csv)}
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "argv", ["parse", "--no-reconcile", *args]):
+            return mod.main()
+
+    def test_reparse_drops_the_acceptance_keeps_the_old_entry_and_reads_again(self) -> None:
+        pdf_hash = mod.save_parse_cache(self.pdf, "v1", _payload(self.pdf, [LINE_A]))
+        acceptance.save_accepted(CACHE_DIR, {pdf_hash: {"parser_version": "v1", "source_pdf": self.pdf.name}})
+        mod.is_readable_cc_statement_text = lambda _t: True
+        mod.peek_pdf_text = lambda _p: "statement text"
+        self.assertEqual(self._main(f"--reparse={self.pdf.name}"), 0)
+        self.assertEqual(self.reads, [self.pdf])
+        self.assertEqual(acceptance.load_accepted(CACHE_DIR), {})
+        kept = json.loads((CACHE_DIR / "superseded" / f"{pdf_hash}.v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(kept["parsed"], [LINE_A])
+        fresh = json.loads(mod.parse_cache_file_path(pdf_hash).read_text(encoding="utf-8"))
+        self.assertEqual(fresh["parser_version"], mod.parser_cache_version())
+        self.assertEqual(fresh["full"], "fixed reading")
+
+    def test_without_reparse_the_accepted_parse_is_served(self) -> None:
+        pdf_hash = mod.save_parse_cache(self.pdf, "v1", _payload(self.pdf, [LINE_A]))
+        acceptance.save_accepted(CACHE_DIR, {pdf_hash: {"parser_version": "v1", "source_pdf": self.pdf.name}})
+        self.assertEqual(self._main(), 0)
+        self.assertEqual(self.reads, [])
+
+    def test_reparse_by_path_matches_that_job_only(self) -> None:
+        jobs = [("A", self.pdf), ("A", self.pdfs / "other" / self.pdf.name)]
+        matched, unknown = mod.reparse_targets([str(self.pdf), "0001/clp/" + self.pdf.name, "nope.pdf"], jobs, self.pdfs)
+        self.assertEqual(matched, [self.pdf])
+        self.assertEqual(unknown, ["nope.pdf"])
+        matched, _ = mod.reparse_targets([self.pdf.name], jobs, self.pdfs)
+        self.assertEqual(matched, [p for _g, p in jobs])
+
+    def test_a_reparse_naming_no_pdf_fails_the_run(self) -> None:
+        self.assertEqual(self._main("--reparse=nope.pdf"), 2)
+        self.assertEqual(self.reads, [])
+
+    def test_a_side_run_names_an_unreadable_pdf_last(self) -> None:
+        # As the statement upload runs it: one text-less file alone in a folder, output piped.
+        upload = Path(self._work.name) / "upload"
+        upload.mkdir()
+        (upload / "scan.pdf").write_bytes(b"%PDF-1.4 no text layer")
+        env = {**os.environ, "CFRASER_PDFS_DIR": str(upload), "CC_PARSE_OUTPUT_CSV": str(upload / "parsed.csv"),
+               "PYTHONPATH": str(SCRIPT.parent / ".pdf_deps")}
+        run = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        last = run.stdout.strip().splitlines()[-1]
+        self.assertTrue(last.startswith("# FAIL unreadable:"), last)
+        self.assertIn("scan.pdf", last)
 
 
 class BootstrapTest(unittest.TestCase):

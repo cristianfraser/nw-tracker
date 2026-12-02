@@ -142,6 +142,9 @@
                 "type": "null"
               }
             ]
+          },
+          "pdf_sha256": {
+            "type": "string"
           }
         },
         "required": [

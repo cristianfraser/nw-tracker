@@ -24,9 +24,13 @@ Writes:
 
 Per-PDF parse cache (skip re-parse when PDF and parser unchanged):
   cfraser/cc-statements-parsing-output/per-pdf/<sha256>.json
-  Override dir: CC_PARSE_CACHE_DIR. Flag: --force-reparse (re-reads what no accepted parse covers).
+  Override dir: CC_PARSE_CACHE_DIR. The cache and `accepted.json` are records: back them up.
   A parse the statements import accepted is the statement's record (cc_parse_acceptance.py): it is
-  served whatever the parser version, never parsed again and never reconciled again.
+  served whatever the parser version, never parsed again and never reconciled again; an accepted
+  entry that is missing or unreadable fails the run naming it (never re-parsed).
+  Flags: --force-reparse (re-reads what no accepted parse covers); --reparse=<pdf path or name>
+  (repeatable: drops that PDF's acceptance, moves its accepted entry to `superseded/`, and reads
+  it again — a new statement imported with a misread, after the parser fix).
 
 Reconciliation runs over the statements this run parsed or did not get accepted (skip with
 --no-reconcile); a statement that does not reconcile is withheld from the CSV.
@@ -128,6 +132,11 @@ def parse_cache_file_path(pdf_hash: str) -> Path:
     return PARSE_CACHE_PER_PDF_DIR / f"{pdf_hash}.json"
 
 
+class AcceptedReadingUnreadable(RuntimeError):
+    """An accepted parse's cache entry is missing, unreadable or not the accepted reading: the
+    statement's record is gone from the cache (restore it from a backup); it is never re-read."""
+
+
 def load_parse_cache(
     pdf_path: Path,
     parser_version: str,
@@ -138,7 +147,9 @@ def load_parse_cache(
     """
     Cache identity is the PDF bytes sha256, read by the current parser version or accepted as
     the version that read it (`cc_parse_acceptance.cache_entry_serves`) — nothing else. `force`
-    skips only an entry no acceptance names: an accepted parse is the statement's record.
+    skips only an entry no acceptance names: an accepted parse is the statement's record, so a PDF
+    whose accepted entry is missing, unreadable or another reading raises
+    (`AcceptedReadingUnreadable`), never re-parses.
     mtime/size must not participate: backup/copy round-trips drift mtimes by nanoseconds without
     changing a byte, which turned into permanent false misses (4 statements re-parsed every night).
     """
@@ -146,6 +157,23 @@ def load_parse_cache(
         return None
     pdf_hash = pdf_content_sha256(pdf_path)
     cache_path = parse_cache_file_path(pdf_hash)
+    accepted_version = str((accepted.get(pdf_hash) or {}).get("parser_version") or "")
+    if accepted_version:
+        try:
+            payload = json.loads(cache_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            raise AcceptedReadingUnreadable(
+                f"{pdf_path.name}: its accepted parse {cache_path} is unreadable ({e.__class__.__name__}: {e}); "
+                "restore it from a backup of the parse cache (or --reparse the PDF)"
+            ) from None
+        if not isinstance(payload, dict) or not acceptance.is_accepted(payload, accepted) or str(
+            payload.get("pdf_sha256") or ""
+        ) != pdf_hash:
+            raise AcceptedReadingUnreadable(
+                f"{pdf_path.name}: {cache_path} is not its accepted parse (accepted version {accepted_version}); "
+                "restore it from a backup of the parse cache (or --reparse the PDF)"
+            )
+        return payload
     if not cache_path.is_file():
         return None
     try:
@@ -154,7 +182,7 @@ def load_parse_cache(
         return None
     if not acceptance.cache_entry_serves(payload, pdf_hash, parser_version, accepted):
         return None
-    if force and not acceptance.is_accepted(payload, accepted):
+    if force:
         return None
     return payload
 
@@ -166,7 +194,8 @@ def save_parse_cache(
     *,
     per_pdf_dir: Optional[Path] = None,
 ) -> str:
-    """Store one parse under its PDF's sha256 (returned); `per_pdf_dir` defaults to the parse cache."""
+    """Store one parse under its PDF's sha256 (returned), written whole or not at all (temp file +
+    rename); `per_pdf_dir` defaults to the parse cache."""
     pdf_hash = pdf_content_sha256(pdf_path)
     out = {
         "parser_version": parser_version,
@@ -175,8 +204,48 @@ def save_parse_cache(
     }
     cache_path = (per_pdf_dir or PARSE_CACHE_PER_PDF_DIR) / f"{pdf_hash}.json"
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    tmp = cache_path.with_name(f".{cache_path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(cache_path)
     return pdf_hash
+
+
+def reparse_targets(args: Iterable[str], jobs: List[Tuple[str, Path]], pdfs_dir: Path) -> Tuple[List[Path], List[str]]:
+    """(the PDFs `--reparse=<pdf path or name>` names, the arguments that name none): a bare name
+    matches every job of that file name, a path the job at that path (absolute, or relative to the
+    working directory or to the PDF folder)."""
+    matched: List[Path] = []
+    unknown: List[str] = []
+    for arg in args:
+        if "/" not in arg:
+            hits = [p for _g, p in jobs if p.name == arg]
+        else:
+            wanted = {Path(arg).resolve(), (pdfs_dir / arg).resolve()}
+            hits = [p for _g, p in jobs if p.resolve() in wanted]
+        if not hits:
+            unknown.append(arg)
+        for p in hits:
+            if p not in matched:
+                matched.append(p)
+    return matched, unknown
+
+
+def drop_accepted_reading(pdf_path: Path, accepted: Dict[str, Dict[str, Any]], cache_dir: Path) -> Optional[Path]:
+    """`--reparse`: the PDF's acceptance is dropped (in `accepted` and `accepted.json`) and its
+    accepted cache entry moved to `superseded/<sha256>.<version>.json` beside `per-pdf/` (kept, never
+    read), so this run reads the PDF again. Returns where the entry went (None when none was accepted)."""
+    pdf_hash = pdf_content_sha256(pdf_path)
+    record = accepted.get(pdf_hash)
+    if record is None:
+        return None
+    entry = acceptance.per_pdf_dir(cache_dir) / f"{pdf_hash}.json"
+    dest = cache_dir / "superseded" / f"{pdf_hash}.{record.get('parser_version') or 'unknown'}.json"
+    if entry.is_file():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        entry.replace(dest)
+    del accepted[pdf_hash]
+    acceptance.save_accepted(cache_dir, accepted)
+    return dest
 
 
 def parse_cache_payload(pdf_path: Path, card_group: str, ctx: Dict[str, Any]) -> Dict[str, Any]:
@@ -1217,7 +1286,13 @@ def _ascii_upper(text: str) -> str:
 
 def is_bci_lider_statement_text(full: str) -> bool:
     upper = _ascii_upper(full)
-    if "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
+    # Santander's own words first: a Santander statement (a WorldMember card, its international
+    # MONTO ORIGEN / W. LIMITED columns) is never BCI, whatever else it prints.
+    if (
+        "WORLDMEMBER" in upper.replace(" ", "")
+        or "MONTO ORIGEN OPERAC" in upper
+        or "W. LIMITED" in upper
+    ):
         return False
     if "BANCO DE CREDITO" in upper:
         return True
@@ -3409,6 +3484,7 @@ def main() -> int:
     load_repo_dotenv()
     no_reconcile = "--no-reconcile" in sys.argv
     force_reparse = "--force-reparse" in sys.argv
+    reparse_args = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--reparse=") and a.split("=", 1)[1]]
     pdfs_dir = Path(os.environ.get("CFRASER_PDFS_DIR", str(CFRASER_DIR / "credit-card-statements")))
     out_all = os.environ.get("CC_PARSE_OUTPUT_CSV")
     parser_version = parser_cache_version()
@@ -3433,6 +3509,14 @@ def main() -> int:
     print(f"# parse cache: {PARSE_CACHE_PER_PDF_DIR} (version {parser_version})")
     if force_reparse:
         print("# parse cache: --force-reparse (ignore hits no acceptance names)")
+    reparse_paths, unknown_reparse = reparse_targets(reparse_args, jobs, pdfs_dir)
+    if unknown_reparse:
+        print(f"# FAIL --reparse names no statement PDF under {pdfs_dir}: {', '.join(unknown_reparse)}", file=sys.stderr)
+        return 2
+    for rp in reparse_paths:
+        moved = drop_accepted_reading(rp, accepted, PARSE_CACHE_DIR)
+        print(f"# reparse\t{rp}\t" + (f"(accepted parse moved to {moved})" if moved else "(no accepted parse)"))
+    reparse_set = set(reparse_paths)
 
     # Repair happens in the per-file loop below: only cache-miss files get the readability peek +
     # qpdf attempt — a valid cache entry proves the bytes parsed.
@@ -3450,7 +3534,12 @@ def main() -> int:
         if not p.is_file():
             failures.append(f"missing:{p}")
             continue
-        cached = load_parse_cache(p, parser_version, accepted, force=force_reparse)
+        try:
+            cached = load_parse_cache(p, parser_version, accepted, force=force_reparse or p in reparse_set)
+        except AcceptedReadingUnreadable as e:
+            failures.append(f"accepted_parse_unreadable:{p}:{e}")
+            print(f"# FAIL accepted parse unreadable\t{p}\t({e})", file=sys.stderr)
+            continue
         if cached is None:
             # Readability gate + one-shot qpdf repair, cache-miss files only. This is the
             # ONLY place that reads the PDF outside parse_one_pdf. A PDF with no statement text
@@ -3663,8 +3752,13 @@ def main() -> int:
     parsed_csv_path = Path(out_all) if out_all else CFRASER_DIR / "cc-statements-parsed-all.csv"
     write_csv(parsed_csv_path, all_rows_sorted)
     if out_all:
+        # A side run (one uploaded statement): a PDF it could not read is its failure, named, never
+        # "no statement line read". Last on stdout, so the caller's tail of the output shows it.
         print(f"# wrote {out_all} rows={len(all_rows_sorted)}")
-        return 0
+        for x in failures:
+            print(f"# FAIL {x}")
+        sys.stdout.flush()
+        return 1 if failures else 0
     print("# parse-cc-statement-pdfs summary")
     total = sum(per_pdf_counts.values())
     print(f"# total_parsed_rows={total} pdfs_ok={len(per_pdf_counts)} failures={len(failures)}")

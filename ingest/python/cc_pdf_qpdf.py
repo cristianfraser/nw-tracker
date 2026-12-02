@@ -119,7 +119,13 @@ def is_readable_santander_cc_statement_text(text: str) -> bool:
 
 def is_readable_bci_lider_statement_text(text: str) -> bool:
     upper = _ascii_upper(text)
-    if "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
+    # Santander's own words first: a Santander statement (a WorldMember card, its international
+    # MONTO ORIGEN / W. LIMITED columns) is never BCI, whatever else it prints.
+    if (
+        "WORLDMEMBER" in upper.replace(" ", "")
+        or "MONTO ORIGEN OPERAC" in upper
+        or "W. LIMITED" in upper
+    ):
         return False
     if "BANCO DE CREDITO" in upper:
         return True

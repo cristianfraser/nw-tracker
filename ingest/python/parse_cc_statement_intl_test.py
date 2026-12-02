@@ -26,6 +26,30 @@ spec.loader.exec_module(mod)
 import cc_statement_reconcile as reconcile  # noqa: E402  (on the path the parser module set)
 
 
+# A synthetic Santander WorldMember page that also prints the shape BCI's header has (a masked card
+# number, MONTO TOTAL FACTURADO, PERIODO FACTURADO): it is never read as BCI.
+SANTANDER_WORLDMEMBER_PAGE = (
+    "TARJETA DE CREDITO WORLD MEMBER\nNUMERO TARJETA XXXXXXXXXXXX0001\n"
+    "MONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031 31/01/2031\n"
+)
+BCI_HEADER_PAGE = (
+    "NUMERO TARJETA XXXXXXXXXXXX0001\nMONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031 31/01/2031\n"
+)
+
+
+class BciClassifierTest(unittest.TestCase):
+    """The parser's and the reconcile's BCI classifiers keep Santander's own words as a no."""
+
+    def test_a_santander_worldmember_page_is_not_bci(self) -> None:
+        for text in (SANTANDER_WORLDMEMBER_PAGE, SANTANDER_WORLDMEMBER_PAGE.replace("WORLD MEMBER", "WORLDMEMBER")):
+            self.assertFalse(mod.is_bci_lider_statement_text(text))
+            self.assertFalse(reconcile.is_bci_lider_statement(text))
+
+    def test_the_same_header_without_it_is_bci(self) -> None:
+        self.assertTrue(mod.is_bci_lider_statement_text(BCI_HEADER_PAGE))
+        self.assertTrue(reconcile.is_bci_lider_statement(BCI_HEADER_PAGE))
+
+
 class VerticalChunkRowTest(unittest.TestCase):
     """pdftotext's raw rendering: a chunk is a statement line only when it holds one printed
     line's two amounts and no page counter; any other chunk's row never survives the merge."""

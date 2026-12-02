@@ -1,12 +1,16 @@
 """Shared Santander cartola layout helpers (column bounds, summary totals, row dates)."""
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
+
+from cartola_text import cartola_text
 
 from statement_values import parse_clp_amount
 
@@ -605,8 +609,21 @@ def reconcile_cartola_movements(
 
 
 # A cartola read once is its record: the parsers keep its stored reading and never read its PDF
-# again (no newer parser rewrites history). Only a PDF with no stored reading, or whose stored
-# reading did not succeed (`parse_status` other than ok), is parsed.
+# again (no newer parser rewrites history). Only a PDF with no stored reading, one whose stored
+# reading did not succeed (`parse_status` other than ok), one whose bytes changed under the same
+# name (`pdf_sha256`), or one named by `--reparse=<file>` (a new document a parser misread, read
+# again after the parser fix) is parsed.
+
+# The printed cells of a movement, stored in the shared cartola reading (`cartola_text.py`).
+CARTOLA_TEXT_CELLS = ("branch", "description", "document_no")
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def stored_cartola_entries(out_path: Path) -> List[dict]:
@@ -616,23 +633,83 @@ def stored_cartola_entries(out_path: Path) -> List[dict]:
     return list(json.loads(out_path.read_text(encoding="utf-8")).get("cartolas") or [])
 
 
+def write_cartola_json(out_path: Path, payload: dict, *, indent: int = 2) -> None:
+    """The parser's JSON, written whole or not at all (temp file + rename): it is the record of
+    every cartola read."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_path.with_name(f".{out_path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(payload, indent=indent, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(out_path)
+
+
+def served_cartola_entry(entry: dict, pdf_sha256: str) -> dict:
+    """A stored ok reading as a run serves it: its movements' printed cells in the shared reading
+    (`cartola_text`, idempotent: a cell already in it is unchanged; a reading stored before the
+    reading settled would otherwise be refused by the statements contract on every run), and the
+    PDF's sha256 stamped when the entry predates it."""
+    out = dict(entry)
+    out["movements"] = [
+        {**m, **{k: cartola_text(m[k]) for k in CARTOLA_TEXT_CELLS if isinstance(m.get(k), str)}}
+        for m in (entry.get("movements") or [])
+    ]
+    if not out.get("pdf_sha256"):
+        out["pdf_sha256"] = pdf_sha256
+    return out
+
+
+class CartolaRead(NamedTuple):
+    entries: List[dict]
+    """One per PDF read or served: what the JSON keeps for them."""
+    parsed: List[dict]
+    """The entries this run parsed (they are in `entries`)."""
+    refused: List[dict]
+    """A `--reparse` re-read that did not parse: the stored ok reading stays in `entries`."""
+
+
 def read_cartolas(
-    pdfs: Sequence[Path], stored: Sequence[dict], parse: Callable[[Path], dict]
-) -> Tuple[List[dict], List[dict]]:
-    """(entries for `pdfs`, the ones parsed this run): a PDF whose stored entry is ok keeps it;
-    any other is parsed."""
+    pdfs: Sequence[Path],
+    stored: Sequence[dict],
+    parse: Callable[[Path], dict],
+    *,
+    reparse: Iterable[str] = (),
+    digest: Callable[[Path], str] = file_sha256,
+) -> CartolaRead:
+    """A PDF whose stored entry is ok keeps it (`served_cartola_entry`), unless its bytes changed
+    (the entry's `pdf_sha256` is another; an entry without one is stamped, never re-read) or
+    `reparse` names it; any other is parsed. A `reparse` re-read that is not ok leaves the stored
+    reading in place (`refused`)."""
+    again = set(reparse)
     ok = {str(c.get("source_file") or ""): c for c in stored if c.get("parse_status") == "ok"}
-    entries: List[dict] = []
-    parsed: List[dict] = []
+    out = CartolaRead([], [], [])
     for pdf in pdfs:
+        sha = digest(pdf)
         kept = ok.get(pdf.name)
-        if kept is not None:
-            entries.append(kept)
+        same_bytes = kept is not None and str(kept.get("pdf_sha256") or sha) == sha
+        if kept is not None and same_bytes and pdf.name not in again:
+            out.entries.append(served_cartola_entry(kept, sha))
             continue
-        entry = parse(pdf)
-        entries.append(entry)
-        parsed.append(entry)
-    return entries, parsed
+        entry = {**parse(pdf), "pdf_sha256": sha}
+        if kept is not None and same_bytes and entry.get("parse_status") != "ok":
+            out.entries.append(served_cartola_entry(kept, sha))
+            out.refused.append(entry)
+            continue
+        out.entries.append(entry)
+        out.parsed.append(entry)
+    return out
+
+
+def cartola_reparse_names(argv: Sequence[str]) -> set:
+    """The PDFs named by `--reparse=<file>` (repeatable; a comma list also works): basenames."""
+    names: set = set()
+    for arg in argv:
+        if arg.startswith("--reparse="):
+            names.update(Path(n.strip()).name for n in arg.split("=", 1)[1].split(",") if n.strip())
+    return names
+
+
+def unknown_reparse_names(reparse: set, pdfs: Sequence[Path]) -> List[str]:
+    """`--reparse` names that are not among the PDFs this run reads (a typo, or outside `--only`)."""
+    return sorted(reparse - {p.name for p in pdfs})
 
 
 def merge_cartola_entries(stored: Sequence[dict], entries: Sequence[dict], *, only_mode: bool) -> List[dict]:

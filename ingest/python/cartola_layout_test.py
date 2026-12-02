@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -297,37 +298,107 @@ class PdfCartolaRowDatesTest(unittest.TestCase):
 
 
 class StoredCartolaTest(unittest.TestCase):
-    """A cartola read once keeps its stored reading: a run never reads its PDF again."""
+    """A cartola read once keeps its stored reading: a run never reads its PDF again, unless its
+    bytes changed or `--reparse` names it."""
 
-    OLD_OK = {"source_file": "old.pdf", "parse_status": "ok", "movements": [1]}
+    OLD_OK = {"source_file": "old.pdf", "parse_status": "ok", "pdf_sha256": "sha-old", "movements": []}
     OLD_ERROR = {"source_file": "failed.pdf", "parse_status": "error", "parse_error": "before"}
 
     def setUp(self) -> None:
         self.read: list = []
+        self.status = "error"
 
     def parse(self, pdf: Path) -> dict:
         self.read.append(pdf.name)
-        return {"source_file": pdf.name, "parse_status": "error", "parse_error": "today's parser"}
+        return {"source_file": pdf.name, "parse_status": self.status, "parse_error": "today's parser", "movements": []}
+
+    @staticmethod
+    def digest(pdf: Path) -> str:
+        return f"sha-{pdf.stem}"
+
+    def run_read(self, pdfs, stored, **kw):
+        return mod.read_cartolas([Path(p) for p in pdfs], stored, self.parse, digest=self.digest, **kw)
 
     def test_a_stored_ok_reading_is_never_read_again_nor_replaced(self) -> None:
-        stored = [self.OLD_OK, self.OLD_ERROR]
-        entries, parsed = mod.read_cartolas([Path("old.pdf"), Path("failed.pdf"), Path("new.pdf")], stored, self.parse)
+        entries, parsed, refused = self.run_read(["old.pdf", "failed.pdf", "new.pdf"], [self.OLD_OK, self.OLD_ERROR])
         self.assertEqual(self.read, ["failed.pdf", "new.pdf"])
         self.assertEqual(entries[0], self.OLD_OK)
         self.assertEqual([c["source_file"] for c in parsed], ["failed.pdf", "new.pdf"])
+        self.assertEqual([c["pdf_sha256"] for c in parsed], ["sha-failed", "sha-new"])
+        self.assertEqual(refused, [])
+
+    def test_an_entry_stored_without_its_sha_is_stamped_not_read_again(self) -> None:
+        legacy = {k: v for k, v in self.OLD_OK.items() if k != "pdf_sha256"}
+        entries, parsed, _refused = self.run_read(["old.pdf"], [legacy])
+        self.assertEqual(self.read, [])
+        self.assertEqual(parsed, [])
+        self.assertEqual(entries, [{**legacy, "pdf_sha256": "sha-old"}])
+
+    def test_a_pdf_whose_bytes_changed_under_its_name_is_read_again(self) -> None:
+        self.status = "ok"
+        stored = [{**self.OLD_OK, "pdf_sha256": "sha-of-other-bytes"}]
+        entries, parsed, _refused = self.run_read(["old.pdf"], stored)
+        self.assertEqual(self.read, ["old.pdf"])
+        self.assertEqual(entries, parsed)
+        self.assertEqual(entries[0]["parse_error"], "today's parser")
+        self.assertEqual(entries[0]["pdf_sha256"], "sha-old")
+
+    def test_changed_bytes_that_do_not_parse_are_that_failure(self) -> None:
+        stored = [{**self.OLD_OK, "pdf_sha256": "sha-of-other-bytes"}]
+        entries, _parsed, refused = self.run_read(["old.pdf"], stored)
+        self.assertEqual(entries[0]["parse_status"], "error")
+        self.assertEqual(refused, [])
+
+    def test_reparse_reads_a_stored_ok_reading_again(self) -> None:
+        self.status = "ok"
+        entries, parsed, refused = self.run_read(["old.pdf"], [self.OLD_OK], reparse={"old.pdf"})
+        self.assertEqual(self.read, ["old.pdf"])
+        self.assertEqual(entries, parsed)
+        self.assertEqual(entries[0]["parse_error"], "today's parser")
+        self.assertEqual(refused, [])
+
+    def test_a_reparse_that_fails_keeps_the_stored_reading(self) -> None:
+        entries, parsed, refused = self.run_read(["old.pdf"], [self.OLD_OK], reparse={"old.pdf"})
+        self.assertEqual(self.read, ["old.pdf"])
+        self.assertEqual(entries, [self.OLD_OK])
+        self.assertEqual(parsed, [])
+        self.assertEqual([c["parse_status"] for c in refused], ["error"])
+
+    def test_a_stored_cell_outside_the_shared_reading_is_served_in_it(self) -> None:
+        mv = {"occurred_on": "2036-01-10", "amount_clp": 5, "branch": " Centro ", "description": "Abono  de\tprueba", "document_no": "12"}
+        stored = [{**self.OLD_OK, "movements": [mv]}]
+        entries, _parsed, _refused = self.run_read(["old.pdf"], stored)
+        self.assertEqual(self.read, [])
+        self.assertEqual(
+            entries[0]["movements"],
+            [{**mv, "branch": "Centro", "description": "Abono de prueba"}],
+        )
+        self.assertEqual(stored[0]["movements"][0], mv)
+
+    def test_reparse_names_are_basenames_and_unknown_ones_are_listed(self) -> None:
+        names = mod.cartola_reparse_names(["x", "--reparse=/a/b/old.pdf", "--reparse=c.pdf,d.pdf"])
+        self.assertEqual(names, {"old.pdf", "c.pdf", "d.pdf"})
+        self.assertEqual(mod.unknown_reparse_names(names, [Path("old.pdf"), Path("c.pdf")]), ["d.pdf"])
 
     def test_an_only_run_keeps_the_other_entries(self) -> None:
         stored = [self.OLD_OK, self.OLD_ERROR]
-        entries, _parsed = mod.read_cartolas([Path("old.pdf")], stored, self.parse)
+        entries, _parsed, _refused = self.run_read(["old.pdf"], stored)
         self.assertEqual(self.read, [])
         self.assertEqual(mod.merge_cartola_entries(stored, entries, only_mode=True), [self.OLD_ERROR, self.OLD_OK])
 
     def test_a_full_scan_writes_one_entry_per_pdf_on_disk(self) -> None:
-        entries, _parsed = mod.read_cartolas([Path("old.pdf")], [self.OLD_OK, self.OLD_ERROR], self.parse)
+        entries, _parsed, _refused = self.run_read(["old.pdf"], [self.OLD_OK, self.OLD_ERROR])
         self.assertEqual(mod.merge_cartola_entries([self.OLD_OK, self.OLD_ERROR], entries, only_mode=False), [self.OLD_OK])
 
     def test_a_missing_json_is_no_stored_entry(self) -> None:
         self.assertEqual(mod.stored_cartola_entries(Path("/nonexistent/cartolas.json")), [])
+
+    def test_the_json_is_written_whole_and_read_back(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "cartolas.json"
+            mod.write_cartola_json(out, {"cartolas": [self.OLD_OK]})
+            self.assertEqual(mod.stored_cartola_entries(out), [self.OLD_OK])
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["cartolas.json"])
 
 
 if __name__ == "__main__":

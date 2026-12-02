@@ -11,9 +11,12 @@ From repo root:
   npm run parse:payroll-liquidaciones
   npm run import:payroll-liquidaciones   (ingest: sends the parse to the server as employment.payslips)
 
-Cache: cfraser/payroll-parsing-output/per-pdf/<sha256>.json. A payslip with a stored reading keeps
-it whatever the parser version is now (the reading is its record): only PDFs with none are parsed.
-Flags: --reparse=rel/path.pdf (repeatable: read that payslip again, for work on a new layout),
+Cache: cfraser/payroll-parsing-output/per-pdf/<sha256>.json (records: back them up). A payslip
+with a stored reading keeps it whatever the parser version is now (the reading is its record): only
+PDFs with none are parsed; a stored reading that does not load fails its payslip.
+Flags: --reparse=rel/path.pdf (repeatable: read that payslip and its sources' copies again — a new
+payslip a parser misread, after the parser fix, or a copy read by a newer parser that now differs
+from the payslip's stored reading),
 --skip=rel/path.pdf (repeatable)
 """
 
@@ -543,28 +546,41 @@ def cache_path_for_pdf(path: Path) -> Path:
     return PARSE_CACHE_PER_PDF_DIR / f"{digest}.json"
 
 
+def write_json_whole(path: Path, value: Any) -> None:
+    """A record written whole or not at all (temp file + rename): a stored reading, the index."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
 def load_cache(path: Path) -> Optional[Dict[str, Any]]:
     """The stored reading of this PDF (its bytes, at this path), whatever parser version made it:
-    a payslip read once is never read again by a newer parser."""
+    a payslip read once is never read again by a newer parser. A stored reading that does not load
+    fails the payslip naming it (restore it from a backup), never a silent re-read."""
     cache_file = cache_path_for_pdf(path)
     if not cache_file.is_file():
         return None
-    data = json.loads(cache_file.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise RuntimeError(
+            f"its stored reading {cache_file} is unreadable ({e.__class__.__name__}: {e}); "
+            "restore it from a backup of payroll-parsing-output (or --reparse the payslip)"
+        ) from None
     if data.get("source_pdf") != rel_source_pdf(path):
         return None
     return data.get("parsed")
 
 
 def write_cache(path: Path, version: str, parsed: Dict[str, Any]) -> None:
-    PARSE_CACHE_PER_PDF_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = cache_path_for_pdf(path)
     payload = {
         "parser_version": version,
         "source_pdf": rel_source_pdf(path),
         "pdf_sha256": pdf_bytes_sha256(path),
         "parsed": parsed,
     }
-    cache_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_whole(cache_path_for_pdf(path), payload)
 
 
 # A month's payslip may reach us from more than one source (the employer's mail, its portal): each
@@ -679,20 +695,15 @@ def main() -> int:
         print(f"  FAIL {rel_source_pdf(orphan)}: a copy whose payslip is not on file", file=sys.stderr)
 
     index_path = PARSE_CACHE_DIR / "all.json"
-    PARSE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    index_path.write_text(
-        json.dumps(
-            {
-                "parser_version": version,
-                "count": len(parsed_rows),
-                "skipped": skipped,
-                "failures": failures,
-                "rows": parsed_rows,
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
+    write_json_whole(
+        index_path,
+        {
+            "parser_version": version,
+            "count": len(parsed_rows),
+            "skipped": skipped,
+            "failures": failures,
+            "rows": parsed_rows,
+        },
     )
     print(f"\nWrote {index_path} ({len(parsed_rows)} parsed, {len(failures)} failed, {len(skipped)} skipped)")
 

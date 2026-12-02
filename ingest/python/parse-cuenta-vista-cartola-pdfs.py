@@ -4,8 +4,12 @@
 Parse Santander CUENTAMATICA / cuenta vista cartola PDFs into JSON.
 
 Uses `pdftotext -layout`. PDFs: `cfraser/cartolas-cuenta-vista/` (or `CFRASER_CUENTA_VISTA_PDFS_DIR`).
-A cartola read once keeps its stored reading: its PDF is never read again
-(`cartola_layout.read_cartolas`); `--only=a.pdf,b.pdf` reads those.
+Output: cfraser/cuenta-vista-cartolas-from-pdf.json (a record: back it up). A cartola read once
+keeps its stored reading: its PDF is not read again while its bytes are the ones read
+(`cartola_layout.read_cartolas`). `--only=a.pdf,b.pdf` limits the run to those PDFs (a stored ok
+reading among them is still kept); `--reparse=a.pdf` (repeatable) reads a PDF again whatever is
+stored — a new cartola a parser misread, after the parser fix (a re-read that fails keeps the
+stored reading).
 
 From repo root:
   npm run parse:cuenta-vista-cartola-pdfs
@@ -41,9 +45,12 @@ from cartola_layout import (
     detect_vista_column_bounds,
     amounts_by_column,
     derive_month_saldo_final_clp,
+    cartola_reparse_names,
     merge_cartola_entries,
     read_cartolas,
     stored_cartola_entries,
+    unknown_reparse_names,
+    write_cartola_json,
     parse_vista_summary_totals,
     reconcile_cartola_movements,
     saldo_column_amount,
@@ -511,6 +518,7 @@ def parse_only_basenames(argv: list[str]) -> set[str] | None:
 
 def main() -> int:
     only = parse_only_basenames(sys.argv)
+    reparse = cartola_reparse_names(sys.argv)
     pdfs_dir = resolve_pdfs_dir()
     out_path = resolve_output_json()
     all_pdfs = sorted(pdfs_dir.glob("*.pdf")) if pdfs_dir.is_dir() else []
@@ -521,16 +529,21 @@ def main() -> int:
             print(f"  WARN --only missing PDF: {name}", file=sys.stderr)
     else:
         pdfs = all_pdfs
+    unknown = unknown_reparse_names(reparse, pdfs)
+    if unknown:
+        print(f"--reparse names no PDF this run reads: {', '.join(unknown)}", file=sys.stderr)
+        return 2
     stored = stored_cartola_entries(out_path)
-    entries, cartolas = read_cartolas(pdfs, stored, lambda pdf: asdict(parse_cartola_pdf(pdf)))
+    entries, cartolas, refused = read_cartolas(
+        pdfs, stored, lambda pdf: asdict(parse_cartola_pdf(pdf)), reparse=reparse
+    )
     merged_cartolas = merge_cartola_entries(stored, entries, only_mode=only is not None)
     payload = {
         "generated_at": date.today().isoformat(),
         "pdfs_dir": str(pdfs_dir),
         "cartolas": merged_cartolas,
     }
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_cartola_json(out_path, payload)
     print(
         f"Wrote {out_path} ({len(cartolas)} parsed, {len(entries) - len(cartolas)} kept as read before, "
         f"{len(merged_cartolas)} total cartola(s) from {len(pdfs)} PDF(s))."
@@ -542,6 +555,12 @@ def main() -> int:
         level = "WARN" if status in ("skipped", "unreadable") else "ERROR"
         print(
             f"  {level} {c.get('source_file')}: {c.get('parse_error') or status}",
+            file=sys.stderr,
+        )
+    for c in refused:
+        print(
+            f"  ERROR {c.get('source_file')}: --reparse read {c.get('parse_status')} — "
+            f"{c.get('parse_error')}; its stored reading stays",
             file=sys.stderr,
         )
     # A cartola that does not parse fails only itself: its status is in the JSON, which the import

@@ -15,8 +15,12 @@ Requires: poppler (`pdftotext`), pymupdf in `ingest/python/.pdf_deps`:
 
   pip3 install pypdf pymupdf -t ingest/python/.pdf_deps
 PDFs: `cfraser/cartolas-cuenta-corriente/`
-Output: cfraser/checking-cartolas-from-pdf.json. A cartola read once keeps its stored reading:
-its PDF is never read again (`cartola_layout.read_cartolas`); `--only=a.pdf,b.pdf` reads those.
+Output: cfraser/checking-cartolas-from-pdf.json (a record: back it up). A cartola read once keeps
+its stored reading: its PDF is not read again while its bytes are the ones read
+(`cartola_layout.read_cartolas`). `--only=a.pdf,b.pdf` limits the run to those PDFs (a stored ok
+reading among them is still kept); `--reparse=a.pdf` (repeatable) reads a PDF again whatever is
+stored — a new cartola a parser misread, after the parser fix (a re-read that fails keeps the
+stored reading).
 """
 
 from __future__ import annotations
@@ -46,12 +50,15 @@ from cartola_layout import (
     PdfCartolaRowDates,
     amounts_by_column,
     detect_checking_column_bounds,
+    cartola_reparse_names,
     merge_cartola_entries,
     parse_checking_summary_totals,
     read_cartolas,
     reconcile_cartola_movements,
     single_digit_amount_position,
     stored_cartola_entries,
+    unknown_reparse_names,
+    write_cartola_json,
 )
 from cartola_text import cartola_text
 from statement_values import parse_clp_amount, parse_dd_mm_yy_to_iso
@@ -778,6 +785,7 @@ def parse_only_basenames(argv: list[str]) -> set[str] | None:
 def main() -> int:
     only = parse_only_basenames(sys.argv)
     pdfs_dir = resolve_pdfs_dir()
+    reparse = cartola_reparse_names(sys.argv)
     json_path = CFRASER_DIR / "checking-cartolas-from-pdf.json"
     if not pdfs_dir.is_dir():
         print(f"No PDF directory: {pdfs_dir}", file=sys.stderr)
@@ -791,13 +799,19 @@ def main() -> int:
             print(f"  WARN --only missing PDF: {name}", file=sys.stderr)
     else:
         pdfs = all_pdfs
+    unknown = unknown_reparse_names(reparse, pdfs)
+    if unknown:
+        print(f"--reparse names no PDF this run reads: {', '.join(unknown)}", file=sys.stderr)
+        return 2
     if not pdfs:
         print(f"No PDFs to parse in {pdfs_dir}")
         return 0
 
     stored = stored_cartola_entries(json_path)
     try:
-        entries, parsed = read_cartolas(pdfs, stored, lambda pdf: cartola_to_dict(parse_pdf_file(pdf)))
+        entries, parsed, refused = read_cartolas(
+            pdfs, stored, lambda pdf: cartola_to_dict(parse_pdf_file(pdf)), reparse=reparse
+        )
     except PdfDependencyError as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -811,6 +825,11 @@ def main() -> int:
                 f"  {c['source_file']}: {c['period_month']} [{c['extractor']}] "
                 f"({len(c['movements'])} movements, saldo final {c['saldo_final_clp']})"
             )
+    for c in refused:
+        print(
+            f"  {c['source_file']}: --reparse read {c['parse_status']} — {c['parse_error']}; its stored reading stays",
+            file=sys.stderr,
+        )
     if len(entries) > len(parsed):
         print(f"  {len(entries) - len(parsed)} cartola(s) kept as read before")
 
@@ -820,8 +839,7 @@ def main() -> int:
         "pdfs_dir": str(pdfs_dir),
         "cartolas": merged_cartolas,
     }
-    json_path.parent.mkdir(parents=True, exist_ok=True)
-    json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_cartola_json(json_path, payload)
     print(f"Wrote {json_path} ({len(parsed)} parsed, {len(merged_cartolas)} total cartola(s))")
     if errors:
         print(f"  {errors} cartola(s) not read; each is in the JSON with its reason", file=sys.stderr)
