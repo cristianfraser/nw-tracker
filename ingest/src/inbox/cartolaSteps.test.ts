@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkingCartolaStepArgs, cuentaVistaCartolaStepArgs, deferStepFailure, organizeStepOutcome } from "./cartolaSteps.js";
 
-const base = { force: false, skipCheckingPdf: false, skipPdfParse: false, dryRun: false, xlsxFiled: [], pdfFiled: [], pending: [] };
+const base = { force: false, skipCheckingPdf: false, skipPdfParse: false, dryRun: false, pdfFiled: [], pending: [] };
 
 describe("the inbox pipeline's cartola steps", () => {
   it("a PDF arriving alone sends that PDF and no xlsx (an empty list is none)", () => {
@@ -11,8 +11,8 @@ describe("the inbox pipeline's cartola steps", () => {
   });
 
   it("pending cartolas are sent again with the run's own, each by its format, and alone when nothing was filed", () => {
-    expect(checkingCartolaStepArgs({ ...base, xlsxFiled: ["Octubre 2026.xlsx"], pending: ["2026-09-30 cartola.pdf", "Agosto 2026.xlsx"] })).toEqual([
-      "run", "import:checking-cartolas", "-w", "nw-tracker-ingest", "--", "--only-xlsx=Octubre 2026.xlsx,Agosto 2026.xlsx", "--only-pdf=2026-09-30 cartola.pdf",
+    expect(checkingCartolaStepArgs({ ...base, pdfFiled: ["2026-10-30 cartola.pdf"], pending: ["2026-09-30 cartola.pdf", "Agosto 2026.xlsx"] })).toEqual([
+      "run", "import:checking-cartolas", "-w", "nw-tracker-ingest", "--", "--only-xlsx=Agosto 2026.xlsx", "--only-pdf=2026-10-30 cartola.pdf,2026-09-30 cartola.pdf",
     ]);
     expect(checkingCartolaStepArgs({ ...base, pending: ["Agosto 2026.xlsx"] })).toEqual([
       "run", "import:checking-cartolas", "-w", "nw-tracker-ingest", "--", "--only-xlsx=Agosto 2026.xlsx", "--xlsx-only",

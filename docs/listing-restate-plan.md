@@ -330,10 +330,9 @@ script is written then.
     Editing the Python parser changes the parser version, so the nightly parser audit re-reads every
     old statement once: do the Python part only with that audit's result checked afterwards;
     otherwise leave the Python and report it.
-    *Done (2026-12-02):* the column and its server reads are gone (migration 407). The Python parser
-    is left as it is — `parse-cc-statement-pdfs.py` still fills its `matched_excel_row`
-    column (always empty) and the contracts' column set still names it, because
-    editing the parser bumps its version and re-reads every statement; the owner decides when.
+    *Done (2026-12-02):* the column and its server reads are gone (migration 407). The parser's
+    always-empty `matched_excel_row` / `match_confidence` / `mismatch_notes` columns went later
+    the same day (`card.parsed_statements` v4).
 12. Exports with no production importer: `isTwinDedupeKey` (`ccDedupeKey.ts`), `purchaseModalLines`
     and `installmentModalLines` (`ccExpensePeriodMonth.ts`), `planPrepaymentLineIds` and
     `planPrepaymentCreditLines` (`ccPlanPrepaymentsRead.ts`).

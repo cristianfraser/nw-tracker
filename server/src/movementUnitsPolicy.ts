@@ -440,7 +440,7 @@ function validateBrokerageMovementCreate(
     return {
       ok: false,
       status: 400,
-      error: "option_assign is written with its share leg by POST /api/accounts/:id/option-assignments.",
+      error: "option_assign is written with its share leg by assignOptionContract (optionAssignment.ts).",
     };
   }
   if (flow_kind === "option_expire") return validateOptionExpireCreate(account, body, occurred_on);

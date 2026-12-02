@@ -139,6 +139,11 @@ describe("recordEquitySplit", () => {
     setup();
     expect(() => recordEquitySplit({ ...split3, ex_date: "2099-01-02" })).toThrow(/has not come yet/);
   });
+
+  it("refuses a ratio that is no split", () => {
+    setup();
+    expect(() => recordEquitySplit({ ...split3, numerator: 2, denominator: 2 })).toThrow(/is not a split/);
+  });
 });
 
 describe("prices around a split", () => {

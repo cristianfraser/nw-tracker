@@ -18,10 +18,8 @@ import {
 } from "../watchlist.js";
 import { parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
-import { ensureCacheFresh, invalidateMarketDataAggregations } from "../cacheRegistry.js";
-import { listEquitySplits, recordEquitySplit } from "../equitySplits.js";
+import { ensureCacheFresh } from "../cacheRegistry.js";
 import {
-  equitySplitCreateSchema,
   fxBidAskUpsertSchema,
   fxUpsertSchema,
   watchlistAddSchema,
@@ -110,37 +108,6 @@ app.get("/api/market-ticker", (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/market-ticker" });
   res.json(getMarketTickerPayload(new Date(), unit));
 });
-
-app.get("/api/equity-splits", (req, res) => {
-  const ticker = typeof req.query.ticker === "string" ? req.query.ticker.trim() : "";
-  if (!ticker) {
-    res.status(400).json({ error: "ticker required" });
-    return;
-  }
-  res.json({ splits: listEquitySplits(ticker) });
-});
-
-/**
- * Record a split by hand (`equitySplits.ts`): the prices before the ex-date are re-framed and
- * every holder gets its `stock_split` row, in one transaction. Body: ticker, ex_date,
- * numerator, denominator (3 and 1 for a 3-for-1).
- */
-app.post("/api/equity-splits", writeHandler((req, res) => {
-  const b = parseBody(equitySplitCreateSchema, req);
-  // A split the user can restate (1:1, a coin, an ex-date still ahead, another ratio than the one
-  // on record) is an `InputError` → 400; a ledger the split cannot be applied to is a 500.
-  const out = recordEquitySplit({
-    ticker: b.ticker,
-    ex_date: b.ex_date,
-    numerator: b.numerator,
-    denominator: b.denominator,
-    source: "manual",
-  });
-  if (out.status === "recorded" || out.ledger.some((r) => r.status === "written")) {
-    invalidateMarketDataAggregations("historical");
-  }
-  res.status(out.status === "recorded" ? 201 : 200).json(out);
-}));
 
 // DB-only: history depth is maintained by the live-quotes scheduler, never on request.
 app.get("/api/watchlist", (req, res) => {

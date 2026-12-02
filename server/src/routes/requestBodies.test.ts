@@ -185,10 +185,6 @@ describe("market routes", () => {
       status: 400,
       json: { error: "buy_clp_per_usd must be >= sell_clp_per_usd" },
     });
-    expect(await call("POST", "/api/equity-splits", { ticker: "SPY", ex_date: "2020-01-02", numerator: 2 })).toEqual({
-      status: 400,
-      json: { error: "numerator and denominator must be positive numbers" },
-    });
   });
 });
 

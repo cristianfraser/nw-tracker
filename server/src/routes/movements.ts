@@ -8,7 +8,6 @@ import { accountRowForId } from "../accountRowForMovement.js";
 import { validateMovementCreate } from "../movementUnitsPolicy.js";
 import { db } from "../db.js";
 import { insertMovement } from "../movementWrites.js";
-import { clearAggregationCache } from "../cacheRegistry.js";
 import { supersedeImportedCheckingRowsForTransfer } from "../checkingTransferLegReconcile.js";
 import { isCheckingLedgerAnchorNote } from "../checkingCartolaBalances.js";
 import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "../checkingLedgerWriteGuard.js";
@@ -17,12 +16,9 @@ import { InputError, writeHandler } from "../inputError.js";
 import { recordHandEnteredCryptoMovementKind } from "../cryptoMovementKinds.js";
 import {
   movementCreateBodySchema,
-  optionAssignmentSchema,
   valuationUpsertSchema,
 } from "nw-tracker-contracts/requests/movements";
 import { cryptoEquityTickerForAccount } from "../cryptoValuation.js";
-import { assignOptionContract } from "../optionAssignment.js";
-import { isOptionContractAccount } from "../optionContracts.js";
 
 /**
  * The ledger already disagreed with its cartolas before this write (not the write's doing):
@@ -125,34 +121,6 @@ app.post("/api/accounts/:id/movements", writeHandler((req, res) => {
   res.status(201).json({ id, units_delta, ...driftField(drift) });
 }));
 
-/**
- * An option assignment or exercise on contract account `:id`: the `option_assign` row and the
- * share leg at the strike, written together (`optionAssignment.ts`).
- */
-app.post("/api/accounts/:id/option-assignments", writeHandler((req, res) => {
-  const accountId = accountIdFromReq(req);
-  if (!isOptionContractAccount(accountId)) {
-    res.status(404).json({ error: "Account is not an option contract." });
-    return;
-  }
-  const body = parseBody(optionAssignmentSchema, req);
-  try {
-    const result = assignOptionContract({
-      contract_account_id: accountId,
-      stock_account_id: body.stock_account_id,
-      cash_account_id: body.cash_account_id,
-      occurred_on: body.occurred_on,
-      contracts: body.contracts,
-      note: body.note ?? null,
-    });
-    res.status(201).json(result);
-  } catch (e) {
-    const err = e as Error & { status?: number };
-    const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
-    res.status(status).json({ error: err.message || "option assignment failed" });
-  }
-}));
-
 app.get("/api/accounts/:id/valuations", (req, res) => {
   const id = accountIdFromReq(req);
   const rows = db
@@ -190,11 +158,6 @@ app.post("/api/accounts/:id/valuations", writeHandler((req, res) => {
   ).run(accountId, as_of_date, value_clp);
   res.json({ ok: true });
 }));
-
-app.post("/api/panel/cache/aggregation/clear", (_req, res) => {
-  clearAggregationCache();
-  res.json({ ok: true });
-});
 
 /** Home/group card strip shape only (accounts + layout; no valuation TS). */
 }

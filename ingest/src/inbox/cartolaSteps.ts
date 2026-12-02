@@ -1,9 +1,9 @@
 /**
  * The inbox pipeline's two cartola steps (`pipelineMain.ts`): which documents they send, and how a
- * failure counts. An ordinary run sends the cartolas the organizer filed in this run plus the ones
+ * failure counts. An ordinary run sends the PDFs the organizer filed in this run plus the cartolas
  * still pending (`santander/cartolaPending.ts`: refused or unreadable before), each format by its
  * own list — an empty list sends none of that format, so a PDF arriving alone never sends the xlsx
- * history. `--checking` / `--cuenta-vista` send every document on disk (the explicit cross-check of
+ * history (an xlsx reaches the folder only through the account's upload). `--checking` / `--cuenta-vista` send every document on disk (the explicit cross-check of
  * the history). A failing cartola step never stops the pipeline: the rest runs and the pipeline
  * exits non-zero at the end (`deferStepFailure`).
  */
@@ -13,8 +13,6 @@ export type CheckingCartolaStepInput = {
   skipCheckingPdf: boolean;
   skipPdfParse: boolean;
   dryRun: boolean;
-  /** Xlsx basenames the organizer filed this run. */
-  xlsxFiled: readonly string[];
   /** PDF basenames the organizer filed this run. */
   pdfFiled: readonly string[];
   /** Documents still pending (refused or unreadable before). */
@@ -30,7 +28,7 @@ export function checkingCartolaStepArgs(o: CheckingCartolaStepInput): string[] |
   if (o.force) {
     if (o.skipCheckingPdf) args.push("--xlsx-only");
   } else {
-    const xlsx = unique([...o.xlsxFiled, ...o.pending.filter(isXlsx)]);
+    const xlsx = unique(o.pending.filter(isXlsx));
     const pdf = o.skipCheckingPdf ? [] : unique([...o.pdfFiled, ...o.pending.filter((d) => !isXlsx(d))]);
     if (xlsx.length === 0 && pdf.length === 0) return null;
     args.push(`--only-xlsx=${xlsx.join(",")}`);

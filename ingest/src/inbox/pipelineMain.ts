@@ -37,8 +37,6 @@
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import type { IngestTaskName } from "nw-tracker-contracts";
 import { resolveRepoRoot } from "../paths.js";
 import { loadRootDotenv } from "../rootDotenv.js";
@@ -153,30 +151,6 @@ async function main(): Promise<void> {
     console.log("\n=== Organize PDFs (skipped) ===");
   }
 
-  let xlsxMoved: { from: string; to: string }[] = [];
-  if (!skipOrganize) {
-    const xlsxManifest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nw-inbox-")), "checking-xlsx.json");
-    const args = ["run", "organize:checking-cartola-xlsx", "-w", "nw-tracker-ingest", "--", `--manifest=${xlsxManifest}`];
-    if (dryRun) args.push("--dry-run");
-    const code = runStep("Organize checking cartola xlsx (inbox → excels/)", "npm", args);
-    // Like the PDF organizer: a workbook it could not file is a problem of the step and stays in
-    // the inbox; what it filed goes on (and is pending at once). No manifest = it died: stop.
-    if (!fs.existsSync(xlsxManifest)) process.exit(code !== 0 ? code : 1);
-    const xlsx = JSON.parse(fs.readFileSync(xlsxManifest, "utf8")) as {
-      moved: { from: string; to: string }[];
-      errors: { file: string; error: string }[];
-    };
-    xlsxMoved = xlsx.moved;
-    if (!dryRun) recordFiledCartolas("checking", xlsxMoved.map((m) => path.basename(m.to)), filedAt);
-    const xlsxErrors = xlsx.errors.map((e) => `${e.file}: ${e.error}`);
-    const xlsxOutcome = organizeStepOutcome(code, true, xlsxErrors);
-    if (xlsxOutcome === "exit") process.exit(code);
-    if (xlsxOutcome === "defer") {
-      reportStepResult({ problems: xlsxErrors });
-      deferredFailureCode = deferStepFailure(deferredFailureCode, code !== 0 ? code : 1);
-    }
-  }
-
   if (!skipParse) {
     const code = runStep("Parse credit-card PDFs", "npm", ["run", "parse:cc-pdfs", "-w", "nw-tracker-ingest"]);
     if (code !== 0) {
@@ -227,7 +201,6 @@ async function main(): Promise<void> {
         skipCheckingPdf,
         skipPdfParse: hasFlag("skip-checking-pdf-parse"),
         dryRun,
-        xlsxFiled: xlsxMoved.map((m) => path.basename(m.to)),
         pdfFiled: inboxCheckingPdfs,
         pending: readPendingCartolas("checking").map((p) => p.document),
       });

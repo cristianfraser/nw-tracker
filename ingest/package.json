@@ -40,7 +40,6 @@
     "parse:cc-pdfs": "PYTHONPATH=python/.pdf_deps python3 python/parse-cc-statement-pdfs.py",
     "parse:checking-cartola-pdfs": "PYTHONPATH=python/.pdf_deps python3 python/parse-checking-cartola-pdfs.py",
     "parse:cuenta-vista-cartola-pdfs": "PYTHONPATH=python/.pdf_deps python3 python/parse-cuenta-vista-cartola-pdfs.py",
-    "organize:checking-cartola-xlsx": "tsx src/santander/organizeCheckingCartolaXlsxMain.ts",
     "import:checking-cartolas": "tsx src/santander/importCartolasMain.ts --account=checking",
     "import:cuenta-vista-cartolas": "tsx src/santander/importCartolasMain.ts --account=cuenta-vista",
     "accept:cc-parses": "PYTHONPATH=python/.pdf_deps python3 python/cc_parse_acceptance.py",

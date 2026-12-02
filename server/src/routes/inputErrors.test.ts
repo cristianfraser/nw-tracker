@@ -167,13 +167,6 @@ describe("market routes", () => {
     }
   });
 
-  it("equity splits: a ratio that is no split is a 400 with the reason", async () => {
-    const r = await call("POST", "/api/equity-splits", { ticker: "SPY", ex_date: "2020-01-02", numerator: 2, denominator: 2 });
-    expect(r.status).toBe(400);
-    expect(r.json.error).toMatch(/is not a split/);
-    expect(r.json.terminal).toBeUndefined();
-  });
-
   it("watchlist: an unknown row or a bad field is a 400", async () => {
     const missing = await call("PATCH", `/api/watchlist/${UNKNOWN_ID}`, { sort_order: 3 });
     expect(missing).toMatchObject({ status: 400, json: { error: `watchlist row ${UNKNOWN_ID} not found` } });

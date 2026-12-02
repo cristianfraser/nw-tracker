@@ -49,6 +49,5 @@ export async function fetchCheckingMovements(
   });
 }
 
-// The monthly cartola arrives as the PDF Santander mails every month (`fetch:santander-docs`) and,
-// as its second reading, as the xlsx the gated step `checking-cartola-xlsx` downloads
-// (`checkingCartolaXlsxFetch.ts`).
+// The monthly cartola arrives as the PDF Santander mails every month (`fetch:santander-docs`); its
+// xlsx reaches the app only through the account's upload.

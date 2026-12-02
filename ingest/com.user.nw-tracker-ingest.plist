@@ -36,10 +36,6 @@
 		     poppler/qpdf from Homebrew. -->
 		<key>PATH</key>
 		<string>/Users/crfrsr/.nvm/versions/node/v24.18.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-		<!-- The session's monthly cartola xlsx download (step checking-cartola-xlsx): off until a
-		     supervised capture run of that step confirmed it (see ingest-sources.md). -->
-		<key>NW_TRACKER_CARTOLA_XLSX_FETCH</key>
-		<string>0</string>
 		<!-- Unset here on purpose, so their defaults apply (runner/runGates.ts, ingest-protocol.md):
 		     NW_TRACKER_PARALLEL_LANES (default 1) runs a poll's independent lanes at the same time;
 		     0 runs them one after another, the sequence before lanes. NW_TRACKER_PARALLEL_BANK_SESSIONS

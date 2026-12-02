@@ -1,6 +1,5 @@
 /** Request bodies of the movement write routes (`server/src/routes/movements.ts`). */
 import { z } from "zod";
-import { rowIdSchema } from "./fields.js";
 
 /**
  * `POST /api/accounts/:id/movements`: a JSON object whose fields the account decides — a
@@ -9,16 +8,6 @@ import { rowIdSchema } from "./fields.js";
  */
 export const movementCreateBodySchema = z.record(z.string(), z.unknown());
 export type MovementCreateBody = z.input<typeof movementCreateBodySchema>;
-
-/** `POST /api/accounts/:id/option-assignments` (the contract, the shares and the cash checked by the server). */
-export const optionAssignmentSchema = z.object({
-  stock_account_id: rowIdSchema,
-  cash_account_id: rowIdSchema,
-  occurred_on: z.string().trim(),
-  contracts: z.number(),
-  note: z.string().nullish(),
-});
-export type OptionAssignmentRequest = z.input<typeof optionAssignmentSchema>;
 
 /** `POST /api/accounts/:id/valuations`: a peso mark on a day (dates compare lexically downstream). */
 export const valuationUpsertSchema = z.object({

@@ -254,7 +254,7 @@ sums with are `server/contracts/data/ccStatementLineRules.json`, the ones the se
 | `src/santander/checking.ts` | cuenta corriente movements `.xlsx` + cartola |
 | `src/capture.ts` | API recorder / screenshots |
 | `src/keychain.ts` | reads the clave from the macOS Keychain |
-| `src/santander/checkingCartolaXlsx.ts`, `cartolas.ts` | monthly cartolas (xlsx + PDF JSON) → `bank_account.statements` (`import:checking-cartolas`, `import:cuenta-vista-cartolas`, `organize:checking-cartola-xlsx`), and the `santander.checking_cartola_xlsx` upload parse |
+| `src/santander/checkingCartolaXlsx.ts`, `cartolas.ts` | monthly cartolas (xlsx + PDF JSON) → `bank_account.statements` (`import:checking-cartolas`, `import:cuenta-vista-cartolas`), and the `santander.checking_cartola_xlsx` upload parse |
 | `src/cards/` | the parsed card statements → `card.parsed_statements` (`import:cc-statements`), and the `card_statement.pdf` upload parse |
 | `src/payroll/` | the parsed payslips → `employment.payslips` (`import:payroll-liquidaciones`) |
 | `src/grocery/` | grocery receipts → `store.receipt` (`import:grocery-receipts`): the photo inbox, the staged corpus and its import stamps |

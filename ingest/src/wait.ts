@@ -75,9 +75,8 @@ type CapturedDownload =
  *
  * The bank's own filename is preserved on purpose: the workbooks the session downloads are filed
  * by it (`ultimos movimientos-Cuenta Corriente.xlsx` = the daily checking feed, read by
- * `import:checking-movements`; `Cartola de cuenta Corriente - <Mes> <año>.xlsx` = the monthly
- * cartola, filed by `organize:checking-cartola-xlsx`). Renaming here would silently break those
- * steps, and a file without a name is refused for the same reason.
+ * `import:checking-movements`). Renaming here would silently break that step, and a file without a
+ * name is refused for the same reason.
  */
 export async function downloadTo(
   page: Page,
