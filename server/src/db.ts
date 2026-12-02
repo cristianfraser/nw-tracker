@@ -70,13 +70,16 @@ export function initSchema() {
     dbInternal.prepare(`SELECT 1 FROM schema_migrations LIMIT 1`).get() != null;
   if (!migrated) {
     buildFromBaseline();
-  } else if (dbInternal.prepare(`SELECT 1 FROM schema_migrations WHERE id = ?`).get(SCHEMA_BASELINE_LAST_MIGRATION) == null) {
-    throw new Error(
-      `${dbPath} has not applied ${SCHEMA_BASELINE_LAST_MIGRATION}, the newest migration the schema baseline stands for, ` +
-        `and the migration files before it are gone. Open it once with a commit from before the squash ` +
-        `(2026-12-02, at ${SCHEMA_BASELINE_LAST_MIGRATION}) so it migrates up to it, then come back. ` +
-        `A test or dev database (server/data/nw-tracker.test.db) is regenerated instead: delete it.`
-    );
+  } else {
+    const missing = missingBaselineMigrations();
+    if (missing.length > 0) {
+      throw new Error(
+        `${dbPath} has not applied ${missing.length} of the migrations the schema baseline stands for (e.g. ${missing[0]}; ` +
+          `the baseline is as of ${SCHEMA_BASELINE_LAST_MIGRATION}), and the migration files up to it are gone. ` +
+          `Open it once with a checkout from before the squash (the parent of the squash commit) so it migrates up to ` +
+          `${SCHEMA_BASELINE_LAST_MIGRATION}, then come back; if it is a test or dev database, delete it and it is regenerated.`
+      );
+    }
   }
 
   const count = dbInternal.prepare("SELECT COUNT(*) AS c FROM asset_groups").get() as { c: number };
@@ -84,8 +87,21 @@ export function initSchema() {
   ensureRetirementCountryAssetGroups(dbInternal);
 }
 
+/** Baseline migrations this database has not recorded as applied (one query). */
+function missingBaselineMigrations(): string[] {
+  const have = new Set((dbInternal.prepare(`SELECT id FROM schema_migrations`).all() as { id: string }[]).map((r) => r.id));
+  return SCHEMA_BASELINE_APPLIED_MIGRATIONS.filter((id) => !have.has(id));
+}
+
 function buildFromBaseline(): void {
+  let built = false;
+  // IMMEDIATE, and the ledger re-read inside it: two processes creating the same new file queue on
+  // the write lock, and the second finds the first's database instead of building over it.
   dbInternal.transaction(() => {
+    const done =
+      dbInternal.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`).get() != null &&
+      dbInternal.prepare(`SELECT 1 FROM schema_migrations LIMIT 1`).get() != null;
+    if (done) return;
     for (const stmt of SCHEMA_BASELINE_STATEMENTS) dbInternal.exec(stmt);
     // The asset-group seeders first: the generated rows are what they do not write. Rows go in
     // before the triggers, so a new database starts with an empty change log.
@@ -96,8 +112,9 @@ function buildFromBaseline(): void {
     for (const stmt of SCHEMA_BASELINE_TRIGGERS) dbInternal.exec(stmt);
     const ins = dbInternal.prepare("INSERT INTO schema_migrations (id) VALUES (?)");
     for (const id of SCHEMA_BASELINE_APPLIED_MIGRATIONS) ins.run(id);
-  })();
-  console.log(`schema baseline: new database built as of ${SCHEMA_BASELINE_LAST_MIGRATION}`);
+    built = true;
+  }).immediate();
+  if (built) console.log(`schema baseline: new database built as of ${SCHEMA_BASELINE_LAST_MIGRATION}`);
 }
 
 const migrationsDir = path.join(__dirname, "..", "migrations");

@@ -127,6 +127,18 @@ for (const table of tables) {
   for (const row of rows) {
     if (baseRows.has(row.join(","))) continue;
     const values = row.map((cell, j) => (buildTime.has(j) ? BUILD_TIME_COLUMNS[`${table}.${cols[j]}`]! : cell));
+    if (table === "asset_groups") {
+      // A group under a seeder-written parent names it by slug: the seeder owns that id.
+      const parentCell = values[cols.indexOf("parent_id")]!;
+      if (parentCell !== "NULL") {
+        const parent = db.prepare(`SELECT slug FROM asset_groups WHERE id = ?`).get(Number(parentCell)) as { slug: string } | undefined;
+        if (!parent) throw new Error(`asset_groups: parent id ${parentCell} does not exist`);
+        if (base.prepare(`SELECT 1 FROM asset_groups WHERE slug = ?`).get(parent.slug) == null) {
+          throw new Error(`asset_groups: parent ${parent.slug} is not written by the seeders; extend the generator deliberately`);
+        }
+        values[cols.indexOf("parent_id")] = `(SELECT id FROM asset_groups WHERE slug = '${parent.slug.replace(/'/g, "''")}')`;
+      }
+    }
     seed.push(`INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${values.join(", ")})`);
     n += 1;
   }

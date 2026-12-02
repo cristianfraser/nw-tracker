@@ -2,7 +2,7 @@
  * Account roles (docs/untangle-valuation-core.md, step 1): what an account is to the code that
  * needs one, read as data — never an import-key lookup or a private SQL of its own.
  *
- * Stored roles (`account_roles`, migration 271; the triggers of `accountRoles271.ts` keep the known
+ * Stored roles (`account_roles`, migration 271; the `account_roles_*identity_*` triggers keep the known
  * identities in step with `accounts.import_key`):
  * - `broker_cash` param `<broker>|<currency>` — a broker's cash in a currency (`fintual|usd`).
  * - `buda_wallet` — the exchange's peso wallet the coin buys are funded from.

@@ -281,7 +281,7 @@ export const SCHEMA_BASELINE_STATEMENTS: readonly string[] = [
 
 /** Reference rows the migrations seeded (asset_groups 1, cc_expense_categories 19, cc_expense_generic_unique_merchants 4, benchmarks 9, art107_instruments 1, outside_parties 119, currencies 4, market_symbols 1, vendor_catalog 226), then `sqlite_sequence`. */
 export const SCHEMA_BASELINE_SEED_STATEMENTS: readonly string[] = [
-  "INSERT INTO \"asset_groups\" (\"id\", \"slug\", \"label\", \"sort_order\", \"color_rgb\", \"parent_id\") VALUES (50, 'brokerage_opciones', 'Opciones', 25, NULL, 2)",
+  "INSERT INTO \"asset_groups\" (\"id\", \"slug\", \"label\", \"sort_order\", \"color_rgb\", \"parent_id\") VALUES (50, 'brokerage_opciones', 'Opciones', 25, NULL, (SELECT id FROM asset_groups WHERE slug = 'brokerage'))",
   "INSERT INTO \"cc_expense_categories\" (\"id\", \"slug\", \"label\", \"label_i18n_key\", \"sort_order\", \"chart_color\", \"parent_id\") VALUES (1, 'unclassified', 'Sin clasificar', 'expenses.creditCard.categories.unclassified', 0, '#64748b', NULL)",
   "INSERT INTO \"cc_expense_categories\" (\"id\", \"slug\", \"label\", \"label_i18n_key\", \"sort_order\", \"chart_color\", \"parent_id\") VALUES (2, 'bills', 'Cuentas y servicios', 'expenses.creditCard.categories.bills', 10, '#f59e0b', NULL)",
   "INSERT INTO \"cc_expense_categories\" (\"id\", \"slug\", \"label\", \"label_i18n_key\", \"sort_order\", \"chart_color\", \"parent_id\") VALUES (3, 'supermarket', 'Supermercado', 'expenses.creditCard.categories.supermarket', 20, '#22c55e', NULL)",

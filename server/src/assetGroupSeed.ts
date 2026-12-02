@@ -5,9 +5,11 @@ import type { Database as DatabaseType } from "better-sqlite3";
  * generated schema baseline's reference rows and triggers). Pure: no `db` import (it runs while
  * `db.ts` initializes, and the baseline generator runs it on a scratch database).
  *
- * The baseline's generated rows assume exactly these rows, in this order (they pin the next asset
- * group, `brokerage_opciones`, at the id after them): a change to either list here needs the
- * baseline regenerated in the same commit, or every new database fails to build.
+ * The baseline's generated rows pin one thing about these lists: a generated asset-group row
+ * (`brokerage_opciones`) carries its own id, the one after the last seeded row, while its parent is
+ * looked up by slug. Changing a seed list (adding, removing or reordering a row) needs
+ * `scripts/regenerate-schema-baseline.ts` re-run in the same commit, or that id collides with a
+ * seeded one and every new database fails to build.
  */
 
 type SeedAssetGroupRow = {

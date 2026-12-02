@@ -214,6 +214,22 @@ if (fs.existsSync(MIGRATIONS_DIR)) {
 }
 
 /**
+ * No migration at or below the schema baseline's last one: the baseline stands for them, so a
+ * database built from it records them as applied and a new file with such a number would never run
+ * there. The one exception is `247_usage_log.sql`, which `server/src/usageDb.ts` applies itself.
+ */
+if (fs.existsSync(MIGRATIONS_DIR)) {
+  const baselineSrc = fs.readFileSync(path.join(process.cwd(), "server", "src", "schemaBaseline.ts"), "utf8");
+  const last = /SCHEMA_BASELINE_LAST_MIGRATION = "(\d+)_/.exec(baselineSrc);
+  if (!last) throw new Error("check-conventions: SCHEMA_BASELINE_LAST_MIGRATION not found in server/src/schemaBaseline.ts");
+  for (const entry of fs.readdirSync(MIGRATIONS_DIR).sort()) {
+    const m = /^(\d+)_.*\.sql$/.exec(entry);
+    if (!m || entry === "247_usage_log.sql" || Number(m[1]) > Number(last[1])) continue;
+    problems.push(`server/migrations/${entry}: the schema baseline covers migrations up to ${last[1]}; number a new migration above it`);
+  }
+}
+
+/**
  * Currency hardcoding (rules 8–13, docs/any-currency-plan.md «Guard, landing with A1»). A display
  * unit is any currency of `currencies`; code must not name a fixed set of them. Scans server/src,
  * client/src, server/contracts/src and ingest/src (tests and server/src/test excluded). Every hit

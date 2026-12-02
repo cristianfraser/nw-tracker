@@ -297,7 +297,7 @@ export function installmentHKeyWithoutTotal(text: string): string | null {
 
 /**
  * Natural receipt identity, `<chain>|<receipt_number>|<YYYY-MM-DD>` — the formula
- * migration 178 backfilled (`groceryReceiptKey178.ts` keeps its own frozen copy).
+ * migration 178 backfilled.
  */
 export function groceryReceiptKey(chain: string, receiptNumber: string, purchasedAt: string): string {
   const day = purchasedAt.slice(0, 10);

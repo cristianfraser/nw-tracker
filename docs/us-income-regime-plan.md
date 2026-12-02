@@ -162,7 +162,7 @@ the projection, as decided.
    wage base and the 401(k) limit) and `usPayStubsOnFile.test.ts` (by EIN, from stubs written
    through `employment.payslips`).
 2. **W2 — schema and store. Built.** Migration 404 (rebuild with foreign keys off, write-log
-   triggers reinstalled by `migrationHooks/incomeRegimeJurisdiction404.ts`) and
+   triggers reinstalled in order) and
    `income_regime_us_elections`; the store's union types (`ClIncomeRegime` | `UsIncomeRegime`),
    `validateUsRegime` (dollars, an EIN normalized to «NN-NNNNNNN», the anchor on the regime's days,
    the elections' ranges); request schemas and DTO discriminated on `jurisdiction`, required, so
