@@ -11,7 +11,7 @@ a family declared once in `server/src/cacheFamilies.ts`, and one write signal: t
      account) and the raw date. The newest trigger spec of the table carries its trim rule
      (`backDays`, `recentDays`, `rateTable`); a source without a spec throws.
    - **write rows** (`kind = 'write'`): any other change of a logged table (an update only when a
-     column changes). Tables not logged are machine bookkeeping: `UNLOGGED_TABLES_270`.
+     column changes). Tables not logged are machine bookkeeping: `UNLOGGED_TABLES` (`markInputTriggers.ts`).
 2. The registry applies the log before any cached read (when this connection wrote, or
    `data_version` says another did), after every API write (`index.ts`, request kinds `api-write`
    and `machine`) and on the warmer's minute poll. Mark rows trim the per-account mark series

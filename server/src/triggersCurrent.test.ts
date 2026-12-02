@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { currentFlowInsertTriggerSql, FLOW_SOURCES } from "./flows/flowTriggerSpecs.js";
+import { currentFlowInsertTriggerSql, FLOW_SOURCES, flowDeleteTriggerSql } from "./flows/flowTriggerSpecs.js";
 import { CURRENT_MARK_INPUT_SPECS, markInputTriggerSql, WRITE_LOGGED_TABLES, writeLogTriggerSql } from "./markInputTriggers.js";
-import { flowRetireDeleteTriggerSql } from "./migrationHooks/flowRetirement290.js";
 
 /**
  * Every mark-input, write-log and flow insert / delete trigger installed in the test database (the
- * schema baseline plus every migration, as a fresh database gets them) is the one the current
+ * schema baseline plus every later migration, as a fresh database gets them) is the one the current
  * builders give for the table as it is now, text for text — the comparison the boot check makes for
  * the movements flow trigger (`flows/flowTriggerCheck.ts`). A trigger built over a table's columns
  * before a later migration added one (a write log that misses a column, migration 397) or a builder
@@ -14,8 +13,7 @@ import { flowRetireDeleteTriggerSql } from "./migrationHooks/flowRetirement290.j
  * 396) fails here. There are no exceptions.
  *
  * The write-log update triggers are built over the table's current columns, the order
- * `pragma_table_info` gives; the flow delete triggers as migration 380 installed them (the latest
- * holding rules).
+ * `pragma_table_info` gives.
  */
 
 const nameOf = (sql: string) => /^CREATE TRIGGER (\S+)/.exec(sql)![1]!;
@@ -33,7 +31,7 @@ function expectedTriggers(): Map<string, Map<string, string>> {
   }
   for (const spec of FLOW_SOURCES) {
     all.push(currentFlowInsertTriggerSql(spec.table));
-    all.push(flowRetireDeleteTriggerSql(spec, { refundLinks: true, restatedEvidence: true, annulledPurchases: true }));
+    all.push(flowDeleteTriggerSql(spec));
   }
   const out = new Map<string, Map<string, string>>();
   for (const sql of all) {

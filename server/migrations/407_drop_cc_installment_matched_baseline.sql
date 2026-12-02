@@ -1,6 +1,0 @@
--- `cc_installment_purchases.matched_baseline_purchase_id` named the Excel-baseline row a parsed
--- plan matched (the parser's `matched_excel_row`, against a CSV that no longer exists): no row
--- ever held a value and nothing reads it. The column goes. The write-log update trigger lists the
--- columns it watches, so SQLite refuses the drop while it stands: the work is in the paired
--- POST_MIGRATION_HOOKS entry (server/src/migrationHooks/dropMatchedBaseline407.ts), which drops the
--- table's triggers, drops the column and re-creates them in order. No row changes.

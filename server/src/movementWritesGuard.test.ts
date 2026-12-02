@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 /**
  * `movementWrites.ts` is the one writer of the `movements` table (docs/untangle-plan.md F11): an
  * INSERT, UPDATE or DELETE on it anywhere else in runtime code fails here. Migration hooks keep
- * their frozen SQL and test fixtures write their own rows.
+ * their frozen SQL, the generated schema baseline carries the triggers' text, and test fixtures
+ * write their own rows.
  */
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 const WRITES = /\b(INSERT\s+(OR\s+[A-Z]+\s+)?INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+movements\b/;
@@ -17,7 +18,7 @@ function* runtimeFiles(dir: string): Generator<string> {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) {
       if (e.name !== "test" && e.name !== "migrationHooks") yield* runtimeFiles(p);
-    } else if (e.name.endsWith(".ts") && !e.name.endsWith(".test.ts")) {
+    } else if (e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") && e.name !== "schemaBaseline.ts") {
       yield p;
     }
   }

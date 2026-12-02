@@ -21,7 +21,7 @@ export function assertMovementFlowTriggerCurrent(dbi: DatabaseType): void {
     .get(TRIGGER) as { sql: string } | undefined;
   const fix =
     `Add a migration whose hook calls reinstallMovementFlowInsertTrigger(dbi, "migration <n>") ` +
-    `(server/src/migrationHooks/movementFlowTrigger317.ts; migration 317 is the example) and restart.`;
+    `(server/src/migrationHooks/movementFlowTrigger.ts) and restart.`;
   if (!installed) {
     throw new Error(`Boot check: the movements table has no ${TRIGGER} trigger, so new movements would get no flow. ${fix}`);
   }

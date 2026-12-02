@@ -13,9 +13,6 @@ import { describe, expect, it } from "vitest";
  */
 const RAW_TABLE_READERS: Record<string, string> = {
   // Writers and migrations: they own the rows.
-  "migrationHooks/cardLineKind276.ts": "raw: migration 276 hook (fills the stored kind)",
-  "migrationHooks/flowEvidenceEstimate295.ts": "raw: migration 295 hook (re-kinds the estimate statements' lines' evidence)",
-  "migrationHooks/expenseKeyLegacyRewrite273.ts": "raw: migration 273 hook (frozen)",
   "vendorCatalogChange.ts": "raw: every line's merchant + id, read on the migration's own handle (migration 325 hook, load-vendor-catalog)",
   "ccInstallmentLedgerMerge.ts": "raw: plan writer (canonical_row_id, twin_index)",
   "ccInstallmentManual.ts": "raw: manual plan CRUD and line → plan conversion",
@@ -25,14 +22,7 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "ccStatementPdfUpload.ts": "raw: renames a plan's source on upload",
   "ccStatementLineDelete.ts": "raw: deletes a bucket line by id",
   "ccPlantedPayments.ts": "raw: replaces planted payment lines by id",
-  "migrationHooks/ccPlantedCharges328.ts": "raw: migration 328 registers the planted charge lines already on file",
-  "migrationHooks/statementFingerprint292.ts": "raw: migration 292 hook (re-derives stored fingerprints from the stored lines; was under cards/)",
-  "migrationHooks/cardLineDates370.ts": "raw: migration 370 hook (checks the padded line days, re-states their evidence)",
-  "migrationHooks/planKeysPerPurchase388.ts": "raw: migration 388 hook (one flow per plan: hand-made plans by id, statement twins split)",
-  "migrationHooks/openBucketPerCurrency400.ts": "raw: migration 400 hook (open-bucket lines moved to the bucket of their currency)",
-  "migrationHooks/movedCardLineEvidence401.ts": "raw: migration 401 hook (restates the moved lines' evidence and flows)",
   "ccOpenWebPasteRepair.ts": "raw: a moved bucket line's currency (the bucket of its currency)",
-  "migrationHooks/statementLineAmount319.ts": "raw: migration 319 hook (rebuilds the line table with amount + currency; was under cards/)",
   "ccAnnulledPurchases.ts": "raw: snapshots a bucket line by id into an annulled purchase before its line is deleted",
   "ccAnnulmentWriters.ts": "raw: a bucket line's cuota tag, and the statement line an annulment's flow folds into",
   "ccAnnulledPurchaseManual.ts": "raw: the line a manual annulment names, and the line an undo re-listed",
@@ -49,7 +39,6 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "ccExpenseGenericTransferBackfill.ts": "raw: category backfill",
   // The flow identity (F9 step 3): which rows a key names, the flows seeded from them.
   "flows/flowKeyResolve.ts": "raw: expense key → the rows it names (flows' evidence)",
-  "migrationHooks/flowTables279.ts": "raw: migration 279 hook (seeds a flow per row)",
   "flows/flowFirstSeen.ts": "raw: a card line's flow → its first-seen day (writer and line-id readers)",
   "flows/flowParts.ts": "raw: a line's pieces through its flow (the line id the pieces readers speak)",
   // The link tables keyed by line id.
@@ -57,6 +46,7 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "ccStatementsDb.ts": "raw: a statement's own lines for the statement payload",
   // Not runtime.
   "markInputTriggers.ts": "trigger DDL names the tables",
+  "schemaBaseline.ts": "generated schema baseline: the triggers' DDL names the tables",
   "demoData/invariants.ts": "demo build check",
   "test/vitestDbSeed.ts": "test seed",
   "test/flowFixtures.ts": "test fixture lines",

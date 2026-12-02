@@ -180,7 +180,7 @@ function createAccounts(person: Person): Map<Acct, number> {
     const ibkr = createAccount(ensureAssetGroup("cash_eqs__cash_savings__ibkr_usd__usd", "IBKR USD", "cash_eqs__cash_savings"), "IBKR USD", {
       key: buildPanelCashAccountNotes("usd", "ibkr_usd"),
     });
-    // No identity seeds this broker's role (accountRoles271.ts): it is written as data.
+    // No identity seeds this broker's role (the `account_roles_identity_ai` trigger): it is written as data.
     db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'ibkr|usd')`).run(ibkr);
     ids.set("ibkrUsd", ibkr);
   }

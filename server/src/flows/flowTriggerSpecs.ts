@@ -1,4 +1,3 @@
-import type { Database as DatabaseType } from "better-sqlite3";
 import { LEGACY_FLOW_KIND_MAP } from "nw-tracker-contracts";
 import type { FlowSourceTable } from "./flowKeyResolve.js";
 
@@ -6,20 +5,15 @@ import type { FlowSourceTable } from "./flowKeyResolve.js";
  * The flow triggers of the source tables, as the current code specifies them (docs/untangle-flow-identity.md,
  * F9 step 3): the SQL that turns a document row (a movement, a card line, a plan, a manual expense,
  * an income entry) into its flow and its evidence row. Built once per table (`*FlowValues`) and used
- * by migration 279's seed (alias `r`) and by the insert triggers (alias `NEW`), so a row written
+ * by the insert triggers (alias `NEW`; migration 279 seeded the rows on file with them), so a row written
  * later gets the same flow a row on file got.
  *
- * Two lists, frozen per schema like the mark specs (`markInputTriggers.ts`):
- *
- * - {@link FLOW_SOURCES_279}: the values as migrations 279–295 knew the tables (a plan's
- *   `total_amount_clp`, a manual expense's and an income entry's `amount_clp`, always pesos; a card
- *   line's `amount_clp` / `amount_usd`). Migration 279's seed and the insert triggers it, 280, 288
- *   and 295 install read it; never change it.
- * - {@link FLOW_SOURCES}: the current values, which migrations 316 (manual expenses, income
- *   entries), 319 (card lines) and 396 (plans) wrote into the installed triggers by string edit.
- *   `currentFlowInsertTriggerSql` gives the installed insert trigger of every source table, text for
- *   text (`triggersCurrent.test.ts`), and the boot check (`flowTriggerCheck.ts`) holds the
- *   movements trigger to it. A change here needs a migration that reinstalls the trigger it changes.
+ * {@link FLOW_SOURCES} states the tables as they are now: `currentFlowInsertTriggerSql` and
+ * `flowDeleteTriggerSql` give the installed triggers of every source table, text for text
+ * (`triggersCurrent.test.ts`; the schema baseline carries them as the migrations left them), and the
+ * boot check (`flowTriggerCheck.ts`) holds the movements insert trigger to it. A change here needs a
+ * migration that reinstalls the trigger it changes (`migrationHooks/movementFlowTrigger.ts`,
+ * `migrationHooks/tableTriggerReinstall.ts`).
  *
  * Pure: no `db` import (it loads with `db.ts`).
  */
@@ -59,30 +53,16 @@ function movementFlowValues(a: string): string {
     ${a}.occurred_on, abs(${a}.amount), ${a}.currency, ${a}.counter_amount, ${a}.counter_currency, ${a}.note`;
 }
 
-/**
- * A card line's amount in its statement's currency. `"279"`: as migrations 279–318 knew the table
- * (`amount_clp` / `amount_usd`, the slot named by the statement); current: the line's own `amount`
- * when it is in its statement's currency, else 0 (migration 319, `statementLineAmount319.ts`).
- */
-function lineAmountSql(a: string, schema: "279" | "current"): string {
-  return schema === "279"
-    ? `(CASE WHEN (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id) = 'usd' THEN ${a}.amount_usd ELSE ${a}.amount_clp END)`
-    : `(CASE WHEN ${a}.currency = (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id) THEN ${a}.amount ELSE 0 END)`;
+/** A card line's amount in its statement's currency: the line's own `amount` when it is in its statement's currency, else 0. */
+function lineAmountSql(a: string): string {
+  return `(CASE WHEN ${a}.currency = (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id) THEN ${a}.amount ELSE 0 END)`;
 }
 
-/** The kind classifier call: before 319 fed the two amount slots, since 319 the line's amount and currency. */
-function lineKindCallSql(a: string, schema: "279" | "current"): string {
-  return schema === "279"
-    ? `cc_line_kind(${a}.installment_flag, ${a}.merchant, ${a}.amount_clp, ${a}.amount_usd,`
-    : `cc_line_kind_native(${a}.installment_flag, ${a}.merchant, ${a}.amount, ${a}.currency,`;
-}
-
-function lineFlowValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => {
-    const amount = lineAmountSql(a, schema);
-    const negative = `(COALESCE(${amount}, 0) < 0)`;
-    const account = `(SELECT account_id FROM cc_statements WHERE id = ${a}.statement_id)`;
-    return `COALESCE(${a}.kind, ${lineKindCallSql(a, schema)}
+function lineFlowValues(a: string): string {
+  const amount = lineAmountSql(a);
+  const negative = `(COALESCE(${amount}, 0) < 0)`;
+  const account = `(SELECT account_id FROM cc_statements WHERE id = ${a}.statement_id)`;
+  return `COALESCE(${a}.kind, cc_line_kind_native(${a}.installment_flag, ${a}.merchant, ${a}.amount, ${a}.currency,
       (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id))),
     CASE WHEN ${negative} THEN NULL ELSE ${account} END,
     CASE WHEN ${negative} THEN ${account} END,
@@ -91,30 +71,24 @@ function lineFlowValuesOf(schema: "279" | "current"): (a: string) => string {
     COALESCE(${isoFromDdMmSql(`${a}.transaction_date`)}, ${isoFromDdMmSql(`${a}.posting_date`)},
       ${isoFromDdMmSql(`(SELECT statement_date FROM cc_statements WHERE id = ${a}.statement_id)`)}),
     abs(COALESCE(${amount}, 0)), (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id), NULL, NULL, ${a}.merchant`;
-  };
 }
 
-/*
- * A plan's, a manual expense's and an income entry's amount and currency. As migrations 279–395
- * (plans) and 279–315 (the other two) knew the tables: the peso-named column, always pesos. Migration
- * 316 gave manual expenses and income entries `amount` + `currency`, migration 396 gave plans
- * `total_amount` + `currency`, and each rewrote the installed insert trigger to read them.
- */
-const PLAN_AMOUNT = { "279": (a: string) => `${a}.total_amount_clp, 'clp'`, current: (a: string) => `${a}.total_amount, ${a}.currency` };
-const ENTRY_AMOUNT = { "279": (a: string) => `${a}.amount_clp, 'clp'`, current: (a: string) => `${a}.amount, ${a}.currency` };
+/** A plan's, a manual expense's and an income entry's amount and currency. */
+const PLAN_AMOUNT = (a: string) => `${a}.total_amount, ${a}.currency`;
+const ENTRY_AMOUNT = (a: string) => `${a}.amount, ${a}.currency`;
 
-function planFlowValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => `'card_purchase', ${a}.account_id, NULL, NULL, ${UNKNOWN_PARTY}, ${a}.purchase_date, ${PLAN_AMOUNT[schema](a)},
+function planFlowValues(a: string): string {
+  return `'card_purchase', ${a}.account_id, NULL, NULL, ${UNKNOWN_PARTY}, ${a}.purchase_date, ${PLAN_AMOUNT(a)},
     NULL, NULL, ${a}.merchant`;
 }
 
-function manualFlowValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => `'purchase', NULL, NULL, ${UNRECORDED_PARTY}, ${UNKNOWN_PARTY}, ${a}.spent_on, ${ENTRY_AMOUNT[schema](a)},
+function manualFlowValues(a: string): string {
+  return `'purchase', NULL, NULL, ${UNRECORDED_PARTY}, ${UNKNOWN_PARTY}, ${a}.spent_on, ${ENTRY_AMOUNT(a)},
     NULL, NULL, ${a}.merchant`;
 }
 
-function incomeFlowValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => `'other_income', NULL, NULL, ${UNKNOWN_PARTY}, ${UNKNOWN_PARTY}, ${a}.received_on, ${ENTRY_AMOUNT[schema](a)},
+function incomeFlowValues(a: string): string {
+  return `'other_income', NULL, NULL, ${UNKNOWN_PARTY}, ${UNKNOWN_PARTY}, ${a}.received_on, ${ENTRY_AMOUNT(a)},
     NULL, NULL, ${a}.source`;
 }
 
@@ -162,47 +136,31 @@ export const ESTIMATE_DOCUMENT_PREFIX = "import:estimate|";
 /** The line id prefix of a card line written from a receipt (into an estimate statement or a rebuilt one). */
 export const ESTIMATE_LINE_ID_PREFIX = "estimate:";
 
-/**
- * Which kinds the evidence expression may name. Migration 279 creates `flow_evidence` without
- * `estimate` (migration 295 adds it and re-kinds the lines of the estimate statements on file), so
- * 279's replay and the triggers it installs speak 279's vocabulary; 295's reinstalled trigger and
- * every later caller name `estimate`. The live database held three estimate statements before 279
- * ran (2026-11-09), which the newer vocabulary turned into a CHECK failure at boot.
- */
-export type EvidenceVocabulary = { estimateKind: boolean };
-const CURRENT_VOCABULARY: EvidenceVocabulary = { estimateKind: true };
-/** What `flow_evidence` accepts right after migration 279's own SQL. */
-export const VOCABULARY_279: EvidenceVocabulary = { estimateKind: false };
-
-function lineEvidenceValuesOf(schema: "279" | "current"): (a: string, vocabulary?: EvidenceVocabulary) => string {
-  return (a, vocabulary = CURRENT_VOCABULARY) => {
-    const sk = `(SELECT source_kind FROM cc_statements WHERE id = ${a}.statement_id)`;
-    const doc = `(SELECT source_pdf FROM cc_statements WHERE id = ${a}.statement_id)`;
-    const other = vocabulary.estimateKind
-      ? `CASE WHEN ${doc} LIKE '${ESTIMATE_DOCUMENT_PREFIX}%' OR ${a}.parser_row_id LIKE '${ESTIMATE_LINE_ID_PREFIX}%' THEN 'estimate' ELSE 'statement_other' END`
-      : `'statement_other'`;
-    return `CASE ${sk} WHEN 'listing_open' THEN 'listing_open' WHEN 'statement_json' THEN 'statement_json'
+function lineEvidenceValues(a: string): string {
+  const sk = `(SELECT source_kind FROM cc_statements WHERE id = ${a}.statement_id)`;
+  const doc = `(SELECT source_pdf FROM cc_statements WHERE id = ${a}.statement_id)`;
+  const other = `CASE WHEN ${doc} LIKE '${ESTIMATE_DOCUMENT_PREFIX}%' OR ${a}.parser_row_id LIKE '${ESTIMATE_LINE_ID_PREFIX}%' THEN 'estimate' ELSE 'statement_other' END`;
+  return `CASE ${sk} WHEN 'listing_open' THEN 'listing_open' WHEN 'statement_json' THEN 'statement_json'
       WHEN 'statement_pdf' THEN 'statement_pdf'
       WHEN 'statement_other' THEN ${other}
       ELSE 'statement_other' END,
     'cc_statement_lines', ${a}.id, COALESCE(${a}.parser_row_id, ${a}.dedupe_key),
-    COALESCE(${isoFromDdMmSql(`${a}.transaction_date`)}, ${isoFromDdMmSql(`${a}.posting_date`)}), ${lineAmountSql(a, schema)},
+    COALESCE(${isoFromDdMmSql(`${a}.transaction_date`)}, ${isoFromDdMmSql(`${a}.posting_date`)}), ${lineAmountSql(a)},
     (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id), ${a}.merchant,
     CASE ${sk} WHEN 'listing_open' THEN 2 ELSE 3 END`;
-  };
 }
 
-function planEvidenceValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => `'plan', 'cc_installment_purchases', ${a}.id, ${a}.dedupe_key, ${a}.purchase_date, ${PLAN_AMOUNT[schema](a)},
+function planEvidenceValues(a: string): string {
+  return `'plan', 'cc_installment_purchases', ${a}.id, ${a}.dedupe_key, ${a}.purchase_date, ${PLAN_AMOUNT(a)},
     ${a}.merchant, CASE WHEN ${a}.source = 'manual' THEN 1 ELSE 3 END`;
 }
 
-function manualEvidenceValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => `'manual', 'expense_entries', ${a}.id, NULL, ${a}.spent_on, ${ENTRY_AMOUNT[schema](a)}, ${a}.merchant, 1`;
+function manualEvidenceValues(a: string): string {
+  return `'manual', 'expense_entries', ${a}.id, NULL, ${a}.spent_on, ${ENTRY_AMOUNT(a)}, ${a}.merchant, 1`;
 }
 
-function incomeEvidenceValuesOf(schema: "279" | "current"): (a: string) => string {
-  return (a) => `'manual', 'income_entries', ${a}.id, NULL, ${a}.received_on, ${ENTRY_AMOUNT[schema](a)}, ${a}.source, 1`;
+function incomeEvidenceValues(a: string): string {
+  return `'manual', 'income_entries', ${a}.id, NULL, ${a}.received_on, ${ENTRY_AMOUNT(a)}, ${a}.source, 1`;
 }
 
 export const EVIDENCE_COLUMNS = `source_kind, source_table, source_row_id, document_key, stated_on, stated_amount, stated_currency,
@@ -211,40 +169,30 @@ export const EVIDENCE_COLUMNS = `source_kind, source_table, source_row_id, docum
 export type SourceSpec = {
   table: FlowSourceTable | "income_entries";
   flowValues: (a: string) => string;
-  evidenceValues: (a: string, vocabulary?: EvidenceVocabulary) => string;
+  evidenceValues: (a: string) => string;
   /** Rows that are not flows (a real-estate bill is a link target). */
   where?: (a: string) => string;
   /** The row carries `flow_id` (a source whose rows are named by their evidence only has none). */
   hasFlowColumn: boolean;
 };
 
-function flowSources(schema: "279" | "current"): readonly SourceSpec[] {
-  return [
-    { table: "cc_installment_purchases", flowValues: planFlowValuesOf(schema), evidenceValues: planEvidenceValuesOf(schema), hasFlowColumn: true },
-    { table: "cc_statement_lines", flowValues: lineFlowValuesOf(schema), evidenceValues: lineEvidenceValuesOf(schema), hasFlowColumn: true },
-    { table: "movements", flowValues: movementFlowValues, evidenceValues: movementEvidenceValues, hasFlowColumn: true },
-    {
-      table: "expense_entries",
-      flowValues: manualFlowValuesOf(schema),
-      evidenceValues: manualEvidenceValuesOf(schema),
-      where: (a) => `${a}.expense_account_id IS NULL`,
-      hasFlowColumn: true,
-    },
-    { table: "income_entries", flowValues: incomeFlowValuesOf(schema), evidenceValues: incomeEvidenceValuesOf(schema), hasFlowColumn: true },
-  ];
-}
-
-/**
- * The sources as migrations 279–295 knew them (frozen): migration 279's seed and the insert triggers
- * 279, 280, 288, 290 and 295 install. Their triggers were rewritten in place later (316, 319, 396).
- */
-export const FLOW_SOURCES_279: readonly SourceSpec[] = flowSources("279");
-
-/** The sources as the tables are now: what the installed insert triggers state. */
-export const FLOW_SOURCES: readonly SourceSpec[] = flowSources("current");
+/** The sources as the tables are now: what the installed insert and delete triggers state. */
+export const FLOW_SOURCES: readonly SourceSpec[] = [
+  { table: "cc_installment_purchases", flowValues: planFlowValues, evidenceValues: planEvidenceValues, hasFlowColumn: true },
+  { table: "cc_statement_lines", flowValues: lineFlowValues, evidenceValues: lineEvidenceValues, hasFlowColumn: true },
+  { table: "movements", flowValues: movementFlowValues, evidenceValues: movementEvidenceValues, hasFlowColumn: true },
+  {
+    table: "expense_entries",
+    flowValues: manualFlowValues,
+    evidenceValues: manualEvidenceValues,
+    where: (a) => `${a}.expense_account_id IS NULL`,
+    hasFlowColumn: true,
+  },
+  { table: "income_entries", flowValues: incomeFlowValues, evidenceValues: incomeEvidenceValues, hasFlowColumn: true },
+];
 
 /** The insert trigger: a row written later gets its own flow and its evidence row. */
-export function flowInsertTriggerSql(spec: SourceSpec, vocabulary: EvidenceVocabulary = CURRENT_VOCABULARY): string {
+function flowInsertTriggerSql(spec: SourceSpec): string {
   const t = spec.table;
   const when = spec.where ? ` WHEN ${spec.where("NEW")}` : "";
   const setFlow = spec.hasFlowColumn
@@ -255,29 +203,11 @@ export function flowInsertTriggerSql(spec: SourceSpec, vocabulary: EvidenceVocab
   return `CREATE TRIGGER flow_${t}_ai AFTER INSERT ON ${t}${insertWhen} BEGIN
   INSERT INTO flows (${FLOW_COLUMNS}) SELECT ${spec.flowValues("NEW")};
   ${setFlow}
-  INSERT INTO flow_evidence (flow_id, ${EVIDENCE_COLUMNS}) SELECT ${evidenceFlow}, ${spec.evidenceValues("NEW", vocabulary)};
+  INSERT INTO flow_evidence (flow_id, ${EVIDENCE_COLUMNS}) SELECT ${evidenceFlow}, ${spec.evidenceValues("NEW")};
 END`;
 }
 
-/**
- * The delete trigger: a row deleted takes its evidence along, and its flow goes too when nothing
- * else holds it — no key, no other evidence, no row in `keepIfIn` (the row-named assignments a
- * re-key mover still has to carry: a line's pieces).
- */
-export function flowDeleteTriggerSql(spec: SourceSpec, keepIfIn: readonly string[]): string {
-  const t = spec.table;
-  const oldFlow = spec.hasFlowColumn
-    ? `OLD.flow_id`
-    : `(SELECT flow_id FROM flow_evidence WHERE source_table = '${t}' AND source_row_id = OLD.id)`;
-  const keep = keepIfIn.map((k) => `\n    AND NOT EXISTS (SELECT 1 FROM ${k} a WHERE a.flow_id = flows.id)`).join("");
-  return `CREATE TRIGGER flow_${t}_ad AFTER DELETE ON ${t} BEGIN
-  DELETE FROM flows WHERE id = ${oldFlow} AND legacy_key IS NULL
-    AND NOT EXISTS (SELECT 1 FROM flow_evidence e WHERE e.flow_id = flows.id AND NOT (e.source_table = '${t}' AND e.source_row_id = OLD.id))${keep};
-  DELETE FROM flow_evidence WHERE source_table = '${t}' AND source_row_id = OLD.id;
-END`;
-}
-
-/** The insert trigger `table` would get from the current specs (migration 317 compares it with the installed one). */
+/** The insert trigger `table` gets from the current specs (the boot check compares it with the installed one). */
 export function currentFlowInsertTriggerSql(table: SourceSpec["table"]): string {
   const spec = FLOW_SOURCES.find((s) => s.table === table);
   if (!spec) throw new Error(`no flow source ${table}`);
@@ -285,27 +215,8 @@ export function currentFlowInsertTriggerSql(table: SourceSpec["table"]): string 
 }
 
 /**
- * Re-creates one table's insert trigger from the given (frozen) sources (its flow values changed:
- * migration 288).
- */
-export function reinstallFlowInsertTrigger(dbi: DatabaseType, sources: readonly SourceSpec[], table: SourceSpec["table"]): void {
-  const spec = sources.find((s) => s.table === table);
-  if (!spec) throw new Error(`no flow source ${table}`);
-  dbi.exec(`DROP TRIGGER IF EXISTS flow_${table}_ai`);
-  dbi.exec(flowInsertTriggerSql(spec));
-}
-
-/** Re-creates the delete triggers so a flow holding a row of `keepIfIn` outlives its rows (migration 283). */
-export function reinstallFlowDeleteTriggers(dbi: DatabaseType, keepIfIn: readonly string[]): void {
-  for (const spec of FLOW_SOURCES) {
-    dbi.exec(`DROP TRIGGER IF EXISTS flow_${spec.table}_ad`);
-    dbi.exec(flowDeleteTriggerSql(spec, keepIfIn));
-  }
-}
-
-/**
- * The assignment tables that keep a flow alive once its rows are gone (the delete triggers of
- * migration 290 and card-line adoption read it).
+ * The assignment tables that keep a flow alive once its rows are gone (the delete triggers and
+ * card-line adoption read it).
  */
 export const FLOW_HOLDING_TABLES = [
   "flow_categories",
@@ -316,3 +227,53 @@ export const FLOW_HOLDING_TABLES = [
   "flow_refunds",
   "flow_income_overrides",
 ] as const;
+
+/** The key family that names a row of the table by its id (reused ids must not reach the old flow). */
+const ID_KEY_PREFIX: Partial<Record<SourceSpec["table"], string>> = {
+  movements: "checking-mv:",
+  cc_statement_lines: "line:",
+  cc_installment_purchases: "installment:",
+  expense_entries: "manual:",
+};
+
+/**
+ * What holds a flow when its last evidence row goes: the holding tables, `flow_links`, either end of
+ * a card refund link (a refund linked to a purchase that a re-import rewrites must find it again) and
+ * an annulled card purchase (a purchase the bank voided keeps its flow while its annulment stands).
+ */
+function holdsSomethingSql(flow: string): string {
+  return [
+    ...FLOW_HOLDING_TABLES.map((t) => `EXISTS (SELECT 1 FROM ${t} h WHERE h.flow_id = ${flow})`),
+    `EXISTS (SELECT 1 FROM flow_links h WHERE h.flow_id = ${flow})`,
+    `EXISTS (SELECT 1 FROM card_refund_links h WHERE h.flow_id = ${flow} OR h.purchase_flow_id = ${flow})`,
+    `EXISTS (SELECT 1 FROM cc_annulled_purchases h WHERE h.flow_id = ${flow})`,
+  ].join(" OR ");
+}
+
+/**
+ * The delete trigger: the row's evidence goes; a key naming the row by id is detached; a flow left
+ * with no evidence is deleted when bare (no key, nothing holding it) and retired otherwise,
+ * remembering the document its last evidence named. A restated row's earlier evidence
+ * (`source_table` `restated:<table>`, `flows/flowEvidence.ts`) is history, never another row of the flow.
+ */
+export function flowDeleteTriggerSql(spec: SourceSpec): string {
+  const t = spec.table;
+  const oldFlow = spec.hasFlowColumn
+    ? `OLD.flow_id`
+    : `(SELECT flow_id FROM flow_evidence WHERE source_table = '${t}' AND source_row_id = OLD.id)`;
+  const otherEvidence = `EXISTS (SELECT 1 FROM flow_evidence e WHERE e.flow_id = flows.id
+      AND NOT (e.source_table = '${t}' AND e.source_row_id = OLD.id) AND e.source_table NOT LIKE 'restated:%')`;
+  const prefix = ID_KEY_PREFIX[t];
+  const detach = prefix
+    ? `UPDATE flows SET retired_key = legacy_key, legacy_key = NULL WHERE id = ${oldFlow} AND legacy_key = '${prefix}' || OLD.id;`
+    : "";
+  return `CREATE TRIGGER flow_${t}_ad AFTER DELETE ON ${t} BEGIN
+  ${detach}
+  UPDATE flows SET retired_on = date('now'), retired_source_table = '${t}',
+      retired_document_key = (SELECT document_key FROM flow_evidence WHERE source_table = '${t}' AND source_row_id = OLD.id)
+    WHERE id = ${oldFlow} AND NOT ${otherEvidence} AND (legacy_key IS NOT NULL OR ${holdsSomethingSql("flows.id")});
+  DELETE FROM flows WHERE id = ${oldFlow} AND retired_on IS NULL AND legacy_key IS NULL AND NOT ${otherEvidence}
+    AND NOT (${holdsSomethingSql("flows.id")});
+  DELETE FROM flow_evidence WHERE source_table = '${t}' AND source_row_id = OLD.id;
+END`;
+}

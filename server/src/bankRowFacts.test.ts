@@ -8,8 +8,6 @@ import { cartolaRowPurchaseKey, movementDescription } from "./bankRowFacts.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
-import { backfillBankRowFacts373 } from "./migrationHooks/bankRowFacts373.js";
-import { bankRowFactsPreflight373 } from "./migrationHooks/bankRowFactsPreflight373.js";
 import { listedFactsOfMovement, restoreMirrorLegListing } from "./movementListingFacts.js";
 
 const PERIOD = "1803-07";
@@ -40,8 +38,6 @@ function cartola(): ParsedCheckingCartola {
 }
 
 const category = () => (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 1`).get() as { id: number }).id;
-const evidenceOf = (id: number) =>
-  db.prepare(`SELECT stated_on, stated_branch, stated_position, stated_description FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).get(id);
 
 describe("bank row facts", () => {
   let checking = 0;
@@ -77,50 +73,6 @@ describe("bank row facts", () => {
     db.prepare(`DELETE FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).run(bad);
     expect(movementDescription(fine)).toBe("VITEST BRF fine");
     expect(() => movementDescription(bad)).toThrow(new RegExp(`movement ${bad}: no evidence`));
-  });
-
-  it("migration 373's backfill states each kind's facts from its note, and refuses a cartola note whose amount disagrees, naming it", () => {
-    const ins = (amount: number, note: string) => {
-      const id = Number(db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', '1803-07-05', ?)`).run(checking, amount, note).lastInsertRowid);
-      extra.push(id);
-      return id;
-    };
-    const cart = ins(-5_000, `import:cartola|${PERIOD}|Providencia|VITEST BRF COMPRA|on:1803-07-04|amt:-5000|idx:3`);
-    const noIdx = ins(-6_000, `import:cartola|${PERIOD}|Providencia|VITEST BRF SIN POSICION|on:1803-07-04|amt:-6000`);
-    const daily = ins(-7_000, `import:cartola-partial|1803-07-05|-7000|VITEST BRF DIARIO`);
-    const mail = ins(-8_000, `import:santander-mail|1803-07-05 10:00|Transf a VITEST BRF`);
-    const anchor = ins(9_000, `import:cartola|anchor|${PERIOD}|saldo final`);
-    // A mirror conversion whose «in» leg's kept cartola note has no position.
-    const other = createAccount("other");
-    const transfer = Number(
-      db.prepare(`INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 1000, 'clp', '1803-07-06', 'VITEST BRF transfer')`)
-        .run(checking, other).lastInsertRowid
-    );
-    extra.push(transfer);
-    db.prepare(
-      `INSERT INTO movement_mirror_merges (transfer_movement_id, out_movement_id, out_occurred_on, out_amount, out_currency, out_note,
-         in_movement_id, in_occurred_on, in_amount, in_currency, in_note) VALUES (?, 1, '1803-07-06', -1000, 'clp', ?, 2, '1803-07-06', 1000, 'clp', ?)`
-    ).run(transfer, `import:cartola|${PERIOD}|Ag|VITEST BRF OUT|on:1803-07-06|amt:-1000|idx:7`, `import:cartola|${PERIOD}|Ag|VITEST BRF IN|on:1803-07-06|amt:1000`);
-
-    backfillBankRowFacts373(db);
-    expect(evidenceOf(cart)).toMatchObject({ stated_on: "1803-07-04", stated_branch: "Providencia", stated_position: 3 });
-    expect(evidenceOf(noIdx)).toMatchObject({ stated_branch: "Providencia", stated_position: null });
-    expect(evidenceOf(daily)).toMatchObject({ stated_branch: null, stated_position: null });
-    expect(evidenceOf(mail)).toMatchObject({ stated_description: "Transf a VITEST BRF" });
-    expect(evidenceOf(anchor)).toMatchObject({ stated_description: "saldo final" });
-    expect(
-      db.prepare(`SELECT out_listed_branch, out_listed_position, in_listed_branch, in_listed_position FROM movement_mirror_merges WHERE transfer_movement_id = ?`).get(transfer)
-    ).toEqual({ out_listed_branch: "Ag", out_listed_position: 7, in_listed_branch: "Ag", in_listed_position: null });
-
-    // The preflight lists what the migrations would trip on.
-    const off = ins(-9_999, `import:cartola|${PERIOD}|Providencia|VITEST BRF OTRO MONTO|on:1803-07-04|amt:-1|idx:4`);
-    const pre = bankRowFactsPreflight373(db);
-    expect(pre.cartola_without_identity).toContain(noIdx);
-    expect(pre.cartola_amount_disagrees).toEqual([off]);
-    expect(pre.merge_legs_without_identity).toContain(transfer);
-    expect(() => backfillBankRowFacts373(db)).toThrow(new RegExp(`disagrees.*: ${off}$`));
-    db.prepare(`DELETE FROM movements WHERE id = ?`).run(transfer);
-    deleteTempCardMaster(other);
   });
 
   it("a mirror undo restores a cartola leg kept with no position as it was kept", () => {

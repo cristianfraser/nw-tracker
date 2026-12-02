@@ -1,8 +1,0 @@
--- One open bucket per card currency and billing month (docs/card-statement-streams-plan.md S1): the
--- open bucket `import:web-paste|open|<YYYY-MM>` becomes `import:web-paste|open|<YYYY-MM>|<currency>`
--- and each line of the open cycle lives in the bucket of its own currency. The row move lives in the
--- paired POST_MIGRATION_HOOKS entry (server/src/migrationHooks/openBucketPerCurrency400.ts): every
--- bucket renamed with its currency, a sibling bucket found or created for each line in another
--- currency than its bucket's, the line moved by statement_id (id, flow, evidence, links and kind
--- kept), and a check that no line is left in another currency than its statement's. No table changes;
--- source_kind still reads 'listing_open' off the prefix (migration 274).

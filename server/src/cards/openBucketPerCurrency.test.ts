@@ -10,7 +10,6 @@ import { recordPlantedPaymentLine } from "../ccPlantedPayments.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "../ccWebPasteParse.js";
 import { markAnnulledPurchaseManually } from "../ccAnnulledPurchaseManual.js";
 import { statementSlotsByBillingMonth } from "../ccBillingStatementSlots.js";
-import { runOpenBucketPerCurrency400 } from "../migrationHooks/openBucketPerCurrency400.js";
 
 /**
  * One open bucket per card currency and billing month (docs/card-statement-streams-plan.md S1):
@@ -233,79 +232,5 @@ describe("a dollar-primary card with a euro line (issuer atlantic)", () => {
       ["eur", "eur", 1],
       ["usd", "usd", 0],
     ]);
-  });
-});
-
-describe("migration 400 hook: open-bucket lines move to the bucket of their currency", () => {
-  let accountId = 0;
-  beforeEach(() => {
-    accountId = createTempCardMaster({ issuer: "santander", last4: "7397", key: "vitest-open-bucket-400" });
-  });
-  afterEach(() => deleteTempCardMaster(accountId));
-
-  it("renames the bucket, moves the dollar lines with everything filed on them, and is idempotent", () => {
-    // A one-per-month bucket as it was: pesos, holding a peso and two dollar lines.
-    const legacy = Number(
-      db
-        .prepare(
-          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
-           VALUES (?, 'santander', 'import:web-paste|open|2031-03', '20/03/2031', '7397', 'compact', 'clp')`
-        )
-        .run(accountId).lastInsertRowid
-    );
-    const line = (merchant: string, amount: number, currency: string) =>
-      Number(
-        db
-          .prepare(
-            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-             VALUES (?, '05/03/2031', ?, ?, ?, 0, ?, ?, 'vitest')`
-          )
-          .run(legacy, merchant, amount, currency, `vitest-400-${merchant}`, `web:vitest-400-${merchant}`).lastInsertRowid
-      );
-    const peso = line("MERCADO 400", 5_000, "clp");
-    const cloud = line("CLOUD 400", 9.99, "usd");
-    const abono = line("ABONO DE DIVISAS", -20, "usd");
-    const flowOf = (id: number) => (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
-    // Filed on the dollar line: an arrival stamp, a per-line category override; the abono is a planted payment.
-    db.prepare(
-      `INSERT INTO flow_first_seen (flow_id, first_seen_on, first_seen_at, first_seen_seq)
-       VALUES (?, '2031-03-05', '2031-03-05T12:00:00.000Z', (SELECT COALESCE(MAX(first_seen_seq), 0) + 1 FROM flow_first_seen))
-       ON CONFLICT(flow_id) DO UPDATE SET first_seen_on = excluded.first_seen_on, first_seen_at = excluded.first_seen_at`
-    ).run(flowOf(cloud));
-    const category = (db.prepare(`SELECT id FROM cc_expense_categories LIMIT 1`).get() as { id: number }).id;
-    db.prepare(`INSERT INTO cc_expense_line_categories (statement_line_id, category_id) VALUES (?, ?)`).run(cloud, category);
-    db.prepare(`INSERT INTO cc_planted_payment_lines (line_id, account_id, source, currency, amount, paid_on) VALUES (?, ?, 'cc_manual_payment', 'usd', 20, '2031-03-05')`).run(
-      abono,
-      accountId
-    );
-    const snapshot = (id: number) =>
-      db
-        .prepare(
-          `SELECT l.id, l.flow_id, l.dedupe_key, l.parser_row_id, l.kind, l.currency, l.amount,
-                  (SELECT first_seen_at FROM flow_first_seen WHERE flow_id = l.flow_id) AS arrival,
-                  (SELECT id FROM flow_evidence WHERE source_table = 'cc_statement_lines' AND source_row_id = l.id) AS evidence,
-                  (SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = l.id) AS category,
-                  (SELECT source FROM cc_planted_payment_lines WHERE line_id = l.id) AS planted
-           FROM cc_statement_lines l WHERE l.id = ?`
-        )
-        .get(id);
-    const before = [peso, cloud, abono].map(snapshot);
-
-    const r = runOpenBucketPerCurrency400(db);
-    expect(r).toMatchObject({ siblings: 1, moved: 2 });
-    expect(r.renamed).toBeGreaterThanOrEqual(1);
-    expect([peso, cloud, abono].map(snapshot)).toEqual(before);
-    const on = (id: number) =>
-      db.prepare(`SELECT s.source_pdf, s.currency, s.statement_date, s.source_kind FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`).get(id);
-    expect(on(peso)).toEqual({ source_pdf: "import:web-paste|open|2031-03|clp", currency: "clp", statement_date: "20/03/2031", source_kind: "listing_open" });
-    expect(on(cloud)).toEqual({ source_pdf: "import:web-paste|open|2031-03|usd", currency: "usd", statement_date: "20/03/2031", source_kind: "listing_open" });
-    expect(on(abono)).toEqual(on(cloud));
-    // Run again: nothing to rename or move.
-    expect(runOpenBucketPerCurrency400(db)).toEqual({ renamed: 0, siblings: 0, moved: 0 });
-    expect([peso, cloud, abono].map(snapshot)).toEqual(before);
-  });
-
-  it("a store with no one-per-month bucket and no mixed bucket is left as it is", () => {
-    expect(runOpenBucketPerCurrency400(db)).toEqual({ renamed: 0, siblings: 0, moved: 0 });
   });
 });
