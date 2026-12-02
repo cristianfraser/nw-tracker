@@ -1096,6 +1096,7 @@
       "close": "Cerrar",
       "annotations": "Anotaciones",
       "notStarted": "No empezó",
+      "notStartedN": "{{n}} no empezaron",
       "waitedFor": "esperaba a {{names}}",
       "waitedUnknown": "falló un trabajo anterior",
       "runner": "Ejecutor",

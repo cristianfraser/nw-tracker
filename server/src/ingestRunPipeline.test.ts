@@ -21,7 +21,7 @@ function row(steps: DailyRunStep[] | null, units: IngestRunUnit[] | null, status
     failed_steps: steps ? steps.filter((s) => !s.ok).length : null,
     steps_json: steps ? JSON.stringify(steps) : null,
     units_json: units ? JSON.stringify(units) : null,
-    error: status === "lost" ? "no heartbeat" : null,
+    error: status === "lost" ? "no heartbeat" : status === "not_started" ? "ingest service unreachable" : null,
     santander_request: null,
     santander_request_reason: null,
     santander_outcome: null,
@@ -99,13 +99,26 @@ describe("buildIngestRunPipeline", () => {
     expect(p.units.find((x) => x.id === "imports")!.failed_step).toBe("import card");
     expect(p.units.find((x) => x.id === "statements")!.blocked_by).toEqual(["imports"]);
     expect(p.units.find((x) => x.id === "quiet")!.seconds).toBeNull();
+    const none = { blocked_units: [], blocked_by: [] };
     expect(p.annotations).toEqual([
-      { kind: "notice", unit_id: "mail", step_label: "fetch mail", lines: ["held A.pdf"] },
-      { kind: "timed_out", unit_id: "session", step_label: "fetch session", lines: ["timed out after 10 min"] },
-      { kind: "error", unit_id: "imports", step_label: "import card", lines: ["line 1", "line 2"] },
-      { kind: "blocked", unit_id: "statements", step_label: null, lines: [] },
+      { kind: "notice", unit_id: "mail", step_label: "fetch mail", lines: ["held A.pdf"], ...none },
+      { kind: "timed_out", unit_id: "session", step_label: "fetch session", lines: ["timed out after 10 min"], ...none },
+      { kind: "error", unit_id: "imports", step_label: "import card", lines: ["line 1", "line 2"], ...none },
+      { kind: "blocked", unit_id: "statements", step_label: null, lines: [], blocked_units: ["statements"], blocked_by: ["imports"] },
     ]);
+    expect(p.units.find((x) => x.id === "settle")!.after).toEqual(["mail", "inbox"]);
     expect(p.steps).toEqual([]);
+  });
+
+  it("folds every unit that did not start into one annotation naming the failed units that held them", () => {
+    const p = buildIngestRunPipeline(
+      row(
+        [{ label: "import", ok: true, seconds: 1, unit: "imports" }],
+        [u("imports", "feeds", [], "threw"), u("checks", "feeds", ["imports"], "not_started"), u("close", "close", ["checks"], "not_started")]
+      )
+    );
+    expect(p.annotations.filter((a) => a.kind === "blocked")).toEqual([{ kind: "blocked", unit_id: "checks", step_label: null, lines: [], blocked_units: ["checks", "close"], blocked_by: ["imports"] }]);
+    expect(p.units.find((x) => x.id === "close")!.blocked_by).toEqual(["checks"]);
   });
 
   it("counts a unit that threw as failed and lists the runner's crash line outside the units", () => {
@@ -120,14 +133,16 @@ describe("buildIngestRunPipeline", () => {
     );
     expect(p.units[0]!.status).toBe("failed");
     expect(p.steps.map((s) => s.label)).toEqual(["runner crashed"]);
-    expect(p.annotations).toEqual([{ kind: "error", unit_id: null, step_label: "runner crashed", lines: ["bug"] }]);
+    expect(p.annotations).toEqual([{ kind: "error", unit_id: null, step_label: "runner crashed", lines: ["bug"], blocked_units: [], blocked_by: [] }]);
   });
 
-  it("lists the steps of a run without a shape, a lost run's line, and nothing for a run in flight or never started", () => {
+  it("lists the steps of a run without a shape, and none for a run in flight, lost or never started", () => {
     const old = buildIngestRunPipeline(row([{ label: "fetch", ok: true, seconds: 2 }], null, "done"));
     expect([old.layout, old.steps.map((s) => s.label), old.units, old.stages]).toEqual(["steps", ["fetch"], [], []]);
     const lost = buildIngestRunPipeline(row(null, null, "lost"));
-    expect(lost.steps).toEqual([{ label: "nightly run — no heartbeat", ok: false, timed_out: false, seconds: null, problems: [], notices: [] }]);
+    expect([lost.steps, lost.annotations, lost.run.error]).toEqual([[], [], "no heartbeat"]);
+    // A failed report with no steps and no error keeps the line that stands for it.
+    expect(buildIngestRunPipeline(row(null, null, "failed")).steps.map((s) => s.label)).toEqual(["runner reported no steps (exit 1)"]);
     expect(buildIngestRunPipeline(row(null, null, "requested")).steps).toEqual([]);
     expect(buildIngestRunPipeline(row(null, null, "not_started")).annotations).toEqual([]);
   });

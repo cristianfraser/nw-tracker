@@ -3322,6 +3322,10 @@
         "en": "Did not start",
         "es": "No empezó"
       },
+      "notStartedN": {
+        "en": "{{n}} did not start",
+        "es": "{{n}} no empezaron"
+      },
       "waitedFor": {
         "en": "waited for {{names}}",
         "es": "esperaba a {{names}}"

@@ -250,15 +250,20 @@ export interface IngestRunPipelineEdge {
 }
 
 /**
- * A line the run view lists above the graph, in declared order: a failed or timed-out step's
- * problems, a step's notices, a blocked unit. `lines` holds every stored line (the view clips).
+ * A line the run view lists above the graph: each failed or timed-out step's problems and each
+ * step's notices in declared order, then ONE line for every unit that did not start. `lines` holds
+ * every stored line (the view clips).
  */
 export interface IngestRunPipelineAnnotation {
   kind: "error" | "timed_out" | "notice" | "blocked";
-  /** Null for a step outside the units (the runner's own crash line). */
+  /** The step's unit, or the first unit that did not start; null for a step outside the units (the runner's crash line). */
   unit_id: string | null;
   step_label: string | null;
   lines: string[];
+  /** `blocked`: every unit that did not start, declared order; else empty. */
+  blocked_units: string[];
+  /** `blocked`: the units that failed and held them, declared order; else empty. */
+  blocked_by: string[];
 }
 
 /**

@@ -110,7 +110,8 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
   const steps = p ? allSteps(p) : [];
   const failed = steps.filter((s) => !s.ok).length;
   const withNotices = steps.filter((s) => s.notices.length > 0).length;
-  const counts: ReactNode[] = p
+  // A run with no steps (in flight, lost, never started) has nothing to count.
+  const counts: ReactNode[] = p && steps.length > 0
     ? [
         <span key="n">{t("importSync.pipeline.steps", { n: formatGroupedDecimal(steps.length, 0) })}</span>,
         failed ? (
@@ -248,9 +249,14 @@ function Annotations({
   const row = (a: IngestRunPipelineAnnotation, i: number) => {
     const unit = a.unit_id != null ? unitById.get(a.unit_id) : undefined;
     const icon: IconStatus = a.kind === "error" ? "failed" : a.kind;
-    const step = a.kind === "blocked" ? (unit?.label ?? "") : (a.step_label ?? "");
-    const where = a.kind === "blocked" ? t("importSync.pipeline.notStarted") : (unit?.label ?? t("importSync.pipeline.runner"));
-    const why = a.kind === "blocked" && unit ? blockedWhy(t, unit, unitById) : (a.lines[0] ?? "");
+    const blocked = a.kind === "blocked";
+    const step = blocked ? t("importSync.pipeline.notStartedN", { n: formatGroupedDecimal(a.blocked_units.length, 0) }) : (a.step_label ?? "");
+    const where = blocked
+      ? a.blocked_by.length
+        ? t("importSync.pipeline.waitedFor", { names: unitNames(a.blocked_by, unitById) })
+        : t("importSync.pipeline.waitedUnknown")
+      : (unit?.label ?? t("importSync.pipeline.runner"));
+    const why = blocked ? unitNames(a.blocked_units, unitById) : (a.lines[0] ?? "");
     const more = a.kind === "blocked" ? 0 : Math.max(0, a.lines.length - 1);
     const content = (
       <>
@@ -267,7 +273,7 @@ function Annotations({
       <button
         key={i}
         type="button"
-        className={cn(styles.annRow, unit.id === selected && styles.annRowSel)}
+        className={cn(styles.annRow, (unit.id === selected || (selected != null && a.blocked_units.includes(selected))) && styles.annRowSel)}
         onClick={() => onSelect(unit.id)}
       >
         {content}

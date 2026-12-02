@@ -1096,6 +1096,7 @@
       "close": "Close",
       "annotations": "Annotations",
       "notStarted": "Did not start",
+      "notStartedN": "{{n}} did not start",
       "waitedFor": "waited for {{names}}",
       "waitedUnknown": "a job before it failed",
       "runner": "Runner",

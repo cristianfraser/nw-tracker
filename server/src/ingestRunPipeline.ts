@@ -55,11 +55,13 @@ function runSeconds(row: IngestRunRow): number | null {
 }
 
 /**
- * The steps the view lists: none for a run in flight, a skipped slot or a run the service never
- * took (`not_started`: its `error` says why), else the report's (or the line standing for a lost run).
+ * The steps the view lists: the report's. None for a run in flight or a skipped slot, nor for one
+ * that reported nothing but has its `error` (lost, never started: the pane shows the error itself);
+ * a run that reported no steps and no error gets the line that stands for it.
  */
 function reportSteps(row: IngestRunRow): DailyRunStep[] {
-  if (row.status === "requested" || row.status === "skipped" || (row.status === "not_started" && row.steps_json == null)) return [];
+  if (row.status === "requested" || row.status === "skipped") return [];
+  if (row.steps_json == null && row.error != null) return [];
   return ingestRunReportSteps(row);
 }
 
@@ -67,9 +69,9 @@ function stepAnnotations(steps: readonly DailyRunStep[], unitId: string | null):
   const out: IngestRunPipelineAnnotation[] = [];
   for (const s of steps) {
     if (!s.ok) {
-      out.push({ kind: s.timed_out ? "timed_out" : "error", unit_id: unitId, step_label: s.label, lines: s.problems ?? [] });
+      out.push({ kind: s.timed_out ? "timed_out" : "error", unit_id: unitId, step_label: s.label, lines: s.problems ?? [], blocked_units: [], blocked_by: [] });
     }
-    if (s.notices?.length) out.push({ kind: "notice", unit_id: unitId, step_label: s.label, lines: s.notices });
+    if (s.notices?.length) out.push({ kind: "notice", unit_id: unitId, step_label: s.label, lines: s.notices, blocked_units: [], blocked_by: [] });
   }
   return out;
 }
@@ -139,7 +141,6 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
     counts[st] += 1;
     const blockedBy = st === "blocked" ? u.after.filter((a) => BAD.has(status.get(a)!)) : [];
     annotations.push(...stepAnnotations(own, u.id));
-    if (st === "blocked") annotations.push({ kind: "blocked", unit_id: u.id, step_label: null, lines: [] });
     return {
       id: u.id,
       label: u.label,
@@ -154,6 +155,19 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
     };
   });
   annotations.push(...stepAnnotations(loose, null));
+  // Every unit that did not start is one line: the failed units that held them, and their names.
+  const blocked = units.filter((u) => u.status === "blocked");
+  if (blocked.length > 0) {
+    const causes = new Set(blocked.flatMap((u) => u.blocked_by).filter((id) => status.get(id) !== "blocked"));
+    annotations.push({
+      kind: "blocked",
+      unit_id: blocked[0]!.id,
+      step_label: null,
+      lines: [],
+      blocked_units: blocked.map((u) => u.id),
+      blocked_by: declared.map((u) => u.id).filter((id) => causes.has(id)),
+    });
+  }
 
   const stages = INGEST_RUN_STAGES.flatMap((stage) => {
     const ids = declared.filter((u) => u.stage === stage).map((u) => u.id);
