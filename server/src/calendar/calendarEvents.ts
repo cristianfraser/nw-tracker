@@ -661,13 +661,16 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
  * Each card close of the month in progress before today, from the cached billing detail's closed
  * facturaciones (never the open one, which `cardCloseEvents` places from today on): on its close
  * day, its billed total as an informational amount — `estimated` for a provisional close the bank
- * has not stated a total for. Cards that stopped billing keep the closes they had.
+ * has not stated a total for. A card that stopped billing is skipped, as the forward builders skip
+ * it: its last month on file is two cycles back or more (`cardStoppedBilling`), so it closed
+ * nothing this month, and building its billing detail would find nothing.
  */
 export function closedFacturacionEvents(today: string, range: CalendarRange): CalendarEvent[] {
   const w = happenedWindow(today, range);
   if (!w) return [];
   const out: CalendarEvent[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
+    if (cardStoppedBilling(accountId)) continue;
     const frame = cardBillingCurrency(accountId);
     for (const f of billingDetailCacheForAccount(accountId).facturaciones) {
       if (f.is_open_month || f.is_next_cycle) continue;
@@ -705,11 +708,16 @@ const receivedPayslipsStmt = db.prepare<
     ORDER BY paid_on, p.id`
 );
 
+const payslipOfMovementStmt = db.prepare<[number], { id: number }>(`SELECT id FROM payroll_work_earnings WHERE movement_id = ?`);
+
 /**
  * Each salary of the month in progress on the day its net landed: a payslip on file by the credit
  * linked to it (its wire's day for a dollar pay), its net as printed; before the payslip is filed,
  * the projection's own match (`income_projection.salaries[].received`: the credit, its day and its
- * own amount), under the expected salary's key. Never re-matched here.
+ * own amount), under the expected salary's key. Never re-matched here. A projected salary whose
+ * credit a payslip already claims is that payslip's (with several employers in a month the
+ * projection may not see that payslip as the regime's: another printed name, no RUT), so the money
+ * shows once, as the payslip states it.
  */
 export function receivedSalaryEvents(today: string, range: CalendarRange): CalendarEvent[] {
   const w = happenedWindow(today, range);
@@ -737,6 +745,7 @@ export function receivedSalaryEvents(today: string, range: CalendarRange): Calen
   for (const s of projection?.salaries ?? []) {
     const r = s.received;
     if (r == null || r.on < w.from || r.on > w.to) continue;
+    if (payslipOfMovementStmt.get(r.movement_id)) continue;
     const key = `salary|${s.regime_ids.join(",")}|${s.jurisdiction === "us" ? s.expected_on : projection!.period_month}`;
     out.push(
       doneEvent({

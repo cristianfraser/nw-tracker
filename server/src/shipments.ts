@@ -461,7 +461,7 @@ export type DeliveredShipment = {
   /** The day it arrived (a mail's day when a delivered mail closed it). */
   delivered_on: string;
   closed_by: "mail" | "carrier" | "hand";
-  /** The first day of the latest reading when it is not the day it arrived (it came early or late), else null. */
+  /** The first day of the latest reading when it arrived outside that reading's days (early or late), else null. */
   previous_date: string | null;
 };
 
@@ -473,7 +473,8 @@ export function listDeliveredShipments(from: string, to: string): DeliveredShipm
   const rows = db
     .prepare(
       `SELECT s.id, s.label, s.delivered_on, s.closed_by, o.store,
-              (SELECT r.date_from FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_from
+              (SELECT r.date_from FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_from,
+              (SELECT r.date_to FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_to
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id
         WHERE s.state = 'delivered' AND s.delivered_on BETWEEN ? AND ?
         ORDER BY s.delivered_on, s.id`
@@ -485,6 +486,7 @@ export function listDeliveredShipments(from: string, to: string): DeliveredShipm
     closed_by: DeliveredShipment["closed_by"];
     store: PurchaseStore;
     shown_from: string | null;
+    shown_to: string | null;
   }[];
   return rows.map((r) => ({
     id: r.id,
@@ -493,6 +495,8 @@ export function listDeliveredShipments(from: string, to: string): DeliveredShipm
     label: r.label,
     delivered_on: r.delivered_on,
     closed_by: r.closed_by,
-    previous_date: r.shown_from != null && r.shown_from !== r.delivered_on ? r.shown_from : null,
+    // Inside a range it was promised for, it came on time: no earlier day to show.
+    previous_date:
+      r.shown_from != null && r.shown_to != null && (r.delivered_on < r.shown_from || r.delivered_on > r.shown_to) ? r.shown_from : null,
   }));
 }

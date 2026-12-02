@@ -69,7 +69,8 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
   const { t } = useTranslation();
   if (event.amount == null) return null;
   const hints: string[] = [];
-  if (event.kind === "card_close") hints.push(t("calendar.closeBillSoFar"));
+  // A close still ahead shows the bill so far; one that happened, what it billed.
+  if (event.kind === "card_close" && event.status !== "done") hints.push(t("calendar.closeBillSoFar"));
   if (event.detail?.kind === "cuotas_only") hints.push(t("calendar.cuotasOnlyHint"));
   if (event.amount_certainty === "estimated") hints.push(t("calendar.estimatedHint"));
   if (event.amount_certainty === "expected") hints.push(t("calendar.expectedHint"));
