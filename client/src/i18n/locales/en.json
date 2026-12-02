@@ -1067,6 +1067,50 @@
       "factPublisher": "Publisher"
     },
     "ingestRunsTitle": "Daily and hourly polls",
+    "pipeline": {
+      "stages": {
+        "start": "Start",
+        "feeds": "Feeds",
+        "settle": "Settle",
+        "brokers": "Brokers",
+        "close": "Close"
+      },
+      "status": {
+        "ok": "ok",
+        "failed": "failed",
+        "timed_out": "timed out",
+        "blocked": "did not start",
+        "idle": "idle"
+      },
+      "steps": "{{n}} steps",
+      "failedN": "{{n}} failed",
+      "noneFailed": "none failed",
+      "withNotices": "{{n}} with notices",
+      "noticesN": "{{n}} notice(s)",
+      "errorsN": "{{n}} error(s)",
+      "durSec": "{{s}} s",
+      "durMinSec": "{{m}} min {{s}} s",
+      "durHourMin": "{{h}} h {{m}} min",
+      "reason": "Reason",
+      "requested": "Requested",
+      "close": "Close",
+      "annotations": "Annotations",
+      "notStarted": "Did not start",
+      "waitedFor": "waited for {{names}}",
+      "waitedUnknown": "a job before it failed",
+      "runner": "Runner",
+      "idleList": "Idle: {{names}}",
+      "after": "after",
+      "legendWaits": "waits for",
+      "legendBlocked": "did not start",
+      "pickJob": "Pick a job in the graph to see its steps.",
+      "nothingToDo": "Nothing to do this run.",
+      "running": "Running: the pipeline shows once the run reports.",
+      "noSteps": "No steps reported.",
+      "moreLines": "+{{n}} more",
+      "fewerLines": "show less",
+      "outsideJobs": "Outside the jobs"
+    },
     "ingest": {
       "demoGenerated": "On the demo the ingest service does not run: this history was generated from the demo's own documents.",
       "schedulerOff": "The ingest scheduler is off on this server instance: runs can only be started from the primary one.",
@@ -1089,12 +1133,7 @@
       "never": "never",
       "runNow": "Run now",
       "runNowPending": "Starting…",
-      "nextAt": "next {{time}}",
-      "factReason": "Why",
-      "factRequested": "Requested",
-      "factFinished": "Finished",
-      "factFailedSteps": "Failed",
-      "factError": "Error"
+      "nextAt": "next {{time}}"
     },
     "jobs": {
       "title": "Queue",

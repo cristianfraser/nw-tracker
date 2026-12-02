@@ -3221,6 +3221,164 @@
       "en": "Daily and hourly polls",
       "es": "Consultas diarias y horarias"
     },
+    "pipeline": {
+      "stages": {
+        "start": {
+          "en": "Start",
+          "es": "Inicio"
+        },
+        "feeds": {
+          "en": "Feeds",
+          "es": "Fuentes"
+        },
+        "settle": {
+          "en": "Settle",
+          "es": "Conciliación"
+        },
+        "brokers": {
+          "en": "Brokers",
+          "es": "Corredoras"
+        },
+        "close": {
+          "en": "Close",
+          "es": "Cierre"
+        }
+      },
+      "status": {
+        "ok": {
+          "en": "ok",
+          "es": "ok"
+        },
+        "failed": {
+          "en": "failed",
+          "es": "falló"
+        },
+        "timed_out": {
+          "en": "timed out",
+          "es": "tiempo agotado"
+        },
+        "blocked": {
+          "en": "did not start",
+          "es": "no empezó"
+        },
+        "idle": {
+          "en": "idle",
+          "es": "sin trabajo"
+        }
+      },
+      "steps": {
+        "en": "{{n}} steps",
+        "es": "{{n}} pasos"
+      },
+      "failedN": {
+        "en": "{{n}} failed",
+        "es": "{{n}} fallido(s)"
+      },
+      "noneFailed": {
+        "en": "none failed",
+        "es": "ninguno falló"
+      },
+      "withNotices": {
+        "en": "{{n}} with notices",
+        "es": "{{n}} con avisos"
+      },
+      "noticesN": {
+        "en": "{{n}} notice(s)",
+        "es": "{{n}} aviso(s)"
+      },
+      "errorsN": {
+        "en": "{{n}} error(s)",
+        "es": "{{n}} error(es)"
+      },
+      "durSec": {
+        "en": "{{s}} s",
+        "es": "{{s}} s"
+      },
+      "durMinSec": {
+        "en": "{{m}} min {{s}} s",
+        "es": "{{m}} min {{s}} s"
+      },
+      "durHourMin": {
+        "en": "{{h}} h {{m}} min",
+        "es": "{{h}} h {{m}} min"
+      },
+      "reason": {
+        "en": "Reason",
+        "es": "Motivo"
+      },
+      "requested": {
+        "en": "Requested",
+        "es": "Pedida"
+      },
+      "close": {
+        "en": "Close",
+        "es": "Cerrar"
+      },
+      "annotations": {
+        "en": "Annotations",
+        "es": "Anotaciones"
+      },
+      "notStarted": {
+        "en": "Did not start",
+        "es": "No empezó"
+      },
+      "waitedFor": {
+        "en": "waited for {{names}}",
+        "es": "esperaba a {{names}}"
+      },
+      "waitedUnknown": {
+        "en": "a job before it failed",
+        "es": "falló un trabajo anterior"
+      },
+      "runner": {
+        "en": "Runner",
+        "es": "Ejecutor"
+      },
+      "idleList": {
+        "en": "Idle: {{names}}",
+        "es": "Sin trabajo: {{names}}"
+      },
+      "after": {
+        "en": "after",
+        "es": "después de"
+      },
+      "legendWaits": {
+        "en": "waits for",
+        "es": "espera a"
+      },
+      "legendBlocked": {
+        "en": "did not start",
+        "es": "no empezó"
+      },
+      "pickJob": {
+        "en": "Pick a job in the graph to see its steps.",
+        "es": "Elige un trabajo en el grafo para ver sus pasos."
+      },
+      "nothingToDo": {
+        "en": "Nothing to do this run.",
+        "es": "Nada que hacer en esta corrida."
+      },
+      "running": {
+        "en": "Running: the pipeline shows once the run reports.",
+        "es": "En curso: el pipeline aparece cuando la corrida informe."
+      },
+      "noSteps": {
+        "en": "No steps reported.",
+        "es": "No se informaron pasos."
+      },
+      "moreLines": {
+        "en": "+{{n}} more",
+        "es": "+{{n}} más"
+      },
+      "fewerLines": {
+        "en": "show less",
+        "es": "mostrar menos"
+      },
+      "outsideJobs": {
+        "en": "Outside the jobs",
+        "es": "Fuera de los trabajos"
+      }
+    },
     "ingest": {
       "demoGenerated": {
         "en": "On the demo the ingest service does not run: this history was generated from the demo's own documents.",
@@ -3297,26 +3455,6 @@
       "nextAt": {
         "en": "next {{time}}",
         "es": "próxima {{time}}"
-      },
-      "factReason": {
-        "en": "Why",
-        "es": "Motivo"
-      },
-      "factRequested": {
-        "en": "Requested",
-        "es": "Pedida"
-      },
-      "factFinished": {
-        "en": "Finished",
-        "es": "Terminó"
-      },
-      "factFailedSteps": {
-        "en": "Failed",
-        "es": "Fallaron"
-      },
-      "factError": {
-        "en": "Error",
-        "es": "Error"
       }
     },
     "jobs": {

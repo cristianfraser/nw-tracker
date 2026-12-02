@@ -519,6 +519,15 @@ export function useIngestRunsStatus() {
   });
 }
 
+/** One run laid out as a pipeline (mounted only while its pane is open). A finished run never changes. */
+export function useIngestRunPipeline(id: number, status: string) {
+  return useQuery({
+    queryKey: queryKeys.ingestRunPipeline(id, status),
+    queryFn: () => api.ingestRunPipeline(id),
+    staleTime: status === "requested" ? 0 : Infinity,
+  });
+}
+
 export function useStartIngestRunMutation() {
   const queryClient = useQueryClient();
   return useMutation({

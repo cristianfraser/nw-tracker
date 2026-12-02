@@ -1067,6 +1067,50 @@
       "factPublisher": "Publicación"
     },
     "ingestRunsTitle": "Consultas diarias y horarias",
+    "pipeline": {
+      "stages": {
+        "start": "Inicio",
+        "feeds": "Fuentes",
+        "settle": "Conciliación",
+        "brokers": "Corredoras",
+        "close": "Cierre"
+      },
+      "status": {
+        "ok": "ok",
+        "failed": "falló",
+        "timed_out": "tiempo agotado",
+        "blocked": "no empezó",
+        "idle": "sin trabajo"
+      },
+      "steps": "{{n}} pasos",
+      "failedN": "{{n}} fallido(s)",
+      "noneFailed": "ninguno falló",
+      "withNotices": "{{n}} con avisos",
+      "noticesN": "{{n}} aviso(s)",
+      "errorsN": "{{n}} error(es)",
+      "durSec": "{{s}} s",
+      "durMinSec": "{{m}} min {{s}} s",
+      "durHourMin": "{{h}} h {{m}} min",
+      "reason": "Motivo",
+      "requested": "Pedida",
+      "close": "Cerrar",
+      "annotations": "Anotaciones",
+      "notStarted": "No empezó",
+      "waitedFor": "esperaba a {{names}}",
+      "waitedUnknown": "falló un trabajo anterior",
+      "runner": "Ejecutor",
+      "idleList": "Sin trabajo: {{names}}",
+      "after": "después de",
+      "legendWaits": "espera a",
+      "legendBlocked": "no empezó",
+      "pickJob": "Elige un trabajo en el grafo para ver sus pasos.",
+      "nothingToDo": "Nada que hacer en esta corrida.",
+      "running": "En curso: el pipeline aparece cuando la corrida informe.",
+      "noSteps": "No se informaron pasos.",
+      "moreLines": "+{{n}} más",
+      "fewerLines": "mostrar menos",
+      "outsideJobs": "Fuera de los trabajos"
+    },
     "ingest": {
       "demoGenerated": "En la demo no corre el servicio de ingesta: este historial se generó a partir de los propios documentos de la demo.",
       "schedulerOff": "El programador de ingesta está apagado en esta instancia del servidor: las corridas solo se pueden iniciar desde la principal.",
@@ -1089,12 +1133,7 @@
       "never": "nunca",
       "runNow": "Correr ahora",
       "runNowPending": "Iniciando…",
-      "nextAt": "próxima {{time}}",
-      "factReason": "Motivo",
-      "factRequested": "Pedida",
-      "factFinished": "Terminó",
-      "factFailedSteps": "Fallaron",
-      "factError": "Error"
+      "nextAt": "próxima {{time}}"
     },
     "jobs": {
       "title": "Cola",

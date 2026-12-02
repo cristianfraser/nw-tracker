@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateResources, resources } from "../../queries/resources";
@@ -9,6 +9,7 @@ import { DEMO_BUILD } from "../../dashboardPath";
 import { useStartIngestRunMutation } from "../../queries/hooks";
 import { loadableClass } from "../ui/Loadable";
 import { OpenRow, OpenRows, RowFacts, StatusWord, type StatusTone } from "../ui/OpenRows";
+import { IngestRunPipelinePane } from "./IngestRunPipelinePane";
 import { formatWhen } from "../../storedInstant";
 import styles from "./SyncLogStatusPanel.module.css";
 
@@ -30,7 +31,8 @@ const LIVE_SCHEDULE = !DEMO_BUILD;
  * either now instead of waiting for its slot — a statement mail that just landed. The run is
  * queued (docs/job-queue-plan.md) and starts as soon as the ingest service is free; the server
  * decides what it carries. One line per run (when it last ran, its outcome, its next slot) that
- * opens into the latest run's detail.
+ * opens into the latest run's pipeline (`IngestRunPipelinePane`), one run at a time; a kind that
+ * never ran opens into its next slot.
  */
 export function IngestRunsPanel({
   status,
@@ -42,6 +44,7 @@ export function IngestRunsPanel({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const startRun = useStartIngestRunMutation();
+  const [openKind, setOpenKind] = useState<string | null>(null);
 
   // A run that finishes has imported data: refetch every page's queries, as on the day rollover.
   const inFlightId = status?.in_flight?.id ?? null;
@@ -75,6 +78,8 @@ export function IngestRunsPanel({
           return (
             <OpenRow
               key={row.kind}
+              open={openKind === row.kind}
+              onOpenChange={(open) => setOpenKind(open ? row.kind : null)}
               lead={latest ? formatWhen(latest.finished_at ?? latest.requested_at) : "—"}
               title={t(`importSync.ingest.kinds.${row.kind}`)}
               status={
@@ -103,21 +108,11 @@ export function IngestRunsPanel({
                 ) : null
               }
             >
-              {/* The demo has no next slot: a kind that never ran has nothing to open. */}
-              {latest || LIVE_SCHEDULE ? (
-                <RowFacts
-                  facts={[
-                    [t("importSync.ingest.factReason"), latest?.reason],
-                    [t("importSync.ingest.factRequested"), latest?.requested_at ? formatWhen(latest.requested_at) : null],
-                    [t("importSync.ingest.factFinished"), latest?.finished_at ? formatWhen(latest.finished_at) : null],
-                    [
-                      t("importSync.ingest.factFailedSteps"),
-                      latest?.failed_steps ? t("importSync.ingest.failedSteps", { n: latest.failed_steps }) : null,
-                    ],
-                    [t("importSync.ingest.factError"), latest?.error],
-                    [t("importSync.ingest.colNext"), LIVE_SCHEDULE ? formatWhen(row.next_slot_at) : null],
-                  ]}
-                />
+              {latest ? (
+                <IngestRunPipelinePane run={latest} onClose={() => setOpenKind(null)} />
+              ) : LIVE_SCHEDULE ? (
+                // The demo has no next slot: a kind that never ran has nothing to open there.
+                <RowFacts facts={[[t("importSync.ingest.colNext"), formatWhen(row.next_slot_at)]]} />
               ) : null}
             </OpenRow>
           );

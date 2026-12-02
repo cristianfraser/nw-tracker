@@ -85,6 +85,8 @@ export function OpenRow({
   action,
   children,
   defaultOpen = false,
+  open: openProp,
+  onOpenChange,
   anchorId,
 }: {
   lead?: ReactNode;
@@ -97,10 +99,18 @@ export function OpenRow({
   action?: ReactNode;
   children?: ReactNode;
   defaultOpen?: boolean;
+  /** Controlled: the list decides which row is open (one at a time, a close button inside the body). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** The row's element id, for a link that jumps to it. */
   anchorId?: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setOpenState(next);
+    onOpenChange?.(next);
+  };
   const id = useId();
   const openable = children != null && children !== false;
   const isOpen = openable && open;
@@ -154,7 +164,7 @@ export function OpenRow({
             aria-controls={isOpen ? `${id}-body` : undefined}
             aria-labelledby={cn(`${id}-title`, hasStatus && `${id}-status`, hasLead && `${id}-lead`)}
             aria-describedby={showFirst ? `${id}-first` : undefined}
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => setOpen(!open)}
           >
             {cells}
           </button>

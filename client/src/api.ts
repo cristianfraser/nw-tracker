@@ -952,6 +952,7 @@ export const api = {
       body: JSON.stringify({ source }),
     }),
   ingestRunsStatus: () => j<import("./types").IngestRunsStatusResponse>("/api/import-sync/ingest-runs"),
+  ingestRunPipeline: (id: number) => j<import("./types").IngestRunPipelineResponse>(`/api/import-sync/ingest-runs/${id}/pipeline`),
   startIngestRun: (kind: import("./types").IngestRunKind) =>
     j<import("./types").IngestRunsStatusResponse>("/api/import-sync/ingest-runs", {
       method: "POST",

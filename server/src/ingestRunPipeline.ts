@@ -144,6 +144,7 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
       id: u.id,
       label: u.label,
       stage: u.stage,
+      after: u.after,
       status: st,
       seconds: own.length > 0 ? own.reduce((n, s) => n + (s.seconds ?? 0), 0) : null,
       steps: own.map(pipelineStep),

@@ -220,6 +220,8 @@ export interface IngestRunPipelineUnit {
   /** Stored English, like the step labels. */
   label: string;
   stage: IngestRunStage;
+  /** The units it waits for, as the poll declared them. */
+  after: string[];
   status: IngestRunPipelineUnitStatus;
   /** Its steps' seconds added up; null when it ran none. */
   seconds: number | null;

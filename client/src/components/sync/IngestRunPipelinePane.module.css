@@ -1,0 +1,611 @@
+/* One ingest run as a CI pipeline (IngestRunPipelinePane.tsx; docs/mockups/run-pipeline R2a): a
+   sunken pane under its run's row, with its own bar and close button, so it reads as the row's
+   detail and never as another section of the page. Colour only on status icons, a failed job's
+   edge and the figures that are wrong. Container `run-pipeline`: under 46rem the graph gives way
+   to a list of the jobs by stage. */
+.pane {
+  --run-warn: #f59e0b;
+  --run-sunken: #0f141b;
+  --run-line: rgba(42, 53, 68, 0.6);
+  margin: 0.15rem 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--run-sunken);
+  font-size: var(--font-size-prose);
+  line-height: 1.45;
+}
+
+@media (min-width: 601px) {
+  .pane {
+    margin-left: 1.25rem;
+  }
+}
+
+.icon {
+  flex: none;
+  display: block;
+}
+.icon_ok {
+  color: var(--positive);
+}
+.icon_failed {
+  color: var(--negative);
+}
+.icon_timed_out {
+  color: var(--run-warn);
+}
+.icon_blocked,
+.icon_idle {
+  color: #6b7686;
+}
+.icon_notice {
+  color: var(--accent);
+}
+.neg,
+.text_failed {
+  color: var(--negative);
+}
+.text_timed_out {
+  color: var(--run-warn);
+}
+.pos {
+  color: var(--positive);
+}
+.info {
+  color: var(--accent);
+}
+.dot {
+  color: #4b5563;
+  margin: 0 0.45rem;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  color: #c9d1db;
+}
+
+/* The bar: counts, why and when the run was asked for, close. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.8rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-size-prose-sm);
+}
+.counts {
+  font-variant-numeric: tabular-nums;
+}
+.why {
+  color: var(--muted);
+  min-width: 0;
+}
+.k {
+  color: #6b7686;
+}
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-left: auto;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.close:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+.close:focus-visible {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 600px) {
+  .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .counts {
+    grid-column: 1;
+  }
+  .close {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .why {
+    grid-column: 1 / -1;
+  }
+}
+
+.body {
+  padding: 0.75rem 0.8rem 0.85rem;
+}
+@media (max-width: 600px) {
+  .body {
+    padding: 0.6rem 0.5rem 0.7rem;
+  }
+}
+.empty {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  color: var(--muted);
+  font-size: var(--font-size-prose-sm);
+}
+
+.r2 {
+  container: run-pipeline / inline-size;
+  display: grid;
+  gap: 0.75rem;
+}
+.wide {
+  display: grid;
+}
+.narrow {
+  display: none;
+}
+@container run-pipeline (max-width: 46rem) {
+  .wide {
+    display: none;
+  }
+  .narrow {
+    display: block;
+  }
+}
+
+/* Annotations */
+.ann {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.annHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  background: var(--surface);
+  font-weight: 600;
+  font-size: var(--font-size-prose-sm);
+  border-bottom: 1px solid var(--border);
+}
+.annCount {
+  font-weight: 400;
+  color: var(--muted);
+}
+.annRow {
+  display: grid;
+  grid-template-columns: 16px max-content max-content minmax(0, 1fr);
+  column-gap: 0.6rem;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.annRow {
+  cursor: pointer;
+}
+button.annRow:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+.annRow + .annRow {
+  border-top: 1px solid var(--run-line);
+}
+.annRowSel {
+  background: rgba(61, 156, 249, 0.07);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.annStep {
+  font-weight: 600;
+}
+.annWhere {
+  color: var(--muted);
+  font-size: var(--font-size-prose-sm);
+}
+.annWhy {
+  color: #c9d1db;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.annMore {
+  color: var(--muted);
+}
+@container run-pipeline (max-width: 44rem) {
+  .annRow {
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: 0.1rem;
+    align-items: start;
+  }
+  .annRow > .icon {
+    grid-row: 1 / span 3;
+    margin-top: 2px;
+  }
+  .annStep,
+  .annWhere,
+  .annWhy {
+    grid-column: 2;
+  }
+  .annWhy {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Graph */
+.graphWrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0c1016;
+  padding: 0.9rem 1rem 1rem;
+}
+.edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.edges path {
+  fill: none;
+  stroke: #3a4656;
+  stroke-width: 1.25;
+}
+.edges path.edgeBlocked {
+  stroke-dasharray: 3 3;
+  stroke: #4b5563;
+}
+.edges path.edgeSel {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.graph {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 2.2rem;
+}
+.col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.colHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  margin-bottom: 0.55rem;
+  min-height: 2.2em;
+}
+.colN {
+  font-variant-numeric: tabular-nums;
+}
+.colJobs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.colIdle {
+  margin-top: 0.6rem;
+  color: #6b7686;
+  font-size: var(--font-size-card-meta-sm);
+  line-height: 1.35;
+}
+.job {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.job:hover {
+  border-color: #3c4a5d;
+}
+/* Selection is a ring outside the box: the status edge (red, amber) stays visible. */
+.jobSel,
+.job:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.job_failed {
+  border-left: 2px solid var(--negative);
+}
+.job_timed_out {
+  border-left: 2px solid var(--run-warn);
+}
+.job_blocked {
+  background: transparent;
+  border-style: dashed;
+}
+.job_blocked .jobName {
+  color: var(--muted);
+}
+.jobTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.jobTop > .icon {
+  margin-top: 1px;
+}
+.jobName {
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.3;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.jobSub {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 0.5rem;
+  padding-left: 1.45rem;
+  min-width: 0;
+  font-size: var(--font-size-card-meta);
+}
+.jobDur {
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-left: auto;
+  padding-left: 0.3rem;
+}
+.jobBad {
+  color: var(--negative);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job_timed_out .jobBad {
+  color: var(--run-warn);
+}
+.jobMuted {
+  color: #6b7686;
+}
+.strip {
+  display: inline-flex;
+  gap: 2px;
+  flex: none;
+}
+.seg {
+  display: inline-block;
+  width: 6px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--positive);
+  opacity: 0.55;
+}
+.seg_failed {
+  background: var(--negative);
+  opacity: 1;
+}
+.seg_timed_out {
+  background: var(--run-warn);
+  opacity: 1;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.9rem;
+  margin: 0.5rem 0 0.75rem;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.legend .icon {
+  width: 13px;
+  height: 13px;
+}
+.lgLine {
+  display: inline-block;
+  width: 1.4rem;
+  border-top: 1.25px solid #4b5563;
+}
+.lgLineDash {
+  border-top-style: dashed;
+}
+
+/* A job's steps, as a job log lists them */
+.jpanel {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.jhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.jheadName {
+  font-weight: 600;
+}
+.jheadMeta {
+  color: var(--muted);
+  font-size: var(--font-size-prose-sm);
+}
+.jheadDur {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.step + .step {
+  border-top: 1px solid var(--run-line);
+}
+.stepLine {
+  display: grid;
+  grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) max-content;
+  column-gap: 0.6rem;
+  align-items: center;
+  padding: 0.4rem 0.75rem;
+}
+.stepLabel {
+  overflow-wrap: anywhere;
+}
+.stepBad .stepLabel {
+  font-weight: 600;
+}
+.stepReason {
+  font-size: var(--font-size-prose-sm);
+  min-width: 0;
+}
+.stepDur {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  font-variant-numeric: tabular-nums;
+}
+@container run-pipeline (max-width: 46rem) {
+  .stepLine {
+    grid-template-columns: 16px minmax(0, 1fr) max-content;
+  }
+  .stepReason {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+.lines {
+  list-style: none;
+  margin: 0 0.75rem 0.55rem 2.15rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--negative);
+  border-radius: 4px;
+  background: #0c1016;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  line-height: 1.55;
+  color: #c9d1db;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.linesNotice {
+  border-left-color: var(--accent);
+}
+@container run-pipeline (max-width: 46rem) {
+  .lines {
+    margin-left: 0.75rem;
+  }
+}
+.moreBtn {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.jempty {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0.75rem;
+  color: var(--muted);
+  font-size: var(--font-size-prose-sm);
+}
+
+/* Narrow: the jobs as a list by stage */
+.jlist {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.jlistStage {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.4rem 0.75rem;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.jl {
+  border-bottom: 1px solid var(--run-line);
+}
+.jlLine {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.jlLine .jobDur {
+  margin-left: auto;
+}
+.jl_failed > .jlLine {
+  box-shadow: inset 2px 0 0 var(--negative);
+}
+.jl_timed_out > .jlLine {
+  box-shadow: inset 2px 0 0 var(--run-warn);
+}
+.jl_blocked .jobName,
+.jl_idle .jobName {
+  color: var(--muted);
+}
+.jlBody {
+  border-top: 1px solid var(--run-line);
+  background: #0c1016;
+}
+.chev {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.chevOpen {
+  transform: rotate(90deg);
+}

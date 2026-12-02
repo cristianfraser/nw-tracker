@@ -107,6 +107,8 @@ export const queryKeys = {
   usageEndpointTrend: (key: string, days: number) => ["usage", "trend", key, days] as const,
   syncStatus: () => ["syncStatus"] as const,
   ingestRunsStatus: () => ["ingestRunsStatus"] as const,
+  /** One run's pipeline; keyed by its status too, so a run that finishes is fetched again. */
+  ingestRunPipeline: (id: number, status: string) => ["ingestRunPipeline", id, status] as const,
   jobQueue: () => ["jobQueue"] as const,
   liveQuotesStamp: () => ["liveQuotesStamp"] as const,
   importSyncDocumentCoverage: () => ["importSyncDocumentCoverage"] as const,
