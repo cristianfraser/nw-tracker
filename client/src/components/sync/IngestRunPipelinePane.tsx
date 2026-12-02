@@ -137,7 +137,7 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
     : [];
   return (
     <header className={styles.bar}>
-      <span className={styles.counts}>{joinDots(counts)}</span>
+      {counts.length > 0 ? <span className={styles.counts}>{joinDots(counts)}</span> : null}
       <span className={styles.why}>
         <span className={styles.k}>{t("importSync.pipeline.reason")}</span> {run.reason}
         {run.requested_at ? (
@@ -176,17 +176,21 @@ function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
   const unitById = new Map(p.units.map((u) => [u.id, u]));
 
   if (p.layout === "steps") {
-    if (p.run.status === "requested") return <p className={styles.empty}>{t("importSync.pipeline.running")}</p>;
+    if (p.run.status === "requested") return <p className={styles.note}>{t("importSync.pipeline.running")}</p>;
+    if (p.steps.length === 0) {
+      return (
+        <div className={styles.notes}>
+          {p.run.error ? <p className={styles.note}>{p.run.error}</p> : null}
+          <p className={styles.note}>{t("importSync.pipeline.noSteps")}</p>
+        </div>
+      );
+    }
     return (
       <div className={styles.r2}>
-        {p.run.error ? <p className={styles.empty}>{p.run.error}</p> : null}
-        {p.steps.length ? (
-          <div className={styles.jpanel}>
-            <StepList steps={p.steps} />
-          </div>
-        ) : (
-          <p className={styles.empty}>{t("importSync.pipeline.noSteps")}</p>
-        )}
+        {p.run.error ? <p className={styles.note}>{p.run.error}</p> : null}
+        <div className={styles.jpanel}>
+          <StepList steps={p.steps} />
+        </div>
       </div>
     );
   }
