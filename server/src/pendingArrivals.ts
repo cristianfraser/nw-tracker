@@ -446,7 +446,7 @@ export type LandedArrival = Omit<PendingArrivalDto, "status"> & {
  * Arrivals landed from `from` through `to` (ISO days, inclusive) by the day of the movement that
  * landed them (docs/calendar-plan.md §2.8), and how many landed rows of those days have no movement
  * on file (landed without one, or its movement re-imported away: `ON DELETE SET NULL`), counted by
- * their expected day — not listed, since nothing states the day they landed.
+ * the Chile day they were marked landed (`resolved_at`) — not listed, since no movement states it.
  */
 export function listLandedArrivals(from: string, to: string): { arrivals: LandedArrival[]; without_movement: number } {
   const rows = db
@@ -464,9 +464,16 @@ export function listLandedArrivals(from: string, to: string): { arrivals: Landed
     m_counter_amount: number | null;
     m_counter_currency: string | null;
   })[];
-  const { n } = db
-    .prepare(`SELECT COUNT(*) AS n FROM pending_arrivals WHERE state = 'landed' AND landed_movement_id IS NULL AND expected_on BETWEEN ? AND ?`)
-    .get(from, to) as { n: number };
+  const unmoored = db
+    .prepare(`SELECT resolved_at FROM pending_arrivals WHERE state = 'landed' AND landed_movement_id IS NULL`)
+    .all() as { resolved_at: string }[];
+  const n = unmoored.filter((r) => {
+    // `datetime('now')`: UTC, «YYYY-MM-DD HH:MM:SS».
+    const at = new Date(`${r.resolved_at.replace(" ", "T")}Z`);
+    if (Number.isNaN(at.getTime())) throw new Error(`pending arrival: resolved_at «${r.resolved_at}» is not a UTC datetime`);
+    const day = chileWallClockAt(at).ymd;
+    return day >= from && day <= to;
+  }).length;
   return {
     arrivals: rows.map((a) => ({
       id: a.id,

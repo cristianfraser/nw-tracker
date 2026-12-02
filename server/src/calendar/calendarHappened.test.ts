@@ -4,6 +4,7 @@ import type { CalendarDto, CalendarEventDto, UpcomingPaymentsDto } from "nw-trac
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { db } from "../db.js";
 import { insertMovement } from "../movementWrites.js";
+import { listLandedArrivals } from "../pendingArrivals.js";
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
 import { cardCloseEvents, closedFacturacionEvents } from "./calendarEvents.js";
 import { withUpcomingIncoming } from "./upcomingIncoming.js";
@@ -25,7 +26,10 @@ function allEvents(calendar: CalendarDto): CalendarEventDto[] {
   return calendar.months.flatMap((m) => m.days.flatMap((d) => d.events));
 }
 
-function insertShipment(ref: string, o: { state: "delivered" | "cancelled"; on: string | null; by: "mail" | "carrier" | "hand"; expected: string }): number {
+function insertShipment(
+  ref: string,
+  o: { state: "delivered" | "cancelled"; on: string | null; by: "mail" | "carrier" | "hand"; expected: string; expectedTo?: string }
+): number {
   const id = Number(
     db
       .prepare(
@@ -34,8 +38,8 @@ function insertShipment(ref: string, o: { state: "delivered" | "cancelled"; on: 
       .run(ids.order, ref, `vitest parcel ${ref}`, o.state, o.on, o.by).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO shipment_date_readings (shipment_id, source, source_ref, read_at, date_from, date_to, precision) VALUES (?, 'store_mail', ?, ?, ?, ?, 'day')`
-  ).run(id, `${TAG}-${ref}`, `${LAST_MONTH_DAY}T10:00:00Z`, o.expected, o.expected);
+    `INSERT INTO shipment_date_readings (shipment_id, source, source_ref, read_at, date_from, date_to, precision) VALUES (?, 'store_mail', ?, ?, ?, ?, ?)`
+  ).run(id, `${TAG}-${ref}`, `${LAST_MONTH_DAY}T10:00:00Z`, o.expected, o.expectedTo ?? o.expected, o.expectedTo ? "range" : "day");
   ids.shipments.push(id);
   return id;
 }
@@ -58,6 +62,7 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
   let byMail = 0;
   let cancelled = 0;
   let lastMonth = 0;
+  let onTimeInRange = 0;
   let landed = 0;
   let landedLastMonth = 0;
   let payslip = 0;
@@ -74,6 +79,8 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
     byMail = insertShipment("mail", { state: "delivered", on: TODAY, by: "mail", expected: TODAY });
     cancelled = insertShipment("cancelled", { state: "cancelled", on: null, by: "hand", expected: PAST_DAY });
     lastMonth = insertShipment("old", { state: "delivered", on: LAST_MONTH_DAY, by: "carrier", expected: LAST_MONTH_DAY });
+    // Promised for a range it arrived inside: on time, no earlier day to show.
+    onTimeInRange = insertShipment("range", { state: "delivered", on: TODAY, by: "carrier", expected: LAST_MONTH_DAY, expectedTo: addDaysIso(TODAY, 2) });
 
     const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as { id: number };
     ids.account = Number(
@@ -86,7 +93,8 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
     const oldMovement = insertMovement({ accountId: ids.account, amount: 5_000, currency: "clp", occurredOn: LAST_MONTH_DAY, note: "vitest happened old" });
     landed = insertArrival("landed", { state: "landed", movementId: movement, expectedOn: PAST_DAY });
     landedLastMonth = insertArrival("landed-old", { state: "landed", movementId: oldMovement, expectedOn: LAST_MONTH_DAY });
-    insertArrival("landed-no-movement", { state: "landed", movementId: null, expectedOn: PAST_DAY });
+    // Expected last month, marked landed now (today, Chile) with no movement: counted by the day it landed.
+    insertArrival("landed-no-movement", { state: "landed", movementId: null, expectedOn: LAST_MONTH_DAY });
     insertArrival("cancelled", { state: "cancelled", movementId: null, expectedOn: PAST_DAY });
 
     // A payslip on file whose pay landed on a past day (its wire's day; no movement linked).
@@ -126,6 +134,10 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
       date_certainty: "expected",
       detail: { previous_date: null },
     });
+    expect(eventsOn(calendar, TODAY).find((x) => x.key === `delivery|${onTimeInRange}`)).toMatchObject({
+      status: "done",
+      detail: { status: "delivered", previous_date: null },
+    });
     const keys = allEvents(calendar).map((x) => x.key);
     expect(keys).not.toContain(`delivery|${cancelled}`);
     expect(keys).not.toContain(`delivery|${lastMonth}`);
@@ -144,6 +156,8 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
     });
     expect(allEvents(calendar).map((x) => x.key)).not.toContain(`arrival|${landedLastMonth}`);
     expect(calendar.landed_without_movement).toBeGreaterThanOrEqual(1);
+    // Last month's window never counts it: it landed this month, whatever day it was expected.
+    expect(listLandedArrivals(LAST_MONTH_DAY, LAST_MONTH_DAY).without_movement).toBe(0);
     const day = calendar.months[0]!.days.find((d) => d.date === PAST_DAY)!;
     const arriving = day.events.filter((x) => x.counts_in_totals && x.direction === "in").reduce((a, x) => a + (x.amount_in_unit ?? 0), 0);
     expect(day.in_total).toBe(arriving);
