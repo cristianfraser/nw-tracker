@@ -1087,7 +1087,6 @@
       "noneFailed": "none failed",
       "withNotices": "{{n}} with notices",
       "noticesN": "{{n}} notice(s)",
-      "errorsN": "{{n}} error(s)",
       "durSec": "{{s}}s",
       "durMinSec": "{{m}}m {{s}}s",
       "durHourMin": "{{h}}h {{m}}m",

@@ -3286,10 +3286,6 @@
         "en": "{{n}} notice(s)",
         "es": "{{n}} aviso(s)"
       },
-      "errorsN": {
-        "en": "{{n}} error(s)",
-        "es": "{{n}} error(es)"
-      },
       "durSec": {
         "en": "{{s}}s",
         "es": "{{s}}s"

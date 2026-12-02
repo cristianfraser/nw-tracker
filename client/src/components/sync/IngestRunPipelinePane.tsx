@@ -197,6 +197,7 @@ function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
 
   return (
     <div className={styles.r2}>
+      <Annotations p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       <div className={styles.wide}>
         <Graph p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
         <Legend />
@@ -212,7 +213,6 @@ function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
       <div className={styles.narrow}>
         <JobList p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       </div>
-      <Annotations p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       {p.steps.length ? (
         <div className={styles.jpanel}>
           <div className={styles.jhead}>
@@ -288,27 +288,9 @@ function Annotations({
       </div>
     );
   };
+  // A quiet list above the graph, not a panel: the bar already counts the errors and notices.
   return (
-    <div className={styles.ann}>
-      <div className={styles.annHead}>
-        {t("importSync.pipeline.annotations")}
-        <span className={styles.annCount}>
-          {joinDots(
-            [
-              errors.length ? (
-                <span key="e" className={styles.neg}>
-                  {t("importSync.pipeline.errorsN", { n: formatGroupedDecimal(errors.length, 0) })}
-                </span>
-              ) : null,
-              notices.length ? (
-                <span key="n" className={styles.info}>
-                  {t("importSync.pipeline.noticesN", { n: formatGroupedDecimal(notices.length, 0) })}
-                </span>
-              ) : null,
-            ].filter(Boolean)
-          )}
-        </span>
-      </div>
+    <div className={styles.ann} role="group" aria-label={t("importSync.pipeline.annotations")}>
       {errors.map(row)}
       {notices.map((a, i) => row(a, errors.length + i))}
     </div>

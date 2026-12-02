@@ -165,63 +165,51 @@
   }
 }
 
-/* Annotations */
+/* Annotations: a tight list over the graph — no box, no rules between lines, smaller type — so
+   it reads as a summary of the run, below the selected job's panel in weight. Wide, the lines
+   share columns (subgrid); narrow, each line wraps under its icon. */
 .ann {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.annHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.75rem;
-  background: var(--surface);
-  font-weight: 600;
+  display: grid;
+  grid-template-columns: calc(13px + 0.35rem) max-content max-content minmax(0, 1fr);
+  column-gap: 0.5rem;
   font-size: var(--font-size-prose-sm);
-  border-bottom: 1px solid var(--border);
-}
-.annCount {
-  font-weight: 400;
-  color: var(--muted);
+  line-height: 1.35;
 }
 .annRow {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 16px max-content max-content minmax(0, 1fr);
-  column-gap: 0.6rem;
+  grid-template-columns: subgrid;
   align-items: center;
-  width: 100%;
   margin: 0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.15rem 0.35rem;
   border: 0;
+  border-radius: 4px;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
 }
+.annRow > .icon {
+  width: 13px;
+  height: 13px;
+}
 button.annRow {
   cursor: pointer;
 }
 button.annRow:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-.annRow + .annRow {
-  border-top: 1px solid var(--run-line);
+  background: rgba(255, 255, 255, 0.035);
 }
 .annRowSel {
-  background: rgba(61, 156, 249, 0.07);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: rgba(61, 156, 249, 0.08);
 }
 .annStep {
-  font-weight: 600;
+  font-weight: 500;
 }
 .annWhere {
   color: var(--muted);
-  font-size: var(--font-size-prose-sm);
 }
 .annWhy {
-  color: #c9d1db;
+  color: #b8c1cc;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -231,10 +219,13 @@ button.annRow:hover {
   color: var(--muted);
 }
 @container run-pipeline (max-width: 44rem) {
+  .ann {
+    grid-template-columns: calc(13px + 0.35rem) minmax(0, 1fr);
+  }
   .annRow {
-    grid-template-columns: 16px minmax(0, 1fr);
-    row-gap: 0.1rem;
+    row-gap: 0.05rem;
     align-items: start;
+    padding-block: 0.25rem;
   }
   .annRow > .icon {
     grid-row: 1 / span 3;
