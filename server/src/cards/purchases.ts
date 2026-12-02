@@ -34,7 +34,7 @@ import {
 } from "../ccInstallmentLineDedupe.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
 import { amountIsPrincipalOrOneCuota, installmentMerchantStemsMatch } from "../matching/installmentAmount.js";
-import { addCalendarMonths, normalizeMerchantText, parseDdMmYyToIso, parseYearMonth, stripBciTerminalSuffix, isCcUsdDebtAbonoMerchant } from "nw-tracker-contracts";
+import { addCalendarMonths, normalizeMerchantText, parseDdMmYyToIso, parseYearMonth, stripBciTerminalSuffix, isCcUsdDebtAbonoMerchant, isWebPasteCutOf } from "nw-tracker-contracts";
 import { paymentStatementMonthYm } from "./statementMonth.js";
 import { billingMonthContainingPurchase, lastPdfBillingMonthForAccount } from "./facturacion.js";
 
@@ -340,6 +340,19 @@ export function merchantsMatchForCrossDedupe(a: string | null | undefined, b: st
   const bb = normalizeBciMerchantForDedupe(b);
   if (ba && bb && ba === bb) return true;
   return installmentMerchantStemsMatch(a, b);
+}
+
+/**
+ * The same shop on a listing line and another listing's or a bucket line: equal, the 15-character
+ * cut a manual paste (or a pending row) prints of the full name, or the cross-import rule.
+ */
+export function merchantsSame(a: string | null | undefined, b: string | null | undefined): boolean {
+  const na = normalizeMerchantText(a);
+  const nb = normalizeMerchantText(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (isWebPasteCutOf(na, nb) || isWebPasteCutOf(nb, na)) return true;
+  return merchantsMatchForCrossDedupe(a, b);
 }
 
 // ---------------------------------------------------------------------------------------------

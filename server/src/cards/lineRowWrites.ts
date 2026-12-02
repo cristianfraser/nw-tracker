@@ -15,7 +15,8 @@
  * evidence it had staying on the flow as history when it came from another document
  * (`keepEvidenceAsHistory`); a one-shot line's flow then answers to the line's new key and follows
  * its most trusted evidence (`adoptFlow` → `refreshFlowFromEvidence`: the document's day, amount
- * and wording). The change log sees the update (the mark trigger logs the account's old and new
+ * and wording) — except a line under a cuota plan (a conversion leaves it on the plan's flow), whose
+ * flow keeps answering to the plan's key. The change log sees the update (the mark trigger logs the account's old and new
  * days). A cuota line's flow is its plan's: its evidence changes, the flow does not.
  *
  * **Fold** ({@link foldCardLineFlowInto}): a row that is the same charge as a kept row — its flow
@@ -110,6 +111,7 @@ const DOCUMENT_EVIDENCE_SQL = `
 type LineBefore = {
   id: number;
   account_id: number;
+  statement_id: number;
   flow_id: number | null;
   installment_flag: number;
   parser_row_id: string | null;
@@ -122,13 +124,20 @@ type LineBefore = {
 export function cardLineOnAccount(lineId: number, accountId: number): LineBefore {
   const row = db
     .prepare(
-      `SELECT l.id, s.account_id, l.flow_id, l.installment_flag, l.parser_row_id, l.transaction_date, l.posting_date, l.merchant
+      `SELECT l.id, s.account_id, l.statement_id, l.flow_id, l.installment_flag, l.parser_row_id, l.transaction_date, l.posting_date, l.merchant
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`
     )
     .get(lineId) as LineBefore | undefined;
   if (!row) throw new Error(`card line ${lineId}: gone`);
   if (row.account_id !== accountId) throw new Error(`card line ${lineId}: on account ${row.account_id}, not ${accountId}`);
   return row;
+}
+
+const selPlanOnFlow = db.prepare(`SELECT 1 FROM cc_installment_purchases WHERE flow_id = ? LIMIT 1`);
+
+/** Whether a cuota plan's flow is this one (its line is the plan's line). */
+function flowIsAPlans(flowId: number): boolean {
+  return selPlanOnFlow.get(flowId) != null;
 }
 
 function linePrKey(installment: boolean, parserRowId: string | null): string | null {
@@ -226,7 +235,9 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
   // into the kept line's flow (the kept flow's assignments win, the older arrival stays).
   foldRetiredFlowOfDocumentInto(doc.flow_id, "cc_statement_lines", accountId, doc.document_key);
   const installment = Number(row.installment_flag) === 1;
-  if (!installment && before.installment_flag !== 1) {
+  // A line under a cuota plan (a conversion leaves it on its plan's flow) is the plan's line: the
+  // flow answers to the plan's key (`installment:<id>`), which a re-key to the line's own would lose.
+  if (!installment && before.installment_flag !== 1 && !flowIsAPlans(before.flow_id)) {
     adoptFlow(
       { survivor: before.flow_id, arriving: before.flow_id },
       {

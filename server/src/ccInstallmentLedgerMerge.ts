@@ -46,6 +46,8 @@ import { planTruncatedMerchantDuplicateRemoval, type TruncatedMerchantDedupeSkip
 import { settleBucketsOfStatementsNotComing, type CcBucketsNotComingResult } from "./cards/bucketsNotComing.js";
 import { planRecurringPendingReplacement, type RecurringPendingResult } from "./ccRecurringPendingLines.js";
 import { replacePlantedPaymentLinesFromImport, type PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
+import type { ListingLinePlan, ListingLinePlanInput } from "./cards/listingLinePlan.js";
+import { assertListingLinePlanApplied } from "./cards/listingLinePlanApply.js";
 
 /** One line of an import with the statement it sits on. */
 export type CardStatementLineRef = { statement: CardCanonicalStatement; line: CardCanonicalLine };
@@ -553,14 +555,21 @@ export type CcBucketPassesResult = {
 export function runBucketPasses(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
-  listingBatchKind: string | null
+  listingBatchKind: string | null,
+  /**
+   * `cutNamePass: false` for a planned listing (`cards/listingLinePlan.ts`): the planner already
+   * paired every cut or pending re-listing with its line, so no line is removed for a fuller twin.
+   */
+  opts: { cutNamePass: boolean } = { cutNamePass: true }
 ): CcBucketPassesResult {
   const statementsNotComing = settleBucketsOfStatementsNotComing(accountId);
   const refused: RefusedPlanMerge[] = [];
   const apply = (plan: CardLinePlan): void => {
     refused.push(...applyCardLinePlanDetailed(accountId, plan).refused_plan_merges);
   };
-  const truncated = planTruncatedMerchantDuplicateRemoval(accountId);
+  const truncated = opts.cutNamePass
+    ? planTruncatedMerchantDuplicateRemoval(accountId)
+    : { deleteLineIds: [], carry: [], removed_pairs: [], skipped: [] };
   apply(truncated);
   const planted = listingBatchKind
     ? replacePlantedPaymentLinesFromImport(accountId, statements, listingBatchKind)
@@ -639,6 +648,12 @@ export function mergeListingStatements(
     listingBatchKind: string;
     /** The order it prints its lines in (`listingOrder.ts`). */
     listingOrder?: ListingOrder;
+    /**
+     * The listing line plan (`cards/listingLinePlan.ts`) with its input: the rows are restated,
+     * inserted or skipped as planned, the plan is held to what was written, and the cut-name pass
+     * does not run.
+     */
+    listingPlan?: { input: ListingLinePlanInput; plan: ListingLinePlan };
   }
 ): CcAccountImportMergeResult {
   return withCardLineSession(accountId, "this listing import", () => mergeInSession(accountId, statements, opts));
@@ -647,14 +662,18 @@ export function mergeListingStatements(
 function mergeInSession(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
-  opts: { listingBatchKind: string; listingOrder?: ListingOrder }
+  opts: { listingBatchKind: string; listingOrder?: ListingOrder; listingPlan?: { input: ListingLinePlanInput; plan: ListingLinePlan } }
 ): CcAccountImportMergeResult {
   // All writes in the card-line write's one transaction, so a mid-merge error leaves no partial
   // state and a retry is a true no-op.
   const statementsResult = importCcStatementsMerge(accountId, statements, {
     listingBatchKind: opts.listingBatchKind,
     ...(opts.listingOrder ? { listingOrder: opts.listingOrder } : {}),
+    ...(opts.listingPlan ? { listingPlan: new Map(opts.listingPlan.plan.rows.map((o) => [o.row_key, o])) } : {}),
   });
+  // The plan again, against what the apply wrote (row side, line side): a violation throws inside
+  // the card-line write, so nothing is written.
+  if (opts.listingPlan) assertListingLinePlanApplied(accountId, opts.listingPlan.input, opts.listingPlan.plan, statementsResult.row_line_ids);
   // A statement for a close the card feed already observed must bill exactly the feed's
   // SALDO INICIAL on the same date. Throws inside the transaction, so a disagreeing import writes nothing.
   assertFeedClosesMatchStatements(accountId);
@@ -671,7 +690,7 @@ function mergeInSession(
   // bank's own line for its day and pesos — which this write may have just landed. Pairing it here
   // teaches the branch's merchant string, so the next receipt at that store writes its own line.
   const grocery_branch_learning = learnGroceryBranchesFromCardLines(accountId);
-  const bucketPasses = runBucketPasses(accountId, statements, opts.listingBatchKind);
+  const bucketPasses = runBucketPasses(accountId, statements, opts.listingBatchKind, { cutNamePass: opts.listingPlan == null });
   const bucket = { ...bucketPasses, refused_plan_merges: [...overlapApplied.refused_plan_merges, ...bucketPasses.refused_plan_merges] };
   // Whatever this import added for past days invalidates the frozen daily stamps written after
   // it — a paste of last week's purchases must show up on those days, not as today's move.

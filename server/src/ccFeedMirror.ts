@@ -24,13 +24,13 @@
  *    deleting — a feed that lost half its rows is a scraper failure, not a day of voids.
  */
 import type { CardLinePlan } from "./cards/lineWriteSession.js";
+import { merchantsSame } from "./cards/purchases.js";
 import {
   bucketLineMatchesFeedLine,
   bucketLinePurchaseIso,
   listingLineAmount,
   listingLineCurrency,
   listOpenBucketLines,
-  merchantsSame,
   type CcOpenBucketLine,
 } from "./ccFeedCuotaPurchases.js";
 import { daysBetweenIso } from "nw-tracker-contracts";
@@ -139,9 +139,20 @@ export function planFeedMirror(
  */
 export function pairBucketWithFeed(
   accountId: number,
-  opts: { windowStartIso: string; currencies: ReadonlySet<string>; feedLines: readonly CcListingLine[] }
+  opts: {
+    windowStartIso: string;
+    currencies: ReadonlySet<string>;
+    feedLines: readonly CcListingLine[];
+    /**
+     * A planned listing's row → the line it stands on (`cards/listingLinePlan.ts`: restated,
+     * inserted, a planted charge it was skipped for): the pairing is the planner's, never re-matched,
+     * so the lines no row took are exactly the ones the planner left unpaired.
+     */
+    rowLines?: ReadonlyMap<CcListingLine, number>;
+  }
 ): { unlisted: CcOpenBucketLine[]; listedAs: Map<CcListingLine, CcOpenBucketLine> } {
-  const candidates = listOpenBucketLines(accountId).filter((line) => {
+  const bucket = listOpenBucketLines(accountId);
+  const candidates = bucket.filter((line) => {
     if (line.installment_flag) return false;
     // The lines of the proven currencies' buckets.
     if (!opts.currencies.has(line.bucket_currency)) return false;
@@ -150,6 +161,17 @@ export function pairBucketWithFeed(
     return iso != null && iso >= opts.windowStartIso;
   });
   const feed = opts.feedLines.filter((f) => opts.currencies.has(f.currency));
+  if (opts.rowLines) {
+    const byId = new Map(bucket.map((l) => [l.id, l]));
+    const listedAs = new Map<CcListingLine, CcOpenBucketLine>();
+    for (const f of feed) {
+      const id = opts.rowLines.get(f);
+      const line = id == null ? undefined : byId.get(id);
+      if (line) listedAs.set(f, line);
+    }
+    const listedIds = new Set([...listedAs.values()].map((l) => l.id));
+    return { unlisted: candidates.filter((line) => !listedIds.has(line.id) && !line.under_plan), listedAs };
+  }
   // Exact-date matches first, so a same-amount purchase a few days later can't steal the row; each
   // pass pairs the first fitting row (the feed's own order — not the nearest, kept as it was).
   let unlisted = [...candidates];
@@ -324,6 +346,8 @@ export function planOpenBucketMirror(
     windowStartIso: string;
     proof: FeedMirrorProof;
     feedLines: readonly CcListingLine[];
+    /** A planned listing's row → its line (`pairBucketWithFeed`). */
+    rowLines?: ReadonlyMap<CcListingLine, number>;
   }
 ): { result: CcFeedMirrorResult; plan: CardLinePlan; toAnnul: CcOpenBucketLine[] } {
   const currencies = new Set(Object.keys(opts.proof));
@@ -331,6 +355,7 @@ export function planOpenBucketMirror(
     windowStartIso: opts.windowStartIso,
     currencies,
     feedLines: opts.feedLines,
+    ...(opts.rowLines ? { rowLines: opts.rowLines } : {}),
   });
   assertMirrorWithinLimit(accountId, opts.windowStartIso, unlisted);
   const classified = classifyUnlistedLines(unlisted, opts.feedLines, {

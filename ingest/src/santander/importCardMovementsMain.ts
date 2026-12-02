@@ -80,6 +80,16 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): void {
           `fits planted line(s) ${r.planted_line_ids.join(", ")} — nothing replaced`
       );
     }
+    const plan = card.listing_plan;
+    for (const r of plan?.restated ?? []) {
+      console.log(`    line ${r.line_id} restated (${r.rule}): ${r.date} ${r.merchant} ${money(r.amount, r.currency)}`);
+    }
+    for (const a of plan?.ambiguous ?? []) {
+      console.log(`    AMBIGUOUS (${a.pass}): row(s) ${a.row_keys.join(", ")} vs line(s) ${a.line_ids.join(", ") || "—"} — nothing paired, rows written`);
+    }
+    for (const r of plan?.refused ?? []) {
+      console.log(`    REFUSED re-settlement of line ${r.line_id} by row ${r.row_key} (${r.reason})`);
+    }
     for (const r of card.removed_by_mirror ?? []) {
       console.log(
         `    no longer listed by the bank, removed: ${r.date} ${r.merchant} ` +

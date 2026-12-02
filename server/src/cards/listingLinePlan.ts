@@ -1,0 +1,485 @@
+/**
+ * The card listing-line planner (pure; the rule: `docs/listing-restate-plan.md` «Design»).
+ *
+ * A listing (the card feed today; every `insertLines` writer from wave 2) is the bank's whole
+ * unbilled list. Before anything is written, the planner says which line each listing row ends on:
+ *
+ *  - `restate`: a line on file is that row's purchase — it keeps its id, flow and arrival stamp and
+ *    takes the row's wording, day, amount, type and key (`restateCardLineRow`);
+ *  - `insert`: no purchase on file is that row — a new line, stamped as an arrival (and, when the row
+ *    is the re-listing of a standing annulment, the annulment's flow is handed to it afterwards);
+ *  - `skip`: the row writes nothing, for a named reason (a repeat inside the listing, a statement line
+ *    already holds it, a cuota plan on file is its purchase, a planted charge is its purchase, a hand
+ *    paste's cut row over a line holding the full name).
+ *
+ * **Pairing passes**, in this order; each claims on both sides (a row ends on one line, a line takes
+ * one row):
+ *
+ *  1. exact key (the row's one-shot key, `#dupN` by occurrence) over every line of the card — a
+ *     statement line holding it makes the row a `statement_line` skip; every exact-key holder is
+ *     claimed before any fuzzy pass runs;
+ *  2. lines under a cuota plan ↔ rows typed as cuota purchases (same currency and amount, matching
+ *     merchant, nearest day first within the restate window);
+ *  3. the same purchase reworded: same currency and amount, matching merchant (equal, the 15-character
+ *     cut, a pending authorization's short name on its day), the same listing type first, then any
+ *     type; nearest day first; then a peso row a statement line already holds (same day, amount and
+ *     merchant: the old fuzzy duplicate) is a `statement_line` skip;
+ *  4. a planted charge's later listing (`planted_charge` skip; the planted line stays as planted), a
+ *     standing annulment the row re-lists (the row is inserted and settles it), and a cuota plan on
+ *     file whose facts the row repeats (`plan_on_file` skip; only a plan whose own line no row of this
+ *     listing took);
+ *  5. only in a currency the listing proves complete: the same amount under another name
+ *     (`restatement`), then the same shop at another amount (`re_settlement`; a line split into
+ *     pieces refuses the pair, reported).
+ *
+ * Identical rows and identical lines form equivalence classes (same currency, amount, merchant text,
+ * day, type and role) that pair in order within a class — interchangeable, not ambiguous. Between
+ * classes a pass pairs only when the choice is mutual and unique (`mutual_unique`): anything else is
+ * real ambiguity, which pairs nothing — the rows are inserted, the lines stay for the mirror — and is
+ * reported. Never a guess, never a failure of the import.
+ *
+ * Then {@link assertListingLinePlanInvariant} holds the plan to the rule (row side, line side,
+ * nothing claimed twice); a violation throws, writing nothing: it can only be a planner bug.
+ */
+import { daysBetweenIso, dayWithinWindow, isWebPasteCutOf, normalizeMerchantText } from "nw-tracker-contracts";
+import { findPlanAmong, merchantsMatchForCrossDedupe, merchantsSame, type CardPlanForMatching } from "./purchases.js";
+import { isPendingAuthorizationOf } from "../ccTruncatedMerchantDedupe.js";
+import { sameCoin } from "../matching/money.js";
+
+// ── input ────────────────────────────────────────────────────────────────────────────────────────
+
+/** What a listing row is: a charge (a purchase), a credit or payment, a plan's prepayment. */
+export type ListingRowRole = "charge" | "credit" | "prepayment";
+
+/** One listing row, as the import would write it (stored amount, debt-positive). */
+export type ListingPlanRow = {
+  /** The row's one-shot key (`webPasteListingDedupeKeys`, `#dupN` by occurrence): its identity. */
+  key: string;
+  /** Every key a line on file may hold it by (the batch keys the import computes). */
+  keys: readonly string[];
+  /** Its bucket's statement key (`cardStatementKey`). */
+  statement_key: string;
+  /** Its bucket's billing month. */
+  bucket_month: string;
+  currency: string;
+  amount: number;
+  merchant: string;
+  /** Its ISO day. */
+  date: string;
+  /** The listing type: `cuota_comercio` / `precio_contado` for a cuota-typed row, else null (a plain row). */
+  type: string | null;
+  role: ListingRowRole;
+  /** Every key already taken by an earlier row of its bucket: the import drops it as a repeat. */
+  repeat: boolean;
+};
+
+/** What a line on file is to the planner. */
+export type ListingLineRole = "charge" | "credit" | "prepayment" | "planted_charge" | "planted_payment";
+
+/** A card line on file the listing can relate to. */
+export type ListingPlanFileLine = {
+  id: number;
+  statement_id: number;
+  /** An open listing bucket's line, or a closed document's (a statement — PDF, JSON — or an older paste): only an open bucket's line is restated. */
+  source: "listing" | "statement";
+  /** Its bucket's billing month (listing lines), else null. */
+  bucket_month: string | null;
+  /** An open bucket line of the listing's window (not stale, on/after the window start): fuzzy passes read only these. */
+  in_window: boolean;
+  dedupe_key: string | null;
+  currency: string;
+  amount: number;
+  merchant: string | null;
+  /** Its ISO purchase day, null when unreadable. */
+  date: string | null;
+  /** Its listing type (the stored cuota tag, else the type its raw text names), else null. */
+  type: string | null;
+  role: ListingLineRole;
+  /** On a cuota plan's flow: the plan's line. */
+  under_plan: boolean;
+  /** Split into pieces (a re-settlement at another amount would not fit them). */
+  has_pieces: boolean;
+  installment: boolean;
+};
+
+/** A standing annulment (`cc_annulled_purchases`) a row may re-list. */
+export type ListingPlanAnnulment = { id: number; currency: string; amount: number; merchant: string; purchase_date: string };
+
+export type ListingLinePlanInput = {
+  account_id: number;
+  /** The listing's rows, in print order. */
+  rows: readonly ListingPlanRow[];
+  lines: readonly ListingPlanFileLine[];
+  /** The card's plans as the line matchers read them (`listPlansForLineMatching`: with `own_line_ids`). */
+  plans: readonly CardPlanForMatching[];
+  annulments: readonly ListingPlanAnnulment[];
+  /** The currencies the listing proves complete (pass 5 runs only in these). */
+  proved_currencies: ReadonlySet<string>;
+  /** Days a restated row may be from its line (the feed mirror's window). */
+  window_days: number;
+  /** A planted charge's later listing: days after the planted day. */
+  planted_window: { daysBefore: number; daysAfter: number };
+  /** A hand paste: a row cut at 15 characters never restates a line holding the full name. */
+  paste: boolean;
+};
+
+// ── output ───────────────────────────────────────────────────────────────────────────────────────
+
+export type ListingRestateRule = "exact_key" | "plan_line" | "reworded" | "restatement" | "re_settlement";
+export type ListingSkipReason = "repeat" | "statement_line" | "plan_on_file" | "planted_charge" | "paste_cut_of_fuller";
+
+export type ListingRowOutcome =
+  | {
+      kind: "restate";
+      row_key: string;
+      line_id: number;
+      rule: ListingRestateRule;
+      /** The line stays on its own statement (a later bucket than the row's): null moves it to the row's bucket. */
+      keep_statement_id: number | null;
+    }
+  | { kind: "insert"; row_key: string; annulment_id: number | null }
+  | {
+      kind: "skip";
+      row_key: string;
+      reason: ListingSkipReason;
+      /** The line that holds the row (statement line, planted charge, the fuller line). */
+      line_id: number | null;
+      /** The plan the row is the purchase of (`plan_on_file`). */
+      plan_id: number | null;
+      /** A standing annulment the row re-lists, settled onto the plan (`plan_on_file`). */
+      annulment_id: number | null;
+    };
+
+export type ListingPlanAmbiguity = {
+  pass: "plan_line" | "reworded" | "planted_charge" | "annulment" | "restatement" | "re_settlement";
+  row_keys: string[];
+  line_ids: number[];
+};
+
+export type ListingLinePlan = {
+  /** One outcome per input row, in the input's order. */
+  rows: ListingRowOutcome[];
+  ambiguous: ListingPlanAmbiguity[];
+  /** Re-settlements refused: the line is split into pieces the new amount would not fit. */
+  refused: { row_key: string; line_id: number; reason: "pieces" }[];
+  /** In-window lines no row took (the mirror's to judge in a proved currency, kept otherwise). */
+  unpaired_line_ids: number[];
+};
+
+// ── pairing helpers ──────────────────────────────────────────────────────────────────────────────
+
+const norm = (m: string | null | undefined): string => normalizeMerchantText(m);
+
+function rowClass(r: ListingPlanRow): string {
+  return [r.currency, r.amount, norm(r.merchant), r.date, r.type ?? "", r.role].join("\t");
+}
+
+function lineClass(l: ListingPlanFileLine): string {
+  return [l.currency, l.amount, norm(l.merchant), l.date ?? "", l.type ?? "", l.role, l.under_plan ? 1 : 0, l.has_pieces ? 1 : 0].join("\t");
+}
+
+function groupBy<T>(items: readonly T[], key: (t: T) => string): T[][] {
+  const out = new Map<string, T[]>();
+  for (const t of items) {
+    const k = key(t);
+    const g = out.get(k);
+    if (g) g.push(t);
+    else out.set(k, [t]);
+  }
+  return [...out.values()];
+}
+
+/**
+ * One tier of a pass: rows and lines collapsed into classes of interchangeable members; a row class
+ * pairs with its line class when each is the other's only acceptable class (`mutual_unique`), its
+ * members zipped in order (rows in print order, lines in id order). Anything else that fits is
+ * ambiguous.
+ */
+export function pairInterchangeable<R, L>(
+  rows: readonly R[],
+  lines: readonly L[],
+  accepts: (r: R, l: L) => boolean,
+  classOf: { row: (r: R) => string; line: (l: L) => string }
+): { pairs: [R, L][]; ambiguous: { rows: R[]; lines: L[] }[] } {
+  const rowClasses = groupBy(rows, classOf.row);
+  const lineClasses = groupBy(lines, classOf.line);
+  const fits = rowClasses.map((rc) => lineClasses.filter((lc) => accepts(rc[0]!, lc[0]!)));
+  const wanted = new Map<L[], number>();
+  for (const f of fits) for (const lc of f) wanted.set(lc, (wanted.get(lc) ?? 0) + 1);
+  const pairs: [R, L][] = [];
+  const ambiguous: { rows: R[]; lines: L[] }[] = [];
+  rowClasses.forEach((rc, i) => {
+    const f = fits[i]!;
+    if (f.length === 0) return;
+    if (f.length > 1 || wanted.get(f[0]!) !== 1) {
+      ambiguous.push({ rows: rc, lines: f.flat() });
+      return;
+    }
+    const lc = f[0]!;
+    for (let k = 0; k < Math.min(rc.length, lc.length); k++) pairs.push([rc[k]!, lc[k]!]);
+  });
+  return { pairs, ambiguous };
+}
+
+/** Whether two merchant texts name one shop as listings render it: equal, the 15-character cut, the stem rule; a pending authorization's short name on its own day. */
+export function listingMerchantsMatch(a: string | null, b: string | null, sameDay: boolean): boolean {
+  if (merchantsSame(a, b)) return true;
+  return sameDay && (isPendingAuthorizationOf(a ?? "", b ?? "") || isPendingAuthorizationOf(b ?? "", a ?? ""));
+}
+
+const gapDays = (r: ListingPlanRow, l: { date: string | null }): number | null =>
+  l.date == null ? null : Math.abs(daysBetweenIso(l.date, r.date));
+
+// ── the planner ──────────────────────────────────────────────────────────────────────────────────
+
+export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
+  const W = input.window_days;
+  const outcome = new Map<ListingPlanRow, ListingRowOutcome>();
+  const claimed = new Set<number>();
+  const blockedRows = new Set<ListingPlanRow>();
+  const blockedLines = new Set<number>();
+  const ambiguous: ListingPlanAmbiguity[] = [];
+  const refused: ListingLinePlan["refused"] = [];
+  const annulmentOf = new Map<ListingPlanRow, number>();
+
+  const free = (r: ListingPlanRow) => !outcome.has(r) && !blockedRows.has(r);
+  const freeLine = (l: ListingPlanFileLine) => !claimed.has(l.id) && !blockedLines.has(l.id);
+  const keepStatement = (r: ListingPlanRow, l: ListingPlanFileLine): number | null =>
+    l.bucket_month != null && l.bucket_month > r.bucket_month ? l.statement_id : null;
+
+  const restate = (r: ListingPlanRow, l: ListingPlanFileLine, rule: ListingRestateRule): void => {
+    claimed.add(l.id);
+    if (input.paste && rule !== "exact_key" && isWebPasteCutOf(norm(r.merchant), norm(l.merchant))) {
+      outcome.set(r, { kind: "skip", row_key: r.key, reason: "paste_cut_of_fuller", line_id: l.id, plan_id: null, annulment_id: null });
+      return;
+    }
+    outcome.set(r, { kind: "restate", row_key: r.key, line_id: l.id, rule, keep_statement_id: keepStatement(r, l) });
+  };
+  const skip = (r: ListingPlanRow, reason: ListingSkipReason, lineId: number | null, planId: number | null = null): void => {
+    if (lineId != null) claimed.add(lineId);
+    outcome.set(r, { kind: "skip", row_key: r.key, reason, line_id: lineId, plan_id: planId, annulment_id: annulmentOf.get(r) ?? null });
+  };
+  const block = (pass: ListingPlanAmbiguity["pass"], a: { rows: ListingPlanRow[]; lines: { id: number }[] }): void => {
+    for (const r of a.rows) blockedRows.add(r);
+    for (const l of a.lines) blockedLines.add(l.id);
+    ambiguous.push({ pass, row_keys: a.rows.map((r) => r.key), line_ids: a.lines.map((l) => l.id) });
+  };
+  /** One pass over day tiers 0..maxGap: nearest first, interchangeable classes, mutual and unique. */
+  const tiered = (
+    pass: ListingPlanAmbiguity["pass"],
+    rows: () => ListingPlanRow[],
+    lines: () => ListingPlanFileLine[],
+    accepts: (r: ListingPlanRow, l: ListingPlanFileLine) => boolean,
+    maxGap: number,
+    onPair: (r: ListingPlanRow, l: ListingPlanFileLine) => void
+  ): void => {
+    for (let d = 0; d <= maxGap; d++) {
+      const res = pairInterchangeable(rows(), lines(), (r, l) => gapDays(r, l) === d && accepts(r, l), { row: rowClass, line: lineClass });
+      for (const [r, l] of res.pairs) onPair(r, l);
+      for (const a of res.ambiguous) block(pass, a);
+    }
+  };
+  const charge = (r: ListingPlanRow) => r.role === "charge" && r.amount > 0;
+  const windowCharge = (l: ListingPlanFileLine) => l.source === "listing" && l.in_window && !l.installment && l.amount > 0;
+  const sameMoney = (r: ListingPlanRow, l: { currency: string; amount: number }) =>
+    r.currency === l.currency && sameCoin(r.amount, l.amount, r.currency);
+
+  // 0. A repeat inside the listing writes nothing.
+  for (const r of input.rows) if (r.repeat) skip(r, "repeat", null);
+
+  // 1. Exact key, over the whole listing first: every holder is spoken for before a fuzzy pass.
+  const holderOf = new Map<string, ListingPlanFileLine>();
+  for (const l of [...input.lines].sort((a, b) => a.id - b.id)) {
+    if (l.dedupe_key && !holderOf.has(l.dedupe_key)) holderOf.set(l.dedupe_key, l);
+  }
+  for (const r of input.rows) {
+    if (!free(r)) continue;
+    const holder = r.keys.map((k) => holderOf.get(k)).find((l) => l != null && !claimed.has(l.id));
+    if (!holder) continue;
+    if (holder.source === "statement") skip(r, "statement_line", holder.id);
+    else restate(r, holder, "exact_key");
+  }
+
+  // 2. A plan's line takes a row typed as a cuota purchase.
+  tiered(
+    "plan_line",
+    () => input.rows.filter((r) => free(r) && charge(r) && r.type != null),
+    () => input.lines.filter((l) => freeLine(l) && windowCharge(l) && l.under_plan && l.role === "charge"),
+    (r, l) => sameMoney(r, l) && listingMerchantsMatch(r.merchant, l.merchant, r.date === l.date),
+    W,
+    (r, l) => restate(r, l, "plan_line")
+  );
+
+  // 3. The same purchase reworded: the same listing type first, then any type.
+  for (const sameType of [true, false]) {
+    tiered(
+      "reworded",
+      () => input.rows.filter((r) => free(r) && charge(r)),
+      () => input.lines.filter((l) => freeLine(l) && windowCharge(l) && l.role === "charge"),
+      (r, l) => (!sameType || r.type === l.type) && sameMoney(r, l) && listingMerchantsMatch(r.merchant, l.merchant, r.date === l.date),
+      W,
+      (r, l) => restate(r, l, "reworded")
+    );
+  }
+  // 3b. A peso row a statement line already holds: same day, amount and merchant.
+  for (const r of input.rows) {
+    if (!free(r) || !charge(r) || r.currency !== "clp") continue; // convention-ok: the fuzzy duplicate scan reads peso lines only (`fuzzyDuplicateScanCovers`)
+    const hit = input.lines.find(
+      (l) =>
+        l.source === "statement" && !l.installment && !claimed.has(l.id) && l.date === r.date && sameMoney(r, l) &&
+        merchantsMatchForCrossDedupe(l.merchant, r.merchant)
+    );
+    if (hit) skip(r, "statement_line", hit.id);
+  }
+
+  // 4a. A planted charge's later listing: the planted line is the purchase (it stays as planted).
+  for (let d = 0; d <= input.planted_window.daysAfter; d++) {
+    const res = pairInterchangeable(
+      input.rows.filter((r) => free(r) && charge(r)),
+      input.lines.filter((l) => freeLine(l) && l.role === "planted_charge" && l.date != null),
+      (r, l) =>
+        daysBetweenIso(l.date!, r.date) === d && dayWithinWindow(l.date!, r.date, input.planted_window) && sameMoney(r, l) &&
+        merchantsMatchForCrossDedupe(l.merchant, r.merchant),
+      { row: rowClass, line: lineClass }
+    );
+    for (const [r, l] of res.pairs) skip(r, "planted_charge", l.id);
+    for (const a of res.ambiguous) block("planted_charge", a);
+  }
+
+  // 4b. A standing annulment the row re-lists: the row is written, then takes the annulment's flow.
+  const takenAnnulments = new Set<number>();
+  for (let d = 0; d <= W; d++) {
+    const res = pairInterchangeable(
+      input.rows.filter((r) => free(r) && charge(r) && !annulmentOf.has(r)),
+      input.annulments.filter((a) => !takenAnnulments.has(a.id)),
+      (r, a) =>
+        Math.abs(daysBetweenIso(a.purchase_date, r.date)) === d && sameMoney(r, a) && merchantsSame(a.merchant, r.merchant),
+      { row: rowClass, line: (a) => [a.currency, a.amount, norm(a.merchant), a.purchase_date].join("\t") }
+    );
+    for (const [r, a] of res.pairs) {
+      annulmentOf.set(r, a.id);
+      takenAnnulments.add(a.id);
+    }
+    for (const a of res.ambiguous) {
+      for (const r of a.rows) blockedRows.add(r);
+      for (const x of a.lines) takenAnnulments.add(x.id);
+      ambiguous.push({ pass: "annulment", row_keys: a.rows.map((r) => r.key), line_ids: [] });
+    }
+  }
+
+  // 4c. A cuota plan on file is the row's purchase: only a plan whose own line no row took, each once.
+  const takenPlans = new Set<number>();
+  const plansFree = () =>
+    input.plans.filter((p) => !takenPlans.has(p.id) && !(p.own_line_ids ?? []).some((id) => claimed.has(id)));
+  for (const r of input.rows) {
+    if (outcome.has(r) || !charge(r)) continue;
+    const plan = findPlanAmong(plansFree(), r.merchant, r.date, r.amount, r.currency);
+    if (!plan) continue;
+    takenPlans.add(plan.id);
+    blockedRows.delete(r);
+    skip(r, "plan_on_file", null, plan.id);
+  }
+
+  // 5. Only in a currency the listing proves complete: another name, then another amount.
+  const proved = (r: ListingPlanRow) => input.proved_currencies.has(r.currency);
+  const crossRows = () => input.rows.filter((r) => free(r) && charge(r) && proved(r) && !annulmentOf.has(r));
+  const crossLines = () =>
+    input.lines.filter((l) => freeLine(l) && windowCharge(l) && !l.under_plan && (l.role === "charge" || l.role === "planted_charge"));
+  const near = (r: ListingPlanRow, l: ListingPlanFileLine) => {
+    const g = gapDays(r, l);
+    return g != null && g <= W;
+  };
+  {
+    const res = pairInterchangeable(crossRows(), crossLines(), (r, l) => near(r, l) && sameMoney(r, l), { row: rowClass, line: lineClass });
+    for (const [r, l] of res.pairs) restate(r, l, "restatement");
+    for (const a of res.ambiguous) block("restatement", a);
+  }
+  {
+    const res = pairInterchangeable(
+      crossRows(),
+      crossLines(),
+      (r, l) => near(r, l) && r.currency === l.currency && !sameMoney(r, l) && listingMerchantsMatch(r.merchant, l.merchant, r.date === l.date),
+      { row: rowClass, line: lineClass }
+    );
+    for (const [r, l] of res.pairs) {
+      if (l.has_pieces) {
+        refused.push({ row_key: r.key, line_id: l.id, reason: "pieces" });
+        blockedLines.add(l.id);
+        continue;
+      }
+      restate(r, l, "re_settlement");
+    }
+    for (const a of res.ambiguous) block("re_settlement", a);
+  }
+
+  // Every other row is a new purchase.
+  for (const r of input.rows) {
+    if (!outcome.has(r)) outcome.set(r, { kind: "insert", row_key: r.key, annulment_id: annulmentOf.get(r) ?? null });
+  }
+  const plan: ListingLinePlan = {
+    rows: input.rows.map((r) => outcome.get(r)!),
+    ambiguous,
+    refused,
+    unpaired_line_ids: input.lines.filter((l) => windowCharge(l) && !claimed.has(l.id)).map((l) => l.id),
+  };
+  assertListingLinePlanInvariant(input, plan);
+  return plan;
+}
+
+// ── the invariant ────────────────────────────────────────────────────────────────────────────────
+
+/** The lines a plan's rows stand on (restated, or a named skip's holder). */
+export function claimedLineIds(plan: ListingLinePlan): number[] {
+  return plan.rows.flatMap((o) => (o.kind === "restate" ? [o.line_id] : o.kind === "skip" && o.line_id != null ? [o.line_id] : []));
+}
+
+/**
+ * The rule, held before anything is written (pure). Throws on a planner bug:
+ *  - row side: one outcome per row, in order; a skip names its reason and what holds the row;
+ *  - nothing claimed twice: a line stands for one row, an annulment and a plan for one row each;
+ *  - every claimed line is on file (a restated line in a listing bucket, a planted skip's line a
+ *    planted charge, a statement skip's line a statement's);
+ *  - line side: in a proved currency every in-window charge line is a row's line, under a plan,
+ *    or named unpaired (the mirror's to judge) — and an unpaired line is no row's.
+ */
+export function assertListingLinePlanInvariant(input: ListingLinePlanInput, plan: ListingLinePlan): void {
+  const fail = (why: string): never => {
+    throw new Error(`listing line plan (account ${input.account_id}): ${why} — a planner bug, nothing written`);
+  };
+  if (plan.rows.length !== input.rows.length) fail(`${plan.rows.length} outcomes for ${input.rows.length} rows`);
+  const keys = new Set<string>();
+  plan.rows.forEach((o, i) => {
+    const r = input.rows[i]!;
+    if (o.row_key !== r.key) fail(`outcome ${i} is for row «${o.row_key}», not «${r.key}»`);
+    if (keys.has(r.key)) fail(`row «${r.key}» listed twice`);
+    keys.add(r.key);
+    if (o.kind === "skip") {
+      if (o.reason === "plan_on_file" && o.plan_id == null) fail(`row «${r.key}» skipped for a plan it does not name`);
+      if ((o.reason === "statement_line" || o.reason === "planted_charge" || o.reason === "paste_cut_of_fuller") && o.line_id == null) {
+        fail(`row «${r.key}» skipped (${o.reason}) without the line that holds it`);
+      }
+    }
+  });
+  const lineById = new Map(input.lines.map((l) => [l.id, l]));
+  const seen = new Set<number>();
+  for (const o of plan.rows) {
+    const id = o.kind === "restate" ? o.line_id : o.kind === "skip" ? o.line_id : null;
+    if (id == null) continue;
+    if (seen.has(id)) fail(`line ${id} claimed by two rows`);
+    seen.add(id);
+    const l = lineById.get(id) ?? fail(`row «${o.row_key}» names line ${id}, which is not on file`);
+    if (o.kind === "restate" && l.source !== "listing") fail(`row «${o.row_key}» restates statement line ${id}`);
+    if (o.kind === "skip" && o.reason === "planted_charge" && l.role !== "planted_charge") fail(`row «${o.row_key}»: line ${id} is no planted charge`);
+    if (o.kind === "skip" && o.reason === "statement_line" && l.source !== "statement") fail(`row «${o.row_key}»: line ${id} is no statement line`);
+  }
+  const annulments = plan.rows.flatMap((o) => (o.kind === "insert" || o.kind === "skip") && o.annulment_id != null ? [o.annulment_id] : []);
+  if (new Set(annulments).size !== annulments.length) fail("an annulment settled onto two rows");
+  const plans = plan.rows.flatMap((o) => (o.kind === "skip" && o.plan_id != null ? [o.plan_id] : []));
+  if (new Set(plans).size !== plans.length) fail("a plan stands for two rows");
+  const unpaired = new Set(plan.unpaired_line_ids);
+  for (const id of unpaired) if (seen.has(id)) fail(`line ${id} is both a row's and unpaired`);
+  for (const l of input.lines) {
+    if (!input.proved_currencies.has(l.currency) || l.source !== "listing" || !l.in_window || l.installment || !(l.amount > 0)) continue;
+    if (!seen.has(l.id) && !unpaired.has(l.id) && !l.under_plan) fail(`in-window line ${l.id} is neither a row's, under a plan, nor named unpaired`);
+  }
+}

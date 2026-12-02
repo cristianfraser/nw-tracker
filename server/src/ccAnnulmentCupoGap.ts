@@ -91,6 +91,8 @@ export function planCupoGap(
     /** The close the listing states for the card, if any: the app's must be the same. */
     feedCloseIso: string | null;
     feedLines: readonly CcListingLine[];
+    /** A planned listing's row → its line (`pairBucketWithFeed`). */
+    rowLines?: ReadonlyMap<CcListingLine, number>;
   }
 ): {
   report: CcCupoGapReport;
@@ -127,6 +129,7 @@ export function planCupoGap(
     windowStartIso: owed.close_iso,
     currencies: new Set([currency]),
     feedLines: opts.feedLines,
+    ...(opts.rowLines ? { rowLines: opts.rowLines } : {}),
   });
   const matching = unlisted.filter((l) => {
     const amt = l.amount;

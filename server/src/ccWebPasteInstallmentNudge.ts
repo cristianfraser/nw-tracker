@@ -2,7 +2,7 @@ import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
 import { purchaseAmountsMatch } from "./ccCrossImportDedupe.js";
-import { findPlanForOneShotLine } from "./cards/purchases.js";
+import { findPlanForOneShotLine, plansForLineMatchingOnFile, type CardPlanForMatching } from "./cards/purchases.js";
 import { billingMonthContainingPurchase, billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
 import { firstCuotaBillingMonth } from "./ccCuotaPurchaseKinds.js";
 import { withCardLineSession } from "./cards/lineWriteSession.js";
@@ -56,31 +56,46 @@ const updFirstDueMonth = db.prepare<[string, number]>(
  */
 export function applyWebPasteInstallmentFirstDueNudges(
   accountId: number,
-  parsedLines: readonly CcListingLine[]
+  parsedLines: readonly CcListingLine[],
+  /**
+   * A planned listing's plan of each row (`cards/listingLinePlan.ts`): the plan on the line the row
+   * restated (through its flow) or the one it was skipped for, null when the row is no plan's, and
+   * `facts` for a row the planner did not pair, matched by its facts as before.
+   */
+  planOfRow?: (line: CcListingLine) => number | null | "facts"
 ): CcInstallmentFirstDueNudge[] {
   // A card-line write (the listing import's, when it runs inside one): a pinned first cuota moves
   // the plan's schedule, which the write's finish re-syncs once.
-  return withCardLineSession(accountId, "first-cuota nudge", () => nudgeInSession(accountId, parsedLines));
+  return withCardLineSession(accountId, "first-cuota nudge", () => nudgeInSession(accountId, parsedLines, planOfRow));
 }
 
-function nudgeInSession(accountId: number, parsedLines: readonly CcListingLine[]): CcInstallmentFirstDueNudge[] {
+function nudgeInSession(
+  accountId: number,
+  parsedLines: readonly CcListingLine[],
+  planOfRow: ((line: CcListingLine) => number | null | "facts") | undefined
+): CcInstallmentFirstDueNudge[] {
   const openBm = billingMonthForManualLedgerPurchase(accountId);
   if (!openBm) return [];
 
   const nudges: CcInstallmentFirstDueNudge[] = [];
   const nudged = new Set<number>();
+  let plansById: Map<number, CardPlanForMatching> | null = null;
 
   for (const line of parsedLines) {
     const amountClp = line.currency === "clp" ? Math.abs(Math.trunc(line.amount)) : 0; // convention-ok: Chilean cuota plans are in pesos only
     if (amountClp <= 0) continue; // PAGOs / USD-only lines carry no CLP charge
 
-    const match = findPlanForOneShotLine(
-      accountId,
-      line.merchant,
-      line.transaction_date,
-      amountClp,
-      line.currency
-    );
+    const named = planOfRow ? planOfRow(line) : "facts";
+    let match: CardPlanForMatching | null;
+    if (named === "facts") {
+      match = findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, amountClp, line.currency);
+    } else if (named == null) {
+      match = null;
+    } else {
+      plansById ??= new Map(plansForLineMatchingOnFile(accountId).map((p) => [p.id, p]));
+      match = plansById.get(named) ?? null;
+      if (!match) throw new Error(`first-cuota nudge: plan ${named} the listing names is not on account ${accountId}`);
+    }
     if (!match || nudged.has(match.id)) continue;
 
     const detail = selPlanDetail.get(match.id) as

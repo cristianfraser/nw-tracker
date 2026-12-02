@@ -210,6 +210,20 @@ export type CardUnbilledMovementsApplyDetails = {
     removed_by_mirror:
       | { id: number; date: string; merchant: string | null; amount_clp: number | null; amount_usd: number | null }[]
       | null;
+    /**
+     * What the listing line planner did (a planned listing; absent from a server that does not plan):
+     * rows on file again, lines restated in place under the bank's current wording, day, amount or
+     * type, rows inserted, rows skipped and why, what it could not pair one to one.
+     */
+    listing_plan?: {
+      exact_key: number;
+      inserted: number;
+      restated: { line_id: number; rule: string; merchant: string; date: string; amount: number; currency: string }[];
+      skipped: { row_key: string; reason: string; line_id: number | null; plan_id: number | null }[];
+      ambiguous: { pass: string; row_keys: string[]; line_ids: number[] }[];
+      refused: { row_key: string; line_id: number; reason: string }[];
+      unpaired_line_ids: number[];
+    } | null;
   }[];
   issuer_balances:
     | { status: "absent" }

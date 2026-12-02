@@ -1,7 +1,8 @@
 # Card listings restate the rows on file
 
 Status: plan, written 2026-12-01 against `main` 9b2ca46c, reviewed once (corrections folded in).
-Nothing built. Follows `docs/reimport-identity-audit.md` (2026-11-26), which moved card
+Waves 0 and 0b built (02159291, a33889d9, cfc4770d); wave 1 built for the Santander feed (see
+«Wave 1 as built» below). Follows `docs/reimport-identity-audit.md` (2026-11-26), which moved card
 **statements** to «plan, then restate in place» (`cards/statementLinePlan.ts`) and left card
 **listings** on insert-then-clean-up.
 
@@ -353,6 +354,56 @@ in item 7: the planner function stays (the bucket passes call it), the script go
 **Wave 1 — the planner** for the Santander feed: passes 1–5, the invariant, the later steps on the
 pairing map, `runBucketPasses` without the cut-name pass for listing writes (statement imports already
 restate their buckets).
+
+**Wave 1 as built (2026-12-02).** `cards/listingLinePlan.ts` (pure planner + invariant),
+`cards/listingLinePlanLoad.ts` (its input), `cards/listingLinePlanApply.ts` (the post-apply check,
+the report, `planOnLineFlow`). `insertLines(…, { restate: { windowStartIso, provedCurrencies } })`
+plans; `importCcStatementsMerge` with `listingPlan` restates, inserts or skips each row as planned
+(its dedupe, plan-overlap, fuzzy and planted-charge checks do not run); `applyCardListing` takes that
+path for batch kind `cc_santander_fetch` only. Where the code differs from the design above, and why:
+
+- *Pass order.* 1 exact key; 2 plan lines ↔ cuota-typed rows; 3 reworded (same type, then any type),
+  then 3b: a peso row a statement line already holds by same day, amount and merchant is a
+  `statement_line` skip (the old fuzzy duplicate's statement half — the plan's row side names it);
+  4a planted charges, 4b standing annulments, 4c `plan_on_file` (facts, only plans whose own line no
+  row of this listing took, each plan once; it also applies to a row blocked as ambiguous, since
+  inserting a plan's purchase would count it twice); 5 restatement, then re-settlement. Passes 2–4 pair
+  nearest day first (one tier per day); pass 5 pairs over the whole window with no day tiers, as the
+  design says (two rows of the amount on different days are ambiguous even when one is same-day).
+- *Ambiguity blocks both sides* for every later pass: the rows are inserted, the lines go unpaired.
+- *What the fuzzy passes read.* Rows and lines that are charges only (positive one-shot); payments,
+  credits, plan prepayments (rows flagged `plan_prepayment`, lines registered in
+  `cc_plan_prepayments`) and planted payments pair by exact key only. A prepayment row is inserted (it
+  is a normal bucket line, `.claude/rules/cards.md` «A plan the bank prepaid»), not a named skip as the
+  row-side list above says. Pass 5 never takes a line under a plan. A line of an older paste
+  (`listing_other`) is a closed document: a row holding its key is a `statement_line` skip.
+- *Still wave 2:* planted payments (`replacePlantedPaymentLinesFromImport`) and recurring pending
+  (`planRecurringPendingReplacement`) stay bucket passes; the planner leaves their lines to them.
+- *Feed close.* `applyFeedClose` no longer moves lines by key on this path: the restate moves the
+  paired line into the row's bucket (`lines_moved_forward` = those moves), except a line already in a
+  later month's bucket, which keeps its statement (as the old move never moved a line back).
+- *The mirror and the cupo gap* read the planner's row → line map (`pairBucketWithFeed`'s
+  `rowLines`), so they see exactly the lines the planner left unpaired. A line left unpaired whose
+  restating row another line already stands for (a pending listing beside its posted row, both on
+  file) is still deleted with the carry (`plan.carry`) and the cupo gap keeps `toRemove`: in
+  substance a fold of a second copy, to become one in wave 2.
+- *First-cuota nudge.* Through the pairing, a re-listed hand-made plan's line now reaches
+  `applyWebPasteInstallmentFirstDueNudges`, whose type rule pins `first_due_month` from the row's
+  type and the plan's OWN purchase day. Kept: it is the bank's evidence of the cycle, never driven by
+  the re-dated row's day (the owner's «a plan keeps its days» read as «re-dating never moves them»).
+  In the incident's shape (precio contado) it pins the month the manual guess already billed in.
+- *Twin annulments.* Two identical rows re-listing two identical annulments settle in order (they
+  are interchangeable), where the old matcher left both standing.
+- *The invariant after the apply* runs inside the card-line write right after the rows are written
+  (before the plan ledger, the overlap pass and the bucket passes, which may still remove a row's
+  line by rule, e.g. a statement plan's overlap fold). A key a line held before the import may stay on
+  a second line (legacy data), so the post-apply check refuses only a key a line took in this write.
+- *The `restateCardLineRow` guard* (a plan's line keeps the plan's key) holds for statement restates
+  too.
+- *The hand-paste rule* is in the planner (`paste` input, skip `paste_cut_of_fuller`); no writer sets
+  it until wave 2.
+- *The window* is `MATCH_WINDOWS.feed_mirror` (4 days) for passes 2, 3, 4b and 5, `planted_charge`
+  for 4a.
 
 **Wave 2** — every other `insertLines` writer through the planner: the Lider BCI listing with its cupo
 proof, hand pastes, receipts, planted payments, recurring pending, the manual annulment undo; plan

@@ -39,9 +39,14 @@ import {
   listingStatements,
   newWebPasteBatchId,
   webPasteLineDedupeKey,
+  webPasteListingDedupeKeys,
+  type CcListingLine,
   type CcListingParseResult,
   type CcListingStatementsOpts,
 } from "../ccWebPasteParse.js";
+import { planListingLines, type ListingRowOutcome } from "./listingLinePlan.js";
+import { loadListingLinePlanInput } from "./listingLinePlanLoad.js";
+import { listingLinePlanReport, planOnLineFlow, plantedSamePurchasesOfPlan, type ListingLinePlanReport } from "./listingLinePlanApply.js";
 import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge } from "../ccWebPasteInstallmentNudge.js";
 import type { RecurringPendingResult } from "../ccRecurringPendingLines.js";
 import { createImportBatch, type ImportBatchKind } from "../importBatches.js";
@@ -145,6 +150,14 @@ function assertCreditCardAccount(accountId: number): void {
   if (accountProfileOptional(accountId)?.kind !== "credit_card") throw new Error("Account is not a credit card");
 }
 
+/** A listing written through the listing line planner (`listingLinePlan.ts`; the Santander feed in wave 1). */
+export type InsertLinesRestateOpts = {
+  /** The listing's window start (its close on record), or null: fuzzy pairing reads open-bucket lines from it on. */
+  windowStartIso: string | null;
+  /** The currencies the listing proves complete (the cross-name and cross-amount pass runs only there). */
+  provedCurrencies: ReadonlySet<string>;
+};
+
 /**
  * A card's listing lines — the manual paste, the Santander feed, a planted payment, a receipt's
  * line — into its open buckets. Every listing source produces `CcListingLine[]` (debt-positive), and
@@ -157,7 +170,13 @@ export function insertLines(
   accountId: number,
   parsed: CcListingParseResult,
   batchKind: ImportBatchKind = "cc_web_paste",
-  opts?: CcListingStatementsOpts
+  opts?: CcListingStatementsOpts & {
+    /**
+     * Plan the listing before writing it (`cards/listingLinePlan.ts`): every row a purchase on file
+     * already is restates that line in place; the rest are inserted or named skips.
+     */
+    restate?: InsertLinesRestateOpts;
+  }
 ) {
   assertCreditCardAccount(accountId);
   const meta = creditCardMasterMetaForAccount(accountId);
@@ -182,6 +201,8 @@ export function insertLines(
       refused_plan_merges: [] as RefusedPlanMerge[],
       statements_not_coming: { settled: [], annulled: [], moved: [], folded_onto_plan: [], removed_without_pair: [] } as CcBucketsNotComingResult,
       recurring_pending: { replaced: [], ambiguous: [], removed_from_date: null } as RecurringPendingResult,
+      listing_plan: null as ListingLinePlanReport | null,
+      row_line_ids: {} as Record<string, number>,
       parse_errors: parsed.errors,
     };
   }
@@ -195,20 +216,57 @@ export function insertLines(
       parsed.lines,
       opts
     );
+    // The rows by their one-shot key (`#dupN` by occurrence), the planner's row identity.
+    const rowKeys = webPasteListingDedupeKeys(meta.cardGroup, parsed.lines);
+    const rowsByKey = new Map<string, CcListingLine>(rowKeys.map((k, i) => [k, parsed.lines[i]!]));
+    let listingPlan: { input: ReturnType<typeof loadListingLinePlanInput>; plan: ReturnType<typeof planListingLines> } | null = null;
+    if (opts?.restate) {
+      const input = loadListingLinePlanInput(accountId, statements, rowsByKey, { ...opts.restate, paste: false });
+      listingPlan = { input, plan: planListingLines(input) };
+    }
     const merged = mergeListingStatements(accountId, statements, {
       listingBatchKind: batchKind,
       ...(opts?.listingOrder ? { listingOrder: opts.listingOrder } : {}),
+      ...(listingPlan ? { listingPlan } : {}),
     });
     // A bucket in another currency than the card's primary has its month's primary bucket beside it.
     ensurePrimaryOpenBucketsBeside(accountId, statements.map((st) => st.document));
 
     // A pasted line that re-lists a manual plan's upcoming cuota is import-skipped as an overlap,
     // but it is evidence of the plan's real first-cuota month. Pin it (write-once) so the open
-    // facturación and the projected months bill the cuota in the right cycle.
-    const firstDueNudges = applyWebPasteInstallmentFirstDueNudges(accountId, parsed.lines);
+    // facturación and the projected months bill the cuota in the right cycle. A planned listing
+    // names each row's plan: through its line's flow, the plan it was skipped for, none for a new line.
+    const outcomes = new Map<string, ListingRowOutcome>((listingPlan?.plan.rows ?? []).map((o) => [o.row_key, o]));
+    const keyOfRow = new Map<CcListingLine, string>(rowKeys.map((k, i) => [parsed.lines[i]!, k]));
+    const firstDueNudges = applyWebPasteInstallmentFirstDueNudges(
+      accountId,
+      parsed.lines,
+      listingPlan
+        ? (line) => {
+            const o = outcomes.get(keyOfRow.get(line) ?? "");
+            if (!o) return "facts";
+            if (o.kind === "restate") return planOnLineFlow(o.line_id);
+            if (o.kind === "insert") return null;
+            return o.reason === "plan_on_file" ? o.plan_id : "facts";
+          }
+        : undefined
+    );
+    const listingPlanReport = listingPlan
+      ? listingLinePlanReport(listingPlan.input, listingPlan.plan, merged.statements.lines_moved)
+      : null;
 
     // Per-line arrays stay out of the batch log — counters only.
-    const { inserted_flows, skipped_flows, planted_same_purchase, retired_flows_taken_back, ...statementCounters } = merged.statements;
+    const {
+      inserted_flows,
+      skipped_flows,
+      planted_same_purchase: plantedByAbsorber,
+      retired_flows_taken_back,
+      row_line_ids: _rowLineIds,
+      lines_moved: _linesMoved,
+      ...statementCounters
+    } = merged.statements;
+    // A planned listing's planted-charge skips are the planner's (the merge's absorber does not run).
+    const planted_same_purchase = [...plantedByAbsorber, ...(listingPlan ? plantedSamePurchasesOfPlan(listingPlan.input, listingPlan.plan) : [])];
     const batch_id = createImportBatch(batchKind, `web-paste|${batchId}`, {
       account_id: accountId,
       lines_parsed: parsed.lines.length,
@@ -226,6 +284,7 @@ export function insertLines(
       planted_payments: merged.bucket.planted_payments,
       recurring_pending: merged.bucket.recurring_pending,
       grocery_branch_learning: merged.grocery_branch_learning,
+      listing_plan: listingPlanReport,
       parse_errors: parsed.errors,
     });
 
@@ -249,6 +308,8 @@ export function insertLines(
       planted_payments: merged.bucket.planted_payments,
       recurring_pending: merged.bucket.recurring_pending,
       grocery_branch_learning: merged.grocery_branch_learning,
+      listing_plan: listingPlanReport,
+      row_line_ids: Object.fromEntries(merged.statements.row_line_ids) as Record<string, number>,
       inserted_flows,
       skipped_flows: [
         ...skipped_flows,

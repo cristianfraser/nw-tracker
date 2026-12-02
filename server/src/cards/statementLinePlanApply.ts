@@ -733,6 +733,8 @@ function importResult(
     retired_flows_taken_back: a?.retired_flows_taken_back ?? [],
     inserted_flows,
     skipped_flows,
+    row_line_ids: new Map(),
+    lines_moved: [],
   };
   return {
     statements: statementsResult,

@@ -24,12 +24,12 @@ import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import type { CardLinePiecesDropped } from "./ccCrossImportDedupe.js";
-import { findPlanForOneShotLine, merchantsMatchForCrossDedupe } from "./cards/purchases.js";
+import { findPlanForOneShotLine, merchantsSame } from "./cards/purchases.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { firstCuotaBillingMonth, type CcCuotaPurchaseKind } from "./ccCuotaPurchaseKinds.js";
 import { creditCardMasterMetaForAccount, type CcListingLine } from "./ccWebPasteParse.js";
 import { noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
-import { parseDdMmYyToIso, daysBetweenIso, isWebPasteCutOf, normalizeMerchantText } from "nw-tracker-contracts";
+import { parseDdMmYyToIso, daysBetweenIso } from "nw-tracker-contracts";
 import { sameCoin } from "./matching/money.js";
 
 /** An open web-paste bucket line, as the feed matchers see it. */
@@ -85,15 +85,6 @@ export function bucketLinePurchaseIso(line: Pick<CcOpenBucketLine, "transaction_
   return parseDdMmYyToIso(String(line.transaction_date ?? "")) ?? parseDdMmYyToIso(String(line.posting_date ?? ""));
 }
 
-/** A manual paste cuts merchants at exactly 15 characters; the feed prints them whole. */
-export function merchantsSame(a: string | null | undefined, b: string | null | undefined): boolean {
-  const na = normalizeMerchantText(a);
-  const nb = normalizeMerchantText(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  if (isWebPasteCutOf(na, nb) || isWebPasteCutOf(nb, na)) return true;
-  return merchantsMatchForCrossDedupe(a, b);
-}
 
 /**
  * The same purchase on a bucket line and a feed row: same currency, same amount (peso / cent),
@@ -144,15 +135,50 @@ const updFirstDue = db.prepare(`UPDATE cc_installment_purchases SET first_due_mo
 export function createPlansForFeedCuotaPurchases(
   accountId: number,
   lines: readonly CcListingLine[],
-  feedFile: string | null
+  feedFile: string | null,
+  /**
+   * A planned listing's row → the line it was written on (`cards/listingLinePlan.ts`), else null:
+   * the row's line is that one (never re-matched), and a plan is looked for by the row's facts only
+   * when the row has no line.
+   */
+  lineOfRow?: (line: CcListingLine) => number | null
 ): CcFeedPlanCreated[] {
-  return withCardLineSession(accountId, "feed cuota plans", () => createPlansInSession(accountId, lines, feedFile));
+  return withCardLineSession(accountId, "feed cuota plans", () => createPlansInSession(accountId, lines, feedFile, lineOfRow));
+}
+
+/**
+ * The row's own bucket line: the line the planner wrote it on, or (an unplanned listing) the
+ * listing's notion of the same purchase (same day; identical rows are identical purchases, each
+ * with its line). `covered`: its line is already under a plan.
+ */
+function rowBucketLine(
+  accountId: number,
+  line: CcListingLine,
+  used: Set<number>,
+  lineOfRow: ((line: CcListingLine) => number | null) | undefined
+): { line: CcOpenBucketLine | null; covered: boolean } {
+  if (lineOfRow) {
+    const id = lineOfRow(line);
+    const own = id == null ? undefined : listOpenBucketLines(accountId).find((b) => b.id === id && !b.installment_flag);
+    if (!own) return { line: null, covered: false };
+    return own.under_plan ? { line: null, covered: true } : { line: own, covered: false };
+  }
+  const rowLines = listOpenBucketLines(accountId).filter(
+    (b) => !used.has(b.id) && !b.installment_flag && bucketLineMatchesFeedLine(b, line, 0)
+  );
+  const ownLine = rowLines.find((b) => !b.under_plan) ?? null;
+  if (rowLines.length > 0 && ownLine == null) {
+    used.add(rowLines[0]!.id);
+    return { line: null, covered: true };
+  }
+  return { line: ownLine, covered: false };
 }
 
 function createPlansInSession(
   accountId: number,
   lines: readonly CcListingLine[],
-  feedFile: string | null
+  feedFile: string | null,
+  lineOfRow: ((line: CcListingLine) => number | null) | undefined
 ): CcFeedPlanCreated[] {
   const created: CcFeedPlanCreated[] = [];
   const meta = creditCardMasterMetaForAccount(accountId);
@@ -162,16 +188,10 @@ function createPlansInSession(
     if (!cp || cp.cuota_count == null || line.currency !== "clp") continue; // convention-ok: Chilean cuota products bill in pesos only
     const principal = Math.abs(Math.round(line.amount));
     if (principal <= 0) continue;
-    // The row's own bucket line, by the listing's notion of the same purchase (same day): identical
-    // rows are identical purchases, each with its line. A line already under a plan is covered.
-    const rowLines = listOpenBucketLines(accountId).filter(
-      (b) => !used.has(b.id) && !b.installment_flag && bucketLineMatchesFeedLine(b, line, 0)
-    );
-    const ownLine = rowLines.find((b) => !b.under_plan) ?? null;
-    if (rowLines.length > 0 && ownLine == null) {
-      used.add(rowLines[0]!.id);
-      continue;
-    }
+    // A line already under a plan is covered.
+    const own = rowBucketLine(accountId, line, used, lineOfRow);
+    if (own.covered) continue;
+    const ownLine = own.line;
     if (ownLine == null && findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, principal, line.currency)) continue;
     if (ownLine != null) used.add(ownLine.id);
     const firstDue = firstCuotaBillingMonth(
@@ -224,23 +244,34 @@ const updKind = db.prepare(`UPDATE cc_statement_lines SET cuota_purchase_kind = 
  */
 export function tagFeedCuotaPurchaseLines(
   accountId: number,
-  lines: readonly CcListingLine[]
+  lines: readonly CcListingLine[],
+  /** A planned listing's row → its line (`createPlansForFeedCuotaPurchases`): the tag lands on exactly that line. */
+  lineOfRow?: (line: CcListingLine) => number | null
 ): number[] {
-  return withCardLineSession(accountId, "feed cuota tags", () => tagInSession(accountId, lines));
+  return withCardLineSession(accountId, "feed cuota tags", () => tagInSession(accountId, lines, lineOfRow));
 }
 
-function tagInSession(accountId: number, lines: readonly CcListingLine[]): number[] {
+function tagInSession(
+  accountId: number,
+  lines: readonly CcListingLine[],
+  lineOfRow: ((line: CcListingLine) => number | null) | undefined
+): number[] {
   const typed = lines.filter((l) => l.cuota_purchase && l.currency === "clp"); // convention-ok: Chilean cuota products bill in pesos only
   if (typed.length === 0) return [];
   const bucket = listOpenBucketLines(accountId);
   const used = new Set<number>();
   const tagged: number[] = [];
   for (const feed of typed) {
-    const principal = Math.abs(Math.round(feed.amount));
-    if (findPlanForOneShotLine(accountId, feed.merchant, feed.transaction_date, principal, feed.currency)) continue;
-    const hit = bucket.find(
-      (b) => !used.has(b.id) && !b.installment_flag && !b.under_plan && bucketLineMatchesFeedLine(b, feed, 0)
-    );
+    let hit: CcOpenBucketLine | undefined;
+    if (lineOfRow) {
+      // The row's own line, through the pairing: a plan is its line's (its flow), never its facts.
+      const id = lineOfRow(feed);
+      hit = id == null ? undefined : bucket.find((b) => b.id === id && !used.has(b.id) && !b.installment_flag && !b.under_plan);
+    } else {
+      const principal = Math.abs(Math.round(feed.amount));
+      if (findPlanForOneShotLine(accountId, feed.merchant, feed.transaction_date, principal, feed.currency)) continue;
+      hit = bucket.find((b) => !used.has(b.id) && !b.installment_flag && !b.under_plan && bucketLineMatchesFeedLine(b, feed, 0));
+    }
     if (!hit) continue;
     used.add(hit.id);
     if (hit.cuota_purchase_kind === feed.cuota_purchase!.kind) continue;

@@ -227,7 +227,7 @@ describe("annulled purchases: the writers", () => {
     ]);
   });
 
-  it("deletes a renamed restatement and a re-settled pre-authorization as before", () => {
+  it("deletes a renamed restatement another row's line already stands for; restates a re-settled pre-authorization in place", () => {
     const sept = bucket();
     const voided = insertLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436);
     const settled = insertLine(sept, "2026-09-07", "SEG AUTO VITEST", 29_436);
@@ -238,10 +238,16 @@ describe("annulled purchases: the writers", () => {
         listingLine("2026-09-09", "SUPERMERCADO VITEST", 10_500),
       ],
     });
-    expect(result.mirror!.removed.map((r) => r.id)).toEqual([voided, preAuth]);
+    expect(result.mirror!.removed.map((r) => r.id)).toEqual([voided]);
     expect(lineExists(voided)).toBe(false);
-    expect(lineExists(preAuth)).toBe(false);
     expect(lineExists(settled)).toBe(true);
+    // The pre-authorization the bank settled at another amount is the same purchase: its line
+    // stays, under the bank's day and amount (the listing line planner's re-settlement).
+    expect(db.prepare(`SELECT transaction_date, amount FROM cc_statement_lines WHERE id = ?`).get(preAuth)).toEqual({
+      transaction_date: "09/09/2026",
+      amount: 10_500,
+    });
+    expect(result.listing_plan?.restated).toEqual([expect.objectContaining({ line_id: preAuth, rule: "re_settlement" })]);
     expect(annulments()).toEqual([]);
   });
 
@@ -510,13 +516,14 @@ describe("annulled purchases: the writers", () => {
     expect(flowArrival(flowIdForKey(planKey)!)).toEqual(arrival);
   });
 
-  it("a re-listing no row stands for leaves the annulment standing", () => {
+  it("identical re-listed twins settle identical annulments in order: interchangeable, not ambiguous", () => {
     const sept = bucket();
     insertLine(sept, "2026-09-10", "VITEST TWIN STANDING", 6_000);
     insertLine(sept, "2026-09-10", "VITEST TWIN STANDING", 6_000, false);
     feed({ lines: [listingLine("2026-09-03", "VITEST TIENDA", 10_000)] });
     expect(annulments()).toHaveLength(2);
-    // Both are listed again: two identical rows and two identical annulments cannot be told apart.
+    // Both are listed again: two identical rows, two identical annulments — each row's new line
+    // takes one annulment's flow, in order (the listing line planner's twin rule).
     const again = feed({
       lines: [
         listingLine("2026-09-03", "VITEST TIENDA", 10_000),
@@ -525,8 +532,30 @@ describe("annulled purchases: the writers", () => {
       ],
       observedAt: "2026-09-20T12:00:00.000Z",
     });
-    expect(again.relisted_annulments.map((r) => r.outcome)).toEqual(["left_standing", "left_standing"]);
-    expect(annulments().map((a) => a.flow_id != null)).toEqual([true, true]);
+    expect(again.relisted_annulments.map((r) => r.outcome)).toEqual(["line", "line"]);
+    expect(new Set(again.relisted_annulments.map((r) => r.row_id)).size).toBe(2);
+    expect(annulments()).toEqual([]);
+  });
+
+  it("a re-listing a plan and no line stands for leaves the annulment standing when two plans fit", () => {
+    const sept = bucket();
+    insertLine(sept, "2026-09-10", "VITEST TWIN STANDING", 6_000);
+    feed({ lines: [listingLine("2026-09-03", "VITEST TIENDA", 10_000)] });
+    expect(annulments()).toHaveLength(1);
+    // Two plans of the purchase's facts: the row is skipped as one plan's purchase (the planner's),
+    // and the annulment, which either plan could take, stays standing with its flow.
+    for (const n of [1, 2]) {
+      db.prepare(
+        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+         VALUES (?, ?, ?, '2026-09-10', 6000, 'clp', 2, 'VITEST TWIN STANDING', 'manual')`
+      ).run(accountId, CARD_GROUP, `vitest-annul-standing-${n}`);
+    }
+    const again = feed({
+      lines: [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-10", "VITEST TWIN STANDING", 6_000)],
+      observedAt: "2026-09-20T12:00:00.000Z",
+    });
+    expect(again.relisted_annulments.map((r) => r.outcome)).toEqual(["left_standing"]);
+    expect(annulments().map((a) => a.flow_id != null)).toEqual([true]);
   });
 
   it("a standing annulment's flow is no earlier incarnation of another line's document", () => {

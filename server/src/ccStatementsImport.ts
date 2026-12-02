@@ -13,7 +13,9 @@ import {
 import { isPlantingBatchKind } from "./ccPlantedPayments.js";
 import { applyAdditionalCardNoCuentaForLine } from "./ccAdditionalCardExpenseMatch.js";
 import { ccLineDedupeKeyExistsOnAccount, findCcStatementLineIdByDedupeKey, patchCcLineOriginCardOnDedupeHit } from "./ccExpenseLineDedupe.js";
-import { insertStoredCardLine, storedDocumentLine, takeBackRetiredCardLineFlows } from "./cards/lineRowWrites.js";
+import { insertStoredCardLine, restateCardLineRow, storedDocumentLine, takeBackRetiredCardLineFlows } from "./cards/lineRowWrites.js";
+import type { ListingRowOutcome } from "./cards/listingLinePlan.js";
+import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import type { RetiredCardLineAdoption } from "./flows/flowAdoption.js";
 import {
   canonicalLineDedupeKeys,
@@ -68,7 +70,9 @@ export type CcImportSkipReason =
   /** The bank's later-day listing of a purchase the app already planted (`ccPlantedCharges.ts`). */
   | "planted_same_purchase"
   /** A statement line that restates the row on file for it (kept in place, `statementLinePlanApply.ts`). */
-  | "restated";
+  | "restated"
+  /** A hand paste's row cut at 15 characters over a line on file holding the full name (`listingLinePlan.ts`). */
+  | "paste_cut_of_fuller";
 
 export type SkippedCcImportFlowItem = CcImportFlowItem & { reason: CcImportSkipReason };
 
@@ -129,6 +133,13 @@ export type CcStatementsMergeResult = {
   /** Per-line outcomes for the import panel — strip from `createImportBatch` payloads. */
   inserted_flows: CcImportFlowItem[];
   skipped_flows: SkippedCcImportFlowItem[];
+  /**
+   * A planned listing only (`listingPlan`): each row's line once written — the line it restated, or
+   * the one it inserted — by the row's one-shot key; and the restated lines that moved to the row's
+   * bucket (another facturación's: the feed close's move forward).
+   */
+  row_line_ids: Map<string, number>;
+  lines_moved: number[];
 };
 
 export type CcStatementsMergeOpts = {
@@ -140,6 +151,20 @@ export type CcStatementsMergeOpts = {
   listingBatchKind?: string;
   /** The order the listing prints its lines in (`listingOrder.ts`; unset = the default). */
   listingOrder?: ListingOrder;
+  /**
+   * The listing line plan (`cards/listingLinePlan.ts`), by row key: each row is restated onto its
+   * line, inserted or skipped as planned — the import's own dedupe, plan, fuzzy and planted-charge
+   * checks do not run (the planner made those calls, claiming on both sides).
+   */
+  listingPlan?: ReadonlyMap<string, ListingRowOutcome>;
+};
+
+const SKIP_REASON_OF_PLANNED: Record<Extract<ListingRowOutcome, { kind: "skip" }>["reason"], CcImportSkipReason> = {
+  repeat: "duplicate",
+  statement_line: "duplicate",
+  plan_on_file: "installment_overlap",
+  planted_charge: "planted_same_purchase",
+  paste_cut_of_fuller: "paste_cut_of_fuller",
 };
 
 const findStmtId = db.prepare(
@@ -322,13 +347,21 @@ export function importCcStatementsMerge(
   const inserted_flows: CcImportFlowItem[] = [];
   const skipped_flows: SkippedCcImportFlowItem[] = [];
   const retired_flows_taken_back: RetiredCardLineAdoption[] = [];
+  const row_line_ids = new Map<string, number>();
+  const lines_moved: number[] = [];
+  let linesRestated = 0;
+  const planned = opts?.listingPlan ?? null;
+  /** Evidence this import added or moved for a past day (an insert's day, a restate's old and new days). */
+  const noteEvidenceDay = (iso: string | null | undefined): void => {
+    if (iso && (earliestInsertedTxDate == null || iso < earliestInsertedTxDate)) earliestInsertedTxDate = iso;
+  };
 
   // A planting source registers what it writes; the bank's own listing skips the later-day listing
   // of a purchase a planting source already wrote.
   const listingKind = opts?.listingBatchKind ?? null;
   const plantedSource = isPlantedChargeSource(listingKind) ? listingKind : null;
   const absorber =
-    listingKind != null && !plantedSource && !isPlantingBatchKind(listingKind)
+    opts?.listingPlan == null && listingKind != null && !plantedSource && !isPlantingBatchKind(listingKind)
       ? plantedChargeAbsorber(
           accountId,
           [...byStmt.values()].flatMap(({ statement, lines }) =>
@@ -343,7 +376,7 @@ export function importCcStatementsMerge(
   // fuzzy match takes it. A fuzzy match then claims its line (one stored line absorbs one row).
   const reservedLineIds = new Set<number>();
   const claimedFuzzyLineIds = new Set<number>();
-  for (const { statement, lines } of byStmt.values()) {
+  for (const { statement, lines } of opts?.listingPlan ? [] : byStmt.values()) {
     const seenForReserve = new Set<string>();
     for (const line of lines) {
       const taken = takeBatchDedupeKeys(seenForReserve, canonicalLineDedupeKeys(storedStatementColumns(statement).card_group, line));
@@ -379,8 +412,49 @@ export function importCcStatementsMerge(
         continue;
       }
       const dedupeKeys = taken;
+      const lineDateIso = line.transaction_date ?? line.posting_date;
 
-      if (dedupeKeys.length > 0 && ccLineDedupeKeyExistsOnAccount(accountId, dedupeKeys)) {
+      if (planned) {
+        const rowKey = line.document.dedupe_key ?? "";
+        const outcome = planned.get(rowKey);
+        if (!outcome) throw new Error(`listing import: no planned outcome for row «${rowKey}»`);
+        if (outcome.kind === "skip") {
+          if (outcome.reason === "repeat" || outcome.reason === "statement_line") linesSkippedDuplicate += 1;
+          if (outcome.reason === "plan_on_file") linesSkippedInstallmentOverlap += 1;
+          skipped_flows.push({ ...flowItem, reason: SKIP_REASON_OF_PLANNED[outcome.reason] });
+          continue;
+        }
+        if (dedupeKeys[dedupeKeys.length - 1] !== rowKey) {
+          throw new Error(`listing import: row «${rowKey}» would be stored under «${dedupeKeys[dedupeKeys.length - 1]}»`);
+        }
+        if (outcome.kind === "restate") {
+          const target = outcome.keep_statement_id ?? statementId;
+          const restated = restateCardLineRow(
+            outcome.line_id,
+            accountId,
+            storedDocumentLine(target, statement, line, rowKey, `CC listing restate (${sourcePdf})`)
+          );
+          if (restated.moneyOrDayChanged) {
+            noteEvidenceDay(normalizeTransactionDateIso(restated.before.transaction_date));
+            noteEvidenceDay(lineDateIso);
+          }
+          if (restated.before.statement_id !== target) lines_moved.push(outcome.line_id);
+          if (outcome.rule === "exact_key") {
+            linesSkippedDuplicate += 1;
+            skipped_flows.push({ ...flowItem, reason: "duplicate" });
+          } else {
+            linesRestated += 1;
+            skipped_flows.push({ ...flowItem, reason: "restated" });
+          }
+          if (maybeApplyAdditionalCardNoCuenta(accountId, outcome.line_id, columns.origin_card_last4, cardLast4)) {
+            additionalCardCategoriesApplied += 1;
+          }
+          row_line_ids.set(rowKey, outcome.line_id);
+          continue;
+        }
+      }
+
+      if (!planned && dedupeKeys.length > 0 && ccLineDedupeKeyExistsOnAccount(accountId, dedupeKeys)) {
         const originCardLast4 = columns.origin_card_last4;
         const patch = patchCcLineOriginCardOnDedupeHit(accountId, dedupeKeys, originCardLast4);
         if (patch.patched) linesOriginCardPatched += 1;
@@ -392,15 +466,14 @@ export function importCcStatementsMerge(
         continue;
       }
 
-      const lineDateIso = line.transaction_date ?? line.posting_date;
       // A plan on file in the line's own currency stands for it (a plan is a contract in its
       // statement's currency).
-      if (!inst && line.amount != null && line.amount > 0 && shouldSkipOneShotStatementImport(accountId, columns.merchant, lineDateIso, line.amount, line.currency)) {
+      if (!planned && !inst && line.amount != null && line.amount > 0 && shouldSkipOneShotStatementImport(accountId, columns.merchant, lineDateIso, line.amount, line.currency)) {
         linesSkippedInstallmentOverlap += 1;
         skipped_flows.push({ ...flowItem, reason: "installment_overlap" });
         continue;
       }
-      if (!inst && fuzzyDuplicateScanCovers(line.currency) && line.amount > 0) {
+      if (!planned && !inst && fuzzyDuplicateScanCovers(line.currency) && line.amount > 0) {
         const merchant = columns.merchant;
         // A #dup-keyed row is an affirmed same-listing twin — its sibling in the DB is exactly what
         // the fuzzy match would find, so skip that check.
@@ -418,7 +491,7 @@ export function importCcStatementsMerge(
         }
       }
 
-      if (!inst && absorber && absorber.absorb(chargeFacts(statement, line))) {
+      if (!planned && !inst && absorber && absorber.absorb(chargeFacts(statement, line))) {
         skipped_flows.push({ ...flowItem, reason: "planted_same_purchase" });
         continue;
       }
@@ -427,6 +500,7 @@ export function importCcStatementsMerge(
         storedDocumentLine(statementId, statement, line, dedupeKeys[dedupeKeys.length - 1] ?? null, `CC statement import (${sourcePdf})`)
       );
       if (plantedSource && !inst && columns.amount > 0) recordPlantedChargeLine(statementLineId, accountId, plantedSource);
+      if (planned) row_line_ids.set(line.document.dedupe_key ?? "", statementLineId);
       // Every listed line is an arrival (a cuota purchase listed at its price too).
       stampOrder.push(statementLineId);
       const writtenHere = insertedLineIdsByStatement.get(statementId) ?? new Set<number>();
@@ -437,9 +511,7 @@ export function importCcStatementsMerge(
       }
       // Earliest date this import actually ADDED evidence for — dedupe-skipped rows change
       // nothing, so re-sending the same listing contradicts no stamp.
-      if (lineDateIso && (earliestInsertedTxDate == null || lineDateIso < earliestInsertedTxDate)) {
-        earliestInsertedTxDate = lineDateIso;
-      }
+      noteEvidenceDay(lineDateIso);
       lineCount += 1;
       linesInserted += 1;
       inserted_flows.push(flowItem);
@@ -453,7 +525,7 @@ export function importCcStatementsMerge(
     statementCount,
     lineCount,
     linesInserted,
-    linesRestated: 0,
+    linesRestated,
     linesFolded: 0,
     linesSkippedDuplicate,
     linesSkippedFuzzyDuplicate,
@@ -466,6 +538,8 @@ export function importCcStatementsMerge(
     retired_flows_taken_back,
     inserted_flows,
     skipped_flows,
+    row_line_ids,
+    lines_moved,
   };
 }
 

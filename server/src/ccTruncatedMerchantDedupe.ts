@@ -126,7 +126,7 @@ const RAW_CUOTA_TYPES: readonly [RegExp, string][] = [
 ];
 
 /** A line's listing type, as the feed's `Descripcion` printed it (kept in the raw text) or the tag the import stored from it. */
-function listingType(tag: string | null, raw: string | null): string | null {
+export function listingType(tag: string | null, raw: string | null): string | null {
   if (tag) return tag;
   const text = String(raw ?? "").trim().toUpperCase().replace(/\s+/g, " ");
   for (const [re, kind] of RAW_CUOTA_TYPES) if (re.test(text)) return kind;

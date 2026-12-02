@@ -93,6 +93,17 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
       plans_created: a.plans_created,
       first_due_nudges: a.first_due_nudges,
       cuota_lines_tagged: a.cuota_lines_tagged,
+      listing_plan: a.listing_plan
+        ? {
+            exact_key: a.listing_plan.exact_key,
+            inserted: a.listing_plan.inserted,
+            restated: a.listing_plan.restated.map(({ row_key: _key, ...r }) => r),
+            skipped: a.listing_plan.skipped,
+            ambiguous: a.listing_plan.ambiguous,
+            refused: a.listing_plan.refused,
+            unpaired_line_ids: a.listing_plan.unpaired_line_ids,
+          }
+        : null,
       planted_payments: {
         replaced: a.planted_payments.replaced.map((r) => ({
           planted_line_id: r.planted_line_id,

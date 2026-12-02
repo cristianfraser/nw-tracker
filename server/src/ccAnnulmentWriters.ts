@@ -12,14 +12,13 @@ import { daysBetweenIso } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
 import type { CardLinePlan } from "./cards/lineWriteSession.js";
-import { merchantsMatchForCrossDedupe } from "./cards/purchases.js";
+import { merchantsMatchForCrossDedupe, merchantsSame } from "./cards/purchases.js";
 import {
   bucketLineMatchesFeedLine,
   bucketLinePurchaseIso,
   listingLineAmount,
   listingLineCurrency,
   listOpenBucketLines,
-  merchantsSame,
   type CcOpenBucketLine,
   type ListingCurrency,
 } from "./ccFeedCuotaPurchases.js";
@@ -155,6 +154,10 @@ const selLinesOfKinds = (kinds: "listing" | "statement") =>
 const selWrittenListingLines = selLinesOfKinds("listing");
 const selStatementLines = selLinesOfKinds("statement");
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
+const selLineFacts = db.prepare<[number, number]>(
+  `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
+   FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ? AND s.account_id = ?`
+);
 
 /**
  * After the listing's lines are written, each re-listed purchase is handed to the row that now
@@ -179,18 +182,36 @@ export function settleRelistedAnnulments(
   accountId: number,
   pending: readonly CcRelistedAnnulmentPending[],
   lastLineIdBefore: number,
-  stampsSinceSeq: number
+  stampsSinceSeq: number,
+  /**
+   * A planned listing (`cards/listingLinePlan.ts`): the line the planner wrote each re-listed
+   * purchase's row on, else null (the row was skipped: a plan or a statement line stands for it).
+   * The pairing is the planner's, never re-matched.
+   */
+  lineOfPending?: (p: CcRelistedAnnulmentPending) => number | null
 ): CcRelistedAnnulment[] {
   if (pending.length === 0) return [];
   const window = MATCH_WINDOWS.feed_mirror.daysAfter;
-  const written = selWrittenListingLines.all(accountId, lastLineIdBefore) as LineFacts[];
-  const pass = pairOneToOne(pending, written, {
-    strategy: "mutual_unique",
-    accepts: (p, line) => bucketLineMatchesFeedLine(line, p.feedLine, 0),
-  });
-  const lineOf = new Map(pass.pairs.map((pr) => [pr.left, pr.right]));
-  const claimed = new Set(pass.pairs.map((p) => p.right.id));
-  const ambiguous = new Set(pass.ambiguous.map((x) => x.left));
+  const lineOf = new Map<CcRelistedAnnulmentPending, LineFacts>();
+  const ambiguous = new Set<CcRelistedAnnulmentPending>();
+  if (lineOfPending) {
+    for (const p of pending) {
+      const id = lineOfPending(p);
+      if (id == null) continue;
+      const line = selLineFacts.get(id, accountId) as LineFacts | undefined;
+      if (!line) throw new Error(`relisted annulment ${p.annulment.id}: the listing wrote its row on line ${id}, which is not on the card`);
+      lineOf.set(p, line);
+    }
+  } else {
+    const written = selWrittenListingLines.all(accountId, lastLineIdBefore) as LineFacts[];
+    const pass = pairOneToOne(pending, written, {
+      strategy: "mutual_unique",
+      accepts: (p, line) => bucketLineMatchesFeedLine(line, p.feedLine, 0),
+    });
+    for (const pr of pass.pairs) lineOf.set(pr.left, pr.right);
+    for (const x of pass.ambiguous) ambiguous.add(x.left);
+  }
+  const claimed = new Set([...lineOf.values()].map((l) => l.id));
   let plans: CardPlanForMatching[] | null = null;
   let statementLines: LineFacts[] | null = null;
   return pending.map((p) => {

@@ -534,17 +534,21 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       { usd: false }
     ).accounts[0]!;
     expect(imported.mirror).toMatchObject({ window_start: "2026-08-25", currencies: ["clp"] });
-    expect(imported.mirror!.removed.map((r) => r.id)).toEqual([voided, restated]);
-    for (const id of [settled, truncated, payment, lastCycle, usdLine]) {
+    // The pending listing another row's line already stands for goes; the purchase the bank
+    // re-dated is restated in place (its line kept, on the bank's day).
+    expect(imported.mirror!.removed.map((r) => r.id)).toEqual([voided]);
+    for (const id of [settled, truncated, payment, lastCycle, usdLine, restated]) {
       expect(lineExists(id)).toBe(true);
     }
     const uber = db
       .prepare(
-        `SELECT l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.id, l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? AND l.merchant = 'PAYU *UBER TRIP'`
       )
       .all(accountId);
-    expect(uber).toEqual([{ transaction_date: "12/09/2026" }]);
+    expect(uber).toEqual([{ id: restated, transaction_date: "12/09/2026" }]);
+    // The 15-character cut is restated under the bank's full name.
+    expect(db.prepare(`SELECT merchant FROM cc_statement_lines WHERE id = ?`).get(truncated)).toEqual({ merchant: "ALMACENES BILBAO" });
   });
 
   it("a purchase the bank lists under another name stays the row the app first saw", () => {
@@ -560,14 +564,16 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
     // The bank lists it that evening under the acquirer's legal name.
     const imported = feed([listingLine("2026-09-10", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616)], { usd: false }).accounts[0]!;
-    expect(imported.mirror!.removed.map((r) => r.id)).toEqual([fromReceipt]);
+    // Restated in place under the bank's name: nothing removed, nothing new.
+    expect(imported.mirror!.removed).toEqual([]);
+    expect(imported.inserted).toBe(0);
     const lines = db
       .prepare(
         `SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? AND l.amount = 17616`
       )
       .all(accountId) as { id: number; merchant: string; flow_id: number }[];
-    expect(lines.map((l) => l.merchant)).toEqual(["SUPERMERCADO PLAZA VITEST LTDA."]);
+    expect(lines.map((l) => [l.id, l.merchant])).toEqual([[fromReceipt, "SUPERMERCADO PLAZA VITEST LTDA."]]);
     // The bank's line is the receipt's purchase: same flow, same arrival.
     expect(lines[0]!.flow_id).toBe(flow);
     expect(flowArrival(flow)).toEqual(arrival);
@@ -637,27 +643,29 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     ];
     const usdUsed = 556.21 + 13.22 + 13.28 + 20.55;
 
-    // Off by a cent: the dollar side is not proved complete, nothing removed.
+    // Off by a cent: the dollar side is not proved complete; the pending row the bank re-dated is
+    // still the same purchase reworded (same shop and amount), restated in place.
     const first = feed(usdLines, { usd: false, bankUsed: { clp: 1, usd: usdUsed + 0.01 }, sourceRef: "card-movements-vitest-identity-1.json" }).accounts[0]!;
     expect(first.mirror).toMatchObject({ currencies: ["clp"], proof: { clp: "saldo_inicial" } });
+    expect(first.listing_plan?.restated).toEqual([expect.objectContaining({ line_id: stale, rule: "reworded", date: "2026-09-17" })]);
     expect(lineExists(stale)).toBe(true);
 
-    // To the cent: the stale pending row goes, the rows the bank lists stay.
+    // To the cent: the dollar side is mirrored; every listed row is a line, nothing is left to remove.
     const second = feed(usdLines, { usd: false, bankUsed: { clp: 1, usd: usdUsed }, sourceRef: "card-movements-vitest-identity-2.json" }).accounts[0]!;
     expect(second.mirror).toMatchObject({
       window_start: "2026-08-25",
       currencies: ["clp", "usd"],
       proof: { clp: "saldo_inicial", usd: "cupo_identity" },
     });
-    expect(second.mirror!.removed.map((r) => r.id)).toEqual([stale]);
+    expect(second.mirror!.removed).toEqual([]);
     expect(lineExists(kept)).toBe(true);
     const restated = db
       .prepare(
-        `SELECT l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.id, l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND l.currency = 'usd' AND l.amount = 13.22`
       )
       .all(accountId);
-    expect(restated).toEqual([{ transaction_date: "17/09/2026" }]);
+    expect(restated).toEqual([{ id: stale, transaction_date: "17/09/2026" }]);
     db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE source_file LIKE 'card-movements-vitest-identity-%'`).run();
   });
 
