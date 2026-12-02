@@ -360,7 +360,7 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
 type Path = { d: string; blocked: boolean; selected: boolean };
 
 /**
- * A box's place without its own translation: the selected job eases down a few pixels, and the
+ * A box's place without its own translation: the selected job lifts a few pixels, and the
  * connectors stay where the box stands at rest (mid-transition too, so they never follow it).
  */
 function untranslatedRect(el: HTMLElement): { left: number; right: number; top: number; bottom: number } {

@@ -358,12 +358,12 @@ button.annRow:hover {
 .job_blocked .jobName {
   color: var(--muted);
 }
-/* The selected job sits a little lower, its border (its status colour) one pixel thicker — the
+/* The selected job lifts a little, its border (its status colour) one pixel thicker — the
    padding gives the pixel back, so the box keeps its size — under a silver sheen. */
 .jobSel {
   border-width: 2px;
   padding: calc(0.45rem - 1px) calc(0.55rem - 1px);
-  transform: translateY(3px);
+  transform: translateY(-2px);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     0 0 0 1px rgb(226 232 240 / 0.12),
