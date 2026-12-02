@@ -7,8 +7,7 @@
  * pesos under US, a ride app bills pesos under NL and another dollars under ES, and CH-coded lines
  * (the card's own dollar payments) carry dollars or 0,00. The Santander statement JSON and the web
  * paste name no currency either. So the label is decided by value, here, for every line any writer
- * stores — PDF CSV, statement JSON and web paste all insert through `importCcStatementsMerge`, and
- * `scripts/relabel-cc-line-origin-currency.ts` applies the same rule to stored lines:
+ * stores — PDF CSV, statement JSON and web paste all insert through `importCcStatementsMerge`:
  *
  *   - `usd` when the origin equals the US$ to the cent;
  *   - `clp` when origin ÷ US$ is that day's USD/CLP rate (`fx_daily` on or before the line's

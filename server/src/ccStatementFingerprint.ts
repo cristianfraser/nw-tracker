@@ -11,7 +11,7 @@
  * line) changes it and the statement re-imports with the full reconcile.
  *
  * The gate is only ever a *skip* — it never weakens the reconcile for a statement that does
- * import, and `full` bypasses it for a from-scratch reconciliation.
+ * import.
  */
 import { cardStatementKey, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { cardStatementFingerprint } from "./cards/statementStorage.js";

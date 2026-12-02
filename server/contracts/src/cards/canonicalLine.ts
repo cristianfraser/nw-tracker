@@ -83,7 +83,6 @@ export const cardCanonicalLineSchema = z
         raw_text: z.string().nullable(),
         /** The parser saw the same line on another statement (its copy is the less preferred one). */
         duplicate_across_statements: z.boolean(),
-        /** A baseline purchase the parser matched the plan to, as it names it. */
       })
       .strict(),
   })

@@ -25,7 +25,6 @@
     "release:demo": "scripts/release-demo.sh",
     "migrate": "npm run migrate -w nw-tracker-server",
     "import:cfraser-inbox": "npm run import:cfraser-inbox -w nw-tracker-ingest --",
-    "repair:cc-web-paste-pdf-reconcile": "npm run repair:cc-web-paste-pdf-reconcile -w nw-tracker-server",
     "repair:cc-pdfs-qpdf": "npm run repair:cc-pdfs-qpdf -w nw-tracker-ingest -- --inbox",
     "parse:cc-pdfs": "npm run parse:cc-pdfs -w nw-tracker-ingest --",
     "restore:cc-corrupt-pdfs": "npm run restore:cc-corrupt-pdfs -w nw-tracker-ingest --",

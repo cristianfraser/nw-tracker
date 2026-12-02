@@ -181,8 +181,7 @@ async function main(): Promise<void> {
 
   if (!skipCcImport) {
     // Ingest sends the parsed statements (`card.statement`, canonical) and the server imports the
-    // ones whose rows changed. One card account only: run
-    // `npm run import:cc-parsed -- --account-id=<id>` by hand.
+    // ones whose rows changed.
     const importArgs = ["run", "import:cc-statements", "-w", "nw-tracker-ingest", "--"];
     if (dryRun) importArgs.push("--dry-run");
     const csv = argValue("csv");
