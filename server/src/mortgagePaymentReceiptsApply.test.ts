@@ -123,7 +123,7 @@ describe("applyMortgagePaymentReceipt", () => {
       dedupe_key: "vitest-mortgage-receipt|0",
       canonical_row_id: "vitest-mortgage-receipt|0",
     };
-    const details = applyCanonicalCardStatements(parsedStatements([record]), { dryRun: false, full: true });
+    const details = applyCanonicalCardStatements(parsedStatements([record]), { dryRun: false });
     expect(details.problems).toEqual([]);
     const lines = cardLines();
     expect(lines).toHaveLength(1);

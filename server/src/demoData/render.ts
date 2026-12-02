@@ -229,7 +229,6 @@ function abroadStatement(s: CardStatement, card: CardDef): CardCanonicalStatemen
         section,
         raw_text: `${ddmmyyyy(day)} ${merchant}${rawSuffix}`,
         duplicate_across_statements: false,
-        baseline_match: null,
       },
     };
   };

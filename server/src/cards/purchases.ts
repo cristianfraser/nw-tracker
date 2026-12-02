@@ -1426,7 +1426,6 @@ export type LedgerPlan = {
   cuotas_totales: number;
   merchant: string | null;
   description_merged: string | null;
-  matched_baseline_purchase_id: string | null;
   source: string;
   /** Evidence-backed first-cuota month (YYYY-MM); NULL = derive it (migration 163). */
   first_due_month: string | null;
@@ -1456,7 +1455,7 @@ export function ledgerPlans(accountId: number): LedgerPlan[] {
   const rows = db
     .prepare(
       `SELECT id, account_id, canonical_row_id, card_group, purchase_date, total_amount, currency, cuotas_totales,
-              merchant, description_merged, matched_baseline_purchase_id, source, first_due_month,
+              merchant, description_merged, source, first_due_month,
               twin_index
        FROM cc_installment_purchases
        WHERE account_id = ?

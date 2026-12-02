@@ -305,8 +305,8 @@ describe("ccExpenseCategories", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 54990, 'clp', 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+       ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 54990, 'clp', 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', 'pdf')`
     ).run(master.id);
     const pid = (
       db.prepare(

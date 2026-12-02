@@ -5,7 +5,7 @@
  * the predicate layer separate makes the classification rules independently testable and
  * keeps regex knowledge out of the matcher.
  */
-import { daysBetweenIso, isCcPaymentMerchant } from "nw-tracker-contracts";
+import { isCcPaymentMerchant } from "nw-tracker-contracts";
 import {
   isGenericTransferMerchantKey,
   normalizeCcExpenseMerchantKey,
@@ -144,11 +144,6 @@ export function checkingCreditLooksLikeMonthBucketCashReturn(description: string
   if (!d) return false;
   if (isPayrollRemuneracionCheckingInflow(d)) return false;
   return CHECKING_CASH_DEPOSIT_INFLOW_RE.test(d);
-}
-
-/** Absolute day gap; only the archived script server/scripts/archive/link-buda-abonos-behind-stale-categories.ts uses it. */
-export function daysBetweenYmd(a: string, b: string): number {
-  return Math.abs(daysBetweenIso(a, b));
 }
 
 export function dapReferenceFromDescription(description: string): string | null {

@@ -43,7 +43,6 @@ function line(amount: number, id: string): CardCanonicalLine {
       section: "international_usd",
       raw_text: `${ddmm(DAY)} ${MERCHANT} ${amount}`,
       duplicate_across_statements: false,
-      baseline_match: null,
     },
   } as CardCanonicalLine;
 }
@@ -95,7 +94,6 @@ beforeAll(() => {
   ).run(cardId, LAST4);
   const details = applyCanonicalCardStatements([statement([line(40, "vitest-reimport|a|0"), line(90, "vitest-reimport|a|1")])], {
     dryRun: false,
-    full: true,
   });
   expect(details.problems).toEqual([]);
   clearAggregationCache();
@@ -117,7 +115,6 @@ describe("a euro card's same-day lines of one merchant across a re-import", () =
     // The re-import prints both under new parser rows, the larger first.
     const details = applyCanonicalCardStatements([statement([line(90, "vitest-reimport|b|0"), line(40, "vitest-reimport|b|1")])], {
       dryRun: false,
-      full: true,
     });
     expect(details.problems).toEqual([]);
     clearAggregationCache();

@@ -207,7 +207,6 @@ export async function importCcStatementPdfsForAccount(
     const replaceKeys = statementKeysOf(statements);
     const merged = importStatementDocuments(accountId, statements, {
       replaceStatementKeys: replaceKeys,
-      replaceLedger: false,
     });
 
     const savedPdfs = persistUploadedCcStatementPdfs({

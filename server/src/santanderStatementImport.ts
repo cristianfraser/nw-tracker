@@ -223,7 +223,6 @@ export function buildSantanderStatement(
         section,
         raw_text: line.raw_text.trim() || null,
         duplicate_across_statements: false,
-        baseline_match: null,
       },
     };
   });
@@ -402,7 +401,6 @@ export function writeSantanderStatements(
     assertNoCardRoutingConflict(accountId, last4 || null);
   }
   const merged = importStatementDocuments(accountId, statements, {
-    replaceLedger: false,
     replaceStatementKeys: statementKeysOf(statements),
   });
   return {

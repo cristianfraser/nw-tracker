@@ -196,7 +196,7 @@ describe("one open bucket per card currency", () => {
       installment: null,
       origin_card_last4: null,
       cuota_purchase: null,
-      document: { line_id: "vitest-s1-mixed", dedupe_key: "vitest-s1-mixed", section: "compact", raw_text: null, duplicate_across_statements: false, baseline_match: null },
+      document: { line_id: "vitest-s1-mixed", dedupe_key: "vitest-s1-mixed", section: "compact", raw_text: null, duplicate_across_statements: false },
     };
     expect(() => storedLineColumns(statement("clp", "vitest-s1 2026-06-20 clp.pdf"), dollarLine)).toThrow(/a line is in its statement's currency/);
     expect(storedLineColumns(statement("usd", "vitest-s1 2026-06-20 usd.pdf"), dollarLine)).toMatchObject({ currency: "usd", amount: 12.5 });

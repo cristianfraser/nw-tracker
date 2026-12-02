@@ -97,6 +97,7 @@ import { runOpenBucketPerCurrency400 } from "./migrationHooks/openBucketPerCurre
 import { runMovedCardLineEvidence401 } from "./migrationHooks/movedCardLineEvidence401.js";
 import { runCupoCheckDetailStreams402 } from "./migrationHooks/cupoCheckDetailStreams402.js";
 import { runWriteLogColumns397 } from "./migrationHooks/writeLogColumns397.js";
+import { runDropMatchedBaseline407 } from "./migrationHooks/dropMatchedBaseline407.js";
 import { runCcListingIssuer326 } from "./migrationHooks/ccListingIssuer326.js";
 import { runPlantedChargeLines328 } from "./migrationHooks/ccPlantedCharges328.js";
 import { runExpenseAmountCurrency316 } from "./migrationHooks/expenseAmountCurrency316.js";
@@ -490,6 +491,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
     runCupoCheckDetailStreams402(dbi);
   },
   "363_vendor_catalog_checking_names.sql": runVendorCatalog363,
+  "407_drop_cc_installment_matched_baseline.sql": runDropMatchedBaseline407,
 };
 
 /**

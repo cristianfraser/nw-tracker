@@ -11,7 +11,6 @@ export const RUN_GATE_VARS = {
   fintualApply: "NW_TRACKER_FINTUAL_APPLY",
   racionalApply: "NW_TRACKER_RACIONAL_APPLY",
   statementJsonApply: "NW_TRACKER_STATEMENT_JSON_APPLY",
-  fullReimport: "NW_TRACKER_FULL_REIMPORT",
   afpUnoApply: "NW_TRACKER_AFP_UNO_APPLY",
   afcApply: "NW_TRACKER_AFC_APPLY",
 } as const;

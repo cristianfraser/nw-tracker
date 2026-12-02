@@ -11,8 +11,6 @@ import {
   type LedgerPlan,
   type LedgerPlanCuota,
 } from "./cards/purchases.js";
-// `server/scripts/repair-cc-installment-duplicate-purchases.ts` still imports these from here.
-export { dedupeInstallmentPurchaseLedgerRows, installmentPurchaseLedgerDedupeKey } from "./cards/purchases.js";
 import { sortActivePurchases, sortCuotaLinesInActiveOrder } from "./ccActivePurchaseOrder.js";
 import { withActivePurchaseBars } from "./ccActivePurchaseBars.js";
 import {

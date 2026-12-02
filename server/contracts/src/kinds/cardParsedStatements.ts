@@ -69,19 +69,17 @@ export type CardParsedStatementColumn = (typeof CARD_PARSED_STATEMENT_COLUMNS)[n
 
 /**
  * Every card statement a statement parser read — all of them, each run: the server imports the
- * statements whose rows changed since their last import (`full` re-imports every one) and routes
+ * statements whose rows changed since their last import and routes
  * each line to its card account by `card_last4`. Columnar, so a corpus of thousands of lines fits
  * one request: `columns` once, then each line's values in that order.
  */
 export const cardParsedStatementsKind = defineIngestKind({
   kind: "card.parsed_statements",
-  schema_version: 2,
+  schema_version: 3,
   description: "Every card statement a statement parser read, line by line, as the parser printed it.",
   ref: "read",
   payload: z
     .object({
-      /** Re-import and re-reconcile every statement, not only the changed ones. */
-      full: z.boolean(),
       columns: z.array(z.enum(CARD_PARSED_STATEMENT_COLUMNS)),
       rows: z.array(z.array(z.string())).min(1),
     })

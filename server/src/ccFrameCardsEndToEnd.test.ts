@@ -107,7 +107,6 @@ function line(currency: string, day: string, merchant: string, amount: number, k
       section: "international_usd",
       raw_text: `${ddmm(day)} ${merchant}`,
       duplicate_across_statements: false,
-      baseline_match: null,
     },
   } as CardCanonicalLine;
 }
@@ -152,7 +151,7 @@ function statement(opts: {
 }
 
 function importStatements(statements: CardCanonicalStatement[]): void {
-  const details = applyCanonicalCardStatements(statements, { dryRun: false, full: true });
+  const details = applyCanonicalCardStatements(statements, { dryRun: false });
   expect(details.problems).toEqual([]);
   expect(details.applied).toBe(true);
 }

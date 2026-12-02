@@ -134,10 +134,9 @@ export function deleteLines(
 export function replaceStatementLines(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
-  opts: { replaceStatementKeys: Set<string>; replaceLedger?: boolean }
+  opts: { replaceStatementKeys: Set<string> }
 ): StatementDocumentsImportResult {
   return importStatementDocuments(accountId, statements, {
-    replaceLedger: opts.replaceLedger ?? false,
     replaceStatementKeys: opts.replaceStatementKeys,
   });
 }

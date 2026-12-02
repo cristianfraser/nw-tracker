@@ -277,7 +277,6 @@ export function listingStatements(
         section: "compact",
         raw_text: line.raw_line.trim() || null,
         duplicate_across_statements: false,
-        baseline_match: null,
       },
     };
     const label = ccStatementLabel(statement.close, statement.currency);

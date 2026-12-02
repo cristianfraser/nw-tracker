@@ -47,7 +47,6 @@ function statement(close: string, amount: number): CardCanonicalStatement {
       section: "international_usd",
       raw_text: `${ddmm(addDays(close, -5))} VITEST`,
       duplicate_across_statements: false,
-      baseline_match: null,
     },
   } as CardCanonicalLine;
   return {
@@ -139,18 +138,18 @@ describe("two different statements of one currency in one billing month", () => 
 
   it("are refused by the import in one batch, writing nothing", () => {
     expect(() =>
-      applyCanonicalCardStatements([statement(CLOSE_EARLY, 100), statement(CLOSE_LATE, 200)], { dryRun: false, full: true })
+      applyCanonicalCardStatements([statement(CLOSE_EARLY, 100), statement(CLOSE_LATE, 200)], { dryRun: false })
     ).toThrow(SAME_MONTH);
     expect(statementCount()).toBe(0);
   });
 
   it("are refused when the second arrives later, leaving the first in place", () => {
-    const first = applyCanonicalCardStatements([statement(CLOSE_EARLY, 100)], { dryRun: false, full: true });
+    const first = applyCanonicalCardStatements([statement(CLOSE_EARLY, 100)], { dryRun: false });
     expect(first.problems).toEqual([]);
     expect(first.applied).toBe(true);
     expect(statementCount()).toBe(1);
     clearAggregationCache();
-    expect(() => applyCanonicalCardStatements([statement(CLOSE_LATE, 200)], { dryRun: false, full: false })).toThrow(
+    expect(() => applyCanonicalCardStatements([statement(CLOSE_LATE, 200)], { dryRun: false })).toThrow(
       SAME_MONTH
     );
     expect(statementCount()).toBe(1);

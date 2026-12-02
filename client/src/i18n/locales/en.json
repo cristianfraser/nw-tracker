@@ -2484,7 +2484,7 @@
       "planFirstCuota": "first installment {{month}}",
       "originImportDocument": "Imported (document)",
       "originManual": "Manual",
-      "installmentsEmpty": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox or load the ledger with import:cc-parsed.",
+      "installmentsEmpty": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox.",
       "installmentsTitle": "Installment plans (card)",
       "installmentsCounts": "<1>{{purchases}}</1> installment purchases, <2>{{payments}}</2> installment payments recorded.",
       "totalRemainingLabel": "Total remaining plans (approx.)",

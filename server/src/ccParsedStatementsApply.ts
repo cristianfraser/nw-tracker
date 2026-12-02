@@ -24,7 +24,7 @@ import { requireCardCurrency } from "./cards/cardCurrencies.js";
  * the parsed CSV a maintenance run reads, the demo's) → the ledger, merging: each statement goes
  * to its card account by its plastic (`cards/documentAccount.ts`), and per account only the
  * statements whose content changed since their last import are re-imported
- * (`ccStatementFingerprint.ts`) — `full` re-imports every one, which is the periodic from-scratch reconcile. Each account's changed statements go
+ * (`ccStatementFingerprint.ts`) . Each account's changed statements go
  * through the card-line funnel's `replaceStatementLines` together (one call), as they always have: reconcile
  * gates, installment ledger, web-paste supersede, traspaso links and valuation re-sync included.
  *
@@ -34,7 +34,6 @@ import { requireCardCurrency } from "./cards/cardCurrencies.js";
 
 export type ApplyParsedCcStatementsOptions = {
   dryRun: boolean;
-  full: boolean;
   /** Restrict to one card account (maintenance runs). */
   accountId?: number;
   /** Restrict to the cards of one issuer (maintenance runs). */
@@ -74,7 +73,7 @@ export function applyParsedStatementsPayload(
   payload: CardParsedStatementsPayload,
   opts: Pick<ApplyParsedCcStatementsOptions, "dryRun">
 ): CardParsedStatementsApplyDetails {
-  return applyCanonicalCardStatements(canonicalStatementsFromParsedPayload(payload), { dryRun: opts.dryRun, full: payload.full });
+  return applyCanonicalCardStatements(canonicalStatementsFromParsedPayload(payload), { dryRun: opts.dryRun });
 }
 
 function applyStatements(
@@ -134,9 +133,7 @@ function applyStatements(
       removed_without_pair: [] as CardLineRemovedWithoutPair[],
       unverified_lines: [] as CardStatementUnverifiedLines[],
     };
-    const filtered = opts.full
-      ? { changed: accountStatements, skippedKeys: [] as string[] }
-      : filterUnchangedStatements(accountId, accountStatements);
+    const filtered = filterUnchangedStatements(accountId, accountStatements);
     row.statements_unchanged = filtered.skippedKeys.length;
     if (filtered.changed.length === 0) {
       report.push(`# account ${accountId}: all ${row.statements_unchanged} statement(s) unchanged — skipped`);

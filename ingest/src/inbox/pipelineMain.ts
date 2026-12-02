@@ -27,7 +27,6 @@
  *   npm run import:cfraser-inbox -- --dry-run
  *   npm run import:cfraser-inbox -- --checking          # full checking cartola import
  *   npm run import:cfraser-inbox -- --cuenta-vista      # full cuenta vista import
- *   npm run import:cfraser-inbox -- --full              # re-import every card statement
  *   npm run import:cfraser-inbox -- --skip-organize
  *   npm run import:cfraser-inbox -- --skip-checking-pdf
  *
@@ -182,12 +181,10 @@ async function main(): Promise<void> {
 
   if (!skipCcImport) {
     // Ingest sends the parsed statements (`card.statement`, canonical) and the server imports the
-    // ones whose rows changed; `--full` forces the from-scratch pass that re-reconciles every
-    // statement in history (slow, but the periodic sanity check). One card account only: run
+    // ones whose rows changed. One card account only: run
     // `npm run import:cc-parsed -- --account-id=<id>` by hand.
     const importArgs = ["run", "import:cc-statements", "-w", "nw-tracker-ingest", "--"];
     if (dryRun) importArgs.push("--dry-run");
-    if (hasFlag("full")) importArgs.push("--full");
     const csv = argValue("csv");
     if (csv) importArgs.push(`--csv=${csv}`);
     const code = runStep("Import parsed credit-card statements (ingest)", "npm", importArgs);

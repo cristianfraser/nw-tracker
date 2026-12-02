@@ -49,7 +49,7 @@ export async function parseCardStatementPdf(content: Buffer, filename: string): 
     return {
       kind: cardStatementKind.kind,
       schema_version: cardStatementKind.schema_version,
-      payload: canonicalStatementsPayload(csv, { full: false }),
+      payload: canonicalStatementsPayload(csv),
     };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

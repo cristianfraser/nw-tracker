@@ -78,7 +78,7 @@ describe("the fingerprint from stored rows", () => {
       installment,
       origin_card_last4: null,
       cuota_purchase: null,
-      document: { line_id: id, dedupe_key: id, section: "compact", raw_text: id, duplicate_across_statements: false, baseline_match: null },
+      document: { line_id: id, dedupe_key: id, section: "compact", raw_text: id, duplicate_across_statements: false },
     }) as CardCanonicalLine;
   const cuota = (cuota_amount: number): CardCanonicalLine["installment"] => ({
     number: 1,

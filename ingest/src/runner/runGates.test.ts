@@ -9,7 +9,6 @@ describe("readRunGates", () => {
       fintualApply: false,
       racionalApply: false,
       statementJsonApply: false,
-      fullReimport: false,
       afpUnoApply: false,
       afcApply: false,
     });
@@ -21,7 +20,6 @@ describe("readRunGates", () => {
       NW_TRACKER_FINTUAL_APPLY: "1",
       NW_TRACKER_RACIONAL_APPLY: "true",
       NW_TRACKER_STATEMENT_JSON_APPLY: " YES ",
-      NW_TRACKER_FULL_REIMPORT: "no",
       NW_TRACKER_AFP_UNO_APPLY: "",
     });
     expect(gates).toMatchObject({
@@ -29,7 +27,6 @@ describe("readRunGates", () => {
       fintualApply: true,
       racionalApply: true,
       statementJsonApply: true,
-      fullReimport: false,
       afpUnoApply: false,
       afcApply: false,
     });

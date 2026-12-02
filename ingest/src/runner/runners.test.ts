@@ -35,7 +35,6 @@ function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] 
 const NIGHTLY: NightlyOptions = {
   dryRun: false,
   statementJsonApply: true,
-  fullReimport: false,
   fintualApply: true,
   racionalApply: true,
   afpUnoFetch: null,

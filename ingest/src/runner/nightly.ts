@@ -12,8 +12,6 @@ export type NightlyOptions = {
   dryRun: boolean;
   /** NW_TRACKER_STATEMENT_JSON_APPLY=1: write the facturaciones no PDF owns. */
   statementJsonApply: boolean;
-  /** NW_TRACKER_FULL_REIMPORT=1: the inbox pipeline's whole-corpus pass. */
-  fullReimport: boolean;
   /** NW_TRACKER_FINTUAL_APPLY=1: Fintual mail movements and Acciones breakdowns write. */
   fintualApply: boolean;
   /** NW_TRACKER_RACIONAL_APPLY=1: Racional mail movements and the crawl import write. */
@@ -77,7 +75,6 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
 
   // 2. Inbox pipeline.
   if (o.dryRun) await x.step(dry("inbox pipeline"), ingest("import:cfraser-inbox", "--dry-run"));
-  else if (o.fullReimport) await x.step("inbox pipeline (full re-reconcile)", ingest("import:cfraser-inbox", "--full"));
   else await x.step("inbox pipeline", ingest("import:cfraser-inbox"));
 
   // 2b. After a parser change: what the current parser would read differently in the statements

@@ -136,7 +136,7 @@ beforeAll(() => {
       ],
     }),
   ];
-  const details = applyCanonicalCardStatements(parsedStatements(records), { dryRun: false, full: true });
+  const details = applyCanonicalCardStatements(parsedStatements(records), { dryRun: false });
   expect(details.problems).toEqual([]);
   expect(details.applied).toBe(true);
   clearAggregationCache();

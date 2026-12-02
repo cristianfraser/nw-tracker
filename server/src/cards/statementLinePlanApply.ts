@@ -209,7 +209,7 @@ export function applyStatementLinePlan(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
   plan: CardStatementLinePlan,
-  opts?: { replaceStatementKeys?: ReadonlySet<string>; replaceLedger?: boolean }
+  opts?: { replaceStatementKeys?: ReadonlySet<string> }
 ): StatementLinePlanApplyResult {
   if (plan.ambiguous.length > 0) throw new Error(`keep-rows apply: the plan has ${plan.ambiguous.length} ambiguous outcome(s)`);
   return withCardLineSession(accountId, "this statement import", () => applyInSession(accountId, statements, plan, opts));
@@ -219,7 +219,7 @@ function applyInSession(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
   plan: CardStatementLinePlan,
-  opts?: { replaceStatementKeys?: ReadonlySet<string>; replaceLedger?: boolean }
+  opts?: { replaceStatementKeys?: ReadonlySet<string> }
 ): StatementLinePlanApplyResult {
   // Every row the plan names as on file is one, before anything is written.
   assertPlanNamesRowsOnFile(plan, {
@@ -464,7 +464,7 @@ function applyInSession(
       )
     );
   const beforeLedger = lineIds();
-  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements, { replaceLedger: opts?.replaceLedger ?? false });
+  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements);
   const manual = reconcileManualInstallmentPurchasesAfterStatementImport(accountId, statements);
   const overlap = planOneShotLinesSupersededByInstallmentPurchases(accountId);
   const piecesDropped = [...ledger.pieces_dropped, ...applyCardLinePlanDetailed(accountId, overlap).pieces_dropped];
@@ -636,7 +636,7 @@ export type StatementDocumentsImportResult = {
 export function importStatementDocuments(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
-  opts?: { replaceStatementKeys?: ReadonlySet<string>; replaceLedger?: boolean }
+  opts?: { replaceStatementKeys?: ReadonlySet<string> }
 ): StatementDocumentsImportResult {
   for (const st of statements) {
     if (isListingSourceKind(ccStatementSourceKindOf(st.document))) {
@@ -736,7 +736,7 @@ function importResult(
   };
   return {
     statements: statementsResult,
-    ledger: a?.ledger ?? { purchaseUpserts: 0, paymentUpserts: 0, earliestNewPurchaseDate: null, gapFilled: 0, pieces_dropped: [], stale_plans_retired_with_assignments: [], earliestChangedEvidenceDate: null, chain_plans: [] },
+    ledger: a?.ledger ?? { purchaseUpserts: 0, paymentUpserts: 0, earliestNewPurchaseDate: null, gapFilled: 0, pieces_dropped: [], chain_plans: [] },
     overlap_removed: a?.overlap_removed ?? 0,
     pieces_dropped: a?.pieces_dropped ?? [],
     manual_installment_reconcile: a?.manual_installment_reconcile ?? emptyManualReconcile(),

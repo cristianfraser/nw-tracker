@@ -205,7 +205,6 @@ describe("purchaseFirstDueYm precedence", () => {
     cuotas_totales: 6,
     merchant: "TGR",
     description_merged: null,
-    matched_baseline_purchase_id: null,
     source: "manual",
     first_due_month: "2026-09",
     twin_index: 0,

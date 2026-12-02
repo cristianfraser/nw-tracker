@@ -104,7 +104,7 @@ function line(o: { currency: string; card: string; day: string; merchant: string
     installment: null,
     origin_card_last4: null,
     cuota_purchase: null,
-    document: { line_id: o.id, dedupe_key: o.id, section: "international_usd", raw_text: `${ddmm(o.day)} ${o.merchant}`, duplicate_across_statements: false, baseline_match: null },
+    document: { line_id: o.id, dedupe_key: o.id, section: "international_usd", raw_text: `${ddmm(o.day)} ${o.merchant}`, duplicate_across_statements: false },
   } as CardCanonicalLine;
 }
 
@@ -175,7 +175,7 @@ function statement(o: {
 }
 
 function importStatements(statements: CardCanonicalStatement[]): void {
-  const details = applyCanonicalCardStatements(statements, { dryRun: false, full: true });
+  const details = applyCanonicalCardStatements(statements, { dryRun: false });
   expect(details.problems).toEqual([]);
   expect(details.applied).toBe(true);
 }
@@ -689,7 +689,7 @@ describe("(C) the writers", () => {
       cuota({ currency, card: "chain", day: PP, merchant: "TWIN CURRENCY VITEST", principal: 150, n: 1, count: 3, cuota: 50, total: 150, rate: "0,00 %" });
     const st = (currency: string) =>
       statement({ card: "chain", group: "BCI", last4: "7733", currency, close: C1, from: addDays(C1, -29), saldoAnterior: 0, paid: 0, facturado: 50, lines: [twin(currency)] });
-    expect(() => applyCanonicalCardStatements([st("clp"), st("usd")], { dryRun: false, full: true })).toThrow(
+    expect(() => applyCanonicalCardStatements([st("clp"), st("usd")], { dryRun: false })).toThrow(
       /its cuota lines are in clp, usd — one plan is one currency/
     );
     expect(planRows([card])).toEqual([]);
@@ -706,14 +706,13 @@ describe("(C) the writers", () => {
     const st = (currency: string, l: CardCanonicalLine, facturado: number) =>
       statement({ card: "key", group: "BCI", last4: "7734", currency, close: C1, from: addDays(C1, -29), saldoAnterior: 0, paid: 0, facturado, lines: [l] });
     expect(() =>
-      applyCanonicalCardStatements([st("clp", plan("clp", 15_000, 5_000), 5_000), st("usd", plan("usd", 150, 50), 50)], { dryRun: false, full: true })
+      applyCanonicalCardStatements([st("clp", plan("clp", 15_000, 5_000), 5_000), st("usd", plan("usd", 150, 50), 50)], { dryRun: false })
     ).toThrow(/cuota plans \d+ \(CLP\) and \d+ \(USD\) produce one expense key installment-h:/);
     // Two chains a document names as one plan (one parser plan id) in two currencies: refused too.
     const samePlanId = (l: CardCanonicalLine): CardCanonicalLine => ({ ...l, installment: { ...l.installment!, plan_id: `${NOTE}|key|one` } });
     expect(() =>
       applyCanonicalCardStatements([st("clp", samePlanId(plan("clp", 15_000, 5_000)), 5_000), st("usd", samePlanId(plan("usd", 150, 50)), 50)], {
         dryRun: false,
-        full: true,
       })
     ).toThrow(/is in CLP, its statement chain in USD — one plan is one currency/);
     expect(planRows([card])).toEqual([]);

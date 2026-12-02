@@ -1,14 +1,11 @@
 import type { ListingOrder } from "nw-tracker-contracts";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
-import { compareArrival, flowArrival, recordPlanFlowFirstSeen, setFlowArrival } from "./flows/flowFirstSeen.js";
-import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
+import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { db } from "./db.js";
 import { ccStatementSourceKindOf } from "./ccStatementSourceKind.js";
 import {
   applyCardLinePlanDetailed,
-  foldSiblingPlanFlow,
-  handOverPlanRecords,
   planOneShotLinesSupersededByInstallmentPurchases,
   type CardLinePiecesDropped,
   type RefusedPlanMerge,
@@ -208,8 +205,7 @@ function stmtSortKey(statementDate: string): number {
  * Twin plans of one purchase identity start billing on the same statement: identical purchases
  * made the same day print their first cuota together. A twin whose first statement payment
  * differs from its twin 0's is a misread duplicate line, or a twin set whose earlier statements
- * were imported before twin plans existed (backfill it with
- * `server/scripts/repair-cc-installment-twin-plans.ts`) — never a purchase of its own.
+ * were imported before twin plans existed — never a purchase of its own.
  */
 function assertTwinPlansStartTogether(
   accountId: number,
@@ -236,8 +232,7 @@ function assertTwinPlansStartTogether(
       throw new Error(
         `installment twin plan ${purchaseId} (twin ${twinIndex}) on account ${accountId} first bills ` +
           `${twinStart}, its twin 0 plan ${twin0} first bills ${start}: loan=${JSON.stringify(loanKey)}. ` +
-          `Twin plans start on the same statement — a misread duplicate line, or a twin set to ` +
-          `backfill with server/scripts/repair-cc-installment-twin-plans.ts.`
+          `Twin plans start on the same statement — a misread duplicate line.`
       );
     }
   }
@@ -252,13 +247,6 @@ export type CcInstallmentLedgerMergeResult = {
   /** Pieces of one-shot lines this merge's plans replaced, dropped (a plan takes none). */
   pieces_dropped: CardLinePiecesDropped[];
   /**
-   * A rebuild's stale plans that went with filed work (category, note, big group, pieces, links) and
-   * no plan to take it over: the flow is retired, nothing reads it again.
-   */
-  stale_plans_retired_with_assignments: RetiredStalePlan[];
-  /** A rebuild's earliest day of a plan removed or restated with another date or amounts (old and new); null otherwise. */
-  earliestChangedEvidenceDate: string | null;
-  /**
    * The plan each loan chain ended on, by the chain's own fingerprint (`loanChainPlanFacts` →
    * `installmentPurchaseLedgerDedupeKey`): the row an upsert kept may fingerprint differently (a
    * row on file under the chain's canonical row keeps its merchant, a manual one its total).
@@ -266,166 +254,29 @@ export type CcInstallmentLedgerMergeResult = {
   chain_plans: { fingerprint: string; plan_id: number }[];
 };
 
-export type RetiredStalePlan = { plan_id: number; merchant: string | null; purchase_date: string; total_amount: number };
-
-export type CcInstallmentLedgerMergeOpts = {
-  /**
-   * Rebuild the account's plan ledger from the statements (`import:cc-parsed --replace-ledger`):
-   * the payments are re-read, a plan the statements still state stays the row it is (its id, flow,
-   * arrival, prepayment and provenance rows), a statement plan with no row is written, and a
-   * statement plan no statement states any more goes — refused when something names it by id
-   * (a bank prepayment), its flow folded into the plan that replaces it — the same identity, else the
-   * one new plan of the same loan key — and what it cannot hand over is reported. A rebuild never
-   * stamps an arrival.
-   */
-  replaceLedger?: boolean;
-  /**
-   * The rebuild's statements the parser withheld (their parse did not reconcile, so their rows are
-   * not in what the rebuild reads: `parse:cc-pdfs`'s reconciliation file), by `source_pdf`: their
-   * cuotas on file are not re-read but kept, and a plan one of them states (a cuota on file, or its
-   * sample document) is never stale — absent from the input, not gone from the card.
-   */
-  withheldDocuments?: ReadonlySet<string>;
-};
-
-type StalePlan = {
-  id: number;
-  purchase_date: string;
-  total_amount: number;
-  currency: string;
-  cuotas_totales: number;
-  merchant: string | null;
-  twin_index: number;
-};
-
-/** The ISO day a `purchase_date` column value stands for (evidence dates are ISO days). */
-const planDay = (d: string): string => d.slice(0, 10);
-
-/**
- * What names a stale plan by its id where deleting it would lose the record: a bank prepayment.
- * (A card-to-card payment part is derived: its sync re-points it after the write. The feed's
- * provenance row belongs to hand-entered plans, which a rebuild never removes.)
- */
-function planIdReferences(planId: number): string[] {
-  return db.prepare(`SELECT 1 FROM cc_plan_prepayments WHERE purchase_id = ?`).get(planId) != null
-    ? ["a bank prepayment (cc_plan_prepayments)"]
-    : [];
-}
-
-/**
- * The tail of a ledger rebuild: the statement plans the statements no longer state go, each
- * handing what it can to the plan that replaces it. The replacement is the kept plan of the same
- * identity (`foldSiblingPlanFlow`, the older arrival kept) or, when the identity changed with the
- * parse, the one plan written new in this rebuild under the same `dedupe_key` (the loan key the
- * chains group by) when exactly one stale plan and one new plan share it. A stale plan's prepayment
- * goes with its flow. A stale plan with no replacement that is named by a prepayment makes the
- * rebuild refuse, listing it (nothing is written); one with filed work and no replacement is
- * reported. Returns those, and the earliest purchase day of the plans removed (their stamps).
- */
-function removeStaleStatementPlans(
-  accountId: number,
-  touched: ReadonlySet<number>,
-  created: ReadonlySet<number>,
-  withheld: ReadonlySet<string>
-): { retired_with_assignments: RetiredStalePlan[]; earliest_removed_on: string | null } {
-  const withheldJson = JSON.stringify([...withheld]);
-  const stale = (
-    db
-      .prepare(
-        `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, dedupe_key, flow_id
-         FROM cc_installment_purchases p WHERE account_id = ? AND source != 'manual'
-           AND NOT (p.source_pdf_sample IN (SELECT value FROM json_each(?))
-             OR EXISTS (SELECT 1 FROM cc_installment_payments y WHERE y.purchase_id = p.id AND y.source_pdf IN (SELECT value FROM json_each(?))))
-         ORDER BY id`
-      )
-      .all(accountId, withheldJson, withheldJson) as (StalePlan & { dedupe_key: string | null; flow_id: number | null })[]
-  ).filter((p) => !touched.has(p.id));
-  if (stale.length === 0) return { retired_with_assignments: [], earliest_removed_on: null };
-
-  const sel = db.prepare(
-    `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, dedupe_key
-     FROM cc_installment_purchases WHERE id = ?`
-  );
-  const keptByIdentity = new Map<string, number>();
-  for (const id of touched) {
-    const row = sel.get(id) as StalePlan | undefined;
-    if (row) keptByIdentity.set(installmentPurchaseLedgerDedupeKey(row), row.id);
-  }
-  // The loose pairing: one stale plan and one plan written new share a loan key.
-  const createdByKey = new Map<string, number[]>();
-  for (const id of created) {
-    const key = (sel.get(id) as { dedupe_key: string | null } | undefined)?.dedupe_key;
-    if (key) createdByKey.set(key, [...(createdByKey.get(key) ?? []), id]);
-  }
-  const staleByKey = new Map<string, number>();
-  for (const p of stale) if (p.dedupe_key) staleByKey.set(p.dedupe_key, (staleByKey.get(p.dedupe_key) ?? 0) + 1);
-  const replacementOf = (p: (typeof stale)[number]): number | null => {
-    const same = keptByIdentity.get(installmentPurchaseLedgerDedupeKey(p));
-    if (same != null) return same;
-    const candidates = p.dedupe_key ? createdByKey.get(p.dedupe_key) ?? [] : [];
-    return candidates.length === 1 && staleByKey.get(p.dedupe_key!) === 1 ? candidates[0]! : null;
-  };
-
-  const plans = stale.map((p) => ({ p, replacement: replacementOf(p) }));
-  const unreplaced = plans.filter((x) => x.replacement == null);
-  const referenced = unreplaced.map((x) => ({ p: x.p, refs: planIdReferences(x.p.id) })).filter((x) => x.refs.length > 0);
-  if (referenced.length > 0) {
-    throw new Error(
-      `ledger rebuild refused for account ${accountId}: ${referenced.length} plan(s) the statements no longer state carry a record that names them by id — ` +
-        referenced.map((x) => `plan ${x.p.id} («${x.p.merchant ?? "?"}», ${x.p.purchase_date}, ${x.p.total_amount}): ${x.refs.join(", ")}`).join("; ") +
-        `. If the statements are right and the plan is gone, delete its prepayment record ` +
-        `(DELETE FROM cc_plan_prepayments WHERE purchase_id = <plan id>) and run again; if the parse lost the plan, fix the parse first. Nothing was written.`
-    );
-  }
-  const retired: RetiredStalePlan[] = [];
-  let earliest: string | null = null;
-  for (const { p, replacement } of plans) {
-    const day = planDay(p.purchase_date);
-    if (earliest == null || day < earliest) earliest = day;
-    if (replacement != null) {
-      // The replaced plan's arrival stays whatever the fold's rule says of a freshly written one.
-      const arrival = p.flow_id != null ? flowArrival(p.flow_id) : ({ kind: "not_an_arrival" } as const);
-      handOverPlanRecords(accountId, replacement, p.id);
-      foldSiblingPlanFlow(accountId, replacement, p.id);
-      const flow = (db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE id = ?`).get(replacement) as { flow_id: number }).flow_id;
-      const now = flowArrival(flow);
-      if (arrival.kind === "stamped" && (now.kind !== "stamped" || compareArrival(arrival, now) < 0)) setFlowArrival(flow, arrival);
-    } else if (p.flow_id != null && flowHoldsAssignments(p.flow_id, db)) {
-      retired.push({ plan_id: p.id, merchant: p.merchant, purchase_date: p.purchase_date, total_amount: p.total_amount });
-    }
-    db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(p.id);
-  }
-  return { retired_with_assignments: retired, earliest_removed_on: earliest };
-}
-
 export function mergeInstallmentLedgerFromStatements(
   accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  opts?: CcInstallmentLedgerMergeOpts
+  statements: readonly CardCanonicalStatement[]
 ): CcInstallmentLedgerMergeResult {
   return withCardLineSession(accountId, "installment ledger merge", () =>
-    mergeInstallmentLedgerInSession(accountId, statements, opts)
+    mergeInstallmentLedgerInSession(accountId, statements)
   );
 }
 
 function mergeInstallmentLedgerInSession(
   accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  opts?: CcInstallmentLedgerMergeOpts
+  statements: readonly CardCanonicalStatement[]
 ): CcInstallmentLedgerMergeResult {
-  const replaceLedger = opts?.replaceLedger === true;
-  const withheld = opts?.withheldDocuments ?? new Set<string>();
-
   const byLoan = groupInstallmentLoanChains(statements);
 
   const insP = db.prepare(
     `INSERT INTO cc_installment_purchases (
        account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-       purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source,
+       purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source,
        twin_index
      ) VALUES (
        @account_id, @card_group, @canonical_row_id, @dedupe_key, @parser_row_id_sample, @source_pdf_sample,
-       @purchase_date, @total_amount, @currency, @cuotas_totales, @merchant, @description_merged, @matched_baseline_purchase_id, 'pdf',
+       @purchase_date, @total_amount, @currency, @cuotas_totales, @merchant, @description_merged, 'pdf',
        @twin_index
      )
      ON CONFLICT(account_id, card_group, canonical_row_id) DO UPDATE SET
@@ -441,8 +292,7 @@ function mergeInstallmentLedgerInSession(
          THEN COALESCE(NULLIF(cc_installment_purchases.cuotas_totales, 0), excluded.cuotas_totales)
          ELSE excluded.cuotas_totales END,
        merchant = COALESCE(NULLIF(cc_installment_purchases.merchant, ''), excluded.merchant),
-       description_merged = COALESCE(NULLIF(cc_installment_purchases.description_merged, ''), excluded.description_merged),
-       matched_baseline_purchase_id = excluded.matched_baseline_purchase_id`
+       description_merged = COALESCE(NULLIF(cc_installment_purchases.description_merged, ''), excluded.description_merged)`
   );
 
   const insPay = db.prepare(
@@ -471,37 +321,10 @@ function mergeInstallmentLedgerInSession(
   let earliestNewPurchaseDate: string | null = null;
   let paymentUpserts = 0;
   const touchedPlanIds = new Set<number>();
-  const createdPlanIds = new Set<number>();
-  // A rebuild's other changes to what the card owes: days of plans whose date or amounts changed
-  // (old and new) and of plans removed. Their today-stamps are stale like a new plan's.
-  let earliestChangedOn: string | null = null;
-  const noteChangedDay = (d: string | null | undefined) => {
-    if (!d) return;
-    const day = planDay(d);
-    if (earliestChangedOn == null || day < earliestChangedOn) earliestChangedOn = day;
-  };
-  let retiredStale: RetiredStalePlan[] = [];
-  const selPlanFacts = db.prepare(`SELECT purchase_date, total_amount, cuotas_totales FROM cc_installment_purchases WHERE id = ?`);
   const selPlanCurrency = db.prepare(
     `SELECT id, currency FROM cc_installment_purchases WHERE account_id = ? AND card_group = ? AND canonical_row_id = ?`
   );
-  /** A plan on file the rebuild restates: when its date or amounts change, both days are evidence. */
-  const noteChangedRow = (row: { id: number }, date: string, total: number, cuotas: number) => {
-    const old = selPlanFacts.get(row.id) as { purchase_date: string; total_amount: number; cuotas_totales: number };
-    if (old.purchase_date === date && old.total_amount === total && old.cuotas_totales === cuotas) return;
-    noteChangedDay(old.purchase_date);
-    noteChangedDay(date);
-  };
-
   const run = db.transaction(() => {
-    if (replaceLedger) {
-      // A withheld statement's cuotas stay: its rows are not in the input to re-read them from.
-      db.prepare(
-        `DELETE FROM cc_installment_payments WHERE purchase_id IN (SELECT id FROM cc_installment_purchases WHERE account_id = ?)
-           AND (source_pdf IS NULL OR source_pdf NOT IN (SELECT value FROM json_each(?)))`
-      ).run(accountId, JSON.stringify([...withheld]));
-    }
-
     const purchaseIdByFingerprint = new Map<string, number>();
     for (const row of db
       .prepare(
@@ -532,11 +355,6 @@ function mergeInstallmentLedgerInSession(
       // `loanChainPlanFacts`), one the card's issuer bills in (docs/card-statement-streams-plan.md §C).
       const currency = requireCardCurrency(facts.currency, accountId, `installment ledger merge (plan ${agg.canonical_row_id})`);
 
-      // Parser-provided baseline match (the Python parser matched it against the archived
-      // installments CSV at parse time) — trusted as-is; runtime never re-reads cfraser CSVs.
-      const matched = first.line.document.baseline_match ?? "";
-      const matched_baseline = matched !== "" ? matched : null;
-
       const merchant = first.line.merchant || null;
       const fingerprint = installmentPurchaseLedgerDedupeKey({
         purchase_date: purchaseDate,
@@ -549,7 +367,6 @@ function mergeInstallmentLedgerInSession(
       let pid = purchaseIdByFingerprint.get(fingerprint);
       if (pid == null) {
         const onFile = selId.get(accountId, agg.card_group, agg.canonical_row_id) != null;
-        if (replaceLedger && onFile) noteChangedRow(selId.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number }, purchaseDate, maxTotal, maxCuotas);
         if (onFile) {
           // The row on file under the chain's canonical row is one plan in one currency: a chain in
           // another currency is not its purchase (an upsert would restate a peso plan's cuotas in dollars).
@@ -574,7 +391,6 @@ function mergeInstallmentLedgerInSession(
           cuotas_totales: maxCuotas,
           merchant,
           description_merged: first.line.description,
-          matched_baseline_purchase_id: matched_baseline,
           twin_index: agg.twin_index,
         });
         purchaseUpserts++;
@@ -589,11 +405,8 @@ function mergeInstallmentLedgerInSession(
         pid = (selId.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number }).id;
         purchaseIdByFingerprint.set(fingerprint, pid);
         // A plan written new is the purchase's arrival (its cuota lines are not: `FlowArrival`).
-        // A rebuild re-creates what was on file: it stamps nothing.
-        if (!onFile && !replaceLedger) recordPlanFlowFirstSeen(pid);
-        if (!onFile) createdPlanIds.add(pid);
+        if (!onFile) recordPlanFlowFirstSeen(pid);
       } else {
-        if (replaceLedger) noteChangedRow({ id: pid }, purchaseDate, maxTotal, maxCuotas);
         db.prepare(
           `UPDATE cc_installment_purchases SET
              purchase_date = @purchase_date,
@@ -603,8 +416,7 @@ function mergeInstallmentLedgerInSession(
              description_merged = COALESCE(NULLIF(description_merged, ''), @description_merged),
              dedupe_key = COALESCE(@dedupe_key, dedupe_key),
              parser_row_id_sample = COALESCE(@parser_row_id_sample, parser_row_id_sample),
-             source_pdf_sample = COALESCE(@source_pdf_sample, source_pdf_sample),
-             matched_baseline_purchase_id = COALESCE(@matched_baseline_purchase_id, matched_baseline_purchase_id)
+             source_pdf_sample = COALESCE(@source_pdf_sample, source_pdf_sample)
            WHERE id = @id`
         ).run({
           id: pid,
@@ -616,7 +428,6 @@ function mergeInstallmentLedgerInSession(
           dedupe_key: first.line.document.dedupe_key || loanKey,
           parser_row_id_sample: first.line.document.line_id,
           source_pdf_sample: first.statement.document.trim() || null,
-          matched_baseline_purchase_id: matched_baseline,
         });
         purchaseUpserts++;
       }
@@ -683,11 +494,6 @@ function mergeInstallmentLedgerInSession(
     // Plans of the card in two currencies must never share an expense key (the key states the total
     // in minor units without the currency): refused inside the transaction, nothing written.
     assertPlanKeysOneCurrency(accountId);
-    if (replaceLedger) {
-      const removed = removeStaleStatementPlans(accountId, touchedPlanIds, createdPlanIds, withheld);
-      retiredStale = removed.retired_with_assignments;
-      noteChangedDay(removed.earliest_removed_on);
-    }
   });
 
   run();
@@ -698,7 +504,6 @@ function mergeInstallmentLedgerInSession(
   const { pieces_dropped } = applyCardLinePlanDetailed(accountId, planOneShotLinesSupersededByInstallmentPurchases(accountId));
   // The contract consumes cupo on its purchase date: the stamps written after it are stale.
   noteCardLineEvidence(accountId, earliestNewPurchaseDate);
-  noteCardLineEvidence(accountId, earliestChangedOn);
 
   return {
     purchaseUpserts,
@@ -706,8 +511,6 @@ function mergeInstallmentLedgerInSession(
     earliestNewPurchaseDate,
     gapFilled,
     pieces_dropped,
-    stale_plans_retired_with_assignments: retiredStale,
-    earliestChangedEvidenceDate: earliestChangedOn,
     chain_plans: chainPlans,
   };
 };
@@ -858,7 +661,7 @@ function mergeInSession(
   // Two different statements of one currency closing in one billing month would merge into one
   // facturación (one close dropped). Throws inside the transaction, so nothing is written.
   assertOneStatementPerFacturacion(listCcStatementsForAccount(accountId), `Account ${accountId}`);
-  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements, { replaceLedger: false });
+  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements);
   const manual_installment_reconcile = reconcileManualInstallmentPurchasesAfterStatementImport(accountId, statements);
   const overlap = planOneShotLinesSupersededByInstallmentPurchases(accountId);
   const overlapApplied = applyCardLinePlanDetailed(accountId, overlap);

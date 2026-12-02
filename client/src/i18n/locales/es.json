@@ -2484,7 +2484,7 @@
       "planFirstCuota": "primera cuota {{month}}",
       "originImportDocument": "Importado (documento)",
       "originManual": "Manual",
-      "installmentsEmpty": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox o carga el ledger con import:cc-parsed.",
+      "installmentsEmpty": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox.",
       "installmentsTitle": "Cupos en cuotas (tarjeta)",
       "installmentsCounts": "<1>{{purchases}}</1> compras en cuotas, <2>{{payments}}</2> pagos de cuota registrados.",
       "totalRemainingLabel": "Total cupos restantes (aprox.)",

@@ -95,7 +95,6 @@ export async function runRequestedRun(
             ...(await runNightly(x, {
               ...shared,
               statementJsonApply: gates.statementJsonApply,
-              fullReimport: gates.fullReimport,
               afpUnoFetch: request.afp_uno_fetch,
               afpUnoApply: gates.afpUnoApply,
               afcFetch: request.afc_fetch,

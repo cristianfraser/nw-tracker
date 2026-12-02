@@ -52,7 +52,7 @@ function line(
     installment: opts.installment ?? null,
     origin_card_last4: null,
     cuota_purchase: null,
-    document: { line_id: id, dedupe_key: id, section: "compact", raw_text: merchant, duplicate_across_statements: false, baseline_match: null },
+    document: { line_id: id, dedupe_key: id, section: "compact", raw_text: merchant, duplicate_across_statements: false },
   };
 }
 

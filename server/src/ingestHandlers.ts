@@ -138,7 +138,7 @@ const HANDLERS: IngestHandlerMap = {
     apply: ({ payload }) => ({
       details:
         payload.format === "canonical"
-          ? applyCanonicalCardStatements(payload.statements, { dryRun: false, full: payload.full })
+          ? applyCanonicalCardStatements(payload.statements, { dryRun: false })
           : applyCardStatement(payload),
     }),
   },

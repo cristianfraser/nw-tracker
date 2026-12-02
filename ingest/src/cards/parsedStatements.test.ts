@@ -22,14 +22,14 @@ describe("readParsedStatementsCsv", () => {
     expect(csv.columns).toEqual([...CARD_PARSED_STATEMENT_COLUMNS]);
     const merchant = csv.columns.indexOf("merchant");
     expect(csv.rows.map((r) => r[merchant])).toEqual(['TIENDA, "UNO"', "DOS"]);
-    expect(parsedStatementsPayload(csv, { full: false }).rows).toHaveLength(2);
+    expect(parsedStatementsPayload(csv).rows).toHaveLength(2);
   });
 
   it("pads a short row and refuses a file whose columns are not the parser's", () => {
     const short = csvFile(`${header}\n0001,x\n`);
     expect(readParsedStatementsCsv(short)!.rows[0]).toHaveLength(CARD_PARSED_STATEMENT_COLUMNS.length);
     const missing = csvFile(`${CARD_PARSED_STATEMENT_COLUMNS.slice(1).join(",")}\n${line("X").split(",").slice(1).join(",")}\n`);
-    expect(() => parsedStatementsPayload(readParsedStatementsCsv(missing)!, { full: false })).toThrow(/missing: card_group/);
+    expect(() => parsedStatementsPayload(readParsedStatementsCsv(missing)!)).toThrow(/missing: card_group/);
   });
 
   it("is null for a missing or empty file", () => {
@@ -42,10 +42,10 @@ describe("canonicalStatementsPayload", () => {
   it("sends the parser's rows as canonical statements", () => {
     const row = (merchant: string, amount: string) =>
       CARD_PARSED_STATEMENT_COLUMNS.map((c) =>
-        ({ merchant, amount_clp: amount, card_last4: "0001", card_group: "A", source_pdf: "a.pdf", statement_date: "20/08/2026", installment_flag: "false" })[c as string] ?? ""
+        ({ merchant, amount_clp: amount, card_last4: "0001", card_group: "A", source_pdf: "a.pdf", statement_date: "20/08/2026", installment_flag: "false", parser_layout: "compact" })[c as string] ?? ""
       ).join(",");
     const csv = readParsedStatementsCsv(csvFile(`${header}\n${row("UNO", "1.234")}\n${row("PAGO", "-500")}\n`))!;
-    const payload = canonicalStatementsPayload(csv, { full: true });
+    const payload = canonicalStatementsPayload(csv);
     expect(payload.format).toBe("canonical");
     expect(payload.statements).toHaveLength(1);
     expect(payload.statements[0]!.lines.map((l) => [l.kind, l.amount])).toEqual([

@@ -143,7 +143,7 @@ const delLines = db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`);
  * changes past balances just as adding it does, so the stamps written after that date are
  * contradicted too.
  */
-export function earliestTransactionDateForLineIds(lineIds: number[]): string | null {
+function earliestTransactionDateForLineIds(lineIds: number[]): string | null {
   let out: string | null = null;
   const sel = db.prepare(`SELECT transaction_date FROM cc_statement_lines WHERE id = ?`);
   for (const id of lineIds) {
@@ -506,51 +506,6 @@ export function foldLineFlowOntoPlan(
   return dropped;
 }
 
-const selPlan = selPlanForKey;
-type PlanRow = { id: number; flow_id: number; source: string; twin_index: number; purchase_date: string; total_amount: number; currency: string; cuotas_totales: number; merchant: string | null };
-
-/**
- * Folds a sibling plan's flow into the kept plan's, before the sibling is deleted: the flow that
- * answers to the plan's `installment-h:` key (found or made by `ensureFlowForKey`); a plan with no
- * key folds into the kept plan's own flow. The earlier arrival's assignments win.
- */
-export function foldSiblingPlanFlow(accountId: number, keptId: number, siblingId: number): void {
-  const kept = selPlan.get(keptId, accountId) as PlanRow | undefined;
-  const sib = selPlan.get(siblingId, accountId) as PlanRow | undefined;
-  if (!kept || !sib) throw new Error(`plans ${keptId} / ${siblingId} are not on account ${accountId}`);
-  const key = planExpenseKey(accountId, kept);
-  const target = key != null ? (flowIdForKey(key) ?? ensureFlowForKey(key)) : kept.flow_id;
-  // The kept plan's own flow (a twin written after its key had a flow) joins the key's.
-  const keptFlow = (selPlan.get(keptId, accountId) as PlanRow).flow_id;
-  if (keptFlow !== target && (db.prepare(`SELECT legacy_key FROM flows WHERE id = ?`).get(keptFlow) as { legacy_key: string | null }).legacy_key == null) {
-    mergeFlowInto(keptFlow, target, "to");
-  }
-  const sibFlow = (selPlan.get(siblingId, accountId) as PlanRow).flow_id;
-  if (sibFlow !== target) {
-    const prefer = compareArrival(flowArrival(sibFlow), flowArrival(target)) < 0 ? "from" : "to";
-    mergeFlowInto(sibFlow, target, prefer);
-  }
-  keepEvidenceAsHistory(db, "cc_installment_purchases", siblingId);
-}
-
-
-/**
- * The records that name a plan by its id (a bank prepayment, the feed's provenance row) go with it
- * when the plan is replaced by another of the same purchase. They move to the kept plan when it has
- * none; when both have one, the sibling's cannot move and the caller's write throws (nothing is
- * written), naming both plans.
- */
-export function handOverPlanRecords(accountId: number, keptId: number, siblingId: number): void {
-  for (const table of ["cc_plan_prepayments", "cc_feed_installment_plans"]) {
-    const sib = db.prepare(`SELECT 1 FROM ${table} WHERE purchase_id = ?`).get(siblingId);
-    if (!sib) continue;
-    if (db.prepare(`SELECT 1 FROM ${table} WHERE purchase_id = ?`).get(keptId)) {
-      throw new Error(`account ${accountId}: plans ${keptId} and ${siblingId} both carry a ${table} record; delete the one that is not the real one first`);
-    }
-    db.prepare(`UPDATE ${table} SET purchase_id = ? WHERE purchase_id = ?`).run(keptId, siblingId);
-  }
-}
-
 /** Whether a card line's flow carries pieces (`flow_parts`). */
 export function cardLineHasPieces(lineId: number): boolean {
   const lineFlow = (selLineFlow.get(lineId) as { flow_id: number | null } | undefined)?.flow_id;
@@ -622,44 +577,6 @@ export function planOneShotLinesForInstallmentPurchase(accountId: number, purcha
   if (!purchase) return { deleteLineIds: [], carry: [] };
   const lineIds = findOneShotLinesOfPlan(accountId, purchase);
   return { deleteLineIds: lineIds, carry: [], foldOntoPlans: lineIds.map((fromLineId) => ({ fromLineId, planId: purchase.id })) };
-}
-
-export function backfillCcCrossImportDedupe(
-  apply: (accountId: number, plan: CardLinePlan) => number,
-  accountId?: number
-): {
-  accounts: number;
-  removed_total: number;
-  by_account: { account_id: number; removed_count: number; removed_line_ids: number[] }[];
-} {
-  const accountIds =
-    accountId != null
-      ? [accountId]
-      : (
-          db
-            .prepare(
-              `SELECT DISTINCT account_id AS id FROM cc_installment_purchases
-               UNION
-               SELECT DISTINCT s.account_id AS id FROM cc_statements s`
-            )
-            .all() as { id: number }[]
-        ).map((r) => r.id);
-
-  const by_account: {
-    account_id: number;
-    removed_count: number;
-    removed_line_ids: number[];
-  }[] = [];
-  let removed_total = 0;
-  for (const id of accountIds) {
-    const plan = planOneShotLinesSupersededByInstallmentPurchases(id);
-    const removed_count = apply(id, plan);
-    if (removed_count > 0) {
-      by_account.push({ account_id: id, removed_count, removed_line_ids: plan.removed_line_ids });
-      removed_total += removed_count;
-    }
-  }
-  return { accounts: accountIds.length, removed_total, by_account };
 }
 
 export type CardLineReplacementResult = {

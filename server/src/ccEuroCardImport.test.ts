@@ -75,7 +75,6 @@ function line(day: string, merchant: string, amount: number, kind: CardCanonical
       section: "international_usd",
       raw_text: `${ddmm(day)} ${merchant}`,
       duplicate_across_statements: false,
-      baseline_match: null,
     },
   } as CardCanonicalLine;
 }
@@ -154,7 +153,7 @@ beforeAll(() => {
         ],
       }),
     ],
-    { dryRun: false, full: true }
+    { dryRun: false }
   );
   expect(details.problems).toEqual([]);
   expect(details.applied).toBe(true);
@@ -186,11 +185,11 @@ describe("a euro card imported through the card statement import", () => {
     // A dry run: nothing is written either way.
     const base = statement({ close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 1, lines: [line(CLOSE_2, "X", 1, "card_purchase", "x")] });
     const uf = { ...base, lines: [{ ...base.lines[0]!, currency: "uf" }] };
-    expect(() => applyCanonicalCardStatements([uf], { dryRun: true, full: true })).toThrow(
+    expect(() => applyCanonicalCardStatements([uf], { dryRun: true })).toThrow(
       /UF is not a currency the card's issuer \(euronova\) bills in/
     );
     const unknown = { ...base, currency: "xyz" };
-    expect(() => applyCanonicalCardStatements([unknown], { dryRun: true, full: true })).toThrow(/not a currency the app knows/);
+    expect(() => applyCanonicalCardStatements([unknown], { dryRun: true })).toThrow(/not a currency the app knows/);
   });
 
   it("anchors its month-ends in euros: the walk owes the open balance", () => {

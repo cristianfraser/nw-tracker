@@ -89,7 +89,7 @@ function line(day: string, merchant: string, amount: number, kind: CardCanonical
     installment: null,
     origin_card_last4: null,
     cuota_purchase: null,
-    document: { line_id: id, dedupe_key: id, section: "international_usd", raw_text: `${ddmm(day)} ${merchant}`, duplicate_across_statements: false, baseline_match: null },
+    document: { line_id: id, dedupe_key: id, section: "international_usd", raw_text: `${ddmm(day)} ${merchant}`, duplicate_across_statements: false },
   } as CardCanonicalLine;
 }
 
@@ -131,7 +131,7 @@ function statement(close: string, from: string, saldoAnterior: number, paid: num
 }
 
 function importStatements(statements: CardCanonicalStatement[]): void {
-  const details = applyCanonicalCardStatements(statements, { dryRun: false, full: true });
+  const details = applyCanonicalCardStatements(statements, { dryRun: false });
   expect(details.problems).toEqual([]);
   expect(details.applied).toBe(true);
 }

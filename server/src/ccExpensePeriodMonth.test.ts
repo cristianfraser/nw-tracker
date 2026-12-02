@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   gastosPeriodMonthForLine,
   gastosSumMonthForLine,
-  installmentModalLines,
   periodMonthsForGastosLine,
-  purchaseModalLines,
 } from "./ccExpensePeriodMonth.js";
 import { aggregateGastosFromLines as aggregateFinishedLines } from "./flowsExpensesGastos.js";
 import { withLineMoney } from "./lineMoney.js";
@@ -66,8 +64,6 @@ describe("ccExpensePeriodMonth", () => {
       installment_flag: 0,
     });
     expect(periodMonthsForGastosLine(line)).toEqual(["2024-03"]);
-    expect(purchaseModalLines([line], "2024-03")).toHaveLength(1);
-    expect(purchaseModalLines([line], "2024-04")).toHaveLength(0);
   });
 
   it("lists installment cuotas in billing month and purchase totals in purchase month", () => {
@@ -94,8 +90,6 @@ describe("ccExpensePeriodMonth", () => {
       amount_clp: 150_000,
     });
     expect(periodMonthsForGastosLine(cuota)).toEqual(["2025-04"]);
-    expect(installmentModalLines([cuota], "2025-04")).toHaveLength(1);
-    expect(purchaseModalLines([total], "2025-02")).toHaveLength(1);
     expect(gastosSumMonthForLine(cuota, "split")).toBe("2025-04");
     expect(gastosSumMonthForLine(cuota, "total")).toBe("");
     expect(gastosSumMonthForLine(total, "total")).toBe("2025-02");
@@ -196,8 +190,6 @@ describe("ccExpensePeriodMonth", () => {
     expect(gastosPeriodMonthForLine(line)).toBe("2025-02");
     expect(gastosSumMonthForLine(line, "split")).toBe("2025-02");
     expect(periodMonthsForGastosLine(line)).toEqual(["2025-02"]);
-    expect(purchaseModalLines([line], "2025-02")).toHaveLength(1);
-    expect(purchaseModalLines([line], "2025-01")).toHaveLength(0);
 
     const { by_month } = aggregateGastosFromLines([line], ["bills"]);
     expect(by_month.find((m) => m.period_month === "2025-02")?.gastos_mes).toBe(3_071_622);

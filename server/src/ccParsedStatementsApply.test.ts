@@ -13,7 +13,7 @@ describe("applyCanonicalCardStatements", () => {
     const before = (db.prepare(`SELECT COUNT(*) AS n FROM cc_statements`).get() as { n: number }).n;
     const details = applyCanonicalCardStatements(
       parsedStatements([record({ card_last4: "9876", source_pdf: "vitest unknown card 9876.pdf", statement_date: "20/09/2030", merchant: "X", amount_clp: "1000", parser_layout: "wide_master_simple" })]),
-      { dryRun: false, full: false }
+      { dryRun: false }
     );
     expect(details.applied).toBe(false);
     expect(details.problems[0]).toMatch(/no card account takes any line.*\(unknown: 9876\)/);

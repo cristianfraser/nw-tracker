@@ -18,7 +18,6 @@ const plan = (total: number, cuotas: number): LedgerPlan => ({
   cuotas_totales: cuotas,
   merchant: "VITEST TIENDA",
   description_merged: null,
-  matched_baseline_purchase_id: null,
   source: "pdf",
   first_due_month: null,
   twin_index: 0,

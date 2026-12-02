@@ -44,8 +44,8 @@ describe("cardStoppedBilling with an installment ledger", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', ?, NULL, NULL, NULL, '2020-01-05', 30000, 'clp', ?, 'VITEST INACTIVE', 'VITEST INACTIVE', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+       ) VALUES (?, 'A', ?, NULL, NULL, NULL, '2020-01-05', 30000, 'clp', ?, 'VITEST INACTIVE', 'VITEST INACTIVE', 'pdf')`
     ).run(accountId, canonicalId, totalCuotas);
     const pid = (
       db.prepare(

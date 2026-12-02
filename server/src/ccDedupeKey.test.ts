@@ -5,7 +5,6 @@ import {
   dedupeKeyOccurrence,
   dedupeKeysByOccurrence,
   dedupeKeyWithOccurrence,
-  isTwinDedupeKey,
 } from "./ccDedupeKey.js";
 
 describe("twin dedupe keys: one writer, one reader", () => {
@@ -15,8 +14,6 @@ describe("twin dedupe keys: one writer, one reader", () => {
     expect(dedupeKeyOccurrence("k#dup2")).toBe(2);
     expect(dedupeKeyOccurrence("k")).toBe(0);
     expect(dedupeKeyOccurrence(null)).toBe(0);
-    expect(isTwinDedupeKey("k#dup1")).toBe(true);
-    expect(isTwinDedupeKey("k")).toBe(false);
   });
 
   it("indexes the Nth identical base in list order, per call", () => {

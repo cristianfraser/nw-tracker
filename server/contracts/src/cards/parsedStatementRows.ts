@@ -151,7 +151,6 @@ export function canonicalLineFromParsedRow(row: Row, statementCurrency: string):
       section: cell(row, "parser_layout"),
       raw_text: textOrNull(row, "raw_line"),
       duplicate_across_statements: cell(row, "is_duplicate_across_statements").toLowerCase() === "true",
-      baseline_match: textOrNull(row, "matched_excel_row"),
     },
   };
 }

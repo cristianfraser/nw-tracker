@@ -925,7 +925,7 @@ function writeLife(
   // Read the evening of `today` (23:00 UTC is that Chile day in either offset).
   if (listing) applyBankAccountMovements(listing, `demo-ultimos-movimientos-${today}.xlsx`, new Date(`${today}T23:00:00Z`));
 
-  const cards = applyCanonicalCardStatements(renderCardStatements(ledger), { dryRun: false, full: true });
+  const cards = applyCanonicalCardStatements(renderCardStatements(ledger), { dryRun: false });
   if (cards.problems.length) throw new Error(`demo: card statements: ${cards.problems.join("; ")}`);
   const openCycle = renderOpenCycle(ledger);
   // The purchase the bank voids today is listed with the rest of its card's open cycle first.

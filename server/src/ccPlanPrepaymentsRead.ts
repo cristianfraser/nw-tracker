@@ -41,20 +41,6 @@ export function prepaidPlanIds(accountId: number): Set<number> {
   return new Set(planPrepaymentRows(accountId).map((r) => r.purchase_id));
 }
 
-/** The prepayment lines of the card (never expenses: the plan's purchase carries the spending). */
-export function planPrepaymentLineIds(accountId: number): Set<number> {
-  const ids = new Set<number>();
-  for (const r of planPrepaymentRows(accountId)) if (r.line_id != null) ids.add(r.line_id);
-  return ids;
-}
-
-/** Each paired refund credit's line → the plan it refunds. */
-export function planPrepaymentCreditLines(accountId: number): Map<number, number> {
-  const out = new Map<number, number>();
-  for (const r of planPrepaymentRows(accountId)) if (r.credit_line_id != null) out.set(r.credit_line_id, r.purchase_id);
-  return out;
-}
-
 /**
  * The owed walk's event for each prepaid plan: its principal leaves the plan frame on the payoff
  * day, in the plan's currency (its statement's); `normalizedInstallmentPurchaseEvents` values it in

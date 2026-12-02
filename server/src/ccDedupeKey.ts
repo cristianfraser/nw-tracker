@@ -41,11 +41,6 @@ export function dedupeKeyOccurrence(key: string | null | undefined): number {
   return m ? Number(m[1]) : 0;
 }
 
-/** Whether a dedupe key is a same-statement twin's (`#dupN`, N ≥ 1). */
-export function isTwinDedupeKey(key: string | null | undefined): boolean {
-  return dedupeKeyOccurrence(key) > 0;
-}
-
 /**
  * Occurrence-indexes a list of base keys: the Nth identical base gets `#dupN`, in list order. The
  * counter is local to the call — one statement's lines, or one listing.

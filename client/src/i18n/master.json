@@ -7544,8 +7544,8 @@
         "es": "Manual"
       },
       "installmentsEmpty": {
-        "en": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox or load the ledger with import:cc-parsed.",
-        "es": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox o carga el ledger con import:cc-parsed."
+        "en": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox.",
+        "es": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox."
       },
       "installmentsTitle": {
         "en": "Installment plans (card)",

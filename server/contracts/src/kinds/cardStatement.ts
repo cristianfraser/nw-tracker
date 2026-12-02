@@ -106,14 +106,11 @@ export const cardIssuerStatementSchema = z
 /**
  * Card statements already in the canonical card-line shape (`cards/canonicalLine.ts`) — the
  * statement parser's output, converted once by the feeder — each routed to its card by its plastic.
- * The server imports the statements whose content changed since their last import (`full`
- * re-imports every one).
+ * The server imports the statements whose content changed since their last import.
  */
 export const cardCanonicalStatementsSchema = z
   .object({
     format: z.literal("canonical"),
-    /** Re-import and re-reconcile every statement, not only the changed ones. */
-    full: z.boolean(),
     statements: z.array(cardCanonicalStatementSchema).min(1),
   })
   .strict();
@@ -125,7 +122,7 @@ export const cardCanonicalStatementsSchema = z
  */
 export const cardStatementKind = defineIngestKind({
   kind: "card.statement",
-  schema_version: 3,
+  schema_version: 4,
   description: "Card statements: a facturación as the issuer states it, or statements in the canonical card-line shape.",
   ref: "read",
   payload: z.discriminatedUnion("format", [cardIssuerStatementSchema, cardCanonicalStatementsSchema]),

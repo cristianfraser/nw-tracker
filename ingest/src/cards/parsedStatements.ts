@@ -78,12 +78,12 @@ export function readParsedStatementsCsv(file: string): { columns: string[]; rows
   return rows.length > 0 ? { columns, rows } : null;
 }
 
-export function parsedStatementsPayload(csv: { columns: string[]; rows: string[][] }, opts: { full: boolean }): CardParsedStatementsPayload {
-  return cardParsedStatementsKind.payload.parse({ full: opts.full, columns: csv.columns, rows: csv.rows });
+export function parsedStatementsPayload(csv: { columns: string[]; rows: string[][] }): CardParsedStatementsPayload {
+  return cardParsedStatementsKind.payload.parse({ columns: csv.columns, rows: csv.rows });
 }
 
 /** The parsed CSV as canonical statements, the `card.statement` payload the server imports. */
-export function canonicalStatementsPayload(csv: { columns: string[]; rows: string[][] }, opts: { full: boolean }): CardCanonicalStatementsPayload {
-  const statements = canonicalStatementsFromParsedPayload(parsedStatementsPayload(csv, opts));
-  return cardStatementKind.payload.parse({ format: "canonical", full: opts.full, statements }) as CardCanonicalStatementsPayload;
+export function canonicalStatementsPayload(csv: { columns: string[]; rows: string[][] }): CardCanonicalStatementsPayload {
+  const statements = canonicalStatementsFromParsedPayload(parsedStatementsPayload(csv));
+  return cardStatementKind.payload.parse({ format: "canonical", statements }) as CardCanonicalStatementsPayload;
 }

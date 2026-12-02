@@ -10,7 +10,6 @@ const PR = {
   cuotas_totales: 12,
   merchant: "CLINICA ARCAYA",
   description_merged: null,
-  matched_baseline_purchase_id: null,
   source: "pdf",
   first_due_month: null,
   twin_index: 0,

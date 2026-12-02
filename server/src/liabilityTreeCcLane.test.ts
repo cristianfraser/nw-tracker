@@ -237,8 +237,8 @@ describe("«owes nothing» is a positive finding of the owed walk", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', 'vitest-cc-idle-today-plan', NULL, NULL, NULL, ?, 30000, 'clp', 3, 'VITEST IDLE', 'VITEST IDLE', NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+       ) VALUES (?, 'A', 'vitest-cc-idle-today-plan', NULL, NULL, NULL, ?, 30000, 'clp', 3, 'VITEST IDLE', 'VITEST IDLE', 'pdf')`
     ).run(settled, `${month(8)}-01`);
     const pid = (
       db.prepare(`SELECT id FROM cc_installment_purchases WHERE account_id = ?`).get(settled) as { id: number }

@@ -35,7 +35,7 @@ function purchase(iso: string, merchant: string, amount: number, id: string): Ca
     installment: null,
     origin_card_last4: null,
     cuota_purchase: null,
-    document: { line_id: id, dedupe_key: id, section: "compact", raw_text: merchant, duplicate_across_statements: false, baseline_match: null },
+    document: { line_id: id, dedupe_key: id, section: "compact", raw_text: merchant, duplicate_across_statements: false },
   };
 }
 
@@ -65,7 +65,7 @@ function stubParse(answers: ({ statements: CardCanonicalStatement[] } | { error:
     if ("error" in a) return new Response(JSON.stringify({ error: a.error, message: a.message }), { status: 422 });
     if ("kind" in a) return new Response(JSON.stringify({ kind: a.kind, schema_version: 1, payload: {} }), { status: 200 });
     return new Response(
-      JSON.stringify({ kind: "card.statement", schema_version: 3, payload: { format: "canonical", full: false, statements: a.statements } }),
+      JSON.stringify({ kind: "card.statement", schema_version: 4, payload: { format: "canonical", statements: a.statements } }),
       { status: 200 }
     );
   });

@@ -110,8 +110,8 @@ describe("ccInstallmentsDbApiPayload active-through-pay-by", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, matched_baseline_purchase_id, source
-       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, NULL, 'pdf')`
+         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+       ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, 'pdf')`
     ).run(master.id, canonicalId, "2026-03-01", 30_000, 3, "VITEST FINAL", "VITEST FINAL");
     const pid = (
       db.prepare(

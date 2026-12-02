@@ -74,7 +74,7 @@ function canonicalLine(r: LineRow): CardCanonicalLine {
     installment,
     origin_card_last4: null,
     cuota_purchase: null,
-    document: { line_id: id, dedupe_key: r.dedupe_key ?? id, section: "compact", raw_text: r.merchant ?? "", duplicate_across_statements: false, baseline_match: null },
+    document: { line_id: id, dedupe_key: r.dedupe_key ?? id, section: "compact", raw_text: r.merchant ?? "", duplicate_across_statements: false },
   } as CardCanonicalLine;
 }
 

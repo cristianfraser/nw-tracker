@@ -58,25 +58,3 @@ export function purchaseMonthFromLine(
   return purchaseOn ? monthKeyFromYmd(purchaseOn) : expenseMonth;
 }
 
-/** Compras table: one-shots and installment purchase totals in the gastos period month. */
-export function purchaseModalLines<T extends GastosPeriodLine>(
-  lines: readonly T[],
-  periodMonth: string
-): T[] {
-  return lines.filter(
-    (ln) =>
-      (ln.line_role === "purchase" || ln.line_role === "installment_purchase_total") &&
-      gastosPeriodMonthForLine(ln) === periodMonth
-  );
-}
-
-/** Cuotas table: installment cuota lines billed in that month. */
-export function installmentModalLines<T extends GastosPeriodLine & { billing_month: string }>(
-  lines: readonly T[],
-  periodMonth: string
-): T[] {
-  return lines.filter(
-    (ln) => ln.line_role === "installment_cuota" && ln.billing_month === periodMonth
-  );
-}
-
