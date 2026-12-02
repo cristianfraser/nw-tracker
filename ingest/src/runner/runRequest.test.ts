@@ -1,0 +1,64 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ingestRunCompletionSchema, ingestRunRequestSchema } from "nw-tracker-contracts";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { runRequestedRun } from "./runRequest.js";
+import type { StepRunner } from "./steps.js";
+
+/**
+ * The completion the feeder sends carries the run's shape: the units the poll declared and every
+ * step tagged with its unit, on a clean run and on one whose poll throws. The run log and the
+ * state files go to a temporary cfraser folder.
+ */
+
+let dir = "";
+beforeAll(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-run-request-"));
+  vi.stubEnv("CFRASER_CSV_DIR", dir);
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** Every step passes with an empty result; a step whose script is `throwOn` throws (a bug in the runner). */
+function fakeRunner(throwOn: string | null = null): StepRunner {
+  const x: StepRunner = {
+    steps: [],
+    note: () => {},
+    async step(label, command) {
+      if (command.script === throwOn) throw new Error(`bug in ${label}`);
+      const record = { label, ok: true, seconds: 0 };
+      x.steps.push(record);
+      return { ok: true, code: 0, timedOut: false, result: {}, record };
+    },
+  };
+  return x;
+}
+
+const request = ingestRunRequestSchema.parse({ run_id: 1, kind: "nightly", reason: "vitest", santander_fetch: null });
+const gates = { dryRun: true, parallelLanes: true, parallelBankSessions: false };
+
+describe("runRequestedRun", () => {
+  it("reports the units and tags every step on a clean run", async () => {
+    const completion = await runRequestedRun(request, { makeRunner: () => fakeRunner(), gates });
+    const parsed = ingestRunCompletionSchema.parse(completion);
+    expect(parsed.units?.length).toBeGreaterThan(5);
+    expect(parsed.units?.every((u) => u.outcome === "ran")).toBe(true);
+    expect(parsed.steps?.length).toBeGreaterThan(0);
+    expect(parsed.steps?.every((s) => s.unit !== undefined)).toBe(true);
+  });
+
+  it("reports the shape of a run whose poll throws, the crash line outside the units", async () => {
+    const completion = await runRequestedRun(request, { makeRunner: () => fakeRunner("import:cfraser-inbox"), gates });
+    const parsed = ingestRunCompletionSchema.parse(completion);
+    expect(parsed.exit_code).toBe(70);
+    const outcome = new Map(parsed.units!.map((u) => [u.id, u.outcome]));
+    expect(outcome.get("inbox")).toBe("threw");
+    expect([...outcome.values()]).toContain("not_started");
+    const last = parsed.steps!.at(-1)!;
+    expect([last.label, last.unit]).toEqual(["runner crashed", undefined]);
+    expect(parsed.steps!.slice(0, -1).every((s) => s.unit !== undefined)).toBe(true);
+  });
+});

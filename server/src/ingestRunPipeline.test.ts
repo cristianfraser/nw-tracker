@@ -123,12 +123,13 @@ describe("buildIngestRunPipeline", () => {
     expect(p.annotations).toEqual([{ kind: "error", unit_id: null, step_label: "runner crashed", lines: ["bug"] }]);
   });
 
-  it("lists the steps of a run without a shape, a lost run's line, and nothing for a run in flight", () => {
+  it("lists the steps of a run without a shape, a lost run's line, and nothing for a run in flight or never started", () => {
     const old = buildIngestRunPipeline(row([{ label: "fetch", ok: true, seconds: 2 }], null, "done"));
     expect([old.layout, old.steps.map((s) => s.label), old.units, old.stages]).toEqual(["steps", ["fetch"], [], []]);
     const lost = buildIngestRunPipeline(row(null, null, "lost"));
     expect(lost.steps).toEqual([{ label: "nightly run — no heartbeat", ok: false, timed_out: false, seconds: null, problems: [], notices: [] }]);
     expect(buildIngestRunPipeline(row(null, null, "requested")).steps).toEqual([]);
+    expect(buildIngestRunPipeline(row(null, null, "not_started")).annotations).toEqual([]);
   });
 
   it("throws on a stored shape that does not hold", () => {

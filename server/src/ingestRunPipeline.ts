@@ -54,9 +54,12 @@ function runSeconds(row: IngestRunRow): number | null {
   return Math.max(0, Math.round((Date.parse(row.finished_at) - Date.parse(row.started_at)) / 1000));
 }
 
-/** The steps the view lists: none while the run is in flight, else the report's (or the line standing for a run without them). */
+/**
+ * The steps the view lists: none for a run in flight, a skipped slot or a run the service never
+ * took (`not_started`: its `error` says why), else the report's (or the line standing for a lost run).
+ */
 function reportSteps(row: IngestRunRow): DailyRunStep[] {
-  if (row.status === "requested" || row.status === "skipped") return [];
+  if (row.status === "requested" || row.status === "skipped" || (row.status === "not_started" && row.steps_json == null)) return [];
   return ingestRunReportSteps(row);
 }
 
