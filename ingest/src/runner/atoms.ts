@@ -7,7 +7,7 @@ import {
   PORTAL_STEP_TIMEOUT_MS,
   SERVER_TASK_TIMEOUT_MS,
 } from "./stepTimeouts.js";
-import type { IngestCommand, StepOutcome, StepRunner } from "./steps.js";
+import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./steps.js";
 
 /**
  * The atoms: every step the two polls run, declared once (docs/ingest-polls-plan.md, «Atom
@@ -23,30 +23,35 @@ import type { IngestCommand, StepOutcome, StepRunner } from "./steps.js";
 
 export type Poll = "hourly" | "daily";
 
-/** What an atom holds while it runs: at most one atom at a time per resource once the polls run lanes. */
-export type AtomResource =
-  | "gmail"
-  | "santander-session"
-  | "lider-session"
-  | `portal:${string}`
-  | "http"
-  | "inbox"
-  | "server";
+/** What an atom holds while it runs (declared in `steps.ts`, which carries it on each command). */
+export type { AtomResource };
 
-/** What must be in before an atom reads anything: data for the lanes, not enforced by the polls yet. */
+/**
+ * Data a step reads (`needs`) or brings in (`provides`). The polls declare their units' order and
+ * dependencies by hand (`hourlyPoll.ts`, `dailyPoll.ts`); `lanes.test.ts` holds them to this
+ * registry: when a provider comes before a reader in the declared order, the lanes finish the
+ * provider before the reader starts. `mail-staged` and `checking-xlsx` are what lands in
+ * `cfraser/inbox/` (or the inbox pipeline's other inputs): their providers never run beside it.
+ */
 export type AtomNeed =
   | "card-lines"
   | "checking-lines"
   | "santander-session"
+  | "lider-listing"
   | "mail-staged"
   | "checking-xlsx"
+  | "statements-filed"
   | "broker-mail"
   | "fintual-docs"
   | "apple-mail"
   | "cartola-mail"
   | "payslip-mail"
+  | "transfer-notices"
+  | "utility-bills"
   | "metlife-receipts"
   | "shipment-mails"
+  | "racional-read"
+  | "broker-movements"
   | "payslips";
 
 /** One way a poll runs an atom: the polls that run it this way, its step label and its arguments. */
@@ -60,13 +65,29 @@ export type Atom<F extends Record<string, AtomForm> = Record<string, AtomForm>> 
   /** Killed (its whole process group) after this long. */
   timeoutMs: number;
   needs: readonly AtomNeed[];
+  provides: readonly AtomNeed[];
   forms: F;
 };
 
-type Spec = { id: string; script: string; resource: AtomResource; timeoutMs?: number; needs?: readonly AtomNeed[] };
+type Spec = {
+  id: string;
+  script: string;
+  resource: AtomResource;
+  timeoutMs?: number;
+  needs?: readonly AtomNeed[];
+  provides?: readonly AtomNeed[];
+};
 
 function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): Atom<F> {
-  return { id: spec.id, script: spec.script, resource: spec.resource, timeoutMs: spec.timeoutMs ?? DEFAULT_STEP_TIMEOUT_MS, needs: spec.needs ?? [], forms };
+  return {
+    id: spec.id,
+    script: spec.script,
+    resource: spec.resource,
+    timeoutMs: spec.timeoutMs ?? DEFAULT_STEP_TIMEOUT_MS,
+    needs: spec.needs ?? [],
+    provides: spec.provides ?? [],
+    forms,
+  };
 }
 
 const HOURLY = ["hourly"] as const;
@@ -93,14 +114,14 @@ const applyReport = (polls: readonly Poll[], label: string, dryPolls: readonly P
 
 // -- Mail fetchers that stage files (Gmail) ------------------------------------------------------
 
-function mailFetcher(id: string, script: string, polls: readonly Poll[], label: string, needs: readonly AtomNeed[] = []): Atom<RunDry> {
-  return defineAtom({ id, script, resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs }, runDry(polls, label));
+function mailFetcher(id: string, script: string, polls: readonly Poll[], label: string, provides: readonly AtomNeed[]): Atom<RunDry> {
+  return defineAtom({ id, script, resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, provides }, runDry(polls, label));
 }
 
 // -- Server tasks -----------------------------------------------------------------------------
 
-function serverTaskAtom<F extends Record<string, AtomForm>>(task: string, needs: readonly AtomNeed[], forms: F): Atom<F> {
-  return defineAtom({ id: task, script: "server-task", resource: "server", timeoutMs: SERVER_TASK_TIMEOUT_MS, needs }, forms);
+function serverTaskAtom<F extends Record<string, AtomForm>>(task: string, needs: readonly AtomNeed[], forms: F, provides: readonly AtomNeed[] = []): Atom<F> {
+  return defineAtom({ id: task, script: "server-task", resource: "server", timeoutMs: SERVER_TASK_TIMEOUT_MS, needs, provides }, forms);
 }
 
 /** A task that takes `--dry-run` (the server rolls back what it would write): `run` and `dry`. */
@@ -111,16 +132,17 @@ const taskRunDry = (polls: readonly Poll[], task: string, label: string): RunDry
 
 export const ATOMS = {
   // Mail fetchers
-  santanderDocs: mailFetcher("santander-docs", "fetch:santander-docs", BOTH, "Santander e-mail documents"),
-  liderStatements: mailFetcher("lider-statements", "fetch:lider-statements", BOTH, "Lider statement e-mail"),
-  liderBoletas: mailFetcher("lider-boletas", "fetch:lider-boletas", BOTH, "Lider boletas"),
-  fintualDocs: mailFetcher("fintual-docs", "fetch:fintual-docs", BOTH, "Fintual Acciones documents"),
-  appleMailFetch: mailFetcher("apple-mail-fetch", "fetch:apple-mail", BOTH, "Apple receipts e-mail"),
-  afcCartolas: mailFetcher("afc-cartolas", "fetch:afc-cartolas", DAILY, "AFC cartolas e-mail"),
-  bukPayslipMails: mailFetcher("buk-payslip-mails", "fetch:buk-payslip-mails", DAILY, "Buk payslip e-mail"),
+  // The monthly PDFs and the BCI statement land in `cfraser/inbox/`; the boletas in the grocery stage the inbox pipeline reads.
+  santanderDocs: mailFetcher("santander-docs", "fetch:santander-docs", BOTH, "Santander e-mail documents", ["mail-staged"]),
+  liderStatements: mailFetcher("lider-statements", "fetch:lider-statements", BOTH, "Lider statement e-mail", ["mail-staged"]),
+  liderBoletas: mailFetcher("lider-boletas", "fetch:lider-boletas", BOTH, "Lider boletas", ["mail-staged"]),
+  fintualDocs: mailFetcher("fintual-docs", "fetch:fintual-docs", BOTH, "Fintual Acciones documents", ["fintual-docs"]),
+  appleMailFetch: mailFetcher("apple-mail-fetch", "fetch:apple-mail", BOTH, "Apple receipts e-mail", ["apple-mail"]),
+  afcCartolas: mailFetcher("afc-cartolas", "fetch:afc-cartolas", DAILY, "AFC cartolas e-mail", ["cartola-mail"]),
+  bukPayslipMails: mailFetcher("buk-payslip-mails", "fetch:buk-payslip-mails", DAILY, "Buk payslip e-mail", ["payslip-mail", "payslips"]),
 
   // Broker mail: `fetch:emails` has no dry mode; `--no-mark` leaves the watermark alone (a safe re-read).
-  brokerFetch: defineAtom({ id: "broker-fetch", script: "fetch:emails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS }, {
+  brokerFetch: defineAtom({ id: "broker-fetch", script: "fetch:emails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, provides: ["broker-mail"] }, {
     run: form(BOTH, "fetch broker e-mail"),
     hourlyDry: form(HOURLY, "fetch broker e-mail (no-mark)", "--no-mark"),
   }),
@@ -130,46 +152,64 @@ export const ATOMS = {
   }),
 
   // Bank sessions
-  santanderSession: defineAtom({ id: "santander-session", script: "fetch:santander", resource: "santander-session", timeoutMs: BANK_SESSION_TIMEOUT_MS }, {
+  // The session stages the card feed and the USD capture, and drops the checking xlsx in `cfraser/inbox/`.
+  santanderSession: defineAtom({ id: "santander-session", script: "fetch:santander", resource: "santander-session", timeoutMs: BANK_SESSION_TIMEOUT_MS, provides: ["santander-session", "checking-xlsx"] }, {
     balancePoll: form(HOURLY, "Santander balance poll", "--balance-poll"),
     full: form(DAILY, "fetch Santander"),
   }),
-  santanderMovements: defineAtom({ id: "santander-movements", script: "import:santander-movements", resource: "server", needs: ["santander-session"] }, {
+  santanderMovements: defineAtom({ id: "santander-movements", script: "import:santander-movements", resource: "server", needs: ["santander-session"], provides: ["card-lines"] }, {
     balancePoll: form(HOURLY, "Santander movements (balance poll)"),
     run: form(DAILY, "Santander movements"),
     dry: form(DAILY, dryLabel("Santander movements"), "--dry-run"),
   }),
-  checkingUsdMovements: defineAtom({ id: "checking-usd-movements", script: "import:checking-usd-movements", resource: "server", needs: ["santander-session"] }, {
+  checkingUsdMovements: defineAtom({ id: "checking-usd-movements", script: "import:checking-usd-movements", resource: "server", needs: ["santander-session"], provides: ["checking-lines"] }, {
     balancePoll: form(HOURLY, "Santander USD movements (balance poll)"),
     run: form(DAILY, "Santander USD movements"),
     dry: form(DAILY, dryLabel("Santander USD movements"), "--dry-run"),
   }),
-  liderSession: defineAtom({ id: "lider-session", script: "fetch:lider-bci", resource: "lider-session", timeoutMs: BANK_SESSION_TIMEOUT_MS }, {
+  liderSession: defineAtom({ id: "lider-session", script: "fetch:lider-bci", resource: "lider-session", timeoutMs: BANK_SESSION_TIMEOUT_MS, provides: ["lider-listing"] }, {
     hourly: form(HOURLY, "fetch Lider BCI (hourly)"),
     // The daily poll retries past the Turnstile latch once a day (never past a rejected clave).
     daily: form(DAILY, "fetch Lider BCI", "--retry-turnstile"),
   }),
-  liderMovements: defineAtom({ id: "lider-movements", script: "import:lider-movements", resource: "server" }, {
+  liderMovements: defineAtom({ id: "lider-movements", script: "import:lider-movements", resource: "server", needs: ["lider-listing"], provides: ["card-lines"] }, {
     hourly: form(HOURLY, "Lider BCI movements (hourly)"),
     daily: form(DAILY, "Lider BCI movements"),
     dry: form(DAILY, dryLabel("Lider BCI movements"), "--dry-run"),
   }),
 
   // The inbox pipeline: one molecule holding the inbox folder (it stops at its first failing step).
-  inbox: defineAtom({ id: "inbox-pipeline", script: "import:cfraser-inbox", resource: "inbox", timeoutMs: INBOX_PIPELINE_TIMEOUT_MS, needs: ["mail-staged", "checking-xlsx"] }, {
+  inbox: defineAtom(
+    {
+      id: "inbox-pipeline",
+      script: "import:cfraser-inbox",
+      resource: "inbox",
+      timeoutMs: INBOX_PIPELINE_TIMEOUT_MS,
+      needs: ["mail-staged", "checking-xlsx"],
+      // Statements, cartolas, the checking xlsx and the payment receipts it imports.
+      provides: ["card-lines", "checking-lines", "statements-filed"],
+    },
+    {
     run: form(BOTH, "inbox pipeline"),
     dry: form(DAILY, dryLabel("inbox pipeline"), "--dry-run"),
-  }),
+    }
+  ),
   /** After a parser change: what the current parser reads differently in the statements accepted under an earlier one. */
-  parserAudit: defineAtom({ id: "parser-audit", script: "audit:cc-parse", resource: "server", timeoutMs: PARSER_AUDIT_TIMEOUT_MS }, {
+  parserAudit: defineAtom({ id: "parser-audit", script: "audit:cc-parse", resource: "server", timeoutMs: PARSER_AUDIT_TIMEOUT_MS, needs: ["statements-filed"] }, {
     run: form(DAILY, "Card statement parser audit", "--if-stale"),
   }),
 
   // Server checks and tasks
-  ccPaymentMirrors: serverTaskAtom("cc_payment_mirrors", ["card-lines"], {
-    balancePoll: form(HOURLY, "Convert CC payment mirrors (balance poll)", "cc_payment_mirrors"),
-    ...taskRunDry(DAILY, "cc_payment_mirrors", "Convert CC payment mirrors after card feed"),
-  }),
+  // Turns a checking card-payment debit and the card's evidence into one transfer: it rewrites checking lines.
+  ccPaymentMirrors: serverTaskAtom(
+    "cc_payment_mirrors",
+    ["card-lines", "checking-lines"],
+    {
+      balancePoll: form(HOURLY, "Convert CC payment mirrors (balance poll)", "cc_payment_mirrors"),
+      ...taskRunDry(DAILY, "cc_payment_mirrors", "Convert CC payment mirrors after card feed"),
+    },
+    ["checking-lines"]
+  ),
   contribucionesBills: serverTaskAtom("contribuciones_bills", ["card-lines"], {
     balancePoll: form(HOURLY, "Contribuciones bills (balance poll)", "contribuciones_bills"),
     lider: form(HOURLY, "Contribuciones bills (Lider BCI)", "contribuciones_bills"),
@@ -185,9 +225,9 @@ export const ATOMS = {
     run: form(DAILY, "Mortgage card match check", "mortgage_card_match_check"),
   }),
   /** The pairers' work over what is stored, whether or not a mail was sent (wave 3). */
-  transferNoticesSettle: serverTaskAtom("transfer_notices_settle", ["checking-lines"], taskRunDry(BOTH, "transfer_notices_settle", "Pair transfer notices")),
-  incomingWiresSettle: serverTaskAtom("incoming_wires_settle", ["checking-lines"], taskRunDry(BOTH, "incoming_wires_settle", "Book incoming wires")),
-  utilityBillsSettle: serverTaskAtom("utility_bills_settle", ["card-lines", "checking-lines"], {
+  transferNoticesSettle: serverTaskAtom("transfer_notices_settle", ["checking-lines", "transfer-notices"], taskRunDry(BOTH, "transfer_notices_settle", "Pair transfer notices"), ["checking-lines"]),
+  incomingWiresSettle: serverTaskAtom("incoming_wires_settle", ["checking-lines", "transfer-notices"], taskRunDry(BOTH, "incoming_wires_settle", "Book incoming wires")),
+  utilityBillsSettle: serverTaskAtom("utility_bills_settle", ["card-lines", "checking-lines", "utility-bills"], {
     // The hourly poll never raises the overdue alarm (it is time-driven: the daily poll's).
     hourly: form(HOURLY, "Follow utility bills", "utility_bills_settle", "--no-alarms"),
     hourlyDry: form(HOURLY, dryLabel("Follow utility bills"), "utility_bills_settle", "--no-alarms", "--dry-run"),
@@ -196,12 +236,23 @@ export const ATOMS = {
   }),
 
   // Mail pairers (fetch and send in one command)
-  transferMails: defineAtom({ id: "transfer-mails", script: "import:transfer-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["checking-lines"] }, runDry(BOTH, "Transfer mails")),
+  // A send that settles also writes movements from mail (checking lines).
+  transferMails: defineAtom(
+    { id: "transfer-mails", script: "import:transfer-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["checking-lines"], provides: ["transfer-notices", "checking-lines"] },
+    runDry(BOTH, "Transfer mails")
+  ),
   paymentReceiptMails: defineAtom({ id: "payment-receipt-mails", script: "import:payment-receipt-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"] }, runDry(DAILY, "Payment receipt mails")),
-  shipmentMails: defineAtom({ id: "shipment-mails", script: "import:shipment-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS }, runDry(BOTH, "Shipment mails")),
+  shipmentMails: defineAtom({ id: "shipment-mails", script: "import:shipment-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, provides: ["shipment-mails"] }, runDry(BOTH, "Shipment mails")),
   trackShipments: defineAtom({ id: "track-shipments", script: "track:shipments", resource: "http", needs: ["shipment-mails"] }, runDry(BOTH, "Track shipments")),
-  utilityBills: defineAtom({ id: "utility-bills", script: "import:utility-bills", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines", "checking-lines"] }, runDry(BOTH, "Utility bill mails")),
-  metlifeReceipts: defineAtom({ id: "metlife-receipts", script: "import:metlife-receipts", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"] }, runDry(BOTH, "MetLife receipts")),
+  utilityBills: defineAtom(
+    { id: "utility-bills", script: "import:utility-bills", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines", "checking-lines"], provides: ["utility-bills"] },
+    runDry(BOTH, "Utility bill mails")
+  ),
+  // A receipt plants its cuota's charge on the card.
+  metlifeReceipts: defineAtom(
+    { id: "metlife-receipts", script: "import:metlife-receipts", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"], provides: ["metlife-receipts", "card-lines"] },
+    runDry(BOTH, "MetLife receipts")
+  ),
   /** Apple's mails, once the card lines they explain are in. Not a time-limited step: the default limit applies. */
   appleMailImport: defineAtom({ id: "apple-mail-import", script: "import:apple-mail", resource: "gmail", needs: ["apple-mail", "card-lines"] }, {
     run: form(BOTH, "Apple receipts"),
@@ -216,15 +267,23 @@ export const ATOMS = {
   }),
 
   // Broker and wallet imports
-  fintualEmails: defineAtom({ id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail"] }, applyReport(BOTH, "Fintual e-mail movements", DAILY)),
-  racionalEmails: defineAtom({ id: "racional-emails", script: "import:racional-emails", resource: "server", needs: ["broker-mail"] }, applyReport(BOTH, "Racional e-mail movements", DAILY)),
-  fintualAcciones: defineAtom({ id: "fintual-acciones", script: "import:fintual-acciones", resource: "server", needs: ["fintual-docs"] }, applyReport(BOTH, "Fintual Acciones dividend breakdowns")),
+  // A deposit mail books checking → broker (a bank debit already on file is left for a person).
+  fintualEmails: defineAtom(
+    { id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
+    applyReport(BOTH, "Fintual e-mail movements", DAILY)
+  ),
+  racionalEmails: defineAtom(
+    { id: "racional-emails", script: "import:racional-emails", resource: "server", needs: ["broker-mail", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
+    applyReport(BOTH, "Racional e-mail movements", DAILY)
+  ),
+  // Pairs each printed dividend with the dividend movement a Fintual mail booked.
+  fintualAcciones: defineAtom({ id: "fintual-acciones", script: "import:fintual-acciones", resource: "server", needs: ["fintual-docs", "broker-movements"] }, applyReport(BOTH, "Fintual Acciones dividend breakdowns")),
   /** The Fintual dollar wallet's cash interest, which no mail announces (one /gql request). */
-  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http" }, applyReport(BOTH, "Fintual wallet interest", HOURLY)),
-  racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"] }, {
+  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http", needs: ["broker-movements"] }, applyReport(BOTH, "Fintual wallet interest", HOURLY)),
+  racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
     run: form(DAILY, "fetch Racional"),
   }),
-  racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", resource: "server" }, applyReport(DAILY, "Racional movements", DAILY)),
+  racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", resource: "server", needs: ["racional-read", "broker-movements"] }, applyReport(DAILY, "Racional movements", DAILY)),
 
   // Portals
   afpUno: defineAtom({ id: "afp-uno", script: "fetch:afp-uno", resource: "portal:afp-uno", timeoutMs: PORTAL_STEP_TIMEOUT_MS }, {
@@ -237,7 +296,7 @@ export const ATOMS = {
     report: form(DAILY, "AFC (report only)"),
   }),
   /** Extra argument after the form's: `--unless-read=<period>`. */
-  bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"] }, {
+  bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
     run: form(DAILY, "fetch Buk payslips"),
   }),
   parsePayslips: defineAtom({ id: "parse-payslips", script: "parse:payroll-liquidaciones", resource: "server", needs: ["payslips"] }, { run: form(DAILY, "parse payslips") }),
@@ -262,7 +321,7 @@ export const ALL_ATOMS: readonly Atom[] = Object.values(ATOMS);
 
 /** The command of an atom's form, with arguments a gate adds (`--expect=<period>`) after the form's. */
 export function atomCommand<F extends Record<string, AtomForm>, K extends keyof F & string>(atom: Atom<F>, formName: K, ...extra: string[]): IngestCommand {
-  return { script: atom.script, args: [...atom.forms[formName]!.args, ...extra], timeoutMs: atom.timeoutMs };
+  return { script: atom.script, args: [...atom.forms[formName]!.args, ...extra], timeoutMs: atom.timeoutMs, resource: atom.resource };
 }
 
 /** Run one atom as a step under its form's label. */

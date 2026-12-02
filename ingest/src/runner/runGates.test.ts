@@ -3,7 +3,7 @@ import { parseNonNegativeNumber, parsePort } from "../numberArgs.js";
 import { readRunGates } from "./runGates.js";
 
 describe("readRunGates", () => {
-  it("reads every gate off from an empty environment", () => {
+  it("reads every gate off from an empty environment, but the parallel lanes on", () => {
     expect(readRunGates({})).toEqual({
       dryRun: false,
       fintualApply: false,
@@ -11,7 +11,14 @@ describe("readRunGates", () => {
       statementJsonApply: false,
       afpUnoApply: false,
       afcApply: false,
+      parallelLanes: true,
+      parallelBankSessions: false,
     });
+    expect(readRunGates({ NW_TRACKER_PARALLEL_LANES: "0", NW_TRACKER_PARALLEL_BANK_SESSIONS: "1" })).toMatchObject({
+      parallelLanes: false,
+      parallelBankSessions: true,
+    });
+    expect(() => readRunGates({ NW_TRACKER_PARALLEL_LANES: "maybe" })).toThrow(/NW_TRACKER_PARALLEL_LANES/);
   });
 
   it("reads the flag rule's spellings", () => {

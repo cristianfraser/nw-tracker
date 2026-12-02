@@ -110,6 +110,27 @@ describe("processStepRunner", () => {
     expect(alive(Number(fs.readFileSync(pidFile, "utf8")))).toBe(false);
   }, 15_000);
 
+  it("runs steps at the same time with a result file each, and writes each step's output as one block", async () => {
+    // Each step reports its own count after the other has started, and prints between pauses.
+    const script = (n: number, pause: string) =>
+      `for i in 1 2 3; do echo "step${n} line $i"; sleep ${pause}; done; printf '{"staged": ${n}}' > "$NW_INGEST_STEP_RESULT"`;
+    const x = processStepRunner({ cwd: dir, logFd, concurrent: true, scripts: { one: script(1, "0.05"), two: script(2, "0.07") } });
+    const [a, b] = await Promise.all([
+      x.step("one", { script: "one", args: [], timeoutMs: 10_000 }),
+      x.step("two", { script: "two", args: [], timeoutMs: 10_000 }),
+    ]);
+    expect(a.result).toEqual({ staged: 1 });
+    expect(b.result).toEqual({ staged: 2 });
+    expect(a.record).toMatchObject({ label: "one", ok: true });
+    const log = fs.readFileSync(path.join(dir, "run.log"), "utf8");
+    // Both start lines come first (a hung step shows at once), then each step's output in one piece.
+    expect(log.indexOf("=== two (started")).toBeLessThan(log.indexOf("step1 line 1"));
+    for (const n of [1, 2]) {
+      const block = log.slice(log.indexOf(`step${n} line 1`), log.indexOf(`step${n} line 3`));
+      expect(block).toBe(`step${n} line 1\nstep${n} line 2\n`);
+    }
+  }, 15_000);
+
   it("throws on an unknown script before spawning anything", async () => {
     const x = processStepRunner({ cwd: dir, logFd, scripts: {} });
     await expect(x.step("x", { script: "nope", args: [], timeoutMs: 1000 })).rejects.toThrow(/unknown ingest script/);

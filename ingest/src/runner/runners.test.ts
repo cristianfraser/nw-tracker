@@ -25,8 +25,9 @@ function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] 
       const key = command.script === "server-task" ? `server-task ${command.args[0]}` : command.script;
       const code = codes[key] ?? (failing.includes(key) ? 1 : 0);
       const ok = code === 0;
-      x.steps.push({ label, ok, seconds: 0 });
-      return { ok, code, timedOut: false, result: results[key] ?? {} };
+      const record = { label, ok, seconds: 0 };
+      x.steps.push(record);
+      return { ok, code, timedOut: false, result: results[key] ?? {}, record };
     },
   };
   return { x, calls, notes };
@@ -44,6 +45,8 @@ const NIGHTLY: DailyPollOptions = {
   payslips: null,
   metlifeRead: null,
   recordLiderFetch: () => {},
+  // Lanes off: one step after another, the sequence `lanes.test.ts` compares the parallel runs with.
+  lanes: { parallel: false, parallelBankSessions: false },
 };
 
 describe("runDailyPoll", () => {
@@ -220,6 +223,7 @@ const HOURLY: HourlyPollOptions = {
   recordLiderFetch: () => {},
   liderFetch: null,
   liderVeto: () => null,
+  lanes: { parallel: false, parallelBankSessions: false },
 };
 
 describe("runHourlyPoll", () => {

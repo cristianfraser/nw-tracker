@@ -84,11 +84,14 @@ export async function runRequestedRun(
   const gates = deps.gates ?? readRunGates();
   const dryRun = gates.dryRun;
   const logFd = openRunLog(request.kind);
-  const x = deps.makeRunner?.(logFd) ?? processStepRunner({ cwd: path.join(resolveRepoRoot(), "ingest"), logFd, env: runStepEnv(request) });
+  const lanes = { parallel: gates.parallelLanes, parallelBankSessions: gates.parallelBankSessions };
+  const x =
+    deps.makeRunner?.(logFd) ??
+    processStepRunner({ cwd: path.join(resolveRepoRoot(), "ingest"), logFd, env: runStepEnv(request), concurrent: lanes.parallel });
   const startedAt = new Date().toISOString();
   try {
-    x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0})`);
-    const shared = { dryRun, fintualApply: gates.fintualApply, racionalApply: gates.racionalApply };
+    x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
+    const shared = { dryRun, fintualApply: gates.fintualApply, racionalApply: gates.racionalApply, lanes };
     const result =
       request.kind === "nightly"
         ? {

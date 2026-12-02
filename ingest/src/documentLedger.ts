@@ -1,6 +1,7 @@
 import path from "node:path";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "./paths.js";
 import type { BankName } from "./config.js";
+import { withFileLockSync } from "./fileLock.js";
 import { readJsonStateFile } from "./stateFile.js";
 
 /**
@@ -49,11 +50,20 @@ export function hasDocument(bank: DocumentSource, kind: string, key: string): bo
   return (readLedger()[bank]?.[kind] ?? []).includes(key);
 }
 
+/**
+ * Read, add and write under the ledger's lock. Only the mail fetcher (`email/mailFetcher.ts`)
+ * records documents, and a poll runs its sources one after another; the lock keeps a command run by
+ * hand, or a future lane, from dropping another's record.
+ */
 export function recordDocument(bank: DocumentSource, kind: string, key: string): void {
-  const ledger = readLedger();
-  const forBank = (ledger[bank] ??= {});
-  const keys = (forBank[kind] ??= []);
-  if (!keys.includes(key)) keys.push(key);
-  writeFileAtomic(ledgerFile(), JSON.stringify(ledger, null, 2));
+  const file = ledgerFile();
+  withFileLockSync(file, () => {
+    const ledger = readLedger();
+    const forBank = (ledger[bank] ??= {});
+    const keys = (forBank[kind] ??= []);
+    if (keys.includes(key)) return;
+    keys.push(key);
+    writeFileAtomic(file, JSON.stringify(ledger, null, 2));
+  });
 }
 

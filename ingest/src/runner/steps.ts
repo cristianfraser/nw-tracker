@@ -12,6 +12,20 @@ import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
 
 /**
+ * What a step holds while it runs (its atom's, `atoms.ts`). The lanes (`lanes.ts`) run at most one
+ * step at a time per exclusive resource — a bank session, the inbox folder, a portal; Gmail, HTTP
+ * and the server are shared.
+ */
+export type AtomResource =
+  | "gmail"
+  | "santander-session"
+  | "lider-session"
+  | `portal:${string}`
+  | "http"
+  | "inbox"
+  | "server";
+
+/**
  * Steps of a run: each is one ingest command; a failure is recorded and the run goes on (one bank
  * being down still lets the rest import); every step's label, outcome and duration end up in the
  * run report. What a step found — documents staged, rows written, listings to read — comes back
@@ -22,7 +36,13 @@ import { KILL_GRACE_MS } from "./stepTimeouts.js";
  * One ingest command: a script of `ingest/package.json` and its arguments, run in `ingest/`, and
  * the time it may take (its atom's, `atoms.ts`) before the runner kills it.
  */
-export type IngestCommand = { script: string; args: readonly string[]; timeoutMs: number };
+export type IngestCommand = {
+  script: string;
+  args: readonly string[];
+  timeoutMs: number;
+  /** What the step holds while it runs (its atom's): the lanes take the exclusive ones in turn (`lanes.ts`). */
+  resource?: AtomResource;
+};
 
 /** The exit status recorded for a step the runner killed at its time limit (the `timeout` command's). */
 export const STEP_TIMEOUT_EXIT_CODE = 124;
@@ -31,10 +51,13 @@ export const STEP_TIMEOUT_EXIT_CODE = 124;
  * `code`: the command's exit status (0 = ok), for a command whose failures say different things.
  * `timedOut`: the runner killed it at its time limit (never `ok`; `code` is {@link STEP_TIMEOUT_EXIT_CODE}).
  */
-export type StepOutcome = { ok: boolean; code: number; timedOut: boolean; result: StepResult };
+export type StepOutcome = { ok: boolean; code: number; timedOut: boolean; result: StepResult; record: IngestRunStep };
 
 export interface StepRunner {
-  /** Run one command, record it as a step, and return whether it passed and what it reported. */
+  /**
+   * Run one command, record it as a step (`record`, also pushed on `steps`), and return whether it
+   * passed and what it reported.
+   */
   step(label: string, command: IngestCommand): Promise<StepOutcome>;
   /** A line in the run log that is not a step (a skip and its reason). */
   note(message: string): void;
@@ -120,6 +143,12 @@ export function processStepRunner(opts: {
   env?: NodeJS.ProcessEnv;
   scripts?: Record<string, string>;
   killGraceMs?: number;
+  /**
+   * Steps may run at the same time (parallel lanes): each step's output is kept and written to the
+   * log as one block when it ends, after the `=== <label>` line written when it starts (so a hung
+   * step shows in the log). Off: output goes to the log as it comes.
+   */
+  concurrent?: boolean;
 }): StepRunner {
   const steps: IngestRunStep[] = [];
   const scripts = opts.scripts ?? readIngestScripts(opts.cwd);
@@ -130,13 +159,19 @@ export function processStepRunner(opts: {
   const baseEnv = opts.env ?? process.env;
   const binDirs = [path.join(opts.cwd, "node_modules", ".bin"), path.join(opts.cwd, "..", "node_modules", ".bin")];
   const stepPath = [...binDirs, ...(baseEnv.PATH ? [baseEnv.PATH] : [])].join(path.delimiter);
+  // One result file per step started: a count of finished steps would hand two steps running at once the same file.
+  let started = 0;
   return {
     steps,
     note,
     async step(label, command) {
-      const started = Date.now();
-      note(`=== ${label}`);
-      const resultFile = path.join(resultDir, `${steps.length + 1}.json`);
+      const startedAt = Date.now();
+      const seq = ++started;
+      note(opts.concurrent ? `=== ${label} (started; its output follows when it ends)` : `=== ${label}`);
+      const resultFile = path.join(resultDir, `${seq}.json`);
+      // Raw bytes: decoding chunk by chunk would split a character a chunk boundary cuts (an accent).
+      const output: Buffer[] = [];
+      const stepNote = (message: string) => note(opts.concurrent ? `${label}: ${message}` : message);
       const commandLine = stepCommandLine(scripts, command);
       let timedOut = false;
       const code = await new Promise<number>((resolve) => {
@@ -154,20 +189,20 @@ export function processStepRunner(opts: {
           try {
             process.kill(-child.pid, signal);
           } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== "ESRCH") note(`could not send ${signal} to the step's process group: ${String(err)}`);
+            if ((err as NodeJS.ErrnoException).code !== "ESRCH") stepNote(`could not send ${signal} to the step's process group: ${String(err)}`);
           }
         };
         let hardKill: NodeJS.Timeout | undefined;
         const scheduleHardKill = (why: string) => {
           if (hardKill) return;
           hardKill = setTimeout(() => {
-            note(`${why}: SIGKILL to its process group`);
+            stepNote(`${why}: SIGKILL to its process group`);
             killGroup("SIGKILL");
           }, killGraceMs);
         };
         const limit = setTimeout(() => {
           timedOut = true;
-          note(`step timed out after ${formatTimeout(command.timeoutMs)}: SIGTERM to its process group`);
+          stepNote(`step timed out after ${formatTimeout(command.timeoutMs)}: SIGTERM to its process group`);
           killGroup("SIGTERM");
           scheduleHardKill("step still alive after SIGTERM");
         }, command.timeoutMs);
@@ -179,13 +214,13 @@ export function processStepRunner(opts: {
           killGroup("SIGTERM");
           scheduleHardKill("step's leftover processes still alive after SIGTERM");
         });
-        const onData = (buf: Buffer) => write(buf.toString("utf8"));
+        const onData = (buf: Buffer) => (opts.concurrent ? output.push(buf) : fs.writeSync(opts.logFd, buf));
         child.stdout.on("data", onData);
         child.stderr.on("data", onData);
         child.on("error", (err) => {
           clearTimeout(limit);
           clearTimeout(hardKill);
-          note(`could not start: ${err.message}`);
+          stepNote(`could not start: ${err.message}`);
           resolve(127);
         });
         // `close` waits for the output pipes, which a surviving grandchild holds open: the group
@@ -198,13 +233,21 @@ export function processStepRunner(opts: {
           resolve(timedOut ? STEP_TIMEOUT_EXIT_CODE : (exitCode ?? (signal ? 128 : 1)));
         });
       });
-      const seconds = Math.round((Date.now() - started) / 1000);
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
       const ok = code === 0 && !timedOut;
-      note(timedOut ? `*** TIMED OUT: ${label}` : ok ? `--- ok: ${label}` : `*** FAILED (${code}): ${label}`);
+      const outcomeLine = `${logStamp()} ${timedOut ? `*** TIMED OUT: ${label}` : ok ? `--- ok: ${label}` : `*** FAILED (${code}): ${label}`}\n`;
+      if (opts.concurrent) {
+        // One write: the block of a step never interleaves with another's.
+        const body = Buffer.concat(output).toString("utf8");
+        write(`${logStamp()} === ${label} (output)\n${body}${body === "" || body.endsWith("\n") ? "" : "\n"}${outcomeLine}`);
+      } else {
+        write(outcomeLine);
+      }
       const result = readStepResult(resultFile);
-      steps.push(runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null));
+      const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null);
+      steps.push(record);
       fs.rmSync(resultFile, { force: true });
-      return { ok, code, timedOut, result };
+      return { ok, code, timedOut, result, record };
     },
   };
 }

@@ -14,7 +14,27 @@ Status (2026-12-02, branch `worktree-ingest-polls`; reviewed against the code, c
   arguments and gates unchanged; `atoms.test.ts` pins scripts, ids and labels per poll). Renames: `runHourlyPoll` / `runDailyPoll`,
   logs `cfraser/hourly-poll.log` / `daily-poll.log`, run titles «Hourly poll» / «Daily poll» (es «Consulta horaria» / «Consulta diaria»).
   Kept: `ingest_runs.kind`, job kinds and dedupe keys, condition keys, contracts, routes, step labels, env vars, plist labels.
-- Wave 5 — not started.
+- Wave 5 — done (code and tests; not yet run live): lanes (`ingest/src/runner/lanes.ts`). Each poll declares units in
+  the order it always ran them, each naming the units it waits for; `NW_TRACKER_PARALLEL_LANES` (default on) runs units
+  without a path between them at the same time, off runs them in declared order (the old sequence, `runners.test.ts`).
+  The report lists steps in declared order either way. Exclusive resources (the inbox, each browser session) are
+  FIFO locks; `NW_TRACKER_PARALLEL_BANK_SESSIONS` (default off) keeps every browser session — Santander, Lider and the
+  portals — on one lock, one window at a time. Atoms gained `provides` beside `needs`; `lanes.test.ts` holds every poll
+  to them with random step times, and compares results, steps and notes with lanes off across gate scenarios. Shared
+  state: the document ledger and the run guard are locked (`fileLock.ts`), each step has its own result file, step
+  output is written to the log as one block. Server timeout: the client sets none; Node's fetch default (300 s for the
+  response headers) then counts as a connection failure the client resends, so a queued send rides it out; a longer
+  timeout would need an undici dispatcher (a dependency) — not done.
+  **Departures from the diagram below, to keep the old order with lanes off and the server's write order:** the daily
+  poll imports the card feeds after the inbox pipeline (only the sessions start with the run); the closing checks
+  (mirrors, cupo, mortgage match) keep their place before the pairing sends, the hourly cupo check right after the inbox;
+  the pairers stay whole commands after barrier 1 (their reads are cheap since the cursors); shipment mails, broker
+  mail and AFP UNO start with the run; AFC and payslips follow Racional, one portal after another.
+  Remaining: a supervised trial of `NW_TRACKER_PARALLEL_BANK_SESSIONS=1` on the home server; the first live runs with
+  lanes on (watch the run log blocks, Keychain prompts while a browser and mail commands start together, Gmail
+  connections: up to ~6 sessions at once in the daily pairing phase); then measure the polls' durations again. The mail
+  pairers still wait for the bank lane (they need its lines): only the document fetchers, broker mail and shipment
+  mails escape a hung session.
 
 ## Why
 
