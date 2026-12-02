@@ -5,6 +5,7 @@ import {
   type IncomingWireBookingReport,
   type IncomingWireNotice,
 } from "nw-tracker-contracts";
+import type { MailSession } from "../email/imapSession.js";
 import { archiveMails } from "../email/mailFetcher.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -60,12 +61,13 @@ export function logWireBookings(r: IncomingWireBookingReport, applied: boolean):
 }
 
 /** Fetch, decode and send the window's wire mails: the failures, and the movements written from them. */
-export async function runIncomingWires(fromYmd: string, toYmd: string, dryRun: boolean): Promise<{ failed: number; written: number }> {
+export async function runIncomingWires(session: MailSession, fromYmd: string, toYmd: string, dryRun: boolean): Promise<{ failed: number; written: number }> {
   let failed = 0;
   let written = 0;
   const notices: IncomingWireNotice[] = [];
   for (const source of SOURCES) {
     const { file } = await archiveMails({
+      session,
       from: source.from,
       label: source.label,
       fromYmd,

@@ -35,6 +35,8 @@ export type NightlyOptions = {
   payslips: { fetch: boolean; reason: string; period: string | null } | null;
   /** The server's request to read MetLife's portal tonight (`quote` | `posted`), or null. */
   metlifeRead: IngestRunRequest["metlife_read"];
+  /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
+  recordLiderFetch: (outcome: LiderFetchOutcome) => void;
 };
 
 export type NightlyResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null };
@@ -89,14 +91,14 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   if (o.dryRun) {
     await x.step(dry("Santander movements"), ingest("import:santander-movements", "--dry-run"));
     await x.step(dry("Santander USD movements"), ingest("import:checking-usd-movements", "--dry-run"));
-    await runLiderFetchAndImport(x, "nightly", { dryRun: true });
+    await runLiderFetchAndImport(x, "nightly", { dryRun: true, record: o.recordLiderFetch });
     await x.step(dry("Convert CC payment mirrors after card feed"), serverTask("cc_payment_mirrors", "--dry-run"));
     await x.step(dry("Contribuciones bills from Tesorería payments"), serverTask("contribuciones_bills", "--dry-run"));
   } else {
     await x.step("Santander movements", ingest("import:santander-movements"));
     // The dollar account's capture from the same session: confirms its ledger rows, inserts nothing.
     await x.step("Santander USD movements", ingest("import:checking-usd-movements"));
-    lider = (await runLiderFetchAndImport(x, "nightly", { dryRun: false })).outcome;
+    lider = (await runLiderFetchAndImport(x, "nightly", { dryRun: false, record: o.recordLiderFetch })).outcome;
     await x.step("Convert CC payment mirrors after card feed", serverTask("cc_payment_mirrors"));
     // A Tesorería payment the feed just listed in a due month is the property's contribuciones cuota.
     await x.step("Contribuciones bills from Tesorería payments", serverTask("contribuciones_bills"));

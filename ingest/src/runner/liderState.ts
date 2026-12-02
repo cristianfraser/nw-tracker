@@ -96,7 +96,7 @@ export function liderVeto(state: LiderState, now: Date = new Date()): string | n
 export async function runLiderFetchAndImport(
   x: StepRunner,
   mode: LiderFetchOutcome["mode"],
-  opts: { dryRun: boolean }
+  opts: { dryRun: boolean; record: (outcome: LiderFetchOutcome) => void }
 ): Promise<{ outcome: LiderFetchOutcome | null; inserted: number }> {
   if (opts.dryRun) {
     x.note("=== (dry run) skipping fetch:lider-bci");
@@ -111,7 +111,9 @@ export async function runLiderFetchAndImport(
     ? { mode, outcome: "ok", note: null }
     : fetched.code === LIDER_TURNSTILE_EXIT_CODE
       ? { mode, outcome: "turnstile", note: "Cloudflare Turnstile did not pass" }
-      : { mode, outcome: "failed", note: `exit ${fetched.code}` };
+      : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
+  // Recorded the moment the site was tried, so a run that dies later still keeps the gap.
+  opts.record(outcome);
   const imported = await x.step(mode === "nightly" ? "Lider BCI movements" : "Lider BCI movements (hourly)", ingest("import:lider-movements"));
   return { outcome, inserted: imported.result.inserted ?? 0 };
 }

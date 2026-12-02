@@ -118,6 +118,15 @@ describe("recordDailyRun", () => {
     expect(r.body).toContain("        notice: Held, not imported: A.pdf\n        notice: Held, not imported: B.pdf");
   });
 
+  it("names a step the runner killed at its time limit", () => {
+    const r = daily([
+      { label: "fetch Santander", ok: false, seconds: 600, problems: ["timed out after 10 min"], timed_out: true },
+      { label: "inbox pipeline", ok: true, seconds: 12 },
+    ]);
+    expect(r.body).toMatch(/^1 of 2 step\(s\) FAILED: fetch Santander\. Timed out: fetch Santander\./);
+    expect(r.body).toContain("FAIL  fetch Santander (600s)\n        timed out after 10 min");
+  });
+
   it("reports the gap when nightly runs were missed, in Chile days", () => {
     expect(staleDailyRunDays(null)).toBeNull();
     expect(formatDailyRunBody([{ label: "x", ok: true }], null)).toContain("First recorded run.");

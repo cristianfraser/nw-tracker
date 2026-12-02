@@ -32,3 +32,13 @@ describe("ingestRunStepSchema notices", () => {
     expect(report.steps?.[0]?.notices).toEqual(["Held, not imported: A.pdf"]);
   });
 });
+
+describe("ingestRunStepSchema timed_out", () => {
+  it("accepts a step without it (an older feeder) and a timed-out one, refuses false", () => {
+    expect(ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 600 }).success).toBe(true);
+    expect(
+      ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 600, problems: ["timed out after 10 min"], timed_out: true }).success
+    ).toBe(true);
+    expect(ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 600, timed_out: false }).success).toBe(false);
+  });
+});

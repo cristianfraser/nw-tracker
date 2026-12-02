@@ -27,6 +27,8 @@ export type HourlyOptions = {
   liderFetch: IngestRunRequest["lider_fetch"];
   /** A reason to decline the requested Lider read, or null to go ahead (`liderVeto`). */
   liderVeto: () => string | null;
+  /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
+  recordLiderFetch: (outcome: LiderFetchOutcome) => void;
 };
 
 export type HourlyResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null; activity: boolean };
@@ -99,7 +101,7 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
       lider = { mode: "poll", outcome: "vetoed", note: veto };
     } else {
       x.note(`Lider BCI — ${o.liderFetch.reason}`);
-      const read = await runLiderFetchAndImport(x, "poll", { dryRun: false });
+      const read = await runLiderFetchAndImport(x, "poll", { dryRun: false, record: o.recordLiderFetch });
       lider = read.outcome;
       liderInserted = read.inserted;
       liderRead = true;

@@ -25,6 +25,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { utilityBillKind, type UtilityBillApplyDetails } from "nw-tracker-contracts";
+import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { log } from "../log.js";
 import { resolveCfraserDir } from "../paths.js";
@@ -73,7 +74,7 @@ function stagedMessageIds(file: string): Set<string> {
 }
 
 /** The mails, and how many of them the previous default window did not hold (null: not compared). */
-async function stagedMails(): Promise<{ mails: TaggedMail[]; ref: string; newMails: number | null }> {
+async function stagedMails(session: MailSession): Promise<{ mails: TaggedMail[]; ref: string; newMails: number | null }> {
   const archives = arg("archive");
   if (archives) {
     if (onlyIfNew) throw new Error("--only-if-new compares the default window; it does not take --archive");
@@ -100,6 +101,7 @@ async function stagedMails(): Promise<{ mails: TaggedMail[]; ref: string; newMai
   for (const p of PROVIDERS) {
     const before = windowed ? stagedMessageIds(path.join(resolveCfraserDir(), "utility-bill-mails", `${p.slug}-recent.json`)) : new Set<string>();
     const { file } = await archiveMails({
+      session,
       from: p.from,
       label: `${p.slug} bills`,
       fromYmd,
@@ -116,8 +118,8 @@ async function stagedMails(): Promise<{ mails: TaggedMail[]; ref: string; newMai
   return { mails, ref: `${fromYmd}_${toYmd}`, newMails: windowed ? newMails : null };
 }
 
-async function main(): Promise<number> {
-  const { mails, ref, newMails } = await stagedMails();
+async function main(session: MailSession): Promise<number> {
+  const { mails, ref, newMails } = await stagedMails(session);
   if (newMails != null) reportStepResult({ staged: newMails });
   if (onlyIfNew && newMails === 0) {
     log(`${mails.length} mail(s), none new — nothing sent`);
@@ -178,7 +180,7 @@ async function main(): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
-main()
+withMailSession(main)
   .then((code) => {
     process.exitCode = code;
   })

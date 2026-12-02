@@ -26,7 +26,7 @@ function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] 
       const code = codes[key] ?? (failing.includes(key) ? 1 : 0);
       const ok = code === 0;
       x.steps.push({ label, ok, seconds: 0 });
-      return { ok, code, result: results[key] ?? {} };
+      return { ok, code, timedOut: false, result: results[key] ?? {} };
     },
   };
   return { x, calls, notes };
@@ -43,6 +43,7 @@ const NIGHTLY: NightlyOptions = {
   afcApply: true,
   payslips: null,
   metlifeRead: null,
+  recordLiderFetch: () => {},
 };
 
 describe("runNightly", () => {
@@ -202,6 +203,7 @@ const HOURLY: HourlyOptions = {
   santanderVeto: () => null,
   groceryInboxCount: () => 0,
   metlifeRead: null,
+  recordLiderFetch: () => {},
   liderFetch: null,
   liderVeto: () => null,
 };

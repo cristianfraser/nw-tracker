@@ -15,6 +15,7 @@
  */
 import fs from "node:fs";
 import { purchaseShipmentsKind, type PurchaseShipmentsApplyDetails, type PurchaseShipmentsPayload } from "nw-tracker-contracts";
+import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -29,7 +30,7 @@ function chileToday(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
 }
 
-async function main(): Promise<number> {
+async function main(session: MailSession): Promise<number> {
   const days = Number(arg("days") ?? "45");
   if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
   const toYmd = chileToday();
@@ -42,6 +43,7 @@ async function main(): Promise<number> {
   const decoded: { mail: ArchivedMail; payload: PurchaseShipmentsPayload }[] = [];
   for (const source of SHIPMENT_MAIL_SOURCES) {
     const { file } = await archiveMails({
+      session,
       from: source.from,
       label: `${source.slug} shipment mails`,
       fromYmd,
@@ -98,7 +100,7 @@ async function main(): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
-main()
+withMailSession(main)
   .then((code) => {
     process.exitCode = code;
   })

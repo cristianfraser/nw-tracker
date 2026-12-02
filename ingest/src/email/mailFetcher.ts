@@ -1,7 +1,7 @@
 /**
  * The one way mail is read out of Gmail. Every search runs on All Mail (archived mail counts),
  * with a `SINCE` that survives Gmail's DST blind day (`searchSinceCandidates`), inside a session
- * that is opened again when the connection drops (`withImapSession`).
+ * that is opened again when the connection drops (`MailSession`; `archiveMails` takes the command's).
  *
  * Two shapes:
  * - `fetchMailDocuments(source)`: a source DECLARES which mails it takes (sender or Gmail query,
@@ -19,7 +19,7 @@ import type { FetchMessageObject, ImapFlow } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
-import { withImapSession } from "./imapSession.js";
+import { withImapSession, type MailSession } from "./imapSession.js";
 import {
   decodedBodyText,
   htmlBodyPartFromStructure,
@@ -322,6 +322,8 @@ const chileClock = new Intl.DateTimeFormat("sv-SE", {
  * `wantSubject` accepts is downloaded; `keep` may still drop a mail by its text.
  */
 export async function archiveMails(opts: {
+  /** The command's one Gmail session: every archive of a command shares it. */
+  session: MailSession;
   /** The sender, as IMAP FROM matches it (an address or a domain)… */
   from?: string;
   /** …or a Gmail search query, for mails many senders send in one layout. */
@@ -347,7 +349,7 @@ export async function archiveMails(opts: {
   logStep(`e-mail — ${opts.label} ${opts.fromYmd} → ${opts.toYmd}`);
   const mails: ArchivedMail[] = [];
   const pdfParts: { mail: ArchivedMail; uid: number; part: string; filename: string }[] = [];
-  await withImapSession(opts.label, async (client) => {
+  await opts.session.run(opts.label, async (client) => {
     // A rerun after a dropped connection reads the whole window again.
     mails.length = 0;
     pdfParts.length = 0;

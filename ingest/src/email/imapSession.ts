@@ -68,11 +68,14 @@ export async function retryOnConnectionError<T>(
   }
 }
 
-/** Open a session on the configured Gmail account, run `run`, log out; again on a dropped connection. */
-export async function withImapSession<T>(label: string, run: (client: ImapFlow) => Promise<T>): Promise<T> {
+/** What a session needs to open a connection; tests hand in a fake. */
+export type ImapConnector = () => Promise<ImapFlow>;
+
+/** Connect to the configured Gmail account (the Keychain password is read once per connector). */
+export function gmailConnector(): ImapConnector {
   const config = loadBrokerEmailConfig();
   const password = readKeychainSecret(config.keychain_service, config.address);
-  return retryOnConnectionError(label, async () => {
+  return async () => {
     const client = new ImapFlow({
       host: config.host,
       port: config.port,
@@ -83,10 +86,76 @@ export async function withImapSession<T>(label: string, run: (client: ImapFlow) 
     // The pending command rejects with the same failure; the event only needs a listener.
     client.on("error", () => undefined);
     await client.connect();
-    try {
-      return await run(client);
-    } finally {
-      await client.logout().catch(() => undefined);
-    }
-  });
+    return client;
+  };
+}
+
+export type MailSessionOptions = { connect?: ImapConnector; delaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
+
+/**
+ * One Gmail connection shared by the units of work of a command (one `archiveMails` call is one
+ * unit). It connects when the first unit runs (a command that reads only staged files never
+ * connects) and stays open for the next. A unit that fails at the connection drops the client,
+ * waits and runs again on a fresh one, twice at most per unit, so a drop during sender 20 never
+ * redoes senders 1-19; any other error is thrown at once. `close` logs out.
+ */
+export class MailSession {
+  private client: ImapFlow | null = null;
+  /** Built on the first unit: a command that never connects needs no config or Keychain item. */
+  private connector: ImapConnector | null;
+  private readonly retry: { delaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
+
+  constructor(opts?: MailSessionOptions) {
+    this.connector = opts?.connect ?? null;
+    this.retry = { delaysMs: opts?.delaysMs, sleep: opts?.sleep };
+  }
+
+  /** Run `unit` on the open connection. It must be safe to run again from the start. */
+  async run<T>(label: string, unit: (client: ImapFlow) => Promise<T>): Promise<T> {
+    // A connection Gmail closed while the command was busy elsewhere (a long server send) is
+    // replaced at once, not discovered by a failed command and the retry's pause.
+    if (this.client && this.client.usable === false) await this.drop();
+    return retryOnConnectionError(
+      label,
+      async () => {
+        try {
+          if (!this.client) {
+            this.connector ??= gmailConnector();
+            this.client = await this.connector();
+          }
+          return await unit(this.client);
+        } catch (err) {
+          if (isImapConnectionError(err)) await this.drop();
+          throw err;
+        }
+      },
+      this.retry
+    );
+  }
+
+  /** Log out; safe to call twice. */
+  async close(): Promise<void> {
+    await this.drop();
+  }
+
+  private async drop(): Promise<void> {
+    const client = this.client;
+    this.client = null;
+    if (client) await client.logout().catch(() => undefined);
+  }
+}
+
+/** Open a session, run `fn` with it, and always close it. */
+export async function withMailSession<T>(fn: (session: MailSession) => Promise<T>, opts?: MailSessionOptions): Promise<T> {
+  const session = new MailSession(opts);
+  try {
+    return await fn(session);
+  } finally {
+    await session.close();
+  }
+}
+
+/** One unit on a session of its own: for a flow that must not share (see `codeMail.ts`) or a command with one read. */
+export async function withImapSession<T>(label: string, run: (client: ImapFlow) => Promise<T>): Promise<T> {
+  return withMailSession((session) => session.run(label, run));
 }

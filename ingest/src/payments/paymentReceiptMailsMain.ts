@@ -19,6 +19,7 @@ import {
   type PaymentProcessorReceiptsApplyDetails,
   type ProcessorReceipt,
 } from "nw-tracker-contracts";
+import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -42,7 +43,7 @@ function processorForFile(file: string): PaymentProcessor {
   return p;
 }
 
-async function stagedMails(): Promise<{ mails: TaggedMail[]; ref: string }> {
+async function stagedMails(session: MailSession): Promise<{ mails: TaggedMail[]; ref: string }> {
   const archives = arg("archive");
   if (archives) {
     const files = archives.split(",");
@@ -64,6 +65,7 @@ async function stagedMails(): Promise<{ mails: TaggedMail[]; ref: string }> {
   const mails: TaggedMail[] = [];
   for (const p of PAYMENT_PROCESSORS) {
     const { file } = await archiveMails({
+      session,
       ...(p.gmraw ? { gmraw: p.gmraw } : { from: p.from }),
       label: `${p.slug} receipts`,
       fromYmd,
@@ -78,8 +80,8 @@ async function stagedMails(): Promise<{ mails: TaggedMail[]; ref: string }> {
   return { mails, ref: `${fromYmd}_${toYmd}` };
 }
 
-async function main(): Promise<number> {
-  const { mails, ref } = await stagedMails();
+async function main(session: MailSession): Promise<number> {
+  const { mails, ref } = await stagedMails(session);
   const receipts = new Map<string, ProcessorReceipt>();
   let failed = 0;
   for (const { processor, mail } of mails) {
@@ -119,7 +121,7 @@ async function main(): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
-main()
+withMailSession(main)
   .then((code) => {
     process.exitCode = code;
   })

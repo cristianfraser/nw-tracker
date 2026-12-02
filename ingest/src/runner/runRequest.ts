@@ -101,6 +101,7 @@ export async function runRequestedRun(
               afcApply: gates.afcApply,
               payslips: request.payslips,
               metlifeRead: request.metlife_read,
+              recordLiderFetch: (outcome) => recordLiderFetch(outcome),
             })),
             activity: false,
           }
@@ -112,8 +113,8 @@ export async function runRequestedRun(
             metlifeRead: request.metlife_read,
             liderFetch: request.lider_fetch,
             liderVeto: () => liderVeto(readLiderState()),
+            recordLiderFetch: (outcome) => recordLiderFetch(outcome),
           });
-    recordLiderFetch(result.lider);
     const failed = x.steps.filter((s) => !s.ok).length;
     x.note(`${request.kind} run ${request.run_id} finished with ${failed} failed step(s)`);
     if (request.kind === "nightly" && failed > 0 && !dryRun) notifyNightlyFailure(failed);

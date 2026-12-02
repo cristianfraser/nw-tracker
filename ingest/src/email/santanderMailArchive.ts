@@ -11,6 +11,7 @@
  *
  * Read-only on the mailbox (All Mail, so archived mail counts too).
  */
+import type { MailSession } from "./imapSession.js";
 import { archiveMails } from "./mailFetcher.js";
 
 /** The subjects that state a movement; marketing and notices are left out. */
@@ -26,12 +27,14 @@ const FACTURADO_SUBJECT = /paga (tu|la)\b.*(cuotas|deuda|estado de cuenta)/i;
 const FACTURADO_TEXT = /monto total facturado/i;
 
 export async function archiveSantanderMails(opts: {
+  session: MailSession;
   fromYmd: string;
   toYmd: string;
   /** File name under `cfraser/santander-mail-archive/` (default `<from>_<to>.json`). */
   fileName?: string;
 }): Promise<{ file: string; count: number }> {
   return archiveMails({
+    session: opts.session,
     from: "santander.cl",
     label: "Santander transactional mails",
     fromYmd: opts.fromYmd,

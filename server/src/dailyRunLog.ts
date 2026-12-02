@@ -46,6 +46,8 @@ export type DailyRunStep = {
   problems?: string[];
   /** What the user should see although nothing failed (listed under the step; the run is a notification). */
   notices?: string[];
+  /** The runner killed the step at its time limit (also `ok: false`). */
+  timed_out?: boolean;
 };
 
 /** How many notices the steps carry: any makes the run's message a notification. */
@@ -99,6 +101,12 @@ export function runStepsSucceeded(steps: readonly DailyRunStep[]): boolean {
   return steps.length > 0 && steps.every((s) => s.ok);
 }
 
+/** Names the failed steps that were killed at their time limit, or nothing. */
+function timedOutTail(failed: readonly DailyRunStep[]): string {
+  const killed = failed.filter((s) => s.timed_out);
+  return killed.length > 0 ? ` Timed out: ${killed.map((s) => s.label).join(", ")}.` : "";
+}
+
 function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
   if (steps.length === 0) {
     return ["No step completed — the run ended before its first step finished (killed or crashed)."];
@@ -110,7 +118,7 @@ function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
   lines.push(
     failed.length === 0
       ? `${steps.length} step(s), all ok.${noticeTail}`
-      : `${failed.length} of ${steps.length} step(s) FAILED: ${failed.map((s) => s.label).join(", ")}.${noticeTail}`
+      : `${failed.length} of ${steps.length} step(s) FAILED: ${failed.map((s) => s.label).join(", ")}.${timedOutTail(failed)}${noticeTail}`
   );
   for (const s of steps) {
     const secs = s.seconds != null && Number.isFinite(s.seconds) ? ` (${Math.round(s.seconds)}s)` : "";

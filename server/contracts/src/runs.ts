@@ -162,6 +162,11 @@ export const ingestRunStepSchema = z
      * passed or a failed step: listed under the step, and a run with one records a notification.
      */
     notices: z.array(z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX)).max(INGEST_RUN_STEP_NOTICES_MAX).optional(),
+    /**
+     * The runner killed the step at its time limit (`ok` is false then). Left out when the step
+     * did not time out, so an older server still parses the report.
+     */
+    timed_out: z.literal(true).optional(),
   })
   .strict();
 

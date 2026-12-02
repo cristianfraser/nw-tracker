@@ -17,6 +17,7 @@
 import { mortgagePaymentReceiptKind, type MortgagePaymentReceiptApplyDetails } from "nw-tracker-contracts";
 import fs from "node:fs";
 import { loadBankConfig, requireMetlifeCardLast4 } from "../config.js";
+import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -31,7 +32,7 @@ function chileToday(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
 }
 
-async function main(): Promise<number> {
+async function main(session: MailSession): Promise<number> {
   const cardLast4 = requireMetlifeCardLast4(loadBankConfig("metlife"));
   const days = Number(arg("days") ?? "45");
   if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
@@ -39,6 +40,7 @@ async function main(): Promise<number> {
   const from = new Date(`${toYmd}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - days);
   const { file } = await archiveMails({
+    session,
     from: METLIFE_RECEIPT_SENDER,
     label: "MetLife receipts",
     fromYmd: from.toISOString().slice(0, 10),
@@ -94,7 +96,7 @@ async function main(): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
-main()
+withMailSession(main)
   .then((code) => {
     process.exitCode = code;
   })

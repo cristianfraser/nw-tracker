@@ -29,6 +29,7 @@ import {
   type TransferNotice,
 } from "nw-tracker-contracts";
 import { decodeBancoChileTransferMail } from "../bancochile/transferMails.js";
+import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { archiveMails } from "../email/mailFetcher.js";
 import { archiveSantanderMails } from "../email/santanderMailArchive.js";
 import { log } from "../log.js";
@@ -41,20 +42,21 @@ type ArchivedMail = { message_id: string; sent_at_chile: string; subject: string
 
 type Source = {
   issuer: "santander" | "bancochile";
-  fetch: (fromYmd: string, toYmd: string) => Promise<{ file: string }>;
+  fetch: (session: MailSession, fromYmd: string, toYmd: string) => Promise<{ file: string }>;
   decode: (mail: ArchivedMail) => TransferNotice | null;
 };
 
 const SOURCES: Source[] = [
   {
     issuer: "santander",
-    fetch: (fromYmd, toYmd) => archiveSantanderMails({ fromYmd, toYmd, fileName: "recent.json" }),
+    fetch: (session, fromYmd, toYmd) => archiveSantanderMails({ session, fromYmd, toYmd, fileName: "recent.json" }),
     decode: decodeTransferMail,
   },
   {
     issuer: "bancochile",
-    fetch: (fromYmd, toYmd) =>
+    fetch: (session, fromYmd, toYmd) =>
       archiveMails({
+        session,
         from: "serviciodetransferencias@bancochile.cl",
         label: "Banco de Chile transfer mails",
         fromYmd,
@@ -130,7 +132,7 @@ async function runSource(source: Source, file: string): Promise<number> {
   }
 }
 
-async function main(): Promise<number> {
+async function main(session: MailSession): Promise<number> {
   const issuer = arg("issuer");
   const sources = issuer ? SOURCES.filter((s) => s.issuer === issuer) : SOURCES;
   if (sources.length === 0 && issuer !== "wires") {
@@ -145,11 +147,11 @@ async function main(): Promise<number> {
   from.setUTCDate(from.getUTCDate() - days);
   let failed = 0;
   for (const source of sources) {
-    const file = archive ?? (await source.fetch(from.toISOString().slice(0, 10), to)).file;
+    const file = archive ?? (await source.fetch(session, from.toISOString().slice(0, 10), to)).file;
     failed += await runSource(source, file);
   }
   if (!issuer || issuer === "wires") {
-    const wires = await runIncomingWires(from.toISOString().slice(0, 10), to, dryRun);
+    const wires = await runIncomingWires(session, from.toISOString().slice(0, 10), to, dryRun);
     failed += wires.failed;
     writtenFromMail += wires.written;
   }
@@ -157,7 +159,7 @@ async function main(): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
-main()
+withMailSession(main)
   .then((code) => {
     process.exitCode = code;
   })
