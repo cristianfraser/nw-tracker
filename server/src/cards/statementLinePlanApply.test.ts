@@ -642,12 +642,13 @@ describe("statement-line plan applied", () => {
       ]);
     });
 
-    it("what the importer filed (the additional cardholder's tag and note line) is not the user's: no notification", () => {
+    it("what the importer filed (the additional cardholder's tag) is not the user's: no notification", () => {
       reimport([first()]);
       const cine = lineIdOfParser("kra-id-b");
       const additional = (db.prepare(`SELECT id FROM cc_expense_categories WHERE slug = 'additional_card'`).get() as { id: number }).id;
       db.prepare(`INSERT INTO flow_categories (flow_id, portion, piece_seq, account_id, category_id) VALUES (?, 'gastos', -1, ?, ?)`).run(flowOf(cine), accountId, additional);
-      noteOn(cine, "auto:additional-card|origin:1111|stmt:4949");
+      // Charged to the fixture's additional plastic (4999), not the statement's own card.
+      db.prepare(`UPDATE cc_statement_lines SET origin_card_last4 = '4999' WHERE id = ?`).run(cine);
       const r = reimport([statement([line("2026-06-01", "LIBRERIA", 5_000, { id: "kra-id-a" })])]);
       expect(r.keep_rows.removed_without_pair.map((x) => [x.line_id, x.filed])).toEqual([[cine, []]]);
       expect(notifications()).toEqual([]);

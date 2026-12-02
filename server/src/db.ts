@@ -9,6 +9,8 @@ import { registerCardLineKindFunction } from "./cardLineKindFunction.js";
 import { assertMovementFlowTriggerCurrent } from "./flows/flowTriggerCheck.js";
 import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGroupSeed.js";
 import { runUtilityBillNextPeriod408 } from "./migrationHooks/utilityBillNextPeriod408.js";
+import { runBudaWalletKinds410 } from "./migrationHooks/budaWalletKinds410.js";
+import { runFlowNotesDeclined411 } from "./migrationHooks/flowNotesDeclined411.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -155,6 +157,8 @@ function execMigrationSql(dbi: DatabaseType, sql: string): void {
  */
 const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "408_utility_bill_next_period.sql": runUtilityBillNextPeriod408,
+  "410_buda_wallet_movement_kinds.sql": runBudaWalletKinds410,
+  "411_flow_notes_declines_auto_category.sql": runFlowNotesDeclined411,
 };
 
 /**

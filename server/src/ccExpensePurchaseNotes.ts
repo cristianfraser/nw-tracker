@@ -5,7 +5,6 @@ import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { resolvePurchaseKeyForGastosLine } from "./ccExpensePurchaseKey.js";
 import { mergeAutoDepositMatchNote } from "./ccExpenseDepositMatchNotes.js";
-import { mergeAutoAdditionalCardNote } from "./ccAdditionalCardNoteText.js";
 import type { ExpenseLineKeyed, ExpenseLinePieced } from "./expenseLineTypes.js";
 
 export function purchaseNotesMapKey(accountId: number, purchaseKey: string): string {
@@ -79,15 +78,12 @@ export function enrichFlowLinesWithPurchaseNotes(
       accountIds.length > 0 ? accountIds : listCreditCardMasterAccountIds()
     );
   return lines.map((ln) => {
-    const { auto_deposit_match_note, auto_additional_card_note, split_purchase_key_suffix, plan_purchase_key, ...rest } = ln;
+    const { auto_deposit_match_note, split_purchase_key_suffix, plan_purchase_key, ...rest } = ln;
     const purchase_key = (plan_purchase_key ?? resolvePurchaseKeyForGastosLine(rest)) + (split_purchase_key_suffix ?? "");
     const dbNotes = notes.get(purchaseNotesMapKey(ln.account_id, purchase_key)) ?? "";
     let purchase_notes = dbNotes;
     if (auto_deposit_match_note) {
       purchase_notes = mergeAutoDepositMatchNote(purchase_notes, auto_deposit_match_note);
-    }
-    if (auto_additional_card_note) {
-      purchase_notes = mergeAutoAdditionalCardNote(purchase_notes, auto_additional_card_note);
     }
     return { ...rest, purchase_key, purchase_notes };
   });

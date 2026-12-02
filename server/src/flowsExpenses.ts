@@ -55,7 +55,6 @@ import {
 } from "./ccExpenseCategories.js";
 import {
   applyAdditionalCardNoCuentaForLine,
-  formatAutoAdditionalCardNote,
   isAdditionalCardExpenseLine,
   userDeclinedAutoCategoryForPurchase,
 } from "./ccAdditionalCardExpenseMatch.js";
@@ -525,7 +524,6 @@ export function buildCcExpenseLines(
       uniquePurchases,
       uniquePurchaseModeKeys
     );
-    let autoAdditionalCardNote: string | undefined;
 
     const purchaseMapKey = `${row.account_id}|${purchaseKey}`;
     const userClearedUnique = userClearedUniqueAtLoad.has(purchaseMapKey);
@@ -548,10 +546,6 @@ export function buildCcExpenseLines(
         resolvedCategorySlug = ADDITIONAL_CARD_CC_EXPENSE_SLUG;
         categoryUnique = true;
         uniquePurchases.set(purchaseMapKey, ADDITIONAL_CARD_CC_EXPENSE_SLUG);
-        const origin = String(row.origin_card_last4 ?? "").trim();
-        const primary = String(row.primary_card_last4 ?? "").trim();
-        const note = formatAutoAdditionalCardNote({ originLast4: origin, primaryLast4: primary });
-        if (note) autoAdditionalCardNote = note;
       }
     }
 
@@ -631,7 +625,6 @@ export function buildCcExpenseLines(
 
       ...(row.cuota_purchase_kind ? { cuota_purchase_kind: row.cuota_purchase_kind } : {}),
 
-      ...(autoAdditionalCardNote ? { auto_additional_card_note: autoAdditionalCardNote } : {}),
 
     });
 

@@ -441,7 +441,6 @@ export type FlowCcExpenseLineRowDraft = Omit<FlowCcExpenseLineRow, ExpenseLineSt
   checking_purchase_portion?: "deposit";
   /** Ephemeral auto-match note merged into purchase_notes at enrich time. */
   auto_deposit_match_note?: string;
-  auto_additional_card_note?: string;
   /** Appended to the computed purchase_key for split sub-lines (ensures uniqueness in dedupe/notes). */
   split_purchase_key_suffix?: string;
   /**
@@ -460,7 +459,7 @@ export type ExpenseLinePieced = ExpenseLineNotaPaired & Adds<"piece_seq" | "piec
 /** «purchase notes»: the line's purchase key (the draft's key hints folded in) and its note. */
 export type ExpenseLineKeyed = Omit<
   ExpenseLinePieced,
-  "auto_deposit_match_note" | "auto_additional_card_note" | "split_purchase_key_suffix" | "plan_purchase_key"
+  "auto_deposit_match_note" | "split_purchase_key_suffix" | "plan_purchase_key"
 > &
   Adds<"purchase_key" | "purchase_notes">;
 /** «big groups». */

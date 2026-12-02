@@ -39,10 +39,11 @@ import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
 import type { MirrorPairBlockedReason } from "nw-tracker-contracts/dto/mirrors";
 
 /** Key-named assignment tables (one row per flow, portion and piece), the column that is their value, the code. */
-const KEYED_VALUE_TABLES: readonly { table: string; value: string; code: MirrorPairBlockedReason }[] = [
-  { table: "flow_categories", value: "category_id", code: "conflicting_category" },
-  { table: "flow_notes", value: "notes", code: "conflicting_note" },
-  { table: "flow_big_groups", value: "group_slug", code: "conflicting_big_group" },
+const KEYED_VALUE_TABLES: readonly { table: string; value: (alias: string) => string; code: MirrorPairBlockedReason }[] = [
+  { table: "flow_categories", value: (a) => `${a}.category_id`, code: "conflicting_category" },
+  // A note row holding only the declined-category flag (`notes = ''`) carries no note.
+  { table: "flow_notes", value: (a) => `NULLIF(${a}.notes, '')`, code: "conflicting_note" },
+  { table: "flow_big_groups", value: (a) => `${a}.group_slug`, code: "conflicting_big_group" },
 ];
 
 /** Why legs cannot become one transfer: the code the panel words, and a line for errors and logs. */
@@ -74,7 +75,7 @@ export function mirrorLegFlowsConflict(legFlowIds: readonly number[], dbHandle: 
       .prepare(
         `SELECT x.portion, x.piece_seq FROM ${table} x JOIN ${table} y
            ON y.flow_id = ? AND y.portion = x.portion AND y.piece_seq = x.piece_seq
-         WHERE x.flow_id = ? AND x.${value} IS NOT y.${value} LIMIT 1`
+         WHERE x.flow_id = ? AND ${value("x")} IS NOT ${value("y")} LIMIT 1`
       )
       .get(b, a) as { portion: string; piece_seq: number } | undefined;
     if (clash) return { code, detail: `both legs carry a different ${table} row (${clash.portion}, piece ${clash.piece_seq})` };

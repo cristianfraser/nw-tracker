@@ -384,7 +384,7 @@ export const UNLOGGED_TABLES: readonly string[] = [
 export const WRITE_LOGGED_TABLES: readonly string[] = [
   "accounts", "app_settings", "art107_instruments", "asset_groups",
   "bank_account_balance_checks", "bank_account_balance_snapshots", "bank_account_numbers",
-  "bank_transfer_notices", "benchmarks", "broker_read_coverage", "broker_withdrawal_requests", "categories",
+  "bank_transfer_notices", "benchmarks", "broker_read_coverage", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "cc_expense_big_groups",
   "cc_expense_categories", "cc_expense_generic_unique_merchants", "cc_expense_line_categories",
   "cc_facturado_financing_links", "cc_feed_billing_closes", "cc_feed_installment_plans",

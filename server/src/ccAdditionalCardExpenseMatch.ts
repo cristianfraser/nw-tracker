@@ -1,5 +1,5 @@
 import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
-import { deleteFlowNote, getFlowNote, setFlowNote, updateFlowNote } from "./flows/flowNotes.js";
+import { flowDeclinesAutoCategory, setFlowDeclinesAutoCategory } from "./flows/flowNotes.js";
 import type { Database } from "better-sqlite3";
 import { expenseKeyKind, isInstallmentContractKind } from "./expenseKeys.js";
 import { ccCardRegistry } from "./ccCardRegistry.js";
@@ -11,52 +11,17 @@ import {
   loadCcStatementLineExpenseCtx,
   resolveCcExpensePurchaseKey,
 } from "./ccExpenseCategories.js";
-import {
-  getCcExpensePurchaseNote,
-  setCcExpensePurchaseNote,
-} from "./ccExpensePurchaseNotes.js";
-import {
-  AUTO_ADDITIONAL_CARD_NOTE_PREFIX,
-  formatAutoAdditionalCardNote,
-  isAutoAdditionalCardPurchaseNote,
-  mergeAutoAdditionalCardNote,
-} from "./ccAdditionalCardNoteText.js";
 
-export {
-  AUTO_ADDITIONAL_CARD_NOTE_PREFIX,
-  formatAutoAdditionalCardNote,
-  isAutoAdditionalCardPurchaseNote,
-  mergeAutoAdditionalCardNote,
-};
-
-/** User chose Sin clasificar — do not re-apply the adicional-card auto category on reload. */
-export const USER_DECLINED_AUTO_CATEGORY_PREFIX = "auto:user-declined-auto-category";
-
-export function isUserDeclinedAutoCategoryNote(note: string): boolean {
-  return String(note ?? "")
-    .split("\n")
-    .some((line) => line.trim() === USER_DECLINED_AUTO_CATEGORY_PREFIX);
-}
-
-export function mergeUserDeclinedAutoCategoryNote(existingDbNote: string): string {
-  const existing = String(existingDbNote ?? "").trim();
-  if (isUserDeclinedAutoCategoryNote(existing)) return existing;
-  if (!existing) return USER_DECLINED_AUTO_CATEGORY_PREFIX;
-  return `${USER_DECLINED_AUTO_CATEGORY_PREFIX}\n\n${existing}`;
-}
-
-export function stripUserDeclinedAutoCategoryNote(note: string): string {
-  const lines = String(note ?? "").split("\n");
-  const kept = lines.filter((line) => line.trim() !== USER_DECLINED_AUTO_CATEGORY_PREFIX);
-  return kept.join("\n").trim();
-}
-
+/**
+ * Whether the user cleared the purchase to «Sin clasificar» so no automatic category (the
+ * additional card's) is filed on it again: `flow_notes.declines_auto_category` (migration 411).
+ */
 export function userDeclinedAutoCategoryForPurchase(
   accountId: number,
   purchaseKey: string,
   dbHandle: Database = db
 ): boolean {
-  return isUserDeclinedAutoCategoryNote(getFlowNote(accountId, purchaseKey, dbHandle) ?? "");
+  return flowDeclinesAutoCategory(accountId, purchaseKey, dbHandle);
 }
 
 export function markUserDeclinedAutoCategory(
@@ -64,9 +29,7 @@ export function markUserDeclinedAutoCategory(
   purchaseKey: string,
   dbHandle: Database = db
 ): void {
-  const existing = getFlowNote(accountId, purchaseKey, dbHandle);
-  const merged = mergeUserDeclinedAutoCategoryNote(existing ?? "");
-  setFlowNote(accountId, purchaseKey, merged, dbHandle);
+  setFlowDeclinesAutoCategory(accountId, purchaseKey, true, dbHandle);
 }
 
 export function clearUserDeclinedAutoCategory(
@@ -74,13 +37,7 @@ export function clearUserDeclinedAutoCategory(
   purchaseKey: string,
   dbHandle: Database = db
 ): void {
-  const existing = getFlowNote(accountId, purchaseKey, dbHandle);
-  const stripped = stripUserDeclinedAutoCategoryNote(existing ?? "");
-  if (!stripped) {
-    deleteFlowNote(accountId, purchaseKey, dbHandle);
-    return;
-  }
-  updateFlowNote(accountId, purchaseKey, stripped, dbHandle);
+  setFlowDeclinesAutoCategory(accountId, purchaseKey, false, dbHandle);
 }
 
 export function isInstallmentContractPurchaseKey(purchaseKey: string): boolean {
@@ -126,7 +83,6 @@ export type ApplyAdditionalCardNoCuentaResult = {
   skippedUserDeclinedAuto: boolean;
   /** Installment contracts — the adicional auto category never applies; use line-level cuota rules. */
   skippedInstallment: boolean;
-  notesUpdated: boolean;
   purchaseKey: string;
 };
 
@@ -151,7 +107,6 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
       skippedExistingCategory: false,
       skippedUserDeclinedAuto: false,
       skippedInstallment: true,
-      notesUpdated: false,
       purchaseKey,
     };
   }
@@ -163,7 +118,6 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
       skippedExistingCategory: false,
       skippedUserDeclinedAuto: false,
       skippedInstallment: false,
-      notesUpdated: false,
       purchaseKey,
     };
   }
@@ -175,7 +129,6 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
       skippedExistingCategory: false,
       skippedUserDeclinedAuto: true,
       skippedInstallment: false,
-      notesUpdated: false,
       purchaseKey,
     };
   }
@@ -191,30 +144,16 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
           skippedExistingCategory: false,
           skippedUserDeclinedAuto: false,
           skippedInstallment: false,
-          notesUpdated: false,
-          purchaseKey,
+              purchaseKey,
         };
       }
     } else {
-      const autoNote = formatAutoAdditionalCardNote({ originLast4: origin, primaryLast4: primary });
-      const existingNote = getCcExpensePurchaseNote(opts.accountId, purchaseKey);
-      const merged = mergeAutoAdditionalCardNote(existingNote, autoNote);
-      let notesUpdated = false;
-      if (merged !== existingNote.trim()) {
-        setCcExpensePurchaseNote({
-          accountId: opts.accountId,
-          purchaseKey,
-          notes: merged,
-        });
-        notesUpdated = true;
-      }
       return {
         applied: false,
         skippedUserCleared: false,
         skippedExistingCategory: true,
         skippedUserDeclinedAuto: false,
         skippedInstallment: false,
-        notesUpdated,
         purchaseKey,
       };
     }
@@ -227,26 +166,12 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
 
   putFlowCategory(opts.accountId, purchaseKey, additionalCard.id, "replace", dbHandle);
 
-  const autoNote = formatAutoAdditionalCardNote({ originLast4: origin, primaryLast4: primary });
-  const existing = getCcExpensePurchaseNote(opts.accountId, purchaseKey);
-  const merged = mergeAutoAdditionalCardNote(existing, autoNote);
-  let notesUpdated = false;
-  if (merged !== existing.trim()) {
-    setCcExpensePurchaseNote({
-      accountId: opts.accountId,
-      purchaseKey,
-      notes: merged,
-    });
-    notesUpdated = true;
-  }
-
   return {
     applied: true,
     skippedUserCleared: false,
     skippedExistingCategory: false,
     skippedUserDeclinedAuto: false,
     skippedInstallment: false,
-    notesUpdated,
     purchaseKey,
   };
 }

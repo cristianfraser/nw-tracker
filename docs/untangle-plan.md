@@ -2084,8 +2084,8 @@ accounts whose leaf has no `kind_slug` (the `parent__kind` parsing in three file
   `synthetic:%` parser-row tests.
 - Wave 10 `ut-movement-provenance`: card-payment debits recognised by regexes on `movements.note`
   (`ccPaymentMirrors.ts`); the trigger's nine `note LIKE` arms for `source_kind`
-  (`flows/flowTriggerSpecs.ts`); `auto:user-declined-auto-category` kept as a note line (needs a
-  column).
+  (`flows/flowTriggerSpecs.ts`). (`auto:user-declined-auto-category` moved to the column
+  `flow_notes.declines_auto_category`, migration 411.)
 - Wave 10 `ut-client-slugs`: 51 slug literals; the mortgage loans found by slug substring in
   `LiabilitiesGroupPage.tsx`; the marquee labels chosen by slug.
 - Typed input errors: `createPanelAccount.ts` and `optionAssignment` mark errors with a `status`

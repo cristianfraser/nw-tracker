@@ -189,6 +189,25 @@ export function mergeFlowInto(from: number, to: number, prefer: "from" | "to", d
   // A facturado payment charge (migration 297) follows its purchase; two charges of one record on
   // the two flows are one purchase claimed twice, and the update fails.
   dbHandle.prepare(`UPDATE cc_facturado_payment_charges SET flow_id = ? WHERE flow_id = ?`).run(to, from);
+  // A declined automatic category (`flow_notes.declines_auto_category`) on either flow's note row
+  // of a portion and piece holds on the one that stays.
+  dbHandle
+    .prepare(
+      `UPDATE flow_notes SET declines_auto_category = 1 WHERE flow_id IN (?, ?) AND declines_auto_category = 0
+         AND EXISTS (SELECT 1 FROM flow_notes x WHERE x.flow_id IN (?, ?) AND x.portion = flow_notes.portion
+           AND x.piece_seq = flow_notes.piece_seq AND x.declines_auto_category = 1)`
+    )
+    .run(from, to, from, to);
+  // A note row that holds only that flag (`notes = ''`) takes the other flow's text on its slot, so
+  // the preference below never drops a note for an empty row.
+  dbHandle
+    .prepare(
+      `UPDATE flow_notes SET notes = (SELECT x.notes FROM flow_notes x WHERE x.flow_id IN (?, ?) AND x.flow_id <> flow_notes.flow_id
+           AND x.portion = flow_notes.portion AND x.piece_seq = flow_notes.piece_seq AND x.notes <> '')
+         WHERE flow_id IN (?, ?) AND notes = '' AND EXISTS (SELECT 1 FROM flow_notes x WHERE x.flow_id IN (?, ?)
+           AND x.flow_id <> flow_notes.flow_id AND x.portion = flow_notes.portion AND x.piece_seq = flow_notes.piece_seq AND x.notes <> '')`
+    )
+    .run(from, to, from, to, from, to);
   // Key-named rows (a category, a big group, a note) on a flow, portion and piece: the preferred
   // flow's row stays.
   for (const table of ["flow_categories", "flow_big_groups", "flow_notes"]) {

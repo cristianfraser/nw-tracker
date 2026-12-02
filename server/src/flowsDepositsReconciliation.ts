@@ -219,7 +219,9 @@ function loadPositiveInflowMovements(
   // On the Buda buffer, only `abono` inflows cross the checking boundary; `sell` inflows come from
   // selling coins (internal to the crypto bucket) and must not count as deposits needing an outflow.
   const budaFilter =
-    budaBufferId != null ? ` AND NOT (m.account_id = ${budaBufferId} AND m.note IS NOT 'import:buda|abono')` : "";
+    budaBufferId != null
+      ? ` AND NOT (m.account_id = ${budaBufferId} AND NOT EXISTS (SELECT 1 FROM buda_wallet_movement_kinds b WHERE b.movement_id = m.id AND b.kind = 'abono'))`
+      : "";
   // A peso inflow, or a single-leg row in another currency buying units (the foreign deposit event).
   return db
     .prepare(
@@ -449,8 +451,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   if (budaBufferId != null) {
     const retiros = db
       .prepare(
-        `SELECT flow_id FROM movements
-         WHERE account_id = ? AND note = 'import:buda|retiro' AND ${MOVEMENT_CLP_LEG_SQL} < 0`
+        `SELECT m.flow_id FROM movements m JOIN buda_wallet_movement_kinds b ON b.movement_id = m.id
+         WHERE m.account_id = ? AND b.kind = 'retiro' AND ${MOVEMENT_CLP_LEG_SQL} < 0`
       )
       .all(budaBufferId) as { flow_id: number }[];
     for (const r of retiros) budaRetiroKeys.add(outflowFlowClaimKey(budaBufferId, r.flow_id));

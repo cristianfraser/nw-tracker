@@ -18,6 +18,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   cc_plan_prepayments: "the bucket lines of a plan the bank paid off at once: the prepayment and its refund credit (a document's record, follows the line through a statement)",
   cc_traspaso_deuda_links: "the two legs of one debt reclassification (derived per import)",
   crypto_movement_kinds: "a coin row's kind (structured state of that row)",
+  buda_wallet_movement_kinds: "a Buda peso wallet row's kind (structured state of that row, migration 410)",
   crypto_trade_details: "the exchange's record of that trade",
   f22_settlements: "the bank row a tax settlement was paid with (evidence)",
   us_f1040_settlements: "the bank row a 1040 refund or payment landed on (evidence)",

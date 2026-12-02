@@ -54,6 +54,7 @@ beforeAll(() => {
       )
       .run(budaId).lastInsertRowid
   );
+  db.prepare(`INSERT INTO buda_wallet_movement_kinds (movement_id, kind) VALUES (?, 'abono')`).run(abonoId);
 });
 
 afterAll(() => {

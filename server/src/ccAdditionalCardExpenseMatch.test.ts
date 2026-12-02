@@ -1,13 +1,8 @@
 import { FLOW_CATEGORY_ROWS_SQL, uniqueCategoryInsert } from "./test/flowFixtures.js";
 import { afterAll, describe, expect, it } from "vitest";
 import {
-  AUTO_ADDITIONAL_CARD_NOTE_PREFIX,
   applyAdditionalCardNoCuentaForLine,
-  formatAutoAdditionalCardNote,
   isAdditionalCardExpenseLine,
-  mergeAutoAdditionalCardNote,
-  mergeUserDeclinedAutoCategoryNote,
-  stripUserDeclinedAutoCategoryNote,
 } from "./ccAdditionalCardExpenseMatch.js";
 import {
   getCcExpenseCategoryBySlug,
@@ -28,22 +23,6 @@ describe("ccAdditionalCardExpenseMatch", () => {
     expect(isAdditionalCardExpenseLine("4242", "4111")).toBe(false);
     expect(isAdditionalCardExpenseLine("4999", "4242", ["4999"])).toBe(true);
     expect(isAdditionalCardExpenseLine("4999", "4242", [])).toBe(false);
-  });
-
-  it("formats and merges auto additional-card notes", () => {
-    const auto = formatAutoAdditionalCardNote({ originLast4: "4999", primaryLast4: "4242" });
-    expect(auto).toBe(`${AUTO_ADDITIONAL_CARD_NOTE_PREFIX}|origin:4999|stmt:4242`);
-    expect(mergeAutoAdditionalCardNote("", auto)).toBe(auto);
-    expect(mergeAutoAdditionalCardNote("user note", auto)).toBe(`${auto}\n\nuser note`);
-    expect(mergeAutoAdditionalCardNote(`${auto}\n\nkeep me`, auto)).toBe(`${auto}\n\nkeep me`);
-  });
-
-  it("merges and strips user-declined auto category marker in purchase notes", () => {
-    expect(mergeUserDeclinedAutoCategoryNote("")).toBe("auto:user-declined-auto-category");
-    expect(mergeUserDeclinedAutoCategoryNote("user note")).toContain("user note");
-    expect(stripUserDeclinedAutoCategoryNote(mergeUserDeclinedAutoCategoryNote("user note"))).toBe(
-      "user note"
-    );
   });
 
   it("does not apply the adicional category to installment contract lines", () => {

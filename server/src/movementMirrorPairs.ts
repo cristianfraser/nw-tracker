@@ -141,8 +141,9 @@ type EligibleLegRow = {
   note: string | null;
 };
 
-/** Buda buffer rows, never a transfer leg. */
-const NOT_BUDA_NOTE_SQL = `(m.note IS NULL OR m.note NOT LIKE 'import:buda|%')`;
+/** Buda wallet and coin rows (`buda_wallet_movement_kinds`, `crypto_movement_kinds`), never a transfer leg. */
+const NOT_BUDA_ROW_SQL = `NOT EXISTS (SELECT 1 FROM buda_wallet_movement_kinds b WHERE b.movement_id = m.id)
+         AND NOT EXISTS (SELECT 1 FROM crypto_movement_kinds c WHERE c.movement_id = m.id)`;
 
 /**
  * Legs eligible for pairing. Pesos: single-leg rows with no flow_kind (the sign is the direction),
@@ -161,7 +162,7 @@ function loadEligibleLegs(): EligibleLegRow[] {
   const shared = `m.account_id IS NOT NULL
          AND m.amount != 0
          AND ${movementNotAnchorSql("m")}
-         AND ${NOT_BUDA_NOTE_SQL}
+         AND ${NOT_BUDA_ROW_SQL}
          AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id)
          AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
          AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`;
@@ -360,7 +361,7 @@ function collectLinkedLegPairs(): LinkedLegPair[] {
      FROM movements m JOIN accounts a ON a.id = m.account_id
      WHERE m.id = ? AND m.account_id IS NOT NULL
        AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND m.amount > 0
-       AND ${NOT_BUDA_NOTE_SQL}
+       AND ${NOT_BUDA_ROW_SQL}
        AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
        AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`
   );
