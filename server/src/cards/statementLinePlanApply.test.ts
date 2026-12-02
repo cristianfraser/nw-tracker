@@ -300,10 +300,10 @@ describe("statement-line plan applied", () => {
     const st = statement([line("2026-06-04", "FARMACIA CENTRAL (T)", 8_500)]);
     const restate = [{ lineId: listed, statementId: bucketId, statement: st, line: st.lines[0]!, dedupeKey: "vitest-kra-restate" }];
     rolledBack(() => {
-      applyLinePlan(accountId, "vitest restate", { deleteLineIds: [], carry: [], restate });
+      applyLinePlan(accountId, "vitest restate", { deleteLineIds: [], restate });
       const before = changesNow();
       const metricsBefore = db.prepare(`SELECT COUNT(*) AS n FROM cc_billing_month_metrics WHERE account_id = ?`).get(accountId);
-      applyLinePlan(accountId, "vitest restate again", { deleteLineIds: [], carry: [], restate });
+      applyLinePlan(accountId, "vitest restate again", { deleteLineIds: [], restate });
       expect(changesNow()).toEqual(before);
       expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_billing_month_metrics WHERE account_id = ?`).get(accountId)).toEqual(metricsBefore);
     });
@@ -319,7 +319,7 @@ describe("statement-line plan applied", () => {
     const kept = bucketLine("2026-06-03", "FARMACIA CENTRAL", 8_500);
     const st = statement([line("2026-06-04", "FARMACIA CENTRAL (T)", 8_500, { id: prid })]);
     rolledBack(() => {
-      applyLinePlan(accountId, "vitest restate", { deleteLineIds: [], carry: [], restate: [{ lineId: kept, statementId: bucketId, statement: st, line: st.lines[0]!, dedupeKey: prid }] });
+      applyLinePlan(accountId, "vitest restate", { deleteLineIds: [], restate: [{ lineId: kept, statementId: bucketId, statement: st, line: st.lines[0]!, dedupeKey: prid }] });
       expect(db.prepare(`SELECT 1 FROM flows WHERE id = ?`).get(oldFlow)).toBeUndefined();
       expect(db.prepare(`SELECT category_id FROM flow_categories WHERE flow_id = ?`).all(flowOfLine(kept))).toEqual([{ category_id: category }]);
     });
@@ -329,7 +329,7 @@ describe("statement-line plan applied", () => {
     const older = bucketLine("2026-06-05", "SUPERMERCADO SUR", 5_000);
     const newer = bucketLine("2026-06-05", "SUPERMERCADO SUR", 7_000, { stamp: "2026-06-06T10:00:00.000Z" });
     rolledBack(() => {
-      applyLinePlan(accountId, "vitest fold", { deleteLineIds: [], carry: [], fold: [{ fromLineId: older, intoLineId: newer }] });
+      applyLinePlan(accountId, "vitest fold", { deleteLineIds: [], fold: [{ fromLineId: older, intoLineId: newer }] });
       expect(db.prepare(`SELECT 1 FROM flow_first_seen WHERE flow_id = ?`).get(flowOfLine(newer))).toBeUndefined();
     });
   });
@@ -346,7 +346,6 @@ describe("statement-line plan applied", () => {
         rolledBack(() =>
           applyLinePlan(other, "vitest", {
             deleteLineIds: [],
-            carry: [],
             restate: [{ lineId: listed, statementId: bucketId, statement: sts[0]!, line: sts[0]!.lines[0]!, dedupeKey: null }],
           })
         )
@@ -696,7 +695,7 @@ describe("statement-line plan applied", () => {
       db.prepare(`INSERT OR IGNORE INTO cc_expense_big_groups (slug, label) VALUES ('vitest-kra-trip', 'vitest')`).run();
       db.prepare(`INSERT INTO flow_big_groups (flow_id, portion, piece_seq, group_slug) VALUES (?, 'gastos', -1, 'vitest-kra-trip')`).run(flowOf(one));
       const flowTwo = flowOf(two);
-      applyLinePlan(accountId, "vitest: deleted by hand", { deleteLineIds: [two], carry: [] });
+      applyLinePlan(accountId, "vitest: deleted by hand", { deleteLineIds: [two] });
       const r = reimport([twins()]);
       const back = lineIdOfParser("kra-tw-2");
       expect(r.keep_rows.copied).toBe(1);

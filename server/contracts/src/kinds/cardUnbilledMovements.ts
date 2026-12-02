@@ -247,6 +247,17 @@ export type CardUnbilledMovementsApplyDetails = {
       diff_after: number | null;
       fault: boolean;
     }[];
+    /**
+     * Merges a card-line write of this listing refused (they would put two cuota plans on one flow):
+     * the lines stay as they were. Absent from an older server.
+     */
+    refused_plan_merges?: {
+      kind: "fold" | "fold_onto_plan";
+      from_line_id: number;
+      to_line_id: number | null;
+      to_plan_id: number | null;
+      plan_ids: number[];
+    }[];
   }[];
   issuer_balances:
     | { status: "absent" }

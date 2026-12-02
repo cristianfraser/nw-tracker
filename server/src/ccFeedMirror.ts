@@ -374,5 +374,5 @@ export function planOpenBucketMirror(
     removed: restated.map(mirrorRemovedRow),
     annulled: [],
   };
-  return { result, plan: { deleteLineIds: restated.filter((l) => !folding.has(l.id)).map((l) => l.id), carry: [], fold }, toAnnul };
+  return { result, plan: { deleteLineIds: restated.filter((l) => !folding.has(l.id)).map((l) => l.id), fold }, toAnnul };
 }

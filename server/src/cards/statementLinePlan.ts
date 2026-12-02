@@ -41,7 +41,8 @@
  * Listing imports (paste, feed: the planted-charge absorber) are refused: they never replace a row.
  */
 import { findPlanAmong, oneShotLinesSupersededAmong, type CardPlanForMatching } from "./purchases.js";
-import { fuzzyDuplicateScanCovers, oneShotFuzzyMatchAmong, supersededLinesLessPlanSources } from "../ccCrossImportDedupe.js";
+import { oneShotFuzzyMatchAmong, supersededLinesLessPlanSources } from "../ccCrossImportDedupe.js";
+import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 import { merchantsMatchForCrossDedupe } from "./purchases.js";
 import { merchantRenderingKey } from "./merchantRendering.js";
 import { takeBatchDedupeKeys } from "./statementStorage.js";
@@ -565,7 +566,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     for (const id of settlement.severalCandidates) severalCandidates.add(id);
     for (const s of settlement.settledBy) {
       settledFrom.set(s.fromLineId, { to: s.toLineId, by: s.by });
-      // The statement line's flow folds into the bucket line's (`applyCardLinePlan` carry).
+      // The statement line's flow folds into the bucket line's (`applyCardLinePlan`'s fold).
       groups.fold(tokenOf(s.toLineId), lineToken(s.fromLineId));
     }
     for (const r of settlement.restatedBy) restated.push({ from: r.fromLineId, to: r.toLineId });

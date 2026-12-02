@@ -262,7 +262,7 @@ What the code forced, and why (each change is also in its commit):
     survivor / fan-out, conflicts (the new line's row kept) and unpaired lines;
   - a bucket line settled by its statement, a cut/pending re-listing dropped for its fuller twin, a
     planted payment replaced by the bank's line, a pending listing replaced by the posted one
-    (`CardLinePlan.carry` → `replaceCardLines` in the funnel's delete step → `adoptReplacingCardLines`);
+    (`CardLinePlan.carry` → `replaceCardLines` in the funnel's delete step → `adoptReplacingCardLines`; all removed 2026-12-02);
     the per-line category and the merchant rule under the statement's name stay carry rules there;
   - the statement plan replacing its hand-entered or feed-created twin
     (`ccManualInstallmentStatementReconcile`, result `flows_adopted`): the statement plan's flow and

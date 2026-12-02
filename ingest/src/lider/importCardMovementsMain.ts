@@ -15,6 +15,7 @@ import { resolveCfraserDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
+import { printListingPlan } from "../cards/listingPlanPrint.js";
 import { liderCardFeedPayload, type LiderCardFeedFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -74,21 +75,7 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): number {
     for (const r of card.removed_by_mirror ?? []) {
       console.log(`    no longer listed by the bank, removed: ${r.date} ${r.merchant}`);
     }
-    for (const r of card.listing_plan?.restated ?? []) {
-      console.log(`    line ${r.line_id} restated (${r.rule}): ${r.date} ${r.merchant} ${r.amount} ${r.currency.toUpperCase()}`);
-    }
-    for (const a of card.listing_plan?.ambiguous ?? []) {
-      console.log(`    AMBIGUOUS (${a.pass}): row(s) ${a.row_keys.join(", ")} vs line(s) ${a.line_ids.join(", ") || "—"} — nothing paired, rows written`);
-    }
-    for (const u of card.listing_plan?.unproved_same_amount ?? []) {
-      console.log(`    unproved listing: a row written beside line(s) ${u.line_ids.join(", ")} of its amount under another name`);
-    }
-    for (const c of card.cupo_identity ?? []) {
-      const terms = `facturado ${c.facturado} + cuotas ${c.cuotas_por_facturar} + listed ${c.listed} vs bank ${c.bank_used}`;
-      if (!c.holds) console.log(`    ${c.currency.toUpperCase()}: listing not proved complete (${terms})`);
-      else if (c.fault) console.log(`    ${c.currency.toUpperCase()}: PLANNER FAULT — proved listing (${terms}) left the app at ${c.app_owed_after} (${c.diff_after})`);
-      else console.log(`    ${c.currency.toUpperCase()}: listing proved complete by the cupo identity; app = bank after the write`);
-    }
+    printListingPlan(card);
   }
   return inserted;
 }

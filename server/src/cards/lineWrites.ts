@@ -7,7 +7,8 @@
  * 1. one transaction, framed by the payment-evidence guard (a converted card payment must still
  *    find its evidence when the write ends, whichever step removed a line);
  * 2. every line removed goes through `applyCardLinePlan` (`ccCrossImportDedupe.ts`): its evidence
- *    date read BEFORE the delete, its expense assignments carried onto the line that replaces it;
+ *    date read BEFORE the delete, a line folded into a kept one handing it its flow, category
+ *    override and merchant rule;
  * 3. after the transaction, ONCE: the billing balances recomputed, then the valuations re-synced
  *    with the earliest evidence date the write touched (the contradicted daily stamps go with it);
  * 4. the follow-ups the write asked for (the facturado-financing links), and the expense deposit
@@ -22,7 +23,7 @@ import { cardBillingCurrency } from "./cardCurrencies.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
 import { keepingCcPaymentEvidence } from "../ccPaymentMirrorEvidence.js";
-import { applyCardLinePlan, type RefusedPlanMerge } from "../ccCrossImportDedupe.js";
+import { applyCardLinePlan, applyCardLinePlanDetailed, type RefusedPlanMerge } from "../ccCrossImportDedupe.js";
 import { applyFacturadoFinancingLinks } from "../ccFacturadoFinancingAuto.js";
 import { syncCardToCardPaymentTransfers } from "../cardToCardPayments.js";
 import { requestExpenseLinkSync } from "../expenseLinkSync.js";
@@ -116,17 +117,20 @@ export function cardLineWrite<T>(accountId: number, what: string, body: () => T)
 /** Applies a planner's plan as one card-line write; returns the lines deleted. */
 export function applyLinePlan(accountId: number, what: string, plan: CardLinePlan): number {
   const empty = (xs: readonly unknown[] | undefined) => (xs ?? []).length === 0;
-  if (empty(plan.deleteLineIds) && empty(plan.carry) && empty(plan.restate) && empty(plan.insert) && empty(plan.fold)) return 0;
+  if (empty(plan.deleteLineIds) && empty(plan.restate) && empty(plan.insert) && empty(plan.fold)) return 0;
   return withCardLineSession(accountId, what, () => applyCardLinePlan(accountId, plan));
 }
 
+/** {@link applyLinePlan}, also returning the merges it refused (each refusal is notified as it happens). */
+export function applyLinePlanReportingRefusals(accountId: number, what: string, plan: CardLinePlan): RefusedPlanMerge[] {
+  const empty = (xs: readonly unknown[] | undefined) => (xs ?? []).length === 0;
+  if (empty(plan.deleteLineIds) && empty(plan.restate) && empty(plan.insert) && empty(plan.fold) && empty(plan.foldOntoPlans)) return [];
+  return withCardLineSession(accountId, what, () => applyCardLinePlanDetailed(accountId, plan).refused_plan_merges);
+}
+
 /** Deletes card lines (the page's delete, a repair): read-before-delete, guarded, re-synced. */
-export function deleteLines(
-  accountId: number,
-  lineIds: readonly number[],
-  opts: { what: string; carry?: CardLinePlan["carry"] }
-): number {
-  return applyLinePlan(accountId, opts.what, { deleteLineIds: lineIds, carry: opts.carry ?? [] });
+export function deleteLines(accountId: number, lineIds: readonly number[], opts: { what: string }): number {
+  return applyLinePlan(accountId, opts.what, { deleteLineIds: lineIds });
 }
 
 /**

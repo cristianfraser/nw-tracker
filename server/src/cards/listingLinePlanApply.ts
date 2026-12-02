@@ -92,7 +92,7 @@ const selHolders = db.prepare(
  *    skipped row's on no line it wrote; each with the row's amount and currency;
  *  - nothing claimed twice: no line stands for two rows, and no line but the row's took its key;
  *  - line side: every line of the window the plan read in a proved currency is still on file and is a
- *    row's line, under a plan, or one the plan named unpaired.
+ *    row's line, under a plan, folded into a row's line, or one the plan named unpaired.
  */
 export function assertListingLinePlanApplied(
   accountId: number,
@@ -129,10 +129,15 @@ export function assertListingLinePlanApplied(
     if (others.length > 0) fail(`row key «${o.row_key}» is also on line(s) ${others.map((h) => h.id).join(", ")}`);
   }
   const unpaired = new Set(plan.unpaired_line_ids);
+  // A line the plan folds into a row's line is still on file here (the fold is applied after this
+  // check) and stands for no row of its own.
+  const foldedFrom = new Set(plan.folds.map((f) => f.from_line_id));
   for (const l of input.lines) {
     if (!input.proved_currencies.has(l.currency) || l.source !== "listing" || !l.in_window || l.installment || !(l.amount > 0)) continue;
     if (!selLine.get(l.id, accountId)) fail(`in-window line ${l.id} is gone`);
-    if (!used.has(l.id) && !planned.has(l.id) && !unpaired.has(l.id) && !l.under_plan) fail(`in-window line ${l.id} is no row's, under no plan, and not named unpaired`);
+    if (!used.has(l.id) && !planned.has(l.id) && !unpaired.has(l.id) && !foldedFrom.has(l.id) && !l.under_plan) {
+      fail(`in-window line ${l.id} is no row's, under no plan, folded into no row's line, and not named unpaired`);
+    }
   }
 }
 

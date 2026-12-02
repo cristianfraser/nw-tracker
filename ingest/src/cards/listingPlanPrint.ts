@@ -1,0 +1,59 @@
+/**
+ * What a card listing's import did, as both listing importers print it (the Santander feed, the
+ * Lider BCI site): one line of counts per outcome, then only what needs a look — what the planner
+ * could not pair, merges refused, nudges skipped, rows written beside lines of their amount in an
+ * unproved currency, the cupo identity, and the second copies folded into a row's line.
+ */
+import type { CardUnbilledMovementsApplyDetails } from "nw-tracker-contracts";
+
+type CardDetails = CardUnbilledMovementsApplyDetails["cards"][number];
+
+/** «2 a, 1 b» from a list of keys, in first-seen order. */
+function tally(keys: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return [...counts].map(([k, n]) => `${n} ${k}`).join(", ");
+}
+
+/** The lines to print for one card's listing plan and the checks around it (indented under the card). */
+export function listingPlanLines(card: CardDetails): string[] {
+  const out: string[] = [];
+  const plan = card.listing_plan;
+  if (plan) {
+    const restated = plan.restated.length > 0 ? ` (${tally(plan.restated.map((r) => r.rule))})` : "";
+    const skipped = plan.skipped.length > 0 ? ` (${tally(plan.skipped.map((s) => s.reason))})` : "";
+    out.push(
+      `listing plan: ${plan.exact_key} on file by key, ${plan.restated.length} restated${restated}, ${plan.inserted} inserted, ` +
+        `${plan.skipped.length} skipped${skipped}, ${plan.unpaired_line_ids.length} line(s) unpaired, ${plan.folds?.length ?? 0} folded`
+    );
+    for (const a of plan.ambiguous) {
+      out.push(`AMBIGUOUS (${a.pass}): row(s) ${a.row_keys.join(", ")} vs line(s) ${a.line_ids.join(", ") || "—"} — nothing paired, rows written`);
+    }
+    for (const n of plan.nudges_skipped) {
+      out.push(`first-cuota nudge skipped: line ${n.line_id} is on the flow of plans ${n.plan_ids.join(", ")}`);
+    }
+    for (const u of plan.unproved_same_amount ?? []) {
+      out.push(`unproved listing: a row written beside line(s) ${u.line_ids.join(", ")} of its amount under another name`);
+    }
+    for (const f of plan.folds ?? []) {
+      out.push(`line ${f.from_line_id} (pending «${f.entry}») folded into line ${f.into_line_id}`);
+    }
+  }
+  for (const r of card.refused_plan_merges ?? []) {
+    const target = r.kind === "fold_onto_plan" ? `plan ${r.to_plan_id}` : `line ${r.to_line_id}`;
+    out.push(`MERGE REFUSED: line ${r.from_line_id} into ${target} would unite cuota plans ${r.plan_ids.join(", ")} — both stay`);
+  }
+  for (const c of card.cupo_identity ?? []) {
+    const ccy = c.currency.toUpperCase();
+    const terms = `facturado ${c.facturado} + cuotas ${c.cuotas_por_facturar} + listed ${c.listed} vs bank ${c.bank_used}`;
+    if (!c.holds) out.push(`${ccy}: listing not proved complete (${terms})`);
+    else if (c.fault) out.push(`${ccy}: PLANNER FAULT — proved listing (${terms}) left the app at ${c.app_owed_after} (${c.diff_after})`);
+    else out.push(`${ccy}: listing proved complete by the cupo identity; app = bank after the write`);
+  }
+  return out;
+}
+
+/** Prints {@link listingPlanLines} under the card's line. */
+export function printListingPlan(card: CardDetails): void {
+  for (const line of listingPlanLines(card)) console.log(`    ${line}`);
+}

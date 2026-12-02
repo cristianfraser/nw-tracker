@@ -105,16 +105,13 @@ export function withCardLineSession<T>(accountId: number, what: string, body: ()
 
 /**
  * What a planner (dedupe, mirror, planted, recurring, reconcile, a statement's keep-rows plan) hands
- * the funnel: the lines to delete, and for each line another one that replaces it, whose expense
- * assignments (category, big group, note, pieces, a merchant rule) follow it
- * (`adoptReplacingCardLines`: it takes over the line's flow); the lines a document restates in
- * place, the document lines to insert, and the lines that fold into a kept line. A planner reads;
- * it never deletes or carries itself. `applyCardLinePlan` performs one plan atomically, in this
- * order: restates, inserts, folds, carries, arrivals onto plans, deletes.
+ * the funnel: the lines to delete, the lines a document restates in place, the document lines to
+ * insert, the lines that fold into a kept line, and the lines whose flow folds onto a plan. A
+ * planner reads; it never writes itself. `applyCardLinePlan` performs one plan atomically, in this
+ * order: restates, inserts, folds, arrivals onto plans, deletes.
  */
 export type CardLinePlan = {
   deleteLineIds: readonly number[];
-  carry: readonly { fromLineId: number; toLineId: number }[];
   /** Lines on file a document line restates in place (`cards/lineRowWrites.ts`). */
   restate?: readonly CardLineRestate[];
   /** Document lines written as new rows. */
@@ -141,7 +138,7 @@ export type CardLinePlan = {
   }[];
 };
 
-export const EMPTY_CARD_LINE_PLAN: CardLinePlan = { deleteLineIds: [], carry: [] };
+export const EMPTY_CARD_LINE_PLAN: CardLinePlan = { deleteLineIds: [] };
 
 /** A document line, as a plan names it: the statement row it goes on, the statement, the line and its stored dedupe key. */
 export type CardDocumentLine = {

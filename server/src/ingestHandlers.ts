@@ -125,6 +125,7 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
       },
       removed_by_mirror: a.mirror?.removed ?? null,
       cupo_identity: a.cupo_identity,
+      refused_plan_merges: a.refused_plan_merges,
     })),
     issuer_balances: result.bank_cupo,
   };

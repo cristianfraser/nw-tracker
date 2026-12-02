@@ -16,6 +16,7 @@ import { listingType } from "../ccTruncatedMerchantDedupe.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
 import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
 import { recurringPendingRule } from "../ccRecurringPendingLines.js";
+import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 import type { CcListingLine } from "../ccWebPasteParse.js";
 import type {
   ListingLinePlanInput,
@@ -66,11 +67,12 @@ const selKeyHolders = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.dedupe_key IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
-// The peso statement lines of the rows' amounts: a row a statement already bills (same day, amount, merchant).
+// The statement lines of the rows' currencies and amounts (the currencies the fuzzy duplicate scan
+// reads): a row a statement already bills (same day, amount, merchant).
 const selStatementLinesOfAmounts = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind NOT IN ('listing_open', 'listing_other') AND l.installment_flag = 0
-     AND l.currency = 'clp' AND l.amount IN (SELECT value FROM json_each(?)) ORDER BY l.id`
+     AND l.currency = ? AND l.amount IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
 
 function lineRole(r: LineRow): ListingLineRole {
@@ -136,9 +138,15 @@ export function loadListingLinePlanInput(
   for (const r of selOpenBucketLines.all(accountId) as LineRow[]) byId.set(r.id, r);
   const keys = [...new Set(rows.flatMap((r) => r.keys))];
   if (keys.length > 0) for (const r of selKeyHolders.all(accountId, JSON.stringify(keys)) as LineRow[]) byId.set(r.id, r);
-  const pesoAmounts = [...new Set(rows.filter((r) => r.currency === "clp" && r.amount > 0).map((r) => r.amount))]; // convention-ok: the fuzzy duplicate scan reads peso lines only
-  if (pesoAmounts.length > 0) {
-    for (const r of selStatementLinesOfAmounts.all(accountId, JSON.stringify(pesoAmounts)) as LineRow[]) byId.set(r.id, r);
+  const scannedAmounts = new Map<string, Set<number>>();
+  for (const r of rows) {
+    if (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0)) continue;
+    const set = scannedAmounts.get(r.currency) ?? new Set<number>();
+    set.add(r.amount);
+    scannedAmounts.set(r.currency, set);
+  }
+  for (const [currency, amounts] of scannedAmounts) {
+    for (const r of selStatementLinesOfAmounts.all(accountId, currency, JSON.stringify([...amounts])) as LineRow[]) byId.set(r.id, r);
   }
 
   const lines: ListingPlanFileLine[] = [...byId.values()]

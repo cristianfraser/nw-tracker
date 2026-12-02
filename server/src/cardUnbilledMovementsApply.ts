@@ -1,5 +1,6 @@
 import type { CardUnbilledMovementsPayload } from "nw-tracker-contracts";
-import { applyLinePlan, cardLineWrite, insertLines, runFinancingLinks } from "./cards/lineWrites.js";
+import { applyLinePlanReportingRefusals, cardLineWrite, insertLines, runFinancingLinks } from "./cards/lineWrites.js";
+import type { RefusedPlanMerge } from "./ccCrossImportDedupe.js";
 import { noteCardLineWritten } from "./cards/lineWriteSession.js";
 import { withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { cardAccountForIssuerNumber } from "./cards/documentAccount.js";
@@ -137,6 +138,12 @@ export type CardListingAccountImportResult = {
    * its close (the Santander feed).
    */
   cupo_identity: ListingCupoIdentity[];
+  /**
+   * Merges a card-line write of this listing refused because they would put two cuota plans on one
+   * flow (the listing's own write, the mirror, the cupo gap): the lines stay; each write that
+   * refused one raised a «Card line merge refused» notification.
+   */
+  refused_plan_merges: RefusedPlanMerge[];
 };
 
 export type CardUnbilledMovementsImportResult = {
@@ -395,16 +402,16 @@ function applyCardListing(
   // Last: everything this listing shows is now on file, so what the buckets hold beyond it is
   // what the bank dropped.
   const annulled: CcFeedMirrorAnnulled[] = [];
+  const refusedPlanMerges: RefusedPlanMerge[] = [...result.refused_plan_merges];
   let mirror: CcFeedMirrorResult | null = null;
   if (windowStartIso && Object.keys(proof).length > 0) {
     const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, listedOnIso: fetchedOnIso, rowLines });
     // The annulment rows are written before their lines go.
     const dropped = annulUnlistedLines(accountId, mirrorPlan.toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
-    applyLinePlan(accountId, "card feed mirror", {
+    refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed mirror", {
       deleteLineIds: [...mirrorPlan.plan.deleteLineIds, ...dropped.plan.deleteLineIds],
-      carry: [],
       fold: mirrorPlan.plan.fold ?? [],
-    });
+    }));
     mirrorPlan.result.annulled = dropped.annulled;
     annulled.push(...dropped.annulled);
     mirror = mirrorPlan.result;
@@ -429,10 +436,10 @@ function applyCardListing(
       cupoGap.push(gap.report);
       if (gap.toAnnul) {
         const one = annulUnlistedLines(accountId, [gap.toAnnul], { fetchedOnIso, basis: "cupo_gap", evidence: sourceRef });
-        applyLinePlan(accountId, "card feed cupo gap", one.plan);
+        refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed cupo gap", one.plan));
         annulled.push(...one.annulled);
       } else if (gap.toFold) {
-        applyLinePlan(accountId, "card feed cupo gap", { deleteLineIds: [], carry: [], fold: [gap.toFold] });
+        refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed cupo gap", { deleteLineIds: [], fold: [gap.toFold] }));
       }
     }
   }
@@ -459,6 +466,7 @@ function applyCardListing(
     plan_prepayments: planPrepayments,
     listing_plan: result.listing_plan,
     cupo_identity: cupoIdentity,
+    refused_plan_merges: refusedPlanMerges,
   };
 }
 

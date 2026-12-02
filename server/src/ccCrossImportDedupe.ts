@@ -27,9 +27,7 @@ import {
 import { generalRuleCategoryIdReaching, hasGeneralRule, setExpenseCategoryRule } from "./expenseCategoryRules.js";
 import { purchaseAmountsMatch } from "./matching/installmentAmount.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
-import { adoptReplacingCardLines, type CardLineAdoptionResult } from "./flows/cardLineAdoption.js";
 import { noteCardLineEvidence, noteCardLineWritten, requireCardLineSession, type CardLinePlan } from "./cards/lineWriteSession.js";
-import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 
 export const selLineCategory = db.prepare<[number]>(
   `SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`
@@ -44,14 +42,6 @@ export const upsertUniqueCat = {
 
 export { purchaseAmountsMatch };
 
-/**
- * The currencies the statement planner's fuzzy duplicate scan reads: peso lines only (the national
- * listings' cut merchant names, which it catches); a line in any other currency is never a fuzzy
- * duplicate.
- */
-export function fuzzyDuplicateScanCovers(currency: string): boolean {
-  return isHomeCurrency(currency);
-}
 
 /**
  * The first of `candidates` (one-shot lines of the same amount and currency, in id order) that is the same
@@ -98,15 +88,14 @@ function earliestTransactionDateForLineIds(lineIds: number[]): string | null {
  * old and its new day, an inserted line its day. In order: restates each line a document line
  * restates in place (`cards/lineRowWrites.ts`; a merchant rule follows a new merchant name), inserts
  * the document lines (stamped in the plan's order when they are new movements), folds each line
- * into its kept line (its flow, its category override and merchant rule follow), carries each
- * replaced line's expense assignments onto the line that replaces it, folds each superseded line's
+ * into its kept line (its flow, its category override and merchant rule follow), folds each superseded line's
  * flow into its plan's ({@link foldLineFlowOntoPlan}), deletes (the deleted and the folded lines). Throws when a line is not
  * on the account. Returns the lines deleted.
  */
 const selLineFlow = db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`);
 
 /** How a refused merge would have joined two flows. */
-export type RefusedPlanMergeKind = "carry" | "fold" | "fold_onto_plan";
+export type RefusedPlanMergeKind = "fold" | "fold_onto_plan";
 
 /**
  * A merge refused because it would put two cuota plans on one flow: the from line stays, unmerged.
@@ -124,21 +113,18 @@ export type RefusedPlanMerge = {
 const selPlanOfFlow = db.prepare(`SELECT id FROM cc_installment_purchases WHERE flow_id = ? ORDER BY id`);
 
 /**
- * One check over every way a plan puts a line's flow into another's: `carry`, `fold` and
- * `foldOntoPlans`. A merge whose from line's flow holds a cuota plan (`cc_installment_purchases.flow_id`)
+ * One check over every way a plan puts a line's flow into another's: `fold` and `foldOntoPlans`. A merge whose from line's flow holds a cuota plan (`cc_installment_purchases.flow_id`)
  * is refused when its target (a line whose flow holds another plan, or the plan a fold names) is a
  * different plan, or when two such merges land on one target line with different plans: either
  * would leave one flow holding two plans and a line bare. A refused merge is dropped from the plan
- * and so is every other entry (delete, carry, fold, fold onto a plan) of its from line: the line
+ * and so is every other entry (delete, fold, fold onto a plan) of its from line: the line
  * stays whole, reported.
  */
 function refusePlanMerges(plan: CardLinePlan): {
-  carry: CardLinePlan["carry"];
   fold: NonNullable<CardLinePlan["fold"]>;
   foldOntoPlans: NonNullable<CardLinePlan["foldOntoPlans"]>;
   refused: RefusedPlanMerge[];
 } {
-  const carry = plan.carry;
   const fold = plan.fold ?? [];
   const foldOntoPlans = plan.foldOntoPlans ?? [];
   const plansOfLine = (lineId: number): number[] => {
@@ -147,7 +133,6 @@ function refusePlanMerges(plan: CardLinePlan): {
   };
   type Merge = { kind: RefusedPlanMergeKind; from: number; toLine: number | null; toPlan: number | null };
   const merges: Merge[] = [
-    ...carry.map((c) => ({ kind: "carry" as const, from: c.fromLineId, toLine: c.toLineId, toPlan: null })),
     ...fold.map((f) => ({ kind: "fold" as const, from: f.fromLineId, toLine: f.intoLineId, toPlan: null })),
     ...foldOntoPlans.map((f) => ({ kind: "fold_onto_plan" as const, from: f.fromLineId, toLine: null, toPlan: f.planId })),
   ];
@@ -181,7 +166,6 @@ function refusePlanMerges(plan: CardLinePlan): {
   }));
   const refusedFrom = new Set(refused.map((r) => r.from_line_id));
   return {
-    carry: carry.filter((c) => !refusedFrom.has(c.fromLineId)),
     fold: fold.filter((f) => !refusedFrom.has(f.fromLineId)),
     foldOntoPlans: foldOntoPlans.filter((f) => !refusedFrom.has(f.fromLineId)),
     refused,
@@ -204,7 +188,7 @@ function notifyRefusedPlanMerges(accountId: number, refused: readonly RefusedPla
   if (refused.length === 0) return;
   const lines = refused.map(
     (r) =>
-      `${lineLabel(r.from_line_id)} ${r.kind === "fold_onto_plan" ? `onto plan ${r.to_plan_id}` : `${r.kind === "fold" ? "folded" : "carried"} into ${lineLabel(r.to_line_id!)}`}` +
+      `${lineLabel(r.from_line_id)} ${r.kind === "fold_onto_plan" ? `onto plan ${r.to_plan_id}` : `folded into ${lineLabel(r.to_line_id!)}`}` +
       ` — would unite cuota plans ${r.plan_ids.join(", ")}`
   );
   insertAppMessage(
@@ -233,11 +217,11 @@ export function applyCardLinePlanDetailed(
   requireCardLineSession(accountId, "a line delete");
   const restates = plan.restate ?? [];
   const inserts = plan.insert ?? [];
-  const { carry, fold: folds, foldOntoPlans, refused: refused_plan_merges } = refusePlanMerges(plan);
+  const { fold: folds, foldOntoPlans, refused: refused_plan_merges } = refusePlanMerges(plan);
   const refusedFrom = new Set(refused_plan_merges.map((r) => r.from_line_id));
   const ids = [...new Set([...plan.deleteLineIds, ...folds.map((f) => f.fromLineId)])].filter((id) => !refusedFrom.has(id));
   notifyRefusedPlanMerges(accountId, refused_plan_merges);
-  if (ids.length === 0 && carry.length === 0 && restates.length === 0 && inserts.length === 0 && foldOntoPlans.length === 0) {
+  if (ids.length === 0 && restates.length === 0 && inserts.length === 0 && foldOntoPlans.length === 0) {
     return { deleted: 0, inserted: [], pieces_dropped: [], retired_flows_taken_back: [], refused_plan_merges };
   }
   if (ids.length > 0) {
@@ -252,7 +236,7 @@ export function applyCardLinePlanDetailed(
       throw new Error(`card line write on account ${accountId}: lines ${foreign.join(", ")} are on another card`);
     }
   }
-  if (ids.length > 0 || carry.length > 0) noteCardLineEvidence(accountId, earliestTransactionDateForLineIds(ids));
+  if (ids.length > 0) noteCardLineEvidence(accountId, earliestTransactionDateForLineIds(ids));
   // Restates: the row stays and takes the document line; evidence moved on both its old and new day.
   for (const r of restates) {
     const row = storedDocumentLine(r.statementId, r.statement, r.line, r.dedupeKey, `restate of card line ${r.lineId}`);
@@ -293,7 +277,6 @@ export function applyCardLinePlanDetailed(
     }
     carryMerchantRule(accountId, from.merchant, into.merchant);
   }
-  replaceCardLines(carry);
   const pieces_dropped: CardLinePiecesDropped[] = [];
   for (const a of foldOntoPlans) {
     const dropped = foldLineFlowOntoPlan(accountId, a.fromLineId, a.planId, a.lineStays ? { lineStays: true } : undefined);
@@ -488,7 +471,7 @@ export function settleSupersededLines(
     ids.push(lineId);
     foldOntoPlans.push({ fromLineId: lineId, planId: purchase.id });
   }
-  return { removed_line_ids: ids, deleteLineIds: ids, carry: [], foldOntoPlans };
+  return { removed_line_ids: ids, deleteLineIds: ids, foldOntoPlans };
 }
 
 /**
@@ -538,54 +521,11 @@ export function planOneShotLinesForInstallmentPurchase(accountId: number, purcha
       `SELECT id, source FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
     )
     .get(purchaseId, accountId) as { id: number; source: string } | undefined;
-  if (!purchase) return { deleteLineIds: [], carry: [] };
+  if (!purchase) return { deleteLineIds: [] };
   return settleSupersededLines(
     findOneShotLinesOfPlan(accountId, purchase).map((lineId) => [lineId, purchase] as const),
     true
   );
-}
-
-export type CardLineReplacementResult = {
-  adoption: CardLineAdoptionResult;
-  /** Per-line category overrides copied onto the replacing line. */
-  line_categories_copied: number;
-  /** Merchant rules added under the replacing line's merchant name. */
-  merchant_rules_copied: { account_id: number; from: string; to: string }[];
-};
-
-/**
- * Each replaced line's replacement takes over its flow (`adoptReplacingCardLines`), and two things
- * outside the flow follow too (the carry rules, F17): a per-line category override (keyed by line
- * id, so it would cascade away with the deleted line), and a merchant rule. The statement prints the
- * merchant under another name than the paste («FARMACIA CENTRAL (T)» for «FARMACIA CENTRAL» on
- * BCI), so a rule on the pasted name stops applying the day the statement arrives; when no rule
- * reaches the statement's name, the same rule is added under it — which also covers that merchant's
- * later statement lines. Call before deleting the `from` lines.
- */
-export function replaceCardLines(pairs: readonly { fromLineId: number; toLineId: number }[]): CardLineReplacementResult | null {
-  if (pairs.length === 0) return null;
-  const out: CardLineReplacementResult = {
-    adoption: adoptReplacingCardLines(pairs),
-    line_categories_copied: 0,
-    merchant_rules_copied: [],
-  };
-  const line = db.prepare(
-    `SELECT l.id, l.merchant, s.account_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`
-  );
-  const lineCategory = db.prepare(`SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`);
-  const insertLineCategory = db.prepare(`INSERT INTO cc_expense_line_categories (statement_line_id, category_id) VALUES (?, ?)`);
-  for (const p of pairs) {
-    const from = line.get(p.fromLineId) as { id: number; merchant: string | null; account_id: number };
-    const to = line.get(p.toLineId) as { id: number; merchant: string | null; account_id: number };
-    const fromLine = lineCategory.get(from.id) as { category_id: number } | undefined;
-    if (fromLine && lineCategory.get(to.id) == null) {
-      insertLineCategory.run(to.id, fromLine.category_id);
-      out.line_categories_copied += 1;
-    }
-    const copied = carryMerchantRule(to.account_id, from.merchant, to.merchant);
-    if (copied) out.merchant_rules_copied.push(copied);
-  }
-  return out;
 }
 
 /**

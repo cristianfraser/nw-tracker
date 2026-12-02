@@ -37,6 +37,9 @@ Deletions a listing may still make, each reported:
 **Carry is not identity.** `CardLinePlan.carry` → `adoptReplacingCardLines` moves a flow onto another
 line: the row id changes, it can be many-to-one, and it merges whatever both flows hold (on
 2026-12-01 it merged two cuota plans onto one line). No listing pass keeps it once the planner lands.
+*Done (2026-12-02, final review):* nothing built a carry once the planner landed, so the field, its
+apply step (`replaceCardLines`, `adoptReplacingCardLines`) and the «carry» refusal kind were removed:
+nothing carries a flow onto another line.
 
 ## Why: two incidents of 2026-12-01
 
@@ -328,6 +331,10 @@ script is written then.
     Editing the Python parser changes the parser version, so the nightly parser audit re-reads every
     old statement once: do the Python part only with that audit's result checked afterwards;
     otherwise leave the Python and report it.
+    *Done (2026-12-02):* the column and its server reads are gone (migration 407). The Python parser
+    is left as it is — `parse-cc-statement-pdfs.py` still fills its `matched_excel_row`
+    column (always empty) and the contracts' column set still names it, because
+    editing the parser bumps its version and re-reads every statement; the owner decides when.
 12. Exports with no production importer: `isTwinDedupeKey` (`ccDedupeKey.ts`), `purchaseModalLines`
     and `installmentModalLines` (`ccExpensePeriodMonth.ts`), `planPrepaymentLineIds` and
     `planPrepaymentCreditLines` (`ccPlanPrepaymentsRead.ts`).

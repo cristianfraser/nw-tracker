@@ -40,8 +40,8 @@
  * line may be a pre-authorization that settled, or the line voided beside a new purchase at the same
  * shop; the listing cannot tell them apart, and restating a voided purchase onto a new one would keep
  * the new purchase from ever arriving. Such a line is left unpaired and the row inserted (an
- * arrival): in a proved currency the mirror's `re_settlement` verdict removes the line with no carry,
- * as before the planner.
+ * arrival): in a proved currency the mirror's `re_settlement` verdict removes the line (its flow
+ * retired), as before the planner.
  *
  * Identical rows and identical lines form equivalence classes (same currency, amount, merchant text,
  * day, type and role; a line also by whether it is a plan's line) that pair in order within a class —
@@ -67,6 +67,7 @@ import { isPendingAuthorizationOf } from "../ccTruncatedMerchantDedupe.js";
 import { sameCoin } from "../matching/money.js";
 import { pairOneToOne } from "../matching/pairing.js";
 import { plantedPaymentFits } from "../ccPlantedPayments.js";
+import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 
 // ── input ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -427,9 +428,10 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
       (r, l) => restate(r, l, "reworded")
     );
   }
-  // 3b. A peso row a statement line already holds: same day, amount and merchant.
+  // 3b. A row a statement line already holds (in a currency the fuzzy duplicate scan reads): same
+  // day, amount and merchant.
   for (const r of input.rows) {
-    if (!fuzzyFree(r) || !charge(r) || r.currency !== "clp") continue; // convention-ok: the fuzzy duplicate scan reads peso lines only (`fuzzyDuplicateScanCovers`)
+    if (!fuzzyFree(r) || !charge(r) || !fuzzyDuplicateScanCovers(r.currency)) continue;
     const hit = input.lines.find(
       (l) =>
         l.source === "statement" && !l.installment && !claimed.has(l.id) && l.date === r.date && sameMoney(r, l) &&

@@ -653,7 +653,6 @@ function mergeInSession(
   const plantedPayments = settlePlantedPaymentsOfListing(accountId, plantedPaymentsPairedByPlan(input, plan), plantedPaymentAmbiguities(input, plan));
   const foldApplied = applyCardLinePlanDetailed(accountId, {
     deleteLineIds: [],
-    carry: [],
     fold: plan.folds.map((f) => ({ fromLineId: f.from_line_id, intoLineId: f.into_line_id })),
   });
   const settled: CcListingSettledResult = {

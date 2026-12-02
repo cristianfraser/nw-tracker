@@ -193,7 +193,7 @@ export function annulOpenBucketLines(
     );
     annulled.push(annulledPurchaseById(Number(res.lastInsertRowid))!);
   }
-  return { plan: { deleteLineIds: [...lineIds], carry: [] }, annulled };
+  return { plan: { deleteLineIds: [...lineIds] }, annulled };
 }
 
 /** Remove an annulment (the bank billed or re-listed the purchase after all). */

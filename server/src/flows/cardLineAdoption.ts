@@ -8,12 +8,9 @@
  * matches exactly one line that stayed is a removed copy of it. The statement-line planner pairs a
  * re-imported statement's lines with it (`cards/statementLinePlan.ts`), before anything is written.
  *
- * The adoption: when a pass removes a line for the line that replaces it under another wording (a
- * cut or pending re-listing dropped for its fuller twin, a planted payment replaced by the bank's
- * line, a pending listing replaced by the posted one), the replacing line takes over the removed
- * line's flow (`adoptReplacingCardLines`, through `CardLinePlan.carry`), so the category, «Único»,
- * note, big group, pieces and links stay where the user put them. A new line beside kept lines of
- * its identity copies their category and big group (`adoptCardLineMoves` with a copy move). A
+ * The adoption (`adoptCardLineMoves`): a statement line paired with a vanished one takes over its
+ * flow, so the category, «Único», note, big group, pieces and links stay where the user put them. A
+ * new line beside kept lines of its identity copies their category and big group (a copy move). A
  * line's own category override is keyed by line id (`snapshotLineCategories` /
  * `restoreLineCategories`).
  */
@@ -54,7 +51,7 @@ export type CcLineRef = {
 export type CcLineMove = {
   from: CcLineRef;
   to: CcLineRef;
-  by: "parser_row_id" | "identity" | "survivor" | "fan_out" | "matched";
+  by: "parser_row_id" | "identity" | "survivor" | "fan_out";
   /**
    * Copy instead of adopting: a new identical line beside a kept one gets its category and big
    * group (never the note or pieces: an identical same-day charge can be its own purchase). The
@@ -354,32 +351,6 @@ export function cardLineAssignmentSignature(ref: CcLineRef): string | null {
     db.prepare(`SELECT seq, kind, category_id, amount, note FROM flow_parts WHERE flow_id = ? ORDER BY seq`).all(partsFlowId),
   ];
   return parts.every((p) => p.length === 0) ? null : JSON.stringify(parts);
-}
-
-/**
- * Each line's replacement takes over its flow, for callers that already know the pair (their
- * recognisers paired them across different merchants, so identity pairing cannot) — a pasted/fed
- * line settled by the statement that bills it, a cut or pending re-listing dropped for its fuller
- * twin, a planted payment replaced by the bank's line, a pending listing replaced by the posted one.
- * Call before deleting the `from` lines. What lives outside the flow (a per-line category, a
- * merchant rule) is the caller's to carry (`ccCrossImportDedupe.applyCardLinePlan`).
- */
-export function adoptReplacingCardLines(pairs: readonly { fromLineId: number; toLineId: number }[]): CardLineAdoptionResult {
-  const out = emptyResult();
-  if (pairs.length === 0) return out;
-  const ids = [...new Set(pairs.flatMap((p) => [p.fromLineId, p.toLineId]))];
-  const rows = db
-    .prepare(`${CC_LINE_REF_SELECT} WHERE l.id IN (${ids.map(() => "?").join(",")})`)
-    .all(...ids) as CcLineRefRow[];
-  const byId = new Map(rows.map((r) => [r.id, ccLineRefFromRow(r)]));
-  const moves: CcLineMove[] = [];
-  for (const p of pairs) {
-    const from = byId.get(p.fromLineId);
-    const to = byId.get(p.toLineId);
-    if (!from || !to) throw new Error(`adoptReplacingCardLines: line ${!from ? p.fromLineId : p.toLineId} not found`);
-    moves.push({ from, to, by: "matched" });
-  }
-  return adoptCardLineMoves(moves);
 }
 
 /**

@@ -20,6 +20,7 @@ import {
 import { resolveMovementsDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
+import { printListingPlan } from "../cards/listingPlanPrint.js";
 import { santanderAccountBalances, santanderCardFeedPayload, type SantanderMovementsFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -80,16 +81,7 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): void {
           `fits planted line(s) ${r.planted_line_ids.join(", ")} — nothing replaced`
       );
     }
-    const plan = card.listing_plan;
-    for (const r of plan?.restated ?? []) {
-      console.log(`    line ${r.line_id} restated (${r.rule}): ${r.date} ${r.merchant} ${money(r.amount, r.currency)}`);
-    }
-    for (const a of plan?.ambiguous ?? []) {
-      console.log(`    AMBIGUOUS (${a.pass}): row(s) ${a.row_keys.join(", ")} vs line(s) ${a.line_ids.join(", ") || "—"} — nothing paired, rows written`);
-    }
-    for (const n of plan?.nudges_skipped ?? []) {
-      console.log(`    first-cuota nudge skipped: line ${n.line_id} is on the flow of plans ${n.plan_ids.join(", ")}`);
-    }
+    printListingPlan(card);
     for (const r of card.removed_by_mirror ?? []) {
       console.log(
         `    no longer listed by the bank, removed: ${r.date} ${r.merchant} ` +

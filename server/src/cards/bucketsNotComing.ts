@@ -147,7 +147,7 @@ function settleOne(
   for (const a of plan.toAnnul) {
     annulOpenBucketLines(accountId, [a.id], { annulledOn: a.annulledOn, basis: "statement_close", evidence: evidenceOf(monthStatements) });
   }
-  applyCardLinePlan(accountId, { deleteLineIds: [...annulIds, ...removed, ...foldOntoPlans.map((f) => f.fromLineId)], carry: [], foldOntoPlans });
+  applyCardLinePlan(accountId, { deleteLineIds: [...annulIds, ...removed, ...foldOntoPlans.map((f) => f.fromLineId)], foldOntoPlans });
   moveOpenBucketLinesToBillingMonth(accountId, plan.toMove, openBm);
   noteCardLineWritten(accountId);
   out.annulled.push(...annulIds);

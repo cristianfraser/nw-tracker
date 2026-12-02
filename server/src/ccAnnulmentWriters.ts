@@ -71,7 +71,7 @@ export function annulUnlistedLines(
     });
     annulled.push({ ...mirrorRemovedRow(line), annulled_purchase_id: res.annulled[0]!.id, basis: opts.basis });
   }
-  return { plan: { deleteLineIds: lines.map((l) => l.id), carry: [] }, annulled };
+  return { plan: { deleteLineIds: lines.map((l) => l.id) }, annulled };
 }
 
 /** The Chile day an observation (an ISO instant) falls on. */

@@ -1,6 +1,6 @@
 /**
  * The card lines a statement import removes without handing their identity to another row (no
- * restate, carry or fold): a re-imported line with no pair, a bucket line the statement does not
+ * restate or fold): a re-imported line with no pair, a bucket line the statement does not
  * carry and that cannot be annulled, a line two plans could take. Each is described before it goes
  * — its facts and what the user had filed on it — and carried in every statement import's result;
  * when one carried something the user filed, one notification says so, so an unattended nightly

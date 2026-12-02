@@ -377,7 +377,6 @@ function applyInSession(
     restate,
     insert,
     fold: lineFolds,
-    carry: [],
     deleteLineIds: [...removed, ...plan.annul.map((a) => a.line_id)].filter((id) => !annulmentLineFolds.has(id)),
   });
   const insertedOf = new Map(insert.map((i, n) => [refOf(i.doc), applied.inserted[n]!]));
@@ -407,7 +406,7 @@ function applyInSession(
     if (k.lineFolds.length > 0) {
       const folds = k.lineFolds.map((from) => ({ fromLineId: from, intoLineId: lineId }));
       carryPlanPrepaymentLines(accountId, folds.map((f) => ({ fromLineId: f.fromLineId, toLineId: f.intoLineId })));
-      applyCardLinePlan(accountId, { deleteLineIds: [], carry: [], fold: folds });
+      applyCardLinePlan(accountId, { deleteLineIds: [], fold: folds });
     }
   }
   for (const f of annulmentFoldsIntoLine) {
@@ -500,7 +499,7 @@ function applyInSession(
       if (plans.length === 1) foldOntoPlans.push({ fromLineId: id, planId: plans[0]!.id });
       else removedWithoutPair.push(describeRemovedCardLine(id, "covered_by_plan", plans.length > 1 || written.length > 1 ? "several_candidates" : null));
     }
-    piecesDropped.push(...applyCardLinePlanDetailed(accountId, { deleteLineIds: coveredLeft, carry: [], foldOntoPlans }).pieces_dropped);
+    piecesDropped.push(...applyCardLinePlanDetailed(accountId, { deleteLineIds: coveredLeft, foldOntoPlans }).pieces_dropped);
   }
   notifyRemovedCardLinesWithFiled(accountId, removedWithoutPair);
   notifyCardLineFoldConflicts(accountId, foldConflicts);

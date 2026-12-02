@@ -136,6 +136,28 @@ describe("replaceRecurringPendingLines", () => {
     expect(lineIdsNamed("VITEST SEGURO", pesos)).toEqual([postedLine]);
   });
 
+  it("both on file in a currency the listing proves complete: the pending line folds, the applied plan holds", () => {
+    const posted5 = chileCalendarAddDays(today, -2);
+    const pending5 = chileCalendarAddDays(today, -6);
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted5)) + 5;
+    importCcListingLines(master, { lines: [row(pending5, "VITEST CONVENIO", pesos)], errors: [] }, "cc_web_paste");
+    db.prepare(`DELETE FROM recurring_payment_patterns WHERE pattern = 'VITEST SEGURO'`).run();
+    importCcListingLines(master, { lines: [row(posted5, "VITEST SEGURO", pesos)], errors: [] }, "cc_web_paste");
+    const entry = (db.prepare(`SELECT id FROM recurring_payments WHERE name = ?`).get(NAME) as { id: number }).id;
+    db.prepare(`INSERT INTO recurring_payment_patterns (recurring_payment_id, pattern) VALUES (?, 'VITEST SEGURO')`).run(entry);
+    const [pendingLine] = lineIdsNamed("VITEST CONVENIO", pesos);
+    const [postedLine] = lineIdsNamed("VITEST SEGURO", pesos);
+    const r = importCcListingLines(
+      master,
+      { lines: [row(pending5, "VITEST CONVENIO", pesos), row(posted5, "VITEST SEGURO", pesos)], errors: [] },
+      "cc_santander_fetch",
+      { listing: { windowStartIso: chileCalendarAddDays(pending5, -1), provedCurrencies: new Set(["clp"]) } }
+    );
+    expect(r.listing_plan?.folds).toEqual([{ from_line_id: pendingLine, into_line_id: postedLine, reason: "recurring_pending", entry: NAME }]);
+    expect(lineIdsNamed("VITEST CONVENIO", pesos)).toEqual([]);
+    expect(lineIdsNamed("VITEST SEGURO", pesos)).toEqual([postedLine]);
+  });
+
   it("a pending listing converted to cuotas is its plan's purchase: the posted line does not replace it", () => {
     const posted2 = chileCalendarAddDays(today, -1);
     const pending2 = chileCalendarAddDays(today, -6);
