@@ -177,25 +177,21 @@ export function settleRelistedAnnulments(
     }
     // The listing wrote no line for it: a row on file stood for the purchase already.
     const f = p.feedLine;
-    {
-      // Only a plan in the row's currency can be its purchase (a plan is a contract in its statement's currency).
-      plans ??= listPlansForLineMatching(accountId);
-      const matching = plans.filter((plan) => planMatchesOneShotLine(plan, f.merchant, f.transaction_date, Math.abs(f.amount), f.currency));
-      if (matching.length > 1) return report("left_standing", null, `${matching.length} cuota plans match its listing row`);
-      if (matching.length === 1) {
-        const plan = matching[0]!;
-        {
-          if (selFlowHasParts.get(a.flow_id) != null) return report("left_standing", null, `split into pieces, which cuota plan ${plan.id} cannot take`);
-          const key = planExpenseKey(accountId, plan);
-          if (key == null) return report("left_standing", null, `cuota plan ${plan.id} has no expense key`);
-          const target = flowIdForKey(key) ?? ensureFlowForKey(key);
-          if (target !== a.flow_id) {
-            const prefer = compareArrival(flowArrival(a.flow_id), flowArrival(target)) < 0 ? "arriving" : "survivor";
-            adoptFlow({ survivor: target, arriving: a.flow_id }, { prefer });
-          }
-        }
-        return report("plan", plan.id, null);
+    // Only a plan in the row's currency can be its purchase (a plan is a contract in its statement's currency).
+    plans ??= listPlansForLineMatching(accountId);
+    const matching = plans.filter((plan) => planMatchesOneShotLine(plan, f.merchant, f.transaction_date, Math.abs(f.amount), f.currency));
+    if (matching.length > 1) return report("left_standing", null, `${matching.length} cuota plans match its listing row`);
+    if (matching.length === 1) {
+      const plan = matching[0]!;
+      if (selFlowHasParts.get(a.flow_id) != null) return report("left_standing", null, `split into pieces, which cuota plan ${plan.id} cannot take`);
+      const key = planExpenseKey(accountId, plan);
+      if (key == null) return report("left_standing", null, `cuota plan ${plan.id} has no expense key`);
+      const target = flowIdForKey(key) ?? ensureFlowForKey(key);
+      if (target !== a.flow_id) {
+        const prefer = compareArrival(flowArrival(a.flow_id), flowArrival(target)) < 0 ? "arriving" : "survivor";
+        adoptFlow({ survivor: target, arriving: a.flow_id }, { prefer });
       }
+      return report("plan", plan.id, null);
     }
     statementLines ??= selStatementLines.all(accountId) as LineFacts[];
     const onStatement = statementLines.filter((l) => !claimed.has(l.id) && bucketLineMatchesFeedLine(l, f, window));
