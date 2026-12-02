@@ -117,45 +117,10 @@ export function parseCartolaAmount(raw: string): number | null {
   return Math.round(parseChileanNumber(t));
 }
 
-/** Last calendar day of month (1–12) as YYYY-MM-DD. */
-export function cartolaFileNameDatePrefix(year: number, month1to12: number): string {
-  const lastDay = new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
-  return `${year}-${String(month1to12).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-}
-
-const SPANISH_MONTH_LABEL: Record<number, string> = {
-  1: "Enero",
-  2: "Febrero",
-  3: "Marzo",
-  4: "Abril",
-  5: "Mayo",
-  6: "Junio",
-  7: "Julio",
-  8: "Agosto",
-  9: "Septiembre",
-  10: "Octubre",
-  11: "Noviembre",
-  12: "Diciembre",
-};
-
 export function isCheckingCartolaXlsxFileName(fileName: string): boolean {
   if (!fileName.toLowerCase().endsWith(".xlsx")) return false;
   if (periodMonthFromCartolaFileName(fileName)) return true;
   return /cartola/i.test(fileName) && /corriente/i.test(fileName);
-}
-
-/** Canonical archived name under `cfraser/excels/cuenta corriente/`. */
-export function canonicalCheckingCartolaXlsxFileName(fileName: string): string | null {
-  const periodMonth = periodMonthFromCartolaFileName(fileName);
-  if (!periodMonth) return null;
-  const [ys, ms] = periodMonth.split("-");
-  const year = Number(ys);
-  const month = Number(ms);
-  if (!Number.isFinite(year) || month < 1 || month > 12) return null;
-  const label = SPANISH_MONTH_LABEL[month];
-  if (!label) return null;
-  const prefix = cartolaFileNameDatePrefix(year, month);
-  return `${prefix} Cartola de cuenta Corriente - ${label} ${year}.xlsx`;
 }
 
 export function periodMonthFromCartolaFileName(fileName: string): string | null {

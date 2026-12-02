@@ -11,18 +11,16 @@
  *    end (an organizer that dies without its manifest stops it at once). The cartolas it filed are
  *    recorded pending at once (`recordFiledCartolas`), so a run that stops or skips the cartola
  *    import before it answers never loses them: the next run sends them.
- * 2. Organize checking cartola `.xlsx` from the inbox → `excels/cuenta corriente/` (a workbook it
- *    cannot file is deferred like step 1's; the ones filed are pending at once)
- * 3. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
+ * 2. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
  *    add up to what it prints is withheld from the CSV (its rows on file stay as they are): the
  *    pipeline goes on with the others and the step ends failed, naming it in its problems.
- * 4. Send the parsed statements (`card.statement`, canonical)
- * 5. Checking cartolas (the ones the inbox filed plus the pending ones, or all with
+ * 3. Send the parsed statements (`card.statement`, canonical)
+ * 4. Checking cartolas (the ones the inbox filed plus the pending ones, or all with
  *    `--checking`: `cartolaSteps.ts`), the daily «ultimos movimientos» xlsx, the card-payment
  *    receipts, then the server tasks `synthetic_cc_payments_check` and `cc_payment_mirrors`
- * 6. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`)
+ * 5. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`)
  *    A cartola step's failure is deferred: the pipeline runs on and exits non-zero at the end.
- * 7. Grocery receipts
+ * 6. Grocery receipts
  *
  * Usage (repo root):
  *   npm run import:cfraser-inbox
