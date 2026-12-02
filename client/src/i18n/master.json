@@ -3291,16 +3291,16 @@
         "es": "{{n}} error(es)"
       },
       "durSec": {
-        "en": "{{s}} s",
-        "es": "{{s}} s"
+        "en": "{{s}}s",
+        "es": "{{s}}s"
       },
       "durMinSec": {
-        "en": "{{m}} min {{s}} s",
-        "es": "{{m}} min {{s}} s"
+        "en": "{{m}}m {{s}}s",
+        "es": "{{m}}m {{s}}s"
       },
       "durHourMin": {
-        "en": "{{h}} h {{m}} min",
-        "es": "{{h}} h {{m}} min"
+        "en": "{{h}}h {{m}}m",
+        "es": "{{h}}h {{m}}m"
       },
       "reason": {
         "en": "Reason",

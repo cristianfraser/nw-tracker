@@ -325,13 +325,20 @@ button.annRow:hover {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    transform 160ms ease-out,
+    box-shadow 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .job {
+    transition: none;
+  }
 }
 .job:hover:not(.job_failed, .job_timed_out) {
   border-color: #3c4a5d;
 }
-/* Selection is a ring outside the box: the status outline (red, amber) stays visible. */
-.jobSel,
-.job:focus-visible {
+/* Keyboard focus on a job that is not the selected one. */
+.job:focus-visible:not(.jobSel) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -350,6 +357,20 @@ button.annRow:hover {
 }
 .job_blocked .jobName {
   color: var(--muted);
+}
+/* The selected job sits a little lower, its border (its status colour) one pixel thicker — the
+   padding gives the pixel back, so the box keeps its size — under a silver sheen. */
+.jobSel {
+  border-width: 2px;
+  padding: calc(0.45rem - 1px) calc(0.55rem - 1px);
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 0 0 1px rgb(226 232 240 / 0.12),
+    0 6px 18px -4px rgb(226 232 240 / 0.38);
+}
+.jobSel:focus-visible {
+  outline: none;
 }
 .jobTop {
   display: flex;
@@ -385,7 +406,7 @@ button.annRow:hover {
 }
 .jobDur {
   color: var(--muted);
-  font-size: var(--font-size-card-meta);
+  font-size: var(--font-size-card-meta-sm);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

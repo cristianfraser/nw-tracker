@@ -438,7 +438,8 @@ function Graph({
   }, [measure]);
 
   return (
-    <div className={styles.graphWrap} ref={wrapRef}>
+    // The selected job eases down a few pixels: draw its connectors again once it has settled.
+    <div className={styles.graphWrap} ref={wrapRef} onTransitionEnd={(e) => e.propertyName === "transform" && measure()}>
       <svg className={styles.edges} width={size.w} height={size.h} aria-hidden="true">
         {paths.map((x, i) => (
           <path key={i} d={x.d} className={cn(x.blocked && styles.edgeBlocked, x.selected && styles.edgeSel)} />
