@@ -591,6 +591,7 @@
       "dueTomorrowHint": "Último día de pago: mañana.",
       "onTodayHint": "Hoy.",
       "onTomorrowHint": "Mañana.",
+      "lateDeliveryHint": "Atrasado: debía llegar este día y aún no se entrega.",
       "overdueHint": "Pasó la fecha de pago y queda este monto por pagar.",
       "payOnShort": "el",
       "payOnDay": "el",

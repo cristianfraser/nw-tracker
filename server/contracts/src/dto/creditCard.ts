@@ -134,8 +134,9 @@ export interface UpcomingIncomingDto {
 /**
  * What else the calendar has in a month that the tile shows beside its payments (server
  * `calendar/upcomingIncoming.ts`): a card's close (the bill so far, never in the month's total) and
- * goods on their way — the calendar's own events, with the same key and amount, on the day the
- * calendar shows them (a delivery past its day, on today).
+ * goods on their way — the calendar's own events, with the same key and amount. A late delivery
+ * (`status` «late», past its last informed day) keeps that day as its `date`; a range still running
+ * reads on today.
  */
 export type UpcomingNoteDto = CalendarEventDto & { kind: "card_close" | "delivery" };
 
@@ -155,7 +156,7 @@ export type UpcomingPaymentsDto = {
     total: number;
     items: UpcomingPaymentItemDto[];
     incoming: UpcomingIncomingDto[];
-    /** The month's card closes and deliveries (a delivery past its day sits in the current month). */
+    /** The month's card closes and deliveries (a late delivery sits in the current month, first). */
     notes: UpcomingNoteDto[];
     /**
      * Every row of the month in the order to draw them, payments, money coming in and notes

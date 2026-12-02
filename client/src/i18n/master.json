@@ -1623,6 +1623,10 @@
         "en": "Tomorrow.",
         "es": "Mañana."
       },
+      "lateDeliveryHint": {
+        "en": "Late: due this day, not delivered yet.",
+        "es": "Atrasado: debía llegar este día y aún no se entrega."
+      },
       "overdueHint": {
         "en": "The pay-by date passed with this amount still owed.",
         "es": "Pasó la fecha de pago y queda este monto por pagar."

@@ -420,7 +420,8 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
  * first day (a range is `by` its last day, in the detail); `expected` when a store or carrier stated
  * the day, `estimated` for a weekday or a range, `fixed` for a date the person set. A shipment past
  * its date stays on today (the payload places it) until it is gone; the detail says «was <day>»
- * when the date moved and `unconfirmed` two days past it. Named by the store, the label as detail.
+ * when the date moved and `unconfirmed` two days past it; past its last day its status is `late`.
+ * Named by the store, the label as detail.
  */
 export function deliveryEvents(today: string, range: CalendarRange): CalendarEvent[] {
   return listOpenShipments(today)
@@ -441,7 +442,8 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
     owed_by_currency: null,
     amount_certainty: null,
     counts_in_totals: false,
-    status: statusOfDate(s.date_from < today ? today : s.date_from, today),
+    // Past its last informed day with nothing closing it: late (a range is due through its last day).
+    status: s.date_to < today ? "late" : statusOfDate(s.date_from < today ? today : s.date_from, today),
     name: s.store_name,
     detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.date_to, status: s.status },
     route_path: null,

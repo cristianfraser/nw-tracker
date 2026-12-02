@@ -243,9 +243,9 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
       expect(m.total).toBe(base.months.find((b) => b.pay_month === m.pay_month)?.total ?? 0);
     }
     expect(closes).toBeGreaterThan(0);
-    const note = (key: string, date: string) => ({ key, date }) as unknown as UpcomingNoteDto;
+    const note = (key: string, date: string, status = "upcoming") => ({ key, date, status }) as unknown as UpcomingNoteDto;
     const payment = (key: string, due: string) => ({ key, due_iso: due, overdue: false }) as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
-    const order = mergedOrder([payment("card-10", "2026-12-10")], [], [note("close-10", "2026-12-10"), note("parcel-late", "2026-12-03")], "2026-12-05");
+    const order = mergedOrder([payment("card-10", "2026-12-10")], [], [note("close-10", "2026-12-10"), note("parcel-late", "2026-12-03", "late")]);
     expect(order.map((r) => r.key)).toEqual(["parcel-late", "card-10", "close-10"]);
   });
 });
