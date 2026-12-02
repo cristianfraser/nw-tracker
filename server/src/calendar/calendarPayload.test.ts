@@ -12,6 +12,7 @@ import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upco
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
 import { buildCalendarEvents, laterCuotaEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
+import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
 
 const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
@@ -115,6 +116,20 @@ describe("calendar payload", () => {
       expect(upcoming.some((u) => u.key === `card|${accountId}|${month}`), e.key).toBe(false);
     }
     expect(new Set(later.map((e) => e.key)).size).toBe(later.length);
+  });
+
+  it("shows an open facturación by its close until the close passes: the close carries the bill, the pay-by is not listed", () => {
+    const keys = new Set(buildCalendarEvents(TODAY, calendarRange(MONTH, UPCOMING_PAYMENTS_HORIZON_MONTHS, TODAY)).events.map((e) => e.key));
+    let open = 0;
+    for (const m of buildDashboardCcUpcomingPayments().months) {
+      for (const p of m.payments) {
+        if (!p.row.is_open_month || p.row.close_date_iso < TODAY) continue;
+        open += 1;
+        expect(keys.has(`card_close|${p.account_id}|${p.row.billing_month}`), p.row.billing_month).toBe(true);
+        expect(keys.has(`card|${p.account_id}|${p.row.billing_month}`), p.row.billing_month).toBe(false);
+      }
+    }
+    expect(open).toBeGreaterThan(0);
   });
 
   it("names Chile's holidays on their days", () => {

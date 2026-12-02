@@ -488,14 +488,16 @@ describe("an open facturación's pay-by", () => {
   it("leaves the open facturación out of the items, and so out of every month's total, until its close passes", () => {
     const today = chileCalendarTodayYmd();
     const keys = new Set(collectUpcomingPaymentItems(today, upcomingPaymentsHorizonEndMonth(today), ufProjector()).items.map((i) => i.key));
-    let rows = 0;
+    let hidden = 0;
     for (const m of buildDashboardCcUpcomingPayments().months) {
       for (const p of m.payments) {
-        rows += 1;
         const key = `card|${p.account_id}|${p.row.billing_month}`;
-        expect(keys.has(key), key).toBe(!p.row.is_open_month || p.row.close_date_iso < today);
+        const listed = !p.row.is_open_month || p.row.close_date_iso < today;
+        if (!listed) hidden += 1;
+        expect(keys.has(key), key).toBe(listed);
       }
     }
-    expect(rows).toBeGreaterThan(0);
+    // The fixture cards have an open facturación owing something: the rule is exercised.
+    expect(hidden).toBeGreaterThan(0);
   });
 });
