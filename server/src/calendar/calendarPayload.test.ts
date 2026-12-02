@@ -10,9 +10,12 @@ import { InputError } from "../inputError.js";
 import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
 import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
-import { buildCalendarEvents, laterCuotaEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
+import { buildCalendarEvents, cardCloseEvents, laterCuotaEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
-import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
+import { buildDashboardCcUpcomingPayments, openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
+import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
+import { createManualCcInstallmentPurchase } from "../ccInstallmentManual.js";
+import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 
 const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
@@ -116,6 +119,39 @@ describe("calendar payload", () => {
       expect(upcoming.some((u) => u.key === `card|${accountId}|${month}`), e.key).toBe(false);
     }
     expect(new Set(later.map((e) => e.key)).size).toBe(later.length);
+  });
+
+  it("puts a later facturación's scheduled cuotas on its close too, never in a total, and no amount on a later close with none", () => {
+    const card = createTempCardMaster({ issuer: "santander", last4: "9931", key: "vitest-calendar-later-close" });
+    try {
+      createManualCcInstallmentPurchase(card, { purchase_date: TODAY, total_amount: 600_000, cuotas_totales: 6, merchant: "VITEST CALENDAR CUOTAS" });
+      const range = { from: `${MONTH}-01`, to: `${addCalendarMonths(MONTH, 6)}-28` };
+      const cuotas = new Map(laterCuotaEvents(TODAY, { from: range.from, to: `${addCalendarMonths(MONTH, 8)}-28` }).map((e) => [e.source.ref, e]));
+      let fixtureCuotas = 0;
+      for (const close of cardCloseEvents(TODAY, range)) {
+        const [accountId, month] = close.source.ref.split("|");
+        const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(Number(accountId)).facturaciones);
+        if (open?.billing_month === month) continue;
+        expect(close.counts_in_totals).toBe(false);
+        const ledger = creditCardInstallmentsResponse(Number(accountId));
+        const row = open ? ledger.months.find((m) => m.month === month && m.total > 0) : undefined;
+        if (!row) {
+          expect(close.amount, close.key).toBeNull();
+          expect(close.detail).toEqual({ kind: "billing_month", month });
+          continue;
+        }
+        if (Number(accountId) === card) fixtureCuotas += 1;
+        expect(close.detail).toEqual({ kind: "cuotas_only", month });
+        expect(close.amount_certainty).toBe("estimated");
+        expect(close.amount).toEqual({ value: row.total, currency: ledger.billing_currency });
+        // The same figure the pay-by row carries, when that pay-by is in the window.
+        const payBy = cuotas.get(close.source.ref);
+        if (payBy) expect(payBy.amount).toEqual(close.amount);
+      }
+      expect(fixtureCuotas).toBeGreaterThan(0);
+    } finally {
+      deleteTempCardMaster(card);
+    }
   });
 
   it("shows an open facturación by its close until the close passes: the close carries the bill, the pay-by is not listed", () => {

@@ -6,7 +6,9 @@
  *   calendar cannot disagree; the automatic declared payments as informational charges;
  * - card closes: each active card's open facturación row from the cached billing detail (its close
  *   and the bill so far), then the close of every later month through the window
- *   (`closeDateForBillingMonth`), certainty by where the close comes from;
+ *   (`closeDateForBillingMonth`), certainty by where the close comes from, with the cuotas already
+ *   scheduled to bill in it as what it holds so far (`scheduledLaterCuotas`, the figure
+ *   `laterCuotaEvents` puts on its pay-by);
  * - later cuotas (`laterCuotaEvents`): for each facturación after a card's open one, the cuotas
  *   already scheduled to bill in it («Cuotas por facturación», the rows the card group's lanes
  *   read), on its pay-by, as an estimate — never on the closed or the open facturación, whose
@@ -37,7 +39,6 @@ import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
 import { cardStoppedBilling } from "../cards/lifecycle.js";
 import { getAccountColorRgb, placeColorRgb, recurringPaymentColorRgb } from "../chartColorRgb.js";
-import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
 import { db } from "../db.js";
@@ -182,8 +183,21 @@ function accountName(accountId: number): string {
 }
 
 /**
+ * A card's facturaciones after its open one that have cuotas scheduled to bill in them: the cached
+ * billing detail's ledger `months` («Cuotas por facturación», plan amounts, so in the card's frame;
+ * the card payload copies them), month, total and pay-by. Read from the billing detail, not the
+ * card payload, so the home bundle never builds a card's proxy or historial. A card with no open
+ * facturación has none.
+ */
+function scheduledLaterCuotas(accountId: number, openBillingMonth: string): { month: string; total: number; pay_by_date: string }[] {
+  const months = billingDetailCacheForAccount(accountId).payload?.months ?? [];
+  return months.filter((m) => m.month > openBillingMonth && m.total > 0);
+}
+
+/**
  * Each card that still bills: its open facturación's close with the bill so far (the cached row the
- * card page shows), then the close of every later month through the window, with no amount.
+ * card page shows), then the close of every later month through the window, with the cuotas
+ * already scheduled to bill in it (detail `cuotas_only`: a floor), or no amount when it has none.
  */
 export function cardCloseEvents(today: string, range: CalendarRange): CalendarEvent[] {
   const out: CalendarEvent[] = [];
@@ -194,7 +208,7 @@ export function cardCloseEvents(today: string, range: CalendarRange): CalendarEv
     const frame = cardBillingCurrency(accountId);
     const route = accountRoutePath(accountId);
     const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(accountId).facturaciones);
-    const push = (billingMonth: string, date: string, source: CcCloseSource, billed: number | null) => {
+    const push = (billingMonth: string, date: string, source: CcCloseSource, billed: number | null, cuotasOnly = false) => {
       if (date < today || date < range.from || date > range.to) return;
       out.push({
         key: `card_close|${accountId}|${billingMonth}`,
@@ -209,20 +223,23 @@ export function cardCloseEvents(today: string, range: CalendarRange): CalendarEv
         counts_in_totals: false,
         status: statusOfDate(date, today),
         name,
-        detail: { kind: "billing_month", month: billingMonth },
+        detail: cuotasOnly ? { kind: "cuotas_only", month: billingMonth } : { kind: "billing_month", month: billingMonth },
         route_path: route,
         color_rgb: getAccountColorRgb(accountId),
         source: { type: "card_facturacion", ref: `${accountId}|${billingMonth}` },
       });
     };
     let next = today.slice(0, 7);
+    const cuotasByMonth = new Map<string, number>();
     if (open) {
       push(open.billing_month, open.close_date_iso, open.close_date_source, open.facturado_total);
       next = addCalendarMonths(open.billing_month, 1);
+      for (const m of scheduledLaterCuotas(accountId, open.billing_month)) cuotasByMonth.set(m.month, m.total);
     }
     for (let month = next; month <= lastMonth; month = addCalendarMonths(month, 1)) {
       const close = closeDateForBillingMonth(accountId, month);
-      push(month, close.close_iso, close.source, null);
+      const cuotas = cuotasByMonth.get(month) ?? null;
+      push(month, close.close_iso, close.source, cuotas, cuotas != null);
     }
   }
   return out;
@@ -242,9 +259,8 @@ export function laterCuotaEvents(today: string, range: CalendarRange): CalendarE
     if (cardStoppedBilling(accountId)) continue;
     const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(accountId).facturaciones);
     if (!open) continue;
-    const ledger = creditCardInstallmentsResponse(accountId);
-    for (const m of ledger.months) {
-      if (m.month <= open.billing_month || !(m.total > 0)) continue;
+    const frame = cardBillingCurrency(accountId);
+    for (const m of scheduledLaterCuotas(accountId, open.billing_month)) {
       if (!ISO_DAY.test(m.pay_by_date)) throw new Error(`calendar: card ${accountId} cuota month ${m.month} pay-by «${m.pay_by_date}» is not a day`);
       if (m.pay_by_date < today || m.pay_by_date < range.from || m.pay_by_date > range.to) continue;
       out.push({
@@ -254,7 +270,7 @@ export function laterCuotaEvents(today: string, range: CalendarRange): CalendarE
         date_kind: "by",
         date_certainty: "estimated",
         direction: "out",
-        amount: { value: m.total, currency: ledger.billing_currency },
+        amount: { value: m.total, currency: frame },
         owed_by_currency: null,
         amount_certainty: "estimated",
         counts_in_totals: true,

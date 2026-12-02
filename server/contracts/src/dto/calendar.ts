@@ -20,7 +20,7 @@ export type UpcomingPaymentDetailDto =
 export type CalendarEventKind =
   /** A facturación's pay-by, what it still owes. */
   | "card_payment"
-  /** A facturación's close; amount = the bill so far (not a payment). */
+  /** A facturación's close; amount = the bill so far (a later one: its scheduled cuotas, detail `cuotas_only`), not a payment. */
   | "card_close"
   | "mortgage"
   /** Gastos comunes, contribuciones (a utility bill later). */
@@ -59,8 +59,9 @@ export type CalendarEventDetail =
   /** The pay day of a later month: its amount is not projected. */
   | { kind: "pay_day" }
   /**
-   * A later facturación (after the open one) of a card: the amount is only the cuotas already
-   * scheduled to bill in it (`month`, its billing month), a floor, since its purchases are not known yet.
+   * A later facturación (after the open one) of a card, on its pay-by (`card_payment`) or its close
+   * (`card_close`): the amount is only the cuotas already scheduled to bill in it (`month`, its
+   * billing month), a floor, since its purchases are not known yet.
    */
   | { kind: "cuotas_only"; month: string }
   /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */

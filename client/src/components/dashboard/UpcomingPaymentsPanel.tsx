@@ -253,7 +253,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
 
 /**
  * What else the calendar has that day (`notes`, calendar events): a card's close, with the bill so
- * far, muted and never in the month's total; goods on their way, with a parcel. The name links like
+ * far (a later close: the cuotas already scheduled in it), muted and never in the month's total; goods on their way, with a parcel. The name links like
  * a payment's; the detail is on hover.
  */
 function NoteLine({ item, month }: { item: UpcomingNoteDto; month: string }) {
@@ -306,7 +306,10 @@ function NoteLine({ item, month }: { item: UpcomingNoteDto; month: string }) {
       ) : null}
       <dd className={styles.amount}>
         {item.amount != null ? (
-          <span className={`mono muted ${styles.estimate}`} title={t("calendar.closeBillSoFar")}>
+          <span
+            className={`mono muted ${styles.estimate}`}
+            title={item.detail?.kind === "cuotas_only" ? t("calendar.cuotasOnlyHint") : t("calendar.closeBillSoFar")}
+          >
             {formatMoney(item.amount)}
           </span>
         ) : null}
