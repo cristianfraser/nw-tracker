@@ -1,8 +1,11 @@
 # Card listings restate the rows on file
 
-Status: plan, written 2026-12-01 against `main` 9b2ca46c, reviewed once (corrections folded in).
-Waves 0 and 0b built (02159291, a33889d9, cfc4770d); wave 1 built for the Santander feed (see
-«Wave 1 as built» below); wave 2 built: every listing writer plans (see «Wave 2 as built»). Follows `docs/reimport-identity-audit.md` (2026-11-26), which moved card
+Status: built (waves 0, 0b, 1, 2 and 3), 2026-12-02; the data repair of the 2026-12-01 state is
+not done (it needs the deploy and a new script, see the last section). Written 2026-12-01 against
+`main` 9b2ca46c, reviewed once (corrections folded in). Wave 0 and 0b: 02159291, a33889d9, cfc4770d;
+wave 1 for the Santander feed: «Wave 1 as built»; wave 2, every listing writer: «Wave 2 as built»;
+wave 3, the docs. The sections before «Wave 1 as built» are the design record: where the code
+differs, the «as built» sections win. Follows `docs/reimport-identity-audit.md` (2026-11-26), which moved card
 **statements** to «plan, then restate in place» (`cards/statementLinePlan.ts`) and left card
 **listings** on insert-then-clean-up.
 
@@ -542,13 +545,7 @@ exactly what it says. Where the code differs from the design above, and why:
   smallest coin): a euro line used to be stored under the computed key of its truncated amount; such
   a line on file is still found by that key (pass 1 reads every key) and restated under the row's.
 
-**Left for wave 3:** the docs (`.claude/rules/cards.md` «Listings never replace a row», the truncated
-merchant section, «Feed mirror», «Annulled card purchases» cupo-gap carry, planted payments
-«replaces it», «Pending listings under another name» in the upcoming-payments bullet;
-`.claude/rules/ingest-sources.md` `card.unbilled_movements` and the Lider listing;
-`docs/reimport-identity-audit.md` «Paths that keep identity»).
-
-**Wave 3** — docs: `.claude/rules/cards.md` («Listings never replace a row» → «Listings restate the
+**Wave 3 (built 2026-12-02)** — docs: `.claude/rules/cards.md` («Listings never replace a row» → «Listings restate the
 rows on file»; the truncated-merchant section rewritten), `.claude/rules/ingest-sources.md`
 (`card.unbilled_movements`, the Lider listing), `docs/reimport-identity-audit.md` («Paths that keep
 identity»).

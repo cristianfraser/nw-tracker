@@ -95,14 +95,30 @@ real database; the tests use synthetic fixtures.
 
 ## Paths that keep identity
 
-Listing merge (never deletes; every skip writes nothing, and a skipped duplicate never updates the
-line on file beyond the origin card), truncated and pending merchant dedupe (carry), planted
-payments replaced by the bank's line (carry), recurring pending lines (carry), bucket moves
-(in-place update), statement restate, folds and source takeover, the JSON close a PDF takes over,
-annulments (flow kept on the annulment), grocery and lender receipts (insert only; they skip when
-the bank's line is already on file), the daily checking listing (skips, or restates in place), the
-cartola restate and fold, mail-written and synthesized rows later confirmed by the bank, the
-Fintual promotion in place, ledger anchors and AFC true-ups, and the broker imports (insert only).
+Listing merge (restates: every listing row pairs one to one with a line on file through
+`cards/listingLinePlan.ts` and that line is edited in place, keeping its id, flow and arrival stamp;
+a row no line stands for is inserted; a skip writes nothing and a skipped duplicate never updates the
+line on file beyond the origin card), cut and pending renderings, planted payments and recurring
+pending lines (restated by the bank's row, or folded into its line when both are on file), planted
+charges (the line stays, the bank's row is skipped), bucket moves (in-place update), statement
+restate, folds and source takeover, the JSON close a PDF takes over, annulments (flow kept on the
+annulment), grocery and lender receipts (insert only; a line already on file holds them), the daily
+checking listing (skips, or restates in place), the cartola restate and fold, mail-written and
+synthesized rows later confirmed by the bank, the Fintual promotion in place, ledger anchors and AFC
+true-ups, and the broker imports (insert only).
+
+Carry (`CardLinePlan.carry` → `adoptReplacingCardLines`) moves a flow onto another line: the row id
+changes, it can be many-to-one, and it merges whatever both flows hold. It is not identity, and no
+listing path uses it any more. The deletions a listing may still make, each reported: the annulment
+of a purchase the bank dropped (the annulment holds the flow), a fold of a second copy of one charge
+(earlier arrival's assignments winning), the mirror's re-settlement and credit lines (no carry, at
+most 12 a card), and a payment line the listing no longer shows. A delete whose carry or fold would
+put two plans on one flow is refused whole.
+
+*Update 2026-12-02:* the listing merge, the cut-name cleanup, the planted-payment replacement and the
+recurring-pending pass were replaced by the listing planner after two incidents of 2026-12-01 (twin
+cuota purchases and a grocery receipt: purchases deleted and written again by the carry-based
+cleanups); see `docs/listing-restate-plan.md`.
 
 ## «Últimos movimientos»: what can move a row besides its stamp
 
