@@ -1,14 +1,7 @@
 import { chileCalendarAddDays, type ChileWallClock } from "./chileDate.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
-import { isChileBusinessDay, isChileHoliday } from "./marketHolidays.js";
+import { isChileBusinessDay } from "./marketHolidays.js";
 import { EVENING_PUBLISH_HOUR_CHILE } from "./publisherSchedule.js";
-
-/** Last calendar day of a consecutive Chile holiday run (Fintual may still publish that day). */
-export function isLastDayOfChileHolidayStreak(ymd: string): boolean {
-  if (!isChileHoliday(ymd)) return false;
-  const next = chileCalendarAddDays(ymd, 1);
-  return !isChileHoliday(next);
-}
 
 /**
  * Last calendar day before Chile business resumes (weekend, holiday, or mixed blocks).

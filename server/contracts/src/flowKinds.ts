@@ -79,13 +79,6 @@ export function isFlowKindId(value: unknown): value is FlowKindId {
   return typeof value === "string" && BY_ID.has(value);
 }
 
-/** A kind's class; an id that is not in the list throws. */
-export function flowKindClass(kind: string): FlowKindClass {
-  const k = BY_ID.get(kind);
-  if (!k) throw new Error(`Unknown flow kind ${JSON.stringify(kind)}`);
-  return k.class;
-}
-
 /**
  * The kinds a card statement line can carry (`cc_statement_lines.kind`), decided once at import
  * from its sign, wording and installment flag (`server/src/cards/lineKinds.ts`).

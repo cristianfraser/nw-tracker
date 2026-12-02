@@ -111,13 +111,3 @@ export function form8949Rows(lots: readonly Form8949Lot[], taxYear: number): For
   }
   return out;
 }
-
-/** Throws unless an extra row (a later wave's option or PFIC rows) is whole dollars and adds up. */
-export function assertForm8949Row(r: Form8949Row): void {
-  for (const k of ["proceeds", "cost", "adjustment", "gain"] as const) {
-    if (!Number.isInteger(r[k])) throw new Error(`Form 8949: ${r.description}: column ${k} = ${r[k]} is not whole dollars`);
-  }
-  if (r.gain !== r.proceeds - r.cost + r.adjustment) {
-    throw new Error(`Form 8949: ${r.description}: h = ${r.gain}, d − e + g = ${r.proceeds - r.cost + r.adjustment}`);
-  }
-}

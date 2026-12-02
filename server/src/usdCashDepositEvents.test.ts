@@ -11,7 +11,7 @@ import {
   totalDisplayDepositsClpForAccount,
 } from "./accountDeposits.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
-import { cashInterestNativeThroughDate } from "./cashAccountInterest.js";
+import { foreignCashInterestThroughDate } from "./cashAccountInterest.js";
 
 const FIXTURE_USD = "vitest-usdcash-events-usd";
 const FIXTURE_CLP = "vitest-usdcash-events-clp";
@@ -164,7 +164,7 @@ describe("USD-cash deposit events (event-based, native-frame)", () => {
     const events = getMergedDisplayDepositInflowEventsForAccount(usdId);
     const sumUsd = events.reduce((s, e) => s + (e.amt_usd ?? 0), 0);
     const balance = foreignCashBalanceAt(usdId, "2026-06-30");
-    const interest = cashInterestNativeThroughDate(usdId, "2026-06-30");
+    const interest = foreignCashInterestThroughDate(usdId, "2026-06-30", "usd");
     expect(sumUsd).toBeCloseTo(balance - interest, 6); // 620 = 620,5 − 0,5
   });
 

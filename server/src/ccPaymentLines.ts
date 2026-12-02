@@ -41,16 +41,6 @@ export function isCardDebtTransferLine(line: StoredLineKindRef): boolean {
 }
 
 /**
- * A stored payment line that is the other stream's «ABONO DE DIVISAS». The stored kind has one
- * value for every payment, so which payment it is still comes from the wording: the readers that
- * must tell the two apart (the facturado derived from a closed statement's lines, which nets a
- * divisas abono and leaves a named payment out; the divisas pairing evidence) ask here.
- */
-export function isDivisasAbonoPaymentLine(line: StoredLineKindRef & { merchant: string | null }): boolean {
-  return isCardPaymentLine(line) && isCcUsdDebtAbonoMerchant(line.merchant);
-}
-
-/**
  * How a line that is not stored yet (a listing row being imported) names a payment of billed debt:
  * the classifier's own payment wording, PAGO / MONTO CANCELADO / ABONO and «ABONO DE DIVISAS»
  * (substring — some formats suffix it). Stored lines are read by kind ({@link isCardPaymentLine}).

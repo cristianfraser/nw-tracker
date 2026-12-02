@@ -161,13 +161,6 @@ export function payslipLineKind(side: PayslipLineSide, label: string, jurisdicti
   return rule.kind;
 }
 
-const US_KINDS: ReadonlySet<PayslipLineKind> = new Set([...US_PAYSLIP_HABER_KINDS, ...US_PAYSLIP_DESCUENTO_KINDS, ...US_PAYSLIP_MEMO_KINDS]);
-
-/** The jurisdiction a stored kind belongs to (the two sets are disjoint). */
-export function payslipLineKindJurisdiction(kind: PayslipLineKind): PayrollJurisdiction {
-  return US_KINDS.has(kind) ? "us" : "cl";
-}
-
 /** Haber kinds that are taxable pay when the payslip prints no section. */
 const TAXABLE_HABER_KINDS = new Set<PayslipLineKind>(["base_salary", "gratification", "bonus", "life_insurance_benefit", "absence"]);
 

@@ -379,12 +379,6 @@ export function formatPctCompactParts(n: number): { text: string; sign: -1 | 0 |
   return n > 0 ? { text: `+${text}`, sign: 1 } : { text: `-${text}`, sign: -1 };
 }
 
-/** {@link formatPctCompactParts}'s text; «—» for a missing return. */
-export function formatPctCompact(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n)) return "—";
-  return formatPctCompactParts(n).text;
-}
-
 /** Props for {@link https://number-flow.barvian.me/ NumberFlow} currency (no `+`/`-` digit; negatives via parens). */
 export function accountingCurrencyNumberFlowParts(
   n: number,
@@ -417,24 +411,6 @@ export function accountingCurrencyNumberFlowParts(
     locales: numberLocale,
     format: NUMBER_FLOW_INT_FORMAT,
   };
-}
-
-/**
- * {@link accountingCurrencyNumberFlowParts} with adaptive USD decimals — summary-card
- * balances only (see {@link adaptiveUsdFractionDigits}). CLP and every non-card USD
- * surface keep the fixed-decimal parts above.
- *
- * `fixedFractionDigits` pins the decimals instead (no trimming) — card sub-balance
- * lists align every sibling to the group's least adaptive decimals so the column
- * reads uniformly.
- */
-export function adaptiveUsdAccountingNumberFlowParts(
-  n: number,
-  /** Dashboard card values pass `"bare"` — `$` for both CLP and USD. */
-  variant: CurrencySymbolVariant = "full",
-  fixedFractionDigits?: 0 | 1 | 2
-): AdaptiveNumberFlowParts {
-  return adaptiveAccountingNumberFlowParts(n, "usd", variant, fixedFractionDigits);
 }
 
 type AdaptiveNumberFlowParts = {

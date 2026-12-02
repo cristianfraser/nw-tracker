@@ -22,7 +22,6 @@ const {
   srcTagFromQuery,
   visitorKey,
 } = await import("./demoAnalytics.js");
-const { prepareDemoUsageDb } = await import("./usageDb.js");
 const { normalizeUsagePagePath } = await import("./usagePagePath.js");
 
 const DAY = "2026-07-24";
@@ -176,33 +175,5 @@ describe("recordDemoVisit", () => {
       .prepare(`SELECT src FROM demo_visits WHERE day = ? AND visitor = 'v1'`)
       .get(DAY);
     expect(row).toEqual({ src: "homepage" });
-  });
-});
-
-describe("prepareDemoUsageDb", () => {
-  it("adds the usage tables and turns the legacy per-day pageview counts into untimed views, once", () => {
-    const analytics = demoAnalyticsDb();
-    analytics.exec(
-      `CREATE TABLE demo_pageviews (
-         day TEXT NOT NULL, visitor TEXT NOT NULL, path TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0,
-         first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, PRIMARY KEY (day, visitor, path));
-       INSERT INTO demo_pageviews VALUES ('2026-07-24', 'v1', '/account/12', 2, '2026-07-24 13:05:00', '2026-07-24 13:09:00');
-       INSERT INTO demo_pageviews VALUES ('2026-07-24', 'v2', '/', 1, '2026-07-24 14:00:00', '2026-07-24 14:00:00');`
-    );
-    prepareDemoUsageDb(analytics);
-    prepareDemoUsageDb(analytics);
-
-    const rows = analytics
-      .prepare(`SELECT viewed_at, route, path, visitor, outcome, settle_ms FROM usage_page_views ORDER BY id`)
-      .all();
-    expect(rows).toEqual([
-      { viewed_at: "2026-07-24T13:05:00.000Z", route: "/account/:id", path: "/account/12", visitor: "v1", outcome: "untimed", settle_ms: null },
-      { viewed_at: "2026-07-24T13:05:00.000Z", route: "/account/:id", path: "/account/12", visitor: "v1", outcome: "untimed", settle_ms: null },
-      { viewed_at: "2026-07-24T14:00:00.000Z", route: "/", path: "/", visitor: "v2", outcome: "untimed", settle_ms: null },
-    ]);
-    expect(
-      analytics.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'demo_pageviews'`).get()
-    ).toBeUndefined();
-    expect(analytics.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'usage_endpoint_hourly'`).get()).toBeTruthy();
   });
 });

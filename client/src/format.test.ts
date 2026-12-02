@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   accountingCurrencyNumberFlowParts,
   adaptiveAccountingNumberFlowParts,
-  adaptiveUsdAccountingNumberFlowParts,
   adaptiveUsdFractionDigits,
   amountFitsCoin,
   formatClp,
@@ -18,7 +17,6 @@ import {
   formatGroupedDecimalExact,
   formatNumberInput,
   formatPct,
-  formatPctCompact,
   formatPctCompactParts,
   formatUsd,
   formatUsdFine,
@@ -100,21 +98,20 @@ describe("formatPct", () => {
   });
 });
 
-describe("formatPctCompact", () => {
+describe("formatPctCompactParts", () => {
   it("keeps one decimal below 100 %, none from 100 %, a multiple from 1.000 %", () => {
-    expect(formatPctCompact(4.21)).toBe("+4,2%");
-    expect(formatPctCompact(-22.16)).toBe("-22,2%");
-    expect(formatPctCompact(331.8)).toBe("+332%");
-    expect(formatPctCompact(10654.2)).toBe("×108");
-    expect(formatPctCompact(-0.01)).toBe("0,0%");
-    expect(formatPctCompact(null)).toBe("—");
+    expect(formatPctCompactParts(4.21).text).toBe("+4,2%");
+    expect(formatPctCompactParts(-22.16).text).toBe("-22,2%");
+    expect(formatPctCompactParts(331.8).text).toBe("+332%");
+    expect(formatPctCompactParts(10654.2).text).toBe("×108");
+    expect(formatPctCompactParts(-0.01).text).toBe("0,0%");
   });
 
   it("decides each step on the rounded figure", () => {
-    expect(formatPctCompact(99.96)).toBe("+100%");
-    expect(formatPctCompact(99.94)).toBe("+99,9%");
-    expect(formatPctCompact(999.6)).toBe("×11");
-    expect(formatPctCompact(999.4)).toBe("+999%");
+    expect(formatPctCompactParts(99.96).text).toBe("+100%");
+    expect(formatPctCompactParts(99.94).text).toBe("+99,9%");
+    expect(formatPctCompactParts(999.6).text).toBe("×11");
+    expect(formatPctCompactParts(999.4).text).toBe("+999%");
     expect(formatPctCompactParts(-0.04)).toEqual({ text: "0,0%", sign: 0 });
     expect(formatPctCompactParts(-0.06)).toEqual({ text: "-0,1%", sign: -1 });
   });
@@ -186,46 +183,46 @@ describe("adaptive USD decimals (summary-card balances / deltas)", () => {
   });
 
   it("number-flow parts carry the adaptive fraction digits, min 0 for trimming", () => {
-    const small = adaptiveUsdAccountingNumberFlowParts(4.567, "bare");
+    const small = adaptiveAccountingNumberFlowParts(4.567, "usd", "bare");
     expect(small.value).toBe(4.57);
     expect(small.format.maximumFractionDigits).toBe(2);
     expect(small.format.minimumFractionDigits).toBe(0);
     expect(small.prefix).toBe("$");
 
-    const mid = adaptiveUsdAccountingNumberFlowParts(-54.327, "bare");
+    const mid = adaptiveAccountingNumberFlowParts(-54.327, "usd", "bare");
     expect(mid.value).toBe(54.33);
     expect(mid.format.maximumFractionDigits).toBe(2);
     expect(mid.prefix).toBe("($");
     expect(mid.suffix).toBe(")");
 
-    const trimmed = adaptiveUsdAccountingNumberFlowParts(55.004, "bare");
+    const trimmed = adaptiveAccountingNumberFlowParts(55.004, "usd", "bare");
     expect(trimmed.value).toBe(55);
     expect(trimmed.format.minimumFractionDigits).toBe(0);
 
-    const big = adaptiveUsdAccountingNumberFlowParts(4478.4, "bare");
+    const big = adaptiveAccountingNumberFlowParts(4478.4, "usd", "bare");
     expect(big.value).toBe(4478);
     expect(big.format.maximumFractionDigits).toBe(0);
   });
 
   it("fixed fraction digits pin sub-balance decimals (no trimming)", () => {
-    const padded = adaptiveUsdAccountingNumberFlowParts(55.004, "bare", 2);
+    const padded = adaptiveAccountingNumberFlowParts(55.004, "usd", "bare", 2);
     expect(padded.value).toBe(55);
     expect(padded.format.minimumFractionDigits).toBe(2);
     expect(padded.format.maximumFractionDigits).toBe(2);
 
     // Fixed digits override the magnitude band (large sibling aligned to a small one).
-    const large = adaptiveUsdAccountingNumberFlowParts(16512.345, "bare", 2);
+    const large = adaptiveAccountingNumberFlowParts(16512.345, "usd", "bare", 2);
     expect(large.value).toBe(16512.35);
     expect(large.format.minimumFractionDigits).toBe(2);
 
-    const whole = adaptiveUsdAccountingNumberFlowParts(-42.518, "bare", 0);
+    const whole = adaptiveAccountingNumberFlowParts(-42.518, "usd", "bare", 0);
     expect(whole.value).toBe(43);
     expect(whole.prefix).toBe("($");
     expect(whole.format.maximumFractionDigits).toBe(0);
   });
 
   it("negatives that round to zero lose the accounting parentheses", () => {
-    const parts = adaptiveUsdAccountingNumberFlowParts(-0.004, "bare");
+    const parts = adaptiveAccountingNumberFlowParts(-0.004, "usd", "bare");
     expect(parts.value).toBe(0);
     expect(parts.prefix).toBe("$");
     expect(parts.suffix).toBe("");

@@ -18,7 +18,7 @@ import { db } from "./db.js";
 import { holdingPriceAt } from "./holdingPrices.js";
 import { listMovementRowsForAccount, unitsDeltaForAccountMovement, signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
 import { movementCreateSchemaForAccount, validateMovementCreate } from "./movementUnitsPolicy.js";
-import { assignOptionContract, assignmentShareLeg, optionAssignmentForStockMovement } from "./optionAssignment.js";
+import { assignOptionContract, assignmentShareLeg } from "./optionAssignment.js";
 import { occSymbol, occSymbolSlug, optionContractDisplayName, optionContractForAccount, optionIntrinsicPerShare } from "./optionContracts.js";
 import { optionContractsThroughDate } from "./optionPosition.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
@@ -317,7 +317,9 @@ describe("the capital identity: Δvalue = flow + P/L", () => {
     });
     clearAggregationCache();
     expect(r).toMatchObject({ stock_flow_kind: "stock_sell", shares: 200, amount: 20_000, currency: "usd", contracts_units_delta: 2 });
-    expect(optionAssignmentForStockMovement(r.stock_movement_id)?.option_movement_id).toBe(r.option_movement_id);
+    expect(
+      (db.prepare(`SELECT option_movement_id FROM option_assignments WHERE stock_movement_id = ?`).get(r.stock_movement_id) as { option_movement_id: number }).option_movement_id
+    ).toBe(r.option_movement_id);
     expect(optionContractsThroughDate(callB, "2026-06-15")).toBe(0);
     expect(valueUsd(callB, "2026-06-15")).toBe(0);
     expect(valueUsd(stock, "2026-06-15")).toBe(0);

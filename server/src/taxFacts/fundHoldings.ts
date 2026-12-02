@@ -10,7 +10,6 @@
  * proceeds ({@link holdingTransactionFacts}) — what a mark-to-market roll-forward needs (the
  * position at both ends of a year and what moved in between).
  */
-import { addDaysIso } from "nw-tracker-contracts";
 import { accountProfileOptional } from "../accountProfile.js";
 import { accountHoldingQtyAt, accountValueAt } from "../accountValue.js";
 import { db } from "../db.js";
@@ -100,20 +99,6 @@ export function holdingPositionsOn(accountId: number, dates: readonly string[]):
       };
     }),
   };
-}
-
-/** Every fund account (by id) with its position on each of `dates`. */
-export function fundPositionsOn(dates: readonly string[]): FundHoldingFact[] {
-  const ids = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[]).map((r) => r.id);
-  return ids.flatMap((id) => {
-    if (accountProfileOptional(id)?.holding.kind !== "fund" && bookMarkedFundSeriesKey(id) == null) return [];
-    return [holdingPositionsOn(id, dates)!];
-  });
-}
-
-/** Every fund account's position when the window opens (the close of the day before) and when it ends. */
-export function fundHoldingFacts(window: DateWindow): FundHoldingFact[] {
-  return fundPositionsOn([addDaysIso(window.fromYmd, -1), window.throughYmd]);
 }
 
 /** What moved a fund or stock account in a window: cuotas or shares bought (at cost) and sold (for proceeds), in the movements' currency. */

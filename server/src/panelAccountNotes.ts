@@ -15,16 +15,3 @@ export function buildPanelCashAccountNotes(kind: string, categoryKey: string, cu
   return currency != null ? `import:panel|kind=${kind}|currency=${currency}|key=${key}` : `import:panel|kind=${kind}|key=${key}`;
 }
 
-/** Parse panel provenance notes (dedupe on create only — ticker lives in `accounts.equity_ticker`). */
-export function parsePanelAccountNotes(
-  notes: string | null | undefined
-): { ticker: string; key: string } | null {
-  if (!notes?.trim()) return null;
-  const m = /^import:panel\|ticker=([^|]+)\|key=([^|]+)$/.exec(notes.trim());
-  if (!m) return null;
-  const ticker = m[1]!.trim().toUpperCase();
-  const key = m[2]!.trim().toLowerCase();
-  if (!ticker || !key) return null;
-  return { ticker, key };
-}
-

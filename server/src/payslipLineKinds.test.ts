@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePayslipLabel, payslipLineKind, payslipLineKindJurisdiction, splitPensionLine } from "./payslipLineKinds.js";
+import { normalizePayslipLabel, payslipLineKind, splitPensionLine } from "./payslipLineKinds.js";
 
 describe("payslip line kinds", () => {
   it("reads each layout's spelling of the same line", () => {
@@ -48,8 +48,6 @@ describe("payslip line kinds", () => {
     expect(payslipLineKind("descuento", "Vision", "us")).toBe("dental_vision");
     expect(payslipLineKind("descuento", "RSU Offset", "us")).toBe("rsu_offset");
     expect(payslipLineKind("memo", "401(k) Employer Match", "us")).toBe("employer_401k_match");
-    expect(payslipLineKindJurisdiction("wages")).toBe("us");
-    expect(payslipLineKindJurisdiction("pension")).toBe("cl");
   });
 
   it("a label of the other jurisdiction fails", () => {

@@ -1,7 +1,7 @@
 import { isCcPaymentMerchant, isCcTraspasoDeudaMerchant, isCcUsdDebtAbonoMerchant } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { isCardDebtTransferLine, isCardPaymentLine, isDivisasAbonoPaymentLine } from "./ccPaymentLines.js";
+import { isCardDebtTransferLine, isCardPaymentLine } from "./ccPaymentLines.js";
 
 describe("ccPaymentLines", () => {
   it("recognizes payment merchants", () => {
@@ -25,12 +25,6 @@ describe("stored card payment lines", () => {
   it("throws on a line without a kind", () => {
     expect(() => isCardPaymentLine({ id: 7, kind: null })).toThrow(/cc_statement_lines 7/);
     expect(() => isCardDebtTransferLine({ id: 7, kind: "payment" })).toThrow(/cc_statement_lines 7/);
-  });
-
-  it("tells the divisas abono among payments by its wording", () => {
-    expect(isDivisasAbonoPaymentLine({ id: 1, kind: "card_payment", merchant: "ABONO DE DIVISAS" })).toBe(true);
-    expect(isDivisasAbonoPaymentLine({ id: 1, kind: "card_payment", merchant: "MONTO CANCELADO" })).toBe(false);
-    expect(isDivisasAbonoPaymentLine({ id: 1, kind: "card_refund", merchant: "ABONO DE DIVISAS" })).toBe(false);
   });
 
   it("every stored one-shot credit agrees with the payment wording the readers used to test", () => {

@@ -47,7 +47,7 @@ projection, and neither could a real person working abroad.
   triggers (hook `runIncomeRegimes398`).
 - `payroll_work_earnings` already stores US stubs: `jurisdiction` `us`, `pay_period` `biweekly`,
   `pay_date`, `w4_filing_status`, the EIN in `employer_rut` (migration 298); line kinds are
-  per jurisdiction (`payslipLineKinds.ts`, `payslipLineKindJurisdiction`).
+  per jurisdiction (`payslipLineKinds.ts`).
 - `payslipExpenseLines.ts` already classifies a US stub: federal, Social Security and Medicare →
   «Impuestos»; medical, dental, vision → «Salud»; 401(k) and HSA → savings.
 - US law lives in `usLegalParameters.ts` (`usTaxYear`, `usPercentageMethodWithholding`,
@@ -91,7 +91,7 @@ their US kinds, gross, deductions, net) and the year to date after it; the arith
 `usPayStub` had, rounded to the cent. `supplemental` is the check's bonus amount: the demo passes
 its March bonus, a regime passes 0 until bonuses are in scope (see Deferred).
 
-**Year to date** is read, not carried: `usPayrollYtdOnFile(ein, payDate)` (`usPayStubsOnFile.ts`,
+**Year to date** is read, not carried: `usPayrollYtdFromStubs(usPayStubsOfEmployer(ein, year), payDate)` (`usPayStubsOnFile.ts`,
 the stub loader the 1040 draft also reads) sums the employer's US stubs on file earlier in the pay
 date's year by the W-2 rule's roles (`usStubWageParts`, `usW2.ts`; `usPayrollYtdFromStubs`): FICA
 wages = gross − cafeteria, supplemental = supplemental pay plus any regular shortfall the pre-tax
@@ -156,7 +156,7 @@ the projection, as decided.
 
 1. **W1 — simulator extraction. Built.** `usSimulatedPayStub.ts` (`simulateUsPayStub`,
    `usPayrollYtdFromStubs`), `usPayStubsOnFile.ts` (`loadUsPayStubsOfYear`, moved out of the 1040
-   draft, and `usPayrollYtdOnFile`); `demoData/usPayroll.ts` calls the simulator. The rebuilt demo's
+   draft, and `usPayStubsOfEmployer`); `demoData/usPayroll.ts` calls the simulator. The rebuilt demo's
    US stubs (623 lines: labels, kinds, amounts) are identical to the build before; tests
    `usSimulatedPayStub.test.ts` (the year to date read back equals the one carried, through the
    wage base and the 401(k) limit) and `usPayStubsOnFile.test.ts` (by EIN, from stubs written

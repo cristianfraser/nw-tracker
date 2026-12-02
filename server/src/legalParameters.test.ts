@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   boletaRetentionRate,
-  igcMarginalRate,
   igcTax,
   iuscTax,
   monthlyGratificationClp,
@@ -12,19 +11,7 @@ import { f22Code170, f22Code305, f22IdentityViolations } from "./f22/identities.
 import { decemberReajuste, ipcReajuste, type OfficialIpcLookup } from "./siiOfficialIpc.js";
 import { mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 
-const UTA = 800_000;
-
 describe("legal parameters", () => {
-  it("gives the marginal IGC rate of every bracket, the 35 % and 40 % ones included", () => {
-    expect(igcMarginalRate(10 * UTA, UTA, 2026)).toBe(0);
-    expect(igcMarginalRate(100 * UTA, UTA, 2026)).toBe(0.304);
-    expect(igcMarginalRate(200 * UTA, UTA, 2026)).toBe(0.35);
-    expect(igcMarginalRate(400 * UTA, UTA, 2026)).toBe(0.4);
-    // AT2018–AT2020 stop at 35 %.
-    expect(igcMarginalRate(400 * UTA, UTA, 2019)).toBe(0.35);
-    expect(() => igcMarginalRate(UTA, UTA, 2017)).toThrow(/no table/);
-  });
-
   it("computes the monthly impuesto único with the income year's table in UTM", () => {
     expect(iuscTax(50 * 60_000, 60_000, 2025)).toBe(igcTax(50 * 60_000, 60_000, 2026));
   });

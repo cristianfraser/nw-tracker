@@ -3,7 +3,6 @@ import { db } from "./db.js";
 import {
   compositeTickerChanges,
   latestCompositePositionsBefore,
-  listCompositePositionsDates,
   loadCompositePositions,
   recordCompositePositions,
 } from "./watchlistCompositeHistory.js";
@@ -94,7 +93,7 @@ describe("recordCompositePositions", () => {
     expect(() =>
       recordCompositePositions({ ...base, positions_date: "01/10/2026", holdings: [{ ticker: "SPY", weight: 1 }] })
     ).toThrow(/positions date/);
-    expect(listCompositePositionsDates(BUCKET)).toEqual([]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM watchlist_composite_positions WHERE bucket_slug = ?`).get(BUCKET)).toEqual({ n: 0 });
   });
 
   it("finds the latest recorded basket before a date and names what entered and left", () => {
@@ -108,7 +107,6 @@ describe("recordCompositePositions", () => {
       { ticker: "SPYM", weight: 0.5 },
       { ticker: "AVDV", weight: 0.5 },
     ]);
-    expect(listCompositePositionsDates(BUCKET)).toEqual(["2026-09-30", "2026-10-02"]);
     expect(latestCompositePositionsBefore(BUCKET, "2026-09-30")).toBeNull();
     expect(latestCompositePositionsBefore(BUCKET, "2026-10-01")?.positions_date).toBe("2026-09-30");
     const previous = latestCompositePositionsBefore(BUCKET, "2026-10-05");

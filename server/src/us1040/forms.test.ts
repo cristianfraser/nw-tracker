@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { dualStatusStatement, usResidencyOfYear } from "./dualStatus.js";
-import { assertForm8949Row, form8949Box, form8949Rows, type Form8949Lot } from "./form8949.js";
+import { form8949Box, form8949Rows, type Form8949Lot } from "./form8949.js";
 import { form8960 } from "./form8960.js";
 import { assertF1040Identities, computeF1040Lines, f1040PrintedLine, f1040RoleOfPrintedLine, type F1040Inputs } from "./identities.js";
 import { qualifiedDividendsWorksheet } from "./qualifiedDividendsWorksheet.js";
@@ -84,7 +84,6 @@ describe("Form 8949", () => {
       expect.objectContaining({ term: "short_term", box: "A", acquired: "2024-07-01", proceeds: 650, cost: 600, gain: 50 }),
       expect.objectContaining({ term: "long_term", box: "D", acquired: "2024-05-01", proceeds: 1300, cost: 1000, gain: 300 }),
     ]);
-    for (const r of rows) assertForm8949Row(r);
     // A broker abroad: no 1099-B → C / F; a coin from 2025 → the digital-asset boxes I / L, C / F in 2024.
     expect(form8949Box("short_term", { reportedOn1099B: false, digitalAsset: false }, 2025)).toBe("C");
     expect(form8949Box("long_term", { reportedOn1099B: false, digitalAsset: false }, 2025)).toBe("F");
@@ -94,7 +93,6 @@ describe("Form 8949", () => {
     // Exactly one year is still short-term (held MORE than one year is long).
     expect(form8949Rows([lot({ sold: "2025-05-01", slices: [{ acquiredOn: "2024-05-01", units: 15, costUsd: 1600 }] })], 2025)[0]!.term).toBe("short_term");
     expect(() => form8949Rows([lot({ units: 16 })], 2025)).toThrow(/slices hold/);
-    expect(() => assertForm8949Row({ ...rows[0]!, gain: 1 })).toThrow(/h = 1/);
   });
 });
 

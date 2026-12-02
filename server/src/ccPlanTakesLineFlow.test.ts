@@ -20,7 +20,7 @@ import { setFlowNote } from "./flows/flowNotes.js";
 import { countPurchasesInBigGroup, createCcExpenseBigGroup, deleteCcExpenseBigGroup, setCcExpensePurchaseBigGroup } from "./ccExpenseBigGroups.js";
 import { createManualCcInstallmentPurchase, convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { listPlansForLineMatching, oneShotLinesSupersededAmong, oneShotLinesSupersededByPlans } from "./cards/purchases.js";
-import { billLinkedToKey, insertBillLink } from "./flows/flowLinks.js";
+import { billLinkPurchaseKey, insertBillLink } from "./flows/flowLinks.js";
 import { InputError } from "./inputError.js";
 import { planOneShotLinesSupersededByInstallmentPurchases, sourceLinesOfPlans } from "./ccCrossImportDedupe.js";
 import type { StatementDocumentsImportResult } from "./cards/statementLinePlanApply.js";
@@ -266,10 +266,10 @@ describe("a one-shot line its cuota plan replaces", () => {
     // The converted plan is keyed by its id.
     const total = planRows(plan.id).find((r) => r.line_role === "installment_purchase_total")!;
     expect(total.purchase_key).toBe(`installment:${plan.id}`);
-    expect(billLinkedToKey(total.purchase_key)).toBe(entry);
+    expect(billLinkPurchaseKey(entry)).toBe(total.purchase_key);
 
     deleteManualCcInstallmentPurchase(accountId, plan.id);
-    expect(billLinkedToKey(lineKey)).toBe(entry);
+    expect(billLinkPurchaseKey(entry)).toBe(lineKey);
   });
 
   it("undoing a conversion while a statement plan of the purchase is on file: the line keeps its flow, the statement plan its own", () => {
@@ -292,7 +292,7 @@ describe("a one-shot line its cuota plan replaces", () => {
 
     deleteManualCcInstallmentPurchase(accountId, plan.id);
 
-    expect(billLinkedToKey(resolveCcExpensePurchaseKey(line))).toBe(entry);
+    expect(billLinkPurchaseKey(entry)).toBe(resolveCcExpensePurchaseKey(line));
     const lineFlow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(line) as { flow_id: number }).flow_id;
     const keyOf = (f: number) => (db.prepare(`SELECT legacy_key FROM flows WHERE id = ?`).get(f) as { legacy_key: string }).legacy_key;
     expect(keyOf(lineFlow)).not.toBe(keyOf((db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE canonical_row_id = 'vitest-plan-flow-twin'`).get() as { flow_id: number }).flow_id));
@@ -330,7 +330,7 @@ describe("a statement close writing the plan (its cuota lines on file first)", (
 
     const id = planId(merchant);
     const total = planRows(id).find((r) => r.purchase_key.startsWith("installment-h:"))!;
-    expect(billLinkedToKey(total.purchase_key)).toBe(entry);
+    expect(billLinkPurchaseKey(entry)).toBe(total.purchase_key);
     expect(listPlansForLineMatching(accountId).find((p) => p.id === id)!.taken_renderings).toEqual([`${merchant}|42000`]);
   });
 });

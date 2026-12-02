@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { lineMoneyFromBuilderFields } from "./lineMoney.js";
 import {
-  allowedPurchaseMonthsForBill,
   billMonthFromSpentOn,
   displayAmountClp,
   findAmountMatchCandidates,
@@ -70,7 +69,6 @@ function expectation(
 
 describe("bill month vs purchase month window", () => {
   it("allows purchase months +0, +1, and +2 from bill month", () => {
-    expect(allowedPurchaseMonthsForBill("2024-05")).toEqual(["2024-05", "2024-06", "2024-07"]);
     expect(purchaseMonthOffsetFromBill("2024-05", "2024-05")).toBe(0);
     expect(purchaseMonthOffsetFromBill("2024-05", "2024-06")).toBe(1);
     expect(purchaseMonthOffsetFromBill("2024-05", "2024-07")).toBe(2);

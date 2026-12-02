@@ -3,7 +3,7 @@ import {
   CARD_LINE_KINDS,
   FLOW_KIND_CLASSES,
   FLOW_KINDS,
-  flowKindClass,
+  isFlowKindId,
   LEGACY_FLOW_KIND_MAP,
   type FlowKindId,
 } from "nw-tracker-contracts";
@@ -35,11 +35,11 @@ describe("flow kinds", () => {
   });
 
   it("every member of the runtime taxonomies maps onto a kind", () => {
-    for (const m of BROKERAGE_FLOW_KINDS) expect(flowKindClass(brokerage[m])).toBeTruthy();
-    for (const m of CRYPTO_MOVEMENT_KINDS) expect(flowKindClass(crypto[m])).toBeTruthy();
-    for (const m of CHECKING_INCOME_KINDS) expect(flowKindClass(checkingIncome[m])).toBeTruthy();
+    for (const m of BROKERAGE_FLOW_KINDS) expect(isFlowKindId(brokerage[m])).toBe(true);
+    for (const m of CRYPTO_MOVEMENT_KINDS) expect(isFlowKindId(crypto[m])).toBe(true);
+    for (const m of CHECKING_INCOME_KINDS) expect(isFlowKindId(checkingIncome[m])).toBe(true);
     for (const table of [movement, deposit, mortgage, income, lineRole]) {
-      for (const kind of Object.values(table)) expect(flowKindClass(kind)).toBeTruthy();
+      for (const kind of Object.values(table)) expect(isFlowKindId(kind)).toBe(true);
     }
   });
 
@@ -51,12 +51,8 @@ describe("flow kinds", () => {
   });
 
   it("spending with no card line has kinds of its own", () => {
-    expect(flowKindClass("purchase")).toBe("spending");
-    expect(flowKindClass("refund")).toBe("spending");
+    expect(FLOW_KINDS.find((k) => k.id === "purchase")?.class).toBe("spending");
+    expect(FLOW_KINDS.find((k) => k.id === "refund")?.class).toBe("spending");
     expect(CARD_LINE_KINDS as readonly string[]).not.toContain("purchase");
-  });
-
-  it("an unknown kind throws", () => {
-    expect(() => flowKindClass("shopping")).toThrow(/Unknown flow kind/);
   });
 });

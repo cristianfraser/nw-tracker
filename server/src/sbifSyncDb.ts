@@ -16,11 +16,6 @@ const upsertIpc = db.prepare(`
   ON CONFLICT(date) DO UPDATE SET ipc_index = excluded.ipc_index
 `);
 
-const upsertFx = db.prepare(`
-  INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, ?)
-  ON CONFLICT(date) DO UPDATE SET clp_per_usd = excluded.clp_per_usd
-`);
-
 const upsertFxBcentral = db.prepare(`
   INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)
   ON CONFLICT(date) DO UPDATE SET clp_per_usd = excluded.clp_per_usd
@@ -92,16 +87,6 @@ const insertFxIfMissing = db.prepare(`
 export function insertFxRowsIfMissing(rows: { date: string; clpPerUsd: number }[]): number {
   let n = 0;
   for (const r of rows) n += insertFxIfMissing.run(r.date, r.clpPerUsd).changes;
-  return n;
-}
-
-export function upsertFxRows(rows: { date: string; clpPerUsd: number }[], dryRun: boolean): number {
-  if (dryRun) return rows.length;
-  let n = 0;
-  for (const r of rows) {
-    upsertFx.run(r.date, r.clpPerUsd);
-    n++;
-  }
   return n;
 }
 

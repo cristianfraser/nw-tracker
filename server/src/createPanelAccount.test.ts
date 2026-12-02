@@ -3,7 +3,6 @@ import { db } from "./db.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { equityTickerForAccount } from "./brokerageEquityMtm.js";
 import { movementCreateSchemaForAccount } from "./movementUnitsPolicy.js";
-import { parsePanelAccountNotes } from "./panelAccountNotes.js";
 
 function accountRow(accountId: number) {
   return db
@@ -48,7 +47,6 @@ describe("createPanelAccount", () => {
       .toEqual({ n: 0 });
 
     const acc = accountRow(result.account_id);
-    expect(parsePanelAccountNotes(acc.notes)?.ticker).toBe("QQQ");
     expect(acc.bucket_slug).toBe(`brokerage_acciones__${slug}`);
     expect(movementCreateSchemaForAccount(acc)?.brokerage_flow_kinds).toBeDefined();
 

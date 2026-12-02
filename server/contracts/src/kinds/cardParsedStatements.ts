@@ -44,9 +44,6 @@ export const CARD_PARSED_STATEMENT_COLUMNS = [
   "is_duplicate_across_statements",
   "canonical_row_id",
   "row_id",
-  "matched_excel_row",
-  "match_confidence",
-  "mismatch_notes",
   "currency",
   "amount_usd",
   "amount_orig",
@@ -75,7 +72,7 @@ export type CardParsedStatementColumn = (typeof CARD_PARSED_STATEMENT_COLUMNS)[n
  */
 export const cardParsedStatementsKind = defineIngestKind({
   kind: "card.parsed_statements",
-  schema_version: 3,
+  schema_version: 4,
   description: "Every card statement a statement parser read, line by line, as the parser printed it.",
   ref: "read",
   payload: z

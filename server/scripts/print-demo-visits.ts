@@ -8,8 +8,7 @@ import Database from "better-sqlite3";
  * times, slowest endpoints) — admin tooling, meant for the Render shell (`npm run demo:visits`
  * from the repo root). The demo refuses `/api/usage/report` (it is public), so this is where its
  * usage is read. Read-only: never creates or migrates anything, and does not boot the app (no
- * db.ts import). A file the merged server has not opened yet still has the old
- * `demo_pageviews` counts instead of `usage_page_views`; both are read.
+ * db.ts import).
  *
  * Reads `DEMO_ANALYTICS_DB` (the persistent-disk SQLite file on the hosted demo, see
  * server/src/demoAnalytics.ts); unset → the local rehearsal file under server/data/.
@@ -112,16 +111,6 @@ if (tableExists("usage_page_views")) {
            WHERE visitor IS NOT NULL AND visitor NOT IN ${ownerVisitors}
            GROUP BY day, visitor
          ) GROUP BY pages ORDER BY pages`
-      )
-      .all()
-  );
-} else if (tableExists("demo_pageviews")) {
-  console.log("\nMost-visited pages (legacy counts)");
-  console.table(
-    db
-      .prepare(
-        `SELECT path, SUM(views) AS views, COUNT(DISTINCT day || visitor) AS visitors
-         FROM demo_pageviews GROUP BY path ORDER BY views DESC LIMIT 25`
       )
       .all()
   );

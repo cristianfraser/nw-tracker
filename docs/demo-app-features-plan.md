@@ -329,8 +329,8 @@ W-2 wages (1a), bank interest (2b), the standard deduction, Form 8959 and Schedu
 nothing else; a `first_year_full_resident` note drafts 2024 as a full resident year; the April
 loop computes the 1040 before the F22 (`generate.ts` ~799: `usAprilSettlementsFromTaxModule`
 then `aprilSettlementsFromTaxModule`); the tax-lot engine is long-only (`taxLots.ts`) with
-equity and crypto event sources; O1 left `optionAssignmentForStockMovement` /
-`…ForOptionMovement` ready for a lot reader.
+equity and crypto event sources; O1 left the `option_assignments` link table
+ready for a lot reader.
 
 ### R2 — the 1040 of a resident (research first; the readings to verify, sources quoted)
 
@@ -394,7 +394,7 @@ equity and crypto event sources; O1 left `optionAssignmentForStockMovement` /
 - **`optionTaxLotEvents.ts`** (pure, beside `equityTaxLotEvents.ts`): short lots — a sold
   contract opens a short lot at the premium; it closes on expiry (the premium a short-term gain
   on the expiry day), on a buy-back (premium − cost) or on assignment (the premium joins the
-  stock sale's proceeds: `optionAssignmentForStockMovement` adjusts the `stock_sell` event's
+  stock sale's proceeds: the `option_assignments` link adjusts the `stock_sell` event's
   proceeds; an exercised long put adds its premium to the shares' basis); long lots as equities.
   Every option gain is short-term (§1234; no §1256 for equity options). Fed into R2's Schedule D
   as 8949 rows; `foreignEquityAccounts` already excludes contract accounts.

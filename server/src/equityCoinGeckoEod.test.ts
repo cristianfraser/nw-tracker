@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   aggregateCoinGeckoPricesToUtcDaily,
   coingeckoIdForCryptoTicker,
-  mergeEodCloseSeriesPreferPrimary,
 } from "./equityCoinGeckoEod.js";
 
 describe("aggregateCoinGeckoPricesToUtcDaily", () => {
@@ -25,19 +24,6 @@ describe("aggregateCoinGeckoPricesToUtcDaily", () => {
       [Date.parse("2026-06-15T12:00:00Z"), 98],
     ]);
     expect(series.dates).toEqual(["2026-06-13", "2026-06-14", "2026-06-15"]);
-  });
-});
-
-describe("mergeEodCloseSeriesPreferPrimary", () => {
-  it("prefers primary closes on overlapping dates", () => {
-    const merged = mergeEodCloseSeriesPreferPrimary(
-      { dates: ["2026-06-14", "2026-06-15"], closes: [100, 110] },
-      { dates: ["2026-06-13", "2026-06-14"], closes: [80, 90] }
-    );
-    expect(merged).toEqual({
-      dates: ["2026-06-13", "2026-06-14", "2026-06-15"],
-      closes: [80, 100, 110],
-    });
   });
 });
 

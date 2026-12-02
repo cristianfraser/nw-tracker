@@ -5,7 +5,7 @@
  * run asked for its code is this run's, and the newest such mail wins (a retry mails a new code).
  * The mailbox polling is the generic `../email/codeMail.ts`.
  */
-import { CODE_MAIL_SLACK_MS, pickMailedCode, waitForMailedCode, type CodeMail } from "../email/codeMail.js";
+import { waitForMailedCode } from "../email/codeMail.js";
 
 export { CODE_MAIL_SLACK_MS, REUSED_CODE_ACCEPT_AFTER_MS, decodeTransfer, textPartOf, type CodeMail } from "../email/codeMail.js";
 
@@ -26,11 +26,6 @@ export function extractClaveUnicaCode(text: string): string | null {
 }
 
 const SPEC = { sender: CLAVE_UNICA_CODE_SENDER, subject: CLAVE_UNICA_CODE_SUBJECT, extractCode: extractClaveUnicaCode };
-
-/** The newest code mailed for a request made at `requestedAt`, or null while none has arrived. */
-export function pickClaveUnicaCode(mails: CodeMail[], requestedAt: Date, slackMs = CODE_MAIL_SLACK_MS): { code: string; receivedAt: Date } | null {
-  return pickMailedCode(SPEC, mails, requestedAt, slackMs);
-}
 
 /**
  * Poll the mailbox until the code for a request made at `requestedAt` arrives. Throws after

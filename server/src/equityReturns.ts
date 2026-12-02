@@ -44,13 +44,6 @@ function dividendEventsForAccount(accountId: number): FlowEvent[] {
   return out;
 }
 
-/** Σ reference CLP of all dividends received (`dividend_payout` transfers). Informational. */
-export function totalDividendsClpForAccount(accountId: number): number {
-  let sum = 0;
-  for (const e of dividendEventsForAccount(accountId)) sum += e.amt;
-  return sum;
-}
-
 /**
  * Σ of the dividends received in `unit`, each at its own day's rate (its own amount in the currency
  * it was paid in); with `throughYmd`, only those paid on or before that day.

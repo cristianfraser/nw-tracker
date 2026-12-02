@@ -11,7 +11,6 @@ import {
   REAL_ESTATE_LINKABLE_KINDS,
 } from "./realEstateExpenseMerchants.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
-import { addCalendarMonths } from "nw-tracker-contracts";
 import {
   BILL_LINK_REJECTIONS_SQL,
   BILL_LINKS_SQL,
@@ -124,19 +123,6 @@ export function billMonthFromSpentOn(spentOn: string): string {
 export function purchaseMonthForLine(line: FlowCcExpenseLineRow): string {
   if (line.purchase_on) return monthKeyFromYmd(line.purchase_on);
   return line.purchase_month || line.expense_month;
-}
-
-/** Calendar months from bill month through +2 where the card charge may appear. */
-export function allowedPurchaseMonthsForBill(billMonth: string): string[] {
-  const months: string[] = [];
-  for (
-    let delta = REAL_ESTATE_LINK_PURCHASE_MONTH_OFFSET_MIN;
-    delta <= REAL_ESTATE_LINK_PURCHASE_MONTH_OFFSET_MAX;
-    delta++
-  ) {
-    months.push(addCalendarMonths(billMonth, delta));
-  }
-  return months;
 }
 
 /** Months between bill month and purchase month; null if outside the allowed forward window. */

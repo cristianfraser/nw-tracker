@@ -16,20 +16,3 @@ export function recordContributionPeriods(movementId: number, periods: readonly 
     insert.run(movementId, p);
   }
 }
-
-export type PeriodContribution = { movement_id: number; account_id: number; amount: number; occurred_on: string; periods: string[] };
-
-/** The contributions that pay a month, on any account, with every month each one pays. */
-export function contributionsForPeriod(periodMonth: string): PeriodContribution[] {
-  const rows = db
-    .prepare(
-      `SELECT m.id AS movement_id, COALESCE(m.account_id, m.to_account_id) AS account_id, m.amount, m.occurred_on,
-              (SELECT group_concat(p2.period_month) FROM pension_contribution_periods p2 WHERE p2.movement_id = m.id) AS periods
-         FROM pension_contribution_periods p
-         JOIN movements m ON m.id = p.movement_id
-        WHERE p.period_month = ?
-        ORDER BY m.occurred_on, m.id`
-    )
-    .all(periodMonth) as (Omit<PeriodContribution, "periods"> & { periods: string })[];
-  return rows.map((r) => ({ ...r, periods: r.periods.split(",").sort() }));
-}

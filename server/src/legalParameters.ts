@@ -47,13 +47,6 @@ export function igcTax(baseClp: number, utaClp: number, taxYear: number): number
   return Math.max(0, baseClp * row.rate - row.rebajaUta * utaClp);
 }
 
-/** The marginal IGC rate of a yearly base (0 for a base of 0 or less). */
-export function igcMarginalRate(baseClp: number, utaClp: number, taxYear: number): number {
-  igcTableForTaxYear(taxYear);
-  if (baseClp <= 0) return 0;
-  return igcBracket(baseClp, utaClp, taxYear).rate;
-}
-
 /**
  * Impuesto único de segunda categoría on a month's taxable amount, unrounded: the annual table's
  * factors in UTM of the month, in force for the income year (the AT is the year after).

@@ -7,7 +7,7 @@
 import type { Database } from "better-sqlite3";
 import { db } from "../db.js";
 import { expenseKeySql } from "../expenseKeys.js";
-import { keyTarget, TARGET_WHERE, targetParams } from "./flowKeyedAssignments.js";
+import { keyTarget, targetParams } from "./flowKeyedAssignments.js";
 import { loanCarryingPartsSql, loanPrincipalPartsSql } from "./loanPaymentParts.js";
 
 /**
@@ -67,16 +67,6 @@ export function billLinkPurchaseKey(entryId: number, dbHandle: Database = db): s
     | { purchase_key: string }
     | undefined;
   return row?.purchase_key ?? null;
-}
-
-/** The bill the purchase a key names is linked to, if any. */
-export function billLinkedToKey(purchaseKey: string, dbHandle: Database = db): number | null {
-  const at = keyTarget(purchaseKey, false, dbHandle);
-  if (!at) return null;
-  const row = dbHandle
-    .prepare(`SELECT counterpart_entry_id AS e FROM flow_links WHERE kind = 'bill' AND ${TARGET_WHERE}`)
-    .get(...targetParams(at)) as { e: number } | undefined;
-  return row?.e ?? null;
 }
 
 /** Unlinks a bill from its purchase (no refusal recorded). */

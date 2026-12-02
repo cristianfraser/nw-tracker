@@ -113,9 +113,3 @@ export function accountChartInactive(accountId: number): boolean {
   if (!closing.length) return false;
   return chartInactiveFromMonthlyClosingAsc(closing, CHART_TRAILING_ZERO_MONTHS_KEPT);
 }
-
-/** Nav bucket/group is inactive when every account in the subtree is inactive (empty → inactive). */
-export function navBucketChartInactive(accountIds: readonly number[]): boolean {
-  if (!accountIds.length) return true;
-  return accountIds.every((id) => accountChartInactive(id));
-}

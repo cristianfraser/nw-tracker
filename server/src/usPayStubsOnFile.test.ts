@@ -8,8 +8,8 @@ import { employmentPayslipsKind, type UsPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
 import { overrideFxDaily } from "./test/fxDailyFixture.js";
-import { usPayrollYtdOnFile } from "./usPayStubsOnFile.js";
-import { emptyUsPayrollYtd, simulateUsPayStub, type SimulatedUsPayStub, type UsPayElections } from "./usSimulatedPayStub.js";
+import { usPayStubsOfEmployer } from "./usPayStubsOnFile.js";
+import { emptyUsPayrollYtd, simulateUsPayStub, usPayrollYtdFromStubs, type SimulatedUsPayStub, type UsPayElections } from "./usSimulatedPayStub.js";
 
 const PREFIX = "vitest-us-ytd/";
 const ELECTIONS: UsPayElections = { w4: "single", retirement401kRate: 0.06, employerMatchRate: 0.04, medical: 120, dentalVision: 15, hsa: 50 };
@@ -41,6 +41,11 @@ function simulate(annualSalary: number, dates: readonly string[]): SimulatedUsPa
     ytd = s.ytd;
     return s;
   });
+}
+
+/** The year to date a stub of the employer with `ein` paid on `payDate` starts from. */
+function usPayrollYtdOnFile(ein: string, payDate: string) {
+  return usPayrollYtdFromStubs(usPayStubsOfEmployer(ein, Number(payDate.slice(0, 4))), payDate);
 }
 
 describe("the US year to date on file", () => {

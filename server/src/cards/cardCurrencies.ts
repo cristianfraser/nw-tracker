@@ -87,13 +87,6 @@ export function cardStreams(accountId: number): CardStream[] {
   ];
 }
 
-/** The card's stream in `currency` (a currency none of its streams is in throws). */
-export function cardStreamIn(accountId: number, currency: string): CardStream {
-  const stream = cardStreams(accountId).find((s) => s.currency === currency);
-  if (!stream) throw new Error(`Account ${accountId}: the card has no ${currency.toUpperCase()} stream`);
-  return stream;
-}
-
 const stmtStatementCurrencies = db.prepare(`SELECT DISTINCT currency FROM cc_statements WHERE account_id = ?`);
 
 /**

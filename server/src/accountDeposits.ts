@@ -442,11 +442,3 @@ function sumDepositEvents(events: DepositInflowEvent[]): number {
 export function totalDisplayDepositsClpForAccount(accountId: number): number {
   return sumDepositEvents(getMergedDisplayDepositInflowEventsForAccount(accountId));
 }
-
-/**
- * Summary “Depositado”: personal capital, the same timeline the chart's aportes line and the
- * dashboard's deposits read — the APV-A state bonus is not your money in any of them.
- */
-export function pocketDepositsClpForAccount(accountId: number): number {
-  return totalDisplayDepositsClpForAccount(accountId);
-}

@@ -77,21 +77,6 @@ export async function fetchCoinGeckoRecentDailyCloses(ticker: string, days = 30)
   return aggregateCoinGeckoPricesToUtcDaily(j.prices!);
 }
 
-export function mergeEodCloseSeriesPreferPrimary(
-  primary: EodCloseSeries,
-  fallback: EodCloseSeries
-): EodCloseSeries {
-  const byDate = new Map<string, number>();
-  for (let i = 0; i < fallback.dates.length; i++) {
-    byDate.set(fallback.dates[i]!, fallback.closes[i]!);
-  }
-  for (let i = 0; i < primary.dates.length; i++) {
-    byDate.set(primary.dates[i]!, primary.closes[i]!);
-  }
-  const dates = [...byDate.keys()].sort();
-  return { dates, closes: dates.map((d) => byDate.get(d)!) };
-}
-
 /** Full public-API history (365 calendar days). */
 export async function fetchCoinGeckoMaxDailyCloses(ticker: string): Promise<EodCloseSeries> {
   return fetchCoinGeckoRecentDailyCloses(ticker, 365);

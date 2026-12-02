@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { accountChartInactive, navBucketChartInactive } from "./accountChartInactive.js";
+import { accountChartInactive } from "./accountChartInactive.js";
 
 describe("accountChartInactive", () => {
-  it("navBucketChartInactive mirrors per-account inactivity", () => {
-    expect(navBucketChartInactive([])).toBe(true);
+  it("a live card account is active", () => {
     const active = db
       .prepare(
         `SELECT id FROM accounts
@@ -12,7 +11,6 @@ describe("accountChartInactive", () => {
       )
       .get() as { id: number };
     expect(accountChartInactive(active.id)).toBe(false);
-    expect(navBucketChartInactive([active.id])).toBe(false);
   });
 });
 

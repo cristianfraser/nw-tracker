@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   normalizeRacionalListRowKey,
+  type RacionalScrapedRow,
   parseRacionalAmount,
   parseRacionalDetail,
   parseRacionalLiquidationDetail,
@@ -8,9 +9,15 @@ import {
   racionalMovementKind,
   racionalMovementTicker,
   racionalMovementTimestamp,
-  racionalRowToMovement,
   racionalRowToMovements,
 } from "./movements.js";
+
+/** The one movement a row describes (the test rows are all single-movement rows). */
+function oneMovement(row: RacionalScrapedRow) {
+  const movements = racionalRowToMovements(row);
+  expect(movements).toHaveLength(1);
+  return movements[0]!;
+}
 
 /**
  * Fixtures follow the app's purchase row and detail view word for word, with synthetic figures
@@ -56,7 +63,7 @@ describe("racionalMovements", () => {
 
   it("reads a dividend's paying instrument out of its id", () => {
     // The list row is only ever "Dividendo"; the id is what names the holding.
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Dividendo",
       amount: "US$2,13",
       movement_id: DIVIDEND_ID,
@@ -81,7 +88,7 @@ describe("racionalMovements", () => {
   });
 
   it("builds the real SLV purchase", () => {
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Compra SLV",
       amount: "US$1.250,00",
       movement_id: SLV_ID,
@@ -102,11 +109,11 @@ describe("racionalMovements", () => {
   it("records a trade listed without its share count as incomplete instead of refusing the row", () => {
     // Refusing is the importer's call, and only for a trade it would have to WRITE — one the
     // ledger already holds needs nothing from its detail view (racionalMovementsImport.test.ts).
-    const never = racionalRowToMovement({ title: "Compra SLV", amount: "US$1.250,00", movement_id: SLV_ID });
+    const never = oneMovement({ title: "Compra SLV", amount: "US$1.250,00", movement_id: SLV_ID });
     expect(never.units).toBeNull();
     expect(never.incomplete).toBe("share count unknown — the crawl never opened its detail view");
 
-    const unopened = racionalRowToMovement({
+    const unopened = oneMovement({
       title: "Compra VTSYN",
       amount: "US$10,00",
       day: "02/07",
@@ -120,14 +127,14 @@ describe("racionalMovements", () => {
       "share count unknown — the crawl could not open its detail view (not among the 10 rendered rows)"
     );
 
-    const opened = racionalRowToMovement({ title: "Compra SLV", amount: "US$1.250,00", movement_id: SLV_ID, detail: SLV_DETAIL });
+    const opened = oneMovement({ title: "Compra SLV", amount: "US$1.250,00", movement_id: SLV_ID, detail: SLV_DETAIL });
     expect(opened.incomplete).toBeNull();
     // A cash row never needs its detail view.
-    expect(racionalRowToMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2099-07-02" }).incomplete).toBeNull();
+    expect(oneMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2099-07-02" }).incomplete).toBeNull();
   });
 
   it("marks a dividend without a paying instrument incomplete, and refuses an inconsistent crawl flag", () => {
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Dividendo",
       amount: "US$1,00",
       occurred_on: "2099-07-02",
@@ -140,13 +147,13 @@ describe("racionalMovements", () => {
       "paying instrument unknown — the crawl could not open its detail view (the list changed under the click)"
     );
     expect(() =>
-      racionalRowToMovement({ title: "Compra VTSYN", amount: "US$10,00", occurred_on: "2099-07-02", detail_status: "unopened", detail: "Compraste …" })
+      oneMovement({ title: "Compra VTSYN", amount: "US$10,00", occurred_on: "2099-07-02", detail_status: "unopened", detail: "Compraste …" })
     ).toThrow(/flagged unopened but carries a detail text/);
   });
 
   it("refuses a trade whose list and detail tickers disagree", () => {
     expect(() =>
-      racionalRowToMovement({
+      oneMovement({
         title: "Compra VEA",
         amount: "US$1.250,00",
         movement_id: SLV_ID,
@@ -156,7 +163,7 @@ describe("racionalMovements", () => {
   });
 
   it("parses a cash deposit without touching the detail path", () => {
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Depósito",
       amount: "$3.000.000",
       movement_id: "uid_2026-07-02T12:00:00.000Z_3000000",
@@ -168,7 +175,7 @@ describe("racionalMovements", () => {
   it("uses the list's own date and kind class for a row the crawl never opened", () => {
     // Racional rows carry no href, so an id costs a click — a cash row is identified entirely
     // from the list: `.movement-type` class plus the day joined to its «Año NNNN» separator.
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Depósito",
       amount: "$3.000.000",
       occurred_on: "2026-07-02",
@@ -179,7 +186,7 @@ describe("racionalMovements", () => {
   });
 
   it("prefers the class over the printed label, and still needs one of date or id", () => {
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Algo Que No Conocemos",
       amount: "US$5,00",
       occurred_on: "2026-07-02",
@@ -187,7 +194,7 @@ describe("racionalMovements", () => {
     });
     expect(m.kind).toBe("dividend");
     expect(() =>
-      racionalRowToMovement({ title: "Depósito", amount: "$1.000" })
+      oneMovement({ title: "Depósito", amount: "$1.000" })
     ).toThrow(/neither a date nor a movement id/);
   });
 });
@@ -209,7 +216,7 @@ describe("racionalMovements — dividend records", () => {
   };
 
   it("takes a dividend row's id and instrument from its own record and carries the breakdown", () => {
-    const m = racionalRowToMovement({
+    const m = oneMovement({
       title: "Dividendo",
       amount: "US$2,34",
       occurred_on: "2026-09-18",
@@ -229,10 +236,10 @@ describe("racionalMovements — dividend records", () => {
 
   it("refuses a record whose net is not the row's printed amount, or attached to a non-dividend", () => {
     expect(() =>
-      racionalRowToMovement({ title: "Dividendo", amount: "US$2,75", occurred_on: "2026-09-18", kind_class: "dividends", dividend: record })
+      oneMovement({ title: "Dividendo", amount: "US$2,75", occurred_on: "2026-09-18", kind_class: "dividends", dividend: record })
     ).toThrow(/prints 2\.75 usd but its dividend record .* credited 2\.34/);
     expect(() =>
-      racionalRowToMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2026-09-18", kind_class: "contribution", dividend: record })
+      oneMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2026-09-18", kind_class: "contribution", dividend: record })
     ).toThrow(/carries a dividend record but is a deposit/);
   });
 });
@@ -317,8 +324,6 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
       movement_id: "2097-10-19|withdrawal|2640000#caja",
       incomplete: null,
     });
-    // The single-movement reader refuses a row that is several.
-    expect(() => racionalRowToMovement(retiroRow)).toThrow(/decodes to 2 movements/);
     // Once the money landed the row reads `withdrawal`: the same movements.
     expect(racionalRowToMovements({ ...retiroRow, kind_class: "withdrawal", status: "complete" })).toEqual(movements);
   });
@@ -342,7 +347,7 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     expect(bank).toHaveLength(1);
     expect(bank[0]).toMatchObject({ kind: "withdrawal", amount: 1000000, currency: "clp", incomplete: null });
 
-    const unopened = racionalRowToMovement({
+    const unopened = oneMovement({
       ...retiroRow,
       detail: null,
       detail_status: "unopened",
@@ -353,7 +358,7 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
       "whether it liquidated a portfolio or paid a bank account unknown — the crawl could not open its detail view (the list changed under the click)"
     );
     // A Retiro staged before the crawl opened withdrawals (no detail, no flag) is just as undecided.
-    expect(racionalRowToMovement({ title: "Retiro", amount: "$1.000", occurred_on: "2097-10-19" }).incomplete).toMatch(
+    expect(oneMovement({ title: "Retiro", amount: "$1.000", occurred_on: "2097-10-19" }).incomplete).toMatch(
       /^whether it liquidated a portfolio .* the crawl never opened its detail view$/
     );
   });
@@ -366,6 +371,6 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     expect(normalizeRacionalListRowKey("2026-10-20|pending-withdrawal|$1.234.567")).toBe("2026-10-20|withdrawal|$1.234.567");
     expect(normalizeRacionalListRowKey(pending)).toBe(pending);
     // The class decides the kind with its state stripped; «Comisión» rows carry `commissions`.
-    expect(racionalRowToMovement({ title: "Comisión", amount: "$2.579", occurred_on: "2097-10-19", kind_class: "commissions" }).kind).toBe("fee");
+    expect(oneMovement({ title: "Comisión", amount: "$2.579", occurred_on: "2097-10-19", kind_class: "commissions" }).kind).toBe("fee");
   });
 });

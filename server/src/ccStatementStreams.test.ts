@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
-import { cardStreamIn, cardStreams } from "./cards/cardCurrencies.js";
+import { cardStreams } from "./cards/cardCurrencies.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
   debtFrameFxDateIso,
@@ -24,6 +24,12 @@ import { roundToCurrency } from "./displayUnits.js";
  * a statement's facturado by one rule in every stream, the open month per stream and the one reader
  * of header payments. Every card here is a temporary master of its own.
  */
+
+function streamIn(accountId: number, currency: string) {
+  const stream = cardStreams(accountId).find((s) => s.currency === currency);
+  if (!stream) throw new Error(`Account ${accountId}: the card has no ${currency.toUpperCase()} stream`);
+  return stream;
+}
 
 const LAST4 = "7402";
 const KEY = "vitest-statement-streams";
@@ -107,8 +113,7 @@ describe("cardStreams", () => {
       ["usd", false],
       ["eur", false],
     ]);
-    expect(cardStreamIn(id, "eur")).toEqual({ accountId: id, currency: "eur", frame: false });
-    expect(() => cardStreamIn(id, "gbp")).toThrow(/no GBP stream/);
+    expect(streamIn(id, "eur")).toEqual({ accountId: id, currency: "eur", frame: false });
   });
 });
 
@@ -129,14 +134,14 @@ describe("streamStatementFacturado: one rule for every stream", () => {
   it("a statement that prints its total bills it, in either stream", () => {
     const clp = insertStatement(accountId, { source: "vitest streams clp.pdf", ...period, currency: "clp", monto: 10_000 });
     const usd = insertStatement(accountId, { source: "vitest streams usd.pdf", ...period, currency: "usd", monto: 44 });
-    expect(streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
       currency: "clp",
       amount: 10_000,
       frame: 10_000,
     });
     const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
     expect(rate).toBeGreaterThan(0);
-    expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
       currency: "usd",
       amount: 44,
       frame: roundToCurrency(44 * rate, "clp"),
@@ -154,12 +159,12 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     insertLine(usd, { date: "05/09/2026", merchant: "NOTA DE CREDITO", amount: -3, currency: "usd" });
     insertLine(usd, { date: "09/09/2026", merchant: "MONTO CANCELADO", amount: -50, currency: "usd" });
 
-    expect(streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
       currency: "clp",
       amount: 7_000,
       frame: 7_000,
     });
-    const usdBilled = streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd));
+    const usdBilled = streamStatementFacturado(streamIn(accountId, "usd"), statementRow(accountId, usd));
     expect(usdBilled.amount).toBe(30.52);
     const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
     expect(usdBilled.frame).toBe(roundToCurrency(30.52 * rate, "clp"));
@@ -171,7 +176,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     // The previous facturación's payment is no part of what this one billed.
     insertLine(usd, { date: "06/09/2026", merchant: "MONTO CANCELADO", amount: -20, currency: "usd" });
     const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
-    expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
       currency: "usd",
       amount: -50,
       frame: roundToCurrency(-50 * rate, "clp"),
@@ -179,7 +184,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     const clp = insertStatement(accountId, { source: "vitest streams clp.pdf", ...period, currency: "clp" });
     insertLine(clp, { date: "04/09/2026", merchant: "NOTA DE CREDITO", amount: -9_000, currency: "clp" });
     insertLine(clp, { date: "08/09/2026", merchant: "SUPERMERCADO VITEST", amount: 4_000, currency: "clp" });
-    expect(streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
       currency: "clp",
       amount: -5_000,
       frame: -5_000,
@@ -193,18 +198,18 @@ describe("streamStatementFacturado: one rule for every stream", () => {
   it("a statement with no billing line of its own and no plan reads null, and a statement of another stream throws", () => {
     const usd = insertStatement(accountId, { source: "vitest streams usd.pdf", ...period, currency: "usd" });
     insertLine(usd, { date: "09/09/2026", merchant: "MONTO CANCELADO", amount: -50, currency: "usd" });
-    expect(streamStatementFacturado(cardStreamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "usd"), statementRow(accountId, usd))).toEqual({
       currency: "usd",
       amount: null,
       frame: null,
     });
     const clp = insertStatement(accountId, { source: "vitest streams clp.pdf", ...period, currency: "clp" });
-    expect(streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
+    expect(streamStatementFacturado(streamIn(accountId, "clp"), statementRow(accountId, clp))).toEqual({
       currency: "clp",
       amount: null,
       frame: null,
     });
-    expect(() => streamStatementFacturado(cardStreamIn(accountId, "clp"), statementRow(accountId, usd))).toThrow(/not in the CLP stream/);
+    expect(() => streamStatementFacturado(streamIn(accountId, "clp"), statementRow(accountId, usd))).toThrow(/not in the CLP stream/);
   });
 });
 

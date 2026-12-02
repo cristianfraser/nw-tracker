@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   assetGroupBySlug,
   dashboardBucketForAssetGroupSlug,
-  isLeafAssetGroupSlug,
   leafAssetGroupIdForKindSlug,
   leafAssetGroupIdsUnder,
-  leafAssetGroupSlugsUnder,
   leafAssetGroupSlugForKindSlug,
   listAccountsForBucketSlug,
 } from "./assetGroupTree.js";
@@ -14,12 +12,8 @@ import { accountKindSlugForAccountId } from "./accountBucket.js";
 describe("assetGroupTree", () => {
   it("has nested brokerage leaves after migration", () => {
     expect(assetGroupBySlug("brokerage_acciones")).toBeTruthy();
-    expect(isLeafAssetGroupSlug("brokerage_acciones")).toBe(false);
-    expect(isLeafAssetGroupSlug("brokerage")).toBe(false);
     const leaves = leafAssetGroupIdsUnder("brokerage");
     expect(leaves.length).toBeGreaterThanOrEqual(3);
-    const leafSlugs = leafAssetGroupSlugsUnder("brokerage");
-    expect(leafSlugs.some((s) => s.startsWith("brokerage_acciones__"))).toBe(true);
   });
 
   it("walks asset_groups tree to dashboard parent buckets", () => {

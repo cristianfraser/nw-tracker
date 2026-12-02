@@ -4,7 +4,6 @@ import {
   fintualPriorEveningUnresolved,
   fintualPublishLagsPollCalendarDay,
   isFintualFundPublishDay,
-  isLastDayOfChileHolidayStreak,
   isLastDayOfChileNonBusinessBlock,
   resolveFintualPublishYmd,
 } from "./fintualPublishDate.js";
@@ -28,8 +27,6 @@ describe("fintualPublishDate", () => {
   it("treats last day of a holiday streak as a publish day, not mid-streak", () => {
     expect(isChileHoliday("2026-04-03")).toBe(true);
     expect(isChileHoliday("2026-04-04")).toBe(true);
-    expect(isLastDayOfChileHolidayStreak("2026-04-03")).toBe(false);
-    expect(isLastDayOfChileHolidayStreak("2026-04-04")).toBe(true);
     expect(isFintualFundPublishDay("2026-04-03")).toBe(false);
     // Fri–Sat holidays, then Sunday — poll/stale on last non-business day (Sunday).
     expect(isFintualFundPublishDay("2026-04-04")).toBe(false);

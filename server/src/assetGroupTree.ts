@@ -55,11 +55,6 @@ export function isLeafAssetGroupId(groupId: number): boolean {
   return row.c === 0;
 }
 
-export function isLeafAssetGroupSlug(slug: string): boolean {
-  const g = assetGroupBySlug(slug);
-  return g != null && isLeafAssetGroupId(g.id);
-}
-
 /** All asset_group ids in the subtree rooted at `rootSlug` (includes root). */
 export function assetGroupIdsInSubtree(rootSlug: string): number[] {
   const root = assetGroupBySlug(rootSlug);
@@ -82,16 +77,6 @@ export function assetGroupIdsInSubtree(rootSlug: string): number[] {
 export function leafAssetGroupIdsUnder(rootSlug: string): number[] {
   const ids = assetGroupIdsInSubtree(rootSlug);
   return ids.filter((id) => isLeafAssetGroupId(id));
-}
-
-export function leafAssetGroupSlugsUnder(rootSlug: string): string[] {
-  const ids = leafAssetGroupIdsUnder(rootSlug);
-  if (ids.length === 0) return [];
-  const ph = ids.map(() => "?").join(",");
-  const rows = db
-    .prepare(`SELECT slug FROM asset_groups WHERE id IN (${ph}) ORDER BY sort_order, id`)
-    .all(...ids) as { slug: string }[];
-  return rows.map((r) => r.slug);
 }
 
 /** Cash & equivalents sub-buckets (migration 078). */

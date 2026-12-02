@@ -62,10 +62,6 @@ const stmtLatestBefore = db.prepare(
   `SELECT positions_date FROM watchlist_composite_positions
    WHERE bucket_slug = ? AND positions_date < ? ORDER BY positions_date DESC LIMIT 1`
 );
-const stmtListDates = db.prepare(
-  `SELECT positions_date FROM watchlist_composite_positions WHERE bucket_slug = ? ORDER BY positions_date`
-);
-
 function normalizeHoldings(holdings: CompositePositionHolding[]): CompositePositionHolding[] {
   const byTicker = new Map<string, number>();
   for (const h of holdings) {
@@ -91,10 +87,6 @@ export function loadCompositePositions(
   if (!row) return null;
   const holdings = stmtHoldings.all(bucketSlug, positionsDate) as CompositePositionHolding[];
   return { ...row, holdings };
-}
-
-export function listCompositePositionsDates(bucketSlug: string): string[] {
-  return (stmtListDates.all(bucketSlug) as { positions_date: string }[]).map((r) => r.positions_date);
 }
 
 /** The latest recorded basket strictly before `positionsDate`, or null when it is the first. */

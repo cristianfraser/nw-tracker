@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { contributionsForPeriod, recordContributionPeriods } from "./pensionContributionPeriods.js";
+import { recordContributionPeriods } from "./pensionContributionPeriods.js";
 
 const NOTE = "vitest-contribution-periods";
 
@@ -12,22 +12,25 @@ function contribution(amount: number, day: string): number {
   );
 }
 
+function periodsOf(movementId: number): string[] {
+  return (db.prepare(`SELECT period_month FROM pension_contribution_periods WHERE movement_id = ? ORDER BY period_month`).all(movementId) as { period_month: string }[]).map(
+    (r) => r.period_month
+  );
+}
+
 describe("pension contribution periods", () => {
   afterEach(() => {
     db.prepare(`DELETE FROM movements WHERE note = ?`).run(NOTE);
   });
 
-  it("a contribution that pays two months is each month's, and lists both", () => {
+  it("a contribution that pays two months records both, once each", () => {
     const one = contribution(100, "2099-02-10");
     const two = contribution(250, "2099-03-06");
     recordContributionPeriods(one, ["2099-01"]);
     recordContributionPeriods(two, ["2099-01", "2099-02"]);
     recordContributionPeriods(two, ["2099-02"]);
-    expect(contributionsForPeriod("2099-01").map((c) => [c.movement_id, c.amount, c.periods])).toEqual([
-      [one, 100, ["2099-01"]],
-      [two, 250, ["2099-01", "2099-02"]],
-    ]);
-    expect(contributionsForPeriod("2099-02").map((c) => c.movement_id)).toEqual([two]);
+    expect(periodsOf(one)).toEqual(["2099-01"]);
+    expect(periodsOf(two)).toEqual(["2099-01", "2099-02"]);
   });
 
   it("refuses a malformed month or no month", () => {
@@ -40,6 +43,6 @@ describe("pension contribution periods", () => {
     const id = contribution(100, "2099-02-10");
     recordContributionPeriods(id, ["2099-01"]);
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
-    expect(contributionsForPeriod("2099-01")).toEqual([]);
+    expect(periodsOf(id)).toEqual([]);
   });
 });

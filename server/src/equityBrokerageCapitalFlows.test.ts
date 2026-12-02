@@ -9,7 +9,7 @@ import {
   loadForeignCashCapitalSortFlows,
   type EquityCapitalSortFlow,
 } from "./equityBrokerageCapitalFlows.js";
-import { totalDividendsClpForAccount } from "./equityReturns.js";
+import { totalDividendsInUnitForAccount } from "./equityReturns.js";
 import { referenceAmountAtMid } from "./rates.js";
 
 const FIXTURE_USD = "vitest-equity-cap-usd";
@@ -121,7 +121,7 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     const events = marchEvents();
     expect(events).toHaveLength(1);
     expect(events[0]!.amt).toBe(-1530);
-    expect(totalDividendsClpForAccount(stockId)).toBeCloseTo(1530, 0);
+    expect(totalDividendsInUnitForAccount(stockId, "clp")).toBeCloseTo(1530, 0);
 
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(divId);
   });

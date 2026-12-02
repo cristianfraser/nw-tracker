@@ -1,10 +1,10 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
+  insertFxRowsIfMissing,
   maxFxBcentralDateOnOrBefore,
   maxFxDateOnOrBefore,
   upsertFxBcentralRows,
-  upsertFxRows,
 } from "./sbifSyncDb.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -18,7 +18,8 @@ afterEach(() => {
 
 describe("sbifSyncDb FX tables", () => {
   it("writes Yahoo and BCentral rows to separate tables", () => {
-    upsertFxRows([{ date: "2026-06-05", clpPerUsd: 910.29 }], false);
+    db.exec("DELETE FROM fx_daily"); // the write-once insert keeps a row already on file
+    insertFxRowsIfMissing([{ date: "2026-06-05", clpPerUsd: 910.29 }]);
     upsertFxBcentralRows([{ date: "2026-06-05", clpPerUsd: 894.99 }], false);
 
     const yahoo = db

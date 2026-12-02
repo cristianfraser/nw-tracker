@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDaysIso } from "nw-tracker-contracts";
+import { totalDisplayDepositsClpForAccount } from "./accountDeposits.js";
 import { accountRowForId } from "./accountRowForMovement.js";
 import { accountUsesEquityMtm } from "./brokerageEquityMtm.js";
-import { pocketDepositsClpForAccount } from "./accountDeposits.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
-import { totalDividendsClpForAccount } from "./equityReturns.js";
+import { totalDividendsInUnitForAccount } from "./equityReturns.js";
 import { registerInstrument } from "./marketSymbols.js";
 import { insertMovement } from "./movementWrites.js";
 import { validateMovementCreate } from "./movementUnitsPolicy.js";
@@ -144,10 +144,10 @@ describe("getAccountValuationTimeseries deposit lines", () => {
 
   it("equity MTM chart deposit line tracks pocket deposits; DRIP dividends net to zero", () => {
     expect(accountUsesEquityMtm(stockId)).toBe(true);
-    expect(totalDividendsClpForAccount(stockId)).toBe(DIVIDEND);
+    expect(totalDividendsInUnitForAccount(stockId, "clp")).toBe(DIVIDEND);
     // The dividend leaves the stock and the same pesos come back as the DRIP buy: only the
     // first buy is capital put in.
-    expect(pocketDepositsClpForAccount(stockId)).toBe(BUY);
+    expect(totalDisplayDepositsClpForAccount(stockId)).toBe(BUY);
 
     const ts = getAccountValuationTimeseries(stockId, "clp");
     const acc = ts?.accounts.accounts?.[0];

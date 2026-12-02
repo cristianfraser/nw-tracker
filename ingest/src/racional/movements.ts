@@ -297,27 +297,15 @@ function incompleteReason(
 }
 
 /**
- * Build one typed movement.
+ * Every movement a row describes. A trade without units is never WRITTEN: importing a buy with no
+ * share count would move cash and silently leave the position short. It is not rejected here
+ * either: the crawl lists every row it saw, opened or not, and a trade the ledger already holds
+ * (the mail path books Racional buys with their units before the nightly crawl) needs nothing from
+ * its detail view. So the gap is recorded as `incomplete` and the importer decides — already in the
+ * ledger → nothing to do, would be written → the file fails. Throwing here (until 2026-09-27) let
+ * one unopened row fail every staged file behind it, night after night.
  *
- * A trade without units is never WRITTEN: importing a buy with no share count would move cash
- * and silently leave the position short, which is exactly the class of error the CC work spent
- * the day chasing. It is not rejected here either: the crawl lists every row it saw, opened or
- * not, and a trade the ledger already holds (the mail path books Racional buys with their units
- * before the nightly crawl) needs nothing from its detail view. So the gap is recorded as
- * `incomplete` and the importer decides — already in the ledger → nothing to do, would be
- * written → the file fails. Throwing here instead (until 2026-09-27) let one unopened row that
- * was long since movement 11110 fail every staged file behind it, night after night.
- */
-export function racionalRowToMovement(row: RacionalScrapedRow): RacionalMovement {
-  const [movement, ...rest] = racionalRowToMovements(row);
-  if (rest.length > 0) {
-    throw new Error(`Racional row "${row.title}" (${row.amount}) decodes to ${rest.length + 1} movements — use racionalRowToMovements`);
-  }
-  return movement!;
-}
-
-/**
- * Every movement a row describes: one for most rows; for a «Retiro» that liquidated a managed
+ * One movement for most rows; for a «Retiro» that liquidated a managed
  * portfolio (its detail view prints «Montos vendidos»), one `sell` per position sold plus the
  * caja's pesos as a `portfolio_cash_withdrawal` — the mirror of how the portfolio was bought
  * (a `stock_buy` into the ETF plus a transfer into the caja). A Retiro whose detail names no sold
