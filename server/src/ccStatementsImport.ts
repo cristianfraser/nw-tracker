@@ -4,7 +4,7 @@ import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { isPlantedChargeSource, recordPlantedChargeLine } from "./ccPlantedCharges.js";
 import { applyAdditionalCardNoCuentaForLine } from "./ccAdditionalCardExpenseMatch.js";
-import { insertStoredCardLine, restateCardLineRow, storedDocumentLine, takeBackRetiredCardLineFlows } from "./cards/lineRowWrites.js";
+import { cardLineOnAccount, insertStoredCardLine, restateCardLineRow, storedDocumentLine, takeBackRetiredCardLineFlows } from "./cards/lineRowWrites.js";
 import type { ListingRowOutcome } from "./cards/listingLinePlan.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import type { RetiredCardLineAdoption } from "./flows/flowAdoption.js";
@@ -152,9 +152,6 @@ const SKIP_REASON_OF_PLANNED: Record<Extract<ListingRowOutcome, { kind: "skip" }
   held_by_line: "duplicate",
   recurring_pending: "duplicate",
 };
-
-/** A line's stored plastic, kept when a restating listing row names none. */
-const selLineOrigin = db.prepare(`SELECT origin_card_last4 FROM cc_statement_lines WHERE id = ?`);
 
 const findStmtId = db.prepare(
   `SELECT id FROM cc_statements
@@ -394,9 +391,8 @@ export function importCcStatementsMerge(
         // The row's plastic patches the line's when the row names one; a row that names none (a
         // pending feed row, a hand paste) keeps the plastic the line has — an additional card's
         // charge never turns into the titular's because a later listing left the holder out.
-        if (line.origin_card_last4 == null) {
-          restatedRow.origin_card_last4 = (selLineOrigin.get(outcome.line_id) as { origin_card_last4: string | null }).origin_card_last4;
-        }
+        const restatedOrigin = line.origin_card_last4 == null ? cardLineOnAccount(outcome.line_id, accountId).origin_card_last4 : columns.origin_card_last4;
+        restatedRow.origin_card_last4 = restatedOrigin;
         const restated = restateCardLineRow(outcome.line_id, accountId, restatedRow);
         if (restatedRow.origin_card_last4 !== restated.before.origin_card_last4) linesOriginCardPatched += 1;
         if (restated.moneyOrDayChanged) {
@@ -411,7 +407,7 @@ export function importCcStatementsMerge(
           linesRestated += 1;
           skipped_flows.push({ ...flowItem, reason: "restated" });
         }
-        if (maybeApplyAdditionalCardNoCuenta(accountId, outcome.line_id, restatedRow.origin_card_last4, cardLast4)) {
+        if (maybeApplyAdditionalCardNoCuenta(accountId, outcome.line_id, restatedOrigin, cardLast4)) {
           additionalCardCategoriesApplied += 1;
         }
         row_line_ids.set(rowKey, outcome.line_id);
