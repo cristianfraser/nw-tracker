@@ -85,13 +85,13 @@ describe("santanderCheckingMovementsPayload", () => {
 describe("the upload format", () => {
   it("answers the payload of bank_account.movements, or not_this_format", () => {
     const parse = PARSE_FORMATS["santander.checking_xlsx"];
-    const ok = parse(workbook([ACCOUNT_LINE, HEADER, ["29-09-2026", "Compra", "1.000", ""]]), "u.xlsx");
+    const ok = parse(workbook([ACCOUNT_LINE, HEADER, ["29-09-2026", "Compra", "1.000", ""]]), "u.xlsx", {});
     expect(ok).toMatchObject({ kind: "bank_account.movements", schema_version: 2, payload: { account: { number: ACCOUNT_NUMBER } } });
-    expect(() => parse(workbook([["CARTOLA"], ["Saldo"]]), "cartola.xlsx")).toThrow(NotThisFormatError);
+    expect(() => parse(workbook([["CARTOLA"], ["Saldo"]]), "cartola.xlsx", {})).toThrow(NotThisFormatError);
     // The dollar account's listing has the header but is not this account: unreadable, not another format.
     const usdHeader = ["Fecha", "Detalle", "Monto cargo (USD)", "Monto abono (USD)", "Saldo (USD)"];
-    expect(() => parse(workbook([ACCOUNT_LINE, usdHeader, ["29-09-2026", "Compra", "1,00", ""]]), "u.xlsx")).toThrow(/Not the peso/);
-    expect(() => parse(workbook([ACCOUNT_LINE, usdHeader]), "u.xlsx")).not.toThrow(NotThisFormatError);
+    expect(() => parse(workbook([ACCOUNT_LINE, usdHeader, ["29-09-2026", "Compra", "1,00", ""]]), "u.xlsx", {})).toThrow(/Not the peso/);
+    expect(() => parse(workbook([ACCOUNT_LINE, usdHeader]), "u.xlsx", {})).not.toThrow(NotThisFormatError);
   });
 });
 

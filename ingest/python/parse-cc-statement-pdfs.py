@@ -97,6 +97,8 @@ import cc_parse_acceptance as acceptance  # noqa: E402
 from cc_statement_reconcile import reconcile_statement_or_withhold, withhold_statements  # noqa: E402
 from cc_statement_reconcile import (  # noqa: E402
     INTERNATIONAL,
+    ISSUER_BCI,
+    ISSUER_SANTANDER,
     NATIONAL,
     merge_section_totals_into_meta,
     usd_period_block_amounts,
@@ -303,7 +305,8 @@ def parse_one_pdf(
         raise RuntimeError(
             f"{pdf_path.name}: unreadable PDF and qpdf not installed (brew install qpdf)"
         )
-    parser = choose_parser(pdf_path)
+    issuer = issuer_of_card_group(card_group)
+    parser = choose_parser(pdf_path, issuer)
     _pages, full = extract_pdf_text(pdf_path, parser)
     effective_group = "INTL" if parser == "international_usd" else card_group
     full_layout = ""
@@ -319,7 +322,7 @@ def parse_one_pdf(
             full_layout = ""
         parsed = parse_international_usd_document(full, full_layout)
         meta = extract_meta_international(full, pdf_path.name)
-        finalize_statement_meta(meta, pdf_path)
+        finalize_statement_meta(meta, pdf_path, issuer)
         if full_layout.strip():
             merge_section_totals_into_meta(
                 meta,
@@ -327,16 +330,18 @@ def parse_one_pdf(
                 parse_clp_amount,
                 parse_usd_amount,
                 INTERNATIONAL,
+                issuer=issuer,
                 layout_text=full_layout,
             )
         _sync_statement_billing_headers_from_pdf(meta)
     else:
         full_layout = pdftotext_layout_full(pdf_path)
-        body = choose_clp_parse_body(full, full_layout, parser)
+        body = choose_clp_parse_body(full, full_layout, parser, issuer)
         SANTANDER_CLP_UNPAIRED_READINGS.clear()
         parsed = parse_clp_document(
             full,
             parser,
+            issuer=issuer,
             movement_full=body,
             layout_full=full_layout,
         )
@@ -344,8 +349,8 @@ def parse_one_pdf(
         for day, amount in dict.fromkeys(SANTANDER_CLP_UNPAIRED_READINGS):
             print(f"# WARN readings_unpaired\t{pdf_path.name}\t{day}\t{amount}")
         SANTANDER_CLP_UNPAIRED_READINGS.clear()
-        meta = extract_meta(full, pdf_path.name)
-        finalize_statement_meta(meta, pdf_path)
+        meta = extract_meta(full, pdf_path.name, issuer)
+        finalize_statement_meta(meta, pdf_path, issuer)
         if full_layout.strip():
             merge_section_totals_into_meta(
                 meta,
@@ -353,11 +358,12 @@ def parse_one_pdf(
                 parse_clp_amount,
                 parse_usd_amount,
                 NATIONAL,
+                issuer=issuer,
                 layout_text=full_layout,
             )
         else:
             merge_section_totals_into_meta(
-                meta, full, parse_clp_amount, parse_usd_amount, NATIONAL
+                meta, full, parse_clp_amount, parse_usd_amount, NATIONAL, issuer=issuer
             )
         _sync_statement_billing_headers_from_pdf(meta)
         pagado_hdr = meta.get("pdf_monto_pagado_anterior") or meta.get(
@@ -459,6 +465,7 @@ def parse_one_pdf(
         "parsed": parsed,
         "pdf_path": str(pdf_path),
         "source_pdf": source_pdf,
+        "issuer": issuer,
     }
     return rows, ctx
 
@@ -823,7 +830,8 @@ def _parse_international_vertical_chunk(
 
 
 def extract_meta_international(full: str, source_pdf: str) -> Dict[str, Any]:
-    meta = extract_meta(full, source_pdf)
+    """A Santander international (dollar) statement: no other issuer prints one."""
+    meta = extract_meta(full, source_pdf, ISSUER_SANTANDER)
     meta["currency"] = "usd"
     if not meta.get("statement_date") or "XXXX" in str(meta.get("statement_date", "")).upper():
         meta["statement_date"] = statement_date_from_source_pdf(source_pdf)
@@ -871,7 +879,7 @@ def extract_meta_international(full: str, source_pdf: str) -> Dict[str, Any]:
         meta["statement_monto_facturado"] = parse_usd_amount(m_fac.group(1))
     elif meta.get("statement_deuda_total") is not None:
         meta["statement_monto_facturado"] = meta["statement_deuda_total"]
-    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount, INTERNATIONAL)
+    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount, INTERNATIONAL, issuer=ISSUER_SANTANDER)
     return meta
 
 
@@ -1284,42 +1292,22 @@ def _ascii_upper(text: str) -> str:
     return re.sub(r"\s+", " ", stripped).upper()
 
 
-def is_bci_lider_statement_text(full: str) -> bool:
-    upper = _ascii_upper(full)
-    # Santander's own words first: a Santander statement (a WorldMember card, its international
-    # MONTO ORIGEN / W. LIMITED columns) is never BCI, whatever else it prints.
-    if (
-        "WORLDMEMBER" in upper.replace(" ", "")
-        or "MONTO ORIGEN OPERAC" in upper
-        or "W. LIMITED" in upper
-    ):
-        return False
-    if "BANCO DE CREDITO" in upper:
-        return True
-    compact = upper.replace(" ", "")
-    if re.search(r"NUMEROTARJETA[X]{8,}\d{4}", compact):
-        return "MONTO TOTAL FACTURADO" in upper and "PERIODO FACTURADO" in upper
-    return False
-
-
-def choose_parser(path: Path, full: str = "") -> str:
+def choose_parser(path: Path, issuer: str, full: str = "") -> str:
+    if issuer == ISSUER_BCI:
+        return "compact"
     if not full.strip():
         full = peek_pdf_text(path)
     upper = full.upper()
-    if is_bci_lider_statement_text(full):
-        return "compact"
     if "ESTADO DE CUENTA INTERNACIONAL" in upper or (
         "INTERNACIONAL" in upper and "MONTO US$" in upper
     ):
         return "international_usd"
-    if path.name.lower() == "estado-de-cuenta-usd.pdf":
-        return "international_usd"
     return "compact"
 
 
-def organized_cc_pdf_iso_prefix(meta: Dict[str, Any], full: str = "") -> Optional[str]:
+def organized_cc_pdf_iso_prefix(meta: Dict[str, Any]) -> Optional[str]:
     """Filename date: BCI uses period_to (facturación month end); others use statement close."""
-    if is_bci_lider_statement_text(full) or str(meta.get("card_product") or "") == "LIDER_BCI":
+    if str(meta.get("card_product") or "") == "LIDER_BCI":
         pt = parse_dd_mm_yy_to_iso(meta.get("period_to"))
         if pt:
             return pt
@@ -1343,7 +1331,7 @@ def statement_source_pdf_name(
 ) -> str:
     """CSV/DB basename; USD statements use ``tarjeta usd`` (see importSyncDocumentFilePath)."""
     if _statement_is_usd(meta, parser):
-        iso = organized_cc_pdf_iso_prefix(meta, full)
+        iso = organized_cc_pdf_iso_prefix(meta)
         last4 = str(meta.get("card_last4") or "").strip()
         if iso and re.fullmatch(r"\d{4}", last4):
             return f"{iso} estado de cuenta tarjeta usd {last4}.pdf"
@@ -1351,7 +1339,7 @@ def statement_source_pdf_name(
 
 
 def target_cc_pdf_filename(meta: Dict[str, Any], full: str = "", parser: str = "") -> str:
-    iso = organized_cc_pdf_iso_prefix(meta, full)
+    iso = organized_cc_pdf_iso_prefix(meta)
     if not iso:
         return ""
     mid = (
@@ -1687,11 +1675,12 @@ def parse_clp_document(
     full: str,
     parser: str,
     *,
+    issuer: str,
     movement_full: str = "",
     layout_full: str = "",
 ) -> List[Dict[str, Any]]:
     """Parse CLP statement; fall back to wide when compact misses rows."""
-    if is_bci_lider_statement_text(full):
+    if issuer == ISSUER_BCI:
         return _finish_clp_parsed_rows(parse_bci_lider_document(full))
     move_text = movement_full.strip() or full
     compact_rows = parse_compact_document(full)
@@ -1878,7 +1867,7 @@ def _fill_period_from_glued_text(meta: Dict[str, Any], text: str) -> None:
             meta["pay_by"] = m3.group(1)
 
 
-def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
+def extract_meta(full: str, source_pdf: str, issuer: str) -> Dict[str, Any]:
     meta: Dict[str, Any] = {
         "source_pdf": source_pdf,
         "statement_date": "",
@@ -1937,7 +1926,7 @@ def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
         meta["card_product"] = "VISA"
     elif re.search(r"MASTER", full, re.I):
         meta["card_product"] = "MASTER"
-    if is_bci_lider_statement_text(full):
+    if issuer == ISSUER_BCI:
         meta["card_product"] = "LIDER_BCI"
         meta["card_issuer"] = "bci"
     if not meta["statement_date"]:
@@ -1991,7 +1980,7 @@ def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
         meta["statement_monto_pagado_anterior"] = pagado_val
         if meta.get("statement_abono") is None:
             meta["statement_abono"] = pagado_val
-    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount, NATIONAL)
+    merge_section_totals_into_meta(meta, full, parse_clp_amount, parse_usd_amount, NATIONAL, issuer=issuer)
     meta["raw_header_snippet"] = full[:400].replace("\n", " ")
     return meta
 
@@ -2005,11 +1994,11 @@ RE_MOVIMIENTOS_TARJETA_SECTION = re.compile(
 )
 
 
-def _clp_parse_row_count(full: str, parser: str) -> int:
-    return len(parse_clp_document(full, parser))
+def _clp_parse_row_count(full: str, parser: str, issuer: str) -> int:
+    return len(parse_clp_document(full, parser, issuer=issuer))
 
 
-def choose_clp_parse_body(pypdf_full: str, layout_full: str, parser: str = "compact") -> str:
+def choose_clp_parse_body(pypdf_full: str, layout_full: str, parser: str, issuer: str) -> str:
     """
     Santander multi-card statements: pypdf sometimes scrambles page order (use layout), but
     pdftotext -layout line breaks often yield far fewer compact rows (use pypdf). Compare
@@ -2020,8 +2009,8 @@ def choose_clp_parse_body(pypdf_full: str, layout_full: str, parser: str = "comp
     if not layout.strip():
         return pypdf
     if RE_MOVIMIENTOS_TARJETA.search(layout):
-        pypdf_rows = _clp_parse_row_count(pypdf, parser)
-        layout_rows = _clp_parse_row_count(layout, parser)
+        pypdf_rows = _clp_parse_row_count(pypdf, parser, issuer)
+        layout_rows = _clp_parse_row_count(layout, parser, issuer)
         if layout_rows >= max(12, int(pypdf_rows * 0.5)) and layout_rows >= pypdf_rows - 2:
             return layout
         return pypdf
@@ -2042,7 +2031,7 @@ def pdftotext_layout_full(pdf_path: Path) -> str:
 
 
 def refresh_meta_billing_from_layout(
-    meta: Dict[str, Any], pdf_path: Path, layout_full: str = ""
+    meta: Dict[str, Any], pdf_path: Path, issuer: str, layout_full: str = ""
 ) -> None:
     """Overwrite billing header fields from pdftotext layout (pypdf/cache often scrambles dates)."""
     text = str(layout_full or "").strip() or pdftotext_layout_full(pdf_path)
@@ -2051,7 +2040,7 @@ def refresh_meta_billing_from_layout(
     if "ESTADO DE CUENTA INTERNACIONAL" in text.upper():
         fresh = extract_meta_international(text, pdf_path.name)
     else:
-        fresh = extract_meta(text, pdf_path.name)
+        fresh = extract_meta(text, pdf_path.name, issuer)
     for key in (
         "statement_date",
         "period_from",
@@ -2108,11 +2097,11 @@ def reconcile_statement_date_with_period_to(meta: Dict[str, Any]) -> None:
         meta["statement_date"] = pt
 
 
-def finalize_statement_meta(meta: Dict[str, Any], pdf_path: Path) -> None:
+def finalize_statement_meta(meta: Dict[str, Any], pdf_path: Path, issuer: str) -> None:
     """pypdf body text often drops inline PERÍODO FACTURADO dates; fill from pdftotext -layout."""
     layout_full = pdftotext_layout_full(pdf_path)
     if layout_full:
-        refresh_meta_billing_from_layout(meta, pdf_path, layout_full)
+        refresh_meta_billing_from_layout(meta, pdf_path, issuer, layout_full)
     infer_period_from_statement_close_santander(meta)
     reconcile_statement_date_with_period_to(meta)
     require_statement_meta(meta, pdf_path.name)
@@ -2695,9 +2684,6 @@ def _append_compact_origin_row(
 
 def parse_compact_document(full: str) -> List[Dict[str, Any]]:
     """Santander CLP: parse only período-actual movimientos + cargos (+ cuotas)."""
-    if is_bci_lider_statement_text(full):
-        return parse_bci_lider_document(full)
-
     lines = [ln.strip() for ln in full.splitlines()]
     out: List[Dict[str, Any]] = []
     section = "skip"
@@ -3328,23 +3314,45 @@ def write_csv(path: Path, rows: Iterable[Dict[str, Any]]) -> None:
             w.writerow({k: r.get(k, "") for k in CSV_COLUMNS})
 
 
-RE_ESTADO_NUM = re.compile(r"^estado-de-cuenta-(\d+)\.pdf$", re.I)
-RE_ORGANIZED_CC = re.compile(r"^\d{4}-\d{2}-\d{2} ", re.I)
+# The issuer of a side run's statements (one uploaded PDF): the account it was uploaded to names it.
+CC_PARSE_ISSUER_ENV = "CC_PARSE_ISSUER"
+CARD_GROUP_BCI = "BCI"
 
 
-def card_group_for_pdf_name(name: str) -> str:
-    """Heuristic card group for legacy parsers (A/B/INTL/BCI); tokens from cc_cards.py."""
+def card_group_for_pdf_name(name: str, issuer: Optional[str] = None) -> str:
+    """
+    A statement PDF's card group, which also names its issuer (`issuer_of_card_group`): `BCI` for the
+    Lider card, else Santander's `INTL` / `B` / `A`. Given the issuer (a side run), it decides; in the
+    corpus walk the filed name does — the Lider card's statements are filed under its last4
+    (`lider_filename_last4s`, cc_cards.py), Santander's tokens are cc_cards.py's too.
+    """
     lower = name.lower()
+    if issuer == ISSUER_BCI:
+        return CARD_GROUP_BCI
     if "usd" in lower or "internacional" in lower:
         return "INTL"
-    if "eecc" in lower or any(
+    if issuer is None and any(
         re.search(rf"\b{re.escape(l4)}\b", lower) for l4 in cc_cards.LIDER_FILENAME_LAST4S
     ):
-        return "BCI"
+        return CARD_GROUP_BCI
     for token in cc_cards.LEGACY_GROUP_B_TOKENS:
         if token in lower:
             return "B"
     return "A"
+
+
+def issuer_of_card_group(card_group: str) -> str:
+    return ISSUER_BCI if card_group == CARD_GROUP_BCI else ISSUER_SANTANDER
+
+
+def side_run_issuer() -> Optional[str]:
+    """`CC_PARSE_ISSUER` (santander | bci), or None in the corpus walk; any other value fails the run."""
+    raw = os.environ.get(CC_PARSE_ISSUER_ENV, "").strip()
+    if not raw:
+        return None
+    if raw not in (ISSUER_SANTANDER, ISSUER_BCI):
+        raise SystemExit(f"{CC_PARSE_ISSUER_ENV}={raw!r}: the statement parser reads {ISSUER_SANTANDER} and {ISSUER_BCI} statements")
+    return raw
 
 
 CC_UNREADABLE_SUBDIR = "unreadable"
@@ -3398,12 +3406,11 @@ def skip_numbered_duplicate_pdf(entry: Path, _pdfs_dir: Path) -> bool:
     return (entry.parent / plain).is_file()
 
 
-def discover_pdf_jobs(pdfs_dir: Path) -> List[Tuple[str, Path]]:
+def discover_pdf_jobs(pdfs_dir: Path, issuer: Optional[str] = None) -> List[Tuple[str, Path]]:
     """Scan credit-card statement PDF dir. Returns (card_group, path) jobs."""
     jobs: List[Tuple[str, Path]] = []
     if not pdfs_dir.is_dir():
         return jobs
-    clp_numeric: List[Tuple[int, Path]] = []
     for entry in sorted(pdfs_dir.rglob("*.pdf")):
         # Quarantined by folder: unreadable scans, and readable statements whose parse does not
         # reconcile against the printed header (see credit-card-statements/pending-review/).
@@ -3411,26 +3418,9 @@ def discover_pdf_jobs(pdfs_dir: Path) -> List[Tuple[str, Path]]:
             continue
         if not entry.is_file():
             continue
-        name = entry.name
         if skip_numbered_duplicate_pdf(entry, pdfs_dir):
             continue
-        lower = name.lower()
-        if RE_ORGANIZED_CC.match(name):
-            jobs.append((card_group_for_pdf_name(name), entry))
-            continue
-        if lower == "estado-de-cuenta-usd.pdf":
-            jobs.append(("INTL", entry))
-            continue
-        m = RE_ESTADO_NUM.match(name)
-        if m:
-            clp_numeric.append((int(m.group(1)), entry))
-            continue
-        if name.startswith("80_"):
-            jobs.append(("B", entry))
-            continue
-        jobs.append((card_group_for_pdf_name(name), entry))
-    for _n, p in sorted(clp_numeric, key=lambda t: t[0]):
-        jobs.append(("A", p))
+        jobs.append((card_group_for_pdf_name(entry.name, issuer), entry))
     return jobs
 
 
@@ -3488,7 +3478,7 @@ def main() -> int:
     pdfs_dir = Path(os.environ.get("CFRASER_PDFS_DIR", str(CFRASER_DIR / "credit-card-statements")))
     out_all = os.environ.get("CC_PARSE_OUTPUT_CSV")
     parser_version = parser_cache_version()
-    jobs = discover_pdf_jobs(pdfs_dir)
+    jobs = discover_pdf_jobs(pdfs_dir, side_run_issuer())
     # A manifest stands only for the corpus run that wrote it; a side run with its own output CSV
     # (one uploaded statement) leaves it alone.
     if not out_all:
@@ -3540,6 +3530,14 @@ def main() -> int:
             failures.append(f"accepted_parse_unreadable:{p}:{e}")
             print(f"# FAIL accepted parse unreadable\t{p}\t({e})", file=sys.stderr)
             continue
+        if cached is not None and issuer_of_card_group(str(cached.get("card_group") or "")) != issuer_of_card_group(card_group):
+            # A reading made for another issuer (an upload to the wrong card shares this cache) is
+            # not this statement's: read again — unless it is accepted, which only a person settles.
+            if acceptance.is_accepted(cached, accepted):
+                failures.append(f"accepted_parse_other_issuer:{p}")
+                print(f"# FAIL accepted parse read as another issuer's statement\t{p}", file=sys.stderr)
+                continue
+            cached = None
         if cached is None:
             # Readability gate + one-shot qpdf repair, cache-miss files only. This is the
             # ONLY place that reads the PDF outside parse_one_pdf. A PDF with no statement text
@@ -3607,6 +3605,7 @@ def main() -> int:
                     "parsed": parsed,
                     "pdf_path": str(p),
                     "source_pdf": source_pdf,
+                    "issuer": issuer_of_card_group(card_group),
                 }
                 pdf_context[source_pdf] = ctx
                 if acceptance.is_accepted(cached, accepted):
@@ -3723,6 +3722,7 @@ def main() -> int:
             meta = ctx.get("meta") or {}
             full_text = str(ctx.get("full") or "")
             layout_text = str(ctx.get("layout") or "")
+            issuer = str(ctx["issuer"])
             stmt_rows = rows_by_pdf.get(pdf_name, [])
             result = reconcile_statement_or_withhold(
                 pdf_name,
@@ -3731,6 +3731,7 @@ def main() -> int:
                 full_text,
                 parse_clp_amount,
                 parse_usd_amount,
+                issuer=issuer,
                 layout_text=layout_text,
             )
             reconcile_results.append(result)
@@ -3738,7 +3739,7 @@ def main() -> int:
                 reconcile_fail_count += 1
                 withheld.add(pdf_name)
             elif (
-                reconcile_statement_required(pdf_name, full_text)
+                reconcile_statement_required(pdf_name, issuer)
                 and result.skip_reason
                 not in ("zero_rows", "incomplete_parse", "duplicate_statement")
                 and not result.ok

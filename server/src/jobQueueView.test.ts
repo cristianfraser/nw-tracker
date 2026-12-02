@@ -123,7 +123,7 @@ describe("a job's messages", () => {
 
   it("attaches an hourly poll's report and its separate notices notification to the poll's job", () => {
     const { jobId, runId } = startRun("hourly");
-    completeIngestRun(runId, report([{ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Held, not imported: A.pdf"] }]));
+    completeIngestRun(runId, report([{ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }]));
     const job = buildJobQueuePayload(at(4)).recent.find((j) => j.id === jobId)!;
     expect(job.messages.map((m) => [m.kind, m.title])).toEqual([
       ["log", HOURLY_EMAIL_RUN_MESSAGE_TITLE],

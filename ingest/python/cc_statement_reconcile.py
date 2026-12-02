@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 
 import cc_cards
 from cc_statement_line_rules import (
@@ -44,6 +43,12 @@ def _same_coin(a: Optional[float], b: Optional[float], currency: str) -> bool:
 # installment debt); the international one prints saldo + abono + compras = deuda.
 NATIONAL = "national"
 INTERNATIONAL = "international"
+
+# The issuers whose statements the parser reads (the server's issuer slugs). A statement's issuer is
+# known from where it came from — the card group of its filed path, or the account it was uploaded
+# to — never read from its text.
+ISSUER_SANTANDER = "santander"
+ISSUER_BCI = "bci"
 
 # The rule set of `ccStatementLineRules.json` each family classifies its one-shot lines by: the file
 # keys its two sets by the printed currency of the issuers' two documents (its own keys).
@@ -345,31 +350,6 @@ def _amount_near_section_header(
     return candidates[-1]
 
 
-def _ascii_upper(text: str) -> str:
-    folded = unicodedata.normalize("NFD", str(text or ""))
-    stripped = "".join(c for c in folded if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", stripped).upper()
-
-
-def is_bci_lider_statement(full: str) -> bool:
-    """BCI/Líder EECC (not Santander — those statements also mention Líder merchants)."""
-    upper = _ascii_upper(full)
-    # Santander's own words first: a Santander statement (a WorldMember card, its international
-    # MONTO ORIGEN / W. LIMITED columns) is never BCI, whatever else it prints.
-    if (
-        "WORLDMEMBER" in upper.replace(" ", "")
-        or "MONTO ORIGEN OPERAC" in upper
-        or "W. LIMITED" in upper
-    ):
-        return False
-    if "BANCO DE CREDITO" in upper:
-        return True
-    compact = upper.replace(" ", "")
-    if re.search(r"NUMEROTARJETA[X]{8,}\d{4}", compact):
-        return "MONTO TOTAL FACTURADO" in upper and "PERIODO FACTURADO" in upper
-    return False
-
-
 def _bci_subsection_totals_clp(
     full: str,
     parse_clp: Callable[[str], Optional[int]],
@@ -563,9 +543,11 @@ def extract_pdf_section_totals(
     family: str,
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
+    *,
+    issuer: str,
     layout_text: str = "",
 ) -> Dict[str, Optional[float]]:
-    """Read section/header totals from statement text (Santander + BCI/Líder).
+    """Read section/header totals from statement text of `issuer` (Santander + BCI/Líder).
 
     ``full`` may be BOTH extractions concatenated (pypdf + pdftotext-layout — the parse
     flow passes ``f"{full}\n{full_layout}"``). The scalar regex reads below are idempotent
@@ -723,7 +705,7 @@ def extract_pdf_section_totals(
         if m:
             out["pdf_deuda_total"] = float(parse_clp(m.group(1)) or 0)
 
-    if family == NATIONAL and is_bci_lider_statement(full):
+    if family == NATIONAL and issuer == ISSUER_BCI:
         # This collector SUMS lone `$ amount` subtotal lines, so it must never run over the
         # concatenated dual text: both renderings print the group subtotals, and summing the
         # concat doubled pdf_total_operaciones (2026-08 ·0101: 3.xxx.xxx = 2 x 1.xxx.xxx),
@@ -820,10 +802,12 @@ def merge_section_totals_into_meta(
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
     family: str,
+    *,
+    issuer: str,
     layout_text: str = "",
 ) -> Dict[str, Any]:
     """The printed section and header totals of a document of `family` into its meta."""
-    totals = extract_pdf_section_totals(full, family, parse_clp, parse_usd, layout_text=layout_text)
+    totals = extract_pdf_section_totals(full, family, parse_clp, parse_usd, issuer=issuer, layout_text=layout_text)
     meta.update(totals)
     return meta
 
@@ -939,18 +923,14 @@ def _clp_billed_from_parsed_and_pdf(
     return best
 
 
-def reconcile_statement_required(source_pdf: str, full: str = "") -> bool:
+def reconcile_statement_required(source_pdf: str, issuer: str) -> bool:
     """Primary import cards; skip superseded Santander cards and known-bad exports."""
     lower = source_pdf.lower()
     if "legacy.pdf" in lower or re.search(r"\(\d+\)\.pdf$", lower):
         return False
     if any(re.search(rf"\b{re.escape(l4)}\b", source_pdf) for l4 in cc_cards.RECONCILE_SKIP_LAST4S):
         return False
-    if "eecc" in lower or any(
-        re.search(rf"\b{re.escape(l4)}\b", source_pdf) for l4 in cc_cards.LIDER_FILENAME_LAST4S
-    ):
-        return True
-    if full.strip() and is_bci_lider_statement(full):
+    if issuer == ISSUER_BCI:
         return True
     return any(l4 in source_pdf for l4 in cc_cards.RECONCILE_PRIMARY_LAST4S)
 
@@ -962,11 +942,14 @@ def reconcile_statement(
     full: str,
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
+    *,
+    issuer: str,
     layout_text: str = "",
 ) -> ReconcileResult:
     currency = str(meta.get("currency") or "clp").lower()
+    bci = issuer == ISSUER_BCI
 
-    if not reconcile_statement_required(source_pdf, full):
+    if not reconcile_statement_required(source_pdf, issuer):
         return ReconcileResult(
             source_pdf=source_pdf,
             currency=currency,
@@ -1018,7 +1001,7 @@ def reconcile_statement(
     text_for_totals = full
     if layout_text.strip() and layout_text.strip() != full.strip():
         text_for_totals = f"{full}\n{layout_text}"
-    pdf_totals = extract_pdf_section_totals(text_for_totals, family, parse_clp, parse_usd)
+    pdf_totals = extract_pdf_section_totals(text_for_totals, family, parse_clp, parse_usd, issuer=issuer)
     op_pdf = pdf_totals.get("pdf_total_operaciones")
 
     parsed = sum_parsed_sections(rows, parse_clp, parse_usd, family)
@@ -1031,7 +1014,7 @@ def reconcile_statement(
         op_pdf is not None
         and op_pdf > 100_000
         and len(active_rows) < 20
-        and not is_bci_lider_statement(full)
+        and not bci
     ):
         return ReconcileResult(
             source_pdf=source_pdf,
@@ -1083,9 +1066,9 @@ def reconcile_statement(
     monto_pdf = pdf_totals.get("pdf_monto_facturado")
     national = family == NATIONAL
     international = family == INTERNATIONAL
-    santander_national = national and not is_bci_lider_statement(full)
+    santander_national = national and not bci
     ocr_flat = "\n" not in full.strip() and len(full) > 400
-    if is_bci_lider_statement(full) and op_pdf is None:
+    if bci and op_pdf is None:
         # BCI subtotal lines missing from the extracted text — cannot anchor the
         # operaciones sum, so fail loud instead of passing with zero checks.
         add_check("operaciones", None, parsed.get("parsed_operaciones"), required=True)
@@ -1126,7 +1109,7 @@ def reconcile_statement(
     # parsed new plans' cuotas equal that total to the coin per row (a doubled announcement row,
     # or one read as a one-shot, fails).
     section4 = pdf_totals.get("pdf_total_cuotas")
-    if national and section4 is not None and not ocr_flat and not is_bci_lider_statement(full):
+    if national and section4 is not None and not ocr_flat and not bci:
         new_plans = [r for r in active_rows if _is_new_plan_row(r)]
         parsed_section4 = sum(_parse_cuota_from_row(r, parse_clp, parse_usd) for r in new_plans)
         gap = parsed_section4 - float(section4)
@@ -1139,7 +1122,7 @@ def reconcile_statement(
         if not ok4:
             issue_codes.append("section4_cuotas")
     cargos_required = pdf_totals.get("pdf_total_cargos_abonos") is not None
-    if is_bci_lider_statement(full):
+    if bci:
         # Section-3 PAGO rows ARE emitted since 2026-07 (the walk needs their dates), but the
         # printed section total mixes them with comisiones/impuestos across format variants —
         # keep the row-level cargos check off for BCI; operaciones stays the hard anchor.
@@ -1239,7 +1222,7 @@ def reconcile_statement(
                 issue_codes.append("balance_identity")
 
     if national and monto_pdf is not None and float(monto_pdf) > 0 and not ocr_flat:
-        if is_bci_lider_statement(full):
+        if bci:
             # BCI: parsed operaciones + section 3 = Monto Total Facturado.
             expected_billed = float(parsed.get("parsed_operaciones") or 0) + float(
                 parsed.get("parsed_cargos_abonos") or 0
@@ -1335,13 +1318,15 @@ def reconcile_statement_or_withhold(
     full: str,
     parse_clp: Callable[[str], Optional[int]],
     parse_usd: Callable[[str], Optional[float]],
+    *,
+    issuer: str,
     layout_text: str = "",
 ) -> ReconcileResult:
     """`reconcile_statement` for one statement of a corpus run: a reconcile that raises on it (a row
     with no parser layout, an amount it cannot read) withholds that statement, the error as its
     problem, instead of ending the run for every other statement."""
     try:
-        return reconcile_statement(source_pdf, meta, rows, full, parse_clp, parse_usd, layout_text=layout_text)
+        return reconcile_statement(source_pdf, meta, rows, full, parse_clp, parse_usd, issuer=issuer, layout_text=layout_text)
     except Exception as e:  # noqa: BLE001 — the statement is withheld and the error reported, never swallowed
         return ReconcileResult(
             source_pdf=source_pdf,

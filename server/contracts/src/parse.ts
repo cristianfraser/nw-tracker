@@ -24,10 +24,20 @@ export const FEEDER_PARSE_FORMATS = [
 ] as const;
 export type FeederParseFormat = (typeof FEEDER_PARSE_FORMATS)[number];
 
+/**
+ * The issuers whose card statement PDFs the parser reads (the server's issuer slugs). A
+ * `card_statement.pdf` request names the issuer of the account it was uploaded to: the parser takes
+ * the issuer from the document's source, never from its text.
+ */
+export const CARD_STATEMENT_PDF_ISSUERS = ["santander", "bci"] as const;
+export type CardStatementPdfIssuer = (typeof CARD_STATEMENT_PDF_ISSUERS)[number];
+
 export const feederParseRequestSchema = z
   .object({
     filename: z.string().min(1).max(512),
     content_base64: z.string().min(1),
+    /** The uploading account's card issuer: `card_statement.pdf` requires it, no other format reads it. */
+    issuer: z.enum(CARD_STATEMENT_PDF_ISSUERS).optional(),
   })
   .strict();
 

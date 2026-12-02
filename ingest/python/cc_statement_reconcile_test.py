@@ -80,13 +80,13 @@ class BciSubsectionTotalsTest(unittest.TestCase):
         # monto_facturado check via its incomplete-parse hatch.
         concat = f"{BCI_RENDERING}\n{BCI_RENDERING}"
         totals = mod.extract_pdf_section_totals(
-            concat, mod.NATIONAL, parse_clp, parse_usd, layout_text=BCI_RENDERING
+            concat, mod.NATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_BCI, layout_text=BCI_RENDERING
         )
         self.assertEqual(totals["pdf_total_operaciones"], 100000.0)
         self.assertEqual(totals["pdf_monto_facturado"], 100000.0)
 
     def test_single_text_callers_keep_working_without_layout(self) -> None:
-        totals = mod.extract_pdf_section_totals(BCI_RENDERING, mod.NATIONAL, parse_clp, parse_usd)
+        totals = mod.extract_pdf_section_totals(BCI_RENDERING, mod.NATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_BCI)
         self.assertEqual(totals["pdf_total_operaciones"], 100000.0)
 
 
@@ -168,7 +168,7 @@ class NextBillingPeriodTest(unittest.TestCase):
 
     def _next(self, layout: str, full: str = ""):
         out = mod.extract_pdf_section_totals(
-            f"{full}\n{layout}", mod.NATIONAL, parse_clp, parse_usd, layout_text=layout
+            f"{full}\n{layout}", mod.NATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=layout
         )
         return out["pdf_next_period_from"], out["pdf_next_period_to"]
 
@@ -210,7 +210,7 @@ class OperacionesShortfallTest(unittest.TestCase):
 
     def _check(self, rows, full):
         result = mod.reconcile_statement(
-            self.SOURCE, {"currency": "clp"}, rows, full, parse_clp, parse_usd, layout_text=full
+            self.SOURCE, {"currency": "clp"}, rows, full, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=full
         )
         return next(c for c in result.checks if c.code == "operaciones_shortfall")
 
@@ -228,7 +228,7 @@ class OperacionesShortfallTest(unittest.TestCase):
 
     def _excess(self, rows):
         result = mod.reconcile_statement(
-            self.SOURCE, {"currency": "clp"}, rows, self._full(), parse_clp, parse_usd, layout_text=self._full()
+            self.SOURCE, {"currency": "clp"}, rows, self._full(), parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=self._full()
         )
         return next(c for c in result.checks if c.code == "operaciones_excess")
 
@@ -262,6 +262,7 @@ class OperacionesShortfallTest(unittest.TestCase):
             flat,
             parse_clp,
             parse_usd,
+            issuer=mod.ISSUER_SANTANDER,
         )
         self.assertFalse(any(c.code in ("operaciones_shortfall", "operaciones_excess") for c in result.checks))
 
@@ -273,7 +274,7 @@ class BciOperacionesExcessTest(unittest.TestCase):
     SOURCE = "2036-08-26 eecc 4343.pdf"
 
     def _result(self, rows):
-        return mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, BCI_RENDERING, parse_clp, parse_usd)
+        return mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, BCI_RENDERING, parse_clp, parse_usd, issuer=mod.ISSUER_BCI)
 
     def _rows(self):
         return [
@@ -301,6 +302,12 @@ class BciOperacionesExcessTest(unittest.TestCase):
     def test_the_printed_lines_pass(self) -> None:
         self.assertTrue(next(c for c in self._result(self._rows()).checks if c.code == "operaciones_excess").ok)
 
+    def test_a_bci_statement_is_held_to_its_checks_by_its_issuer_whatever_its_name(self) -> None:
+        self.assertTrue(mod.reconcile_statement_required("155000000.pdf", mod.ISSUER_BCI))
+        self.assertFalse(mod.reconcile_statement_required("155000000.pdf", mod.ISSUER_SANTANDER))
+        result = mod.reconcile_statement("155000000.pdf", {"currency": "clp"}, self._rows(), BCI_RENDERING, parse_clp, parse_usd, issuer=mod.ISSUER_BCI)
+        self.assertTrue(next(c for c in result.checks if c.code == "monto_facturado").ok)
+
 
 class ExactIdentitiesTest(unittest.TestCase):
     """Every identity holds to the coin, as the import's (synthetic)."""
@@ -318,7 +325,7 @@ class ExactIdentitiesTest(unittest.TestCase):
     )
 
     def _result(self, rows):
-        return mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, self.FULL, parse_clp, parse_usd, layout_text=self.FULL)
+        return mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, self.FULL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=self.FULL)
 
     def _purchases(self):
         return [_row("TIENDA UNO", "50000", "wide_master_simple", key="a"), _row("TIENDA DEMO", "12000", "wide_master_simple", key="b")]
@@ -371,7 +378,7 @@ class Section4CuotasTest(unittest.TestCase):
         }
 
     def _check(self, rows):
-        result = mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, self.FULL, parse_clp, parse_usd, layout_text=self.FULL)
+        result = mod.reconcile_statement(self.SOURCE, {"currency": "clp"}, rows, self.FULL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=self.FULL)
         return next(c for c in result.checks if c.code == "section4_cuotas")
 
     def test_the_announced_plan_matches(self) -> None:
@@ -400,7 +407,7 @@ class WithholdStatementsTest(unittest.TestCase):
     def test_a_reconcile_that_raises_withholds_only_its_statement_with_the_error(self) -> None:
         full = "MONTO TOTAL FACTURADO A PAGAR $ 2.217"
         rows = [_row("TIENDA DEMO", "2217", "", key="a")]
-        result = mod.reconcile_statement_or_withhold("2036-08-24 estado de cuenta tarjeta 4141.pdf", {"currency": "clp"}, rows, full, parse_clp, parse_usd, layout_text=full)
+        result = mod.reconcile_statement_or_withhold("2036-08-24 estado de cuenta tarjeta 4141.pdf", {"currency": "clp"}, rows, full, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=full)
         self.assertTrue(result.withheld)
         self.assertFalse(result.ok)
         self.assertEqual(result.skip_reason, "reconcile_error")
@@ -450,7 +457,7 @@ class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
         self.assertEqual(block["DEUDA TOTAL"], 42.10)
         self.assertEqual(block["SALDO ANTERIOR FACTURADO"], 500.0)
         self.assertEqual(block["ABONO REALIZADO"], -500.0)
-        totals = mod.extract_pdf_section_totals(text, mod.INTERNATIONAL, parse_clp, parse_usd)
+        totals = mod.extract_pdf_section_totals(text, mod.INTERNATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER)
         self.assertEqual(totals["pdf_deuda_total"], 42.10)
         self.assertEqual(totals["pdf_compras_cargos"], 42.10)
 
@@ -474,7 +481,7 @@ class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
     def test_row_by_row_period_block_is_left_to_the_label_regexes(self) -> None:
         text = "SALDO ANTERIOR FACTURADO\nUS$ 500,00\nABONO REALIZADO\nUS$ -500,00\nDEUDA TOTAL\nUS$ 42,10\n"
         self.assertEqual(mod.usd_period_block_amounts(text, parse_usd), {})
-        totals = mod.extract_pdf_section_totals(text, mod.INTERNATIONAL, parse_clp, parse_usd)
+        totals = mod.extract_pdf_section_totals(text, mod.INTERNATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER)
         self.assertEqual(totals["pdf_deuda_total"], 42.10)
 
 

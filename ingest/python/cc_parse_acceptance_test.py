@@ -199,6 +199,20 @@ class ReparseTest(unittest.TestCase):
         self.assertEqual(self._main(), 0)
         self.assertEqual(self.reads, [])
 
+    def test_a_reading_made_for_another_issuer_is_read_again_or_fails_when_accepted(self) -> None:
+        # The job's card group (this name: Santander) is the issuer; a cached BCI reading of the same
+        # bytes (an upload to the wrong card shares the cache) is not this statement's.
+        mod.is_readable_cc_statement_text = lambda _t: True
+        mod.peek_pdf_text = lambda _p: "statement text"
+        pdf_hash = mod.save_parse_cache(self.pdf, mod.parser_cache_version(), {**_payload(self.pdf, [LINE_A]), "card_group": "BCI"})
+        self.assertEqual(self._main(), 0)
+        self.assertEqual(self.reads, [self.pdf])
+        mod.save_parse_cache(self.pdf, "v1", {**_payload(self.pdf, [LINE_A]), "card_group": "BCI"})
+        acceptance.save_accepted(CACHE_DIR, {pdf_hash: {"parser_version": "v1", "source_pdf": self.pdf.name}})
+        self.reads.clear()
+        self.assertEqual(self._main(), 1)
+        self.assertEqual(self.reads, [])
+
     def test_reparse_by_path_matches_that_job_only(self) -> None:
         jobs = [("A", self.pdf), ("A", self.pdfs / "other" / self.pdf.name)]
         matched, unknown = mod.reparse_targets([str(self.pdf), "0001/clp/" + self.pdf.name, "nope.pdf"], jobs, self.pdfs)

@@ -264,13 +264,21 @@ function wantedMail(msg: FetchMessageObject, subject: string, kind: string, date
  */
 export function singlePdfDocument(
   mail: WantedMail,
-  opts: { dir: () => string; accept?: (filename: string) => boolean; fallbackName: string; shape: string; afterWrite?: (file: string) => void }
+  opts: {
+    dir: () => string;
+    accept?: (filename: string) => boolean;
+    fallbackName: string;
+    shape: string;
+    /** Before the date (`<prefix><mail date> <attachment>`): a name that says which source wrote the file. */
+    namePrefix?: string;
+    afterWrite?: (file: string) => void;
+  }
 ): MailDocument {
   const pdfs = opts.accept ? mail.pdfs.filter((a) => opts.accept!(a.filename)) : mail.pdfs;
   if (pdfs.length !== 1) {
     return { key: mail.mailKey, error: `expected exactly one ${opts.shape}, got [${mail.pdfs.map((a) => a.filename).join(", ") || "no pdf attachments"}]` };
   }
-  const name = `${mail.date.toISOString().slice(0, 10)} ${safeAttachmentName(pdfs[0]!.filename, opts.fallbackName)}`;
+  const name = `${opts.namePrefix ?? ""}${mail.date.toISOString().slice(0, 10)} ${safeAttachmentName(pdfs[0]!.filename, opts.fallbackName)}`;
   return {
     key: mail.mailKey,
     file: name,

@@ -4,6 +4,7 @@ import {
   feederParseErrorSchema,
   feederParseRequestSchema,
   feederParseResultSchema,
+  type CardStatementPdfIssuer,
   type FeederParseFormat,
   type FeederParseResult,
 } from "nw-tracker-contracts";
@@ -40,14 +41,17 @@ export async function requestFeederParse(
   format: FeederParseFormat,
   content: Buffer,
   filename: string,
-  env?: NodeJS.ProcessEnv
+  opts: { issuer?: CardStatementPdfIssuer; env?: NodeJS.ProcessEnv } = {}
 ): Promise<FeederParseAnswer> {
+  const { env } = opts;
   let res: Response;
   try {
     res = await fetch(`${resolveIngestServiceUrl(env)}${FEEDER_PARSE_PATH}/${format}`, {
       method: "POST",
       headers: ingestFeederHeaders(env),
-      body: JSON.stringify(feederParseRequestSchema.parse({ filename, content_base64: content.toString("base64") })),
+      body: JSON.stringify(
+        feederParseRequestSchema.parse({ filename, content_base64: content.toString("base64"), ...(opts.issuer ? { issuer: opts.issuer } : {}) })
+      ),
       signal: AbortSignal.timeout(PARSE_TIMEOUT_MS_BY_FORMAT[format] ?? PARSE_TIMEOUT_MS),
     });
   } catch (err) {

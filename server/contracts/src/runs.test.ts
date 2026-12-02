@@ -4,9 +4,9 @@ import { INGEST_RUN_STEP_NOTICES_MAX, ingestRunCompletionSchema, ingestRunStepSc
 describe("ingestRunStepSchema notices", () => {
   it("accepts a step without notices (an older feeder) and one with them, passed or failed", () => {
     expect(ingestRunStepSchema.safeParse({ label: "inbox pipeline", ok: true, seconds: 3 }).success).toBe(true);
-    expect(ingestRunStepSchema.safeParse({ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Held, not imported: A.pdf"] }).success).toBe(true);
+    expect(ingestRunStepSchema.safeParse({ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }).success).toBe(true);
     expect(
-      ingestRunStepSchema.safeParse({ label: "inbox pipeline", ok: false, seconds: 3, problems: ["x"], notices: ["Held, not imported: A.pdf"] }).success
+      ingestRunStepSchema.safeParse({ label: "inbox pipeline", ok: false, seconds: 3, problems: ["x"], notices: ["Not fetched: A.pdf is over the 25 MB bound"] }).success
     ).toBe(true);
   });
 
@@ -15,7 +15,7 @@ describe("ingestRunStepSchema notices", () => {
     expect(step([""])).toBe(false);
     expect(step(["x".repeat(1001)])).toBe(false);
     expect(step(Array.from({ length: INGEST_RUN_STEP_NOTICES_MAX + 1 }, (_, i) => `n${i}`))).toBe(false);
-    expect(step("Held, not imported: A.pdf")).toBe(false);
+    expect(step("Not fetched: A.pdf is over the 25 MB bound")).toBe(false);
   });
 
   it("carries the notices through a run report", () => {
@@ -23,12 +23,12 @@ describe("ingestRunStepSchema notices", () => {
       started_at: "2026-11-27T01:00:00Z",
       finished_at: "2026-11-27T01:10:00Z",
       exit_code: 0,
-      steps: [{ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Held, not imported: A.pdf"] }],
+      steps: [{ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }],
       dry_run: false,
       activity: false,
       santander: null,
       santander_state: { last_attempt_at: null, last_success_at: null, login_latched: false },
     });
-    expect(report.steps?.[0]?.notices).toEqual(["Held, not imported: A.pdf"]);
+    expect(report.steps?.[0]?.notices).toEqual(["Not fetched: A.pdf is over the 25 MB bound"]);
   });
 });

@@ -465,11 +465,11 @@ describe("santanderVeto", () => {
 
 describe("runStepRecord", () => {
   it("keeps a passed step's notices and drops its problems", () => {
-    expect(runStepRecord("inbox pipeline", true, 4, { problems: ["stale"], notices: ["Held, not imported: A.pdf"] })).toEqual({
+    expect(runStepRecord("inbox pipeline", true, 4, { problems: ["stale"], notices: ["Not fetched: A.pdf is over the 25 MB bound"] })).toEqual({
       label: "inbox pipeline",
       ok: true,
       seconds: 4,
-      notices: ["Held, not imported: A.pdf"],
+      notices: ["Not fetched: A.pdf is over the 25 MB bound"],
     });
   });
 
@@ -485,10 +485,10 @@ describe("runStepRecord", () => {
   });
 
   it("folds a burst past the bound into one closing line, so the report stays valid and says how many", () => {
-    const notices = Array.from({ length: 60 }, (_, i) => `Held, not imported: DOC-${i}.pdf`);
+    const notices = Array.from({ length: 60 }, (_, i) => `Not fetched: DOC-${i}.pdf is over the 25 MB bound`);
     const step = runStepRecord("inbox pipeline", true, 4, { notices });
     expect(step.notices).toHaveLength(50);
-    expect(step.notices?.[48]).toBe("Held, not imported: DOC-48.pdf");
+    expect(step.notices?.[48]).toBe("Not fetched: DOC-48.pdf is over the 25 MB bound");
     expect(step.notices?.[49]).toBe("… and 11 more notice(s): see the run log");
   });
 });

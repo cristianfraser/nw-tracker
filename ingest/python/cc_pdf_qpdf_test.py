@@ -23,39 +23,20 @@ spec.loader.exec_module(mod)
 
 
 class ReadableTextTest(unittest.TestCase):
-    def test_clp_statement_marker(self) -> None:
+    def test_santander_statement_markers(self) -> None:
         self.assertTrue(
-            mod.is_readable_santander_cc_statement_text(
+            mod.is_readable_cc_statement_text(
                 "ESTADO DE CUENTA EN MONEDA NACIONAL DE TARJETA DE CRÉDITO\n"
                 "FECHA ESTADO DE CUENTA\n23/03/2021\n"
             )
         )
+        self.assertTrue(mod.is_readable_cc_statement_text("ESTADO DE CUENTA INTERNACIONAL\nMONTO US$\n" * 2))
 
-    def test_intl_marker(self) -> None:
-        self.assertTrue(
-            mod.is_readable_santander_cc_statement_text(
-                "ESTADO DE CUENTA INTERNACIONAL\nMONTO US$\n"
-            )
-        )
-
-    def test_bci_lider_marker(self) -> None:
-        self.assertTrue(
-            mod.is_readable_bci_lider_statement_text(
-                "BANCO DE CREDITO E INVERSIONES\nMONTO TOTAL FACTURADO\n"
-                "PERIODO FACTURADO\n"
-            )
-        )
-
-    def test_a_santander_worldmember_page_is_not_bci(self) -> None:
-        header = "NUMERO TARJETA XXXXXXXXXXXX0001\nMONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031\n"
-        self.assertTrue(mod.is_readable_bci_lider_statement_text(header))
-        self.assertFalse(mod.is_readable_bci_lider_statement_text("TARJETA WORLD MEMBER\n" + header))
-        self.assertFalse(mod.is_readable_bci_lider_statement_text("TARJETA WORLDMEMBER\n" + header))
-
-    def test_combined_readable(self) -> None:
+    def test_a_lider_statement_header_is_readable_by_the_same_markers(self) -> None:
         self.assertTrue(
             mod.is_readable_cc_statement_text(
-                "BANCO DE CREDITO E INVERSIONES\nMONTO TOTAL FACTURADO\n"
+                "ESTADO DE CUENTA TARJETA DE CREDITO\nNUMERO TARJETA XXXXXXXXXXXX4343\n"
+                "MONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031\n"
             )
         )
 
@@ -113,8 +94,8 @@ class ReadableTextTest(unittest.TestCase):
                 mod.all_configured_statement_pdf_passwords(), ["first", "second"]
             )
 
-    def test_inbox_attachment_prefers_lider_order(self) -> None:
-        path = Path("/tmp/155028273.pdf")
+    def test_a_lider_name_tries_the_lider_password_first(self) -> None:
+        path = Path("/tmp/lider-2031-01-28 155000000.pdf")
         with mock.patch.dict(
             "os.environ",
             {
@@ -123,8 +104,14 @@ class ReadableTextTest(unittest.TestCase):
             },
             clear=False,
         ):
-            order = mod.statement_pdf_passwords_to_try(path, "")
+            order = mod.statement_pdf_passwords_to_try(path)
         self.assertEqual(order, ["l", "s"])
+        with mock.patch.dict(
+            "os.environ",
+            {mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "s", mod.LIDER_CC_STATEMENT_PDF_PASSWORD_ENV: "l"},
+            clear=False,
+        ):
+            self.assertEqual(mod.statement_pdf_passwords_to_try(Path("/tmp/TC_NAC-1_2.pdf")), ["s", "l"])
 
     def test_try_all_passwords_after_invalid(self) -> None:
         path = Path("/tmp/fake-cc.pdf")

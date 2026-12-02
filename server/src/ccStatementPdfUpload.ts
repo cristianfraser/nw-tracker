@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cardStatementKind, type CardCanonicalStatement, type CardLineRemovedWithoutPair } from "nw-tracker-contracts";
+import {
+  CARD_STATEMENT_PDF_ISSUERS,
+  cardStatementKind,
+  type CardCanonicalStatement,
+  type CardLineRemovedWithoutPair,
+  type CardStatementPdfIssuer,
+} from "nw-tracker-contracts";
+import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { requestFeederParse } from "./ingestFeeder.js";
 import { resolveCcStatementSlotDir } from "./cfraserPaths.js";
 import { db } from "./db.js";
@@ -54,18 +61,36 @@ export type CcStatementPdfImportResult = {
 };
 
 /**
- * Each uploaded PDF goes to the ingest service's card statement parser
- * (`POST /parse/card_statement.pdf`), which answers with its canonical statements (`card.statement`,
- * format `canonical`). A file it cannot read is a parse failure; the service not answering throws.
+ * The issuer the parser reads the account's statements as: the card master's own
+ * (`credit_card_account_config.issuer`), never guessed from the PDF. A card of an issuer the PDF
+ * parser does not read is refused before anything is sent.
  */
-async function parseUploadedPdfs(files: readonly { name: string; buffer: Buffer }[]): Promise<{
+function cardStatementPdfIssuerOfAccount(accountId: number): CardStatementPdfIssuer {
+  const issuer = ccIssuerSlugForMasterAccount(accountId);
+  const known = CARD_STATEMENT_PDF_ISSUERS.find((i) => i === issuer);
+  if (!known) {
+    throw new Error(`Card statement PDFs are read for ${CARD_STATEMENT_PDF_ISSUERS.join(" and ")} cards; account ${accountId} is a ${issuer} card`);
+  }
+  return known;
+}
+
+/**
+ * Each uploaded PDF goes to the ingest service's card statement parser
+ * (`POST /parse/card_statement.pdf`, with the account's issuer), which answers with its canonical
+ * statements (`card.statement`, format `canonical`). A file it cannot read is a parse failure; the
+ * service not answering throws.
+ */
+async function parseUploadedPdfs(
+  files: readonly { name: string; buffer: Buffer }[],
+  issuer: CardStatementPdfIssuer
+): Promise<{
   statements: CardCanonicalStatement[];
   failures: string[];
 }> {
   const statements: CardCanonicalStatement[] = [];
   const failures: string[] = [];
   for (const file of files) {
-    const answer = await requestFeederParse("card_statement.pdf", file.buffer, file.name);
+    const answer = await requestFeederParse("card_statement.pdf", file.buffer, file.name, { issuer });
     if (answer.status === "unavailable") throw new Error(`The PDF could not be read: ${answer.message}`);
     if (answer.status !== "parsed") {
       failures.push(`${file.name}: ${answer.message}`);
@@ -163,7 +188,10 @@ export async function importCcStatementPdfsForAccount(
       uploadedNames.push(name);
     }
 
-    const parsed = await parseUploadedPdfs(files.map((f, i) => ({ name: uploadedNames[i]!, buffer: f.buffer })));
+    const parsed = await parseUploadedPdfs(
+      files.map((f, i) => ({ name: uploadedNames[i]!, buffer: f.buffer })),
+      cardStatementPdfIssuerOfAccount(accountId)
+    );
     const parseFailures = parsed.failures;
     if (parsed.statements.length === 0) {
       throw new Error(parseFailures[0] ?? "PDF parse produced no output");

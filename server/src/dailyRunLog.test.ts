@@ -92,7 +92,7 @@ describe("recordDailyRun", () => {
   });
 
   it("records a clean run with a notice as a notification under the clean title, the notices under their step", () => {
-    const held = "Held, not imported: DOC-1_2.pdf — readable, but neither a card statement nor a cartola; kept in cfraser/inbox/held/";
+    const held = "Not fetched: DOC-1_2.pdf is over the 25 MB bound of a mail under an unknown subject";
     const r = daily([
       { label: "fetch Santander", ok: true, seconds: 41 },
       { label: "inbox pipeline", ok: true, seconds: 12, notices: [held] },
@@ -110,12 +110,12 @@ describe("recordDailyRun", () => {
   it("lists a failed run's notices beside its problems", () => {
     const r = daily([
       { label: "fetch Santander", ok: false, seconds: 3, problems: ["login rejected"] },
-      { label: "inbox pipeline", ok: true, seconds: 12, notices: ["Held, not imported: A.pdf", "Held, not imported: B.pdf"] },
+      { label: "inbox pipeline", ok: true, seconds: 12, notices: ["Not fetched: A.pdf is over the 25 MB bound", "Not fetched: B.pdf is over the 25 MB bound"] },
     ]);
     expect(r.kind).toBe("notification");
     expect(r.body).toMatch(/^1 of 2 step\(s\) FAILED: fetch Santander\. 2 notice\(s\)\./);
     expect(r.body).toContain("FAIL  fetch Santander (3s)\n        login rejected");
-    expect(r.body).toContain("        notice: Held, not imported: A.pdf\n        notice: Held, not imported: B.pdf");
+    expect(r.body).toContain("        notice: Not fetched: A.pdf is over the 25 MB bound\n        notice: Not fetched: B.pdf is over the 25 MB bound");
   });
 
   it("reports the gap when nightly runs were missed, in Chile days", () => {
@@ -154,10 +154,10 @@ describe("recordHourlyEmailRun", () => {
   });
 
   it("records a quiet poll with a notice as a log, and notifies the notice on its own", () => {
-    const r = hourly([{ label: "inbox pipeline", ok: true, seconds: 4, notices: ["Held, not imported: A.pdf"] }], { previous: cleanPoll });
+    const r = hourly([{ label: "inbox pipeline", ok: true, seconds: 4, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }], { previous: cleanPoll });
     expect(r).toMatchObject({ recorded: true, kind: "log" });
     expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_EMAIL_RUN_MESSAGE_TITLE });
-    expect(r.body).toContain("        notice: Held, not imported: A.pdf");
+    expect(r.body).toContain("        notice: Not fetched: A.pdf is over the 25 MB bound");
     expect(kindAndTitle(r.notice_message_id)).toEqual({ kind: "notification", title: HOURLY_EMAIL_RUN_NOTICES_TITLE });
   });
 
@@ -165,7 +165,7 @@ describe("recordHourlyEmailRun", () => {
     const withNotice = hourly(
       [
         { label: "fetch broker e-mail", ok: false },
-        { label: "inbox pipeline", ok: true, notices: ["Held, not imported: A.pdf"] },
+        { label: "inbox pipeline", ok: true, notices: ["Not fetched: A.pdf is over the 25 MB bound"] },
       ],
       { activity: true, previous: failedPoll(["fetch broker e-mail"]) }
     );
@@ -174,20 +174,20 @@ describe("recordHourlyEmailRun", () => {
     // …and the notice is its own notification.
     const notice = db.prepare(`SELECT kind, body FROM app_messages WHERE id = ?`).get(withNotice.notice_message_id) as { kind: string; body: string };
     expect(notice.kind).toBe("notification");
-    expect(notice.body).toContain("inbox pipeline\n        Held, not imported: A.pdf");
+    expect(notice.body).toContain("inbox pipeline\n        Not fetched: A.pdf is over the 25 MB bound");
   });
 
   it("a badged failure carries its notices itself", () => {
     const r = hourly(
       [
         { label: "fetch broker e-mail", ok: false },
-        { label: "inbox pipeline", ok: true, notices: ["Held, not imported: A.pdf"] },
+        { label: "inbox pipeline", ok: true, notices: ["Not fetched: A.pdf is over the 25 MB bound"] },
       ],
       { previous: cleanPoll }
     );
     expect(r.kind).toBe("notification");
     expect(r.notice_message_id).toBeNull();
-    expect(r.body).toContain("notice: Held, not imported: A.pdf");
+    expect(r.body).toContain("notice: Not fetched: A.pdf is over the 25 MB bound");
   });
 
   it("badges a failure that starts an outage, a newly failing step, and the first failure of a Chile day", () => {

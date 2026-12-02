@@ -14,10 +14,10 @@ describe("reportStepResult", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "step-result-"));
     dirs.push(dir);
     const env = { [STEP_RESULT_ENV]: path.join(dir, "1.json") };
-    reportStepResult({ staged: 1, notices: ["Held, not imported: A.pdf"] }, env);
+    reportStepResult({ staged: 1, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }, env);
     reportStepResult({ staged: 2 }, env);
-    reportStepResult({ notices: ["Held, not imported: B.pdf"] }, env);
-    expect(readStepResult(env[STEP_RESULT_ENV]!)).toEqual({ staged: 2, notices: ["Held, not imported: A.pdf", "Held, not imported: B.pdf"] });
+    reportStepResult({ notices: ["Not fetched: B.pdf is over the 25 MB bound"] }, env);
+    expect(readStepResult(env[STEP_RESULT_ENV]!)).toEqual({ staged: 2, notices: ["Not fetched: A.pdf is over the 25 MB bound", "Not fetched: B.pdf is over the 25 MB bound"] });
   });
 
   it("writes no empty notice list", () => {

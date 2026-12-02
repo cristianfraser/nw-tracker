@@ -10,6 +10,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # Synthetic card registry (see ccCardsFixture.json) — never the personal cfraser/cc-cards.json.
 os.environ["NW_TRACKER_CC_CARDS"] = str(
@@ -26,28 +27,34 @@ spec.loader.exec_module(mod)
 import cc_statement_reconcile as reconcile  # noqa: E402  (on the path the parser module set)
 
 
-# A synthetic Santander WorldMember page that also prints the shape BCI's header has (a masked card
-# number, MONTO TOTAL FACTURADO, PERIODO FACTURADO): it is never read as BCI.
-SANTANDER_WORLDMEMBER_PAGE = (
-    "TARJETA DE CREDITO WORLD MEMBER\nNUMERO TARJETA XXXXXXXXXXXX0001\n"
-    "MONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031 31/01/2031\n"
-)
-BCI_HEADER_PAGE = (
-    "NUMERO TARJETA XXXXXXXXXXXX0001\nMONTO TOTAL FACTURADO $ 10.000\nPERIODO FACTURADO 01/01/2031 31/01/2031\n"
-)
+class StatementIssuerTest(unittest.TestCase):
+    """A statement's issuer comes from where it came from (its filed path, or the uploading account), never its text."""
 
+    def test_the_corpus_walk_reads_the_issuer_from_the_filed_name(self) -> None:
+        self.assertEqual(mod.card_group_for_pdf_name("2031-01-26 estado de cuenta tarjeta 4343.pdf"), "BCI")
+        self.assertEqual(mod.card_group_for_pdf_name("2031-01-26 estado de cuenta tarjeta 4141.pdf"), "B")
+        self.assertEqual(mod.card_group_for_pdf_name("2031-01-26 estado de cuenta tarjeta usd 4141.pdf"), "INTL")
+        self.assertEqual(mod.card_group_for_pdf_name("2031-01-26 estado de cuenta tarjeta 4545.pdf"), "A")
+        self.assertEqual(mod.issuer_of_card_group("BCI"), reconcile.ISSUER_BCI)
+        for group in ("A", "B", "INTL"):
+            self.assertEqual(mod.issuer_of_card_group(group), reconcile.ISSUER_SANTANDER)
 
-class BciClassifierTest(unittest.TestCase):
-    """The parser's and the reconcile's BCI classifiers keep Santander's own words as a no."""
+    def test_a_side_run_takes_the_issuer_it_is_given_whatever_the_name(self) -> None:
+        self.assertEqual(mod.card_group_for_pdf_name("155000000.pdf", reconcile.ISSUER_BCI), "BCI")
+        self.assertEqual(mod.card_group_for_pdf_name("upload 4343.pdf", reconcile.ISSUER_SANTANDER), "A")
+        with mock.patch.dict(os.environ, {mod.CC_PARSE_ISSUER_ENV: "bci"}):
+            self.assertEqual(mod.side_run_issuer(), reconcile.ISSUER_BCI)
+        with mock.patch.dict(os.environ, {mod.CC_PARSE_ISSUER_ENV: "cmr"}):
+            with self.assertRaises(SystemExit):
+                mod.side_run_issuer()
+        with mock.patch.dict(os.environ, {mod.CC_PARSE_ISSUER_ENV: ""}):
+            self.assertIsNone(mod.side_run_issuer())
 
-    def test_a_santander_worldmember_page_is_not_bci(self) -> None:
-        for text in (SANTANDER_WORLDMEMBER_PAGE, SANTANDER_WORLDMEMBER_PAGE.replace("WORLD MEMBER", "WORLDMEMBER")):
-            self.assertFalse(mod.is_bci_lider_statement_text(text))
-            self.assertFalse(reconcile.is_bci_lider_statement(text))
-
-    def test_the_same_header_without_it_is_bci(self) -> None:
-        self.assertTrue(mod.is_bci_lider_statement_text(BCI_HEADER_PAGE))
-        self.assertTrue(reconcile.is_bci_lider_statement(BCI_HEADER_PAGE))
+    def test_a_lider_statement_is_parsed_by_its_issuer_not_its_text(self) -> None:
+        # A Santander-looking page given as BCI takes the BCI layout without reading the PDF.
+        page = "ESTADO DE CUENTA INTERNACIONAL\nMONTO US$ 1,00\n"
+        self.assertEqual(mod.choose_parser(Path("/nonexistent.pdf"), reconcile.ISSUER_BCI, page), "compact")
+        self.assertEqual(mod.choose_parser(Path("/nonexistent.pdf"), reconcile.ISSUER_SANTANDER, page), "international_usd")
 
 
 class VerticalChunkRowTest(unittest.TestCase):
@@ -234,7 +241,8 @@ class SameDaySameAmountLinesTest(unittest.TestCase):
             vertical, layout = self._renderings()
             full = f"{vertical}\nTOTAL DE COMPRAS Y CARGOS US$ 204,97"
             result = reconcile.reconcile_statement(
-                self.STATEMENT, {"currency": "usd"}, order, full, mod.parse_clp_amount, mod.parse_usd_amount, layout_text=layout
+                self.STATEMENT, {"currency": "usd"}, order, full, mod.parse_clp_amount, mod.parse_usd_amount,
+                issuer=reconcile.ISSUER_SANTANDER, layout_text=layout
             )
             self.assertEqual(result.skip_reason, "")
             self.assertTrue(result.ok, result.mismatch_summary())

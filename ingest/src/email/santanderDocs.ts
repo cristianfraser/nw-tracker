@@ -13,10 +13,11 @@
  * which account), because the current names (`TC_NAC-<n>_<m>.pdf`, `LCA_CTA_CTE_CRONO-<n>_<m>.pdf`,
  * `C_MATICA_ONDEM-<n>_<m>.pdf`, …) carry neither account nor date.
  *
- * Ledger key, one per attachment: an old self-describing name (`80_<seq>_<account>_<YYYYMMDD>.pdf`,
- * `1_<seq>_<account>_<date>_CC.pdf`) is its own key; any other name is keyed by its mail
- * (`<mail date>-<message id>`) plus the name, since nothing promises the bank's two numbers never
- * repeat. Never by month: the facturación's two same-day mails would share it and the second would
+ * Ledger key, one per attachment: keyed by its mail (`<mail date>-<message id>`) plus the name,
+ * since nothing promises the bank's two numbers never repeat. The names the bank mailed until
+ * September 2026 (`80_<seq>_<account>_<YYYYMMDD>.pdf`, `1_<seq>_<account>_<date>_CC.pdf`) were
+ * their own keys, and stay so: the ledger holds those keys, so a widened `--days` window never
+ * fetches those mails again. Never by month: the facturación's two same-day mails would share it and the second would
  * never be fetched. Due when the mail lands, retried daily until it does, fetched once per mail (a
  * resent mail is fetched again and the organizer files the copy under `inbox/duplicates/`).
  *
@@ -25,8 +26,8 @@
  *
  * The subject gates no document: a mail from the sender that carries a PDF is fetched whatever its
  * subject (`pdfMailKind`). The known subjects keep their ledger kinds; any other is fetched under
- * `email-pdf` with the same keys, and the organizer files it by its text or holds it in
- * `inbox/held/` (a notice of the run, never a failure). Only the payment receipts, whose body is
+ * `email-pdf` with the same keys, and the organizer files it by its text — a PDF that is neither a
+ * card statement nor a cartola fails the organizer's step, named, until a person removes it. Only the payment receipts, whose body is
  * the document, are taken by subject. A generic mail is bounded (`SANTANDER_PDF_MAIL_MAX_*`): over
  * a bound it is not downloaded, recorded, and reported once as a notice of the fetch.
  */
@@ -80,7 +81,7 @@ export function santanderMailKind(subject: string): string | null {
   return isSantanderCcPaymentReceiptSubject(subject) ? CC_PAYMENT_RECEIPT : null;
 }
 
-/** `80_<seq>_<account>_<YYYYMMDD>.pdf`, `1_<seq>_<account>_<date>_CC.pdf`: names that identify their document. */
+/** `80_<seq>_<account>_<YYYYMMDD>.pdf`, `1_<seq>_<account>_<date>_CC.pdf` (mailed until 2026-09): the ledger keys them by the name alone. */
 const SELF_DESCRIBING_ATTACHMENT = /^\d+_\d+_\d+_\d{8}(?:_[a-z]{2})?\.pdf$/i;
 
 /** The document-ledger key of one saved attachment (see the header). */

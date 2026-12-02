@@ -21,27 +21,6 @@ spec.loader.exec_module(mod)
 
 
 class CcStatementPdfPathsTest(unittest.TestCase):
-    def test_parse_organized_stem(self) -> None:
-        clp = mod.parse_organized_cc_stem("2026-03-26 estado de cuenta tarjeta 4141")
-        self.assertIsNotNone(clp)
-        assert clp is not None
-        self.assertEqual(clp["card_key"], "4141")
-        self.assertFalse(clp["usd"])
-
-        usd = mod.parse_organized_cc_stem(
-            "2026-03-26 estado de cuenta tarjeta usd 4141"
-        )
-        self.assertIsNotNone(usd)
-        assert usd is not None
-        self.assertEqual(usd["card_key"], "4141")
-        self.assertTrue(usd["usd"])
-
-    def test_strip_numbered_copy(self) -> None:
-        self.assertEqual(
-            mod.strip_numbered_copy_suffix("2026-01-26 estado de cuenta tarjeta 4343 (2).pdf"),
-            "2026-01-26 estado de cuenta tarjeta 4343.pdf",
-        )
-
     def test_dest_path_layout(self) -> None:
         root = Path("/tmp/cc-test-root")
         dest = mod.cc_dest_path(

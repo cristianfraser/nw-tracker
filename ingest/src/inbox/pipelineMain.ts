@@ -6,9 +6,8 @@
  * 0. A Fintual certificado dropped in the inbox: install + reconcile, report only
  *    (`import:fintual-cert --from-inbox`).
  * 1. Organize inbox PDFs → credit-card / cartola folders (writes the inbox manifest). The
- *    organizer decrypts and repairs what it files; a PDF that is not ours (readable but neither a
- *    statement nor a cartola, or no password opens it) is moved to `inbox/held/` and becomes a
- *    notice of this step (`StepResult.notices`), never a failure.
+ *    organizer decrypts and repairs what it files; a PDF no rule places stays in the inbox and
+ *    fails the step, named (the pipeline stops).
  * 2. Organize checking cartola `.xlsx` from the inbox → `excels/cuenta corriente/`
  * 3. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
  *    add up to what it prints is withheld from the CSV (its rows on file stay as they are): the
@@ -45,7 +44,6 @@ import { parseReconciliationPath, withheldStatementProblems } from "../cards/par
 import {
   basenamesFromCfraserOrganizePaths,
   emptyCfraserOrganizeManifest,
-  heldFileNotices,
   loadCfraserOrganizeManifest,
   resolveCfraserOrganizeManifestPath,
 } from "./organizeManifest.js";
@@ -121,16 +119,14 @@ async function main(): Promise<void> {
   let organizeManifest = emptyCfraserOrganizeManifest();
   if (!skipOrganize) {
     const manifestPath = resolveCfraserOrganizeManifestPath();
-    // A run that dies before writing its manifest must not leave the last run's lists (or held files) to be read again.
+    // A run that dies before writing its manifest must not leave the last run's lists to be read again.
     fs.rmSync(manifestPath, { force: true });
     const organizeArgs = ["run", "organize:inbox", "-w", "nw-tracker-ingest", "--", `--manifest=${manifestPath}`];
     if (dryRun) organizeArgs.push("--dry-run");
     const code = runStep("Organize PDFs (cfraser/inbox → statements/)", "npm", organizeArgs);
-    // Held files are reported before the exit check: the organizer holds them whatever else failed.
     organizeManifest = loadCfraserOrganizeManifest(manifestPath);
-    const notices = heldFileNotices(organizeManifest.held, { dryRun });
-    for (const notice of notices) console.log(notice);
-    reportStepResult({ notices });
+    // Every PDF the organizer left unplaced is a problem of this step, named in the run message.
+    if (organizeManifest.errors.length > 0) reportStepResult({ problems: organizeManifest.errors });
     if (code !== 0) process.exit(code);
   } else {
     console.log("\n=== Organize PDFs (skipped) ===");

@@ -214,9 +214,9 @@ function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boole
   };
 }
 
-/** A PDF in the inbox that is no bank document: held with a notice (ingest-sources «Held, not imported»). */
-const HELD_SCAN_NOTICE =
-  "Held, not imported: Scan 2.pdf — readable, with no bank document word in it; kept in cfraser/inbox/held/";
+/** A bank mail under an unknown subject over the fetch's bound: recorded, not fetched, a notice of the fetch (ingest-sources «A notice is seen»). */
+const OVERSIZED_MAIL_NOTICE =
+  "Santander documents: not fetched — Condiciones.pdf is 31 MB, over the 25 MB bound of a mail under an unknown subject";
 
 function hourlyPlan(
   r: Rng,
@@ -224,18 +224,19 @@ function hourlyPlan(
   docs: readonly MailDoc[],
   balancePoll: boolean,
   mailFails: boolean,
-  heldScan: boolean
+  oversizedMail: boolean
 ): RunPlan {
   const failing = mailFails ? r.pick(["Santander e-mail documents", "Transfer mails"] as const) : null;
   const has = (label: MailDoc["label"]) => docs.some((d) => d.label === label);
   const steps: DailyRunStep[] = [
-    step(r, "Santander e-mail documents", has("Santander e-mail documents") ? 5 : 2, has("Santander e-mail documents") ? 9 : 5, failing !== "Santander e-mail documents"),
+    {
+      ...step(r, "Santander e-mail documents", has("Santander e-mail documents") ? 5 : 2, has("Santander e-mail documents") ? 9 : 5, failing !== "Santander e-mail documents"),
+      ...(oversizedMail ? { notices: [OVERSIZED_MAIL_NOTICE] } : {}),
+    },
     step(r, "BCI statement e-mail", has("BCI statement e-mail") ? 4 : 1.5, has("BCI statement e-mail") ? 7 : 4),
     step(r, "fetch broker e-mail", 2, 4),
     ...(balancePoll ? [step(r, "Santander balance poll", 24, 37)] : []),
-    ...(docs.length > 0 || heldScan
-      ? [{ ...step(r, "inbox pipeline", 14, 38), ...(heldScan ? { notices: [HELD_SCAN_NOTICE] } : {}) }]
-      : []),
+    ...(docs.length > 0 ? [step(r, "inbox pipeline", 14, 38)] : []),
     step(r, "Transfer mails", 3, 7, failing !== "Transfer mails"),
   ];
   return {
@@ -371,8 +372,8 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         const docs = arrivals.get(`${ymd} ${String(hour).padStart(2, "0")}`) ?? [];
         const balancePoll = hour !== 21;
         // Last day, 09:30: a PDF the inbox holds — the one finding «Needs attention» shows.
-        const heldScan = ymd === lastNight && hour === 9;
-        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), heldScan), r, () => {});
+        const oversizedMail = ymd === lastNight && hour === 9;
+        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), oversizedMail), r, () => {});
       }
     }
     db.prepare(

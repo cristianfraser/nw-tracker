@@ -7,6 +7,7 @@ import {
   JOB_HEARTBEAT_INTERVAL_MS,
   feederParseRequestSchema,
   ingestRunRequestSchema,
+  type CardStatementPdfIssuer,
   type FeederParseFormat,
   type FeederParseResult,
   type IngestRunCompletion,
@@ -22,6 +23,13 @@ import {
  * only; `token` (optional, the same `INGEST_TOKEN` the server has) adds a bearer check.
  */
 
+/** One upload format's reader: the file, its name, and the request's `issuer` (card statement PDFs). */
+export type FeederParser = (
+  content: Buffer,
+  filename: string,
+  opts: { issuer?: CardStatementPdfIssuer }
+) => FeederParseResult | Promise<FeederParseResult>;
+
 export type FeederDeps = {
   run: (request: IngestRunRequest) => Promise<IngestRunCompletion>;
   report: (runId: number, completion: IngestRunCompletion) => Promise<void>;
@@ -36,7 +44,7 @@ export type FeederDeps = {
   log: (message: string) => void;
   token?: string | null;
   /** Upload formats (`POST /parse/<format>`); `NotThisFormatError` from one is a 422 `not_this_format`. */
-  parse?: Partial<Record<FeederParseFormat, (content: Buffer, filename: string) => FeederParseResult | Promise<FeederParseResult>>>;
+  parse?: Partial<Record<FeederParseFormat, FeederParser>>;
 };
 
 type Running = { run_id: number | null; kind: string; started_at: string };
@@ -130,15 +138,17 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
         if (!parser) return send(res, 404, { error: "unknown format", format });
         let content: Buffer;
         let filename: string;
+        let issuer: CardStatementPdfIssuer | undefined;
         try {
           const body = feederParseRequestSchema.parse(await readJson(req, 40 * 1024 * 1024));
           content = Buffer.from(body.content_base64, "base64");
           filename = body.filename;
+          issuer = body.issuer;
         } catch (err) {
           return send(res, 400, { error: "invalid parse request", message: err instanceof Error ? err.message : String(err) });
         }
         try {
-          return send(res, 200, await parser(content, filename));
+          return send(res, 200, await parser(content, filename, { issuer }));
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           const notThis = err instanceof Error && err.name === "NotThisFormatError";

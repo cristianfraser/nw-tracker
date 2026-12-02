@@ -2,9 +2,9 @@ import {
   bankAccountMovementsKind,
   bankAccountStatementsKind,
   type FeederParseFormat,
-  type FeederParseResult,
 } from "nw-tracker-contracts";
 import { parseCardStatementPdf } from "../cards/statementPdfParse.js";
+import type { FeederParser } from "../service/feederServer.js";
 import { parseCardWebPaste } from "../cards/webPaste.js";
 import { statementFromParsedCartola } from "../santander/cartolas.js";
 import { parseCheckingCartolaBuffer } from "../santander/checkingCartolaXlsx.js";
@@ -16,9 +16,7 @@ export class NotThisFormatError extends Error {
 }
 
 /** Every upload format the service reads (`POST /parse/<format>`), to the payload of an ingest kind. */
-export const PARSE_FORMATS: Readonly<
-  Record<FeederParseFormat, (content: Buffer, filename: string) => FeederParseResult | Promise<FeederParseResult>>
-> = {
+export const PARSE_FORMATS: Readonly<Record<FeederParseFormat, FeederParser>> = {
   "card_statement.pdf": parseCardStatementPdf,
   // Text pasted from a card issuer's web table (a parse-only result: the server knows the card).
   "card.web_paste": parseCardWebPaste,

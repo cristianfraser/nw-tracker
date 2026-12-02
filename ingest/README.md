@@ -209,9 +209,10 @@ by `import:racional-movements`. The crawl is incremental: a cursor file
   JSON versus the PDF parse, alarming on divergence.
 - **USD is a separate call.** Each currency is its own `consultaUltimosMovimientos`
   (`Entrada.Moneda`), reached by clicking the "Dólares" tab; the swiper alone only ever yields CLP.
-- **Downloads keep the bank's filenames.** `import:cfraser-inbox` identifies documents by them
-  (`80_<seq>_<account>_YYYYMMDD.pdf` = card statement, `1_…_CC.pdf` = cuenta corriente cartola).
-  Never rename on the way in.
+- **Downloads keep the bank's filenames.** Santander's mailed names say nothing
+  (`TC_NAC-<n>_<m>.pdf`, `LCA_CTA_CTE_CRONO-<n>_<m>.pdf`, …): the inbox organizer sorts them by their
+  text. The one name it reads is the Lider statement fetcher's `lider-<mail date> <number>.pdf`,
+  which says the file is a Lider statement. Nothing is dropped in the inbox by hand.
 - **The profile is persistent** (`cfraser/.browser-profile-santander/`) so cookies and device trust
   survive between nightly runs. Delete it to start clean.
 - The fetcher does **not** parse amounts. It stores `MatrizMovimientos` rows verbatim in
@@ -230,6 +231,9 @@ and its own vendored packages in `python/.pdf_deps/` (gitignored):
 ```
 pip3 install --target python/.pdf_deps pypdf typing_extensions pymupdf
 ```
+
+The card statement parser takes a statement's issuer from its card group (the filed path's card)
+or, for an upload, from `CC_PARSE_ISSUER` (the account's issuer), never from the PDF's text.
 
 The payroll parser (`parse-payroll-liquidaciones.py`) writes `cfraser/payroll-parsing-output/all.json`,
 which `import:payroll-liquidaciones` sends. The cartola PDF parsers (`parse-checking-cartola-pdfs.py`,

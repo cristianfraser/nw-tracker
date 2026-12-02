@@ -150,6 +150,22 @@ describe("importCcStatementPdfsForAccount", () => {
     expect(db.prepare(`SELECT source_pdf FROM cc_statements WHERE account_id = ?`).all(card)).toEqual([{ source_pdf: canonical }]);
   });
 
+  it("asks the parser for the card's own issuer, and refuses a card whose statements it does not read", async () => {
+    const fetchStub = stubParse([{ error: "unreadable", message: "no statement text" }]);
+    await expect(importCcStatementPdfsForAccount(card, [pdf("155000000.pdf")])).rejects.toThrow(/no statement text/);
+    const init = (fetchStub.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(JSON.parse(String(init.body))).toMatchObject({ filename: "155000000.pdf", issuer: "santander" });
+
+    const cmr = createTempCardMaster({ issuer: "cmr", last4: "9945", key: "vitest-pdf-upload-cmr" });
+    try {
+      const none = stubParse([]);
+      await expect(importCcStatementPdfsForAccount(cmr, [pdf("a.pdf")])).rejects.toThrow(/account \d+ is a cmr card/);
+      expect(none).not.toHaveBeenCalled();
+    } finally {
+      deleteTempCardMaster(cmr);
+    }
+  });
+
   it("refuses a statement with no period before writing or archiving anything", async () => {
     stubParse([{ statements: [statement("scan (3).pdf", LAST4, [purchase("2026-09-03", "VITEST KIOSCO", 1_000, "vitest-up-3")], null)] }]);
     await expect(importCcStatementPdfsForAccount(card, [pdf("scan (3).pdf")])).rejects.toThrow(/missing period_to for scan \(3\)\.pdf/);

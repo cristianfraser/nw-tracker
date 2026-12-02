@@ -54,7 +54,9 @@ def load_repo_dotenv() -> None:
             os.environ[key] = val
 
 
-SANTANDER_READABLE_MARKERS: Tuple[str, ...] = (
+# Words a card statement's text layer prints, Santander's and BCI Lider's alike: a PDF whose text has
+# none is unreadable (a scan, broken font encoding). Which issuer printed it is never read from here.
+STATEMENT_READABLE_MARKERS: Tuple[str, ...] = (
     "ESTADO DE CUENTA",
     "ESTADO DE CUENTA INTERNACIONAL",
     "FECHA ESTADO DE CUENTA",
@@ -110,35 +112,11 @@ def statement_pdf_password() -> Optional[str]:
     return santander_cc_statement_pdf_password()
 
 
-def is_readable_santander_cc_statement_text(text: str) -> bool:
+def is_readable_cc_statement_text(text: str) -> bool:
     upper = re.sub(r"\s+", " ", str(text or "")).upper()
     if len(upper) < 40:
         return False
-    return any(marker in upper for marker in SANTANDER_READABLE_MARKERS)
-
-
-def is_readable_bci_lider_statement_text(text: str) -> bool:
-    upper = _ascii_upper(text)
-    # Santander's own words first: a Santander statement (a WorldMember card, its international
-    # MONTO ORIGEN / W. LIMITED columns) is never BCI, whatever else it prints.
-    if (
-        "WORLDMEMBER" in upper.replace(" ", "")
-        or "MONTO ORIGEN OPERAC" in upper
-        or "W. LIMITED" in upper
-    ):
-        return False
-    if "BANCO DE CREDITO" in upper:
-        return True
-    compact = upper.replace(" ", "")
-    if re.search(r"NUMEROTARJETA[X]{8,}\d{4}", compact):
-        return "MONTO TOTAL FACTURADO" in upper and "PERIODO FACTURADO" in upper
-    return False
-
-
-def is_readable_cc_statement_text(text: str) -> bool:
-    return is_readable_santander_cc_statement_text(
-        text
-    ) or is_readable_bci_lider_statement_text(text)
+    return any(marker in upper for marker in STATEMENT_READABLE_MARKERS)
 
 
 def peek_bci_lider_meta(text: str) -> Tuple[Optional[str], Optional[str]]:
@@ -174,20 +152,11 @@ def peek_bci_lider_meta(text: str) -> Tuple[Optional[str], Optional[str]]:
     return iso, last4
 
 
-def is_inbox_attachment_style_pdf(path: Path) -> bool:
-    """Email attachment ids like `155028273.pdf` (no issuer in the name)."""
-    return bool(re.fullmatch(r"\d+\.pdf", path.name, re.I))
-
-
-def is_likely_lider_cc_pdf(path: Path, text: str = "") -> bool:
+def is_likely_lider_cc_pdf(path: Path) -> bool:
+    """A Lider statement by its name (the mail fetcher's `lider-…`, a filed `… <Lider last4>.pdf`):
+    only the order passwords are tried in."""
     name = path.name.lower()
-    if is_inbox_attachment_style_pdf(path):
-        return True
-    if "lider" in name or "bci" in name or any(l4 in name for l4 in cc_cards.LIDER_FILENAME_LAST4S):
-        return True
-    if text.strip() and is_readable_bci_lider_statement_text(text):
-        return True
-    return False
+    return "lider" in name or any(l4 in name for l4 in cc_cards.LIDER_FILENAME_LAST4S)
 
 
 def all_configured_statement_pdf_passwords() -> List[str]:
@@ -204,14 +173,14 @@ def all_configured_statement_pdf_passwords() -> List[str]:
     return out
 
 
-def statement_pdf_passwords_to_try(path: Path, text: str = "") -> List[str]:
+def statement_pdf_passwords_to_try(path: Path) -> List[str]:
     """Password order when decrypting: likely issuer first, then the rest."""
     all_pw = all_configured_statement_pdf_passwords()
     if not all_pw:
         return []
     lider_list = lider_cc_statement_pdf_passwords()
     santander_list = santander_cc_statement_pdf_passwords()
-    if is_likely_lider_cc_pdf(path, text):
+    if is_likely_lider_cc_pdf(path):
         preferred = [*lider_list, *santander_list]
     else:
         preferred = [*santander_list, *lider_list]
@@ -379,8 +348,7 @@ def try_qpdf_repair_with_all_passwords(
     Attempt qpdf repair: optional passwordless rewrite, then every configured password.
     Never stops after the first wrong password.
     """
-    text = peek_pdf_text(path)
-    passwords = statement_pdf_passwords_to_try(path, text)
+    passwords = statement_pdf_passwords_to_try(path)
     if prefer_password and prefer_password not in passwords:
         passwords = [prefer_password, *passwords]
 
@@ -412,7 +380,7 @@ def try_qpdf_repair_with_all_passwords(
 
 def format_repair_failure_message(path: Path, last_msg: str) -> str:
     """Human-readable repair failure (hints when only one password is configured)."""
-    n = len(statement_pdf_passwords_to_try(path, peek_pdf_text(path)))
+    n = len(statement_pdf_passwords_to_try(path))
     base = last_msg or "unknown error"
     if n <= 1 and pdf_is_encrypted(path):
         hints = [encrypted_password_env_hint()]
@@ -446,8 +414,7 @@ def ensure_readable_for_parse(
     text2 = peek_pdf_text(path)
     if is_readable_cc_statement_text(text2):
         return None
-    lider = is_readable_bci_lider_statement_text(text2)
-    bank = "Lider/BCI" if lider else "Santander"
+    bank = "Lider/BCI" if is_likely_lider_cc_pdf(path) else "Santander"
     return (
         f"repaired ({msg}) but text still unreadable — "
         f"re-download from {bank} (do not Save as PDF from Preview)"
