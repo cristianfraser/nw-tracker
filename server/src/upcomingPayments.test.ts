@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { buildDashboardCcUpcomingPayments } from "./dashboardCcUpcomingPayments.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { ufProjector } from "./ufProjection.js";
 import {
   buildUpcomingPayments,
+  cardPayByListed,
   collectUpcomingPaymentItems,
   contribucionesUpcomingItems,
   dayInMonth,
@@ -469,5 +472,30 @@ describe("buildUpcomingPayments", () => {
       );
       expect(block.automatic_recurring.map((o) => o.key)).toEqual(collected.automatic.map((o) => o.key));
     }
+  });
+});
+
+describe("an open facturación's pay-by", () => {
+  it("is listed only once its close date has passed: hidden through the close day, shown the day after", () => {
+    const open = { is_open_month: true, close_date_iso: "2026-12-22" };
+    expect(cardPayByListed(open, "2026-12-21")).toBe(false);
+    expect(cardPayByListed(open, "2026-12-22")).toBe(false);
+    // An estimated close still reads open after its day: its pay-by shows from the day after.
+    expect(cardPayByListed(open, "2026-12-23")).toBe(true);
+    expect(cardPayByListed({ is_open_month: false, close_date_iso: "2026-11-22" }, "2026-12-02")).toBe(true);
+  });
+
+  it("leaves the open facturación out of the items, and so out of every month's total, until its close passes", () => {
+    const today = chileCalendarTodayYmd();
+    const keys = new Set(collectUpcomingPaymentItems(today, upcomingPaymentsHorizonEndMonth(today), ufProjector()).items.map((i) => i.key));
+    let rows = 0;
+    for (const m of buildDashboardCcUpcomingPayments().months) {
+      for (const p of m.payments) {
+        rows += 1;
+        const key = `card|${p.account_id}|${p.row.billing_month}`;
+        expect(keys.has(key), key).toBe(!p.row.is_open_month || p.row.close_date_iso < today);
+      }
+    }
+    expect(rows).toBeGreaterThan(0);
   });
 });

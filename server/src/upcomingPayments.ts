@@ -810,8 +810,21 @@ export type UpcomingPaymentCollection = {
 };
 
 /**
+ * Whether a card's facturación is listed by its pay-by: always once its close date has passed; the
+ * open facturación, while its close is today or later, is not — its close carries the bill so far
+ * (the calendar's card close, the tile's note), and it counts in no month's total until it closes
+ * (docs/calendar-plan.md decision 13). By the close DATE, not the bank's evidence: a card whose
+ * close is an estimate (no statement or feed close yet) still reads open after its close day, and
+ * its pay-by shows from the day after the close, its amount an estimate until the statement.
+ */
+export function cardPayByListed(row: Pick<CcUpcomingPaymentRow, "is_open_month" | "close_date_iso">, todayYmd: string): boolean {
+  return !row.is_open_month || row.close_date_iso < todayYmd;
+}
+
+/**
  * Every payment due from `todayYmd` through the month `horizonEndMonth` (YYYY-MM), from each source,
- * ungrouped: the cards' facturaciones, the mortgage cuotas, gastos comunes, contribuciones and the
+ * ungrouped: the cards' facturaciones (the open one only once its close date has passed,
+ * `cardPayByListed`), the mortgage cuotas, gastos comunes, contribuciones and the
  * declared payments (the automatic ones apart). «Próximos pagos» groups these; the calendar maps the
  * same items to events, so the two cannot disagree.
  */
@@ -824,6 +837,7 @@ export function collectUpcomingPaymentItems(
 
   for (const m of buildDashboardCcUpcomingPayments().months) {
     for (const p of m.payments) {
+      if (!cardPayByListed(p.row, todayYmd)) continue;
       items.push(
         item({
           key: `card|${p.account_id}|${p.row.billing_month}`,

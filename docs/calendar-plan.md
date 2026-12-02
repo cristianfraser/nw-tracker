@@ -559,6 +559,13 @@ Still open, recommendations taken unless the owner says otherwise:
 10. **Sidebar:** a top-level link after «Flujos».
 11. **Holiday names:** `server/contracts/data/chileHolidays.json`, read by `marketHolidays.ts`.
 12. **Build order:** C0 + C1 first, or C2 first — not answered yet.
+13. **An open facturación shows its close, not its pay-by** (owner, 2026-12-02): while a card's
+    facturación is open and its close date is today or later, «Próximos pagos» and the calendar list
+    only its close (the bill so far, in no total); from the day after the close date its pay-by is
+    listed with what it owes and counts in its pay month's total (`cardPayByListed`,
+    `upcomingPayments.ts`). By the date, not the bank's evidence: a close the app only estimates
+    still reads open after its day, and its pay-by must not vanish meanwhile. Later facturaciones'
+    cuotas stay on their pay-by (`laterCuotaEvents`). The card pages keep the open row.
 
 ## 5. Risks
 
