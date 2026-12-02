@@ -19,6 +19,7 @@ import type { FetchMessageObject, ImapFlow } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
+import { MailCache } from "./mailCache.js";
 import { withImapSession, type MailSession } from "./imapSession.js";
 import {
   decodedBodyText,
@@ -319,7 +320,9 @@ const chileClock = new Intl.DateTimeFormat("sv-SE", {
 /**
  * Stage one sender's mails for a date range as `{message_id, sent_at_chile, from, subject, text}`,
  * oldest first, under `cfraser/<dir>/<fileName>`. Envelopes are read first and only a subject
- * `wantSubject` accepts is downloaded; `keep` may still drop a mail by its text.
+ * `wantSubject` accepts is downloaded, and only when the source's mail cache (`mailCache.ts`) does
+ * not hold it already: the window is searched every run, a body is downloaded once. `keep` may
+ * still drop a mail by its text (it runs on cached mails too). `fresh` = mails downloaded this run.
  */
 export async function archiveMails(opts: {
   /** The command's one Gmail session: every archive of a command shares it. */
@@ -341,18 +344,21 @@ export async function archiveMails(opts: {
    * `pdftotext -layout` text staged with the mail.
    */
   pdfAttachment?: (filename: string) => boolean;
-}): Promise<{ file: string; count: number }> {
+}): Promise<{ file: string; count: number; fresh: number }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.fromYmd) || !/^\d{4}-\d{2}-\d{2}$/.test(opts.toYmd)) {
     throw new Error(`--from / --to must be YYYY-MM-DD (got ${opts.fromYmd} / ${opts.toYmd})`);
   }
   if (!opts.from === !opts.gmraw) throw new Error("archiveMails takes exactly one of from / gmraw");
   logStep(`e-mail — ${opts.label} ${opts.fromYmd} → ${opts.toYmd}`);
-  const mails: ArchivedMail[] = [];
-  const pdfParts: { mail: ArchivedMail; uid: number; part: string; filename: string }[] = [];
+  const cache = new MailCache(opts.dir, opts.label);
+  const wantsAttachments = opts.pdfAttachment != null;
+  let mails: ArchivedMail[] = [];
+  let fresh = 0;
   await opts.session.run(opts.label, async (client) => {
-    // A rerun after a dropped connection reads the whole window again.
-    mails.length = 0;
-    pdfParts.length = 0;
+    // A rerun after a dropped connection reads the whole window again (what was cached stays).
+    const built = new Map<number, ArchivedMail>();
+    const pdfParts: { mail: ArchivedMail; uid: number; part: string; filename: string }[] = [];
+    const downloaded = new Set<number>();
     await withAllMail(client, async () => {
       // A day either side: SINCE / BEFORE are evaluated on the account's own clock.
       const since = new Date(`${opts.fromYmd}T00:00:00Z`);
@@ -360,49 +366,77 @@ export async function archiveMails(opts: {
       before.setUTCDate(before.getUTCDate() + 2);
       const query: MailQuery = opts.gmraw ? { gmraw: opts.gmraw } : { from: opts.from! };
       const uids = await searchMailSince(client, query, since, before);
-      const wanted: number[] = [];
+      const uidValidity = client.mailbox ? String(client.mailbox.uidValidity) : undefined;
+      const toDownload: { uid: number; id: string }[] = [];
       for await (const msg of client.fetch(uids, { envelope: true, uid: true }, { uid: true })) {
-        if (opts.wantSubject(String(msg.envelope?.subject ?? "").trim())) wanted.push(msg.uid);
+        if (!opts.wantSubject(String(msg.envelope?.subject ?? "").trim())) continue;
+        const id = MailCache.entryId(msg.envelope?.messageId, uidValidity, msg.uid);
+        const cached = cache.read<ArchivedMail>(id, wantsAttachments);
+        if (cached) built.set(msg.uid, cached);
+        else toDownload.push({ uid: msg.uid, id });
       }
-      for await (const msg of client.fetch(wanted, { envelope: true, source: true, uid: true, bodyStructure: true }, { uid: true })) {
-        const subject = String(msg.envelope?.subject ?? "").trim();
-        const date = msg.envelope?.date;
-        if (!date) throw new Error(`mail ${msg.uid} «${subject}» has no date`);
-        const sent = chileClock.format(date).replace(",", "");
-        if (sent.slice(0, 10) < opts.fromYmd || sent.slice(0, 10) > opts.toYmd) continue;
-        if (!msg.source) throw new Error(`mail ${msg.uid} «${subject}» came without its source`);
-        const mail: ArchivedMail = {
-          message_id: String(msg.envelope?.messageId ?? `uid-${msg.uid}`),
-          sent_at_chile: sent,
-          from: String(msg.envelope?.from?.[0]?.address ?? ""),
-          ...(msg.envelope?.from?.[0]?.name ? { from_name: String(msg.envelope.from[0].name) } : {}),
-          subject,
-          text: decodedBodyText(msg.source),
-        };
-        if (opts.keep && !opts.keep(mail)) continue;
-        mails.push(mail);
-        if (opts.pdfAttachment) {
-          mail.attachments = [];
-          for (const a of pdfAttachmentsFromStructure(msg.bodyStructure)) {
-            if (opts.pdfAttachment(a.filename)) pdfParts.push({ mail, uid: msg.uid, part: a.part, filename: a.filename });
+      if (toDownload.length > 0) {
+        for await (const msg of client.fetch(
+          toDownload.map((d) => d.uid),
+          { envelope: true, source: true, uid: true, bodyStructure: true },
+          { uid: true }
+        )) {
+          const subject = String(msg.envelope?.subject ?? "").trim();
+          const date = msg.envelope?.date;
+          if (!date) throw new Error(`mail ${msg.uid} «${subject}» has no date`);
+          if (!msg.source) throw new Error(`mail ${msg.uid} «${subject}» came without its source`);
+          const mail: ArchivedMail = {
+            message_id: String(msg.envelope?.messageId ?? `uid-${msg.uid}`),
+            sent_at_chile: chileClock.format(date).replace(",", ""),
+            from: String(msg.envelope?.from?.[0]?.address ?? ""),
+            ...(msg.envelope?.from?.[0]?.name ? { from_name: String(msg.envelope.from[0].name) } : {}),
+            subject,
+            text: decodedBodyText(msg.source),
+          };
+          built.set(msg.uid, mail);
+          // The search reaches a day past each end; a mail outside the window is never staged, so
+          // its attachments are not downloaded (its entry has none and reads as missing when a
+          // later window wants them).
+          const inWindow = mail.sent_at_chile.slice(0, 10) >= opts.fromYmd && mail.sent_at_chile.slice(0, 10) <= opts.toYmd;
+          if (opts.pdfAttachment && inWindow) {
+            mail.attachments = [];
+            for (const a of pdfAttachmentsFromStructure(msg.bodyStructure)) {
+              if (opts.pdfAttachment(a.filename)) pdfParts.push({ mail, uid: msg.uid, part: a.part, filename: a.filename });
+            }
           }
         }
-      }
-      // Downloaded once the fetch stream is done (a download inside it would wait on the stream).
-      for (const a of pdfParts) {
-        const { bytes } = await downloadPart(client, a.uid, a.part);
-        const dir = ensureDir(path.join(resolveCfraserDir(), opts.dir, "attachments"));
-        const file = path.join(dir, `${a.mail.sent_at_chile.slice(0, 10)}-${a.uid}-${safeAttachmentName(a.filename, "attachment.pdf")}`);
-        fs.writeFileSync(file, bytes);
-        const text = execFileSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-        a.mail.attachments!.push({ filename: a.filename, file, text });
+        // Downloaded once the fetch stream is done (a download inside it would wait on the stream).
+        for (const a of pdfParts) {
+          const { bytes } = await downloadPart(client, a.uid, a.part);
+          const dir = ensureDir(path.join(resolveCfraserDir(), opts.dir, "attachments"));
+          const file = path.join(dir, `${a.mail.sent_at_chile.slice(0, 10)}-${a.uid}-${safeAttachmentName(a.filename, "attachment.pdf")}`);
+          fs.writeFileSync(file, bytes);
+          const text = execFileSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+          a.mail.attachments!.push({ filename: a.filename, file, text });
+        }
+        // Written only once the mail is complete and before `keep`, so a failed run caches nothing half-built.
+        for (const { uid, id } of toDownload) {
+          const mail = built.get(uid);
+          if (!mail) throw new Error(`mail ${uid} was searched but not fetched`);
+          cache.write(id, mail);
+          downloaded.add(uid);
+        }
       }
     });
+    // In uid order, as the server lists them, so the stable sort below keeps today's order for equal times.
+    const staged = [...built.entries()]
+      .sort(([a], [b]) => a - b)
+      .filter(([, mail]) => mail.sent_at_chile.slice(0, 10) >= opts.fromYmd && mail.sent_at_chile.slice(0, 10) <= opts.toYmd)
+      .filter(([, mail]) => !opts.keep || opts.keep(mail));
+    mails = staged.map(([, mail]) => mail);
+    // New = downloaded this run AND staged: a mail the window or `keep` drops is no news.
+    fresh = staged.filter(([uid]) => downloaded.has(uid)).length;
   });
+  cache.prune();
   mails.sort((a, b) => a.sent_at_chile.localeCompare(b.sent_at_chile));
   const dir = ensureDir(path.join(resolveCfraserDir(), opts.dir));
   const file = path.join(dir, opts.fileName ?? `${opts.fromYmd}_${opts.toYmd}.json`);
   fs.writeFileSync(file, `${JSON.stringify(mails, null, 2)}\n`);
   log(`e-mail: ${mails.length} mail(s) → ${file}`);
-  return { file, count: mails.length };
+  return { file, count: mails.length, fresh };
 }

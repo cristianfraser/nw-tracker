@@ -204,3 +204,12 @@ export function utilityBillsFromDecoded(decoded: readonly DecodedUtilityBill[]):
   }
   return withAnnouncedPeriods([...unique.values()]).map(({ next_period: _next, ...bill }) => bill);
 }
+
+/**
+ * `--only-if-new`'s decision: the mails new this run are those the archives downloaded (`fresh` of
+ * each provider's `archiveMails`, a body not in the mail cache yet); it sends only when there are any.
+ */
+export function onlyIfNewDecision(freshPerProvider: readonly number[]): { newMails: number; send: boolean } {
+  const newMails = freshPerProvider.reduce((a, b) => a + b, 0);
+  return { newMails, send: newMails > 0 };
+}

@@ -12,8 +12,8 @@
  *   … -- --dry-run                                                        # decode + report only
  *   … -- --only-if-new                                                    # send only when a mail is new
  *
- * `--only-if-new` (the hourly poll) compares the default window's message ids with the previous
- * `<provider>-recent.json` before it is overwritten, and sends nothing when no mail is new — the
+ * `--only-if-new` (the hourly poll) sends nothing when no provider's archive downloaded a mail this
+ * run (`archiveMails`' `fresh`: a body not in the mail cache yet) — the
  * statement lands within the hour it is mailed; the nightly sends the whole window regardless. It
  * reports the new mails as `staged` and the bills the server stored as `inserted`.
  * Each provider's window is staged as `cfraser/utility-bill-mails/<provider>-<from>_<to>.json` (the
@@ -23,16 +23,14 @@
  * 75 days whose charge is overdue.
  */
 import fs from "node:fs";
-import path from "node:path";
 import { utilityBillKind, type UtilityBillApplyDetails } from "nw-tracker-contracts";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { log } from "../log.js";
-import { resolveCfraserDir } from "../paths.js";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { decodeHoaStatement, HOA_NOTES_PDF, HOA_STATEMENT_SUBJECT, HOA_UNIT_PDF, loadHoaSenders } from "./hoaStatementMails.js";
-import { UTILITY_PROVIDERS, utilityBillsFromDecoded, type DecodedUtilityBill, type UtilityProvider } from "./utilityBillMails.js";
+import { onlyIfNewDecision, UTILITY_PROVIDERS, utilityBillsFromDecoded, type DecodedUtilityBill, type UtilityProvider } from "./utilityBillMails.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -67,13 +65,7 @@ function providerForFile(file: string): UtilityProvider {
   return p;
 }
 
-/** The message ids of a staged archive, or none when it is not there yet. */
-function stagedMessageIds(file: string): Set<string> {
-  if (!fs.existsSync(file)) return new Set();
-  return new Set((JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]).map((m) => m.message_id));
-}
-
-/** The mails, and how many of them the previous default window did not hold (null: not compared). */
+/** The mails, and how many of them were downloaded this run, i.e. new (null: not a default window). */
 async function stagedMails(session: MailSession): Promise<{ mails: TaggedMail[]; ref: string; newMails: number | null }> {
   const archives = arg("archive");
   if (archives) {
@@ -89,7 +81,7 @@ async function stagedMails(session: MailSession): Promise<{ mails: TaggedMail[];
   const toYmd = arg("to") ?? chileToday();
   const windowed = !fromYmd;
   if (onlyIfNew && (!windowed || arg("to"))) throw new Error("--only-if-new compares the default window; it does not take --from / --to");
-  let newMails = 0;
+  const freshPerProvider: number[] = [];
   if (!fromYmd) {
     const days = Number(arg("days") ?? "70");
     if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
@@ -99,8 +91,7 @@ async function stagedMails(session: MailSession): Promise<{ mails: TaggedMail[];
   }
   const mails: TaggedMail[] = [];
   for (const p of PROVIDERS) {
-    const before = windowed ? stagedMessageIds(path.join(resolveCfraserDir(), "utility-bill-mails", `${p.slug}-recent.json`)) : new Set<string>();
-    const { file } = await archiveMails({
+    const { file, fresh } = await archiveMails({
       session,
       from: p.from,
       label: `${p.slug} bills`,
@@ -112,10 +103,10 @@ async function stagedMails(session: MailSession): Promise<{ mails: TaggedMail[];
       fileName: windowed ? `${p.slug}-recent.json` : `${p.slug}-${fromYmd}_${toYmd}.json`,
     });
     const staged = JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[];
-    newMails += staged.filter((m) => !before.has(m.message_id)).length;
+    freshPerProvider.push(fresh);
     mails.push(...staged.map((mail) => ({ provider: p, mail })));
   }
-  return { mails, ref: `${fromYmd}_${toYmd}`, newMails: windowed ? newMails : null };
+  return { mails, ref: `${fromYmd}_${toYmd}`, newMails: windowed ? onlyIfNewDecision(freshPerProvider).newMails : null };
 }
 
 async function main(session: MailSession): Promise<number> {

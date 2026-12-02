@@ -32,7 +32,7 @@ export async function archiveSantanderMails(opts: {
   toYmd: string;
   /** File name under `cfraser/santander-mail-archive/` (default `<from>_<to>.json`). */
   fileName?: string;
-}): Promise<{ file: string; count: number }> {
+}): Promise<{ file: string; count: number; fresh: number }> {
   return archiveMails({
     session: opts.session,
     from: "santander.cl",
