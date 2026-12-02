@@ -247,5 +247,10 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
     const payment = (key: string, due: string) => ({ key, due_iso: due, overdue: false }) as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
     const order = mergedOrder([payment("card-10", "2026-12-10")], [], [note("close-10", "2026-12-10"), note("parcel-late", "2026-12-03", "late")]);
     expect(order.map((r) => r.key)).toEqual(["parcel-late", "card-10", "close-10"]);
+    // Past-due money leads a late parcel, even one late since an earlier day.
+    const overdue = { key: "card-overdue", due_iso: "2026-12-04", overdue: true } as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
+    const late = { key: "arrival-late", date: "2026-12-04", status: "late" } as unknown as UpcomingIncomingDto;
+    const pastDue = mergedOrder([overdue], [late], [note("parcel-late", "2026-12-01", "late")]);
+    expect(pastDue.map((r) => r.key)).toEqual(["arrival-late", "card-overdue", "parcel-late"]);
   });
 });

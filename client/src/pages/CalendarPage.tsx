@@ -94,6 +94,8 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
   const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date) : null;
   const dateHint = event.date_certainty === "estimated" ? `≈ ${event.date}` : event.date;
+  // The day it was due: a late delivery's is the last day it was promised for (a range's end), as the home tile shows it.
+  const dueDay = event.status === "late" && event.detail?.kind === "delivery" ? event.detail.date_to : event.date;
   const name = event.route_path ? (
     <Link to={event.route_path} className="text-link">
       {event.name}
@@ -117,7 +119,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
         {pastDue ? (
           <span className={styles.status}>
             {" "}
-            · {t(event.status === "late" ? "calendar.late" : "calendar.overdue")} <span className="mono">{event.date}</span>
+            · {t(event.status === "late" ? "calendar.late" : "calendar.overdue")} <span className="mono">{dueDay}</span>
           </span>
         ) : null}
       </span>

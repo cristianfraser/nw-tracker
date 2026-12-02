@@ -81,9 +81,9 @@ function noteDto(e: CalendarEventDto, today: string): UpcomingNoteDto {
 type UpcomingMonth = UpcomingPaymentsDto["months"][number];
 
 /**
- * A month's rows in one list, by the calendar's rule: what is past due first (an overdue payment, a
- * late arrival, salary or delivery), then by day, money in, then payments, then notes on the same
- * day; each kind keeps the order it came in.
+ * A month's rows in one list, by the calendar's rule: what is past due first — money first (an
+ * overdue payment, a late arrival or salary), then a late delivery —, then by day, money in, then
+ * payments, then notes on the same day; each kind keeps the order it came in.
  */
 export function mergedOrder(
   items: UpcomingMonth["items"],
@@ -97,9 +97,11 @@ export function mergedOrder(
     ...notes.map((it, index) => ({ kind: "note" as const, key: it.key, pastDue: it.status === "late", date: it.date, index })),
   ];
   const kindRank = { incoming: 0, payment: 1, note: 2 } as const;
+  // 0: past-due money, 1: a late delivery, 2: the rest.
+  const tier = (r: Row) => (!r.pastDue ? 2 : r.kind === "note" ? 1 : 0);
   rows.sort(
     (a, b) =>
-      Number(b.pastDue) - Number(a.pastDue) ||
+      tier(a) - tier(b) ||
       a.date.localeCompare(b.date) ||
       kindRank[a.kind] - kindRank[b.kind] ||
       a.index - b.index
