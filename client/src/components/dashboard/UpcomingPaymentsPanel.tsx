@@ -58,12 +58,21 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
 const DUE_SOON_PERIOD_S = 7.5;
 const DUE_SOON_PERIOD_JITTER_S = 0.2;
 
-/** A breathing dot between the date and the amount: full on a payment's last day, fainter the day before. */
-function DueSoonDot({ dueSoon }: { dueSoon: "today" | "tomorrow" }) {
+/**
+ * A breathing dot between the date and the amount: full on the day, fainter the day before. A
+ * payment's hint names its last day to pay; money coming in and a note's (`event`) just the day.
+ */
+function DueSoonDot({ dueSoon, event = false }: { dueSoon: "today" | "tomorrow"; event?: boolean }) {
   const { t } = useTranslation();
   // Picked once per mount, so the period stays steady while the dot is on screen.
   const [periodS] = useState(() => DUE_SOON_PERIOD_S + (Math.random() * 2 - 1) * DUE_SOON_PERIOD_JITTER_S);
-  const label = dueSoon === "today" ? t("dashboard.ccUpcoming.dueTodayHint") : t("dashboard.ccUpcoming.dueTomorrowHint");
+  const label = event
+    ? dueSoon === "today"
+      ? t("dashboard.ccUpcoming.onTodayHint")
+      : t("dashboard.ccUpcoming.onTomorrowHint")
+    : dueSoon === "today"
+      ? t("dashboard.ccUpcoming.dueTodayHint")
+      : t("dashboard.ccUpcoming.dueTomorrowHint");
   return (
     <dd className={styles.dueSoonCell}>
       <span
@@ -224,7 +233,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
           </span>
         )}
       </dd>
-      {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} /> : null}
+      {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} event /> : null}
       <dd className={styles.amount}>
         <span
           className={estimated ? `mono ${styles.estimate}` : "mono"}
@@ -275,6 +284,7 @@ function NoteLine({ item }: { item: UpcomingNoteDto }) {
           {suffix}
         </span>
       </dd>
+      {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} event /> : null}
       <dd className={styles.amount}>
         {item.amount != null ? (
           <span className={`mono muted ${styles.estimate}`} title={t("calendar.closeBillSoFar")}>

@@ -589,6 +589,8 @@
       "closeShort": "Cierre",
       "dueTodayHint": "Último día de pago: hoy.",
       "dueTomorrowHint": "Último día de pago: mañana.",
+      "onTodayHint": "Hoy.",
+      "onTomorrowHint": "Mañana.",
       "overdueHint": "Pasó la fecha de pago y queda este monto por pagar.",
       "payOnShort": "el",
       "payOnDay": "el",
