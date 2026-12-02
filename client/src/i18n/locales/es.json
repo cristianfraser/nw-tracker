@@ -206,7 +206,7 @@
           "parts": {
             "runner": {
               "name": "Ejecutor",
-              "desc": "cada noche a las 22:00 y una revisión por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+              "desc": "una consulta diaria a las 22:00 y una consulta por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
             },
             "web": {
               "name": "Sesiones web",
@@ -238,7 +238,7 @@
           "parts": {
             "sched": {
               "name": "Planificador + cola de trabajos",
-              "desc": "decide cuándo corre el servicio de ingesta; las corridas nocturnas, las de cada hora y los deploys esperan su turno"
+              "desc": "decide cuándo corre el servicio de ingesta; las consultas diarias, las horarias y los deploys esperan su turno"
             },
             "recv": {
               "name": "Receptor de ingesta",
@@ -1066,7 +1066,7 @@
       "todayIs": "hoy: {{kind}}",
       "factPublisher": "Publicación"
     },
-    "ingestRunsTitle": "Corridas de banco y correo",
+    "ingestRunsTitle": "Consultas diarias y horarias",
     "ingest": {
       "demoGenerated": "En la demo no corre el servicio de ingesta: este historial se generó a partir de los propios documentos de la demo.",
       "schedulerOff": "El programador de ingesta está apagado en esta instancia del servidor: las corridas solo se pueden iniciar desde la principal.",
@@ -1074,8 +1074,8 @@
       "idle": "Ninguna corrida en curso.",
       "colNext": "Próxima",
       "kinds": {
-        "hourly": "Revisión de correo (cada hora)",
-        "nightly": "Corrida nocturna (banco + todas las importaciones)"
+        "hourly": "Consulta horaria",
+        "nightly": "Consulta diaria"
       },
       "status": {
         "requested": "en curso",
@@ -1102,8 +1102,8 @@
       "empty": "Todavía no ha pasado nada por la cola.",
       "colDetail": "Detalle",
       "kinds": {
-        "ingest_nightly": "Corrida nocturna",
-        "ingest_hourly": "Revisión de correo",
+        "ingest_nightly": "Consulta diaria",
+        "ingest_hourly": "Consulta horaria",
         "deploy": "Despliegue"
       },
       "resources": {

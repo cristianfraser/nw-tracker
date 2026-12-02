@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineIngestKind } from "../defineKind.js";
+import { addDaysIso } from "../formats/index.js";
 
 const text = z.string().trim().min(1);
 
@@ -29,6 +30,12 @@ export const utilityBillSchema = z
     /** The consumption period the bill charges, when the bill (or its predecessor) states it. */
     period_from: z.iso.date().nullable(),
     period_to: z.iso.date().nullable(),
+    /**
+     * The billing period the bill announces as NEXT (ENEL prints only that one), as printed; null
+     * when it prints none. The next bill's own period is this one (`announcedPeriodFor`), so the
+     * server can fill it when the predecessor came in another send.
+     */
+    next_period: z.object({ from: z.iso.date(), to: z.iso.date() }).strict().nullable(),
     /** Electricity consumed in the period, as printed; null when the bill states none. */
     kwh: z.number().nonnegative().nullable(),
     /** Gas (or water) consumed in the period, as printed; null when the bill states none. */
@@ -49,12 +56,64 @@ export const utilityBillSchema = z
     if (b.period_from != null && b.period_to != null && b.period_from > b.period_to) {
       ctx.addIssue({ code: "custom", message: `${b.provider} ${b.bill_number}: period ends before it starts` });
     }
+    if (b.next_period != null && b.next_period.from > b.next_period.to) {
+      ctx.addIssue({ code: "custom", message: `${b.provider} ${b.bill_number}: next period ends before it starts` });
+    }
     if (b.due_on < b.issued_on) {
       ctx.addIssue({ code: "custom", message: `${b.provider} ${b.bill_number}: due before it was issued` });
     }
   });
 
 export type UtilityBill = z.infer<typeof utilityBillSchema>;
+
+/** How long after an announced period closes its bill is issued, at most. */
+export const ANNOUNCED_PERIOD_ISSUE_DAYS = 10;
+
+/** What a bill's predecessor says about the bill's own period (`announcedPeriodFor`). */
+export type AnnouncedPeriod =
+  | { kind: "period"; from: string; to: string }
+  /** The predecessor announces nothing, or a period this bill was not issued just after. */
+  | { kind: "none" }
+  /** The bill announces a next period that does not start where the announced one ended. */
+  | { kind: "does_not_follow"; message: string };
+
+/**
+ * A bill that prints only the NEXT period (ENEL) takes its own from the bill before it of the same
+ * provider and supply: the one whose announced period closed at most `ANNOUNCED_PERIOD_ISSUE_DAYS`
+ * before this bill's issue day. When this bill announces a period too, it must start where the
+ * announced one ended (or the day after: ENEL's boundaries move by a day) — anything else is
+ * `does_not_follow`. One rule for the feeder (`withAnnouncedPeriods`) and the server (a period
+ * filled from a predecessor an earlier send stored).
+ */
+export function announcedPeriodFor(
+  previous: Pick<UtilityBill, "next_period">,
+  bill: Pick<UtilityBill, "provider" | "bill_number" | "issued_on" | "next_period">
+): AnnouncedPeriod {
+  const announced = previous.next_period;
+  if (!announced) return { kind: "none" };
+  if (bill.issued_on < announced.to || bill.issued_on > addDaysIso(announced.to, ANNOUNCED_PERIOD_ISSUE_DAYS)) return { kind: "none" };
+  if (bill.next_period && bill.next_period.from !== announced.to && bill.next_period.from !== addDaysIso(announced.to, 1)) {
+    return {
+      kind: "does_not_follow",
+      message:
+        `${bill.provider} bill ${bill.bill_number}: announces ${bill.next_period.from} → ${bill.next_period.to} ` +
+        `after ${announced.from} → ${announced.to}`,
+    };
+  }
+  return { kind: "period", from: announced.from, to: announced.to };
+}
+
+/** How old an overdue bill may be and still fail the step (an older one, a backfill, is only listed). */
+export const UTILITY_BILL_OVERDUE_ALARM_DAYS = 75;
+
+/**
+ * Whether a followed bill's outcome fails the step: a conflict, or a charge overdue on a bill issued
+ * in the last `UTILITY_BILL_OVERDUE_ALARM_DAYS` days: the rule of the server's `utility_bills_settle`
+ * task (with its alarms on; the feeder's mail step only prints the settle's outcomes).
+ */
+export function utilityBillOutcomeAlarms(b: { outcome: UtilityBillOutcome; issued_on: string }, todayYmd: string): boolean {
+  return b.outcome === "conflict" || (b.outcome === "overdue" && b.issued_on >= addDaysIso(todayYmd, -UTILITY_BILL_OVERDUE_ALARM_DAYS));
+}
 
 /**
  * Utility bills (electricity, gas, water, internet) for a supply: what each charged, when it is
@@ -64,7 +123,8 @@ export type UtilityBill = z.infer<typeof utilityBillSchema>;
  */
 export const utilityBillKind = defineIngestKind({
   kind: "utility.bill",
-  schema_version: 1,
+  // v2: each bill carries its announced `next_period`.
+  schema_version: 2,
   description: "Utility bills (electricity, gas, water, internet) with their consumption.",
   ref: "read",
   payload: z
@@ -103,10 +163,11 @@ export type UtilityBillOutcome =
   /** The bill disagrees with what the page holds; nothing written. */
   | "conflict";
 
-/** `details` of a `utility.bill` result. */
-export type UtilityBillApplyDetails = {
-  received: number;
-  new_bills: number;
+/**
+ * What following the stored bills found: part of a send's `details`, and what the
+ * `utility_bills_settle` task reports.
+ */
+export type UtilityBillSettlement = {
   /**
    * Payments to a building's administration (gastos comunes of a place that receives `hoa` bills)
    * no bill accounts for, older than the grace days: the statement for their month never arrived.
@@ -128,4 +189,10 @@ export type UtilityBillApplyDetails = {
     purchase_key: string | null;
     message: string | null;
   }[];
+};
+
+/** `details` of a `utility.bill` result: what the send stored, then what following every stored bill found. */
+export type UtilityBillApplyDetails = UtilityBillSettlement & {
+  received: number;
+  new_bills: number;
 };

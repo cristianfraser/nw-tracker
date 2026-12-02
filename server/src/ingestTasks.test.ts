@@ -49,4 +49,15 @@ describe("POST /api/ingest/tasks/<task>", () => {
     expect(await malformed.json()).toMatchObject({ error: "invalid_task_request" });
     await expect(client().runTask("cc_bank_cupo_check", { recheck: true })).resolves.toMatchObject({ task: "cc_bank_cupo_check" });
   });
+
+  it("carries the bill settle's alarms switch, and a settle task's count of what it wrote (none on a dry run)", async () => {
+    const quiet = await client().runTask("utility_bills_settle", { dry_run: true, alarms: false });
+    expect(quiet).toMatchObject({ task: "utility_bills_settle" });
+    expect(quiet.inserted).toBeUndefined();
+    const post = (body: unknown) =>
+      fetch(`${base}/api/ingest/tasks/utility_bills_settle`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const malformed = await post({ alarms: "no" });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ error: "invalid_task_request" });
+  });
 });

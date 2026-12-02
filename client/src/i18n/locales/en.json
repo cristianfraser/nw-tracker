@@ -206,7 +206,7 @@
           "parts": {
             "runner": {
               "name": "Runner",
-              "desc": "nightly at 22:00 and an hourly poll, started by the server; one failed step never stops the rest"
+              "desc": "a daily poll at 22:00 and an hourly poll, started by the server; one failed step never stops the rest"
             },
             "web": {
               "name": "Web sessions",
@@ -238,7 +238,7 @@
           "parts": {
             "sched": {
               "name": "Run scheduler + job queue",
-              "desc": "decides when the ingest service runs; nightly, hourly and deploys wait their turn"
+              "desc": "decides when the ingest service runs; daily polls, hourly polls and deploys wait their turn"
             },
             "recv": {
               "name": "Ingest receiver",
@@ -1066,7 +1066,7 @@
       "todayIs": "{{kind}} today",
       "factPublisher": "Publisher"
     },
-    "ingestRunsTitle": "Bank and e-mail runs",
+    "ingestRunsTitle": "Daily and hourly polls",
     "ingest": {
       "demoGenerated": "On the demo the ingest service does not run: this history was generated from the demo's own documents.",
       "schedulerOff": "The ingest scheduler is off on this server instance: runs can only be started from the primary one.",
@@ -1074,8 +1074,8 @@
       "idle": "No run in progress.",
       "colNext": "Next",
       "kinds": {
-        "hourly": "E-mail poll (hourly)",
-        "nightly": "Nightly run (bank + every import)"
+        "hourly": "Hourly poll",
+        "nightly": "Daily poll"
       },
       "status": {
         "requested": "running",
@@ -1102,8 +1102,8 @@
       "empty": "Nothing has gone through the queue yet.",
       "colDetail": "Detail",
       "kinds": {
-        "ingest_nightly": "Nightly run",
-        "ingest_hourly": "E-mail poll",
+        "ingest_nightly": "Daily poll",
+        "ingest_hourly": "Hourly poll",
         "deploy": "Deploy"
       },
       "resources": {

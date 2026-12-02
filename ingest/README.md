@@ -55,13 +55,13 @@ any bank UI change to see what actually happened.
 
 ## Runs (the ingest service)
 
-The server's scheduler decides when a run happens (22:00 Chile for the nightly, :30 past every
-hour for the e-mail poll) and asks the ingest service (`com.user.nw-tracker-ingest`, installed by
-`ingest/switch-schedule.sh to-server`) to run it; the service runs `src/runner/nightly.ts` /
-`src/runner/hourly.ts` and reports the steps back. The shell runners (`daily-run.sh`,
+The server's scheduler decides when a run happens (22:00 Chile for the daily poll, :30 past every
+hour for the hourly poll) and asks the ingest service (`com.user.nw-tracker-ingest`, installed by
+`ingest/switch-schedule.sh to-server`) to run it; the service runs `src/runner/dailyPoll.ts` /
+`src/runner/hourlyPoll.ts` and reports the steps back. The shell runners (`daily-run.sh`,
 `email-run.sh`) and their timed LaunchAgents were retired on 2026-11-07. The service **must** be a
 LaunchAgent in the logged-in GUI session (a LaunchDaemon has no window server, and headless Chrome
-is blocked). Logs: `cfraser/daily-run.log`, `cfraser/email-run.log` (rotates at 5 MB). A run can
+is blocked). Logs: `cfraser/daily-poll.log`, `cfraser/hourly-poll.log` (rotates at 5 MB). A run can
 be started by hand from the import sync page («Run now»). Rehearse without touching anything:
 `INGEST_RUN_DRY=1` in the service's environment.
 

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
-  DAILY_RUN_FAILED_TITLE,
-  DAILY_RUN_MESSAGE_TITLE,
-  HOURLY_EMAIL_RUN_FAILED_TITLE,
-  HOURLY_EMAIL_RUN_MESSAGE_TITLE,
-  HOURLY_EMAIL_RUN_NOTICES_TITLE,
+  DAILY_POLL_FAILED_TITLE,
+  DAILY_POLL_MESSAGE_TITLE,
+  HOURLY_POLL_FAILED_TITLE,
+  HOURLY_POLL_MESSAGE_TITLE,
+  HOURLY_POLL_NOTICES_TITLE,
   HOURLY_RUN_CONDITION_KEY,
   NIGHTLY_RUN_CONDITION_KEY,
   formatDailyRunBody,
@@ -56,7 +56,7 @@ describe("recordDailyRun", () => {
       { label: "inbox pipeline", ok: true, seconds: 12 },
     ]);
     expect(clean.ok).toBe(true);
-    expect(kindAndTitle(clean.message_id)).toEqual({ kind: "log", title: DAILY_RUN_MESSAGE_TITLE });
+    expect(kindAndTitle(clean.message_id)).toEqual({ kind: "log", title: DAILY_POLL_MESSAGE_TITLE });
 
     const broken = daily([
       { label: "fetch Santander", ok: false, seconds: 3 },
@@ -67,7 +67,7 @@ describe("recordDailyRun", () => {
       .prepare(`SELECT kind, title, read_at, condition_key, resolved_at FROM app_messages WHERE id = ?`)
       .get(broken.message_id) as { kind: string; title: string; read_at: string | null; condition_key: string; resolved_at: string | null };
     // `notification` + unread + open is what puts a badge in the app.
-    expect(row).toEqual({ kind: "notification", title: DAILY_RUN_FAILED_TITLE, read_at: null, condition_key: NIGHTLY_RUN_CONDITION_KEY, resolved_at: null });
+    expect(row).toEqual({ kind: "notification", title: DAILY_POLL_FAILED_TITLE, read_at: null, condition_key: NIGHTLY_RUN_CONDITION_KEY, resolved_at: null });
     expect(broken.body).toMatch(/1 of 2 step\(s\) FAILED: fetch Santander/);
   });
 
@@ -75,7 +75,7 @@ describe("recordDailyRun", () => {
     // A runner killed during its first step reaches its EXIT trap with nothing recorded.
     const killed = daily([]);
     expect(killed.ok).toBe(false);
-    expect(kindAndTitle(killed.message_id)).toEqual({ kind: "notification", title: DAILY_RUN_FAILED_TITLE });
+    expect(kindAndTitle(killed.message_id)).toEqual({ kind: "notification", title: DAILY_POLL_FAILED_TITLE });
     expect(killed.body).toMatch(/No step completed/);
   });
 
@@ -98,7 +98,7 @@ describe("recordDailyRun", () => {
       { label: "inbox pipeline", ok: true, seconds: 12, notices: [held] },
     ]);
     expect(r).toMatchObject({ ok: true, kind: "notification" });
-    expect(kindAndTitle(r.message_id)).toEqual({ kind: "notification", title: DAILY_RUN_MESSAGE_TITLE });
+    expect(kindAndTitle(r.message_id)).toEqual({ kind: "notification", title: DAILY_POLL_MESSAGE_TITLE });
     expect(r.body).toContain("2 step(s), all ok. 1 notice(s).");
     expect(r.body).toContain(`ok    inbox pipeline (12s)\n        notice: ${held}`);
     // A notice is no failure: it reports no condition, and the next clean run is a plain log.
@@ -116,6 +116,15 @@ describe("recordDailyRun", () => {
     expect(r.body).toMatch(/^1 of 2 step\(s\) FAILED: fetch Santander\. 2 notice\(s\)\./);
     expect(r.body).toContain("FAIL  fetch Santander (3s)\n        login rejected");
     expect(r.body).toContain("        notice: Not fetched: A.pdf is over the 25 MB bound\n        notice: Not fetched: B.pdf is over the 25 MB bound");
+  });
+
+  it("names a step the runner killed at its time limit", () => {
+    const r = daily([
+      { label: "fetch Santander", ok: false, seconds: 600, problems: ["timed out after 10 min"], timed_out: true },
+      { label: "inbox pipeline", ok: true, seconds: 12 },
+    ]);
+    expect(r.body).toMatch(/^1 of 2 step\(s\) FAILED: fetch Santander\. Timed out: fetch Santander\./);
+    expect(r.body).toContain("FAIL  fetch Santander (600s)\n        timed out after 10 min");
   });
 
   it("reports the gap when nightly runs were missed, in Chile days", () => {
@@ -137,7 +146,7 @@ describe("recordDailyRun", () => {
     expect(resolvedAt(failed.message_id)).not.toBeNull();
     expect(resolvedAt(again.message_id)).not.toBeNull();
     const row = db.prepare(`SELECT title, condition_key FROM app_messages WHERE id = ?`).get(clean.message_id);
-    expect(row).toEqual({ title: DAILY_RUN_MESSAGE_TITLE, condition_key: null });
+    expect(row).toEqual({ title: DAILY_POLL_MESSAGE_TITLE, condition_key: null });
   });
 });
 
@@ -150,15 +159,15 @@ describe("recordHourlyEmailRun", () => {
   it("records a log row when the run had activity", () => {
     const r = hourly([{ label: "Lider boletas import", ok: true, seconds: 2 }], { activity: true, previous: cleanPoll });
     expect(r.recorded).toBe(true);
-    expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_EMAIL_RUN_MESSAGE_TITLE });
+    expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_MESSAGE_TITLE });
   });
 
   it("records a quiet poll with a notice as a log, and notifies the notice on its own", () => {
     const r = hourly([{ label: "inbox pipeline", ok: true, seconds: 4, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }], { previous: cleanPoll });
     expect(r).toMatchObject({ recorded: true, kind: "log" });
-    expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_EMAIL_RUN_MESSAGE_TITLE });
+    expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_MESSAGE_TITLE });
     expect(r.body).toContain("        notice: Not fetched: A.pdf is over the 25 MB bound");
-    expect(kindAndTitle(r.notice_message_id)).toEqual({ kind: "notification", title: HOURLY_EMAIL_RUN_NOTICES_TITLE });
+    expect(kindAndTitle(r.notice_message_id)).toEqual({ kind: "notification", title: HOURLY_POLL_NOTICES_TITLE });
   });
 
   it("a notice on a failed poll the rule only logs reaches the user as its own notification", () => {
@@ -170,7 +179,7 @@ describe("recordHourlyEmailRun", () => {
       { activity: true, previous: failedPoll(["fetch broker e-mail"]) }
     );
     // The failure keeps the rule's decision: a continuing outage logs…
-    expect(kindAndTitle(withNotice.message_id)).toEqual({ kind: "log", title: HOURLY_EMAIL_RUN_FAILED_TITLE });
+    expect(kindAndTitle(withNotice.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_FAILED_TITLE });
     // …and the notice is its own notification.
     const notice = db.prepare(`SELECT kind, body FROM app_messages WHERE id = ?`).get(withNotice.notice_message_id) as { kind: string; body: string };
     expect(notice.kind).toBe("notification");
@@ -224,7 +233,7 @@ describe("recordHourlyEmailRun", () => {
     const ended = hourly([{ label: "fetch broker e-mail", ok: true, seconds: 5 }], { previous: failedPoll(["fetch broker e-mail"]) });
     // Recorded although quiet, so the Activity page shows the outage ended.
     expect(ended.recorded).toBe(true);
-    expect(kindAndTitle(ended.message_id)).toEqual({ kind: "log", title: HOURLY_EMAIL_RUN_MESSAGE_TITLE });
+    expect(kindAndTitle(ended.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_MESSAGE_TITLE });
     expect(resolvedAt(failed.message_id)).not.toBeNull();
   });
 });

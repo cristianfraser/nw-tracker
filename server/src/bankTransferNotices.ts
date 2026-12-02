@@ -601,27 +601,51 @@ function redatePairedRowsToMailDay(
   return out;
 }
 
+/** What settling the stored notices did: a send's details without what the send itself stored. */
+export type BankTransferNoticesSettlement = Omit<BankAccountTransferNoticesApplyDetails, "received" | "new_notices">;
+
 /**
- * Stores the notices (a resent notice must state the same; a different one is an `IngestConflict`), rebuilds every
- * pairing from all stored notices of every mailer, so a bank row that lands after its mail pairs on
- * the next apply, and writes the movements fresh mails describe that no bank feed lists yet.
+ * Stores the notices a send carries: a resent notice must state the same, a different one is an
+ * `IngestConflict`. Returns how many were new.
  */
-export function applyBankTransferNotices(payload: BankAccountTransferNoticesPayload): BankAccountTransferNoticesApplyDetails {
+export function storeBankTransferNotices(payload: BankAccountTransferNoticesPayload): number {
   const existing = db.prepare(`SELECT * FROM bank_transfer_notices WHERE message_id = ?`);
   const insert = db.prepare(
     `INSERT INTO bank_transfer_notices (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map((c) => `@${c}`).join(", ")})`
   );
+  return storeOnce(payload.notices, {
+    table: "bank_transfer_notices",
+    key: (n) => n.message_id,
+    load: (n) => {
+      const old = existing.get(n.message_id) as Record<string, unknown> | undefined;
+      return old ? Object.fromEntries(COLUMNS.map((c) => [c, old[c] ?? null])) : undefined;
+    },
+    row: (n) => noticeRow(payload.issuer, n),
+    insert: (n) => void insert.run(noticeRow(payload.issuer, n)),
+  }).added;
+}
+
+/**
+ * Stores the notices, then settles every stored one ({@link settleBankTransferNotices}), in one
+ * transaction: a send does what the `transfer_notices_settle` task does, after storing its mails.
+ */
+export function applyBankTransferNotices(payload: BankAccountTransferNoticesPayload): BankAccountTransferNoticesApplyDetails {
   return db.transaction((): BankAccountTransferNoticesApplyDetails => {
-    const { added } = storeOnce(payload.notices, {
-      table: "bank_transfer_notices",
-      key: (n) => n.message_id,
-      load: (n) => {
-        const old = existing.get(n.message_id) as Record<string, unknown> | undefined;
-        return old ? Object.fromEntries(COLUMNS.map((c) => [c, old[c] ?? null])) : undefined;
-      },
-      row: (n) => noticeRow(payload.issuer, n),
-      insert: (n) => void insert.run(noticeRow(payload.issuer, n)),
-    });
+    const added = storeBankTransferNotices(payload);
+    return { received: payload.notices.length, new_notices: added, ...settleBankTransferNotices() };
+  }).immediate();
+}
+
+/**
+ * Works over the stored notices only, whatever a send carried: rebuilds every pairing from all
+ * stored notices of every mailer (so a bank row that lands after its mail pairs on the next
+ * settle), writes the movements fresh mails describe that no bank feed lists yet (a notice whose
+ * mail's day is within `TRANSFER_NOTICE_MOVEMENT_MAX_AGE_DAYS` of `todayYmd`), re-dates paired rows
+ * to the mail's day and lists the mail-written movements no feed confirmed by their deadline. Run by
+ * every send after it stores, and by the `transfer_notices_settle` task after the bank imports.
+ */
+export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayYmd()): BankTransferNoticesSettlement {
+  return db.transaction((): BankTransferNoticesSettlement => {
     // Every mailer's notices pair together: two mails can describe one bank row.
     const tracked = trackedAccounts();
     const stored = (db.prepare(`SELECT * FROM bank_transfer_notices`).all() as Record<string, unknown>[]).map((r) => ({
@@ -636,8 +660,7 @@ export function applyBankTransferNotices(payload: BankAccountTransferNoticesPayl
       return matchTransferNotices(notices, tracked, legs, counterparties);
     };
     let match = matchAll();
-    const today = chileCalendarTodayYmd();
-    const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, today);
+    const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);
     // The movements just written are the bank rows those notices describe.
     if (synthesized.length > 0) match = matchAll();
     db.prepare(`DELETE FROM movement_transfer_notices`).run();
@@ -646,13 +669,11 @@ export function applyBankTransferNotices(payload: BankAccountTransferNoticesPayl
     // Re-dating keeps every leg's bank day (its posting), so the pairing above holds on every later apply.
     const redates = redatePairedRowsToMailDay(match.pairs, notices, legs, new Set(tracked.values()));
     return {
-      received: payload.notices.length,
-      new_notices: added,
       paired: new Set(match.pairs.map((p) => p.message_id)).size,
       unpaired: match.unpaired,
       ambiguous: match.ambiguous,
       synthesized,
-      overdue: listOverdueTransferNoticeMovements(today),
+      overdue: listOverdueTransferNoticeMovements(todayYmd),
       redated: redates.redated,
       redate_conflicts: redates.conflicts,
       redate_skipped: redates.skipped,

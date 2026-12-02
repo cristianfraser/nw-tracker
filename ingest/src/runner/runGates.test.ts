@@ -3,9 +3,18 @@ import { parseNonNegativeNumber, parsePort } from "../numberArgs.js";
 import { readRunGates } from "./runGates.js";
 
 describe("readRunGates", () => {
-  it("reads the dry-run gate off from an empty environment, and by the flag rule's spellings", () => {
-    expect(readRunGates({})).toEqual({ dryRun: false });
-    expect(readRunGates({ INGEST_RUN_DRY: " YES " })).toEqual({ dryRun: true });
+  it("reads every gate off from an empty environment, but the parallel lanes on", () => {
+    expect(readRunGates({})).toEqual({ dryRun: false, parallelLanes: true, parallelBankSessions: false });
+    expect(readRunGates({ NW_TRACKER_PARALLEL_LANES: "0", NW_TRACKER_PARALLEL_BANK_SESSIONS: "1" })).toMatchObject({
+      parallelLanes: false,
+      parallelBankSessions: true,
+    });
+    expect(() => readRunGates({ NW_TRACKER_PARALLEL_LANES: "maybe" })).toThrow(/NW_TRACKER_PARALLEL_LANES/);
+  });
+
+  it("reads the flag rule's spellings", () => {
+    expect(readRunGates({ INGEST_RUN_DRY: " YES " })).toMatchObject({ dryRun: true });
+    expect(readRunGates({ INGEST_RUN_DRY: "0" })).toMatchObject({ dryRun: false });
   });
 
   it("a mistyped gate throws, naming the variable", () => {

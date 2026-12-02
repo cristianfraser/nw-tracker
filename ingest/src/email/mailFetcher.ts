@@ -1,7 +1,7 @@
 /**
  * The one way mail is read out of Gmail. Every search runs on All Mail (archived mail counts),
  * with a `SINCE` that survives Gmail's DST blind day (`searchSinceCandidates`), inside a session
- * that is opened again when the connection drops (`withImapSession`).
+ * that is opened again when the connection drops (`MailSession`; `archiveMails` takes the command's).
  *
  * Two shapes:
  * - `fetchMailDocuments(source)`: a source DECLARES which mails it takes (sender or Gmail query,
@@ -10,16 +10,19 @@
  *   ledger already holds, writes, records and reports. A document is recorded once it is written or
  *   found already on disk, never when it failed.
  * - `archiveMails`: one sender's mails over a date range staged as text (the decoders read them),
- *   rewritten each time.
+ *   rewritten each time. Its core (`archiveUids`: UIDs → mails through the mail cache) also serves
+ *   the mail streams (`mailCursor.ts`), which read only the UIDs past their cursor.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { FetchMessageObject, ImapFlow } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
-import { withImapSession } from "./imapSession.js";
+import { MailCache } from "./mailCache.js";
+import { withImapSession, type MailSession } from "./imapSession.js";
 import {
   decodedBodyText,
   htmlBodyPartFromStructure,
@@ -324,91 +327,208 @@ const chileClock = new Intl.DateTimeFormat("sv-SE", {
   hour12: false,
 });
 
-/**
- * Stage one sender's mails for a date range as `{message_id, sent_at_chile, from, subject, text}`,
- * oldest first, under `cfraser/<dir>/<fileName>`. Envelopes are read first and only a subject
- * `wantSubject` accepts is downloaded; `keep` may still drop a mail by its text.
- */
-export async function archiveMails(opts: {
+/** Which mails an archive reads and how it stages them: the sender (or query), the subjects, the cache. */
+export type ArchiveSpec = {
   /** The sender, as IMAP FROM matches it (an address or a domain)… */
   from?: string;
   /** …or a Gmail search query, for mails many senders send in one layout. */
   gmraw?: string;
   label: string;
-  fromYmd: string;
-  toYmd: string;
   wantSubject: (subject: string) => boolean;
+  /** Drops a mail by its text (it runs on cached mails too). */
   keep?: (mail: ArchivedMail) => boolean;
-  /** Folder under `cfraser/`. */
+  /** Folder under `cfraser/` (its mail cache and attachments live by it). */
   dir: string;
-  fileName?: string;
   /**
    * PDF attachments to keep, by file name: each is saved under `cfraser/<dir>/attachments/` and its
    * `pdftotext -layout` text staged with the mail.
    */
   pdfAttachment?: (filename: string) => boolean;
-}): Promise<{ file: string; count: number }> {
+};
+
+/** The IMAP search an archive spec names (exactly one of `from` / `gmraw`). */
+export function archiveQuery(spec: Pick<ArchiveSpec, "from" | "gmraw">): MailQuery {
+  if (!spec.from === !spec.gmraw) throw new Error("an archive takes exactly one of from / gmraw");
+  return spec.gmraw ? { gmraw: spec.gmraw } : { from: spec.from! };
+}
+
+/**
+ * The id a mail without a Message-ID is sent under: a hash of its raw source (the same bytes in
+ * every mailbox generation) — never its UID, which a new UIDVALIDITY renumbers (a changed id would
+ * be a new row on the server), and never its sender, instant and subject alone, which two distinct
+ * mails can share (one would overwrite the other in pending and on the server).
+ */
+export function fallbackMessageId(source: Buffer): string {
+  return `nomid-${createHash("sha256").update(source).digest("hex").slice(0, 32)}`;
+}
+
+/**
+ * The mails among `uids` whose subject `spec.wantSubject` accepts, built through the source's mail
+ * cache (a body is downloaded only when the cache lacks it; written to the cache once complete, so
+ * a failed run caches nothing half-built). `attachmentsFor` says whether a downloaded mail's PDFs
+ * are read (a window read skips a mail outside the window). Runs inside All Mail. `keep` is NOT
+ * applied here. Returns the mails by UID and the UIDs downloaded now.
+ */
+export async function archiveUids(
+  client: ImapFlow,
+  uids: readonly number[],
+  spec: ArchiveSpec,
+  cache: MailCache,
+  attachmentsFor: (mail: ArchivedMail) => boolean
+): Promise<{ built: Map<number, ArchivedMail>; downloaded: Set<number> }> {
+  const built = new Map<number, ArchivedMail>();
+  const downloaded = new Set<number>();
+  if (uids.length === 0) return { built, downloaded };
+  const wantsAttachments = spec.pdfAttachment != null;
+  const pdfParts: { mail: ArchivedMail; uid: number; part: string; filename: string }[] = [];
+  const uidValidity = client.mailbox ? String(client.mailbox.uidValidity) : undefined;
+  const toDownload: { uid: number; id: string }[] = [];
+  for await (const msg of client.fetch([...uids], { envelope: true, uid: true }, { uid: true })) {
+    if (!spec.wantSubject(String(msg.envelope?.subject ?? "").trim())) continue;
+    const id = MailCache.entryId(msg.envelope?.messageId, uidValidity, msg.uid);
+    const cached = cache.read<ArchivedMail>(id, wantsAttachments);
+    if (cached) built.set(msg.uid, cached);
+    else toDownload.push({ uid: msg.uid, id });
+  }
+  if (toDownload.length === 0) return { built, downloaded };
+  for await (const msg of client.fetch(
+    toDownload.map((d) => d.uid),
+    { envelope: true, source: true, uid: true, bodyStructure: true },
+    { uid: true }
+  )) {
+    const subject = String(msg.envelope?.subject ?? "").trim();
+    const date = msg.envelope?.date;
+    if (!date) throw new Error(`mail ${msg.uid} «${subject}» has no date`);
+    if (!msg.source) throw new Error(`mail ${msg.uid} «${subject}» came without its source`);
+    const from = String(msg.envelope?.from?.[0]?.address ?? "");
+    const mail: ArchivedMail = {
+      message_id: String(msg.envelope?.messageId ?? fallbackMessageId(msg.source)),
+      sent_at_chile: chileClock.format(date).replace(",", ""),
+      from,
+      ...(msg.envelope?.from?.[0]?.name ? { from_name: String(msg.envelope.from[0].name) } : {}),
+      subject,
+      text: decodedBodyText(msg.source),
+    };
+    built.set(msg.uid, mail);
+    // A mail whose attachments are not read now has none in its entry, which reads as missing
+    // when a later read wants them.
+    if (spec.pdfAttachment && attachmentsFor(mail)) {
+      mail.attachments = [];
+      for (const a of pdfAttachmentsFromStructure(msg.bodyStructure)) {
+        if (spec.pdfAttachment(a.filename)) pdfParts.push({ mail, uid: msg.uid, part: a.part, filename: a.filename });
+      }
+    }
+  }
+  // Downloaded once the fetch stream is done (a download inside it would wait on the stream).
+  for (const a of pdfParts) {
+    const { bytes } = await downloadPart(client, a.uid, a.part);
+    const dir = ensureDir(path.join(resolveCfraserDir(), spec.dir, "attachments"));
+    // Named by the mail's id, not its UID: the same mail read under another UIDVALIDITY keeps its file.
+    const tag = createHash("sha1").update(a.mail.message_id).digest("hex").slice(0, 12);
+    const file = path.join(dir, `${a.mail.sent_at_chile.slice(0, 10)}-${tag}-${safeAttachmentName(a.filename, "attachment.pdf")}`);
+    fs.writeFileSync(file, bytes);
+    const text = execFileSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    a.mail.attachments!.push({ filename: a.filename, file, text });
+  }
+  for (const { uid, id } of toDownload) {
+    const mail = built.get(uid);
+    if (!mail) throw new Error(`mail ${uid} was searched but not fetched`);
+    cache.write(id, mail);
+    downloaded.add(uid);
+  }
+  return { built, downloaded };
+}
+
+/**
+ * Stage one sender's mails for a date range as `{message_id, sent_at_chile, from, subject, text}`,
+ * oldest first, under `cfraser/<dir>/<fileName>`. Envelopes are read first and only a subject
+ * `wantSubject` accepts is downloaded, and only when the source's mail cache (`mailCache.ts`) does
+ * not hold it already: the window is searched every run, a body is downloaded once. `keep` may
+ * still drop a mail by its text (it runs on cached mails too). `fresh` = mails downloaded this run.
+ * The window read of the commands' manual modes; their default run reads mail streams
+ * (`mailCursor.ts`).
+ */
+export async function archiveMails(
+  opts: ArchiveSpec & {
+    /** The command's one Gmail session: every archive of a command shares it. */
+    session: MailSession;
+    fromYmd: string;
+    toYmd: string;
+    fileName?: string;
+  }
+): Promise<{ file: string; count: number; fresh: number }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.fromYmd) || !/^\d{4}-\d{2}-\d{2}$/.test(opts.toYmd)) {
     throw new Error(`--from / --to must be YYYY-MM-DD (got ${opts.fromYmd} / ${opts.toYmd})`);
   }
-  if (!opts.from === !opts.gmraw) throw new Error("archiveMails takes exactly one of from / gmraw");
+  const query = archiveQuery(opts);
   logStep(`e-mail — ${opts.label} ${opts.fromYmd} → ${opts.toYmd}`);
-  const mails: ArchivedMail[] = [];
-  const pdfParts: { mail: ArchivedMail; uid: number; part: string; filename: string }[] = [];
-  await withImapSession(opts.label, async (client) => {
-    // A rerun after a dropped connection reads the whole window again.
-    mails.length = 0;
-    pdfParts.length = 0;
-    await withAllMail(client, async () => {
-      // A day either side: SINCE / BEFORE are evaluated on the account's own clock.
-      const since = new Date(`${opts.fromYmd}T00:00:00Z`);
-      const before = new Date(`${opts.toYmd}T00:00:00Z`);
-      before.setUTCDate(before.getUTCDate() + 2);
-      const query: MailQuery = opts.gmraw ? { gmraw: opts.gmraw } : { from: opts.from! };
-      const uids = await searchMailSince(client, query, since, before);
-      const wanted: number[] = [];
-      for await (const msg of client.fetch(uids, { envelope: true, uid: true }, { uid: true })) {
-        if (opts.wantSubject(String(msg.envelope?.subject ?? "").trim())) wanted.push(msg.uid);
-      }
-      for await (const msg of client.fetch(wanted, { envelope: true, source: true, uid: true, bodyStructure: true }, { uid: true })) {
-        const subject = String(msg.envelope?.subject ?? "").trim();
-        const date = msg.envelope?.date;
-        if (!date) throw new Error(`mail ${msg.uid} «${subject}» has no date`);
-        const sent = chileClock.format(date).replace(",", "");
-        if (sent.slice(0, 10) < opts.fromYmd || sent.slice(0, 10) > opts.toYmd) continue;
-        if (!msg.source) throw new Error(`mail ${msg.uid} «${subject}» came without its source`);
-        const mail: ArchivedMail = {
-          message_id: String(msg.envelope?.messageId ?? `uid-${msg.uid}`),
-          sent_at_chile: sent,
-          from: String(msg.envelope?.from?.[0]?.address ?? ""),
-          ...(msg.envelope?.from?.[0]?.name ? { from_name: String(msg.envelope.from[0].name) } : {}),
-          subject,
-          text: decodedBodyText(msg.source),
-        };
-        if (opts.keep && !opts.keep(mail)) continue;
-        mails.push(mail);
-        if (opts.pdfAttachment) {
-          mail.attachments = [];
-          for (const a of pdfAttachmentsFromStructure(msg.bodyStructure)) {
-            if (opts.pdfAttachment(a.filename)) pdfParts.push({ mail, uid: msg.uid, part: a.part, filename: a.filename });
-          }
-        }
-      }
-      // Downloaded once the fetch stream is done (a download inside it would wait on the stream).
-      for (const a of pdfParts) {
-        const { bytes } = await downloadPart(client, a.uid, a.part);
-        const dir = ensureDir(path.join(resolveCfraserDir(), opts.dir, "attachments"));
-        const file = path.join(dir, `${a.mail.sent_at_chile.slice(0, 10)}-${a.uid}-${safeAttachmentName(a.filename, "attachment.pdf")}`);
-        fs.writeFileSync(file, bytes);
-        const text = execFileSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-        a.mail.attachments!.push({ filename: a.filename, file, text });
-      }
-    });
-  });
-  mails.sort((a, b) => a.sent_at_chile.localeCompare(b.sent_at_chile));
+  const { mails: read, fresh } = await readMailWindow(opts.session, opts, opts.fromYmd, opts.toYmd, query);
+  const mails = read.map((r) => r.mail);
   const dir = ensureDir(path.join(resolveCfraserDir(), opts.dir));
   const file = path.join(dir, opts.fileName ?? `${opts.fromYmd}_${opts.toYmd}.json`);
   fs.writeFileSync(file, `${JSON.stringify(mails, null, 2)}\n`);
   log(`e-mail: ${mails.length} mail(s) → ${file}`);
-  return { file, count: mails.length };
+  return { file, count: mails.length, fresh };
+}
+
+/** A mail read by a window or a stream, with its UID in the mailbox it was read from. */
+export type ReadMail = { uid: number; mail: ArchivedMail };
+
+/** The open mailbox's UIDVALIDITY (a string: imapflow hands it as a bigint) and UIDNEXT. */
+export type MailboxSnapshot = { uidValidity: string; uidNext: number };
+
+/**
+ * Both are required: a stream's cursor starts at UIDNEXT − 1, and a cursor at 0 would stage every
+ * mail the sender ever sent on the next run.
+ */
+export function mailboxSnapshot(client: ImapFlow): MailboxSnapshot {
+  const box = client.mailbox;
+  if (!box || box.uidValidity == null) throw new Error("the mailbox reports no UIDVALIDITY");
+  const next = Number(box.uidNext);
+  if (!Number.isInteger(next) || next < 1) throw new Error(`the mailbox reports no UIDNEXT (${String(box.uidNext)})`);
+  return { uidValidity: String(box.uidValidity), uidNext: next };
+}
+
+/**
+ * The window's mails (sent on `fromYmd`..`toYmd`, Chile day), `keep` applied, oldest first, and how
+ * many were downloaded now. `box` receives the mailbox as it was before the search and the UIDs
+ * the search returned (a stream's bootstrap starts its cursor from them).
+ */
+export async function readMailWindow(
+  session: MailSession,
+  spec: ArchiveSpec,
+  fromYmd: string,
+  toYmd: string,
+  query: MailQuery = archiveQuery(spec),
+  box?: (snapshot: MailboxSnapshot, uids: number[]) => void
+): Promise<{ mails: ReadMail[]; fresh: number }> {
+  const cache = new MailCache(spec.dir, spec.label);
+  const inWindow = (mail: ArchivedMail) => mail.sent_at_chile.slice(0, 10) >= fromYmd && mail.sent_at_chile.slice(0, 10) <= toYmd;
+  let out: { mails: ReadMail[]; fresh: number } = { mails: [], fresh: 0 };
+  await session.run(spec.label, async (client) => {
+    // A rerun after a dropped connection reads the whole window again (what was cached stays).
+    await withAllMail(client, async () => {
+      // Before the search; only a stream's bootstrap asks for it.
+      const snapshot = box ? mailboxSnapshot(client) : null;
+      // A day either side: SINCE / BEFORE are evaluated on the account's own clock.
+      const since = new Date(`${fromYmd}T00:00:00Z`);
+      const before = new Date(`${toYmd}T00:00:00Z`);
+      before.setUTCDate(before.getUTCDate() + 2);
+      const uids = await searchMailSince(client, query, since, before);
+      const { built, downloaded } = await archiveUids(client, uids, spec, cache, inWindow);
+      // In uid order, as the server lists them, so the stable sort below keeps the order for equal times.
+      const staged = [...built.entries()]
+        .sort(([a], [b]) => a - b)
+        .filter(([, mail]) => inWindow(mail))
+        .filter(([, mail]) => !spec.keep || spec.keep(mail));
+      // New = downloaded this run AND staged: a mail the window or `keep` drops is no news.
+      out = {
+        mails: staged.map(([uid, mail]) => ({ uid, mail })).sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile)),
+        fresh: staged.filter(([uid]) => downloaded.has(uid)).length,
+      };
+      if (box && snapshot) box(snapshot, uids);
+    });
+  });
+  cache.prune();
+  return out;
 }

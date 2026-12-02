@@ -3,19 +3,27 @@
  * (docs/deliveries-plan.md §2.2; decoders in `shipmentMails.ts`), one request per mail, oldest
  * first so a store's order is on file before its courier's mails.
  *
- *   npm run import:shipment-mails -w nw-tracker-ingest                 # the last 45 days (nightly)
- *   npm run import:shipment-mails -w nw-tracker-ingest -- --days=3     # the hourly poll
+ *   npm run import:shipment-mails -w nw-tracker-ingest                 # new mail + pending (the runs)
+ *   npm run import:shipment-mails -w nw-tracker-ingest -- --days=45    # a window read
  *   … -- --dry-run                                                     # decode + report only
  *
- * Each sender's window is staged as `cfraser/shipment-mails/<source>-recent.json` (overwritten each
- * run). A mail is a document (source ref = its message id): a resend answers `duplicate`; a courier
- * mail whose order is not on file yet answers `retry` and is sent again next run. Reports the mails
- * the server applied for the first time as `staged`. A mail that does not decode, a conflict or a
- * failed send fails the step; the other mails still go.
+ * The default run reads each sender as a mail stream (`email/mailCursor.ts`, stream
+ * `shipment-mails/<source>`; no cursor yet = one 45-day window read) and sends every pending mail of
+ * every sender, oldest first. A mail is a document (source ref = its message id): it leaves pending
+ * on a final answer (applied, duplicate, a conflict — reported — or decoded to null). A courier mail
+ * whose order is not on file yet answers `retry` and stays pending; it is sent once more in the same
+ * run after a pass that applied something (the store's mail may be the one), else next run. Reports
+ * the mails the server applied for the first time as `staged`. A mail that does not decode, a
+ * conflict, a failed send or a mail pending for 45 days fails the step; the other mails still go.
+ * `--days=N` is a window read (staged as `cfraser/shipment-mails/<source>-window.json`) that touches
+ * neither cursor nor pending; a dry run writes neither.
  */
 import fs from "node:fs";
 import { purchaseShipmentsKind, type PurchaseShipmentsApplyDetails, type PurchaseShipmentsPayload } from "nw-tracker-contracts";
+import { withMailSession, type MailSession } from "../email/imapSession.js";
+import { assertDistinctStreams, readMailStream, type MailStreamRead } from "../email/mailCursor.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
+import { groupDecoded, sendPendingMails, type StreamMail } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
@@ -25,13 +33,64 @@ const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
 const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
+/** The default window: a stream's bootstrap and `--days`' default. */
+const DEFAULT_DAYS = 45;
+
+type Source = (typeof SHIPMENT_MAIL_SOURCES)[number];
+type Decoded = { mail: ArchivedMail; payload: PurchaseShipmentsPayload };
+
 function chileToday(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
 }
 
-async function main(): Promise<number> {
-  const days = Number(arg("days") ?? "45");
-  if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
+const archiveSpec = (source: Source) => ({ from: source.from, label: `${source.slug} shipment mails`, wantSubject: source.wantSubject, dir: "shipment-mails" });
+
+const describe = (p: PurchaseShipmentsPayload) =>
+  `${p.sent_at_chile} ${p.store} ${p.order_key}${p.status ? ` ${p.status}` : ""}: ` +
+  p.shipments
+    .map((s) => `${s.shipment_ref ?? s.label}${s.date ? ` ${s.date.from}${s.date.to !== s.date.from ? `–${s.date.to}` : ""}` : ""}${s.tracking_ref ? ` · ${s.carrier ?? "carrier?"}` : ""}`)
+    .join("; ");
+
+/** The default run: every sender's stream, its pending mails sent one by one, oldest first. */
+async function streamMain(session: MailSession): Promise<number> {
+  const reads: { label: string; read: MailStreamRead }[] = [];
+  assertDistinctStreams(SHIPMENT_MAIL_SOURCES.map((x) => `shipment-mails/${x.slug}`));
+  const mails: StreamMail<Source>[] = [];
+  for (const source of SHIPMENT_MAIL_SOURCES) {
+    const spec = { ...archiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays: DEFAULT_DAYS };
+    const read = await readMailStream(session, spec, { dryRun });
+    reads.push({ label: spec.label, read });
+    mails.push(...read.pending.map((pending) => ({ source, stream: spec.stream, label: spec.label, pending })));
+  }
+  mails.sort((a, b) => a.pending.mail.sent_at_chile.localeCompare(b.pending.mail.sent_at_chile));
+  const client = dryRun ? null : ingestClient();
+  const sent = await sendPendingMails({
+    reads,
+    mails,
+    decode: (m): Decoded | null => {
+      const p = m.source.decode(m.pending.mail);
+      return p ? { mail: m.pending.mail, payload: purchaseShipmentsKind.payload.parse(p) } : null;
+    },
+    assemble: (decoded) => groupDecoded(decoded, (d: Decoded) => d.mail.message_id),
+    perItem: true,
+    send: client ? ([d]) => client.send(purchaseShipmentsKind, d!.payload, { channel: "email", ref: d!.mail.message_id, label: d!.mail.subject }) : null,
+  });
+  log(`${mails.length} pending shipment mail(s), ${reads.reduce((n, r) => n + r.read.fresh, 0)} new`);
+  if (dryRun) for (const m of mails) log(`  pending: ${m.label} ${m.pending.mail.sent_at_chile} «${m.pending.mail.subject}» — dry run, not sent`);
+  let fresh = 0;
+  for (const a of sent.answers) {
+    if (a.result.status === "conflict") continue;
+    if (a.result.status === "applied" && !a.result.retry) fresh++;
+    const detail = (a.result.details as PurchaseShipmentsApplyDetails | undefined)?.detail ?? "";
+    log(`  ${describe(a.items[0]!.item.payload)} — ${a.result.status}${a.result.retry ? " (waiting)" : ""}: ${detail}`);
+  }
+  for (const p of sent.problems) log(p);
+  reportStepResult({ staged: fresh, ...(sent.problems.length > 0 ? { problems: sent.problems.slice(0, 20) } : {}) });
+  return sent.problems.length > 0 ? 1 : 0;
+}
+
+/** `--days=N`: a window read, sent mail by mail; no cursor or pending. */
+async function windowMain(session: MailSession, days: number): Promise<number> {
   const toYmd = chileToday();
   const from = new Date(`${toYmd}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - days);
@@ -39,17 +98,9 @@ async function main(): Promise<number> {
 
   let failed = 0;
   const problems: string[] = [];
-  const decoded: { mail: ArchivedMail; payload: PurchaseShipmentsPayload }[] = [];
+  const decoded: Decoded[] = [];
   for (const source of SHIPMENT_MAIL_SOURCES) {
-    const { file } = await archiveMails({
-      from: source.from,
-      label: `${source.slug} shipment mails`,
-      fromYmd,
-      toYmd,
-      wantSubject: source.wantSubject,
-      dir: "shipment-mails",
-      fileName: `${source.slug}-recent.json`,
-    });
+    const { file } = await archiveMails({ session, ...archiveSpec(source), fromYmd, toYmd, fileName: `${source.slug}-window.json` });
     for (const mail of JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]) {
       try {
         const p = source.decode(mail);
@@ -63,9 +114,6 @@ async function main(): Promise<number> {
     }
   }
   decoded.sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile));
-  const describe = (p: PurchaseShipmentsPayload) =>
-    `${p.sent_at_chile} ${p.store} ${p.order_key}${p.status ? ` ${p.status}` : ""}: ` +
-    p.shipments.map((s) => `${s.shipment_ref ?? s.label}${s.date ? ` ${s.date.from}${s.date.to !== s.date.from ? `–${s.date.to}` : ""}` : ""}${s.tracking_ref ? ` · ${s.carrier ?? "carrier?"}` : ""}`).join("; ");
   log(`${decoded.length} shipment mail(s)`);
   if (dryRun) {
     for (const d of decoded) log(`  ${describe(d.payload)} — dry run, not sent`);
@@ -98,7 +146,15 @@ async function main(): Promise<number> {
   return failed > 0 ? 1 : 0;
 }
 
-main()
+async function main(session: MailSession): Promise<number> {
+  const daysArg = arg("days");
+  if (daysArg == null) return streamMain(session);
+  const days = Number(daysArg);
+  if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
+  return windowMain(session, days);
+}
+
+withMailSession(main)
   .then((code) => {
     process.exitCode = code;
   })

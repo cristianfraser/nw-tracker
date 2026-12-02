@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { utilityBillKind } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
-import { decodeEnelBill, decodeMetrogasBill, utilityBillsFromDecoded, type DecodedUtilityBill } from "./utilityBillMails.js";
+import { decodeEnelBill, decodeMetrogasBill, pendingBills, utilityBillsFromDecoded, type DecodedUtilityBill } from "./utilityBillMails.js";
 
 const mail = (from: string, subject: string, sent: string, text: string, id = sent): ArchivedMail => ({
   message_id: `<${id}@test>`,
@@ -109,6 +109,31 @@ describe("ENEL bill mails", () => {
       enelMail("2036-10-06 10:00", { boleta: "21", issued: "05-10-2036", amount: "1", due: "21-10-2036", consumption: "1 kWh Consumo real", next: "15-10-2036 - 15-11-2036" })
     )!;
     expect(() => utilityBillsFromDecoded([a, b])).toThrow(/announces/);
+  });
+
+  it("sends each bill's announced next period, so the server can fill a period whose predecessor is outside the window", () => {
+    const alone = decodeEnelBill(
+      enelMail("2036-10-06 10:00", { boleta: "31", issued: "05-10-2036", amount: "1", due: "21-10-2036", consumption: "1 kWh Consumo real", next: "02-10-2036 - 01-11-2036" })
+    )!;
+    const [sent] = utilityBillsFromDecoded([alone]);
+    expect(sent).toMatchObject({ period_from: null, period_to: null, next_period: { from: "2036-10-02", to: "2036-11-01" } });
+    expect(() => utilityBillKind.payload.parse({ bills: [sent] })).not.toThrow();
+  });
+
+  it("makes a pending stream's items: one per bill, standing for every mail that stated it", () => {
+    const o = { issued: "05-10-2036", amount: "1", due: "21-10-2036", consumption: "1 kWh Consumo real", next: "02-10-2036 - 01-11-2036" };
+    const first = decodeEnelBill(enelMail("2036-10-06 10:00", { ...o, boleta: "41" }, "copy-1"))!;
+    const copy = decodeEnelBill(enelMail("2036-10-06 11:00", { ...o, boleta: "41" }, "copy-2"))!;
+    const other = decodeEnelBill(enelMail("2036-10-06 12:00", { ...o, boleta: "42" }, "other"))!;
+    const items = pendingBills([
+      { decoded: first, mail: "m1" },
+      { decoded: copy, mail: "m2" },
+      { decoded: other, mail: "m3" },
+    ]);
+    expect(items.map((i) => [i.item.bill_number, i.mails])).toEqual([
+      ["41", ["m1", "m2"]],
+      ["42", ["m3"]],
+    ]);
   });
 });
 

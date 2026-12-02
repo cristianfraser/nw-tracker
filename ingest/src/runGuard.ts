@@ -1,6 +1,7 @@
 import path from "node:path";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "./paths.js";
 import type { BankName } from "./config.js";
+import { withFileLockSync } from "./fileLock.js";
 import { log } from "./log.js";
 import { readJsonStateFile } from "./stateFile.js";
 
@@ -38,6 +39,12 @@ export function lastRunAt(bank: BankName): Date | null {
  * are exactly what the guard is meant to slow down. `--force` bypasses it and says so in the log.
  */
 export function assertRunAllowed(bank: BankName, minIntervalMinutes: number, force: boolean): void {
+  // Check and record under one lock: a poll may run several portals at once (parallel lanes), each
+  // recording its attempt in this one file — an unlocked write would drop another bank's attempt.
+  withFileLockSync(stateFile(), () => checkAndRecord(bank, minIntervalMinutes, force));
+}
+
+function checkAndRecord(bank: BankName, minIntervalMinutes: number, force: boolean): void {
   const previous = lastRunAt(bank);
   if (previous) {
     const elapsedMinutes = (Date.now() - previous.getTime()) / 60_000;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { insertAppMessage, listAppMessages, resolveAppMessages, withAppMessageJob } from "./appMessages.js";
-import { DAILY_RUN_MESSAGE_TITLE, HOURLY_EMAIL_RUN_MESSAGE_TITLE, HOURLY_EMAIL_RUN_NOTICES_TITLE } from "./dailyRunLog.js";
+import { DAILY_POLL_MESSAGE_TITLE, HOURLY_POLL_MESSAGE_TITLE, HOURLY_POLL_NOTICES_TITLE } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { completeIngestRun, markIngestRunRequested } from "./ingestRuns.js";
 import { SCHEDULER_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
@@ -115,7 +115,7 @@ describe("a job's messages", () => {
     const job = buildJobQueuePayload(at(4)).recent.find((j) => j.id === jobId)!;
     expect(job.messages.map((m) => [m.id, m.title, m.job_id])).toEqual([
       [finding, `${PREFIX}import log`, jobId],
-      [expect.any(Number), DAILY_RUN_MESSAGE_TITLE, jobId],
+      [expect.any(Number), DAILY_POLL_MESSAGE_TITLE, jobId],
     ]);
     expect(job.messages.some((m) => m.id === unattached)).toBe(false);
     expect(db.prepare(`SELECT job_id FROM app_messages WHERE id = ?`).get(unattached)).toEqual({ job_id: null });
@@ -126,8 +126,8 @@ describe("a job's messages", () => {
     completeIngestRun(runId, report([{ label: "inbox pipeline", ok: true, seconds: 3, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }]));
     const job = buildJobQueuePayload(at(4)).recent.find((j) => j.id === jobId)!;
     expect(job.messages.map((m) => [m.kind, m.title])).toEqual([
-      ["log", HOURLY_EMAIL_RUN_MESSAGE_TITLE],
-      ["notification", HOURLY_EMAIL_RUN_NOTICES_TITLE],
+      ["log", HOURLY_POLL_MESSAGE_TITLE],
+      ["notification", HOURLY_POLL_NOTICES_TITLE],
     ]);
   });
 

@@ -16,6 +16,16 @@ import { CARRIER_SLUGS } from "./kinds/purchaseShipments.js";
  * fail when a recent mortgage cuota has no card line, or a mortgage card line no cuota, past its deadline.
  * `contribuciones_bills`: write an owned property's contribuciones bill from the Tesorería payment
  * that pays a cuota (`dry_run` reports only; payments left for a person are `notices`).
+ *
+ * The mail pairers' work over what is stored, without a send (a send still does the same after it
+ * stores its rows): `transfer_notices_settle` rebuilds every transfer-notice pairing, writes the
+ * movement of a fresh notice no bank row lists yet, re-dates paired rows to the mail's day and
+ * fails on a mail-written movement no feed confirmed by its deadline or a re-date conflict;
+ * `incoming_wires_settle` books the dollar withdrawals a stored wire pays and fails on a request
+ * past its pay day with no wire; `utility_bills_settle` follows every unsettled bill and fails on a
+ * conflict or a recent overdue bill (with `alarms: false`, only on a conflict: the hourly poll, where
+ * the nightly owns the time-driven alarm). Each takes `dry_run` (everything rolled back, the report
+ * kept) and answers `inserted`: what it wrote (movements from mail, booked wires, bill rows filed).
  */
 export const INGEST_TASKS_API_PATH = "/api/ingest/tasks";
 
@@ -25,6 +35,9 @@ export const INGEST_TASK_NAMES = [
   "cc_bank_cupo_check",
   "mortgage_card_match_check",
   "contribuciones_bills",
+  "transfer_notices_settle",
+  "incoming_wires_settle",
+  "utility_bills_settle",
 ] as const;
 export type IngestTaskName = (typeof INGEST_TASK_NAMES)[number];
 
@@ -34,6 +47,11 @@ export const ingestTaskRequestSchema = z
     dry_run: z.boolean().default(false),
     /** `cc_bank_cupo_check`: judge the latest capture again, against the ledger as it stands. */
     recheck: z.boolean().default(false),
+    /**
+     * `utility_bills_settle`: whether a recent overdue bill fails the task (default true). False:
+     * only a conflict does — the overdue bill is still in the report. Sent only when false.
+     */
+    alarms: z.boolean().optional(),
   })
   .strict();
 
@@ -48,6 +66,10 @@ export const ingestTaskResultSchema = z
     report: z.array(z.string()),
     /** What a person should look at without the step failing: the run message lists it. */
     notices: z.array(z.string()).optional(),
+    /** With `ok: false`, why, one line each: the step's problems, listed in the run message. */
+    problems: z.array(z.string()).optional(),
+    /** What the task wrote (the settle tasks: movements from mail, booked wires, bill rows filed); absent on a dry run. */
+    inserted: z.number().int().nonnegative().optional(),
   })
   .strict();
 

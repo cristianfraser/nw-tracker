@@ -1,5 +1,5 @@
 /**
- * Outcome log for the unattended nightly bank run (the ingest service's runner, reported through
+ * Outcome log for the unattended daily poll (the ingest service's runner, reported through
  * `completeIngestRun`).
  *
  * The run is deliberately fail-soft — one bank being down must not stop the others — which is
@@ -24,18 +24,18 @@
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
-export const DAILY_RUN_MESSAGE_TITLE = "Daily bank run";
-export const DAILY_RUN_FAILED_TITLE = "Daily bank run failed";
+export const DAILY_POLL_MESSAGE_TITLE = "Daily poll";
+export const DAILY_POLL_FAILED_TITLE = "Daily poll failed";
 /** The condition a failed nightly run's notification reports; a clean nightly run resolves it. */
 export const NIGHTLY_RUN_CONDITION_KEY = "ingest:nightly";
 
-// The hourly e-mail poll records under its own titles, so a person can tell the two runs apart.
-export const HOURLY_EMAIL_RUN_MESSAGE_TITLE = "Hourly e-mail poll";
-export const HOURLY_EMAIL_RUN_FAILED_TITLE = "Hourly e-mail poll failed";
+// The hourly poll records under its own titles, so a person can tell the two runs apart.
+export const HOURLY_POLL_MESSAGE_TITLE = "Hourly poll";
+export const HOURLY_POLL_FAILED_TITLE = "Hourly poll failed";
 /** The condition a failed hourly poll reports; a clean poll resolves it. */
 export const HOURLY_RUN_CONDITION_KEY = "ingest:hourly";
 /** The notices of an hourly poll whose own row is a log, as their own notification. */
-export const HOURLY_EMAIL_RUN_NOTICES_TITLE = "Hourly e-mail poll notices";
+export const HOURLY_POLL_NOTICES_TITLE = "Hourly poll notices";
 
 export type DailyRunStep = {
   label: string;
@@ -46,6 +46,8 @@ export type DailyRunStep = {
   problems?: string[];
   /** What the user should see although nothing failed (listed under the step; the run is a notification). */
   notices?: string[];
+  /** The runner killed the step at its time limit (also `ok: false`). */
+  timed_out?: boolean;
 };
 
 /** How many notices the steps carry: any makes the run's message a notification. */
@@ -99,6 +101,12 @@ export function runStepsSucceeded(steps: readonly DailyRunStep[]): boolean {
   return steps.length > 0 && steps.every((s) => s.ok);
 }
 
+/** Names the failed steps that were killed at their time limit, or nothing. */
+function timedOutTail(failed: readonly DailyRunStep[]): string {
+  const killed = failed.filter((s) => s.timed_out);
+  return killed.length > 0 ? ` Timed out: ${killed.map((s) => s.label).join(", ")}.` : "";
+}
+
 function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
   if (steps.length === 0) {
     return ["No step completed — the run ended before its first step finished (killed or crashed)."];
@@ -110,7 +118,7 @@ function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
   lines.push(
     failed.length === 0
       ? `${steps.length} step(s), all ok.${noticeTail}`
-      : `${failed.length} of ${steps.length} step(s) FAILED: ${failed.map((s) => s.label).join(", ")}.${noticeTail}`
+      : `${failed.length} of ${steps.length} step(s) FAILED: ${failed.map((s) => s.label).join(", ")}.${timedOutTail(failed)}${noticeTail}`
   );
   for (const s of steps) {
     const secs = s.seconds != null && Number.isFinite(s.seconds) ? ` (${Math.round(s.seconds)}s)` : "";
@@ -163,8 +171,8 @@ export function recordDailyRun(
   const kind: "log" | "notification" = ok && runNoticeCount(steps) === 0 ? "log" : "notification";
   const jobId = opts.jobId ?? null;
   const message_id = ok
-    ? insertAppMessage(kind, DAILY_RUN_MESSAGE_TITLE, body, { dryRun, jobId })
-    : insertAppMessage(kind, DAILY_RUN_FAILED_TITLE, body, { dryRun, conditionKey: NIGHTLY_RUN_CONDITION_KEY, jobId });
+    ? insertAppMessage(kind, DAILY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })
+    : insertAppMessage(kind, DAILY_POLL_FAILED_TITLE, body, { dryRun, conditionKey: NIGHTLY_RUN_CONDITION_KEY, jobId });
   if (ok) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY, dryRun);
   return { ok, message_id, kind, body };
 }
@@ -196,7 +204,7 @@ function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonl
 }
 
 /**
- * Record one hourly e-mail poll.
+ * Record one hourly poll.
  *
  * Quiet successes are not recorded — 24 no-op rows a day is noise, and the runner's log
  * file keeps the trace. A run with activity records a `log`. Failures always record; which of them
@@ -210,7 +218,7 @@ function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonl
  * Notices never touch the poll's own row beyond listing them: its kind and title are what they
  * would be without them (a quiet success with a notice is recorded, as a `log`), and when that row
  * is a `log` the notices also get their own keyless `notification` under
- * `HOURLY_EMAIL_RUN_NOTICES_TITLE`.
+ * `HOURLY_POLL_NOTICES_TITLE`.
  */
 export function recordHourlyEmailRun(
   steps: readonly DailyRunStep[],
@@ -230,21 +238,21 @@ export function recordHourlyEmailRun(
     !ok && hourlyFailureBadges(opts.previous, failedLabels, opts.nowYmd ?? chileCalendarTodayYmd()) ? "notification" : "log";
   const jobId = opts.jobId ?? null;
   const message_id = ok
-    ? insertAppMessage(kind, HOURLY_EMAIL_RUN_MESSAGE_TITLE, body, { dryRun, jobId })
-    : insertAppMessage(kind, HOURLY_EMAIL_RUN_FAILED_TITLE, body, {
+    ? insertAppMessage(kind, HOURLY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })
+    : insertAppMessage(kind, HOURLY_POLL_FAILED_TITLE, body, {
         dryRun,
         // Only a notification is a condition (a log is never resolved): an unbadged failure is keyless.
         conditionKey: kind === "notification" ? HOURLY_RUN_CONDITION_KEY : null,
         jobId,
       });
   const notice_message_id =
-    noticed && kind === "log" ? insertAppMessage("notification", HOURLY_EMAIL_RUN_NOTICES_TITLE, noticeBody(steps), { dryRun, jobId }) : null;
+    noticed && kind === "log" ? insertAppMessage("notification", HOURLY_POLL_NOTICES_TITLE, noticeBody(steps), { dryRun, jobId }) : null;
   return { ok, recorded: true, message_id, kind, body, notice_message_id };
 }
 
 /** The notices of a poll, by step, for their own notification. */
 function noticeBody(steps: readonly DailyRunStep[]): string {
-  const lines = [`${runNoticeCount(steps)} notice(s) from the hourly e-mail poll.`];
+  const lines = [`${runNoticeCount(steps)} notice(s) from the hourly poll.`];
   for (const s of steps) {
     if (!s.notices?.length) continue;
     lines.push(s.label);

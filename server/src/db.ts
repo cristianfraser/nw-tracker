@@ -8,6 +8,7 @@ import { wrapDatabaseForVerboseLog } from "./dbVerbose.js";
 import { registerCardLineKindFunction } from "./cardLineKindFunction.js";
 import { assertMovementFlowTriggerCurrent } from "./flows/flowTriggerCheck.js";
 import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGroupSeed.js";
+import { runUtilityBillNextPeriod408 } from "./migrationHooks/utilityBillNextPeriod408.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -149,10 +150,12 @@ function execMigrationSql(dbi: DatabaseType, sql: string): void {
  * run inside that migration's transaction. Hook modules live in `migrationHooks/` and must be pure
  * (no imports from modules that import `db` — the module graph here is still initializing). A hook
  * keeps producing what it produced when its migration was written: logic it needs from a module
- * that keeps changing is copied into the hook, not imported. Empty since the 2026-12 squash (the
- * hooks of the squashed migrations are gone with them).
+ * that keeps changing is copied into the hook, not imported. The hooks of the migrations squashed
+ * at 407 (2026-12) are gone with them.
  */
-const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {};
+const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
+  "408_utility_bill_next_period.sql": runUtilityBillNextPeriod408,
+};
 
 /**
  * Migrations that rebuild a table referenced by ON DELETE CASCADE children. With

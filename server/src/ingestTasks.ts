@@ -3,7 +3,11 @@
  * run inside the server — the one process that writes the database. Each answers with whether
  * the run's step passes and its report.
  */
-import type { IngestTaskName, IngestTaskResult } from "nw-tracker-contracts";
+import { utilityBillOutcomeAlarms, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
+import { settleBankTransferNotices } from "./bankTransferNotices.js";
+import { settleIncomingWires } from "./incomingWires.js";
+import { rolledBack } from "./ingestReceiver.js";
+import { settleUtilityBills } from "./utilityBillsApply.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { formatBankBalanceReport, judgeLatestBankAccountBalances } from "./bankAccountBalances.js";
 import {
@@ -21,7 +25,8 @@ import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js"
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { createContribucionesBillsFromPayments } from "./contribucionesAutoBills.js";
 
-type TaskOptions = { dry_run: boolean; recheck: boolean };
+/** `alarms`: `utility_bills_settle` only (absent = true). */
+type TaskOptions = { dry_run: boolean; recheck: boolean; alarms?: boolean };
 type TaskOutcome = Omit<IngestTaskResult, "task">;
 
 /**
@@ -204,6 +209,105 @@ function contribucionesBills(o: TaskOptions): TaskOutcome {
   return { ok: true, report, ...(notices.length > 0 ? { notices } : {}) };
 }
 
+/**
+ * A settle task runs in the transaction shape a send's handler gets from the receiver: one
+ * IMMEDIATE transaction, rolled back on a dry run (process caches are bypassed inside it, so a
+ * reload after a write sees the write, and nothing a dry run read outlives it).
+ */
+function inTaskTransaction<T>(o: TaskOptions, fn: () => T): T {
+  return o.dry_run ? rolledBack(fn) : db.transaction(fn).immediate();
+}
+
+/** The task's outcome: failed exactly when `problems` has a line; `inserted` = what it wrote (left out on a dry run). */
+function settleOutcome(report: string[], problems: string[], inserted: number, o: TaskOptions): TaskOutcome {
+  const lines = o.dry_run ? ["(dry run: nothing was written)", ...report] : report;
+  const written = o.dry_run ? {} : { inserted };
+  return problems.length === 0 ? { ok: true, report: lines, ...written } : { ok: false, report: lines, problems, ...written };
+}
+
+/**
+ * Transfer notices (`bankTransferNotices.ts`) over what is stored, without a send: every pairing
+ * rebuilt against the bank rows now in, movements written for fresh notices no bank row lists yet,
+ * paired rows re-dated to the mail's day. Fails on a mail-written movement no feed listed by its
+ * deadline or a re-date another document disagrees with (the mail step only prints what its send's
+ * settle found: this task, after it in every run, is where it fails). `inserted` = movements written.
+ */
+function transferNoticesSettle(o: TaskOptions): TaskOutcome {
+  const s = inTaskTransaction(o, () => settleBankTransferNotices(chileCalendarTodayYmd()));
+  const report = [`${s.paired} notice(s) paired with a bank row; unpaired ${JSON.stringify(s.unpaired)}`];
+  for (const a of s.ambiguous.slice(0, 20)) report.push(`  ambiguous: ${a}`);
+  for (const w of s.synthesized) report.push(`  movement written from the mail: ${w.movement_id}, ${w.date} $${w.amount} on account ${w.account_id}`);
+  for (const r of s.redated) report.push(`  re-dated to the mail's day: movement ${r.movement_id}, ${r.from} → ${r.to} (bank day kept as posting)`);
+  for (const k of s.redate_skipped) report.push(`  left on ${k.occurred_on} (mailed ${k.mail_day}): movement ${k.movement_id} — ${k.reason}`);
+  const problems = [
+    ...s.overdue.map(
+      (d) => `movement ${d.movement_id} ($${d.amount}, mailed ${d.date}) written from its transfer mail: no bank feed has listed it by ${d.deadline}`
+    ),
+    ...s.redate_conflicts.map(
+      (c) => `movement ${c.movement_id} is dated ${c.occurred_on} by another document, its transfer mail says ${c.mail_day}`
+    ),
+  ];
+  return settleOutcome([...report, ...problems.map((p) => `⚠ ${p}`)], problems, s.synthesized.length, o);
+}
+
+/**
+ * Dollar withdrawals booked from mail (`incomingWires.ts`) over what is stored: every request a
+ * stored wire pays, then the requests' pending arrivals. Fails on a request 3 days past its pay day
+ * with no wire (the mail step only prints it). `inserted` = transfers booked now.
+ */
+function incomingWiresSettle(o: TaskOptions): TaskOutcome {
+  const { bookings: r, pending_arrivals: a } = inTaskTransaction(o, () => settleIncomingWires(chileCalendarTodayYmd()));
+  const report: string[] = [];
+  for (const b of r.booked) {
+    const money = `${b.value_date} ${b.currency.toUpperCase()} ${b.net_amount}`;
+    const what = b.already_in_ledger
+      ? `already in the ledger as movement ${b.transfer_movement_id}`
+      : o.dry_run
+        ? `would write ${money} ${b.from_account_id} → ${b.to_account_id}`
+        : `movement written from the mail: ${b.transfer_movement_id}, ${money} on account ${b.to_account_id}`;
+    report.push(`  wire: ${what}; fee ${b.fee_amount}${b.fee_movement_id != null ? ` (movement ${b.fee_movement_id})` : ""}`);
+  }
+  for (const w of r.waiting) if (!w.overdue) report.push(`  waiting: withdrawal of ${w.net_amount} due ${w.due_on} — no wire mail yet`);
+  for (const u of r.unmatched) {
+    report.push(`  unmatched wire: ${u.value_date} ${u.amount} into account ${u.account_id ?? "?"} — no withdrawal request pays it`);
+  }
+  for (const x of r.ambiguous) report.push(`  ambiguous: ${x}`);
+  for (const l of a.landed) report.push(`  pending arrival ${l.id} landed on movement ${l.movement_id ?? "?"}`);
+  for (const l of a.late_notified) report.push(`  pending arrival ${l.id} expected ${l.expected_on}: late, notified`);
+  const problems = r.waiting
+    .filter((w) => w.overdue)
+    .map((w) => `withdrawal request ${w.request_message_id} of ${w.net_amount} due ${w.due_on}: no wire mail 3 days past its pay day`);
+  if (report.length === 0 && problems.length === 0) report.push("No withdrawal request waiting and no wire unpaired.");
+  const booked = r.booked.filter((b) => !b.already_in_ledger).length;
+  return settleOutcome([...report, ...problems.map((p) => `⚠ ${p}`)], problems, booked, o);
+}
+
+/**
+ * Utility bills (`utilityBillsApply.ts`) over what is stored: every unsettled bill followed to the
+ * charge that paid it, and gastos comunes payments no statement accounts for listed. Fails on a
+ * conflict or an overdue bill issued in the last `UTILITY_BILL_OVERDUE_ALARM_DAYS` days
+ * (`utilityBillOutcomeAlarms`); with `alarms: false` (the hourly poll) only on a conflict. The mail
+ * step only prints what its send's settle found. `inserted` = bill rows created or filled.
+ */
+function utilityBillsSettle(o: TaskOptions): TaskOutcome {
+  const today = chileCalendarTodayYmd();
+  const s = inTaskTransaction(o, () => settleUtilityBills({ todayYmd: today }));
+  const describe = (b: UtilityBillSettlement["bills"][number]) =>
+    `${b.issued_on} ${b.provider} ${b.bill_number} $${b.amount}: ${b.outcome}` +
+    `${b.place ? ` · ${b.place} ${b.bill_month}` : ""}${b.expense_entry_id != null ? ` · bill row ${b.expense_entry_id}` : ""}` +
+    `${b.message ? ` — ${b.message}` : ""}`;
+  const report = s.bills.map((b) => `  ${describe(b)}`);
+  for (const u of s.unbilled_hoa_payments) {
+    report.push(`  NO STATEMENT for a gastos comunes payment: ${u.day} $${u.amount} ${u.merchant ?? u.purchase_key} (${u.place})`);
+  }
+  if (report.length === 0) report.push("No utility bill waiting for its charge.");
+  // Without alarms (the hourly poll) only a conflict fails; an overdue bill stays in the report.
+  const fails = (b: UtilityBillSettlement["bills"][number]) => (o.alarms === false ? b.outcome === "conflict" : utilityBillOutcomeAlarms(b, today));
+  const problems = s.bills.filter(fails).map(describe);
+  const filed = s.bills.filter((b) => b.outcome === "created" || b.outcome === "filled").length;
+  return settleOutcome(report, problems, filed, o);
+}
+
 /** The card cupo check and the deposit-account balance check: one product summary, one step. */
 function bankSummaryChecks(o: TaskOptions): TaskOutcome {
   const cupo = ccBankCupoCheck(o);
@@ -217,6 +321,9 @@ export const INGEST_TASKS: Readonly<Record<IngestTaskName, (o: TaskOptions) => T
   cc_bank_cupo_check: bankSummaryChecks,
   mortgage_card_match_check: () => checkMortgageCardMatches(),
   contribuciones_bills: contribucionesBills,
+  transfer_notices_settle: transferNoticesSettle,
+  incoming_wires_settle: incomingWiresSettle,
+  utility_bills_settle: utilityBillsSettle,
 };
 
 export function runIngestTask(task: IngestTaskName, o: TaskOptions): IngestTaskResult {

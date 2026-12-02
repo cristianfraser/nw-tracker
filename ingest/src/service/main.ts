@@ -1,12 +1,12 @@
 /**
  * The ingest service (docs/ingest-split-plan.md, Phase 2): an always-on local listener the
- * server asks to run the nightly bank run or the hourly e-mail poll. Runs as the LaunchAgent
+ * server asks to run the daily poll or the hourly poll. Runs as the LaunchAgent
  * `com.user.nw-tracker-ingest` in the GUI session — the Santander fetch needs a window server.
  *
  *   npm run service -w nw-tracker-ingest
  *
  * `INGEST_SERVICE_PORT` (default `DEFAULT_INGEST_SERVICE_PORT`); `SERVER_URL` / `INGEST_TOKEN` as for every ingest command.
- * The run gate (`runner/runGates.ts`: `INGEST_RUN_DRY`) is read once, here.
+ * The run gates (`runner/runGates.ts`: `INGEST_RUN_DRY`, the two lane switches) are read once, here.
  */
 import { DEFAULT_INGEST_SERVICE_PORT } from "nw-tracker-contracts";
 import { log } from "../log.js";

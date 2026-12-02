@@ -1,0 +1,280 @@
+import { describe, expect, it } from "vitest";
+import type { StepResult } from "../stepResult.js";
+import { ALL_ATOMS, type Atom, type Poll } from "./atoms.js";
+import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
+import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
+import { LanePlan, type LaneOptions } from "./lanes.js";
+import type { IngestCommand, StepRunner } from "./steps.js";
+
+/**
+ * The polls' lanes, run by a fake runner whose steps take a controllable time: each step's start
+ * and end land on one logical clock, so «finished before it started» and «overlapped» are exact.
+ */
+
+type Event = { label: string; key: string; resource: IngestCommand["resource"]; start: number; end: number };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A seeded generator (LCG): the same seed, the same step times. */
+function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+function keyOf(command: IngestCommand): string {
+  return command.script === "server-task" ? `server-task ${command.args[0]}` : command.script;
+}
+
+function timedRunner(results: Record<string, StepResult>, duration: (key: string) => number, failing: readonly string[] = []) {
+  const events: Event[] = [];
+  const notes: string[] = [];
+  let clock = 0;
+  const x: StepRunner = {
+    steps: [],
+    note: (m) => void notes.push(m),
+    async step(label, command) {
+      const key = keyOf(command);
+      const ev: Event = { label, key, resource: command.resource, start: ++clock, end: Infinity };
+      events.push(ev);
+      await sleep(duration(key));
+      ev.end = ++clock;
+      const ok = !failing.includes(key);
+      const record = { label, ok, seconds: 0 };
+      x.steps.push(record);
+      return { ok, code: ok ? 0 : 1, timedOut: false, result: results[key] ?? {}, record };
+    },
+  };
+  return { x, events, notes };
+}
+
+const overlaps = (a: Event, b: Event) => a.start < b.end && b.start < a.end;
+
+const OFF: LaneOptions = { parallel: false, parallelBankSessions: false };
+const ON: LaneOptions = { parallel: true, parallelBankSessions: false };
+
+// Every gate open, so every unit has steps to order.
+const HOURLY_RESULTS: Record<string, StepResult> = {
+  "fetch:santander-docs": { staged: 1 },
+  "fetch:fintual-docs": { staged: 1 },
+  "fetch:apple-mail": { staged: 1 },
+  "fetch:emails": { staged: 1 },
+  "fetch:santander": { fetch: ["card-movements", "checking-movements", "checking-usd-movements"], differs: true },
+  "import:lider-movements": { inserted: 1 },
+};
+const HOURLY: Omit<HourlyPollOptions, "lanes"> = {
+  dryRun: false,
+  santanderFetch: { mode: "balance-poll", reason: "hourly" },
+  santanderVeto: () => null,
+  groceryInboxCount: () => 0,
+  metlifeRead: { mode: "quote", reason: "the 11th" },
+  liderFetch: { reason: "hourly" },
+  liderVeto: () => null,
+  recordLiderFetch: () => {},
+};
+const DAILY_RESULTS: Record<string, StepResult> = {
+  "import:racional-emails": { read_brokers: ["racional"] },
+  "fetch:afc-cartolas": { staged: 1 },
+};
+const DAILY: Omit<DailyPollOptions, "lanes"> = {
+  dryRun: false,
+  afpUnoFetch: { reason: "nightly" },
+  afcFetch: null,
+  payslips: { fetch: true, reason: "the 3rd", period: "2030-09" },
+  metlifeRead: { mode: "posted", reason: "receipt" },
+  recordLiderFetch: () => {},
+};
+
+type Run = { events: Event[]; labels: string[] };
+
+async function hourly(lanes: LaneOptions, duration: (key: string) => number): Promise<Run> {
+  const { x, events } = timedRunner(HOURLY_RESULTS, duration);
+  await runHourlyPoll(x, { ...HOURLY, lanes });
+  return { events, labels: x.steps.map((s) => s.label) };
+}
+
+async function daily(lanes: LaneOptions, duration: (key: string) => number): Promise<Run> {
+  const { x, events } = timedRunner(DAILY_RESULTS, duration);
+  await runDailyPoll(x, { ...DAILY, lanes });
+  return { events, labels: x.steps.map((s) => s.label) };
+}
+
+const POLLS: [Poll, (lanes: LaneOptions, duration: (key: string) => number) => Promise<Run>][] = [
+  ["hourly", hourly],
+  ["daily", daily],
+];
+
+function atomsByLabel(poll: Poll): Map<string, Atom> {
+  const map = new Map<string, Atom>();
+  for (const atom of ALL_ATOMS) for (const f of Object.values(atom.forms)) if (f.polls.includes(poll)) map.set(f.label, atom);
+  return map;
+}
+
+const random = (seed: number) => {
+  const next = seeded(seed);
+  return () => Math.floor(next() * 6);
+};
+
+describe.each(POLLS)("the %s poll in lanes", (poll, run) => {
+  it("lists the steps in the order lanes off runs them, whatever finishes first", async () => {
+    const off = await run(OFF, () => 0);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const on = await run(ON, random(seed));
+      expect(on.labels).toEqual(off.labels);
+      // Lanes on really overlaps something.
+      expect(on.events.some((a) => on.events.some((b) => a !== b && overlaps(a, b)))).toBe(true);
+    }
+    // Lanes off runs one step at a time, in the listed order.
+    const sequential = await run(OFF, random(9));
+    expect(sequential.events.map((e) => e.label)).toEqual(off.labels);
+    expect(sequential.events.some((a) => sequential.events.some((b) => a !== b && overlaps(a, b)))).toBe(false);
+  });
+
+  it("finishes what a step needs before it starts, as the registry declares (needs / provides)", async () => {
+    const atoms = atomsByLabel(poll);
+    for (const seed of [11, 12, 13, 14, 15, 16]) {
+      const { events } = await run(ON, random(seed));
+      const order = (await run(OFF, () => 0)).labels;
+      const at = (e: Event) => order.indexOf(e.label);
+      for (const consumer of events) {
+        const c = atoms.get(consumer.label)!;
+        expect(c, consumer.label).toBeDefined();
+        for (const provider of events) {
+          if (at(provider) >= at(consumer)) continue;
+          const p = atoms.get(provider.label)!;
+          if (p.provides.some((d) => c.needs.includes(d))) {
+            expect(provider.end, `${provider.label} before ${consumer.label} (seed ${seed})`).toBeLessThan(consumer.start);
+          }
+        }
+      }
+    }
+  });
+
+  it("never writes the inbox while the inbox pipeline runs, and holds each exclusive resource once", async () => {
+    const atoms = atomsByLabel(poll);
+    for (const seed of [21, 22, 23, 24]) {
+      const { events } = await run(ON, random(seed));
+      const inbox = events.filter((e) => e.resource === "inbox");
+      expect(inbox).toHaveLength(1);
+      const feeders = events.filter((e) => atoms.get(e.label)!.provides.some((d) => d === "mail-staged" || d === "checking-xlsx"));
+      expect(feeders.length).toBeGreaterThan(0);
+      for (const f of feeders) expect(f.end, f.label).toBeLessThan(inbox[0]!.start);
+      for (const a of events) {
+        for (const b of events) {
+          if (a === b || a.resource !== b.resource) continue;
+          if (a.resource === "inbox" || a.resource?.startsWith("portal:")) expect(overlaps(a, b), `${a.label} / ${b.label}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("never overlaps two browser sessions (banks, portals) unless the switch allows it", async () => {
+    const browsers = (r: Run) => r.events.filter((e) => e.resource === "santander-session" || e.resource === "lider-session" || e.resource?.startsWith("portal:"));
+    const sessions = (r: Run) => r.events.filter((e) => e.resource === "santander-session" || e.resource === "lider-session");
+    const slowBanks = (key: string) => (key === "fetch:santander" || key === "fetch:lider-bci" || key.startsWith("fetch:afp") ? 30 : 1);
+    const one = await run(ON, slowBanks);
+    expect(browsers(one).length).toBeGreaterThanOrEqual(3);
+    for (const a of browsers(one)) for (const b of browsers(one)) if (a !== b) expect(overlaps(a, b), `${a.label} / ${b.label}`).toBe(false);
+    const serial = sessions(one);
+    expect(serial).toHaveLength(2);
+    // Santander's session first: Lider waits for it.
+    expect(serial.find((e) => e.key === "fetch:santander")!.end).toBeLessThan(serial.find((e) => e.key === "fetch:lider-bci")!.start);
+    const both = sessions(await run({ parallel: true, parallelBankSessions: true }, slowBanks));
+    expect(overlaps(both[0]!, both[1]!)).toBe(true);
+  });
+
+  it("does not hold the mail behind a hung bank session", async () => {
+    const hung = (key: string) => (key === "fetch:santander" ? 200 : 1);
+    const { events } = await run(ON, hung);
+    const session = events.find((e) => e.key === "fetch:santander")!;
+    const mail = events.filter((e) => e.resource === "gmail" && e.key.startsWith("fetch:"));
+    expect(mail.length).toBeGreaterThan(3);
+    for (const m of mail) expect(m.end, m.label).toBeLessThan(session.end);
+  });
+});
+
+describe("gates read the same values with lanes on", () => {
+  type Scenario = { name: string; results?: Record<string, StepResult>; failing?: string[] };
+  const hourlyScenarios: (Scenario & { opts: Partial<HourlyPollOptions> })[] = [
+    { name: "every gate open", results: HOURLY_RESULTS, opts: {} },
+    { name: "a quiet hour", opts: { santanderFetch: null, liderFetch: null, metlifeRead: null } },
+    { name: "a dry run", results: HOURLY_RESULTS, opts: { dryRun: true } },
+    { name: "Santander vetoed, Lider asked", results: HOURLY_RESULTS, opts: { santanderVeto: () => "latched" } },
+    { name: "Lider vetoed", results: HOURLY_RESULTS, opts: { liderVeto: () => "latched" } },
+    { name: "a failed Santander session that never got the answer", results: { ...HOURLY_RESULTS, "fetch:santander": {} }, failing: ["fetch:santander"], opts: {} },
+    { name: "a failed Lider fetch", results: HOURLY_RESULTS, failing: ["fetch:lider-bci"], opts: {} },
+  ];
+  it.each(hourlyScenarios)("hourly: $name", async ({ results = {}, failing = [], opts }) => {
+    const off = timedRunner(results, () => 0, failing);
+    const offResult = await runHourlyPoll(off.x, { ...HOURLY, ...opts, lanes: OFF });
+    for (const seed of [41, 42, 43]) {
+      const on = timedRunner(results, random(seed), failing);
+      expect(await runHourlyPoll(on.x, { ...HOURLY, ...opts, lanes: ON })).toEqual(offResult);
+      expect(on.x.steps).toEqual(off.x.steps);
+      expect([...on.notes].sort()).toEqual([...off.notes].sort());
+    }
+  });
+
+  it("hourly: a Lider read the Santander veto leaves alone starts with the run", async () => {
+    const slowMail = (key: string) => (key.startsWith("fetch:") && key !== "fetch:lider-bci" ? 10 : 1);
+    const { x, events } = timedRunner(HOURLY_RESULTS, slowMail);
+    await runHourlyPoll(x, { ...HOURLY, santanderVeto: () => "latched", lanes: ON });
+    const lider = events.find((e) => e.key === "fetch:lider-bci")!;
+    expect(lider.start).toBeLessThan(events.find((e) => e.key === "fetch:santander-docs")!.end);
+  });
+
+  const dailyScenarios: (Scenario & { opts: Partial<DailyPollOptions> })[] = [
+    { name: "every gate open", results: DAILY_RESULTS, opts: {} },
+    { name: "nothing asked", opts: { afpUnoFetch: null, payslips: null, metlifeRead: null } },
+    { name: "a dry run", results: DAILY_RESULTS, opts: { dryRun: true } },
+    { name: "failed bank sessions", results: DAILY_RESULTS, failing: ["fetch:santander", "fetch:lider-bci"], opts: {} },
+    { name: "a payslip mail, no Racional mail", results: { "fetch:buk-payslip-mails": { staged: 1 } }, opts: { payslips: null } },
+  ];
+  it.each(dailyScenarios)("daily: $name", async ({ results = {}, failing = [], opts }) => {
+    const off = timedRunner(results, () => 0, failing);
+    const offResult = await runDailyPoll(off.x, { ...DAILY, ...opts, lanes: OFF });
+    for (const seed of [51, 52, 53]) {
+      const on = timedRunner(results, random(seed), failing);
+      expect(await runDailyPoll(on.x, { ...DAILY, ...opts, lanes: ON })).toEqual(offResult);
+      expect(on.x.steps).toEqual(off.x.steps);
+      expect([...on.notes].sort()).toEqual([...off.notes].sort());
+    }
+  });
+});
+
+describe("the closing steps", () => {
+  it("the daily poll's statement JSON starts after every other step ended, the settles after their pairers", async () => {
+    for (const seed of [31, 32, 33]) {
+      const { events } = await daily(ON, random(seed));
+      const closing = events.find((e) => e.key === "import:santander-statements")!;
+      for (const e of events) if (e !== closing) expect(e.end, e.label).toBeLessThan(closing.start);
+      const end = (key: string) => events.find((e) => e.key === key)!.end;
+      const start = (key: string) => events.find((e) => e.key === key)!.start;
+      expect(end("import:transfer-mails")).toBeLessThan(start("server-task transfer_notices_settle"));
+      expect(end("import:utility-bills")).toBeLessThan(start("server-task utility_bills_settle"));
+      expect(end("import:cfraser-inbox")).toBeLessThan(start("import:santander-movements"));
+    }
+  });
+});
+
+describe("LanePlan", () => {
+  it("lets the other lanes finish when a unit throws, skips what waited for it, then throws", async () => {
+    for (const lanes of [ON, OFF]) {
+      const { x, events } = timedRunner({}, () => 1);
+      const plan = new LanePlan(x, lanes);
+      const bad = plan.unit("bad", [], async (y) => {
+        await y.step("a", { script: "a", args: [], timeoutMs: 1 });
+        throw new Error("bug");
+      });
+      plan.unit("after-bad", [bad], async (y) => void (await y.step("b", { script: "b", args: [], timeoutMs: 1 })));
+      plan.unit("other", [], async (y) => void (await y.step("c", { script: "c", args: [], timeoutMs: 1 })));
+      await expect(plan.finish()).rejects.toThrow("bug");
+      expect(events.map((e) => e.label)).not.toContain("b");
+      // Lanes on, the unrelated lane still ran; lanes off, nothing after the failure did (as before lanes).
+      expect(events.map((e) => e.label).includes("c")).toBe(lanes.parallel);
+      expect(x.steps.map((s) => s.label)).toEqual(lanes.parallel ? ["a", "c"] : ["a"]);
+    }
+  });
+});

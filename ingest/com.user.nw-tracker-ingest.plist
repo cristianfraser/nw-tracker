@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  The ingest service: the local listener the server asks to run the nightly bank run and the
-  hourly e-mail poll (docs/ingest-split-plan.md, Phase 2). Installed by
+  The ingest service: the local listener the server asks to run the daily poll and the
+  hourly poll (docs/ingest-split-plan.md, Phase 2). Installed by
 
       ingest/switch-schedule.sh to-server
 
@@ -40,6 +40,12 @@
 		     supervised capture run of that step confirmed it (see ingest-sources.md). -->
 		<key>NW_TRACKER_CARTOLA_XLSX_FETCH</key>
 		<string>0</string>
+		<!-- Unset here on purpose, so their defaults apply (runner/runGates.ts, ingest-protocol.md):
+		     NW_TRACKER_PARALLEL_LANES (default 1) runs a poll's independent lanes at the same time;
+		     0 runs them one after another, the sequence before lanes. NW_TRACKER_PARALLEL_BANK_SESSIONS
+		     (default 0) keeps one browser window at a time (Santander, Lider BCI, the portals); set 1
+		     only after a supervised trial (a failed Turnstile latches Lider for 20 h). Read once when
+		     the service starts. -->
 	</dict>
 	<key>ProcessType</key>
 	<string>Background</string>

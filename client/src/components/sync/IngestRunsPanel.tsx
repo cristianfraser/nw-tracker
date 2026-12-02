@@ -26,7 +26,7 @@ function statusTone(run: IngestRunSummary): StatusTone {
 const LIVE_SCHEDULE = !DEMO_BUILD;
 
 /**
- * The ingest service's two runs (the hourly e-mail poll and the nightly) with a button to start
+ * The ingest service's two runs (the hourly poll and the daily poll) with a button to start
  * either now instead of waiting for its slot — a statement mail that just landed. The run is
  * queued (docs/job-queue-plan.md) and starts as soon as the ingest service is free; the server
  * decides what it carries. One line per run (when it last ran, its outcome, its next slot) that

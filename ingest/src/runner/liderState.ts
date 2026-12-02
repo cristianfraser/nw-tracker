@@ -8,7 +8,8 @@ import {
   type LiderState,
 } from "nw-tracker-contracts";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { ingest, type StepRunner } from "./steps.js";
+import { ATOMS, runAtom } from "./atoms.js";
+import type { StepRunner } from "./steps.js";
 
 /**
  * Lider BCI's card site in the runs: the fetch (`fetch:lider-bci`, which stages the open-cycle
@@ -88,30 +89,41 @@ export function liderVeto(state: LiderState, now: Date = new Date()): string | n
 }
 
 /**
- * Fetch Lider BCI's listing and import what is staged. The nightly passes `--retry-turnstile`, which retries
- * past the Turnstile latch once a day (never past a rejected clave: the fetcher refuses that one
- * whatever the flag). The import runs even when the fetch failed: it sends whatever an earlier
- * fetch left staged. Returns the fetch's outcome and the rows the import wrote.
+ * Fetch Lider BCI's listing (staged for {@link runLiderImport}). The daily poll passes
+ * `--retry-turnstile`, which retries past the Turnstile latch once a day (never past a rejected
+ * clave: the fetcher refuses that one whatever the flag). Returns the fetch's outcome, recorded
+ * the moment the site was tried, so a run that dies later still keeps the gap; null in a dry run,
+ * which opens no session.
  */
-export async function runLiderFetchAndImport(
+export async function runLiderFetch(
   x: StepRunner,
   mode: LiderFetchOutcome["mode"],
-  opts: { dryRun: boolean }
-): Promise<{ outcome: LiderFetchOutcome | null; inserted: number }> {
+  opts: { dryRun: boolean; record: (outcome: LiderFetchOutcome) => void }
+): Promise<LiderFetchOutcome | null> {
   if (opts.dryRun) {
     x.note("=== (dry run) skipping fetch:lider-bci");
-    await x.step("Lider BCI movements (dry run)", ingest("import:lider-movements", "--dry-run"));
-    return { outcome: null, inserted: 0 };
+    return null;
   }
   const fetched =
-    mode === "nightly"
-      ? await x.step("fetch Lider BCI", ingest("fetch:lider-bci", "--retry-turnstile"))
-      : await x.step("fetch Lider BCI (hourly)", ingest("fetch:lider-bci"));
+    mode === "nightly" ? await runAtom(x, ATOMS.liderSession, "daily") : await runAtom(x, ATOMS.liderSession, "hourly");
   const outcome: LiderFetchOutcome = fetched.ok
     ? { mode, outcome: "ok", note: null }
     : fetched.code === LIDER_TURNSTILE_EXIT_CODE
       ? { mode, outcome: "turnstile", note: "Cloudflare Turnstile did not pass" }
-      : { mode, outcome: "failed", note: `exit ${fetched.code}` };
-  const imported = await x.step(mode === "nightly" ? "Lider BCI movements" : "Lider BCI movements (hourly)", ingest("import:lider-movements"));
-  return { outcome, inserted: imported.result.inserted ?? 0 };
+      : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
+  opts.record(outcome);
+  return outcome;
+}
+
+/**
+ * Import what Lider BCI's fetch staged — run even when the fetch failed: it sends whatever an
+ * earlier fetch left staged. Returns the rows the import wrote.
+ */
+export async function runLiderImport(x: StepRunner, mode: LiderFetchOutcome["mode"], dryRun: boolean): Promise<number> {
+  if (dryRun) {
+    await runAtom(x, ATOMS.liderMovements, "dry");
+    return 0;
+  }
+  const imported = await runAtom(x, ATOMS.liderMovements, mode === "nightly" ? "daily" : "hourly");
+  return imported.result.inserted ?? 0;
 }
