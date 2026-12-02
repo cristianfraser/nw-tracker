@@ -173,6 +173,8 @@ export const ingestRunStepSchema = z
      * did not time out, so an older server still parses the report.
      */
     timed_out: z.literal(true).optional(),
+    /** The unit (`run.units[].id`) the step ran in; left out by a feeder before the run shape. */
+    unit: z.string().min(1).optional(),
   })
   .strict();
 
@@ -238,6 +240,63 @@ export const liderFetchOutcomeSchema = z
 
 export type LiderFetchOutcome = z.infer<typeof liderFetchOutcomeSchema>;
 
+/**
+ * The stages a poll lays its units out in (docs/ingest-polls-plan.md, «Parallel lanes»): what
+ * starts with the run, the inbox and the card feeds, what settles once they are in, the brokers
+ * and portals, and the closing step. A unit's stage is never earlier than a unit it waits for.
+ */
+export const INGEST_RUN_STAGES = ["start", "feeds", "settle", "brokers", "close"] as const;
+export type IngestRunStage = (typeof INGEST_RUN_STAGES)[number];
+
+/**
+ * What became of a unit: `ran` (its steps, whatever their outcome), `threw` (a bug: it settled as
+ * failed), `not_started` (a unit it waits for threw).
+ */
+export const INGEST_RUN_UNIT_OUTCOMES = ["ran", "threw", "not_started"] as const;
+export type IngestRunUnitOutcome = (typeof INGEST_RUN_UNIT_OUTCOMES)[number];
+
+/** One unit of a run as the poll declared it (`lanes.ts`), with its outcome: the run's shape. */
+export const ingestRunUnitSchema = z
+  .object({
+    id: z.string().min(1),
+    /** The unit's name, stored English like the step labels. */
+    label: z.string().min(1),
+    stage: z.enum(INGEST_RUN_STAGES),
+    /** The units it waits for, as declared. */
+    after: z.array(z.string().min(1)),
+    outcome: z.enum(INGEST_RUN_UNIT_OUTCOMES),
+  })
+  .strict();
+
+export type IngestRunUnit = z.infer<typeof ingestRunUnitSchema>;
+
+/**
+ * The run's shape holds together: unit ids are unique, every `after` and every step's `unit` names
+ * a unit, a unit waits only for units declared before it, and its stage is never earlier than
+ * theirs. Null when it does, else why not.
+ */
+export function ingestRunShapeProblem(units: readonly IngestRunUnit[], steps: readonly Pick<IngestRunStep, "label" | "unit">[] | null): string | null {
+  const index = new Map<string, number>();
+  for (const [i, u] of units.entries()) {
+    if (index.has(u.id)) return `unit ${u.id} declared twice`;
+    index.set(u.id, i);
+  }
+  for (const [i, u] of units.entries()) {
+    for (const a of u.after) {
+      const j = index.get(a);
+      if (j === undefined) return `unit ${u.id} waits for unknown unit ${a}`;
+      if (j >= i) return `unit ${u.id} waits for ${a}, declared after it`;
+      if (INGEST_RUN_STAGES.indexOf(units[j]!.stage) > INGEST_RUN_STAGES.indexOf(u.stage)) {
+        return `unit ${u.id} (${u.stage}) waits for ${a} of a later stage (${units[j]!.stage})`;
+      }
+    }
+  }
+  for (const st of steps ?? []) {
+    if (st.unit !== undefined && !index.has(st.unit)) return `step «${st.label}» names unknown unit ${st.unit}`;
+  }
+  return null;
+}
+
 export const ingestRunCompletionSchema = z
   .object({
     started_at: z.iso.datetime({ offset: true }),
@@ -257,7 +316,17 @@ export const ingestRunCompletionSchema = z
     lider: liderFetchOutcomeSchema.nullable().default(null),
     /** Null from a feeder before the Lider BCI read. */
     lider_state: liderStateSchema.nullable().default(null),
+    /** The run's units, in declared order; left out by a feeder before the run shape. */
+    units: z.array(ingestRunUnitSchema).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((c, ctx) => {
+    if (c.units === undefined) {
+      if (c.steps?.some((s) => s.unit !== undefined)) ctx.addIssue({ code: "custom", path: ["units"], message: "steps name units but the run declares none" });
+      return;
+    }
+    const problem = ingestRunShapeProblem(c.units, c.steps);
+    if (problem) ctx.addIssue({ code: "custom", path: ["units"], message: problem });
+  });
 
 export type IngestRunCompletion = z.infer<typeof ingestRunCompletionSchema>;

@@ -30,6 +30,8 @@ export type IngestRunRow = {
   exit_code: number | null;
   failed_steps: number | null;
   steps_json: string | null;
+  /** The run's units as the feeder declared them (migration 412); null before the run shape. */
+  units_json: string | null;
   error: string | null;
   santander_request: "balance-poll" | "catch-up" | "payday" | null;
   santander_request_reason: string | null;
@@ -279,7 +281,7 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
     // A dry run is no run of the ledger: it leaves `recorded_at` as it was.
     db.prepare(
       `UPDATE ingest_runs SET status = ?, started_at = ?, finished_at = ?, exit_code = ?, failed_steps = ?,
-         steps_json = ?, error = NULL, santander_outcome = ?, santander_note = ?, santander_state_json = ?,
+         steps_json = ?, units_json = ?, error = NULL, santander_outcome = ?, santander_note = ?, santander_state_json = ?,
          lider_outcome = ?, lider_note = ?, lider_state_json = ?, activity = ?, dry_run = ?,
          recorded_at = CASE WHEN ? THEN recorded_at ELSE ? END
        WHERE id = ?`
@@ -290,6 +292,7 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
       completion.exit_code,
       failedSteps,
       completion.steps ? JSON.stringify(completion.steps) : null,
+      completion.units ? JSON.stringify(completion.units) : null,
       completion.santander?.outcome ?? null,
       completion.santander?.note ?? null,
       JSON.stringify(completion.santander_state),

@@ -6,6 +6,7 @@ import {
   type AppMessagesAttentionResponse,
   type AppMessagesResolveResponse,
   type AppMessagesResponse,
+  type IngestRunPipelineResponse,
 } from "nw-tracker-contracts/dto/sync";
 import {
   appMessagesAttention,
@@ -48,34 +49,23 @@ import {
 import { lastSyncRunAt } from "../syncRunLog.js";
 import { getGlobalSyncSchedulerSnapshot, notifyGlobalSyncScheduler } from "../globalSyncScheduler.js";
 import type { IngestRunKind } from "nw-tracker-contracts";
-import { inFlightIngestRun, latestStartedIngestRun, type IngestRunRow } from "../ingestRuns.js";
+import { inFlightIngestRun, ingestRunById, latestStartedIngestRun, type IngestRunRow } from "../ingestRuns.js";
+import { buildIngestRunPipeline, ingestRunSummary } from "../ingestRunPipeline.js";
 import { ingestSchedulerEnabled, startManualIngestRun } from "../ingestRunScheduler.js";
 import { nextIngestSlotsAfter } from "../ingestRunPolicy.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob, type JobActionOutcome } from "../jobQueueView.js";
 
-function ingestRunSummary(row: IngestRunRow | null) {
-  if (!row) return null;
-  return {
-    id: row.id,
-    kind: row.kind,
-    status: row.status,
-    reason: row.reason,
-    requested_at: row.requested_at,
-    finished_at: row.finished_at,
-    failed_steps: row.failed_steps,
-    error: row.error,
-  };
-}
+const summaryOrNull = (row: IngestRunRow | null) => (row ? ingestRunSummary(row) : null);
 
 /** The ingest runs the Activity page shows: the one in flight, the latest of each kind, the next slots. */
 function ingestRunsStatusPayload(now: Date) {
   const next = nextIngestSlotsAfter(now);
   return {
     scheduler_enabled: ingestSchedulerEnabled(),
-    in_flight: ingestRunSummary(inFlightIngestRun()),
+    in_flight: summaryOrNull(inFlightIngestRun()),
     kinds: (["hourly", "nightly"] as const satisfies readonly IngestRunKind[]).map((kind) => ({
       kind,
-      latest: ingestRunSummary(latestStartedIngestRun(kind)),
+      latest: summaryOrNull(latestStartedIngestRun(kind)),
       next_slot_at: next[kind].toISOString(),
     })),
   };
@@ -126,6 +116,19 @@ app.post("/api/sync/force-stale", writeHandler((req, res) => {
 
 app.get("/api/import-sync/ingest-runs", (_req, res) => {
   res.json(ingestRunsStatusPayload(new Date()));
+});
+
+// One run laid out as a pipeline (the Activity page's run view): its units by stage, their steps and status.
+app.get("/api/import-sync/ingest-runs/:id/pipeline", (req, res) => {
+  const raw = String(req.params.id ?? "");
+  if (!/^[1-9]\d*$/.test(raw)) throw new InputError("id must be a positive integer");
+  const row = ingestRunById(Number(raw));
+  if (!row) {
+    res.status(404).json({ error: "unknown_ingest_run" });
+    return;
+  }
+  const payload: IngestRunPipelineResponse = buildIngestRunPipeline(row);
+  res.json(payload);
 });
 
 // Run the hourly poll or the nightly now (a mail that just landed): queued at once, started as

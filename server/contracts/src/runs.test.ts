@@ -52,3 +52,31 @@ describe("ingestRunRequestSchema manual", () => {
     expect(ingestRunRequestSchema.safeParse({ ...base, manual: false }).success).toBe(false);
   });
 });
+
+describe("ingestRunCompletionSchema units", () => {
+  const base = {
+    started_at: "2026-11-27T01:00:00Z",
+    finished_at: "2026-11-27T01:10:00Z",
+    exit_code: 0,
+    dry_run: false,
+    activity: false,
+    santander: null,
+    santander_state: { last_attempt_at: null, last_success_at: null, login_latched: false },
+  };
+  const unit = (id: string, stage: string, after: string[] = []) => ({ id, label: id, stage, after, outcome: "ran" });
+  const parses = (units: unknown, steps: unknown[] = []) => ingestRunCompletionSchema.safeParse({ ...base, steps, ...(units === undefined ? {} : { units }) }).success;
+
+  it("accepts a report without units (an older feeder) and one whose shape holds", () => {
+    expect(parses(undefined, [{ label: "a", ok: true, seconds: 1 }])).toBe(true);
+    expect(parses([unit("mail", "start"), unit("inbox", "feeds", ["mail"])], [{ label: "a", ok: true, seconds: 1, unit: "inbox" }])).toBe(true);
+  });
+
+  it("refuses steps naming units without units, an unknown unit, a twice-declared one, a forward wait and a stage going back", () => {
+    expect(parses(undefined, [{ label: "a", ok: true, seconds: 1, unit: "mail" }])).toBe(false);
+    expect(parses([unit("mail", "start")], [{ label: "a", ok: true, seconds: 1, unit: "ghost" }])).toBe(false);
+    expect(parses([unit("mail", "start"), unit("mail", "feeds")])).toBe(false);
+    expect(parses([unit("inbox", "feeds", ["mail"]), unit("mail", "start")])).toBe(false);
+    expect(parses([unit("mail", "feeds"), unit("inbox", "start", ["mail"])])).toBe(false);
+    expect(parses([unit("mail", "start", ["ghost"])])).toBe(false);
+  });
+});

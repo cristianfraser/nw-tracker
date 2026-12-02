@@ -1,3 +1,5 @@
+import type { IngestRunStage } from "../runs.js";
+
 export type SyncSourceId =
   | "afp_uno"
   | "afc_cic"
@@ -197,6 +199,82 @@ export interface IngestRunSummary {
   finished_at: string | null;
   failed_steps: number | null;
   error: string | null;
+}
+
+/** A unit's state in the pipeline view: `blocked` = a unit it waits for failed, so it never started; `idle` = it ran no step (its gates closed). */
+export type IngestRunPipelineUnitStatus = "ok" | "failed" | "timed_out" | "blocked" | "idle";
+
+/** One step of a run as its report lists it (labels stored English, like the run message). */
+export interface IngestRunPipelineStep {
+  label: string;
+  ok: boolean;
+  timed_out: boolean;
+  /** Null when the runner did not measure it (a line standing for a run without steps). */
+  seconds: number | null;
+  problems: string[];
+  notices: string[];
+}
+
+export interface IngestRunPipelineUnit {
+  id: string;
+  /** Stored English, like the step labels. */
+  label: string;
+  stage: IngestRunStage;
+  status: IngestRunPipelineUnitStatus;
+  /** Its steps' seconds added up; null when it ran none. */
+  seconds: number | null;
+  steps: IngestRunPipelineStep[];
+  /** The first failed step's label, for the unit's sub line. */
+  failed_step: string | null;
+  notice_count: number;
+  /** The units it waits for that failed or were blocked, when it is blocked (declared order). */
+  blocked_by: string[];
+}
+
+/** A column of the pipeline: the stage's units in declared order and how many went wrong. */
+export interface IngestRunPipelineStage {
+  stage: IngestRunStage;
+  unit_ids: string[];
+  /** Units failed, timed out or blocked. */
+  bad: number;
+}
+
+/** A dependency drawn between two units: the declared waits less those another path implies. */
+export interface IngestRunPipelineEdge {
+  from: string;
+  to: string;
+  /** `from` failed or was blocked, and `to` never started because of it. */
+  blocked: boolean;
+}
+
+/**
+ * A line the run view lists above the graph, in declared order: a failed or timed-out step's
+ * problems, a step's notices, a blocked unit. `lines` holds every stored line (the view clips).
+ */
+export interface IngestRunPipelineAnnotation {
+  kind: "error" | "timed_out" | "notice" | "blocked";
+  /** Null for a step outside the units (the runner's own crash line). */
+  unit_id: string | null;
+  step_label: string | null;
+  lines: string[];
+}
+
+/**
+ * `GET /api/import-sync/ingest-runs/:id/pipeline`: one run laid out for the Activity page.
+ * `layout: "pipeline"` for a run that reported its shape (stages, units, edges); `"steps"` for one
+ * before the run shape, a lost run or a run in flight (only `steps`). `loose_steps` are steps that
+ * belong to no unit (the runner's crash line), listed after the graph.
+ */
+export interface IngestRunPipelineResponse {
+  run: IngestRunSummary & { started_at: string | null; seconds: number | null; dry_run: boolean };
+  layout: "pipeline" | "steps";
+  counts: Record<IngestRunPipelineUnitStatus, number>;
+  stages: IngestRunPipelineStage[];
+  units: IngestRunPipelineUnit[];
+  edges: IngestRunPipelineEdge[];
+  /** Layout `steps`: every step; layout `pipeline`: the steps outside the units. */
+  steps: IngestRunPipelineStep[];
+  annotations: IngestRunPipelineAnnotation[];
 }
 
 /** `GET /api/import-sync/ingest-runs`: the run in flight, the latest run of each kind and its next slot. */

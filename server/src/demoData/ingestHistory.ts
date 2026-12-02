@@ -19,8 +19,13 @@
  * server attaches the real ones (`app_messages.job_id`). The demo's scheduler is off, so nothing is appended after the build: the
  * history ends with the last hourly poll of the night before `today`.
  *
+ * Each run reports its shape as the real polls do (`ingest_runs.units_json`, every step tagged with
+ * its unit), from the demo's own tables below: a smaller cast than the real polls, laid out in the
+ * same stages, so the Activity page's pipeline view has a graph to show.
+ *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
  */
+import { ingestRunShapeProblem, type IngestRunStage, type IngestRunUnit } from "nw-tracker-contracts";
 import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "../ccOwedByCurrency.js";
@@ -171,6 +176,57 @@ function nightlyBankChecks(ids: Map<Acct, number>, person: Person, ymd: Ymd, obs
   INGEST_TASKS.cc_bank_cupo_check({ dry_run: false, recheck: false });
 }
 
+type DemoUnit = { label: string; stage: IngestRunStage; after: readonly string[]; steps: readonly string[] };
+
+/** The demo nightly's units, in declared order, each with the step labels it runs. */
+export const DEMO_NIGHTLY_UNITS: Readonly<Record<string, DemoUnit>> = {
+  "santander-session": { label: "Santander session", stage: "start", after: [], steps: ["fetch Santander"] },
+  mail: { label: "Mail fetchers", stage: "start", after: [], steps: ["Santander e-mail documents", "BCI statement e-mail", "AFC cartolas e-mail"] },
+  "broker-fetch": { label: "Broker mail", stage: "start", after: [], steps: ["fetch broker e-mail"] },
+  "afp-uno": { label: "AFP UNO", stage: "start", after: [], steps: ["AFP UNO (apply)"] },
+  inbox: { label: "Inbox pipeline", stage: "feeds", after: ["santander-session", "mail"], steps: ["inbox pipeline"] },
+  "santander-imports": {
+    label: "Santander imports",
+    stage: "feeds",
+    after: ["inbox"],
+    steps: ["Santander movements", "Santander USD movements", "Convert CC payment mirrors after card feed"],
+  },
+  "card-checks": { label: "Card checks", stage: "feeds", after: ["santander-imports"], steps: ["CC bank cupo check", "Mortgage card match check"] },
+  transfers: { label: "Transfers", stage: "settle", after: ["santander-imports"], steps: ["Transfer mails"] },
+  "payment-receipts": { label: "Payment receipts", stage: "settle", after: ["inbox"], steps: ["Payment receipt mails"] },
+  "utility-bills": { label: "Utility bills", stage: "settle", after: ["transfers"], steps: ["Utility bill mails"] },
+  "broker-imports": { label: "Broker imports", stage: "brokers", after: ["broker-fetch"], steps: ["broker e-mail check"] },
+  payslips: { label: "Payslips", stage: "brokers", after: ["inbox"], steps: ["parse payslips", "payroll parameters", "import payslips"] },
+  "statement-json": {
+    label: "Statement JSON",
+    stage: "close",
+    after: ["card-checks", "payment-receipts", "utility-bills", "broker-imports", "payslips", "afp-uno"],
+    steps: ["Santander statements (apply)"],
+  },
+};
+
+/** The demo hourly poll's units. */
+export const DEMO_HOURLY_UNITS: Readonly<Record<string, DemoUnit>> = {
+  mail: { label: "Mail fetchers", stage: "start", after: [], steps: ["Santander e-mail documents", "BCI statement e-mail", "fetch broker e-mail"] },
+  santander: { label: "Santander balance poll", stage: "start", after: [], steps: ["Santander balance poll"] },
+  imports: { label: "Imports", stage: "feeds", after: ["mail", "santander"], steps: ["inbox pipeline"] },
+  transfers: { label: "Transfers", stage: "settle", after: ["imports"], steps: ["Transfer mails"] },
+};
+
+/** A run's shape from a demo table: every unit declared (one that ran no step stays idle), each step tagged. */
+export function demoRunShape(table: Readonly<Record<string, DemoUnit>>, steps: readonly DailyRunStep[]): { units: IngestRunUnit[]; steps: DailyRunStep[] } {
+  const unitOf = new Map(Object.entries(table).flatMap(([id, u]) => u.steps.map((label) => [label, id] as const)));
+  const tagged = steps.map((s) => {
+    const unit = unitOf.get(s.label);
+    if (!unit) throw new Error(`demo ingest: step «${s.label}» is in no unit`);
+    return { ...s, unit };
+  });
+  const units = Object.entries(table).map(([id, u]) => ({ id, label: u.label, stage: u.stage, after: [...u.after], outcome: "ran" as const }));
+  const problem = ingestRunShapeProblem(units, tagged);
+  if (problem) throw new Error(`demo ingest: ${problem}`);
+  return { units, steps: tagged };
+}
+
 type RunPlan = {
   kind: "nightly" | "hourly";
   slot: Date;
@@ -280,11 +336,12 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
   const seconds = plan.steps.reduce((s, x) => s + (x.seconds ?? 0), 0);
   const finished = new Date(start.getTime() + Math.round((seconds + r.range(2, 6)) * 1000));
   heartbeatJob(job.id, new Date(Math.min(finished.getTime(), start.getTime() + 60_000)));
+  const shape = demoRunShape(plan.kind === "nightly" ? DEMO_NIGHTLY_UNITS : DEMO_HOURLY_UNITS, plan.steps);
   const failedSteps = plan.steps.filter((s) => !s.ok).length;
   const ok = failedSteps === 0;
   db.prepare(
     `UPDATE ingest_runs SET status = ?, started_at = ?, finished_at = ?, exit_code = ?, failed_steps = ?,
-       steps_json = ?, santander_outcome = ?, activity = ?, dry_run = 0, recorded_at = ?
+       steps_json = ?, units_json = ?, santander_outcome = ?, activity = ?, dry_run = 0, recorded_at = ?
      WHERE id = ?`
   ).run(
     ok ? "done" : "failed",
@@ -292,7 +349,8 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
     finished.toISOString(),
     failedSteps,
     failedSteps,
-    JSON.stringify(plan.steps),
+    JSON.stringify(shape.steps),
+    JSON.stringify(shape.units),
     plan.santander.outcome,
     plan.activity ? 1 : 0,
     finished.toISOString(),

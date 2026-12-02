@@ -48,6 +48,8 @@ export type DailyRunStep = {
   notices?: string[];
   /** The runner killed the step at its time limit (also `ok: false`). */
   timed_out?: boolean;
+  /** The unit of the run's shape it ran in (`ingest_runs.units_json`); absent before the run shape. */
+  unit?: string;
 };
 
 /** How many notices the steps carry: any makes the run's message a notification. */

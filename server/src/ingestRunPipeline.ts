@@ -1,0 +1,165 @@
+import {
+  INGEST_RUN_STAGES,
+  ingestRunShapeProblem,
+  ingestRunUnitSchema,
+  type IngestRunUnit,
+} from "nw-tracker-contracts";
+import type {
+  IngestRunPipelineAnnotation,
+  IngestRunPipelineEdge,
+  IngestRunPipelineResponse,
+  IngestRunPipelineStep,
+  IngestRunPipelineUnit,
+  IngestRunPipelineUnitStatus,
+  IngestRunSummary,
+} from "nw-tracker-contracts/dto/sync";
+import type { DailyRunStep } from "./dailyRunLog.js";
+import { ingestRunReportSteps, type IngestRunRow } from "./ingestRuns.js";
+
+/**
+ * One ingest run laid out for the Activity page's pipeline view (`GET
+ * /api/import-sync/ingest-runs/:id/pipeline`): the poll's units in their stages, each with its
+ * steps and a status, the dependencies between them, and the lines worth reading first. The view
+ * only picks: every grouping, count and status is decided here.
+ */
+
+export function ingestRunSummary(row: IngestRunRow): IngestRunSummary {
+  return {
+    id: row.id,
+    kind: row.kind,
+    status: row.status,
+    reason: row.reason,
+    requested_at: row.requested_at,
+    finished_at: row.finished_at,
+    failed_steps: row.failed_steps,
+    error: row.error,
+  };
+}
+
+const storedUnitsSchema = ingestRunUnitSchema.array();
+
+function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {
+  return {
+    label: s.label,
+    ok: s.ok,
+    timed_out: s.timed_out === true,
+    seconds: s.seconds ?? null,
+    problems: s.problems ?? [],
+    notices: s.notices ?? [],
+  };
+}
+
+function runSeconds(row: IngestRunRow): number | null {
+  if (!row.started_at || !row.finished_at) return null;
+  return Math.max(0, Math.round((Date.parse(row.finished_at) - Date.parse(row.started_at)) / 1000));
+}
+
+/** The steps the view lists: none while the run is in flight, else the report's (or the line standing for a run without them). */
+function reportSteps(row: IngestRunRow): DailyRunStep[] {
+  if (row.status === "requested" || row.status === "skipped") return [];
+  return ingestRunReportSteps(row);
+}
+
+function stepAnnotations(steps: readonly DailyRunStep[], unitId: string | null): IngestRunPipelineAnnotation[] {
+  const out: IngestRunPipelineAnnotation[] = [];
+  for (const s of steps) {
+    if (!s.ok) {
+      out.push({ kind: s.timed_out ? "timed_out" : "error", unit_id: unitId, step_label: s.label, lines: s.problems ?? [] });
+    }
+    if (s.notices?.length) out.push({ kind: "notice", unit_id: unitId, step_label: s.label, lines: s.notices });
+  }
+  return out;
+}
+
+function unitStatus(unit: IngestRunUnit, steps: readonly DailyRunStep[]): IngestRunPipelineUnitStatus {
+  if (unit.outcome === "not_started") return "blocked";
+  if (unit.outcome === "threw") return "failed";
+  const failed = steps.filter((s) => !s.ok);
+  if (failed.some((s) => !s.timed_out)) return "failed";
+  if (failed.length > 0) return "timed_out";
+  return steps.length === 0 ? "idle" : "ok";
+}
+
+/** The declared waits less those another path already implies (`a → c` drops when `a → b → c`). */
+function reducedEdges(units: readonly IngestRunUnit[]): { from: string; to: string }[] {
+  const after = new Map(units.map((u) => [u.id, u.after]));
+  const reach = new Map<string, Set<string>>();
+  const ancestors = (id: string): Set<string> => {
+    const known = reach.get(id);
+    if (known) return known;
+    const set = new Set<string>();
+    for (const a of after.get(id) ?? []) {
+      set.add(a);
+      for (const b of ancestors(a)) set.add(b);
+    }
+    reach.set(id, set);
+    return set;
+  };
+  const edges: { from: string; to: string }[] = [];
+  for (const u of units) {
+    for (const a of u.after) {
+      const implied = u.after.some((other) => other !== a && ancestors(other).has(a));
+      if (!implied) edges.push({ from: a, to: u.id });
+    }
+  }
+  return edges;
+}
+
+const BAD: ReadonlySet<IngestRunPipelineUnitStatus> = new Set(["failed", "timed_out", "blocked"]);
+
+function emptyCounts(): Record<IngestRunPipelineUnitStatus, number> {
+  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0 };
+}
+
+export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResponse {
+  const run = { ...ingestRunSummary(row), started_at: row.started_at, seconds: runSeconds(row), dry_run: row.dry_run === 1 };
+  const steps = reportSteps(row);
+  if (row.units_json == null) {
+    const flat = steps.map(pipelineStep);
+    return { run, layout: "steps", counts: emptyCounts(), stages: [], units: [], edges: [], steps: flat, annotations: stepAnnotations(steps, null) };
+  }
+
+  const declared = storedUnitsSchema.parse(JSON.parse(row.units_json));
+  const problem = ingestRunShapeProblem(declared, steps);
+  if (problem) throw new Error(`ingest run ${row.id}: stored shape does not hold: ${problem}`);
+
+  const stepsOf = new Map<string, DailyRunStep[]>(declared.map((u) => [u.id, []]));
+  const loose: DailyRunStep[] = [];
+  for (const s of steps) (s.unit === undefined ? loose : stepsOf.get(s.unit)!).push(s);
+
+  const status = new Map(declared.map((u) => [u.id, unitStatus(u, stepsOf.get(u.id)!)]));
+  const counts = emptyCounts();
+  const annotations: IngestRunPipelineAnnotation[] = [];
+  const units: IngestRunPipelineUnit[] = declared.map((u) => {
+    const own = stepsOf.get(u.id)!;
+    const st = status.get(u.id)!;
+    counts[st] += 1;
+    const blockedBy = st === "blocked" ? u.after.filter((a) => BAD.has(status.get(a)!)) : [];
+    annotations.push(...stepAnnotations(own, u.id));
+    if (st === "blocked") annotations.push({ kind: "blocked", unit_id: u.id, step_label: null, lines: [] });
+    return {
+      id: u.id,
+      label: u.label,
+      stage: u.stage,
+      status: st,
+      seconds: own.length > 0 ? own.reduce((n, s) => n + (s.seconds ?? 0), 0) : null,
+      steps: own.map(pipelineStep),
+      failed_step: own.find((s) => !s.ok)?.label ?? null,
+      notice_count: own.reduce((n, s) => n + (s.notices?.length ?? 0), 0),
+      blocked_by: blockedBy,
+    };
+  });
+  annotations.push(...stepAnnotations(loose, null));
+
+  const stages = INGEST_RUN_STAGES.flatMap((stage) => {
+    const ids = declared.filter((u) => u.stage === stage).map((u) => u.id);
+    if (ids.length === 0) return [];
+    return [{ stage, unit_ids: ids, bad: ids.filter((id) => BAD.has(status.get(id)!)).length }];
+  });
+  const edges: IngestRunPipelineEdge[] = reducedEdges(declared).map((e) => ({
+    ...e,
+    blocked: BAD.has(status.get(e.from)!) && status.get(e.to) === "blocked",
+  }));
+
+  return { run, layout: "pipeline", counts, stages, units, edges, steps: loose.map(pipelineStep), annotations };
+}

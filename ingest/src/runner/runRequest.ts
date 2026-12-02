@@ -1,7 +1,13 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES, type IngestRunCompletion, type IngestRunRequest, type SantanderState } from "nw-tracker-contracts";
+import {
+  SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
+  type IngestRunCompletion,
+  type IngestRunRequest,
+  type IngestRunUnit,
+  type SantanderState,
+} from "nw-tracker-contracts";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
 import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
@@ -92,11 +98,14 @@ export async function runRequestedRun(
     deps.makeRunner?.(logFd) ??
     processStepRunner({ cwd: path.join(resolveRepoRoot(), "ingest"), logFd, env: runStepEnv(request), concurrent: lanes.parallel });
   const startedAt = new Date().toISOString();
+  // The run's shape, held here so a poll that throws still reports the units it declared.
+  const units: IngestRunUnit[] = [];
+  const shape = () => (units.length > 0 ? { units } : {});
   try {
     x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
     const manual = request.manual === true;
     if (manual) x.note("manual run: preventive guards skipped");
-    const shared = { dryRun, lanes };
+    const shared = { dryRun, lanes, units };
     const result =
       request.kind === "nightly"
         ? {
@@ -135,6 +144,7 @@ export async function runRequestedRun(
       santander_state: readSantanderState(),
       lider: result.lider,
       lider_state: readLiderState(),
+      ...shape(),
     };
   } catch (err) {
     fs.writeSync(logFd, `${logStamp()} *** run crashed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
@@ -149,6 +159,7 @@ export async function runRequestedRun(
       santander_state: readSantanderState(),
       lider: null,
       lider_state: readLiderState(),
+      ...shape(),
     };
   } finally {
     fs.closeSync(logFd);

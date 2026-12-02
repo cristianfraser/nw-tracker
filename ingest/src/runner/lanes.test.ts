@@ -1,8 +1,9 @@
+import { ingestRunShapeProblem, type IngestRunUnit } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import type { StepResult } from "../stepResult.js";
 import { ALL_ATOMS, type Atom, type Poll } from "./atoms.js";
-import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
-import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
+import { DAILY_POLL_UNITS, runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
+import { HOURLY_POLL_UNITS, runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
 import { LanePlan, type LaneOptions } from "./lanes.js";
 import type { IngestCommand, StepRunner } from "./steps.js";
 
@@ -276,5 +277,49 @@ describe("LanePlan", () => {
       expect(events.map((e) => e.label).includes("c")).toBe(lanes.parallel);
       expect(x.steps.map((s) => s.label)).toEqual(lanes.parallel ? ["a", "c"] : ["a"]);
     }
+  });
+});
+
+describe("the run's shape", () => {
+  it.each([
+    ["hourly", HOURLY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runHourlyPoll(x, { ...HOURLY, lanes: ON, units }), HOURLY_RESULTS],
+    ["daily", DAILY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runDailyPoll(x, { ...DAILY, lanes: ON, units }), DAILY_RESULTS],
+  ] as const)("the %s poll declares every unit of its table, in stage order, and tags every step", async (_poll, table, run, results) => {
+    const { x } = timedRunner(results, () => 0);
+    const units: IngestRunUnit[] = [];
+    await run(x, units);
+    expect(units.map((u) => u.id).sort()).toEqual(Object.keys(table).sort());
+    expect(ingestRunShapeProblem(units, x.steps)).toBeNull();
+    expect(units.every((u) => u.outcome === "ran")).toBe(true);
+    expect(x.steps.every((s) => s.unit !== undefined)).toBe(true);
+  });
+
+  it("records a unit that throws and the units that never started", async () => {
+    for (const lanes of [ON, OFF]) {
+      const { x } = timedRunner({}, () => 1);
+      const units: IngestRunUnit[] = [];
+      const table = { bad: { label: "Bad", stage: "start" }, "after-bad": { label: "After bad", stage: "feeds" }, other: { label: "Other", stage: "start" } } as const;
+      const plan = new LanePlan(x, lanes, { sink: units, describe: table });
+      const bad = plan.unit("bad", [], async (y) => {
+        await y.step("a", { script: "a", args: [], timeoutMs: 1 });
+        throw new Error("bug");
+      });
+      plan.unit("after-bad", [bad], async (y) => void (await y.step("b", { script: "b", args: [], timeoutMs: 1 })));
+      plan.unit("other", [], async (y) => void (await y.step("c", { script: "c", args: [], timeoutMs: 1 })));
+      await expect(plan.finish()).rejects.toThrow("bug");
+      expect(units.map((u) => [u.id, u.outcome, u.after])).toEqual([
+        ["bad", "threw", []],
+        ["after-bad", "not_started", ["bad"]],
+        // Lanes off, every unit waits for the ones declared before it.
+        ["other", lanes.parallel ? "ran" : "not_started", []],
+      ]);
+      expect(x.steps.map((s) => [s.label, s.unit])).toEqual(lanes.parallel ? [["a", "bad"], ["c", "other"]] : [["a", "bad"]]);
+    }
+  });
+
+  it("refuses a unit its poll's table does not name", () => {
+    const { x } = timedRunner({}, () => 0);
+    const plan = new LanePlan(x, ON, { sink: [], describe: {} });
+    expect(() => plan.unit("ghost", [], async () => {})).toThrow("not in the poll's unit table");
   });
 });
