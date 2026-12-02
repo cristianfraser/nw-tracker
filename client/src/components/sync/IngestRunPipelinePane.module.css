@@ -326,20 +326,23 @@ button.annRow:hover {
   text-align: left;
   cursor: pointer;
 }
-.job:hover {
+.job:hover:not(.job_failed, .job_timed_out) {
   border-color: #3c4a5d;
 }
-/* Selection is a ring outside the box: the status edge (red, amber) stays visible. */
+/* Selection is a ring outside the box: the status outline (red, amber) stays visible. */
 .jobSel,
 .job:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* A failed or timed-out job is outlined in its colour with a faint glow of it (no side bar). */
 .job_failed {
-  border-left: 2px solid var(--negative);
+  border-color: var(--negative);
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--negative) 45%, transparent);
 }
 .job_timed_out {
-  border-left: 2px solid var(--run-warn);
+  border-color: var(--run-warn);
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--run-warn) 45%, transparent);
 }
 .job_blocked {
   background: transparent;
