@@ -367,7 +367,7 @@ button.annRow:hover {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     0 0 0 1px rgb(226 232 240 / 0.12),
-    0 6px 18px -4px rgb(226 232 240 / 0.38);
+    0 8px 12px -6px rgb(203 213 225 / 0.28);
 }
 .jobSel:focus-visible {
   outline: none;
