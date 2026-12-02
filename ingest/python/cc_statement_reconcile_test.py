@@ -418,13 +418,17 @@ class RowIdCountTest(unittest.TestCase):
 
 
 class UsdTwinsAndPeriodBlockTest(unittest.TestCase):
-    def test_affirmed_twins_count_same_day_same_dollars_repeat_does_not(self) -> None:
+    def test_same_day_same_dollar_rows_each_count_once_per_row_id(self) -> None:
+        # The two renderings are merged by the parser; what reaches the reconcile is one row per
+        # printed line, counted by row id as the import counts it — whichever twin is keyed `#dup1`
+        # and whichever comes first.
         twin = _row("APP STORE", "9,99", "international_usd", "usd", key="k1")
         twin["dedupe_key"] = "k1"
         twin2 = dict(twin, row_id="k2", dedupe_key="k1#dup1")
-        repeat = dict(twin, row_id="k3", dedupe_key="k3")
-        rows = mod._iter_reconcile_rows([twin, twin2, repeat], mod.INTERNATIONAL)
-        self.assertEqual([r["row_id"] for r in rows], ["k1", "k2"])
+        other_shop = dict(twin, merchant="OTRA TIENDA", row_id="k3", dedupe_key="k3")
+        same_row_again = dict(twin2)
+        rows = mod._iter_reconcile_rows([twin2, twin, other_shop, same_row_again], mod.INTERNATIONAL)
+        self.assertEqual([r["row_id"] for r in rows], ["k2", "k1", "k3"])
 
     def test_column_by_column_period_block_pairs_labels_with_values_in_order(self) -> None:
         text = "\n".join(

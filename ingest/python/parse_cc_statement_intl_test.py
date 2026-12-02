@@ -23,6 +23,8 @@ assert spec.loader is not None
 sys.modules["parse_cc_statement_pdfs_intl"] = mod
 spec.loader.exec_module(mod)
 
+import cc_statement_reconcile as reconcile  # noqa: E402  (on the path the parser module set)
+
 
 class VerticalChunkRowTest(unittest.TestCase):
     """pdftotext's raw rendering: a chunk is a statement line only when it holds one printed
@@ -144,6 +146,75 @@ class StatementRowsTest(unittest.TestCase):
         abonos = [r for r in rows if r["merchant"] == "ABONO DE DIVISAS"]
         self.assertEqual([r["amount_usd"] for r in abonos], [-25.0])
         self.assertEqual(len(rows), 2)
+
+
+class SameDaySameAmountLinesTest(unittest.TestCase):
+    """Lines of one day and one dollar amount the statement prints are each a line, from the merge
+    of the two renderings through the reconcile: twin subscriptions (one of them keyed `#dup1`,
+    whichever the reconcile meets first) and two shops at one price."""
+
+    STATEMENT = "2036-06-23 estado de cuenta tarjeta usd 4141.pdf"
+    COMPRAS = "1. TOTAL OPERACIONES"
+    LINES = [
+        # (day, merchant, place, country, origin, US$)
+        ("20/06/36", "TIENDA DEMO", "Demo.com/bill", "US", "9,99", "9,99"),
+        ("20/06/36", "TIENDA DEMO", "Demo.com/bill", "US", "9,99", "9,99"),
+        ("21/06/36", "TIENDA DEMO", "Demo.com/bill", "US", "9,99", "9,99"),
+        ("22/06/36", "AEROLINEA DEMO 0001", "CIUDAD DEMO", "FR", "80,00", "87,50"),
+        ("22/06/36", "AEROLINEA DEMO 0002", "CIUDAD DEMO", "FR", "80,00", "87,50"),
+    ]
+
+    def _renderings(self):
+        total = "204,97"
+        vertical = [self.COMPRAS, total]
+        layout = [f"                    {self.COMPRAS}                                {total}"]
+        for day, merchant, place, country, orig, usd in self.LINES:
+            vertical += [day, merchant, place, country, orig, usd]
+            layout.append(f"     {day}   {merchant:<30}  {place:<16}  {country}        {orig:>6}      {usd:>6}")
+        return "\n".join(vertical), "\n".join(layout)
+
+    def _corpus_rows(self):
+        """The rows the corpus run hands the reconcile: emitted, keyed with `#dupN` in parse order."""
+        vertical, layout = self._renderings()
+        parsed = mod.parse_international_usd_document(vertical, layout)
+        meta = {"currency": "usd", "statement_date": "23/06/2036", "card_last4": "4141"}
+        rows = mod.rows_from_parse_payload(
+            effective_group="INTL", source_pdf=self.STATEMENT, meta=meta, parsed=parsed, baseline=[]
+        )
+        seen = {}
+        for r in rows:
+            dk = mod.row_dedupe_key("INTL", mod._row_to_pr(r))
+            n = seen.get(dk, 0)
+            seen[dk] = n + 1
+            r["dedupe_key"] = f"{dk}#dup{n}" if n else dk
+            r["is_duplicate_across_statements"] = "false"
+        return rows
+
+    def test_the_merge_keeps_every_printed_line(self) -> None:
+        vertical, layout = self._renderings()
+        # Each rendering reads all five lines on its own, so the merge meets every line twice.
+        self.assertEqual(len(mod._parse_international_layout_document(layout)), 5)
+        self.assertEqual(len(mod.parse_international_usd_document(vertical, "")), 5)
+        rows = self._corpus_rows()
+        self.assertEqual(len(rows), 5)
+        twins = [r for r in rows if r["transaction_date"] == "20/06/36"]
+        self.assertEqual(sorted("#dup" in r["dedupe_key"] for r in twins), [False, True])
+
+    def test_the_reconcile_counts_every_line_whichever_twin_comes_first(self) -> None:
+        rows = self._corpus_rows()
+        dup_first = sorted(rows, key=lambda r: "#dup" not in r["dedupe_key"])
+        self.assertIn("#dup", dup_first[0]["dedupe_key"])
+        for order in (rows, dup_first, list(reversed(rows))):
+            sums = reconcile.sum_parsed_sections(order, mod.parse_clp_amount, mod.parse_usd_amount)
+            self.assertAlmostEqual(sums["parsed_operaciones"], 204.97, places=6)
+            vertical, layout = self._renderings()
+            full = f"{vertical}\nTOTAL DE COMPRAS Y CARGOS US$ 204,97"
+            result = reconcile.reconcile_statement(
+                self.STATEMENT, {"currency": "usd"}, order, full, mod.parse_clp_amount, mod.parse_usd_amount, layout_text=layout
+            )
+            self.assertEqual(result.skip_reason, "")
+            self.assertTrue(result.ok, result.mismatch_summary())
+            self.assertEqual(result.row_count, 5)
 
 
 class PrintedOriginTest(unittest.TestCase):

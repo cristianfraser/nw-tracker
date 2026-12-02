@@ -35,5 +35,15 @@
       { "merchant": "TRASPASO DE DEUDA INTERNACIONAL", "amount": -60, "parser_layout": "international_usd" }
     ],
     "sums": { "parsed_operaciones": 50, "parsed_cuotas": 0, "parsed_cargos_abonos": -60, "parsed_traspaso_nacional": -60 }
+  },
+  {
+    "name": "international: rows of one day and one amount are each a line (twins, or two shops at one price)",
+    "currency": "usd",
+    "rows": [
+      { "merchant": "TIENDA TRES", "amount": 9.99, "parser_layout": "international_usd" },
+      { "merchant": "TIENDA TRES", "amount": 9.99, "parser_layout": "international_usd" },
+      { "merchant": "TIENDA CUATRO", "amount": 9.99, "parser_layout": "international_usd" }
+    ],
+    "sums": { "parsed_operaciones": 29.97, "parsed_cuotas": 0, "parsed_cargos_abonos": 0, "parsed_traspaso_nacional": 0 }
   }
 ]
