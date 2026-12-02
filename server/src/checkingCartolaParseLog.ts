@@ -34,7 +34,6 @@ export type CheckingCartolaFileImportLog = {
 export type CheckingCartolaImportRunLog = {
   account_id: number;
   dry_run: boolean;
-  wiped: boolean;
   files: CheckingCartolaFileImportLog[];
 };
 
@@ -52,7 +51,7 @@ export function formatSkippedRow(s: CartolaSkippedRow): string {
 export function formatCheckingCartolaImportLogBody(log: CheckingCartolaImportRunLog): string {
   const lines: string[] = [];
   lines.push(
-    `Account ${log.account_id}${log.wiped ? " (wiped before import)" : ""}${log.dry_run ? " [dry-run]" : ""}.`
+    `Account ${log.account_id}${log.dry_run ? " [dry-run]" : ""}.`
   );
   const imported = log.files.filter((f) => f.status === "imported");
   const errors = log.files.filter((f) => f.status === "parse_error");
@@ -114,7 +113,7 @@ export function insertCheckingCartolaImportRunLog(log: CheckingCartolaImportRunL
 export function logCheckingCartolaImportRun(log: CheckingCartolaImportRunLog): void {
   const prefix = log.dry_run ? "[dry-run] " : "";
   console.log(
-    `${prefix}Checking cartola import (account ${log.account_id})${log.wiped ? " after wipe" : ""}.`
+    `${prefix}Checking cartola import (account ${log.account_id}).`
   );
 
   for (const f of log.files) {

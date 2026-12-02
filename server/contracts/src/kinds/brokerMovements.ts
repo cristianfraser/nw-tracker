@@ -78,33 +78,33 @@ export const brokerMovementSchema = z
 export type BrokerMovement = z.infer<typeof brokerMovementSchema>;
 
 /**
- * One read of a broker's movement list (newest first, as the broker lists them) and of its
- * dividends record, as of `read_at`. `movements: null` when the list was not read this time (only
- * the dividends record was); `dividends: null` when the record was not. A read the server applies
- * with nothing left to fix covers the broker's notifications sent before it.
+ * One read of a broker's movement list (newest first, as the broker lists them), as of `read_at`.
+ * A read the server applies with nothing left to fix covers the broker's notifications sent
+ * before it.
  *
  * `fintual` (2026-10-30): the dollar wallet's cash interest («Ganancia dólares»), which no mail
  * announces, read from Fintual's own activity feed. Its other movements arrive by mail, so a
- * Fintual read carries interest only, and no dividends record.
+ * Fintual read carries interest only.
+ *
+ * v3 (2026-12-02): the dividends record (Racional's dividends API, staged before 2026-11-18) is
+ * gone with its `dividends` field, and `movements` is always the list read; a movement's own
+ * `dividend` carries its breakdown.
  */
 export const brokerMovementsKind = defineIngestKind({
   kind: "broker.movements",
-  schema_version: 2,
-  description: "One read of a broker's movement list and dividends record.",
+  schema_version: 3,
+  description: "One read of a broker's movement list.",
   ref: "read",
   payload: z
     .object({
       broker: z.enum(["racional", "fintual"]),
       read_at: z.iso.datetime({ offset: true }),
-      movements: z.array(brokerMovementSchema).nullable(),
-      dividends: z.array(brokerDividendSchema).nullable(),
+      movements: z.array(brokerMovementSchema),
     })
     .strict()
-    .refine((p) => p.movements != null || p.dividends != null, { message: "a read carries movements, dividends or both" })
-    .refine(
-      (p) => p.broker !== "fintual" || (p.dividends == null && (p.movements ?? []).every((m) => m.kind === "interest")),
-      { message: "a Fintual read carries interest movements only" }
-    ),
+    .refine((p) => p.broker !== "fintual" || p.movements.every((m) => m.kind === "interest"), {
+      message: "a Fintual read carries interest movements only",
+    }),
 });
 
 export type BrokerMovementsPayload = z.infer<typeof brokerMovementsKind.payload>;
@@ -126,17 +126,6 @@ export type BrokerMovementsApplyDetails = {
   movements_blocked: boolean;
   inserted: number;
   duplicates: number;
-  dividends: {
-    chile_ymd: string;
-    asset_id: string;
-    gross: number;
-    withholding: number;
-    net: number;
-    /** recorded | new | skipped | conflict */
-    state: string;
-    movement_id: number | null;
-    detail: string | null;
-  }[];
   /** Dividend breakdowns written or changed. */
   breakdowns_written: number;
   /** Data errors that fail the step: blocked rows, ledger disagreements, an unmapped movement. */

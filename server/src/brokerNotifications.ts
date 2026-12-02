@@ -52,7 +52,7 @@ function requiredFields(n: BrokerNotification): (keyof BrokerNotification)[] {
 /**
  * Whether the notification states everything its movement needs. Racional's dividend mail
  * states only a gross figure (`gross_amount`, before the 15% US withholding it never credits),
- * so it is never bookable: the crawl reads the net from Racional's own dividends API.
+ * so it is never bookable: the crawl reads the net from Racional's own dividend record.
  */
 export function brokerNotificationIsBookable(n: BrokerNotification): boolean {
   return requiredFields(n).every((f) => n[f] != null && n[f] !== "");

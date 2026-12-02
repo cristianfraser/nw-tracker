@@ -117,7 +117,7 @@ const stmtMovement = db.prepare(
 
 /**
  * The currency a dividend movement was credited in — for a document that states the amounts
- * without naming their currency (Racional's dividends API): its breakdown is in the movement's.
+ * without naming their currency (Racional's dividend record): its breakdown is in the movement's.
  */
 export function dividendMovementCurrency(movementId: number): CurrencyCode {
   const movement = stmtMovement.get(movementId) as { currency: string } | undefined;

@@ -4,17 +4,14 @@ import type { BrokerMovementsPayload } from "nw-tracker-contracts";
 import { brokerCleanThrough } from "./brokerReadCoverage.js";
 import { db } from "./db.js";
 import {
-  applyRacionalDividendDetails,
   applyRacionalMovements,
   applyRacionalRead,
   markDuplicates,
-  planRacionalDividendDetails,
   planRacionalMovement,
   planRacionalMovements,
   racionalComisionCrawlDue,
 } from "./racionalMovementsImport.js";
 import { racionalEquityAccountId } from "./brokerAdapter.js";
-import { getMovementDividendDetail } from "./movementDividendDetails.js";
 import type { RacionalPlannedMovement } from "./racionalMovementsImport.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
 
@@ -234,92 +231,6 @@ describe("racional portafolio comisión (cash_fee)", () => {
 });
 
 /**
- * The dividends API is the only Racional source of the gross / withholding behind a credited
- * dividend (the mail states the gross, the list row the net). Each record is paired with the
- * ledger's dividend_payout row on the API's Chile day at the credited net; a row that reads
- * the gross instead is exactly the 2026-09-22 bug and must surface as a conflict.
- */
-describe("racional dividend breakdowns from the dividends API file", () => {
-  const created: number[] = [];
-
-  afterEach(() => {
-    for (const id of created.splice(0)) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
-  });
-
-  function twoAccounts(): { holder: number; cash: number } {
-    const rows = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 2`).all() as { id: number }[];
-    if (rows.length < 2) throw new Error("need two accounts in the test DB");
-    return { holder: rows[0]!.id, cash: rows[1]!.id };
-  }
-
-  function seedDividend(holder: number, cash: number, amount: number, day: string): number {
-    const id = Number(
-      db
-        .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
-           VALUES (?, ?, ?, 'usd', ?, 'vitest-racional-dividend', 'dividend_payout')`
-        )
-        .run(holder, cash, amount, day).lastInsertRowid
-    );
-    created.push(id);
-    return id;
-  }
-
-  // 11:56 UTC is 08:56 in Chile: the list row prints 18/09.
-  const soxx = {
-    id: "div_NI.vitest-uuid_VTSOX_2026-09-18T11:56:15.827Z",
-    asset_id: "VTSOX",
-    gross: 3.25,
-    withholding: 0.49,
-    net: 2.76,
-    execution_date: "2026-09-18T11:56:15.827Z",
-    is_interest: false,
-  };
-
-  it("pairs an API dividend with its ledger row on the Chile day and writes the breakdown", () => {
-    const { holder, cash } = twoAccounts();
-    const id = seedDividend(holder, cash, 2.76, "2026-09-18");
-    const accounts = { holderFor: () => [holder], racionalUsd: cash };
-
-    const [plan] = planRacionalDividendDetails([soxx], "dividends-vitest.json", accounts);
-    expect(plan).toMatchObject({ chile_ymd: "2026-09-18", movement_id: id, conflict: null, skipped: null, already_recorded: false });
-
-    expect(applyRacionalDividendDetails([plan!], "dividends-vitest.json")).toEqual([{ movement_id: id, outcome: "inserted" }]);
-    expect(getMovementDividendDetail(id)).toMatchObject({
-      gross_amount: 3.25,
-      withholding_amount: 0.49,
-      withholding_jurisdiction: "US",
-      withholding_rate_pct: null,
-      pay_date: "2026-09-18",
-      broker_event_id: soxx.id,
-      source: "racional_api",
-      source_ref: "dividends-vitest.json",
-    });
-
-    const [again] = planRacionalDividendDetails([soxx], "dividends-vitest.json", accounts);
-    expect(again!.already_recorded).toBe(true);
-    expect(applyRacionalDividendDetails([again!], "dividends-vitest.json")).toEqual([{ movement_id: id, outcome: "unchanged" }]);
-  });
-
-  it("reports a gross-booked row as a conflict, a missing row as a conflict, and skips interest entries", () => {
-    const { holder, cash } = twoAccounts();
-    const accounts = { holderFor: () => [holder], racionalUsd: cash };
-
-    const [missing] = planRacionalDividendDetails([soxx], "f.json", accounts);
-    expect(missing!.conflict).toMatch(/no dividend_payout of VTSOX/);
-
-    seedDividend(holder, cash, 3.25, "2026-09-18");
-    const [gross] = planRacionalDividendDetails([soxx], "f.json", accounts);
-    expect(gross!.conflict).toMatch(/read 3\.25 .* but Racional credited 2\.76/);
-
-    const [interest] = planRacionalDividendDetails([{ ...soxx, id: "int-vitest", is_interest: true }], "f.json", accounts);
-    expect(interest!.skipped).toMatch(/interest/);
-    expect(interest!.conflict).toBeNull();
-    expect(applyRacionalDividendDetails([interest!], "f.json")).toEqual([]);
-  });
-});
-
-/**
  * 2026-09-26: the crawl staged a buy it could not open (no units, no id). It was long since in
  * the ledger, yet planning threw before duplicate detection ran — and since staged files are
  * never archived, that one row failed every night's import, the later files and the dividends
@@ -397,17 +308,8 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
   });
   const interest = (ymd: string, amount: number) =>
     brokerMovement({ kind: "interest", title: "Intereses", occurred_on: ymd, amount, currency: "usd" });
-  const apiDividend = {
-    id: `div_NI.vitest-import_${TICKER}_2097-07-03T12:00:00.000Z`,
-    asset_id: TICKER,
-    gross: 1,
-    withholding: 0.15,
-    net: 0.85,
-    execution_date: "2097-07-03T12:00:00.000Z",
-    is_interest: false,
-  };
-  const read = (readAt: string, movements: BrokerMovementsPayload["movements"], dividends: BrokerMovementsPayload["dividends"] = null, write = true) => {
-    const send = () => applyRacionalRead({ broker: "racional", read_at: readAt, movements, dividends }, `movements-${readAt}.json`);
+  const read = (readAt: string, movements: BrokerMovementsPayload["movements"], write = true) => {
+    const send = () => applyRacionalRead({ broker: "racional", read_at: readAt, movements }, `movements-${readAt}.json`);
     return write ? send() : rolledBack(send);
   };
 
@@ -445,7 +347,7 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     expect(planned[0]).toMatchObject({ duplicate_of: existing, blocked: null, conflict: null });
   });
 
-  it("a blocked read writes nothing and covers nothing; a later read and its dividends still apply", () => {
+  it("a blocked read writes nothing and covers nothing; a later read still applies", () => {
     const blocked = read("2097-07-02T01:00:00.000Z", [unopenedBuy, interest("2097-07-01", 0.05)]);
     expect(blocked.movements_blocked).toBe(true);
     expect(blocked.problems[0]).toMatch(new RegExp(`«Compra ${TICKER}» — share count unknown .* no ledger movement matches it`));
@@ -453,30 +355,25 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     expect(interestOn("2097-07-01")).toEqual([]);
     expect(blocked).toMatchObject({ clean: false, clean_through: null, inserted: 0 });
 
-    const dividend = seedDividend();
-    const later = read("2097-07-03T01:00:00.000Z", [interest("2097-07-02", 0.07)], [apiDividend]);
-    expect(later).toMatchObject({ clean: true, problems: [], inserted: 1, breakdowns_written: 1 });
+    const later = read("2097-07-03T01:00:00.000Z", [interest("2097-07-02", 0.07)]);
+    expect(later).toMatchObject({ clean: true, problems: [], inserted: 1 });
     expect(interestOn("2097-07-02")).toEqual([{ amount: 0.07 }]);
-    expect(getMovementDividendDetail(dividend)).toMatchObject({ gross_amount: 1, withholding_amount: 0.15, source: "racional_api" });
     expect(brokerCleanThrough("racional")).toBe("2097-07-03T01:00:00.000Z");
     // Sent again: everything is already there.
-    expect(read("2097-07-03T01:00:00.000Z", [interest("2097-07-02", 0.07)], [apiDividend])).toMatchObject({
+    expect(read("2097-07-03T01:00:00.000Z", [interest("2097-07-02", 0.07)])).toMatchObject({
       inserted: 0,
       duplicates: 1,
-      breakdowns_written: 0,
       clean: true,
     });
   });
 
-  it("moves the coverage forward only, and only for a read of the list", () => {
+  it("moves the coverage forward only", () => {
     seedBuy(); // the unopened buy is in the ledger: the reads below are clean
     read("2097-07-05T01:00:00.000Z", [unopenedBuy]);
     read("2097-07-04T01:00:00.000Z", []); // an older quiet read arriving late
     expect(brokerCleanThrough("racional")).toBe("2097-07-05T01:00:00.000Z");
-    // The dividends record alone says nothing about the movements a mail announced.
-    expect(read("2097-07-09T01:00:00.000Z", null, [])).toMatchObject({ clean: false });
-    // Report only covers nothing either.
-    expect(read("2097-07-10T01:00:00.000Z", [], null, false)).toMatchObject({ clean: true });
+    // Report only covers nothing.
+    expect(read("2097-07-10T01:00:00.000Z", [], false)).toMatchObject({ clean: true });
     expect(brokerCleanThrough("racional")).toBe("2097-07-05T01:00:00.000Z");
   });
 

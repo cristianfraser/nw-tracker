@@ -9,7 +9,7 @@
  * catalog, the transfer party the text prints). A snapshot reads them all through the pipelines the
  * pages read (`buildFlowsExpenseLines`, `buildFlowsCheckingIncomePayload`,
  * `checkingMovementShownName`), so the comparison is what a person would see; the carry
- * (`checkingRestatementCarry.ts`) keeps them, and the report script prints them.
+ * (`checkingRestatementCarry.ts`) keeps them.
  */
 import type { Database } from "better-sqlite3";
 import type { ShownName } from "nw-tracker-contracts/dto/flows";
@@ -193,8 +193,6 @@ export type RestatementDiff = {
   added: number[];
   /** Expense lines of any row whose category changed (the restated rows' own included), or that came or went. */
   categories_changed: { key: string; before: LineFiling | undefined; after: LineFiling | undefined }[];
-  /** Lines whose category stayed and only its source moved (a rule's category now the line's own): reported, not a change. */
-  sources_moved: { key: string; before: LineFiling; after: LineFiling }[];
   /** Credits of the whole ledger whose classification changed (any month), with their day. */
   credits_changed: { movement_id: number; on: string; before: string | null; after: string | null }[];
   /** Restated rows whose shown name changed and is now the bank's text (a name of their own lost). */
@@ -210,7 +208,7 @@ export function sameCategory(a: LineFiling | undefined, b: LineFiling | undefine
 const rowText = (r: RestatedRowIdentity) => [r.branch, r.description, r.document_no].filter(Boolean).join(" · ");
 
 export function diffExpenseIdentity(before: ExpenseIdentitySnapshot, after: ExpenseIdentitySnapshot): RestatementDiff {
-  const diff: RestatementDiff = { changed: [], removed: [], removed_with_category: [], added: [], categories_changed: [], sources_moved: [], credits_changed: [], names_lost: [], names_changed: [] };
+  const diff: RestatementDiff = { changed: [], removed: [], removed_with_category: [], added: [], categories_changed: [], credits_changed: [], names_lost: [], names_changed: [] };
   for (const [id, b] of before.rows) {
     const a = after.rows.get(id);
     if (!a) {
@@ -273,33 +271,6 @@ export function diffExpenseIdentity(before: ExpenseIdentitySnapshot, after: Expe
     const b = before.lines.get(key);
     const a = after.lines.get(key);
     if (!sameCategory(b, a)) diff.categories_changed.push({ key, before: b, after: a });
-    else if (b!.source !== a!.source) diff.sources_moved.push({ key, before: b!, after: a! });
   }
   return diff;
-}
-
-/** The summary the re-import repair is gated on: categories changed and names lost must be 0. */
-export function restatementSummaryLine(d: RestatementDiff): string {
-  return (
-    `rows changed: ${d.changed.length}; categories changed: ${d.categories_changed.length}; credits reclassified: ${d.credits_changed.length}; ` +
-    `rows losing a shown name: ${d.names_lost.length}; shown names changed: ${d.names_changed.length}; category sources moved: ${d.sources_moved.length}; ` +
-    `rows removed: ${d.removed.length} (with a category: ${d.removed_with_category.length}), added: ${d.added.length}`
-  );
-}
-
-/** One block per changed row, for the report. */
-export function describeRestatedRow(c: RestatedRowChange): string[] {
-  const out = [`  movement ${c.movement_id} ${c.bank_day} ${c.amount_clp}`, `    text:  «${c.text.before}» → «${c.text.after}»`];
-  for (const l of c.lines) {
-    out.push(`    category: ${filingText(l.before)} → ${filingText(l.after)}${sameCategory(l.before, l.after) ? "" : "  CHANGED"}`);
-  }
-  if (c.credit.before != null || c.credit.after != null) {
-    out.push(`    credit: ${c.credit.before ?? "—"} → ${c.credit.after ?? "—"}${c.credit.before === c.credit.after ? "" : "  CHANGED"}`);
-  }
-  const named = (n: boolean) => (n ? "own name" : "bank text");
-  out.push(
-    `    shown name: «${c.name.before}» (${named(c.name.named_before)}) → «${c.name.after}» (${named(c.name.named_after)})` +
-      (c.name.before === c.name.after || !(c.name.named_before || c.name.named_after) ? "" : c.name.named_after ? "  CHANGED" : "  LOST")
-  );
-  return out;
 }

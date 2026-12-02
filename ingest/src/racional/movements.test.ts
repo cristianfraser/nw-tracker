@@ -10,9 +10,7 @@ import {
   racionalMovementTimestamp,
   racionalRowToMovement,
   racionalRowToMovements,
-  sortRacionalMovementsNewestFirst,
 } from "./movements.js";
-import { racionalApiDividendsFromResponse } from "./movements.js";
 
 /**
  * Fixtures follow the app's purchase row and detail view word for word, with synthetic figures
@@ -192,17 +190,6 @@ describe("racionalMovements", () => {
       racionalRowToMovement({ title: "Depósito", amount: "$1.000" })
     ).toThrow(/neither a date nor a movement id/);
   });
-
-  it("orders newest first, which is what the incremental crawl relies on", () => {
-    const mk = (iso: string) =>
-      racionalRowToMovement({ title: "Depósito", amount: "$1.000", movement_id: `u_${iso}_1000` });
-    const sorted = sortRacionalMovementsNewestFirst([
-      mk("2026-01-05T00:00:00.000Z"),
-      mk("2026-07-01T00:00:00.000Z"),
-      mk("2026-03-01T00:00:00.000Z"),
-    ]);
-    expect(sorted.map((m) => m.occurred_on)).toEqual(["2026-07-01", "2026-03-01", "2026-01-05"]);
-  });
 });
 
 /**
@@ -210,7 +197,7 @@ describe("racionalMovements", () => {
  * dividends API instead of clicking into it: the record carries the route id, the paying
  * instrument and the gross / withholding behind the credited net.
  */
-describe("racionalMovements — dividends API records", () => {
+describe("racionalMovements — dividend records", () => {
   const record = {
     id: "div_NI.vitest-uuid_VTSOX_2026-09-18T11:56:15.827Z",
     asset_id: "VTSOX",
@@ -247,51 +234,6 @@ describe("racionalMovements — dividends API records", () => {
     expect(() =>
       racionalRowToMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2026-09-18", kind_class: "contribution", dividend: record })
     ).toThrow(/carries a dividend record but is a deposit/);
-  });
-
-  it("parses the raw API response, flips DIVTAX positive and fails fast on a changed shape", () => {
-    const raw = {
-      dividends: [
-        {
-          id: record.id,
-          assetId: "vtsox",
-          amountUSD: 2.34,
-          DIV: 2.75,
-          DIVTAX: -0.41,
-          amount: 2.34,
-          executionDate: record.execution_date,
-          isInterest: false,
-          isRebateInterest: false,
-          isUSDDividend: true,
-        },
-        {
-          id: "int-1",
-          assetId: "USD",
-          amountUSD: 0.05,
-          DIV: 0.05,
-          DIVTAX: 0,
-          amount: 0.05,
-          executionDate: "2026-09-01T00:00:00.000Z",
-          isInterest: true,
-          isRebateInterest: false,
-          isUSDDividend: true,
-        },
-      ],
-    };
-    const parsed = racionalApiDividendsFromResponse(raw);
-    expect(parsed[0]).toEqual(record);
-    expect(parsed[1]).toMatchObject({ id: "int-1", withholding: 0, is_interest: true });
-
-    expect(() => racionalApiDividendsFromResponse({ items: [] })).toThrow(/no `dividends` array/);
-    expect(() =>
-      racionalApiDividendsFromResponse({ dividends: [{ ...raw.dividends[0], DIVTAX: undefined }] })
-    ).toThrow(/no numeric DIVTAX/);
-    expect(() =>
-      racionalApiDividendsFromResponse({ dividends: [{ ...raw.dividends[0], isUSDDividend: false }] })
-    ).toThrow(/not a USD dividend/);
-    expect(() =>
-      racionalApiDividendsFromResponse({ dividends: [{ ...raw.dividends[0], amount: 2.75 }] })
-    ).toThrow(/does not add up/);
   });
 });
 

@@ -1,7 +1,7 @@
 import { isCartolaDesdeBoundaryPhantomMonth, ymCompare } from "./calendarMonth.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import type { RetiredMovementAdoption } from "./flows/flowAdoption.js";
-import { deleteAccountMovements, deleteMovements, TaxSettlementRepointError } from "./movementWrites.js";
+import { deleteMovements, TaxSettlementRepointError } from "./movementWrites.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { planCheckingCartola, type CheckingCartolaPlan } from "./checkingCartolaPlan.js";
@@ -19,7 +19,6 @@ import {
   CheckingLedgerAnchorPinnedError,
   clearCheckingAccountValuations,
   ensureCheckingLedgerAnchor,
-  storedCheckingLedgerAnchor,
 } from "./checkingCartolaBalances.js";
 import { assertCheckingCartolaSaldoIdentity } from "./checkingCartolaSaldoValidation.js";
 import { cartolaCoversWholeMonth, type CartolaMonthPeriod } from "./checkingCartolaMonthBounds.js";
@@ -31,7 +30,6 @@ import {
   assertNoLedgerDrift,
   CartolaImportRefusal,
   cartolaLedgerFrame,
-  checkingLedgerMonthsOffTheirCartolas,
   type CartolaLedgerFrame,
   type CheckingLedgerAnchorAt,
 } from "./checkingCartolaLedgerGuard.js";
@@ -171,26 +169,6 @@ export function pruneStaleCartolaMonthImportsForSourceFile(
   return { pruned, movements };
 }
 
-/** Remove all movements, valuations, and cartola import registry for checking account. */
-export function wipeCheckingAccountData(accountId: number, dbHandle: Database = db): {
-  movements: number;
-  valuations: number;
-  imports: number;
-} {
-  const movements = deleteAccountMovements(accountId, dbHandle);
-  const delVal = dbHandle
-    .prepare(`DELETE FROM valuations WHERE account_id = ?`)
-    .run(accountId);
-  const delImp = dbHandle
-    .prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`)
-    .run(accountId);
-  return {
-    movements,
-    valuations: delVal.changes,
-    imports: delImp.changes,
-  };
-}
-
 export type CheckingCartolaImportResult = {
   movementsInserted: number;
   /** Movements whose row was on file and stays as it is (the same cartola again, a leg, a mail row). */
@@ -203,8 +181,6 @@ export type CheckingCartolaImportResult = {
   partialsRemoved: number;
   /** A replaced month's cartola rows the new cartola no longer lists, removed. */
   cartolaRowsRemoved: number;
-  /** The rebuild's replaced cartola rows folded into the kept row of their bank day and pesos. */
-  cartolaRowsFolded: number;
   /** Folds whose rows held different assignments (notes joined, a category or big group dropped). */
   fold_conflicts: CheckingRowFoldConflict[];
   /** Whether the import wrote anything (a cartola on file as it states writes nothing). */
@@ -243,30 +219,25 @@ export function importCheckingCartola(
   accountId: number,
   cartola: ParsedCheckingCartola,
   dbHandle: Database = db,
-  /**
-   * `runAnchor`: the anchor an earlier cartola of the run derived (`CheckingCartolaImportResult.anchor_derived`).
-   * `rebuild`: the repair run's frame (`rebuildCheckingLedgerFromCartolas`): no check of its own.
-   */
-  opts?: { replaceMonth?: boolean; runAnchor?: CheckingLedgerAnchorAt | null; rebuild?: boolean }
+  /** `runAnchor`: the anchor an earlier cartola of the run derived (`CheckingCartolaImportResult.anchor_derived`). */
+  opts?: { replaceMonth?: boolean; runAnchor?: CheckingLedgerAnchorAt | null }
 ): CheckingCartolaImportResult {
   // The ledger must agree with the cartola's printed opening before anything is written, and with
   // its closing once applied (inside the apply's transaction): `checkingCartolaLedgerGuard.ts`.
   // The document's own consistency first (its printed balances against its movements).
   assertCheckingCartolaSaldoIdentity(cartola);
-  const frame: CartolaLedgerFrame = opts?.rebuild ? { kind: "rebuild" } : cartolaLedgerFrame(accountId, cartola.period_month, dbHandle, opts?.runAnchor ?? null);
+  const frame: CartolaLedgerFrame = cartolaLedgerFrame(accountId, cartola.period_month, dbHandle, opts?.runAnchor ?? null);
   assertNoLedgerDrift(accountId, cartola, frame, opts?.runAnchor != null, dbHandle);
   assertCartolaOpeningAgrees(accountId, cartola, frame, dbHandle);
   const input = loadCheckingCartolaPlanInput(accountId, cartola, dbHandle);
   const plan = planCheckingCartola({ ...input, replace_month: opts?.replaceMonth === true });
   if (plan.unfoldable.length > 0) {
-    // Filed work never goes with a row the new cartola no longer lists: the rebuild and a forced
-    // re-import alike refuse.
+    // Filed work never goes with a row the new cartola no longer lists: a replaced month refuses.
     const problems = plan.unfoldable.map(
       (u) =>
         `${cartola.period_month}: cartola row ${u.row_id} (${u.bank_day}, ${u.amount_clp}) carries what the user filed, the new cartola no longer lists it and ` +
         (u.candidates.length === 0 ? "no kept row of its day and pesos takes it" : `kept rows ${u.candidates.join(", ")} of its day and pesos could each take it`)
     );
-    if (opts?.rebuild) throw new CheckingLedgerRebuildRefused(accountId, problems, "would drop filed work");
     throw new CartolaImportRefusal(cartola.period_month, cartola.source_file, "restatement_identity", [...problems, "nothing of this cartola was written"]);
   }
   refuseTaxSettlementsLeftBehind(accountId, cartola, plan, dbHandle);
@@ -312,7 +283,6 @@ export function importCheckingCartola(
     partialsFolded: plan.fold.filter((f) => f.why === "daily_listing").length,
     partialsRemoved: dailyRemoved,
     cartolaRowsRemoved: plan.remove.length - dailyRemoved,
-    cartolaRowsFolded: plan.fold.filter((f) => f.why === "replaced_cartola_row").length,
     fold_conflicts: applied.fold_conflicts,
     wrote: totalChanges(dbHandle) !== changesBefore,
     inserted_flows,
@@ -352,7 +322,6 @@ function totalChanges(dbHandle: Database): number {
 
 export type ImportCheckingCartolasResult = {
   accountId: number;
-  wiped: boolean;
   dryRun: boolean;
   log: CheckingCartolaImportRunLog;
   /** @deprecated use log.files */
@@ -521,7 +490,7 @@ function refusedLog(label: string, cartola: ParsedCheckingCartola, refusal: Cart
 export function importCartolaList(
   accountId: number,
   cartolas: { cartola: ParsedCheckingCartola; label: string }[],
-  opts: { wipe?: boolean; dryRun?: boolean; forceReimport?: boolean; forceSameFileOnly?: boolean },
+  opts: { dryRun?: boolean; forceReimport?: boolean; forceSameFileOnly?: boolean },
   fileLogs: CheckingCartolaFileImportLog[],
   /** Collects each imported cartola's rows, for an upload's result view. */
   flows?: { inserted: ImportFlowItem[]; skipped: SkippedImportFlowItem[] }
@@ -547,7 +516,7 @@ export function importCartolaList(
     // document covering the whole month, as the month on file does, is a cross-check
     // (`checkingCartolaCrossCheck.ts`): equal confirms the month, different is refused. Decided
     // before the account's rows are read.
-    const onFile = !opts.wipe && isCheckingCartolaMonthImported(accountId, cartola.period_month);
+    const onFile = isCheckingCartolaMonthImported(accountId, cartola.period_month);
     const sameDocument = onFile && cartolaMonthRecordNamesFile(accountId, cartola);
     const forced = opts.forceReimport === true && (!opts.forceSameFileOnly || sameDocument);
     // On file and reaching the import: forced, or replaced by a fuller document.
@@ -676,7 +645,7 @@ export function importCartolaList(
 
 export function finishCartolaImportRun(
   accountId: number,
-  opts: { wipe?: boolean; dryRun?: boolean },
+  opts: { dryRun?: boolean },
   fileLogs: CheckingCartolaFileImportLog[],
   accountLabel = "cuenta corriente"
 ): ImportCheckingCartolasResult {
@@ -731,14 +700,12 @@ export function finishCartolaImportRun(
   const runLog: CheckingCartolaImportRunLog = {
     account_id: accountId,
     dry_run: !!opts.dryRun,
-    wiped: !!opts.wipe,
     files: fileLogs,
   };
   logCheckingCartolaImportRun(runLog);
 
   return {
     accountId,
-    wiped: !!opts.wipe,
     dryRun: !!opts.dryRun,
     log: runLog,
     filesSkipped: fileLogs
@@ -755,107 +722,4 @@ export function finishCartolaImportRun(
       .filter((f) => f.status === "parse_error")
       .map((f) => ({ file: f.file, error: f.error ?? "unknown" })),
   };
-}
-
-/**
- * The rebuild was refused, everything it did rolled back: it ended with months off their cartolas,
- * or it would drop a replaced cartola row with filed work no kept row takes.
- */
-export class CheckingLedgerRebuildRefused extends Error {
-  constructor(readonly accountId: number, readonly problems: string[], what = "leaves printed balance(s) off the ledger") {
-    super(`account ${accountId}: the rebuild ${what} (${problems.length}), rolled back:\n  ${problems.join("\n  ")}`);
-  }
-}
-
-export type CheckingLedgerRebuildResult = {
-  anchor_before: { amount_clp: number; occurred_on: string } | null;
-  anchor_after: { amount_clp: number; occurred_on: string } | null;
-  months: {
-    period_month: string;
-    replaced: boolean;
-    inserted: number;
-    restated: number;
-    folded: number;
-    removed: number;
-    cartola_rows_removed: number;
-    /** Replaced cartola rows folded into the kept row of their bank day and pesos (what was filed on them moved). */
-    cartola_rows_folded: number;
-    fold_conflicts: CheckingRowFoldConflict[];
-    /** Set when the slice was not imported: the month's record names another document that owns it. */
-    owned_by?: string;
-    restatement_carry: RestatementCarry | null;
-  }[];
-};
-
-/**
- * The deliberate repair of a cartola account whose ledger and anchor absorbed bad data (rows
- * written twice, the anchor moved to hide them): the given cartolas are imported again in place
- * (each month on file replaced, `replaceMonth`), oldest first, without the per-cartola ledger
- * guard (it reads the anchor being repaired); then the anchor is derived again from the newest
- * cartola (`repin`), and every cartola month on file must hold — its printed opening and closing
- * balance against the ledger (`checkingLedgerMonthsOffTheirCartolas`) — or the whole rebuild rolls
- * back (`CheckingLedgerRebuildRefused`). A replaced month's cartola row the new cartola no longer
- * lists folds into the kept row of its bank day and signed pesos (`CheckingCartolaPlanInput.rebuild`),
- * so what the user filed on a copy moves to the row that stays; one with filed work and no such row
- * refuses the rebuild naming it. `sameFileOnly` (the cuenta vista, whose documents straddle months):
- * a month on file is replaced only by the document its record names, or by a fuller one — the
- * import's ownership rule (`importCartolaList`'s `forceSameFileOnly`); another document's slice is
- * left out, reported as `owned_by`. One transaction. Run by hand only
- * (`server/scripts/rebuild-checking-ledger-from-cartolas.ts`, report-first).
- */
-export function rebuildCheckingLedgerFromCartolas(
-  accountId: number,
-  cartolas: ParsedCheckingCartola[],
-  dbHandle: Database = db,
-  opts: { sameFileOnly?: boolean } = {}
-): CheckingLedgerRebuildResult {
-  return dbHandle.transaction(() => {
-    const anchorBefore = storedCheckingLedgerAnchor(accountId, dbHandle);
-    const months: CheckingLedgerRebuildResult["months"] = [];
-    for (const cartola of [...cartolas].sort((a, b) => ymCompare(a.period_month, b.period_month))) {
-      const replaced = isCheckingCartolaMonthImported(accountId, cartola.period_month, dbHandle);
-      if (
-        replaced &&
-        opts.sameFileOnly &&
-        !cartolaMonthRecordNamesFile(accountId, cartola, dbHandle) &&
-        !cartolaImportShouldReplaceExisting(accountId, cartola, dbHandle)
-      ) {
-        const owner = (dbHandle.prepare(`SELECT source_file FROM checking_cartola_imports WHERE account_id = ? AND period_month = ?`).get(accountId, cartola.period_month) as {
-          source_file: string;
-        }).source_file;
-        months.push({ period_month: cartola.period_month, replaced: false, inserted: 0, restated: 0, folded: 0, removed: 0, cartola_rows_removed: 0, cartola_rows_folded: 0, fold_conflicts: [], restatement_carry: null, owned_by: owner });
-        continue;
-      }
-      let r: CheckingCartolaImportResult;
-      try {
-        r = importCheckingCartola(accountId, cartola, dbHandle, { replaceMonth: replaced, rebuild: true });
-      } catch (e) {
-        // What the carry or the plan cannot keep refuses the whole rebuild, named like its other refusals.
-        if (e instanceof CartolaImportRefusal) throw new CheckingLedgerRebuildRefused(accountId, e.problems, `would change what ${cartola.period_month} shows`);
-        throw e;
-      }
-      months.push({
-        period_month: cartola.period_month,
-        replaced,
-        inserted: r.movementsInserted,
-        restated: r.partialsRestated + r.movementsSkipped,
-        folded: r.partialsFolded,
-        removed: r.partialsRemoved,
-        cartola_rows_removed: r.cartolaRowsRemoved,
-        cartola_rows_folded: r.cartolaRowsFolded,
-        fold_conflicts: r.fold_conflicts,
-        restatement_carry: r.restatement_carry,
-      });
-    }
-    clearCheckingAccountValuations(accountId, dbHandle);
-    ensureCheckingLedgerAnchor(accountId, dbHandle, { repin: true });
-    const off = checkingLedgerMonthsOffTheirCartolas(accountId, dbHandle);
-    if (off.length > 0) throw new CheckingLedgerRebuildRefused(accountId, off);
-    const after = storedCheckingLedgerAnchor(accountId, dbHandle);
-    return {
-      anchor_before: anchorBefore && { amount_clp: anchorBefore.amount_clp, occurred_on: anchorBefore.occurred_on },
-      anchor_after: after && { amount_clp: after.amount_clp, occurred_on: after.occurred_on },
-      months,
-    };
-  })();
 }

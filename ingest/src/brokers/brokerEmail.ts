@@ -668,7 +668,7 @@ const RACIONAL_MATCHERS: Matcher[] = [
     // 15% US withholding (2,34 for that mail), and nothing in the mail says so. Booking the
     // subject figure overstated Racional USD by every dividend's tax (2026-09-22), so the
     // amount is kept as `gross_amount` for the record and the event stays a nudge — the crawl
-    // reads gross, tax and net from Racional's own dividends API.
+    // reads gross, tax and net from Racional's own dividend record.
     kind: "dividend",
     is_transaction: true,
     re: /^Recibiste USD \$\s*([\d.,]+) en dividendos de ([A-Z][A-Z0-9.]{0,9})/i,

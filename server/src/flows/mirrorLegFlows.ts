@@ -226,35 +226,3 @@ export function restoreMirrorLegFlows(
     },
   };
 }
-
-/**
- * A swap (`scripts/repair-mirror-merge-legs.ts`): the conversion absorbed the wrong row on one
- * side. The wrong row comes back (`restored`, already inserted) and takes back what is its own on
- * the transfer's flow — its arrival and event time (copied: the transfer keeps the older arrival
- * of its legs), the category and note rows filed under its account — and a flow retired with its
- * own document; the absorbed sibling's flow then folds into the transfer's, like a conversion's
- * leg (the transfer's assignments win a conflict, the older arrival stays). The caller deletes the
- * sibling after. Throws when the transfer's flow and the sibling's cannot share one
- * ({@link mirrorLegFlowsConflict}). Returns the step that gives the restored leg's flow its key,
- * to run once the sibling is gone.
- */
-export function swapMirrorLegFlows(
-  transferMovementId: number,
-  transferKey: string,
-  restored: RestoredMirrorLeg,
-  siblingMovementId: number,
-  dbHandle: Database = db
-): { finish: () => void } {
-  const transferFlow = movementFlowId(transferMovementId, dbHandle);
-  const siblingFlow = movementFlowId(siblingMovementId, dbHandle);
-  const conflict = mirrorLegFlowsConflict([transferFlow, siblingFlow], dbHandle);
-  if (conflict) throw new Error(`sibling ${siblingMovementId} cannot share the transfer's flow: ${conflict.detail}`);
-  adoptRetiredMovementFlow(restored.movementId, dbHandle);
-  const legFlow = movementFlowId(restored.movementId, dbHandle);
-  copyFlowFirstSeen(transferFlow, legFlow, dbHandle);
-  copyFlowEventTime(transferFlow, legFlow, dbHandle);
-  moveAccountRowsToLeg(transferFlow, legFlow, restored.accountId, dbHandle);
-  if (siblingFlow !== transferFlow) mergeFlowInto(siblingFlow, transferFlow, "to", dbHandle);
-  answerToKeyWhenHolding(transferFlow, transferKey, dbHandle);
-  return { finish: () => answerToKeyWhenHolding(movementFlowId(restored.movementId, dbHandle), restored.key(), dbHandle) };
-}

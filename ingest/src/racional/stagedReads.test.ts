@@ -31,46 +31,30 @@ describe("staged Racional reads", () => {
   };
   const interestRow = { title: "Intereses", amount: "US$0,05", day: "21/09", occurred_on: "2097-09-21", kind_class: null };
 
-  it("groups a crawl's files by stamp, oldest first, and decodes them into a valid payload", () => {
+  it("lists a crawl's reads by stamp, oldest first, and decodes them into a valid payload", () => {
     const dir = tmp();
     write(dir, "movements-2097-09-23T01-02-38.json", [buyRow, interestRow]);
-    write(dir, "dividends-2097-09-23T01-02-38.json", {
-      dividends: [
-        {
-          id: "div_NI.x_VTSYN_2097-09-18T12:00:00.000Z",
-          assetId: "VTSYN",
-          DIV: 2.75,
-          DIVTAX: -0.41,
-          amount: 2.34,
-          executionDate: "2097-09-18T12:00:00.000Z",
-          isUSDDividend: true,
-        },
-      ],
-    });
-    write(dir, "dividends-2097-09-22T01-00-00.json", { dividends: [] }); // the list step failed that night
+    write(dir, "movements-2097-09-22T01-00-00.json", [interestRow]);
     write(dir, "api-calls-2097-09-23T01-02-38.json", []);
 
     const reads = listStagedRacionalReads(dir);
-    expect(reads.map((r) => [r.stamp, r.read_at, r.movements_file != null, r.dividends_file != null])).toEqual([
-      ["2097-09-22T01-00-00", "2097-09-22T01:00:00.000Z", false, true],
-      ["2097-09-23T01-02-38", "2097-09-23T01:02:38.000Z", true, true],
+    expect(reads.map((r) => [r.stamp, r.read_at])).toEqual([
+      ["2097-09-22T01-00-00", "2097-09-22T01:00:00.000Z"],
+      ["2097-09-23T01-02-38", "2097-09-23T01:02:38.000Z"],
     ]);
     const decoded = decodeStagedRacionalRead(reads[1]!);
     expect(decoded.first_row_key).toBe("2097-09-22|buy|US$797,01");
-    expect(decoded.movements?.[0]).toMatchObject({ kind: "buy", ticker: "VTSYN", units: "1.40465606", amount: 797.01 });
-    expect(decoded.dividends?.[0]).toMatchObject({ gross: 2.75, withholding: 0.41, net: 2.34 });
+    expect(decoded.movements[0]).toMatchObject({ kind: "buy", ticker: "VTSYN", units: "1.40465606", amount: 797.01 });
     // The decoded read is exactly what the contract accepts.
     const parsed = brokerMovementsKind.payload.safeParse({
       broker: "racional",
       read_at: reads[1]!.read_at,
       movements: decoded.movements,
-      dividends: decoded.dividends,
     });
     expect(parsed.error).toBeUndefined();
 
     expect(archiveRacionalRead(reads[1]!, dir).sort()).toEqual([
       "api-calls-2097-09-23T01-02-38.json",
-      "dividends-2097-09-23T01-02-38.json",
       "movements-2097-09-23T01-02-38.json",
     ]);
     expect(listStagedRacionalReads(dir).map((r) => r.stamp)).toEqual(["2097-09-22T01-00-00"]);
@@ -96,7 +80,7 @@ describe("staged Racional reads", () => {
     const [read] = listStagedRacionalReads(dir);
     const decoded = decodeStagedRacionalRead(read!);
     expect(decoded.first_row_key).toBe("2097-10-19|withdrawal|$2.640.000");
-    expect(decoded.movements?.map((m) => [m.kind, m.ticker, m.amount, m.units])).toEqual([
+    expect(decoded.movements.map((m) => [m.kind, m.ticker, m.amount, m.units])).toEqual([
       ["sell", "VTIPSA", 2600000, "2000"],
       ["portfolio_cash_withdrawal", null, 40000, null],
       ["interest", null, 0.05, null],
@@ -105,7 +89,6 @@ describe("staged Racional reads", () => {
       broker: "racional",
       read_at: read!.read_at,
       movements: decoded.movements,
-      dividends: null,
     });
     expect(parsed.error).toBeUndefined();
   });

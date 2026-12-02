@@ -12,7 +12,7 @@
  *    newest cartola must still be that anchor (the newest month still lands on its closing balance;
  *    for a month in the middle of history, the later months still hold). The anchor never moves.
  *  - **derives the anchor**: the account's first cartola, one earlier than every month on file
- *    (it starts the account's history), or any after the anchor was cleared by hand or wiped. Once
+ *    (it starts the account's history), or any after the anchor was cleared by hand. Once
  *    the plan is applied the anchor is derived from the newest cartola and the checks read that
  *    anchor. The import run carries it (the run's next cartolas are checked against it, as the
  *    established anchor) and writes it once its cartolas are in (`finishCartolaImportRun`,
@@ -57,11 +57,7 @@ export class CartolaImportRefusal extends Error {
 
 export type CheckingLedgerAnchorAt = { amount_clp: number; occurred_on: string };
 
-/**
- * `rebuild`: the deliberate repair run (`rebuildCheckingLedgerFromCartolas`): no cartola is checked
- * on its own; the run re-derives the anchor and then every month on file must hold.
- */
-export type CartolaLedgerFrame = { kind: "established"; anchor: CheckingLedgerAnchorAt } | { kind: "derives_anchor" } | { kind: "rebuild" };
+export type CartolaLedgerFrame = { kind: "established"; anchor: CheckingLedgerAnchorAt } | { kind: "derives_anchor" };
 
 /**
  * Which anchor the cartola of `periodMonth` is checked against (see the module doc). `runAnchor`:
@@ -104,8 +100,8 @@ export function assertNoLedgerDrift(accountId: number, cartola: ParsedCheckingCa
   throw new CartolaImportRefusal(cartola.period_month, cartola.source_file, "ledger_drift", [
     `the ledger already disagrees with the cartolas on file before this one: the newest (${derived.period_month}) derives an anchor of ` +
       `${derived.amount_clp} CLP on ${derived.occurred_on}, the one on file is ${frame.anchor.amount_clp} CLP on ${frame.anchor.occurred_on} ` +
-      `(difference ${derived.amount_clp - frame.anchor.amount_clp}); find the month off its cartola (the month table) and repair it, or rebuild ` +
-      `the ledger from the cartolas (server/scripts/rebuild-checking-ledger-from-cartolas.ts); nothing of this cartola was written`,
+      `(difference ${derived.amount_clp - frame.anchor.amount_clp}); find the month off its cartola (the month table) and repair it; ` +
+      `nothing of this cartola was written`,
   ]);
 }
 
@@ -150,7 +146,6 @@ export function assertCartolaLedgerAfterApply(
   frame: CartolaLedgerFrame,
   dbHandle: Database = db
 ): CheckingLedgerAnchorAt | null {
-  if (frame.kind === "rebuild") return null;
   const derived = getCartolaDerivedAnchor(accountId, dbHandle);
   // No printed closing balance on file yet: nothing derives an anchor and nothing is checked.
   if (frame.kind === "derives_anchor" && derived == null) return null;
@@ -188,31 +183,3 @@ export function assertCartolaLedgerAfterApply(
   if (problems.length > 0) throw new CartolaImportRefusal(cartola.period_month, cartola.source_file, reason, problems);
   return frame.kind === "derives_anchor" ? { amount_clp: derived!.amount_clp, occurred_on: derived!.occurred_on } : null;
 }
-
-/**
- * Every cartola month on file against the ledger with the anchor on file: one line per printed
- * opening or closing balance the ledger does not reach (empty: the whole history holds).
- */
-export function checkingLedgerMonthsOffTheirCartolas(accountId: number, dbHandle: Database = db): string[] {
-  const anchor = storedCheckingLedgerAnchor(accountId, dbHandle);
-  const out: string[] = [];
-  const months = dbHandle
-    .prepare(
-      `SELECT period_month, period_from, period_to, saldo_inicial_clp, saldo_final_clp FROM checking_cartola_imports
-       WHERE account_id = ? ORDER BY period_month`
-    )
-    .all(accountId) as (CartolaMonthPeriodRow & { saldo_inicial_clp: number | null; saldo_final_clp: number | null })[];
-  for (const m of months) {
-    for (const [what, printed, day] of [
-      ["opening", m.saldo_inicial_clp, cartolaOpeningDay(m)],
-      ["closing", m.saldo_final_clp, cartolaClosingDay(m)],
-    ] as const) {
-      if (printed == null) continue;
-      const found = cartolaLedgerBalanceAt(accountId, day, anchor?.amount_clp ?? 0, dbHandle);
-      if (found !== printed) out.push(`${m.period_month} ${balanceProblem(what, day, printed, found)}`);
-    }
-  }
-  return out;
-}
-
-type CartolaMonthPeriodRow = { period_month: string; period_from: string | null; period_to: string | null };

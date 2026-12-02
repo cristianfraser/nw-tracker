@@ -1,8 +1,8 @@
 /**
  * The seam between the cartola import and the restatement carry (`checkingRestatementCarry.ts`):
  * the carry reads the pages' pipelines, which reach back into the import, so the import asks for
- * it through this hook, which the carry registers when it loads (the server's statements apply,
- * the scripts and the test setup load it). A replaced month whose rows read in other text with no
+ * it through this hook, which the carry registers when it loads (the server's statements apply
+ * loads it). A replaced month whose rows read in other text with no
  * carry registered throws: it is never imported without it.
  */
 import type { Database } from "better-sqlite3";

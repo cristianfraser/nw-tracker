@@ -24,7 +24,7 @@ function interest(id: string, day: string, amount: number): BrokerMovement {
 }
 
 function read(movements: BrokerMovement[]) {
-  return brokerMovementsKind.payload.parse({ broker: "fintual", read_at: "2097-10-31T00:00:00Z", movements, dividends: null });
+  return brokerMovementsKind.payload.parse({ broker: "fintual", read_at: "2097-10-31T00:00:00Z", movements });
 }
 
 describe("applyFintualWalletRead", () => {
@@ -90,7 +90,6 @@ describe("applyFintualWalletRead", () => {
         broker: "fintual",
         read_at: "2097-10-31T00:00:00Z",
         movements: [{ ...interest("3", "2097-10-30", 1), kind: "dividend" }],
-        dividends: null,
       })
     ).toThrow(/interest movements only/);
   });

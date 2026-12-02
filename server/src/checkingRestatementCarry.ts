@@ -1,6 +1,6 @@
 /**
  * The carry rule of a cartola month imported again in place (`importCheckingCartola` with
- * `replaceMonth`: a forced re-import, a fuller cartola, the ledger rebuild) whose printed text
+ * `replaceMonth`: a forced re-import, a fuller cartola) whose printed text
  * changed (the readers' shared reading, `cartolaText`): what the user saw on a row stays.
  *
  *  - A category the user set (the row's own: «Único», a per-line row) rides the row's purchase key

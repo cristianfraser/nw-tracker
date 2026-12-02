@@ -34,13 +34,8 @@ function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] 
 
 const NIGHTLY: NightlyOptions = {
   dryRun: false,
-  statementJsonApply: true,
-  fintualApply: true,
-  racionalApply: true,
   afpUnoFetch: null,
-  afpUnoApply: true,
   afcFetch: null,
-  afcApply: true,
   payslips: null,
   metlifeRead: null,
 };
@@ -100,33 +95,28 @@ describe("runNightly", () => {
 
   it("fetches Racional only when the e-mail check named it, and keeps going after a failure", async () => {
     const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } }, ["fetch:santander"]);
-    const result = await runNightly(x, { ...NIGHTLY, racionalApply: false });
+    const result = await runNightly(x, NIGHTLY);
     expect(calls.slice(-4)).toEqual([
-      "import:racional-emails",
+      "import:racional-emails --apply",
       "fetch:racional",
-      "import:racional-movements",
+      "import:racional-movements --apply",
       "import:santander-statements --apply",
     ]);
-    expect(x.steps.map((s) => s.label)).toContain("Racional movements (report only)");
     expect(result.santander).toEqual({ mode: "nightly", outcome: "failed", note: null });
     expect(x.steps.filter((s) => !s.ok).map((s) => s.label)).toEqual(["fetch Santander"]);
   });
 
-  it("reads AFP UNO only when the server asks, writing only with the apply flag", async () => {
+  it("reads AFP UNO only when the server asks", async () => {
     const asked = { reason: "no clean import since 2030-10-10" };
     const { x, calls } = fakeRunner();
     await runNightly(x, { ...NIGHTLY, afpUnoFetch: asked });
     expect(calls).toContain("fetch:afp-uno --apply");
-    const report = fakeRunner();
-    await runNightly(report.x, { ...NIGHTLY, afpUnoFetch: asked, afpUnoApply: false });
-    expect(report.x.steps.map((s) => s.label)).toContain("AFP UNO (report only)");
-    expect(report.calls).toContain("fetch:afp-uno");
     const quiet = fakeRunner();
     await runNightly(quiet.x, NIGHTLY);
     expect(quiet.calls.some((c) => c.includes("fetch:afp-uno"))).toBe(false);
   });
 
-  it("reads the AFC when the server expects a contribution or a cartola mail was staged, writing only with the apply flag", async () => {
+  it("reads the AFC when the server expects a contribution or a cartola mail was staged", async () => {
     const asked = { reason: "no AFC contribution for 2026-09 in the ledger yet", expected_period: "2026-09", overdue: false };
     const { x, calls } = fakeRunner();
     await runNightly(x, { ...NIGHTLY, afcFetch: asked });
@@ -137,10 +127,6 @@ describe("runNightly", () => {
     const cartola = fakeRunner({ "fetch:afc-cartolas": { staged: 1 } });
     await runNightly(cartola.x, NIGHTLY);
     expect(cartola.calls).toContain("fetch:afc --apply");
-    const report = fakeRunner();
-    await runNightly(report.x, { ...NIGHTLY, afcFetch: asked, afcApply: false });
-    expect(report.x.steps.map((s) => s.label)).toContain("AFC (report only)");
-    expect(report.calls).toContain("fetch:afc --expect=2026-09");
     const quiet = fakeRunner();
     await runNightly(quiet.x, NIGHTLY);
     expect(quiet.calls.some((c) => c === "fetch:afc" || c.includes("fetch:afc --"))).toBe(false);
@@ -196,8 +182,6 @@ describe("runNightly", () => {
 
 const HOURLY: HourlyOptions = {
   dryRun: false,
-  fintualApply: true,
-  racionalApply: true,
   santanderFetch: null,
   santanderVeto: () => null,
   groceryInboxCount: () => 0,
@@ -294,9 +278,6 @@ describe("runHourly", () => {
     expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
     const booked = fakeRunner({ "fetch:emails": { staged: 0 }, "import:fintual-wallet": { inserted: 1 } });
     expect((await runHourly(booked.x, HOURLY)).activity).toBe(true);
-    const report = fakeRunner();
-    await runHourly(report.x, { ...HOURLY, fintualApply: false });
-    expect(report.calls).toContain("import:fintual-wallet");
   });
 
   it("runs a photo waiting in the grocery inbox through the pipeline", async () => {

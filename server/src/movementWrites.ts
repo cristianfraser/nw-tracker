@@ -285,11 +285,6 @@ export function deleteAccountMovementsByNote(accountId: number, noteLike: string
   return dbHandle.prepare(`DELETE FROM movements WHERE account_id = ? AND note LIKE ?`).run(accountId, noteLike).changes;
 }
 
-/** Deletes every single-leg row of an account (a ledger wipe before a reload); returns how many went. */
-export function deleteAccountMovements(accountId: number, dbHandle: Database = db): number {
-  return dbHandle.prepare(`DELETE FROM movements WHERE account_id = ?`).run(accountId).changes;
-}
-
 /** Sets the units a row moves (a ledger row re-priced from its document). */
 export function setMovementUnits(movementId: number, unitsDelta: number | null, dbHandle: Database = db): void {
   dbHandle.prepare(`UPDATE movements SET units_delta = ? WHERE id = ?`).run(unitsDelta, movementId);

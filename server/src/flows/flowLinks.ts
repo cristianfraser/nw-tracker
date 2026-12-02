@@ -84,11 +84,6 @@ export function deleteBillLinkOfEntry(entryId: number, dbHandle: Database = db):
   dbHandle.prepare(`DELETE FROM flow_links WHERE kind = 'bill' AND counterpart_entry_id = ?`).run(entryId);
 }
 
-/** Drops every bill link the auto pass made; returns how many. */
-export function deleteAutoBillLinks(dbHandle: Database = db): number {
-  return dbHandle.prepare(`DELETE FROM flow_links WHERE kind = 'bill' AND link_source = 'auto'`).run().changes;
-}
-
 /** Records that the user refused pairing a bill with the purchase a key names. */
 export function insertBillRejection(entryId: number, purchaseKey: string, dbHandle: Database = db): void {
   const at = keyTarget(purchaseKey, true, dbHandle);

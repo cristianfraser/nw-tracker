@@ -462,7 +462,7 @@ export function storedCheckingLedgerAnchor(
  * so re-deriving an established anchor must give it back; when it would not (a row disagrees with
  * a cartola), this throws `CheckingLedgerAnchorPinnedError` instead of moving it. Only the note
  * follows the newest month. The anchor is derived (written new or moved) only:
- *  - when none is on file: the first cartola of the account, or after a wipe or a hand clear;
+ *  - when none is on file: the first cartola of the account, or after a hand clear;
  *  - with `repin`: the import run whose cartolas start the account's history (a cartola earlier
  *    than every month on file, checked against the anchor it derives before it was written).
  * With no cartola saldo final on file the anchor is cleared. A hand-set anchor

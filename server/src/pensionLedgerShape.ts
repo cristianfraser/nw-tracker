@@ -25,7 +25,7 @@ export const WITHDRAWAL_PROVISION_CODES: ReadonlySet<string> = new Set([
   "112977",
   "122976",
 ]);
-export const TRANSFER_CODES: ReadonlySet<string> = new Set(["110710", "120700"]);
+const TRANSFER_CODES: ReadonlySet<string> = new Set(["110710", "120700"]);
 
 const CUOTA_TOLERANCE = 0.005;
 

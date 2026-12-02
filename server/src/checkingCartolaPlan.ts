@@ -15,7 +15,7 @@
  *  - `insert`: a cartola movement no row on file is (taking back a retired flow of its document
  *    when exactly one is on file);
  *  - `fold`: a row that is the same movement as a kept row (the earliest seen is kept); in a
- *    replaced month (a forced re-import, a fuller cartola, the rebuild), also a cartola row no
+ *    replaced month (a forced re-import, a fuller cartola), also a cartola row no
  *    movement keeps, into the kept row of its bank day and signed pesos — the one whose text reads
  *    as its own when several could take it (what the user filed on it moves, the earlier arrival's
  *    assignments winning);
@@ -190,8 +190,8 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
     return cellWords(own, oldDoc) === cellWords(mv.description, newDoc);
   };
 
-  // A movement a daily row also lists is left to the daily row (a copy written beside it is the
-  // rebuild's to fold into it, with what was filed on the copy).
+  // A movement a daily row also lists is left to the daily row (a copy written beside it folds
+  // into it when the month is replaced, with what was filed on the copy).
   const listedDaily = (mv: CheckingCartolaMovement) =>
     input.rows.some(
       (r) =>

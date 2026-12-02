@@ -14,7 +14,7 @@
  * **One read never blocks another.** Ingest sends each staged read on its own and keeps the
  * ones that did not apply cleanly for the next run, so a read that cannot be imported (a trade
  * listed without its share count that the ledger does not already hold, an unmapped kind) is
- * reported and fails the step while later reads and their dividends still apply — until
+ * reported and fails the step while later reads still apply — until
  * 2026-09-27 one unopened row threw in planning and blocked everything behind it every night.
  */
 import type {
@@ -23,17 +23,15 @@ import type {
   BrokerMovementsApplyDetails,
   BrokerMovementsPayload,
 } from "nw-tracker-contracts";
-import { accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { clpCashBalanceLive } from "./clpCashAccounts.js";
 import { brokerCleanThrough, recordBrokerCleanRead } from "./brokerReadCoverage.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { recordFlowEventTimeForMovement } from "./flows/flowEventTimes.js";
-import { brokerAdapter, pairDividendPayout, racionalCashAccountId, racionalEquityAccountId } from "./brokerAdapter.js";
+import { racionalCashAccountId, racionalEquityAccountId } from "./brokerAdapter.js";
 import {
   dividendMovementCurrency,
-  getMovementDividendDetail,
   upsertMovementDividendDetail,
   type DividendDetailUpsertOutcome,
   type MovementDividendDetailInput,
@@ -400,7 +398,7 @@ export type RacionalImportResult = {
   planned: RacionalPlannedMovement[];
   inserted: number;
   duplicates: number;
-  /** Dividend breakdowns written from rows the read matched to the dividends API. */
+  /** Dividend breakdowns written from the dividend rows' own records. */
   details: { movement_id: number; outcome: DividendDetailUpsertOutcome }[];
 };
 
@@ -441,7 +439,7 @@ export function planRacionalMovements(movements: readonly RacionalMovement[]): R
 }
 
 /** Chile calendar day of an API instant — the day the list row prints. */
-export function racionalDividendChileYmd(executionDate: string): string {
+function racionalDividendChileYmd(executionDate: string): string {
   return chileWallClockAt(new Date(executionDate)).ymd;
 }
 
@@ -454,7 +452,7 @@ function dividendDetailInput(
     movement_id: movementId,
     gross_amount: dividend.gross,
     withholding_amount: dividend.withholding,
-    // The API states no currency: the breakdown is in the currency the dividend was credited in.
+    // The record states no currency: the breakdown is in the currency the dividend was credited in.
     currency: dividendMovementCurrency(movementId),
     // Racional's own detail labels the deduction «Withholding tax USA»; no rate is printed.
     withholding_jurisdiction: dividend.withholding > 0 ? "US" : null,
@@ -467,7 +465,7 @@ function dividendDetailInput(
 
 /**
  * Write the planned movements, oldest first so the ledger reads chronologically. A dividend row
- * the crawl matched to the dividends API also gets its gross / withholding breakdown — on the
+ * whose record the crawl read also gets its gross / withholding breakdown — on the
  * row just inserted, or on the ledger row it duplicates (the breakdown is idempotent, so a
  * re-run adds nothing). The watermark is the caller's (ingest's crawl cursor): it depends on
  * every file of the run.
@@ -529,95 +527,6 @@ export function applyRacionalMovements(result: RacionalImportResult, sourceRef: 
   return { ...result, inserted: toWrite.length, details };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Dividend breakdowns from the dividends API file (`dividends-<stamp>.json`)
-// ---------------------------------------------------------------------------------------------
-
-export type RacionalDividendDetailPlan = {
-  dividend: RacionalScrapedDividend;
-  chile_ymd: string;
-  /** The `dividend_payout` movement the API record describes, when exactly one matches. */
-  movement_id: number | null;
-  /** Written already (and identical), so applying changes nothing. */
-  already_recorded: boolean;
-  /** Skipped for a reason that is not an error (interest entries, a ticker held nowhere). */
-  skipped: string | null;
-  /** No ledger row, or several — a data error that fails the step. */
-  conflict: string | null;
-};
-
-/**
- * Pair each API dividend with the ledger's `dividend_payout` row: same holder → Racional USD
- * legs, the credited net to the cent, on the API's Chile day or within two days of it (the
- * crawl and the mail path both date rows on the Chile day, so the window only absorbs a UTC
- * evening credit). Exactly one match is a plan; none or several is a conflict — a dividend the
- * broker paid that the ledger lacks, or two rows claiming it, must fail the step.
- */
-export function planRacionalDividendDetails(
-  dividends: readonly RacionalScrapedDividend[],
-  sourceRef: string,
-  accounts?: { holderFor: (ticker: string) => number[]; racionalUsd: number }
-): RacionalDividendDetailPlan[] {
-  const holderFor = accounts?.holderFor ?? accountsWithEquityTicker;
-  const racionalUsd = accounts?.racionalUsd ?? racionalCashAccountId("usd");
-  return dividends.map((dividend) => {
-    const chileYmd = racionalDividendChileYmd(dividend.execution_date);
-    const base: RacionalDividendDetailPlan = {
-      dividend,
-      chile_ymd: chileYmd,
-      movement_id: null,
-      already_recorded: false,
-      skipped: null,
-      conflict: null,
-    };
-    if (dividend.is_interest) return { ...base, skipped: "interest entry, not a dividend (booked from the list row)" };
-    const holders = holderFor(dividend.asset_id);
-    if (holders.length !== 1) {
-      return {
-        ...base,
-        conflict:
-          holders.length === 0
-            ? `no account holds ${dividend.asset_id} — create the position before importing its dividend`
-            : `several accounts hold ${dividend.asset_id}`,
-      };
-    }
-    const paired = pairDividendPayout(brokerAdapter("racional"), {
-      symbol: dividend.asset_id,
-      ymd: chileYmd,
-      net: dividend.net,
-      holderId: holders[0]!,
-      brokerUsdId: racionalUsd,
-      printedAs: "Racional credited",
-    });
-    if (paired.conflict != null) return { ...base, conflict: paired.conflict };
-    const movementId = paired.movement_id;
-    const existing = getMovementDividendDetail(movementId);
-    const alreadyRecorded =
-      existing != null &&
-      existing.source === "racional_api" &&
-      existing.broker_event_id === dividend.id &&
-      Math.abs(existing.gross_amount - dividend.gross) <= AMOUNT_TOLERANCE &&
-      Math.abs(existing.withholding_amount - dividend.withholding) <= AMOUNT_TOLERANCE;
-    void sourceRef;
-    return { ...base, movement_id: movementId, already_recorded: alreadyRecorded };
-  });
-}
-
-export function applyRacionalDividendDetails(
-  plans: readonly RacionalDividendDetailPlan[],
-  sourceRef: string
-): { movement_id: number; outcome: DividendDetailUpsertOutcome }[] {
-  const out: { movement_id: number; outcome: DividendDetailUpsertOutcome }[] = [];
-  db.transaction(() => {
-    for (const plan of plans) {
-      if (plan.movement_id == null || plan.conflict != null || plan.skipped != null) continue;
-      const { outcome } = upsertMovementDividendDetail(dividendDetailInput(plan.movement_id, plan.dividend, sourceRef));
-      out.push({ movement_id: plan.movement_id, outcome });
-    }
-  })();
-  return out;
-}
-
 /** From this day of the month, a missing comisión row means the crawl should run. */
 export const RACIONAL_COMISION_NUDGE_FROM_DAY = 20;
 
@@ -673,10 +582,10 @@ function movementState(p: RacionalPlannedMovement): { state: string; detail: str
 }
 
 /**
- * Plan and write one read (a dry run is the ingest receiver's rollback): its movements (all or nothing: one that must be
- * written and cannot be blocks the list), then its dividends record (each API dividend paired
- * with its ledger row; the gross / withholding breakdown written). A read applied with nothing
- * to fix, the list included, moves the coverage forward to its `read_at`.
+ * Plan and write one read (a dry run is the ingest receiver's rollback): its movements (all or
+ * nothing: one that must be written and cannot be blocks the list), each dividend row's gross /
+ * withholding breakdown with it. A read applied with nothing to fix moves the coverage forward to
+ * its `read_at`.
  */
 export function applyRacionalRead(payload: BrokerMovementsPayload, sourceRef: string): BrokerMovementsApplyDetails {
   const problems: string[] = [];
@@ -685,69 +594,45 @@ export function applyRacionalRead(payload: BrokerMovementsPayload, sourceRef: st
     movements_blocked: false,
     inserted: 0,
     duplicates: 0,
-    dividends: [],
     breakdowns_written: 0,
     problems,
     clean: false,
     clean_through: null,
   };
 
-  if (payload.movements != null) {
-    let planned: RacionalImportResult | null = null;
-    try {
-      planned = planRacionalMovements(payload.movements);
-    } catch (err) {
-      problems.push(`movement list not imported: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    if (planned) {
-      for (const p of planned.planned) {
-        const { state, detail } = movementState(p);
-        out.movements.push({
-          occurred_on: p.source.occurred_on,
-          kind: p.source.kind,
-          amount: p.amount,
-          currency: p.currency,
-          legs: plannedLegs(p),
-          units: p.units_delta,
-          state,
-          detail,
-        });
-        const what = `${p.source.occurred_on} ${p.source.kind} ${p.amount} ${p.currency}`;
-        if (p.conflict) problems.push(`${what} — ${p.conflict}`);
-        if (p.blocked) problems.push(`${what} «${p.source.title}» — ${p.blocked}`);
-      }
-      out.movements_blocked = planned.planned.some((p) => p.blocked != null);
-      out.duplicates = planned.duplicates;
-      if (!out.movements_blocked) {
-        const result = applyRacionalMovements(planned, sourceRef);
-        out.inserted = result.inserted;
-        out.breakdowns_written += result.details.filter((d) => d.outcome !== "unchanged").length;
-      }
-    }
+  let planned: RacionalImportResult | null = null;
+  try {
+    planned = planRacionalMovements(payload.movements);
+  } catch (err) {
+    problems.push(`movement list not imported: ${err instanceof Error ? err.message : String(err)}`);
   }
-
-  if (payload.dividends != null) {
-    const plans = planRacionalDividendDetails(payload.dividends, sourceRef);
-    for (const plan of plans) {
-      const d = plan.dividend;
-      out.dividends.push({
-        chile_ymd: plan.chile_ymd,
-        asset_id: d.asset_id,
-        gross: d.gross,
-        withholding: d.withholding,
-        net: d.net,
-        state: plan.skipped ? "skipped" : plan.conflict ? "conflict" : plan.already_recorded ? "recorded" : "new",
-        movement_id: plan.movement_id,
-        detail: plan.skipped ?? plan.conflict ?? null,
+  if (planned) {
+    for (const p of planned.planned) {
+      const { state, detail } = movementState(p);
+      out.movements.push({
+        occurred_on: p.source.occurred_on,
+        kind: p.source.kind,
+        amount: p.amount,
+        currency: p.currency,
+        legs: plannedLegs(p),
+        units: p.units_delta,
+        state,
+        detail,
       });
-      if (plan.conflict) problems.push(`dividend ${plan.chile_ymd} ${d.asset_id} net ${d.net.toFixed(2)} usd — ${plan.conflict}`);
+      const what = `${p.source.occurred_on} ${p.source.kind} ${p.amount} ${p.currency}`;
+      if (p.conflict) problems.push(`${what} — ${p.conflict}`);
+      if (p.blocked) problems.push(`${what} «${p.source.title}» — ${p.blocked}`);
     }
-    out.breakdowns_written += applyRacionalDividendDetails(plans, sourceRef).filter((w) => w.outcome !== "unchanged").length;
+    out.movements_blocked = planned.planned.some((p) => p.blocked != null);
+    out.duplicates = planned.duplicates;
+    if (!out.movements_blocked) {
+      const result = applyRacionalMovements(planned, sourceRef);
+      out.inserted = result.inserted;
+      out.breakdowns_written += result.details.filter((d) => d.outcome !== "unchanged").length;
+    }
   }
 
-  // Coverage comes from a read of the list only: the dividends record alone says nothing about
-  // movements the notifications announced.
-  out.clean = problems.length === 0 && payload.movements != null;
+  out.clean = problems.length === 0;
   if (out.clean) recordBrokerCleanRead("racional", payload.read_at);
   out.clean_through = brokerCleanThrough("racional");
   return out;

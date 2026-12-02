@@ -84,70 +84,11 @@ export type RacionalScrapedRow = {
 };
 
 /**
- * One entry of Racional's dividends API, normalized.
- *
- * Verified live 2026-09-21: `{ id: "div_NI.<uuid>_SOXX_<ISO>", assetId: "SOXX", DIV: 2.75,
- * DIVTAX: -0.41, amount: 2.34, amountUSD: 2.34, executionDate, isInterest, isRebateInterest,
- * isUSDDividend, … }` — `DIV` is the gross dividend, `DIVTAX` the (negative) US withholding,
- * `amount` the net the wallet received. The list row prints the net.
+ * A dividend row's own record, normalized: gross, the US withholding and the net the wallet
+ * received (the list row prints the net). Rows staged from 2026-09-23 to 2026-11-18 took it from
+ * Racional's dividends API; since the 2026-11 rebuild it comes from the row's detail answer.
  */
 export type RacionalScrapedDividend = BrokerDividend;
-
-function finiteNumber(value: unknown, field: string, id: string): number {
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n)) {
-    throw new Error(`Racional dividends API: entry ${id} has no numeric ${field} (got ${JSON.stringify(value)})`);
-  }
-  return n;
-}
-
-/**
- * Parse the raw `/users/movements/dividends` response (`{ dividends: [...] }`).
- *
- * Fail-fast on any shape change: the breakdown feeds the tax record, so an entry with a missing
- * field must surface as a failed step, never as a dividend silently imported without its tax.
- * A non-USD dividend is unmapped (the ledger's Racional cash side is USD) and throws too.
- */
-export function racionalApiDividendsFromResponse(body: unknown): RacionalScrapedDividend[] {
-  const list = (body as { dividends?: unknown } | null)?.dividends;
-  if (!Array.isArray(list)) {
-    throw new Error("Racional dividends API: response has no `dividends` array — the endpoint shape changed");
-  }
-  return list.map((raw) => {
-    const entry = raw as Record<string, unknown>;
-    const id = String(entry.id ?? "").trim();
-    if (!id) throw new Error("Racional dividends API: entry without an id");
-    const assetId = String(entry.assetId ?? "").trim().toUpperCase();
-    if (!assetId) throw new Error(`Racional dividends API: entry ${id} has no assetId`);
-    if (entry.isUSDDividend !== true) {
-      throw new Error(`Racional dividends API: entry ${id} is not a USD dividend — map its currency before importing`);
-    }
-    const executionDate = String(entry.executionDate ?? "").trim();
-    if (!/^\d{4}-\d{2}-\d{2}T/.test(executionDate)) {
-      throw new Error(`Racional dividends API: entry ${id} has no ISO executionDate (got ${JSON.stringify(entry.executionDate)})`);
-    }
-    const gross = finiteNumber(entry.DIV, "DIV", id);
-    const withholding = -finiteNumber(entry.DIVTAX, "DIVTAX", id);
-    const net = finiteNumber(entry.amount, "amount", id);
-    if (withholding < -0.005) {
-      throw new Error(`Racional dividends API: entry ${id} has a positive DIVTAX (${entry.DIVTAX}) — a refund is unmapped`);
-    }
-    if (Math.abs(gross - withholding - net) > 0.015) {
-      throw new Error(
-        `Racional dividends API: entry ${id} does not add up (DIV ${gross} + DIVTAX ${-withholding} ≠ amount ${net})`
-      );
-    }
-    return {
-      id,
-      asset_id: assetId,
-      gross,
-      withholding: Math.max(0, withholding),
-      net,
-      execution_date: executionDate,
-      is_interest: entry.isInterest === true || entry.isRebateInterest === true,
-    };
-  });
-}
 
 /**
  * `.movement-type` class → kind. Verified live for these three; anything else falls back to the
@@ -556,11 +497,4 @@ function decodeRacionalRow(row: RacionalScrapedRow): RacionalMovement {
     dividend,
     incomplete: incompleteReason(kind, row, detail, ticker),
   };
-}
-
-/** Newest first, matching the app's own ordering (the incremental crawl relies on it). */
-export function sortRacionalMovementsNewestFirst(
-  movements: readonly RacionalMovement[]
-): RacionalMovement[] {
-  return [...movements].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 }

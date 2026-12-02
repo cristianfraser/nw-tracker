@@ -16,7 +16,6 @@ import {
   BILL_LINK_REJECTIONS_SQL,
   BILL_LINKS_SQL,
   billLinkPurchaseKey,
-  deleteAutoBillLinks,
   deleteBillLinkOfEntry,
   insertBillLink,
   insertBillRejection,
@@ -236,11 +235,6 @@ export function findAmountMatchCandidates(
   );
 }
 
-export type DropInvalidRealEstateLinksResult = {
-  removedOutsideWindow: number;
-  removedOrphan: number;
-};
-
 export type InvalidRealEstateLink = {
   expense_entry_id: number;
   purchase_key: string;
@@ -249,8 +243,7 @@ export type InvalidRealEstateLink = {
 
 /**
  * Links that no longer hold: the purchase is not an eligible gastos line any more, or its month
- * left the bill's +0..+2 window. Read-only — the page shows them; only an explicit run of
- * `dropInvalidRealEstateExpenseLinks` (the reconcile script) deletes.
+ * left the bill's +0..+2 window. Read-only — the page shows them.
  */
 export function findInvalidRealEstateExpenseLinks(
   expectations: readonly ExpenseExpectationRow[],
@@ -272,48 +265,6 @@ export function findInvalidRealEstateExpenseLinks(
     }
   }
   return out;
-}
-
-/** Remove the links `findInvalidRealEstateExpenseLinks` reports (no rejection row). Explicit runs only. */
-export function dropInvalidRealEstateExpenseLinks(
-  expectations: readonly ExpenseExpectationRow[],
-  gastosLines: readonly FlowCcExpenseLineRow[],
-  existingLinks: ReadonlyMap<number, RealEstateLinkRow>
-): DropInvalidRealEstateLinksResult {
-  const invalid = findInvalidRealEstateExpenseLinks(expectations, gastosLines, existingLinks);
-  db.transaction(() => {
-    for (const l of invalid) deleteBillLinkOfEntry(l.expense_entry_id);
-  })();
-  return {
-    removedOutsideWindow: invalid.filter((l) => l.problem === "outside_window").length,
-    removedOrphan: invalid.filter((l) => l.problem === "missing_purchase").length,
-  };
-}
-
-export type ReconcileRealEstateLinksResult = DropInvalidRealEstateLinksResult & {
-  clearedAutoLinks: number;
-  autoLinked: number;
-};
-
-/** Drop stale links, optionally clear auto links, then auto-link unlinked slots. */
-export function reconcileRealEstateExpenseLinks(opts?: {
-  resetAutoLinks?: boolean;
-}): ReconcileRealEstateLinksResult {
-  let clearedAutoLinks = 0;
-  if (opts?.resetAutoLinks) {
-    clearedAutoLinks = deleteAutoBillLinks();
-  }
-
-  const expectations = listRealEstateExpectations();
-  const gastosLines = loadGastosLinesForRealEstateMatching();
-  const dropped = dropInvalidRealEstateExpenseLinks(
-    expectations,
-    gastosLines,
-    loadExistingLinks()
-  );
-  const newLinks = runAutoLinkPass(expectations, gastosLines, loadExistingLinks());
-  persistAutoLinks(newLinks);
-  return { ...dropped, clearedAutoLinks, autoLinked: newLinks.length };
 }
 
 export function runAutoLinkPass(

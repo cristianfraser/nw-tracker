@@ -32,7 +32,6 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "migrationHooks/openBucketPerCurrency400.ts": "raw: migration 400 hook (open-bucket lines moved to the bucket of their currency)",
   "migrationHooks/movedCardLineEvidence401.ts": "raw: migration 401 hook (restates the moved lines' evidence and flows)",
   "ccOpenWebPasteRepair.ts": "raw: a moved bucket line's currency (the bucket of its currency)",
-  "flows/flowFirstSeenWindowRepair.ts": "raw: the arrival-stamp repair (which flows record only statement cuota lines)",
   "migrationHooks/statementLineAmount319.ts": "raw: migration 319 hook (rebuilds the line table with amount + currency; was under cards/)",
   "ccAnnulledPurchases.ts": "raw: snapshots a bucket line by id into an annulled purchase before its line is deleted",
   "ccAnnulmentWriters.ts": "raw: a bucket line's cuota tag, and the statement line an annulment's flow folds into",

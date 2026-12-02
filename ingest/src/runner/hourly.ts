@@ -1,6 +1,6 @@
 import type { BankProductSummaryFetchStep, IngestRunRequest, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
 import { runLiderFetchAndImport } from "./liderState.js";
-import { applyOrReport, runMetlifeRead } from "./nightly.js";
+import { applyStep, runMetlifeRead } from "./nightly.js";
 import { ingest, serverTask, type StepRunner } from "./steps.js";
 
 /**
@@ -14,8 +14,6 @@ import { ingest, serverTask, type StepRunner } from "./steps.js";
 
 export type HourlyOptions = {
   dryRun: boolean;
-  fintualApply: boolean;
-  racionalApply: boolean;
   santanderFetch: IngestRunRequest["santander_fetch"];
   /** A reason to decline the requested bank fetch, or null to go ahead (`santanderVeto`). */
   santanderVeto: () => string | null;
@@ -124,14 +122,14 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
     if (differs) await x.step("CC bank cupo check (balance poll)", serverTask("cc_bank_cupo_check", "--recheck"));
     else if (liderRead) await x.step("CC bank cupo check (Lider BCI)", serverTask("cc_bank_cupo_check"));
     if (beMsgs > 0) {
-      await applyOrReport(x, "Fintual e-mail movements", "import:fintual-emails", o.fintualApply);
-      await applyOrReport(x, "Racional e-mail movements", "import:racional-emails", o.racionalApply);
+      await applyStep(x, "Fintual e-mail movements", "import:fintual-emails");
+      await applyStep(x, "Racional e-mail movements", "import:racional-emails");
     } else {
       x.note("=== Fintual e-mail movements (skipped — no new broker mail)");
       x.note("=== Racional e-mail movements (skipped — no new broker mail)");
     }
     if (fdSaved > 0) {
-      await applyOrReport(x, "Fintual Acciones dividend breakdowns", "import:fintual-acciones", o.fintualApply);
+      await applyStep(x, "Fintual Acciones dividend breakdowns", "import:fintual-acciones");
     } else {
       x.note("=== Fintual Acciones dividend breakdowns (skipped — no new document)");
     }
@@ -180,10 +178,9 @@ export async function runHourly(x: StepRunner, o: HourlyOptions): Promise<Hourly
 
   // Every hour: the Fintual dollar wallet's cash interest, which no mail announces (one /gql
   // request); a credit is in the ledger within the hour it posts.
-  const wallet =
-    o.dryRun || !o.fintualApply
-      ? await x.step(`Fintual wallet interest (${o.dryRun ? "dry run" : "report only"})`, ingest("import:fintual-wallet"))
-      : await x.step("Fintual wallet interest (apply)", ingest("import:fintual-wallet", "--apply"));
+  const wallet = o.dryRun
+    ? await x.step("Fintual wallet interest (dry run)", ingest("import:fintual-wallet"))
+    : await x.step("Fintual wallet interest (apply)", ingest("import:fintual-wallet", "--apply"));
   const walletInterest = wallet.result.inserted ?? 0;
 
   const activity =

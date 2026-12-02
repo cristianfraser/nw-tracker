@@ -88,17 +88,14 @@ export async function runRequestedRun(
   const startedAt = new Date().toISOString();
   try {
     x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0})`);
-    const shared = { dryRun, fintualApply: gates.fintualApply, racionalApply: gates.racionalApply };
+    const shared = { dryRun };
     const result =
       request.kind === "nightly"
         ? {
             ...(await runNightly(x, {
               ...shared,
-              statementJsonApply: gates.statementJsonApply,
               afpUnoFetch: request.afp_uno_fetch,
-              afpUnoApply: gates.afpUnoApply,
               afcFetch: request.afc_fetch,
-              afcApply: gates.afcApply,
               payslips: request.payslips,
               metlifeRead: request.metlife_read,
             })),

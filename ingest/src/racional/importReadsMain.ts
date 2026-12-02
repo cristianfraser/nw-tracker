@@ -11,8 +11,7 @@
  * staged and is sent again next run — one read never blocks the ones after it.
  *
  * Exit status: non-zero when a read cannot be decoded (an unmapped kind, a changed API shape) or
- * the server reports a problem (a blocked row, a ledger disagreement, a dividend with no ledger
- * row) — data errors that must reach the run's notification.
+ * the server reports a problem (a blocked row, a ledger disagreement) — data errors that must reach the run's notification.
  */
 import path from "node:path";
 import { brokerMovementsKind, type BrokerMovementsApplyDetails } from "nw-tracker-contracts";
@@ -34,7 +33,7 @@ async function main(): Promise<number> {
   let failed = 0;
   let cleanThrough: string | null = null;
   for (const read of reads) {
-    const name = path.basename(read.movements_file ?? read.dividends_file!);
+    const name = path.basename(read.movements_file);
     let decoded;
     try {
       decoded = decodeStagedRacionalRead(read);
@@ -49,7 +48,6 @@ async function main(): Promise<number> {
         broker: "racional",
         read_at: read.read_at,
         movements: decoded.movements,
-        dividends: decoded.dividends,
       });
       const result = await client.send(brokerMovementsKind, payload, { channel: "web_session", ref: name, fetched_at: read.read_at }, { dryRun: !apply });
       details = result.details as BrokerMovementsApplyDetails;
@@ -58,16 +56,10 @@ async function main(): Promise<number> {
       return 1;
     }
 
-    console.log(`\n${read.stamp}: ${decoded.movements?.length ?? "no"} listed movement(s), ${decoded.dividends?.length ?? "no"} API dividend(s)`);
+    console.log(`\n${read.stamp}: ${decoded.movements.length} listed movement(s)`);
     for (const m of details.movements) {
       const units = m.units ? ` · ${m.units} units` : "";
       console.log(`  ${m.occurred_on}  ${m.kind.padEnd(16)} ${String(m.amount).padStart(12)} ${m.currency}  ${m.legs}${units}  [${m.state}]${m.detail ? ` ${m.detail}` : ""}`);
-    }
-    for (const d of details.dividends) {
-      console.log(
-        `  ${d.chile_ymd}  ${d.asset_id.padEnd(8)} gross ${d.gross.toFixed(2)} − tax ${d.withholding.toFixed(2)} = net ${d.net.toFixed(2)} usd  ` +
-          `[${d.state}${d.movement_id != null ? ` → movement ${d.movement_id}` : ""}]${d.detail ? ` ${d.detail}` : ""}`
-      );
     }
     if (details.movements_blocked) console.log("  → the list was NOT imported: nothing from it is written and the cursor does not move past it");
     if (apply) console.log(`  → ${details.inserted} inserted, ${details.duplicates} already present, ${details.breakdowns_written} dividend breakdown(s) written`);
@@ -76,7 +68,7 @@ async function main(): Promise<number> {
     cleanThrough = details.clean_through;
 
     if (!apply) continue;
-    if (decoded.movements != null && !details.movements_blocked && decoded.first_row_key && read.movements_file) {
+    if (!details.movements_blocked && decoded.first_row_key) {
       if (advanceRacionalCrawlCursor({ last_row_key: decoded.first_row_key, read_file: path.basename(read.movements_file) }, new Date().toISOString())) {
         console.log(`  → crawl cursor: ${decoded.first_row_key}`);
       }

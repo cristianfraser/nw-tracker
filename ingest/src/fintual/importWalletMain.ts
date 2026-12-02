@@ -27,7 +27,7 @@ async function main(): Promise<number> {
   }
   let details: BrokerMovementsApplyDetails;
   try {
-    const payload = brokerMovementsKind.payload.parse({ broker: "fintual", read_at: readAt, movements, dividends: null });
+    const payload = brokerMovementsKind.payload.parse({ broker: "fintual", read_at: readAt, movements });
     const result = await ingestClient().send(
       brokerMovementsKind,
       payload,

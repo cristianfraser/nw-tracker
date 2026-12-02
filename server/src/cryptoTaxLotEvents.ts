@@ -63,7 +63,7 @@ export function cryptoTaxLotEventsFromRows(
     let amount = Math.abs(r.amount);
     if (fees.policy === "excluded" && TRADE_KINDS.has(kind)) {
       const detail = fees.details.get(r.id);
-      if (!detail) throw new Error(`Crypto tax lots: trade ${r.id} (${kind}) has no exchange record — run import-buda-trade-details`);
+      if (!detail) throw new Error(`Crypto tax lots: trade ${r.id} (${kind}) has no exchange record — the importer that writes a trade must record its exchange details`);
       const fee = cryptoTradeFeeClp(detail, r.amount, units);
       amount = acquires ? amount - fee : amount + fee;
     }

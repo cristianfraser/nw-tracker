@@ -6,7 +6,7 @@
  *   npm run service -w nw-tracker-ingest
  *
  * `INGEST_SERVICE_PORT` (default `DEFAULT_INGEST_SERVICE_PORT`); `SERVER_URL` / `INGEST_TOKEN` as for every ingest command.
- * The run gates (`runner/runGates.ts`: `INGEST_RUN_DRY`, the `NW_TRACKER_*_APPLY` switches) are read once, here.
+ * The run gate (`runner/runGates.ts`: `INGEST_RUN_DRY`) is read once, here.
  */
 import { DEFAULT_INGEST_SERVICE_PORT } from "nw-tracker-contracts";
 import { log } from "../log.js";

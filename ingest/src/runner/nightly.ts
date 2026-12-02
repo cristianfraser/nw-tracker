@@ -10,16 +10,8 @@ import { ingest, serverTask, type StepOutcome, type StepRunner } from "./steps.j
 
 export type NightlyOptions = {
   dryRun: boolean;
-  /** NW_TRACKER_STATEMENT_JSON_APPLY=1: write the facturaciones no PDF owns. */
-  statementJsonApply: boolean;
-  /** NW_TRACKER_FINTUAL_APPLY=1: Fintual mail movements and Acciones breakdowns write. */
-  fintualApply: boolean;
-  /** NW_TRACKER_RACIONAL_APPLY=1: Racional mail movements and the crawl import write. */
-  racionalApply: boolean;
   /** The server's request to read AFP UNO's certificates tonight, and why; null = not tonight. */
   afpUnoFetch: { reason: string } | null;
-  /** NW_TRACKER_AFP_UNO_APPLY=1: the certificates' missing rows are written. */
-  afpUnoApply: boolean;
   /**
    * The server's request to read the AFC (balance + certificate) tonight, and why; null = not
    * tonight — unless a cartola mail was staged this run, which is read whatever the server said.
@@ -27,8 +19,6 @@ export type NightlyOptions = {
    * the step when the certificate still lacks it.
    */
   afcFetch: { reason: string; expected_period?: string | null; overdue?: boolean } | null;
-  /** NW_TRACKER_AFC_APPLY=1: the certificate's missing contributions and the cartolas' true-ups are written. */
-  afcApply: boolean;
   /** The server's request to import the payslips tonight (reading the payroll portal first when
    *  `fetch`, for `period`), and why; null = not tonight — unless a payslip mail was staged this
    *  run, which is imported whatever the server said. */
@@ -146,10 +136,10 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   } else {
     await x.step("fetch broker e-mail", ingest("fetch:emails"));
     await x.step("broker e-mail check", ingest("check:broker-emails"));
-    await applyOrReport(x, "Fintual e-mail movements", "import:fintual-emails", o.fintualApply);
-    await applyOrReport(x, "Fintual Acciones dividend breakdowns", "import:fintual-acciones", o.fintualApply);
-    await applyOrReport(x, "Fintual wallet interest", "import:fintual-wallet", o.fintualApply);
-    const racionalMail = await applyOrReport(x, "Racional e-mail movements", "import:racional-emails", o.racionalApply);
+    await applyStep(x, "Fintual e-mail movements", "import:fintual-emails");
+    await applyStep(x, "Fintual Acciones dividend breakdowns", "import:fintual-acciones");
+    await applyStep(x, "Fintual wallet interest", "import:fintual-wallet");
+    const racionalMail = await applyStep(x, "Racional e-mail movements", "import:racional-emails");
     racionalNeeded = racionalMail.result.read_brokers?.includes("racional") ?? false;
   }
 
@@ -159,7 +149,7 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   } else if (racionalNeeded) {
     x.note("e-mail reported new Racional activity — fetching");
     await x.step("fetch Racional", ingest("fetch:racional"));
-    await applyOrReport(x, "Racional movements", "import:racional-movements", o.racionalApply);
+    await applyStep(x, "Racional movements", "import:racional-movements");
   } else {
     x.note("=== Racional (skipped — no e-mail said anything moved)");
   }
@@ -171,8 +161,7 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
     x.note(`=== (dry run) skipping fetch:afp-uno (${o.afpUnoFetch.reason})`);
   } else {
     x.note(`AFP UNO: ${o.afpUnoFetch.reason}`);
-    if (o.afpUnoApply) await x.step("AFP UNO (apply)", ingest("fetch:afp-uno", "--apply"));
-    else await x.step("AFP UNO (report only)", ingest("fetch:afp-uno"));
+    await x.step("AFP UNO (apply)", ingest("fetch:afp-uno", "--apply"));
   }
 
   // 5b′. The AFC, when the server expects a contribution (from the 14th after a payroll month
@@ -186,10 +175,10 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
     x.note(`=== (dry run) skipping fetch:afc (${afcFetch.reason})`);
   } else {
     x.note(`AFC: ${afcFetch.reason}`);
-    const args = [...(o.afcApply ? ["--apply"] : [])];
+    const args = ["--apply"];
     if (afcFetch.expected_period) args.push(`--expect=${afcFetch.expected_period}`);
     if (afcFetch.overdue) args.push("--overdue");
-    await x.step(o.afcApply ? "AFC (apply)" : "AFC (report only)", ingest("fetch:afc", ...args));
+    await x.step("AFC (apply)", ingest("fetch:afc", ...args));
   }
 
   // 5c. Payslips, when the server asks — the portal from the 1st through the 15th for last month's
@@ -214,8 +203,8 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
     await x.step("import payslips", ingest("import:payroll-liquidaciones", "--no-strict"));
   }
 
-  // 6. Statement JSON: cross-check, and (when enabled) write the facturaciones no PDF owns.
-  if (o.dryRun || !o.statementJsonApply) {
+  // 6. Statement JSON: cross-check, and write the facturaciones no PDF owns.
+  if (o.dryRun) {
     await x.step("Santander statements (report only)", ingest("import:santander-statements"));
   } else {
     await x.step("Santander statements (apply)", ingest("import:santander-statements", "--apply"));
@@ -224,9 +213,9 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   return { santander, lider };
 }
 
-/** `<label> (apply)` with `--apply`, or `<label> (report only)`. */
-export function applyOrReport(x: StepRunner, label: string, script: string, apply: boolean): Promise<StepOutcome> {
-  return apply ? x.step(`${label} (apply)`, ingest(script, "--apply")) : x.step(`${label} (report only)`, ingest(script));
+/** `<label> (apply)`: the command with `--apply`. */
+export function applyStep(x: StepRunner, label: string, script: string): Promise<StepOutcome> {
+  return x.step(`${label} (apply)`, ingest(script, "--apply"));
 }
 
 /**

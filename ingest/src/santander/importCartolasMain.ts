@@ -7,24 +7,16 @@
  *
  * Flags: --dry-run (report only), --force-reimport (re-import periods already imported),
  * --skip-pdf-parse (read the parsers' last JSON), --only-pdf=a.pdf,b.pdf; cuenta corriente also
- * --xlsx-only, --only-xlsx=a.xlsx,b.xlsx, --dir=<xlsx dir>. To start an account's cartola ledger
- * over, wipe it on the server first (`npm run wipe:cartola-ledger -w nw-tracker-server`).
+ * --xlsx-only, --only-xlsx=a.xlsx,b.xlsx, --dir=<xlsx dir>.
  *
  * `--only-xlsx=` / `--only-pdf=` with an empty list send none of that format; without the flag a
  * full scan sends every document on disk (the explicit cross-check of history).
- *
- * `--write-payload=<file>`: the readers run and the validated `bank_account.statements` payload is
- * written to that file as JSON — nothing is sent and the pending list is left as it is (the input
- * of `server/scripts/rebuild-checking-ledger-from-cartolas.ts --payload=`). Exits non-zero when a
- * document could not be read (it is in the payload's `unreadable`, which the rebuild ignores).
  *
  * Exit status: non-zero when a cartola could not be read or imported, or the server refused one
  * (the ledger does not agree with it, or it states a month on file differently): each reason is a
  * step problem, listed in the run's notification. Such a cartola stays pending
  * (`cartolaPending.ts`) and the inbox pipeline sends it again on every run until it imports.
  */
-import fs from "node:fs";
-import path from "node:path";
 import { bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { listCartolaPdfs, readCheckingCartolas, readCuentaVistaCartolas, statementsTheContractTakes } from "./cartolas.js";
@@ -55,11 +47,6 @@ async function main(): Promise<number> {
     return 2;
   }
   const dryRun = flag("dry-run");
-  const writePayload = argv.find((a) => a.startsWith("--write-payload="))?.slice("--write-payload=".length);
-  if (writePayload === "") {
-    console.error("--write-payload= names a file");
-    return 2;
-  }
   const onlyXlsx = list("only-xlsx");
   const onlyPdf = list("only-pdf");
   const raw =
@@ -81,13 +68,6 @@ async function main(): Promise<number> {
     statements: read.statements,
     unreadable: read.unreadable,
   });
-  if (writePayload != null) {
-    const out = path.resolve(writePayload);
-    fs.writeFileSync(out, `${JSON.stringify(payload, null, 2)}\n`);
-    console.log(`wrote ${payload.statements.length} statement(s) to ${out}; nothing sent`);
-    for (const u of payload.unreadable) console.error(`  UNREADABLE ${u.document}: ${u.error}`);
-    return payload.unreadable.length > 0 ? 1 : 0;
-  }
   // The documents this run asked for: a format without its `--only-…` list is read in full (the
   // PDFs not at all with `--xlsx-only`).
   const pdfRead = account === "cuenta-vista" || !flag("xlsx-only");

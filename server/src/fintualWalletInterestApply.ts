@@ -28,7 +28,6 @@ export function applyFintualWalletRead(payload: BrokerMovementsPayload): BrokerM
     movements_blocked: false,
     inserted: 0,
     duplicates: 0,
-    dividends: [],
     breakdowns_written: 0,
     problems,
     clean: false,
