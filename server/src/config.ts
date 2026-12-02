@@ -60,7 +60,7 @@ export type ServerConfig = {
     streamUrl: string;
     flushGapMs: number;
   };
-  dbBackup: { enabled: boolean; keep: number; dir: string | null; dirKeep: number };
+  dbBackup: { enabled: boolean; keep: number; dir: string | null; dirKeep: number; dirMonthly: boolean };
   cacheWarm: boolean;
   /** The nightly demo-market publish (`demoMarketPublishJob.ts`); also needs `DEMO_MARKET_PUBLISH_TOKEN`. */
   demoMarketPublish: boolean;
@@ -235,6 +235,7 @@ export function parseServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
       keep: positiveInteger(env, "DB_BACKUP_KEEP", 30),
       dir: text(env, "DB_BACKUP_DIR"),
       dirKeep: positiveInteger(env, "DB_BACKUP_DIR_KEEP", 60),
+      dirMonthly: flag("DB_BACKUP_DIR_MONTHLY", true),
     },
     cacheWarm: flag("CACHE_WARM_ENABLED", true),
     // Never on the demo itself, whatever the flag says: it is what the demo reads.

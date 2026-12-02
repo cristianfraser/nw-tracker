@@ -36,6 +36,13 @@ describe("planSnapshotRetention", () => {
     ]);
   });
 
+  it("keeps nothing before the daily window without monthly snapshots", () => {
+    const plan = planSnapshotRetention(names, "2026-11-09", 3, { monthly: false });
+    expect(plan.keep).toEqual(["20261108-004800-auto-daily.db", "20261109-122910-before-deploy-aaaa0004.db"]);
+    expect(plan.prune).toContain("20261011-004800-auto-daily.db");
+    expect(plan.prune).toContain("20260930-230000-before-deploy-aaaa0002.db");
+  });
+
   it("leaves a file that is not a stamped snapshot out of both lists", () => {
     const plan = planSnapshotRetention(names, "2026-11-09", 30);
     expect([...plan.keep, ...plan.prune]).not.toContain("notes.txt");

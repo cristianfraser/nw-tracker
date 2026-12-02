@@ -24,6 +24,8 @@ import { hasOpenAppMessage, insertAppMessage, pruneAppMessages, resolveAppMessag
  *                           must exist: a volume that is not mounted is an error, never recreated on
  *                           the local disk.
  * - `DB_BACKUP_DIR_KEEP`  — the daily window for `DB_BACKUP_DIR` (default 60 days).
+ * - `DB_BACKUP_DIR_MONTHLY` — off keeps nothing in `DB_BACKUP_DIR` before that window (default on: one
+ *                           per month before it), for a folder meant to hold only the last few days.
  */
 
 const CHECK_INTERVAL_MS = 60 * 60_000;
@@ -32,9 +34,14 @@ const AUTO_LABEL = "auto-daily";
 let lastBackupChileYmd: string | null = null;
 
 /** Deletes the snapshots in `dir` the retention rule does not keep; returns what went. */
-export function pruneDbSnapshots(dir: string | undefined, dailyDays: number, todayYmd = chileCalendarTodayYmd()): string[] {
+export function pruneDbSnapshots(
+  dir: string | undefined,
+  dailyDays: number,
+  todayYmd = chileCalendarTodayYmd(),
+  monthly = true,
+): string[] {
   const snapshots = listDbSnapshots(dir);
-  const plan = planSnapshotRetention(snapshots.map((s) => path.basename(s.path)), todayYmd, dailyDays);
+  const plan = planSnapshotRetention(snapshots.map((s) => path.basename(s.path)), todayYmd, dailyDays, { monthly });
   const byName = new Map(snapshots.map((s) => [path.basename(s.path), s.path]));
   for (const name of plan.prune) {
     const file = byName.get(name)!;
@@ -50,7 +57,13 @@ export function pruneDbSnapshots(dir: string | undefined, dailyDays: number, tod
  * prunes that folder. The folder must exist (`DB_BACKUP_DIR` names another volume or a synced
  * folder; creating it would put the "second" copy on the local disk when the volume is missing).
  */
-export function copySnapshotToDir(snapshotPath: string, dir: string, dirKeep: number, todayYmd = chileCalendarTodayYmd()): string {
+export function copySnapshotToDir(
+  snapshotPath: string,
+  dir: string,
+  dirKeep: number,
+  todayYmd = chileCalendarTodayYmd(),
+  dirMonthly = true,
+): string {
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
     throw new Error(`DB_BACKUP_DIR ${dir} does not exist (is the volume mounted?)`);
   }
@@ -66,7 +79,7 @@ export function copySnapshotToDir(snapshotPath: string, dir: string, dirKeep: nu
     throw e;
   }
   console.log(`db-backup: secondary copy ${dest}`);
-  for (const pruned of pruneDbSnapshots(dir, dirKeep, todayYmd)) console.log(`db-backup: pruned secondary ${pruned}`);
+  for (const pruned of pruneDbSnapshots(dir, dirKeep, todayYmd, dirMonthly)) console.log(`db-backup: pruned secondary ${pruned}`);
   return dest;
 }
 
@@ -129,10 +142,10 @@ export async function backupTick(opts?: { destDir?: string }): Promise<void> {
     reportBackupFailure(DB_BACKUP_FAILED_TITLE, DB_BACKUP_CONDITION_KEY, errorText(e));
     return;
   }
-  const { dir, dirKeep, keep } = serverConfig().dbBackup;
+  const { dir, dirKeep, dirMonthly, keep } = serverConfig().dbBackup;
   if (dir) {
     try {
-      copySnapshotToDir(snapshotPath, dir, dirKeep, today);
+      copySnapshotToDir(snapshotPath, dir, dirKeep, today, dirMonthly);
       resolveAppMessages(DB_BACKUP_SECONDARY_CONDITION_KEY);
     } catch (e) {
       reportBackupFailure(DB_BACKUP_SECONDARY_FAILED_TITLE, DB_BACKUP_SECONDARY_CONDITION_KEY, errorText(e));
