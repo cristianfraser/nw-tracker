@@ -36,7 +36,6 @@ import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import { db } from "./db.js";
-import { LISTING_SOURCE_KINDS_SQL } from "./ccStatementSourceKind.js";
 
 import { ccJsonStatementLineBaseKey, ccSha1Hex16, dedupeKeysByOccurrence } from "./ccDedupeKey.js";
 import {
@@ -348,7 +347,7 @@ export function secondaryStatementIsStaleEcho(
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND s.currency = ? AND l.currency = s.currency AND l.amount IS NOT NULL
-         AND s.source_kind NOT IN ${LISTING_SOURCE_KINDS_SQL}
+         AND s.source_kind != 'listing_open'
          AND s.statement_date != ?`
     )
     .all(accountId, currency, padCcStatementDate(statementDate)) as {

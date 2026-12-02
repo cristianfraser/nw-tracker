@@ -131,7 +131,7 @@ const selLineFacts = db.prepare<[number, number]>(
  *    listing row's figures (`bucketLineMatchesFeedLine`, the feed-mirror window) takes it.
  * The earlier arrival's assignments win in a fold onto a row on file (ties: the row's). An
  * annulment no single row stands for is left standing with its flow and reported. An annulment
- * whose flow is gone throws: since migration 380 the flow-delete triggers hold an annulment's flow.
+ * whose flow is gone throws: since migration 380 the flow-delete triggers hold an annulment's flow and a flow merge moves it.
  */
 export function settleRelistedAnnulments(
   accountId: number,

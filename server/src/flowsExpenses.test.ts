@@ -48,15 +48,18 @@ describe("resolveExpenseMonth", () => {
 });
 
 describe("flowsExpenses", () => {
-  const SRC_ADDITIONAL_FIXTURE = openWebPasteSourcePdf("2037-11", "clp");
+  const SRC_ADDITIONAL_FIXTURE = openWebPasteSourcePdf("2037-09", "clp");
 
   function cleanupAdditionalFixture(): void {
-    db.prepare(
-      `DELETE FROM cc_statement_lines WHERE statement_id IN (
-         SELECT id FROM cc_statements WHERE source_pdf = ?
-       )`
-    ).run(SRC_ADDITIONAL_FIXTURE);
-    db.prepare(`DELETE FROM cc_statements WHERE source_pdf = ?`).run(SRC_ADDITIONAL_FIXTURE);
+    const accountId = getVitestSantanderCcMasterAccountId();
+    if (accountId != null) {
+      db.prepare(
+        `DELETE FROM cc_statement_lines WHERE statement_id IN (
+           SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?
+         )`
+      ).run(accountId, SRC_ADDITIONAL_FIXTURE);
+      db.prepare(`DELETE FROM cc_statements WHERE account_id = ? AND source_pdf = ?`).run(accountId, SRC_ADDITIONAL_FIXTURE);
+    }
     // Unique purchase rows (and notes) are keyed by purchase_key; delete any that reference our parser row ids.
     db.prepare(
       `DELETE FROM flow_notes

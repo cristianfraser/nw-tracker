@@ -314,8 +314,7 @@ script is written then.
    option and result types; the `replaceLedger` option on `cards/statementLinePlanApply.ts` and
    `cards/lineWrites.ts`; `ccLedgerRebuildKeepsPlans.test.ts`; `server/scripts/import-cc-parsed-to-db.ts`
    and the `import:cc-parsed` entries in the root and server `package.json`. Evidence: every live
-   caller passes `replaceLedger: false`; only that script and that test set it. Check
-   `scripts/lib/ccParsedCommaCsv.ts` for remaining callers before deleting it.
+   caller passes `replaceLedger: false`; only that script and that test set it. (`scripts/lib/ccParsedCommaCsv.ts` is deleted.)
 10. The `full` flag (from-scratch pass): it only bypasses the fingerprint skip in
     `ccParsedStatementsApply.ts` (~137). Remove it from `ApplyParsedCcStatementsOptions`, the contract
     (`cardParsedStatements.ts`) and ingest (`parsedStatements.ts`, `importParsedStatementsMain.ts`,
@@ -413,8 +412,8 @@ path for batch kind `cc_santander_fetch` only. Where the code differs from the d
   credits, plan prepayments (rows flagged `plan_prepayment`, lines registered in
   `cc_plan_prepayments`) and planted payments pair by exact key only. A prepayment row is inserted (it
   is a normal bucket line, `.claude/rules/cards.md` «A plan the bank prepaid»), not a named skip as the
-  row-side list above says. Pass 5 never takes a line under a plan. A line of an older paste
-  (`listing_other`) is a closed document: a row holding its key is a `statement_line` skip.
+  row-side list above says. Pass 5 never takes a line under a plan. A row of a closed
+  statement holding the key is a `statement_line` skip (there is no `listing_other` kind any more).
 - *Still wave 2:* planted payments (`replacePlantedPaymentLinesFromImport`) and recurring pending
   (`planRecurringPendingReplacement`) stay bucket passes; the planner leaves their lines to them.
 - *Feed close.* `applyFeedClose` no longer moves lines by key on this path: the restate moves the

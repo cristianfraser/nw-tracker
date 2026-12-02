@@ -737,7 +737,7 @@ describe("annulled purchases: the writers", () => {
     const { result } = importStatementOnFile(accountId, [stmt]);
     expect(result.keep_rows.annulments_credited).toEqual([annulled[0]!.id]);
     expect(annulments()[0]).toMatchObject({ bank_credit: 1, annulled_on: "2026-09-15" });
-    // Only the purchase leg: the credit line is the refund.
+    // The annulled walk holds the purchase leg until the credit's day (annulled_on), then drops it.
     expect([...annulledOwedAtYmd(accountId, "2026-09-06")]).toEqual([["clp", 7_000]]);
     expect(annulledOwedAtYmd(accountId, "2026-09-15").size).toBe(0);
   });

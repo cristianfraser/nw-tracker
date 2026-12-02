@@ -109,6 +109,7 @@ export function ensureFlowForKey(key: string, dbHandle: Database = db): number {
     carryFlowEventTime(other, target, dbHandle);
     // A refund link on the folded flow follows it (the target's own link stays).
     moveCardRefundLinks(other, target, "to", dbHandle);
+    moveAnnulmentFlows(other, target, dbHandle);
     dbHandle.prepare(`DELETE FROM flows WHERE id = ? AND legacy_key IS NULL`).run(other);
   }
   dbHandle.prepare(`UPDATE flows SET legacy_key = ? WHERE id = ?`).run(resolved.flowKey, target);
@@ -131,6 +132,15 @@ function moveCardRefundLinks(from: number, to: number, prefer: "from" | "to", db
   dbHandle.prepare(`DELETE FROM card_refund_links WHERE flow_id = ?`).run(from);
   dbHandle.prepare(`DELETE FROM card_refund_links WHERE flow_id = ? AND purchase_flow_id = ?`).run(to, from);
   dbHandle.prepare(`UPDATE card_refund_links SET purchase_flow_id = ? WHERE purchase_flow_id = ?`).run(to, from);
+}
+
+/**
+ * An annulled card purchase (migration 332) holds its flow: when the flow folds into another, the
+ * annulment names the survivor, or its `flow_id` would be set to NULL by the delete and the relist
+ * settle and the manual undo would throw. Every path that deletes a folded flow calls it first.
+ */
+function moveAnnulmentFlows(from: number, to: number, dbHandle: Database): void {
+  dbHandle.prepare(`UPDATE cc_annulled_purchases SET flow_id = ? WHERE flow_id = ?`).run(to, from);
 }
 
 function repointRow(row: FlowSourceRow, flowId: number, dbHandle: Database): void {
@@ -207,6 +217,7 @@ export function mergeFlowInto(from: number, to: number, prefer: "from" | "to", d
     dbHandle.prepare(`DELETE FROM flow_parts WHERE flow_id = ?`).run(from);
   }
   moveCardRefundLinks(from, to, prefer, dbHandle);
+  moveAnnulmentFlows(from, to, dbHandle);
   // A link that points at the merged flow (a deposit a purchase funded) points at the survivor.
   dbHandle.prepare(`UPDATE OR IGNORE flow_links SET counterpart_flow_id = ? WHERE counterpart_flow_id = ?`).run(to, from);
   carryFlowFirstSeen(from, to, dbHandle, arrival);

@@ -16,9 +16,6 @@ export const CC_STATEMENT_SOURCE_KINDS = [
 
 export type CcStatementSourceKind = (typeof CC_STATEMENT_SOURCE_KINDS)[number];
 
-/** SQL list of the bank-listing kinds, for `source_kind IN …` / `NOT IN …`. */
-export const LISTING_SOURCE_KINDS_SQL = "('listing_open')";
-
 /** The kind a source id names (for a record not stored yet; stored rows carry the column). */
 export function ccStatementSourceKindOf(sourcePdf: string | null | undefined): CcStatementSourceKind {
   const t = String(sourcePdf ?? "").trim();

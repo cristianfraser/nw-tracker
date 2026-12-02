@@ -3,7 +3,6 @@
  * keeps its previous version). The report is printed by the generate script.
  */
 import { checkDemoIncomeRegime } from "./incomeRegimes.js";
-import { LISTING_SOURCE_KINDS_SQL } from "../ccStatementSourceKind.js";
 import { foreignCashBalanceAt } from "../foreignCashAccounts.js";
 import type { EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
 import { db } from "../db.js";
@@ -599,7 +598,7 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
                 COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
                 COALESCE((SELECT SUM(l.cuota_amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
                 (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
-           FROM cc_statements s WHERE s.account_id = ? AND s.source_kind NOT IN ${LISTING_SOURCE_KINDS_SQL}`
+           FROM cc_statements s WHERE s.account_id = ? AND s.source_kind != 'listing_open'`
       )
       .all(cardId) as { id: number; statement_date: string; monto_facturado: number; charges: number; cuotas: number; lines: number }[];
     const story = ledger.statements.filter((s) => s.card === card.key);
