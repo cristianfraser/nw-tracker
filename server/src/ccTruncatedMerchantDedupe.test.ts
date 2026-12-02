@@ -4,9 +4,11 @@ import {
   isPendingAuthorizationOf,
   isTruncatedMerchantOf,
   planTruncatedMerchantDuplicateLines,
+  planTruncatedMerchantDuplicates,
   planTruncatedMerchantDuplicateRemoval,
 } from "./ccTruncatedMerchantDedupe.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
+import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import {
   ensureVitestCreditCardFixtures,
   getVitestSantanderCcMasterAccountId,
@@ -270,5 +272,152 @@ describe("planTruncatedMerchantDuplicateRemoval through the card-line funnel (we
     // short-name row is on another day, so the hook re-running after every write is safe.
     const again = planTruncatedMerchantDuplicateRemoval(accountId);
     expect(again.deleteLineIds).toEqual([]);
+  });
+});
+
+/** `2026-09-03` → the listing's `3/9/2026`. */
+function ddmmyyyy(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d}/${m}/${y}`;
+}
+
+describe("planTruncatedMerchantDuplicateRemoval: one to one, never a plan's line, never across listing types", () => {
+  let accountId = 0;
+  let bucketId = 0;
+  const ids: Record<string, number> = {};
+
+  function insertLine(key: string, merchant: string, date: string, amount: number, rawType: string): number {
+    const r = db
+      .prepare(
+        `INSERT INTO cc_statement_lines (
+           statement_id, transaction_date, merchant, amount, currency,
+           installment_flag, dedupe_key, parser_row_id, raw_line
+         ) VALUES (?, ?, ?, ?, 'clp', 0, ?, ?, ?)`
+      )
+      .run(bucketId, ddmmyyyy(date), merchant, amount, `vitest-one-to-one|${key}`, `vitest-one-to-one|${key}`, `${date} ${rawType} ${merchant} ${amount}`);
+    ids[key] = Number(r.lastInsertRowid);
+    return ids[key]!;
+  }
+
+  function convert(lineId: number, amount: number, date: string, merchant: string, canonical: string): void {
+    // A conversion leaves the line on the plan's flow.
+    createManualCcInstallmentPurchase(
+      accountId,
+      { purchase_date: date, total_amount: amount, currency: "clp", cuotas_totales: 12, merchant, card_group: "santander" },
+      { sourceLineId: lineId }
+    );
+    void canonical;
+  }
+
+  beforeAll(() => {
+    ensureVitestCreditCardFixtures();
+    const id = getVitestSantanderCcMasterAccountId();
+    if (id == null) throw new Error("vitest CC fixture master missing (NW_TRACKER_TEST_DB unset?)");
+    accountId = id;
+    wipeVitestCcFixtureData();
+    bucketId = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statements (
+             account_id, card_group, source_pdf, statement_date, card_last4, layout, currency
+           ) VALUES (?, 'santander', 'import:web-paste|open|2026-09|clp', '20/09/2026', '0000', 'compact', 'clp')`
+        )
+        .run(accountId).lastInsertRowid
+    );
+  });
+
+  afterAll(() => {
+    wipeVitestCcFixtureData();
+  });
+
+  it("the incident: converted twins re-listed reworded, plus a same-amount one-shot", () => {
+    // Two identical A purchases and two identical B purchases, cut at 15 chars, each converted to a plan.
+    insertLine("a1", "VITEST ONETOONE", "2026-09-03", 1000, "COMPRA NORMAL");
+    insertLine("a2", "VITEST ONETOONE", "2026-09-03", 1000, "COMPRA NORMAL");
+    insertLine("b1", "VITEST ONETOONE", "2026-09-03", 2000, "COMPRA NORMAL");
+    insertLine("b2", "VITEST ONETOONE", "2026-09-03", 2000, "COMPRA NORMAL");
+    for (const k of ["a1", "a2"]) convert(ids[k]!, 1000, "2026-09-03", "VITEST ONETOONE", k);
+    for (const k of ["b1", "b2"]) convert(ids[k]!, 2000, "2026-09-03", "VITEST ONETOONE", k);
+    // The next day's real one-shot of B, whose bank name is the 15-char form.
+    insertLine("b_one_shot", "VITEST ONETOONE", "2026-09-04", 2000, "COMPRA NORMAL");
+    // The bank re-lists the four cuota purchases as cuota-typed rows under the full merchant, a day later.
+    for (const [k, amt] of [["fa1", 1000], ["fa2", 1000], ["fb1", 2000], ["fb2", 2000]] as const) {
+      insertLine(k, "VITEST ONETOONE FULL NAME", "2026-09-04", amt, "N/CUOTAS PRECIO CONTADO");
+    }
+    const result = planTruncatedMerchantDuplicateRemoval(accountId);
+    expect(result.deleteLineIds).toEqual([]);
+    // The one-shot is a plain row against cuota-typed ones: its pairs are skipped as a type difference.
+    const skipped = result.skipped.filter((k) => k.line_id === ids.b_one_shot);
+    expect(skipped.length).toBeGreaterThan(0);
+    expect(skipped.every((k) => k.reason === "type_differs")).toBe(true);
+    // The converted lines' pairs are skipped as plan lines.
+    expect(result.skipped.some((k) => k.line_id === ids.a1 && k.reason === "under_plan")).toBe(true);
+    expect(result.skipped.some((k) => k.line_id === ids.b2 && k.reason === "under_plan")).toBe(true);
+    wipeVitestCcFixtureData();
+    bucketId = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statements (
+             account_id, card_group, source_pdf, statement_date, card_last4, layout, currency
+           ) VALUES (?, 'santander', 'import:web-paste|open|2026-09|clp', '20/09/2026', '0000', 'compact', 'clp')`
+        )
+        .run(accountId).lastInsertRowid
+    );
+  });
+
+  it("pairs identical twins one to one in line-id order and removes a plain cut/full pair with its carry", () => {
+    insertLine("t1", "VITEST TWINSHOP", "2026-09-05", 500, "COMPRA NORMAL");
+    insertLine("t2", "VITEST TWINSHOP", "2026-09-05", 500, "COMPRA NORMAL");
+    insertLine("tf1", "VITEST TWINSHOP XYZ FULL", "2026-09-05", 500, "COMPRA NORMAL");
+    insertLine("tf2", "VITEST TWINSHOP XYZ FULL", "2026-09-05", 500, "COMPRA NORMAL");
+    const { plan, skipped } = planTruncatedMerchantDuplicates(accountId);
+    expect(skipped).toEqual([]);
+    expect(plan.map((p) => [p.line_id, p.keep_line_id])).toEqual([
+      [ids.t1, ids.tf1],
+      [ids.t2, ids.tf2],
+    ]);
+    const removal = planTruncatedMerchantDuplicateRemoval(accountId);
+    expect(removal.carry).toEqual([
+      { fromLineId: ids.t1, toLineId: ids.tf1 },
+      { fromLineId: ids.t2, toLineId: ids.tf2 },
+    ]);
+    // Idempotent once applied.
+    expect(applyLinePlan(accountId, "test", removal)).toBe(2);
+    expect(planTruncatedMerchantDuplicateRemoval(accountId).deleteLineIds).toEqual([]);
+  });
+
+  it("leaves a pair of different listing types and reports it", () => {
+    insertLine("ty_plain", "VITEST TYPESHOP", "2026-09-06", 700, "COMPRA NORMAL");
+    insertLine("ty_cuota", "VITEST TYPESHOP XYZ FULL", "2026-09-06", 700, "N/CUOTAS PRECIO CONTADO");
+    const result = planTruncatedMerchantDuplicateRemoval(accountId);
+    expect(result.deleteLineIds.includes(ids.ty_plain)).toBe(false);
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ line_id: ids.ty_plain, keep_line_id: ids.ty_cuota, reason: "type_differs" }),
+    ]);
+  });
+
+  it("reads the listing type from the Descripcion slot, not from a merchant that says «CUOTA COMERCIO»", () => {
+    // The cut row (15 chars) lacks the words the full name has: by merchant text the pair would differ.
+    insertLine("mc_cut", "VITEST CUOTA CO", "2026-09-08", 450, "COMPRA NORMAL");
+    insertLine("mc_full", "VITEST CUOTA COMERCIO SHOP", "2026-09-08", 450, "COMPRA NORMAL");
+    // A really typed row is still typed.
+    insertLine("mt_cut", "VITEST TYPED CU", "2026-09-08", 460, "COMPRA NORMAL");
+    insertLine("mt_full", "VITEST TYPED CUOTA SHOP", "2026-09-08", 460, "CUOTA COMERCIO");
+    const { plan, skipped } = planTruncatedMerchantDuplicates(accountId);
+    expect(plan.map((p) => [p.line_id, p.keep_line_id])).toContainEqual([ids.mc_cut, ids.mc_full]);
+    expect(skipped.find((k) => k.line_id === ids.mt_cut)).toMatchObject({ reason: "type_differs" });
+  });
+
+  it("pairs nothing in a group with more shorter rows than fuller ones, and stays stable", () => {
+    insertLine("c1", "VITEST COUNTSHO", "2026-09-07", 900, "COMPRA NORMAL");
+    insertLine("c2", "VITEST COUNTSHO", "2026-09-07", 900, "COMPRA NORMAL");
+    insertLine("c3", "VITEST COUNTSHO", "2026-09-07", 900, "COMPRA NORMAL");
+    insertLine("cf1", "VITEST COUNTSHO XYZ FULL", "2026-09-07", 900, "COMPRA NORMAL");
+    insertLine("cf2", "VITEST COUNTSHO XYZ FULL", "2026-09-07", 900, "COMPRA NORMAL");
+    const result = planTruncatedMerchantDuplicateRemoval(accountId);
+    const mine = new Set([ids.c1, ids.c2, ids.c3]);
+    expect(result.deleteLineIds.filter((id) => mine.has(id))).toEqual([]);
+    expect(result.skipped.filter((k) => mine.has(k.line_id)).every((k) => k.reason === "counts_differ")).toBe(true);
+    expect(result.skipped.filter((k) => mine.has(k.line_id)).length).toBeGreaterThan(0);
   });
 });

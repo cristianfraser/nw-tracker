@@ -8,7 +8,7 @@ import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "./ccOwedByCurrency.js";
 import type { CcOpenBucketLine } from "./ccFeedCuotaPurchases.js";
-import { classifyUnlistedLines, pairBucketWithFeed } from "./ccFeedMirror.js";
+import { classifyUnlistedLines, lineArrivedAfter, pairBucketWithFeed } from "./ccFeedMirror.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { chileDayOf, coin, type Currency } from "./ccAnnulmentWriters.js";
 
@@ -136,7 +136,7 @@ export function planCupoGap(
   if (matching.length === 0) return { ...none, report: { ...report, outcome: "no_candidate" } };
   if (matching.length > 1) return { ...none, report: { ...report, outcome: "ambiguous" } };
   const only = matching[0]!;
-  const classified = classifyUnlistedLines([only], opts.feedLines)[0]!;
+  const classified = classifyUnlistedLines([only], opts.feedLines, { listedAs, arrivedAfter: lineArrivedAfter([only, ...listedAs.values()]) })[0]!;
   if (classified.kind === "dropped") {
     return { report: { ...report, outcome: "annulled" }, toAnnul: only, toRemove: null, carryOnto: null };
   }

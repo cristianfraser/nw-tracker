@@ -745,6 +745,8 @@ function importResult(
     bucket: a?.bucket ?? {
       statements_not_coming: { settled: [], annulled: [], moved: [], folded_onto_plan: [], removed_without_pair: [] },
       truncated_merchant_dedupe: [],
+      truncated_merchant_skipped: [],
+      refused_plan_merges: [],
       planted_payments: { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null },
       recurring_pending: { replaced: [], ambiguous: [], removed_from_date: null },
     },

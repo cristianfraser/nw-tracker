@@ -245,6 +245,31 @@ describe("annulled purchases: the writers", () => {
     expect(annulments()).toEqual([]);
   });
 
+  it("a pre-authorization dropped an import after its settled row was written is still a re-settlement", () => {
+    const sept = bucket();
+    const preAuth = insertLine(sept, "2026-09-08", "SUPERMERCADO VITEST", 10_000);
+    // Import 1 lists both rows: the settled one is written now, the pre-authorization stays listed.
+    feed({ lines: [listingLine("2026-09-08", "SUPERMERCADO VITEST", 10_000), listingLine("2026-09-09", "SUPERMERCADO VITEST", 10_500)] });
+    expect(lineExists(preAuth)).toBe(true);
+    // Import 2 (later): the bank dropped the pre-authorization; the settled row was written before.
+    const second = feed({ lines: [listingLine("2026-09-09", "SUPERMERCADO VITEST", 10_500)] });
+    expect(second.mirror!.removed.map((r) => r.id)).toEqual([preAuth]);
+    expect(lineExists(preAuth)).toBe(false);
+    expect(annulments()).toEqual([]);
+  });
+
+  it("a voided line carries nothing onto an unrelated same-amount purchase that was on file before it", () => {
+    const sept = bucket();
+    const older = insertLine(sept, "2026-09-11", "OTRO NOMBRE SPA", 71_300);
+    const voided = insertLine(sept, "2026-09-10", "VITEST VOIDED STORE", 71_300);
+    const result = feed({ lines: [listingLine("2026-09-11", "OTRO NOMBRE SPA", 71_300)] });
+    expect(result.mirror!.removed).toEqual([]);
+    expect(lineExists(voided)).toBe(false);
+    expect(lineExists(older)).toBe(true);
+    expect(annulments()).toHaveLength(1);
+    expect(annulments()[0]).toMatchObject({ amount: 71_300, basis: "feed_drop" });
+  });
+
   it("keeps the deletion limit over annulled and restated lines together", () => {
     const sept = bucket();
     for (let i = 1; i <= 13; i++) insertLine(sept, "2026-09-10", `COMERCIO ${i}`, 1_000 + i);
@@ -327,6 +352,44 @@ describe("annulled purchases: the writers", () => {
       .prepare(
         `SELECT l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? AND l.amount = 17616`
+      )
+      .all(accountId) as { merchant: string; flow_id: number }[];
+    expect(kept).toEqual([{ merchant: "SUPERMERCADO PLAZA VITEST LTDA.", flow_id: flow }]);
+    expect(flowArrival(flow)).toEqual(arrival);
+    expect(annulments()).toEqual([]);
+  });
+
+  it("a receipt's line stays a restatement and carries its flow when the shop has an earlier purchase at another amount (cupo gap)", () => {
+    const sept = bucket();
+    insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
+    // An earlier purchase at the same shop, on file for days (its line predates the import below).
+    insertLine(sept, "2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000);
+    noCloseFeed(
+      [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000)],
+      AUG_CLP + 10_000 + 9_000,
+      "2026-09-20T01:00:00.000Z"
+    );
+    const fromReceipt = insertLine(sept, "2026-09-19", "EXPRESS VITEST, SANTIAGO", 17_000);
+    recordCardLineFlowFirstSeen(fromReceipt, "2026-09-19");
+    const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(fromReceipt) as { flow_id: number }).flow_id;
+    const arrival = flowArrival(flow);
+    expect(arrival.kind).toBe("stamped");
+
+    const second = noCloseFeed(
+      [
+        listingLine("2026-09-03", "VITEST TIENDA", 10_000),
+        listingLine("2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000),
+        listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 17_000),
+      ],
+      AUG_CLP + 10_000 + 9_000 + 17_000,
+      "2026-09-20T12:00:00.000Z"
+    );
+    expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 17_000, candidates: 1, outcome: "restatement_removed" });
+    expect(lineExists(fromReceipt)).toBe(false);
+    const kept = db
+      .prepare(
+        `SELECT l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+         WHERE s.account_id = ? AND l.amount = 17000`
       )
       .all(accountId) as { merchant: string; flow_id: number }[];
     expect(kept).toEqual([{ merchant: "SUPERMERCADO PLAZA VITEST LTDA.", flow_id: flow }]);

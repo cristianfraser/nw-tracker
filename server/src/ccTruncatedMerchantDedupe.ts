@@ -41,6 +41,15 @@
  * rows restate with the SAME merchant and the date shifted +1 — that pair is left alone on
  * purpose; it self-resolves at the facturación.)
  *
+ * **One to one, open cycle only, never a plan's line (2026-12).** Each fuller row takes at most
+ * one shorter row (identical twins pair in line-id order), only the lines of the open buckets
+ * that are not stale (`isStaleOpenBucket`) are read, and a pair is never removed when either line
+ * sits on a cuota plan's flow (`under_plan`: a converted line is the plan's line) or when the two
+ * rows' listing types differ (a cuota-typed row vs a plain purchase: they are different
+ * transactions the bank re-listed), or when a group of linked rows has more shorter rows than fuller
+ * ones (some shorter row is a purchase of its own, and a later pass would otherwise take it for
+ * the twin of a fuller row already claimed: `counts_differ`). Such pairs are returned as `skipped`, with the reason.
+ *
  * It only ever fires when BOTH rows are present — a pending row whose settled twin has not
  * arrived is the sole evidence then, and correct to keep. The pass is idempotent: settled rows
  * never match each other, so re-running after a write finds nothing new.
@@ -48,6 +57,8 @@
  * Deletion, not merge: the shorter row carries no field the fuller one lacks.
  */
 import { db } from "./db.js";
+import { billingMonthForManualLedgerPurchase, pdfClosedBillingMonthsForAccount } from "./cards/facturacion.js";
+import { isStaleOpenBucket } from "./cards/facturacionByStatementDate.js";
 import type { CardLinePlan } from "./cards/lineWriteSession.js";
 
 import { parseDdMmYyToIso, WEB_PASTE_MERCHANT_TRUNCATION_WIDTH } from "nw-tracker-contracts";
@@ -69,9 +80,26 @@ export type TruncatedMerchantDedupePlan = {
   gap: number;
 };
 
+/** A pair that matches by merchant, amount and window but is left alone, with why. */
+export type TruncatedMerchantDedupeSkipped = {
+  line_id: number;
+  keep_line_id: number;
+  /** `under_plan`: a line is on a cuota plan's flow; `type_differs`: one row is cuota-typed, the other not (or another kind). */
+  reason: "under_plan" | "type_differs" | "counts_differ";
+  /** `shorter → fuller`, for the import report. */
+  pair: string;
+};
+
+export type TruncatedMerchantDedupePlanResult = {
+  plan: TruncatedMerchantDedupePlan[];
+  skipped: TruncatedMerchantDedupeSkipped[];
+};
+
 export type TruncatedMerchantDedupeResult = CardLinePlan & {
   /** `shorter → fuller` pairs (rule 2 pairs tagged), for the import report. */
   removed_pairs: string[];
+  /** Pairs that matched but were not removed (a plan's line, a differing listing type). */
+  skipped: TruncatedMerchantDedupeSkipped[];
 };
 
 type BucketLine = {
@@ -81,7 +109,29 @@ type BucketLine = {
   amount: number | null;
   currency: string;
   transaction_date: string | null;
+  /** 1 when the line sits on a cuota plan's flow (a converted line stays there): the plan's line. */
+  under_plan: 0 | 1;
+  /** The listing type: the stored cuota tag, else the cuota type the feed's raw text names, else null (a plain purchase). */
+  listing_type: string | null;
 };
+
+/**
+ * The feed decoder keeps a row's raw text as `<Fecha> <Descripcion> <Comercio> <Importe>` (the
+ * `Descripcion` is the bank's type: «COMPRA NORMAL», «CUOTA COMERCIO», …): the type is the slot
+ * right after the date, never a word of the merchant that follows it.
+ */
+const RAW_CUOTA_TYPES: readonly [RegExp, string][] = [
+  [/^\S+ (?:N\/CUOTAS PRECIO CONTADO|TRES CUOTAS (?:PRECIO )?CONTADO)(?: |$)/, "precio_contado"],
+  [/^\S+ CUOTAS? COMERCIO(?: |$)/, "cuota_comercio"],
+];
+
+/** A line's listing type, as the feed's `Descripcion` printed it (kept in the raw text) or the tag the import stored from it. */
+function listingType(tag: string | null, raw: string | null): string | null {
+  if (tag) return tag;
+  const text = String(raw ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+  for (const [re, kind] of RAW_CUOTA_TYPES) if (re.test(text)) return kind;
+  return null;
+}
 
 function normalized(merchant: string | null): string {
   return String(merchant ?? "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -151,23 +201,46 @@ function pairLabel(shorter: BucketLine, longer: BucketLine, rule: MerchantDuplic
 }
 
 /**
- * Plan (without writing) which of an account's **web-paste** lines re-list a fuller twin.
+ * Plan (without writing) which of an account's **open-cycle web-paste** lines re-list a fuller twin.
  *
- * Scoped to web-paste sources on purpose: a PDF statement is the bank's own settled record and
- * never carries a truncated or pending merchant, so widening this to statement lines could only
- * add risk.
+ * Scoped to the account's open buckets that are not stale (`isStaleOpenBucket`): a PDF statement is
+ * the bank's own settled record and never carries a truncated or pending merchant, and a stale
+ * bucket's lines belong to a closed facturación. One to one: a fuller row takes at most one shorter
+ * row (closest date first, then line id, so identical twins pair in id order).
  */
-export function planTruncatedMerchantDuplicateLines(accountId: number): TruncatedMerchantDedupePlan[] {
-  const lines = db
+export function planTruncatedMerchantDuplicates(accountId: number): TruncatedMerchantDedupePlanResult {
+  const openBillingMonth = billingMonthForManualLedgerPurchase(accountId);
+  const pdfClosed = pdfClosedBillingMonthsForAccount(accountId);
+  const rows = db
     .prepare(
-      `SELECT l.id, l.merchant, l.amount, l.currency, l.transaction_date
+      `SELECT l.id, l.merchant, l.amount, l.currency, l.transaction_date, l.cuota_purchase_kind, l.raw_line,
+              s.source_pdf,
+              EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
-       WHERE s.account_id = ? AND s.source_kind IN ('listing_open', 'listing_other')`
+       WHERE s.account_id = ? AND s.source_kind = 'listing_open'
+       ORDER BY l.id`
     )
-    .all(accountId) as BucketLine[];
+    .all(accountId) as (Omit<BucketLine, "listing_type"> & {
+    cuota_purchase_kind: string | null;
+    raw_line: string | null;
+    source_pdf: string;
+  })[];
+  const lines: BucketLine[] = rows
+    .filter((r) => !isStaleOpenBucket(r, openBillingMonth, pdfClosed))
+    .map((r) => ({
+      id: r.id,
+      merchant: r.merchant,
+      amount: r.amount,
+      currency: r.currency,
+      transaction_date: r.transaction_date,
+      under_plan: r.under_plan,
+      listing_type: listingType(r.cuota_purchase_kind, r.raw_line),
+    }));
 
-  const removed = new Map<number, TruncatedMerchantDedupePlan>();
+  type Candidate = TruncatedMerchantDedupePlan & { shorter: BucketLine; longer: BucketLine };
+  const eligible: Candidate[] = [];
+  const skippedAll: (TruncatedMerchantDedupeSkipped & { rank: number })[] = [];
   for (const shorter of lines) {
     for (const longer of lines) {
       if (longer.id === shorter.id) continue;
@@ -177,32 +250,78 @@ export function planTruncatedMerchantDuplicateLines(accountId: number): Truncate
       const gap = daysApart(shorter, longer);
       if (gap == null) continue;
       if (gap > (rule === "truncated" ? MATCH_WINDOWS.truncated_merchant : MATCH_WINDOWS.pending_authorization).daysAfter) continue;
-      // Report the closest fuller twin; any qualifying twin is enough to remove the shorter row.
-      const prev = removed.get(shorter.id);
-      if (prev && prev.gap <= gap) continue;
-      removed.set(shorter.id, {
-        line_id: shorter.id,
-        keep_line_id: longer.id,
-        rule,
-        pair: pairLabel(shorter, longer, rule),
-        gap,
-      });
+      const pair = pairLabel(shorter, longer, rule);
+      if (shorter.under_plan || longer.under_plan) {
+        skippedAll.push({ line_id: shorter.id, keep_line_id: longer.id, reason: "under_plan", pair, rank: gap });
+        continue;
+      }
+      if (shorter.listing_type !== longer.listing_type) {
+        skippedAll.push({ line_id: shorter.id, keep_line_id: longer.id, reason: "type_differs", pair, rank: gap });
+        continue;
+      }
+      eligible.push({ line_id: shorter.id, keep_line_id: longer.id, rule, pair, gap, shorter, longer });
     }
   }
-  const plan = [...removed.values()].sort((a, b) => a.line_id - b.line_id);
-  return plan;
+  // Closest first, then line ids: identical twins pair in id order and no fuller row takes two.
+  // A group of linked rows (pairs sharing a line) with more shorter rows than fuller ones has a
+  // shorter row that is a purchase of its own: pair nothing in it. Stable across passes, since a
+  // cleanly paired group leaves no shorter row behind.
+  const parent = new Map<number, number>();
+  const find = (x: number): number => {
+    let r = parent.get(x) ?? x;
+    while ((parent.get(r) ?? r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
+  };
+  for (const c of eligible) parent.set(find(c.line_id), find(c.keep_line_id));
+  const shorters = new Map<number, Set<number>>();
+  const fullers = new Map<number, Set<number>>();
+  for (const c of eligible) {
+    const root = find(c.line_id);
+    (shorters.get(root) ?? shorters.set(root, new Set()).get(root)!).add(c.line_id);
+    (fullers.get(root) ?? fullers.set(root, new Set()).get(root)!).add(c.keep_line_id);
+  }
+  for (let i = eligible.length - 1; i >= 0; i--) {
+    const c = eligible[i]!;
+    const root = find(c.line_id);
+    if (shorters.get(root)!.size <= fullers.get(root)!.size) continue;
+    skippedAll.push({ line_id: c.line_id, keep_line_id: c.keep_line_id, reason: "counts_differ", pair: c.pair, rank: c.gap });
+    eligible.splice(i, 1);
+  }
+  eligible.sort((a, b) => a.gap - b.gap || a.line_id - b.line_id || a.keep_line_id - b.keep_line_id);
+  const shorterUsed = new Set<number>();
+  const fullerUsed = new Set<number>();
+  const plan: TruncatedMerchantDedupePlan[] = [];
+  for (const c of eligible) {
+    if (shorterUsed.has(c.line_id) || fullerUsed.has(c.keep_line_id)) continue;
+    shorterUsed.add(c.line_id);
+    fullerUsed.add(c.keep_line_id);
+    plan.push({ line_id: c.line_id, keep_line_id: c.keep_line_id, rule: c.rule, pair: c.pair, gap: c.gap });
+  }
+  plan.sort((a, b) => a.line_id - b.line_id);
+  const skipped = skippedAll
+    .filter((k) => !shorterUsed.has(k.line_id))
+    .sort((a, b) => a.line_id - b.line_id || a.keep_line_id - b.keep_line_id)
+    .map(({ rank: _rank, ...k }) => k);
+  return { plan, skipped };
+}
+
+/** The shorter re-listings to remove ({@link planTruncatedMerchantDuplicates}'s plan). */
+export function planTruncatedMerchantDuplicateLines(accountId: number): TruncatedMerchantDedupePlan[] {
+  return planTruncatedMerchantDuplicates(accountId).plan;
 }
 
 /**
- * The shorter re-listings to remove from an account's **web-paste** buckets (see the plan above),
+ * The shorter re-listings to remove from an account's open-cycle web-paste buckets (see the plan above),
  * as the card-line funnel's plan: a category set on the cut or pending row belongs to the purchase,
- * so it is carried to the fuller row.
+ * so it is carried to the fuller row. Pairs left alone are named in `skipped`.
  */
 export function planTruncatedMerchantDuplicateRemoval(accountId: number): TruncatedMerchantDedupeResult {
-  const plan = planTruncatedMerchantDuplicateLines(accountId);
+  const { plan, skipped } = planTruncatedMerchantDuplicates(accountId);
   return {
     deleteLineIds: plan.map((p) => p.line_id),
     carry: plan.map((p) => ({ fromLineId: p.line_id, toLineId: p.keep_line_id })),
     removed_pairs: plan.map((p) => p.pair).sort(),
+    skipped,
   };
 }

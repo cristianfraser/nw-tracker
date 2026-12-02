@@ -90,14 +90,30 @@ export function oneShotLineFuzzyMatchExists(
   currency: string,
   opts?: { excludeLineIds?: ReadonlySet<number> }
 ): boolean {
-  if (!purchaseDateIso || !fuzzyDuplicateScanCovers(currency) || amount <= 0) return false;
+  return oneShotLineFuzzyMatchId(accountId, merchant, purchaseDateIso, amount, currency, opts) != null;
+}
+
+/**
+ * {@link oneShotLineFuzzyMatchExists}, returning the matched line's id so the caller can claim it
+ * (one stored line stands for at most one incoming row): `excludeLineIds` also carries the lines
+ * already claimed or held by another row's exact key.
+ */
+export function oneShotLineFuzzyMatchId(
+  accountId: number,
+  merchant: string | null,
+  purchaseDateIso: string | null,
+  amount: number,
+  currency: string,
+  opts?: { excludeLineIds?: ReadonlySet<number> }
+): number | null {
+  if (!purchaseDateIso || !fuzzyDuplicateScanCovers(currency) || amount <= 0) return null;
   const rows = dbOneShotCandidates.all(accountId, currency, amount) as {
     id: number;
     merchant: string | null;
     transaction_date: string | null;
     posting_date: string | null;
   }[];
-  return oneShotFuzzyMatchAmong(rows, merchant, purchaseDateIso, opts?.excludeLineIds) != null;
+  return oneShotFuzzyMatchAmong(rows, merchant, purchaseDateIso, opts?.excludeLineIds)?.id ?? null;
 }
 
 /**
@@ -152,6 +168,116 @@ export function earliestTransactionDateForLineIds(lineIds: number[]): string | n
  */
 const selLineFlow = db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`);
 
+/** How a refused merge would have joined two flows. */
+export type RefusedPlanMergeKind = "carry" | "fold" | "fold_onto_plan";
+
+/**
+ * A merge refused because it would put two cuota plans on one flow: the from line stays, unmerged.
+ * `to_line_id` is the line it would have joined (null for a fold onto a plan), `to_plan_id` the plan
+ * it would have joined (fold onto a plan only); `plan_ids` every plan the merge would have united.
+ */
+export type RefusedPlanMerge = {
+  kind: RefusedPlanMergeKind;
+  from_line_id: number;
+  to_line_id: number | null;
+  to_plan_id: number | null;
+  plan_ids: number[];
+};
+
+const selPlanOfFlow = db.prepare(`SELECT id FROM cc_installment_purchases WHERE flow_id = ? ORDER BY id`);
+
+/**
+ * One check over every way a plan puts a line's flow into another's: `carry`, `fold` and
+ * `foldOntoPlans`. A merge whose from line's flow holds a cuota plan (`cc_installment_purchases.flow_id`)
+ * is refused when its target (a line whose flow holds another plan, or the plan a fold names) is a
+ * different plan, or when two such merges land on one target line with different plans: either
+ * would leave one flow holding two plans and a line bare. A refused merge is dropped from the plan
+ * and so is every other entry (delete, carry, fold, fold onto a plan) of its from line: the line
+ * stays whole, reported.
+ */
+function refusePlanMerges(plan: CardLinePlan): {
+  carry: CardLinePlan["carry"];
+  fold: NonNullable<CardLinePlan["fold"]>;
+  foldOntoPlans: NonNullable<CardLinePlan["foldOntoPlans"]>;
+  refused: RefusedPlanMerge[];
+} {
+  const carry = plan.carry;
+  const fold = plan.fold ?? [];
+  const foldOntoPlans = plan.foldOntoPlans ?? [];
+  const plansOfLine = (lineId: number): number[] => {
+    const flowId = (selLineFlow.get(lineId) as { flow_id: number | null } | undefined)?.flow_id;
+    return flowId == null ? [] : (selPlanOfFlow.all(flowId) as { id: number }[]).map((r) => r.id);
+  };
+  type Merge = { kind: RefusedPlanMergeKind; from: number; toLine: number | null; toPlan: number | null };
+  const merges: Merge[] = [
+    ...carry.map((c) => ({ kind: "carry" as const, from: c.fromLineId, toLine: c.toLineId, toPlan: null })),
+    ...fold.map((f) => ({ kind: "fold" as const, from: f.fromLineId, toLine: f.intoLineId, toPlan: null })),
+    ...foldOntoPlans.map((f) => ({ kind: "fold_onto_plan" as const, from: f.fromLineId, toLine: null, toPlan: f.planId })),
+  ];
+  const refusedPlans = new Map<Merge, number[]>();
+  const landingOnLine = new Map<number, { merge: Merge; plans: number[] }[]>();
+  for (const m of merges) {
+    const fromPlans = plansOfLine(m.from);
+    if (fromPlans.length === 0) continue;
+    const toPlans = m.toPlan != null ? [m.toPlan] : plansOfLine(m.toLine!);
+    const others = toPlans.filter((p) => !fromPlans.includes(p));
+    if (others.length > 0) {
+      refusedPlans.set(m, [...new Set([...fromPlans, ...others])]);
+      continue;
+    }
+    if (m.toLine == null) continue;
+    const list = landingOnLine.get(m.toLine) ?? [];
+    list.push({ merge: m, plans: fromPlans });
+    landingOnLine.set(m.toLine, list);
+  }
+  for (const list of landingOnLine.values()) {
+    const distinct = new Set(list.flatMap((l) => l.plans));
+    if (list.length < 2 || distinct.size < 2) continue;
+    for (const l of list) refusedPlans.set(l.merge, [...distinct]);
+  }
+  const refused: RefusedPlanMerge[] = [...refusedPlans].map(([m, plan_ids]) => ({
+    kind: m.kind,
+    from_line_id: m.from,
+    to_line_id: m.toLine,
+    to_plan_id: m.toPlan,
+    plan_ids,
+  }));
+  const refusedFrom = new Set(refused.map((r) => r.from_line_id));
+  return {
+    carry: carry.filter((c) => !refusedFrom.has(c.fromLineId)),
+    fold: fold.filter((f) => !refusedFrom.has(f.fromLineId)),
+    foldOntoPlans: foldOntoPlans.filter((f) => !refusedFrom.has(f.fromLineId)),
+    refused,
+  };
+}
+
+export const PLAN_MERGE_REFUSED_TITLE = "Card line merge refused";
+
+const selLineLabel = db.prepare(`SELECT merchant, transaction_date, posting_date, amount, currency FROM cc_statement_lines WHERE id = ?`);
+
+function lineLabel(lineId: number): string {
+  const l = selLineLabel.get(lineId) as
+    | { merchant: string | null; transaction_date: string | null; posting_date: string | null; amount: number | null; currency: string }
+    | undefined;
+  return l ? `line ${lineId} «${l.merchant ?? "?"}» of ${l.transaction_date ?? l.posting_date ?? "?"} (${l.amount} ${l.currency})` : `line ${lineId}`;
+}
+
+/** One notification for the merges one write refused (none when it refused nothing). */
+function notifyRefusedPlanMerges(accountId: number, refused: readonly RefusedPlanMerge[]): void {
+  if (refused.length === 0) return;
+  const lines = refused.map(
+    (r) =>
+      `${lineLabel(r.from_line_id)} ${r.kind === "fold_onto_plan" ? `onto plan ${r.to_plan_id}` : `${r.kind === "fold" ? "folded" : "carried"} into ${lineLabel(r.to_line_id!)}`}` +
+      ` — would unite cuota plans ${r.plan_ids.join(", ")}`
+  );
+  insertAppMessage(
+    "notification",
+    PLAN_MERGE_REFUSED_TITLE,
+    `A card-line write on card account ${accountId} refused ${refused.length} merge(s) that would have put two cuota plans on one flow; ` +
+      `the lines stay as they were:\n${lines.join("\n")}`
+  );
+}
+
 export function applyCardLinePlan(accountId: number, plan: CardLinePlan): number {
   return applyCardLinePlanDetailed(accountId, plan).deleted;
 }
@@ -160,13 +286,23 @@ export function applyCardLinePlan(accountId: number, plan: CardLinePlan): number
 export function applyCardLinePlanDetailed(
   accountId: number,
   plan: CardLinePlan
-): { deleted: number; inserted: number[]; pieces_dropped: CardLinePiecesDropped[]; retired_flows_taken_back: RetiredCardLineAdoption[] } {
+): {
+  deleted: number;
+  inserted: number[];
+  pieces_dropped: CardLinePiecesDropped[];
+  retired_flows_taken_back: RetiredCardLineAdoption[];
+  refused_plan_merges: RefusedPlanMerge[];
+} {
   requireCardLineSession(accountId, "a line delete");
   const restates = plan.restate ?? [];
   const inserts = plan.insert ?? [];
-  const folds = plan.fold ?? [];
-  const ids = [...new Set([...plan.deleteLineIds, ...folds.map((f) => f.fromLineId)])];
-  if (ids.length === 0 && plan.carry.length === 0 && restates.length === 0 && inserts.length === 0) return { deleted: 0, inserted: [], pieces_dropped: [], retired_flows_taken_back: [] };
+  const { carry, fold: folds, foldOntoPlans, refused: refused_plan_merges } = refusePlanMerges(plan);
+  const refusedFrom = new Set(refused_plan_merges.map((r) => r.from_line_id));
+  const ids = [...new Set([...plan.deleteLineIds, ...folds.map((f) => f.fromLineId)])].filter((id) => !refusedFrom.has(id));
+  notifyRefusedPlanMerges(accountId, refused_plan_merges);
+  if (ids.length === 0 && carry.length === 0 && restates.length === 0 && inserts.length === 0 && foldOntoPlans.length === 0) {
+    return { deleted: 0, inserted: [], pieces_dropped: [], retired_flows_taken_back: [], refused_plan_merges };
+  }
   if (ids.length > 0) {
     const owners = db
       .prepare(
@@ -179,7 +315,7 @@ export function applyCardLinePlanDetailed(
       throw new Error(`card line write on account ${accountId}: lines ${foreign.join(", ")} are on another card`);
     }
   }
-  if (ids.length > 0 || plan.carry.length > 0) noteCardLineEvidence(accountId, earliestTransactionDateForLineIds(ids));
+  if (ids.length > 0 || carry.length > 0) noteCardLineEvidence(accountId, earliestTransactionDateForLineIds(ids));
   // Restates: the row stays and takes the document line; evidence moved on both its old and new day.
   for (const r of restates) {
     const row = storedDocumentLine(r.statementId, r.statement, r.line, r.dedupeKey, `restate of card line ${r.lineId}`);
@@ -220,15 +356,15 @@ export function applyCardLinePlanDetailed(
     }
     carryMerchantRule(accountId, from.merchant, into.merchant);
   }
-  replaceCardLines(plan.carry);
+  replaceCardLines(carry);
   const pieces_dropped: CardLinePiecesDropped[] = [];
-  for (const a of plan.foldOntoPlans ?? []) {
+  for (const a of foldOntoPlans) {
     const dropped = foldLineFlowOntoPlan(accountId, a.fromLineId, a.planId);
     if (dropped) pieces_dropped.push(dropped);
   }
   let n = 0;
   for (const id of ids) n += delLines.run(id).changes;
-  return { deleted: n, inserted, pieces_dropped, retired_flows_taken_back };
+  return { deleted: n, inserted, pieces_dropped, retired_flows_taken_back, refused_plan_merges };
 }
 
 export type CcCrossImportDedupePlan = CardLinePlan & { removed_line_ids: number[] };

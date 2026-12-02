@@ -2,7 +2,7 @@ import { DEFAULT_LISTING_ORDER, listedOldestFirst, type ListingOrder } from "nw-
 import { db } from "./db.js";
 import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
-import { fuzzyDuplicateScanCovers, oneShotLineFuzzyMatchExists, shouldSkipOneShotStatementImport } from "./ccCrossImportDedupe.js";
+import { fuzzyDuplicateScanCovers, oneShotLineFuzzyMatchId, shouldSkipOneShotStatementImport } from "./ccCrossImportDedupe.js";
 import {
   isPlantedChargeSource,
   plantedChargeAbsorber,
@@ -12,7 +12,7 @@ import {
 } from "./ccPlantedCharges.js";
 import { isPlantingBatchKind } from "./ccPlantedPayments.js";
 import { applyAdditionalCardNoCuentaForLine } from "./ccAdditionalCardExpenseMatch.js";
-import { ccLineDedupeKeyExistsOnAccount, patchCcLineOriginCardOnDedupeHit } from "./ccExpenseLineDedupe.js";
+import { ccLineDedupeKeyExistsOnAccount, findCcStatementLineIdByDedupeKey, patchCcLineOriginCardOnDedupeHit } from "./ccExpenseLineDedupe.js";
 import { insertStoredCardLine, storedDocumentLine, takeBackRetiredCardLineFlows } from "./cards/lineRowWrites.js";
 import type { RetiredCardLineAdoption } from "./flows/flowAdoption.js";
 import {
@@ -339,6 +339,20 @@ export function importCcStatementsMerge(
         )
       : null;
 
+  // Every stored line some incoming row holds by exact dedupe key is spoken for: no other row's
+  // fuzzy match takes it. A fuzzy match then claims its line (one stored line absorbs one row).
+  const reservedLineIds = new Set<number>();
+  const claimedFuzzyLineIds = new Set<number>();
+  for (const { statement, lines } of byStmt.values()) {
+    const seenForReserve = new Set<string>();
+    for (const line of lines) {
+      const taken = takeBatchDedupeKeys(seenForReserve, canonicalLineDedupeKeys(storedStatementColumns(statement).card_group, line));
+      if (taken === "repeat" || taken.length === 0) continue;
+      const held = findCcStatementLineIdByDedupeKey(accountId, taken);
+      if (held != null) reservedLineIds.add(held);
+    }
+  }
+
   for (const { statement, lines } of byStmt.values()) {
     const stored = storedStatementColumns(statement);
     const { card_group: cardGroup, source_pdf: sourcePdf, statement_date: statementDate, currency } = stored;
@@ -391,12 +405,13 @@ export function importCcStatementsMerge(
         // A #dup-keyed row is an affirmed same-listing twin — its sibling in the DB is exactly what
         // the fuzzy match would find, so skip that check.
         const isSameStatementTwin = dedupeKeys.some((k) => k.includes("#dup"));
-        if (
-          !isSameStatementTwin &&
-          oneShotLineFuzzyMatchExists(accountId, merchant, lineDateIso, line.amount, line.currency, {
-            excludeLineIds: insertedLineIdsByStatement.get(statementId),
-          })
-        ) {
+        const fuzzyId = isSameStatementTwin
+          ? null
+          : oneShotLineFuzzyMatchId(accountId, merchant, lineDateIso, line.amount, line.currency, {
+              excludeLineIds: new Set([...(insertedLineIdsByStatement.get(statementId) ?? []), ...reservedLineIds, ...claimedFuzzyLineIds]),
+            });
+        if (fuzzyId != null) {
+          claimedFuzzyLineIds.add(fuzzyId);
           linesSkippedFuzzyDuplicate += 1;
           skipped_flows.push({ ...flowItem, reason: "fuzzy_duplicate" });
           continue;

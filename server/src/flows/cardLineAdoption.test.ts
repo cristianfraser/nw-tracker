@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { loadCcExpensePurchaseBigGroups, setCcExpensePurchaseBigGroup } from "../ccExpenseBigGroups.js";
 import { planCcLineMoves, type CcLineRef } from "./cardLineAdoption.js";
-import { replaceCardLines } from "../ccCrossImportDedupe.js";
+import { applyCardLinePlanDetailed, PLAN_MERGE_REFUSED_TITLE, replaceCardLines } from "../ccCrossImportDedupe.js";
+import { withCardLineSession } from "../cards/lineWriteSession.js";
 import {
   getCcExpenseCategoryBySlug,
   resolveMerchantCategorySlug,
@@ -368,5 +369,166 @@ describe("a statement re-import keeps the rows it pairs", () => {
       { fromLineId: ids.get("vitest-rekey-paste")!, toLineId: ids.get("vitest-rekey-stmt")! },
     ])!;
     expect(again.merchant_rules_copied).toEqual([]);
+  });
+});
+
+describe("a plan line is never merged onto another plan's flow", () => {
+  let accountId = 0;
+  const PLAN_REF = "vitest-planmerge";
+  const flowOf = (id: number) => (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
+  const lineExists = (id: number) => db.prepare(`SELECT 1 FROM cc_statement_lines WHERE id = ?`).get(id) != null;
+  const planFlow = (planId: number) => (db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE id = ?`).get(planId) as { flow_id: number }).flow_id;
+
+  function wipePlans(): void {
+    db.prepare(`DELETE FROM cc_installment_purchases WHERE canonical_row_id LIKE ?`).run(`${PLAN_REF}%`);
+  }
+  function plantPlan(name: string, lineId: number): number {
+    return Number(
+      db
+        .prepare(
+          `INSERT INTO cc_installment_purchases
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, flow_id)
+           VALUES (?, 'santander', ?, '2025-01-02', 60000, 'clp', 6, ?, 'manual', ?)`
+        )
+        .run(accountId, `${PLAN_REF}-${name}`, `VITEST PLAN ${name}`, flowOf(lineId)).lastInsertRowid
+    );
+  }
+  function threeLines(): { a: number; b: number; c: number } {
+    importStatement(accountId, [record("vitest-pm-a", "VITEST PLAN A", 11000), record("vitest-pm-b", "VITEST PLAN B", 12000), record("vitest-pm-c", "VITEST PLAN C", 13000)]);
+    const ids = lineIds(accountId);
+    return { a: ids.get("vitest-pm-a")!, b: ids.get("vitest-pm-b")!, c: ids.get("vitest-pm-c")! };
+  }
+
+  beforeAll(() => {
+    accountId = fixtureAccountId();
+    wipePlans();
+    cleanup(accountId);
+  });
+  afterAll(() => {
+    wipePlans();
+    cleanup(accountId);
+  });
+
+  it("refuses two plan lines carried onto one line: both stay, each plan on its own flow", () => {
+    const { a, b, c } = threeLines();
+    const planA = plantPlan("a", a);
+    const planB = plantPlan("b", b);
+    const flowA = flowOf(a);
+    const flowB = flowOf(b);
+    const result = withCardLineSession(accountId, "vitest plan merge", () =>
+      applyCardLinePlanDetailed(accountId, {
+        deleteLineIds: [a, b],
+        carry: [
+          { fromLineId: a, toLineId: c },
+          { fromLineId: b, toLineId: c },
+        ],
+      })
+    );
+    expect(result.deleted).toBe(0);
+    expect(result.refused_plan_merges.map((r) => [r.from_line_id, r.to_line_id]).sort()).toEqual([
+      [a, c],
+      [b, c],
+    ]);
+    expect(lineExists(a) && lineExists(b) && lineExists(c)).toBe(true);
+    expect(planFlow(planA)).toBe(flowA);
+    expect(planFlow(planB)).toBe(flowB);
+    expect(flowOf(a)).toBe(flowA);
+    expect(flowOf(b)).toBe(flowB);
+    wipePlans();
+    cleanup(accountId);
+  });
+
+  it("refuses a plan line carried onto a line whose flow holds another plan", () => {
+    const { a, c } = threeLines();
+    plantPlan("a", a);
+    plantPlan("c", c);
+    const result = withCardLineSession(accountId, "vitest plan merge", () =>
+      applyCardLinePlanDetailed(accountId, { deleteLineIds: [a], carry: [{ fromLineId: a, toLineId: c }] })
+    );
+    expect(result.deleted).toBe(0);
+    expect(result.refused_plan_merges).toHaveLength(1);
+    expect(lineExists(a)).toBe(true);
+    wipePlans();
+    cleanup(accountId);
+  });
+
+  it("refuses a fold of a plan line into a line under another plan, and reports it in one notification", () => {
+    const { a, b } = threeLines();
+    const planA = plantPlan("a", a);
+    const planB = plantPlan("b", b);
+    const flowA = flowOf(a);
+    const before = (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE title = ?`).get(PLAN_MERGE_REFUSED_TITLE) as { n: number }).n;
+    const result = withCardLineSession(accountId, "vitest plan merge", () =>
+      applyCardLinePlanDetailed(accountId, { deleteLineIds: [], carry: [], fold: [{ fromLineId: a, intoLineId: b }] })
+    );
+    expect(result.deleted).toBe(0);
+    expect(result.refused_plan_merges).toEqual([expect.objectContaining({ kind: "fold", from_line_id: a, to_line_id: b })]);
+    expect(lineExists(a) && lineExists(b)).toBe(true);
+    expect(planFlow(planA)).toBe(flowA);
+    expect(planFlow(planB)).toBe(flowOf(b));
+    const after = (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE title = ?`).get(PLAN_MERGE_REFUSED_TITLE) as { n: number }).n;
+    expect(after).toBe(before + 1);
+    wipePlans();
+    cleanup(accountId);
+  });
+
+  it("refuses a fold of a plan line onto another plan", () => {
+    const { a, b } = threeLines();
+    const planA = plantPlan("a", a);
+    const planB = plantPlan("b", b);
+    const flowA = flowOf(a);
+    const result = withCardLineSession(accountId, "vitest plan merge", () =>
+      applyCardLinePlanDetailed(accountId, { deleteLineIds: [a], carry: [], foldOntoPlans: [{ fromLineId: a, planId: planB }] })
+    );
+    expect(result.deleted).toBe(0);
+    expect(result.refused_plan_merges).toEqual([expect.objectContaining({ kind: "fold_onto_plan", from_line_id: a, to_line_id: null, to_plan_id: planB })]);
+    expect(lineExists(a)).toBe(true);
+    expect(planFlow(planA)).toBe(flowA);
+    expect(planFlow(planB)).toBe(flowOf(b));
+    wipePlans();
+    cleanup(accountId);
+  });
+
+  it("a line whose carry is refused also keeps out of its fold and fold-onto-plan entries", () => {
+    const { a, b, c } = threeLines();
+    const planA = plantPlan("a", a);
+    plantPlan("c", c);
+    const flowA = flowOf(a);
+    const result = withCardLineSession(accountId, "vitest plan merge", () =>
+      applyCardLinePlanDetailed(accountId, {
+        deleteLineIds: [a],
+        carry: [{ fromLineId: a, toLineId: c }],
+        fold: [{ fromLineId: a, intoLineId: b }],
+        foldOntoPlans: [{ fromLineId: a, planId: planA }],
+      })
+    );
+    expect(result.deleted).toBe(0);
+    expect(result.refused_plan_merges.map((r) => r.kind)).toEqual(["carry"]);
+    expect(lineExists(a) && lineExists(b)).toBe(true);
+    expect(planFlow(planA)).toBe(flowA);
+    expect(flowOf(a)).toBe(flowA);
+    wipePlans();
+    cleanup(accountId);
+  });
+
+  it("still carries and deletes a line that holds no plan, and a lone plan line onto a bare line", () => {
+    const { a, b, c } = threeLines();
+    plantPlan("a", a);
+    const flowA = flowOf(a);
+    const result = withCardLineSession(accountId, "vitest plan merge", () =>
+      applyCardLinePlanDetailed(accountId, {
+        deleteLineIds: [a, b],
+        carry: [
+          { fromLineId: a, toLineId: c },
+          { fromLineId: b, toLineId: c },
+        ],
+      })
+    );
+    // Only one carried flow holds a plan and the target holds none: allowed.
+    expect(result.refused_plan_merges).toEqual([]);
+    expect(result.deleted).toBe(2);
+    expect(lineExists(a) || lineExists(b)).toBe(false);
+    expect(flowOf(c)).toBeDefined();
+    expect(flowA).toBeDefined();
   });
 });

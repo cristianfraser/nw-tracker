@@ -26,6 +26,7 @@ import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
+import { listOpenBucketLines, tagFeedCuotaPurchaseLines } from "./ccFeedCuotaPurchases.js";
 
 describe("feed cuota purchase rules", () => {
   it("bills cuota comercio at the close after the purchase cycle, precio contado at its own", () => {
@@ -447,6 +448,29 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(pendingCuotaPurchaseLines(accountId)).toEqual([]);
     // The plan takes the same contract over on the same day: the cuota line does not move.
     expect(ccInstallmentDebtDailyFrame(accountId, ["2026-09-09", "2026-09-10", "2026-09-30"])).toEqual(walkBefore);
+  });
+
+  it("never tags a line under a plan: a converted line stays the plan's line", () => {
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
+    const lineId = insertBucketLine(sept, "2026-09-10", "TIENDA PLANLINE VITEST", 88_000);
+    const plan = convertStatementLineToInstallmentPurchase(accountId, lineId, 6);
+    // The plan states another contract than the feed row: only the line's own flow says it is the plan's.
+    db.prepare(`UPDATE cc_installment_purchases SET total_amount = 99_000, purchase_date = '2026-09-12' WHERE id = ?`).run(plan.id);
+    expect(listOpenBucketLines(accountId).find((b) => b.id === lineId)?.under_plan).toBe(1);
+    const tagged = tagFeedCuotaPurchaseLines(accountId, [
+      {
+        transaction_date: "2026-09-10",
+        merchant: "TIENDA PLANLINE VITEST",
+        currency: "clp",
+        amount: 88_000,
+        raw_line: "vitest",
+        cuota_purchase: { kind: "cuota_comercio", cuota_count: null, count_source: null, stamp_tax_clp: null },
+      },
+    ]);
+    expect(tagged).toEqual([]);
+    expect(
+      db.prepare(`SELECT cuota_purchase_kind FROM cc_statement_lines WHERE id = ?`).get(lineId)
+    ).toEqual({ cuota_purchase_kind: null });
   });
 
   it("re-pins a hand-entered plan's first cuota from the feed's type", () => {

@@ -167,12 +167,31 @@ describe("planCupoGap", () => {
     august();
     september();
     verdict("2026-09-19T12:00:00.000Z", "ok", 0);
-    // The bank re-listed the 71.300 a day later as another merchant: a restatement, not a void.
-    const r = plan(AUG_CLP + 10_000, [feedLine("2026-09-03", "VITEST TIENDA", 10_000), feedLine("2026-09-11", "OTRO NOMBRE SPA", 71_300)]);
+    // The bank re-listed the 71.300 a day later as another merchant (the import wrote its line,
+    // after the voided one): a restatement, not a void. The bank counts the purchase once.
+    const bucket = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'import:web-paste%'`).get(accountId) as { id: number };
+    const restated = insertLine(bucket.id, "2026-09-11", "OTRO NOMBRE SPA", 71_300);
+    const r = plan(AUG_CLP + 10_000 + 71_300, [feedLine("2026-09-03", "VITEST TIENDA", 10_000), feedLine("2026-09-11", "OTRO NOMBRE SPA", 71_300)]);
     expect(r.report).toMatchObject({ delta: 71_300, candidates: 1, outcome: "restatement_removed" });
     expect(r.toRemove?.id).toBe(voided);
+    expect(r.carryOnto?.id).toBe(restated);
     expect(r.toAnnul).toBeNull();
-    expect(bucketIds()).toEqual([tienda, voided]);
+    expect(bucketIds()).toEqual([tienda, voided, restated]);
+  });
+
+  it("annuls a candidate whose same-amount listed row belongs to a line that was on file before it", () => {
+    august();
+    const bucket = insertStatement("import:web-paste|open|2026-09|clp", "20/09/2026");
+    // The row's line was written long before the candidate's: another purchase, not its restatement.
+    const earlier = insertLine(bucket, "2026-09-11", "OTRO NOMBRE SPA", 71_300);
+    tienda = insertLine(bucket, "2026-09-03", "VITEST TIENDA", 10_000);
+    voided = insertLine(bucket, "2026-09-10", "VITEST VOIDED STORE", 71_300);
+    verdict("2026-09-19T12:00:00.000Z", "ok", 0);
+    const r = plan(AUG_CLP + 10_000 + 71_300, [feedLine("2026-09-03", "VITEST TIENDA", 10_000), feedLine("2026-09-11", "OTRO NOMBRE SPA", 71_300)]);
+    expect(r.report).toMatchObject({ candidates: 1, outcome: "annulled" });
+    expect(r.toAnnul?.id).toBe(voided);
+    expect(r.carryOnto).toBeNull();
+    expect(bucketIds()).toEqual([earlier, tienda, voided]);
   });
 
   it("falls back to the smallest recent difference, the latest among equals", () => {

@@ -215,26 +215,140 @@ the cupo gap.
 stopgap; the planner replaces 0.1, 0.3 and 0.6.
 
 1. `classifyUnlistedLines`: a row of the same amount under another name (restatement) is tested
-   before the same shop at another amount (re-settlement), but only rows that were already listed
-   before this import can make a line a re-settlement (after the insert every row has a line, so
-   «paired» alone would abolish the branch). The restatement carry stays limited to the one free row
-   of its amount, so it cannot carry onto another shop's equal-amount row the listing shows twice.
-2. Planted-charge absorber: a planted receipt line absorbs a listing row under the acquirer's name
-   only through a learned mapping (`grocery_branch_merchants`: chain, branch → the bank's name),
-   same card, amount to the coin, the planted day window, one to one; the hard-coded alias goes. An
-   unknown acquirer name absorbs nothing (no merchant test-free match).
+   before the same shop at another amount (re-settlement), and a row counts for either only when its
+   paired line ARRIVED AFTER the unlisted line (`lineArrivedAfter`: `flow_first_seen` order, line id
+   as the last resort; independent of which import wrote the row): a row whose line was on file
+   before is another purchase already accounted for (in the Lider incident, the earlier same-branch
+   purchase), and a voided line never carries onto an unrelated older same-amount line. The
+   restatement carry stays limited to the one free row of its amount.
+2. Planted-charge absorber under the acquirer's name: **moved to wave 2** (planner pass 4). No data
+   links a receipt's branch to the acquirer's legal name yet (`grocery_branch_merchants` holds the
+   bank's branch name), and a match without a merchant test would absorb any equal-amount charge.
+   With 0.1 the receipt line's flow is carried onto the bank's line, which keeps its arrival.
 3. `planTruncatedMerchantDuplicateLines`: one to one (twins in id order), open cycle only, never a
-   line under a plan. Pairs whose description types differ are still paired (leaving both lines would
-   double-count until wave 1) but carry only when neither flow holds a plan; otherwise both stay and
-   the pair is reported.
+   line under a plan. Pairs whose description types differ are NOT removed (removing would delete a
+   real one-shot beside a cuota purchase of its amount): both lines stay and the pair is reported
+   (`truncated_merchant_skipped`, in the batch log and the import result) until the planner. The
+   type is read from the `Descripcion` slot right after the date in `raw_line`, never the merchant.
 4. Refuse plan merges: a delete whose carry would put two plans on one flow (or a plan's flow onto a
    line under another plan) is refused as a whole — the delete and the carry together — reported;
-   `applyCardLinePlanDetailed` checks before deleting (it deletes independently of the carry today).
+   `applyCardLinePlanDetailed` checks before deleting (it deletes independently of the carry today),
+   over carry, `fold` and `foldOntoPlans` alike (a refused line loses all its entries), and raises
+   one «Card line merge refused» notification per write that refused something; the bucket passes
+   also return the list (`refused_plan_merges`, batch log and result).
    Also reached by `removeLines` and the duplicate-removal callers.
 5. `tagFeedCuotaPurchaseLines`: skip a line under a plan.
 6. Fuzzy skip: exact-key holders are reserved listing-wide first; then a fuzzy match claims its line,
    so one stored line absorbs at most one row (the lender-receipt case keeps working: its planted
    line absorbs its one row).
+
+**Wave 0b — delete one-off and re-import-only code** (before the planner, so wave 1 refactors less).
+Source: the read-only audit of 2026-12-01, `docs/one-off-audit-2026-12.md` (untracked, main
+checkout); line numbers are from `main` 2cf3d681 and may have moved.
+
+*Owner's criterion (decided):* new data enters correctly; history is no longer repaired, rebuilt,
+re-parsed or re-imported. Stored rows are the record. One-off repair scripts go, with the `src`
+modules only they use. If history needs surgery again (this plan's own data repair included), a new
+script is written then.
+
+*Rules.*
+- Re-verify before deleting: grep that nothing but the listed script/test imports the item, and
+  re-run every zero-row check with `sqlite3 -readonly server/data/home-copy.db` (a copy of the live
+  database; never a tsx script against a real database). A count that is not 0, or another importer,
+  leaves the item in place, reported.
+- Delete with each item its tests, `package.json` entries and doc sentences: `.claude/rules/cards.md`
+  («Repair scripts keep a line's or plan's flow», «Repair scripts and plan-id records», the
+  `--replace-ledger` bullet, and the sentences naming deleted scripts, ~lines 62 and 78),
+  `.claude/rules/ingest-sources.md` and `PARSERS.md` (main checkout, untracked; re-copy to the
+  backups) wherever they name a deleted script or `import:cc-parsed`; the matching entries in
+  `server/src/cards/purchasesRawTableGuard.test.ts`.
+- No regression guards for removed code. `cd server && npm run test` at the end. Report what was
+  deleted and what was left, with reasons.
+
+*A. Script-only modules* — module + test + script + npm entry:
+1. `ccInstallmentDuplicateRepair.ts` + `scripts/repair-cc-installment-duplicate-purchases.ts` (+ the
+   re-export/comment at `ccInstallmentLedgerDb.ts:14-15`). Check: zero groups of non-manual plans
+   sharing (account, purchase_date, total_amount, cuotas_totales, twin_index, currency). Keep
+   `foldSiblingPlanFlow`, `handOverPlanRecords`, `foldLineFlowOntoPlan` (the live ledger merge calls
+   them).
+2. `ccDuplicateExpenseLineRemoval.ts` + `scripts/backfill-cc-duplicate-expense-lines.ts`. Check: zero
+   cross-statement line pairs with the same amount, currency, transaction_date and cuota number.
+3. `ccDuplicateDownloadCopies.ts` + `scripts/remove-cc-duplicate-download-statements.ts`. Check: zero
+   statements with the misread-copy signature.
+4. `ccStatementPrune.ts` + `scripts/list-missing-cc-statement-pdfs.ts` (no route, receiver or runner
+   imports it).
+5. `cardLinesFromReceipts.ts` + `scripts/estimate-card-lines-from-receipts.ts` (writes
+   `import:estimate` statements; none will be written again). Keep the `estimate` classifier in
+   `flows/flowTriggerSpecs.ts` and `cards/lineRowWrites.ts` (stored rows need it).
+6. In `ccCrossImportDedupe.ts`: `backfillCcCrossImportDedupe` (~491-526, only an archive script calls
+   it) and `earliestTransactionDateForLineIds` (~130-154, only remove-* scripts call it). Keep the rest
+   of the file (every import runs it).
+7. Scripts with no module of their own: `repair-cc-installment-twin-plans.ts` (and the hint naming it
+   in `ccInstallmentLedgerMerge.ts` ~240), `remove-cc-merchant-duplicate-lines.ts`,
+   `remove-cc-cuota-billing-lines.ts`, `remove-cc-intl-extraction-artifacts.ts`,
+   `relabel-cc-line-origin-currency.ts`, `repair-cc-statement-source-pdf-names.ts`,
+   `repair-cc-statement-metadata.ts`, `import-missing-cc-usd-statements.ts`,
+   `backfill-cc-valuations-from-installment-ledger.ts`, `backfill-cc-printed-facturado.ts`. Keep
+   `planTruncatedMerchantDuplicateRemoval`, `isCcCuotaBillingReferenceMerchant`,
+   `assertTwinPlansStartTogether` (live).
+8. `server/scripts/archive/`: the installment scripts (backfill-cc-installment-gaps,
+   repair-cc-manual-installment-twins, move-cc-installments-between-cards,
+   verify-account-installments, repair-cc-purchase-key-refs, repair-cc-misparsed-cuota-fija-lines,
+   backfill-cc-cross-import-dedupe) and `backfillMissingInstallmentPaymentsForAccount` in
+   `ccInstallmentPaymentBackfill.ts`. The whole archive folder is dead (not typechecked, no importer):
+   take all of it if no other session is working there.
+
+*B. Re-import machinery inside live modules:*
+9. `--replace-ledger`: in `ccInstallmentLedgerMerge.ts`, `removeStaleStatementPlans` with
+   `planIdReferences` and `planDay` (~302-400), the `replaceLedger` and `withheld` branches (~416-417,
+   489-503, 552, 596, 686-690), `withheldDocuments` / `stale_plans_retired_with_assignments` in the
+   option and result types; the `replaceLedger` option on `cards/statementLinePlanApply.ts` and
+   `cards/lineWrites.ts`; `ccLedgerRebuildKeepsPlans.test.ts`; `server/scripts/import-cc-parsed-to-db.ts`
+   and the `import:cc-parsed` entries in the root and server `package.json`. Evidence: every live
+   caller passes `replaceLedger: false`; only that script and that test set it. Check
+   `scripts/lib/ccParsedCommaCsv.ts` for remaining callers before deleting it.
+10. The `full` flag (from-scratch pass): it only bypasses the fingerprint skip in
+    `ccParsedStatementsApply.ts` (~137). Remove it from `ApplyParsedCcStatementsOptions`, the contract
+    (`cardParsedStatements.ts`) and ingest (`parsedStatements.ts`, `importParsedStatementsMain.ts`,
+    `inbox/pipelineMain.ts`, `runner/nightly.ts`, `runGates.ts` `NW_TRACKER_FULL_REIMPORT`,
+    `runRequest.ts`, their test fixtures). A contract change: bump what the ingest protocol requires.
+
+*C. Dead state and exports:*
+11. `cc_installment_purchases.matched_baseline_purchase_id`: 0 of 71 rows set, no writer. Fed by the
+    parsed CSV's `baseline_match`, from Excel-baseline matching in
+    `ingest/python/parse-cc-statement-pdfs.py` against a CSV that no longer exists
+    (`load_baseline_rows` always returns []). Drop the column (migration), its reads in
+    `ccInstallmentLedgerMerge.ts` (~424-607) and `baseline_match` from the contracts column set.
+    Editing the Python parser changes the parser version, so the nightly parser audit re-reads every
+    old statement once: do the Python part only with that audit's result checked afterwards;
+    otherwise leave the Python and report it.
+12. Exports with no production importer: `isTwinDedupeKey` (`ccDedupeKey.ts`), `purchaseModalLines`
+    and `installmentModalLines` (`ccExpensePeriodMonth.ts`), `planPrepaymentLineIds` and
+    `planPrepaymentCreditLines` (`ccPlanPrepaymentsRead.ts`).
+
+*D. Not deleted:*
+- `ccInstallmentPaymentBackfill.ts` `backfillMissingInstallmentPaymentsForPlans`: 0 `synthetic:`
+  payment rows today, but it runs on every ledger merge and when a hand plan's `cuotas_totales`
+  changes. If a later wave removes those callers, the file, its test and every
+  `parser_row_id LIKE 'synthetic:%'` filter go together (`ccExpenseCategories.ts`,
+  `ccInstallmentLedgerMerge.ts` ~220, `cards/lineRowWrites.ts`, `cards/oneShotLineKey.ts`,
+  `cards/statementLinePlan.ts`, `flows/flowKeyResolve.ts`, `flows/flowAdoption.ts`,
+  `flows/cardLineAdoption.ts`, `scripts/lib/ccBilledCuotasIdentity.ts`). No writer of synthetic
+  statement-LINE ids exists, so the line-level filters are dead either way.
+- `patchCcLineOriginCardOnDedupeHit` (`ccExpenseLineDedupe.ts` ~243-269): runs on every listing
+  dedupe hit; its returned line id drives additional-card tagging.
+- `ccExpenseLineDedupe.ts` display dedupe (~91-235): the half that dedupes against plan/cuota lines
+  is not verified dead.
+- Legacy card groups (`ccCardGroupOrDefault`, `ccCardGroupsCompatible`), the consolidation redirect,
+  header-payment handling, `ccOpenWebPasteRepair.ts`, the fingerprint skip, `replaceStatementKeys`:
+  2026 statements use all of them.
+- `scripts/repair-cc-payment-mirror-evidence-refs.ts`: 19 stale references remain on the live copy;
+  the owner runs it once on the home server first.
+- `scripts/verify-cc-billed-cuotas.ts` and `lib/ccBilledCuotasIdentity.ts`: imported by
+  `demoData/invariants.ts` and 2 tests.
+
+Wave 0 touched `ccTruncatedMerchantDedupe.ts`, whose script `remove-cc-merchant-duplicate-lines.ts` is
+in item 7: the planner function stays (the bucket passes call it), the script goes.
 
 **Wave 1 — the planner** for the Santander feed: passes 1–5, the invariant, the later steps on the
 pairing map, `runBucketPasses` without the cut-name pass for listing writes (statement imports already

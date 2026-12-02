@@ -329,7 +329,7 @@ function applyCardListing(
   // Before the lines: a purchase the bank lists again (read against the bucket as it is); once the
   // lines are written, the row that stands for it takes the annulment's flow and the annulment goes.
   const relisted = findRelistedAnnulments(accountId, lines);
-  const lastLineIdBefore = relisted.length > 0 ? lastCardLineId() : 0;
+  const lastLineIdBefore = lastCardLineId();
   const stampsSinceSeq = relisted.length > 0 ? maxFirstSeenSeq() : 0;
   const result = insertLines(
     accountId,

@@ -6,12 +6,12 @@ import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { db } from "./db.js";
 import { ccStatementSourceKindOf } from "./ccStatementSourceKind.js";
 import {
-  applyCardLinePlan,
   applyCardLinePlanDetailed,
   foldSiblingPlanFlow,
   handOverPlanRecords,
   planOneShotLinesSupersededByInstallmentPurchases,
   type CardLinePiecesDropped,
+  type RefusedPlanMerge,
 } from "./ccCrossImportDedupe.js";
 import {
   isInstallmentContractSummaryMerchant,
@@ -44,8 +44,8 @@ import {
   type CardCanonicalLine,
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
-import { noteCardLineEvidence, noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWriteSession.js";
-import { planTruncatedMerchantDuplicateRemoval } from "./ccTruncatedMerchantDedupe.js";
+import { noteCardLineEvidence, noteCardLineFinancingLinks, withCardLineSession, type CardLinePlan } from "./cards/lineWriteSession.js";
+import { planTruncatedMerchantDuplicateRemoval, type TruncatedMerchantDedupeSkipped } from "./ccTruncatedMerchantDedupe.js";
 import { settleBucketsOfStatementsNotComing, type CcBucketsNotComingResult } from "./cards/bucketsNotComing.js";
 import { planRecurringPendingReplacement, type RecurringPendingResult } from "./ccRecurringPendingLines.js";
 import { replacePlantedPaymentLinesFromImport, type PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
@@ -731,6 +731,10 @@ export type CcBucketPassesResult = {
   statements_not_coming: CcBucketsNotComingResult;
   /** `shorter → fuller` pairs whose cut / pending re-listing was removed. */
   truncated_merchant_dedupe: string[];
+  /** Pairs the dedupe matched but left alone (a cuota plan's line, a differing listing type), with why. */
+  truncated_merchant_skipped: TruncatedMerchantDedupeSkipped[];
+  /** Merges the overlap pass and the bucket passes refused because they would have put two cuota plans on one flow (also a notification). */
+  refused_plan_merges: RefusedPlanMerge[];
   planted_payments: PlantedPaymentMatchResult;
   recurring_pending: RecurringPendingResult;
 };
@@ -749,17 +753,23 @@ export function runBucketPasses(
   listingBatchKind: string | null
 ): CcBucketPassesResult {
   const statementsNotComing = settleBucketsOfStatementsNotComing(accountId);
+  const refused: RefusedPlanMerge[] = [];
+  const apply = (plan: CardLinePlan): void => {
+    refused.push(...applyCardLinePlanDetailed(accountId, plan).refused_plan_merges);
+  };
   const truncated = planTruncatedMerchantDuplicateRemoval(accountId);
-  applyCardLinePlan(accountId, truncated);
+  apply(truncated);
   const planted = listingBatchKind
     ? replacePlantedPaymentLinesFromImport(accountId, statements, listingBatchKind)
     : { result: { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null }, plan: { deleteLineIds: [], carry: [] } };
-  applyCardLinePlan(accountId, planted.plan);
+  apply(planted.plan);
   const recurring = planRecurringPendingReplacement(accountId);
-  applyCardLinePlan(accountId, recurring.plan);
+  apply(recurring.plan);
   return {
     statements_not_coming: statementsNotComing,
     truncated_merchant_dedupe: truncated.removed_pairs,
+    truncated_merchant_skipped: truncated.skipped,
+    refused_plan_merges: refused,
     planted_payments: planted.result,
     recurring_pending: recurring.result,
   };
@@ -858,7 +868,8 @@ function mergeInSession(
   // bank's own line for its day and pesos — which this write may have just landed. Pairing it here
   // teaches the branch's merchant string, so the next receipt at that store writes its own line.
   const grocery_branch_learning = learnGroceryBranchesFromCardLines(accountId);
-  const bucket = runBucketPasses(accountId, statements, opts.listingBatchKind);
+  const bucketPasses = runBucketPasses(accountId, statements, opts.listingBatchKind);
+  const bucket = { ...bucketPasses, refused_plan_merges: [...overlapApplied.refused_plan_merges, ...bucketPasses.refused_plan_merges] };
   // Whatever this import added for past days invalidates the frozen daily stamps written after
   // it — a paste of last week's purchases must show up on those days, not as today's move.
   noteCardLineEvidence(accountId, earliestIso(statementsResult.earliestInsertedTxDate, ledger.earliestNewPurchaseDate));

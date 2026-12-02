@@ -34,6 +34,7 @@ import {
   type CcOpenBucketLine,
 } from "./ccFeedCuotaPurchases.js";
 import { daysBetweenIso } from "nw-tracker-contracts";
+import { compareArrival, flowArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
@@ -170,9 +171,7 @@ export function pairBucketWithFeed(
 }
 
 /**
- * What an unlisted line became (pure):
- *  - `re_settlement`: the listing has a row of the same currency with a matching merchant and
- *    ANOTHER amount within `MATCH_WINDOWS.feed_mirror` days — a pre-authorization that settled;
+ * What an unlisted line became (pure), tested in this order:
  *  - `restatement`: the listing has a row of the same currency and amount within the window that
  *    is not the line's own same-day, same-merchant duplicate — the bank restated the purchase under
  *    another name («CONVENIO P.A.T.» → «SEG AUTO SANTANDER») or a day later (pending → posted).
@@ -180,9 +179,23 @@ export function pairBucketWithFeed(
  *    other line accounts for it» cannot be asked literally; the same-day same-merchant row is the
  *    one that does NOT count, because it is a genuine twin purchase (one of two identical
  *    purchases voided). Each row restates at most one line;
+ *  - `re_settlement`: no row restates it, but a row whose paired line ARRIVED AFTER the unlisted line
+ *    has the same currency, a matching merchant and ANOTHER amount within
+ *    `MATCH_WINDOWS.feed_mirror` days — a pre-authorization that settled. A row whose line arrived
+ *    before the unlisted one is another purchase the app already accounted for (an earlier buy at
+ *    the same shop), so it never makes a line a re-settlement; and the order matters: a receipt's
+ *    line the bank listed under its acquirer's name stays a restatement (and carries its flow) even
+ *    when the shop has another row at another amount in the window;
  *  - `credit`: not a charge (a pasted credit or payment) — there is no purchase to keep, deleted;
  *  - `dropped`: none of those — the bank voided the purchase.
  * Restatements change no history (the line they replace is deleted); dropped lines are annulled.
+ *
+ * **Arrival order, not «this import»** (`lineArrivedAfter`): a row can restate or re-settle an
+ * unlisted line only when its paired line arrived after that line, so the verdict is the same
+ * whichever import writes the settled row (a pre-authorization dropped an hour after its
+ * settlement row was written is still a re-settlement), and a voided line never carries its flow
+ * onto an unrelated purchase that was on file long before. A row with no paired line is no
+ * candidate.
  *
  * `listedAs` names the listed row a restated line became, when the listing leaves no doubt: the
  * one free row of its amount in the window. That row's own line on file then takes over the
@@ -195,7 +208,13 @@ export type UnlistedLineKind = "re_settlement" | "restatement" | "credit" | "dro
 
 export function classifyUnlistedLines(
   unlisted: readonly CcOpenBucketLine[],
-  feedLines: readonly CcListingLine[]
+  feedLines: readonly CcListingLine[],
+  order: {
+    /** The bucket line each listing row is paired with (`pairBucketWithFeed`). */
+    listedAs: ReadonlyMap<CcListingLine, CcOpenBucketLine>;
+    /** Whether the first line arrived after the second ({@link lineArrivedAfter}). */
+    arrivedAfter: (line: CcOpenBucketLine, other: CcOpenBucketLine) => boolean;
+  }
 ): { line: CcOpenBucketLine; kind: UnlistedLineKind; listedAs?: CcListingLine }[] {
   const window = MATCH_WINDOWS.feed_mirror.daysAfter;
   const taken = new Set<number>();
@@ -212,12 +231,13 @@ export function classifyUnlistedLines(
     feedLines.forEach((f, i) => {
       if (f.currency === currency && iso != null && Math.abs(daysBetweenIso(iso, f.transaction_date)) <= window) nearIdx.push(i);
     });
-    if (nearIdx.some((i) => !sameAmount(feedLines[i]!) && merchantsSame(line.merchant, feedLines[i]!.merchant))) {
-      return { line, kind: "re_settlement" as const };
-    }
+    const newer = (f: CcListingLine): boolean => {
+      const paired = order.listedAs.get(f);
+      return paired != null && paired.id !== line.id && order.arrivedAfter(paired, line);
+    };
     const restating = nearIdx.filter((i) => {
       const f = feedLines[i]!;
-      return !taken.has(i) && sameAmount(f) && !(f.transaction_date === iso && merchantsSame(line.merchant, f.merchant));
+      return !taken.has(i) && newer(f) && sameAmount(f) && !(f.transaction_date === iso && merchantsSame(line.merchant, f.merchant));
     });
     const hit = restating[0];
     if (hit != null) {
@@ -225,6 +245,9 @@ export function classifyUnlistedLines(
       return restating.length === 1
         ? { line, kind: "restatement" as const, listedAs: feedLines[hit]! }
         : { line, kind: "restatement" as const };
+    }
+    if (nearIdx.some((i) => newer(feedLines[i]!) && !sameAmount(feedLines[i]!) && merchantsSame(line.merchant, feedLines[i]!.merchant))) {
+      return { line, kind: "re_settlement" as const };
     }
     return { line, kind: "dropped" as const };
   });
@@ -261,6 +284,30 @@ export function assertMirrorWithinLimit(accountId: number, windowStartIso: strin
 }
 
 /**
+ * Whether one bucket line arrived after another (the order the app first saw them, which a restate
+ * keeps): the arrival stamps of their flows (`flow_first_seen`: day, time, write order; a flow on
+ * file before the stamps counts as older than any stamp), and when the stamps cannot tell them
+ * apart (both unstamped, or the same stamp) the line id (a restate keeps its id, so a higher id is the
+ * later insert; ids are not AUTOINCREMENT, so this is only the last resort). Reads each line's flow once.
+ */
+export function lineArrivedAfter(lines: readonly CcOpenBucketLine[]): (line: CcOpenBucketLine, other: CcOpenBucketLine) => boolean {
+  const arrivals = new Map<number, FlowArrival>();
+  const arrivalOf = (l: CcOpenBucketLine): FlowArrival => {
+    let a = arrivals.get(l.id);
+    if (!a) {
+      a = l.flow_id == null ? { kind: "before_stamps" } : flowArrival(l.flow_id);
+      arrivals.set(l.id, a);
+    }
+    return a;
+  };
+  for (const l of lines) arrivalOf(l);
+  return (line, other) => {
+    const byStamp = compareArrival(arrivalOf(line), arrivalOf(other));
+    return byStamp !== 0 ? byStamp > 0 : line.id > other.id;
+  };
+}
+
+/**
  * The lines the bank dropped from its listing (read-only planner): restatements to delete
  * (`plan`), the rest to annul (`toAnnul`; the caller writes the annulments and applies the
  * deletions in one card-line write). More than {@link MIRROR_MAX_DELETIONS} lines in all throws.
@@ -286,7 +333,10 @@ export function planOpenBucketMirror(
     feedLines: opts.feedLines,
   });
   assertMirrorWithinLimit(accountId, opts.windowStartIso, unlisted);
-  const classified = classifyUnlistedLines(unlisted, opts.feedLines);
+  const classified = classifyUnlistedLines(unlisted, opts.feedLines, {
+    listedAs,
+    arrivedAfter: lineArrivedAfter([...unlisted, ...listedAs.values()]),
+  });
   const restated = classified.filter((c) => c.kind !== "dropped").map((c) => c.line);
   const carry: { fromLineId: number; toLineId: number }[] = [];
   const carriedOnto = new Set<number>();

@@ -22,7 +22,8 @@ import { cardBillingCurrency } from "./cardCurrencies.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
 import { keepingCcPaymentEvidence } from "../ccPaymentMirrorEvidence.js";
-import { applyCardLinePlan } from "../ccCrossImportDedupe.js";
+import { applyCardLinePlan, type RefusedPlanMerge } from "../ccCrossImportDedupe.js";
+import type { TruncatedMerchantDedupeSkipped } from "../ccTruncatedMerchantDedupe.js";
 import { applyFacturadoFinancingLinks } from "../ccFacturadoFinancingAuto.js";
 import { syncCardToCardPaymentTransfers } from "../cardToCardPayments.js";
 import { requestExpenseLinkSync } from "../expenseLinkSync.js";
@@ -178,6 +179,8 @@ export function insertLines(
       planted_payments: { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null } as PlantedPaymentMatchResult,
       installment_first_due_nudges: [] as CcInstallmentFirstDueNudge[],
       truncated_merchant_dedupe: [] as string[],
+      truncated_merchant_skipped: [] as TruncatedMerchantDedupeSkipped[],
+      refused_plan_merges: [] as RefusedPlanMerge[],
       statements_not_coming: { settled: [], annulled: [], moved: [], folded_onto_plan: [], removed_without_pair: [] } as CcBucketsNotComingResult,
       recurring_pending: { replaced: [], ambiguous: [], removed_from_date: null } as RecurringPendingResult,
       parse_errors: parsed.errors,
@@ -218,6 +221,8 @@ export function insertLines(
       ledger: merged.ledger,
       installment_first_due_nudges: firstDueNudges,
       truncated_merchant_dedupe: merged.bucket.truncated_merchant_dedupe,
+      truncated_merchant_skipped: merged.bucket.truncated_merchant_skipped,
+      refused_plan_merges: merged.bucket.refused_plan_merges,
       statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.bucket.planted_payments,
       recurring_pending: merged.bucket.recurring_pending,
@@ -239,6 +244,8 @@ export function insertLines(
       overlap_removed: merged.overlap_removed ?? 0,
       installment_first_due_nudges: firstDueNudges,
       truncated_merchant_dedupe: merged.bucket.truncated_merchant_dedupe,
+      truncated_merchant_skipped: merged.bucket.truncated_merchant_skipped,
+      refused_plan_merges: merged.bucket.refused_plan_merges,
       statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.bucket.planted_payments,
       recurring_pending: merged.bucket.recurring_pending,

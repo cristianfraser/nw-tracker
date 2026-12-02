@@ -14,9 +14,10 @@ import { getVitestSantanderCcMasterAccountId, wipeVitestCcFixtureData } from "./
 const SRC_DEDUPE = "import:web-paste|vitest-cc-merge-dedupe";
 const SRC_OVERLAP = "import:web-paste|vitest-cc-merge-overlap";
 const SRC_ADDITIONAL = "import:web-paste|vitest-cc-merge-additional";
+const SRC_CLAIM = "import:web-paste|vitest-cc-merge-claim";
 
 function cleanupVitestCcMergeRows(): void {
-  const sources = [SRC_DEDUPE, SRC_OVERLAP, SRC_ADDITIONAL];
+  const sources = [SRC_DEDUPE, SRC_OVERLAP, SRC_ADDITIONAL, SRC_CLAIM];
   const ph = sources.map(() => "?").join(",");
   db.prepare(
     `DELETE FROM cc_statement_lines WHERE statement_id IN (
@@ -98,6 +99,50 @@ describe("importCcStatementsMerge", () => {
     } finally {
       cleanupVitestCcMergeRows();
     }
+  });
+
+  function claimRow(key: string, merchant: string) {
+    return {
+      card_group: "santander",
+      source_pdf: SRC_CLAIM,
+      statement_date: "20/05/2026",
+      period_from: "01/05/2026",
+      period_to: "19/05/2026",
+      card_last4: "0000",
+      transaction_date: "19/05/2026",
+      merchant,
+      amount_clp: "7777",
+      installment_flag: "false",
+      dedupe_key: `vitest-claim-${key}`,
+      row_id: `vitest-claim-row-${key}`,
+      currency: "clp",
+      parser_layout: "compact",
+    };
+  }
+
+  it("a stored line absorbs one incoming fuzzy row, not every one", () => {
+    const accountId = getVitestSantanderCcMasterAccountId();
+    if (accountId == null) return;
+    importCcStatementsMerge(accountId, parsedStatements([claimRow("stored", "CLAIMFIXTURE STORE LONGNAME")]));
+    const r = importCcStatementsMerge(
+      accountId,
+      parsedStatements([claimRow("t1", "CLAIMFIXTURE STORE"), claimRow("t2", "CLAIMFIXTURE STORE"), claimRow("t3", "CLAIMFIXTURE STORE")])
+    );
+    expect(r.linesSkippedFuzzyDuplicate).toBe(1);
+    expect(r.linesInserted).toBe(2);
+  });
+
+  it("a line another row holds by exact key is not taken by a fuzzy match", () => {
+    const accountId = getVitestSantanderCcMasterAccountId();
+    if (accountId == null) return;
+    importCcStatementsMerge(accountId, parsedStatements([claimRow("held", "CLAIMFIXTURE STORE LONGNAME")]));
+    const r = importCcStatementsMerge(
+      accountId,
+      parsedStatements([claimRow("cut", "CLAIMFIXTURE STORE"), claimRow("held", "CLAIMFIXTURE STORE LONGNAME")])
+    );
+    expect(r.linesSkippedDuplicate).toBe(1);
+    expect(r.linesSkippedFuzzyDuplicate).toBe(0);
+    expect(r.linesInserted).toBe(1);
   });
 
   it("skips one-shot line when matching installment purchase exists", () => {

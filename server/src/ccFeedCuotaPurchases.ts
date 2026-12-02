@@ -51,6 +51,8 @@ export type CcOpenBucketLine = {
   bucket_currency: string;
   /** 1 when the line is on a cuota plan's flow (a line converted to cuotas stays there): the plan's purchase. */
   under_plan: 0 | 1;
+  /** The line's flow (its arrival stamp: `flow_first_seen`). */
+  flow_id: number | null;
 };
 
 /** A currency a card listing (a feed slide, a web paste) carries: any the card's issuer bills in (`requireCardCurrency` at import). */
@@ -67,7 +69,7 @@ export function listingLineAmount(line: { amount: number | null }): number | nul
 }
 
 const selOpenBucketLines = db.prepare<[number]>(
-  `SELECT l.id, l.kind, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount,
+  `SELECT l.id, l.kind, l.flow_id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount,
           l.installment_flag, l.cuota_purchase_kind, s.source_pdf, s.currency AS bucket_currency,
           EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
@@ -217,7 +219,8 @@ const updKind = db.prepare(`UPDATE cc_statement_lines SET cuota_purchase_kind = 
 
 /**
  * Tag the bucket line of each feed cuota purchase no plan covers (count unknown). Same day only —
- * the purchase row keeps its date — and the first untagged match per row. Returns the tagged ids.
+ * the purchase row keeps its date — and the first untagged match per row. A line under a plan (a
+ * converted line stays on its plan's flow) is the plan's line and never tagged. Returns the tagged ids.
  */
 export function tagFeedCuotaPurchaseLines(
   accountId: number,
@@ -236,7 +239,7 @@ function tagInSession(accountId: number, lines: readonly CcListingLine[]): numbe
     const principal = Math.abs(Math.round(feed.amount));
     if (findPlanForOneShotLine(accountId, feed.merchant, feed.transaction_date, principal, feed.currency)) continue;
     const hit = bucket.find(
-      (b) => !used.has(b.id) && !b.installment_flag && bucketLineMatchesFeedLine(b, feed, 0)
+      (b) => !used.has(b.id) && !b.installment_flag && !b.under_plan && bucketLineMatchesFeedLine(b, feed, 0)
     );
     if (!hit) continue;
     used.add(hit.id);
