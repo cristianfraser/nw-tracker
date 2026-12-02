@@ -12,35 +12,46 @@ export const CC_STATEMENT_SOURCE_KINDS = [
   "statement_json",
   "statement_other",
   "listing_open",
-  "listing_other",
 ] as const;
 
 export type CcStatementSourceKind = (typeof CC_STATEMENT_SOURCE_KINDS)[number];
 
 /** SQL list of the bank-listing kinds, for `source_kind IN …` / `NOT IN …`. */
-export const LISTING_SOURCE_KINDS_SQL = "('listing_open', 'listing_other')";
+export const LISTING_SOURCE_KINDS_SQL = "('listing_open')";
 
 /** The kind a source id names (for a record not stored yet; stored rows carry the column). */
 export function ccStatementSourceKindOf(sourcePdf: string | null | undefined): CcStatementSourceKind {
   const t = String(sourcePdf ?? "").trim();
   if (isOpenWebPasteSource(t)) return "listing_open";
-  if (t.startsWith("import:web-paste")) return "listing_other";
+  if (t.startsWith("import:web-paste")) throw unmadeListingSource(t);
   if (t.startsWith("import:santander-json|")) return "statement_json";
   if (t.startsWith("import:") || t === "") return "statement_other";
   return "statement_pdf";
 }
 
+/** The migration's column still computes `listing_other` for a web-paste source that is no open bucket; no writer makes one. */
+function unmadeListingSource(sourcePdf: string): Error {
+  return new Error(
+    `cc_statements source «${sourcePdf}» is a web-paste source that is not an open bucket (import:web-paste|open|<YYYY-MM>|<currency>); no writer makes one — fix the statement's source_pdf`
+  );
+}
+
 function requireKind(kind: string | null | undefined): CcStatementSourceKind {
+  if (kind === "listing_other") {
+    throw new Error(
+      "cc_statements.source_kind «listing_other»: a statement whose source_pdf is a web-paste source that is no open bucket (import:web-paste|open|<YYYY-MM>|<currency>); no writer makes one — find it with `WHERE source_kind = 'listing_other'` and fix its source_pdf"
+    );
+  }
   if (!(CC_STATEMENT_SOURCE_KINDS as readonly string[]).includes(String(kind))) {
     throw new Error(`cc_statements.source_kind «${kind}» is not a known kind — select the column`);
   }
   return kind as CcStatementSourceKind;
 }
 
-/** A bank listing (the open bucket or an older paste), not a statement. */
+/** A bank listing (an open bucket), not a statement. */
 export function isListingSourceKind(kind: string | null | undefined): boolean {
   const k = requireKind(kind);
-  return k === "listing_open" || k === "listing_other";
+  return k === "listing_open";
 }
 
 /** A statement the bank issued (PDF, JSON or rebuilt), as opposed to a bank listing. */

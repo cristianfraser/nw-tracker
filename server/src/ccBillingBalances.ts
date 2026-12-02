@@ -156,7 +156,7 @@ export function streamPaymentPaidStatementDateResolver(
         db
           .prepare(
             `SELECT DISTINCT statement_date FROM cc_statements
-             WHERE account_id = ? AND currency = ? AND source_kind NOT IN ('listing_open', 'listing_other')`
+             WHERE account_id = ? AND currency = ? AND source_kind != 'listing_open'`
           )
           .all(accountId, currency) as { statement_date: string }[]
       )
@@ -643,14 +643,6 @@ export function openCycleChargesByStream(accountId: number, billingMonth: string
 }
 
 /**
- * Σ of {@link openCycleChargesByStream} in the card's billing frame (`cardBillingCurrency`): every
- * stream's charges of the open cycle, each line at its own debt fx.
- */
-export function incrementalChargesForBillingMonth(accountId: number, billingMonth: string): number {
-  return streamsFrameSum(openCycleChargesByStream(accountId, billingMonth));
-}
-
-/**
  * Installment plans bought after `afterIso` (exclusive), per stream (the plan's currency) — each in
  * its currency and in the frame — at the value the owed walk adds them
  * (`normalizedInstallmentPurchaseEvents`: the plan's total on its purchase date). The open month's
@@ -665,24 +657,6 @@ export function installmentPurchasesAfter(accountId: number, afterIso: string): 
   const out = new Map<string, StreamPair>();
   for (const e of normalizedInstallmentPurchaseEvents(accountId)) {
     if (e.iso > afterIso) addStreamPair(out, e.currency, { native: e.amount, frame: e.frame_value });
-  }
-  return out;
-}
-
-/**
- * The open cycle's charges of each stream but the frame's, in that currency and in the card's billing
- * frame (`frame`, `cardBillingCurrency`): {@link openCycleChargesByStream} without the frame stream
- * — the parts of the open month's facturado in another currency (the facturación row's
- * `facturado_other_streams` entries).
- */
-export function openMonthOtherStreamsFacturado(
-  accountId: number,
-  billingMonth: string
-): Map<string, { amount: number; frame: number }> {
-  const frame = cardBillingCurrency(accountId);
-  const out = new Map<string, { amount: number; frame: number }>();
-  for (const [currency, p] of openCycleChargesByStream(accountId, billingMonth)) {
-    if (currency !== frame) out.set(currency, { amount: p.native, frame: p.frame });
   }
   return out;
 }

@@ -87,7 +87,7 @@ export function planFirstSeenWindowRepair(dbi: Database, snapshot: Database, fro
          (SELECT COUNT(*) FROM flow_evidence e
             JOIN cc_statement_lines l ON e.source_table = 'cc_statement_lines' AND l.id = e.source_row_id
             JOIN cc_statements s ON s.id = l.statement_id
-          WHERE e.flow_id = f.flow_id AND l.installment_flag = 1 AND s.source_kind NOT IN ('listing_open', 'listing_other')) AS cuota
+          WHERE e.flow_id = f.flow_id AND l.installment_flag = 1 AND s.source_kind != 'listing_open') AS cuota
        FROM flow_first_seen f JOIN flows fl ON fl.id = f.flow_id
        WHERE f.first_seen_at >= ? AND f.first_seen_at < ?
        ORDER BY f.first_seen_seq, f.flow_id`

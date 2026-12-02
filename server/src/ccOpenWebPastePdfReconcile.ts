@@ -244,7 +244,7 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   const tagged: { line: L; iso: string }[] = [];
   for (const { line, purchaseIso, sourceKind } of inCycleUnmatched) {
     remove(line, purchaseIso);
-    const isBucket = sourceKind === "listing_open" || sourceKind === "listing_other";
+    const isBucket = sourceKind === "listing_open";
     if (!isBucket) continue;
     const cuotaKind = input.cuotaPurchaseKind(line.id);
     if (!bucketLineAnnullableGiven(line, cuotaKind)) {

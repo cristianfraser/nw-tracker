@@ -71,7 +71,7 @@ const selKeyHolders = db.prepare(
 // reads): a row a statement already bills (same day, amount, merchant).
 const selStatementLinesOfAmounts = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-   WHERE s.account_id = ? AND s.source_kind NOT IN ('listing_open', 'listing_other') AND l.installment_flag = 0
+   WHERE s.account_id = ? AND s.source_kind != 'listing_open' AND l.installment_flag = 0
      AND l.currency = ? AND l.amount IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
 

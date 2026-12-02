@@ -267,7 +267,7 @@ describe("santanderStatementImport", () => {
       .prepare(
         `SELECT source_pdf FROM cc_statements
          WHERE account_id = ? AND statement_date = '20/09/2026' AND currency = 'clp'
-           AND source_kind NOT IN ('listing_open', 'listing_other')`
+           AND source_kind != 'listing_open'`
       )
       .all(id) as { source_pdf: string }[];
     expect(owning.map((r) => r.source_pdf)).toEqual(["vitest-json-guard.pdf"]);
@@ -283,7 +283,7 @@ describe("santanderStatementImport", () => {
     const otherMonth = db
       .prepare(
         `SELECT COUNT(*) AS n FROM cc_statements
-         WHERE account_id = ? AND statement_date = '20/10/2026' AND source_kind NOT IN ('listing_open', 'listing_other')`
+         WHERE account_id = ? AND statement_date = '20/10/2026' AND source_kind != 'listing_open'`
       )
       .get(id) as { n: number };
     expect(otherMonth.n).toBe(1);

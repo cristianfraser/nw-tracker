@@ -35,11 +35,11 @@ function facturacionTotalsOf(flows: FlowsExpenseLinesResponse): FacturacionLineT
 
 function formatProxyCell(
   proxy: CcProxyFacturacionAggregate | undefined,
-  inlineTicker: string,
+  inlineTicker: string | undefined,
   billingCurrency: string
 ): string {
   // «—» only without a proxy at all; a facturación that floated nothing reads a bare «$0».
-  if (!proxy) return "—";
+  if (!proxy || inlineTicker == null) return "—";
   const t = proxy.by_ticker[inlineTicker];
   if (!t) return "—";
   if (t.blended_return_pct == null) return formatCardBilling(t.total_gain, billingCurrency);
@@ -183,7 +183,7 @@ export function CreditCardFacturacionesTable({
     return map;
   }, [facturacionProxy]);
 
-  const inlineTicker = proxyTickers?.[0] ?? "fintual_cert_reserva2";
+  const inlineTicker = proxyTickers?.[0];
 
   const closeModal = useCallback(() => {
     setModalOpen(false);

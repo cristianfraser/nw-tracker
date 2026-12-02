@@ -6,8 +6,8 @@ import {
   buildBillingDetailByMonthWithOwed,
   buildFacturaciones,
   facturadoFromOpenMonthStatementLines,
-  paymentAbonosForBillingMonth,
 } from "./ccBillingViews.js";
+import { openCyclePaymentsByStream, streamsFrameSum } from "./ccBillingBalances.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import {
   ccInstallmentsDbApiPayload,
@@ -294,7 +294,7 @@ describe("buildBillingDetailByMonth", () => {
         .run(stmtId, `${openBm}-05`, -pagoClp, `vitest-pago-${Date.now()}`);
 
       try {
-        expect(paymentAbonosForBillingMonth(master.id, openBm)).toBeGreaterThanOrEqual(pagoClp);
+        expect(streamsFrameSum(openCyclePaymentsByStream(master.id, openBm))).toBeGreaterThanOrEqual(pagoClp);
         const after = buildBillingDetailByMonth(master.id, payload.months).find(
           (d) => d.billing_month === openBm
         );

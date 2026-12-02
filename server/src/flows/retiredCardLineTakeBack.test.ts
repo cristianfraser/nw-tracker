@@ -6,8 +6,8 @@ import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMast
 import { cardLineWrite, deleteLines, insertLines } from "../cards/lineWrites.js";
 import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
 import { setFlowNote } from "./flowNotes.js";
-import { flowArrival, maxFirstSeenSeq } from "./flowFirstSeen.js";
-import { markAnnulledPurchaseManually, undoManualAnnulledPurchase } from "../ccAnnulledPurchaseManual.js";
+import { flowArrival } from "./flowFirstSeen.js";
+import { markAnnulledPurchaseManually } from "../ccAnnulledPurchaseManual.js";
 import { settleRelistedAnnulments, type CcRelistedAnnulmentPending } from "../ccAnnulmentWriters.js";
 import { annulledPurchaseById } from "../ccAnnulledPurchases.js";
 import type { CcListingLine } from "../ccWebPasteParse.js";
@@ -216,13 +216,12 @@ describe("a card line takes back the flow retired with its document", () => {
 
     const lines = [row("VITEST TAKEBACK RELIST", 2_220)];
     cardLineWrite(accountId, "vitest: a listing re-lists the purchase", () => {
-      const since = maxFirstSeenSeq();
       const result = insertLines(accountId, { lines, errors: [] });
       expect(result.retired_flows_taken_back).toEqual([
         expect.objectContaining({ status: "refused", reason: expect.stringMatching(/annulled purchase/) }),
       ]);
       const { pending, lineOf } = relisted(result, lines);
-      expect(settleRelistedAnnulments(accountId, pending, since, lineOf)).toEqual([expect.objectContaining({ outcome: "line" })]);
+      expect(settleRelistedAnnulments(accountId, pending, lineOf)).toEqual([expect.objectContaining({ outcome: "line" })]);
     });
     const [listed] = lineIds("VITEST TAKEBACK RELIST");
     expect(flowOf(listed!)).toBe(annulment.flow_id);
@@ -264,55 +263,5 @@ describe("a card line takes back the flow retired with its document", () => {
     expect(flowOf(byKey.get(`${firstKey}#dup1`)!)).toBe(flowB);
     expect(notesOn(flowA)).toEqual(["vitest: twin one"]);
     expect(notesOn(flowB)).toEqual(["vitest: twin two"]);
-  });
-});
-
-describe("an annulment whose flow is gone (recorded before migration 380)", () => {
-  let accountId = 0;
-  const today = chileCalendarTodayYmd();
-  const row = (merchant: string, amount: number): CcListingLine => ({ transaction_date: today, merchant, currency: "clp", amount, raw_line: merchant });
-  const lineOf = (merchant: string) =>
-    db
-      .prepare(
-        `SELECT l.id, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = ?`
-      )
-      .get(accountId, merchant) as { id: number; flow_id: number };
-
-  /** An annulled purchase as migration 380 found it: its flow deleted with its line. */
-  function flowlessAnnulment(merchant: string, amount: number) {
-    insertLines(accountId, { lines: [row(merchant, amount)], errors: [] });
-    const a = markAnnulledPurchaseManually(accountId, lineOf(merchant).id, today);
-    db.prepare(`UPDATE cc_annulled_purchases SET flow_id = NULL WHERE id = ?`).run(a.id);
-    db.prepare(`DELETE FROM flows WHERE id = ?`).run(a.flow_id);
-    return a;
-  }
-
-  beforeEach(() => {
-    accountId = createTempCardMaster({ issuer: "santander", last4: "7742", key: "vitest-flowless-annulment" });
-  });
-  afterEach(() => {
-    db.prepare(`DELETE FROM flows WHERE from_account_id = ? OR to_account_id = ?`).run(accountId, accountId);
-    deleteTempCardMaster(accountId);
-  });
-
-  it("re-listed by the bank: the line it stands for is no new arrival", () => {
-    flowlessAnnulment("VITEST FLOWLESS RELIST", 4_440);
-    const lines = [row("VITEST FLOWLESS RELIST", 4_440)];
-    cardLineWrite(accountId, "vitest: a listing re-lists the purchase", () => {
-      const since = maxFirstSeenSeq();
-      const result = insertLines(accountId, { lines, errors: [] });
-      const { pending, lineOf } = relisted(result, lines);
-      expect(pending).toHaveLength(1);
-      expect(settleRelistedAnnulments(accountId, pending, since, lineOf)).toEqual([
-        expect.objectContaining({ outcome: "line" }),
-      ]);
-    });
-    expect(flowArrival(lineOf("VITEST FLOWLESS RELIST").flow_id)).toEqual({ kind: "before_stamps" });
-  });
-
-  it("undone by hand: the re-listed line is no new arrival", () => {
-    const a = flowlessAnnulment("VITEST FLOWLESS UNDO", 6_660);
-    undoManualAnnulledPurchase(accountId, a.id);
-    expect(flowArrival(lineOf("VITEST FLOWLESS UNDO").flow_id)).toEqual({ kind: "before_stamps" });
   });
 });

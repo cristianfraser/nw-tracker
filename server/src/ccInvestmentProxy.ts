@@ -25,24 +25,7 @@ import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
 
 // ─── Ticker config ───────────────────────────────────────────────────────────
 
-export const CC_PROXY_TICKERS_KEY = "cc_proxy_tickers";
 export const CC_PROXY_DEFAULT_TICKERS = ["fintual_cert_reserva2"] as const;
-
-const stmtGetSetting = db.prepare(`SELECT value FROM app_settings WHERE key = ?`);
-
-export function getCcProxyTickers(): string[] {
-  const row = stmtGetSetting.get(CC_PROXY_TICKERS_KEY) as { value: string } | undefined;
-  if (row == null) return [...CC_PROXY_DEFAULT_TICKERS];
-  try {
-    const parsed = JSON.parse(row.value) as unknown;
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((t) => typeof t === "string")) {
-      return parsed as string[];
-    }
-  } catch {
-    // unparseable setting: use the default tickers below
-  }
-  return [...CC_PROXY_DEFAULT_TICKERS];
-}
 
 /** The currency every proxy price is in (`priceClpForTickerAt`). */
 const PROXY_PRICE_CURRENCY = HOME_CURRENCY;

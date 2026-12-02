@@ -123,12 +123,12 @@ function cleanup(): void {
   db.prepare(
     `DELETE FROM cc_statement_lines WHERE id IN (
        SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-        WHERE l.merchant = 'PAGO' AND (${years}) AND s.account_id = ? AND s.source_kind IN ('listing_open', 'listing_other'))`
+        WHERE l.merchant = 'PAGO' AND (${years}) AND s.account_id = ? AND s.source_kind = 'listing_open')`
   ).run(financed);
   const closes = YEARS.map((y) => `statement_date LIKE '%/${y}'`).join(" OR ");
   db.prepare(
     `DELETE FROM cc_statements WHERE source_pdf LIKE ?
-        OR (account_id = ? AND source_kind IN ('listing_open', 'listing_other') AND (${closes}))`
+        OR (account_id = ? AND source_kind = 'listing_open' AND (${closes}))`
   ).run(`${TAG}|%`, financed);
 }
 

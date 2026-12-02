@@ -189,8 +189,3 @@ export function ccFinancingCostBetweenInUnit(
   }
   return sum;
 }
-
-/** {@link ccFinancingCostBetweenInUnit} in pesos. */
-export function ccFinancingCostClpBetween(accountId: number, fromYmd: string, toYmd: string): number {
-  return ccFinancingCostBetweenInUnit(accountId, fromYmd, toYmd, "clp");
-}

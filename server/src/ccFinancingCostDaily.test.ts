@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import {
-  ccFinancingCostClpBetween,
+  ccFinancingCostBetweenInUnit,
   ccFinancingCostClpByDate,
   financingChargesByDateInUnit,
   type CcFinancingLineInput,
@@ -77,11 +77,11 @@ describe("ccFinancingCostClpByDate", () => {
 
   it("sums over a half-open window", () => {
     if (ccId == null) return;
-    expect(ccFinancingCostClpBetween(ccId, "2037-03-31", "2037-04-30")).toBe(9500);
+    expect(ccFinancingCostBetweenInUnit(ccId, "2037-03-31", "2037-04-30", "clp")).toBe(9500);
     // Exclusive lower bound, inclusive upper.
-    expect(ccFinancingCostClpBetween(ccId, "2037-04-12", "2037-04-30")).toBe(0);
-    expect(ccFinancingCostClpBetween(ccId, "2037-04-11", "2037-04-12")).toBe(9500);
-    expect(ccFinancingCostClpBetween(ccId, "2037-05-01", "2037-05-31")).toBe(0);
+    expect(ccFinancingCostBetweenInUnit(ccId, "2037-04-12", "2037-04-30", "clp")).toBe(0);
+    expect(ccFinancingCostBetweenInUnit(ccId, "2037-04-11", "2037-04-12", "clp")).toBe(9500);
+    expect(ccFinancingCostBetweenInUnit(ccId, "2037-05-01", "2037-05-31", "clp")).toBe(0);
   });
 });
 

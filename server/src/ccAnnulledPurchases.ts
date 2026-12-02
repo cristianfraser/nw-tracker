@@ -65,32 +65,9 @@ export function listAnnulledPurchases(accountId: number): CcAnnulledPurchase[] {
     .all(accountId) as StoredRow[]).map(withAnnulledPurchaseKey);
 }
 
-/** Every annulled purchase, by card then purchase day. */
-export function listAllAnnulledPurchases(): CcAnnulledPurchase[] {
-  return (db
-    .prepare(`SELECT ${COLUMNS} FROM cc_annulled_purchases ORDER BY account_id, purchase_date, id`)
-    .all() as StoredRow[]).map(withAnnulledPurchaseKey);
-}
-
 export function annulledPurchaseById(id: number): CcAnnulledPurchase | null {
   const row = db.prepare(`SELECT ${COLUMNS} FROM cc_annulled_purchases WHERE id = ?`).get(id) as StoredRow | undefined;
   return row ? withAnnulledPurchaseKey(row) : null;
-}
-
-/**
- * The owed walk's events of a card's annulled purchases (debt-positive): the amount on the purchase
- * day, minus it on the annulment day. A purchase annulled the day it was made nets to nothing.
- */
-export function annulledPurchaseOwedEvents(
-  accountId: number
-): { date: string; currency: string; amount: number; annulled_purchase_id: number; leg: "purchase" | "annulment" }[] {
-  return listAnnulledPurchases(accountId).flatMap((a) => [
-    { date: a.purchase_date, currency: a.currency, amount: a.amount, annulled_purchase_id: a.id, leg: "purchase" as const },
-    // A bank credit line is the refund; inventing one more would count it twice.
-    ...(a.bank_credit
-      ? []
-      : [{ date: a.annulled_on, currency: a.currency, amount: -a.amount, annulled_purchase_id: a.id, leg: "annulment" as const }]),
-  ]);
 }
 
 type BucketLineSnapshot = {
@@ -143,7 +120,7 @@ export function annulOpenBucketLines(
     let line = selLine.get(lineId) as BucketLineSnapshot | undefined;
     if (!line) throw new Error(`annulOpenBucketLines: line ${lineId} does not exist`);
     if (line.account_id !== accountId) throw new Error(`annulOpenBucketLines: line ${lineId} is on account ${line.account_id}, not ${accountId}`);
-    if (line.source_kind !== "listing_open" && line.source_kind !== "listing_other") {
+    if (line.source_kind !== "listing_open") {
       throw new Error(`annulOpenBucketLines: line ${lineId} is on a ${line.source_kind} statement, not a listing bucket`);
     }
     if (line.installment_flag) throw new Error(`annulOpenBucketLines: line ${lineId} is a cuota line`);

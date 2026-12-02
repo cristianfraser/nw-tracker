@@ -597,6 +597,20 @@ As a report-first script under `server/scripts/`, its work in functions under `s
 that imports `db.js` applies pending migrations to whatever it opens: run it against a snapshot copy
 first, and against the live database only with no pending migrations.
 
+**Done 2026-12-02** (after the deploy of 740f7a16), by a one-off scratch script deleted after use
+(owner's decision: history surgery gets its own script, never kept): the next feed on the new code
+inserted the two missing lines; the script then put each of the four hand-made plans alone on its own
+line's flow (key `installment:<id>`, the snapshot's arrival), set the one-shot's arrival back to its
+original day and cleared the cuota tags. Rehearsed on a copy of the live database first (snapshot
+`before-card-plan-repair` on the server). `check:cc-bank-cupo -- --recheck` reads bank = app on every
+card. The Lider receipt line's arrival stays as it is (owner: a one-off).
+
+**After the repair:** re-check on the live database that no flow holds more than one cuota plan
+(`SELECT flow_id FROM cc_installment_purchases GROUP BY flow_id HAVING count(*) > 1`), then turn the
+legacy-data tolerance `plansOnLineFlow` / `nudges_skipped` (`cards/listingLinePlanApply.ts`,
+`cards/lineWrites.ts`) into a throw, or delete it. Checked 2026-12-02 on a fresh copy of the live
+database (migration 407, after the repair): 0 such flows.
+
 ## Decisions (owner, 2026-12-01)
 
 - A plan keeps the day it was bought; a restated line keeps its arrival (the moment the purchase

@@ -13,7 +13,6 @@ import { deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { applyLinePlan, cardLineWrite, insertLines } from "./cards/lineWrites.js";
 import { adoptFlow, flowExists, rowFlowId } from "./flows/flowAdoption.js";
-import { flowArrival, maxFirstSeenSeq, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { creditCardMasterMetaForAccount } from "./ccWebPasteParse.js";
 import { ccCardRegistry } from "./ccCardRegistry.js";
@@ -112,7 +111,6 @@ export function undoManualAnnulledPurchase(accountId: number, annulId: number): 
   }
 
   cardLineWrite(accountId, `undoing annulled purchase ${annulId}`, () => {
-    const stampsSinceSeq = maxFirstSeenSeq();
     const wanted = row.dedupe_key ?? base;
     const res = insertLines(accountId, { lines: Array.from({ length: dup + 1 }, () => ({ ...line })), errors: [] }, "cc_web_paste", {
       relistAnnulment: { id: annulId, rowKey: wanted },
@@ -132,15 +130,9 @@ export function undoManualAnnulledPurchase(accountId: number, annulId: number): 
     }
     // The re-listed line is the purchase the app first saw: it takes the annulment's flow (its arrival among it).
     const arriving = rowFlowId("cc_statement_lines", back[0]!.id);
-    if (flowExists(row.flow_id) && arriving != null && arriving !== row.flow_id) {
+    if (!flowExists(row.flow_id)) throw new Error(`annulled purchase ${annulId}: its flow ${row.flow_id} is gone (migration 380 holds it)`);
+    if (arriving != null && arriving !== row.flow_id) {
       adoptFlow({ survivor: row.flow_id, arriving }, { prefer: "survivor", key, previousKey: row.purchase_key });
-    } else if (!flowExists(row.flow_id) && arriving != null) {
-      // An annulment whose flow is gone (recorded before migration 380 held it): the purchase was on
-      // file before, so the stamp the re-listing wrote goes (`settleRelistedAnnulments`, the same rule).
-      const arrival = flowArrival(arriving);
-      if (arrival.kind === "stamped" && arrival.stamp.seq != null && arrival.stamp.seq > stampsSinceSeq) {
-        setFlowArrival(arriving, { kind: "before_stamps" });
-      }
     }
     // Last: the line holds the purchase's flow now.
     deleteAnnulledPurchase(annulId);

@@ -1,4 +1,4 @@
-/** Copy of the server's `ccParsedCommaCsv.ts` reader (the certificado CSV is read here now). */
+/** Reader of the certificado CSV. */
 import fs from "node:fs";
 
 /** Minimal RFC4180-style parser (quoted fields, commas). */

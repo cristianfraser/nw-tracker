@@ -121,7 +121,7 @@ export function flowArrival(flowId: number, dbHandle: Database = db): FlowArriva
       `SELECT COUNT(e.id) AS n,
          SUM(CASE WHEN e.source_table = 'cc_statement_lines' AND EXISTS (
            SELECT 1 FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-           WHERE l.id = e.source_row_id AND l.installment_flag = 1 AND s.source_kind NOT IN ('listing_open', 'listing_other')
+           WHERE l.id = e.source_row_id AND l.installment_flag = 1 AND s.source_kind != 'listing_open'
          ) THEN 1 ELSE 0 END) AS cuota,
          (SELECT retired_on IS NOT NULL FROM flows WHERE id = ?) AS retired
        FROM flow_evidence e WHERE e.flow_id = ? AND ${liveEvidenceSql("e")}`

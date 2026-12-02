@@ -17,7 +17,6 @@ const CASES: [string, CcStatementSourceKind][] = [
   ["import:estimate|usd|2017-07", "statement_other"],
   ["", "statement_other"],
   ["import:web-paste|open|2026-09|clp", "listing_open"],
-  ["import:web-paste|vitest-other", "listing_other"],
 ];
 
 describe("cc statement source kind", () => {
@@ -40,11 +39,16 @@ describe("cc statement source kind", () => {
 
   it("answers the questions the readers ask", () => {
     expect(isListingSourceKind("listing_open")).toBe(true);
-    expect(isListingSourceKind("listing_other")).toBe(true);
     expect(isStatementSourceKind("statement_other")).toBe(true);
     expect(isCorpusPdfSourceKind("statement_pdf")).toBe(true);
     expect(isCorpusPdfSourceKind("statement_json")).toBe(false);
     expect(isJsonStatementSourceKind("statement_json")).toBe(true);
     expect(() => isListingSourceKind(undefined)).toThrow(/select the column/);
+  });
+
+  it("reads a web-paste source that is no open bucket as an error", () => {
+    expect(() => ccStatementSourceKindOf("import:web-paste|vitest-other")).toThrow(/not an open bucket/);
+    expect(() => isListingSourceKind("listing_other")).toThrow(/listing_other/);
+    expect(() => isStatementSourceKind("listing_other")).toThrow(/listing_other/);
   });
 });

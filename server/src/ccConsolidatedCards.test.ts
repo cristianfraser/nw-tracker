@@ -57,7 +57,7 @@ describe("associatedCardLast4sForMaster", () => {
     const id = makeMaster("vitest-titular-config", "9936");
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
-       VALUES (?, 'santander', 'import:web-paste|vitest-titular', '20/05/2026', '5545', 'compact', 'clp')`
+       VALUES (?, 'santander', 'import:web-paste|open|2026-05|clp', '20/05/2026', '5545', 'compact', 'clp')`
     ).run(id);
     expect(associatedCardLast4sForMaster(id)).toEqual(["9936", "5545"]);
   });

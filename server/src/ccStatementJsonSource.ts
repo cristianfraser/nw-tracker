@@ -39,7 +39,7 @@ export function padCcStatementDate(date: string): string {
 const listOwningSources = db.prepare(
   `SELECT source_kind FROM cc_statements
    WHERE account_id = ? AND statement_date = ? AND currency = ?
-     AND source_kind NOT IN ('listing_open', 'listing_other')`
+     AND source_kind != 'listing_open'`
 );
 
 export type CcStatementSourceOwner = "json" | "pdf" | null;

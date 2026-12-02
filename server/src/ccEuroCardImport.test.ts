@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
-import { openFacturacionCredits, openMonthOtherStreamsFacturado } from "./ccBillingBalances.js";
+import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { judgeBankCupo } from "./ccBankCupoCheck.js";
 import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
@@ -286,7 +286,6 @@ describe("the open cycle of a euro card", () => {
   });
 
   it("bills the open cycle's euros as its facturado, with no other stream", () => {
-    expect(openMonthOtherStreamsFacturado(cardId, openMonth).size).toBe(0);
     const open = billingDetailCacheForAccount(cardId).facturaciones.find((r) => r.is_open_month)!;
     expect(open.facturado).toBeCloseTo(30, 2);
     expect(open.facturado_other_streams).toEqual([]);

@@ -57,12 +57,6 @@ export function annulledPurchaseRowsForAccount(accountId: number): AnnulledPurch
   ).map(withAnnulledPurchaseKey);
 }
 
-export function allAnnulledPurchaseRows(): AnnulledPurchaseRow[] {
-  return (
-    db.prepare(`SELECT ${COLUMNS} FROM cc_annulled_purchases ORDER BY account_id, purchase_date, id`).all() as StoredRow[]
-  ).map(withAnnulledPurchaseKey);
-}
-
 /** What the card's listing still held on `asOfIso`, per currency: purchase_date ≤ asOf < annulled_on. */
 export function annulledOwedAtYmd(accountId: number, asOfIso: string): Map<string, number> {
   const out = new Map<string, number>();

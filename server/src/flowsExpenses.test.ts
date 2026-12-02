@@ -17,6 +17,7 @@ import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { installmentHKeyWithoutTotal } from "./expenseKeys.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { db } from "./db.js";
+import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 import { flowCcExpenseLineFingerprint } from "./ccExpenseLineDedupe.js";
 import { buildFlowsExpenseLines, buildFlowsExpensesPayload, resolveExpenseMonth } from "./flowsExpenses.js";
 import { gastosSumMonthForLine } from "./ccExpensePeriodMonth.js";
@@ -47,7 +48,7 @@ describe("resolveExpenseMonth", () => {
 });
 
 describe("flowsExpenses", () => {
-  const SRC_ADDITIONAL_FIXTURE = "import:web-paste|vitest-flows-additional-card";
+  const SRC_ADDITIONAL_FIXTURE = openWebPasteSourcePdf("2037-11", "clp");
 
   function cleanupAdditionalFixture(): void {
     db.prepare(

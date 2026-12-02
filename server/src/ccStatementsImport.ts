@@ -168,7 +168,7 @@ const findStmtByClose = db.prepare(
    WHERE account_id = ? AND card_group = ? AND statement_date = ?
      AND COALESCE(card_last4, '') = COALESCE(?, '')
      AND currency = ?
-     AND source_kind NOT IN ('listing_open', 'listing_other')
+     AND source_kind != 'listing_open'
    ORDER BY id ASC`
 );
 

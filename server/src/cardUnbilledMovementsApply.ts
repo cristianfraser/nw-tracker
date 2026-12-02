@@ -17,7 +17,6 @@ import { ymCompare } from "./calendarMonth.js";
 import { billingMonthContainingPurchase } from "./cards/facturacion.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { db } from "./db.js";
-import { maxFirstSeenSeq } from "./flows/flowFirstSeen.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
   createPlansForFeedCuotaPurchases,
@@ -373,7 +372,6 @@ function applyCardListing(
       };
     }
   }
-  const stampsSinceSeq = maxFirstSeenSeq();
   // Every row through the listing line planner: a row a purchase on file already is restates that line.
   const result = insertLines(
     accountId,
@@ -390,7 +388,7 @@ function applyCardListing(
   const rowLines = listingRowLines(accountId, lines, result.row_line_ids, result.listing_plan);
   const lineOfRow = (line: CcListingLine) => rowLines.get(line) ?? null;
   const feedClose = applied ? { ...applied.close, lines_moved_forward: result.listing_plan?.moved_line_ids.length ?? 0 } : null;
-  const relistedAnnulments = settlePlannedRelistedAnnulments(accountId, lines, result.listing_plan, rowLines, stampsSinceSeq);
+  const relistedAnnulments = settlePlannedRelistedAnnulments(accountId, lines, result.listing_plan, rowLines);
   if (relistedAnnulments.some((r) => r.outcome !== "left_standing")) noteCardLineWritten(accountId);
   // After the lines: a cuota purchase's plan is made over its own line, which stays under it.
   const plansCreated = createPlansForFeedCuotaPurchases(accountId, lines, sourceRef, lineOfRow);
@@ -504,8 +502,7 @@ function settlePlannedRelistedAnnulments(
   accountId: number,
   lines: readonly CcListingLine[],
   report: ListingLinePlanReport | null,
-  rowLines: ReadonlyMap<CcListingLine, number>,
-  stampsSinceSeq: number
+  rowLines: ReadonlyMap<CcListingLine, number>
 ): CcRelistedAnnulment[] {
   if (!report || report.relisted_annulments.length === 0) return [];
   const keys = webPasteListingDedupeKeys(creditCardMasterMetaForAccount(accountId).cardGroup, lines);
@@ -517,5 +514,5 @@ function settlePlannedRelistedAnnulments(
     if (!annulment || !feedLine) throw new Error(`card feed: planned re-listing of annulment ${annulment_id} by row «${row_key}» names what is not on file`);
     return { annulment, feedLine };
   });
-  return settleRelistedAnnulments(accountId, pending, stampsSinceSeq, (p) => rowLines.get(p.feedLine) ?? null);
+  return settleRelistedAnnulments(accountId, pending, (p) => rowLines.get(p.feedLine) ?? null);
 }

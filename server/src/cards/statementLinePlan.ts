@@ -118,7 +118,7 @@ export type PlanDocLine = PlanLineColumns & {
 export type PlanDocStatement = {
   key: string;
   statement_id: number;
-  /** A listing (`listing_open` / `listing_other`): out of scope, refused. */
+  /** A listing (`listing_open`): out of scope, refused. */
   listing: boolean;
   currency: string;
   /** Its close and currency (`<ISO close>\t<currency>`). */
@@ -334,7 +334,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
   const statementById = new Map(input.statements.map((s) => [s.id, s]));
   const listingStatement = (id: number): boolean => {
     const st = statementById.get(id);
-    return st != null && (st.source_kind === "listing_open" || st.source_kind === "listing_other");
+    return st != null && (st.source_kind === "listing_open");
   };
   const fileById = new Map(input.file_lines.map((l) => [l.id, l]));
   const jsonSuperseded = new Set(input.json_superseded_statement_ids);

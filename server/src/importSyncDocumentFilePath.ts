@@ -224,7 +224,7 @@ export function ccStatementCoverageCurrencies(accountId: number, frame: string):
       `SELECT DISTINCT lower(currency) AS currency FROM cc_statements
        WHERE account_id = ?
          AND trim(source_pdf) != ''
-         AND source_kind NOT IN ('listing_open', 'listing_other')`
+         AND source_kind != 'listing_open'`
     )
     .all(accountId) as { currency: string }[];
   return rows.map((r) => r.currency).sort((a, b) => (a === frame ? -1 : b === frame ? 1 : a.localeCompare(b)));

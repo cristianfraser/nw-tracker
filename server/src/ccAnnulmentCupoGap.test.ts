@@ -19,7 +19,8 @@ import {
   type AnnulmentForSettlement,
   type StatementChargeLike,
 } from "./ccAnnulmentWriters.js";
-import { listAnnulledPurchases, annulledPurchaseOwedEvents } from "./ccAnnulledPurchases.js";
+import { listAnnulledPurchases } from "./ccAnnulledPurchases.js";
+import { annulledOwedAtYmd } from "./ccAnnulledPurchasesRead.js";
 import { bucketLinePurchaseIso, listOpenBucketLines } from "./ccFeedCuotaPurchases.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
@@ -285,13 +286,10 @@ describe("planCupoGap", () => {
       ["VITEST VOIDED STORE", 71_300, "2026-09-10", "2026-09-20", "cupo_gap"],
       ["VITEST PREAUTORIZADO", 4_000, "2026-09-22", "2026-09-22", "cupo_gap"],
     ]);
-    // The walk counts each purchase until its annulment day.
-    expect(annulledPurchaseOwedEvents(accountId).map((e) => [e.date, e.amount])).toEqual([
-      ["2026-09-10", 71_300],
-      ["2026-09-20", -71_300],
-      ["2026-09-22", 4_000],
-      ["2026-09-22", -4_000],
-    ]);
+    // The walk counts each purchase until its annulment day; one voided the day it was made counts never.
+    expect([...annulledOwedAtYmd(accountId, "2026-09-10")]).toEqual([["clp", 71_300]]);
+    expect(annulledOwedAtYmd(accountId, "2026-09-20").size).toBe(0);
+    expect(annulledOwedAtYmd(accountId, "2026-09-22").size).toBe(0);
   });
 });
 

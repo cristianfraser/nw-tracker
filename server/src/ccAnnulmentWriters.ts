@@ -36,7 +36,7 @@ import type { CcListingLine } from "./ccWebPasteParse.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { adoptFlow, flowExists } from "./flows/flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flows/flowIdentity.js";
-import { compareArrival, flowArrival, setFlowArrival } from "./flows/flowFirstSeen.js";
+import { compareArrival, flowArrival } from "./flows/flowFirstSeen.js";
 import { listPlansForLineMatching, planMatchesOneShotLine, type CardPlanForMatching } from "./cards/purchases.js";
 import { planExpenseKey } from "./ccCrossImportDedupe.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -108,7 +108,7 @@ type LineFacts = { id: number; transaction_date: string | null; posting_date: st
 const selStatementLines = db.prepare<[number]>(
   `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-   WHERE s.account_id = ? AND l.installment_flag = 0 AND s.source_kind NOT IN ('listing_open', 'listing_other')
+   WHERE s.account_id = ? AND l.installment_flag = 0 AND s.source_kind != 'listing_open'
    ORDER BY l.id`
 );
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
@@ -131,14 +131,11 @@ const selLineFacts = db.prepare<[number, number]>(
  *    listing row's figures (`bucketLineMatchesFeedLine`, the feed-mirror window) takes it.
  * The earlier arrival's assignments win in a fold onto a row on file (ties: the row's). An
  * annulment no single row stands for is left standing with its flow and reported. An annulment
- * whose flow is gone (recorded before migration 380 held it) has no arrival to hand over: the new
- * line it stands for is a purchase on file before, so the stamp this listing wrote on it (order above
- * `stampsSinceSeq`) goes, and it reads as older than any stamp, never as newly arrived.
+ * whose flow is gone throws: since migration 380 the flow-delete triggers hold an annulment's flow.
  */
 export function settleRelistedAnnulments(
   accountId: number,
   pending: readonly CcRelistedAnnulmentPending[],
-  stampsSinceSeq: number,
   /**
    * The line the listing line planner (`cards/listingLinePlan.ts`, pass 4b) wrote each re-listed
    * purchase's row on, else null (the row was skipped: a plan or a statement line stands for it).
@@ -163,6 +160,7 @@ export function settleRelistedAnnulments(
   let statementLines: LineFacts[] | null = null;
   return pending.map((p) => {
     const a = p.annulment;
+    if (!flowExists(a.flow_id)) throw new Error(`relisted annulment ${a.id}: its flow ${a.flow_id} is gone (migration 380 holds it)`);
     const report = (outcome: CcRelistedAnnulment["outcome"], rowId: number | null, reason: string | null): CcRelistedAnnulment => {
       if (outcome !== "left_standing") deleteAnnulledPurchase(a.id);
       return { annulled_purchase_id: a.id, merchant: a.merchant, amount: a.amount, currency: a.currency, purchase_date: a.purchase_date, outcome, row_id: rowId, reason };
@@ -172,13 +170,8 @@ export function settleRelistedAnnulments(
     const line = lineOf.get(p);
     if (line) {
       if (line.flow_id == null) throw new Error(`relisted annulment ${a.id}: line ${line.id} has no flow`);
-      if (flowExists(a.flow_id) && a.flow_id !== line.flow_id) {
+      if (a.flow_id !== line.flow_id) {
         adoptFlow({ survivor: a.flow_id, arriving: line.flow_id }, { prefer: "survivor", key: resolveCcExpensePurchaseKey(line.id), previousKey: a.purchase_key });
-      } else if (!flowExists(a.flow_id)) {
-        const arrival = flowArrival(line.flow_id);
-        if (arrival.kind === "stamped" && arrival.stamp.seq != null && arrival.stamp.seq > stampsSinceSeq) {
-          setFlowArrival(line.flow_id, { kind: "before_stamps" });
-        }
       }
       return report("line", line.id, null);
     }
@@ -191,7 +184,7 @@ export function settleRelistedAnnulments(
       if (matching.length > 1) return report("left_standing", null, `${matching.length} cuota plans match its listing row`);
       if (matching.length === 1) {
         const plan = matching[0]!;
-        if (flowExists(a.flow_id)) {
+        {
           if (selFlowHasParts.get(a.flow_id) != null) return report("left_standing", null, `split into pieces, which cuota plan ${plan.id} cannot take`);
           const key = planExpenseKey(accountId, plan);
           if (key == null) return report("left_standing", null, `cuota plan ${plan.id} has no expense key`);
@@ -211,7 +204,7 @@ export function settleRelistedAnnulments(
       const sl = onStatement[0]!;
       if (sl.flow_id == null) throw new Error(`relisted annulment ${a.id}: statement line ${sl.id} has no flow`);
       claimed.add(sl.id);
-      if (flowExists(a.flow_id) && a.flow_id !== sl.flow_id) {
+      if (a.flow_id !== sl.flow_id) {
         const prefer = compareArrival(flowArrival(a.flow_id), flowArrival(sl.flow_id)) < 0 ? "arriving" : "survivor";
         adoptFlow({ survivor: sl.flow_id, arriving: a.flow_id }, { prefer });
       }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
@@ -46,8 +47,8 @@ describe("creditCardInstallmentsResponse runtime", () => {
          card_last4, layout, currency
        ) VALUES (?, 'santander', ?, '20/05/2026', '21/04/2026', '20/05/2026', ?, 'compact', 'clp')`
     );
-    const s1 = Number(insStmt.run(masterId, "import:web-paste|vitest-last4s|titular", "9977").lastInsertRowid);
-    const s2 = Number(insStmt.run(masterId, "import:web-paste|vitest-last4s|adicional", "5544").lastInsertRowid);
+    const s1 = Number(insStmt.run(masterId, openWebPasteSourcePdf("2026-05", "clp"), "9977").lastInsertRowid);
+    const s2 = Number(insStmt.run(masterId, openWebPasteSourcePdf("2026-06", "clp"), "5544").lastInsertRowid);
 
     try {
       const res = creditCardInstallmentsResponse(masterId);

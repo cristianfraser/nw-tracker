@@ -1,6 +1,5 @@
 /**
- * The guards and bootstrap of a report script that opens a COPY of a database
- * (`capture-card-payloads.ts`, `replay-cc-statement-reconcile.ts`, `report-cc-stream-census.ts`).
+ * The guards and bootstrap of a report script that opens a COPY of a database.
  *
  * Importing `db.ts` applies pending migrations to the file it opens, so such a script takes the
  * copy's path (`--db=`), refuses the real and test databases, sets the environment and only then

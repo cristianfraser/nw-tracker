@@ -6,7 +6,8 @@ import { db } from "./db.js";
 import { flowArrival, recordCardLineFlowFirstSeen, recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { judgeLatestBankCupoCapture } from "./ccBankCupoCheck.js";
-import { annulledPurchaseOwedEvents, listAnnulledPurchases, annulOpenBucketLines } from "./ccAnnulledPurchases.js";
+import { listAnnulledPurchases, annulOpenBucketLines } from "./ccAnnulledPurchases.js";
+import { annulledOwedAtYmd } from "./ccAnnulledPurchasesRead.js";
 import { importStatementOnFile } from "./test/statementOnFile.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
@@ -222,10 +223,9 @@ describe("annulled purchases: the writers", () => {
     expect(result.mirror?.annulled.map((a) => a.id)).toEqual([voided]);
     expect(result.annulled).toHaveLength(1);
     // The walk: the purchase on its day, minus it on the annulment day.
-    expect(annulledPurchaseOwedEvents(accountId).map((e) => [e.date, e.amount])).toEqual([
-      ["2026-09-10", 71_300],
-      ["2026-09-19", -71_300],
-    ]);
+    expect(annulledOwedAtYmd(accountId, "2026-09-09").size).toBe(0);
+    expect([...annulledOwedAtYmd(accountId, "2026-09-10")]).toEqual([["clp", 71_300]]);
+    expect(annulledOwedAtYmd(accountId, "2026-09-19").size).toBe(0);
   });
 
   it("folds a renamed restatement into the line another row already stands for, and deletes a re-settled pre-authorization", () => {
@@ -604,7 +604,6 @@ describe("annulled purchases: the writers", () => {
     const settled = settleRelistedAnnulments(
       accountId,
       [{ annulment: annulment!, feedLine: webLine("2026-09-10", "VITEST GONE LINE", 6_000) }],
-      0,
       () => goneLineId
     );
     expect(settled).toEqual([
@@ -739,6 +738,7 @@ describe("annulled purchases: the writers", () => {
     expect(result.keep_rows.annulments_credited).toEqual([annulled[0]!.id]);
     expect(annulments()[0]).toMatchObject({ bank_credit: 1, annulled_on: "2026-09-15" });
     // Only the purchase leg: the credit line is the refund.
-    expect(annulledPurchaseOwedEvents(accountId).map((e) => [e.leg, e.date, e.amount])).toEqual([["purchase", "2026-09-06", 7_000]]);
+    expect([...annulledOwedAtYmd(accountId, "2026-09-06")]).toEqual([["clp", 7_000]]);
+    expect(annulledOwedAtYmd(accountId, "2026-09-15").size).toBe(0);
   });
 });

@@ -54,7 +54,7 @@ const listTraspasoLegCandidates = db.prepare(
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.kind = 'card_debt_transfer'
-     AND s.source_kind NOT IN ('listing_open', 'listing_other')
+     AND s.source_kind != 'listing_open'
    ORDER BY s.statement_date, s.currency, l.id`
 );
 

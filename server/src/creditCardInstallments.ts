@@ -38,7 +38,7 @@ import { ccHistorialLinesAtMonthEndsFrame } from "./ccInstallmentDebtDaily.js";
 import { latestBankCupoForAccount, type CcBankCupoStatus } from "./ccBankCupoCheck.js";
 import {
   computeProxyLot,
-  getCcProxyTickers,
+  CC_PROXY_DEFAULT_TICKERS,
   installmentPurchaseToLot,
   aggregateProxyByFacturacion,
   buildNormalPurchaseProxyForAccount,
@@ -232,7 +232,7 @@ export function buildInstallmentProxy(
  * per card in the `cc_ledger` cache family (`cacheFamilies.ts`: dropped by every write the change
  * log reports, historical market data, and a live tick that moved a price it read — the open
  * facturación's dollars at the live rate, the proxy's tickers); built afresh inside a
- * transaction or for explicit proxy tickers.
+ * transaction or for explicit proxy tickers (tests, whose fixture fund is no default one).
  */
 export function creditCardInstallmentsResponse(
   accountId: number,
@@ -250,7 +250,7 @@ function buildCreditCardInstallmentsResponse(
 ): CcInstallmentsResponseBase {
   const associated_card_last4s = associatedCardLast4sForMaster(accountId);
   const open_billing_month = billingMonthForManualLedgerPurchase(accountId);
-  const tickers = proxyTickers ?? getCcProxyTickers();
+  const tickers = proxyTickers ?? [...CC_PROXY_DEFAULT_TICKERS];
   const today = chileCalendarTodayYmd();
   // Every money figure of the payload is in the card's billing frame, named by `billing_currency`.
   const frame = cardBillingCurrency(accountId);

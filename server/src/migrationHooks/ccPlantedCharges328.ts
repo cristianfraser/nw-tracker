@@ -26,7 +26,7 @@ export function runPlantedChargeLines328(dbi: DatabaseType): void {
   };
   const bucketLines = dbi.prepare(
     `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-     WHERE s.account_id = ? AND s.source_kind IN ('listing_open', 'listing_other')
+     WHERE s.account_id = ? AND s.source_kind = 'listing_open'
        AND l.installment_flag = 0 AND l.currency = 'clp' AND l.amount = ?
        AND l.transaction_date IN (?, ?, ?, ?)`
   );

@@ -808,15 +808,6 @@ function facturadoTotalForStatementSlot(
 }
 
 /**
- * The payments filed under a billing month (PAGO / ABONO / ABONO DE DIVISAS lines of its statements),
- * every stream's, in the card's billing frame (`cardBillingCurrency`), positive: Σ of
- * `openCyclePaymentsByStream`, each payment valued at the debt fx of the facturación it paid.
- */
-export function paymentAbonosForBillingMonth(accountId: number, billingMonth: string): number {
-  return streamsFrameSum(openCyclePaymentsByStream(accountId, billingMonth));
-}
-
-/**
  * One stream's displayed open-month facturado before rounding: its lines less its pending cuota
  * purchases, clamped at zero — the primary statement's rule, applied to every stream on its own
  * (docs/card-statement-streams-plan.md: one model; a stream whose open cycle nets a credit shows 0,

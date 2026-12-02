@@ -29,7 +29,7 @@ const dbFindLineByDedupeKeyNoWebPaste = db.prepare(
   `SELECT l.id, l.origin_card_last4 FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.dedupe_key = ? AND l.dedupe_key IS NOT NULL AND l.dedupe_key != ''
-     AND s.source_kind NOT IN ('listing_open', 'listing_other')
+     AND s.source_kind != 'listing_open'
    LIMIT 1`
 );
 

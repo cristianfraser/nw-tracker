@@ -254,7 +254,7 @@ export function buildSantanderStatement(
 const listStatementClosesForCurrency = db.prepare(
   `SELECT DISTINCT statement_date, card_group FROM cc_statements
    WHERE account_id = ? AND currency = ?
-     AND source_kind NOT IN ('listing_open', 'listing_other')`
+     AND source_kind != 'listing_open'`
 );
 
 /**
@@ -424,7 +424,7 @@ export function statementNextPeriodTo(
     .prepare(
       `SELECT next_period_to FROM cc_statements
        WHERE account_id = ? AND statement_date = ? AND currency = ?
-         AND source_kind NOT IN ('listing_open', 'listing_other')
+         AND source_kind != 'listing_open'
        ORDER BY id DESC LIMIT 1`
     )
     .get(accountId, padCcStatementDate(statementDate), currency) as
@@ -446,6 +446,6 @@ export function fillStatementNextPeriodTo(
   db.prepare(
     `UPDATE cc_statements SET next_period_to = ?
      WHERE account_id = ? AND statement_date = ? AND currency = ? AND next_period_to IS NULL
-       AND source_kind NOT IN ('listing_open', 'listing_other')`
+       AND source_kind != 'listing_open'`
   ).run(padCcStatementDate(nextClose), accountId, padCcStatementDate(statementDate), currency);
 }

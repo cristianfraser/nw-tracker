@@ -6,7 +6,7 @@ import { ccFinancingCostByDateInUnit } from "./ccFinancingCostDaily.js";
 import { CC_ISSUERS, ccIssuerBySlug } from "./ccIssuers.js";
 import { ccDerivedPayByRuleForAccount, ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { derivedPayByIso } from "./ccInstallmentPayBy.js";
-import { ccOwedByCurrencyAtYmd, ccOwedClpAtYmd, ccUsdOwedRateClp } from "./ccOwedWalk.js";
+import { ccOwedByCurrencyAtYmd, ccOwedClpAtYmd, ccOwedRateClp } from "./ccOwedWalk.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { pdfClosedBillingMonthsForAccount } from "./cards/facturacion.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -168,7 +168,7 @@ describe("a USD-only card of a US issuer", () => {
     expect(Object.keys(owed!.owed)).toEqual(["usd"]);
     expect(owed!.owed.usd).toBeCloseTo(100, 2);
     const day = addDaysIso(TODAY, -1);
-    const rate = ccUsdOwedRateClp(100, day)!;
+    const rate = ccOwedRateClp("usd", 100, day)!;
     expect(ccOwedClpAtYmd(accountId, day)!.value_clp).toBeCloseTo(100 * rate, 0);
   });
 

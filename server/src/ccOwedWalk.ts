@@ -179,11 +179,6 @@ export function ccOwedRateClp(currency: CurrencyCode, owed: number, ymd: string)
   return convertCurrency(1, currency, CARD_VALUE_CURRENCY, ymd, { side: owed < 0 ? "asset" : "debt" });
 }
 
-/** {@link ccOwedRateClp} for the dollar sub-balance. */
-export function ccUsdOwedRateClp(usdOwed: number, ymd: string): number | null {
-  return ccOwedRateClp("usd", usdOwed, ymd);
-}
-
 /** Pesos per unit of a sub-balance of `qty` in `currency` (`ccOwedRateClp` at a date); null when not on file. */
 export type CcOwedRateLookup = (currency: CurrencyCode, qty: number) => number | null;
 

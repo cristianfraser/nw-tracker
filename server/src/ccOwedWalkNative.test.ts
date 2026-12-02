@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { ccOwedByCurrencyAtYmd, ccOwedClpAtYmd, ccRevaluationCostByDate, ccUsdOwedRateClp } from "./ccOwedWalk.js";
+import { ccOwedByCurrencyAtYmd, ccOwedClpAtYmd, ccRevaluationCostByDate, ccOwedRateClp } from "./ccOwedWalk.js";
 import { convertValue } from "./valueConvert.js";
 import { writeCcOwedAnchor } from "./ccCreditCardValuations.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -137,7 +137,7 @@ describe("per-currency owed walk", () => {
   it("keeps each currency apart and converts the dollars at the date's debt rate", () => {
     if (ccId == null) return;
     expect(ccOwedByCurrencyAtYmd(ccId, END)).toEqual({ owed: { clp: 130_000, usd: 150 }, as_of_date: ANCHOR });
-    const rate = ccUsdOwedRateClp(150, END)!;
+    const rate = ccOwedRateClp("usd", 150, END)!;
     expect(rate).toBeGreaterThan(0);
     expect(ccOwedClpAtYmd(ccId, END)?.value_clp).toBe(Math.round(130_000 + 150 * rate));
     // The account mark's card branch reads the whole walk at the date (nothing to add on top).
@@ -152,9 +152,9 @@ describe("per-currency owed walk", () => {
     const cost = ccRevaluationCostByDate(ccId, "clp");
     let sumCost = 0;
     for (const [d, c] of cost) if (d > ANCHOR && d <= END) sumCost += c;
-    const v0 = 100 * ccUsdOwedRateClp(100, ANCHOR)!;
-    const v1 = 150 * ccUsdOwedRateClp(150, END)!;
-    const evidence = 50 * ccUsdOwedRateClp(150, USD_CHARGE_DATE)!;
+    const v0 = 100 * ccOwedRateClp("usd", 100, ANCHOR)!;
+    const v1 = 150 * ccOwedRateClp("usd", 150, END)!;
+    const evidence = 50 * ccOwedRateClp("usd", 150, USD_CHARGE_DATE)!;
     expect(sumCost + evidence).toBeCloseTo(v1 - v0, 6);
   });
 
@@ -174,13 +174,13 @@ describe("per-currency owed walk", () => {
     const cost = ccRevaluationCostByDate(payCardId, "clp");
     const before = addDaysIso(PAY_DATE, -1);
     // The paid dollars' fx P/L that day: from the previous day's debt rate to the real rate.
-    expect(cost.get(PAY_DATE)).toBeCloseTo(PAID_CLP - 100 * ccUsdOwedRateClp(100, before)!, 6);
+    expect(cost.get(PAY_DATE)).toBeCloseTo(PAID_CLP - 100 * ccOwedRateClp("usd", 100, before)!, 6);
     // Nothing is owed afterwards, so nothing revalues.
     for (const [d] of cost) expect(d <= PAY_DATE).toBe(true);
     // The whole currency P/L of the debt is the pesos paid less its pesos at the anchor.
     let sum = 0;
     for (const [d, c] of cost) if (d > ANCHOR) sum += c;
-    expect(sum).toBeCloseTo(PAID_CLP - 100 * ccUsdOwedRateClp(100, ANCHOR)!, 6);
+    expect(sum).toBeCloseTo(PAID_CLP - 100 * ccOwedRateClp("usd", 100, ANCHOR)!, 6);
     // The payment day's derived flow (−Δvalue + cost) is the pesos paid.
     const vBefore = ccOwedClpAtYmd(payCardId, before)!.value_clp;
     const vPay = ccOwedClpAtYmd(payCardId, PAY_DATE)!.value_clp;

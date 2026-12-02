@@ -676,7 +676,7 @@ describe("a converted pair when its statement rows are replaced", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency)
-           VALUES (?, 'santander', 'import:web-paste|vitest-ccpago-bucket', '20/11/2037', 'clp')`
+           VALUES (?, 'santander', 'import:web-paste|open|2037-11|clp', '20/11/2037', 'clp')`
         )
         .run(ccId).lastInsertRowid
     );
