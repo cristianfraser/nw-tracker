@@ -163,7 +163,8 @@ So the cross-name pass and the mirror run on every card (owner's decision). The 
 a currency by its SALDO INICIAL row or the cupo identity (`feedMirrorCurrencies`). The Lider BCI
 listing states no close, so its proof is the cupo identity alone: the site's «cupo utilizado»
 (captured with every listing) equals the last close's facturado on record + the cuotas por facturar
-+ every listed unbilled row, to the peso — the identity the cupo check already computes
++ every listed unbilled row the app will count (as built: not a plan's re-listed cuota, see «Wave 2
+as built»), to the peso — the identity the cupo check already computes
 (`app = facturado + cuotas por facturar + later lines`). The mirror's window start for a card with no
 feed close is its latest statement close. A listing whose identity does not hold proves nothing for
 that currency and runs passes 1–4 only. After the write, the same identity read against the app is
@@ -446,21 +447,34 @@ exactly what it says. Where the code differs from the design above, and why:
   the planner input's `restates: false` turns every pairing with a line on file into a
   `held_by_line` skip (the bank's wording and raw text stay; the receipt or the payment writes
   nothing, as the old dedupe and fuzzy skips did). They pair no planted payment and no recurring
-  pending listing (those are the bank's listing's to settle). Their fuzzy reach is the planner's
-  passes (4-day reworded window), wider than the old same-day fuzzy skip: a receipt for a second,
-  different purchase at the same branch and amount within 4 days of a bank line is held by that
-  line. Accepted: the bank's listing has the same exposure and the cupo check would flag it.
+  pending listing (those are the bank's listing's to settle), take no planted charge (pass 4a is
+  the bank's later listing of a receipt; another receipt of the money is another purchase) and run
+  no cross-name pass. Their reworded pass (3) reaches only lines of the row's own day, the old
+  same-day fuzzy skip's reach: a receipt for a second purchase at the same shop and amount days
+  after a bank line is its own line.
 - *The Lider BCI listing's proof* (`ccListingCupoIdentity.ts`): for a card with no feed close on
   record, per currency the bank reported a cupo in, `facturado + installment_remainder` of
-  `ccOwedByCurrency` on the capture's Chile day (the cupo check's terms) + every listed row (to the
-  coin) must equal the site's cupo utilizado. The window start is the app's latest close
+  `ccOwedByCurrency` on the capture's Chile day (the cupo check's terms) + the listed rows the app
+  will count once they are written (to the coin) must equal the site's cupo utilizado. The rows
+  counted are the plan's (`listingRowsCountedOnOpenCycle`, read the way `ccOwedByCurrency` reads
+  the open cycle): an inserted row; a row restated onto, or held by, a line that is no plan's and no
+  installment line; a `planted_charge` or `paste_cut_of_fuller` skip (its line is on file); each
+  filed under a month after the app's latest close. Not counted: a repeat, a `statement_line`
+  skip, a `plan_on_file` skip (the Lider site re-lists each billed cuota of a plan at its purchase
+  day: the plan's remainder already carries it), a row restated onto a plan's line, a
+  `recurring_pending` skip. `insertLines` plans once with no currency proved, hands the counted rows
+  to the proof (`InsertLinesListingOpts.prove`), and plans again with the currencies it proves —
+  pass 5, the only pass that reads the proof, only restates rows that are inserted otherwise onto
+  lines no plan holds, so the counted set is the same (asserted: a difference throws). The window start is the app's latest close
   (`ccOwedByCurrency.close_iso`: a statement close, or a provisional/announced one whose facturado the
   identity read — the plan's «latest statement close», widened to the close the identity itself
   used). After the write, every proved currency is read again against the app (`ccOwedTotalIn`);
   a difference is reported as `cupo_identity[].fault` (result, contract detail, the Lider importer's
-  log), never thrown. A capture with no bank cupo proves nothing (no `ccOwedByCurrency` read). A
-  listing that re-lists a plan's cuota purchase at its principal while the plan's remainder is on
-  file fails the identity (counted twice) and proves nothing: conservative.
+  log), never thrown (a receipt's line the bank does not count yet reads as one). A capture with no
+  bank cupo proves nothing (no `ccOwedByCurrency` read). The mirror thus runs on the Lider card; it
+  sees only the open cycle's lines no row stands on, and a receipt's planted charge the site does
+  not list yet, inside `MATCH_WINDOWS.planted_charge` after its day, is never annulled as dropped
+  (`plantedChargeMayStillBeListed`; the cupo gap reports it `planted_not_listed_yet`).
 - *Planted charge* (pass 4a): stays as planted, the bank's row a `planted_charge` skip (the wave-1
   rule, unchanged). `grocery_branch_learning` and the read-time receipt pairing
   (`groceryReceiptCardCharges.ts`: by day and pesos, merchant only as a tie-break) are untouched.
@@ -476,18 +490,25 @@ exactly what it says. Where the code differs from the design above, and why:
   `settlePlantedPaymentsOfListing` drops its registration and confirms a manual payment.
   `replaced[].bank_line_id` is the planted line's own id now. Exact-key pairs report as
   `confirmed_in_place`. Interchangeable planted lines (same day and money) pair in order, not
-  ambiguous.
+  ambiguous. A payment planted after the bank already listed it: the bank's row stands on its own
+  payment line by exact key, so 4d also takes such a row, and the planted line folds into the
+  bank's line (`ListingLinePlan.folds`, reason `planted_payment`; settled before the fold, reported
+  in `replaced[]` with the bank's line id).
 - *Recurring pending* (pass 4e, `recurringPendingRule` over `recurringPendingFits`): runs in proved
   and unproved currencies, only for bank listings. Pending side: an in-window plain charge line
   (free, or held by its own row's exact key) or a new row; posted side: a row (free, or on its own
   line by key); `mutual_unique`. Outcomes: the posted row restates the pending line (`restated`); both
   on file as lines → the pending line folds into the posted row's line after the rows are written
   (`ListingLinePlan.folds`, `foldCardLineFlowInto`, `folded`); a pending row listed beside its posted
-  row is a `recurring_pending` skip (`row_skipped` when no pending line existed). The bucket pass
+  row is a `recurring_pending` skip (`row_skipped` when no pending line existed). Nothing folds into
+  a cuota plan's line: a posted row on a plan's line leaves both lines (`left_plan_line`, reported;
+  the invariant refuses such a fold). The bucket pass
   `planRecurringPendingReplacement` is gone, so a statement import no longer runs it (its bucket
   settlement handles the pending line by matching).
-- *Manual annulment undo*: the planner input lists only that annulment (`onlyAnnulmentId`); the row
-  must come out `insert` with that annulment (pass 4b), else the undo throws (a user action, never
+- *Manual annulment undo*: the planner input lists only that annulment and names its row
+  (`relist`: the annulment's own key); that row is the annulment's purchase right after pass 1
+  (pass 1b), before any fuzzy pass, so a twin's line on file never holds it; it must come out
+  `insert` with that annulment, else the undo throws (a user action, never
   the hourly path). The annulment row is deleted after its flow is handed over (no longer before
   the insert), so the take-back never sees the flow as free.
 - *Plan supersede.* `planOneShotLinesSupersededByInstallmentPurchases(…, { keepManualPlanLines })`

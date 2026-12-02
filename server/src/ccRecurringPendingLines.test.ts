@@ -131,7 +131,7 @@ describe("replaceRecurringPendingLines", () => {
     const [postedLine] = lineIdsNamed("VITEST SEGURO", pesos);
     const r = feedRows([row(pending4, "VITEST CONVENIO", pesos), row(posted4, "VITEST SEGURO", pesos)]);
     expect(r.recurring_pending?.replaced).toEqual([{ entry: NAME, pending_line_id: pendingLine, posted_line_id: postedLine, outcome: "folded" }]);
-    expect(r.listing_plan?.folds).toEqual([{ from_line_id: pendingLine, into_line_id: postedLine, entry: NAME }]);
+    expect(r.listing_plan?.folds).toEqual([{ from_line_id: pendingLine, into_line_id: postedLine, reason: "recurring_pending", entry: NAME }]);
     expect(lineIdsNamed("VITEST CONVENIO", pesos)).toEqual([]);
     expect(lineIdsNamed("VITEST SEGURO", pesos)).toEqual([postedLine]);
   });

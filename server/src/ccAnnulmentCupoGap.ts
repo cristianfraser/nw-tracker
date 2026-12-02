@@ -8,7 +8,7 @@ import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "./ccOwedByCurrency.js";
 import type { CcOpenBucketLine } from "./ccFeedCuotaPurchases.js";
-import { classifyUnlistedLines, lineArrivedAfter, pairBucketWithFeed } from "./ccFeedMirror.js";
+import { classifyUnlistedLines, lineArrivedAfter, pairBucketWithFeed, plantedChargeMayStillBeListed } from "./ccFeedMirror.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { chileDayOf, coin, type Currency } from "./ccAnnulmentWriters.js";
 
@@ -20,6 +20,8 @@ export type CcCupoGapOutcome =
   | "restatement_folded"
   /** A restatement two rows could stand for, or the same shop at another amount: nothing written, reported. */
   | "restatement_left"
+  /** A receipt's line the bank may still list (`plantedChargeMayStillBeListed`): nothing written, reported. */
+  | "planted_not_listed_yet"
   | "no_gap"
   | "no_reference"
   | "no_close"
@@ -143,6 +145,9 @@ export function planCupoGap(
   if (matching.length > 1) return { ...none, report: { ...report, outcome: "ambiguous" } };
   const only = matching[0]!;
   const classified = classifyUnlistedLines([only], opts.feedLines, { listedAs, arrivedAfter: lineArrivedAfter([only, ...listedAs.values()]) })[0]!;
+  if (classified.kind === "dropped" && plantedChargeMayStillBeListed(only, chileDayOf(opts.observedAt))) {
+    return { ...none, report: { ...report, outcome: "planted_not_listed_yet" } };
+  }
   if (classified.kind === "dropped") {
     return { report: { ...report, outcome: "annulled" }, toAnnul: only, toFold: null };
   }

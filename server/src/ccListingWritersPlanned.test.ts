@@ -97,4 +97,39 @@ describe("an annulment undone by hand through the planner", () => {
     expect(after[1]!.flow_id).toBe(annulment.flow_id);
     expect(db.prepare(`SELECT 1 FROM cc_annulled_purchases WHERE id = ?`).get(annulment.id)).toBeUndefined();
   });
+
+  it("the first of twins annulled and undone: its row is the annulment's, never held by the twin's line on file", () => {
+    insertLines(cardId, { lines: [row("VITEST UNDO FIRST", 3_200, "bank 1"), row("VITEST UNDO FIRST", 3_200, "bank 2")], errors: [] }, "cc_santander_fetch");
+    const [first, second] = lines();
+    const annulment = markAnnulledPurchaseManually(cardId, first!.id, chileCalendarTodayYmd());
+    expect(lines()).toEqual([second]);
+    undoManualAnnulledPurchase(cardId, annulment.id);
+    const after = lines();
+    expect(after).toHaveLength(2);
+    expect(after[0]).toEqual(second);
+    expect(after[1]!.flow_id).toBe(annulment.flow_id);
+    expect(db.prepare(`SELECT 1 FROM cc_annulled_purchases WHERE id = ?`).get(annulment.id)).toBeUndefined();
+  });
+});
+
+describe("a planting source reaches a line on file only on the row's own day", () => {
+  const plant = (rows: CcListingLine[]) => insertLines(cardId, { lines: rows, errors: [] }, "cc_lider_boleta");
+
+  it("a receipt for a second purchase of the shop's money two days after the bank's line is its own line", () => {
+    insertLines(cardId, { lines: [{ ...row("VITEST SHOP TWICE", 5_400, "bank"), transaction_date: chileCalendarAddDays(DAY, -2) }], errors: [] }, "cc_santander_fetch");
+    const r = plant([row("VITEST SHOP TWICE", 5_400, "receipt")]);
+    expect(r.inserted).toBe(1);
+    expect(lines()).toHaveLength(2);
+    // Its own day: the bank's line holds it.
+    const held = plant([{ ...row("VITEST SHOP TWICE", 5_400, "receipt 2"), transaction_date: chileCalendarAddDays(DAY, -2) }]);
+    expect(held.inserted).toBe(0);
+    expect(held.listing_plan?.skipped).toEqual([expect.objectContaining({ reason: "held_by_line" })]);
+  });
+
+  it("a receipt never takes a planted charge as its later listing: another receipt of the money is another purchase", () => {
+    plant([{ ...row("VITEST SHOP PLANTED", 6_100, "receipt a"), transaction_date: chileCalendarAddDays(DAY, -1) }]);
+    const r = plant([row("VITEST SHOP PLANTED", 6_100, "receipt b")]);
+    expect(r.inserted).toBe(1);
+    expect(lines()).toHaveLength(2);
+  });
 });

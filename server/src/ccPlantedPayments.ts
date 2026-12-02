@@ -15,8 +15,10 @@
  * import) brings a credit payment row with the same currency and amount (to the currency's
  * smallest coin) dated from the planted day to `MATCH_WINDOWS.planted_payment` days later, one to
  * one, the listing line planner (`cards/listingLinePlan.ts` pass 4d) restates the planted line with
- * the bank's row: its id, flow and arrival stay, its wording becomes the bank's. Either way (same
- * key or reworded) the registration goes and a manual payment is stamped confirmed
+ * the bank's row: its id, flow and arrival stay, its wording becomes the bank's. A payment planted
+ * after the bank already listed it: the bank's row stands on its own line, so the planted line
+ * folds into it (one payment, the earlier arrival's assignments winning). Every way (same key,
+ * reworded, folded) the registration goes and a manual payment is stamped confirmed
  * ({@link settlePlantedPaymentsOfListing}). Several candidates on either side: nothing pairs, reported.
  */
 import { db } from "./db.js";
@@ -188,9 +190,11 @@ export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankM
   ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, planted.amount, planted.paid_on);
 }
 
-/** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d). */
+/** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d), or folded into the bank's own line (4d). */
 export type PlantedPaymentPaired = {
   line_id: number;
+  /** The line the payment stands on now: the planted line itself (restated), or the bank's own payment line it folds into. */
+  bank_line_id: number;
   /** The bank's row was the planted line's own key (identical rendering): confirmed in place. */
   same_key: boolean;
   merchant: string;
@@ -222,7 +226,7 @@ export function settlePlantedPaymentsOfListing(
     } else {
       result.replaced.push({
         planted_line_id: p.line_id,
-        bank_line_id: p.line_id,
+        bank_line_id: p.bank_line_id,
         bank_line_merchant: p.merchant,
         bank_line_date: p.date,
         amount: row.amount,

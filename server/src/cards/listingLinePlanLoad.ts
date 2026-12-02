@@ -95,8 +95,8 @@ export function loadListingLinePlanInput(
     paste: boolean;
     /** False for a writer that never restates a line on file (`ListingLinePlanInput.restates`). */
     restates: boolean;
-    /** Only this standing annulment may be re-listed (an annulment undone by hand names its own). */
-    onlyAnnulmentId?: number;
+    /** An annulment undone by hand: only this standing annulment may be re-listed, by this row. */
+    relist?: { annulmentId: number; rowKey: string };
   }
 ): ListingLinePlanInput {
   const rows: ListingPlanRow[] = [];
@@ -176,7 +176,7 @@ export function loadListingLinePlanInput(
     lines,
     plans: listPlansForLineMatching(accountId),
     annulments: listAnnulledPurchases(accountId)
-      .filter((a) => opts.onlyAnnulmentId == null || a.id === opts.onlyAnnulmentId)
+      .filter((a) => opts.relist == null || a.id === opts.relist.annulmentId)
       .map((a) => ({
       id: a.id,
       currency: a.currency,
@@ -189,6 +189,7 @@ export function loadListingLinePlanInput(
     planted_window: MATCH_WINDOWS.planted_charge,
     paste: opts.paste,
     restates: opts.restates,
+    relist: opts.relist ? { row_key: opts.relist.rowKey, annulment_id: opts.relist.annulmentId } : null,
     recurring_pending: opts.restates ? recurringPendingRule() : null,
   };
 }

@@ -82,8 +82,8 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
 
 /**
  * Undoes a manual annulment: the purchase is listed again in the open bucket through the listing line
- * planner, the path a paste takes (`insertLines` with `relistAnnulmentId`): the annulment is the
- * row's purchase on file (pass 4b), so the row is written as a new line under the annulment's key —
+ * planner, the path a paste takes (`insertLines` with `relistAnnulment`): the annulment is the
+ * purchase of its own row (`row_key`, pass 1b, before any fuzzy pass), so the row is written as a new line under the annulment's key —
  * its expense key (and with it category, note, big group and receipt) the one the row stored — and
  * the line takes the annulment's flow, arrival among it; then the annulment goes. A `#dupN` twin is
  * re-listed with its N siblings, which stand on their lines on file (`held_by_line`: nothing restated).
@@ -115,7 +115,7 @@ export function undoManualAnnulledPurchase(accountId: number, annulId: number): 
     const stampsSinceSeq = maxFirstSeenSeq();
     const wanted = row.dedupe_key ?? base;
     const res = insertLines(accountId, { lines: Array.from({ length: dup + 1 }, () => ({ ...line })), errors: [] }, "cc_web_paste", {
-      relistAnnulmentId: annulId,
+      relistAnnulment: { id: annulId, rowKey: wanted },
     });
     const outcome = res.listing_plan_outcomes.find((o) => o.row_key === wanted);
     const lineId = res.row_line_ids[wanted];

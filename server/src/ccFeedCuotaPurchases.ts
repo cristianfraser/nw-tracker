@@ -53,6 +53,8 @@ export type CcOpenBucketLine = {
   under_plan: 0 | 1;
   /** The line's flow (its arrival stamp: `flow_first_seen`). */
   flow_id: number | null;
+  /** 1 when a receipt planted it (`cc_planted_charge_lines`): the bank may list it days later. */
+  planted_charge: 0 | 1;
 };
 
 /** A currency a card listing (a feed slide, a web paste) carries: any the card's issuer bills in (`requireCardCurrency` at import). */
@@ -71,7 +73,8 @@ export function listingLineAmount(line: { amount: number | null }): number | nul
 const selOpenBucketLines = db.prepare<[number]>(
   `SELECT l.id, l.kind, l.flow_id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount,
           l.installment_flag, l.cuota_purchase_kind, s.source_pdf, s.currency AS bucket_currency,
-          EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
+          EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan,
+          EXISTS (SELECT 1 FROM cc_planted_charge_lines pc WHERE pc.line_id = l.id) AS planted_charge
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind = 'listing_open'
    ORDER BY l.id`

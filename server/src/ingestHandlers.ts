@@ -102,7 +102,8 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
             ambiguous: a.listing_plan.ambiguous,
             nudges_skipped: a.listing_plan.nudges_skipped.map(({ row_key: _key, ...n }) => n),
             unpaired_line_ids: a.listing_plan.unpaired_line_ids,
-            folds: a.listing_plan.folds,
+            // The contract's folds are the automatic charges' pending listings; a planted payment's fold is reported under `planted_payments`.
+            folds: a.listing_plan.folds.flatMap((f) => (f.reason === "recurring_pending" && f.entry != null ? [{ from_line_id: f.from_line_id, into_line_id: f.into_line_id, entry: f.entry }] : [])),
             unproved_same_amount: a.listing_plan.unproved_same_amount.map((u) => ({ line_ids: u.line_ids })),
           }
         : null,

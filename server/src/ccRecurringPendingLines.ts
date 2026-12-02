@@ -21,7 +21,7 @@ import type { ListingRecurringFacts } from "./cards/listingLinePlan.js";
 
 /** What the listing import reports of the rule (`ListingLinePlan.recurring`, as written). */
 export type RecurringPendingResult = {
-  replaced: { entry: string; pending_line_id: number | null; posted_line_id: number | null; outcome: "restated" | "folded" | "row_skipped" }[];
+  replaced: { entry: string; pending_line_id: number | null; posted_line_id: number | null; outcome: "restated" | "folded" | "row_skipped" | "left_plan_line" }[];
   ambiguous: string[];
 };
 

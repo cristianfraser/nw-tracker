@@ -203,6 +203,28 @@ describe("manual card payments", () => {
     expect(creditLines("usd", 77.7)).toHaveLength(3);
   });
 
+  it("a payment planted after the bank already listed it: the next listing folds the planted line into the bank's and confirms it", () => {
+    // The bank lists the branch payment first; the payment is entered by hand afterwards.
+    const first = feed(P, "PAGO EN CAJA VITEST", "clp", 63_517);
+    expect(first.inserted).toBe(1);
+    const [bank] = creditLines("clp", 63_517);
+    const r = record({ from_account_id: checkingAccountId(), card_account_id: master, amount: 63_517, currency: "clp", paid_on: P });
+    expect(r.card_line).toBe("planted");
+    expect(creditLines("clp", 63_517)).toHaveLength(2);
+    // The next listing shows the same row: one payment, on the bank's line; the planted line folds into it.
+    const out = feed(P, "PAGO EN CAJA VITEST", "clp", 63_517);
+    expect(out.inserted).toBe(0);
+    expect(out.planted_payments.replaced).toEqual([
+      expect.objectContaining({ planted_line_id: r.planted_line_id, bank_line_id: bank!.id, bank_line_merchant: "PAGO EN CAJA VITEST" }),
+    ]);
+    expect(creditLines("clp", 63_517)).toEqual([bank]);
+    expect(db.prepare(`SELECT 1 FROM cc_planted_payment_lines WHERE line_id = ?`).get(r.planted_line_id)).toBeUndefined();
+    expect(confirmedOn(r.manual_payment_id)).not.toBeNull();
+    // The listing again: nothing changes.
+    expect(feed(P, "PAGO EN CAJA VITEST", "clp", 63_517).inserted).toBe(0);
+    expect(creditLines("clp", 63_517)).toEqual([bank]);
+  });
+
   it("a cent apart, or listed before the payment day, is another payment", () => {
     record({ from_account_id: usdAccountId, card_account_id: master, amount: 88.88, currency: "usd", paid_on: P });
     const cent = feed(chileCalendarAddDays(P, 1), "PAGO", "usd", 88.89);

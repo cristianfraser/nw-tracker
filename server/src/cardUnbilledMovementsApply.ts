@@ -36,7 +36,8 @@ import {
   settleRelistedAnnulments,
   type CcRelistedAnnulment,
 } from "./ccAnnulmentWriters.js";
-import { checkListingCupoIdentityAfterWrite, listingCupoIdentityProof, type ListingCupoIdentity } from "./ccListingCupoIdentity.js";
+import { checkListingCupoIdentityAfterWrite, listingCupoIdentities, listingCupoIdentityTerms, type ListingCupoIdentity } from "./ccListingCupoIdentity.js";
+import type { ListingCountedRow } from "./cards/listingLinePlan.js";
 import { planCupoGap, type CcCupoGapReport } from "./ccAnnulmentCupoGap.js";
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
@@ -343,6 +344,7 @@ function applyCardListing(
   let windowStartIso: string | null;
   let proof: FeedMirrorProof;
   let identities: ListingCupoIdentity[] = [];
+  let prove: ((counted: readonly ListingCountedRow[]) => ReadonlySet<string>) | undefined;
   const identityDay = bankCupo.status === "present" ? chileDayOf(bankCupo.observed_at) : fetchedOnIso;
   if (closeOnRecord) {
     const stated = new Set<string>();
@@ -350,10 +352,19 @@ function applyCardListing(
     windowStartIso = applied?.close.close_iso ?? recordedClose?.close_date ?? null;
     proof = windowStartIso ? feedMirrorCurrencies({ stated, closeOnRecord, lines, bankUsed }) : {};
   } else {
-    const byIdentity = listingCupoIdentityProof(accountId, { observedYmd: identityDay, lines, bankUsed });
-    windowStartIso = byIdentity.windowStartIso;
-    proof = byIdentity.proof;
-    identities = byIdentity.identities;
+    // The identity counts the rows as the app will once they are written, so it is read from the
+    // listing line plan (`insertLines`' `prove`).
+    const terms = listingCupoIdentityTerms(accountId, { observedYmd: identityDay, bankUsed });
+    windowStartIso = terms?.windowStartIso ?? null;
+    proof = {};
+    if (terms) {
+      prove = (counted) => {
+        const byIdentity = listingCupoIdentities(terms, counted);
+        proof = byIdentity.proof;
+        identities = byIdentity.identities;
+        return new Set(Object.keys(byIdentity.proof));
+      };
+    }
   }
   const stampsSinceSeq = maxFirstSeenSeq();
   // Every row through the listing line planner: a row a purchase on file already is restates that line.
@@ -364,7 +375,7 @@ function applyCardListing(
     {
       ...(applied ? { targetBillingMonth: applied.close.rows_billing_month, lineBillingMonths: applied.lineBillingMonths } : {}),
       ...(card.listing_order ? { listingOrder: card.listing_order } : {}),
-      listing: { windowStartIso, provedCurrencies: new Set(Object.keys(proof)) },
+      listing: { windowStartIso, provedCurrencies: new Set(Object.keys(proof)), ...(prove ? { prove } : {}) },
     }
   );
   // The row → the line it stands on (restated, inserted, or the planted charge it was skipped for):
@@ -386,7 +397,7 @@ function applyCardListing(
   const annulled: CcFeedMirrorAnnulled[] = [];
   let mirror: CcFeedMirrorResult | null = null;
   if (windowStartIso && Object.keys(proof).length > 0) {
-    const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, rowLines });
+    const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, listedOnIso: fetchedOnIso, rowLines });
     // The annulment rows are written before their lines go.
     const dropped = annulUnlistedLines(accountId, mirrorPlan.toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
     applyLinePlan(accountId, "card feed mirror", {

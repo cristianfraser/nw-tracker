@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CardPlanForMatching } from "./purchases.js";
 import {
   assertListingLinePlanInvariant,
+  listingRowsCountedOnOpenCycle,
   planListingLines,
   type ListingLinePlan,
   type ListingLinePlanInput,
@@ -80,6 +81,7 @@ function input(rows: ListingPlanRow[], lines: ListingPlanFileLine[], opts: Parti
     planted_window: { daysBefore: 0, daysAfter: 3 },
     paste: false,
     restates: true,
+    relist: null,
     recurring_pending: null,
     ...opts,
   };
@@ -354,7 +356,81 @@ describe("listing line planner", () => {
     const postedRow = row("2026-11-07", "SEGURO VITEST", 21_000, { key: "line-96" });
     const c = planListingLines(input([pendingRow, postedRow], [pendingLine, postedLine], { recurring_pending: fits }));
     expect(outcomes(c)).toEqual(["skip:recurring_pending", "restate:96:exact_key"]);
-    expect(c.folds).toEqual([{ from_line_id: 95, into_line_id: 96, entry: "seguro" }]);
+    expect(c.folds).toEqual([{ from_line_id: 95, into_line_id: 96, reason: "recurring_pending", entry: "seguro" }]);
     expect(c.unpaired_line_ids).toEqual([]);
+  });
+
+  it("a payment planted after the bank listed it (pass 4d): the planted line folds into the bank's own line", () => {
+    const bankRow = { ...row("2026-11-21", "PAGO EN CAJA VITEST", -50_000, { key: "line-97" }), payment_like: true };
+    const bankLine = fileLine(97, "2026-11-21", "PAGO EN CAJA VITEST", -50_000, { role: "credit" });
+    const planted = fileLine(98, "2026-11-21", "PAGO", -50_000, { role: "planted_payment", planted_payment: { currency: "clp", amount: 50_000, paid_on: "2026-11-21" } });
+    const plan = planListingLines(input([bankRow], [bankLine, planted]));
+    expect(outcomes(plan)).toEqual(["restate:97:exact_key"]);
+    expect(plan.folds).toEqual([{ from_line_id: 98, into_line_id: 97, reason: "planted_payment", entry: null }]);
+    // A planting writer pairs no planted payment.
+    expect(planListingLines(input([bankRow], [bankLine, planted], { restates: false })).folds).toEqual([]);
+  });
+
+  it("an annulment undone by hand (pass 1b): the first of twins re-listed is the annulment's, not held by the twin's line", () => {
+    const annulment = { id: 7, currency: "clp", amount: 3_200, merchant: "VITEST TWIN", purchase_date: "2026-11-20" };
+    const rows = [row("2026-11-20", "VITEST TWIN", 3_200, { key: "k" })];
+    const twinLine = fileLine(71, "2026-11-20", "VITEST TWIN", 3_200, { dedupe_key: "k#dup1" });
+    const undo = planListingLines(input(rows, [twinLine], { restates: false, annulments: [annulment], relist: { row_key: "k", annulment_id: 7 }, proved_currencies: new Set() }));
+    expect(undo.rows).toEqual([{ kind: "insert", row_key: "k", annulment_id: 7 }]);
+    // Without the relist the twin's line holds the row (the old failure).
+    expect(outcomes(planListingLines(input(rows, [twinLine], { restates: false, annulments: [annulment], proved_currencies: new Set() })))).toEqual(["skip:held_by_line"]);
+  });
+
+  it("a planting source reaches a reworded line only on the row's day, and takes no planted charge", () => {
+    const line = fileLine(72, "2026-11-18", "VITEST SHOP LAS CONDES", 5_400);
+    const later = row("2026-11-20", "VITEST SHOP", 5_400);
+    expect(outcomes(planListingLines(input([later], [line], { restates: false })))).toEqual(["insert"]);
+    expect(outcomes(planListingLines(input([later], [line])))).toEqual(["restate:72:reworded"]);
+    expect(outcomes(planListingLines(input([row("2026-11-18", "VITEST SHOP", 5_400)], [line], { restates: false })))).toEqual(["skip:held_by_line"]);
+    const planted = fileLine(73, "2026-11-19", "VITEST SHOP", 5_400, { role: "planted_charge" });
+    expect(outcomes(planListingLines(input([later], [planted], { restates: false, proved_currencies: new Set() })))).toEqual(["insert"]);
+    expect(outcomes(planListingLines(input([later], [planted], { proved_currencies: new Set() })))).toEqual(["skip:planted_charge"]);
+  });
+
+  it("an automatic charge whose posted row stands on a cuota plan's line: nothing folds into it, reported", () => {
+    const fits = (p: { merchant: string | null }, s: { merchant: string | null }) => (p.merchant === "CONVENIO VITEST" && s.merchant === "SEGURO VITEST" ? "seguro" : null);
+    const pendingLine = fileLine(95, "2026-11-03", "CONVENIO VITEST", 21_000);
+    const postedLine = fileLine(96, "2026-11-07", "SEGURO VITEST", 21_000, { under_plan: true });
+    const pendingRow = row("2026-11-03", "CONVENIO VITEST", 21_000, { key: "line-95" });
+    const postedRow = row("2026-11-07", "SEGURO VITEST", 21_000, { key: "line-96" });
+    const plan = planListingLines(input([pendingRow, postedRow], [pendingLine, postedLine], { recurring_pending: fits }));
+    expect(outcomes(plan)).toEqual(["restate:95:exact_key", "restate:96:exact_key"]);
+    expect(plan.folds).toEqual([]);
+    expect(plan.recurring).toEqual([expect.objectContaining({ pending_line_id: 95, outcome: "left_plan_line" })]);
+    // The invariant refuses a fold into a plan's line.
+    const inp = input([pendingRow, postedRow], [pendingLine, postedLine], { recurring_pending: fits });
+    expect(() =>
+      assertListingLinePlanInvariant(inp, {
+        ...plan,
+        rows: [{ kind: "skip", row_key: "line-95", reason: "recurring_pending", line_id: null, plan_id: null, annulment_id: null }, plan.rows[1]!],
+        folds: [{ from_line_id: 95, into_line_id: 96, reason: "recurring_pending", entry: "seguro" }],
+      })
+    ).toThrow(/a cuota plan's line/);
+  });
+
+  it("the rows the app counts: inserted and restated onto plain lines; never a plan's purchase, its line, a statement line's row or a repeat", () => {
+    const plans = [linePlan(904, "VITEST CUOTAS", 120_000, "2026-10-02", [81])];
+    const rows = [
+      row("2026-11-20", "VITEST NEW", 4_000, { key: "new" }),
+      row("2026-11-19", "VITEST ON FILE", 6_000, { key: "line-80" }),
+      row("2026-11-18", "VITEST CUOTAS", 120_000, { key: "line-81" }),
+      // The Lider site re-lists a billed cuota of the plan at its purchase day.
+      row("2026-10-02", "VITEST CUOTAS", 10_000, { key: "relisted-cuota" }),
+      row("2026-11-20", "VITEST NEW", 4_000, { key: "rep", repeat: true }),
+      row("2026-11-10", "VITEST BILLED", 2_500, { key: "line-82" }),
+    ];
+    const lines = [
+      fileLine(80, "2026-11-19", "VITEST ON FILE", 6_000),
+      fileLine(81, "2026-11-18", "VITEST CUOTAS", 120_000, { under_plan: true }),
+      fileLine(82, "2026-11-10", "VITEST BILLED", 2_500, { source: "statement", bucket_month: null, in_window: false }),
+    ];
+    const plan = planListingLines(input(rows, lines, { plans: [{ ...plans[0]!, own_line_ids: [] }, linePlan(905, "VITEST CUOTAS", 120_000, "2026-11-18", [81])] }));
+    expect(outcomes(plan)).toEqual(["insert", "restate:80:exact_key", "restate:81:exact_key", "skip:plan_on_file", "skip:repeat", "skip:statement_line"]);
+    expect(listingRowsCountedOnOpenCycle(input(rows, lines), plan).map((r) => r.row_key)).toEqual(["new", "line-80"]);
   });
 });

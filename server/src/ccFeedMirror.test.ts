@@ -22,6 +22,7 @@ const bucketLine = (id: number, ddmmyyyy: string, merchant: string, amount: numb
   bucket_currency: "clp",
   under_plan: 0,
   flow_id: null,
+  planted_charge: 0,
 });
 const row = (date: string, merchant: string, amount: number): CcListingLine => ({
   transaction_date: date,

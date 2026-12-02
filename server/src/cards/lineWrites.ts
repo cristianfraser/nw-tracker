@@ -43,7 +43,7 @@ import {
   type CcListingParseResult,
   type CcListingStatementsOpts,
 } from "../ccWebPasteParse.js";
-import { planListingLines, type ListingRowOutcome } from "./listingLinePlan.js";
+import { listingRowsCountedOnOpenCycle, planListingLines, type ListingCountedRow, type ListingRowOutcome } from "./listingLinePlan.js";
 import { loadListingLinePlanInput } from "./listingLinePlanLoad.js";
 import { listingLinePlanReport, plansOnLineFlow, plantedSamePurchasesOfPlan, type ListingLinePlanReport } from "./listingLinePlanApply.js";
 import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge } from "../ccWebPasteInstallmentNudge.js";
@@ -155,6 +155,12 @@ export type InsertLinesListingOpts = {
   windowStartIso: string | null;
   /** The currencies the listing proves complete (the cross-name pass runs only there). */
   provedCurrencies: ReadonlySet<string>;
+  /**
+   * A listing that proves itself by what the app will count (the Lider site's cupo identity): given
+   * the rows the plan leaves counted on the open cycle (`listingRowsCountedOnOpenCycle`, planned with
+   * `provedCurrencies` alone), the currencies proved; the listing is planned again with them.
+   */
+  prove?: (counted: readonly ListingCountedRow[]) => ReadonlySet<string>;
 };
 
 /**
@@ -181,14 +187,16 @@ export function insertLines(
     listing?: InsertLinesListingOpts;
     /** A hand paste: a row cut at 15 characters never restates a line holding the full name. */
     paste?: boolean;
-    /** An annulment undone by hand (`ccAnnulledPurchaseManual.ts`): only this standing annulment pairs, and no line is restated. */
-    relistAnnulmentId?: number;
+    /** An annulment undone by hand (`ccAnnulledPurchaseManual.ts`): only this standing annulment pairs, with the row of this key, and no line is restated. */
+    relistAnnulment?: { id: number; rowKey: string };
   }
 ) {
   assertCreditCardAccount(accountId);
   const meta = creditCardMasterMetaForAccount(accountId);
 
   if (parsed.lines.length === 0) {
+    // An empty listing counts nothing: its proof reads the app's terms alone.
+    opts?.listing?.prove?.([]);
     return {
       batch_id: null,
       lines_parsed: 0,
@@ -214,7 +222,7 @@ export function insertLines(
     };
   }
 
-  const restates = !isPlantedChargeSource(batchKind) && !isPlantingBatchKind(batchKind) && opts?.relistAnnulmentId == null;
+  const restates = !isPlantedChargeSource(batchKind) && !isPlantingBatchKind(batchKind) && opts?.relistAnnulment == null;
   return withCardLineSession(accountId, `listing import (${batchKind})`, () => {
     const batchId = newWebPasteBatchId();
     const { statements, skipped_cuota_billing, skipped_saldo_inicial } = listingStatements(
@@ -232,9 +240,26 @@ export function insertLines(
       provedCurrencies: opts?.listing?.provedCurrencies ?? new Set<string>(),
       paste: opts?.paste === true,
       restates,
-      ...(opts?.relistAnnulmentId != null ? { onlyAnnulmentId: opts.relistAnnulmentId } : {}),
+      ...(opts?.relistAnnulment != null ? { relist: { annulmentId: opts.relistAnnulment.id, rowKey: opts.relistAnnulment.rowKey } } : {}),
     });
-    const listingPlan = { input, plan: planListingLines(input) };
+    let listingPlan = { input, plan: planListingLines(input) };
+    // A proof read from the plan itself: the rows it counts are the same with or without the proof
+    // (only pass 5 reads it, and it only restates rows that are inserted otherwise, onto lines no
+    // plan holds), so planning again with the currencies it proves changes no counted row.
+    const prove = opts?.listing?.prove;
+    if (prove) {
+      const counted = listingRowsCountedOnOpenCycle(input, listingPlan.plan);
+      const proved = prove(counted);
+      const all = new Set([...input.proved_currencies, ...proved]);
+      if (all.size > input.proved_currencies.size) {
+        const provedInput = { ...input, proved_currencies: all };
+        listingPlan = { input: provedInput, plan: planListingLines(provedInput) };
+        const keys = (rows: readonly ListingCountedRow[]) => rows.map((r) => r.row_key).sort().join("\n");
+        if (keys(listingRowsCountedOnOpenCycle(provedInput, listingPlan.plan)) !== keys(counted)) {
+          throw new Error(`listing line plan (account ${accountId}): the proof changed which rows the app counts — a planner bug, nothing written`);
+        }
+      }
+    }
     const merged = mergeListingStatements(accountId, statements, {
       listingBatchKind: batchKind,
       ...(opts?.listingOrder ? { listingOrder: opts.listingOrder } : {}),

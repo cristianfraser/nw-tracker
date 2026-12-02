@@ -646,20 +646,28 @@ function mergeInSession(
   // The plan again, against what the apply wrote (row side, line side): a violation throws inside
   // the card-line write, so nothing is written.
   assertListingLinePlanApplied(accountId, input, plan, statementsResult.row_line_ids);
-  // The second copies of a row's line (an automatic charge's pending listing): folded into it, the
-  // earlier arrival's assignments winning.
+  // The planted payments the listing settled (their registrations read before a fold removes a
+  // planted line the bank had already listed), then the second copies of a row's line folded into
+  // it (an automatic charge's pending listing, such a planted payment), the earlier arrival's
+  // assignments winning.
+  const plantedPayments = settlePlantedPaymentsOfListing(accountId, plantedPaymentsPairedByPlan(input, plan), plantedPaymentAmbiguities(input, plan));
   const foldApplied = applyCardLinePlanDetailed(accountId, {
     deleteLineIds: [],
     carry: [],
     fold: plan.folds.map((f) => ({ fromLineId: f.from_line_id, intoLineId: f.into_line_id })),
   });
   const settled: CcListingSettledResult = {
-    planted_payments: settlePlantedPaymentsOfListing(accountId, plantedPaymentsPairedByPlan(input, plan), plantedPaymentAmbiguities(input, plan)),
+    planted_payments: plantedPayments,
     recurring_pending: {
       replaced: plan.recurring.map((r) => ({
         entry: r.entry,
         pending_line_id: r.pending_line_id,
-        posted_line_id: r.outcome === "row_skipped" ? statementsResult.row_line_ids.get(r.posted_row_key) ?? null : r.outcome === "restated" ? r.pending_line_id : plan.folds.find((f) => f.from_line_id === r.pending_line_id)!.into_line_id,
+        posted_line_id:
+          r.outcome === "restated"
+            ? r.pending_line_id
+            : r.outcome === "folded"
+              ? plan.folds.find((f) => f.from_line_id === r.pending_line_id)!.into_line_id
+              : statementsResult.row_line_ids.get(r.posted_row_key) ?? null,
         outcome: r.outcome,
       })),
       ambiguous: plan.ambiguous
@@ -706,16 +714,29 @@ function mergeInSession(
   };
 }
 
-/** The planted payment lines a bank listing's rows were restated onto (pass 1 by key, or 4d by its wording). */
+/**
+ * The planted payment lines a bank listing settled: restated with a row (pass 1 by key, or 4d by its
+ * wording), or folded into the bank's own payment line a row stands on (4d: planted after the bank
+ * listed it).
+ */
 function plantedPaymentsPairedByPlan(input: ListingLinePlanInput, plan: ListingLinePlan): PlantedPaymentPaired[] {
   if (!input.restates) return [];
   const lineById = new Map(input.lines.map((l) => [l.id, l]));
   const rowByKey = new Map(input.rows.map((r) => [r.key, r]));
-  return plan.rows.flatMap((o) => {
+  const restated = plan.rows.flatMap((o) => {
     if (o.kind !== "restate" || lineById.get(o.line_id)?.role !== "planted_payment") return [];
     const r = rowByKey.get(o.row_key)!;
-    return [{ line_id: o.line_id, same_key: o.rule === "exact_key", merchant: r.merchant, date: r.date }];
+    return [{ line_id: o.line_id, bank_line_id: o.line_id, same_key: o.rule === "exact_key", merchant: r.merchant, date: r.date }];
   });
+  const rowOfLine = new Map(plan.rows.flatMap((o) => (o.kind === "restate" ? [[o.line_id, rowByKey.get(o.row_key)!] as const] : [])));
+  const folded = plan.folds
+    .filter((f) => f.reason === "planted_payment")
+    .map((f) => {
+      const r = rowOfLine.get(f.into_line_id);
+      if (!r) throw new Error(`listing plan: planted payment line ${f.from_line_id} folds into line ${f.into_line_id}, which no row stands on`);
+      return { line_id: f.from_line_id, bank_line_id: f.into_line_id, same_key: false, merchant: r.merchant, date: r.date };
+    });
+  return [...restated, ...folded];
 }
 
 /** Bank payment rows that fit several planted payments (or one fitting several rows): nothing paired, reported. */

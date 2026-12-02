@@ -16,6 +16,8 @@ import { listAnnulledPurchases } from "./ccAnnulledPurchases.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
+import { ccOwedByCurrency, owedStreamIn } from "./ccOwedByCurrency.js";
 
 const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
 
@@ -135,5 +137,39 @@ describe("the Lider receipt incident through the BCI listing", () => {
     expect(r.inserted).toBe(0);
     expect(r.listing_plan?.skipped).toEqual([expect.objectContaining({ reason: "held_by_line", line_id: bank!.id })]);
     expect(linesOf(RECEIPT)).toEqual([bank]);
+  });
+
+  it("the cupo identity counts the rows as the app will: a plan's cuota the site re-lists at its purchase day is the plan's remainder, not a second charge", () => {
+    createManualCcInstallmentPurchase(cardId, { purchase_date: "2026-07-10", total_amount: 120_000, cuotas_totales: 4, merchant: "VITEST TIENDA CUOTAS", currency: "clp" });
+    const stream = owedStreamIn(ccOwedByCurrency(cardId, "2026-09-19"), "clp");
+    expect(stream.installment_remainder).toBeGreaterThan(0);
+    const base = stream.facturado + stream.installment_remainder;
+    const rows = [listingLine("2026-09-16", BRANCH, EARLIER), listingLine("2026-07-10", "VITEST TIENDA CUOTAS", 30_000)];
+    // A genuine extra charge in the bank's figure (here: the re-listed cuota counted again): the identity does not hold.
+    const off = bciListing(rows, base + EARLIER + 30_000, "2026-09-19T11:00:00.000Z");
+    expect(off.cupo_identity).toEqual([expect.objectContaining({ currency: "clp", listed: EARLIER, holds: false })]);
+    expect(off.mirror).toBeNull();
+    // The bank's figure as the app counts it: the identity holds, the re-listed cuota is the plan's purchase.
+    const held = bciListing(rows, base + EARLIER, "2026-09-19T12:00:00.000Z");
+    expect(held.listing_plan?.skipped).toEqual([expect.objectContaining({ reason: "plan_on_file" })]);
+    expect(held.cupo_identity).toEqual([expect.objectContaining({ currency: "clp", listed: EARLIER, holds: true, diff_after: 0, fault: false })]);
+    expect(held.mirror).toEqual(expect.objectContaining({ currencies: ["clp"], removed: [], annulled: [] }));
+    expect(linesOf(EARLIER)).toHaveLength(1);
+    expect(linesOf(30_000)).toEqual([]);
+  });
+
+  it("a receipt's line the site does not list yet, inside the planted-charge window, is no dropped purchase", () => {
+    bciListing([listingLine("2026-09-16", BRANCH, EARLIER)], AUG + EARLIER, "2026-09-19T12:00:00.000Z");
+    insertLines(cardId, { lines: [{ transaction_date: "2026-09-19", merchant: BRANCH, currency: "clp", amount: RECEIPT, raw_line: "boleta|vitest" }], errors: [] }, "cc_lider_boleta");
+    const [receipt] = linesOf(RECEIPT);
+    // The site neither lists nor counts it yet: the identity holds and the mirror runs.
+    const early = bciListing([listingLine("2026-09-16", BRANCH, EARLIER)], AUG + EARLIER, "2026-09-19T13:00:00.000Z");
+    expect(early.cupo_identity).toEqual([expect.objectContaining({ holds: true })]);
+    expect(early.mirror).toEqual(expect.objectContaining({ removed: [], annulled: [] }));
+    expect(linesOf(RECEIPT)).toEqual([receipt]);
+    expect(listAnnulledPurchases(cardId)).toEqual([]);
+    // Listed the next day under the acquirer's name: the receipt's line, restated.
+    bciListing([listingLine("2026-09-16", BRANCH, EARLIER), listingLine("2026-09-19", ACQUIRER, RECEIPT)], AUG + EARLIER + RECEIPT, "2026-09-20T12:00:00.000Z");
+    expect(linesOf(RECEIPT)).toEqual([{ ...receipt, merchant: ACQUIRER }]);
   });
 });

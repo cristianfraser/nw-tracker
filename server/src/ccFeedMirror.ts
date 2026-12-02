@@ -19,6 +19,8 @@
  *  - only lines dated on/after the latest close (the current cycle; the closed cycle's lines are
  *    its evidence until the statement arrives),
  *  - never payments / divisas abonos (a payment planted from a bank receipt precedes the feed),
+ *  - a receipt's planted charge the bank may still list (`MATCH_WINDOWS.planted_charge` after its
+ *    day: a Saturday boleta listed on Monday) is never annulled as dropped ({@link plantedChargeMayStillBeListed}),
  *  - «listed» is the listing line planner's pairing (`cards/listingLinePlan.ts`): the lines no row
  *    stands for are exactly the ones it left unpaired,
  *  - more than {@link MIRROR_MAX_DELETIONS} lines on one card throws with the list instead of
@@ -33,7 +35,7 @@ import {
   listOpenBucketLines,
   type CcOpenBucketLine,
 } from "./ccFeedCuotaPurchases.js";
-import { daysBetweenIso } from "nw-tracker-contracts";
+import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
 import { compareArrival, flowArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
@@ -263,6 +265,17 @@ export function mirrorRemovedRow(l: CcOpenBucketLine): CcFeedMirrorRemoved {
   };
 }
 
+/**
+ * A receipt's planted charge (a grocery boleta, a lender receipt) the listing does not show, still
+ * inside the days the bank may list it after its day (`MATCH_WINDOWS.planted_charge`: a Saturday
+ * boleta listed on Monday): not dropped, the bank has not listed it yet. The receipt arrives before
+ * the bank counts the charge, so its absence proves nothing until the window passes.
+ */
+export function plantedChargeMayStillBeListed(line: CcOpenBucketLine, listedOnIso: string): boolean {
+  const iso = bucketLinePurchaseIso(line);
+  return line.planted_charge === 1 && iso != null && dayWithinWindow(iso, listedOnIso, MATCH_WINDOWS.planted_charge);
+}
+
 /** More lines than {@link MIRROR_MAX_DELETIONS} throws with the list: a lost feed is no day of voids. */
 export function assertMirrorWithinLimit(accountId: number, windowStartIso: string, lines: readonly CcOpenBucketLine[]): void {
   if (lines.length <= MIRROR_MAX_DELETIONS) return;
@@ -323,6 +336,8 @@ export function planOpenBucketMirror(
     windowStartIso: string;
     proof: FeedMirrorProof;
     feedLines: readonly CcListingLine[];
+    /** The listing's Chile day: a receipt's line it does not list yet may still be listed ({@link plantedChargeMayStillBeListed}). */
+    listedOnIso: string;
     /** The listing's row → its line (`pairBucketWithFeed`). */
     rowLines: ReadonlyMap<CcListingLine, number>;
   }
@@ -349,7 +364,9 @@ export function planOpenBucketMirror(
     fold.push({ fromLineId: c.line.id, intoLineId: onto.id });
   }
   const folding = new Set(fold.map((f) => f.fromLineId));
-  const toAnnul = classified.filter((c) => c.kind === "dropped").map((c) => c.line);
+  // A receipt's line the bank has not listed yet, inside the days it may still list it, is kept as it is.
+  const waiting = classified.filter((c) => c.kind === "dropped" && plantedChargeMayStillBeListed(c.line, opts.listedOnIso)).map((c) => c.line);
+  const toAnnul = classified.filter((c) => c.kind === "dropped" && !waiting.includes(c.line)).map((c) => c.line);
   const result: CcFeedMirrorResult = {
     window_start: opts.windowStartIso,
     currencies: [...currencies].sort(),
