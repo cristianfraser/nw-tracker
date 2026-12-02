@@ -131,15 +131,6 @@ def _is_installment_contract_summary(merchant: str, layout: str) -> bool:
     )
 
 
-def _normalize_payment_merchant(merchant: str) -> str:
-    u = str(merchant or "").upper()
-    if "ABONO DE DIVISAS" in u:
-        return "ABONO DE DIVISAS"
-    if "TRASPASO" in u and "DEUDA" in u:
-        return "TRASPASO DEUDA"
-    return u.strip()
-
-
 def _raw_row_amount(row: Dict[str, Any]) -> float:
     """A row's amount as the parser stored it, in the CSV column of the row's own currency (the
     parsed CSV's two slots, native to the parser), read loosely (a decimal comma or point)."""
@@ -166,37 +157,22 @@ def _row_counts_for_reconcile(row: Dict[str, Any], family: str) -> bool:
 
 
 def _iter_reconcile_rows(rows: List[Dict[str, Any]], family: str) -> List[Dict[str, Any]]:
+    """The rows the reconcile counts: one per row id, as the import's reconcile counts them
+    (`reconcileMovementDedupeKey`, row id first), so two rows sharing a dedupe key — or a day and
+    an amount — are two lines here too. The international document's two text renderings are
+    merged into one row per printed line by the parser (`_merge_intl_parsed_rows`), never here:
+    rows of the same day and amount that reach the reconcile are lines the statement prints
+    (twin subscriptions, two tickets of one fare), whichever of them carries a `#dupN` key."""
     seen_dk: set[str] = set()
-    seen_rendering_bucket: set[str] = set()
     out: List[Dict[str, Any]] = []
     for row in rows:
         if not _row_counts_for_reconcile(row, family):
             continue
-        # One parsed row per row id, as the import's reconcile counts them (`reconcileMovementDedupeKey`,
-        # row id first): two rows sharing a dedupe key are two lines here too.
         rid = str(row.get("row_id") or row.get("dedupe_key") or "").strip()
-        dk = str(row.get("dedupe_key") or "").strip()
         if rid:
             if rid in seen_dk:
                 continue
             seen_dk.add(rid)
-        # The international document is read from two text renderings and merged: a same-day,
-        # same-amount row of another rendering is that document's artifact, never a second line.
-        if family == INTERNATIONAL:
-            txn = str(row.get("transaction_date") or row.get("posting_date") or "")
-            amount = _raw_row_amount(row)
-            cc = str(row.get("country") or "").upper().strip()
-            merchant = _normalize_payment_merchant(str(row.get("merchant") or ""))
-            if amount > 0:
-                bucket = f"{txn}|{cc}|{amount:.2f}"
-            else:
-                bucket = f"{txn}|{amount:.2f}|{merchant}"
-            # A `#dupN` key is a twin the parser affirmed on this statement (two identical charges
-            # the same day, e.g. several same-price subscriptions): it counts, as the import keeps
-            # it. Only a row without one is a same-day same-amount repeat of another rendering.
-            if bucket in seen_rendering_bucket and "#dup" not in dk:
-                continue
-            seen_rendering_bucket.add(bucket)
         out.append(row)
     return out
 
