@@ -58,16 +58,30 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
 const DUE_SOON_PERIOD_S = 7.5;
 const DUE_SOON_PERIOD_JITTER_S = 0.2;
 
-/** A breathing dot between the date and the amount: full on a payment's last day, fainter the day before. */
-function DueSoonDot({ dueSoon }: { dueSoon: "today" | "tomorrow" }) {
+/**
+ * A breathing dot between the date and the amount: full on the day, fainter the day before, red once
+ * a delivery is past the day it was due (`late`). A payment's hint names its last day to pay; money
+ * coming in and a note's (`event`) just the day.
+ */
+function DueSoonDot({ dueSoon, event = false }: { dueSoon: "today" | "tomorrow" | "late"; event?: boolean }) {
   const { t } = useTranslation();
   // Picked once per mount, so the period stays steady while the dot is on screen.
   const [periodS] = useState(() => DUE_SOON_PERIOD_S + (Math.random() * 2 - 1) * DUE_SOON_PERIOD_JITTER_S);
-  const label = dueSoon === "today" ? t("dashboard.ccUpcoming.dueTodayHint") : t("dashboard.ccUpcoming.dueTomorrowHint");
+  const label =
+    dueSoon === "late"
+      ? t("dashboard.ccUpcoming.lateDeliveryHint")
+      : event
+        ? dueSoon === "today"
+          ? t("dashboard.ccUpcoming.onTodayHint")
+          : t("dashboard.ccUpcoming.onTomorrowHint")
+        : dueSoon === "today"
+          ? t("dashboard.ccUpcoming.dueTodayHint")
+          : t("dashboard.ccUpcoming.dueTomorrowHint");
+  const variant = dueSoon === "late" ? styles.dueSoonLate : dueSoon === "today" ? styles.dueSoonToday : null;
   return (
     <dd className={styles.dueSoonCell}>
       <span
-        className={dueSoon === "today" ? `${styles.dueSoonDot} ${styles.dueSoonToday}` : styles.dueSoonDot}
+        className={variant ? `${styles.dueSoonDot} ${variant}` : styles.dueSoonDot}
         style={{ animationDuration: `${periodS.toFixed(2)}s` }}
         title={label}
         role="img"
@@ -224,7 +238,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
           </span>
         )}
       </dd>
-      {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} /> : null}
+      {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} event /> : null}
       <dd className={styles.amount}>
         <span
           className={estimated ? `mono ${styles.estimate}` : "mono"}
@@ -242,7 +256,7 @@ function IncomingLine({ item, unit }: { item: UpcomingIncomingDto; unit: string 
  * far, muted and never in the month's total; goods on their way, with a parcel. The name links like
  * a payment's; the detail is on hover.
  */
-function NoteLine({ item }: { item: UpcomingNoteDto }) {
+function NoteLine({ item, month }: { item: UpcomingNoteDto; month: string }) {
   const { t } = useTranslation();
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date) : null;
@@ -270,11 +284,26 @@ function NoteLine({ item }: { item: UpcomingNoteDto }) {
         )}
       </dt>
       <dd className={styles.due}>
-        <span className="muted" title={item.date_certainty === "fixed" ? item.date : `≈ ${item.date}`}>
-          <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-          {suffix}
-        </span>
+        {item.status === "late" && item.date.slice(0, 7) !== month ? (
+          // Late since an earlier month than the one it is listed under: its full date, so «el 28» never reads as this month's.
+          <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
+            {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
+          </span>
+        ) : item.status === "late" ? (
+          <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
+            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
+            {suffix}
+          </span>
+        ) : (
+          <span className="muted" title={item.date_certainty === "fixed" ? item.date : `≈ ${item.date}`}>
+            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
+            {suffix}
+          </span>
+        )}
       </dd>
+      {item.status === "today" || item.status === "tomorrow" || (item.status === "late" && item.kind === "delivery") ? (
+        <DueSoonDot dueSoon={item.status} event />
+      ) : null}
       <dd className={styles.amount}>
         {item.amount != null ? (
           <span className={`mono muted ${styles.estimate}`} title={t("calendar.closeBillSoFar")}>
@@ -365,7 +394,7 @@ function UpcomingMonthCards({
               if (row.kind === "note") {
                 const item = month.notes.find((i) => i.key === row.key);
                 if (!item) throw new Error(`upcoming payments: note row ${row.key} not in its month`);
-                return <NoteLine key={item.key} item={item} />;
+                return <NoteLine key={item.key} item={item} month={month.pay_month} />;
               }
               const item = month.items.find((i) => i.key === row.key);
               if (!item) throw new Error(`upcoming payments: payment row ${row.key} not in its month`);

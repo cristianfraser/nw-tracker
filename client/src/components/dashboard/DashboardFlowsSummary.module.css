@@ -171,6 +171,12 @@
   --due-soon-peak: 1;
 }
 
+/* A delivery past the day it was due, with nothing saying it arrived. */
+.dueSoonLate {
+  --due-soon-dot: var(--negative);
+  --due-soon-peak: 1;
+}
+
 /* Rises, holds at full for a while, then fades: the hold is what reads as «lit». */
 @keyframes dueSoonBreathe {
   0%,

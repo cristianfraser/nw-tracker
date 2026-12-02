@@ -37,15 +37,15 @@ describe("calendar payload", () => {
     }
   });
 
-  it("serves every day of each month, totals the counted events, and keeps past days to their holiday", () => {
+  it("serves every day of each month, totals the counted events, and keeps past days to what happened on them", () => {
     const calendar = buildCalendarPayloadFor("clp", MONTH, 3, TODAY);
     expect(calendar.months.map((m) => m.month)).toEqual([MONTH, addCalendarMonths(MONTH, 1), addCalendarMonths(MONTH, 2)]);
     for (const m of calendar.months) {
       expect(m.days[0]!.date).toBe(`${m.month}-01`);
       let out = 0;
       for (const d of m.days) {
-        if (d.date < TODAY) for (const e of d.events) expect(e.status).toBe("paid");
-        for (const e of d.events) if (e.status === "paid") expect(e.counts_in_totals).toBe(false);
+        if (d.date < TODAY) for (const e of d.events) expect(["paid", "done"]).toContain(e.status);
+        for (const e of d.events) if (e.status === "paid" || e.status === "done") expect(e.counts_in_totals).toBe(false);
         const counted = d.events.filter((e) => e.counts_in_totals && e.direction === "out");
         expect(d.out_total).toBe(counted.reduce((a, e) => a + (e.amount_in_unit ?? 0), 0));
         for (const e of d.events) expect(e.kind).not.toBe("holiday");
@@ -172,6 +172,37 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
     expect(calendar.overdue.map((e) => e.key)).not.toContain(`arrival|${late}`);
   });
 
+  it("names an arrival's source by its app name, a broker cash account by the label the mail printed", () => {
+    const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as { id: number };
+    const insertAccount = db.prepare(
+      `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) VALUES (?, ?, 0, datetime('now'), ?)`
+    );
+    const goal = Number(insertAccount.run(group.id, "vitest Cal Reserva", null).lastInsertRowid);
+    const cash = Number(insertAccount.run(group.id, "vitest Cal Broker USD", null).lastInsertRowid);
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'vitest-cal|usd')`).run(cash);
+    const to = Number(insertAccount.run(group.id, "vitest Cal Corriente", null).lastInsertRowid);
+    try {
+      const arrivalFrom = (tag: string, from: number, label: string): number => {
+        const id = insertArrival(tag, { amount: 40_000, expectedOn: TODAY, final: true });
+        db.prepare(`UPDATE pending_arrivals SET from_account_id = ?, to_account_id = ?, from_label = ? WHERE id = ?`).run(from, to, label, id);
+        return id;
+      };
+      const retiro = arrivalFrom("retiro", goal, "vitest Cal Reserva · Fondo Sintético Serie A");
+      const wire = arrivalFrom("wire", cash, "Fintual · Retiro de US$100");
+      const events = new Map(pendingArrivalEvents(TODAY, calendarRange(MONTH, 1, TODAY)).map((e) => [e.key, e]));
+      expect(events.get(`arrival|${retiro}`)).toMatchObject({ name: "vitest Cal Corriente", detail: { kind: "arrival", from_label: "vitest Cal Reserva" } });
+      expect(events.get(`arrival|${wire}`)).toMatchObject({ detail: { kind: "arrival", from_label: "Fintual · Retiro de US$100" } });
+      const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
+      const incoming = withUpcomingIncoming(empty, TODAY, "clp").months.flatMap((m) => m.incoming);
+      expect(incoming.find((i) => i.key === `arrival|${retiro}`)?.name).toBe("vitest Cal Reserva");
+      expect(incoming.find((i) => i.key === `arrival|${wire}`)?.name).toBe("Fintual · Retiro de US$100");
+    } finally {
+      db.prepare(`DELETE FROM pending_arrivals WHERE source_ref LIKE ?`).run(`${REF}%`);
+      db.prepare(`DELETE FROM account_roles WHERE account_id = ?`).run(cash);
+      db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?)`).run(goal, cash, to);
+    }
+  });
+
   it("lists arrivals in the home tile's month as incoming, outside the month's total", () => {
     const soon = insertArrival("tile", { amount: 50_000, expectedOn: TODAY, final: true });
     const base = buildUpcomingPayments(TODAY, "clp");
@@ -212,9 +243,14 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
       expect(m.total).toBe(base.months.find((b) => b.pay_month === m.pay_month)?.total ?? 0);
     }
     expect(closes).toBeGreaterThan(0);
-    const note = (key: string, date: string) => ({ key, date }) as unknown as UpcomingNoteDto;
+    const note = (key: string, date: string, status = "upcoming") => ({ key, date, status }) as unknown as UpcomingNoteDto;
     const payment = (key: string, due: string) => ({ key, due_iso: due, overdue: false }) as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
-    const order = mergedOrder([payment("card-10", "2026-12-10")], [], [note("close-10", "2026-12-10"), note("parcel-late", "2026-12-03")], "2026-12-05");
+    const order = mergedOrder([payment("card-10", "2026-12-10")], [], [note("close-10", "2026-12-10"), note("parcel-late", "2026-12-03", "late")]);
     expect(order.map((r) => r.key)).toEqual(["parcel-late", "card-10", "close-10"]);
+    // Past-due money leads a late parcel, even one late since an earlier day.
+    const overdue = { key: "card-overdue", due_iso: "2026-12-04", overdue: true } as unknown as UpcomingPaymentsDto["months"][number]["items"][number];
+    const late = { key: "arrival-late", date: "2026-12-04", status: "late" } as unknown as UpcomingIncomingDto;
+    const pastDue = mergedOrder([overdue], [late], [note("parcel-late", "2026-12-01", "late")]);
+    expect(pastDue.map((r) => r.key)).toEqual(["arrival-late", "card-overdue", "parcel-late"]);
   });
 });

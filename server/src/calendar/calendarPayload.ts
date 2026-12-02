@@ -38,8 +38,9 @@ const KIND_ORDER: Record<CalendarEventKind, number> = {
 };
 
 export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto): number {
-  // What is still to do first; a payment made last.
-  const urgent = (e: CalendarEventDto) => (e.status === "overdue" || e.status === "late" ? 0 : e.status === "paid" ? 2 : 1);
+  // What is still to do first; what happened (a payment made, a delivery, a close, money landed) last.
+  const urgent = (e: CalendarEventDto) =>
+    e.status === "overdue" || e.status === "late" ? 0 : e.status === "paid" || e.status === "done" ? 2 : 1;
   const inFirst = (e: CalendarEventDto) => (e.direction === "in" ? 0 : 1);
   return (
     urgent(a) - urgent(b) ||
@@ -94,7 +95,8 @@ export function calendarRange(fromMonth: string, months: number, today: string):
 /**
  * The calendar for `months` months from `fromMonth`, built for `today`: every day of each month,
  * each with its holiday and its events; an overdue payment or a late arrival on today (and in
- * `overdue` for a payment); on a past day only the payments made on it (an automatic charge is
+ * `overdue` for a payment); on a past day what happened on it — the payments made, and the
+ * deliveries, closes, salaries and arrivals that landed (status `done`, in no total) (an automatic charge is
  * inside its card's bill, so `paid_total` leaves it out).
  */
 export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, months: number, today: string): CalendarDto {
@@ -111,10 +113,10 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     }
     const pastDue = e.status === "overdue" || e.status === "late";
     if (e.status === "overdue") overdue.push(e);
-    // A delivery past its date stays on today until it is closed or gone (`listOpenShipments`).
-    const day = pastDue || (e.kind === "delivery" && e.date < today) ? today : e.date;
-    // A past day holds only what was paid on it.
-    if ((day < today && e.status !== "paid") || day < range.from || day > range.to) continue;
+    // An open delivery past its date stays on today until it is closed or gone (`listOpenShipments`).
+    const day = pastDue || (e.kind === "delivery" && e.status !== "done" && e.date < today) ? today : e.date;
+    // A past day holds what happened on it: the payments made and what else was done.
+    if ((day < today && e.status !== "paid" && e.status !== "done") || day < range.from || day > range.to) continue;
     byDay.set(day, [...(byDay.get(day) ?? []), e]);
   }
   const outMonths: CalendarDto["months"] = [];
@@ -173,6 +175,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     next_seven_days: { out_total: roundToCurrency(weekOut, unit), in_total: roundToCurrency(weekIn, unit) },
     overdue: overdue.sort(compareCalendarEvents),
     income_projection_errors: built.income_projection_errors,
+    landed_without_movement: built.landed_without_movement,
   };
 }
 

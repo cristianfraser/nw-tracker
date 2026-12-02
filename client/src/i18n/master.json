@@ -1615,6 +1615,18 @@
         "en": "Last day to pay: tomorrow.",
         "es": "Último día de pago: mañana."
       },
+      "onTodayHint": {
+        "en": "Today.",
+        "es": "Hoy."
+      },
+      "onTomorrowHint": {
+        "en": "Tomorrow.",
+        "es": "Mañana."
+      },
+      "lateDeliveryHint": {
+        "en": "Late: due this day, not delivered yet.",
+        "es": "Atrasado: debía llegar este día y aún no se entrega."
+      },
       "overdueHint": {
         "en": "The pay-by date passed with this amount still owed.",
         "es": "Pasó la fecha de pago y queda este monto por pagar."
@@ -1944,6 +1956,28 @@
       "en": "Paid",
       "es": "Pagado"
     },
+    "done": {
+      "delivered": {
+        "en": "Delivered",
+        "es": "Entregado"
+      },
+      "received": {
+        "en": "Received",
+        "es": "Recibido"
+      },
+      "closed": {
+        "en": "Closed",
+        "es": "Cerrada"
+      }
+    },
+    "landedWithoutMovement": {
+      "en": "{{count}} arrivals this month are marked received with no movement on file, so they are not shown",
+      "es": "{{count}} llegadas de este mes están marcadas como recibidas sin un movimiento registrado, así que no se muestran"
+    },
+    "landedWithoutMovementOne": {
+      "en": "1 arrival this month is marked received with no movement on file, so it is not shown",
+      "es": "1 llegada de este mes está marcada como recibida sin un movimiento registrado, así que no se muestra"
+    },
     "cuotasOnly": {
       "en": "cuotas · Statement {{month}}",
       "es": "cuotas · Facturación {{month}}"
@@ -2078,6 +2112,10 @@
       "unconfirmedHint": {
         "en": "Past its date with no delivery confirmed",
         "es": "Pasó su fecha sin entrega confirmada"
+      },
+      "expected": {
+        "en": "expected {{date}}",
+        "es": "esperado {{date}}"
       }
     },
     "holidays": {

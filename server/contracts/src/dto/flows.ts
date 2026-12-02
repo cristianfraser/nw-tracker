@@ -177,6 +177,8 @@ export interface FlowsOverviewProjectedSalary {
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */
   net_received: boolean;
+  /** The credit that paid its net (null until one does): its movement, its day and its own amount (never converted). */
+  received: { movement_id: number; on: string; amount: { value: number; currency: string } } | null;
   /** The simulated payslip's gross, deductions and net pay. */
   gross: number;
   deductions: number;

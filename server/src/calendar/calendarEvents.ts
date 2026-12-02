@@ -19,13 +19,18 @@
  *   contribuciones bill on the day of the purchase that backs it, each declared payment on the day
  *   of the line that paid it — so a payment stays on the calendar after it leaves «Próximos pagos»;
  * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`);
- * - deliveries: `deliveryEvents`, from `listOpenShipments` (`shipments.ts`): never money.
+ * - deliveries: `deliveryEvents`, from `listOpenShipments` (`shipments.ts`): never money;
+ * - what happened (docs/calendar-plan.md §2.8, status `done`, the month in progress through today):
+ *   each delivered shipment on the day it arrived (`deliveredEvents`), each card close
+ *   (`closedFacturacionEvents`), each salary on the day its net landed (`receivedSalaryEvents`), each
+ *   arrival on the day its movement landed (`landedArrivalEvents`). Each is its own builder, called
+ *   only here: the forward builders «Próximos pagos» reads keep their output.
  *
  * Amounts stay in their own currency; `calendarPayload.ts` converts them into the display unit.
  */
 import type { CalendarCertainty, CalendarEventDto, CalendarEventKind, CalendarEventStatus, PendingArrivalDto } from "nw-tracker-contracts/dto";
-import { listPendingArrivals } from "../pendingArrivals.js";
-import { listOpenShipments, type OpenShipment } from "../shipments.js";
+import { listLandedArrivals, listPendingArrivals } from "../pendingArrivals.js";
+import { listDeliveredShipments, listOpenShipments, type OpenShipment } from "../shipments.js";
 import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
@@ -160,6 +165,15 @@ const CLOSE_CERTAINTY: Record<CcCloseSource, CalendarCertainty> = {
 };
 
 const accountNameStmt = db.prepare<[number], { name: string }>(`SELECT name FROM accounts WHERE id = ?`);
+
+const brokerCashStmt = db.prepare<[number], { one: number }>(
+  `SELECT 1 AS one FROM account_roles WHERE account_id = ? AND role = 'broker_cash'`
+);
+
+/** A broker's cash account: the source of a dollar withdrawal request, which its mail's label says more about. */
+function isBrokerCashAccount(accountId: number): boolean {
+  return brokerCashStmt.get(accountId) != null;
+}
 
 function accountName(accountId: number): string {
   const row = accountNameStmt.get(accountId);
@@ -369,7 +383,8 @@ function holidayEvents(today: string, range: CalendarRange): CalendarEvent[] {
  * one reader: kind `arrival`, direction `in`, on its expected day (a late one is placed on today by
  * the payload). The day is `expected` when the source states it, else `estimated`; the amount
  * `expected`, or `estimated` when the source says it may still vary. Named by the account it lands
- * in, linking to it, with where it comes from (the goal as printed) as its detail.
+ * in, linking to it, with where it comes from as its detail: the source account by its app name,
+ * the label the mail printed for a broker's cash account (a dollar request) or no source account.
  */
 export function pendingArrivalEvents(today: string, range: CalendarRange): CalendarEvent[] {
   return listPendingArrivals(today)
@@ -377,8 +392,25 @@ export function pendingArrivalEvents(today: string, range: CalendarRange): Calen
     .map((a) => pendingArrivalEvent(a, today));
 }
 
-export function pendingArrivalEvent(a: PendingArrivalDto, today: string): CalendarEvent {
+/** How an arrival reads, pending or landed: named by the account it lands in, with where it comes from. */
+function arrivalNaming(
+  a: Pick<PendingArrivalDto, "from_account_id" | "from_label" | "to_account_id">
+): Pick<CalendarEvent, "name" | "detail" | "route_path" | "color_rgb"> {
   const routeAccount = a.to_account_id ?? a.from_account_id;
+  // A retiro from a goal reads as the app names the goal; a dollar request from the broker's cash
+  // account, or an arrival with no source account, keeps the label the mail printed (its subject).
+  const fromLabel =
+    a.from_account_id != null && !isBrokerCashAccount(a.from_account_id) ? accountName(a.from_account_id) : a.from_label;
+  return {
+    // Named by the account it lands in, «from <source>» beside it; with no account, by where it comes from.
+    name: a.to_account_id == null ? fromLabel : accountName(a.to_account_id),
+    detail: a.to_account_id == null ? null : { kind: "arrival", from_label: fromLabel },
+    route_path: routeAccount == null ? null : accountRoutePath(routeAccount),
+    color_rgb: routeAccount == null ? null : getAccountColorRgb(routeAccount),
+  };
+}
+
+export function pendingArrivalEvent(a: PendingArrivalDto, today: string): CalendarEvent {
   return {
     key: `arrival|${a.id}`,
     kind: "arrival",
@@ -391,11 +423,7 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
     amount_certainty: a.amount_final ? "expected" : "estimated",
     counts_in_totals: true,
     status: a.status === "late" ? "late" : statusOfDate(a.expected_on, today),
-    // Named by the account it lands in, «from <goal>» beside it; with no account, by where it comes from.
-    name: a.to_account_id == null ? a.from_label : accountName(a.to_account_id),
-    detail: a.to_account_id == null ? null : { kind: "arrival", from_label: a.from_label },
-    route_path: routeAccount == null ? null : accountRoutePath(routeAccount),
-    color_rgb: routeAccount == null ? null : getAccountColorRgb(routeAccount),
+    ...arrivalNaming(a),
     source: { type: "pending_arrival", ref: String(a.id) },
   };
 }
@@ -406,7 +434,8 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
  * first day (a range is `by` its last day, in the detail); `expected` when a store or carrier stated
  * the day, `estimated` for a weekday or a range, `fixed` for a date the person set. A shipment past
  * its date stays on today (the payload places it) until it is gone; the detail says «was <day>»
- * when the date moved and `unconfirmed` two days past it. Named by the store, the label as detail.
+ * when the date moved and `unconfirmed` two days past it; past its last day its status is `late`.
+ * Named by the store, the label as detail.
  */
 export function deliveryEvents(today: string, range: CalendarRange): CalendarEvent[] {
   return listOpenShipments(today)
@@ -427,7 +456,8 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
     owed_by_currency: null,
     amount_certainty: null,
     counts_in_totals: false,
-    status: statusOfDate(s.date_from < today ? today : s.date_from, today),
+    // Past its last informed day with nothing closing it: late (a range is due through its last day).
+    status: s.date_to < today ? "late" : statusOfDate(s.date_from < today ? today : s.date_from, today),
     name: s.store_name,
     detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.date_to, status: s.status },
     route_path: null,
@@ -581,16 +611,191 @@ export function paidEvents(
   return out;
 }
 
+/**
+ * The days whose happenings the calendar shows: the month in progress from its first day through
+ * today, inside the window; null when the window holds none of them (docs/calendar-plan.md §2.8).
+ */
+function happenedWindow(today: string, range: CalendarRange): CalendarRange | null {
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const from = range.from > monthStart ? range.from : monthStart;
+  const to = range.to < today ? range.to : today;
+  return from <= to ? { from, to } : null;
+}
+
+/** Something that happened, on its day: stated by its record, never in the totals still to come. */
+function doneEvent(
+  e: Pick<
+    CalendarEvent,
+    "key" | "kind" | "date" | "date_certainty" | "direction" | "amount" | "amount_certainty" | "name" | "detail" | "route_path" | "color_rgb" | "source"
+  >
+): CalendarEvent {
+  return { ...e, date_kind: "on", owed_by_currency: null, counts_in_totals: false, status: "done" };
+}
+
+/**
+ * Each shipment delivered in the month in progress, on the day it arrived (`listDeliveredShipments`):
+ * that day is `fixed` from the carrier or by hand, `expected` from a mail (the mail's day).
+ */
+export function deliveredEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const w = happenedWindow(today, range);
+  if (!w) return [];
+  return listDeliveredShipments(w.from, w.to).map((s) =>
+    doneEvent({
+      key: `delivery|${s.id}`,
+      kind: "delivery",
+      date: s.delivered_on,
+      date_certainty: s.closed_by === "mail" ? "expected" : "fixed",
+      direction: "none",
+      amount: null,
+      amount_certainty: null,
+      name: s.store_name,
+      detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.delivered_on, status: "delivered" },
+      route_path: null,
+      color_rgb: null,
+      source: { type: "shipment", ref: String(s.id) },
+    })
+  );
+}
+
+/**
+ * Each card close of the month in progress before today, from the cached billing detail's closed
+ * facturaciones (never the open one, which `cardCloseEvents` places from today on): on its close
+ * day, its billed total as an informational amount — `estimated` for a provisional close the bank
+ * has not stated a total for. Cards that stopped billing keep the closes they had.
+ */
+export function closedFacturacionEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const w = happenedWindow(today, range);
+  if (!w) return [];
+  const out: CalendarEvent[] = [];
+  for (const accountId of listCreditCardMasterAccountIds()) {
+    const frame = cardBillingCurrency(accountId);
+    for (const f of billingDetailCacheForAccount(accountId).facturaciones) {
+      if (f.is_open_month || f.is_next_cycle) continue;
+      const date = f.close_date_iso;
+      if (date >= today || date < w.from || date > w.to) continue;
+      out.push(
+        doneEvent({
+          key: `card_close|${accountId}|${f.billing_month}`,
+          kind: "card_close",
+          date,
+          date_certainty: CLOSE_CERTAINTY[f.close_date_source],
+          direction: "none",
+          amount: f.facturado_total == null ? null : { value: f.facturado_total, currency: frame },
+          amount_certainty:
+            f.facturado_total == null ? null : f.is_provisional_close && f.provisional_estimate_total == null ? "estimated" : "fixed",
+          name: accountName(accountId),
+          detail: { kind: "billing_month", month: f.billing_month },
+          route_path: accountRoutePath(accountId),
+          color_rgb: getAccountColorRgb(accountId),
+          source: { type: "card_facturacion", ref: `${accountId}|${f.billing_month}` },
+        })
+      );
+    }
+  }
+  return out;
+}
+
+const receivedPayslipsStmt = db.prepare<
+  [string, string],
+  { id: number; employer_name: string; liquido: number; liquido_currency: string; paid_on: string }
+>(
+  `SELECT p.id, p.employer_name, p.liquido, p.liquido_currency, COALESCE(m.occurred_on, p.wire_received_on) AS paid_on
+     FROM payroll_work_earnings p LEFT JOIN movements m ON m.id = p.movement_id
+    WHERE p.earning_type = 'salary' AND COALESCE(m.occurred_on, p.wire_received_on) BETWEEN ? AND ?
+    ORDER BY paid_on, p.id`
+);
+
+/**
+ * Each salary of the month in progress on the day its net landed: a payslip on file by the credit
+ * linked to it (its wire's day for a dollar pay), its net as printed; before the payslip is filed,
+ * the projection's own match (`income_projection.salaries[].received`: the credit, its day and its
+ * own amount), under the expected salary's key. Never re-matched here.
+ */
+export function receivedSalaryEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const w = happenedWindow(today, range);
+  if (!w) return [];
+  const out: CalendarEvent[] = [];
+  for (const p of receivedPayslipsStmt.all(w.from, w.to)) {
+    out.push(
+      doneEvent({
+        key: `salary|payslip|${p.id}`,
+        kind: "salary",
+        date: p.paid_on,
+        date_certainty: "fixed",
+        direction: "in",
+        amount: { value: p.liquido, currency: p.liquido_currency },
+        amount_certainty: "fixed",
+        name: p.employer_name,
+        detail: null,
+        route_path: null,
+        color_rgb: null,
+        source: { type: "payslip", ref: String(p.id) },
+      })
+    );
+  }
+  const projection = buildFlowsOverviewPayload(SALARY_OVERVIEW_UNIT, "split", null).income_projection;
+  for (const s of projection?.salaries ?? []) {
+    const r = s.received;
+    if (r == null || r.on < w.from || r.on > w.to) continue;
+    const key = `salary|${s.regime_ids.join(",")}|${s.jurisdiction === "us" ? s.expected_on : projection!.period_month}`;
+    out.push(
+      doneEvent({
+        key,
+        kind: "salary",
+        date: r.on,
+        date_certainty: "fixed",
+        direction: "in",
+        amount: r.amount,
+        amount_certainty: "fixed",
+        name: s.display_name,
+        detail: null,
+        route_path: null,
+        color_rgb: null,
+        source: { type: "income_projection", ref: key },
+      })
+    );
+  }
+  return out;
+}
+
+/**
+ * Each arrival of the month in progress on the day its movement landed (`listLandedArrivals`),
+ * with what landed; and how many landed rows of those days have no movement to date them.
+ */
+export function landedArrivalEvents(today: string, range: CalendarRange): { events: CalendarEvent[]; without_movement: number } {
+  const w = happenedWindow(today, range);
+  if (!w) return { events: [], without_movement: 0 };
+  const { arrivals, without_movement } = listLandedArrivals(w.from, w.to);
+  return {
+    events: arrivals.map((a) =>
+      doneEvent({
+        key: `arrival|${a.id}`,
+        kind: "arrival",
+        date: a.landed_on,
+        date_certainty: "fixed",
+        direction: "in",
+        amount: a.landed_amount,
+        amount_certainty: "fixed",
+        ...arrivalNaming(a),
+        source: { type: "pending_arrival", ref: String(a.id) },
+      })
+    ),
+    without_movement,
+  };
+}
+
 export type CalendarEvents = {
   events: CalendarEvent[];
   /** Salaries of the month in progress the server could not simulate. */
   income_projection_errors: number;
+  /** Landed arrivals of the window's past days with no movement to date them (not in `events`). */
+  landed_without_movement: number;
 };
 
 /**
  * Every event from `today` through `range.to` (holidays from `range.from`): payments due, card
- * closes, salaries, arrivals and holidays; and, before today, the payments made in the month in
- * progress. A payment due before the range is kept only when overdue.
+ * closes, salaries, arrivals and holidays; and, before today, what happened in the month in
+ * progress: the payments made, deliveries, closes, salaries and arrivals that landed. A payment due before the range is kept only when overdue.
  */
 export function buildCalendarEvents(today: string, range: CalendarRange): CalendarEvents {
   const collected = collectUpcomingPaymentItems(today, range.to.slice(0, 7), ufProjector());
@@ -607,6 +812,11 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
   events.push(...salary.events);
   events.push(...pendingArrivalEvents(today, range));
   events.push(...deliveryEvents(today, range));
+  events.push(...deliveredEvents(today, range));
+  events.push(...closedFacturacionEvents(today, range));
+  events.push(...receivedSalaryEvents(today, range));
+  const landed = landedArrivalEvents(today, range);
+  events.push(...landed.events);
   events.push(...holidayEvents(today, range));
-  return { events, income_projection_errors: salary.errors };
+  return { events, income_projection_errors: salary.errors, landed_without_movement: landed.without_movement };
 }

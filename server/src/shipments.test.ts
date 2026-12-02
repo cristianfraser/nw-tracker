@@ -3,8 +3,10 @@ import type { Server } from "node:http";
 import express from "express";
 import { readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
 import { deliveryEvents } from "./calendar/calendarEvents.js";
+import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
 import { db } from "./db.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { registerShipmentRoutes } from "./routes/shipments.js";
@@ -265,7 +267,7 @@ describe("open shipments on the calendar", () => {
       direction: "none",
       counts_in_totals: false,
       amount: null,
-      status: "today",
+      status: "late",
       date_certainty: "expected",
       detail: { kind: "delivery", label: "Vitest box", status: "unconfirmed", date_to: "2096-07-03", previous_date: null },
     });
@@ -274,18 +276,41 @@ describe("open shipments on the calendar", () => {
     expect(listOpenShipments("2096-07-06").find((s) => s.id === id)).toMatchObject({ date_from: "2096-07-08", previous_date: "2096-07-03", source: "hand", status: "expected" });
     const [moved] = deliveryEvents("2096-07-06", range).filter((e) => e.key === `delivery|${id}`);
     expect(moved?.date_certainty).toBe("fixed");
+    // A new date after today ends the delay: the late delivery is upcoming again, on its new day.
+    expect(moved).toMatchObject({ date: "2096-07-08", status: "upcoming" });
   });
 
-  it("places a delivery past its date on today, outside the day's totals", () => {
+  it("places a late delivery on today on the calendar, and on its own day, first, in the home tile", () => {
     const key = orderKey();
     send(storeMail(key, { ordered_on: "2027-08-01", sent_at_chile: "2027-08-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest parcel", date: { from: "2027-08-03", to: "2027-08-03", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null }] }));
     const id = shipmentIdOf(key);
     const payload = buildCalendarPayloadFor("clp", "2027-08", 1, "2027-08-04");
     const day = payload.months[0]!.days.find((d) => d.date === "2027-08-04")!;
     const event = day.events.find((e) => e.key === `delivery|${id}`);
-    expect(event).toMatchObject({ kind: "delivery", date: "2027-08-03", amount_in_unit: null });
+    expect(event).toMatchObject({ kind: "delivery", date: "2027-08-03", status: "late", amount_in_unit: null });
     expect(day.out_total).toBe(0);
     expect(day.in_total).toBe(0);
+
+    const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
+    const month = withUpcomingIncoming(empty, "2027-08-04", "clp").months.find((m) => m.pay_month === "2027-08")!;
+    expect(month.notes.find((n) => n.key === `delivery|${id}`)).toMatchObject({ date: "2027-08-03", status: "late" });
+    // Past due, so before every note that is not (a card close of the month, another delivery).
+    expect(month.order.filter((r) => r.kind === "note")[0]).toEqual({ kind: "note", key: `delivery|${id}` });
+  });
+
+  it("reads a range on today while it runs, and once late, on its last day, in the current month", () => {
+    const key = orderKey();
+    send(storeMail(key, { ordered_on: "2027-07-20", sent_at_chile: "2027-07-20 10:00", shipments: [{ shipment_ref: "1", label: "Vitest range", date: { from: "2027-07-28", to: "2027-07-30", precision: "range" }, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    const id = shipmentIdOf(key);
+    const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
+    const noteOn = (today: string) =>
+      withUpcomingIncoming(empty, today, "clp")
+        .months.flatMap((m) => m.notes.map((n) => ({ month: m.pay_month, date: n.date, status: n.status, key: n.key })))
+        .find((n) => n.key === `delivery|${id}`);
+    // Inside the range: on today, not late.
+    expect(noteOn("2027-07-29")).toMatchObject({ month: "2027-07", date: "2027-07-29", status: "today" });
+    // Past its last day, read in the next month: late, on that last day, listed in the current month.
+    expect(noteOn("2027-08-02")).toMatchObject({ month: "2027-08", date: "2027-07-30", status: "late" });
   });
 });
 

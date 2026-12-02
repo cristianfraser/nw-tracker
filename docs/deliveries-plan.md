@@ -213,7 +213,8 @@ carrier reader — the case that started this plan.
    Alternative: keep them until closed by hand.
 3. **Aggregator:** none until a carrier without a reader shows up in practice.
 4. **History of closed shipments:** keep the rows (they explain a card line later: «delivered 1 Dec»);
-   show nothing past ones on the calendar.
+   show nothing past ones on the calendar. (Changing, owner 2026-12-02: a delivered shipment stays
+   on its `delivered_on` day, `done`; a cancelled one shows nothing. docs/calendar-plan.md §2.8, C6a.)
 
 ## 5. Risks
 

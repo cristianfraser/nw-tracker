@@ -589,6 +589,9 @@
       "closeShort": "Cierre",
       "dueTodayHint": "Último día de pago: hoy.",
       "dueTomorrowHint": "Último día de pago: mañana.",
+      "onTodayHint": "Hoy.",
+      "onTomorrowHint": "Mañana.",
+      "lateDeliveryHint": "Atrasado: debía llegar este día y aún no se entrega.",
       "overdueHint": "Pasó la fecha de pago y queda este monto por pagar.",
       "payOnShort": "el",
       "payOnDay": "el",
@@ -702,6 +705,13 @@
     "nextSevenDays": "Próximos 7 días",
     "empty": "Nada próximo",
     "paid": "Pagado",
+    "done": {
+      "delivered": "Entregado",
+      "received": "Recibido",
+      "closed": "Cerrada"
+    },
+    "landedWithoutMovement": "{{count}} llegadas de este mes están marcadas como recibidas sin un movimiento registrado, así que no se muestran",
+    "landedWithoutMovementOne": "1 llegada de este mes está marcada como recibida sin un movimiento registrado, así que no se muestra",
     "cuotasOnly": "cuotas · Facturación {{month}}",
     "cuotasOnlyHint": "Solo las cuotas ya programadas para esta facturación; sus compras aún no se conocen",
     "monthEmpty": "Nada este mes",
@@ -737,7 +747,8 @@
       "until": "hasta {{date}}",
       "inTransit": "en camino",
       "unconfirmed": "sin confirmar",
-      "unconfirmedHint": "Pasó su fecha sin entrega confirmada"
+      "unconfirmedHint": "Pasó su fecha sin entrega confirmada",
+      "expected": "esperado {{date}}"
     },
     "holidays": {
       "new_year": "Año Nuevo",

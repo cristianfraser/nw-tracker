@@ -19,6 +19,17 @@ describe("DHL Supply Chain Chile reader", () => {
     expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({ status: "delivered", status_code: "DELIVERED", eta: null, delivered_on: "2096-12-01" });
   });
 
+  it("reads a failed delivery attempt as still in transit, keeping its code", () => {
+    const a = answer();
+    a.orders[0] = { ...a.orders[0], status_code: "DELIVERY_FAILED" };
+    expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({
+      status: "in_transit",
+      status_code: "DELIVERY_FAILED",
+      eta: { from: "2096-12-01", to: "2096-12-01" },
+      delivered_on: null,
+    });
+  });
+
   it("reads a status code it does not map as unknown, keeping its code and arrival", () => {
     const a = answer();
     a.orders[0] = { ...a.orders[0], status_code: "OUT_FOR_DELIVERY" };

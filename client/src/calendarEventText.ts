@@ -24,11 +24,15 @@ export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetai
     case "arrival":
       return t("calendar.arrivalFrom", { label: detail.from_label });
     case "delivery":
-      // What is in it, then a range's last day, the day it moved from and where it stands.
+      // What is in it, then a range's last day, the day it moved from (delivered: the day it was expected) and where it stands.
       return [
         detail.label,
         detail.date_to !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(detail.date_to) }) : null,
-        detail.previous_date ? t("calendar.delivery.was", { date: formatDayMonthShortLabel(detail.previous_date) }) : null,
+        detail.previous_date
+          ? t(detail.status === "delivered" ? "calendar.delivery.expected" : "calendar.delivery.was", {
+              date: formatDayMonthShortLabel(detail.previous_date),
+            })
+          : null,
         detail.status === "in_transit" ? t("calendar.delivery.inTransit") : detail.status === "unconfirmed" ? t("calendar.delivery.unconfirmed") : null,
       ]
         .filter((x): x is string => x != null)

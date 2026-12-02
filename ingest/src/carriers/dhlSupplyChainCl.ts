@@ -21,6 +21,9 @@ const STATUS: Readonly<Record<string, CarrierRead["status"]>> = {
   CREATED: "expected",
   PLANNED: "expected",
   IN_TRANSIT: "in_transit",
+  // An attempt that did not reach the door: DHL tries again (seen 2026-12-01: «Delivery Failed»
+  // then «Delivered» three hours later), so the goods are still on their way. Not a cancellation.
+  DELIVERY_FAILED: "in_transit",
   DELIVERED: "delivered",
 };
 

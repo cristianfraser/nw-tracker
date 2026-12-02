@@ -47,9 +47,11 @@ export type CalendarCertainty = "fixed" | "expected" | "estimated";
 
 /**
  * `overdue`: a payment unpaid past its date; `late`: money expected in that has not arrived;
- * `paid`: a payment made, on the day it was made (the month in progress only).
+ * `paid`: a payment made, on the day it was made; `done`: something else that happened on its day —
+ * a salary or an arrival that landed (`direction: "in"`), a card close, a delivery (`"none"`). Both
+ * the month in progress only (docs/calendar-plan.md §2.8).
  */
-export type CalendarEventStatus = "upcoming" | "today" | "tomorrow" | "overdue" | "late" | "paid";
+export type CalendarEventStatus = "upcoming" | "today" | "tomorrow" | "overdue" | "late" | "paid" | "done";
 
 /** What an event is beyond its name: «Próximos pagos»' details, plus the salary's and an arrival's. */
 export type CalendarEventDetail =
@@ -63,13 +65,21 @@ export type CalendarEventDetail =
   | { kind: "cuotas_only"; month: string }
   /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */
   | { kind: "salary"; /** The days a Chilean payslip pays (30 = a full month); null for a US biweekly pay. */ days_paid: number | null }
+  /** `from_label`: the source account by its app name; the label the source printed for a broker cash account or no source account. */
   | { kind: "arrival"; from_label: string }
   /**
    * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), the
    * last day of a range (`date_to`, = the event's date for a day), and where it stands —
-   * `unconfirmed` two days past its last day with no delivered signal (muted; gone seven days later).
+   * `unconfirmed` two days past its last day with no delivered signal (muted; gone seven days later),
+   * `delivered` on the day it arrived (`previous_date`: the day it was last expected, when another).
    */
-  | { kind: "delivery"; label: string; previous_date: string | null; date_to: string; status: "expected" | "in_transit" | "unconfirmed" };
+  | {
+      kind: "delivery";
+      label: string;
+      previous_date: string | null;
+      date_to: string;
+      status: "expected" | "in_transit" | "unconfirmed" | "delivered";
+    };
 
 export type CalendarEventSourceType =
   | "upcoming_payment"
@@ -77,6 +87,8 @@ export type CalendarEventSourceType =
   /** A later facturación's scheduled cuotas («Cuotas por facturación»). */
   | "card_cuota_schedule"
   | "income_projection"
+  /** A payslip on file linked to the credit that paid it. */
+  | "payslip"
   | "income_regime"
   | "pending_arrival"
   | "shipment"
@@ -146,9 +158,9 @@ export interface CalendarMonthDto {
 
 /**
  * `GET /api/calendar?unit=&from=YYYY-MM&months=1..12` (default: the current month, 6 months, the
- * «Próximos pagos» horizon): what is coming up, by date. A past day carries its holiday and the
- * payments made on it (the month in progress: a paid item leaves «Próximos pagos», not the
- * calendar); an overdue payment and a late arrival sit on today.
+ * «Próximos pagos» horizon): what is coming up, by date. A past day carries its holiday, the
+ * payments made on it and what else happened on it (the month in progress: a paid item leaves
+ * «Próximos pagos», not the calendar); an overdue payment and a late arrival sit on today.
  */
 export interface CalendarDto {
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["calendar"];
@@ -162,4 +174,9 @@ export interface CalendarDto {
   overdue: CalendarEventDto[];
   /** Salaries of the month in progress the server could not simulate (> 0: point to the income page). */
   income_projection_errors: number;
+  /**
+   * Arrivals of the window's past days marked landed with no movement on file (landed without one,
+   * or its movement re-imported away): not shown, since nothing states the day they landed.
+   */
+  landed_without_movement: number;
 }

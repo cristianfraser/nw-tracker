@@ -586,14 +586,17 @@ describe("current month's income projection", () => {
   it("a credit near the net clears it, any day of the month: named within 20 %, unnamed within 2 %", () => {
     regime();
     const received = (line: ProjectionIncomeLine, today = "2097-06-30") => currentMonthIncomeProjection(today, [line])!.items[0]!;
-    expect(received(credit("2097-06-03", `TRANSF DE ${EMPLOYER}`, Math.round(NET * 0.85)))).toMatchObject({
+    const named = credit("2097-06-03", `TRANSF DE ${EMPLOYER}`, Math.round(NET * 0.85));
+    expect(received(named)).toMatchObject({
       net_received: true,
       late: false,
       income: EXPENSES + DEPOSITS,
+      // The credit that paid it: its movement, its day and its own amount (what landed, not the simulated net).
+      received: { movement_id: named.movement_id, on: "2097-06-03", amount: { value: Math.round(NET * 0.85), currency: "clp" } },
     });
     expect(received(credit("2097-06-29", "ABONO REMUNERACIONES", Math.round(NET * 1.15))).net_received).toBe(true);
     expect(received(credit("2097-06-28", "TRANSF DE PAGOS NOMINA SPA", Math.round(NET * 0.99))).net_received).toBe(true);
-    expect(received(credit("2097-06-28", "TRANSF DE PAGOS NOMINA SPA", Math.round(NET * 0.9)))).toMatchObject({ net_received: false, late: true });
+    expect(received(credit("2097-06-28", "TRANSF DE PAGOS NOMINA SPA", Math.round(NET * 0.9)))).toMatchObject({ net_received: false, late: true, received: null });
     // A reimbursement or a mid-month advance from the employer never clears the net.
     expect(received(credit("2097-06-12", `TRANSF DE ${EMPLOYER}`, 35_000)).net_received).toBe(false);
     expect(received(credit("2097-06-15", `TRANSF DE ${EMPLOYER}`, 300_000)).net_received).toBe(false);

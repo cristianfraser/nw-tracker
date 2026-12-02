@@ -82,6 +82,8 @@ type ProjectionItemCommon = {
   late: boolean;
   /** The salary credit is in the bank; only the payslip's deductions are still projected. */
   net_received: boolean;
+  /** The credit that paid the net: its movement, its day and its amount in `currency` (null while `net_received` is false). */
+  received: { movement_id: number; on: string; amount: { value: number; currency: string } } | null;
   /** The currency every figure of the item is in (the regime's). */
   currency: string;
   gross: number;
@@ -145,12 +147,15 @@ type NetToMatch = {
 const DAY_MS = 86_400_000;
 
 /**
- * Which items (by key) the month's credits pay: greedy, nearest a US pay's date first (one regime's
+ * Which credit pays each item (by key), of the month's credits: greedy, nearest a US pay's date first (one regime's
  * pays share a net, so the date tells them apart; 0 for a Chilean payslip), then the closest amount,
  * then the item's order.
  */
-function assignNetCredits(items: readonly NetToMatch[], credits: readonly ProjectionIncomeLine[]): Set<string> {
-  const pairs: { key: string; order: number; movementId: number; distance: number; days: number }[] = [];
+function assignNetCredits(
+  items: readonly NetToMatch[],
+  credits: readonly ProjectionIncomeLine[]
+): Map<string, { movement_id: number; on: string; amount: { value: number; currency: string } }> {
+  const pairs: { key: string; order: number; movementId: number; on: string; amount: { value: number; currency: string }; distance: number; days: number }[] = [];
   for (const it of items) {
     for (const c of credits) {
       if (it.from != null && c.received_on < it.from) continue;
@@ -160,16 +165,16 @@ function assignNetCredits(items: readonly NetToMatch[], credits: readonly Projec
       const named = noteMatchesPayrollEmployer("", c.description, it.employer_name);
       if (distance <= it.net * NET_RECEIVED_ANY_TOLERANCE || (named && distance <= it.net * NET_RECEIVED_NAMED_TOLERANCE)) {
         const days = it.pay_date == null ? 0 : Math.abs(Date.parse(c.received_on) - Date.parse(it.pay_date)) / DAY_MS;
-        pairs.push({ key: it.key, order: it.order, movementId: c.movement_id, distance, days });
+        pairs.push({ key: it.key, order: it.order, movementId: c.movement_id, on: c.received_on, amount: { value: amount, currency: it.currency }, distance, days });
       }
     }
   }
   pairs.sort((a, b) => a.days - b.days || a.distance - b.distance || a.order - b.order || a.movementId - b.movementId);
-  const paid = new Set<string>();
+  const paid = new Map<string, { movement_id: number; on: string; amount: { value: number; currency: string } }>();
   const used = new Set<number>();
   for (const p of pairs) {
     if (paid.has(p.key) || used.has(p.movementId)) continue;
-    paid.add(p.key);
+    paid.set(p.key, { movement_id: p.movementId, on: p.on, amount: p.amount });
     used.add(p.movementId);
   }
   return paid;
@@ -232,7 +237,8 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
   );
 
   const items: IncomeProjectionItem[] = pending.map((p): IncomeProjectionItem => {
-    const netReceived = paid.has(keyOf(p));
+    const received = paid.get(keyOf(p)) ?? null;
+    const netReceived = received != null;
     if (p.jurisdiction === "cl") {
       const inForce = p.regimes.at(-1)!;
       const { payslip } = p;
@@ -246,6 +252,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
         expected_on: payslip.pay_day,
         late: !netReceived && todayYmd > payslip.pay_day,
         net_received: netReceived,
+        received,
         currency: p.currency,
         gross: payslip.gross,
         deductions: payslip.deductions,
@@ -268,6 +275,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
       expected_on: stub.payDate,
       late: !netReceived && todayYmd > stub.payDate,
       net_received: netReceived,
+      received,
       currency: p.currency,
       gross: stub.gross,
       deductions: stub.deductions,
