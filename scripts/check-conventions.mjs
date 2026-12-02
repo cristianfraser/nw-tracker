@@ -191,10 +191,7 @@ if (fs.existsSync(MIGRATIONS_DIR)) {
  * Migration identity: the runner records a migration by its full filename and applies files in
  * name order, so two files with one number apply in an order nobody chose, and a renumbered file
  * runs again on every database that applied it under its old name. Every number names one file.
- * The one historical pair below landed on main from two branches before this check existed and
- * is applied everywhere under both names; renaming either now would re-run it.
  */
-const DUPLICATE_MIGRATION_NUMBER_ALLOWLIST = new Map([["226", ["226_payroll_parameters.sql", "226_soxx_unit.sql"]]]);
 
 if (fs.existsSync(MIGRATIONS_DIR)) {
   const byNumber = new Map();
@@ -210,8 +207,6 @@ if (fs.existsSync(MIGRATIONS_DIR)) {
   }
   for (const [n, entries] of byNumber) {
     if (entries.length < 2) continue;
-    const allowed = DUPLICATE_MIGRATION_NUMBER_ALLOWLIST.get(n);
-    if (allowed && allowed.length === entries.length && entries.every((e) => allowed.includes(e))) continue;
     problems.push(
       `server/migrations: migration number ${n} names ${entries.length} files (${entries.join(", ")}) — give the newer one the next free number`
     );

@@ -26,7 +26,7 @@ import { db } from "./db.js";
 import { withoutChurn } from "./rederivation.js";
 import {
   CURRENT_MARK_INPUT_SPECS,
-  UNLOGGED_TABLES_270,
+  UNLOGGED_TABLES,
   WRITE_LOGGED_TABLES,
   markInputTriggerNames,
   writeLogTriggerNames,
@@ -110,7 +110,7 @@ describe("cache registry", () => {
 
   it("every table is either write-logged or declared unlogged, and every logged table has its triggers", () => {
     const logged = new Set(WRITE_LOGGED_TABLES);
-    const unlogged = new Set(UNLOGGED_TABLES_270);
+    const unlogged = new Set(UNLOGGED_TABLES);
     for (const t of tableNames()) {
       expect(logged.has(t) || unlogged.has(t), `table ${t} is in neither list (markInputTriggers.ts)`).toBe(true);
     }

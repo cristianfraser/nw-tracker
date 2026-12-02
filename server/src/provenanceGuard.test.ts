@@ -26,13 +26,13 @@ const RULES: { name: string; pattern: RegExp; allowedIn: readonly string[] }[] =
     name: "purchase key spelled by hand (use expenseKeys.ts)",
     pattern:
       /(startsWith|endsWith)\(\s*["'`](installment-h|installment-pr|installment|line-pr|line|line-fallback|checking-mv|checking-cartola|manual|payslip):|[`"']#split:|`(installment-h|installment-pr|line-pr|line-fallback|checking-mv|checking-cartola|payslip):\$\{/,
-    // Migration hooks are frozen: they spell keys as they were when the migration was written.
-    allowedIn: ["expenseKeys.ts", "expenseKeyLegacyRewrite273.ts", "planKeysPerPurchase388.ts"],
+    allowedIn: ["expenseKeys.ts"],
   },
   {
     name: "a movement's document kind tested by note prefix (read flow_evidence.source_kind, flows/flowEvidence.ts)",
     pattern: /LIKE\s+'import:cartola(\|anchor|\|opening|-partial)?\|%'/,
-    allowedIn: ["flowTriggerSpecs.ts"],
+    // The triggers' builder, and the generated schema baseline that carries their text.
+    allowedIn: ["flowTriggerSpecs.ts", "schemaBaseline.ts"],
   },
 ];
 

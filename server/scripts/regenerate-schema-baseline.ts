@@ -1,20 +1,35 @@
 /**
- * Regenerate `server/src/schemaBaseline.ts` from a live DB's `sqlite_master`
- * (schema only, no data). Run when squashing migrations into the baseline:
+ * Regenerate `server/src/schemaBaseline.ts` from a FRESH database built by the current code (never
+ * the live one: its rows are personal and its history is not what a new database gets). Run when
+ * squashing migrations into the baseline (AGENTS.md «Schema baseline (fresh DBs)»):
  *
- *   npx tsx scripts/regenerate-schema-baseline.ts --last 155_movement_mirror_rejections.sql
- *   npx tsx scripts/regenerate-schema-baseline.ts --db data/nw-tracker.db --last <file> --dry-run
+ *   npx tsx scripts/regenerate-schema-baseline.ts --db <fresh.db> --twin <fresh2.db> --last <newest migration>
+ *   (add --dry-run to print a summary without writing)
  *
- * The DB must have every migration up to `--last` applied (checked against
- * `schema_migrations`). After regenerating: delete the squashed migration files
- * (keep the ones in `BASELINE_REFERENCE_DATA_MIGRATIONS` — they seed reference
- * rows the schema-only baseline skips) and verify a fresh boot. See AGENTS.md
- * "Schema baseline (fresh DBs)".
+ * `--db` and `--twin` are two fresh databases built the same way by the current code, a second apart
+ * (`NW_TRACKER_TEST_DB=<abs path>` and import `src/db.ts`). The generator emits, in this order:
+ *
+ * - every table and index, in `sqlite_master` order (`CREATE … IF NOT EXISTS`);
+ * - the reference rows a fresh database holds that the asset-group seeders (`assetGroupSeed.ts`) do
+ *   not write — the rows migrations and their hooks seeded (currencies, benchmarks, categories, the
+ *   vendor catalog, outside parties, …) — as INSERTs with SQLite's own `quote()` literals, plus
+ *   `sqlite_sequence` as the fresh database has it (the change log `mark_input_changes` is left
+ *   empty: it is state, read from its own MAX(id) at first use);
+ * - every trigger, in `sqlite_master` order: SQLite fires a table's triggers newest first and the
+ *   change log depends on that order, so they are created after the rows (which log nothing) in the
+ *   order the migrations created them, with the exact text the boot check compares;
+ * - the ids of every migration the fresh database recorded, so a new database and one migrated up
+ *   to `--last` agree on what is pending.
+ *
+ * A cell that differs between `--db` and `--twin` is build-time state (a timestamp a hook wrote): it
+ * must be listed in BUILD_TIME_COLUMNS, which says the SQL that writes it on a new database; any
+ * other difference throws. A seeder row the fresh database does not hold as written throws too.
  */
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "../src/assetGroupSeed.js";
 
 const args = process.argv.slice(2);
 function argValue(flag: string): string | undefined {
@@ -24,76 +39,145 @@ function argValue(flag: string): string | undefined {
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const serverDir = path.resolve(scriptDir, "..");
-const dbPath = path.resolve(serverDir, argValue("--db") ?? "data/nw-tracker.db");
+const dbArg = argValue("--db");
+const twinArg = argValue("--twin");
 const lastMigration = argValue("--last");
 const dryRun = args.includes("--dry-run");
+if (!dbArg || !twinArg) throw new Error("--db <fresh.db> and --twin <fresh2.db> are required (two fresh builds of the current code)");
 if (!lastMigration || !/^\d+_.+\.sql$/.test(lastMigration)) {
   throw new Error("--last <NNN_name.sql> is required (the newest migration the baseline covers)");
 }
-if (!fs.existsSync(dbPath)) {
-  throw new Error(`DB not found: ${dbPath}`);
+const dbPath = path.resolve(dbArg);
+const twinPath = path.resolve(twinArg);
+for (const p of [dbPath, twinPath]) {
+  if (!fs.existsSync(p)) throw new Error(`DB not found: ${p}`);
+  if (path.basename(p) === "nw-tracker.db") throw new Error(`${p}: generate from a fresh database, never the live one`);
 }
+
+/** Cells a migration hook wrote with the clock: the SQL a new database writes them with. */
+const BUILD_TIME_COLUMNS: Readonly<Record<string, string>> = {
+  // Migration 305's hook declared SPY with `new Date().toISOString()`.
+  "market_symbols.verified_at": "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+};
+/** Tables whose rows are not reference data: the migration ledger (emitted as ids) and the change log. */
+const NOT_SEEDED = new Set(["schema_migrations", "mark_input_changes", "sqlite_sequence"]);
 
 const db = new Database(dbPath, { readonly: true });
-const applied = db
-  .prepare("SELECT 1 FROM schema_migrations WHERE id = ?")
-  .get(lastMigration) as unknown;
-if (!applied) {
-  throw new Error(`${lastMigration} is not applied in ${dbPath} — baseline would be stale`);
-}
-const newerOnDisk = fs
-  .readdirSync(path.join(serverDir, "migrations"))
-  .filter((f) => f.endsWith(".sql") && f > lastMigration);
-for (const f of newerOnDisk) {
-  const row = db.prepare("SELECT 1 FROM schema_migrations WHERE id = ?").get(f) as unknown;
-  if (!row) throw new Error(`${f} is newer than --last but not applied in ${dbPath}`);
-  throw new Error(`${f} is applied but newer than --last — bump --last to cover it`);
-}
+const twin = new Database(twinPath, { readonly: true });
 
-type MasterRow = { type: string; name: string; sql: string };
-const rows = db
-  .prepare(
-    "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
-  )
+const applied = (db.prepare("SELECT id FROM schema_migrations ORDER BY rowid").all() as { id: string }[]).map((r) => r.id);
+if (!applied.includes(lastMigration)) throw new Error(`${lastMigration} is not applied in ${dbPath} — baseline would be stale`);
+const newer = applied.filter((id) => id > lastMigration);
+if (newer.length > 0) throw new Error(`${newer.join(", ")} applied but newer than --last — bump --last to cover them`);
+const onDisk = fs.readdirSync(path.join(serverDir, "migrations")).filter((f) => f.endsWith(".sql"));
+const notApplied = onDisk.filter((f) => !applied.includes(f));
+if (notApplied.length > 0) throw new Error(`${notApplied.join(", ")} on disk but not applied in ${dbPath}: build it with the current code`);
+
+type MasterRow = { type: string; name: string; tbl_name: string; sql: string };
+const master = db
+  .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid")
   .all() as MasterRow[];
 
-const SUPPORTED = new Set(["table", "index"]);
-const statements = rows.map((r) => {
-  if (!SUPPORTED.has(r.type)) {
-    // Triggers/views would also need `db.ts` splitter care — extend deliberately, not silently.
-    throw new Error(`unsupported sqlite_master type '${r.type}' for ${r.name}`);
-  }
-  const withIfNotExists = r.sql.replace(
-    /^CREATE (TABLE|INDEX|UNIQUE INDEX)\s/,
-    "CREATE $1 IF NOT EXISTS "
-  );
-  if (withIfNotExists === r.sql) {
-    throw new Error(`could not add IF NOT EXISTS to ${r.type} ${r.name}: ${r.sql.slice(0, 60)}`);
-  }
-  return withIfNotExists;
-});
+function withIfNotExists(r: MasterRow): string {
+  const out = r.sql.replace(/^CREATE (TABLE|INDEX|UNIQUE INDEX|TRIGGER)\s/, "CREATE $1 IF NOT EXISTS ");
+  if (out === r.sql) throw new Error(`could not add IF NOT EXISTS to ${r.type} ${r.name}: ${r.sql.slice(0, 60)}`);
+  return out;
+}
 
-const header = `/**
- * Full schema baseline generated from the live DB's \`sqlite_master\` (schema only, no data)
- * as of migration ${lastMigration}. \`initSchema()\` executes this on
- * every boot (all statements are IF NOT EXISTS); on a brand-new DB the migrations up to and
- * including the baseline are then marked pre-applied — squashed migration files are deleted,
- * except the reference-row seeds in \`BASELINE_REFERENCE_DATA_MIGRATIONS\` (db.ts).
- *
- * Regenerate when squashing again: npx tsx scripts/regenerate-schema-baseline.ts --last <file>
+const schema: string[] = [];
+const triggers: string[] = [];
+for (const r of master) {
+  if (r.type === "table" || r.type === "index") schema.push(withIfNotExists(r));
+  else if (r.type === "trigger") triggers.push(withIfNotExists(r));
+  else throw new Error(`unsupported sqlite_master type '${r.type}' for ${r.name} — extend the generator deliberately`);
+}
+
+// What the asset-group seeders alone give a new database: the generated rows are the rest.
+const base = new Database(":memory:");
+for (const sql of schema) base.exec(sql);
+seedAssetGroups(base);
+ensureRetirementCountryAssetGroups(base);
+
+const tables = master.filter((r) => r.type === "table" && !NOT_SEEDED.has(r.name)).map((r) => r.name);
+const seed: string[] = [];
+const seededCounts: string[] = [];
+for (const table of tables) {
+  const cols = (db.prepare(`SELECT name, hidden FROM pragma_table_xinfo(?)`).all(table) as { name: string; hidden: number }[])
+    .filter((c) => c.hidden === 0)
+    .map((c) => c.name);
+  const select = `SELECT ${cols.map((c) => `quote("${c}")`).join(", ")} FROM "${table}" ORDER BY rowid`;
+  const rows = db.prepare(select).raw().all() as string[][];
+  const twinRows = twin.prepare(select).raw().all() as string[][];
+  if (twinRows.length !== rows.length) throw new Error(`${table}: ${rows.length} rows in --db, ${twinRows.length} in --twin`);
+  const buildTime = new Set<number>();
+  rows.forEach((row, i) =>
+    row.forEach((cell, j) => {
+      if (cell === twinRows[i]![j]) return;
+      const key = `${table}.${cols[j]}`;
+      if (!(key in BUILD_TIME_COLUMNS)) throw new Error(`${key} differs between two fresh builds (${cell} / ${twinRows[i]![j]}): list it in BUILD_TIME_COLUMNS`);
+      buildTime.add(j);
+    })
+  );
+  const baseRows = new Set((base.prepare(select).raw().all() as string[][]).map((r) => r.join(",")));
+  const fresh = new Set(rows.map((r) => r.join(",")));
+  for (const b of baseRows) {
+    if (!fresh.has(b)) throw new Error(`${table}: the seeders write (${b}), which the fresh database does not hold as written`);
+  }
+  let n = 0;
+  for (const row of rows) {
+    if (baseRows.has(row.join(","))) continue;
+    const values = row.map((cell, j) => (buildTime.has(j) ? BUILD_TIME_COLUMNS[`${table}.${cols[j]}`]! : cell));
+    seed.push(`INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${values.join(", ")})`);
+    n += 1;
+  }
+  if (n > 0) seededCounts.push(`${table} ${n}`);
+}
+const sequence = db
+  .prepare(`SELECT quote(name), quote(seq) FROM sqlite_sequence WHERE name <> 'mark_input_changes' ORDER BY rowid`)
+  .raw()
+  .all() as string[][];
+seed.push(`DELETE FROM sqlite_sequence`);
+for (const [name, seq] of sequence) seed.push(`INSERT INTO sqlite_sequence (name, seq) VALUES (${name}, ${seq})`);
+
+const list = (items: readonly string[]) => items.map((s) => `  ${JSON.stringify(s)},`).join("\n");
+const out = `/**
+ * GENERATED by \`scripts/regenerate-schema-baseline.ts\` from a fresh database as of migration
+ * ${lastMigration} — do not edit by hand. \`initSchema()\` (db.ts) builds a NEW database from it
+ * in one transaction: the tables and indexes, the asset-group seeders (\`assetGroupSeed.ts\`), the
+ * reference rows, the triggers (in their creation order: SQLite fires a table's triggers newest
+ * first), then records every migration below as applied. A database that has run migrations never
+ * reads it. See AGENTS.md «Schema baseline (fresh DBs)».
  */
 export const SCHEMA_BASELINE_LAST_MIGRATION = ${JSON.stringify(lastMigration)};
 
+/** Tables and indexes, in \`sqlite_master\` order. */
 export const SCHEMA_BASELINE_STATEMENTS: readonly string[] = [
-${statements.map((s) => `  ${JSON.stringify(s)},`).join("\n")}
+${list(schema)}
+];
+
+/** Reference rows the migrations seeded (${seededCounts.join(", ")}), then \`sqlite_sequence\`. */
+export const SCHEMA_BASELINE_SEED_STATEMENTS: readonly string[] = [
+${list(seed)}
+];
+
+/** Triggers, in \`sqlite_master\` order (each one statement: never split on \`;\`). */
+export const SCHEMA_BASELINE_TRIGGERS: readonly string[] = [
+${list(triggers)}
+];
+
+/** The migrations the baseline stands for, recorded as applied on a new database. */
+export const SCHEMA_BASELINE_APPLIED_MIGRATIONS: readonly string[] = [
+${list(applied)}
 ];
 `;
 
 const outPath = path.join(serverDir, "src", "schemaBaseline.ts");
+const summary =
+  `${schema.length} table/index statements, ${seed.length} seed statements (${seededCounts.join(", ")}), ` +
+  `${triggers.length} triggers, ${applied.length} migrations; baseline = ${lastMigration}`;
 if (dryRun) {
-  console.log(header);
-  console.log(`-- dry run: ${statements.length} statements (not written to ${outPath})`);
+  console.log(`dry run: ${summary} (not written to ${outPath})`);
 } else {
-  fs.writeFileSync(outPath, header, "utf-8");
-  console.log(`wrote ${outPath}: ${statements.length} statements, baseline = ${lastMigration}`);
+  fs.writeFileSync(outPath, out, "utf-8");
+  console.log(`wrote ${outPath}: ${summary}`);
 }

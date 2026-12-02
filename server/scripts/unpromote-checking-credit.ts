@@ -26,7 +26,7 @@
 import { db } from "../src/db.js";
 import { checkingAccountId } from "../src/checkingCartolaImport.js";
 import { recordBankListingFacts } from "../src/movementListingFacts.js";
-import { dailyNoteFacts371 } from "../src/migrationHooks/evidenceListingFacts371.js";
+import { dailyNoteFacts } from "../src/test/bankNoteFacts.js";
 
 
 function arg(name: string): string | undefined {
@@ -40,7 +40,7 @@ const movementId = Number(arg("movement-id"));
 const note = arg("note");
 if (!Number.isInteger(movementId) || movementId <= 0) throw new Error("--movement-id=NN is required");
 if (!note) throw new Error("--note='<original note>' is required");
-const listed = dailyNoteFacts371(note);
+const listed = dailyNoteFacts(note);
 if (!listed) throw new Error(`--note «${note}» is not a daily-listing note (import:cartola-partial|<ymd>|<amount>|<description>[|doc:<n>])`);
 
 type Row = {
