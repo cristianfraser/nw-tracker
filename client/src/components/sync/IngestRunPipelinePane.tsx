@@ -360,6 +360,18 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
 type Path = { d: string; blocked: boolean; selected: boolean };
 
 /**
+ * A box's place without its own translation: the selected job eases down a few pixels, and the
+ * connectors stay where the box stands at rest (mid-transition too, so they never follow it).
+ */
+function untranslatedRect(el: HTMLElement): { left: number; right: number; top: number; bottom: number } {
+  const r = el.getBoundingClientRect();
+  const t = getComputedStyle(el).transform;
+  if (t === "none") return r;
+  const m = new DOMMatrixReadOnly(t);
+  return { left: r.left - m.m41, right: r.right - m.m41, top: r.top - m.m42, bottom: r.bottom - m.m42 };
+}
+
+/**
  * The jobs by stage, with the waits between them drawn as elbow connectors measured from the
  * boxes (re-measured on resize); a wait that skips stages runs through the column gaps and a band
  * over the jobs. Idle jobs are not boxes: each column names them under its jobs.
@@ -400,8 +412,8 @@ function Graph({
       const ae = node(e.from);
       const be = node(e.to);
       if (!ae || !be) continue; // an idle job has no box
-      const ra = ae.getBoundingClientRect();
-      const rb = be.getBoundingClientRect();
+      const ra = untranslatedRect(ae);
+      const rb = untranslatedRect(be);
       const a = { l: ra.left - box.left, r: ra.right - box.left, t: ra.top - box.top, b: ra.bottom - box.top, cx: (ra.left + ra.right) / 2 - box.left, cy: (ra.top + ra.bottom) / 2 - box.top };
       const b = { l: rb.left - box.left, t: rb.top - box.top, cy: (rb.top + rb.bottom) / 2 - box.top };
       const ca = colOf(ae);
@@ -438,8 +450,7 @@ function Graph({
   }, [measure]);
 
   return (
-    // The selected job eases down a few pixels: draw its connectors again once it has settled.
-    <div className={styles.graphWrap} ref={wrapRef} onTransitionEnd={(e) => e.propertyName === "transform" && measure()}>
+    <div className={styles.graphWrap} ref={wrapRef}>
       <svg className={styles.edges} width={size.w} height={size.h} aria-hidden="true">
         {paths.map((x, i) => (
           <path key={i} d={x.d} className={cn(x.blocked && styles.edgeBlocked, x.selected && styles.edgeSel)} />
