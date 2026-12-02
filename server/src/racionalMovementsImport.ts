@@ -171,8 +171,8 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
         flow_kind: "stock_sell",
       };
     case "dividend":
-      // The list row is just "Dividendo" — the paying instrument comes from the API record or
-      // the route id. Attributing it to the wrong position would misstate that holding's
+      // The list row is just "Dividendo" — the paying instrument comes from the row's own
+      // dividend record (its detail). Attributing it to the wrong position would misstate that holding's
       // return, so a dividend without one is never booked against cash alone.
       return {
         ...base,
@@ -344,7 +344,7 @@ export function markDuplicates(planned: RacionalPlannedMovement[]): RacionalPlan
   return planned.map((p) => {
     if (p.source.kind === "deposit" || p.source.kind === "withdrawal") return markCashLegDuplicate(p, claimedCashLegs);
     // A transfer that knows only its Racional cash leg — the paying position of an unopened
-    // dividend no API record covered, the instrument of a trade whose title named none — is
+    // dividend whose detail was never read, the instrument of a trade whose title named none — is
     // recognised by that leg alone: exactly one same-day movement of its kind and amount there.
     // The day sum below would add up different positions' movements; several hits are ambiguous.
     if (p.account_id == null && (p.from_account_id == null) !== (p.to_account_id == null)) {

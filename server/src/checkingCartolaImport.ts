@@ -27,6 +27,7 @@ import {
   assertCartolaLedgerAfterApply,
   assertCartolaOpeningAgrees,
   assertCartolaSaldoRefreshAgrees,
+  assertClearedAnchorRederivedByRepair,
   assertNoLedgerDrift,
   CartolaImportRefusal,
   cartolaLedgerFrame,
@@ -525,6 +526,8 @@ export function importCartolaList(
       if (sameDocument) {
         if (shouldBackfillCartolaSaldoRef(accountId, cartola)) {
           try {
+            // A refreshed saldo reaches the run's end, which would derive a cleared anchor.
+            assertClearedAnchorRederivedByRepair(accountId, cartola, { replaceMonth: false, fromRun: runAnchor != null });
             assertCartolaSaldoRefreshAgrees(accountId, cartola);
           } catch (e) {
             if (!(e instanceof CartolaImportRefusal)) throw e;
@@ -570,6 +573,16 @@ export function importCartolaList(
         fileLogs.push(skippedAlreadyImported(label, cartola));
         continue;
       }
+    }
+
+    // After a hand clear of the anchor, only the repair (a month on file imported again) derives it.
+    try {
+      assertClearedAnchorRederivedByRepair(accountId, cartola, { replaceMonth, fromRun: runAnchor != null });
+    } catch (e) {
+      if (!(e instanceof CartolaImportRefusal)) throw e;
+      console.error(`  REFUSED ${label}: ${e.problems.join("; ")}`);
+      fileLogs.push(refusedLog(label, cartola, e));
+      continue;
     }
 
     if (opts.dryRun) {

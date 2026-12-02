@@ -16,7 +16,12 @@
  *    the plan is applied the anchor is derived from the newest cartola and the checks read that
  *    anchor. The import run carries it (the run's next cartolas are checked against it, as the
  *    established anchor) and writes it once its cartolas are in (`finishCartolaImportRun`,
- *    `ensureCheckingLedgerAnchor` with `repin`).
+ *    `ensureCheckingLedgerAnchor` with `repin`). This frame checks only the cartola itself, so
+ *    an anchor derived while a month on file is off its cartola absorbs that error: after a hand
+ *    clear only a month imported again in place derives it (`assertClearedAnchorRederivedByRepair`).
+ *
+ * **Repairing a ledger off its cartolas** (`ledger_drift`, `CheckingLedgerAnchorPinnedError`):
+ * {@link CHECKING_LEDGER_REPAIR}.
  * A balance the cartola does not print (a cuenta vista slice inside a document's span with no
  * daily balance) is not checked. The saldo identity (`assertCheckingCartolaSaldoIdentity`: the
  * printed balances against the cartola's own movements) and the saldo chain
@@ -27,6 +32,7 @@ import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
 import {
+  CHECKING_LEDGER_REPAIR,
   getCartolaDerivedAnchor,
   nonAnchorClpFlowTotals,
   storedCheckingLedgerAnchor,
@@ -39,6 +45,8 @@ export type CartolaRefusalReason =
   | "anchor_would_move"
   | "ledger_drift"
   | "second_document_differs"
+  /** The anchor was cleared by hand and this cartola would derive it without repairing a month (`assertClearedAnchorRederivedByRepair`). */
+  | "anchor_cleared"
   | "tax_settlement"
   /** A month imported again in place would change a row's category or shown name (`checkingRestatementCarry.ts`). */
   | "restatement_identity";
@@ -100,8 +108,29 @@ export function assertNoLedgerDrift(accountId: number, cartola: ParsedCheckingCa
   throw new CartolaImportRefusal(cartola.period_month, cartola.source_file, "ledger_drift", [
     `the ledger already disagrees with the cartolas on file before this one: the newest (${derived.period_month}) derives an anchor of ` +
       `${derived.amount_clp} CLP on ${derived.occurred_on}, the one on file is ${frame.anchor.amount_clp} CLP on ${frame.anchor.occurred_on} ` +
-      `(difference ${derived.amount_clp - frame.anchor.amount_clp}); find the month off its cartola (the month table) and repair it; ` +
-      `nothing of this cartola was written`,
+      `(difference ${derived.amount_clp - frame.anchor.amount_clp}); ${CHECKING_LEDGER_REPAIR}; nothing of this cartola was written`,
+  ]);
+}
+
+/**
+ * The anchor was cleared by hand (none on file, while the cartolas on file derive one): the next
+ * cartola would re-derive it from the newest closing balance and absorb any row off its cartola.
+ * Only the repair derives it — a month on file imported again in place (`replaceMonth`: a forced
+ * re-import, a fuller cartola), or a later cartola of the run that did (`fromRun`); a new month
+ * or a printed balance refreshed on a month on file is refused until then.
+ */
+export function assertClearedAnchorRederivedByRepair(
+  accountId: number,
+  cartola: ParsedCheckingCartola,
+  opts: { replaceMonth: boolean; fromRun: boolean },
+  dbHandle: Database = db
+): void {
+  if (opts.replaceMonth || opts.fromRun) return;
+  if (storedCheckingLedgerAnchor(accountId, dbHandle) != null) return;
+  if (getCartolaDerivedAnchor(accountId, dbHandle) == null) return;
+  throw new CartolaImportRefusal(cartola.period_month, cartola.source_file, "anchor_cleared", [
+    `the ledger anchor was cleared and the cartolas on file derive one: only a month on file imported again in place re-derives it, ` +
+      `so this cartola would set it around any row off its cartola; ${CHECKING_LEDGER_REPAIR}; nothing of this cartola was written`,
   ]);
 }
 

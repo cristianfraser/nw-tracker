@@ -13,7 +13,8 @@ import { supersedeImportedCheckingRowsForTransfer } from "../checkingTransferLeg
 import { isCheckingLedgerAnchorNote } from "../checkingCartolaBalances.js";
 import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "../checkingLedgerWriteGuard.js";
 import { accountIdFromReq, parseBody } from "./shared.js";
-import { writeHandler } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
+import { recordHandEnteredCryptoMovementKind } from "../cryptoMovementKinds.js";
 import {
   movementCreateBodySchema,
   optionAssignmentSchema,
@@ -49,6 +50,15 @@ app.post("/api/accounts/:id/movements", writeHandler((req, res) => {
     return;
   }
   if (validated.mode === "transfer") {
+    // A coin account's tax lots read single-leg rows with their kind only (`loadCryptoTaxLotEvents`
+    // throws on any transfer touching it): no transfer is written to a coin account.
+    for (const end of [validated.from_account_id, validated.to_account_id]) {
+      if (cryptoEquityTickerForAccount(end) != null) {
+        throw new InputError(
+          `account ${end} holds coin: its tax lots read single-leg rows only, so a transfer (a trade against cash included) cannot be written to it; a coin trade is the exchange's to import`
+        );
+      }
+    }
     // The transfer, the bank rows it supersedes and the ledger check in one transaction: a hand
     // transfer that changes a balance a cartola on file states is refused (`checkingLedgerWriteGuard.ts`).
     const { result, drift } = guardCheckingLedgerWrite([validated.from_account_id, validated.to_account_id], validated.occurred_on, () => {
@@ -85,19 +95,25 @@ app.post("/api/accounts/:id/movements", writeHandler((req, res) => {
     return;
   }
   if (validated.mode === "brokerage") {
-    const id = insertMovement({
-      accountId,
-      amount: validated.amount,
-      currency: validated.currency,
-      occurredOn: validated.occurred_on,
-      note: validated.note,
-      unitsDelta: validated.units_delta,
-      flowKind: validated.flow_kind,
-    });
+    // A coin movement (a coin account takes these kinds) records its tax-lot kind with it, in one
+    // transaction (`recordHandEnteredCryptoMovementKind`); the position page and tax facts read it.
+    const { id, crypto_kind } = db.transaction(() => {
+      const id = insertMovement({
+        accountId,
+        amount: validated.amount,
+        currency: validated.currency,
+        occurredOn: validated.occurred_on,
+        note: validated.note,
+        unitsDelta: validated.units_delta,
+        flowKind: validated.flow_kind,
+      });
+      return { id, crypto_kind: recordHandEnteredCryptoMovementKind(id) };
+    })();
     res.status(201).json({
       id,
       units_delta: validated.units_delta,
       flow_kind: validated.flow_kind,
+      ...(crypto_kind ? { crypto_kind } : {}),
     });
     return;
   }

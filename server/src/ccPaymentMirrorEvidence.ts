@@ -340,7 +340,8 @@ export function assertCcPaymentEvidenceKept(accountId: number, before: ReadonlyS
     `Account ${accountId}: ${what} removes the card evidence of ${lost.length} converted card payment(s): ` +
       `${lost.map(describeCcPaymentPairing).join("; ")}. A pairing mirrors its payment by card, date and amount, ` +
       `so the statement must keep printing it (as a payment line or the header's monto pagado); ` +
-      `if the payment really moved, undo the pairing (undoMirrorConversion) and convert it again.`
+      `nothing was written. If the payment really moved, the pairing itself must be undone first — the server function ` +
+      `undoMirrorConversion (no route or command exposes it) — and the payment converted again once the statement is in.`
   );
 }
 

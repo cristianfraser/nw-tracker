@@ -419,6 +419,19 @@ export function upsertCheckingLedgerAnchor(
 }
 
 /**
+ * How a ledger that disagrees with its cartolas is repaired (a month written twice, a row the
+ * cartola does not list): the anchor is pinned, so the month is imported again in place with the
+ * anchor cleared, and the import re-derives it.
+ */
+export const CHECKING_LEDGER_REPAIR =
+  "to repair it: find the month off its cartola (the account's month table: the earliest month whose ledger balance is not the cartola's), " +
+  "clear the ledger anchor (the account's ledger-anchor form, PUT /api/accounts/:id/checking-ledger-anchor {clear: true}), then import that month again " +
+  "in place (npm run import:checking-cartolas -w nw-tracker-ingest -- --force-reimport with --only-pdf= or --only-xlsx= naming its document and the other list empty; " +
+  "import:cuenta-vista-cartolas -- --force-reimport --only-pdf=<its document> for the cuenta vista): the import replaces the month, folds its leftover copies " +
+  "into the rows it keeps, checks the month against its cartola and pins the anchor it derives. Force the month that is off, not a later one " +
+  "(a later month re-derives the anchor around the error); afterwards every month of the table must read ledger = cartola";
+
+/**
  * The derivation would move an anchor the cartolas on file pinned: the ledger walk no longer lands
  * on the newest cartola's closing balance from the anchor on file, so some row disagrees with a
  * cartola by `derived − stored`. Never absorbed by moving the anchor.
@@ -433,7 +446,7 @@ export class CheckingLedgerAnchorPinnedError extends Error {
       `account ${accountId}: the ledger anchor (${stored.amount_clp} CLP on ${stored.occurred_on}) is pinned by the cartolas on file; ` +
         `re-deriving it from the ${derived.period_month} saldo final gives ${derived.amount_clp} CLP on ${derived.occurred_on} ` +
         `(difference ${derived.amount_clp - stored.amount_clp}): the ledger disagrees with a cartola on file by that much. ` +
-        `Find the row (the month table shows the first month off its cartola); the anchor is re-derived only once it is cleared.`
+        `The anchor is re-derived only once it is cleared; ${CHECKING_LEDGER_REPAIR}.`
     );
   }
 }

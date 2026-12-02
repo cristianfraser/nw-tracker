@@ -63,7 +63,14 @@ export function cryptoTaxLotEventsFromRows(
     let amount = Math.abs(r.amount);
     if (fees.policy === "excluded" && TRADE_KINDS.has(kind)) {
       const detail = fees.details.get(r.id);
-      if (!detail) throw new Error(`Crypto tax lots: trade ${r.id} (${kind}) has no exchange record — the importer that writes a trade must record its exchange details`);
+      if (!detail) {
+        // The app's movement create takes pesos and units only: a trade typed by hand has no record
+        // until a `crypto_trade_details` row (the exchange's trade id, price and commission) is written for it.
+        throw new Error(
+          `Crypto tax lots: trade ${r.id} (${kind}) has no exchange record (crypto_trade_details: the exchange's trade id, price and commission), ` +
+            `which the commission-excluded tax basis needs; a trade typed by hand carries none — write its crypto_trade_details row from the exchange's trade history`
+        );
+      }
       const fee = cryptoTradeFeeClp(detail, r.amount, units);
       amount = acquires ? amount - fee : amount + fee;
     }

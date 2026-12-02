@@ -56,18 +56,18 @@ export type RacionalScrapedRow = {
   /** Raw text of the detail panel, when the fetcher opened it. */
   detail?: string | null;
   /**
-   * Set by the crawl (since 2026-09-27) on every row that needed its detail view — a trade, or
-   * a dividend no API record covered: `opened` when the route id and the detail text were read,
-   * `unopened` when the row could not be reached (`detail_error` says why). Absent on cash
-   * rows, on API-matched dividends and in files staged before the flag existed.
+   * Set by the crawl (since 2026-09-27) on every row that needs its detail view — a trade, a
+   * dividend, a Retiro: `opened` when the detail was read, `unopened` when the row could not be
+   * reached (`detail_error` says why). Absent on cash rows and in files staged before the flag
+   * existed (reads staged 2026-09-23 → 2026-11-18 carry a dividend's record without it).
    */
   detail_status?: "opened" | "unopened" | null;
   /** Why the crawl could not open the row's detail view. */
   detail_error?: string | null;
   /**
-   * The dividend's own record from Racional's `/users/movements/dividends` API, matched to the
-   * list row by day and net amount at crawl time (since 2026-09-23). Carries what the list row
-   * never shows: the paying instrument, and the gross / withholding behind the credited net.
+   * The dividend row's own record (`RacionalScrapedDividend`), read from the row's detail answer
+   * since the 2026-11 rebuild (`racionalDividendRecord`). Carries what the list row never shows:
+   * the paying instrument, and the gross / withholding behind the credited net.
    */
   dividend?: RacionalScrapedDividend | null;
   /**
@@ -283,7 +283,7 @@ function incompleteReason(
     return `${unknown.join(" and ")} unknown — ${why}`;
   }
   if (kind === "dividend" && !ticker) {
-    return `paying instrument unknown — ${unopened ?? "no dividends-API record matched the row and no route id names one"}`;
+    return `paying instrument unknown — ${unopened ?? (detailRead(row) ? "its dividend record names none" : "the crawl never opened its detail view")}`;
   }
   // A «Retiro» is either cash sent to a bank or a portfolio liquidated into the wallet, and only
   // its detail view says which (since 2026-10-21 the crawl opens it): without one the row cannot
@@ -454,8 +454,8 @@ function decodeRacionalRow(row: RacionalScrapedRow): RacionalMovement {
   }
   if (dividend && (currency !== "usd" || Math.abs(dividend.net - amount) > 0.005)) { // convention-ok: Racional pays dividends on its dollar wallet only
     throw new Error(
-      `Racional dividend row "${row.title}" prints ${amount} ${currency} but its API record ${dividend.id} ` +
-        `credited ${dividend.net} usd — the crawl matched the wrong record`
+      `Racional dividend row "${row.title}" prints ${amount} ${currency} but its dividend record ${dividend.id} ` +
+        `credited ${dividend.net} usd — the record is not this row's`
     );
   }
   // The app's own instant when the crawl read it (every row since the rebuild); before, the list

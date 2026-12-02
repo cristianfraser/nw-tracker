@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { checkingAccountId, finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
-import type { ParsedCheckingCartola, ParsedCheckingMovement } from "./checkingCartolaParse.js";
+import { movementNote, type ParsedCheckingCartola, type ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import type { CheckingCartolaFileImportLog } from "./checkingCartolaParseLog.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
-import { storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { clearCheckingLedgerAnchor, getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { cartolaMonthListingOnFile } from "./checkingCartolaCrossCheck.js";
 import { cartolaCoversWholeMonth } from "./checkingCartolaMonthBounds.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { convertMirrorPairs } from "./movementMirrorConvert.js";
-import { insertMovement } from "./movementWrites.js";
+import { insertBankPesoMovement, insertMovement } from "./movementWrites.js";
+import { cartolaListingFacts } from "./movementListingFacts.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { agreeingCartolaBalances } from "./test/cartolaFixtureBalances.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -359,6 +360,71 @@ describe("the guard's frame: drift, order, the anchor at the run's end", () => {
       ["1807-02", "imported"],
       ["1807-03", "imported"],
     ]);
+  }));
+});
+
+describe("the repair of a month written twice: clear the anchor, import the month again in place", () => {
+  const APR = () => cartola("1807-04", "1807-04 cartola.xlsx", 120_000, [mv("1807-04-08", -1_000, "Compra F")], { period_from: "1807-03-31", period_to: "1807-04-30" });
+  const flowOf = (id: number) => (db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
+  const fileNote = (account: number, id: number, text: string) =>
+    db.prepare(`INSERT INTO flow_notes (flow_id, portion, piece_seq, account_id, notes) VALUES (?, 'gastos', -1, ?, ?)`).run(flowOf(id), account, text);
+  const noteOf = (id: number) => (db.prepare(`SELECT notes FROM flow_notes WHERE flow_id = ?`).get(flowOf(id)) as { notes: string } | undefined)?.notes ?? null;
+  const categoryOf = (id: number) => (db.prepare(`SELECT category_id FROM flow_categories WHERE flow_id = ?`).get(flowOf(id)) as { category_id: number } | undefined)?.category_id ?? null;
+
+  /** January to March on file, the anchor pinned; then February's «Compra B» written a second time as a cartola row (a reader that kept the branch). */
+  function writtenTwice(name: string): { account: number; copy: number; kept: number } {
+    const account = createAccount(name);
+    run(account, [JAN()]);
+    febDailyRows(account);
+    run(account, [FEB()]);
+    run(account, [MAR()]);
+    const kept = rows(account).find((r) => r.occurred_on === "1807-02-05" && r.amount === -10_000)!.id;
+    const b = FEB_MOVES()[0]!;
+    const twice = { ...b, description: `${b.branch} ${b.description}` };
+    const copy = insertBankPesoMovement({
+      accountId: account,
+      amount: twice.amount_clp,
+      occurredOn: twice.occurred_on,
+      note: movementNote("1807-02", twice.branch, twice.description, twice.document_no, { occurredOn: twice.occurred_on, amountClp: twice.amount_clp, cartolaIndex: 3 }),
+      flowKind: null,
+      listed: cartolaListingFacts("1807-02", twice, 3),
+    });
+    return { account, copy, kept };
+  }
+
+  it("the drift refuses the next month; with the anchor cleared, a new month is still refused; the forced month folds the copy and pins the anchor back", inRollback(() => {
+    const { account, copy, kept } = writtenTwice("repair");
+    const pinned = { amount_clp: 100_000, occurred_on: "1806-12-31" };
+    expect(anchorOf(account)).toEqual(pinned);
+    const cat = (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 1`).get() as { id: number }).id;
+    db.prepare(`INSERT INTO flow_categories (flow_id, portion, piece_seq, account_id, category_id) VALUES (?, 'gastos', -1, ?, ?)`).run(flowOf(copy), account, cat);
+    fileNote(account, copy, "filed on the copy");
+    fileNote(account, kept, "filed on the daily row");
+
+    const [drift] = run(account, [APR()]);
+    expect(drift!.status).toBe("refused");
+    expect(drift!.problems!.join("\n")).toMatch(/the ledger already disagrees with the cartolas on file before this one: .*difference 10000\); to repair it: .*clear the ledger anchor/);
+
+    expect(clearCheckingLedgerAnchor(account)).toBe(true);
+    // A new month would derive the anchor around the copy: refused, nothing written, no anchor.
+    const before = rows(account);
+    const [cleared] = run(account, [APR()]);
+    expect(cleared!.status).toBe("refused");
+    expect(cleared!.problems!.join("\n")).toMatch(/the ledger anchor was cleared and the cartolas on file derive one/);
+    expect(rows(account)).toEqual(before);
+    expect(record(account, "1807-04")).toBeUndefined();
+    expect(anchorOf(account)).toBeNull();
+
+    const [repaired] = run(account, [FEB()], { forceReimport: true });
+    expect(repaired!.status).toBe("imported");
+    expect(rows(account).map((r) => r.id)).not.toContain(copy);
+    expect(categoryOf(kept)).toBe(cat);
+    expect(noteOf(kept)).toBe("filed on the daily row\nfiled on the copy");
+    expect(anchorOf(account)).toEqual(pinned);
+    expect(getCartolaDerivedAnchor(account)).toMatchObject(pinned);
+    // The ledger lands on every cartola again: the next month imports against the pinned anchor.
+    expect(run(account, [APR()]).map((f) => f.status)).toEqual(["imported"]);
+    expect(anchorOf(account)).toEqual(pinned);
   }));
 });
 

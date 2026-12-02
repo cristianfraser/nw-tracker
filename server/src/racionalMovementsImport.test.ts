@@ -403,6 +403,40 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     expect(interestOn("2097-07-06")).toHaveLength(1);
   });
 
+  it("writes a dividend row's own breakdown with it, once", () => {
+    const dividendRow = brokerMovement({
+      kind: "dividend",
+      title: `Dividendo ${TICKER}`,
+      occurred_on: "2097-07-03",
+      amount: 0.85,
+      currency: "usd",
+      ticker: TICKER,
+      dividend: {
+        id: "vitest-racional-dividend-1",
+        asset_id: TICKER,
+        gross: 1,
+        withholding: 0.15,
+        net: 0.85,
+        execution_date: "2097-07-03T15:00:00.000Z",
+        is_interest: false,
+      },
+    });
+    const first = read("2097-07-04T01:00:00.000Z", [dividendRow]);
+    expect(first).toMatchObject({ problems: [], clean: true, inserted: 1, breakdowns_written: 1 });
+    const detail = db
+      .prepare(
+        `SELECT d.gross_amount, d.withholding_amount, d.currency, d.withholding_jurisdiction, d.pay_date, d.broker_event_id
+           FROM movement_dividend_details d JOIN movements m ON m.id = d.movement_id
+          WHERE m.from_account_id = ? AND m.to_account_id = ? AND m.flow_kind = 'dividend_payout' AND m.occurred_on = '2097-07-03'`
+      )
+      .all(equity, usd.id);
+    expect(detail).toEqual([
+      { gross_amount: 1, withholding_amount: 0.15, currency: "usd", withholding_jurisdiction: "US", pay_date: "2097-07-03", broker_event_id: "vitest-racional-dividend-1" },
+    ]);
+    // Sent again: the movement and its breakdown are already there.
+    expect(read("2097-07-04T01:00:00.000Z", [dividendRow])).toMatchObject({ problems: [], inserted: 0, duplicates: 1, breakdowns_written: 0 });
+  });
+
   it("recognises a row without its instrument by the cash leg alone, and never guesses between two", () => {
     const dividendRow = brokerMovement({
       kind: "dividend",

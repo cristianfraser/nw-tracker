@@ -208,7 +208,7 @@ describe("racionalMovements — dividend records", () => {
     is_interest: false,
   };
 
-  it("takes a dividend row's id and instrument from its API record and carries the breakdown", () => {
+  it("takes a dividend row's id and instrument from its own record and carries the breakdown", () => {
     const m = racionalRowToMovement({
       title: "Dividendo",
       amount: "US$2,34",
@@ -230,7 +230,7 @@ describe("racionalMovements — dividend records", () => {
   it("refuses a record whose net is not the row's printed amount, or attached to a non-dividend", () => {
     expect(() =>
       racionalRowToMovement({ title: "Dividendo", amount: "US$2,75", occurred_on: "2026-09-18", kind_class: "dividends", dividend: record })
-    ).toThrow(/prints 2\.75 usd but its API record .* credited 2\.34/);
+    ).toThrow(/prints 2\.75 usd but its dividend record .* credited 2\.34/);
     expect(() =>
       racionalRowToMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2026-09-18", kind_class: "contribution", dividend: record })
     ).toThrow(/carries a dividend record but is a deposit/);
