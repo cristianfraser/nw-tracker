@@ -222,8 +222,6 @@ export type CardUnbilledMovementsApplyDetails = {
       restated: { line_id: number; rule: string; merchant: string; date: string; amount: number; currency: string }[];
       skipped: { row_key: string; reason: string; line_id: number | null; plan_id: number | null }[];
       ambiguous: { pass: string; row_keys: string[]; line_ids: number[] }[];
-      /** Restated rows whose line's flow holds several cuota plans: the first-cuota nudge skipped them. */
-      nudges_skipped: { line_id: number; plan_ids: number[] }[];
       unpaired_line_ids: number[];
       /** Second copies of a row's line folded into it (an automatic charge's pending listing). Absent from an older server. */
       folds?: { from_line_id: number; into_line_id: number; entry: string }[];

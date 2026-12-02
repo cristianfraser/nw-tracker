@@ -195,12 +195,6 @@ export function navGroupById(id: number): NavGroup | null {
   return navTreeModel().byId.get(id) ?? null;
 }
 
-export function requireNavGroup(slug: string): NavGroup {
-  const g = navGroup(slug);
-  if (!g) throw new Error(`nav tree: no group «${slug}»`);
-  return g;
-}
-
 /** The node and its ancestors, nearest first. */
 export function navGroupAncestry(groupId: number): NavGroup[] {
   const out: NavGroup[] = [];

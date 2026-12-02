@@ -14,10 +14,6 @@ export const ccCardRegistrySchema = z.strictObject({
     .record(z.string(), z.string())
     .default({})
     .describe("Predecessor/consolidated card last4 → successor master last4 (import routing). Server and parser."),
-  superseded_master_notes: z
-    .array(z.string())
-    .default([])
-    .describe("`accounts.import_key` of superseded card masters kept out of group totals. Server."),
   multicard_marker_tokens: last4s.describe(
     "Statement-text tokens marking multi-card Santander layouts (`XXXX-<last4>`). Server and parser."
   ),

@@ -48,7 +48,6 @@ const CASES: [string, ExpenseKey][] = [
   ],
   ["checking-mv:12001", { kind: "checking_mv", movementId: 12001, portion: "gastos" }],
   ["checking-mv:12001:deposit", { kind: "checking_mv", movementId: 12001, portion: "deposit" }],
-  ["synthetic-checking-gap-mirror:5", { kind: "gap_mirror", mirrorId: 5 }],
   ["manual:14", { kind: "manual", entryId: 14 }],
   ["payslip:3001002", { kind: "payslip", lineId: 3001002 }],
   ["line-pr:row-1#split:0", { kind: "split", base: { kind: "line_pr", parserRowId: "row-1" }, seq: 0 }],

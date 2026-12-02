@@ -510,11 +510,3 @@ export function writeGoalsSnapshot(snap: FintualGoalSnapshot): void {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify(snap, null, 2), "utf8");
 }
-
-export function readGoalsSnapshot(): FintualGoalSnapshot {
-  const p = fintualGoalsSnapshotPath();
-  if (!fs.existsSync(p)) {
-    throw new Error(`No snapshot at ${p}. Run: npm run fintual:fetch-goals -w nw-tracker-server`);
-  }
-  return JSON.parse(fs.readFileSync(p, "utf8")) as FintualGoalSnapshot;
-}

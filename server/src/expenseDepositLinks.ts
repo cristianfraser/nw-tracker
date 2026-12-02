@@ -414,10 +414,9 @@ export function loadExpenseDepositLinksMap(): Map<string, ExpenseDepositLinkRow[
 const LINK_SOURCE_PRIORITY: Record<ExpenseDepositLinkSource, number> = {
   manual: 3,
   auto: 2,
-  synthetic: 1,
 };
 
-/** Best (highest-priority) link source per deposit movement id — manual > auto > synthetic. */
+/** Best (highest-priority) link source per deposit movement id — manual > auto. */
 export function loadBestLinkSourceByMovementId(): Map<number, ExpenseDepositLinkSource> {
   const rows = db
     .prepare(`SELECT deposit_movement_id, link_source FROM ${EXPENSE_DEPOSIT_LINKS_SQL} ORDER BY link_order`)
@@ -470,63 +469,6 @@ function upsertExpenseDepositLink(row: ExpenseDepositLinkRow): void {
        amortization_clp, depto_cuota, depto_occurred_on, link_source)
      VALUES (?, ?, ?, 'funded_deposit', ?, ?, ?, ?, ?, ?, ?)`
   ).run(...targetParams(at), counterpart, ...figures);
-}
-
-/**
- * A hand-made `funded_deposit` link from a checking outflow to the deposit it funded (a script's
- * write: the prepago's cash leg). The outflow's deposit portion is what funded the deposit, as the
- * matcher writes it.
- */
-export function insertManualFundedDepositLink(opts: {
-  outflowMovementId: number;
-  depositMovementId: number;
-  paymentClp: number;
-  deptoCuota?: string | null;
-  deptoOccurredOn?: string | null;
-}): void {
-  const outflow = db.prepare(`SELECT account_id, flow_id FROM movements WHERE id = ?`).get(opts.outflowMovementId) as
-    | { account_id: number | null; flow_id: number | null }
-    | undefined;
-  if (!outflow?.account_id || outflow.flow_id == null) {
-    throw new Error(`manual deposit link: movement ${opts.outflowMovementId} is not a single-leg row with a flow`);
-  }
-  const counterpart = movementFlowId(opts.depositMovementId);
-  const existing = db
-    .prepare(
-      `SELECT link_source FROM flow_links WHERE kind = 'funded_deposit' AND flow_id = ? AND portion = 'deposit' AND piece_seq = -1 AND counterpart_flow_id = ?`
-    )
-    .get(outflow.flow_id, counterpart) as { link_source: ExpenseDepositLinkSource } | undefined;
-  if (existing) {
-    throw new Error(`manual deposit link: movement ${opts.outflowMovementId} already links deposit ${opts.depositMovementId} (${existing.link_source})`);
-  }
-  db.prepare(
-    `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp,
-       amortization_clp, depto_cuota, depto_occurred_on, link_source)
-     VALUES (?, 'deposit', -1, 'funded_deposit', ?, ?, ?, ?, ?, ?, 'manual')`
-  ).run(
-    outflow.flow_id,
-    counterpart,
-    outflow.account_id,
-    Math.round(opts.paymentClp),
-    Math.round(opts.paymentClp),
-    opts.deptoCuota ?? null,
-    opts.deptoOccurredOn ?? null
-  );
-}
-
-/** The `funded_deposit` link from a checking outflow (either portion) to a deposit, if any. */
-export function linkedFundedDepositOf(
-  outflowMovementId: number,
-  depositMovementId: number
-): { payment_clp: number; link_source: ExpenseDepositLinkSource } | null {
-  const row = db
-    .prepare(
-      `SELECT l.payment_clp, l.link_source FROM flow_links l
-       WHERE l.kind = 'funded_deposit' AND l.flow_id = (SELECT flow_id FROM movements WHERE id = ?)
-         AND l.counterpart_flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
-    )
-    .get(outflowMovementId, depositMovementId) as { payment_clp: number; link_source: ExpenseDepositLinkSource } | undefined;
-  return row ?? null;
 }
 
 function clearAutoExpenseDepositLinks(): void {

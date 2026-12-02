@@ -146,19 +146,6 @@ export function registerInstrument(
   return row;
 }
 
-/** The facts part of a registered row (to compare a declaration against a provider's statement). */
-export function instrumentFactsOf(row: MarketSymbolRow): InstrumentFacts {
-  return {
-    quote_currency: row.quote_currency,
-    market_kind: row.market_kind,
-    exchange: row.exchange,
-    name: row.name,
-    instrument_type: row.instrument_type,
-    display_symbol: row.display_symbol,
-    isin: row.isin,
-  };
-}
-
 /**
  * Every ticker the app prices, from every table that names one: stock and coin accounts, option
  * underlyings, the watchlist's equity rows, the benchmarks, the proxy basket's price tickers and

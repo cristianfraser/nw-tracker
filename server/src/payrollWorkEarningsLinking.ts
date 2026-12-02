@@ -209,14 +209,3 @@ export function findUsPayrollAutoLinkMovement(
   if (nearest.length > 1) return { kind: "ambiguous", movement_ids: nearest.map((c) => c.movement_id) };
   return { kind: "linked", movement_id: nearest[0]!.movement_id };
 }
-
-export function assertMovementEligibleForPayrollLink(
-  movementId: number,
-  candidates: readonly PayrollLinkCandidate[]
-): PayrollLinkCandidate {
-  const hit = candidates.find((c) => c.movement_id === movementId);
-  if (!hit) {
-    throw new Error(`movement ${movementId} is not an eligible checking income inflow`);
-  }
-  return hit;
-}

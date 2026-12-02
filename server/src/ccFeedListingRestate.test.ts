@@ -283,30 +283,6 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     expect(lastBatchLog()).toMatchObject({ linesOriginCardPatched: 1 });
   });
 
-  it("a line whose flow holds two cuota plans (legacy data) is restated, its first-cuota nudge skipped and reported, never a throw", () => {
-    feed([plain("2026-11-26", CUT, A)], "2026-11-27T01:00:00.000Z");
-    const [line] = cardLines();
-    const plan = convertStatementLineToInstallmentPurchase(accountId, line!.id, 12).id;
-    const flowId = (db.prepare(`SELECT flow_id FROM cc_installment_purchases WHERE id = ?`).get(plan) as { flow_id: number }).flow_id;
-    const second = Number(
-      db
-        .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
-           VALUES (?, ?, 'vitest-listing-restate-second-plan', '2026-11-26', ?, 'clp', 6, ?, 'manual')`
-        )
-        .run(accountId, CARD_GROUP, A, CUT).lastInsertRowid
-    );
-    db.prepare(`UPDATE cc_installment_purchases SET flow_id = ? WHERE id = ?`).run(flowId, second);
-    expect(planCountOnFlow(flowId)).toBe(2);
-
-    vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
-    const again = feed([plain("2026-11-27", FULL, A)], "2026-11-30T01:00:00.000Z");
-    expect(again.listing_plan!.restated.map((r) => r.line_id)).toEqual([line!.id]);
-    expect(again.listing_plan!.nudges_skipped).toEqual([{ row_key: expect.any(String), line_id: line!.id, plan_ids: [plan, second].sort((a, b) => a - b) }]);
-    expect(again.first_due_nudges).toEqual([]);
-    expect(again.inserted).toBe(0);
-  });
-
   it("a restate moves a line listed before the close into the row's bucket (lines_moved_forward)", () => {
     // A purchase listed before the close, in the closing month's open bucket under the feed's key.
     feed([plain("2026-11-26", CUT, B)], "2026-11-27T01:00:00.000Z", "none");

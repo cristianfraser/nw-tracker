@@ -227,8 +227,3 @@ function pruneChangeLogHourly(): void {
   if (Date.now() - lastPrunedAtMs < PRUNE_EVERY_MS || dbInTransaction()) return;
   pruneChangeLog();
 }
-
-/** @internal Test hook: forget what this process applied (the next call re-baselines). */
-export function resetMarkInputChangesForTest(): void {
-  lastAppliedId = null;
-}

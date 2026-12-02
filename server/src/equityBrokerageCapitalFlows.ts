@@ -12,8 +12,7 @@
  * the reference rate (`usd_reference`). Guarded to one wire on the cash account that day.
  *
  * Dividends reduce cost basis: `dividend_payout` is a negative capital flow on the stock;
- * a reinvestment is a separate `stock_buy` (+X) that nets it out. The retired single-leg
- * `dividend_usd` DRIP kind must not reappear (fail-fast below).
+ * a reinvestment is a separate `stock_buy` (+X) that nets it out.
  */
 
 import { foreignCashCurrencyOf, foreignCashToClpAt } from "./foreignCashAccounts.js";
@@ -146,29 +145,6 @@ function loadDividendPayoutRows(accountIds: number[]): TransferCapitalRow[] {
        ORDER BY m.occurred_on, m.id`
     )
     .all(...accountIds) as TransferCapitalRow[];
-}
-
-/**
- * The single-leg `dividend_usd` DRIP kind was retired 2026-08-02 (every row was split into
- * dividend_payout + stock_buy transfers by repair-drip-dividend-splits.ts). A reappearing
- * row would silently distort units and capital flows, so fail fast instead.
- */
-function assertNoDividendUsdRows(accountIds: number[]): void {
-  if (accountIds.length === 0) return;
-  const ph = accountIds.map(() => "?").join(",");
-  const bad = db
-    .prepare(
-      `SELECT id FROM movements
-       WHERE (account_id IN (${ph}) OR from_account_id IN (${ph}) OR to_account_id IN (${ph}))
-         AND flow_kind = 'dividend_usd'
-       LIMIT 1`
-    )
-    .get(...accountIds, ...accountIds, ...accountIds) as { id: number } | undefined;
-  if (bad) {
-    throw new Error(
-      `movement ${bad.id} uses the retired dividend_usd kind — record the dividend as a dividend_payout transfer (stock → cash) plus a stock_buy for any reinvestment`
-    );
-  }
 }
 
 /**
@@ -388,7 +364,6 @@ export function loadEquityBrokerageCapitalSortFlows(
   const mtmIds = equityMtmAccountIds(accountIds);
   const out = new Map<number, EquityCapitalSortFlow[]>();
   if (mtmIds.length === 0) return out;
-  assertNoDividendUsdRows(mtmIds);
 
   const buys = loadStockBuyCapitalRows(mtmIds);
   const sells = loadStockSellCapitalRows(mtmIds);

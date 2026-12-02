@@ -5,22 +5,21 @@
  *
  * 0. A Fintual certificado dropped in the inbox: install + reconcile, report only
  *    (`import:fintual-cert --from-inbox`).
- * 1. Restore false `-CORRUPT` card PDF names
- * 2. Organize inbox PDFs → credit-card / cartola folders (writes the inbox manifest). The
+ * 1. Organize inbox PDFs → credit-card / cartola folders (writes the inbox manifest). The
  *    organizer decrypts and repairs what it files; a PDF that is not ours (readable but neither a
  *    statement nor a cartola, or no password opens it) is moved to `inbox/held/` and becomes a
  *    notice of this step (`StepResult.notices`), never a failure.
- * 3. Organize checking cartola `.xlsx` from the inbox → `excels/cuenta corriente/`
- * 4. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
+ * 2. Organize checking cartola `.xlsx` from the inbox → `excels/cuenta corriente/`
+ * 3. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
  *    add up to what it prints is withheld from the CSV (its rows on file stay as they are): the
  *    pipeline goes on with the others and the step ends failed, naming it in its problems.
- * 5. Send the parsed statements (`card.statement`, canonical)
- * 6. Checking cartolas (the ones the inbox filed plus the pending ones, or all with
+ * 4. Send the parsed statements (`card.statement`, canonical)
+ * 5. Checking cartolas (the ones the inbox filed plus the pending ones, or all with
  *    `--checking`: `cartolaSteps.ts`), the daily «ultimos movimientos» xlsx, the card-payment
  *    receipts, then the server tasks `synthetic_cc_payments_check` and `cc_payment_mirrors`
- * 7. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`)
+ * 6. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`)
  *    A cartola step's failure is deferred: the pipeline runs on and exits non-zero at the end.
- * 8. Grocery receipts
+ * 7. Grocery receipts
  *
  * Usage (repo root):
  *   npm run import:cfraser-inbox
@@ -117,16 +116,6 @@ async function main(): Promise<void> {
     if (code !== 0) process.exit(code);
   } else {
     console.log("\n=== Fintual certificado CSV (skipped) ===");
-  }
-
-  if (!skipParse) {
-    const restoreCode = runStep("Restore false -CORRUPT credit-card PDF names", "npm", [
-      "run",
-      "restore:cc-corrupt-pdfs",
-      "-w",
-      "nw-tracker-ingest",
-    ]);
-    if (restoreCode !== 0) process.exit(restoreCode);
   }
 
   let organizeManifest = emptyCfraserOrganizeManifest();

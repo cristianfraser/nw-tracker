@@ -32,11 +32,6 @@ export type ListingLinePlanReport = {
   unpaired_line_ids: number[];
   /** Standing annulments a row re-lists: the row's line (or plan) takes the annulment's flow. */
   relisted_annulments: { row_key: string; annulment_id: number }[];
-  /**
-   * Restated rows whose line's flow holds several cuota plans (legacy data a repair must split): the
-   * first-cuota nudge cannot tell which plan the row is, so it skips the row.
-   */
-  nudges_skipped: { row_key: string; line_id: number; plan_ids: number[] }[];
   /** Second copies of a row's line folded into it (an automatic charge's pending listing). */
   folds: ListingLinePlan["folds"];
   /** In an unproved currency: inserted rows beside unpaired lines of their amount under another name (reported only). */
@@ -46,8 +41,7 @@ export type ListingLinePlanReport = {
 export function listingLinePlanReport(
   input: ListingLinePlanInput,
   plan: ListingLinePlan,
-  movedLineIds: readonly number[],
-  nudgesSkipped: ListingLinePlanReport["nudges_skipped"] = []
+  movedLineIds: readonly number[]
 ): ListingLinePlanReport {
   const rowByKey = new Map(input.rows.map((r) => [r.key, r]));
   const report: ListingLinePlanReport = {
@@ -59,7 +53,6 @@ export function listingLinePlanReport(
     ambiguous: plan.ambiguous,
     unpaired_line_ids: plan.unpaired_line_ids,
     relisted_annulments: [],
-    nudges_skipped: [...nudgesSkipped],
     folds: plan.folds,
     unproved_same_amount: plan.unproved_same_amount,
   };
@@ -145,13 +138,11 @@ const selPlanOnLineFlow = db.prepare(
   `SELECT p.id FROM cc_statement_lines l JOIN cc_installment_purchases p ON p.flow_id = l.flow_id WHERE l.id = ? ORDER BY p.id`
 );
 
-/**
- * The cuota plans a line stands for, through its flow (a converted or feed plan's line): one, or none.
- * Several is legacy data (two plans folded onto one flow) the caller reports, never a throw on the
- * hourly feed.
- */
-export function plansOnLineFlow(lineId: number): number[] {
-  return (selPlanOnLineFlow.all(lineId) as { id: number }[]).map((r) => r.id);
+/** The cuota plan a line stands for, through its flow (a converted or feed plan's line), or null. */
+export function planOnLineFlow(lineId: number): number | null {
+  const plans = (selPlanOnLineFlow.all(lineId) as { id: number }[]).map((r) => r.id);
+  if (plans.length > 1) throw new Error(`card line ${lineId}: its flow holds several cuota plans (${plans.join(", ")})`);
+  return plans[0] ?? null;
 }
 
 /** The rows a planned listing skipped as a planted charge's later listing, as the import reports them. */

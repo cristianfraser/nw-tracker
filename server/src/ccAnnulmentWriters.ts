@@ -212,24 +212,12 @@ export function settleRelistedAnnulments(
 
 // ── the statement settles annulments ──────────────────────────────────────────────────────────────
 
-const selTaggedKind = db.prepare(`SELECT cuota_purchase_kind FROM cc_statement_lines WHERE id = ?`);
-
 /**
  * A bucket line of a listing that a statement does not bill may be ANNULLED (kept as purchase +
  * annulment) only when it is a plain positive one-shot charge: not a cuota line, not a line tagged
  * as a cuota purchase (the statement's plan supersedes it), not a credit or payment. Anything else
- * keeps the delete the reconcile always did.
+ * keeps the delete the reconcile always did. Pure: the line's cuota-purchase tag is given.
  */
-export function bucketLineAnnullable(line: { id: number; installment_flag: boolean | number; amount: number | null }): boolean {
-  return bucketLineAnnullableGiven(line, bucketLineCuotaPurchaseKind(line.id));
-}
-
-/** A bucket line's cuota-purchase tag (`cc_statement_lines.cuota_purchase_kind`), else null. */
-export function bucketLineCuotaPurchaseKind(lineId: number): string | null {
-  return (selTaggedKind.get(lineId) as { cuota_purchase_kind: string | null } | undefined)?.cuota_purchase_kind ?? null;
-}
-
-/** {@link bucketLineAnnullable} with the line's cuota-purchase tag given (pure). */
 export function bucketLineAnnullableGiven(
   line: { installment_flag: boolean | number; amount: number | null },
   cuotaPurchaseKind: string | null

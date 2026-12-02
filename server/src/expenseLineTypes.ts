@@ -57,9 +57,8 @@ export type NotaDeCreditoRole =
   | "unmatched_nota";
 
 /** Priority for conflict resolution when the same (purchase_key, deposit_movement_id) pair is
- *  written by more than one path: manual (user-curated) > auto (real checking/CC match) >
- *  synthetic (the retired fabricated mirrors, migration 294: nothing writes it any more). */
-export type ExpenseDepositLinkSource = "auto" | "manual" | "synthetic";
+ *  written by more than one path: manual (user-curated) > auto (real checking/CC match). */
+export type ExpenseDepositLinkSource = "auto" | "manual";
 
 export type ExpenseDepositLinkDto = {
   deposit_movement_id: number;

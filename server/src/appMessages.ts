@@ -36,11 +36,6 @@ export function withAppMessageJob<T>(jobId: number | null, fn: () => T): T {
   }
 }
 
-/** The job a message written now is attached to by default: the open {@link withAppMessageJob} scope's. */
-export function currentAppMessageJob(): number | null {
-  return scopeJobId;
-}
-
 export type InsertAppMessageOptions = {
   /** Write nothing (returns null). */
   dryRun?: boolean;

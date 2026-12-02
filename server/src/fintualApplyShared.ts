@@ -376,14 +376,6 @@ export function cleanupUnreconciledFintualCertFundUnitsForPoll(
   return cleanupUnreconciledFintualCertFundUnits(publishYmd, goalsById, dryRun);
 }
 
-export function fintualMappedNavSignature(snap: FintualGoalSnapshot): string {
-  const parts = snap.goals
-    .filter((g) => fintualGoalIsTracked(g))
-    .map((g) => `${g.id}:${Math.round(g.navClp * 100) / 100}`)
-    .sort();
-  return parts.join("|");
-}
-
 /** Goals API NAV signature (evening stale / reconcile); not the applied shares valuation. */
 export function fintualMappedGoalsApiSignature(resolutions: FintualGoalNavResolution[]): string {
   const parts: string[] = [];

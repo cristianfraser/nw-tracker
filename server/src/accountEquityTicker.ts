@@ -1,5 +1,4 @@
 import { dbStateMemo } from "./dbStateMemo.js";
-import { equityMarketKind } from "./equityQuote.js";
 import { db } from "./db.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 
@@ -109,9 +108,4 @@ export function requireEquityTicker(accountId: number): string {
 export function listDistinctEquityTickersForSync(): string[] {
   const rows = stmtDistinctTickers.all() as { t: string }[];
   return rows.map((r) => r.t.trim().toUpperCase()).filter(Boolean);
-}
-
-/** NYSE-listed symbols from `accounts.equity_ticker` (excludes BTC-USD / ETH-USD). */
-export function listNyseEquityTickersForEodSync(): string[] {
-  return listDistinctEquityTickersForSync().filter((t) => equityMarketKind(t) === "nyse");
 }

@@ -20,7 +20,6 @@ import {
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
-import { asyncHandler } from "./shared.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
@@ -178,7 +177,7 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
   });
 
   // A handler fault reaches the error middleware as a thrown error (or a rejected `prepare`).
-  router.post("/:kind", asyncHandler(async (req, res) => {
+  router.post("/:kind", async (req, res) => {
     const refuse = (status: number, body: IngestErrorBody) => void res.status(status).json(body);
     const name = String(req.params.kind);
     const jobId = requestJobId(req, res);
@@ -229,7 +228,7 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       if (!(err instanceof IngestRefusal)) throw err;
       refuse(422, { error: err.code, message: err.message });
     }
-  }));
+  });
 
   app.use(INGEST_API_PATH, router);
 }

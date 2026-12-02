@@ -47,7 +47,7 @@ export function parseSiiUfYearHtml(html: string, year: number): Map<string, numb
 }
 
 /** One year's SII table (`uf{year}.htm`) → YYYY-MM-DD → CLP per UF. */
-export async function fetchSiiUfYear(year: number): Promise<Map<string, number>> {
+async function fetchSiiUfYear(year: number): Promise<Map<string, number>> {
   const url = `${SII_UF_BASE}/uf${year}.htm`;
   const res = await fetchOutboundText({ label: `sii_uf:${year}`, url, userAgent: SII_USER_AGENT, decode: "latin1" });
   if (!res.ok) throw new Error(`SII UF ${year}: HTTP ${res.status} ${url}`);

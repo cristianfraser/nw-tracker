@@ -53,3 +53,6 @@ __pycache__/
 # Live-database copies parked by a machine move (personal data)
 server/data/*.moved-to-*
 ingest/python/.scrapling-venv
+
+# TypeScript incremental build state
+*.tsbuildinfo

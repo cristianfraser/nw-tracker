@@ -43,9 +43,6 @@ export type PanelAccountType = (typeof PANEL_ACCOUNT_TYPE_LIST)[number];
 /** Rename / move body (`PATCH /api/accounts/:id`). */
 export type PanelAccountUpdateBody = PanelAccountUpdate;
 
-/** The terms of an option contract account (`option_contracts`); the server derives the OCC symbol and the name. */
-export type PanelOptionContractInput = NonNullable<PanelAccountCreateBody["account"]["option"]>;
-
 /** The panel's create body as its request schema reads it (`nw-tracker-contracts/requests/accounts`). */
 export type PanelAccountCreateBody = PanelAccountCreate;
 

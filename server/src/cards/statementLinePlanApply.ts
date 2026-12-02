@@ -204,17 +204,6 @@ export function resolveStatementPlanAmbiguity(plan: CardStatementLinePlan, where
   return { plan: { ...plan, ambiguous: [] }, unpaired };
 }
 
-/** Applies `plan` (planned for `statements` into `accountId`, see the module doc). */
-export function applyStatementLinePlan(
-  accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  plan: CardStatementLinePlan,
-  opts?: { replaceStatementKeys?: ReadonlySet<string> }
-): StatementLinePlanApplyResult {
-  if (plan.ambiguous.length > 0) throw new Error(`keep-rows apply: the plan has ${plan.ambiguous.length} ambiguous outcome(s)`);
-  return withCardLineSession(accountId, "this statement import", () => applyInSession(accountId, statements, plan, opts));
-}
-
 function applyInSession(
   accountId: number,
   statements: readonly CardCanonicalStatement[],

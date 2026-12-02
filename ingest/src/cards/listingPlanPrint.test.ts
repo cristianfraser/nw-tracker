@@ -34,7 +34,6 @@ describe("listingPlanLines", () => {
           ],
           skipped: [{ row_key: "k", reason: "planted_charge", line_id: 12, plan_id: null }],
           ambiguous: [{ pass: "restatement", row_keys: ["r1", "r2"], line_ids: [13] }],
-          nudges_skipped: [],
           unpaired_line_ids: [14],
           folds: [{ from_line_id: 15, into_line_id: 16, entry: "insurance" }],
         },

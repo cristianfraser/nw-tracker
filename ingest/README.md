@@ -120,27 +120,13 @@ npm run import:racional-movements              # report only
 npm run import:racional-movements -- --apply   # write
 ```
 
-Signs in with an **e-mail, not a RUT** — the only bank here that does.
-
-**Holdings and movements come from different places**, which shapes everything else:
-
-- holdings/cash → `GET api.racional.cl/positions` (+ `/positions/buying-power`), clean JSON the
-  recorder captures like any XHR;
-- movements → **pushed over a Firestore realtime channel**, so there is no XHR to intercept. They
-  are read from the rendered list (`app-investment-movement` rows) plus, for trades, the detail
-  view — which carries units (8 decimals), price per share, commission and the order id.
-
-Reading movements from the DOM is a deliberate trade-off: more fragile than an API, but the
-alternative is reimplementing Firestore auth and channel framing for the same data.
-
-**The crawl is incremental.** The list is newest-first, so the fetcher scrolls only until it meets
-the last movement the importer recorded (`cfraser/.racional-import-state.json`, written on
-`--apply`) and then stops — a quiet day loads one screen and opens zero detail pages. With no
-watermark it walks the whole list once.
-
-Cash **deposits and withdrawals are reported but never written**: their counterpart is a real bank
-movement that arrives through the checking importer, and inventing that leg here would double-count
-it. Link them in `/panel/mirror-pairs`, as with every other historical transfer.
+Signs in with an **e-mail, not a RUT**, and a new session needs this device's passkey (the nightly
+fails naming it; run a supervised `--capture --force`). The crawl reads the app's own data (its
+server functions, recognised by shape) rather than the rendered page, opening «Movimientos» from the
+menu and each new row's detail; each read is staged as one file and sent as a `broker.movements`
+by `import:racional-movements`. The crawl is incremental: a cursor file
+(`cfraser/.racional-crawl-cursor.json`) moves only when the server applied a read. Mechanics: the
+`broker.movements` entry in `.claude/rules/ingest-sources.md`.
 
 ## Constraints worth knowing
 
@@ -233,8 +219,7 @@ it. Link them in `/panel/mirror-pairs`, as with every other historical transfer.
   The `SALDO INICIAL` row is kept apart (`saldoInicial` on each slide, since 2026-09-26): it is not a
   movement — it is the latest close's billed total, dated at that close — and the importer reads it
   as the bank's statement that the facturación closed, days before the statement e-mail.
-- **A failed nightly fetch is retried once by the hourly poll** (`check:santander-catchup`,
-  `src/santander/catchUp.ts`): only when no fetch has succeeded since the latest 22:00 slot, no
+- **A failed nightly fetch is retried once by the hourly poll** (`src/santander/catchUp.ts`): only when no fetch has succeeded since the latest 22:00 slot, no
   catch-up was tried for it, the last attempt is 35+ minutes old and the login is not latched.
 
 ## Python (card statement PDFs, inbox organizer)
@@ -260,7 +245,7 @@ sums with are `server/contracts/data/ccStatementLineRules.json`, the ones the se
 | `src/santander/run.ts` | orchestrates the four steps; each reports independently |
 | `src/santander/login.ts` | RUT + Clave Digital, bot-block detection, SPA hash routing |
 | `src/santander/cards.ts` | card movements (swiper walk, SALDO INICIAL kept apart) + statement JSON |
-| `src/santander/catchUp.ts` | whether the hourly poll retries a failed nightly fetch (`check:santander-catchup`) |
+| `src/santander/catchUp.ts` | whether the hourly poll retries a failed nightly fetch |
 | `src/network.ts` | waits for the bank's hosts before Chrome launches (post-wake network) |
 | `src/santander/checking.ts` | cuenta corriente movements `.xlsx` + cartola |
 | `src/capture.ts` | API recorder / screenshots |
@@ -269,4 +254,4 @@ sums with are `server/contracts/data/ccStatementLineRules.json`, the ones the se
 | `src/cards/` | the parsed card statements → `card.parsed_statements` (`import:cc-statements`), and the `card_statement.pdf` upload parse |
 | `src/payroll/` | the parsed payslips → `employment.payslips` (`import:payroll-liquidaciones`) |
 | `src/grocery/` | grocery receipts → `store.receipt` (`import:grocery-receipts`): the photo inbox, the staged corpus and its import stamps |
-| `python/` | the card statement PDF parser (`parse:cc-pdfs`), the cartola PDF parsers (`parse:checking-cartola-pdfs`, `parse:cuenta-vista-cartola-pdfs`), the grocery receipt parsers and their Apple Vision OCR helper (`parse:grocery-receipts`; the Swift helper compiles into `python/.ocr_bin/`), the inbox organizer (`organize:inbox`), qpdf repair / OCR (`repair:cc-pdfs-qpdf`, `restore:cc-corrupt-pdfs`), `check:cc-parse`; `npm run test:python` |
+| `python/` | the card statement PDF parser (`parse:cc-pdfs`), the cartola PDF parsers (`parse:checking-cartola-pdfs`, `parse:cuenta-vista-cartola-pdfs`), the grocery receipt parsers and their Apple Vision OCR helper (`parse:grocery-receipts`; the Swift helper compiles into `python/.ocr_bin/`), the inbox organizer (`organize:inbox`), qpdf repair / OCR (used by the parser and the organizer); `npm run test:python` |

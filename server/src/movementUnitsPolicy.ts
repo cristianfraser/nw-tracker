@@ -469,33 +469,20 @@ function validateBrokerageMovementCreate(
 
   const unitsRawEarly = parseUnitsDeltaField(body);
   const unitsProvidedEarly = unitsRawEarly !== undefined && unitsRawEarly !== null;
-  const sharePurchaseStockBuy =
-    flow_kind === "stock_buy" && unitsProvidedEarly && !unitsValueInvalid(unitsRawEarly!);
   const legacySharePurchaseCompraUsd =
     flow_kind === "fx_purchase" && unitsProvidedEarly && !unitsValueInvalid(unitsRawEarly!);
 
-  if (parsed.amount == null || parsed.amount === 0) {
-    if (!sharePurchaseStockBuy && !legacySharePurchaseCompraUsd) {
-      return { ok: false, status: 400, error: "amount (with currency) is required." };
-    }
+  if ((parsed.amount == null || parsed.amount === 0) && !legacySharePurchaseCompraUsd) {
+    return { ok: false, status: 400, error: "amount (with currency) is required." };
   }
 
   const note = typeof body.note === "string" ? body.note : body.note == null ? null : String(body.note);
 
   const unitsRaw = parseUnitsDeltaField(body);
   const unitsProvided = unitsRaw !== undefined;
-  const unitsRequired =
-    flow_kind === "stock_buy" ||
-    (flow_kind === "fx_purchase" && unitsProvided && unitsRaw !== null);
+  const unitsRequired = flow_kind === "fx_purchase" && unitsProvided && unitsRaw !== null;
 
   if (unitsRequired) {
-    if (!unitsProvided || unitsRaw === null) {
-      return {
-        ok: false,
-        status: 400,
-        error: `units_delta (or unit_amount) is required for flow_kind ${flow_kind} (${schema.unit_label}).`,
-      };
-    }
     if (unitsValueInvalid(unitsRaw)) {
       return {
         ok: false,

@@ -32,9 +32,9 @@ const MANUAL = "vitest warm in pieces";
 
 const nextMacrotask = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** The expense lines as compared: synthetic gap-mirror ids are numbered per build. */
+/** The expense lines as compared: synthetic (negative) line ids are numbered per build. */
 const linesJson = (lines: unknown) =>
-  JSON.stringify(lines).replace(/synthetic-checking-gap-mirror:\d+|"statement_line_id":-\d+/g, "~");
+  JSON.stringify(lines).replace(/"statement_line_id":-\d+/g, "~");
 
 function checkingAccountId(): number {
   return (

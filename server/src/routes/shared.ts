@@ -71,12 +71,3 @@ export function parseBody<S extends z.ZodType>(schema: S, req: express.Request):
   return r.data;
 }
 
-/**
- * Express 4 does not forward async-handler rejections to middleware; on Node ≥15 an
- * unhandled rejection kills the process. Every async route must go through this.
- */
-export const asyncHandler =
-  (fn: (req: express.Request, res: express.Response) => Promise<void>): express.RequestHandler =>
-  (req, res, next) => {
-    fn(req, res).catch(next);
-  };

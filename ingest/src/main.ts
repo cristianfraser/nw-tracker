@@ -42,17 +42,11 @@ Options:
   --force            Run despite the interval, and re-fetch documents already recorded.
 `;
 
-const RUNNERS: Record<BankName, (opts: RunOptions) => Promise<number>> = {
+const RUNNERS: Partial<Record<BankName, (opts: RunOptions) => Promise<number>>> = {
   santander: runSantander,
   racional: runRacional,
   "afp-uno": runAfpUnoCapture,
   afc: runAfcCapture,
-  metlife: async () => {
-    throw new Error("metlife has its own command — run npm run fetch:metlife -- --capture");
-  },
-  buk: async () => {
-    throw new Error("buk has no session steps — run npm run fetch:buk-payslips");
-  },
 };
 
 /** Read `--flag=a,b` into a trimmed list; empty when the flag is absent. */

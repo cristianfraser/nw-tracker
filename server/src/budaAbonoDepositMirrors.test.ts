@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { listBudaAbonosWithoutRealOutflowLink } from "./budaWallet.js";
-import { buildExpenseKey } from "./expenseKeys.js";
 import { loadDepositMatchCandidates } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
-import { deleteDepositLinks, insertDepositLink } from "./test/flowFixtures.js";
+import { deleteDepositLinks } from "./test/flowFixtures.js";
 
 const BUDA_IMPORT_KEY = "import:buda|key=buda_clp";
 
@@ -13,28 +11,6 @@ let createdBuda = false;
 let abonoId: number | null = null;
 let corrienteId: number | null = null;
 let coinId: number | null = null;
-
-function insertLink(purchaseKey: string): void {
-  insertDepositLink({
-    account_id: corrienteId!,
-    purchase_key: purchaseKey,
-    deposit_movement_id: abonoId!,
-    payment_clp: 123456,
-    amortization_clp: 123456,
-    link_source: "auto",
-  });
-}
-
-/** A checking debit's key: the real outflow a link can name. */
-function realDebitKey(): string {
-  realDebitId = Number(
-    db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -123456, 'clp', '2011-03-04', ?)`)
-      .run(corrienteId, "vitest-buda-abono-debit").lastInsertRowid
-  );
-  return buildExpenseKey({ kind: "checking_mv", movementId: realDebitId, portion: "gastos" });
-}
-let realDebitId: number | null = null;
 
 beforeAll(() => {
   corrienteId = cartolaCashAccountIdOptional("cuenta_corriente");
@@ -85,22 +61,11 @@ afterAll(() => {
     deleteDepositLinks("deposit_movement_id = ?", abonoId);
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(abonoId);
   }
-  if (realDebitId != null) db.prepare(`DELETE FROM movements WHERE id = ?`).run(realDebitId);
   if (coinId != null) {
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(coinId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(coinId);
   }
   if (createdBuda && budaId != null) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(budaId);
-});
-
-describe("listBudaAbonosWithoutRealOutflowLink", () => {
-  it("names an abono until a real checking debit is linked to it", () => {
-    if (abonoId == null) return;
-    expect(listBudaAbonosWithoutRealOutflowLink().has(abonoId)).toBe(true);
-    insertLink(realDebitKey());
-    expect(listBudaAbonosWithoutRealOutflowLink().has(abonoId)).toBe(false);
-    deleteDepositLinks("deposit_movement_id = ?", abonoId);
-  });
 });
 
 describe("matcher deposit pool with a Buda buffer", () => {

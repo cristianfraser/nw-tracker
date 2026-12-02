@@ -175,8 +175,3 @@ function pendingFrameFx(ymd: string, now: Date, head: ObservadoRow): ObservadoFr
   // Unreachable while the staleness guard holds (the walk passes head.date within the bound).
   return { clp_per_usd: head.clp_per_usd, source: "carry", as_of: head.date };
 }
-
-/** Chile calendar day of `now` — the day whose window a live proxy reads. */
-export function observadoFrameTodayYmd(now: Date = new Date()): string {
-  return chileWallClockAt(now).ymd;
-}

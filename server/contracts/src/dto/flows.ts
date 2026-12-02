@@ -691,7 +691,7 @@ export interface ExpenseDepositLinkDto {
   carrying_clp: number; // convention-ok: a mortgage cuota as the lender bills it, in pesos
   depto_cuota: string | null;
   depto_occurred_on: string | null;
-  link_source: "auto" | "manual" | "synthetic";
+  link_source: "auto" | "manual";
 }
 
 export type FlowCcExpenseCategoryChartPoint = {

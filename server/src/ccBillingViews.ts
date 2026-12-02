@@ -1680,21 +1680,12 @@ export function facturacionPayByIsoResolver(
 }
 
 /**
- * The rate a facturación's lines in `currency` show at: its row's entry `rate_clp`, so its expense
- * lines add up to the row. A month the table has no row for yet (the open month before any bucket
- * lands in it, while a stale bucket's leftovers already belong to it) gets the rate its open row
- * would carry. Throws on a card that never billed in the currency (it has no rate).
+ * The rate a facturación's lines in `currency` show at, with its source (paid, live, pay_by): its
+ * row's entry `rate_clp`, so its expense lines add up to the row. A month the table has no row for
+ * yet (the open month before any bucket lands in it, while a stale bucket's leftovers already
+ * belong to it) gets the rate its open row would carry. Throws on a card that never billed in the
+ * currency (it has no rate).
  */
-export function facturacionStreamRateResolver(
-  accountId: number,
-  currency: string,
-  facturaciones: readonly CcFacturacionRow[]
-): (billingMonth: string) => number {
-  const resolve = facturacionStreamRateWithSourceResolver(accountId, currency, facturaciones);
-  return (billingMonth) => resolve(billingMonth).frame_per_unit;
-}
-
-/** {@link facturacionStreamRateResolver} with the rate's source (paid, live, pay_by), for a line's converted amount. */
 export function facturacionStreamRateWithSourceResolver(
   accountId: number,
   currency: string,

@@ -145,7 +145,7 @@ function normalizeObs(body: GetSeriesBody): BcentralObs[] {
   return Array.isArray(raw) ? raw : [raw];
 }
 
-export async function fetchBcentralSeries(
+async function fetchBcentralSeries(
   creds: BcentralCredentials,
   timeseries: string,
   firstdate: string,

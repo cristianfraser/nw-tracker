@@ -55,7 +55,7 @@ export type FixtureDepositLink = {
   deposit_movement_id: number;
   payment_clp: number;
   amortization_clp: number;
-  link_source: "auto" | "manual" | "synthetic";
+  link_source: "auto" | "manual";
   depto_cuota?: string | null;
   depto_occurred_on?: string | null;
 };

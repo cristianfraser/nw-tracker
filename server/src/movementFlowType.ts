@@ -21,7 +21,7 @@ export const FLOW_KIND_PREPAGO_PARCIAL_HIPOTECARIO = "prepago_parcial_hipotecari
  * Card → own cash account load (a MACH top-up paid with the card): the card leg is inert, as for
  * `pago_tarjeta` — card flows come from statement evidence — and the cash leg is its deposit.
  */
-export const FLOW_KIND_CARGA_TARJETA = "carga_tarjeta" as const;
+const FLOW_KIND_CARGA_TARJETA = "carga_tarjeta" as const;
 /**
  * AFP fund switch: a transfer between two cuota accounts carrying both counts — the cuotas
  * sold on the from-leg (`units_delta`) and the cuotas bought on the to-leg

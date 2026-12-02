@@ -187,20 +187,6 @@ export function buildPlaceholderDashboardBundle(
   };
 }
 
-/** Exact chart skeleton extracted from a loaded bundle (written back into the nav-snapshot cache). */
-export function chartShapeFromLoadedDashboardBundle(
-  bundle: DashboardBundle
-): DashboardChartShape | undefined {
-  const overview = bundle.ts?.overview;
-  if (!overview?.points.length) return undefined;
-  const firstDate = overview.points[0]?.as_of_date;
-  return {
-    first_month: typeof firstDate === "string" ? firstDate : null,
-    overview_lines: overview.lines,
-    has_perf_sections: Boolean(bundle.inversionesPerf?.points.length),
-  };
-}
-
 /**
  * The home strip before its bundle: the zero strip of `buildPlaceholderNavStripDash` plus a
  * dashboard row for every account leaf of the nav tree (the net-worth tree and every main root,

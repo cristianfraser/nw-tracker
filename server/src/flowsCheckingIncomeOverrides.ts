@@ -24,10 +24,6 @@ export { CHECKING_INCOME_KINDS };
  */
 export type CheckingIncomeKind = (typeof CHECKING_INCOME_KINDS)[number];
 
-export function isCheckingIncomeKind(value: unknown): value is CheckingIncomeKind {
-  return typeof value === "string" && (CHECKING_INCOME_KINDS as readonly string[]).includes(value);
-}
-
 type OverrideRow = {
   movement_id: number;
   is_excluded: number;

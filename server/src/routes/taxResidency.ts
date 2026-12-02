@@ -7,7 +7,7 @@ import {
   TaxResidencyInputError,
   type TaxResidencyPeriod,
 } from "../taxResidency.js";
-import { asyncHandler, parseBody } from "./shared.js";
+import { parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
 import { taxResidencyDeclareSchema } from "nw-tracker-contracts/requests/dashboard";
 
@@ -18,9 +18,9 @@ function periodDto(p: TaxResidencyPeriod) {
 export function registerTaxResidencyRoutes(app: express.Express): void {
   app.get(
     "/api/tax-residency",
-    asyncHandler(async (_req, res) => {
+    async (_req, res) => {
       res.json({ periods: listTaxResidencyPeriods().map(periodDto) });
-    })
+    }
   );
 
   app.post(
@@ -46,7 +46,7 @@ export function registerTaxResidencyRoutes(app: express.Express): void {
 
   app.delete(
     "/api/tax-residency/:id",
-    asyncHandler(async (req, res) => {
+    async (req, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         res.status(400).json({ error: "invalid id" });
@@ -57,6 +57,6 @@ export function registerTaxResidencyRoutes(app: express.Express): void {
         return;
       }
       res.status(204).end();
-    })
+    }
   );
 }

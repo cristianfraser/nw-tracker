@@ -6,8 +6,6 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "../db.js";
-import { resolveExpenseKey } from "./flowKeyResolve.js";
-import { flowIdForKey } from "./flowIdentity.js";
 import { keyedRowsSql, keyTarget, TARGET_WHERE, targetParams } from "./flowKeyedAssignments.js";
 
 /** The rows as `cc_expense_unique_purchases` held them: `purchase_key`, `account_id`, `category_id`. */
@@ -24,14 +22,6 @@ export function getFlowCategory(
   return dbHandle
     .prepare(`SELECT category_id FROM flow_categories WHERE ${TARGET_WHERE} AND account_id = ?`)
     .get(...targetParams(at), accountId) as { category_id: number | null } | undefined;
-}
-
-/** True when a key names a row today (or a flow answers to it). */
-export function expenseKeyNamesRow(purchaseKey: string, dbHandle: Database = db): boolean {
-  if (flowIdForKey(purchaseKey, dbHandle) != null) return true;
-  const resolved = resolveExpenseKey(dbHandle, purchaseKey);
-  if (!resolved) throw new Error(`not an expense purchase key: «${purchaseKey}»`);
-  return resolved.rows.length > 0;
 }
 
 /**
@@ -61,15 +51,6 @@ export function putFlowCategory(
       )
       .run(...targetParams(at), accountId, categoryId).changes > 0
   );
-}
-
-/** Sets the category of an existing «Único» row (nothing when there is none). */
-export function updateFlowCategory(accountId: number, purchaseKey: string, categoryId: number | null, dbHandle: Database = db): void {
-  const at = keyTarget(purchaseKey, false, dbHandle);
-  if (!at) return;
-  dbHandle
-    .prepare(`UPDATE flow_categories SET category_id = ? WHERE ${TARGET_WHERE} AND account_id = ?`)
-    .run(categoryId, ...targetParams(at), accountId);
 }
 
 /** Deletes the «Único» row of the purchase a key names under `accountId`; returns whether one went. */

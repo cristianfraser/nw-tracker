@@ -6,13 +6,6 @@
  * short names by kind slug — «spy», «risky norris», «apv-a-fintual»).
  */
 
-export type AccountRowProfileFields = {
-  /** The account page draws a Rentabilidad table (the server computes `period_returns` for it). */
-  has_period_returns: boolean;
-  /** A property's loan (the mortgage whose balance its net equity is net of); null otherwise. */
-  loan_account_id: number | null;
-};
-
 /** Property kinds whose net equity is net of a loan (`loanAccountIdOfProperty`). */
 export function isPropertyKind(kind: string): boolean {
   return kind === "property" || kind === "real_estate";

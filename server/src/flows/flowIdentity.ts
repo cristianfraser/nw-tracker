@@ -9,17 +9,11 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "../db.js";
-import { expenseKeySql } from "../expenseKeys.js";
 import { expenseKeyParts, resolveExpenseKey, type FlowSourceRow } from "./flowKeyResolve.js";
 import { carryFlowFirstSeen, flowArrival, olderArrival, setFlowArrival } from "./flowFirstSeen.js";
 import { carryFlowEventTime } from "./flowEventTimes.js";
 
 export { expenseKeyParts };
-
-/** The expense key an assignment row stands for: its flow's key, the deposit portion, the piece. */
-export function flowAssignmentKeySql(flowAlias: string, portionCol: string | null, pieceCol: string | null): string {
-  return expenseKeySql(`${flowAlias}.legacy_key`, portionCol, pieceCol);
-}
 
 /** A movement's flow (every movement has one: migration 279 and its triggers). */
 export function movementFlowId(movementId: number, dbHandle: Database = db): number {

@@ -131,8 +131,6 @@ export const AUSTIN: CityCostOfLiving = {
   },
 };
 
-export const CITIES: Record<CityKey, CityCostOfLiving> = { santiago: SANTIAGO, austin: AUSTIN };
-
 /** Σ of a city's drawn baselines: the basket two cities are compared by. */
 export function drawnBasketTotal(city: CityCostOfLiving): number {
   return Object.values(city.rows).reduce((a, r) => a + (r && r.paidAs === "drawn" ? r.baseline : 0), 0);

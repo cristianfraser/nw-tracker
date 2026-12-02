@@ -37,7 +37,7 @@ import { buildCheckingStatement, isCheckingPageAccount } from "../checkingStatem
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
 import { creditCardGroupLedgerResponse } from "../creditCardGroupLedger.js";
 import { mortgageGroupLedgerResponse } from "../mortgageGroupLedger.js";
-import { asyncHandler, accountIdFromReq, parseBody, queryChoice } from "./shared.js";
+import { accountIdFromReq, parseBody, queryChoice } from "./shared.js";
 import { HOME_CURRENCY, requestDisplayUnit } from "../displayUnits.js";
 
 /**
@@ -53,7 +53,7 @@ function accountLedgerCurrency(accountId: number): string | null {
 }
 
 export function registerAccountsRoutes(app: express.Express): void {
-app.get("/api/accounts", asyncHandler(async (req, res) => {
+app.get("/api/accounts", async (req, res) => {
   const portfolioGroupSlug =
     typeof req.query.portfolio_group === "string" ? req.query.portfolio_group.trim() : "";
   if (portfolioGroupSlug) {
@@ -87,7 +87,7 @@ app.get("/api/accounts", asyncHandler(async (req, res) => {
       ledger_currency: accountLedgerCurrency(r.id),
     })),
   });
-}));
+});
 
 app.post("/api/accounts", writeHandler(async (req, res) => {
   // The panel's create names the account's type under `account`; without it, a bare account.
@@ -294,7 +294,7 @@ app.get("/api/portfolio-groups/:slug/mortgage-ledger", (req, res) => {
   res.json(mortgageGroupLedgerResponse(slug, loanAccountId));
 });
 
-app.get("/api/accounts/:id/detail-bundle", asyncHandler(async (req, res) => {
+app.get("/api/accounts/:id/detail-bundle", async (req, res) => {
   const id = accountIdFromReq(req);
   if (!Number.isFinite(id) || id <= 0) {
     res.status(400).json({ error: "invalid account id" });
@@ -311,7 +311,7 @@ app.get("/api/accounts/:id/detail-bundle", asyncHandler(async (req, res) => {
     return;
   }
   res.json(payload);
-}));
+});
 
 /**
  * `?benchmark=<slug>&unit=<core currency>`: the mortgage payments list's prepaid-vs-invested block

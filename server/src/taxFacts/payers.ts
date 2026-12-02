@@ -26,9 +26,6 @@ export const US_BANK_ISSUERS: readonly string[] = [DEMO_US_BANK_ISSUER];
 /** Brokers domiciled abroad, by `broker_cash` broker slug. */
 export const FOREIGN_BROKER_COUNTRY: Readonly<Record<string, TaxCountry>> = { ibkr: "US" };
 
-/** The brokers {@link FOREIGN_BROKER_COUNTRY} lists: what the F22 has always called its foreign brokers. */
-export const FOREIGN_BROKERS: readonly string[] = Object.keys(FOREIGN_BROKER_COUNTRY);
-
 export type AccountPayer =
   | { kind: "broker"; broker: string; currency: string; country: TaxCountry }
   | { kind: "bank"; issuer: string; currency: string; country: TaxCountry };

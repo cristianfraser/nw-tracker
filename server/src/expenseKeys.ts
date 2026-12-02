@@ -16,7 +16,6 @@
  * - `line-fallback:missing:<line id>` — a line id that no longer exists (never matches a line).
  * - `checking-cartola:<account>:<period>:<day>:<pesos>:<cartola index>[:deposit]` — a cartola row.
  * - `checking-mv:<movement>[:deposit]` — any other checking movement (daily listing, mail-built rows).
- * - `synthetic-checking-gap-mirror:<mirror id>` — the line a checking gap mirror renders as.
  * - `manual:<expense entry id>`, `payslip:<payslip line id>`.
  * - `installment:<plan id>` — a card plan not from a statement (hand-entered, converted from a line,
  *   written from the card feed), by its id: only its id tells it apart from an identical purchase.
@@ -56,7 +55,6 @@ export type ExpenseKey =
       portion: CheckingPortion;
     }
   | { kind: "checking_mv"; movementId: number; portion: CheckingPortion }
-  | { kind: "gap_mirror"; mirrorId: number }
   | { kind: "manual"; entryId: number }
   | { kind: "payslip"; lineId: number }
   | { kind: "annulment"; annulledPurchaseId: number }
@@ -77,7 +75,6 @@ export const EXPENSE_KEY_PREFIXES = {
   line_fallback: "line-fallback:",
   checking_cartola: "checking-cartola:",
   checking_mv: "checking-mv:",
-  gap_mirror: "synthetic-checking-gap-mirror:",
   manual: "manual:",
   payslip: "payslip:",
   annulment: "annulled:",
@@ -135,8 +132,6 @@ export function buildExpenseKey(key: ExpenseKey): string {
       );
     case "checking_mv":
       return `${PREFIX.checking_mv}${key.movementId}${depositSuffix(key.portion)}`;
-    case "gap_mirror":
-      return `${PREFIX.gap_mirror}${key.mirrorId}`;
     case "manual":
       return `${PREFIX.manual}${key.entryId}`;
     case "payslip":
@@ -222,7 +217,7 @@ function parseCheckingCartola(rest: string): ExpenseKey | null {
   };
 }
 
-function parseIdKey<K extends "installment" | "line" | "gap_mirror" | "manual" | "payslip" | "annulment">(
+function parseIdKey<K extends "installment" | "line" | "manual" | "payslip" | "annulment">(
   kind: K,
   rest: string
 ): ExpenseKey | null {
@@ -233,8 +228,6 @@ function parseIdKey<K extends "installment" | "line" | "gap_mirror" | "manual" |
       return { kind, purchaseId: id };
     case "line":
       return { kind, lineId: id };
-    case "gap_mirror":
-      return { kind, mirrorId: id };
     case "manual":
       return { kind, entryId: id };
     case "payslip":
@@ -265,7 +258,6 @@ function parseBaseExpenseKey(text: string): ExpenseKey | null {
     const movementId = positiveInt(body);
     return movementId == null ? null : { kind: "checking_mv", movementId, portion };
   }
-  if (text.startsWith(PREFIX.gap_mirror)) return parseIdKey("gap_mirror", text.slice(PREFIX.gap_mirror.length));
   if (text.startsWith(PREFIX.manual)) return parseIdKey("manual", text.slice(PREFIX.manual.length));
   if (text.startsWith(PREFIX.payslip)) return parseIdKey("payslip", text.slice(PREFIX.payslip.length));
   if (text.startsWith(PREFIX.annulment)) return parseIdKey("annulment", text.slice(PREFIX.annulment.length));
@@ -284,13 +276,6 @@ export function parseExpenseKey(text: string): ExpenseKey | null {
     return seq == null || base == null ? null : { kind: "split", base, seq };
   }
   return parseBaseExpenseKey(text);
-}
-
-/** {@link parseExpenseKey}, throwing on text that is not a key. */
-export function requireExpenseKey(text: string): ExpenseKey {
-  const key = parseExpenseKey(text);
-  if (key == null) throw new Error(`not an expense purchase key: «${text}»`);
-  return key;
 }
 
 /** The key's family, or null when the text is not a key. */

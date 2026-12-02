@@ -150,9 +150,6 @@ function rowsForBaseKey(dbi: DatabaseType, key: ExpenseKey): FlowSourceRow[] {
       if (cartola && cartolaKeyParts(cartola, minorDigitsReader(dbi)) != null) return [];
       return [{ table: "movements", id: m.id }];
     }
-    case "gap_mirror":
-      // The synthetic mirrors were retired (migration 294): a mirror key names nothing.
-      return [];
     case "manual":
       return (
         dbi.prepare(`SELECT id FROM expense_entries WHERE id = ? AND expense_account_id IS NULL`).all(key.entryId) as { id: number }[]

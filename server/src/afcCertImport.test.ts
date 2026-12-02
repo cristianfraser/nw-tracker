@@ -155,12 +155,9 @@ describe("AFC ledger rebuild (test DB)", () => {
        ON CONFLICT(series_key, day) DO UPDATE SET unit_value = excluded.unit_value, note = excluded.note`
     );
     for (const d of PX_DAYS) ins.run(AFC_CIC_SERIES_KEY, d, PX);
-    // Excel-era rows: a contribution the certificate supersedes, and a non-contribution row.
+    // A withdrawal the certificate does not print.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 22000, 'clp', '2099-02-28', 'import:excel|afc-flow|vitest')`
-    ).run(accountId);
-    db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -60000, 'clp', '2099-12-15', 'import:excel|afc-flow|vitest retiro')`
+      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -60000, 'clp', '2099-12-15', 'vitest retiro')`
     ).run(accountId);
   });
 
@@ -183,12 +180,6 @@ describe("AFC ledger rebuild (test DB)", () => {
       ["insert", 0.75],
       ["insert", 0.25],
     ]);
-    expect(plan.excel_contribution_rows.map((m) => m.amount)).toEqual([22000]);
-    expect(plan.excel_other_rows.map((m) => m.amount)).toEqual([-60000]);
-
-    // The import leaves the excel-era rows alone: clear the contribution row so the account holds
-    // the certificate's rows alone.
-    for (const m of plan.excel_contribution_rows) db.prepare(`DELETE FROM movements WHERE id = ?`).run(m.id);
     const r = applyAfcCertImport(plan);
     expect(r).toEqual({ inserted: 4, units_updated: 0, mismatches: 0 });
     const rows = db
@@ -213,7 +204,6 @@ describe("AFC ledger rebuild (test DB)", () => {
 
     const again = planAfcCertImport(accountId, cert);
     expect(again.items.every((i) => i.status === "unchanged")).toBe(true);
-    expect(again.excel_contribution_rows).toEqual([]);
 
     // A changed printed amount is a mismatch, never an overwrite.
     const changed = certWithChangedLeg();

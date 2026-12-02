@@ -40,12 +40,6 @@ export function resolvePurchaseKeyForGastosLine(
       line.checking_purchase_portion === "deposit" ? "deposit" : "gastos"
     );
   }
-  if (line.source === "checking" && line.statement_line_id < 0) {
-    // checking_gap_deposit_mirrors row id, encoded as a negative statement_line_id by
-    // flowsCheckingGapDepositMirrors.ts. Real checking lines always carry a positive
-    // movements.id, so this convention is unambiguous.
-    return buildExpenseKey({ kind: "gap_mirror", mirrorId: -line.statement_line_id });
-  }
   if (line.statement_line_id > 0) {
     return resolveCcExpensePurchaseKey(line.statement_line_id);
   }

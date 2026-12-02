@@ -43,7 +43,6 @@ import {
   RecurringPaymentInputError,
 } from "../upcomingPayments.js";
 import {
-  asyncHandler,
   isKnownClassTabGroup,
   accountIdFromReq,
   parseBody,
@@ -54,13 +53,13 @@ import { recurringPaymentCreateSchema } from "nw-tracker-contracts/requests/dash
 import { requestDisplayUnit } from "../displayUnits.js";
 
 export function registerDashboardRoutes(app: express.Express): void {
-app.get("/api/dashboard/nav-snapshot", asyncHandler(async (req, res) => {
+app.get("/api/dashboard/nav-snapshot", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/dashboard/nav-snapshot" });
   res.json(await buildDashboardNavSnapshot(unit));
-}));
+});
 
 /** Group, Pasivos and account nav strip: account rows, card metrics, the value map. */
-app.get("/api/dashboard/nav-context", asyncHandler(async (req, res) => {
+app.get("/api/dashboard/nav-context", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/dashboard/nav-context" });
   const root = typeof req.query.root === "string" ? req.query.root.trim() : "";
   if (!root) {
@@ -68,20 +67,20 @@ app.get("/api/dashboard/nav-context", asyncHandler(async (req, res) => {
     return;
   }
   res.json(await buildDashboardNavContext(unit, root));
-}));
+});
 
 /** Home dashboard: one response (dash + valuation TS + FX + group perf). */
-app.get("/api/dashboard/page-bundle", asyncHandler(async (req, res) => {
+app.get("/api/dashboard/page-bundle", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/dashboard/page-bundle" });
   res.json(await buildDashboardPageBundle(unit));
-}));
+});
 
 /**
  * Daily series for one group page (`portfolio_group`, incl. liabilities/CC issuer tabs) or
  * one account (`account_id`): per-session bucket points + per-account chart lines for the
  * day period view (chart + detalle por día). Fetched lazily while the D toggle is active.
  */
-app.get("/api/daily-series", asyncHandler(async (req, res) => {
+app.get("/api/daily-series", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/daily-series" });
   // Calendar days back from today; 0 = since portfolio start ("total" range).
   const days = req.query.days != null ? Number(req.query.days) : OVERVIEW_DAILY_DEFAULT_DAYS;
@@ -122,10 +121,10 @@ app.get("/api/daily-series", asyncHandler(async (req, res) => {
     return;
   }
   res.json(accountDailySeriesResponse(row, unit, days, wantPerfLevels));
-}));
+});
 
 /** Daily net-worth series (one point per NYSE session) for the day period view. */
-app.get("/api/dashboard/overview-daily", asyncHandler(async (req, res) => {
+app.get("/api/dashboard/overview-daily", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/dashboard/overview-daily" });
   const days = req.query.days != null ? Number(req.query.days) : OVERVIEW_DAILY_DEFAULT_DAYS;
   if (!Number.isInteger(days) || days < 0 || days > DAILY_SERIES_MAX_DAYS) {
@@ -133,7 +132,7 @@ app.get("/api/dashboard/overview-daily", asyncHandler(async (req, res) => {
     return;
   }
   res.json(getDashboardOverviewDaily(unit, days));
-}));
+});
 
 /**
  * Valuation time series: main dashboard (no `portfolio_group`) or a group page (`portfolio_group=<slug>`).

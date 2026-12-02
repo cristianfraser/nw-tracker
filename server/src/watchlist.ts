@@ -76,6 +76,9 @@ const BUILTIN_INSTRUMENTS: {
   hasBackingData?: () => boolean;
   /** Marquee chip on first insert (default on); the rates page reads `show_in_rates` instead. */
   show_in_marquee?: 0 | 1;
+  /** Rates-page chart on first insert (default off), with its title (default: an equity's label). */
+  show_in_rates?: 0 | 1;
+  rates_chart_title?: string;
 }[] = [
   {
     slug: "uf",
@@ -119,6 +122,8 @@ const BUILTIN_INSTRUMENTS: {
     kind: "fund_unit",
     series_key: "afp_uno_cuota_a",
     hasBackingData: () => fundSeriesHasData("afp_uno_cuota_a"),
+    show_in_rates: 1,
+    rates_chart_title: "UNO-A",
   },
   {
     // AFC Fondo de Cesantía (CIC) valor cuota — rates page only: the marquee client renders a
@@ -131,15 +136,8 @@ const BUILTIN_INSTRUMENTS: {
     series_key: "afc_cic",
     hasBackingData: () => fundSeriesHasData("afc_cic"),
     show_in_marquee: 0,
-  },
-  {
-    slug: "fintual_risky_norris",
-    label: "Risky Norris",
-    label_i18n_key: null,
-    sort_order: 40,
-    kind: "fund_unit",
-    series_key: "fintual_risky_norris",
-    hasBackingData: () => fundSeriesHasData("fintual_risky_norris"),
+    show_in_rates: 1,
+    rates_chart_title: "AFC CIC",
   },
   {
     slug: "fintual_risky_norris_proxy",
@@ -174,7 +172,7 @@ const stmtInsert = db.prepare(
   `INSERT INTO market_display_series (
      slug, label, label_i18n_key, sort_order, kind, series_key,
      show_in_marquee, show_in_rates, rates_chart_title, source
-   ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 
 const stmtUpdateMarquee = db.prepare(
@@ -234,21 +232,6 @@ export function listWatchlistCryptoTickersForEodSync(): string[] {
   return listWatchlistEquitySeriesKeys().filter((t) => equityMarketKind(t) === "crypto24");
 }
 
-/** Drop legacy rates-only AFP UNO row; UNO-A carries marquee + rates. */
-function consolidateAfpUnoDisplaySeries(): void {
-  db.prepare(`DELETE FROM market_display_series WHERE slug = 'afp_uno_rates'`).run();
-  db.prepare(
-    `UPDATE market_display_series
-     SET show_in_rates = 1, rates_chart_title = 'UNO-A'
-     WHERE slug = 'afp_uno_cuota_a'`
-  ).run();
-  db.prepare(
-    `UPDATE market_display_series
-     SET show_in_rates = 1, rates_chart_title = 'AFC CIC'
-     WHERE slug = 'afc_cic'`
-  ).run();
-}
-
 /** Idempotent sync of builtin + account instruments into market_display_series. */
 export function syncWatchlistFromApp(): void {
   db.transaction(() => {
@@ -265,7 +248,8 @@ export function syncWatchlistFromApp(): void {
           b.kind,
           b.series_key,
           b.show_in_marquee ?? 1,
-          b.kind === "equity" ? b.label : null,
+          b.show_in_rates ?? 0,
+          b.rates_chart_title ?? (b.kind === "equity" ? b.label : null),
           "builtin"
         );
       }
@@ -283,6 +267,7 @@ export function syncWatchlistFromApp(): void {
         "equity",
         ticker,
         1,
+        0,
         ticker,
         "account"
       );
@@ -300,9 +285,6 @@ export function syncWatchlistFromApp(): void {
            AND upper(series_key) NOT IN (${placeholders})`
       ).run(...accountTickers);
     }
-
-    // After the UNO-A builtin may have just been inserted, stamp its rates flag / title in the same sync.
-    consolidateAfpUnoDisplaySeries();
   })();
 }
 
@@ -426,7 +408,7 @@ export function addManualWatchlistTicker(
         )
         .get() as { m: number }).m ?? 0;
     registerInstrument(ticker, facts, source);
-    stmtInsert.run(slug, ticker, null, maxSort + 10, "equity", ticker, 1, ticker, "manual");
+    stmtInsert.run(slug, ticker, null, maxSort + 10, "equity", ticker, 1, 0, ticker, "manual");
   })();
   // Missing EOD for new tickers surfaces as natural stocks_nyse / crypto_eod stale — no userForcedStale pin.
   notifyGlobalSyncScheduler();

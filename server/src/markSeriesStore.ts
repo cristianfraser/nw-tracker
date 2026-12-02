@@ -98,8 +98,3 @@ export function declareAccountsTrimmedTogether(name: string, members: () => read
 export function accountGroupsTrimmedTogether(): (readonly number[])[] {
   return [...trimmedTogether.values()].map((members) => members());
 }
-
-/** @internal Test hook. */
-export function markSeriesStoreSize(): number {
-  return store.size;
-}

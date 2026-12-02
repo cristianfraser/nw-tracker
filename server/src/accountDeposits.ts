@@ -432,10 +432,6 @@ export function getStateContributionInflowEventsForAccount(accountId: number): D
   return flows.map(({ occurred_on, amt }) => ({ occurred_on, amt }));
 }
 
-export function totalStateContributionsClpForAccount(accountId: number): number {
-  return getStateContributionInflowEventsForAccount(accountId).reduce((s, e) => s + e.amt, 0);
-}
-
 /** Σ of a display-dated timeline: as-of-now like the balances — a row the bank posts after
  *  today is already dated today by `buildMergedDepositMap`, so nothing is held back. */
 function sumDepositEvents(events: DepositInflowEvent[]): number {

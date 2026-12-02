@@ -80,8 +80,7 @@ the other in the same edit.
 
 An unhandled async rejection in a route handler must become an error response, not a
 process death. (In this repo: Express 5 forwards a rejected async handler to the error
-middleware by itself, and a terminal error middleware turns route throws into JSON 500s;
-`asyncHandler` in `server/src/routes/shared.ts` is a leftover that new routes do not need.)
+middleware by itself, and a terminal error middleware turns route throws into JSON 500s.)
 
 ## Git commits
 

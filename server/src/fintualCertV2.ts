@@ -17,8 +17,6 @@ export const FINTUAL_CERT_V2_ACCOUNT_NAMES: Record<string, string> = byKey((g) =
 export const FINTUAL_CERT_V2_CATEGORY_SLUG: Record<string, string> = byKey((g) => g.categorySlug);
 export const FINTUAL_CERT_V2_SERIES_KEY: Record<string, string> = byKey((g) => g.seriesKey);
 
-export const FINTUAL_CERT_V2_TRACKED_NOTES = new Set(Object.keys(FINTUAL_CERT_V2_ACCOUNT_NAMES));
-
 export function assetGroupIdForFintualCertV2Notes(importNotes: string): number {
   const leafSlug = fintualGoalByImportKey(importNotes)?.apvLeafSlug;
   if (leafSlug) {

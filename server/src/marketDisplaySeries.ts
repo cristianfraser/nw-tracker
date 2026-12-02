@@ -155,10 +155,7 @@ export function getMarketTickerPayloadFromDb(
         uno_a = tickerValue(watchlistStatsForRow(row, now, unit));
         continue;
       }
-      if (
-        row.series_key === "fintual_risky_norris" ||
-        row.series_key === "fintual_cert_risky_norris"
-      ) {
+      if (row.series_key === "fintual_cert_risky_norris") {
         risky_norris = tickerValue(watchlistStatsForRow(row, now, unit));
         continue;
       }

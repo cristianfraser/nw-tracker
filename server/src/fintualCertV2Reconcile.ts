@@ -297,15 +297,6 @@ export function cleanupUnreconciledFintualCertFundUnits(
   return removed;
 }
 
-/** Goal id from evening poll row (v2 map or legacy matched notes). */
-export function fintualGoalIdFromPollRow(goal: {
-  id: number | string;
-  name: string;
-  matchedNotes: string | null;
-}): string {
-  return String(goal.id);
-}
-
 export function fintualGoalsNavFromResolution(
   resolution: { goalsApiNavClp: number } | undefined,
   goalNavClp: number

@@ -31,8 +31,6 @@ import { equityCloseEod, equityMarketKind, equityQuoteCurrency } from "./equityQ
 import { sumUnitsThroughDate } from "./movementTransfer.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 
-export const STOCK_SPLIT_FLOW_KIND = "stock_split" as const;
-
 export type EquitySplitSource = "yahoo" | "broker" | "manual";
 
 export type EquitySplit = {

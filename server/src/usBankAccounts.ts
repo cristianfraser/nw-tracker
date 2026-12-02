@@ -5,19 +5,8 @@
  * line 2b of the 1040 (`us1040/draft.ts`) and «otras rentas de fuente extranjera» on the F22
  * (`f22/foreignIncome.ts`). Never a name match.
  */
-import { db } from "./db.js";
 import { interestFacts } from "./taxFacts/interest.js";
-import { isUsBankDollarPayer, US_BANK_ISSUERS } from "./taxFacts/payers.js";
-
-const issuerPlaceholders = () => US_BANK_ISSUERS.map(() => "?").join(", ");
-
-/** Every dollar account declared at a US bank, ascending by id (empty without one). */
-export function usBankDollarAccountIds(): number[] {
-  const rows = db
-    .prepare(`SELECT DISTINCT account_id FROM bank_account_numbers WHERE currency = 'usd' AND issuer IN (${issuerPlaceholders()}) ORDER BY account_id`)
-    .all(...US_BANK_ISSUERS) as { account_id: number }[];
-  return rows.map((r) => r.account_id);
-}
+import { isUsBankDollarPayer } from "./taxFacts/payers.js";
 
 export type UsBankInterestLine = { date: string; movementId: number; accountId: number; usd: number };
 export type UsBankInterest = { lines: UsBankInterestLine[]; usd: number };

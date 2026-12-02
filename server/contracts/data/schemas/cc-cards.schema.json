@@ -13,14 +13,6 @@
         "type": "string"
       }
     },
-    "superseded_master_notes": {
-      "default": [],
-      "description": "`accounts.import_key` of superseded card masters kept out of group totals. Server.",
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
     "multicard_marker_tokens": {
       "default": [],
       "description": "Statement-text tokens marking multi-card Santander layouts (`XXXX-<last4>`). Server and parser.",

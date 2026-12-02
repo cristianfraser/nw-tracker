@@ -18,15 +18,6 @@ import {
  * purchase date; those go as plain lines (the server skips them as installment overlaps).
  */
 
-/** One `movimiento` row, exactly as the bank answers it. */
-export type LiderMovementRow = {
-  descripcion: string;
-  fecha: string;
-  monto: number | string;
-  tipo: string;
-  cuota: string;
-};
-
 export type LiderMovementList = { movimiento: unknown[] };
 
 /** `consultasaldos`, verbatim. */

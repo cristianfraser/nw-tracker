@@ -87,11 +87,6 @@ export function equityAccountDisposalFacts(
   });
 }
 
-/** Every equity disposal of the window (all {@link equityLotAccounts}, or those trading in `currency`). */
-export function equityDisposalFacts(window: DateWindow, opts: { method: TaxLotMethod; currency?: string }): DisposalFact[] {
-  return equityAccountDisposalFacts(window, { ...opts, accounts: equityLotAccounts() }).flatMap((a) => a.disposals);
-}
-
 /** The coin accounts (the exchange's coins, funded from its peso wallet), by id, with their ticker. */
 export function cryptoLotAccounts(): { accountId: number; coin: string }[] {
   const stmt = db.prepare(`SELECT equity_ticker FROM accounts WHERE id = ?`);

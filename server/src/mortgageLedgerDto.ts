@@ -104,7 +104,6 @@ export function mortgageLedgerMetaDto(m: DeptoMortgageCsvMeta): AccountMortgageL
     pie_pay: m.pie_clp,
     pie_loan: m.pie_uf,
     row_count: m.row_count,
-    csv_path: m.csv_path,
   };
 }
 

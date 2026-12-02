@@ -133,7 +133,7 @@ async function snapshotPayloads(): Promise<Map<string, string>> {
   // The card ledgers price an unpaid facturación's dollars at the live rate.
   for (const id of listCreditCardMasterAccountIds()) out.set(`cc_ledger|${id}`, JSON.stringify(creditCardInstallmentsResponse(id)));
   out.set("cc_ledger|liabilities", JSON.stringify(creditCardGroupLedgerResponse("liabilities", "clp")));
-  // The synthetic gap-mirror ids are numbered per build; the lines are the comparison.
+  // Synthetic (negative) line ids are numbered per build; the lines are the comparison.
   out.set(
     "expenses",
     JSON.stringify({
@@ -141,7 +141,7 @@ async function snapshotPayloads(): Promise<Map<string, string>> {
       uncategorized: cachedFlowsExpenseLinesList("clp", { kind: "uncategorized", include_pre_tax: false }),
       deposit_matched: cachedFlowsExpenseLinesList("clp", { kind: "deposit_matched", include_pre_tax: true }),
       financing: cachedFlowsExpensesFinancingCandidates("clp"),
-    }).replace(/synthetic-checking-gap-mirror:\d+|"statement_line_id":-\d+/g, "~")
+    }).replace(/"statement_line_id":-\d+/g, "~")
   );
   return out;
 }

@@ -12,11 +12,8 @@ import {
   partialMovementNote,
   type PartialBankMovement,
 } from "./checkingPartialMovementsImport.js";
-import { applyForwardPostedRedates, planForwardPostedRedates } from "./forwardPostedCheckingRedate.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 import { bankPostedOn, occurredOnBasis } from "./movementBankPostings.js";
-import { insertBankPesoMovement } from "./movementWrites.js";
-import { dailyListingFacts } from "./movementListingFacts.js";
 
 // Santander's bank day ends at 14:00: a movement after the cutoff is listed under the next
 // workday. The listing is stored on the day it was read, the bank's day kept as posting day.
@@ -166,57 +163,6 @@ describe("a recent-movements row the bank dated after the day the listing was re
     expect(err).toBeInstanceOf(IngestRefusal);
     expect((err as IngestRefusal).code).toBe("missing_fetched_at");
     expect(stored(checkingId(), row("1801-03-16", -1, "x"))).toBeUndefined();
-  });
-});
-
-describe("re-dating rows stored before the fetch-day rule", () => {
-  it("re-dates a daily row and a cartola row from the earliest listing that showed them", () => {
-    cleanup();
-    const account = checkingId();
-    const daily = row("1801-06-11", -3_000, "daily stored on bank day");
-    const replaced = row("1801-06-12", -4_000, "replaced by cartola");
-    const cartola: ParsedCheckingCartola = {
-      source_file: `${PREFIX}-cartola-06.xlsx`,
-      period_month: "1801-06",
-      period_from: "1801-06-01",
-      period_to: "1801-06-30",
-      saldo_inicial_clp: 50_000,
-      saldo_final_clp: 46_000,
-      movements: [{ occurred_on: "1801-06-12", amount_clp: -4_000, branch: "Agustinas", description: replaced.description, document_no: "" }],
-      skipped: [],
-      notes: [],
-    };
-    try {
-      importCheckingCartola(account, withAgreeingBalances(account, cartola));
-      // As the import stored it before the rule: on the bank's day (written after the cartola,
-      // which does not list it, so the cartola's balances hold).
-      for (const mv of [daily]) {
-        insertBankPesoMovement({ accountId: account, amount: mv.amount_clp, occurredOn: mv.occurred_on, note: partialMovementNote(mv), flowKind: null, listed: dailyListingFacts(mv) });
-      }
-      const listings = [
-        // A later listing alone would not prove an earlier read; the earliest decides.
-        { source: "late", account_id: account, fetched_at: readOnChileDay("1801-06-13").fetchedAt, rows: [daily, replaced] },
-        { source: "early", account_id: account, fetched_at: readOnChileDay("1801-06-10").fetchedAt, rows: [daily] },
-        { source: "early-2", account_id: account, fetched_at: readOnChileDay("1801-06-11").fetchedAt, rows: [replaced] },
-      ];
-      const plan = planForwardPostedRedates(listings);
-      expect(plan.redates.map((r) => [r.row_kind, r.bank_date, r.new_occurred_on, r.evidence])).toEqual([
-        ["daily_listing", "1801-06-11", "1801-06-10", "early"],
-        ["cartola", "1801-06-12", "1801-06-11", "early-2"],
-      ]);
-      applyForwardPostedRedates(plan.redates);
-      const d = stored(account, daily)!;
-      expect(d.occurred_on).toBe("1801-06-10");
-      expect(bankPostedOn(d.id, account)).toBe("1801-06-11");
-      expect(occurredOnBasis(d.id, account)).toBe("fetch");
-      // Applied once: a second plan finds nothing left to move.
-      const again = planForwardPostedRedates(listings);
-      expect(again.redates).toEqual([]);
-      expect(again.skipped.map((s) => s.reason)).toEqual(["already_redated", "already_redated"]);
-    } finally {
-      db.prepare(`DELETE FROM movements WHERE account_id = ? AND note LIKE ?`).run(account, `import:cartola|1801-06|%`);
-      db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ? AND period_month = '1801-06'`).run(account);
-    }
   });
 });
 

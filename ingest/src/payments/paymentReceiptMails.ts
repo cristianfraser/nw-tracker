@@ -765,7 +765,3 @@ export const PAYMENT_PROCESSORS: readonly PaymentProcessor[] = [
   ...TICKET_PROCESSORS,
   ...VEHICLE_PERMIT_PROCESSORS,
 ];
-
-export function decodePaymentReceiptMail(processor: PaymentProcessor, mail: ArchivedMail): ProcessorReceipt | null {
-  return processor.decode(mail);
-}

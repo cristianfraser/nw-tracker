@@ -64,7 +64,6 @@ describe("mortgage ledger payload", () => {
       pie_clp: 30_000_000,
       pie_uf: 1000,
       row_count: 3,
-      csv_path: "x",
     });
     expect(meta).toEqual({
       loan_currency: DEPTO_LOAN_CURRENCY,
@@ -74,7 +73,6 @@ describe("mortgage ledger payload", () => {
       pie_pay: 30_000_000,
       pie_loan: 1000,
       row_count: 3,
-      csv_path: "x",
     });
     const scenario = paymentScenarioRowDto({
       occurred_on: "2031-04-11",

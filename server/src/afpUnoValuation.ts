@@ -2,7 +2,6 @@ import { assertValuationCurrency } from "./valuationValue.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 import { transferLegUnitsThroughDate } from "./movementTransfer.js";
 import { cuotaLedgerSeriesKeyForAccount, isCuotaLedgerKindSlug } from "./cuotaLedgerAccounts.js";
 import { assertFundSeriesClp, fundUnitRowOnOrBeforeForDisplay } from "./fundUnitDaily.js";
@@ -143,32 +142,6 @@ export function revalueAfpAccountFromCuotas(opts: {
   }
 
   return { updated, skipped, lines };
-}
-
-/** Mark-to-market AFP on Chile “today” (or `asOfYmd`) using latest valor cuota on or before that date. */
-export function upsertAfpSpotValuation(opts: {
-  accountId: number;
-  asOfYmd?: string;
-  seriesKey?: string;
-  dryRun: boolean;
-}): { as_of_date: string; value_clp: number; units: number; px: number } | null {
-  const seriesKey = opts.seriesKey ?? AFP_UNO_CUOTA_SERIES_KEY;
-  const asOf = opts.asOfYmd ?? chileCalendarTodayYmd();
-  const px = latestFundUnitClpOnOrBefore(seriesKey, asOf);
-  const units = afpCuotasCumulativeThroughDate(opts.accountId, asOf);
-  if (px == null || units <= 0) return null;
-  const value_clp = Math.round(units * px * 100) / 100;
-  if (!opts.dryRun) {
-    db.prepare(
-      `INSERT INTO valuations (account_id, as_of_date, value, currency, units_snapshot)
-       VALUES (?, ?, ?, 'clp', ?)
-       ON CONFLICT(account_id, as_of_date) DO UPDATE SET
-         value = excluded.value,
-         currency = excluded.currency,
-         units_snapshot = excluded.units_snapshot`
-    ).run(opts.accountId, asOf, value_clp, units);
-  }
-  return { as_of_date: asOf, value_clp, units, px };
 }
 
 /**

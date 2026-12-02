@@ -13,7 +13,7 @@ import { buildLiabilitiesGlance } from "../liabilitiesGlance.js";
 import { buildRealEstateGroupGlance } from "../realEstateGroupGlance.js";
 import { requestDisplayUnit } from "../displayUnits.js";
 import { timeHeavyAsync } from "../heavyWork.js";
-import { accountIdFromReq, asyncHandler } from "./shared.js";
+import { accountIdFromReq } from "./shared.js";
 
 export function registerMortgageRoutes(app: express.Express): void {
   // UF-timing reminder for the CC-paid Depto mortgage cuota (global toast). Cheap indexed
@@ -23,7 +23,7 @@ export function registerMortgageRoutes(app: express.Express): void {
   });
 
 // The mortgage group page (`mortgageGroupGlance.ts`): every loan of the group, summed in `unit`.
-app.get("/api/portfolio-groups/:slug/mortgage-glance", asyncHandler(async (req, res) => {
+app.get("/api/portfolio-groups/:slug/mortgage-glance", async (req, res) => {
   const slug = String(req.params.slug ?? "").trim();
   const unit = requestDisplayUnit(req.query, { surface: "/api/portfolio-groups/:slug/mortgage-glance" });
   const payload = await timeHeavyAsync(`mortgage.group_glance ${slug} ${unit}`, () => buildMortgageGroupGlance(slug, unit));
@@ -32,11 +32,11 @@ app.get("/api/portfolio-groups/:slug/mortgage-glance", asyncHandler(async (req, 
     return;
   }
   res.json(payload);
-}));
+});
 
 // The real-estate group page (`realEstateGroupGlance.ts`): every property's own page block, one
 // passed through or several added up in `unit`.
-app.get("/api/portfolio-groups/:slug/real-estate-glance", asyncHandler(async (req, res) => {
+app.get("/api/portfolio-groups/:slug/real-estate-glance", async (req, res) => {
   const slug = String(req.params.slug ?? "").trim();
   const unit = requestDisplayUnit(req.query, { surface: "/api/portfolio-groups/:slug/real-estate-glance" });
   const payload = await timeHeavyAsync(`real_estate.group_glance ${slug} ${unit}`, () => buildRealEstateGroupGlance(slug, unit));
@@ -45,10 +45,10 @@ app.get("/api/portfolio-groups/:slug/real-estate-glance", asyncHandler(async (re
     return;
   }
   res.json(payload);
-}));
+});
 
 // The Liabilities page (`liabilitiesGlance.ts`): the card and mortgage groups' totals in `unit`.
-app.get("/api/portfolio-groups/:slug/liabilities-glance", asyncHandler(async (req, res) => {
+app.get("/api/portfolio-groups/:slug/liabilities-glance", async (req, res) => {
   const slug = String(req.params.slug ?? "").trim();
   const unit = requestDisplayUnit(req.query, { surface: "/api/portfolio-groups/:slug/liabilities-glance" });
   const payload = await timeHeavyAsync(`liabilities.glance ${slug} ${unit}`, () => buildLiabilitiesGlance(slug, unit));
@@ -57,7 +57,7 @@ app.get("/api/portfolio-groups/:slug/liabilities-glance", asyncHandler(async (re
     return;
   }
   res.json(payload);
-}));
+});
 
 // `?benchmark=<slug>&unit=`: the merged payments list's prepaid-vs-invested column (`null`: no
 // payment above the minimum). Apart from the page payload, as on the loan page.

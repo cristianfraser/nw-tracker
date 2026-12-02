@@ -1,5 +1,3 @@
-import { monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
-
 /** Chile wall clock (America/Santiago) for sync scheduling. */
 export type ChileWallClock = {
   ymd: string;
@@ -168,15 +166,4 @@ export function chileCalendarTodayYmd(): string {
   const ymd = `${y}-${m}-${d}`;
   todayYmdCache = { atSecond, ymd };
   return ymd;
-}
-
-/**
- * Calendar month-end `YYYY-MM-DD` for the month containing Chile `today`, when that day is still in the future
- * (e.g. today `2026-05-14` → `2026-05-31`). Used to prune placeholder valuations that would otherwise
- * sort after mid-month Fintual snapshots.
- */
-export function chileFutureMonthEndPlaceholderYmd(): string | null {
-  const t = chileCalendarTodayYmd();
-  const me = monthEndUtcYmd(monthKeyFromYmd(t));
-  return me > t ? me : null;
 }

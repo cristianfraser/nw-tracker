@@ -415,7 +415,6 @@ export const api = {
     j<{
       account_id: number;
       category_slug: string | null;
-      document_imports: { type: string; labelKey: string; accept: string }[];
       supports_cc_web_paste: boolean;
       supports_cc_statement_pdf: boolean;
       supports_checking_recent_xlsx: boolean;
@@ -456,12 +455,6 @@ export const api = {
       `/api/accounts/${id}/imports/checking-cartola-xlsx`,
       form
     );
-  },
-  importAccountDocument: (id: string | number, type: string, file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("type", type);
-    return jForm<Record<string, unknown>>(`/api/accounts/${id}/imports/document`, form);
   },
   groupConsolidatedTables: (slug: string, unit: DisplayUnit) => {
     const q = new URLSearchParams();

@@ -102,13 +102,10 @@ from cc_pdf_qpdf import (  # noqa: E402
 
 CFRASER = REPO_ROOT / "cfraser"
 INBOX_DIR = CFRASER / "inbox"
-LEGACY_INBOX_DIR = CFRASER / "pdfs"
 
 
 def resolve_inbox_dir() -> Path:
-    if INBOX_DIR.is_dir():
-        return INBOX_DIR
-    return LEGACY_INBOX_DIR
+    return INBOX_DIR
 
 
 CC_DIR = CFRASER / "credit-card-statements"

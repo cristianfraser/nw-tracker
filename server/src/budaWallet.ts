@@ -1,5 +1,3 @@
-import { db } from "./db.js";
-import { EXPENSE_KEY_PREFIXES } from "./expenseKeys.js";
 import {
   NET_WORTH_CAPITAL_RETURN_MAX_DAY_GAP,
   ledgerCapitalReturnMatchesTiming,
@@ -9,37 +7,8 @@ import {
   type DepositMatchCandidate,
 } from "./checkingCartolaLoaders.js";
 import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
-import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
-import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 
 export { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda };
-
-/**
- * Buda abono deposits with no real checking outflow linked to them. The sync runs after the auto and
- * asserted link passes, so a link from any real line (a cartola debit, never a synthetic mirror line)
- * already names the transfer that funded the abono.
- */
-export function listBudaAbonosWithoutRealOutflowLink(): Set<number> {
-  const budaId = loadBudaBufferAccountId();
-  if (budaId == null) return new Set();
-  const rows = db
-    .prepare(
-      `SELECT m.id FROM movements m
-       WHERE m.account_id = ? AND m.note = 'import:buda|abono' AND ${MOVEMENT_CLP_LEG_SQL} > 0
-         AND NOT EXISTS (
-           SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l
-           WHERE l.deposit_movement_id = m.id
-             AND l.link_source IN ('auto', 'manual')
-             AND substr(l.purchase_key, 1, ?) != ?)`
-    )
-    .all(
-      budaId,
-      EXPENSE_KEY_PREFIXES.gap_mirror.length,
-      EXPENSE_KEY_PREFIXES.gap_mirror
-    ) as { id: number }[];
-  return new Set(rows.map((r) => r.id));
-}
-
 
 /**
  * Checking inflow that is a Buda buffer withdrawal (retiro) returning to checking. Buda pays out

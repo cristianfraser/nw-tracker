@@ -180,12 +180,6 @@ export function repairMisplacedOpenWebPasteBuckets(accountId: number): CcOpenWeb
   return { lines_moved: linesMoved, target_billing_month: openBm };
 }
 
-export type CcOpenBucketMoveResult = {
-  moved: number;
-  /** Bucket months the moved lines came from. */
-  from_billing_months: string[];
-};
-
 /** Move the given open-bucket lines into `targetBillingMonth`'s bucket of each line's currency (created on demand). */
 export function moveOpenBucketLinesToBillingMonth(
   accountId: number,

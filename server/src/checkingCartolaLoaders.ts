@@ -366,18 +366,6 @@ export function loadAfpRetiroOutflowCandidates(): DepositMatchCandidate[] {
   return loadNetWorthCapitalOutflowCandidates().filter((c) => c.category_slug === "afp");
 }
 
-export function fondoReservaAccountId(): number | null {
-  const row = db
-    .prepare(
-      `SELECT a.id FROM accounts a
-       JOIN asset_groups g ON g.id = a.asset_group_id
-       WHERE g.slug = 'fondo_reserva' OR g.slug LIKE '%__fondo_reserva'
-       LIMIT 1`
-    )
-    .get() as { id: number } | undefined;
-  return row?.id ?? null;
-}
-
 /**
  * A transfer leg whose other endpoint is a checking account is already paired with its checking
  * outflow: the transfer row IS that outflow (a mirror-merged or hand-entered transfer). No

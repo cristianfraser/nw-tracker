@@ -222,29 +222,6 @@ export function autoMatchCategorySlugForAllocations(
   return autoMatchCategorySlugForDeposit(allocations[0]!.deposit);
 }
 
-export function resolveAutoMatchCategorySlugForCheckingWithdrawal(
-  withdrawal: { occurred_on: string; amount_clp: number; description?: string },
-  deposits: readonly DepositMatchCandidate[],
-  withdrawalAccountId: number
-): string | null {
-  const description = withdrawal.description ?? "";
-  if (isCheckingCorrienteVistaTraspasoOutflow(description)) {
-    return CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG;
-  }
-  if (!checkingWithdrawalMayAutoMatchDeposit(description)) return null;
-  const split = splitCheckingWithdrawalAgainstDeposits(withdrawal, deposits, {
-    splittablePool: createSplittableInternalTransferPool(deposits),
-    usedDepositKeys: new Set<string>(),
-    withdrawalAccountId,
-    withdrawalCategorySlug: checkingGastosAccountCategorySlug(withdrawalAccountId),
-  });
-  if (split.internalClp > 0) {
-    return autoMatchCategorySlugForAllocations(split.internalMatchedDeposits);
-  }
-  if (split.investmentDeposit != null) return DEPOSITS_CC_EXPENSE_SLUG;
-  return null;
-}
-
 /**
  * Cash accounts whose inflows are month-end aggregates (no exact transfer dates). Same kinds as
  * the canonical {@link MONTH_PRECISION_ACCOUNT_KIND_SLUGS}, re-exported here under the deposit

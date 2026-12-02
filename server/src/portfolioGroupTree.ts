@@ -44,11 +44,6 @@ export function leafPortfolioGroupSlugByAccountIds(
   return out;
 }
 
-/** The portfolio group slug that lists this account (nav leaf bucket). */
-export function leafPortfolioGroupSlugForAccount(accountId: number): string | null {
-  return leafGroupOfAccount(accountId)?.slug ?? null;
-}
-
 /** The nav leaf's kind (`acciones`, `afp_afc`, …), else the account's own behaviour kind. */
 export function kindSlugForAccount(accountId: number): string | null {
   const k = leafGroupOfAccount(accountId)?.kindSlug;
@@ -102,10 +97,6 @@ export function isInvestmentPerformanceAccount(accountId: number): boolean {
 /** The net-worth bucket an account sits in (nearest `nw_bucket` ancestor of its nav leaf). */
 export function dashboardBucketSlugForAccountId(accountId: number): string | null {
   return bucketOfAccount(accountId);
-}
-
-export function portfolioGroupIdForAccount(accountId: number): number | null {
-  return leafGroupOfAccount(accountId)?.id ?? null;
 }
 
 /** True when the portfolio group holds any group-like item (sub-buckets / linked groups). */

@@ -29,9 +29,6 @@ export function listingPlanLines(card: CardDetails): string[] {
     for (const a of plan.ambiguous) {
       out.push(`AMBIGUOUS (${a.pass}): row(s) ${a.row_keys.join(", ")} vs line(s) ${a.line_ids.join(", ") || "—"} — nothing paired, rows written`);
     }
-    for (const n of plan.nudges_skipped) {
-      out.push(`first-cuota nudge skipped: line ${n.line_id} is on the flow of plans ${n.plan_ids.join(", ")}`);
-    }
     for (const u of plan.unproved_same_amount ?? []) {
       out.push(`unproved listing: a row written beside line(s) ${u.line_ids.join(", ")} of its amount under another name`);
     }

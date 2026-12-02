@@ -25,10 +25,6 @@ export const FLOW_PART_KINDS = {
 
 export type FlowPartKind = keyof typeof FLOW_PART_KINDS;
 
-export function isFlowPartKind(value: unknown): value is FlowPartKind {
-  return typeof value === "string" && Object.hasOwn(FLOW_PART_KINDS, value);
-}
-
 /** SQL list of the kinds, for a CHECK constraint. */
 export const FLOW_PART_KINDS_SQL = Object.keys(FLOW_PART_KINDS)
   .map((k) => `'${k}'`)

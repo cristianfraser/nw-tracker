@@ -8,7 +8,7 @@
  * removes when it settles a line into its plan.
  *
  * Views (the audit's numbering): 1 debt events ({@link debtEventLines}, {@link planPurchaseEvents}),
- * 2 billed and open-cycle lines ({@link billedOneShotLines}, {@link linesOfClose},
+ * 2 billed and open-cycle lines ({@link billedOneShotLines},
  * {@link linesOfStatement}, {@link openCycleCuotaPurchaseLines}), 3 expense evidence
  * ({@link expenseEvidenceLines}), 4 plans ({@link planRows}, {@link ledgerPlans},
  * {@link ledgerPlanCuotas}, {@link planPrintedCuotaLines}, {@link lineForPayment} — the plan ↔ line
@@ -1268,19 +1268,6 @@ export function billedOneShotLines(accountId: number, statementDate: string): Bi
     .all(accountId, statementDate) as BilledLine[];
   const superseded = supersededOneShotLineIds(accountId);
   return rows.filter((r) => !superseded.has(r.id) && !isInstallmentContractSummaryMerchant(r.merchant));
-}
-
-/** Every line (cuotas included) of the card's statements of this close, as stored. */
-export function linesOfClose(accountId: number, statementDate: string): BilledLine[] {
-  return db
-    .prepare(
-      `SELECT l.id, l.kind, l.merchant, l.installment_flag, s.currency AS statement_currency,
-              l.amount, l.currency, l.cuota_amount
-       FROM cc_statement_lines l
-       JOIN cc_statements s ON s.id = l.statement_id
-       WHERE s.account_id = ? AND s.statement_date = ?`
-    )
-    .all(accountId, statementDate) as BilledLine[];
 }
 
 /**

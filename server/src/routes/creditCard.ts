@@ -20,9 +20,7 @@ import {
   parseCreditCardConfigPatch,
 } from "../ccAccountConfig.js";
 import { loadCreditCardBillingConfig } from "../cards/config.js";
-import { documentImportSpecsForAccount } from "../accountDocumentRegistry.js";
 import {
-  importAccountDocument,
   importCcStatementPdfUpload,
   importCcWebPaste,
   importCuentaVistaWebPaste,
@@ -133,7 +131,6 @@ app.get("/api/accounts/:id/import-specs", (req, res) => {
   res.json({
     account_id: id,
     bucket_slug: bucketSlug,
-    document_imports: documentImportSpecsForAccount(id),
     supports_cc_web_paste: bucketKind === "credit_card",
     supports_cc_statement_pdf: bucketKind === "credit_card",
     supports_checking_recent_xlsx: bucketKind === "cuenta_corriente",
@@ -234,27 +231,6 @@ app.post(
     const replaceMonth =
       typeof req.query.replaceMonth === "string" ? req.query.replaceMonth : undefined;
     res.json(await importCheckingCartolaXlsx(id, f.buffer, f.originalname, { replaceMonth }));
-  })
-);
-
-app.post(
-  "/api/accounts/:id/imports/document",
-  uploadSingle("file") as unknown as express.RequestHandler,
-  writeHandler((req, res) => {
-    const id = accountIdFromReq(req);
-    const f = req.file;
-    const type = typeof req.body?.type === "string" ? req.body.type : "";
-    if (!f) {
-      res.status(400).json({ error: "file is required" });
-      return;
-    }
-    if (!type) {
-      res.status(400).json({ error: "type is required" });
-      return;
-    }
-    res.json(
-      importAccountDocument(id, type as "afp_uno_cert", f.buffer, f.originalname, f.mimetype)
-    );
   })
 );
 

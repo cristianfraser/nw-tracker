@@ -51,11 +51,6 @@ export function isJobKind(kind: string): kind is JobKind {
   return Object.hasOwn(JOB_KINDS, kind);
 }
 
-export function jobKindDefinition(kind: string): JobKindDefinition {
-  if (!isJobKind(kind)) throw new Error(`Unknown job kind: ${kind}`);
-  return JOB_KINDS[kind];
-}
-
 /** The ingest run kind a job is, or null for a job that is not an ingest run. */
 export function ingestRunKindOfJob(kind: string): IngestRunKind | null {
   return isJobKind(kind) ? JOB_KINDS[kind].ingest : null;

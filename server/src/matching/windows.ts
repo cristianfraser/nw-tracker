@@ -357,8 +357,3 @@ export const MATCH_WINDOWS = {
 } as const satisfies Record<string, MatchWindow>;
 
 export type MatchRelation = keyof typeof MATCH_WINDOWS;
-
-/** The window of a relation, typed as a plain `MatchWindow`. */
-export function matchWindow(relation: MatchRelation): MatchWindow {
-  return MATCH_WINDOWS[relation];
-}

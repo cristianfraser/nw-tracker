@@ -198,12 +198,6 @@ const CHAIN_CARD_RULES: Readonly<Record<string, ChainCardRule>> = {
   },
 };
 
-/** The card master a chain's receipts can write movements on; null for items-only chains. */
-export function chainCardMasterAccountId(chain: string): number | null {
-  const rule = CHAIN_CARD_RULES[chain];
-  return rule ? rule.master_account_id() : null;
-}
-
 function cardPaidClp(parsed: ParsedReceipt, rule: ChainCardRule | undefined): number {
   if (!rule) return 0;
   return parsed.payments

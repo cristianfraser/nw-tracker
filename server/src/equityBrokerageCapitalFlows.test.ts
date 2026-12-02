@@ -126,22 +126,6 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(divId);
   });
 
-  it("throws on any row using the retired dividend_usd kind", () => {
-    if (!stockId) return;
-    const divId = Number(
-      db
-        .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, 1.7, 'usd', '2026-02-05', ?, 'dividend_usd', 0.01)`
-        )
-        .run(stockId, `${FIXTURE_NOTE}|retired-drip`).lastInsertRowid
-    );
-
-    expect(() => loadEquityBrokerageCapitalInflowEvents([stockId])).toThrow(/retired dividend_usd/);
-
-    db.prepare(`DELETE FROM movements WHERE id = ?`).run(divId);
-  });
-
   function insertWire(clp: number, usd: number, note: string): number {
     // Legacy shape was a single-leg compra row on the USD account carrying both legs; the
     // new schema CHECK forbids the counter pair on single-leg rows (and migration 169

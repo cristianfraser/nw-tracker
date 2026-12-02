@@ -62,9 +62,6 @@ export function cartolaListingFacts(periodMonth: string, mv: ParsedCheckingMovem
   };
 }
 
-/** The bank-document kinds whose evidence states listing facts. */
-export const LISTED_SOURCE_KINDS = ["cartola", "daily_listing"] as const;
-
 /**
  * Writes a bank row's listing facts onto its evidence. Throws when the row has no cartola or
  * daily-listing evidence (its note does not name a bank document) or the day is not ISO.

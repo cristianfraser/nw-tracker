@@ -16,7 +16,7 @@ import {
   searchWatchlistSymbols,
   WatchlistSymbolLookupError,
 } from "../watchlist.js";
-import { asyncHandler, parseBody } from "./shared.js";
+import { parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
 import { ensureCacheFresh, invalidateMarketDataAggregations } from "../cacheRegistry.js";
 import { listEquitySplits, recordEquitySplit } from "../equitySplits.js";
@@ -168,7 +168,7 @@ app.patch("/api/watchlist/:id", writeHandler((req, res) => {
 // The two Yahoo calls on a request path: the user's own typing and add, never a display read.
 app.get(
   "/api/watchlist/search",
-  asyncHandler(async (req, res) => {
+  async (req, res) => {
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
     if (!q) {
       res.json({ results: [] });
@@ -179,7 +179,7 @@ app.get(
     } catch (e) {
       res.status(502).json({ error: e instanceof Error ? e.message : "watchlist_search_failed" });
     }
-  })
+  }
 );
 
 // A malformed symbol is an `InputError` → 400, one already listed → 409; a symbol Yahoo does not

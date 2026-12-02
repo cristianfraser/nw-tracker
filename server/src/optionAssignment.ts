@@ -147,17 +147,9 @@ export function assignOptionContract(input: OptionAssignmentInput): OptionAssign
 
 export type OptionAssignmentLink = { id: number; option_movement_id: number; stock_movement_id: number };
 
-const stmtLinkByOption = db.prepare(
-  `SELECT id, option_movement_id, stock_movement_id FROM option_assignments WHERE option_movement_id = ?`
-);
 const stmtLinkByStock = db.prepare(
   `SELECT id, option_movement_id, stock_movement_id FROM option_assignments WHERE stock_movement_id = ?`
 );
-
-/** The assignment an `option_assign` row belongs to (null for an unlinked row). */
-export function optionAssignmentForOptionMovement(movementId: number): OptionAssignmentLink | null {
-  return (stmtLinkByOption.get(movementId) as OptionAssignmentLink | undefined) ?? null;
-}
 
 /** The assignment a share leg settled (null for an ordinary trade). */
 export function optionAssignmentForStockMovement(movementId: number): OptionAssignmentLink | null {

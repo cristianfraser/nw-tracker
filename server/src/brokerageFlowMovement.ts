@@ -27,10 +27,6 @@ export const OPTION_CONTRACT_FLOW_KINDS = [...OPTION_TRANSFER_FLOW_KINDS, "optio
 
 /** Every brokerage flow kind the movement validator accepts. */
 export const BROKERAGE_FLOW_KINDS = [...STOCK_ACCOUNT_FLOW_KINDS, ...OPTION_UNITS_FLOW_KINDS] as const;
-// `dividend_usd` (single-leg DRIP: dividend + reinvested units on one row) was retired
-// 2026-08-02 — every dividend is a `dividend_payout` transfer, reinvestments are separate
-// `stock_buy` transfers (repair-drip-dividend-splits.ts). Zero rows remain; the loader
-// fail-fasts if one reappears (`assertNoDividendUsdRows` in equityBrokerageCapitalFlows).
 
 export type BrokerageFlowKind = (typeof BROKERAGE_FLOW_KINDS)[number];
 

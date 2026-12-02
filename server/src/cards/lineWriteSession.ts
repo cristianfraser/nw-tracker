@@ -42,11 +42,6 @@ function requireFrame(): CardLineWriteFrame {
   return frame;
 }
 
-/** Whether a card-line write is open on the account. */
-export function cardLineSessionOpen(accountId: number): boolean {
-  return sessions.has(accountId);
-}
-
 /** Throws unless a card-line write is open on the account (a raw step called outside the funnel). */
 export function requireCardLineSession(accountId: number, step: string): void {
   if (!sessions.has(accountId)) {
@@ -137,8 +132,6 @@ export type CardLinePlan = {
     lineStays?: boolean;
   }[];
 };
-
-export const EMPTY_CARD_LINE_PLAN: CardLinePlan = { deleteLineIds: [] };
 
 /** A document line, as a plan names it: the statement row it goes on, the statement, the line and its stored dedupe key. */
 export type CardDocumentLine = {

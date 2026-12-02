@@ -98,8 +98,6 @@ export interface AccountMortgageLedgerMeta {
   pie_pay: number | null;
   pie_loan: number | null;
   row_count: number;
-  /** Import provenance label (not a runtime file path). */
-  csv_path: string;
 }
 
 export type DeptoPaymentScenarioTerm = 30 | 25 | 20 | 15 | 12 | 10 | 5 | "max";

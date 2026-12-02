@@ -372,7 +372,6 @@ export function useAccountImportSlots(
     supports_checking_recent_xlsx?: boolean;
     supports_checking_cartola_xlsx?: boolean;
     supports_cuenta_vista_web_paste?: boolean;
-    document_imports?: { type: string; labelKey: string; accept: string }[];
   } | null,
   t: (key: string) => string
 ): ImportSlot[] {
@@ -428,15 +427,6 @@ export function useAccountImportSlots(
       accept: ".xlsx,.xls",
       submitLabel: t("accountDetail.import.submit"),
       onSubmit: (file) => api.importCheckingCartolaXlsx(accountId, file),
-    });
-  }
-  for (const doc of specs.document_imports ?? []) {
-    slots.push({
-      kind: "file",
-      label: t(doc.labelKey),
-      accept: doc.accept,
-      submitLabel: t("accountDetail.import.submit"),
-      onSubmit: (file) => api.importAccountDocument(accountId, doc.type, file),
     });
   }
   return slots;

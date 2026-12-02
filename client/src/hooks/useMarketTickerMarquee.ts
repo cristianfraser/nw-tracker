@@ -142,7 +142,7 @@ function buildItemsFromSeriesConfig(
       });
       continue;
     }
-    if (row.kind === "fund_unit" && row.series_key === "fintual_risky_norris" && payload.risky_norris != null) {
+    if (row.kind === "fund_unit" && row.slug === "fintual_risky_norris" && payload.risky_norris != null) {
       items.push({
         kind: "risky_norris",
         label: seriesLabel(row, labels),

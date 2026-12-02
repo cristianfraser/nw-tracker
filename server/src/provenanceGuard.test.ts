@@ -25,7 +25,7 @@ const RULES: { name: string; pattern: RegExp; allowedIn: readonly string[] }[] =
   {
     name: "purchase key spelled by hand (use expenseKeys.ts)",
     pattern:
-      /(startsWith|endsWith)\(\s*["'`](installment-h|installment-pr|installment|line-pr|line|line-fallback|checking-mv|checking-cartola|manual|payslip|synthetic-checking-gap-mirror):|[`"']#split:|`(installment-h|installment-pr|line-pr|line-fallback|checking-mv|checking-cartola|payslip|synthetic-checking-gap-mirror):\$\{/,
+      /(startsWith|endsWith)\(\s*["'`](installment-h|installment-pr|installment|line-pr|line|line-fallback|checking-mv|checking-cartola|manual|payslip):|[`"']#split:|`(installment-h|installment-pr|line-pr|line-fallback|checking-mv|checking-cartola|payslip):\$\{/,
     // Migration hooks are frozen: they spell keys as they were when the migration was written.
     allowedIn: ["expenseKeys.ts", "expenseKeyLegacyRewrite273.ts", "planKeysPerPurchase388.ts"],
   },

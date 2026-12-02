@@ -24,7 +24,6 @@ import {
 } from "./checkingPartialMovementsImport.js";
 import { parseCuentaVistaWebPasteText } from "./cuentaVistaWebPasteParse.js";
 import { createImportBatch } from "./importBatches.js";
-import type { DocumentImportType } from "./accountDocumentRegistry.js";
 
 function assertCreditCardAccount(accountId: number): void {
   const row = db
@@ -239,20 +238,5 @@ export async function importCheckingCartolaXlsx(
     throw new Error("Could not determine cartola period month from file name");
   }
   return applyCartolaUpload({ ...payload, force_reimport: opts?.replaceMonth === periodMonth }, filename);
-}
-
-/**
- * Per-account document uploads. The AFP UNO cert upload was retired 2026-07 (the cuota
- * ledger is certificate-rebuilt and maintained manually); the spec registry is empty, so
- * the client renders no upload buttons and any request lands here as unknown.
- */
-export function importAccountDocument(
-  _accountId: number,
-  type: DocumentImportType,
-  _buffer: Buffer,
-  _filename: string,
-  _mimetype: string
-): never {
-  throw new Error(`Unknown document import type: ${type}`);
 }
 

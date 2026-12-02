@@ -120,10 +120,6 @@ export type DeptoMortgageCsvMeta = {
   pie_clp: number | null;
   pie_uf: number | null;
   row_count: number;
-  csv_path: string;
-  /** Absolute path used when reading (debug / misconfigured CFRASER_CSV_DIR). */
-  csv_absolute_path?: string;
-  csv_file_exists?: boolean;
 };
 
 export function sheetRowToPaymentRow(s: DeptoMortgageSheetRow): DeptoDividendosPaymentRow {
@@ -538,7 +534,6 @@ export function mortgageMetaFromSheetRows(rows: DeptoMortgageSheetRow[]): DeptoM
     pie_clp: pie?.pago_clp ?? null,
     pie_uf: pie?.pago_uf ?? null,
     row_count: rows.length,
-    csv_path: "SQLite|depto_dividendos_sheet_rows",
   };
 }
 

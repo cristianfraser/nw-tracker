@@ -10,10 +10,9 @@
  * by the kind: foreign single-leg rows are stored positive by convention, and a CLP fee row is stored
  * negative for the balance walk — either way the fee reduces net interest here.
  */
-import { foreignCashCurrencyOf, foreignCashToClpAt } from "./foreignCashAccounts.js";
+import { foreignCashCurrencyOf } from "./foreignCashAccounts.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
-import { isClpCashAccount } from "./clpCashAccounts.js";
 import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 
 export const SAVINGS_EARNINGS_FLOW_KIND = "savings_earnings";
@@ -61,20 +60,6 @@ export function clpCashInterestClpThroughDate(
     )
     .get(accountId, asOfYmd) as { s: number };
   return row.s;
-}
-
-/** Cumulative interest through `asOfYmd` in CLP for any ledger cash account (0 for others). */
-export function cashInterestClpThroughDate(accountId: number, asOfYmd: string): number {
-  const foreign = foreignCashCurrencyOf(accountId);
-  if (foreign != null) {
-    const native = foreignCashInterestThroughDate(accountId, asOfYmd, foreign);
-    if (native === 0) return 0;
-    return foreignCashToClpAt(native, foreign, asOfYmd, `cashInterestClp:${accountId}`);
-  }
-  if (isClpCashAccount(accountId)) {
-    return clpCashInterestClpThroughDate(accountId, asOfYmd);
-  }
-  return 0;
 }
 
 /** Cumulative interest through `asOfYmd` of a foreign cash account, in its own currency (0 for others). */

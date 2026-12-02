@@ -40,32 +40,10 @@ export function isInvestmentDepositTarget(groupSlug: string): boolean {
   return isInvestmentDepositTargetGroup(groupSlug);
 }
 
-/** The owner's own transfers («<owner> - SANTANDER»): the owner's name is `owner_identity`, never a literal. */
-export function isOwnerTransferDescription(description: string): boolean {
-  return bankDescriptionPattern("owner_transfer").test(description);
-}
-/** Own Santander account transfers (not spending). */
-export const OWN_SANTANDER_TRANSFER_RE = bankDescriptionPattern("own_santander_transfer");
-/** Transfers to cuenta vista (CUENTAMATICA / vale vista), e.g. AFP 10% retiros. */
-export const CUENTA_VISTA_TRANSFER_DESC_RE = bankDescriptionPattern("cuenta_vista_transfer");
-/** Transfers to Fondo reserva (internal, not consumption). */
-export const RESERVA_TRANSFER_DESC_RE = bankDescriptionPattern("reserva_transfer");
-
-/** Direct "FINTUAL ADMINISTRADORA" wires — excluded from the gastos list outright. Kept narrow so
- *  "TRASPASO A FINTUAL" / "Transf a Fintual" stay OUT of the exclusion set and flow through the
- *  gastos matcher instead (see the excludes-internal-transfer test). */
-export const FINTUAL_TRANSFER_DESC_RE = bankDescriptionPattern("fintual_administradora");
-
 /** Any transfer mentioning Fintual (Transf a Fintual, PAC FINTUAL, FINTUAL ADMINISTRADORA, an
  *  incoming abono): investment funding or a capital return. Broader than the exclusion pattern; the
  *  deposit pairing still requires an exact amount + date match. */
 export const FINTUAL_TRANSFER_RE = bankDescriptionPattern("fintual");
-
-/** Buda.com crypto exchange wires into checking (sale proceeds, not salary / external income). */
-export const BUDA_CRYPTO_EXCHANGE_TRANSFER_RE = bankDescriptionPattern("buda_exchange");
-
-/** AFP 10% retiro proceeds wired into checking (not external income). */
-export const AFP_CHECKING_INFLOW_DESC_RE = bankDescriptionPattern("afp_inflow");
 
 /** Employer payroll deposits (REMUNERACION) — real income even when swept to vista same day. */
 export const PAYROLL_REMUNERACION_INFLOW_RE = bankDescriptionPattern("payroll");

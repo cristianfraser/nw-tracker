@@ -8,14 +8,14 @@ import { clearAggregationCache } from "../cacheRegistry.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import { assertPlanNamesRowsOnFile, planCardStatementLines, type CardStatementLinePlan } from "./statementLinePlan.js";
-import { applyStatementLinePlan, resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
+import { importStatementDocuments, resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
 import { applyLinePlan, replaceStatementLines } from "./lineWrites.js";
 import { annulOpenBucketLines } from "../ccAnnulledPurchases.js";
 import { flowArrival } from "../flows/flowFirstSeen.js";
 import { copiesFoldedReport, FOLDED_APART_TITLE } from "./foldedCardLines.js";
 
 /**
- * The statement-line plan applied (`applyStatementLinePlan`, and the import through
+ * The statement-line plan applied (`importStatementDocuments`, and the import through
  * `replaceStatementLines`): a kept row keeps its id, its flow and its arrival stamp and states the
  * document's line, the listing it came from stays on its flow as history; what the plan inserts,
  * folds, removes, annuls and moves is what the ledger ends with.
@@ -187,7 +187,7 @@ describe("statement-line plan applied", () => {
     const plan = planCardStatementLines(loadCardStatementLinePlanInput(accountId, sts, { replaceStatementKeys }));
     const kept = plan.keep.filter((k) => k.why !== "dedupe_key" && k.why !== "fuzzy_duplicate").map((k) => k.row.id);
     const keptBefore = rowsOf(kept);
-    const result = applyStatementLinePlan(accountId, sts, plan, { replaceStatementKeys });
+    const result = importStatementDocuments(accountId, sts, { replaceStatementKeys }).keep_rows;
     const history = db
       .prepare(
         `SELECT e.source_kind, e.stated_description, e.stated_amount, e.authority FROM flow_evidence e
@@ -334,12 +334,9 @@ describe("statement-line plan applied", () => {
     });
   });
 
-  it("refuses a plan it cannot apply yet, and a restate of a line on another card", () => {
+  it("refuses a restate of a line on another card", () => {
     const listed = bucketLine("2026-06-02", "ACME STORE", 12_000);
     const sts = [statement([line("2026-06-02", "ACME STORE", 12_000)])];
-    const plan = planCardStatementLines(loadCardStatementLinePlanInput(accountId, sts, { replaceStatementKeys: statementKeysOf(sts) }));
-    const ambiguous: CardStatementLinePlan = { ...plan, ambiguous: [{ what: "x", rows: [], docs: [] }] };
-    expect(() => applyStatementLinePlan(accountId, sts, ambiguous)).toThrow(/ambiguous/);
     const other = createTempCardMaster({ issuer: "santander", last4: "4950", key: "vitest-keep-rows-apply-4950" });
     try {
       expect(() =>
@@ -873,15 +870,12 @@ describe("statement-line plan applied", () => {
     };
     const message = new RegExp(`names line ${missing} as a row on file, and no such row is on file: the fold of .*line #1 «ACME STORE»`);
     expect(() => assertPlanNamesRowsOnFile(foldOntoNothing, input)).toThrow(message);
-    expect(() => applyStatementLinePlan(accountId, [st], foldOntoNothing)).toThrow(message);
     const intoNothing: CardStatementLinePlan = {
       ...foldOntoNothing,
       fold: [{ row: { kind: "line", id: listed }, into: { kind: "line", id: missing }, doc: null, why: "survivor_copy" }],
       keep: [],
       insert: base.insert,
     };
-    expect(() => applyStatementLinePlan(accountId, [st], intoNothing)).toThrow(new RegExp(`names line ${missing} as a row on file.*the fold target of line ${listed} \\(a removed copy\\)`));
-    // Nothing was written.
-    expect(lineFacts().map((l) => l.id)).toEqual([listed]);
+    expect(() => assertPlanNamesRowsOnFile(intoNothing, input)).toThrow(new RegExp(`names line ${missing} as a row on file.*the fold target of line ${listed} \\(a removed copy\\)`));
   });
 });

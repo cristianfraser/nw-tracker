@@ -499,5 +499,3 @@ export function buildF22Payload(taxYear: number) {
     },
   };
 }
-
-export type F22Payload = ReturnType<typeof buildF22Payload>;

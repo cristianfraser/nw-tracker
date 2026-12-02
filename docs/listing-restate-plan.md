@@ -404,8 +404,7 @@ path for batch kind `cc_santander_fetch` only. Where the code differs from the d
   a line and nothing is inserted or lost, but L1 (bought on D) now states D+2 and L2 states D+1, so
   what was filed on each purchase reads under the other's day.
 - *A flow holding several plans* (legacy data): the first-cuota nudge cannot name the plan of a row
-  restated onto its line, so it skips that row and the plan result reports it (`nudges_skipped`);
-  never a throw on the hourly feed.
+  restated onto its line, so the listing throws.
 - *A re-listed annulment whose written line a later pass removed* (the bucket passes run before the
   annulments settle) is left standing and reported, never a throw.
 - *What the fuzzy passes read.* Rows and lines that are charges only (positive one-shot); payments,
@@ -606,8 +605,7 @@ card. The Lider receipt line's arrival stays as it is (owner: a one-off).
 
 **After the repair:** re-check on the live database that no flow holds more than one cuota plan
 (`SELECT flow_id FROM cc_installment_purchases GROUP BY flow_id HAVING count(*) > 1`), then turn the
-legacy-data tolerance `plansOnLineFlow` / `nudges_skipped` (`cards/listingLinePlanApply.ts`,
-`cards/lineWrites.ts`) into a throw, or delete it. Checked 2026-12-02 on a fresh copy of the live
+legacy-data tolerance in `cards/listingLinePlanApply.ts` into a throw. It is one now. Checked 2026-12-02 on a fresh copy of the live
 database (migration 407, after the repair): 0 such flows.
 
 ## Decisions (owner, 2026-12-01)

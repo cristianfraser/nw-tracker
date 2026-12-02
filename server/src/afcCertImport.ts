@@ -92,8 +92,6 @@ function afcContributionNote(c: AfcContribution): string {
   return `${afcContributionNoteKey(c.period_ym, c.pay_ymd)}${employer} · legs ${legs}`;
 }
 
-const EXCEL_AFC_FLOW_NOTE_PREFIX = "import:excel|afc-flow";
-
 export type AfcMovementRow = {
   id: number;
   occurred_on: string;
@@ -141,10 +139,6 @@ export type AfcCertPlan = {
   account_id: number;
   series_key: string;
   items: AfcCertPlanItem[];
-  /** Excel-era contribution rows (`import:excel|afc-flow`, amount > 0) the certificate supersedes. */
-  excel_contribution_rows: AfcMovementRow[];
-  /** Other excel-era rows (withdrawals / corrections) — kept unless explicitly dropped. */
-  excel_other_rows: AfcMovementRow[];
 };
 
 export function planAfcCertImport(accountId: number, cert: AfcCotizacionesCertificate): AfcCertPlan {
@@ -176,14 +170,7 @@ export function planAfcCertImport(accountId: number, cert: AfcCotizacionesCertif
       items.push({ contribution: c, px, units, status: "unchanged", existing_id: m.id });
     }
   }
-  const excelRows = singleLeg.filter((m) => (m.note ?? "").startsWith(EXCEL_AFC_FLOW_NOTE_PREFIX));
-  return {
-    account_id: accountId,
-    series_key: seriesKey,
-    items,
-    excel_contribution_rows: excelRows.filter((m) => m.amount > 0),
-    excel_other_rows: excelRows.filter((m) => m.amount <= 0),
-  };
+  return { account_id: accountId, series_key: seriesKey, items };
 }
 
 function requireAfcSeriesKey(accountId: number): string {
@@ -201,7 +188,7 @@ export type AfcCertApplyResult = { inserted: number; units_updated: number; mism
 
 /**
  * Write the plan: insert / update-units the certificate contributions. Mismatches are never
- * written; excel-era rows are left as they are. One transaction.
+ * written. One transaction.
  */
 export function applyAfcCertImport(plan: AfcCertPlan): AfcCertApplyResult {
   const out: AfcCertApplyResult = { inserted: 0, units_updated: 0, mismatches: 0 };
@@ -532,18 +519,6 @@ export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocument
       );
     }
     log(`→ insert ${counts.insert}, unchanged ${counts.unchanged}, update units ${counts.update_units}, mismatch ${counts.mismatch}`);
-    if (plan.excel_contribution_rows.length > 0) {
-      log(
-        `\nExcel-era contribution rows (import:excel|afc-flow, amount > 0): ${plan.excel_contribution_rows.length}, ` +
-          `${fmt(plan.excel_contribution_rows.reduce((a, m) => a + m.amount, 0))} CLP — kept`
-      );
-    }
-    if (plan.excel_other_rows.length > 0) {
-      log(`\nExcel-era non-contribution rows (kept):`);
-      for (const m of plan.excel_other_rows) {
-        log(`  id ${m.id}  ${m.occurred_on}  ${fmt(m.amount).padStart(12)}  ${m.note ?? ""}`);
-      }
-    }
     const r1 = applyAfcCertImport(plan);
     log(`→ wrote: inserted ${r1.inserted}, units updated ${r1.units_updated}, mismatches skipped ${r1.mismatches}`);
 

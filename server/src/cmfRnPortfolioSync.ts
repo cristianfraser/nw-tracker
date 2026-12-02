@@ -30,9 +30,7 @@ import {
 } from "./watchlistCompositeHistory.js";
 
 /** Risky Norris's RUN at the CMF (the fund's public registry number). */
-export const RISKY_NORRIS_CMF_RUN = 9570;
-/** First month the fund filed a portfolio (it opened in February 2018). */
-export const CMF_RN_FIRST_PERIOD = "201802";
+const RISKY_NORRIS_CMF_RUN = 9570;
 /** The daily attempt runs from this hour (Chile); the CMF publishes during the working day. */
 export const CMF_RN_SYNC_HOUR_CHILE = 9;
 /** A Fintual basket older than this before the month-end is not comparable (positions move). */
@@ -93,7 +91,7 @@ export function cmfRnNextDueYmd(cl: ChileWallClock, state: GlobalSyncStateFile):
 }
 
 /** Downloads one month's file; null when the CMF has not published it (its answer is not a file). */
-export async function fetchCmfForeignPortfolioText(
+async function fetchCmfForeignPortfolioText(
   period: string,
   fetchImpl?: typeof fetch
 ): Promise<string | null> {
@@ -118,7 +116,7 @@ export async function fetchCmfForeignPortfolioText(
 }
 
 /** Where the raw filings are kept beside the other import inputs (`cfraser/cmf-ffm-cartera/`). */
-export function cmfFilingsDir(): string {
+function cmfFilingsDir(): string {
   return path.join(resolveCfraserCsvDir(), "cmf-ffm-cartera");
 }
 

@@ -240,14 +240,3 @@ export function upsertFundUnitSpotPreservingHistory(opts: {
 
   return { gapDaysFilled };
 }
-
-/** Rows of a series in [from, to] (any currency: a count). */
-export function countFundUnitRowsInRange(seriesKey: string, fromYmd: string, toYmd: string): number {
-  const r = db
-    .prepare(
-      `SELECT COUNT(*) AS c FROM fund_unit_daily
-       WHERE series_key = ? AND day >= ? AND day <= ?`
-    )
-    .get(seriesKey, fromYmd, toYmd) as { c: number };
-  return r?.c ?? 0;
-}

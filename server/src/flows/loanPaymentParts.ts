@@ -24,7 +24,7 @@ import {
 } from "./flowParts.js";
 
 /** The field an accepted difference names when a payment's parts do not add up to it. */
-export const PARTS_SUM_FIELD = "parts_sum";
+const PARTS_SUM_FIELD = "parts_sum";
 
 export type AcceptedPaymentDifference = { label: string; field: string };
 

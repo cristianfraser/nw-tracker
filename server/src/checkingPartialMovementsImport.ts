@@ -92,12 +92,12 @@ export type PartialListingFetch = { fetchedAt: Date };
  * and the read is usually the same evening (the nightly fetch at 22:00), so it takes the fetch
  * day. Rows dated on or before the fetch day keep their date.
  */
-export function partialRowOccurredOn(bankDate: string, fetchDay: string): string {
+function partialRowOccurredOn(bankDate: string, fetchDay: string): string {
   return bankDate > fetchDay ? fetchDay : bankDate;
 }
 
 /** The Chile calendar day of the instant a listing was read. */
-export function listingFetchDay(fetch: PartialListingFetch): string {
+function listingFetchDay(fetch: PartialListingFetch): string {
   if (!(fetch.fetchedAt instanceof Date) || !Number.isFinite(fetch.fetchedAt.getTime())) {
     throw new Error(`A listing's fetch instant must be a valid date, got ${String(fetch.fetchedAt)}`);
   }

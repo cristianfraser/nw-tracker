@@ -292,7 +292,7 @@ app.post("/api/messages/resolve", writeHandler((req, res) => {
 }));
 
 /**
- * Terminal error handler: route throws (sync or via asyncHandler) return JSON instead of
+ * Terminal error handler: route throws (sync, or an async handler's rejection) return JSON instead of
  * Express's default HTML stack-trace page, and the process stays up.
  */
 }

@@ -75,15 +75,6 @@ export const FINTUAL_GOALS: readonly FintualGoal[] = [
   },
 ];
 
-/**
- * The series of the accounts that held these funds before the certificado accounts
- * (`import:excel|key=fintual_rn` / `apv_a`): still read by the proxy and the rates page.
- */
-export const LEGACY_FINTUAL_SERIES: readonly { excelKey: string; seriesKey: string; rnProxy: boolean; apv: boolean }[] = [
-  { excelKey: "fintual_rn", seriesKey: "fintual_risky_norris", rnProxy: true, apv: false },
-  { excelKey: "apv_a", seriesKey: "fintual_risky_norris_apv", rnProxy: true, apv: true },
-];
-
 export const FINTUAL_GOAL_IMPORT_KEY_PREFIX = "import:fintual|cert|key=";
 
 /** True for a Fintual goal's fund account import key. */
@@ -95,17 +86,15 @@ export function fintualGoalByImportKey(importKey: string): FintualGoal | null {
   return FINTUAL_GOALS.find((g) => g.importKey === importKey) ?? null;
 }
 
-/** Every series the Risky Norris basket proxies (certificado and legacy). */
-export const RISKY_NORRIS_PROXY_SERIES_KEYS: ReadonlySet<string> = new Set([
-  ...FINTUAL_GOALS.filter((g) => g.rnProxy).map((g) => g.seriesKey),
-  ...LEGACY_FINTUAL_SERIES.filter((g) => g.rnProxy).map((g) => g.seriesKey),
-]);
+/** Every series the Risky Norris basket proxies. */
+export const RISKY_NORRIS_PROXY_SERIES_KEYS: ReadonlySet<string> = new Set(
+  FINTUAL_GOALS.filter((g) => g.rnProxy).map((g) => g.seriesKey)
+);
 
-/** The proxied APV régimen series (certificado and legacy). */
-export const RISKY_NORRIS_APV_SERIES_KEYS: ReadonlySet<string> = new Set([
-  ...FINTUAL_GOALS.filter((g) => g.rnProxy && g.apv).map((g) => g.seriesKey),
-  ...LEGACY_FINTUAL_SERIES.filter((g) => g.rnProxy && g.apv).map((g) => g.seriesKey),
-]);
+/** The proxied APV régimen series. */
+export const RISKY_NORRIS_APV_SERIES_KEYS: ReadonlySet<string> = new Set(
+  FINTUAL_GOALS.filter((g) => g.rnProxy && g.apv).map((g) => g.seriesKey)
+);
 
 /** `fund_unit_daily.series_key` → public `managed_fund_serie` id. */
 export const FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY: Readonly<Record<string, number>> = Object.fromEntries(
