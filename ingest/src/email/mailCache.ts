@@ -1,7 +1,7 @@
 /**
  * The on-disk cache of archived mails: one file per mail under `cfraser/mail-cache/<cache key>/`, so
- * an archive window that is re-sent every run (the retries, the overdue checks and the re-pairing all
- * depend on the send) downloads and decodes only the mails it has not seen. It is a local copy of
+ * a window read, and a mail stream's reads (`mailCursor.ts`, whose bootstrap is a window), download
+ * and decode only the mails they have not seen. It is a local copy of
  * Gmail, not app state: a dry run reads and writes it like any run, and deleting it only costs
  * downloads.
  *
@@ -10,7 +10,8 @@
  * - An entry is the `ArchivedMail` as built before `keep`, so a changed `keep` still works.
  * - Entries are keyed by the mail's Message-ID. A mail without one is keyed by the mailbox's
  *   UIDVALIDITY and UID; a UIDVALIDITY change makes those few download again (harmless: their
- *   `message_id` stays `uid-<uid>`).
+ *   `message_id` is `nomid-<hash of the raw source>`, `fallbackMessageId`, the same in
+ *   every mailbox generation; entries cached before that keep the `uid-<uid>` they were built with).
  * - Last seen = the file's mtime, touched whenever a search returns the mail; an entry no search
  *   returned for `MAIL_CACHE_KEEP_DAYS` is deleted at the end of the archive call.
  */

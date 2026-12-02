@@ -108,17 +108,22 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
     await x.step("Mortgage card match check", serverTask("mortgage_card_match_check"));
   }
 
-  // 3c'. Santander's transfer mails of the last weeks: who each checking transfer went to or came
+  // 3c'. Santander's transfer mails (new since the last run, plus pending): who each checking transfer went to or came
   // from (the checking rows of the day are in by now; a later row pairs on a later night).
   if (o.dryRun) await x.step(dry("Transfer mails"), ingest("import:transfer-mails", "--dry-run"));
   else await x.step("Transfer mails", ingest("import:transfer-mails"));
+  // The same pairing over what is stored, whether or not a mail was sent: every notice against the
+  // bank rows now in (card feed, checking listing and cartolas above), mail-written movements no feed
+  // confirmed, re-dates; then the dollar wires a stored notice pays, and requests past their pay day.
+  await settleStep(x, o.dryRun, SETTLE_TRANSFERS);
+  await settleStep(x, o.dryRun, SETTLE_WIRES);
 
   // 3c''. Payment processors' receipts (Flow, Pago Fácil): who a «PAGOS.FLOW.CL» / «PAGO FACIL»
   // charge actually paid. The card lines they pair with are in by now.
   if (o.dryRun) await x.step(dry("Payment receipt mails"), ingest("import:payment-receipt-mails", "--dry-run"));
   else await x.step("Payment receipt mails", ingest("import:payment-receipt-mails"));
 
-  // 3c''. Goods on their way: store and courier mails (the whole window), then the carriers.
+  // 3c''. Goods on their way: store and courier mails (new and pending), then the carriers.
   if (o.dryRun) await x.step(dry("Shipment mails"), ingest("import:shipment-mails", "--dry-run"));
   else await x.step("Shipment mails", ingest("import:shipment-mails"));
   if (o.dryRun) await x.step(dry("Track shipments"), ingest("track:shipments", "--dry-run"));
@@ -128,6 +133,8 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   // checking charge that paid it is in (imported above), with the consumption it states.
   if (o.dryRun) await x.step(dry("Utility bill mails"), ingest("import:utility-bills", "--dry-run"));
   else await x.step("Utility bill mails", ingest("import:utility-bills"));
+  // Every stored bill followed to its charge, whether or not a mail was sent; overdue bills fail (here, not hourly).
+  await settleStep(x, o.dryRun, SETTLE_BILLS);
 
   // 3c''''. MetLife's receipts for cuotas paid online: the cuota's charge on the card that paid it.
   if (o.dryRun) await x.step(dry("MetLife receipts"), ingest("import:metlife-receipts", "--dry-run"));
@@ -224,6 +231,20 @@ export async function runNightly(x: StepRunner, o: NightlyOptions): Promise<Nigh
   }
 
   return { santander, lider };
+}
+
+/**
+ * The server tasks that do the mail pairers' work over what is stored (`transfer_notices_settle`,
+ * `incoming_wires_settle`, `utility_bills_settle`): run after the bank lines they pair with landed,
+ * beside the mail step whose send does the same after storing its mails.
+ */
+export const SETTLE_TRANSFERS = { label: "Pair transfer notices", task: "transfer_notices_settle" } as const;
+export const SETTLE_WIRES = { label: "Book incoming wires", task: "incoming_wires_settle" } as const;
+export const SETTLE_BILLS = { label: "Follow utility bills", task: "utility_bills_settle" } as const;
+
+/** One settle task as a step (`--dry-run` in a dry run: the server rolls back what it would write). */
+export async function settleStep(x: StepRunner, dryRun: boolean, t: { label: string; task: string }, ...args: string[]): Promise<StepOutcome> {
+  return dryRun ? x.step(`${t.label} (dry run)`, serverTask(t.task, ...args, "--dry-run")) : x.step(t.label, serverTask(t.task, ...args));
 }
 
 /** `<label> (apply)` with `--apply`, or `<label> (report only)`. */

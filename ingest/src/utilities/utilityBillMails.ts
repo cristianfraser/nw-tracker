@@ -15,17 +15,12 @@
  * A mail from these senders with another subject is marketing and decodes to null; a bill mail a
  * decoder cannot read throws. A building's gastos comunes statements are `hoaStatementMails.ts`.
  */
-import type { UtilityBill } from "nw-tracker-contracts";
+import { announcedPeriodFor, type UtilityBill } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
 import { parseChileanNumber } from "nw-tracker-contracts";
 
-/** What a provider's decoder reads from one mail. */
-export type DecodedUtilityBill = Omit<UtilityBill, "period_from" | "period_to"> & {
-  period_from: string | null;
-  period_to: string | null;
-  /** The billing period the bill announces as next (ENEL), as printed. */
-  next_period: { from: string; to: string } | null;
-};
+/** What a provider's decoder reads from one mail: the bill as sent, `next_period` as printed (ENEL). */
+export type DecodedUtilityBill = UtilityBill;
 
 export type UtilityProvider = {
   slug: string;
@@ -35,6 +30,11 @@ export type UtilityProvider = {
   decode: (mail: ArchivedMail) => DecodedUtilityBill | null;
   /** PDF attachments the decoder reads, by file name (staged with their text). */
   pdfAttachment?: (filename: string) => boolean;
+  /**
+   * The mail stream's name under `utility-bills/` (default: the slug). A provider several senders
+   * mail (a building administration that changed address) names one stream per sender.
+   */
+  stream?: string;
 };
 
 function need(text: string, re: RegExp, what: string): RegExpMatchArray {
@@ -150,21 +150,12 @@ export const UTILITY_PROVIDERS: readonly UtilityProvider[] = [
   },
 ];
 
-function addDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-/** How long after an announced period closes its bill is issued, at most. */
-const ANNOUNCED_PERIOD_ISSUE_DAYS = 10;
-
 /**
- * Bills that print only the NEXT period (ENEL) take their own from the bill before them: the one
- * whose announced period closed at most `ANNOUNCED_PERIOD_ISSUE_DAYS` before this bill's issue day.
- * When this bill announces a period too, it must start where the announced one ended (or the day
- * after: ENEL's boundaries move by a day) — anything else throws. A bill with no such predecessor
- * keeps a null period.
+ * Bills that print only the NEXT period (ENEL) take their own from the bill before them in the
+ * window, by the contracts' rule (`announcedPeriodFor`: the predecessor's announced period when this
+ * bill was issued at most 10 days after it closed; a next period that does not follow throws). A
+ * bill with no such predecessor in the window keeps a null period — the server fills it from the
+ * stored predecessor, since each bill also carries its `next_period`.
  */
 export function withAnnouncedPeriods(bills: readonly DecodedUtilityBill[]): DecodedUtilityBill[] {
   const out = bills.map((b) => ({ ...b }));
@@ -177,22 +168,19 @@ export function withAnnouncedPeriods(bills: readonly DecodedUtilityBill[]): Deco
     list.sort((a, b) => a.issued_on.localeCompare(b.issued_on));
     for (let i = 1; i < list.length; i++) {
       const cur = list[i]!;
-      const announced = list[i - 1]!.next_period;
-      if (cur.period_from != null || !announced) continue;
-      if (cur.issued_on < announced.to || cur.issued_on > addDays(announced.to, ANNOUNCED_PERIOD_ISSUE_DAYS)) continue;
-      if (cur.next_period && cur.next_period.from !== announced.to && cur.next_period.from !== addDays(announced.to, 1)) {
-        throw new Error(
-          `${cur.provider} bill ${cur.bill_number}: announces ${cur.next_period.from} → ${cur.next_period.to} after ${announced.from} → ${announced.to}`
-        );
+      if (cur.period_from != null) continue;
+      const p = announcedPeriodFor(list[i - 1]!, cur);
+      if (p.kind === "does_not_follow") throw new Error(p.message);
+      if (p.kind === "period") {
+        cur.period_from = p.from;
+        cur.period_to = p.to;
       }
-      cur.period_from = announced.from;
-      cur.period_to = announced.to;
     }
   }
   return out;
 }
 
-/** The payload's bills: copies of one bill (several mails) collapsed, periods filled. */
+/** The payload's bills: copies of one bill (several mails) collapsed, periods filled, `next_period` kept. */
 export function utilityBillsFromDecoded(decoded: readonly DecodedUtilityBill[]): UtilityBill[] {
   const unique = new Map<string, DecodedUtilityBill>();
   const content = (b: DecodedUtilityBill) => JSON.stringify({ ...b, message_id: "" });
@@ -202,14 +190,17 @@ export function utilityBillsFromDecoded(decoded: readonly DecodedUtilityBill[]):
     if (prev && content(prev) !== content(d)) throw new Error(`${key}: two mails state different bills`);
     if (!prev) unique.set(key, d);
   }
-  return withAnnouncedPeriods([...unique.values()]).map(({ next_period: _next, ...bill }) => bill);
+  return withAnnouncedPeriods([...unique.values()]);
 }
 
 /**
- * `--only-if-new`'s decision: the mails new this run are those the archives downloaded (`fresh` of
- * each provider's `archiveMails`, a body not in the mail cache yet); it sends only when there are any.
+ * A mail stream's items (`email/pendingSend.ts`): the decoded mails' bills
+ * (`utilityBillsFromDecoded`: copies collapsed, periods filled from a predecessor among them), each
+ * standing for every mail that stated it.
  */
-export function onlyIfNewDecision(freshPerProvider: readonly number[]): { newMails: number; send: boolean } {
-  const newMails = freshPerProvider.reduce((a, b) => a + b, 0);
-  return { newMails, send: newMails > 0 };
+export function pendingBills<M>(decoded: readonly { decoded: DecodedUtilityBill; mail: M }[]): { item: UtilityBill; mails: M[] }[] {
+  const key = (b: Pick<UtilityBill, "provider" | "bill_number">) => `${b.provider}|${b.bill_number}`;
+  const bills = utilityBillsFromDecoded(decoded.map((d) => d.decoded));
+  return bills.map((bill) => ({ item: bill, mails: decoded.filter((d) => key(d.decoded) === key(bill)).map((d) => d.mail) }));
 }
+

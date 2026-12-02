@@ -12,7 +12,7 @@
  * Read-only on the mailbox (All Mail, so archived mail counts too).
  */
 import type { MailSession } from "./imapSession.js";
-import { archiveMails } from "./mailFetcher.js";
+import { archiveMails, type ArchiveSpec } from "./mailFetcher.js";
 
 /** The subjects that state a movement; marketing and notices are left out. */
 const TRANSACTIONAL_SUBJECT =
@@ -26,6 +26,15 @@ const TRANSACTIONAL_SUBJECT =
 const FACTURADO_SUBJECT = /paga (tu|la)\b.*(cuotas|deuda|estado de cuenta)/i;
 const FACTURADO_TEXT = /monto total facturado/i;
 
+/** The archive of Santander's transactional mails (a window read here, a mail stream for the transfer mails). */
+export const SANTANDER_TRANSACTIONAL_ARCHIVE: ArchiveSpec = {
+  from: "santander.cl",
+  label: "Santander transactional mails",
+  wantSubject: (subject) => TRANSACTIONAL_SUBJECT.test(subject) || FACTURADO_SUBJECT.test(subject),
+  keep: (mail) => TRANSACTIONAL_SUBJECT.test(mail.subject) || FACTURADO_TEXT.test(mail.text),
+  dir: "santander-mail-archive",
+};
+
 export async function archiveSantanderMails(opts: {
   session: MailSession;
   fromYmd: string;
@@ -33,15 +42,5 @@ export async function archiveSantanderMails(opts: {
   /** File name under `cfraser/santander-mail-archive/` (default `<from>_<to>.json`). */
   fileName?: string;
 }): Promise<{ file: string; count: number; fresh: number }> {
-  return archiveMails({
-    session: opts.session,
-    from: "santander.cl",
-    label: "Santander transactional mails",
-    fromYmd: opts.fromYmd,
-    toYmd: opts.toYmd,
-    wantSubject: (subject) => TRANSACTIONAL_SUBJECT.test(subject) || FACTURADO_SUBJECT.test(subject),
-    keep: (mail) => TRANSACTIONAL_SUBJECT.test(mail.subject) || FACTURADO_TEXT.test(mail.text),
-    dir: "santander-mail-archive",
-    fileName: opts.fileName,
-  });
+  return archiveMails({ session: opts.session, ...SANTANDER_TRANSACTIONAL_ARCHIVE, fromYmd: opts.fromYmd, toYmd: opts.toYmd, fileName: opts.fileName });
 }

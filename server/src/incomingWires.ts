@@ -269,7 +269,7 @@ const findExistingTransfer = db.prepare(
  * Pairs every stored request without a booking with the wire that paid it, and writes the
  * transfer and the fee (a dry run is the ingest receiver's rollback).
  */
-export function bookIncomingWires(): IncomingWireBookingReport {
+export function bookIncomingWires(today: string = chileCalendarTodayYmd()): IncomingWireBookingReport {
   const requests = (db.prepare(`SELECT ${REQUEST_COLUMNS.join(", ")} FROM broker_withdrawal_requests`).all() as WithdrawalRequest[]).sort(
     (a, b) => a.requested_at.localeCompare(b.requested_at)
   );
@@ -288,7 +288,6 @@ export function bookIncomingWires(): IncomingWireBookingReport {
     notices.filter((n) => !claimedNotices.has(n.message_id)),
     noticeAccountId
   );
-  const today = chileCalendarTodayYmd();
   const report: IncomingWireBookingReport = { booked: [], waiting: [], unmatched: [], ambiguous: [] };
   const used = new Set<Wire>();
 
@@ -440,12 +439,24 @@ export function syncWithdrawalRequestArrivals(
   return recordWithdrawalRequestArrivals(arrivals, today, report);
 }
 
-/** `bank_account.incoming_wires`: stores the notices, books what they pay and lands their requests' arrivals. */
+/** What settling the stored requests and notices did: a send's details without what the send stored. */
+export type IncomingWiresSettlement = Required<Omit<BankAccountIncomingWiresApplyDetails, "received" | "new_notices">>;
+
+/**
+ * Works over the stored requests and wire notices only, whatever a send carried: books every
+ * request a stored wire pays ({@link bookIncomingWires}; a request is overdue 3 days past its pay
+ * day by `today`), then lands the requests' pending arrivals and notifies late ones. Run by every
+ * send after it stores, and by the `incoming_wires_settle` task.
+ */
+export function settleIncomingWires(today: string = chileCalendarTodayYmd()): IncomingWiresSettlement {
+  const bookings = bookIncomingWires(today);
+  const pending_arrivals = notifyLatePendingArrivals(today, syncWithdrawalRequestArrivals(today));
+  return { bookings, pending_arrivals };
+}
+
+/** `bank_account.incoming_wires`: stores the notices, then settles every stored one ({@link settleIncomingWires}). */
 export function applyIncomingWires(payload: BankAccountIncomingWiresPayload): BankAccountIncomingWiresApplyDetails {
   for (const n of payload.notices) requireLoadedCurrency(n.currency, "bank_account.incoming_wires");
   const new_notices = storeIncomingWireNotices(payload.notices);
-  const bookings = bookIncomingWires();
-  const today = chileCalendarTodayYmd();
-  const pending_arrivals = notifyLatePendingArrivals(today, syncWithdrawalRequestArrivals(today));
-  return { received: payload.notices.length, new_notices, bookings, pending_arrivals };
+  return { received: payload.notices.length, new_notices, ...settleIncomingWires() };
 }

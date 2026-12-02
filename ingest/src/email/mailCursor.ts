@@ -1,0 +1,302 @@
+/**
+ * Mail streams: a sender (or Gmail query) read from where the last run stopped, with every new
+ * mail staged on disk until the server gives it a final answer.
+ *
+ * - **The cursor only marks mail as SEEN** (`cfraser/mail-cursor/<stream>.json`, written temp +
+ *   rename): All Mail's UIDVALIDITY and the highest UID searched. A run searches `UID <n>:*` with
+ *   the stream's query (FROM or X-GM-RAW, no SINCE), so a late mail with an old date is read too
+ *   (it gets a new UID). The cursor advances to the mailbox's UIDNEXT − 1 taken BEFORE the search
+ *   (or the highest UID the search returned, if higher) once the new mails are in pending — not
+ *   when they are sent. The range searched starts one run back (`recheck_from`): a mail Gmail had
+ *   not indexed yet when the previous run passed its UID is found by this one; the UIDs the
+ *   previous run already took from that range (`seen`) are not staged again.
+ * - **Pending** (`cfraser/mail-pending/<stream>/<sha1 of the message id>.json`, one file per mail,
+ *   the `ArchivedMail` itself plus when it was first staged): the command sends every pending mail
+ *   each run and releases a mail only on a FINAL answer for it (applied, duplicate, a conflict
+ *   reported as a step problem, or decoded to null — not a document of this kind). A `retry`, a
+ *   decode failure or a server that never answered keep it for the next run. A mail pending more
+ *   than `MAIL_PENDING_STALE_DAYS` is listed in `stale` — the command reports it as a step problem;
+ *   nothing is ever dropped silently.
+ * - **No cursor yet, or a new UIDVALIDITY:** one window read of the stream's default window
+ *   (`bootstrapDays`, the command's old default), every mail of it staged, then the cursor from
+ *   that mailbox.
+ * - **A dry run** reads the same (the mail cache is a local copy of Gmail and is written as usual)
+ *   but writes neither cursor nor pending: it returns what pending would hold.
+ *
+ * Every stream has its own cursor and pending folder, so two commands reading one sender never
+ * share state, and nothing is a shared read-modify-write. The commands' manual modes (`--days=`,
+ * `--from= --to=`, `--archive=`) are window reads that touch neither.
+ */
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type { ImapFlow } from "imapflow";
+import { log, logStep } from "../log.js";
+import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import type { MailSession } from "./imapSession.js";
+import { MailCache } from "./mailCache.js";
+import {
+  archiveQuery,
+  archiveUids,
+  mailboxSnapshot,
+  readMailWindow,
+  withAllMail,
+  type ArchiveSpec,
+  type ArchivedMail,
+  type MailQuery,
+} from "./mailFetcher.js";
+
+/** A pending mail older than this (since first staged) is a step problem until it gets a final answer. */
+export const MAIL_PENDING_STALE_DAYS = 45;
+
+export type MailStreamSpec = ArchiveSpec & {
+  /** The stream's name: its cursor file and pending folder («payment-receipts/flow»). */
+  stream: string;
+  /** The window read when there is no cursor (or UIDVALIDITY changed): the command's default window. */
+  bootstrapDays: number;
+};
+
+export type MailCursor = {
+  uid_validity: string;
+  /** Every UID up to this one has been searched. */
+  last_uid: number;
+  /** The next search starts after this UID (the previous run's `last_uid`). */
+  recheck_from: number;
+  /** UIDs in (`recheck_from`, `last_uid`] the search already returned: never staged again. */
+  seen: number[];
+};
+
+export type PendingMail = {
+  /** The mail's message id (the pending key). */
+  id: string;
+  /** When it was first staged (ISO instant). */
+  staged_at: string;
+  mail: ArchivedMail;
+};
+
+export type MailStreamRead = {
+  /** The stream read (its pending folder). */
+  stream: string;
+  /** Every pending mail of the stream after this read, oldest sent first. */
+  pending: PendingMail[];
+  /** Mails staged by this read (new since the cursor, or the bootstrap window's). */
+  fresh: number;
+  bootstrapped: boolean;
+  /** Pending mails staged more than `MAIL_PENDING_STALE_DAYS` ago. */
+  stale: PendingMail[];
+};
+
+function slug(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/**
+ * A command's streams must be distinct as files: two sources whose names slug alike (two senders
+ * configured for one provider) would share one cursor and one pending folder, and the second would
+ * never bootstrap. Throws naming them.
+ */
+export function assertDistinctStreams(streams: readonly string[]): void {
+  const bySlug = new Map<string, string>();
+  for (const s of streams) {
+    const prev = bySlug.get(slug(s));
+    if (prev != null) throw new Error(`mail streams «${prev}» and «${s}» share one cursor and pending folder (${slug(s)}): give each source its own name`);
+    bySlug.set(slug(s), s);
+  }
+}
+
+function cursorFile(stream: string): string {
+  return path.join(resolveCfraserDir(), "mail-cursor", `${slug(stream)}.json`);
+}
+
+function pendingDir(stream: string): string {
+  return path.join(resolveCfraserDir(), "mail-pending", slug(stream));
+}
+
+function pendingFile(stream: string, id: string): string {
+  return path.join(pendingDir(stream), `${createHash("sha1").update(id).digest("hex")}.json`);
+}
+
+export function readMailCursor(stream: string): MailCursor | null {
+  const file = cursorFile(stream);
+  if (!fs.existsSync(file)) return null;
+  const c = JSON.parse(fs.readFileSync(file, "utf8")) as MailCursor;
+  if (typeof c.uid_validity !== "string" || !Number.isInteger(c.last_uid) || !Number.isInteger(c.recheck_from) || !Array.isArray(c.seen)) {
+    throw new Error(`${file}: not a mail cursor`);
+  }
+  return c;
+}
+
+function writeMailCursor(stream: string, c: MailCursor): void {
+  const file = cursorFile(stream);
+  ensureDir(path.dirname(file));
+  writeFileAtomic(file, `${JSON.stringify(c)}\n`);
+}
+
+/** The stream's pending mails, oldest sent first. */
+export function listPendingMails(stream: string): PendingMail[] {
+  const dir = pendingDir(stream);
+  if (!fs.existsSync(dir)) return [];
+  const out: PendingMail[] = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    const file = path.join(dir, name);
+    const p = JSON.parse(fs.readFileSync(file, "utf8")) as PendingMail;
+    if (file !== pendingFile(stream, p.id)) throw new Error(`${file} holds ${p.id}`);
+    out.push(p);
+  }
+  return out.sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile) || a.id.localeCompare(b.id));
+}
+
+/** Stage `mails` (a mail already pending keeps its first `staged_at`). */
+function stagePending(stream: string, mails: readonly ArchivedMail[], now: Date): void {
+  if (mails.length === 0) return;
+  ensureDir(pendingDir(stream));
+  for (const mail of mails) {
+    const file = pendingFile(stream, mail.message_id);
+    const staged_at = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as PendingMail).staged_at : now.toISOString();
+    writeFileAtomic(file, `${JSON.stringify({ id: mail.message_id, staged_at, mail } satisfies PendingMail)}\n`);
+  }
+}
+
+/** A mail got its final answer: it leaves pending (a dry run never calls this). */
+export function releasePendingMails(stream: string, ids: Iterable<string>): void {
+  for (const id of ids) fs.rmSync(pendingFile(stream, id), { force: true });
+}
+
+/** The UIDs to stage from a cursor search: past the cursor, or in the recheck range and not seen before. */
+export function newUidsSinceCursor(found: readonly number[], cursor: MailCursor): number[] {
+  const seen = new Set(cursor.seen);
+  return found.filter((u) => u > cursor.last_uid || (u > cursor.recheck_from && !seen.has(u))).sort((a, b) => a - b);
+}
+
+/**
+ * Search `UID <from+1>:*` with the stream's query. A failed search (imapflow answers `false`)
+ * throws: it must never read as «nothing new». `n:*` past the end returns the last message, so
+ * only UIDs above `from` are kept.
+ */
+async function searchUidsAfter(client: ImapFlow, query: MailQuery, from: number): Promise<number[]> {
+  const found = await client.search({ ...query, uid: `${from + 1}:*` }, { uid: true });
+  if (!Array.isArray(found)) throw new Error(`the search ${JSON.stringify(query)} after UID ${from} failed`);
+  return found.filter((u) => u > from);
+}
+
+/**
+ * Read the stream: new mails since the cursor (or the bootstrap window) staged in pending, the
+ * cursor advanced, and every pending mail returned. A dry run writes neither cursor nor pending.
+ */
+export async function readMailStream(
+  session: MailSession,
+  spec: MailStreamSpec,
+  opts: { dryRun: boolean; now?: Date; todayYmd?: string }
+): Promise<MailStreamRead> {
+  const now = opts.now ?? new Date();
+  const query = archiveQuery(spec);
+  const cursor = readMailCursor(spec.stream);
+  let fresh: ArchivedMail[] = [];
+  let next = null as MailCursor | null;
+  let bootstrapped = false;
+
+  // The cursor is compared with the mailbox inside the session, so a bootstrap is decided on the
+  // UIDVALIDITY actually open; a stream with a matching cursor never reads a window.
+  const cache = new MailCache(spec.dir, spec.label);
+  let needsBootstrap = cursor == null;
+  if (cursor) {
+    logStep(`e-mail — ${spec.label} after UID ${cursor.recheck_from}`);
+    await session.run(spec.label, async (client) => {
+      await withAllMail(client, async () => {
+        const box = mailboxSnapshot(client);
+        if (box.uidValidity !== cursor.uid_validity) {
+          needsBootstrap = true;
+          return;
+        }
+        const found = await searchUidsAfter(client, query, cursor.recheck_from);
+        const uids = newUidsSinceCursor(found, cursor);
+        const { built } = await archiveUids(client, uids, spec, cache, () => true);
+        fresh = [...built.entries()]
+          .sort(([a], [b]) => a - b)
+          .map(([, mail]) => mail)
+          .filter((mail) => !spec.keep || spec.keep(mail));
+        const last = Math.max(cursor.last_uid, box.uidNext - 1, ...found);
+        next = {
+          uid_validity: box.uidValidity,
+          last_uid: last,
+          recheck_from: cursor.last_uid,
+          seen: found.filter((u) => u > cursor.last_uid),
+        };
+      });
+    });
+    cache.prune();
+  }
+  if (needsBootstrap) {
+    const today = opts.todayYmd ?? new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(now);
+    const from = new Date(`${today}T00:00:00Z`);
+    from.setUTCDate(from.getUTCDate() - spec.bootstrapDays);
+    const fromYmd = from.toISOString().slice(0, 10);
+    logStep(`e-mail — ${spec.label}: ${cursor ? "UIDVALIDITY changed" : "no cursor yet"}, reading ${fromYmd} → ${today} once`);
+    bootstrapped = true;
+    const read = await readMailWindow(session, spec, fromYmd, today, query, (box, uids) => {
+      const last = Math.max(box.uidNext - 1, ...uids);
+      next = { uid_validity: box.uidValidity, last_uid: last, recheck_from: last, seen: [] };
+    });
+    fresh = read.mails.map((r) => r.mail);
+  }
+  if (!next) throw new Error(`${spec.label}: the mailbox was not read`);
+
+  if (!opts.dryRun) {
+    // Pending first, then the cursor: a run that dies between them reads the same mails again
+    // (pending is keyed by message id, so staging twice is harmless).
+    stagePending(spec.stream, fresh, now);
+    writeMailCursor(spec.stream, next);
+  }
+  const onDisk = listPendingMails(spec.stream);
+  const pending = opts.dryRun ? mergePending(onDisk, fresh, now) : onDisk;
+  const staleBefore = now.getTime() - MAIL_PENDING_STALE_DAYS * 86_400_000;
+  const stale = pending.filter((p) => Date.parse(p.staged_at) < staleBefore);
+  log(`e-mail: ${spec.label} — ${fresh.length} new mail(s), ${pending.length} pending${opts.dryRun ? " (dry run: nothing staged)" : ""}`);
+  return { stream: spec.stream, pending, fresh: fresh.length, bootstrapped, stale };
+}
+
+function mergePending(onDisk: readonly PendingMail[], fresh: readonly ArchivedMail[], now: Date): PendingMail[] {
+  const byId = new Map(onDisk.map((p) => [p.id, p]));
+  for (const mail of fresh) if (!byId.has(mail.message_id)) byId.set(mail.message_id, { id: mail.message_id, staged_at: now.toISOString(), mail });
+  return [...byId.values()].sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile) || a.id.localeCompare(b.id));
+}
+
+/** The step problem for a stale pending mail. */
+export function stalePendingProblem(spec: Pick<MailStreamSpec, "label" | "stream">, p: PendingMail): string {
+  return (
+    `${spec.label}: mail «${p.mail.subject}» of ${p.mail.sent_at_chile} pending since ${p.staged_at.slice(0, 10)} with no final answer from the server ` +
+    `(once settled by hand: npm run mail:pending -w nw-tracker-ingest -- --release --stream=${spec.stream} --id='${p.id}' --reason=…)`
+  );
+}
+
+/** Where releases by hand are logged (one JSON line each), beside the pending folders, never in one. */
+export function releasedByHandLogFile(): string {
+  return path.join(resolveCfraserDir(), "mail-pending-released.jsonl");
+}
+
+/** Every stream with a pending folder (its slug: `listPendingMails` takes it as the stream). */
+export function listPendingStreams(): string[] {
+  const dir = path.join(resolveCfraserDir(), "mail-pending");
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+}
+
+/**
+ * A person settles a pending mail that will never get a final answer (a decoder that cannot read
+ * it, an order no store mail will ever file): it leaves pending, and the release is logged with its
+ * reason and the mail itself in `mail-pending-released.jsonl`. Throws when the mail is not pending
+ * or the reason is empty.
+ */
+export function releasePendingMailByHand(stream: string, id: string, reason: string, now: Date = new Date()): PendingMail {
+  if (reason.trim().length === 0) throw new Error("a release by hand needs a reason");
+  const p = listPendingMails(stream).find((x) => x.id === id);
+  if (!p) throw new Error(`no pending mail ${id} in stream ${stream}`);
+  fs.appendFileSync(releasedByHandLogFile(), `${JSON.stringify({ released_at: now.toISOString(), stream: slug(stream), reason: reason.trim(), ...p })}\n`);
+  releasePendingMails(stream, [id]);
+  return p;
+}

@@ -70,10 +70,13 @@ describe("runNightly", () => {
       "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
       "import:payment-receipt-mails",
       "import:shipment-mails",
       "track:shipments",
       "import:utility-bills",
+      "server-task utility_bills_settle",
       "import:metlife-receipts",
       "import:apple-mail",
       "fetch:emails",
@@ -84,6 +87,9 @@ describe("runNightly", () => {
       "import:racional-emails --apply",
       "import:santander-statements --apply",
     ]);
+    expect(x.steps.map((s) => s.label)).toEqual(
+      expect.arrayContaining(["Transfer mails", "Pair transfer notices", "Book incoming wires", "Utility bill mails", "Follow utility bills"])
+    );
     expect(result.santander).toEqual({ mode: "nightly", outcome: "ok", note: null });
     expect(result.lider).toEqual({ mode: "nightly", outcome: "ok", note: null });
   });
@@ -192,6 +198,14 @@ describe("runNightly", () => {
     expect(calls.some((c) => c.split(" ")[0] === "fetch:santander" || c.includes("cc_bank_cupo_check"))).toBe(false);
     expect(calls.some((c) => c.startsWith("fetch:lider-bci"))).toBe(false);
     expect(calls).toContain("import:lider-movements --dry-run");
+    // The settle tasks report what they would do; the server rolls them back.
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        "server-task transfer_notices_settle --dry-run",
+        "server-task incoming_wires_settle --dry-run",
+        "server-task utility_bills_settle --dry-run",
+      ])
+    );
   });
 });
 
@@ -219,14 +233,17 @@ describe("runHourly", () => {
       "fetch:fintual-docs",
       "fetch:apple-mail",
       "fetch:emails",
-      "import:transfer-mails --days=2",
-      "import:utility-bills --only-if-new",
-      "import:metlife-receipts --days=3",
-      "import:shipment-mails --days=3",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:utility-bills",
+      "import:metlife-receipts",
+      "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
     ]);
     expect(notes).toContain("=== inbox pipeline (skipped — nothing new staged)");
+    expect(notes).toContain("=== Follow utility bills (skipped — no bank lines landed this hour)");
   });
 
   it("imports what the hour staged", async () => {
@@ -239,15 +256,18 @@ describe("runHourly", () => {
       "import:cfraser-inbox",
       "import:fintual-emails --apply",
       "import:racional-emails --apply",
-      "import:transfer-mails --days=2",
-      "import:utility-bills --only-if-new",
-      "import:metlife-receipts --days=3",
-      "import:shipment-mails --days=3",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:utility-bills",
+      "server-task utility_bills_settle --no-alarms",
+      "import:metlife-receipts",
+      "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
     ]);
+    expect(x.steps.map((s) => s.label)).toEqual(expect.arrayContaining(["Pair transfer notices", "Follow utility bills"]));
   });
-
 
   it("counts a movement written from a transfer mail as activity", async () => {
     const { x } = fakeRunner({
@@ -257,10 +277,50 @@ describe("runHourly", () => {
     expect((await runHourly(x, HOURLY)).activity).toBe(true);
   });
 
+  it("settles the stored notices and wires every hour, and bills when bank lines landed, without the overdue alarm, which stays the nightly's", async () => {
+    // The inbox pipeline ran: charges may have landed, so the stored bills are followed.
+    const { x } = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:santander-docs": { staged: 1 } });
+    await runHourly(x, HOURLY);
+    const labels = x.steps.map((s) => s.label);
+    expect(labels.indexOf("Pair transfer notices")).toBe(labels.indexOf("Transfer mails") + 1);
+    expect(labels.indexOf("Book incoming wires")).toBe(labels.indexOf("Transfer mails") + 2);
+    expect(labels.indexOf("Follow utility bills")).toBe(labels.indexOf("Utility bill mails") + 1);
+    const dry = fakeRunner();
+    await runHourly(dry.x, { ...HOURLY, dryRun: true });
+    expect(dry.calls).toEqual(
+      expect.arrayContaining([
+        "import:transfer-mails --dry-run",
+        "server-task transfer_notices_settle --dry-run",
+        "server-task incoming_wires_settle --dry-run",
+        "server-task utility_bills_settle --no-alarms --dry-run",
+      ])
+    );
+    // The nightly runs the bill settle with its alarm.
+    const nightly = fakeRunner();
+    await runNightly(nightly.x, NIGHTLY);
+    expect(nightly.calls).toContain("server-task utility_bills_settle");
+    expect(nightly.calls).not.toContain("server-task utility_bills_settle --no-alarms");
+  });
+
+  it("counts what the settle tasks wrote as activity: movements from mail, wires booked, bills filed", async () => {
+    for (const task of ["server-task transfer_notices_settle", "server-task incoming_wires_settle"]) {
+      const { x } = fakeRunner({ "fetch:emails": { staged: 0 }, [task]: { inserted: 1 } });
+      expect((await runHourly(x, HOURLY)).activity).toBe(true);
+    }
+    // Bills are followed when the Lider listing wrote rows; a bill filed then is activity.
+    const lider = { liderFetch: { mode: "poll" as const, reason: "hourly" } };
+    const filed = fakeRunner({ "fetch:emails": { staged: 0 }, "import:lider-movements": { inserted: 1 }, "server-task utility_bills_settle": { inserted: 1 } });
+    await runHourly(filed.x, { ...HOURLY, ...lider });
+    expect(filed.calls).toContain("server-task utility_bills_settle --no-alarms");
+    const quiet = fakeRunner({ "fetch:emails": { staged: 0 } });
+    expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
+    expect(quiet.calls).not.toContain("server-task utility_bills_settle --no-alarms");
+  });
+
   it("reads the bill mails every hour and counts a new one as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:utility-bills": { staged: 0 } });
     expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
-    expect(quiet.calls).toContain("import:utility-bills --only-if-new");
+    expect(quiet.calls).toContain("import:utility-bills");
     const mailed = fakeRunner({ "fetch:emails": { staged: 0 }, "import:utility-bills": { staged: 1 } });
     expect((await runHourly(mailed.x, HOURLY)).activity).toBe(true);
   });
@@ -268,19 +328,19 @@ describe("runHourly", () => {
   it("reads MetLife's receipts every hour and counts a sent one as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 0 } });
     expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
-    expect(quiet.calls).toContain("import:metlife-receipts --days=3");
+    expect(quiet.calls).toContain("import:metlife-receipts");
     const paid = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 1, inserted: 1 } });
     expect((await runHourly(paid.x, HOURLY)).activity).toBe(true);
     const dry = fakeRunner();
     await runHourly(dry.x, { ...HOURLY, dryRun: true });
-    expect(dry.calls).toContain("import:metlife-receipts --days=3 --dry-run");
+    expect(dry.calls).toContain("import:metlife-receipts --dry-run");
   });
 
   it("reads MetLife's portal when the server asks, counting a write as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 0 } });
     const posted = { mode: "posted" as const, reason: "receipt for cuota 13, not in the ledger" };
     expect((await runHourly(quiet.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(false);
-    expect(quiet.calls.slice(-5)).toEqual(["import:metlife-receipts --days=3", "import:shipment-mails --days=3", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply"]);
+    expect(quiet.calls.slice(-5)).toEqual(["import:metlife-receipts", "import:shipment-mails", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply"]);
     expect(quiet.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
     const wrote = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 1, staged: 0 } });
     expect((await runHourly(wrote.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(true);
@@ -313,10 +373,12 @@ describe("runHourly", () => {
     expect(result.santander).toEqual({ mode: "balance-poll", outcome: "ok", note: "every product agrees" });
     expect(calls.slice(6)).toEqual([
       "fetch:santander --balance-poll",
-      "import:transfer-mails --days=2",
-      "import:utility-bills --only-if-new",
-      "import:metlife-receipts --days=3",
-      "import:shipment-mails --days=3",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:utility-bills",
+      "import:metlife-receipts",
+      "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
     ]);
@@ -340,10 +402,13 @@ describe("runHourly", () => {
       "import:checking-usd-movements",
       "import:cfraser-inbox",
       "server-task cc_bank_cupo_check --recheck",
-      "import:transfer-mails --days=2",
-      "import:utility-bills --only-if-new",
-      "import:metlife-receipts --days=3",
-      "import:shipment-mails --days=3",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:utility-bills",
+      "server-task utility_bills_settle --no-alarms",
+      "import:metlife-receipts",
+      "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
     ]);
@@ -388,10 +453,13 @@ describe("runHourly — Lider BCI", () => {
       "import:lider-movements",
       "server-task contribuciones_bills",
       "server-task cc_bank_cupo_check",
-      "import:transfer-mails --days=2",
-      "import:utility-bills --only-if-new",
-      "import:metlife-receipts --days=3",
-      "import:shipment-mails --days=3",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:utility-bills",
+      "server-task utility_bills_settle --no-alarms",
+      "import:metlife-receipts",
+      "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
     ]);

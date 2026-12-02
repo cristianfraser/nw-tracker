@@ -1,6 +1,14 @@
 # Ingest polls plan: atoms, molecules, faster mail, parallel lanes
 
-Status: plan, nothing built (2026-12-02). Reviewed against the code; corrections from that review are folded in.
+Status (2026-12-02, branch `worktree-ingest-polls`; reviewed against the code, corrections folded in):
+
+- Wave 1 — done: per-step time limits with process-group kill, one Gmail session per mail command (`MailSession`).
+- Wave 2 — done: per-source mail cache (`email/mailCache.ts`), a body downloaded once.
+- Wave 3 — done: server tasks `transfer_notices_settle`, `incoming_wires_settle`, `utility_bills_settle` (transfers and wires every hourly poll,
+  bills hourly only when bank lines landed, with `alarms: false`; all nightly with alarms), `utility.bill` v2 with `next_period`; then the seen-only cursor with on-disk pending
+  (`email/mailCursor.ts`, `email/pendingSend.ts`) for payment receipts, utility bills, transfer mails and wires, MetLife receipts and
+  shipment mails. Stable ids first: a mail without a Message-ID is `nomid-<hash>`, attachments named by the message id.
+- Waves 4 and 5 — not started.
 
 ## Why
 

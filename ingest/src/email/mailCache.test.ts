@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { onlyIfNewDecision } from "../utilities/utilityBillMails.js";
 import { MailSession } from "./imapSession.js";
 import { MAIL_CACHE_KEEP_DAYS, MailCache } from "./mailCache.js";
 import { archiveMails } from "./mailFetcher.js";
@@ -88,13 +87,25 @@ describe("archiveMails mail cache", () => {
     expect(JSON.parse(staged()).map((m: { message_id: string }) => m.message_id)).toEqual(["<a@x>", "<b@x>", "<c@x>"]);
   });
 
-  it("keys a mail without a Message-ID on UIDVALIDITY and UID, and keeps its uid-<uid> message_id", async () => {
+  it("keys a mail without a Message-ID on UIDVALIDITY and UID, and sends it under an id that survives a new UIDVALIDITY", async () => {
     const noId: FakeMail[] = [{ uid: 9, subject: "No id", date: "2026-03-05T15:00:00Z", body: "x" }];
     await archiveMails({ ...base, session: fakeMailbox(noId, 7n).session });
-    expect(JSON.parse(staged())[0].message_id).toBe("uid-9");
+    const id = JSON.parse(staged())[0].message_id;
+    expect(id).toMatch(/^nomid-[0-9a-f]{32}$/);
     expect(await archiveMails({ ...base, session: fakeMailbox(noId, 7n).session })).toMatchObject({ fresh: 0 });
-    // A new UIDVALIDITY is a new mailbox generation: the mail downloads again.
-    expect(await archiveMails({ ...base, session: fakeMailbox(noId, 8n).session })).toMatchObject({ fresh: 1 });
+    // A new UIDVALIDITY is a new mailbox generation: the mail downloads again, under the same id.
+    expect(await archiveMails({ ...base, session: fakeMailbox([{ ...noId[0]!, uid: 41 }], 8n).session })).toMatchObject({ fresh: 1 });
+    expect(JSON.parse(staged())[0].message_id).toBe(id);
+  });
+
+  it("gives two distinct mails without a Message-ID (same sender, second and subject) two ids", async () => {
+    const twins: FakeMail[] = [
+      { uid: 11, subject: "Comprobante", date: "2026-03-05T15:00:00Z", body: "pago 1" },
+      { uid: 12, subject: "Comprobante", date: "2026-03-05T15:00:00Z", body: "pago 2" },
+    ];
+    await archiveMails({ ...base, session: fakeMailbox(twins).session });
+    const ids = JSON.parse(staged()).map((m: { message_id: string }) => m.message_id);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it("applies keep and the window to cached mails", async () => {
@@ -143,12 +154,5 @@ describe("archiveMails mail cache", () => {
   it("keeps the caches of different sources apart", () => {
     expect(new MailCache("d", "a bills").dir).not.toBe(new MailCache("d", "b bills").dir);
     expect(new MailCache("d1", "x").dir).not.toBe(new MailCache("d2", "x").dir);
-  });
-});
-
-describe("utility bills --only-if-new decision", () => {
-  it("sends only when some provider downloaded a mail", () => {
-    expect(onlyIfNewDecision([0, 0, 0])).toEqual({ newMails: 0, send: false });
-    expect(onlyIfNewDecision([0, 2, 1])).toEqual({ newMails: 3, send: true });
   });
 });

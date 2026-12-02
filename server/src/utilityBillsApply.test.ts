@@ -30,6 +30,7 @@ function bill(over: Partial<UtilityBill> = {}): UtilityBill {
     due_on: "2036-10-21",
     period_from: "2036-09-02",
     period_to: "2036-10-01",
+    next_period: null,
     kwh: 175,
     m3: null,
     estimated_reading: false,
@@ -224,6 +225,62 @@ describe("applyUtilityBills", () => {
     expect(db.prepare(`SELECT period_from, period_to FROM utility_bills WHERE provider = 'enel' AND bill_number = ?`).get(b.bill_number)).toEqual({
       period_from: "2036-04-02",
       period_to: "2036-05-02",
+    });
+  });
+
+  it("stores the announced next period, and a later send fills it on a row stored without one", () => {
+    const b = bill({ amount: 22224, issued_on: "2036-05-06", due_on: "2036-05-21", service_account: "000555001-1" });
+    const stored = () =>
+      db.prepare(`SELECT next_period_from, next_period_to FROM utility_bills WHERE provider = 'enel' AND bill_number = ?`).get(b.bill_number);
+    applyUtilityBills({ bills: [b] }, { todayYmd: "2036-05-07" });
+    expect(stored()).toEqual({ next_period_from: null, next_period_to: null });
+    const next = { from: "2036-05-02", to: "2036-06-01" };
+    expect(applyUtilityBills({ bills: [{ ...b, next_period: next }] }, { todayYmd: "2036-05-07" }).new_bills).toBe(0);
+    expect(stored()).toEqual({ next_period_from: "2036-05-02", next_period_to: "2036-06-01" });
+    // A send without it says nothing; one stating another is a conflict.
+    expect(applyUtilityBills({ bills: [b] }, { todayYmd: "2036-05-07" }).new_bills).toBe(0);
+    expect(() => applyUtilityBills({ bills: [{ ...b, next_period: { from: "2036-05-03", to: "2036-06-02" } }] }, { todayYmd: "2036-05-07" })).toThrow(
+      /was already stored with other next_period/
+    );
+  });
+
+  describe("a period announced by the stored bill before", () => {
+    const account = "000555002-2";
+    const periodOf = (b: UtilityBill) =>
+      db.prepare(`SELECT period_from, period_to FROM utility_bills WHERE provider = 'enel' AND bill_number = ?`).get(b.bill_number);
+    const april = () =>
+      bill({ service_account: account, amount: 30001, issued_on: "2036-04-06", due_on: "2036-04-21", period_from: null, period_to: null, next_period: { from: "2036-04-02", to: "2036-05-01" } });
+    const may = (next: UtilityBill["next_period"] = { from: "2036-05-02", to: "2036-06-01" }) =>
+      bill({ service_account: account, amount: 30002, issued_on: "2036-05-06", due_on: "2036-05-21", period_from: null, period_to: null, next_period: next });
+    const clear = () => db.prepare(`DELETE FROM utility_bills WHERE provider = 'enel' AND service_account = ?`).run(account);
+
+    it("fills a new bill's period from its predecessor stored by an earlier send", () => {
+      clear();
+      const a = april();
+      const b = may();
+      applyUtilityBills({ bills: [a] }, { todayYmd: "2036-04-07" });
+      applyUtilityBills({ bills: [b] }, { todayYmd: "2036-05-07" });
+      expect(periodOf(b)).toEqual({ period_from: "2036-04-02", period_to: "2036-05-01" });
+      expect(periodOf(a)).toEqual({ period_from: null, period_to: null });
+    });
+
+    it("fills a stored bill's period when its predecessor arrives later", () => {
+      clear();
+      const a = april();
+      const b = may();
+      applyUtilityBills({ bills: [b] }, { todayYmd: "2036-05-07" });
+      expect(periodOf(b)).toEqual({ period_from: null, period_to: null });
+      applyUtilityBills({ bills: [a] }, { todayYmd: "2036-05-08" });
+      expect(periodOf(b)).toEqual({ period_from: "2036-04-02", period_to: "2036-05-01" });
+    });
+
+    it("refuses a bill whose next period does not follow the announced one, storing nothing", () => {
+      clear();
+      applyUtilityBills({ bills: [april()] }, { todayYmd: "2036-04-07" });
+      const b = may({ from: "2036-05-20", to: "2036-06-19" });
+      expect(() => applyUtilityBills({ bills: [b] }, { todayYmd: "2036-05-07" })).toThrow(IngestConflict);
+      expect(() => applyUtilityBills({ bills: [b] }, { todayYmd: "2036-05-07" })).toThrow(/announces 2036-05-20 → 2036-06-19 after 2036-04-02 → 2036-05-01/);
+      expect(periodOf(b)).toBeUndefined();
     });
   });
 

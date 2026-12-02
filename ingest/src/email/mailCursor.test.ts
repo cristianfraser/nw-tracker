@@ -1,0 +1,314 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { ImapFlow } from "imapflow";
+import type { IngestResult } from "nw-tracker-contracts";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MailSession } from "./imapSession.js";
+import {
+  assertDistinctStreams,
+  listPendingMails,
+  listPendingStreams,
+  MAIL_PENDING_STALE_DAYS,
+  newUidsSinceCursor,
+  readMailCursor,
+  readMailStream,
+  releasedByHandLogFile,
+  releasePendingMailByHand,
+  type MailStreamSpec,
+} from "./mailCursor.js";
+import { groupDecoded, sendPendingMails, type StreamMail } from "./pendingSend.js";
+
+type FakeMail = { uid: number; messageId: string; subject: string; date: string; body: string };
+
+/**
+ * A fake All Mail: `search` answers a UID range (`n:*`, IMAP's rule: past the end it still returns
+ * the last message) or, without one, every mail (a window read); `indexed` hides mails from the
+ * search (Gmail's index lag) while they are in the mailbox.
+ */
+function fakeMailbox(mails: FakeMail[], opts: { uidValidity?: bigint; failSearch?: boolean; hidden?: number[]; noUidNext?: boolean } = {}) {
+  const searches: Record<string, unknown>[] = [];
+  const maxUid = Math.max(0, ...mails.map((m) => m.uid));
+  const client = {
+    usable: true,
+    mailbox: { uidValidity: opts.uidValidity ?? 7n, uidNext: opts.noUidNext ? undefined : maxUid + 1 },
+    logout: async () => undefined,
+    list: async () => [{ specialUse: "\\All", path: "All Mail" }],
+    getMailboxLock: async () => ({ release: () => undefined }),
+    async search(query: Record<string, unknown>) {
+      searches.push(query);
+      if (opts.failSearch) return false;
+      const visible = mails.filter((m) => !(opts.hidden ?? []).includes(m.uid)).map((m) => m.uid);
+      if (typeof query.uid !== "string") return visible;
+      const from = Number(query.uid.split(":")[0]);
+      const hits = visible.filter((u) => u >= from);
+      return hits.length > 0 ? hits : maxUid > 0 ? [maxUid] : [];
+    },
+    fetch: async function* (uids: number[], query: { source?: boolean }) {
+      for (const m of mails.filter((x) => uids.includes(x.uid))) {
+        yield {
+          uid: m.uid,
+          envelope: { subject: m.subject, date: new Date(m.date), messageId: m.messageId, from: [{ address: "bills@x.cl" }] },
+          ...(query.source ? { source: Buffer.from(`Content-Type: text/plain\r\n\r\n${m.body}`), bodyStructure: { type: "text/plain", part: "1" } } : {}),
+        };
+      }
+    },
+  };
+  return { searches, session: new MailSession({ connect: async () => client as unknown as ImapFlow, sleep: async () => undefined }) };
+}
+
+const SPEC: MailStreamSpec = { from: "bills@x.cl", label: "test bills", wantSubject: () => true, dir: "cursor-test", stream: "test/bills", bootstrapDays: 45 };
+const TODAY = "2026-03-31";
+const NOW = new Date("2026-03-31T15:00:00Z");
+const read = (mails: FakeMail[], opts: Parameters<typeof fakeMailbox>[1] = {}, dryRun = false, now = NOW) =>
+  readMailStream(fakeMailbox(mails, opts).session, SPEC, { dryRun, now, todayYmd: TODAY });
+
+const mail = (uid: number, day: string): FakeMail => ({ uid, messageId: `<m${uid}@x>`, subject: `Bill ${uid}`, date: `${day}T15:00:00Z`, body: `body ${uid}` });
+const A = mail(1, "2026-03-05");
+const B = mail(2, "2026-03-10");
+const OLD = mail(3, "2025-12-01");
+
+describe("mail streams (cursor + pending)", () => {
+  let root: string;
+  const previous = process.env.CFRASER_CSV_DIR;
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "mail-cursor-"));
+    process.env.CFRASER_CSV_DIR = root;
+  });
+  afterAll(() => {
+    if (previous === undefined) delete process.env.CFRASER_CSV_DIR;
+    else process.env.CFRASER_CSV_DIR = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    for (const d of ["mail-cache", "mail-cursor", "mail-pending"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+  });
+
+  it("bootstraps with one read of the default window, stages it and starts the cursor at the mailbox's end", async () => {
+    const r = await read([OLD, A, B]);
+    expect(r).toMatchObject({ bootstrapped: true, fresh: 2, stale: [] });
+    expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
+    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 3, recheck_from: 3, seen: [] });
+  });
+
+  it("then searches only the UIDs after the cursor, with the stream's query and no date", async () => {
+    await read([A, B]);
+    const box = fakeMailbox([A, B, mail(5, "2026-03-30")]);
+    const r = await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
+    expect(box.searches).toEqual([{ from: "bills@x.cl", uid: "3:*" }]);
+    expect(r).toMatchObject({ bootstrapped: false, fresh: 1 });
+    // Nothing was released: the first two are still pending.
+    expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>", "<m5@x>"]);
+    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 5, recheck_from: 2, seen: [5] });
+  });
+
+  it("stages a late mail with an old date: the UID decides, not the date", async () => {
+    await read([A, B]);
+    const r = await read([A, B, { ...mail(9, "2025-01-01"), subject: "Old bill" }]);
+    expect(r.fresh).toBe(1);
+    expect(r.pending.map((p) => p.id)).toContain("<m9@x>");
+  });
+
+  it("advances the cursor to the mailbox's end when nothing matched, and ignores the last message IMAP returns past the end", async () => {
+    await read([A, B]);
+    const r = await read([A, B]);
+    expect(r.fresh).toBe(0);
+    expect(readMailCursor(SPEC.stream)).toMatchObject({ last_uid: 2, recheck_from: 2, seen: [] });
+  });
+
+  it("finds a mail the previous run's search had not indexed yet, and never stages a seen UID twice", async () => {
+    await read([A]);
+    const C = mail(2, "2026-03-20");
+    const D = mail(3, "2026-03-21");
+    // UID 2 arrived but is not searchable yet; UID 3 is.
+    const first = await read([A, C, D], { hidden: [2] });
+    expect(first.fresh).toBe(1);
+    expect(readMailCursor(SPEC.stream)).toMatchObject({ last_uid: 3, recheck_from: 1, seen: [3] });
+    // Both released (a final answer), then the next run's search returns both.
+    fs.rmSync(path.join(root, "mail-pending"), { recursive: true, force: true });
+    const second = await read([A, C, D]);
+    expect(second.fresh).toBe(1);
+    expect(second.pending.map((p) => p.id)).toEqual(["<m2@x>"]);
+  });
+
+  it("reads the window again when UIDVALIDITY changes", async () => {
+    await read([A, B]);
+    const r = await read([{ ...A, uid: 101 }, { ...B, uid: 102 }], { uidValidity: 8n });
+    expect(r.bootstrapped).toBe(true);
+    expect(readMailCursor(SPEC.stream)).toMatchObject({ uid_validity: "8", last_uid: 102 });
+    // The same mails (same message ids) are still one pending entry each.
+    expect(listPendingMails(SPEC.stream)).toHaveLength(2);
+  });
+
+  it("throws on a failed search and leaves cursor and pending as they were", async () => {
+    await read([A]);
+    const before = readMailCursor(SPEC.stream);
+    await expect(read([A, B], { failSearch: true })).rejects.toThrow(/failed/);
+    expect(readMailCursor(SPEC.stream)).toEqual(before);
+    expect(listPendingMails(SPEC.stream).map((p) => p.id)).toEqual(["<m1@x>"]);
+  });
+
+  it("writes nothing on a dry run, and returns what pending would hold", async () => {
+    const r = await read([A, B], {}, true);
+    expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
+    expect(readMailCursor(SPEC.stream)).toBeNull();
+    expect(fs.existsSync(path.join(root, "mail-pending"))).toBe(false);
+  });
+
+  it("lists a mail pending for more than 45 days as stale, keeping its first staging time", async () => {
+    await read([A]);
+    const later = new Date(NOW.getTime() + (MAIL_PENDING_STALE_DAYS + 1) * 86_400_000);
+    const r = await read([A, B], {}, false, later);
+    expect(r.stale.map((p) => p.id)).toEqual(["<m1@x>"]);
+    expect(r.pending.find((p) => p.id === "<m1@x>")!.staged_at).toBe(NOW.toISOString());
+  });
+
+  it("refuses a mailbox without UIDNEXT instead of starting a cursor at 0 (the next run would stage the sender's whole history)", async () => {
+    await expect(read([A, B], { noUidNext: true })).rejects.toThrow(/UIDNEXT/);
+    expect(readMailCursor(SPEC.stream)).toBeNull();
+  });
+
+  it("refuses two streams of one command that would share a cursor and a pending folder", () => {
+    expect(() => assertDistinctStreams(["utility-bills/enel", "utility-bills/metrogas"])).not.toThrow();
+    expect(() => assertDistinctStreams(["utility-bills/hoa_a", "utility-bills/hoa_a"])).toThrow(/share one cursor/);
+    expect(() => assertDistinctStreams(["payment-receipts/a_b", "payment-receipts/a-b"])).toThrow(/share one cursor/);
+  });
+
+  it("releases a pending mail by hand only with a reason, logging the mail and the reason", async () => {
+    await read([A, B]);
+    expect(() => releasePendingMailByHand(SPEC.stream, "<m1@x>", "  ")).toThrow(/reason/);
+    expect(() => releasePendingMailByHand(SPEC.stream, "<nope@x>", "gone")).toThrow(/no pending mail/);
+    expect(listPendingMails(SPEC.stream).map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
+    releasePendingMailByHand(SPEC.stream, "<m1@x>", "decoder cannot read the 2026 layout; booked by hand", NOW);
+    expect(listPendingMails(SPEC.stream).map((p) => p.id)).toEqual(["<m2@x>"]);
+    const logged = fs.readFileSync(releasedByHandLogFile(), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(logged).toEqual([
+      expect.objectContaining({ released_at: NOW.toISOString(), stream: "test-bills", reason: "decoder cannot read the 2026 layout; booked by hand", id: "<m1@x>" }),
+    ]);
+    // The log lives beside the pending folders, so listing a stream never reads it.
+    expect(listPendingStreams()).toEqual(["test-bills"]);
+    fs.rmSync(releasedByHandLogFile());
+  });
+
+  it("newUidsSinceCursor: past the cursor, or in the recheck range and unseen", () => {
+    expect(newUidsSinceCursor([4, 5, 6, 9], { uid_validity: "1", last_uid: 6, recheck_from: 3, seen: [5, 6] })).toEqual([4, 9]);
+  });
+});
+
+describe("sending pending mails (finality)", () => {
+  let root: string;
+  const previous = process.env.CFRASER_CSV_DIR;
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "mail-pending-"));
+    process.env.CFRASER_CSV_DIR = root;
+  });
+  afterAll(() => {
+    if (previous === undefined) delete process.env.CFRASER_CSV_DIR;
+    else process.env.CFRASER_CSV_DIR = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    for (const d of ["mail-cache", "mail-cursor", "mail-pending"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+  });
+
+  const answer = (status: IngestResult["status"], retry = false, message?: string): IngestResult =>
+    ({ status, kind: "x", schema_version: 1, retry, dry_run: false, ...(message ? { message } : {}), details: {} }) as IngestResult;
+
+  /** Stage mails 1..n as pending and return them as stream mails. */
+  async function staged(mails: FakeMail[]): Promise<StreamMail<null>[]> {
+    const r = await read(mails);
+    return r.pending.map((pending) => ({ source: null, stream: SPEC.stream, label: SPEC.label, pending }));
+  }
+  const ids = () => listPendingMails(SPEC.stream).map((p) => p.id);
+  const decodeBody = (m: StreamMail<null>) => {
+    const text = m.pending.mail.text;
+    if (text.includes("broken")) throw new Error("no amount");
+    if (text.includes("marketing")) return null;
+    return m.pending.mail.message_id;
+  };
+  const common = { reads: [], decode: decodeBody, assemble: (d: { decoded: string; mail: StreamMail<null> }[]) => groupDecoded(d, (x: string) => x) };
+
+  it("releases every mail of an applied envelope and a mail that decodes to null; keeps an undecodable one as a problem", async () => {
+    const mails = await staged([A, B, { ...mail(3, "2026-03-12"), body: "marketing" }, { ...mail(4, "2026-03-13"), body: "broken" }]);
+    const sent: string[][] = [];
+    const r = await sendPendingMails({ ...common, mails, perItem: false, send: async (items) => (sent.push(items), answer("applied")) });
+    expect(sent).toEqual([["<m1@x>", "<m2@x>"]]);
+    expect(r.problems).toEqual([expect.stringMatching(/^UNDECODABLE .*no amount/)]);
+    expect(ids()).toEqual(["<m4@x>"]);
+  });
+
+  it("keeps the envelope's mails on retry and on a send the server never answered", async () => {
+    const mails = await staged([A, B]);
+    const retry = await sendPendingMails({ ...common, mails, perItem: false, send: async () => answer("applied", true) });
+    expect(retry.problems).toEqual([]);
+    expect(ids()).toEqual(["<m1@x>", "<m2@x>"]);
+    const down = await sendPendingMails({ ...common, mails, perItem: false, send: async () => Promise.reject(new Error("connect ECONNREFUSED")) });
+    expect(down.problems).toEqual([expect.stringMatching(/^FAILED/)]);
+    expect(ids()).toEqual(["<m1@x>", "<m2@x>"]);
+  });
+
+  it("resends each item alone after a conflicting envelope: the conflict is final and a problem, the rest apply", async () => {
+    const mails = await staged([A, B]);
+    const sent: string[][] = [];
+    const r = await sendPendingMails({
+      ...common,
+      mails,
+      perItem: false,
+      send: async (items) => (sent.push(items), items.includes("<m2@x>") ? answer("conflict", false, "bill 2 differs") : answer("applied")),
+    });
+    expect(sent).toEqual([["<m1@x>", "<m2@x>"], ["<m1@x>"], ["<m2@x>"]]);
+    expect(r.problems).toEqual(["CONFLICT: bill 2 differs"]);
+    expect(ids()).toEqual([]);
+  });
+
+  it("per item: a retry stays pending, and is sent again in the same run after another item applied", async () => {
+    const mails = await staged([A, B]);
+    let orderOnFile = false;
+    const sent: string[] = [];
+    await sendPendingMails({
+      ...common,
+      mails: [...mails].reverse(),
+      perItem: true,
+      send: async ([id]) => {
+        sent.push(id!);
+        if (id === "<m1@x>") {
+          orderOnFile = true;
+          return answer("applied");
+        }
+        return orderOnFile ? answer("applied") : answer("applied", true);
+      },
+    });
+    expect(sent).toEqual(["<m2@x>", "<m1@x>", "<m2@x>"]);
+    expect(ids()).toEqual([]);
+    // Nothing applied: the retried mails are not sent again, and stay.
+    for (const d of ["mail-cursor", "mail-pending"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+    const still = await staged([A, B]);
+    await sendPendingMails({ ...common, mails: still, perItem: true, send: async () => answer("applied", true) });
+    expect(ids()).toEqual(["<m1@x>", "<m2@x>"]);
+  });
+
+  it("releases nothing on a dry run (no send)", async () => {
+    const mails = await staged([A, { ...B, body: "marketing" }]);
+    await sendPendingMails({ ...common, mails, perItem: false, send: null });
+    expect(ids()).toEqual(["<m1@x>", "<m2@x>"]);
+  });
+
+  it("reports a stale pending mail as a problem", async () => {
+    await read([A]);
+    const later = new Date(NOW.getTime() + (MAIL_PENDING_STALE_DAYS + 1) * 86_400_000);
+    const r = await read([A], {}, false, later);
+    const mails = r.pending.map((pending) => ({ source: null, stream: SPEC.stream, label: SPEC.label, pending }));
+    const out = await sendPendingMails({ ...common, reads: [{ label: SPEC.label, read: r }], mails, perItem: false, send: async () => answer("applied", true) });
+    expect(out.problems).toEqual([expect.stringMatching(/pending since 2026-03-31.*mail:pending .*--stream=test\/bills/)]);
+  });
+
+  it("does not report a stale mail that got its final answer in the same run", async () => {
+    await read([A]);
+    const later = new Date(NOW.getTime() + (MAIL_PENDING_STALE_DAYS + 1) * 86_400_000);
+    const r = await read([A], {}, false, later);
+    const mails = r.pending.map((pending) => ({ source: null, stream: SPEC.stream, label: SPEC.label, pending }));
+    const out = await sendPendingMails({ ...common, reads: [{ label: SPEC.label, read: r }], mails, perItem: false, send: async () => answer("applied") });
+    expect(out.problems).toEqual([]);
+    expect(ids()).toEqual([]);
+  });
+});

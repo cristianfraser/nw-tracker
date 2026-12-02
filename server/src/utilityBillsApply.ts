@@ -5,10 +5,11 @@
  * has not happened appears on the page.
  *
  * Each bill is stored once (`utility_bills`, keyed by provider + bill number); a resend that states
- * anything else is a conflict and stores nothing — except a period one send leaves out (ENEL's is
- * read from the bill before it, outside a short fetch window), which a send that has it fills in.
- * Every bill not settled yet is followed on each
- * apply:
+ * anything else is a conflict and stores nothing — except a period or announced next period one send
+ * leaves out (ENEL's period is read from the bill before it, outside a short fetch window), which a
+ * send that has it fills in; a bill still without a period takes the one its stored predecessor
+ * announced (`fillAnnouncedPeriods`). Every bill not settled yet is followed on each send after it
+ * stores, and by the `utility_bills_settle` task (`settleUtilityBills`):
  *  - its supply's place comes from `utility_service_accounts` (provider + the account number as
  *    printed, compared without punctuation or leading zeros). An unmapped supply writes nothing.
  *  - its charge (`pickUtilityBillCharge`) is the one whole purchase among the lines the page pairs
@@ -31,17 +32,20 @@
  * for its month never arrived. Nothing is written for it.
  */
 import { createHash } from "node:crypto";
-import type {
-  UtilityBill,
-  UtilityBillApplyDetails,
-  UtilityBillOutcome,
-  UtilityBillPayload,
-  UtilityService,
+import {
+  announcedPeriodFor,
+  type IngestConflictEntry,
+  type UtilityBill,
+  type UtilityBillApplyDetails,
+  type UtilityBillOutcome,
+  type UtilityBillPayload,
+  type UtilityBillSettlement,
+  type UtilityService,
 } from "nw-tracker-contracts";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { storeOnce } from "./ingestReceiver.js";
+import { IngestConflict, storeOnce } from "./ingestReceiver.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { lineAmount } from "./lineMoney.js";
 import {
@@ -182,6 +186,8 @@ type StoredBillRow = {
   due_on: string;
   period_from: string | null;
   period_to: string | null;
+  next_period_from: string | null;
+  next_period_to: string | null;
   kwh: number | null;
   m3: number | null;
   estimated_reading: number | null;
@@ -191,9 +197,10 @@ type StoredBillRow = {
 };
 
 /**
- * What a bill states, without its provenance or its period: two mails of one bill must state the
- * same. The period is compared apart — a feeder may know it on one send and not on another (ENEL's
- * comes from the previous bill, which a short fetch window leaves out).
+ * What a bill states, without its provenance or its periods: two mails of one bill must state the
+ * same. The period and the announced next period are compared apart — a feeder may know them on
+ * one send and not on another (ENEL's period comes from the previous bill, which a short fetch
+ * window leaves out; a bill stored by a v1 send carries no next period).
  */
 function contentHash(b: Omit<UtilityBill, "message_id">): string {
   return createHash("sha256")
@@ -214,6 +221,7 @@ function storedAsBill(r: StoredBillRow): UtilityBill {
     due_on: r.due_on,
     period_from: r.period_from,
     period_to: r.period_to,
+    next_period: r.next_period_from == null || r.next_period_to == null ? null : { from: r.next_period_from, to: r.next_period_to },
     kwh: r.kwh,
     m3: r.m3,
     estimated_reading: r.estimated_reading == null ? null : r.estimated_reading === 1,
@@ -247,58 +255,133 @@ function loadServicePlaces(): Map<string, Place> {
 
 const COLUMNS = [
   "provider", "bill_number", "service", "service_account", "issued_on", "amount", "due_on",
-  "period_from", "period_to", "kwh", "m3", "estimated_reading", "message_id",
+  "period_from", "period_to", "next_period_from", "next_period_to", "kwh", "m3", "estimated_reading", "message_id",
 ] as const;
 
 /**
  * Stores the new bills; a bill already stored with other content refuses the whole payload
- * (`IngestConflict`). A period one send lacked is filled from one that has it.
+ * (`IngestConflict`). A period or an announced next period one send lacked is filled from one that
+ * has it (a send without them says nothing about them); then each bill still without a period takes
+ * the one its stored predecessor announced ({@link fillAnnouncedPeriods}).
  */
-function storeBills(bills: readonly UtilityBill[]): { new_bills: number } {
+export function storeUtilityBills(bills: readonly UtilityBill[]): { new_bills: number } {
   const existing = db.prepare(`SELECT * FROM utility_bills WHERE provider = ? AND bill_number = ?`);
   const insert = db.prepare(
     `INSERT INTO utility_bills (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map((c) => `@${c}`).join(", ")})`
   );
   const setPeriod = db.prepare(`UPDATE utility_bills SET period_from = ?, period_to = ? WHERE provider = ? AND bill_number = ?`);
+  const setNext = db.prepare(`UPDATE utility_bills SET next_period_from = ?, next_period_to = ? WHERE provider = ? AND bill_number = ?`);
+  const span = (p: { from: string; to: string } | null) => (p == null ? null : `${p.from}|${p.to}`);
   const comparable = (b: UtilityBill) => ({
     content: contentHash(b),
     period: b.period_from == null ? null : `${b.period_from}|${b.period_to}`,
+    next_period: span(b.next_period),
   });
-  const { added } = storeOnce(bills, {
-    table: "utility_bills",
-    key: (b) => `${b.provider}|${b.bill_number}`,
-    load(b) {
-      const old = existing.get(b.provider, b.bill_number) as StoredBillRow | undefined;
-      return old ? comparable(storedAsBill(old)) : undefined;
-    },
-    row: comparable,
-    insert: (b) => void insert.run({ ...b, estimated_reading: b.estimated_reading == null ? null : b.estimated_reading ? 1 : 0 }),
-    fill(stored, b) {
-      // A send that lacks the period says nothing about it; one that has it fills a stored row without.
-      if (b.period_from == null) return ["period"];
-      if (stored.period != null) return [];
-      setPeriod.run(b.period_from, b.period_to, b.provider, b.bill_number);
-      return ["period"];
-    },
-  });
-  return { new_bills: added };
+  return db.transaction(() => {
+    const { added } = storeOnce(bills, {
+      table: "utility_bills",
+      key: (b) => `${b.provider}|${b.bill_number}`,
+      load(b) {
+        const old = existing.get(b.provider, b.bill_number) as StoredBillRow | undefined;
+        return old ? comparable(storedAsBill(old)) : undefined;
+      },
+      row: comparable,
+      insert: ({ next_period, ...b }) =>
+        void insert.run({
+          ...b,
+          next_period_from: next_period?.from ?? null,
+          next_period_to: next_period?.to ?? null,
+          estimated_reading: b.estimated_reading == null ? null : b.estimated_reading ? 1 : 0,
+        }),
+      fill(stored, b) {
+        // A send that lacks a span says nothing about it; one that has it fills a stored row without.
+        const filled: string[] = [];
+        if (b.period_from == null) filled.push("period");
+        else if (stored.period == null) {
+          setPeriod.run(b.period_from, b.period_to, b.provider, b.bill_number);
+          filled.push("period");
+        }
+        if (b.next_period == null) filled.push("next_period");
+        else if (stored.next_period == null) {
+          setNext.run(b.next_period.from, b.next_period.to, b.provider, b.bill_number);
+          filled.push("next_period");
+        }
+        return filled;
+      },
+    });
+    fillAnnouncedPeriods(bills);
+    return { new_bills: added };
+  })();
 }
 
+/**
+ * The period of a stored bill that prints none, from the bill before it of the same provider and
+ * supply (`announcedPeriodFor`, the feeder's `withAnnouncedPeriods` rule): looked at for each bill
+ * of the send and for the stored bill right after it, so the predecessor and its successor may
+ * arrive in either order and in different sends. Only pairs with a bill of this send are judged: a
+ * next period that does not follow refuses the send (`IngestConflict`), as the feeder refuses it
+ * when both bills are in one window.
+ */
+function fillAnnouncedPeriods(bills: readonly UtilityBill[]): void {
+  const load = db.prepare(`SELECT * FROM utility_bills WHERE provider = ? AND bill_number = ?`);
+  const before = db.prepare(
+    `SELECT * FROM utility_bills WHERE provider = ? AND service_account = ? AND issued_on < ?
+     ORDER BY issued_on DESC, bill_number DESC LIMIT 1`
+  );
+  const after = db.prepare(
+    `SELECT * FROM utility_bills WHERE provider = ? AND service_account = ? AND issued_on > ?
+     ORDER BY issued_on, bill_number LIMIT 1`
+  );
+  const setPeriod = db.prepare(
+    `UPDATE utility_bills SET period_from = ?, period_to = ? WHERE provider = ? AND bill_number = ? AND period_from IS NULL`
+  );
+  const conflicts: IngestConflictEntry[] = [];
+  const judge = (previous: StoredBillRow | undefined, cur: StoredBillRow | undefined) => {
+    if (!previous || !cur || cur.period_from != null) return;
+    const bill = storedAsBill(cur);
+    const p = announcedPeriodFor(storedAsBill(previous), bill);
+    if (p.kind === "period") setPeriod.run(p.from, p.to, cur.provider, cur.bill_number);
+    else if (p.kind === "does_not_follow") {
+      conflicts.push({ at: `utility_bills:${cur.provider}|${cur.bill_number}`, fields: ["next_period"], message: p.message });
+    }
+  };
+  const sorted = [...bills].sort((a, b) => a.issued_on.localeCompare(b.issued_on));
+  for (const b of sorted) {
+    const cur = load.get(b.provider, b.bill_number) as StoredBillRow | undefined;
+    if (!cur) throw new Error(`utility bill ${b.provider} ${b.bill_number} was not stored`);
+    judge(before.get(cur.provider, cur.service_account, cur.issued_on) as StoredBillRow | undefined, cur);
+    judge(cur, after.get(cur.provider, cur.service_account, cur.issued_on) as StoredBillRow | undefined);
+  }
+  if (conflicts.length > 0) {
+    throw new IngestConflict(conflicts.length === 1 ? conflicts[0]!.message : `${conflicts.length} bills announce periods that do not follow`, conflicts);
+  }
+}
+
+/**
+ * `utility.bill`: stores the send's bills ({@link storeUtilityBills}), then follows every stored
+ * one ({@link settleUtilityBills}) — a send does what the `utility_bills_settle` task does, after
+ * storing its mails.
+ */
 export function applyUtilityBills(
   payload: UtilityBillPayload,
   opts: { todayYmd?: string } = {}
 ): UtilityBillApplyDetails {
-  const stored = storeBills(payload.bills);
+  const stored = storeUtilityBills(payload.bills);
+  return { received: payload.bills.length, new_bills: stored.new_bills, ...settleUtilityBills(opts) };
+}
+
+/**
+ * Works over the stored bills only, whatever a send carried: follows every unsettled bill (its
+ * charge's window, `overdue` 5 days past it, by `todayYmd`) and lists the gastos comunes payments
+ * no statement accounts for (more than 10 days before `todayYmd`). Run by every send after it
+ * stores, and by the `utility_bills_settle` task after the bank imports.
+ */
+export function settleUtilityBills(opts: { todayYmd?: string } = {}): UtilityBillSettlement {
   const todayYmd = opts.todayYmd ?? chileCalendarTodayYmd();
   const pending = db
     .prepare(`SELECT * FROM utility_bills WHERE settled_at IS NULL ORDER BY issued_on, provider, bill_number`)
     .all() as StoredBillRow[];
-  const details: UtilityBillApplyDetails = {
-    received: payload.bills.length,
-    new_bills: stored.new_bills,
-    bills: [],
-    unbilled_hoa_payments: [],
-  };
+  const details: UtilityBillSettlement = { bills: [], unbilled_hoa_payments: [] };
   const places = loadServicePlaces();
   const hoaPlaces = firstHoaStatementByPlace(places);
   if (pending.length === 0 && hoaPlaces.size === 0) return details;
