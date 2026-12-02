@@ -88,18 +88,37 @@ describe("mail streams (cursor + pending)", () => {
     const r = await read([OLD, A, B]);
     expect(r).toMatchObject({ bootstrapped: true, fresh: 2, stale: [] });
     expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
-    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 3, recheck_from: 3, seen: [] });
+    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 3, recheck_from: 3, seen: [], searched_at: NOW.toISOString() });
   });
 
-  it("then searches only the UIDs after the cursor, with the stream's query and no date", async () => {
+  it("then searches only the UIDs after the cursor, with the stream's query, from a few days before the previous search", async () => {
     await read([A, B]);
     const box = fakeMailbox([A, B, mail(5, "2026-03-30")]);
     const r = await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
-    expect(box.searches).toEqual([{ from: "bills@x.cl", uid: "3:*" }]);
+    // SINCE = previous search (NOW) − 2 days, as its first DST-safe candidate (one day earlier).
+    expect(box.searches).toEqual([{ from: "bills@x.cl", uid: "3:*", since: new Date("2026-03-28T15:00:00Z") }]);
     expect(r).toMatchObject({ bootstrapped: false, fresh: 1 });
     // Nothing was released: the first two are still pending.
     expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>", "<m5@x>"]);
-    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 5, recheck_from: 2, seen: [5] });
+    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 5, recheck_from: 2, seen: [5], searched_at: NOW.toISOString() });
+  });
+
+  it("asks the next DST-safe day when the first SINCE answers nothing, before it counts as nothing new", async () => {
+    await read([A, B]);
+    const box = fakeMailbox([A, B]);
+    await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
+    expect(box.searches.map((q) => q.since)).toEqual([new Date("2026-03-28T15:00:00Z"), new Date("2026-03-27T15:00:00Z")]);
+  });
+
+  it("searches without a date once for a cursor written before searched_at existed, then records it", async () => {
+    await read([A, B]);
+    const file = path.join(root, "mail-cursor", fs.readdirSync(path.join(root, "mail-cursor"))[0]!);
+    const { searched_at: _dropped, ...legacy } = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify(legacy));
+    const box = fakeMailbox([A, B, mail(5, "2026-03-30")]);
+    await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
+    expect(box.searches).toEqual([{ from: "bills@x.cl", uid: "3:*" }]);
+    expect(readMailCursor(SPEC.stream)?.searched_at).toBe(NOW.toISOString());
   });
 
   it("stages a late mail with an old date: the UID decides, not the date", async () => {

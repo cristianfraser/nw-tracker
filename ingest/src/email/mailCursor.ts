@@ -40,6 +40,7 @@ import {
   archiveUids,
   mailboxSnapshot,
   readMailWindow,
+  searchSinceCandidates,
   withAllMail,
   type ArchiveSpec,
   type ArchivedMail,
@@ -64,7 +65,22 @@ export type MailCursor = {
   recheck_from: number;
   /** UIDs in (`recheck_from`, `last_uid`] the search already returned: never staged again. */
   seen: number[];
+  /**
+   * When the previous run searched (ISO instant). The next search adds a `SINCE` a few days before
+   * it (`SEARCH_SINCE_MARGIN_DAYS`): Gmail answers `UID n:*` with a sender filter by scanning the
+   * whole mailbox (51 s for ENEL on 2026-12-02), while `SINCE` lets it look at recent mail only.
+   * Absent in a cursor written before it existed: that one run searches without a date.
+   */
+  searched_at?: string;
 };
+
+/**
+ * How far before the previous search the next one starts. `SINCE` reads the arrival day, so a mail
+ * that arrived after the previous search, or one Gmail had not indexed yet, is inside it; the UIDs
+ * still decide what is new. The DST-safe day candidates (`searchSinceCandidates`) step a further
+ * one and two days back.
+ */
+export const SEARCH_SINCE_MARGIN_DAYS = 2;
 
 export type PendingMail = {
   /** The mail's message id (the pending key). */
@@ -120,7 +136,13 @@ export function readMailCursor(stream: string): MailCursor | null {
   const file = cursorFile(stream);
   if (!fs.existsSync(file)) return null;
   const c = JSON.parse(fs.readFileSync(file, "utf8")) as MailCursor;
-  if (typeof c.uid_validity !== "string" || !Number.isInteger(c.last_uid) || !Number.isInteger(c.recheck_from) || !Array.isArray(c.seen)) {
+  if (
+    typeof c.uid_validity !== "string" ||
+    !Number.isInteger(c.last_uid) ||
+    !Number.isInteger(c.recheck_from) ||
+    !Array.isArray(c.seen) ||
+    (c.searched_at !== undefined && (typeof c.searched_at !== "string" || Number.isNaN(Date.parse(c.searched_at))))
+  ) {
     throw new Error(`${file}: not a mail cursor`);
   }
   return c;
@@ -170,14 +192,29 @@ export function newUidsSinceCursor(found: readonly number[], cursor: MailCursor)
 }
 
 /**
- * Search `UID <from+1>:*` with the stream's query. A failed search (imapflow answers `false`)
- * throws: it must never read as «nothing new». `n:*` past the end returns the last message, so
- * only UIDs above `from` are kept.
+ * Search `UID <from+1>:*` with the stream's query, from `since` when given. A failed search
+ * (imapflow answers `false`) throws: it must never read as «nothing new». `n:*` past the end
+ * returns the last message, so only UIDs above `from` are kept. With `since`, the day is tried as
+ * the DST-safe candidates (`searchSinceCandidates`): Gmail answers nothing at all for a `SINCE` on a
+ * DST transition day, and two consecutive days cannot both be one, so an empty answer is asked
+ * again from the next candidate before it counts as «nothing new».
  */
-async function searchUidsAfter(client: ImapFlow, query: MailQuery, from: number): Promise<number[]> {
-  const found = await client.search({ ...query, uid: `${from + 1}:*` }, { uid: true });
-  if (!Array.isArray(found)) throw new Error(`the search ${JSON.stringify(query)} after UID ${from} failed`);
-  return found.filter((u) => u > from);
+export async function searchUidsAfter(client: ImapFlow, query: MailQuery, from: number, since: Date | null): Promise<number[]> {
+  const uid = `${from + 1}:*`;
+  const attempts = since ? searchSinceCandidates(since).map((day) => ({ ...query, uid, since: day })) : [{ ...query, uid }];
+  for (const criteria of attempts) {
+    const found = await client.search(criteria, { uid: true });
+    if (!Array.isArray(found)) throw new Error(`the search ${JSON.stringify(query)} after UID ${from} failed`);
+    const kept = found.filter((u) => u > from);
+    if (kept.length > 0) return kept;
+  }
+  return [];
+}
+
+/** The `SINCE` day of a cursor's next search, or null for a cursor that never recorded its search. */
+export function cursorSearchSince(cursor: MailCursor): Date | null {
+  if (!cursor.searched_at) return null;
+  return new Date(Date.parse(cursor.searched_at) - SEARCH_SINCE_MARGIN_DAYS * 86_400_000);
 }
 
 /**
@@ -201,7 +238,7 @@ export async function readMailStream(
   const cache = new MailCache(spec.dir, spec.label);
   let needsBootstrap = cursor == null;
   if (cursor) {
-    logStep(`e-mail — ${spec.label} after UID ${cursor.recheck_from}`);
+    logStep(`e-mail — ${spec.label} after UID ${cursor.recheck_from}${cursor.searched_at ? ` (arrived since ${cursorSearchSince(cursor)!.toISOString().slice(0, 10)})` : ""}`);
     await session.run(spec.label, async (client) => {
       await withAllMail(client, async () => {
         const box = mailboxSnapshot(client);
@@ -209,7 +246,7 @@ export async function readMailStream(
           needsBootstrap = true;
           return;
         }
-        const found = await searchUidsAfter(client, query, cursor.recheck_from);
+        const found = await searchUidsAfter(client, query, cursor.recheck_from, cursorSearchSince(cursor));
         const uids = newUidsSinceCursor(found, cursor);
         const { built } = await archiveUids(client, uids, spec, cache, () => true);
         fresh = [...built.entries()]
@@ -222,6 +259,7 @@ export async function readMailStream(
           last_uid: last,
           recheck_from: cursor.last_uid,
           seen: found.filter((u) => u > cursor.last_uid),
+          searched_at: now.toISOString(),
         };
       });
     });
@@ -236,7 +274,7 @@ export async function readMailStream(
     bootstrapped = true;
     const read = await readMailWindow(session, spec, fromYmd, today, query, (box, uids) => {
       const last = Math.max(box.uidNext - 1, ...uids);
-      next = { uid_validity: box.uidValidity, last_uid: last, recheck_from: last, seen: [] };
+      next = { uid_validity: box.uidValidity, last_uid: last, recheck_from: last, seen: [], searched_at: now.toISOString() };
     });
     fresh = read.mails.map((r) => r.mail);
   }
