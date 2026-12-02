@@ -109,7 +109,7 @@ function incomingDto(e: CalendarEventDto): UpcomingIncomingDto {
     kind: e.kind,
     date: e.date,
     status: e.status,
-    // The tile names an arrival by where it comes from (the goal); its link goes to the account it lands in.
+    // The tile names an arrival by where it comes from (its source account's app name); its link goes to the account it lands in.
     name: e.detail?.kind === "arrival" ? e.detail.from_label : e.name,
     amount: e.amount,
     amount_in_unit: e.amount_in_unit,

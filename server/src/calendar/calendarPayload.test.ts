@@ -172,6 +172,32 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
     expect(calendar.overdue.map((e) => e.key)).not.toContain(`arrival|${late}`);
   });
 
+  it("names where an arrival comes from by its source account's app name, not the label the mail printed", () => {
+    const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as { id: number };
+    const insertAccount = db.prepare(
+      `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) VALUES (?, ?, 0, datetime('now'), NULL)`
+    );
+    const from = Number(insertAccount.run(group.id, "vitest Cal Reserva").lastInsertRowid);
+    const to = Number(insertAccount.run(group.id, "vitest Cal Corriente").lastInsertRowid);
+    try {
+      const id = insertArrival("named", { amount: 40_000, expectedOn: TODAY, final: true });
+      db.prepare(`UPDATE pending_arrivals SET from_account_id = ?, to_account_id = ?, from_label = ? WHERE id = ?`).run(
+        from,
+        to,
+        "vitest Cal Reserva · Fondo Sintético Serie A",
+        id
+      );
+      const event = pendingArrivalEvents(TODAY, calendarRange(MONTH, 1, TODAY)).find((e) => e.key === `arrival|${id}`)!;
+      expect(event).toMatchObject({ name: "vitest Cal Corriente", detail: { kind: "arrival", from_label: "vitest Cal Reserva" } });
+      const tile = withUpcomingIncoming(buildUpcomingPayments(TODAY, "clp"), TODAY, "clp");
+      const line = tile.months.flatMap((m) => m.incoming).find((i) => i.key === `arrival|${id}`);
+      expect(line?.name).toBe("vitest Cal Reserva");
+    } finally {
+      db.prepare(`DELETE FROM pending_arrivals WHERE source_ref LIKE ?`).run(`${REF}%`);
+      db.prepare(`DELETE FROM accounts WHERE id IN (?, ?)`).run(from, to);
+    }
+  });
+
   it("lists arrivals in the home tile's month as incoming, outside the month's total", () => {
     const soon = insertArrival("tile", { amount: 50_000, expectedOn: TODAY, final: true });
     const base = buildUpcomingPayments(TODAY, "clp");
