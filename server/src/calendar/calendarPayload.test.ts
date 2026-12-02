@@ -172,29 +172,34 @@ describe("calendar and «Próximos pagos»: pending arrivals", () => {
     expect(calendar.overdue.map((e) => e.key)).not.toContain(`arrival|${late}`);
   });
 
-  it("names where an arrival comes from by its source account's app name, not the label the mail printed", () => {
+  it("names an arrival's source by its app name, a broker cash account by the label the mail printed", () => {
     const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as { id: number };
     const insertAccount = db.prepare(
-      `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) VALUES (?, ?, 0, datetime('now'), NULL)`
+      `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) VALUES (?, ?, 0, datetime('now'), ?)`
     );
-    const from = Number(insertAccount.run(group.id, "vitest Cal Reserva").lastInsertRowid);
-    const to = Number(insertAccount.run(group.id, "vitest Cal Corriente").lastInsertRowid);
+    const goal = Number(insertAccount.run(group.id, "vitest Cal Reserva", null).lastInsertRowid);
+    const cash = Number(insertAccount.run(group.id, "vitest Cal Broker USD", null).lastInsertRowid);
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'vitest-cal|usd')`).run(cash);
+    const to = Number(insertAccount.run(group.id, "vitest Cal Corriente", null).lastInsertRowid);
     try {
-      const id = insertArrival("named", { amount: 40_000, expectedOn: TODAY, final: true });
-      db.prepare(`UPDATE pending_arrivals SET from_account_id = ?, to_account_id = ?, from_label = ? WHERE id = ?`).run(
-        from,
-        to,
-        "vitest Cal Reserva · Fondo Sintético Serie A",
-        id
-      );
-      const event = pendingArrivalEvents(TODAY, calendarRange(MONTH, 1, TODAY)).find((e) => e.key === `arrival|${id}`)!;
-      expect(event).toMatchObject({ name: "vitest Cal Corriente", detail: { kind: "arrival", from_label: "vitest Cal Reserva" } });
-      const tile = withUpcomingIncoming(buildUpcomingPayments(TODAY, "clp"), TODAY, "clp");
-      const line = tile.months.flatMap((m) => m.incoming).find((i) => i.key === `arrival|${id}`);
-      expect(line?.name).toBe("vitest Cal Reserva");
+      const arrivalFrom = (tag: string, from: number, label: string): number => {
+        const id = insertArrival(tag, { amount: 40_000, expectedOn: TODAY, final: true });
+        db.prepare(`UPDATE pending_arrivals SET from_account_id = ?, to_account_id = ?, from_label = ? WHERE id = ?`).run(from, to, label, id);
+        return id;
+      };
+      const retiro = arrivalFrom("retiro", goal, "vitest Cal Reserva · Fondo Sintético Serie A");
+      const wire = arrivalFrom("wire", cash, "Fintual · Retiro de US$100");
+      const events = new Map(pendingArrivalEvents(TODAY, calendarRange(MONTH, 1, TODAY)).map((e) => [e.key, e]));
+      expect(events.get(`arrival|${retiro}`)).toMatchObject({ name: "vitest Cal Corriente", detail: { kind: "arrival", from_label: "vitest Cal Reserva" } });
+      expect(events.get(`arrival|${wire}`)).toMatchObject({ detail: { kind: "arrival", from_label: "Fintual · Retiro de US$100" } });
+      const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
+      const incoming = withUpcomingIncoming(empty, TODAY, "clp").months.flatMap((m) => m.incoming);
+      expect(incoming.find((i) => i.key === `arrival|${retiro}`)?.name).toBe("vitest Cal Reserva");
+      expect(incoming.find((i) => i.key === `arrival|${wire}`)?.name).toBe("Fintual · Retiro de US$100");
     } finally {
       db.prepare(`DELETE FROM pending_arrivals WHERE source_ref LIKE ?`).run(`${REF}%`);
-      db.prepare(`DELETE FROM accounts WHERE id IN (?, ?)`).run(from, to);
+      db.prepare(`DELETE FROM account_roles WHERE account_id = ?`).run(cash);
+      db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?)`).run(goal, cash, to);
     }
   });
 

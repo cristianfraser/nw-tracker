@@ -63,7 +63,7 @@ export type CalendarEventDetail =
   | { kind: "cuotas_only"; month: string }
   /** The month in progress' simulated salary: the days of the month it pays (30 = a full month). */
   | { kind: "salary"; /** The days a Chilean payslip pays (30 = a full month); null for a US biweekly pay. */ days_paid: number | null }
-  /** `from_label`: the source account's app name; the label the source printed only when the arrival names no source account. */
+  /** `from_label`: the source account by its app name; the label the source printed for a broker cash account or no source account. */
   | { kind: "arrival"; from_label: string }
   /**
    * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), the

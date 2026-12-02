@@ -161,6 +161,15 @@ const CLOSE_CERTAINTY: Record<CcCloseSource, CalendarCertainty> = {
 
 const accountNameStmt = db.prepare<[number], { name: string }>(`SELECT name FROM accounts WHERE id = ?`);
 
+const brokerCashStmt = db.prepare<[number], { one: number }>(
+  `SELECT 1 AS one FROM account_roles WHERE account_id = ? AND role = 'broker_cash'`
+);
+
+/** A broker's cash account: the source of a dollar withdrawal request, which its mail's label says more about. */
+function isBrokerCashAccount(accountId: number): boolean {
+  return brokerCashStmt.get(accountId) != null;
+}
+
 function accountName(accountId: number): string {
   const row = accountNameStmt.get(accountId);
   if (!row) throw new Error(`calendar: account ${accountId} not found`);
@@ -369,8 +378,8 @@ function holidayEvents(today: string, range: CalendarRange): CalendarEvent[] {
  * one reader: kind `arrival`, direction `in`, on its expected day (a late one is placed on today by
  * the payload). The day is `expected` when the source states it, else `estimated`; the amount
  * `expected`, or `estimated` when the source says it may still vary. Named by the account it lands
- * in, linking to it, with where it comes from as its detail: the source account's app name, the
- * label the mail printed only when no source account is on the arrival.
+ * in, linking to it, with where it comes from as its detail: the source account by its app name,
+ * the label the mail printed for a broker's cash account (a dollar request) or no source account.
  */
 export function pendingArrivalEvents(today: string, range: CalendarRange): CalendarEvent[] {
   return listPendingArrivals(today)
@@ -380,9 +389,10 @@ export function pendingArrivalEvents(today: string, range: CalendarRange): Calen
 
 export function pendingArrivalEvent(a: PendingArrivalDto, today: string): CalendarEvent {
   const routeAccount = a.to_account_id ?? a.from_account_id;
-  // Where it comes from reads as the app names that account; the label the mail printed is only
-  // provenance, used when the arrival names no source account.
-  const fromLabel = a.from_account_id == null ? a.from_label : accountName(a.from_account_id);
+  // A retiro from a goal reads as the app names the goal; a dollar request from the broker's cash
+  // account, or an arrival with no source account, keeps the label the mail printed (its subject).
+  const fromLabel =
+    a.from_account_id != null && !isBrokerCashAccount(a.from_account_id) ? accountName(a.from_account_id) : a.from_label;
   return {
     key: `arrival|${a.id}`,
     kind: "arrival",
@@ -395,7 +405,7 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
     amount_certainty: a.amount_final ? "expected" : "estimated",
     counts_in_totals: true,
     status: a.status === "late" ? "late" : statusOfDate(a.expected_on, today),
-    // Named by the account it lands in, «from <goal>» beside it; with no account, by where it comes from.
+    // Named by the account it lands in, «from <source>» beside it; with no account, by where it comes from.
     name: a.to_account_id == null ? fromLabel : accountName(a.to_account_id),
     detail: a.to_account_id == null ? null : { kind: "arrival", from_label: fromLabel },
     route_path: routeAccount == null ? null : accountRoutePath(routeAccount),

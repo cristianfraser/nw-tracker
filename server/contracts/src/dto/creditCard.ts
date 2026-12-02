@@ -121,7 +121,7 @@ export interface UpcomingIncomingDto {
   date: string;
   /** `late`: past its day and not arrived. */
   status: "upcoming" | "today" | "tomorrow" | "late";
-  /** Where it comes from: the source account as the app names it (the label the source printed when the arrival names none), or the employer. */
+  /** Where it comes from: the source account as the app names it (a dollar request or a sourceless one as it printed itself), or the employer. */
   name: string;
   amount: Money;
   amount_in_unit: number;
