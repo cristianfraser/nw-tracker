@@ -224,7 +224,7 @@ by `import:racional-movements`. The crawl is incremental: a cursor file
 
 ## Python (card statement PDFs, inbox organizer)
 
-`python/` holds the PDF side: it needs poppler, qpdf and tesseract (`brew install poppler qpdf tesseract`)
+`python/` holds the PDF side: it needs poppler and qpdf (`brew install poppler qpdf`; nothing reads scans)
 and its own vendored packages in `python/.pdf_deps/` (gitignored):
 
 ```

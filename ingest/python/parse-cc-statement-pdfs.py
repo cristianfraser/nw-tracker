@@ -7,9 +7,9 @@ Deps (workspace-local, no global pip required):
   mkdir -p ingest/python/.pdf_deps
   pip3 install pypdf typing_extensions -t ingest/python/.pdf_deps
 
-System tools: `poppler` (`pdftotext`), `qpdf`, `tesseract` (`brew install poppler qpdf tesseract`).
-Image-scan PDFs (no text layer) are OCR'd via PyMuPDF + Tesseract (see `cc_pdf_ocr.py`).
-Unreadable encrypted PDFs are rewritten/decrypted via qpdf before parse (see `cc_pdf_qpdf.py`).
+System tools: `poppler` (`pdftotext`), `qpdf` (`brew install poppler qpdf`). A PDF with no text
+layer (an image scan) is not read: it fails the run. Unreadable encrypted PDFs are
+rewritten/decrypted via qpdf before parse (see `cc_pdf_qpdf.py`).
 
 From repo root:
   npm run parse:cc-pdfs
@@ -20,20 +20,16 @@ PDFs are read from `cfraser/credit-card-statements/<card>/clp|usd/` (override wi
 
 Writes:
   cfraser/cc-statements-parsed-all.csv
-  cfraser/cc-statements-parsed-card-a.csv
-  cfraser/cc-statements-parsed-card-b.csv
-  cfraser/credit-card-installments-backfill-suggested.csv
   cfraser/cc-statements-parse-reconciliation.jsonl
 
 Per-PDF parse cache (skip re-parse when PDF and parser unchanged):
   cfraser/cc-statements-parsing-output/per-pdf/<sha256>.json
-  Override dir: CC_PARSE_CACHE_DIR. Flags: --no-cache, --force-reparse.
-  A parse the statements import accepted is kept across parser versions (cc_parse_acceptance.py);
-  `--audit` re-reads those with the current parser and reports what it would read differently,
-  `--audit --adopt` takes the new readings, `--audit --if-stale` reports once per parser version.
+  Override dir: CC_PARSE_CACHE_DIR. Flag: --force-reparse (re-reads what no accepted parse covers).
+  A parse the statements import accepted is the statement's record (cc_parse_acceptance.py): it is
+  served whatever the parser version, never parsed again and never reconciled again.
 
-Reconciliation runs after parse (skip with --no-reconcile). Exit 1 if any statement
-fails totals check; all PDFs are still processed and failures are listed.
+Reconciliation runs over the statements this run parsed or did not get accepted (skip with
+--no-reconcile); a statement that does not reconcile is withheld from the CSV.
 """
 
 from __future__ import annotations
@@ -47,14 +43,12 @@ import re
 import subprocess
 import sys
 import unicodedata
-from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 CFRASER_DIR = REPO_ROOT / "cfraser"
-BASELINE_CSV = CFRASER_DIR / "credit-card-installments.csv"
 PARSE_CACHE_DIR = Path(
     os.environ.get("CC_PARSE_CACHE_DIR", str(CFRASER_DIR / "cc-statements-parsing-output"))
 )
@@ -66,7 +60,6 @@ PARSE_CACHE_VERSION_FILES = (
     SCRIPT_DIR.parent.parent / "server" / "contracts" / "data" / "ccStatementLineRules.json",
     SCRIPT_DIR / "statement_values.py",
     SCRIPT_DIR / "cc_pdf_qpdf.py",
-    SCRIPT_DIR / "cc_pdf_ocr.py",
 )
 PDF_DEPS = SCRIPT_DIR / ".pdf_deps"
 if PDF_DEPS.is_dir():
@@ -81,12 +74,6 @@ from cc_pdf_qpdf import (  # noqa: E402
     load_repo_dotenv,
     peek_pdf_text,
     qpdf_available,
-)
-from cc_pdf_ocr import (  # noqa: E402
-    extract_cc_pdf_ocr_flat,
-    fill_meta_billing_from_ocr_flat,
-    parse_international_usd_ocr_flat,
-    parse_santander_clp_ocr_flat,
 )
 import cc_cards  # noqa: E402
 # One list of section-3 charge merchants for the parse (which lines are section-3 rows) and the
@@ -150,12 +137,11 @@ def load_parse_cache(
 ) -> Optional[Dict[str, Any]]:
     """
     Cache identity is the PDF bytes sha256, read by the current parser version or accepted as
-    the version that read it (`cc_parse_acceptance.cache_entry_serves`) — nothing else.
+    the version that read it (`cc_parse_acceptance.cache_entry_serves`) — nothing else. `force`
+    skips only an entry no acceptance names: an accepted parse is the statement's record.
     mtime/size must not participate: backup/copy round-trips drift mtimes by nanoseconds without
     changing a byte, which turned into permanent false misses (4 statements re-parsed every night).
     """
-    if force:
-        return None
     if not pdf_path.is_file():
         return None
     pdf_hash = pdf_content_sha256(pdf_path)
@@ -167,6 +153,8 @@ def load_parse_cache(
     except (OSError, json.JSONDecodeError):
         return None
     if not acceptance.cache_entry_serves(payload, pdf_hash, parser_version, accepted):
+        return None
+    if force and not acceptance.is_accepted(payload, accepted):
         return None
     return payload
 
@@ -192,7 +180,7 @@ def save_parse_cache(
 
 
 def parse_cache_payload(pdf_path: Path, card_group: str, ctx: Dict[str, Any]) -> Dict[str, Any]:
-    """What the cache keeps of one parse (`cc_parse_acceptance.PARSE_PAYLOAD_FIELDS`)."""
+    """What the cache keeps of one parse."""
     return {
         "source_pdf": pdf_path.name,
         "card_group": card_group,
@@ -205,155 +193,33 @@ def parse_cache_payload(pdf_path: Path, card_group: str, ctx: Dict[str, Any]) ->
     }
 
 
-def run_parse_audit(
-    jobs: List[Tuple[str, Path]],
-    parser_version: str,
-    baseline: List[Dict[str, Any]],
-    *,
-    pdfs_dir: Path,
-    adopt: bool,
-    if_stale: bool,
-) -> int:
-    """
-    Re-read every accepted parse an older parser version made, with the current parser, and
-    compare. Identical: the entry moves to the current version. Different: reported (exit 1) or,
-    with `adopt`, taken into the cache to be accepted by the next import. Each reading is kept
-    under `per-pdf-audit/`, so adopting after a report parses nothing again. `if_stale` (the
-    nightly) reports a parser version's differences once.
-    """
-    stale = dict(acceptance.stale_accepted_entries(PARSE_CACHE_DIR, parser_version))
-    if not stale:
-        print(f"# parse audit: every accepted parse is of the current parser version ({parser_version})")
-        return 0
-    state_path = acceptance.audit_state_path(PARSE_CACHE_DIR)
-    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
-    if if_stale and not adopt and state.get("parser_version") == parser_version:
-        print(
-            f"# parse audit: parser version {parser_version} was audited on {state.get('audited_at')}; "
-            f"{len(state.get('differences') or [])} statement(s) still wait for `--audit --adopt`"
-        )
-        return 0
-    audit_per_pdf = acceptance.audit_dir(PARSE_CACHE_DIR)
-    accepted = acceptance.load_accepted(PARSE_CACHE_DIR)
-    seen: set = set()
-    same = 0
-    differences: List[Dict[str, Any]] = []
-    problems: List[str] = []
-    for card_group, p in jobs:
-        if not p.is_file():
-            continue
-        pdf_hash = pdf_content_sha256(p)
-        if pdf_hash not in stale or pdf_hash in seen:
-            continue
-        seen.add(pdf_hash)
-        old = stale[pdf_hash]
-        shadow_path = audit_per_pdf / f"{pdf_hash}.json"
-        new: Optional[Dict[str, Any]] = None
-        if shadow_path.is_file():
-            shadow = json.loads(shadow_path.read_text(encoding="utf-8"))
-            if shadow.get("parser_version") == parser_version and shadow.get("pdf_sha256") == pdf_hash:
-                new = shadow
-        if new is None:
-            try:
-                _rows, ctx = parse_one_pdf(card_group, p, baseline, cc_root=pdfs_dir)
-            except Exception as e:
-                problems.append(f"{p.name}: the current parser cannot read it ({e})")
-                continue
-            parsed_path = Path(str(ctx.get("pdf_path") or p))
-            if parsed_path != p or pdf_content_sha256(parsed_path) != pdf_hash:
-                problems.append(f"{p.name}: the parse renamed or rewrote the PDF ({parsed_path})")
-                continue
-            new = {
-                "parser_version": parser_version,
-                "pdf_sha256": pdf_hash,
-                **parse_cache_payload(p, card_group, ctx),
-            }
-            save_parse_cache(p, parser_version, parse_cache_payload(p, card_group, ctx), per_pdf_dir=audit_per_pdf)
-        diff = acceptance.describe_parse_difference(old, new)
-        if not diff:
-            # The same reading: the accepted parse now stands for the current parser too.
-            save_parse_cache(p, parser_version, acceptance.parse_payload(new))
-            accepted[pdf_hash] = {**accepted[pdf_hash], "parser_version": parser_version}
-            same += 1
-            continue
-        differences.append({"pdf_sha256": pdf_hash, "source_pdf": p.name, "changes": diff})
-        if adopt:
-            # Taken, not yet accepted: the next import decides.
-            save_parse_cache(p, parser_version, acceptance.parse_payload(new))
-            del accepted[pdf_hash]
-    acceptance.save_accepted(PARSE_CACHE_DIR, accepted)
-    missing = len(stale) - len(seen)
-    print(f"# parse audit (parser version {parser_version}): {len(seen)} accepted parse(s) re-read")
-    print(f"#   same reading: {same}")
-    print(f"#   different reading: {len(differences)}{' — adopted' if adopt and differences else ''}")
-    for d in differences:
-        print(f"# DIFF\t{d['source_pdf']}")
-        for line in d["changes"]:
-            print(f"#   {line}")
-    for problem in problems:
-        print(f"# FAIL\t{problem}", file=sys.stderr)
-    if missing:
-        print(f"#   {missing} accepted parse(s) have no PDF in {pdfs_dir} any more (left as they are)")
-    if adopt:
-        if state_path.is_file():
-            state_path.unlink()
-    else:
-        state_path.write_text(
-            json.dumps(
-                {
-                    "parser_version": parser_version,
-                    "audited_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                    "differences": differences,
-                },
-                ensure_ascii=False,
-                indent=1,
-            ),
-            encoding="utf-8",
-        )
-    if differences and not adopt:
-        print("# The current parser reads these statements differently. Review, then take the new readings with:")
-        print("#   npm run audit:cc-parse -w nw-tracker-ingest -- --adopt   (then import:cfraser-inbox)")
-        problems = [
-            f"{d['source_pdf']}: {'; '.join(d['changes'])}" for d in differences
-        ] + problems
-    if problems:
-        acceptance.report_step_problems(problems)
-        return 1
-    return 0
-
-
 def rows_from_parse_payload(
     *,
     effective_group: str,
     source_pdf: str,
     meta: Dict[str, Any],
     parsed: List[Dict[str, Any]],
-    baseline: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for i, pr in enumerate(parsed):
         raw_line = str(pr.get("description_raw", ""))
         rid = _sha1(f"{effective_group}|{source_pdf}|{i}|{raw_line}")
-        row = emit_row(
-            card_group=effective_group,
-            source_pdf=source_pdf,
-            meta=meta,
-            pr=pr,
-            raw_line=raw_line,
-            row_id=rid,
+        rows.append(
+            emit_row(
+                card_group=effective_group,
+                source_pdf=source_pdf,
+                meta=meta,
+                pr=pr,
+                raw_line=raw_line,
+                row_id=rid,
+            )
         )
-        mk, conf, note = match_baseline(pr, baseline)
-        row["matched_excel_row"] = mk
-        row["match_confidence"] = conf
-        row["mismatch_notes"] = note
-        rows.append(row)
     return rows
 
 
 def parse_one_pdf(
     card_group: str,
     pdf_path: Path,
-    baseline: List[Dict[str, Any]],
     *,
     cc_root: Optional[Path] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
@@ -382,8 +248,6 @@ def parse_one_pdf(
             full_layout = layout_run.stdout if layout_run.returncode == 0 else ""
         except (FileNotFoundError, OSError):
             full_layout = ""
-        if not full_layout.strip() and "\n" not in full.strip():
-            full_layout = full
         parsed = parse_international_usd_document(full, full_layout)
         meta = extract_meta_international(full, pdf_path.name)
         finalize_statement_meta(meta, pdf_path)
@@ -399,8 +263,6 @@ def parse_one_pdf(
         _sync_statement_billing_headers_from_pdf(meta)
     else:
         full_layout = pdftotext_layout_full(pdf_path)
-        if not full_layout.strip() and "\n" not in full.strip() and len(full) > 400:
-            full_layout = full
         body = choose_clp_parse_body(full, full_layout, parser)
         SANTANDER_CLP_UNPAIRED_READINGS.clear()
         parsed = parse_clp_document(
@@ -432,7 +294,7 @@ def parse_one_pdf(
         pagado_hdr = meta.get("pdf_monto_pagado_anterior") or meta.get(
             "statement_monto_pagado_anterior"
         )
-        if _santander_worldmember_clp_text(full):
+        if _santander_national_clp_text(full):
             traspaso_abs: set[int] = set()
             pagado_abs = (
                 abs(int(pagado_hdr)) if pagado_hdr is not None else None
@@ -458,12 +320,8 @@ def parse_one_pdf(
             )
             op_f = meta.get("pdf_total_operaciones")
             car_f = meta.get("pdf_total_cargos_abonos")
-            has_ocr_payment = any(
-                str(pr.get("layout") or "") == "ocr_payment" for pr in payment_rows
-            )
             if (
-                not has_ocr_payment
-                and len(payment_rows) >= 2
+                len(payment_rows) >= 2
                 and pagado_hdr is not None
                 and pay_sum != 0
                 and abs(int(pay_sum)) == abs(int(pagado_hdr))
@@ -493,14 +351,9 @@ def parse_one_pdf(
                     if id(pr) not in payment_keep_ids:
                         continue
                     amt_abs = abs(int(pr.get("amount_clp") or 0))
-                    is_ocr_payment = str(pr.get("layout") or "") == "ocr_payment"
-                    if pagado_abs is not None and amt_abs == pagado_abs and not is_ocr_payment:
+                    if pagado_abs is not None and amt_abs == pagado_abs:
                         continue
-                    if (
-                        monto_cap is not None
-                        and amt_abs > monto_cap
-                        and not is_ocr_payment
-                    ):
+                    if monto_cap is not None and amt_abs > monto_cap:
                         continue
                     if amt_abs in traspaso_abs:
                         continue
@@ -528,7 +381,6 @@ def parse_one_pdf(
         source_pdf=source_pdf,
         meta=meta,
         parsed=parsed,
-        baseline=baseline,
     )
     ctx = {
         "meta": meta,
@@ -1323,15 +1175,6 @@ def _merge_intl_parsed_rows(
 def parse_international_usd_document(
     full_vertical: str, full_layout: str = ""
 ) -> List[Dict[str, Any]]:
-    flat = full_vertical if "\n" not in full_vertical.strip() and len(full_vertical) > 200 else ""
-    if flat:
-        ocr_rows = parse_international_usd_ocr_flat(
-            flat,
-            build_intl_row=_build_intl_row,
-            intl_merchant_is_noise=_intl_merchant_is_noise,
-        )
-        if ocr_rows:
-            return ocr_rows
     lines = [ln.strip() for ln in full_vertical.splitlines() if ln.strip()]
     vertical_out: List[Dict[str, Any]] = []
     i = 0
@@ -1366,57 +1209,6 @@ def parse_international_usd_document(
     return [r for r in vertical_out if not r.get(VERTICAL_MULTI_LINE)]
 
 
-def _norm_header_cell(s: str) -> str:
-    return (
-        str(s or "")
-        .strip()
-        .replace("\ufeff", "")
-        .lower()
-        .replace(" ", "_")
-    )
-
-
-def load_baseline_rows(path: Path) -> List[Dict[str, Any]]:
-    if not path.is_file():
-        return []
-    rows: List[Dict[str, Any]] = []
-    with path.open("r", encoding="utf-8", newline="") as f:
-        r = csv.reader(f, delimiter=";")
-        header = next(r, None)
-        if not header:
-            return []
-        idx = {_norm_header_cell(h): i for i, h in enumerate(header)}
-
-        def col(name: str) -> int:
-            return idx.get(name, -1)
-
-        i_id = col("purchase_id")
-        i_label = col("label")
-        i_principal = col("principal_clp")
-        i_n = col("installment_count")
-        i_paid = col("installments_paid")
-        i_cuota = col("cuota_clp")
-        for row in r:
-            if not row or not any(str(c).strip() for c in row):
-                continue
-            if str(row[0]).strip().startswith("#"):
-                continue
-            try:
-                rows.append(
-                    {
-                        "purchase_id": str(row[i_id]).strip() if i_id >= 0 else "",
-                        "label": str(row[i_label]).strip() if i_label >= 0 else "",
-                        "principal_clp": int(str(row[i_principal]).replace(".", "").replace(",", ".")) if i_principal >= 0 and row[i_principal] else 0,
-                        "installment_count": int(row[i_n]) if i_n >= 0 and row[i_n] else 0,
-                        "installments_paid": int(row[i_paid]) if i_paid >= 0 and row[i_paid] else 0,
-                        "cuota_clp": int(str(row[i_cuota]).replace(".", "").replace(",", ".")) if i_cuota >= 0 and row[i_cuota] else 0,
-                    }
-                )
-            except Exception:
-                continue
-    return [x for x in rows if x.get("purchase_id") and x.get("label")]
-
-
 def _ascii_upper(text: str) -> str:
     folded = unicodedata.normalize("NFD", str(text or ""))
     stripped = "".join(c for c in folded if unicodedata.category(c) != "Mn")
@@ -1425,7 +1217,7 @@ def _ascii_upper(text: str) -> str:
 
 def is_bci_lider_statement_text(full: str) -> bool:
     upper = _ascii_upper(full)
-    if "WORLDMEMBER" in upper or "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
+    if "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
         return False
     if "BANCO DE CREDITO" in upper:
         return True
@@ -1445,22 +1237,9 @@ def choose_parser(path: Path, full: str = "") -> str:
         "INTERNACIONAL" in upper and "MONTO US$" in upper
     ):
         return "international_usd"
-    name = path.name.lower()
-    if name == "estado-de-cuenta-usd.pdf":
+    if path.name.lower() == "estado-de-cuenta-usd.pdf":
         return "international_usd"
-    if name.startswith("80_"):
-        return "wide"
-    if _clp_statement_looks_wide_layout(upper):
-        return "wide"
     return "compact"
-
-
-def _clp_statement_looks_wide_layout(upper: str) -> bool:
-    """Santander multi-column CLP tables (LUGAR / MONTO ORIGEN / VALOR CUOTA)."""
-    return (
-        "MONTO ORIGEN OPERAC" in upper
-        and ("VALOR CUOTA" in upper or "N° CUOTA" in upper or "Nº CUOTA" in upper)
-    )
 
 
 def organized_cc_pdf_iso_prefix(meta: Dict[str, Any], full: str = "") -> Optional[str]:
@@ -1493,7 +1272,7 @@ def statement_source_pdf_name(
         last4 = str(meta.get("card_last4") or "").strip()
         if iso and re.fullmatch(r"\d{4}", last4):
             return f"{iso} estado de cuenta tarjeta usd {last4}.pdf"
-    return canonical_cc_source_pdf_name(disk_filename)
+    return str(disk_filename or "").strip()
 
 
 def target_cc_pdf_filename(meta: Dict[str, Any], full: str = "", parser: str = "") -> str:
@@ -1645,9 +1424,10 @@ def parse_bci_lider_document(full: str) -> List[Dict[str, Any]]:
     return out
 
 
-def _santander_worldmember_clp_text(full: str) -> bool:
-    upper = _ascii_upper(full)
-    return "WORLDMEMBER" in upper or "MONTO ORIGEN OPERAC" in upper
+def _santander_national_clp_text(full: str) -> bool:
+    """A Santander peso statement printing its MONTO ORIGEN OPERACIÓN column (the current
+    national layout): its two readings are merged and its mid-period payment lines filtered."""
+    return "MONTO ORIGEN OPERAC" in _ascii_upper(full)
 
 
 def _santander_clp_row_merge_rank(layout: str) -> int:
@@ -1838,19 +1618,6 @@ def parse_clp_document(
     """Parse CLP statement; fall back to wide when compact misses rows."""
     if is_bci_lider_statement_text(full):
         return _finish_clp_parsed_rows(parse_bci_lider_document(full))
-    flat_ocr = full if "\n" not in full.strip() and len(full) > 400 else ""
-    if not flat_ocr and movement_full.strip() and "\n" not in movement_full.strip():
-        flat_ocr = movement_full
-    if flat_ocr and _santander_worldmember_clp_text(flat_ocr):
-        ocr_rows = parse_santander_clp_ocr_flat(
-            flat_ocr,
-            compact_row_from_parts=_compact_row_from_parts,
-            is_printed_payment=_is_printed_payment,
-        )
-        if ocr_rows:
-            return _finish_clp_parsed_rows(ocr_rows)
-    if parser == "wide":
-        return _finish_clp_parsed_rows(parse_wide_document(full))
     move_text = movement_full.strip() or full
     compact_rows = parse_compact_document(full)
     if layout_full.strip() and layout_full.strip() != full.strip():
@@ -1858,7 +1625,7 @@ def parse_clp_document(
             compact_rows, parse_compact_document(layout_full)
         )
     wide_rows = parse_wide_document(move_text)
-    if _santander_worldmember_clp_text(full) or _santander_worldmember_clp_text(move_text):
+    if _santander_national_clp_text(full) or _santander_national_clp_text(move_text):
         wide_rows = [
             r
             for r in wide_rows
@@ -1882,12 +1649,13 @@ def parse_clp_document(
 
 
 def extract_pdf_text(path: Path, parser: str) -> Tuple[List[str], str]:
-    """International USD: pdftotext or OCR flat. CLP: pypdf body, OCR flat when empty."""
+    """International USD: pdftotext. CLP: the pypdf body. A PDF with no text layer (an image scan)
+    is an error: nothing reads scans."""
     if parser == "international_usd":
         full = peek_pdf_text(path).strip()
         if full:
             return [], full
-        return [], extract_cc_pdf_ocr_flat(path)
+        raise ValueError(f"{path.name}: no text layer (an image scan is not read)")
     reader = PdfReader(str(path))
     pages: List[str] = []
     for p in reader.pages:
@@ -1895,8 +1663,7 @@ def extract_pdf_text(path: Path, parser: str) -> Tuple[List[str], str]:
     joined = "\n".join(pages)
     if joined.strip():
         return pages, joined
-    ocr_flat = extract_cc_pdf_ocr_flat(path)
-    return [], ocr_flat
+    raise ValueError(f"{path.name}: no text layer (an image scan is not read)")
 
 
 RE_STMT_DATE_CELL = re.compile(r"^(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{4})$")
@@ -1991,7 +1758,7 @@ def extract_card_last4(full: str) -> str:
         return m.group(1)
     # International USD: pdftotext often breaks the 16-digit PAN across lines after TARJETA DE CRÉDITO.
     m = re.search(
-        r"TARJETA(?:\s+DE\s+CR[EÉ]DITO)?.*?(?=FECHA\s+ESTADO|WORLDMEMBER|\n\s*Consideramos)",
+        r"TARJETA(?:\s+DE\s+CR[EÉ]DITO)?.*?(?=FECHA\s+ESTADO|\n\s*Consideramos)",
         full,
         re.I | re.S,
     )
@@ -2000,6 +1767,40 @@ def extract_card_last4(full: str) -> str:
         if len(quads) >= 4:
             return quads[-1]
     return ""
+
+
+RE_PERIOD_PAIR = re.compile(
+    r"PER[IÍ]ODO\s+FACTURADO[^\d]*(\d{2}/\d{2}/\d{4})[^\d]*(\d{2}/\d{2}/\d{4})",
+    re.I,
+)
+RE_PERIOD_DESDE_HASTA = re.compile(
+    r"PER[IÍ]ODO\s+FACTURADO\s+DESDE\s+(\d{2}/\d{2}/\d{4}).*?"
+    r"PER[IÍ]ODO\s+FACTURADO\s+HASTA\s+(\d{2}/\d{2}/\d{4})",
+    re.I | re.S,
+)
+
+
+def _fill_period_from_glued_text(meta: Dict[str, Any], text: str) -> None:
+    """Fill period_from / period_to / pay_by still missing when the labels and dates are glued
+    across lines (DESDE … HASTA in one span)."""
+    if not str(meta.get("period_from") or "").strip() or not str(meta.get("period_to") or "").strip():
+        m = RE_PERIOD_PAIR.search(text)
+        if m:
+            if not str(meta.get("period_from") or "").strip():
+                meta["period_from"] = m.group(1)
+            if not str(meta.get("period_to") or "").strip():
+                meta["period_to"] = m.group(2)
+    if not str(meta.get("period_from") or "").strip() or not str(meta.get("period_to") or "").strip():
+        m2 = RE_PERIOD_DESDE_HASTA.search(text)
+        if m2:
+            if not str(meta.get("period_from") or "").strip():
+                meta["period_from"] = m2.group(1)
+            if not str(meta.get("period_to") or "").strip():
+                meta["period_to"] = m2.group(2)
+    if not str(meta.get("pay_by") or "").strip():
+        m3 = re.search(r"PAGAR\s+HASTA\s+(\d{2}/\d{2}/\d{4})", text, re.I)
+        if m3:
+            meta["pay_by"] = m3.group(1)
 
 
 def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
@@ -2055,9 +1856,7 @@ def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
     last4 = extract_card_last4(full)
     if last4:
         meta["card_last4"] = last4
-    if re.search(r"WORLDMEMBER\s+MASTER", full, re.I):
-        meta["card_product"] = "WORLDMEMBER_MASTER"
-    elif re.search(r"W\.\s*LIMITED\s+VISA", full, re.I):
+    if re.search(r"W\.\s*LIMITED\s+VISA", full, re.I):
         meta["card_product"] = "W_LIMITED_VISA"
     elif re.search(r"VISA", full, re.I):
         meta["card_product"] = "VISA"
@@ -2075,7 +1874,7 @@ def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
             full, "FECHA ESTADO DE CUENTA"
         )
     _fill_period_and_pay_by(meta, full)
-    fill_meta_billing_from_ocr_flat(meta, full)
+    _fill_period_from_glued_text(meta, full)
     monto_candidates: List[int] = []
     for m_total in re.finditer(
         r"MONTO\s+TOTAL\s+FACTURADO(?:\s+A\s+PAGAR)?[^\$]*\$\s*([\d.\-]+)",
@@ -2125,7 +1924,7 @@ def extract_meta(full: str, source_pdf: str) -> Dict[str, Any]:
 RE_MOVIMIENTOS_TARJETA = re.compile(
     r"MOVIMIENTOS\s+TARJETA\s+XXXX-\d{4}", re.IGNORECASE
 )
-CLP_MID_PERIOD_PAYMENT_LAYOUTS = frozenset({"compact_payment_abono", "ocr_payment"})
+CLP_MID_PERIOD_PAYMENT_LAYOUTS = frozenset({"compact_payment_abono"})
 RE_MOVIMIENTOS_TARJETA_SECTION = re.compile(
     r"MOVIMIENTOS\s+TARJETA\s+XXXX-(\d{4})", re.IGNORECASE
 )
@@ -2165,19 +1964,6 @@ def pdftotext_layout_full(pdf_path: Path) -> str:
         )
     except (FileNotFoundError, subprocess.CalledProcessError, OSError):
         return ""
-
-
-def merge_meta_missing_fields(meta: Dict[str, Any], supplemental: Dict[str, Any]) -> None:
-    for key in (
-        "statement_date",
-        "period_from",
-        "period_to",
-        "pay_by",
-        "card_last4",
-        "card_product",
-    ):
-        if not str(meta.get(key) or "").strip() and str(supplemental.get(key) or "").strip():
-            meta[key] = supplemental[key]
 
 
 def refresh_meta_billing_from_layout(
@@ -2238,7 +2024,7 @@ def infer_period_from_statement_close_santander(meta: Dict[str, Any]) -> None:
 
 
 def reconcile_statement_date_with_period_to(meta: Dict[str, Any]) -> None:
-    """Santander statement close = period_to; OCR FECHA lines can pick noise from other pages."""
+    """Santander statement close = period_to; FECHA lines can pick noise from other pages."""
     pt = normalize_statement_date(str(meta.get("period_to") or ""))
     if not pt:
         return
@@ -2248,13 +2034,8 @@ def reconcile_statement_date_with_period_to(meta: Dict[str, Any]) -> None:
 
 
 def finalize_statement_meta(meta: Dict[str, Any], pdf_path: Path) -> None:
-    """pypdf body text often drops inline PERÍODO FACTURADO dates; fill from pdftotext -layout or OCR."""
+    """pypdf body text often drops inline PERÍODO FACTURADO dates; fill from pdftotext -layout."""
     layout_full = pdftotext_layout_full(pdf_path)
-    if not layout_full.strip():
-        try:
-            layout_full = extract_cc_pdf_ocr_flat(pdf_path)
-        except Exception:
-            layout_full = ""
     if layout_full:
         refresh_meta_billing_from_layout(meta, pdf_path, layout_full)
     infer_period_from_statement_close_santander(meta)
@@ -2319,15 +2100,6 @@ RE_WIDE_PRECIO_SUMMARY = re.compile(
     r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(\d,\d{2}\s*%)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s+(\d{1,2})/(\d{1,2})\s+\$\s*([\d.]+)\s*$",
     re.I,
 )
-# Older Master layout, section 4 («compras en cuotas en el período», a new plan's 00/N row):
-# «TCOM 2 03 CUOTAS, TASA 3,01 % $ orig $ final $ cuota» (no NN/MM index). The «TCOM N» plan
-# label is not always printed: «FLOW *COMUNIDAD … 03 CUOTAS, TASA 3,09 % $ … $ … $ …» (2023-11).
-RE_WIDE_TCOM_CUOTAS_TASA = re.compile(
-    r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(?:TCOM\s+(\d+)\s+)?(\d{2})\s+CUOTAS,\s+TASA\s+(\d,\d{2}\s*%)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s*$",
-    re.I,
-)
-
-
 def _wide_installment_merchant_from_desc(desc: str) -> str:
     """Strip trailing cuota plan labels; keep merchant (e.g. FLOW *COMUNIDAD VICT)."""
     s = desc.strip()
@@ -2419,47 +2191,6 @@ def _is_installment_precio_summary_description(desc: str) -> bool:
         or bool(re.search(r"\d{2}\s+CUOTAS\s+COMERC", u))
         or "CUOTA FIJA" in u
         or "CUOTA VARIABLE" in u
-    )
-
-
-def _is_tcom_cuotas_tasa_description(desc: str) -> bool:
-    return bool(re.search(r"\d{2}\s+CUOTAS,\s+TASA", desc, re.I))
-
-
-def _append_wide_tcom_cuotas_tasa_row(
-    out: List[Dict[str, Any]], line: str, m: re.Match[str], origin_card_last4: str = ""
-) -> None:
-    fecha = m.group(1)
-    merchant_base = m.group(2).strip()
-    tcom_plan = m.group(3)
-    nplan = int(m.group(4))
-    rate = m.group(5)
-    tot1 = parse_clp_amount(m.group(6))
-    tot2 = parse_clp_amount(m.group(7))
-    cuota = parse_clp_amount(m.group(8))
-    merchant = f"{merchant_base} TCOM {tcom_plan}".strip() if tcom_plan else merchant_base
-    _append_origin_row(
-        out,
-        {
-            "layout": "wide_master_tcom_cuotas_tasa",
-            "transaction_date": fecha,
-            "posting_date": fecha,
-            "place": "",
-            "description_raw": line,
-            "merchant": merchant,
-            "amount_clp": tot1 or 0,
-            "monto_total_a_pagar_clp": tot2 or tot1 or 0,
-            "monto_origen_operacion_clp": tot1 or 0,
-            "valor_cuota_mensual_clp": cuota or "",
-            "nro_cuota_current": "",
-            "nro_cuota_total": nplan,
-            "installment_flag": True,
-            "interest_rate_text": rate,
-            "tipo_cuota": f"{nplan:02d} CUOTAS TCOM" if tcom_plan else f"{nplan:02d} CUOTAS, TASA",
-            "foreign_currency": _extract_fx(merchant_base),
-            "authorization_code": _extract_auth(merchant_base),
-        },
-        origin_card_last4,
     )
 
 
@@ -2710,7 +2441,7 @@ def _row_counts_toward_movimientos_card_total(row: Dict[str, Any]) -> bool:
     if row.get("installment_flag"):
         return False
     layout = str(row.get("layout") or "")
-    if layout in ("compact_cargos_charge", "compact_payment_abono", "ocr_payment"):
+    if layout in ("compact_cargos_charge", "compact_payment_abono"):
         return False
     merchant = str(row.get("merchant") or "")
     if RE_CLP_SECTION3_CHARGE.search(merchant):
@@ -2888,7 +2619,7 @@ def _append_compact_origin_row(
 
 
 def parse_compact_document(full: str) -> List[Dict[str, Any]]:
-    """Santander Worldmember CLP: parse only período-actual movimientos + cargos (+ cuotas)."""
+    """Santander CLP: parse only período-actual movimientos + cargos (+ cuotas)."""
     if is_bci_lider_statement_text(full):
         return parse_bci_lider_document(full)
 
@@ -3200,11 +2931,6 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
             )
             expect_continuation = False
             continue
-        m = RE_WIDE_TCOM_CUOTAS_TASA.match(line)
-        if m:
-            _append_wide_tcom_cuotas_tasa_row(out, line, m, current_origin_card)
-            expect_continuation = False
-            continue
         m = RE_WIDE_PRECIO_SUMMARY.match(line)
         if m and _is_installment_precio_summary_description(m.group(2)):
             _append_wide_precio_installment_row(out, line, m, current_origin_card)
@@ -3250,11 +2976,6 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
         m = RE_WIDE_DATE_FIRST.match(line)
         if m:
             fecha, desc, amt_raw = m.group(1), m.group(2), m.group(3)
-            m_tcom = RE_WIDE_TCOM_CUOTAS_TASA.match(line)
-            if m_tcom:
-                _append_wide_tcom_cuotas_tasa_row(out, line, m_tcom)
-                expect_continuation = False
-                continue
             m_precio = RE_WIDE_PRECIO_SUMMARY.match(line)
             if m_precio and _is_installment_precio_summary_description(m_precio.group(2)):
                 _append_wide_precio_installment_row(out, line, m_precio)
@@ -3328,89 +3049,6 @@ def row_dedupe_key(card_group: str, r: Dict[str, Any]) -> str:
     raw_d = r.get("transaction_date") or r.get("posting_date") or ""
     d = _date_iso_for_dedupe(str(raw_d))
     return _sha1(f"{card_group}|one|{m}|{amt}|{d}")
-
-
-def fuzzy_ratio(a: str, b: str) -> float:
-    a, b = norm_merchant(a), norm_merchant(b)
-    if not a or not b:
-        return 0.0
-    return SequenceMatcher(None, a, b).ratio()
-
-
-def match_baseline(
-    r: Dict[str, Any], baseline: List[Dict[str, Any]]
-) -> Tuple[str, str, str]:
-    if not r.get("installment_flag"):
-        return "", "n/a", ""
-    mer = str(r.get("merchant", ""))
-    try:
-        vcuota = int(r.get("valor_cuota_mensual_clp") or 0)
-    except Exception:
-        vcuota = 0
-    try:
-        ncur = int(r.get("nro_cuota_current") or 0)
-    except Exception:
-        ncur = 0
-    try:
-        ntot_pdf = int(r.get("nro_cuota_total") or 0)
-    except Exception:
-        ntot_pdf = 0
-
-    candidates = baseline
-    if ntot_pdf > 0:
-        filtered = [b for b in baseline if int(b.get("installment_count") or 0) == ntot_pdf]
-        if filtered:
-            candidates = filtered
-
-    best_id = ""
-    best_score = 0.0
-    best_ratio = 0.0
-    best_cuota_ok = False
-    best_idx_ok = False
-    best_paid = 0
-    notes: List[str] = []
-
-    for b in candidates:
-        label = str(b.get("label", ""))
-        ratio = fuzzy_ratio(mer, label)
-        cuota_b = int(b.get("cuota_clp") or 0)
-        paid = int(b.get("installments_paid") or 0)
-        ntot = int(b.get("installment_count") or 0)
-        cuota_ok = cuota_b > 0 and vcuota > 0 and abs(cuota_b - vcuota) <= max(500, int(0.02 * cuota_b))
-        idx_ok = ncur > 0 and ncur == paid + 1
-        ntot_ok = True
-        if ntot_pdf and ntot and ntot_pdf != ntot:
-            ntot_ok = False
-            notes.append(f"total_mismatch baseline_ntot={ntot} pdf={ntot_pdf}")
-        score = ratio
-        if cuota_ok:
-            score += 0.25
-        if idx_ok:
-            score += 0.2
-        if ntot_ok:
-            score += 0.05
-        if score > best_score:
-            best_score = score
-            best_id = str(b.get("purchase_id", ""))
-            best_ratio = ratio
-            best_cuota_ok = cuota_ok
-            best_idx_ok = idx_ok
-            best_paid = paid
-
-    if best_id and best_score >= 0.45 and not (best_cuota_ok or best_ratio >= 0.35):
-        best_id = ""
-
-    extra_notes = list(dict.fromkeys(notes))
-    if best_id and not best_idx_ok and ncur > 0:
-        extra_notes.append(f"pdf_cuota_index={ncur} baseline_installments_paid={best_paid}")
-
-    if best_score >= 0.85 and best_id:
-        return best_id, "high", ";".join(extra_notes)
-    if best_score >= 0.65 and best_id:
-        return best_id, "medium", ";".join(extra_notes)
-    if best_id and best_score >= 0.45:
-        return best_id, "low", ";".join(extra_notes)
-    return "", "none", ";".join(extra_notes) if extra_notes else "no_baseline_candidate"
 
 
 CSV_COLUMNS: List[str] = [
@@ -3634,14 +3272,6 @@ def card_group_for_pdf_name(name: str) -> str:
     return "A"
 
 
-def canonical_cc_source_pdf_name(filename: str) -> str:
-    """DB/CSV use the normal filename; disk may only have a `-CORRUPT` renamed copy."""
-    name = str(filename or "").strip()
-    if name.lower().endswith("-corrupt.pdf"):
-        return f"{name[:-len('-CORRUPT.pdf')]}.pdf"
-    return name
-
-
 CC_UNREADABLE_SUBDIR = "unreadable"
 
 
@@ -3649,16 +3279,6 @@ def mark_pdf_corrupt(p: Path) -> Path:
     """Move an unreadable PDF under `unreadable/` so the main folder parse scan skips it."""
     if CC_UNREADABLE_SUBDIR in p.parts:
         return p
-    if p.stem.endswith("-CORRUPT"):
-        stem = p.stem[: -len("-CORRUPT")]
-        dest_dir = p.parent / CC_UNREADABLE_SUBDIR
-        dest_dir.mkdir(exist_ok=True)
-        dest = dest_dir / f"{stem}{p.suffix}"
-        if not dest.exists():
-            p.rename(dest)
-        elif p.exists():
-            p.unlink()
-        return dest
     dest_dir = p.parent / CC_UNREADABLE_SUBDIR
     dest_dir.mkdir(exist_ok=True)
     dest = dest_dir / p.name
@@ -3680,7 +3300,7 @@ def is_unreadable_pdf_error(msg: str) -> bool:
 def skip_unreadable_pdf(
     p: Path, reason: str, *, cc_root: Optional[Path] = None
 ) -> Optional[Path]:
-    """Quarantine image-only PDFs; log and continue without failing the parse run."""
+    """Quarantine an unreadable PDF under `unreadable/` (the caller fails the run with it)."""
     if cc_root is not None and pdf_already_in_card_slot(cc_root, p):
         print(
             f"# skip unreadable (organized in slot, not quarantined)\t{p}\t({reason})",
@@ -3739,16 +3359,7 @@ def discover_pdf_jobs(pdfs_dir: Path) -> List[Tuple[str, Path]]:
     return jobs
 
 
-_LEGACY_ZERO_ROW_PDF_RE = re.compile(
-    r"^\d{4}-\d{2}-\d{2} estado de cuenta tarjeta(?:-CORRUPT)?\.pdf$",
-    re.I,
-)
 _ACCEPTABLE_ZERO_ROW_SKIP = frozenset({"zero_rows", "excluded_pdf"})
-
-
-def is_legacy_zero_row_pdf_name(name: str) -> bool:
-    """Legacy month-end PDFs without card suffix; unreadable cartola scans, not in DB."""
-    return bool(_LEGACY_ZERO_ROW_PDF_RE.match(Path(name).name))
 
 
 def is_zero_activity_statement_meta(meta: Dict[str, Any]) -> bool:
@@ -3784,8 +3395,6 @@ def acceptable_zero_row_pdf(
     reconcile_by_source: Dict[str, Any],
     no_reconcile: bool,
 ) -> bool:
-    if is_legacy_zero_row_pdf_name(pdf_path_key):
-        return True
     source_pdf, ctx = ctx_for_pdf_path_key(pdf_path_key, pdf_context)
     if ctx is None:
         return False
@@ -3799,52 +3408,36 @@ def acceptable_zero_row_pdf(
 def main() -> int:
     load_repo_dotenv()
     no_reconcile = "--no-reconcile" in sys.argv
-    no_cache = "--no-cache" in sys.argv
     force_reparse = "--force-reparse" in sys.argv
     pdfs_dir = Path(os.environ.get("CFRASER_PDFS_DIR", str(CFRASER_DIR / "credit-card-statements")))
     out_all = os.environ.get("CC_PARSE_OUTPUT_CSV")
     parser_version = parser_cache_version()
     jobs = discover_pdf_jobs(pdfs_dir)
-    if "--audit" in sys.argv:
-        if not jobs:
-            print(f"# FAIL: no statement PDF under {pdfs_dir}", file=sys.stderr)
-            return 2
-        return run_parse_audit(
-            jobs,
-            parser_version,
-            load_baseline_rows(BASELINE_CSV),
-            pdfs_dir=pdfs_dir,
-            adopt="--adopt" in sys.argv,
-            if_stale="--if-stale" in sys.argv,
-        )
     # A manifest stands only for the corpus run that wrote it; a side run with its own output CSV
     # (one uploaded statement) leaves it alone.
     if not out_all:
         acceptance.clear_manifest(PARSE_CACHE_DIR)
-    accepted = {} if no_cache else acceptance.load_accepted(PARSE_CACHE_DIR)
+    accepted = acceptance.load_accepted(PARSE_CACHE_DIR)
     manifest_entries: List[Dict[str, str]] = []
     kept_from_older_parser = 0
+    # Statements served from an accepted parse: their reading is the record, so neither the
+    # reconcile nor the zero-row check judges them again (`accepted_pdf_keys`: their per-PDF keys).
+    accepted_statements: set[str] = set()
+    accepted_pdf_keys: set[str] = set()
     if not jobs:
         # No fallback directory: the parser renames the files it reads, and an empty source
         # (a wrong CFRASER_PDFS_DIR, a checkout without cfraser/) once sent it to ~/Downloads.
         print(f"# FAIL: no statement PDF under {pdfs_dir}", file=sys.stderr)
         return 2
     print(f"# pdf source: {pdfs_dir} ({len(jobs)} files)")
-    if no_cache:
-        print("# parse cache: disabled (--no-cache)")
-    else:
-        print(f"# parse cache: {PARSE_CACHE_PER_PDF_DIR} (version {parser_version})")
-        if force_reparse:
-            print("# parse cache: --force-reparse (ignore hits)")
+    print(f"# parse cache: {PARSE_CACHE_PER_PDF_DIR} (version {parser_version})")
+    if force_reparse:
+        print("# parse cache: --force-reparse (ignore hits no acceptance names)")
 
-    # Repair moved into the per-file loop below: only cache-miss files get the readability
-    # peek + qpdf attempt. A whole-corpus pre-pass here re-peeked all 301 PDFs every run
-    # (full OCR for image-only scans) to look for damage that, for a cached file, cannot
-    # matter — a valid cache entry proves the bytes parsed.
+    # Repair happens in the per-file loop below: only cache-miss files get the readability peek +
+    # qpdf attempt — a valid cache entry proves the bytes parsed.
     if not qpdf_available():
         print("# WARN qpdf not installed — skip PDF repair (brew install qpdf)")
-
-    baseline = load_baseline_rows(BASELINE_CSV)
 
     per_pdf_counts: Dict[str, int] = {}
     failures: List[str] = []
@@ -3857,14 +3450,11 @@ def main() -> int:
         if not p.is_file():
             failures.append(f"missing:{p}")
             continue
-        cached: Optional[Dict[str, Any]] = None
-        if not no_cache:
-            cached = load_parse_cache(p, parser_version, accepted, force=force_reparse)
+        cached = load_parse_cache(p, parser_version, accepted, force=force_reparse)
         if cached is None:
             # Readability gate + one-shot qpdf repair, cache-miss files only. This is the
-            # ONLY place that reads the PDF outside parse_one_pdf; for image-only scans the
-            # peek falls back to full OCR, so it must never run for files a cache entry
-            # already covers.
+            # ONLY place that reads the PDF outside parse_one_pdf. A PDF with no statement text
+            # (an image scan: nothing reads scans) fails the run.
             if not is_readable_cc_statement_text(peek_pdf_text(p)):
                 note = ensure_readable_for_parse(p)
                 if note is not None:
@@ -3877,9 +3467,10 @@ def main() -> int:
                             file=sys.stderr,
                         )
                         continue
-                    skip_unreadable_pdf(
+                    renamed = skip_unreadable_pdf(
                         p, "still unreadable after qpdf (image-only scan?)", cc_root=pdfs_dir
                     )
+                    failures.append(f"unreadable:{renamed or p}")
                     continue
         try:
             if cached is not None:
@@ -3897,8 +3488,8 @@ def main() -> int:
                 meta = dict(cached.get("meta") or {})
                 # Cached meta was finalized by parse_one_pdf under the parser version that read
                 # it (this one, or the one its acceptance names), so re-deriving it here would
-                # re-read the PDF — pdftotext -layout per file, full OCR for scans — on every
-                # hit. Validate instead of re-derive.
+                # re-read the PDF (pdftotext -layout per file) on every hit. Validate instead
+                # of re-derive.
                 require_statement_meta(meta, p.name)
                 parsed = list(cached.get("parsed") or [])
                 effective_group = str(cached.get("effective_group") or card_group)
@@ -3918,7 +3509,6 @@ def main() -> int:
                     source_pdf=source_pdf,
                     meta=meta,
                     parsed=parsed,
-                    baseline=baseline,
                 )
                 ctx = {
                     "meta": meta,
@@ -3930,26 +3520,23 @@ def main() -> int:
                     "source_pdf": source_pdf,
                 }
                 pdf_context[source_pdf] = ctx
+                if acceptance.is_accepted(cached, accepted):
+                    accepted_statements.add(source_pdf)
+                    accepted_pdf_keys.add(str(p))
             else:
                 cache_misses += 1
-                rows, ctx = parse_one_pdf(card_group, p, baseline, cc_root=pdfs_dir)
+                rows, ctx = parse_one_pdf(card_group, p, cc_root=pdfs_dir)
                 p = Path(str(ctx.get("pdf_path") or p))
                 effective_group = "INTL" if ctx["parser"] == "international_usd" else card_group
                 source_pdf = str(ctx.get("source_pdf") or p.name)
+                pdf_hash = save_parse_cache(p, parser_version, parse_cache_payload(p, card_group, ctx))
+                manifest_entries.append(
+                    {"pdf_sha256": pdf_hash, "parser_version": parser_version, "source_pdf": p.name, "statement": source_pdf}
+                )
                 if source_pdf in pdf_context:
                     print(f"# skip duplicate statement copy\t{p}\t(already parsed: {source_pdf})")
-                    if not no_cache:
-                        pdf_hash = save_parse_cache(p, parser_version, parse_cache_payload(p, card_group, ctx))
-                        manifest_entries.append(
-                            {"pdf_sha256": pdf_hash, "parser_version": parser_version, "source_pdf": p.name, "statement": source_pdf}
-                        )
                     continue
                 pdf_context[source_pdf] = ctx
-                if not no_cache:
-                    pdf_hash = save_parse_cache(p, parser_version, parse_cache_payload(p, card_group, ctx))
-                    manifest_entries.append(
-                        {"pdf_sha256": pdf_hash, "parser_version": parser_version, "source_pdf": p.name, "statement": source_pdf}
-                    )
             all_rows.extend(rows)
             per_pdf_counts[str(ctx.get("pdf_path") or p.name)] = len(rows)
         except Exception as e:
@@ -3961,7 +3548,8 @@ def main() -> int:
                         file=sys.stderr,
                     )
                     continue
-                skip_unreadable_pdf(p, str(e), cc_root=pdfs_dir)
+                renamed = skip_unreadable_pdf(p, str(e), cc_root=pdfs_dir)
+                failures.append(f"unreadable:{renamed or p}:{e}")
                 continue
             if pdf_already_in_card_slot(pdfs_dir, p):
                 failures.append(f"read_error_organized:{p}:{e}")
@@ -3975,13 +3563,9 @@ def main() -> int:
             print(f"# unreadable moved {renamed} ({e})")
             continue
 
-    if not no_cache:
-        print(f"# parse cache hits={cache_hits} misses={cache_misses}")
-        if kept_from_older_parser:
-            print(
-                f"# {kept_from_older_parser} accepted parse(s) kept from an earlier parser version "
-                "(what this one would read differently: npm run audit:cc-parse -w nw-tracker-ingest)"
-            )
+    print(f"# parse cache hits={cache_hits} misses={cache_misses}")
+    if kept_from_older_parser:
+        print(f"# {kept_from_older_parser} accepted parse(s) kept from an earlier parser version")
 
     # Dedupe across statements (oldest statement wins canonical)
     by_key_first: Dict[str, str] = {}
@@ -4031,7 +3615,8 @@ def main() -> int:
     # A statement whose parse does not reconcile fails only itself: its rows stay out of the CSV
     # (the import never sees it, so its rows on file stay as they are), its cache entry out of the
     # manifest (never accepted), and the reconciliation file marks it `withheld` for the pipeline,
-    # which reports it as the step's problem. Every other statement goes on.
+    # which reports it as the step's problem. Every other statement goes on. An accepted statement
+    # is not reconciled again: its accepted reading is the record, whatever the reconcile says now.
     withheld: set[str] = set()
     reconcile_jsonl = (
         Path(out_all).with_name(Path(out_all).stem + ".reconciliation.jsonl")
@@ -4044,6 +3629,8 @@ def main() -> int:
             pdf = str(r.get("source_pdf") or "")
             rows_by_pdf.setdefault(pdf, []).append(r)
         for pdf_name, ctx in sorted(pdf_context.items()):
+            if pdf_name in accepted_statements:
+                continue
             meta = ctx.get("meta") or {}
             full_text = str(ctx.get("full") or "")
             layout_text = str(ctx.get("layout") or "")
@@ -4070,13 +3657,6 @@ def main() -> int:
                 reconcile_fail_count += 1
                 result.withheld = True
                 withheld.add(pdf_name)
-            summary = result.mismatch_summary()
-            if summary:
-                for r in stmt_rows:
-                    if str(r.get("is_duplicate_across_statements") or "").lower() != "true":
-                        prev = str(r.get("mismatch_notes") or "").strip()
-                        r["mismatch_notes"] = f"{prev};{summary}" if prev else summary
-                        break
         write_reconciliation_jsonl(reconcile_jsonl, reconcile_results)
         all_rows_sorted, manifest_entries = withhold_statements(all_rows_sorted, manifest_entries, withheld)
 
@@ -4085,26 +3665,7 @@ def main() -> int:
     if out_all:
         print(f"# wrote {out_all} rows={len(all_rows_sorted)}")
         return 0
-    write_csv(
-        CFRASER_DIR / "cc-statements-parsed-card-a.csv",
-        [r for r in all_rows_sorted if r.get("card_group") == "A"],
-    )
-    write_csv(
-        CFRASER_DIR / "cc-statements-parsed-card-b.csv",
-        [r for r in all_rows_sorted if r.get("card_group") == "B"],
-    )
-
-    backfill: List[Dict[str, Any]] = []
-    for r in all_rows_sorted:
-        if r.get("installment_flag") != "true":
-            continue
-        if r.get("match_confidence") in ("high", "medium"):
-            continue
-        backfill.append(r)
-    write_csv(CFRASER_DIR / "credit-card-installments-backfill-suggested.csv", backfill)
-
     print("# parse-cc-statement-pdfs summary")
-    print(f"# baseline_rows={len(baseline)} from {BASELINE_CSV.name}")
     total = sum(per_pdf_counts.values())
     print(f"# total_parsed_rows={total} pdfs_ok={len(per_pdf_counts)} failures={len(failures)}")
     zero_row_pdfs = [name for name, c in sorted(per_pdf_counts.items()) if c == 0]
@@ -4143,7 +3704,8 @@ def main() -> int:
     zero_row_fatal = [
         n
         for n in zero_row_pdfs
-        if not acceptable_zero_row_pdf(
+        if n not in accepted_pdf_keys
+        and not acceptable_zero_row_pdf(
             n,
             pdf_context=pdf_context,
             reconcile_by_source=reconcile_by_source,
@@ -4156,9 +3718,8 @@ def main() -> int:
             print(f"# WARN zero_rows_fatal\t{name}")
     if failures or zero_row_fatal:
         return 1
-    if not no_cache:
-        # What the statements import accepts once it succeeds (`accept:cc-parses`).
-        acceptance.write_manifest(PARSE_CACHE_DIR, parsed_csv_path, manifest_entries)
+    # What the statements import accepts once it succeeds (`accept:cc-parses`).
+    acceptance.write_manifest(PARSE_CACHE_DIR, parsed_csv_path, manifest_entries)
     return 0
 
 

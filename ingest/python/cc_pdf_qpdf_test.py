@@ -94,13 +94,12 @@ class ReadableTextTest(unittest.TestCase):
         ):
             self.assertEqual(mod.all_configured_statement_pdf_passwords(), ["same"])
 
-    def test_legacy_env_comma_separated_passwords(self) -> None:
+    def test_comma_separated_passwords(self) -> None:
         with mock.patch.dict(
             "os.environ",
             {
-                mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "",
+                mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "first, second",
                 mod.LIDER_CC_STATEMENT_PDF_PASSWORD_ENV: "",
-                mod.LEGACY_CC_STATEMENT_PDF_PASSWORD_ENV: "first, second",
             },
             clear=False,
         ):

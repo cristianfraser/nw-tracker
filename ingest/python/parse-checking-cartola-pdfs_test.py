@@ -322,83 +322,13 @@ class StackedLayoutTest(unittest.TestCase):
             closing="70.000",
         )
 
-    def test_stacked_layout_is_identified_and_parsed(self) -> None:
-        layout = self.layout("COM.MANTENCION PLAN")
-        self.assertTrue(mod.layout_is_stacked(layout, "synthetic.pdf"))
+    def test_a_stacked_table_is_not_read(self) -> None:
+        # The stacked layout (each row's date on a line of its own, 2018-06 → 2021-02) has no
+        # reader: those cartolas are on file, and a new one fails naming its first row.
         rows = mod.checking_table_rows([words_from_grid(self.GRID)], "synthetic.pdf")
-        self.assertEqual([(r.dd_mm, r.branch) for r in rows], [("02/10", "Centro"), ("05/10", "Centro")])
-        parsed = mod.parse_cartola_text(layout, "synthetic.pdf", "pdftotext", rows)
-        self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
-        self.assertEqual(
-            movement_cells(parsed),
-            [
-                ("2026-10-02", "Centro", "Traspaso a Cuenta de Otro Banco", "", -25000),
-                ("2026-10-05", "Centro", "COM.MANTENCION PLAN", "", -5000),
-            ],
-        )
-
-    def test_stacked_cells_come_from_the_pdf_positions(self) -> None:
-        # pdftotext glues a document number to the description; a leading number stays in the
-        # description (the xlsx prints it there); a word printed past the document number is the
-        # description's.
-        grid = grid_page(
-            [
-                _cells((0, "02/10Centro"), (17, "Traspaso a Cuentaejemplo"), (62, "1234567"), (90, "25.000")),
-                _cells((0, "03/10Norte"), (17, "0111111111 Transf EJEMPLO"), (90, "5.000")),
-                _cells((0, "04/10Centro"), (17, "PAGO EN LINEA EJEMPLO"), (62, "7654321"), (71, "S.A."), (90, "3.000 67.000")),
-            ]
-        )
-        layout = cartola_text(
-            [
-                "02/10",
-                "    Centro",
-                layout_row(_cells((12, "Traspaso a Cuentaejemplo1234567")), cargo="25.000"),
-                "03/10",
-                "    Norte",
-                layout_row(_cells((12, "0111111111 Transf EJEMPLO")), cargo="5.000"),
-                "04/10",
-                "    Centro",
-                layout_row(_cells((12, "PAGO EN LINEA EJEMPLO 7654321 S.A.")), cargo="3.000", saldo="67.000"),
-            ],
-            opening="100.000",
-            abonos="0",
-            cargos="33.000",
-            closing="67.000",
-        )
-        rows = mod.checking_table_rows([words_from_grid(grid)], "synthetic.pdf")
-        parsed = mod.parse_cartola_text(layout, "synthetic.pdf", "pdftotext", rows)
-        self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
-        self.assertEqual(
-            movement_cells(parsed),
-            [
-                ("2026-10-02", "Centro", "Traspaso a Cuentaejemplo", "1234567", -25000),
-                ("2026-10-03", "Norte", "0111111111 Transf EJEMPLO", "", -5000),
-                ("2026-10-04", "Centro", "PAGO EN LINEA EJEMPLO S.A.", "7654321", -3000),
-            ],
-        )
-
-    def test_stacked_rows_must_hold_the_pdf_rows_words(self) -> None:
-        rows = mod.checking_table_rows([words_from_grid(self.GRID)], "synthetic.pdf")
-        parsed = mod.parse_cartola_text(self.layout("COM.OTRA COSA"), "synthetic.pdf", "pdftotext", rows)
+        parsed = mod.parse_cartola_text(self.layout("COM.MANTENCION PLAN"), "synthetic.pdf", "pdftotext", rows)
         self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("05/10", parsed.parse_error)
-        self.assertIn("COM.MANTENCION PLAN", parsed.parse_error)
-
-    def test_single_line_and_stacked_rows_in_one_table_raise(self) -> None:
-        layout = cartola_text(
-            [
-                "02/10",
-                "    Centro",
-                layout_row(_cells((12, "Traspaso a Cuenta de Otro Banco")), cargo="25.000"),
-                layout_row("05/10 Centro COM.MANTENCION PLAN", cargo="5.000", saldo="70.000"),
-            ],
-            opening="100.000",
-            abonos="0",
-            cargos="30.000",
-            closing="70.000",
-        )
-        with self.assertRaises(mod.CartolaColumnError):
-            mod.layout_is_stacked(layout, "synthetic.pdf")
+        self.assertIn("02/10", parsed.parse_error)
 
 
 if __name__ == "__main__":

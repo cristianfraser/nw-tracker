@@ -354,7 +354,7 @@ def _ascii_upper(text: str) -> str:
 def is_bci_lider_statement(full: str) -> bool:
     """BCI/Líder EECC (not Santander — those statements also mention Líder merchants)."""
     upper = _ascii_upper(full)
-    if "WORLDMEMBER" in upper or "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
+    if "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
         return False
     if "BANCO DE CREDITO" in upper:
         return True
@@ -936,7 +936,7 @@ def _clp_billed_from_parsed_and_pdf(
 def reconcile_statement_required(source_pdf: str, full: str = "") -> bool:
     """Primary import cards; skip superseded Santander cards and known-bad exports."""
     lower = source_pdf.lower()
-    if "legacy.pdf" in lower or "-corrupt" in lower or re.search(r"\(\d+\)\.pdf$", lower):
+    if "legacy.pdf" in lower or re.search(r"\(\d+\)\.pdf$", lower):
         return False
     if any(re.search(rf"\b{re.escape(l4)}\b", source_pdf) for l4 in cc_cards.RECONCILE_SKIP_LAST4S):
         return False

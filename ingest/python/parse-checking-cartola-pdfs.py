@@ -1,39 +1,36 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Parse Santander Chile checking-account cartola PDFs into JSON and CSV.
+Parse Santander Chile checking-account cartola PDFs into JSON.
 
-Uses `pdftotext -layout` when text is readable, with each table row's SUCURSAL cell placed by
-the PDF's word positions (PyMuPDF, `checking_table_rows`); otherwise Tesseract OCR via PyMuPDF
-(CID-encoded PDFs saved from macOS often need OCR).
+Uses `pdftotext -layout`, with each table row's SUCURSAL cell placed by the PDF's word positions
+(PyMuPDF, `checking_table_rows`). A PDF without a readable text layer is `unreadable`: nothing
+reads scans.
 
 From repo root:
   npm run parse:checking-cartola-pdfs
   npm run import:checking-cartolas -w nw-tracker-ingest
 
-Requires: poppler (`pdftotext`), tesseract (`brew install tesseract`), pymupdf in `ingest/python/.pdf_deps`:
+Requires: poppler (`pdftotext`), pymupdf in `ingest/python/.pdf_deps`:
 
   pip3 install pypdf pymupdf -t ingest/python/.pdf_deps
 PDFs: `cfraser/cartolas-cuenta-corriente/`
-Output:
-  cfraser/checking-cartolas-from-pdf.json
-  cfraser/checking-cartolas-from-pdf.csv
+Output: cfraser/checking-cartolas-from-pdf.json. A cartola read once keeps its stored reading:
+its PDF is never read again (`cartola_layout.read_cartolas`); `--only=a.pdf,b.pdf` reads those.
 """
 
 from __future__ import annotations
 
-import csv
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -49,18 +46,18 @@ from cartola_layout import (
     PdfCartolaRowDates,
     amounts_by_column,
     detect_checking_column_bounds,
+    merge_cartola_entries,
     parse_checking_summary_totals,
+    read_cartolas,
     reconcile_cartola_movements,
     single_digit_amount_position,
+    stored_cartola_entries,
 )
 from cartola_text import cartola_text
-from ocr_tessdata import use_expected_tessdata
 from statement_values import parse_clp_amount, parse_dd_mm_yy_to_iso
 
 RE_AMOUNT = re.compile(r"\d{1,3}(?:\.\d{3})+")
-RE_AMOUNT_FULL = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
 RE_MOVEMENT_LINE = re.compile(r"^(\d{2}/\d{2})\s+(.+)$")
-RE_DATE_ONLY = re.compile(r"^\s*(\d{2}/\d{2})\s*$")
 RE_PERIOD_PAIR = re.compile(
     r"CARTOLA\s+DESDE\s+HASTA.*?(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})",
     re.I | re.S,
@@ -70,25 +67,6 @@ RE_SALDO_ROW = re.compile(
     r"([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)",
     re.I | re.S,
 )
-RE_SALDO_ROW_OCR = re.compile(
-    r"SALDO\s+INICIAL\s+DEPOSITOS\s+OTROS\s+ABONOS\s+CHEQUES\s+OTROS\s+CARGOS\s+IMPUESTOS\s+SALDO\s+FINAL\s+"
-    r"((?:\d{1,3}(?:\.\d{3})+\s+){6}\d{1,3}(?:\.\d{3})+)",
-    re.I,
-)
-
-
-def movement_dedupe_key(
-    occurred_on: str,
-    amount_clp: int,
-    description: str,
-    document_no: str = "",
-) -> tuple:
-    return (occurred_on, amount_clp, description, (document_no or "").strip())
-
-# OCR word x-positions (dpi=300, ~letter width).
-OCR_CARGO_X_MAX = 450
-OCR_ABONO_X_MAX = 530
-OCR_SALDO_X_MIN = 530
 
 
 def resolve_pdfs_dir() -> Path:
@@ -158,13 +136,6 @@ def parse_period_and_saldos(flat: str) -> Tuple[Optional[str], Optional[str], Op
     if sm:
         saldo_inicial = parse_clp_amount(sm.group(1))
         saldo_final = parse_clp_amount(sm.group(7))
-    else:
-        sm2 = RE_SALDO_ROW_OCR.search(flat)
-        if sm2:
-            nums = RE_AMOUNT.findall(sm2.group(1))
-            if len(nums) >= 7:
-                saldo_inicial = parse_clp_amount(nums[0])
-                saldo_final = parse_clp_amount(nums[6])
 
     return period_month, period_from, period_to, saldo_inicial, saldo_final, cartola_no
 
@@ -236,7 +207,7 @@ class TableRow:
 
 
 class PdfDependencyError(RuntimeError):
-    """PyMuPDF, which reads the PDF's word positions (and runs the OCR), is not installed."""
+    """PyMuPDF, which reads the PDF's word positions, is not installed."""
 
 
 def import_fitz():
@@ -521,121 +492,6 @@ def parse_movement_line_layout(
     )
 
 
-def _table_lines(text: str) -> List[str]:
-    """The layout lines of the DETALLE DE MOVIMIENTOS table, as both layout readers walk it."""
-    out: List[str] = []
-    in_table = False
-    for raw_line in text.splitlines():
-        upper = raw_line.upper()
-        if "DETALLE DE MOVIMIENTOS" in upper:
-            in_table = True
-            continue
-        if not in_table:
-            continue
-        if "RESUMEN DE COMISIONES" in upper or upper.strip().startswith("MENSAJES"):
-            break
-        out.append(raw_line.rstrip())
-    return out
-
-
-def layout_is_stacked(text: str, source_file: str) -> bool:
-    """
-    Whether `pdftotext -layout` stacked the table: each row's date on a line of its own, branch and
-    description on the lines below (the 2018-06 → 2021-02 cartolas, whose PDF prints date and
-    branch as one word). Stacked when every dated line of the table is only its date, single-line
-    when none is (or the table has no rows); a mix raises.
-    """
-    dated = [line for line in _table_lines(text) if re.match(r"^\d{2}/\d{2}\b", line)]
-    date_only = [line for line in dated if RE_DATE_ONLY.match(line)]
-    if not date_only:
-        return False
-    if len(date_only) == len(dated):
-        return True
-    other = next(line for line in dated if not RE_DATE_ONLY.match(line))
-    raise CartolaColumnError(
-        f"{source_file}: rows «{date_only[0].strip()}» and «{' '.join(other.split())}»: the layout "
-        "mixes date-only lines with single-line rows"
-    )
-
-
-def check_stacked_rows(text: str, table_rows: List[TableRow], source_file: str) -> None:
-    """In a stacked cartola the layout's date lines are the PDF's rows, one to one and in order,
-    and the lines under each date hold that row's characters (pdftotext reorders a wrapped
-    description and can glue a document number to it, so the characters are compared as a
-    multiset)."""
-    groups: List[Tuple[str, List[str]]] = []
-    for line in _table_lines(text):
-        dm = RE_DATE_ONLY.match(line)
-        if dm:
-            groups.append((dm.group(1), []))
-        elif groups:
-            groups[-1][1].extend(line.split())
-    dates = [d for d, _ in groups]
-    pdf_dates = [r.dd_mm for r in table_rows]
-    if dates != pdf_dates:
-        raise CartolaColumnError(
-            f"{source_file}: the layout's date lines ({', '.join(dates) or 'none'}) are not the PDF's "
-            f"rows ({', '.join(pdf_dates) or 'none'})"
-        )
-    for (dd_mm, words), row in zip(groups, table_rows):
-        pdf_words = row.branch.split() + row.after_branch.split()
-        if sorted("".join(words)) != sorted("".join(pdf_words)):
-            raise CartolaColumnError(
-                f"{source_file}: row {dd_mm} (page {row.page}): the layout lines «{' '.join(words)}» "
-                f"and the PDF row «{' '.join(pdf_words)}» are not the same words"
-            )
-
-
-def parse_multiline_checking_movements(
-    text: str,
-    row_dates: PdfCartolaRowDates,
-    bounds: AmountColumnBounds,
-    table_rows: List[TableRow],
-    source_file: str,
-) -> List[Movement]:
-    """Parse stacked FECHA / SUCURSAL / DESCRIPCION rows (legacy single-page layout). The layout
-    gives each row's date and amounts; its cells are the PDF's, placed by position (the k-th date
-    line is the k-th `TableRow`, `check_stacked_rows`): pdftotext reorders a wrapped description
-    and glues a document number to it."""
-    movements: List[Movement] = []
-    in_table = False
-    pending_date: Optional[str] = None
-    row_index = -1
-
-    for raw_line in text.splitlines():
-        line = raw_line.rstrip()
-        upper = line.upper()
-        if "DETALLE DE MOVIMIENTOS" in upper:
-            in_table = True
-            continue
-        if not in_table:
-            continue
-        if "RESUMEN DE COMISIONES" in upper or upper.strip().startswith("MENSAJES"):
-            break
-        if not line.strip() or upper.startswith("FECHA") or "CHEQUES Y OTROS" in upper:
-            continue
-
-        dm = RE_DATE_ONLY.match(line)
-        if dm:
-            pending_date = row_dates.resolve(dm.group(1), line)
-            row_index += 1
-            continue
-        if pending_date is None:
-            continue
-
-        cargo, abono = amounts_by_column(line, bounds)
-        if cargo is None and abono is None:
-            continue
-        row = table_rows[row_index]
-        if not row.description:
-            raise CartolaColumnError(f"{source_file}: row «{row.text()}»: nothing in the DESCRIPCION column")
-        movements.extend(
-            movement_from_amounts(pending_date, row.branch, row.description, row.document_no, cargo, abono, None)
-        )
-
-    return movements
-
-
 def parse_single_line_checking_movements(
     text: str,
     row_dates: PdfCartolaRowDates,
@@ -680,100 +536,6 @@ def parse_single_line_checking_movements(
             f"{source_file}: row «{extra.text()}» (page {extra.page}) has no layout line"
         )
     return movements
-
-
-def parse_ocr_word_rows(
-    words: List[Tuple[float, float, str]],
-    row_dates: PdfCartolaRowDates,
-) -> List[Movement]:
-    rows: Dict[float, List[Tuple[float, str]]] = defaultdict(list)
-    for y, x, w in words:
-        rows[round(y, 1)].append((x, w))
-
-    movements: List[Movement] = []
-    seen = set()
-
-    for y in sorted(rows):
-        parts = sorted(rows[y], key=lambda t: t[0])
-        tokens = [w for _x, w in parts]
-        text = " ".join(tokens)
-        if not re.match(r"^\d{2}/\d{2}\b", text):
-            continue
-
-        fecha_m = re.match(r"^(\d{2}/\d{2})", text)
-        if not fecha_m:
-            continue
-        occurred_on = row_dates.resolve(fecha_m.group(1), text)
-
-        amount_tokens: List[Tuple[float, str]] = [
-            (x, w) for x, w in parts if RE_AMOUNT_FULL.match(w)
-        ]
-        doc_tokens = [
-            w
-            for x, w in parts
-            if re.fullmatch(r"\d{4,10}", w) and x < OCR_CARGO_X_MAX - 50
-        ]
-        document_no = doc_tokens[0] if doc_tokens else ""
-
-        cargo: Optional[int] = None
-        abono: Optional[int] = None
-        balance: Optional[int] = None
-        for x, amt_s in amount_tokens:
-            val = parse_clp_amount(amt_s)
-            if val is None:
-                continue
-            if x >= OCR_SALDO_X_MIN:
-                balance = val
-            elif x < OCR_CARGO_X_MAX:
-                cargo = val
-            elif x < OCR_ABONO_X_MAX:
-                abono = val
-
-        middle_tokens: List[str] = []
-        for x, w in parts:
-            if w == fecha_m.group(1) or w in {document_no} or RE_AMOUNT_FULL.match(w):
-                continue
-            if re.fullmatch(r"\d{4,10}", w) and x < OCR_CARGO_X_MAX - 50:
-                continue
-            if x >= OCR_CARGO_X_MAX - 20:
-                continue
-            middle_tokens.append(w)
-
-        branch = ""
-        description = ""
-        if middle_tokens:
-            branch = middle_tokens[0].lstrip("|").strip()
-            description = " ".join(middle_tokens[1:]).strip() if len(middle_tokens) > 1 else branch
-            if branch.startswith("0.") and len(branch) <= 3:
-                branch = "O." + branch[2:]
-
-        for mv in movement_from_amounts(
-            occurred_on, branch, description, document_no, cargo, abono, balance
-        ):
-            key = movement_dedupe_key(
-                mv.occurred_on, mv.amount_clp, mv.description, mv.document_no
-            )
-            if key in seen:
-                continue
-            seen.add(key)
-            movements.append(mv)
-
-    return movements
-
-
-def extract_pdf_text_ocr(pdf_path: Path) -> Tuple[str, List[Tuple[float, float, str]]]:
-    fitz = import_fitz()
-    use_expected_tessdata()
-    if not shutil.which("tesseract"):
-        raise RuntimeError(
-            "Tesseract is required for CID-encoded cartola PDFs. Install: brew install tesseract"
-        )
-
-    page = fitz.open(str(pdf_path))[0]
-    tp = page.get_textpage_ocr(dpi=300, full=True)
-    words = [(round(w[1], 1), round(w[0], 1), w[4]) for w in tp.extractWORDS()]
-    flat = re.sub(r"\s+", " ", " ".join(w[2] for w in words))
-    return flat, words
 
 
 def finalize_checking_cartola(
@@ -916,7 +678,7 @@ def parse_cartola_text(
     table_rows: List[TableRow],
 ) -> ParsedCartola:
     """Parse one cartola's `pdftotext -layout` text. `table_rows` are the PDF's table rows placed by
-    position (`checking_table_rows`); they decide the layout (`is_stacked_layout`)."""
+    position (`checking_table_rows`): each dated layout line is one of them."""
     flat = re.sub(r"\s+", " ", text)
     period_month, period_from, period_to, saldo_inicial, saldo_final, cartola_no = (
         parse_period_and_saldos(flat)
@@ -940,15 +702,9 @@ def parse_cartola_text(
     column_bounds = detect_checking_column_bounds(text)
     try:
         row_dates = PdfCartolaRowDates(source_file, period_from, period_to)
-        if layout_is_stacked(text, source_file):
-            check_stacked_rows(text, table_rows, source_file)
-            movements = parse_multiline_checking_movements(
-                text, row_dates, column_bounds, table_rows, source_file
-            )
-        else:
-            movements = parse_single_line_checking_movements(
-                text, row_dates, column_bounds, table_rows, source_file
-            )
+        movements = parse_single_line_checking_movements(
+            text, row_dates, column_bounds, table_rows, source_file
+        )
     except CartolaRowDateError as e:
         return row_date_error_cartola(
             source_file, period_month, period_from, period_to, cartola_no, e, extractor
@@ -972,48 +728,6 @@ def parse_cartola_text(
     )
 
 
-def parse_cartola_ocr(pdf_path: Path) -> ParsedCartola:
-    flat, words = extract_pdf_text_ocr(pdf_path)
-    period_month, period_from, period_to, saldo_inicial, saldo_final, cartola_no = (
-        parse_period_and_saldos(flat)
-    )
-    if not period_month or not period_from or not period_to:
-        return ParsedCartola(
-            source_file=pdf_path.name,
-            period_month=period_month or "",
-            period_from=period_from,
-            period_to=period_to,
-            saldo_inicial_clp=saldo_inicial,
-            saldo_final_clp=saldo_final,
-            cartola_no=cartola_no,
-            movements=[],
-            parse_status="error",
-            parse_error="Could not parse period dates from OCR.",
-            extractor="ocr",
-        )
-
-    try:
-        movements = parse_ocr_word_rows(
-            words, PdfCartolaRowDates(pdf_path.name, period_from, period_to)
-        )
-    except CartolaRowDateError as e:
-        return row_date_error_cartola(
-            pdf_path.name, period_month, period_from, period_to, cartola_no, e, "ocr"
-        )
-    return finalize_checking_cartola(
-        pdf_path.name,
-        period_month,
-        period_from,
-        period_to,
-        flat,
-        saldo_inicial,
-        saldo_final,
-        cartola_no,
-        movements,
-        "ocr",
-    )
-
-
 def parse_pdf_file(pdf_path: Path) -> ParsedCartola:
     text = extract_pdf_text_pdftotext(pdf_path)
     if text and is_readable_cartola_text(text):
@@ -1033,80 +747,24 @@ def parse_pdf_file(pdf_path: Path) -> ParsedCartola:
                 extractor="pdftotext",
             )
         return parse_cartola_text(text, pdf_path.name, "pdftotext", table_rows)
-    try:
-        return parse_cartola_ocr(pdf_path)
-    except PdfDependencyError:
-        raise
-    except Exception as e:
-        return ParsedCartola(
-            source_file=pdf_path.name,
-            period_month="",
-            period_from=None,
-            period_to=None,
-            saldo_inicial_clp=None,
-            saldo_final_clp=None,
-            movements=[],
-            parse_status="unreadable",
-            parse_error=str(e),
-            extractor="",
-        )
+    return ParsedCartola(
+        source_file=pdf_path.name,
+        period_month="",
+        period_from=None,
+        period_to=None,
+        saldo_inicial_clp=None,
+        saldo_final_clp=None,
+        movements=[],
+        parse_status="unreadable",
+        parse_error="no readable cartola text (pdftotext); a scan or an encrypted PDF is not read",
+        extractor="",
+    )
 
 
 def cartola_to_dict(c: ParsedCartola) -> dict:
     d = asdict(c)
     d["movements"] = [asdict(m) for m in c.movements]
     return d
-
-
-CSV_FIELDS = [
-    "source_file",
-    "period_month",
-    "period_from",
-    "period_to",
-    "cartola_no",
-    "saldo_inicial_clp",
-    "saldo_final_clp",
-    "occurred_on",
-    "branch",
-    "description",
-    "document_no",
-    "debit_clp",
-    "credit_clp",
-    "amount_clp",
-    "balance_clp",
-]
-
-
-def write_cartolas_csv(cartolas: List[ParsedCartola], out_path: Path) -> None:
-    with out_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
-        writer.writeheader()
-        for cartola in cartolas:
-            if cartola.parse_status != "ok":
-                continue
-            base = {
-                "source_file": cartola.source_file,
-                "period_month": cartola.period_month,
-                "period_from": cartola.period_from or "",
-                "period_to": cartola.period_to or "",
-                "cartola_no": cartola.cartola_no or "",
-                "saldo_inicial_clp": cartola.saldo_inicial_clp or "",
-                "saldo_final_clp": cartola.saldo_final_clp or "",
-            }
-            for mv in cartola.movements:
-                writer.writerow(
-                    {
-                        **base,
-                        "occurred_on": mv.occurred_on,
-                        "branch": mv.branch,
-                        "description": mv.description,
-                        "document_no": mv.document_no,
-                        "debit_clp": mv.debit_clp if mv.debit_clp is not None else "",
-                        "credit_clp": mv.credit_clp if mv.credit_clp is not None else "",
-                        "amount_clp": mv.amount_clp,
-                        "balance_clp": mv.balance_clp if mv.balance_clp is not None else "",
-                    }
-                )
 
 
 def parse_only_basenames(argv: list[str]) -> set[str] | None:
@@ -1117,24 +775,10 @@ def parse_only_basenames(argv: list[str]) -> set[str] | None:
     return None
 
 
-def merge_cartola_json_entries(
-    out_path: Path, new_cartolas: List[dict], *, only_mode: bool
-) -> List[dict]:
-    if not only_mode or not out_path.is_file():
-        return list(new_cartolas)
-    try:
-        existing = json.loads(out_path.read_text(encoding="utf-8")).get("cartolas") or []
-    except (OSError, json.JSONDecodeError):
-        existing = []
-    replaced = {str(c.get("source_file") or "") for c in new_cartolas}
-    return [c for c in existing if str(c.get("source_file") or "") not in replaced] + new_cartolas
-
-
 def main() -> int:
     only = parse_only_basenames(sys.argv)
     pdfs_dir = resolve_pdfs_dir()
     json_path = CFRASER_DIR / "checking-cartolas-from-pdf.json"
-    csv_path = CFRASER_DIR / "checking-cartolas-from-pdf.csv"
     if not pdfs_dir.is_dir():
         print(f"No PDF directory: {pdfs_dir}", file=sys.stderr)
         return 1
@@ -1151,29 +795,26 @@ def main() -> int:
         print(f"No PDFs to parse in {pdfs_dir}")
         return 0
 
-    parsed_list: List[ParsedCartola] = []
-    cartolas_json: List[dict] = []
+    stored = stored_cartola_entries(json_path)
+    try:
+        entries, parsed = read_cartolas(pdfs, stored, lambda pdf: cartola_to_dict(parse_pdf_file(pdf)))
+    except PdfDependencyError as e:
+        print(str(e), file=sys.stderr)
+        return 2
     errors = 0
-    for pdf in pdfs:
-        try:
-            parsed = parse_pdf_file(pdf)
-        except PdfDependencyError as e:
-            print(str(e), file=sys.stderr)
-            return 2
-        parsed_list.append(parsed)
-        cartolas_json.append(cartola_to_dict(parsed))
-        if parsed.parse_status != "ok":
+    for c in parsed:
+        if c["parse_status"] != "ok":
             errors += 1
-            print(f"  {pdf.name}: {parsed.parse_status} — {parsed.parse_error}", file=sys.stderr)
+            print(f"  {c['source_file']}: {c['parse_status']} — {c['parse_error']}", file=sys.stderr)
         else:
             print(
-                f"  {pdf.name}: {parsed.period_month} [{parsed.extractor}] "
-                f"({len(parsed.movements)} movements, saldo final {parsed.saldo_final_clp})"
+                f"  {c['source_file']}: {c['period_month']} [{c['extractor']}] "
+                f"({len(c['movements'])} movements, saldo final {c['saldo_final_clp']})"
             )
+    if len(entries) > len(parsed):
+        print(f"  {len(entries) - len(parsed)} cartola(s) kept as read before")
 
-    merged_cartolas = merge_cartola_json_entries(
-        json_path, cartolas_json, only_mode=only is not None
-    )
+    merged_cartolas = merge_cartola_entries(stored, entries, only_mode=only is not None)
     payload = {
         "generated_at": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "pdfs_dir": str(pdfs_dir),
@@ -1181,12 +822,7 @@ def main() -> int:
     }
     json_path.parent.mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if only is None:
-        write_cartolas_csv(parsed_list, csv_path)
-        print(f"Wrote {csv_path} ({sum(len(c.movements) for c in parsed_list if c.parse_status == 'ok')} movement rows)")
-    else:
-        print(f"Wrote {json_path} ({len(cartolas_json)} parsed, {len(merged_cartolas)} total cartola(s))")
-    print(f"Wrote {json_path}")
+    print(f"Wrote {json_path} ({len(parsed)} parsed, {len(merged_cartolas)} total cartola(s))")
     if errors:
         print(f"  {errors} cartola(s) not read; each is in the JSON with its reason", file=sys.stderr)
     # A cartola that does not parse fails only itself: its status is in the JSON, which the import

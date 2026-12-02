@@ -568,10 +568,9 @@ class HeldInboxTest(unittest.TestCase):
         argv = ["organize", f"--manifest={manifest_path}", *(["--dry-run"] if dry_run else [])]
         stderr = io.StringIO()
         try:
-            # The card pass's repair tries OCR on what has no statement text: not this test's subject.
             with mock.patch.object(sys, "argv", argv), mock.patch.object(
                 mod, "REPO_ROOT", root
-            ), mock.patch("cc_pdf_qpdf.extract_cc_pdf_ocr_flat", return_value=""), mock.patch(
+            ), mock.patch(
                 "cc_pdf_qpdf.statement_pdf_passwords_to_try", return_value=["synthetic-wrong-1"]
             ), mock.patch(
                 "cc_pdf_qpdf.load_repo_dotenv", return_value=None

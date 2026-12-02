@@ -179,7 +179,7 @@ class SameDaySameAmountLinesTest(unittest.TestCase):
         parsed = mod.parse_international_usd_document(vertical, layout)
         meta = {"currency": "usd", "statement_date": "23/06/2036", "card_last4": "4141"}
         rows = mod.rows_from_parse_payload(
-            effective_group="INTL", source_pdf=self.STATEMENT, meta=meta, parsed=parsed, baseline=[]
+            effective_group="INTL", source_pdf=self.STATEMENT, meta=meta, parsed=parsed
         )
         seen = {}
         for r in rows:
@@ -261,16 +261,6 @@ class PrintedOriginTest(unittest.TestCase):
         self.assertIsNone(row["amount_orig"])
         with self.assertRaisesRegex(ValueError, "not a printed amount"):
             self._emit(row)
-
-    def test_an_ocr_credit_note_reads_its_printed_origin_not_the_us_amount(self) -> None:
-        flat = "05/01/24 | NOTA DE CREDITO [DEMO.COM [us | 7,50] 7,40] " + "x" * 120
-        (row,) = mod.parse_international_usd_ocr_flat(
-            flat,
-            build_intl_row=mod._build_intl_row,
-            intl_merchant_is_noise=mod._intl_merchant_is_noise,
-        )
-        self.assertEqual(row["amount_usd"], -7.4)
-        self.assertEqual(row["amount_orig"], 7.5)
 
 
 if __name__ == "__main__":

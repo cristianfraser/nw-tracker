@@ -3,14 +3,18 @@
 """
 Parse Chilean payroll liquidación PDFs under cfraser/liquidaciones/ into JSON cache.
 
-System tools: poppler (`pdftotext`), tesseract + pymupdf for image scans (see `cc_pdf_ocr.py`).
+System tools: poppler (`pdftotext`). Formats read: Buk's liquidación (`buk`) and the Dirección del
+Trabajo's electronic finiquito (`dt_finiquito`); a PDF with no text layer (a scan) or any other
+layout fails. Payslips of earlier employers are on file as read (their stored readings).
 
 From repo root:
   npm run parse:payroll-liquidaciones
   npm run import:payroll-liquidaciones   (ingest: sends the parse to the server as employment.payslips)
 
-Cache: cfraser/payroll-parsing-output/per-pdf/<sha256>.json
-Flags: --no-cache, --force-reparse, --skip=rel/path.pdf (repeatable)
+Cache: cfraser/payroll-parsing-output/per-pdf/<sha256>.json. A payslip with a stored reading keeps
+it whatever the parser version is now (the reading is its record): only PDFs with none are parsed.
+Flags: --reparse=rel/path.pdf (repeatable: read that payslip again, for work on a new layout),
+--skip=rel/path.pdf (repeatable)
 """
 
 from __future__ import annotations
@@ -38,9 +42,9 @@ PARSE_CACHE_DIR = Path(
     )
 )
 PARSE_CACHE_PER_PDF_DIR = PARSE_CACHE_DIR / "per-pdf"
+# Recorded on each reading (provenance); a stored reading is served whatever version made it.
 PARSER_VERSION_FILES = (
     SCRIPT_DIR / "parse-payroll-liquidaciones.py",
-    SCRIPT_DIR / "cc_pdf_ocr.py",
     SCRIPT_DIR / "statement_values.py",
 )
 if str(SCRIPT_DIR) not in sys.path:
@@ -74,43 +78,11 @@ def pdftotext_layout(path: Path) -> str:
 
 
 def extract_payroll_pdf_text(path: Path) -> str:
-    """pdftotext first; OCR when the PDF is an image scan (no text layer)."""
+    """The PDF's text layer; a PDF without one (an image scan) is not read."""
     text = pdftotext_layout(path)
-    if len(text.strip()) >= 40:
-        return text
-    sys.path.insert(0, str(SCRIPT_DIR))
-    from cc_pdf_ocr import extract_cc_pdf_ocr_flat
-
-    ocr = extract_cc_pdf_ocr_flat(path).strip()
-    if len(ocr) < 40:
-        raise ValueError("empty or unreadable PDF (OCR yielded no text)")
-    return ocr
-
-
-def normalize_ocr_payroll_text(text: str) -> str:
-    """Collapse OCR spacing glitches inside CLP amounts (e.g. ``367 ,364``)."""
-    return re.sub(
-        r"(\d{1,3}(?:[.\s]\d{3})*)\s*,\s*(\d{2,3})\b",
-        lambda m: m.group(1).replace(" ", "").replace(".", "") + "," + m.group(2),
-        text,
-    )
-
-
-def amount_after_ocr_label(text: str, labels: Tuple[str, ...]) -> Optional[int]:
-    for label in labels:
-        pat = rf"{re.escape(label)}(.{{0,48}})"
-        m = re.search(pat, text, re.IGNORECASE)
-        if not m:
-            continue
-        tail = m.group(1)
-        amt_m = re.search(r"([\d]{1,3}(?:[.,\s]\d{3})+)", tail)
-        if not amt_m:
-            continue
-        compact = re.sub(r"\s+", "", amt_m.group(1))
-        v = parse_clp_amount(compact)
-        if v is not None:
-            return v
-    return None
+    if len(text.strip()) < 40:
+        raise ValueError("no text layer (an image scan is not read)")
+    return text
 
 
 PAYROLL_ZERO_TOKENS = frozenset({"-", "0", "0,0", "0,00", "0,0000", "00"})
@@ -119,12 +91,9 @@ RE_CHILEAN_AMOUNT = re.compile(r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
 
 
 def parse_clp_amount(raw: str) -> Optional[int]:
-    """Payroll amounts through the shared peso parser (`statement_values.parse_clp_amount`).
-
-    Payroll providers print both Chilean amounts (3.062.633, 3.500.000,00) and US-style ones
-    (axity's 1,126,500, the OCR'd scans' 1,389,455), so a comma with no dot around it groups
-    thousands here; anything else that is not a printed amount keeps just its digits (OCR noise).
-    A printed zero reads as absent, so a label search moves on to the next label."""
+    """Payroll amounts through the shared peso parser (`statement_values.parse_clp_amount`): a
+    comma with no dot around it groups thousands; anything else that is not a printed amount keeps
+    just its digits. A printed zero reads as absent."""
     s = str(raw or "").strip()
     if not s or s in PAYROLL_ZERO_TOKENS:
         return None
@@ -146,92 +115,6 @@ def parse_uf_amount(raw: str) -> Optional[float]:
     if "." in s and "," in s:
         return float(s.replace(".", "").replace(",", "."))
     return float(s.replace(",", "."))
-
-
-def amount_after_label(text: str, labels: Tuple[str, ...]) -> Optional[int]:
-    """The amount printed after a label on the label's own line.
-
-    Never the next line: a label that ends its line is a column header, and the number below it
-    belongs to whichever column starts that row (Talana's «DESCUENTO APV» header read the days
-    worked on the row below as pesos). Header columns go through `amount_in_header_column`. A
-    rate printed between the label and the amount («Isapre 7%   12,345») is not the amount."""
-    for label in labels:
-        pat = rf"{re.escape(label)}(?:[ \t]*\(LQ\))?(?:[ \t]+\d+(?:[.,]\d+)?[ \t]*%)?[ \t]+([\d.,]+)"
-        m = re.search(pat, text, re.IGNORECASE)
-        if m:
-            v = parse_clp_amount(m.group(1))
-            if v is not None:
-                return v
-    return None
-
-
-def amount_ending_label_line(text: str, labels: Tuple[str, ...]) -> Optional[int]:
-    """The amount that ends the line a label starts in the right-hand (DESCUENTOS) column, when the
-    label is followed by a description before the amount: Dealsyte prints «Fondo De Pensiones Afp
-    Modelo 10.77%   231.332» and «Fondo De Salud Cruz Blanca Plan (3.113 Uf)   150.355», where the
-    plan's rate or UF is not the amount. The amount is the last cell, after a run of spaces."""
-    for label in labels:
-        pat = rf"{re.escape(label)}[^\n]*?\s{{2,}}([\d.]+)[ \t]*$"
-        m = re.search(pat, text, re.IGNORECASE | re.MULTILINE)
-        if m:
-            v = parse_clp_amount(m.group(1))
-            if v is not None:
-                return v
-    return None
-
-
-def amount_in_header_column(text: str, header: str) -> Optional[int]:
-    """The amount printed under a column header, on the row below it (pdftotext -layout keeps the
-    columns aligned): the cell whose span overlaps the header's. None when no line carries the
-    header; 0 when the header's column is blank on the row below. A printed zero is 0."""
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        h = re.search(header, line, re.IGNORECASE)
-        if not h:
-            continue
-        row = lines[i + 1] if i + 1 < len(lines) else ""
-        cells = [c for c in re.finditer(r"\S+", row)]
-        if not cells:
-            raise ValueError(f"no value row under the {h.group(0)!r} header")
-        under = [c.group(0) for c in cells if c.start() < h.end() and c.end() > h.start()]
-        if len(under) > 1:
-            raise ValueError(f"several cells under the {h.group(0)!r} header: {under}")
-        if not under:
-            return 0
-        v = parse_clp_amount_printed(under[0])
-        if v is None:
-            raise ValueError(f"not an amount under the {h.group(0)!r} header: {under[0]!r}")
-        return v
-    return None
-
-
-def extract_liquido_a_pagar(text: str) -> int:
-    """Líquido is often on the line after the LIQUIDO A PAGAR header row."""
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        if not re.search(r"L[IÍ]QUIDO A PAGAR", line, re.IGNORECASE):
-            continue
-        same_line = re.findall(r"([\d]{1,3}(?:\.[\d]{3})+)", line)
-        if same_line:
-            v = parse_clp_amount(same_line[-1])
-            if v is not None and v > 0:
-                return v
-        for j in range(i + 1, min(i + 4, len(lines))):
-            amounts = re.findall(r"([\d]{1,3}(?:\.[\d]{3})+)", lines[j])
-            parsed = [parse_clp_amount(a) for a in amounts]
-            parsed = [p for p in parsed if p is not None and p > 0]
-            if parsed:
-                return parsed[-1]
-    m = re.search(
-        r"L[IÍ]QUIDO A PAGAR\s+([\d,]+)",
-        text,
-        re.IGNORECASE,
-    )
-    if m:
-        v = parse_clp_amount(m.group(1))
-        if v is not None and v > 0:
-            return v
-    raise ValueError("missing LIQUIDO A PAGAR")
 
 
 def period_month_from_path(path: Path) -> str:
@@ -261,461 +144,9 @@ def detect_format(text: str) -> str:
     )
     if "FINIQUITO LABORAL" in normalized and "TOTAL PAGOS BRUTOS" in normalized:
         return "dt_finiquito"
-    if "FINIQUITO DE CONTRATO DE TRABAJO" in normalized:
-        return "finiquito_scan"
     if "LIQUIDACION DE SUELDO" in normalized and "LIQUIDO A RECIBIR" in normalized and "BUK.CL" in normalized:
         return "buk"
-    if "LIQUIDACION DE REMUNERACIONES" in normalized and (
-        "SUELDO GANADO" in normalized or "DETALLE DE HABERES" in normalized
-    ):
-        return "talana_buk"
-    if "RAZON SOCIAL" in normalized and "LIQUIDACION DE SUELDO" in normalized:
-        if re.search(r"TOTAL\s*A\s*PAGAR|TOTALAPAGAR", normalized, re.IGNORECASE):
-            return "unholster_scan"
-        return "axity"
-    if "LIQUIDACION DE SUELDO" in normalized:
-        if re.search(r"Empresa\s*:", text, re.IGNORECASE):
-            return "dealsy"
-        return "dealsy"
-    if "LIQUIDACION DE REMUNERACIONES" in normalized:
-        if "ALCANCE L" in normalized or "NUEVO CHILE" in normalized:
-            return "nuevo_chile"
-    if "ALCANCE L" in normalized and "TOTAL HABERES" in normalized:
-        return "nuevo_chile"
     raise ValueError("unknown payroll PDF layout")
-
-
-def parse_talana_buk(text: str, period_month: str) -> Dict[str, Any]:
-    employer_m = re.search(
-        r"^([A-ZÁÉÍÓÚÑ0-9][A-ZÁÉÍÓÚÚÑ0-9 .&-]+(?:SPA|S\.A\.|LTDA))\s*$",
-        text,
-        re.MULTILINE | re.IGNORECASE,
-    )
-    employer_name = employer_m.group(1).strip() if employer_m else "UNKNOWN"
-    rut_m = re.search(r"RUT:\s*([\d.\s-]+)", text, re.IGNORECASE)
-    employer_rut = rut_m.group(1).strip() if rut_m else None
-
-    period_m = re.search(
-        r"REMUNERACION DEL MES\s*\n\s*([A-ZÁÉÍÓÚÑ]+/\d{4})",
-        text,
-        re.IGNORECASE,
-    )
-    pay_period_label = period_m.group(1).strip() if period_m else period_month
-
-    liquido_clp = extract_liquido_a_pagar(text)
-
-    base_salary = amount_after_label(
-        text, ("Sueldo Ganado", "Sueldo del Mes", "SUELDO BASE S/CONTRATO")
-    )
-    gratificacion = amount_after_label(text, ("Gratificacion", "Gratificación"))
-    colacion = amount_after_label(
-        text, ("Asig. Colación", "Asignacion de Colacion", "Asignación de Colación")
-    )
-    movilizacion = amount_after_label(
-        text, ("Asig. Movilización", "Asignacion de Movilizacion", "Asignación de Movilización")
-    )
-
-    # Talana prints the two totals as columns of the «DIAS TR. … TOTAL IMPONIBLE  TOTAL NO
-    # IMPONIBLE …» header table, the values on the row below; older layouts print them inline.
-    total_imponible = amount_after_label(text, ("TOTAL IMPONIBLE",))
-    if total_imponible is None:
-        total_imponible = amount_in_header_column(text, r"TOTAL IMPONIBLE")
-    total_no_imponible = amount_after_label(text, ("TOTAL NO IMPONIBLE",))
-    if total_no_imponible is None:
-        total_no_imponible = amount_in_header_column(text, r"TOTAL NO IMPONIBLE")
-    total_haberes = amount_after_label(text, ("TOTAL HABERES",))
-    total_descuentos = amount_after_label(text, ("TOTAL DESCUENTOS",))
-
-    desc_afp = amount_after_label(text, ("Descuento AFP", "COTIZACION OBLIGATORIA AFP"))
-    desc_health = amount_after_label(text, ("Cotizacion Salud", "Cotización Salud", "7 % ISAPRE"))
-    desc_tax = amount_after_label(
-        text, ("Impuesto Unico", "Impuesto Único", "IMPUESTO UNICO TRABAJADORES")
-    )
-    desc_cesantia = amount_after_label(
-        text, ("Seguro de Desempleo", "SEG CESANTIA TRABAJADOR", "Seguro De Cesantía")
-    )
-    # A column of the DIAS TR. … TOTAL IMPONIBLE header table (later liquidaciones spell it
-    # «DESCUENTO A.P.V.»).
-    desc_apv = amount_in_header_column(text, r"DESCUENTO A\.?P\.?V\.?")
-
-    uf_m = re.search(r"VALOR UF\s+([\d.,]+)", text, re.IGNORECASE)
-    uf_mes = parse_uf_amount(uf_m.group(1)) if uf_m else None
-
-    tope_prev_m = re.search(r"Tope Imponible\s+([\d.,]+)\s*UF", text, re.IGNORECASE)
-    tope_ces_m = re.search(r"Tope de Cesant[ií]a\s+([\d.,]+)\s*UF", text, re.IGNORECASE)
-
-    return {
-        "format": "talana_buk",
-        "period_month": period_month,
-        "employer_name": employer_name,
-        "employer_rut": employer_rut,
-        "pay_period_label": pay_period_label,
-        "earning_type": "salary",
-        "base_salary_clp": base_salary,
-        "colacion_clp": colacion,
-        "movilizacion_clp": movilizacion,
-        "gratificacion_clp": gratificacion,
-        "total_imponible_clp": total_imponible,
-        "total_no_imponible_clp": total_no_imponible,
-        "total_haberes_clp": total_haberes,
-        "desc_afp_clp": desc_afp,
-        "desc_health_clp": desc_health,
-        "desc_tax_clp": desc_tax,
-        "desc_cesantia_clp": desc_cesantia,
-        "desc_apv_clp": desc_apv,
-        "desc_other_clp": None,
-        "total_descuentos_clp": total_descuentos,
-        "liquido_clp": liquido_clp,
-        "uf_mes": uf_mes,
-        "utm_mes": None,
-        "tope_previsional_uf": parse_uf_amount(tope_prev_m.group(1)) if tope_prev_m else None,
-        "tope_cesantia_uf": parse_uf_amount(tope_ces_m.group(1)) if tope_ces_m else None,
-    }
-
-
-def parse_dealsy(text: str, period_month: str) -> Dict[str, Any]:
-    emp_m = re.search(r"Empresa\s*:\s*([^\n]+)", text, re.IGNORECASE)
-    employer_name = emp_m.group(1).strip() if emp_m else "UNKNOWN"
-    rut_m = re.search(r"RUT\s*:\s*([\d.\s-]+)", text, re.IGNORECASE)
-    employer_rut = rut_m.group(1).strip() if rut_m else None
-
-    period_m = re.search(
-        r"LIQUIDACI[OÓ]N DE SUELDO\s*\(([^)]+)\)",
-        text,
-        re.IGNORECASE,
-    )
-    pay_period_label = period_m.group(1).strip() if period_m else period_month
-
-    liquido = amount_after_label(text, ("Sueldo Líquido", "Sueldo Liquido"))
-    if liquido is None or liquido <= 0:
-        m = re.search(r"\$\s*([\d.]+)", text)
-        if m:
-            liquido = parse_clp_amount(m.group(1))
-    if liquido is None or liquido <= 0:
-        raise ValueError("missing Sueldo Líquido")
-
-    base_salary = amount_after_label(text, ("Sueldo Base",))
-    gratificacion = amount_after_label(text, ("Gratificación", "Gratificacion"))
-    colacion = amount_after_label(text, ("Colación", "Colacion"))
-    movilizacion = amount_after_label(text, ("Movilización", "Movilizacion"))
-    total_imponible = amount_after_label(
-        text, ("Sub Total Haberes Imponibles", "Sub total haberes imponibles")
-    )
-    total_haberes = amount_after_label(text, ("Total Haberes",))
-    total_descuentos = amount_after_label(text, ("Total Descuentos",))
-
-    desc_afp = amount_ending_label_line(text, ("Fondo De Pensiones",))
-    desc_health = amount_ending_label_line(text, ("Fondo De Salud",))
-    desc_cesantia = amount_after_label(text, ("Seguro De Cesantía", "Seguro de Cesantía"))
-    desc_tax = amount_after_label(text, ("Impuesto Único", "Impuesto Unico"))
-
-    # The slip prints the taxable base itself («Afecto impuesto único : 1.782.251»): the taxable
-    # haberes less AFP, health up to 7% of them and cesantía. Checking it proves the three
-    # deductions were read as printed.
-    afecto_m = re.search(r"Afecto impuesto [úu]nico\s*:\s*([\d.]+)", text, re.IGNORECASE)
-    if afecto_m and total_imponible is not None:
-        afecto = parse_clp_amount(afecto_m.group(1))
-        if None in (desc_afp, desc_health, desc_cesantia):
-            raise ValueError("Dealsyte slip: AFP, health or cesantía not read")
-        health = min(desc_health, round(0.07 * total_imponible))
-        derived = total_imponible - desc_afp - health - desc_cesantia
-        if afecto is not None and abs(derived - afecto) > 1:
-            raise ValueError(f"Dealsyte slip: taxable base {derived} from the deductions, printed {afecto}")
-
-    uf_m = re.search(r"UF del mes\s*:\s*([\d.,]+)", text, re.IGNORECASE)
-    utm_m = re.search(r"UTM de mes\s*:\s*([\d.,]+)", text, re.IGNORECASE)
-
-    no_imponible = None
-    if total_haberes is not None and total_imponible is not None:
-        extra = (colacion or 0) + (movilizacion or 0)
-        if extra > 0:
-            no_imponible = extra
-
-    return {
-        "format": "dealsy",
-        "period_month": period_month,
-        "employer_name": employer_name,
-        "employer_rut": employer_rut,
-        "pay_period_label": pay_period_label,
-        "earning_type": "salary",
-        "base_salary_clp": base_salary,
-        "colacion_clp": colacion,
-        "movilizacion_clp": movilizacion,
-        "gratificacion_clp": gratificacion,
-        "total_imponible_clp": total_imponible,
-        "total_no_imponible_clp": no_imponible,
-        "total_haberes_clp": total_haberes,
-        "desc_afp_clp": desc_afp,
-        "desc_health_clp": desc_health,
-        "desc_tax_clp": desc_tax,
-        "desc_cesantia_clp": desc_cesantia,
-        "desc_apv_clp": None,
-        "desc_other_clp": None,
-        "total_descuentos_clp": total_descuentos,
-        "liquido_clp": liquido,
-        "uf_mes": parse_uf_amount(uf_m.group(1)) if uf_m else None,
-        "utm_mes": parse_uf_amount(utm_m.group(1)) if utm_m else None,
-        "tope_previsional_uf": None,
-        "tope_cesantia_uf": None,
-    }
-
-
-def parse_nuevo_chile(text: str, period_month: str) -> Dict[str, Any]:
-    emp_m = re.search(
-        r"EMPRESA\s+([A-ZÁÉÍÓÚÑ0-9][^\n]+(?:SPA|S\.A\.|LTDA))",
-        text,
-        re.IGNORECASE,
-    )
-    employer_name = emp_m.group(1).strip() if emp_m else "UNKNOWN"
-    rut_m = re.search(r"RUT\s+([\d.\s-]+)", text, re.IGNORECASE)
-    employer_rut = rut_m.group(1).strip() if rut_m else None
-
-    month_m = re.search(
-        r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(\d{4})",
-        text,
-        re.IGNORECASE,
-    )
-    pay_period_label = (
-        f"{month_m.group(1).title()} {month_m.group(2)}" if month_m else period_month
-    )
-
-    liquido = amount_after_label(
-        text, ("Alcance Líquido", "Alcance Liquido", "Líquido a Pago", "Liquido a Pago")
-    )
-    if liquido is None or liquido <= 0:
-        raise ValueError("missing Alcance Líquido / Líquido a Pago")
-
-    base_salary = amount_after_label(text, ("Sueldo del Mes",))
-    gratificacion = amount_after_label(
-        text, ("Gratificación Mensual", "Gratificacion Mensual")
-    )
-    colacion = amount_after_label(text, ("Colación", "Colacion"))
-    movilizacion = amount_after_label(text, ("Movilización", "Movilizacion"))
-    total_imponible = amount_after_label(text, ("Total Haberes Imponibles",))
-    total_no_imponible = amount_after_label(text, ("Total Haberes No Imponibles",))
-    total_haberes = amount_after_label(text, ("Total Haberes",))
-    total_descuentos = amount_after_label(text, ("Total Descuentos",))
-
-    desc_afp = amount_after_label(text, ("AFP",))
-    desc_health = amount_after_label(text, ("FONASA INP", "Isapre"))
-    desc_cesantia = amount_after_label(text, ("Seguro de cesantía", "Seguro de Cesantía"))
-    desc_tax = amount_after_label(text, ("Impuesto Unico", "Impuesto Único"))
-
-    uf_m = re.search(r"VALOR UF\s+([\d.,]+)", text, re.IGNORECASE)
-
-    return {
-        "format": "nuevo_chile",
-        "period_month": period_month,
-        "employer_name": employer_name,
-        "employer_rut": employer_rut,
-        "pay_period_label": pay_period_label,
-        "earning_type": "salary",
-        "base_salary_clp": base_salary,
-        "colacion_clp": colacion,
-        "movilizacion_clp": movilizacion,
-        "gratificacion_clp": gratificacion,
-        "total_imponible_clp": total_imponible,
-        "total_no_imponible_clp": total_no_imponible,
-        "total_haberes_clp": total_haberes,
-        "desc_afp_clp": desc_afp,
-        "desc_health_clp": desc_health,
-        "desc_tax_clp": desc_tax,
-        "desc_cesantia_clp": desc_cesantia,
-        "desc_apv_clp": None,
-        "desc_other_clp": None,
-        "total_descuentos_clp": total_descuentos,
-        "liquido_clp": liquido,
-        "uf_mes": parse_uf_amount(uf_m.group(1)) if uf_m else None,
-        "utm_mes": None,
-        "tope_previsional_uf": None,
-        "tope_cesantia_uf": None,
-    }
-
-
-def parse_axity(text: str, period_month: str) -> Dict[str, Any]:
-    emp_m = re.search(r"RAZON SOCIAL\s+([^\n]+)", text, re.IGNORECASE)
-    employer_name = emp_m.group(1).strip() if emp_m else "UNKNOWN"
-    rut_m = re.search(r"RUT\s+'?([\d.\s-]+)", text, re.IGNORECASE)
-    employer_rut = rut_m.group(1).strip() if rut_m else None
-
-    period_m = re.search(r"MES\s*:\s*([^\n]+)", text, re.IGNORECASE)
-    pay_period_label = period_m.group(1).strip() if period_m else period_month
-
-    liquido_m = re.search(
-        r"LIQUIDO A PAGAR\s+([\d,]+)",
-        text,
-        re.IGNORECASE,
-    )
-    if not liquido_m:
-        raise ValueError("missing LIQUIDO A PAGAR")
-    liquido_clp = parse_clp_amount(liquido_m.group(1))
-    if liquido_clp is None or liquido_clp <= 0:
-        raise ValueError(f"invalid liquido_clp: {liquido_m.group(1)!r}")
-
-    base_salary = amount_after_label(text, ("SUELDO BASE", "Sueldo Base"))
-    gratificacion = amount_after_label(
-        text, ("GRATIFICACION LEGAL", "Gratificacion Legal", "Gratificación Legal")
-    )
-    colacion = amount_after_label(
-        text, ("ASIGNACION DE COLACION", "Asignacion de Colacion")
-    )
-    movilizacion = amount_after_label(
-        text, ("ASIGNACION DE MOVILIZACION", "Asignacion de Movilizacion")
-    )
-    total_imponible = amount_after_label(text, ("TOTAL IMPONIBLE",))
-    total_haberes = None
-    total_desc_m = re.search(r"TOTAL DESCUENTOS LEGALES\s+([\d,]+)", text, re.IGNORECASE)
-    total_descuentos = (
-        parse_clp_amount(total_desc_m.group(1)) if total_desc_m else None
-    )
-
-    desc_afp = amount_after_label(text, ("COTIZACION OBLIGATORIA AFP",))
-    desc_health = amount_after_label(text, ("7 % ISAPRE", "7% ISAPRE"))
-    desc_cesantia = amount_after_label(text, ("SEG CESANTIA TRABAJADOR",))
-    desc_tax = amount_after_label(text, ("IMPUESTO UNICO TRABAJADORES",))
-
-    no_imponible = None
-    if colacion is not None or movilizacion is not None:
-        no_imponible = (colacion or 0) + (movilizacion or 0)
-    if total_imponible is not None and no_imponible is not None:
-        total_haberes = total_imponible + no_imponible
-
-    return {
-        "format": "axity",
-        "period_month": period_month,
-        "employer_name": employer_name,
-        "employer_rut": employer_rut,
-        "pay_period_label": pay_period_label,
-        "earning_type": "salary",
-        "base_salary_clp": base_salary,
-        "colacion_clp": colacion,
-        "movilizacion_clp": movilizacion,
-        "gratificacion_clp": gratificacion,
-        "total_imponible_clp": total_imponible,
-        "total_no_imponible_clp": no_imponible,
-        "total_haberes_clp": total_haberes,
-        "desc_afp_clp": desc_afp,
-        "desc_health_clp": desc_health,
-        "desc_tax_clp": desc_tax,
-        "desc_cesantia_clp": desc_cesantia,
-        "desc_apv_clp": None,
-        "desc_other_clp": None,
-        "total_descuentos_clp": total_descuentos,
-        "liquido_clp": liquido_clp,
-        "uf_mes": None,
-        "utm_mes": None,
-        "tope_previsional_uf": None,
-        "tope_cesantia_uf": None,
-    }
-
-
-def parse_unholster_scan(text: str, period_month: str) -> Dict[str, Any]:
-    """UNHOLSTER S.A. flat OCR liquidaciones (Apr–Sep 2018 scans)."""
-    flat = normalize_ocr_payroll_text(text)
-    emp_m = re.search(r"Razon Social:\s*([^\n]+)", flat, re.IGNORECASE)
-    employer_name = emp_m.group(1).strip() if emp_m else "UNKNOWN"
-    employer_name = re.sub(
-        r"\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b.*$",
-        "",
-        employer_name,
-        flags=re.IGNORECASE,
-    ).strip()
-    rut_m = re.search(r"R\.?U\.?T\.?\s*:?\s*'?([\d.\s-]+)", flat, re.IGNORECASE)
-    employer_rut = rut_m.group(1).strip() if rut_m else None
-
-    month_m = re.search(
-        r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})",
-        flat,
-        re.IGNORECASE,
-    )
-    pay_period_label = (
-        f"{month_m.group(1).title()} de {month_m.group(2)}" if month_m else period_month
-    )
-
-    liquido_clp = amount_after_ocr_label(
-        flat, ("TOTAL APAGAR", "TOTAL A PAGAR", "TOTALAPAGAR")
-    )
-    if liquido_clp is None or liquido_clp <= 0:
-        raise ValueError("missing TOTAL A PAGAR")
-
-    base_salary = amount_after_ocr_label(flat, ("Sueldo Base",))
-    gratificacion = amount_after_ocr_label(
-        flat,
-        (
-            "GRATIFICACION 25% DE REMUNERACIONES",
-            "GRATIFICACION 25% CON TOPE LEGAL",
-            "Gratificacion 25%",
-        ),
-    )
-    colacion = amount_after_ocr_label(flat, ("COLACION", "Colación", "Colacion"))
-    movilizacion = amount_after_ocr_label(
-        flat, ("MOVILIZACION", "Movilización", "Movilizacion")
-    )
-    total_imponible = amount_after_ocr_label(
-        flat, ("TOTALIMPONIBLES", "TOTAL IMPONIBLES")
-    )
-    total_no_imponible = amount_after_ocr_label(
-        flat, ("TOTAL NO IMPONIBLES",)
-    )
-    total_haberes = amount_after_ocr_label(flat, ("TOTAL HABERES",))
-    total_descuentos = amount_after_ocr_label(flat, ("TOTAL DESCUENTOS",))
-
-    desc_cesantia = amount_after_ocr_label(
-        flat, ("SEGURO CESANTIA", "Seguro de Cesantía", "Seguro De Cesantía")
-    )
-    desc_afp = amount_after_ocr_label(
-        flat,
-        (
-            "A.F.P. PLANVITAL",
-            "A.F.P.",
-            "Fondo De Pensiones",
-            "COTIZACION OBLIGATORIA AFP",
-        ),
-    )
-    desc_health = amount_after_ocr_label(
-        flat, ("Isapre CRUZ BLANCA", "Isapre", "Fondo De Salud", "7 % ISAPRE")
-    )
-    # The scans list four deductions (cesantía, AFP, isapre, «IMPUESTO $ 23,481»), so the tax is
-    # TOTAL DESCUENTOS less the other three. The OCR garbles the tax cell some months («20,1eo»,
-    # 2018-07), so the balance is the value; a tax read cleanly must equal it.
-    desc_tax = None
-    if None not in (total_descuentos, desc_cesantia, desc_afp, desc_health):
-        desc_tax = total_descuentos - desc_cesantia - desc_afp - desc_health
-        read_m = re.search(r"IMPUESTO\s*\$\s*(\d{1,3}(?:,\d{3})+)(?=\s)", flat)
-        if read_m:
-            read = parse_clp_amount(read_m.group(1).replace(",", "."))
-            if read is not None and read != desc_tax:
-                raise ValueError(f"Unholster slip: tax printed {read}, deductions give {desc_tax}")
-
-    uf_m = re.search(r"Valor UF:\s*([\d.,]+)", flat, re.IGNORECASE)
-
-    return {
-        "format": "unholster_scan",
-        "period_month": period_month,
-        "employer_name": employer_name,
-        "employer_rut": employer_rut,
-        "pay_period_label": pay_period_label,
-        "earning_type": "salary",
-        "base_salary_clp": base_salary,
-        "colacion_clp": colacion,
-        "movilizacion_clp": movilizacion,
-        "gratificacion_clp": gratificacion,
-        "total_imponible_clp": total_imponible,
-        "total_no_imponible_clp": total_no_imponible,
-        "total_haberes_clp": total_haberes,
-        "desc_afp_clp": desc_afp,
-        "desc_health_clp": desc_health,
-        "desc_tax_clp": desc_tax,
-        "desc_cesantia_clp": desc_cesantia,
-        "desc_apv_clp": None,
-        "desc_other_clp": None,
-        "total_descuentos_clp": total_descuentos,
-        "liquido_clp": liquido_clp,
-        "uf_mes": parse_uf_amount(uf_m.group(1)) if uf_m else None,
-        "utm_mes": None,
-        "tope_previsional_uf": None,
-        "tope_cesantia_uf": None,
-    }
 
 
 def buk_amount(text: str, label: str, required: bool = True) -> Optional[int]:
@@ -883,8 +314,8 @@ def _check(name: str, parts: int, printed: Optional[int]) -> None:
 
 
 def extract_column_lines(text: str, parsed: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Lines of the two-column layouts (Nuevo Chile, Dealsyte, Axity, Talana/Buk, Buk): the block
-    from the first row that carries both HABERES and DESCUENTOS to the row carrying both totals.
+    """Lines of Buk's two-column layout: the block from the first row that carries both HABERES and
+    DESCUENTOS to the row carrying both totals.
     The right column starts after the first two-cell row's left amount (a right-hand header can
     sit further right than its own lines: Buk)."""
     rows = text.splitlines()
@@ -954,7 +385,7 @@ def extract_column_lines(text: str, parsed: Dict[str, Any]) -> List[Dict[str, An
             break
     if "haberes" not in totals or "descuentos" not in totals:
         raise ValueError("payslip lines: no TOTAL HABERES / TOTAL DESCUENTOS row")
-    # A layout that closes the taxable section but prints no non-taxable subtotal (Dealsyte):
+    # A layout that closes the taxable section but prints no non-taxable subtotal:
     # what follows the taxable subtotal is non-taxable.
     if pending_haber and "imponible" in totals:
         for line in pending_haber:
@@ -981,68 +412,8 @@ def _check_lines(lines: List[Dict[str, Any]], totals: Dict[str, int], parsed: Di
             raise ValueError(f"payslip lines: taxable lines add up to {parts:,}, printed {totals['imponible']:,}")
 
 
-def assign_talana_sections(lines: List[Dict[str, Any]], parsed: Dict[str, Any]) -> None:
-    """Talana prints no section subtotal among the lines; TOTAL NO IMPONIBLE is a header cell. The
-    non-taxable lines are the trailing haberes adding up to it; the rest are taxable."""
-    hab = [l for l in lines if l["side"] == "haber"]
-    target = parsed.get("total_no_imponible_clp") or 0
-    acc, k = 0, len(hab)
-    while acc < target and k > 0:
-        k -= 1
-        acc += hab[k]["amount"]
-    if acc != target:
-        raise ValueError(f"payslip lines: no trailing haberes add up to TOTAL NO IMPONIBLE {target:,}")
-    for i, l in enumerate(hab):
-        l["section"] = "no_imponible" if i >= k else "imponible"
-
-
-def extract_unholster_lines(flat: str, parsed: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """The OCR'd Unholster scans: «LABEL [rate%] $ amount» runs between the section headers. The tax
-    cell is sometimes garbled, so its amount is the balance the parser already derived."""
-    def items(segment: str) -> List[Tuple[str, str]]:
-        return [
-            (m.group(1).strip(), m.group(2))
-            for m in re.finditer(r"((?:\d+\s+)?[A-Z][^$§]*?)\s*[$§]\s*(\([\d,]+\)|[\d,]+[a-z]*\d*)", segment)
-        ]
-
-    def between(a: str, b: str) -> str:
-        m = re.search(rf"{a}(.*?){b}", flat, re.IGNORECASE | re.DOTALL)
-        if not m:
-            raise ValueError(f"Unholster lines: no {a} … {b} section")
-        return m.group(1)
-
-    lines: List[Dict[str, Any]] = []
-    for label, raw in items(between(r"HABERES IMPONIBLES", r"TOTAL\s*IMPONIBLES")):
-        lines.append({"side": "haber", "section": "imponible", "label": label, "amount": _line_amount(raw)})
-    for label, raw in items(between(r"\bNO IMPONIBLES", r"TOTAL NO IMPONIBLES")):
-        lines.append({"side": "haber", "section": "no_imponible", "label": label, "amount": _line_amount(raw)})
-    for label, raw in items(between(r"\bDESCUENTOS", r"TOTAL DESCUENTOS")):
-        if re.match(r"IMPUESTO", label, re.IGNORECASE):
-            amount = parsed["desc_tax_clp"]
-        else:
-            amount = _line_amount(raw)
-        lines.append({"side": "descuento", "section": None, "label": label, "amount": amount})
-    # The scan's TOTAL HABERES cell is sometimes unreadable (2018-08); it is the two subtotals.
-    haberes = parsed["total_haberes_clp"]
-    if haberes is None and None not in (parsed["total_imponible_clp"], parsed["total_no_imponible_clp"]):
-        haberes = parsed["total_imponible_clp"] + parsed["total_no_imponible_clp"]
-    totals = {
-        "haberes": haberes,
-        "descuentos": parsed["total_descuentos_clp"],
-        "imponible": parsed["total_imponible_clp"],
-        "no_imponible": parsed["total_no_imponible_clp"],
-    }
-    _check_lines(lines, totals, parsed)
-    return lines
-
-
 def extract_payslip_lines(text: str, fmt: str, parsed: Dict[str, Any]) -> List[Dict[str, Any]]:
-    if fmt == "unholster_scan":
-        lines = extract_unholster_lines(normalize_ocr_payroll_text(text), parsed)
-    else:
-        lines = extract_column_lines(text, parsed)
-        if fmt == "talana_buk":
-            assign_talana_sections(lines, parsed)
+    lines = extract_column_lines(text, parsed)
     for i, line in enumerate(lines):
         line["position"] = i
     return lines
@@ -1132,54 +503,18 @@ def parse_dt_finiquito(text: str, period_month: str) -> Dict[str, Any]:
     return row
 
 
-def parse_finiquito_scan(text: str, period_month: str) -> Dict[str, Any]:
-    """A notarial finiquito scanned to an image (OCR'd): «entre <EMPLEADOR>, RUT …», a HABERES list
-    («Concepto $amount.-») closed by «Total liquido a pagar $amount.-», and DESCUENTOS when printed."""
-    flat = re.sub(r"\s+", " ", text)
-    emp_m = re.search(r"entre ([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 .&-]+?(?:SPA|S\.A\.|LTDA))\s*,\s*RUT\s*N?\S*?\s*([\d.]+-[\dkK])", flat)
-    if not emp_m:
-        raise ValueError("finiquito scan: no «entre EMPLEADOR, RUT …»")
-    date_m = re.search(r"En Santiago, a (\d{1,2} de [A-Za-z]+ de \d{4})", flat)
-    body = re.search(r"HABERES(.*?)Total l[ií]quido a pagar\s*\$\s*([\d.]+)", flat, re.IGNORECASE)
-    if not body:
-        raise ValueError("finiquito scan: no HABERES … Total líquido a pagar")
-    lines: List[Dict[str, Any]] = []
-    for side_block, side in ((body.group(1), "haber"),):
-        # A label starts at a capitalised word of three letters or more (OCR leaves stray marks).
-        for m in re.finditer(r"\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}(?: [A-Za-záéíóúñ]+)*)\s*\$\s*([\d.]+)", side_block):
-            amount = parse_clp_amount_printed(m.group(2).rstrip("."))
-            lines.append({"side": side, "section": None, "label": m.group(1).strip(), "amount": amount})
-    liquido = parse_clp_amount_printed(body.group(2).rstrip("."))
-    if not lines or liquido is None:
-        raise ValueError("finiquito scan: no lines or no total")
-    haberes = sum(l["amount"] for l in lines)
-    _check("haberes − descuentos (líquido)", haberes, liquido)
-    row = finiquito_row("finiquito_scan", period_month, emp_m.group(1).strip(), emp_m.group(2).upper(),
-                        f"Finiquito {date_m.group(1)}" if date_m else f"Finiquito {period_month}",
-                        haberes, 0, None, liquido)
-    row["lines"] = lines
-    return row
-
-
 AFP_NAMES = ("planvital", "modelo", "uno", "capital", "cuprum", "habitat", "provida")
 
 
 def detect_pension_fund(text: str, fmt: str) -> Optional[str]:
     """The AFP the payslip's pension contribution went to, as each layout names it; None for a
     finiquito (it names none). A salary payslip that names none fails."""
-    if fmt in ("dt_finiquito", "finiquito_scan"):
+    if fmt == "dt_finiquito":
         return None
     names = "|".join(AFP_NAMES)
-    patterns = (
-        rf"A\.F\.P\.\s*({names})\b",  # Nuevo Chile, Unholster scans, Axity
-        rf"Fondo De Pensiones Afp ({names})\b",  # Dealsyte
-        rf"Previsi[oó]n:\s*({names})\b",  # Buk
-        rf"^\s*AFP\s+COTIZACI[OÓ]N[^\n]*\n\s*({names})\b",  # Talana: the cell under the AFP header
-    )
-    for pat in patterns:
-        m = re.search(pat, text, re.IGNORECASE | re.MULTILINE)
-        if m:
-            return m.group(1).lower()
+    m = re.search(rf"Previsi[oó]n:\s*({names})\b", text, re.IGNORECASE | re.MULTILINE)  # Buk
+    if m:
+        return m.group(1).lower()
     raise ValueError("payslip: no AFP named")
 
 
@@ -1190,20 +525,8 @@ def parse_payroll_pdf(path: Path, period_month: Optional[str] = None) -> Dict[st
     fmt = detect_format(text)
     if fmt == "buk":
         parsed = parse_buk(text, period_month)
-    elif fmt == "talana_buk":
-        parsed = parse_talana_buk(text, period_month)
-    elif fmt == "dealsy":
-        parsed = parse_dealsy(text, period_month)
-    elif fmt == "nuevo_chile":
-        parsed = parse_nuevo_chile(text, period_month)
-    elif fmt == "axity":
-        parsed = parse_axity(text, period_month)
-    elif fmt == "unholster_scan":
-        parsed = parse_unholster_scan(text, period_month)
     elif fmt == "dt_finiquito":
         parsed = parse_dt_finiquito(text, period_month)
-    elif fmt == "finiquito_scan":
-        parsed = parse_finiquito_scan(text, period_month)
     else:
         raise ValueError(f"unsupported format: {fmt}")
     if "lines" not in parsed:
@@ -1220,16 +543,13 @@ def cache_path_for_pdf(path: Path) -> Path:
     return PARSE_CACHE_PER_PDF_DIR / f"{digest}.json"
 
 
-def load_cache(path: Path, version: str) -> Optional[Dict[str, Any]]:
+def load_cache(path: Path) -> Optional[Dict[str, Any]]:
+    """The stored reading of this PDF (its bytes, at this path), whatever parser version made it:
+    a payslip read once is never read again by a newer parser."""
     cache_file = cache_path_for_pdf(path)
     if not cache_file.is_file():
         return None
-    try:
-        data = json.loads(cache_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return None
-    if data.get("parser_version") != version:
-        return None
+    data = json.loads(cache_file.read_text(encoding="utf-8"))
     if data.get("source_pdf") != rel_source_pdf(path):
         return None
     return data.get("parsed")
@@ -1299,10 +619,25 @@ def reading_differences(payslip: Dict[str, Any], copy: Dict[str, Any]) -> List[s
     return diffs
 
 
-def check_copies(payslip_path: Path, parsed: Dict[str, Any]) -> None:
-    """Throws naming every difference when a source's copy does not read as the payslip does."""
+def stored_or_parsed(path: Path, version: str, period_month: Optional[str] = None, *, reparse: bool = False) -> Tuple[Dict[str, Any], bool]:
+    """(reading, fresh): the stored reading of the PDF, else a new one, stored."""
+    parsed = None if reparse else load_cache(path)
+    if parsed is not None:
+        return parsed, False
+    parsed = parse_payroll_pdf(path, period_month)
+    write_cache(path, version, parsed)
+    return parsed, True
+
+
+def check_copies(payslip_path: Path, parsed: Dict[str, Any], version: str, *, reparse: bool = False) -> None:
+    """Throws naming every difference when a source's copy does not read as the payslip does. A
+    copy is read once, like a payslip (a new one arrives after its payslip was stored). A copy of the
+    payslip's own bytes is its reading (and would share its stored entry): nothing to compare."""
+    payslip_sha = pdf_bytes_sha256(payslip_path)
     for copy in copy_paths_for(payslip_path):
-        reading = parse_payroll_pdf(copy, parsed["period_month"])
+        if pdf_bytes_sha256(copy) == payslip_sha:
+            continue
+        reading, _fresh = stored_or_parsed(copy, version, parsed["period_month"], reparse=reparse)
         diffs = reading_differences(parsed, reading)
         if diffs:
             raise ValueError(f"its copy {rel_source_pdf(copy)} reads differently: " + "; ".join(diffs))
@@ -1310,12 +645,12 @@ def check_copies(payslip_path: Path, parsed: Dict[str, Any]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Parse Chilean payroll liquidación PDFs")
-    ap.add_argument("--no-cache", action="store_true")
-    ap.add_argument("--force-reparse", action="store_true")
+    ap.add_argument("--reparse", action="append", default=[], help="relative path under cfraser/: read it again")
     ap.add_argument("--skip", action="append", default=[], help="relative path under cfraser/")
     args = ap.parse_args()
 
     skip_set = {s.replace("\\", "/") for s in args.skip}
+    reparse_set = {s.replace("\\", "/") for s in args.reparse}
     version = parser_version_hash()
     pdfs = list_pdf_paths()
     print(f"Found {len(pdfs)} PDF(s) under {LIQUIDACIONES_DIR}")
@@ -1329,15 +664,9 @@ def main() -> int:
         if rel in skip_set:
             skipped.append(rel)
             continue
-        use_cache = not args.no_cache and not args.force_reparse
         try:
-            parsed = load_cache(path, version) if use_cache else None
-            fresh = parsed is None
-            if parsed is None:
-                parsed = parse_payroll_pdf(path)
-                write_cache(path, version, parsed)
-            # Copies are read every run (a new one arrives after its payslip was cached).
-            check_copies(path, parsed)
+            parsed, fresh = stored_or_parsed(path, version, reparse=rel in reparse_set)
+            check_copies(path, parsed, version, reparse=rel in reparse_set)
             parsed_rows.append(parsed)
             if fresh:
                 print(f"  ok {rel} liquido={parsed['liquido_clp']:,} ({parsed['format']})")

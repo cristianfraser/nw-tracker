@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Accepted statement parses and the parser audit — synthetic files only."""
+"""Accepted statement parses — synthetic files only."""
 from __future__ import annotations
 
 import importlib.util
@@ -60,17 +60,9 @@ class AcceptedParseTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         mod.parse_one_pdf = self._parse_one_pdf
-        for name in ("accepted.json", "parse-manifest.json", "audit-state.json"):
+        for name in ("accepted.json", "parse-manifest.json"):
             (CACHE_DIR / name).unlink(missing_ok=True)
         self._work.cleanup()
-
-    def _current_parser_reads(self, lines: List[Dict[str, Any]]) -> None:
-        def fake(card_group: str, pdf_path: Path, baseline: Any, *, cc_root: Any = None) -> Any:
-            self.parses.append(pdf_path)
-            p = _payload(pdf_path, lines)
-            return [], {**p, "pdf_path": str(pdf_path)}
-
-        mod.parse_one_pdf = fake
 
     def _accept_run(self, version: str, lines: List[Dict[str, Any]]) -> str:
         """One parser run at `version` followed by a successful import."""
@@ -80,11 +72,6 @@ class AcceptedParseTest(unittest.TestCase):
         )
         acceptance.accept_manifest(CACHE_DIR)
         return pdf_hash
-
-    def _audit(self, version: str, *, adopt: bool = False, if_stale: bool = False) -> int:
-        return mod.run_parse_audit(
-            [("A", self.pdf)], version, [], pdfs_dir=self.pdfs, adopt=adopt, if_stale=if_stale
-        )
 
     def test_a_parse_not_yet_accepted_is_read_again_by_a_new_parser(self) -> None:
         mod.save_parse_cache(self.pdf, "v1", _payload(self.pdf, [LINE_A]))
@@ -115,65 +102,27 @@ class AcceptedParseTest(unittest.TestCase):
             acceptance.accept_manifest(CACHE_DIR)
         self.assertEqual(acceptance.load_accepted(CACHE_DIR), {})
 
-    def test_audit_moves_an_identical_reading_to_the_current_version(self) -> None:
-        pdf_hash = self._accept_run("v1", [LINE_A])
-        self._current_parser_reads([LINE_A])
-        self.assertEqual(self._audit("v2"), 0)
+    def test_force_reparse_never_reads_an_accepted_parse_again(self) -> None:
+        self._accept_run("v1", [LINE_A])
         accepted = acceptance.load_accepted(CACHE_DIR)
-        self.assertEqual(accepted[pdf_hash]["parser_version"], "v2")
-        entry = mod.load_parse_cache(self.pdf, "v2", accepted)
-        assert entry is not None
-        self.assertEqual(entry["parser_version"], "v2")
-        # Nothing stale is left: a second audit parses nothing.
-        self.assertEqual(self._audit("v2"), 0)
-        self.assertEqual(len(self.parses), 1)
-
-    def test_audit_reports_a_different_reading_and_leaves_the_accepted_one(self) -> None:
-        pdf_hash = self._accept_run("v1", [LINE_A])
-        self._current_parser_reads([LINE_A, LINE_B])
-        self.assertEqual(self._audit("v2"), 1)
-        accepted = acceptance.load_accepted(CACHE_DIR)
-        self.assertEqual(accepted[pdf_hash]["parser_version"], "v1")
-        kept = mod.load_parse_cache(self.pdf, "v2", accepted)
+        kept = mod.load_parse_cache(self.pdf, "v2", accepted, force=True)
         assert kept is not None
         self.assertEqual(kept["parsed"], [LINE_A])
-        state = json.loads(acceptance.audit_state_path(CACHE_DIR).read_text(encoding="utf-8"))
-        self.assertEqual(state["parser_version"], "v2")
-        self.assertEqual(state["differences"][0]["source_pdf"], self.pdf.name)
-        self.assertEqual(state["differences"][0]["changes"], ["lines: 1 → 2 (0 no longer read, 1 new or changed)"])
 
-    def test_the_nightly_audit_reports_a_parser_version_once(self) -> None:
+    def test_force_reparse_reads_a_parse_no_acceptance_names(self) -> None:
         self._accept_run("v1", [LINE_A])
-        self._current_parser_reads([LINE_A, LINE_B])
-        self.assertEqual(self._audit("v2", if_stale=True), 1)
-        self.assertEqual(self._audit("v2", if_stale=True), 0)
-        self.assertEqual(len(self.parses), 1)
-        # A newer parser is audited again.
-        self.assertEqual(self._audit("v3", if_stale=True), 1)
-        self.assertEqual(len(self.parses), 2)
-
-    def test_adopt_takes_the_reported_reading_without_parsing_again(self) -> None:
-        pdf_hash = self._accept_run("v1", [LINE_A])
-        self._current_parser_reads([LINE_A, LINE_B])
-        self.assertEqual(self._audit("v2"), 1)
-        self.assertEqual(self._audit("v2", adopt=True), 0)
-        self.assertEqual(len(self.parses), 1)
+        # Read again by v2 (the import of that reading failed): not the accepted one.
+        mod.save_parse_cache(self.pdf, "v2", _payload(self.pdf, [LINE_A, LINE_B]))
         accepted = acceptance.load_accepted(CACHE_DIR)
-        self.assertNotIn(pdf_hash, accepted)
-        taken = mod.load_parse_cache(self.pdf, "v2", accepted)
-        assert taken is not None
-        self.assertEqual(taken["parsed"], [LINE_A, LINE_B])
-        self.assertFalse(acceptance.audit_state_path(CACHE_DIR).exists())
+        self.assertIsNotNone(mod.load_parse_cache(self.pdf, "v2", accepted))
+        self.assertIsNone(mod.load_parse_cache(self.pdf, "v2", accepted, force=True))
 
-    def test_audit_fails_on_a_statement_the_current_parser_cannot_read(self) -> None:
+    def test_is_accepted_names_the_entry_version(self) -> None:
         pdf_hash = self._accept_run("v1", [LINE_A])
-
-        def boom(*_a: Any, **_k: Any) -> Any:
-            raise ValueError("no readable text")
-
-        mod.parse_one_pdf = boom
-        self.assertEqual(self._audit("v2"), 1)
-        self.assertEqual(acceptance.load_accepted(CACHE_DIR)[pdf_hash]["parser_version"], "v1")
+        accepted = acceptance.load_accepted(CACHE_DIR)
+        self.assertTrue(acceptance.is_accepted({"pdf_sha256": pdf_hash, "parser_version": "v1"}, accepted))
+        self.assertFalse(acceptance.is_accepted({"pdf_sha256": pdf_hash, "parser_version": "v2"}, accepted))
+        self.assertFalse(acceptance.is_accepted({"pdf_sha256": "f" * 64, "parser_version": "v1"}, accepted))
 
 
 class BootstrapTest(unittest.TestCase):
@@ -193,22 +142,6 @@ class BootstrapTest(unittest.TestCase):
             self.assertEqual(accepted["b" * 64]["parser_version"], "v2")
             with self.assertRaises(RuntimeError):
                 acceptance.bootstrap_accept_cache(cache)
-
-
-class DescribeDifferenceTest(unittest.TestCase):
-    def test_header_and_text_changes_are_named(self) -> None:
-        pdf = Path("s.pdf")
-        old = _payload(pdf, [LINE_A])
-        new = _payload(pdf, [LINE_A])
-        new["meta"] = {**new["meta"], "statement_date": "21/01/2031"}
-        new["full"] = "synthetic text, longer"
-        self.assertEqual(
-            acceptance.describe_parse_difference(old, new),
-            ["header: statement_date: '20/01/2031' → '21/01/2031'", "full text: 14 → 22 characters"],
-        )
-        self.assertEqual(acceptance.describe_parse_difference(old, _payload(pdf, [LINE_A])), [])
-        # The same bytes filed under another name are the same reading.
-        self.assertEqual(acceptance.describe_parse_difference(old, _payload(Path("copy.pdf"), [LINE_A])), [])
 
 
 if __name__ == "__main__":

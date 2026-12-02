@@ -296,5 +296,39 @@ class PdfCartolaRowDatesTest(unittest.TestCase):
             rows.resolve("15/08", "15/08 abono")
 
 
+class StoredCartolaTest(unittest.TestCase):
+    """A cartola read once keeps its stored reading: a run never reads its PDF again."""
+
+    OLD_OK = {"source_file": "old.pdf", "parse_status": "ok", "movements": [1]}
+    OLD_ERROR = {"source_file": "failed.pdf", "parse_status": "error", "parse_error": "before"}
+
+    def setUp(self) -> None:
+        self.read: list = []
+
+    def parse(self, pdf: Path) -> dict:
+        self.read.append(pdf.name)
+        return {"source_file": pdf.name, "parse_status": "error", "parse_error": "today's parser"}
+
+    def test_a_stored_ok_reading_is_never_read_again_nor_replaced(self) -> None:
+        stored = [self.OLD_OK, self.OLD_ERROR]
+        entries, parsed = mod.read_cartolas([Path("old.pdf"), Path("failed.pdf"), Path("new.pdf")], stored, self.parse)
+        self.assertEqual(self.read, ["failed.pdf", "new.pdf"])
+        self.assertEqual(entries[0], self.OLD_OK)
+        self.assertEqual([c["source_file"] for c in parsed], ["failed.pdf", "new.pdf"])
+
+    def test_an_only_run_keeps_the_other_entries(self) -> None:
+        stored = [self.OLD_OK, self.OLD_ERROR]
+        entries, _parsed = mod.read_cartolas([Path("old.pdf")], stored, self.parse)
+        self.assertEqual(self.read, [])
+        self.assertEqual(mod.merge_cartola_entries(stored, entries, only_mode=True), [self.OLD_ERROR, self.OLD_OK])
+
+    def test_a_full_scan_writes_one_entry_per_pdf_on_disk(self) -> None:
+        entries, _parsed = mod.read_cartolas([Path("old.pdf")], [self.OLD_OK, self.OLD_ERROR], self.parse)
+        self.assertEqual(mod.merge_cartola_entries([self.OLD_OK, self.OLD_ERROR], entries, only_mode=False), [self.OLD_OK])
+
+    def test_a_missing_json_is_no_stored_entry(self) -> None:
+        self.assertEqual(mod.stored_cartola_entries(Path("/nonexistent/cartolas.json")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

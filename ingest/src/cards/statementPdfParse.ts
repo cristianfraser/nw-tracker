@@ -7,7 +7,7 @@ import { resolveRepoRoot } from "../paths.js";
 import { canonicalStatementsPayload, readParsedStatementsCsv } from "./parsedStatements.js";
 import { parseReconciliationPath, withheldStatementProblems } from "./parseReconciliation.js";
 
-/** Parsing a scanned statement runs OCR; well within the server's wait for this format. */
+/** One statement's parse (qpdf repair included); well within the server's wait for this format. A scan is not read. */
 const PARSE_TIMEOUT_MS = 140_000;
 
 /**

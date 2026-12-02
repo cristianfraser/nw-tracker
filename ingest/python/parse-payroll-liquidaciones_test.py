@@ -22,50 +22,6 @@ mod = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(mod)
 
-# Talana/Buk's header table (synthetic values): the value row sits under the headers.
-TALANA_HEADER = (
-    " DIAS TR.   DIAS ENF. DIAS VAC. DIAS FAL.          TOTAL IMPONIBLE         "
-    "TOTAL NO IMPONIBLE     DESCTOS. LEYES SOC.    DESCUENTO APV"
-)
-
-
-def talana_values(apv: str) -> str:
-    return (
-        "  30,0           0           0         0,0           1.234.567                     0"
-        f"                    123.456             {apv:>5}"
-    )
-
-
-class HeaderColumnTest(unittest.TestCase):
-    def test_a_header_label_does_not_read_the_row_below(self) -> None:
-        text = f"{TALANA_HEADER}\n{talana_values('0')}\n"
-        self.assertIsNone(mod.amount_after_label(text, ("DESCUENTO APV",)))
-
-    def test_the_header_column_reads_its_own_cell(self) -> None:
-        text = f"{TALANA_HEADER}\n{talana_values('0')}\n"
-        self.assertEqual(mod.amount_in_header_column(text, r"DESCUENTO A\.?P\.?V\.?"), 0)
-        text = f"{TALANA_HEADER}\n{talana_values('2.500')}\n"
-        self.assertEqual(mod.amount_in_header_column(text, r"DESCUENTO A\.?P\.?V\.?"), 2500)
-
-    def test_a_blank_header_column_is_zero(self) -> None:
-        text = f"{TALANA_HEADER}\n{talana_values('')}\n"
-        self.assertEqual(mod.amount_in_header_column(text, r"DESCUENTO A\.?P\.?V\.?"), 0)
-
-    def test_the_dotted_header_spelling_is_the_same_column(self) -> None:
-        header = TALANA_HEADER.replace("DESCUENTO APV", "DESCUENTO A.P.V.")
-        text = f"{header}\n{talana_values('0')}\n"
-        self.assertEqual(mod.amount_in_header_column(text, r"DESCUENTO A\.?P\.?V\.?"), 0)
-
-    def test_no_header_is_none(self) -> None:
-        self.assertIsNone(
-            mod.amount_in_header_column("Sueldo Base   1.000.000\n", r"DESCUENTO A\.?P\.?V\.?")
-        )
-
-    def test_a_rate_before_the_amount_is_not_the_amount(self) -> None:
-        text = "Isapre 7%                           12,345\n"
-        self.assertEqual(mod.amount_after_label(text, ("FONASA INP", "Isapre")), 12345)
-
-
 BUK_TEXT = """Liquidación de Sueldo
 Empleador: Ejemplo Software SpA (76.000.000-k)
 Mes: Septiembre 2030
@@ -105,7 +61,7 @@ def lines_of(text: str, fmt: str, parsed: dict) -> list:
     return [(l["side"], l["section"], l["label"], l["amount"]) for l in mod.extract_payslip_lines(text, fmt, parsed)]
 
 
-# Two-column layout with printed subtotals (Nuevo Chile style; synthetic values).
+# Two-column layout with printed subtotals (synthetic values): the column reader's section totals.
 SUBTOTAL_TEXT = """
 HABERES                                                      DESCUENTOS
 Sueldo del Mes                      1,000,000                AFP                                  110,000
@@ -119,20 +75,9 @@ Total Haberes                       1,150,000                Total Descuentos   
                                                              Alcance Líquido                   926,400
 """
 
-# Talana: no section subtotal among the lines, amounts with «,00», a right-only row.
-TALANA_TEXT = """
-                       DETALLE DE HABERES                                               DETALLE DE DESCUENTOS
-  Sueldo Ganado                                     1.000.000,00       Descuento AFP                                   110.000,00
-  Seguro Vida Costo Empresa                            10.000,00       Cotizacion Salud                                 77.000,00
-                                                                       Seguro Vida Costo Empresa                         9.000,00
-  Asig. Colación                                       40.000,00
-         TOTAL HABERES                              1.050.000,00            TOTAL DESCUENTOS                           196.000,00
-"""
-
-
 class PayslipLinesTest(unittest.TestCase):
     def test_reads_both_columns_with_their_sections(self) -> None:
-        got = lines_of(SUBTOTAL_TEXT, "nuevo_chile", {"liquido_clp": 926_400})
+        got = lines_of(SUBTOTAL_TEXT, "buk", {"liquido_clp": 926_400})
         self.assertEqual(
             got,
             [
@@ -150,44 +95,16 @@ class PayslipLinesTest(unittest.TestCase):
     def test_a_missed_line_fails(self) -> None:
         text = SUBTOTAL_TEXT.replace("Anticipo Aguinaldo                    20,000", "")
         with self.assertRaisesRegex(ValueError, "lines add up"):
-            mod.extract_payslip_lines(text, "nuevo_chile", {"liquido_clp": 926_400})
+            mod.extract_payslip_lines(text, "buk", {"liquido_clp": 926_400})
 
     def test_haberes_minus_descuentos_must_be_the_net_pay(self) -> None:
         with self.assertRaisesRegex(ValueError, "líquido"):
-            mod.extract_payslip_lines(SUBTOTAL_TEXT, "nuevo_chile", {"liquido_clp": 926_401})
-
-    def test_talana_non_taxable_lines_are_the_trailing_ones_adding_up_to_its_total(self) -> None:
-        got = lines_of(TALANA_TEXT, "talana_buk", {"liquido_clp": 854_000, "total_no_imponible_clp": 40_000})
-        self.assertEqual(
-            got,
-            [
-                ("haber", "imponible", "Sueldo Ganado", 1_000_000),
-                ("haber", "imponible", "Seguro Vida Costo Empresa", 10_000),
-                ("haber", "no_imponible", "Asig. Colación", 40_000),
-                ("descuento", None, "Descuento AFP", 110_000),
-                ("descuento", None, "Cotizacion Salud", 77_000),
-                ("descuento", None, "Seguro Vida Costo Empresa", 9_000),
-            ],
-        )
+            mod.extract_payslip_lines(SUBTOTAL_TEXT, "buk", {"liquido_clp": 926_401})
 
     def test_buk_right_column_left_of_its_header(self) -> None:
         got = lines_of(BUK_TEXT, "buk", {"liquido_clp": 1_793_000})
         self.assertEqual([g[2] for g in got if g[0] == "descuento"], ["Cotiz. Previ. Obligatoria", "Cotiz. Salud Obligatoria", "Adicional Salud", "Impuesto Único"])
         self.assertEqual({g[1] for g in got if g[0] == "descuento"}, {"legal"})
-
-    def test_ocr_scan_reads_a_negative_haber_and_derives_a_missing_total(self) -> None:
-        flat = (
-            "HABERES IMPONIBLES SUELDO DE 30 DIAS $ 1,000,000 1 DiA(S) DE INASISTENCIA $ (30,000) "
-            "TOTAL IMPONIBLES $ 970,000 NO IMPONIBLES COLACION $ 50,000 TOTAL NO IMPONIBLES $ 50,000 "
-            "TOTALHABERES $ —___ DESCUENTOS A.F.P. MODELO 10.77% $ 100,000 IMPUESTO $ 2o,1eo "
-            "TOTAL DESCUENTOS $ 120,000 TOTALAPAGAR $ 900,000"
-        )
-        parsed = {"liquido_clp": 900_000, "total_haberes_clp": None, "total_imponible_clp": 970_000,
-                  "total_no_imponible_clp": 50_000, "total_descuentos_clp": 120_000, "desc_tax_clp": 20_000}
-        got = lines_of(flat, "unholster_scan", parsed)
-        self.assertIn(("haber", "imponible", "1 DiA(S) DE INASISTENCIA", -30_000), got)
-        self.assertIn(("descuento", None, "IMPUESTO", 20_000), got)
-
 
 DT_FINIQUITO = """
                                    Empleador(a): EJEMPLO SOFTWARE SPA RUT: 76.000.000-K
@@ -224,15 +141,6 @@ class FiniquitoTest(unittest.TestCase):
     def test_dt_form_that_does_not_add_up_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "pagos lines add up"):
             mod.parse_dt_finiquito(DT_FINIQUITO.replace("$ 2.000.000", "$ 2.000.001"), "2030-03")
-
-    def test_scanned_finiquito(self) -> None:
-        ocr = ("FINIQUITO DE CONTRATO DE TRABAJO En Santiago, a 2 de Marzo de 2030, entre EJEMPLO SOFTWARE SPA, "
-               "RUT N76.000.000-K, representada ... | HABERES E zi Indemnizacion convencional $1.000.000.- ' ' : "
-               "Total liquido a pagar $1.000.000.- | El Trabajador declara")
-        self.assertEqual(mod.detect_format(ocr), "finiquito_scan")
-        r = mod.parse_finiquito_scan(ocr, "2030-03")
-        self.assertEqual(r["lines"], [{"side": "haber", "section": None, "label": "Indemnizacion convencional", "amount": 1_000_000}])
-        self.assertEqual((r["employer_name"], r["liquido_clp"]), ("EJEMPLO SOFTWARE SPA", 1_000_000))
 
     def test_second_document_of_a_month(self) -> None:
         self.assertEqual(mod.period_month_from_path(Path("2030/2030-03-finiquito.pdf")), "2030-03")
@@ -279,6 +187,45 @@ class SourceCopiesTest(unittest.TestCase):
         self.assertTrue(diffs[0].startswith("liquido_clp: 1000 ≠ 1001"))
         self.assertTrue(diffs[1].startswith("lines[0]:"))
         self.assertEqual(mod.reading_differences(a, {**a, "lines": []}), ["lines: 1 ≠ 0"])
+
+
+class StoredReadingTest(unittest.TestCase):
+    """A payslip read once keeps that reading whatever the parser version: only new PDFs are parsed."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.saved = (mod.CFRASER_DIR, mod.PARSE_CACHE_PER_PDF_DIR, mod.parse_payroll_pdf)
+        mod.CFRASER_DIR = root
+        mod.PARSE_CACHE_PER_PDF_DIR = root / "cache"
+        self.pdf = root / "liquidaciones" / "2030" / "2030-03.pdf"
+        self.pdf.parent.mkdir(parents=True)
+        self.pdf.write_bytes(b"%PDF- synthetic")
+        self.reads = 0
+
+        def fake(path: Path, period_month: object = None) -> dict:
+            self.reads += 1
+            return {"period_month": "2030-03", "liquido_clp": 1_000 * self.reads, "source_pdf": mod.rel_source_pdf(path)}
+
+        mod.parse_payroll_pdf = fake
+
+    def tearDown(self) -> None:
+        mod.CFRASER_DIR, mod.PARSE_CACHE_PER_PDF_DIR, mod.parse_payroll_pdf = self.saved
+        self.tmp.cleanup()
+
+    def test_a_stored_reading_is_kept_by_another_parser_version(self) -> None:
+        first, fresh = mod.stored_or_parsed(self.pdf, "v1")
+        self.assertTrue(fresh)
+        again, fresh = mod.stored_or_parsed(self.pdf, "v2")
+        self.assertFalse(fresh)
+        self.assertEqual(again, first)
+        self.assertEqual(self.reads, 1)
+
+    def test_reparse_reads_the_named_payslip_again(self) -> None:
+        mod.stored_or_parsed(self.pdf, "v1")
+        again, fresh = mod.stored_or_parsed(self.pdf, "v2", reparse=True)
+        self.assertTrue(fresh)
+        self.assertEqual(again["liquido_clp"], 2_000)
 
 
 if __name__ == "__main__":

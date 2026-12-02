@@ -54,7 +54,6 @@ describe("runNightly", () => {
       "fetch:afc-cartolas",
       "fetch:buk-payslip-mails",
       "import:cfraser-inbox",
-      "audit:cc-parse --if-stale",
       "import:santander-movements",
       "import:checking-usd-movements",
       "fetch:lider-bci --retry-turnstile",

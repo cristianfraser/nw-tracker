@@ -4,6 +4,8 @@
 Parse Santander CUENTAMATICA / cuenta vista cartola PDFs into JSON.
 
 Uses `pdftotext -layout`. PDFs: `cfraser/cartolas-cuenta-vista/` (or `CFRASER_CUENTA_VISTA_PDFS_DIR`).
+A cartola read once keeps its stored reading: its PDF is never read again
+(`cartola_layout.read_cartolas`); `--only=a.pdf,b.pdf` reads those.
 
 From repo root:
   npm run parse:cuenta-vista-cartola-pdfs
@@ -39,6 +41,9 @@ from cartola_layout import (
     detect_vista_column_bounds,
     amounts_by_column,
     derive_month_saldo_final_clp,
+    merge_cartola_entries,
+    read_cartolas,
+    stored_cartola_entries,
     parse_vista_summary_totals,
     reconcile_cartola_movements,
     saldo_column_amount,
@@ -504,19 +509,6 @@ def parse_only_basenames(argv: list[str]) -> set[str] | None:
     return None
 
 
-def merge_cartola_json(
-    out_path: Path, new_cartolas: list[dict], *, only_mode: bool
-) -> list[dict]:
-    if not only_mode or not out_path.is_file():
-        return list(new_cartolas)
-    try:
-        existing = json.loads(out_path.read_text(encoding="utf-8")).get("cartolas") or []
-    except (OSError, json.JSONDecodeError):
-        existing = []
-    replaced = {str(c.get("source_file") or "") for c in new_cartolas}
-    return [c for c in existing if str(c.get("source_file") or "") not in replaced] + new_cartolas
-
-
 def main() -> int:
     only = parse_only_basenames(sys.argv)
     pdfs_dir = resolve_pdfs_dir()
@@ -529,8 +521,9 @@ def main() -> int:
             print(f"  WARN --only missing PDF: {name}", file=sys.stderr)
     else:
         pdfs = all_pdfs
-    cartolas = [asdict(parse_cartola_pdf(p)) for p in pdfs]
-    merged_cartolas = merge_cartola_json(out_path, cartolas, only_mode=only is not None)
+    stored = stored_cartola_entries(out_path)
+    entries, cartolas = read_cartolas(pdfs, stored, lambda pdf: asdict(parse_cartola_pdf(pdf)))
+    merged_cartolas = merge_cartola_entries(stored, entries, only_mode=only is not None)
     payload = {
         "generated_at": date.today().isoformat(),
         "pdfs_dir": str(pdfs_dir),
@@ -539,7 +532,8 @@ def main() -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(
-        f"Wrote {out_path} ({len(cartolas)} parsed, {len(merged_cartolas)} total cartola(s) from {len(pdfs)} PDF(s))."
+        f"Wrote {out_path} ({len(cartolas)} parsed, {len(entries) - len(cartolas)} kept as read before, "
+        f"{len(merged_cartolas)} total cartola(s) from {len(pdfs)} PDF(s))."
     )
     for c in cartolas:
         status = c.get("parse_status")

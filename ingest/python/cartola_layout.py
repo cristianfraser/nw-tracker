@@ -1,10 +1,12 @@
 """Shared Santander cartola layout helpers (column bounds, summary totals, row dates)."""
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from statement_values import parse_clp_amount
 
@@ -600,3 +602,43 @@ def reconcile_cartola_movements(
             f"{expected_final} != saldo final {summary.saldo_final_clp}"
         )
     return None
+
+
+# A cartola read once is its record: the parsers keep its stored reading and never read its PDF
+# again (no newer parser rewrites history). Only a PDF with no stored reading, or whose stored
+# reading did not succeed (`parse_status` other than ok), is parsed.
+
+
+def stored_cartola_entries(out_path: Path) -> List[dict]:
+    """The cartolas a parser's JSON holds (none before its first run)."""
+    if not out_path.is_file():
+        return []
+    return list(json.loads(out_path.read_text(encoding="utf-8")).get("cartolas") or [])
+
+
+def read_cartolas(
+    pdfs: Sequence[Path], stored: Sequence[dict], parse: Callable[[Path], dict]
+) -> Tuple[List[dict], List[dict]]:
+    """(entries for `pdfs`, the ones parsed this run): a PDF whose stored entry is ok keeps it;
+    any other is parsed."""
+    ok = {str(c.get("source_file") or ""): c for c in stored if c.get("parse_status") == "ok"}
+    entries: List[dict] = []
+    parsed: List[dict] = []
+    for pdf in pdfs:
+        kept = ok.get(pdf.name)
+        if kept is not None:
+            entries.append(kept)
+            continue
+        entry = parse(pdf)
+        entries.append(entry)
+        parsed.append(entry)
+    return entries, parsed
+
+
+def merge_cartola_entries(stored: Sequence[dict], entries: Sequence[dict], *, only_mode: bool) -> List[dict]:
+    """The JSON's cartolas after a run: a full scan writes one entry per PDF on disk; an `--only`
+    run replaces the entries of the PDFs it was given and keeps the others."""
+    if not only_mode:
+        return list(entries)
+    replaced = {str(c.get("source_file") or "") for c in entries}
+    return [c for c in stored if str(c.get("source_file") or "") not in replaced] + list(entries)

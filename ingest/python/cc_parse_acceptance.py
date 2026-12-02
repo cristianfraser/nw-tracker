@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Which card-statement parses are accepted, and what a newer parser would read differently.
+Which card-statement parses are accepted.
 
 A parse is **accepted** once the statements import that followed it succeeded: the parser lists
 the cache entries a run used (`parse-manifest.json`, beside the CSV it wrote) and the inbox
 pipeline, after the import, records them here (`accepted.json`: PDF sha256 → the parser version
-that read it). The parser keeps serving an accepted entry whatever its own version is now, so a
-parser edit re-reads only the PDFs no accepted parse covers.
-
-Old statements are re-read by the **audit** (`parse-cc-statement-pdfs.py --audit`), which parses
-every accepted entry of an older version with the current parser and compares: an identical
-result moves the entry to the current version, a different one is reported and, with `--adopt`,
-replaces the entry (to be accepted again by the next import).
+that read it). An accepted parse is the record of its statement: the parser serves it whatever its
+own version is now, never parses that PDF again (not even with `--force-reparse`) and never
+reconciles it again, so a parser edit reaches only the PDFs no accepted parse covers.
 
   npm run accept:cc-parses -w nw-tracker-ingest                # after a successful import
   npm run accept:cc-parses -w nw-tracker-ingest -- --bootstrap # once: accept the cache as it is
@@ -25,7 +21,7 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 CFRASER_DIR = SCRIPT_DIR.parent.parent / "cfraser"
@@ -33,28 +29,8 @@ PARSE_CACHE_DIR = Path(
     os.environ.get("CC_PARSE_CACHE_DIR", str(CFRASER_DIR / "cc-statements-parsing-output"))
 )
 
-# The fields of a cache entry that are the parse itself (everything but its identity).
-PARSE_PAYLOAD_FIELDS: Tuple[str, ...] = (
-    "source_pdf",
-    "card_group",
-    "effective_group",
-    "parser",
-    "meta",
-    "parsed",
-    "full",
-    "layout",
-)
-# `source_pdf` is the name of the copy that was read (the same bytes may be filed under two
-# names), not part of the reading.
-COMPARED_FIELDS: Tuple[str, ...] = tuple(f for f in PARSE_PAYLOAD_FIELDS if f != "source_pdf")
-
-
 def per_pdf_dir(cache_dir: Path) -> Path:
     return cache_dir / "per-pdf"
-
-
-def audit_dir(cache_dir: Path) -> Path:
-    return cache_dir / "per-pdf-audit"
 
 
 def accepted_path(cache_dir: Path) -> Path:
@@ -63,10 +39,6 @@ def accepted_path(cache_dir: Path) -> Path:
 
 def manifest_path(cache_dir: Path) -> Path:
     return cache_dir / "parse-manifest.json"
-
-
-def audit_state_path(cache_dir: Path) -> Path:
-    return cache_dir / "audit-state.json"
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -112,6 +84,14 @@ def cache_entry_serves(
     if entry_version == parser_version:
         return True
     return str((accepted.get(pdf_hash) or {}).get("parser_version") or "") == entry_version != ""
+
+
+def is_accepted(entry: Dict[str, Any], accepted: Dict[str, Dict[str, Any]]) -> bool:
+    """Whether a cache entry is the accepted reading of its PDF: `accepted.json` names the parser
+    version that made this entry (an acceptance of another version of the entry does not count)."""
+    pdf_hash = str(entry.get("pdf_sha256") or "")
+    entry_version = str(entry.get("parser_version") or "")
+    return entry_version != "" and str((accepted.get(pdf_hash) or {}).get("parser_version") or "") == entry_version
 
 
 def write_manifest(cache_dir: Path, csv_path: Path, entries: Iterable[Dict[str, str]]) -> None:
@@ -182,72 +162,6 @@ def bootstrap_accept_cache(cache_dir: Path, now: Optional[datetime] = None) -> i
         }
     save_accepted(cache_dir, accepted)
     return len(accepted)
-
-
-def parse_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
-    """An entry's parse, as JSON stores it (so a fresh parse and a stored one compare equal)."""
-    return json.loads(json.dumps({k: entry.get(k) for k in PARSE_PAYLOAD_FIELDS}, ensure_ascii=False))
-
-
-def describe_parse_difference(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
-    """What a newer parser reads differently, one line per field; empty when nothing."""
-    a, b = parse_payload(old), parse_payload(new)
-    lines: List[str] = []
-    for field in COMPARED_FIELDS:
-        if a[field] == b[field]:
-            continue
-        if field == "parsed":
-            rows_a, rows_b = list(a[field] or []), list(b[field] or [])
-            pool = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in rows_a]
-            added = 0
-            for r in rows_b:
-                key = json.dumps(r, sort_keys=True, ensure_ascii=False)
-                if key in pool:
-                    pool.remove(key)
-                else:
-                    added += 1
-            lines.append(
-                f"lines: {len(rows_a)} → {len(rows_b)} ({len(pool)} no longer read, {added} new or changed)"
-            )
-        elif field == "meta":
-            meta_a, meta_b = dict(a[field] or {}), dict(b[field] or {})
-            keys = sorted(k for k in set(meta_a) | set(meta_b) if meta_a.get(k) != meta_b.get(k))
-            shown = ", ".join(f"{k}: {meta_a.get(k)!r} → {meta_b.get(k)!r}" for k in keys[:6])
-            more = f" (+{len(keys) - 6} more)" if len(keys) > 6 else ""
-            lines.append(f"header: {shown}{more}")
-        elif field in ("full", "layout"):
-            lines.append(f"{field} text: {len(str(a[field] or ''))} → {len(str(b[field] or ''))} characters")
-        else:
-            lines.append(f"{field}: {a[field]!r} → {b[field]!r}")
-    return lines
-
-
-def stale_accepted_entries(
-    cache_dir: Path, parser_version: str
-) -> List[Tuple[str, Dict[str, Any]]]:
-    """(PDF sha256, cache entry) for every accepted parse an older parser version read."""
-    accepted = load_accepted(cache_dir)
-    out: List[Tuple[str, Dict[str, Any]]] = []
-    for pdf_hash, record in sorted(accepted.items()):
-        if record.get("parser_version") == parser_version:
-            continue
-        entry_path = per_pdf_dir(cache_dir) / f"{pdf_hash}.json"
-        if not entry_path.is_file():
-            continue
-        entry = json.loads(entry_path.read_text(encoding="utf-8"))
-        if cache_entry_serves(entry, pdf_hash, parser_version, accepted):
-            out.append((pdf_hash, entry))
-    return out
-
-
-def report_step_problems(problems: List[str]) -> None:
-    """Tell the run that started this command why it failed (`NW_INGEST_STEP_RESULT`); a no-op by hand."""
-    file = os.environ.get("NW_INGEST_STEP_RESULT")
-    if not file:
-        return
-    path = Path(file)
-    current = json.loads(path.read_text(encoding="utf-8") or "{}") if path.is_file() else {}
-    path.write_text(json.dumps({**current, "problems": [*current.get("problems", []), *problems]}), encoding="utf-8")
 
 
 def main(argv: List[str]) -> int:

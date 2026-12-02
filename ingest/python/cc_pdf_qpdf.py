@@ -28,14 +28,12 @@ if PDF_DEPS.is_dir() and str(PDF_DEPS) not in sys.path:
     sys.path.insert(0, str(PDF_DEPS))
 
 import cc_cards
-from cc_pdf_ocr import extract_cc_pdf_ocr_flat, peek_pdf_text_pdftotext
 from statement_values import parse_dd_mm_yy_to_iso
 
 REPO_ROOT = SCRIPT_DIR.parent.parent
 
 SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV = "SANTANDER_CC_STATEMENT_PDF_PASSWORD"
 LIDER_CC_STATEMENT_PDF_PASSWORD_ENV = "LIDER_CC_STATEMENT_PDF_PASSWORD"
-LEGACY_CC_STATEMENT_PDF_PASSWORD_ENV = "CC_STATEMENT_PDF_PASSWORD"
 
 
 def load_repo_dotenv() -> None:
@@ -89,14 +87,7 @@ def split_password_env(raw: str) -> List[str]:
 
 def santander_cc_statement_pdf_passwords() -> List[str]:
     load_repo_dotenv()
-    pws = split_password_env(
-        os.environ.get(SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV, "")
-    )
-    if not pws:
-        pws = split_password_env(
-            os.environ.get(LEGACY_CC_STATEMENT_PDF_PASSWORD_ENV, "")
-        )
-    return pws
+    return split_password_env(os.environ.get(SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV, ""))
 
 
 def lider_cc_statement_pdf_passwords() -> List[str]:
@@ -128,7 +119,7 @@ def is_readable_santander_cc_statement_text(text: str) -> bool:
 
 def is_readable_bci_lider_statement_text(text: str) -> bool:
     upper = _ascii_upper(text)
-    if "WORLDMEMBER" in upper or "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
+    if "MONTO ORIGEN OPERAC" in upper or "W. LIMITED" in upper:
         return False
     if "BANCO DE CREDITO" in upper:
         return True
@@ -245,12 +236,15 @@ def qpdf_available() -> bool:
 
 
 def peek_pdf_text(path: Path) -> str:
-    text = peek_pdf_text_pdftotext(path).strip()
-    if text:
-        return text
+    """The PDF's text layer (`pdftotext`); empty for an image scan or a file it cannot open —
+    nothing reads scans, so such a PDF stays unreadable and fails its caller."""
     try:
-        return extract_cc_pdf_ocr_flat(path)
-    except Exception:
+        return subprocess.check_output(
+            ["pdftotext", str(path), "-"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (FileNotFoundError, subprocess.CalledProcessError, OSError):
         return ""
 
 
@@ -417,11 +411,7 @@ def format_repair_failure_message(path: Path, last_msg: str) -> str:
     if n <= 1 and pdf_is_encrypted(path):
         hints = [encrypted_password_env_hint()]
         if is_likely_lider_cc_pdf(path):
-            hints.append(
-                f"for BCI Lider PDFs set {LIDER_CC_STATEMENT_PDF_PASSWORD_ENV} "
-                f"(or add a second password comma-separated in "
-                f"{LEGACY_CC_STATEMENT_PDF_PASSWORD_ENV})"
-            )
+            hints.append(f"for BCI Lider PDFs set {LIDER_CC_STATEMENT_PDF_PASSWORD_ENV}")
         return f"{base}; tried {n} password(s); {' — '.join(hints)}"
     if n > 1:
         return f"{base}; tried {n} passwords"
@@ -436,8 +426,6 @@ def ensure_readable_for_parse(
     If PDF text is not readable, attempt qpdf repair once.
     Returns a log line when repair was attempted; None if already readable.
     """
-    if path.stem.endswith("-CORRUPT"):
-        return None
     text = peek_pdf_text(path)
     if is_readable_cc_statement_text(text):
         return None
@@ -452,38 +440,9 @@ def ensure_readable_for_parse(
     text2 = peek_pdf_text(path)
     if is_readable_cc_statement_text(text2):
         return None
-    try:
-        ocr = extract_cc_pdf_ocr_flat(path)
-        if is_readable_cc_statement_text(ocr):
-            return None
-    except Exception:
-        pass
     lider = is_readable_bci_lider_statement_text(text2)
     bank = "Lider/BCI" if lider else "Santander"
     return (
         f"repaired ({msg}) but text still unreadable — "
         f"re-download from {bank} (do not Save as PDF from Preview)"
     )
-
-
-def repair_unreadable_pdfs_in_dir(
-    directory: Path,
-    password: Optional[str] = None,
-) -> List[Tuple[str, str]]:
-    """Scan `*.pdf` in directory; attempt qpdf on unreadable files. Returns (name, message)."""
-    if not directory.is_dir():
-        return []
-    results: List[Tuple[str, str]] = []
-    for path in sorted(directory.rglob("*.pdf")):
-        if "unreadable" in path.parts:
-            continue
-        if "duplicates" in path.parts or "held" in path.parts:
-            continue
-        if path.stem.endswith("-CORRUPT"):
-            continue
-        note = ensure_readable_for_parse(
-            path, password=password if password is not None else None
-        )
-        if note:
-            results.append((path.name, note))
-    return results
