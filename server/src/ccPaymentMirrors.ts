@@ -267,7 +267,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
     throw new Error(
       `${lost.length} converted card payment(s) have no card evidence left: ` +
         `${lost.map(describeCcPaymentPairing).join("; ")} — no card payment is paired until they are resolved ` +
-        `(server/scripts/repair-cc-payment-mirror-evidence-refs.ts lists them)`
+        `(undo the pairing, or restore the statement's payment)`
     );
   }
   const converted = new Set(pairings.map((p) => p.key));
