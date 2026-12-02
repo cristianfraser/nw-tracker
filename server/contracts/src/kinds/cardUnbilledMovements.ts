@@ -199,7 +199,8 @@ export type CardUnbilledMovementsApplyDetails = {
     cuota_lines_tagged: number;
     /**
      * Payment lines the app had planted (receipt, entered by hand) that the bank's own listing of
-     * the same money replaced, or carried as is; ambiguous pairings left alone.
+     * the same money restated in its wording (`replaced`: the planted line kept, its id the bank's
+     * line's) or confirmed under the same key; ambiguous pairings left alone.
      */
     planted_payments: {
       replaced: { planted_line_id: number; bank_line_merchant: string; bank_line_date: string; amount: number; currency: string }[];
@@ -224,7 +225,28 @@ export type CardUnbilledMovementsApplyDetails = {
       /** Restated rows whose line's flow holds several cuota plans: the first-cuota nudge skipped them. */
       nudges_skipped: { line_id: number; plan_ids: number[] }[];
       unpaired_line_ids: number[];
+      /** Second copies of a row's line folded into it (an automatic charge's pending listing). Absent from an older server. */
+      folds?: { from_line_id: number; into_line_id: number; entry: string }[];
+      /** In a currency the listing does not prove complete: rows written beside unpaired lines of their amount under another name. */
+      unproved_same_amount?: { line_ids: number[] }[];
     } | null;
+    /**
+     * A listing that states no close (the Lider BCI site), per currency the bank reported a cupo in:
+     * the cupo identity that proves it complete (facturado + cuotas por facturar + listed rows = the
+     * bank's cupo utilizado), and the same identity against the app after the write (`fault`: a proved
+     * listing left the app's owed off the bank's). Absent from an older server.
+     */
+    cupo_identity?: {
+      currency: string;
+      bank_used: number;
+      facturado: number;
+      cuotas_por_facturar: number;
+      listed: number;
+      holds: boolean;
+      app_owed_after: number | null;
+      diff_after: number | null;
+      fault: boolean;
+    }[];
   }[];
   issuer_balances:
     | { status: "absent" }

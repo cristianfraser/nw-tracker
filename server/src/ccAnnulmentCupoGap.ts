@@ -16,7 +16,10 @@ import { chileDayOf, coin, type Currency } from "./ccAnnulmentWriters.js";
 
 export type CcCupoGapOutcome =
   | "annulled"
-  | "restatement_removed"
+  /** The bank lists the purchase under one other row: the line folds into that row's line. */
+  | "restatement_folded"
+  /** A restatement two rows could stand for, or the same shop at another amount: nothing written, reported. */
+  | "restatement_left"
   | "no_gap"
   | "no_reference"
   | "no_close"
@@ -75,11 +78,13 @@ export function cupoGapReference(
  * Judge one card and currency's cupo gap (read-only planner; call after the listing's lines are
  * written). When the app counts exactly one open-cycle charge more than it did when the bank last
  * agreed (see {@link cupoGapReference}) and exactly one charge the listing does not list has that
- * amount, that charge is what the bank dropped: `toAnnul` (a restated pending authorization — the
- * bank re-listed it under another name or amount — is `toRemove` instead, as the mirror treats
- * it, and `carryOnto` is the line of the one listed row that restates it, which takes over its
- * flow: a receipt's line the bank lists under its acquirer's name stays the purchase the app first
- * saw). Zero or several candidates, or a gap no single line explains, change nothing and are reported.
+ * amount, that charge is what the bank dropped: `toAnnul`. A charge the listing restates under
+ * exactly one other row is a second copy of the purchase that row's line stands for: `toFold` folds
+ * it into that line (the earlier arrival's assignments win, its arrival stays — a receipt's line the
+ * bank lists under its acquirer's name keeps the arrival the app first saw). A restatement two rows
+ * could stand for, or the same shop at another amount, writes nothing (`restatement_left`): a purchase
+ * on file is never deleted without a line to stand for it. Zero or several candidates, or a gap no
+ * single line explains, change nothing and are reported.
  */
 export function planCupoGap(
   accountId: number,
@@ -91,15 +96,13 @@ export function planCupoGap(
     /** The close the listing states for the card, if any: the app's must be the same. */
     feedCloseIso: string | null;
     feedLines: readonly CcListingLine[];
-    /** A planned listing's row → its line (`pairBucketWithFeed`). */
-    rowLines?: ReadonlyMap<CcListingLine, number>;
+    /** The listing's row → its line (`pairBucketWithFeed`). */
+    rowLines: ReadonlyMap<CcListingLine, number>;
   }
 ): {
   report: CcCupoGapReport;
   toAnnul: CcOpenBucketLine | null;
-  toRemove: CcOpenBucketLine | null;
-  /** The listed row's own line that `toRemove` became, when exactly one row restates it. */
-  carryOnto: CcOpenBucketLine | null;
+  toFold: { fromLineId: number; intoLineId: number } | null;
 } {
   const { currency } = opts;
   const owed = ccOwedByCurrency(accountId, chileDayOf(opts.observedAt));
@@ -116,7 +119,7 @@ export function planCupoGap(
     candidates: 0,
     outcome: "no_gap",
   };
-  const none = { report, toAnnul: null, toRemove: null, carryOnto: null };
+  const none = { report, toAnnul: null, toFold: null };
   if (opts.feedCloseIso != null && owed.close_iso !== opts.feedCloseIso) return { ...none, report: { ...report, outcome: "close_mismatch" } };
   if (owed.close_iso == null) return { ...none, report: { ...report, outcome: "no_close" } };
   const ref = cupoGapReference(accountId, currency, opts.observedAt);
@@ -129,7 +132,7 @@ export function planCupoGap(
     windowStartIso: owed.close_iso,
     currencies: new Set([currency]),
     feedLines: opts.feedLines,
-    ...(opts.rowLines ? { rowLines: opts.rowLines } : {}),
+    rowLines: opts.rowLines,
   });
   const matching = unlisted.filter((l) => {
     const amt = l.amount;
@@ -141,8 +144,11 @@ export function planCupoGap(
   const only = matching[0]!;
   const classified = classifyUnlistedLines([only], opts.feedLines, { listedAs, arrivedAfter: lineArrivedAfter([only, ...listedAs.values()]) })[0]!;
   if (classified.kind === "dropped") {
-    return { report: { ...report, outcome: "annulled" }, toAnnul: only, toRemove: null, carryOnto: null };
+    return { report: { ...report, outcome: "annulled" }, toAnnul: only, toFold: null };
   }
-  const carryOnto = (classified.listedAs && listedAs.get(classified.listedAs)) ?? null;
-  return { report: { ...report, outcome: "restatement_removed" }, toAnnul: null, toRemove: only, carryOnto };
+  const into = (classified.listedAs && listedAs.get(classified.listedAs)) ?? null;
+  if (classified.kind === "restatement" && into) {
+    return { report: { ...report, outcome: "restatement_folded" }, toAnnul: null, toFold: { fromLineId: only.id, intoLineId: into.id } };
+  }
+  return { ...none, report: { ...report, outcome: "restatement_left" } };
 }

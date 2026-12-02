@@ -10,25 +10,20 @@
  * the import batch kind that planted it as `source`.
  *
  * The receipt path builds its line byte-identical to the feed's row, so the feed's one-shot key
- * already dedupes it. A payment made at a branch has no such template: the bank may list it as
- * «PAGO», «ABONO …» or anything else. So when a card import (feed, paste — never a planting
- * import) brings a credit payment line with the same currency and amount (to the currency's
- * smallest coin) dated from the planted day to `MATCH_WINDOWS.planted_payment` days later, and the
- * pairing is one-to-one within the import, the bank's line replaces the planted one: expense
- * assignments carried, the planted line deleted (its row cascades), the caller re-syncs the
- * valuations from the planted date. When the bank's line IS the planted line (same key) or was
- * skipped as its fuzzy twin, the planted line simply stays as the bank's. Either way a manual
- * payment is stamped confirmed. Several candidates on either side: nothing changes, reported.
+ * already pairs it. A payment made at a branch has no such template: the bank may list it as
+ * «PAGO», «ABONO …» or anything else. So when a bank listing (feed, paste — never a planting
+ * import) brings a credit payment row with the same currency and amount (to the currency's
+ * smallest coin) dated from the planted day to `MATCH_WINDOWS.planted_payment` days later, one to
+ * one, the listing line planner (`cards/listingLinePlan.ts` pass 4d) restates the planted line with
+ * the bank's row: its id, flow and arrival stay, its wording becomes the bank's. Either way (same
+ * key or reworded) the registration goes and a manual payment is stamped confirmed
+ * ({@link settlePlantedPaymentsOfListing}). Several candidates on either side: nothing pairs, reported.
  */
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
-import { EMPTY_CARD_LINE_PLAN, type CardLinePlan } from "./cards/lineWriteSession.js";
 import { isCcPaymentOrUsdDebtAbonoMerchant } from "./ccPaymentLines.js";
-import type { CardCanonicalLine, CardCanonicalStatement } from "nw-tracker-contracts";
 import { dayWithinWindow, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { pairOneToOne } from "./matching/pairing.js";
 import { sameCoin } from "./matching/money.js";
 
 /** Import batch kinds that plant a payment line (never matched against themselves). */
@@ -52,6 +47,7 @@ export type PlantedPaymentRow = {
 
 export type PlantedPaymentReplacement = {
   planted_line_id: number;
+  /** The bank's line: the planted line itself, restated in place with the bank's row. */
   bank_line_id: number;
   bank_line_merchant: string;
   bank_line_date: string;
@@ -80,19 +76,8 @@ export type PlantedPaymentMatchResult = {
   replaced: PlantedPaymentReplacement[];
   confirmed_in_place: PlantedPaymentConfirmation[];
   ambiguous: PlantedPaymentAmbiguity[];
-  /** Earliest transaction date of a deleted planted line (the funnel re-syncs from it). */
-  removed_from_date: string | null;
 };
 
-/** The match, and the card-line funnel's plan: each replaced planted line, its assignments carried. */
-export type PlantedPaymentReplacementPlan = { result: PlantedPaymentMatchResult; plan: CardLinePlan };
-
-const EMPTY_MATCH: PlantedPaymentMatchResult = {
-  replaced: [],
-  confirmed_in_place: [],
-  ambiguous: [],
-  removed_from_date: null,
-};
 
 /** A payment as a document states it: its currency, its amount in it (positive) and its ISO day. */
 export type PaymentFacts = { currency: string; amount: number; date: string };
@@ -105,22 +90,6 @@ export type PaymentFacts = { currency: string; amount: number; date: string };
 export function plantedPaymentFits(planted: Pick<PlantedPaymentRow, "currency" | "amount" | "paid_on">, payment: PaymentFacts): boolean {
   if (payment.currency !== planted.currency || !sameCoin(payment.amount, planted.amount, planted.currency)) return false;
   return dayWithinWindow(planted.paid_on, payment.date, MATCH_WINDOWS.planted_payment);
-}
-
-/**
- * The import's payments against the account's planted lines, one-to-one both ways
- * (`mutual_unique`): a payment pairs with the one planted line it fits when no other payment of
- * the import fits that line; any other payment that fits a planted line is ambiguous. Pure.
- */
-export function pairPaymentsWithPlanted<P extends PaymentFacts, R extends Pick<PlantedPaymentRow, "currency" | "amount" | "paid_on">>(
-  payments: readonly P[],
-  planted: readonly R[]
-): { pairs: { payment: P; planted: R }[]; ambiguous: { payment: P; planted: R[] }[] } {
-  const out = pairOneToOne(payments, planted, { strategy: "mutual_unique", accepts: (p, row) => plantedPaymentFits(row, p) });
-  return {
-    pairs: out.pairs.map((p) => ({ payment: p.left, planted: p.right })),
-    ambiguous: out.ambiguous.map((a) => ({ payment: a.left, planted: a.rights })),
-  };
 }
 
 /**
@@ -219,128 +188,50 @@ export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankM
   ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, planted.amount, planted.paid_on);
 }
 
-type ImportedPayment = {
-  line: CardCanonicalLine;
+/** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d). */
+export type PlantedPaymentPaired = {
+  line_id: number;
+  /** The bank's row was the planted line's own key (identical rendering): confirmed in place. */
+  same_key: boolean;
   merchant: string;
   date: string;
-  currency: string;
-  amount: number;
 };
 
-/** A line of this import that is a credit payment line, with its money in its own currency. */
-function importedPayment(line: CardCanonicalLine): ImportedPayment | null {
-  if (!isPaymentLikeCreditMerchant(line.merchant)) return null;
-  const date = line.transaction_date;
-  if (!date) return null;
-  // A credit in the line's own currency, whichever it is.
-  return line.amount < 0 ? { line, merchant: line.merchant, date, currency: line.currency, amount: -line.amount } : null;
-}
-
 /**
- * Pair the credit payment lines a (non-planting) card import brought with the account's planted
- * payment lines, and let the bank's line replace each one-to-one match (see the module comment).
- * Records the confirmations; the replaced planted lines are the card-line funnel's plan to apply.
+ * The planted payments a bank listing settled, after its rows are written: the planner restated
+ * each paired planted line with the bank's row (its id, flow and arrival kept), so the line is the
+ * bank's own now — its registration goes (a kept registration would pair again) and a manual
+ * payment is stamped confirmed. Nothing is deleted.
  */
-export function replacePlantedPaymentLinesFromImport(
+export function settlePlantedPaymentsOfListing(
   accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  batchKind: string
-): PlantedPaymentReplacementPlan {
-  const none = { result: EMPTY_MATCH, plan: EMPTY_CARD_LINE_PLAN };
-  if (isPlantingBatchKind(batchKind)) return none;
-  const planted = listPlantedPaymentLines(accountId);
-  if (planted.length === 0) return none;
-  const payments = statements.flatMap((st) => st.lines).map(importedPayment).filter((p): p is ImportedPayment => p != null);
-  if (payments.length === 0) return none;
-
-  const paired = pairPaymentsWithPlanted(payments, planted);
-  const plantedOf = new Map(paired.pairs.map((x) => [x.payment, x.planted]));
-  const ambiguousOf = new Map(paired.ambiguous.map((x) => [x.payment, x.planted]));
-
-  const result: PlantedPaymentMatchResult = { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null };
-  const toReplace: { planted: PlantedPaymentRow; bankLineId: number; payment: ImportedPayment }[] = [];
-  const toConfirm: { planted: PlantedPaymentRow; payment: ImportedPayment }[] = [];
-  // In the import's order, so the report reads as the listing does.
-  payments.forEach((p) => {
-    const several = ambiguousOf.get(p);
-    if (several) {
-      result.ambiguous.push({
-        bank_line_merchant: p.merchant,
-        bank_line_date: p.date,
-        amount: p.amount,
-        currency: p.currency,
-        planted_line_ids: several.map((r) => r.line_id),
-      });
-      return;
-    }
-    const row = plantedOf.get(p);
-    if (!row) return;
-    const stored = webPasteLineIdsForDedupeKey(accountId, p.line.document.dedupe_key ?? "");
-    const bankLines = stored.filter((id) => id !== row.line_id);
-    if (stored.includes(row.line_id) || bankLines.length === 0) {
-      // The bank's line is the planted line itself (identical rendering), or the import skipped
-      // it as the planted line's fuzzy twin: the planted line stays as the card's credit.
-      toConfirm.push({ planted: row, payment: p });
-      return;
-    }
-    if (bankLines.length > 1) {
-      result.ambiguous.push({
-        bank_line_merchant: p.merchant,
-        bank_line_date: p.date,
-        amount: p.amount,
-        currency: p.currency,
-        planted_line_ids: [row.line_id],
-      });
-      return;
-    }
-    toReplace.push({ planted: row, bankLineId: bankLines[0]!, payment: p });
-  });
-  if (toReplace.length === 0 && toConfirm.length === 0) return { result, plan: EMPTY_CARD_LINE_PLAN };
-
-  // Read the evidence date BEFORE the funnel deletes the planted lines, for the report.
-  result.removed_from_date = earliestPlantedDate(toReplace.map((r) => r.planted.line_id));
+  paired: readonly PlantedPaymentPaired[],
+  ambiguous: readonly PlantedPaymentAmbiguity[]
+): PlantedPaymentMatchResult {
+  const result: PlantedPaymentMatchResult = { replaced: [], confirmed_in_place: [], ambiguous: [...ambiguous] };
+  if (paired.length === 0) return result;
+  const planted = new Map(listPlantedPaymentLines(accountId).map((p) => [p.line_id, p]));
   const unregister = db.prepare(`DELETE FROM cc_planted_payment_lines WHERE line_id = ?`);
-  for (const r of toReplace) {
-    confirmManualPaymentForPlanted(r.planted, r.payment.merchant);
-    result.replaced.push({
-      planted_line_id: r.planted.line_id,
-      bank_line_id: r.bankLineId,
-      bank_line_merchant: r.payment.merchant,
-      bank_line_date: r.payment.date,
-      amount: r.planted.amount,
-      currency: r.planted.currency,
-      source: r.planted.source,
-    });
+  for (const p of paired) {
+    const row = planted.get(p.line_id);
+    if (!row) throw new Error(`Account ${accountId}: line ${p.line_id} was paired as a planted payment but is not registered`);
+    confirmManualPaymentForPlanted(row, p.merchant);
+    unregister.run(p.line_id);
+    if (p.same_key) {
+      result.confirmed_in_place.push({ planted_line_id: p.line_id, bank_line_merchant: p.merchant, amount: row.amount, currency: row.currency, source: row.source });
+    } else {
+      result.replaced.push({
+        planted_line_id: p.line_id,
+        bank_line_id: p.line_id,
+        bank_line_merchant: p.merchant,
+        bank_line_date: p.date,
+        amount: row.amount,
+        currency: row.currency,
+        source: row.source,
+      });
+    }
   }
-  for (const c of toConfirm) {
-    confirmManualPaymentForPlanted(c.planted, c.payment.merchant);
-    // The line is the bank's own now: nothing left to replace.
-    unregister.run(c.planted.line_id);
-    result.confirmed_in_place.push({
-      planted_line_id: c.planted.line_id,
-      bank_line_merchant: c.payment.merchant,
-      amount: c.planted.amount,
-      currency: c.planted.currency,
-      source: c.planted.source,
-    });
-  }
-  return {
-    result,
-    plan: {
-      deleteLineIds: toReplace.map((r) => r.planted.line_id),
-      carry: toReplace.map((r) => ({ fromLineId: r.planted.line_id, toLineId: r.bankLineId })),
-    },
-  };
-}
-
-function earliestPlantedDate(lineIds: readonly number[]): string | null {
-  let out: string | null = null;
-  const sel = db.prepare(`SELECT transaction_date FROM cc_statement_lines WHERE id = ?`);
-  for (const id of lineIds) {
-    const iso = normalizeTransactionDateIso((sel.get(id) as { transaction_date: string | null } | undefined)?.transaction_date ?? null);
-    if (iso && (out == null || iso < out)) out = iso;
-  }
-  return out;
+  return result;
 }
 
 /**

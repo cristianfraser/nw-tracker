@@ -81,10 +81,12 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
 }
 
 /**
- * Undoes a manual annulment: the row goes and the purchase is listed again in the open bucket,
- * through the same path a paste takes, so its expense key (and with it category, note, big group
- * and receipt) is the one the row stored, and the line takes the annulment's flow back. A `#dupN` twin is re-listed with its N siblings, which the
- * merge dedupes against the lines on file.
+ * Undoes a manual annulment: the purchase is listed again in the open bucket through the listing line
+ * planner, the path a paste takes (`insertLines` with `relistAnnulmentId`): the annulment is the
+ * row's purchase on file (pass 4b), so the row is written as a new line under the annulment's key —
+ * its expense key (and with it category, note, big group and receipt) the one the row stored — and
+ * the line takes the annulment's flow, arrival among it; then the annulment goes. A `#dupN` twin is
+ * re-listed with its N siblings, which stand on their lines on file (`held_by_line`: nothing restated).
  */
 export function undoManualAnnulledPurchase(accountId: number, annulId: number): void {
   const row = annulledPurchaseById(annulId);
@@ -110,17 +112,20 @@ export function undoManualAnnulledPurchase(accountId: number, annulId: number): 
   }
 
   cardLineWrite(accountId, `undoing annulled purchase ${annulId}`, () => {
-    deleteAnnulledPurchase(annulId);
     const stampsSinceSeq = maxFirstSeenSeq();
-    insertLines(accountId, { lines: Array.from({ length: dup + 1 }, () => ({ ...line })), errors: [] });
     const wanted = row.dedupe_key ?? base;
-    const back = db
-      .prepare(
-        `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.dedupe_key = ? AND s.source_kind IN ('listing_open', 'listing_other')`
-      )
-      .all(accountId, wanted) as { id: number }[];
-    if (back.length !== 1) throw new Error(`annulled purchase ${annulId}: ${back.length} bucket lines under «${wanted}» after re-listing`);
+    const res = insertLines(accountId, { lines: Array.from({ length: dup + 1 }, () => ({ ...line })), errors: [] }, "cc_web_paste", {
+      relistAnnulmentId: annulId,
+    });
+    const outcome = res.listing_plan_outcomes.find((o) => o.row_key === wanted);
+    const lineId = res.row_line_ids[wanted];
+    if (outcome?.kind !== "insert" || outcome.annulment_id !== annulId || lineId == null) {
+      throw new Error(
+        `annulled purchase ${annulId}: the listing planner did not re-list it as its own line (${outcome ? JSON.stringify(outcome) : "no outcome"}) — ` +
+          `another line on file stands for its row`
+      );
+    }
+    const back = [{ id: lineId }];
     const key = resolveCcExpensePurchaseKey(back[0]!.id);
     if (key !== row.purchase_key) {
       throw new Error(`annulled purchase ${annulId}: the re-listed line's expense key «${key}» differs from the stored «${row.purchase_key}»`);
@@ -137,5 +142,7 @@ export function undoManualAnnulledPurchase(accountId: number, annulId: number): 
         setFlowArrival(arriving, { kind: "before_stamps" });
       }
     }
+    // Last: the line holds the purchase's flow now.
+    deleteAnnulledPurchase(annulId);
   });
 }

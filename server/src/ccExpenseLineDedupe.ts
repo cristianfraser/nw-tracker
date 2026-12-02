@@ -18,13 +18,6 @@ export type CcExpenseLineForDedupe = {
   statement_date?: string;
 };
 
-const dbCheckDedupeKey = db.prepare(
-  `SELECT 1 AS o FROM cc_statement_lines l
-   JOIN cc_statements s ON s.id = l.statement_id
-   WHERE s.account_id = ? AND l.dedupe_key = ? AND l.dedupe_key IS NOT NULL AND l.dedupe_key != ''
-   LIMIT 1`
-);
-
 const dbFindLineByDedupeKey = db.prepare(
   `SELECT l.id, l.origin_card_last4 FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
@@ -214,16 +207,6 @@ export type CcLineDedupeScanOpts = {
    */
   excludeWebPasteSources?: boolean;
 };
-
-export function ccLineDedupeKeyExistsOnAccount(accountId: number, keys: readonly string[]): boolean {
-  if (keys.length === 0) return false;
-  for (const key of keys) {
-    if (!key) continue;
-    const row = dbCheckDedupeKey.get(accountId, key) as { o: number } | undefined;
-    if (row) return true;
-  }
-  return false;
-}
 
 export function findCcStatementLineIdByDedupeKey(
   accountId: number,

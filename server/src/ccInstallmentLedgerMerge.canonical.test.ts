@@ -57,7 +57,7 @@ describe("mergeInstallmentLedgerFromStatements canonical fingerprint", () => {
       },
     ] as ParsedRecord[];
 
-    mergeInstallmentLedgerFromStatements(master.id, parsedStatements(rows));
+    mergeInstallmentLedgerFromStatements(master.id, parsedStatements(rows), { keepManualPlanLines: false });
     const purchases = db
       .prepare(
         `SELECT id FROM cc_installment_purchases
@@ -95,7 +95,7 @@ describe("mergeInstallmentLedgerFromStatements canonical fingerprint", () => {
         parser_layout: "wide_master_installment",
       },
     ] as ParsedRecord[];
-    mergeInstallmentLedgerFromStatements(masterId, parsedStatements(rows));
+    mergeInstallmentLedgerFromStatements(masterId, parsedStatements(rows), { keepManualPlanLines: false });
     const purchase = db
       .prepare(`SELECT id FROM cc_installment_purchases WHERE account_id = ? AND merchant = 'VITEST MERGE CUOTA CERO'`)
       .get(masterId) as { id: number };

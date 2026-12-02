@@ -34,11 +34,11 @@ describe("the split writers share one same-split window", () => {
 describe("the matchers take their windows from the table", () => {
   const dir = path.resolve(__dirname, "..");
   const files = [
-    "ccOpenWebPastePdfReconcile", "ccTruncatedMerchantDedupe", "ccFeedMirror", "ccPaymentMirrors", "ccPlantedPayments",
+    "ccOpenWebPastePdfReconcile", "ccFeedMirror", "ccPaymentMirrors", "ccPlantedPayments",
     "ccRecurringPendingLines", "recurringPaymentMatch", "ccFacturadoFinancingAuto", "ccManualInstallmentStatementReconcile",
     "flowsDepositsReconciliation", "movementMirrorPairs", "mortgagePaymentCardMatch", "paymentProcessorReceipts",
     "merchantExpenseNotes", "utilityBillsApply", "realEstateExpenseMatching", "bankTransferNotices", "incomingWires",
-    "flowsCheckingGastos", "expenseDepositLinks", "ccCrossImportDedupe", "ccPlantedCharges",
+    "flowsCheckingGastos", "expenseDepositLinks", "ccCrossImportDedupe",
   ];
   const literalWindow = /\b(?:const|let)\s+[A-Za-z_]*(?:DAYS|DAY_GAP)[A-Za-z_]*\s*(?::\s*number\s*)?=\s*\d+\s*;/;
   it.each(files)("%s declares no day-window constant of its own", (f) => {

@@ -130,7 +130,15 @@ export type CardLinePlan = {
    * line's flow — arrival, category, note, big group, links — folds into its plan's
    * (`foldLineFlowOntoPlan`) before the line goes.
    */
-  foldOntoPlans?: readonly { fromLineId: number; planId: number }[];
+  foldOntoPlans?: readonly {
+    fromLineId: number;
+    planId: number;
+    /**
+     * The line stays on file as the plan's line (`foldLineFlowOntoPlan(…, { lineStays })`, as a
+     * conversion leaves it): a hand-made or feed plan over its listed purchase. Not deleted.
+     */
+    lineStays?: boolean;
+  }[];
 };
 
 export const EMPTY_CARD_LINE_PLAN: CardLinePlan = { deleteLineIds: [], carry: [] };

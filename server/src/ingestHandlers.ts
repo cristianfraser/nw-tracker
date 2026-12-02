@@ -102,6 +102,8 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
             ambiguous: a.listing_plan.ambiguous,
             nudges_skipped: a.listing_plan.nudges_skipped.map(({ row_key: _key, ...n }) => n),
             unpaired_line_ids: a.listing_plan.unpaired_line_ids,
+            folds: a.listing_plan.folds,
+            unproved_same_amount: a.listing_plan.unproved_same_amount.map((u) => ({ line_ids: u.line_ids })),
           }
         : null,
       planted_payments: {
@@ -121,6 +123,7 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
         ambiguous: a.planted_payments.ambiguous,
       },
       removed_by_mirror: a.mirror?.removed ?? null,
+      cupo_identity: a.cupo_identity,
     })),
     issuer_balances: result.bank_cupo,
   };

@@ -1,4 +1,3 @@
-import { ymCompare } from "./calendarMonth.js";
 import {
   billingMonthForPurchaseFromOpen,
   statementCloseDdMmYyyyForBillingMonth,
@@ -186,44 +185,6 @@ export type CcOpenBucketMoveResult = {
   /** Bucket months the moved lines came from. */
   from_billing_months: string[];
 };
-
-/**
- * Move open-bucket lines whose one-shot key the post-close card feed still lists into
- * `targetBillingMonth`'s bucket. After a close the feed («movimientos por facturar») lists only
- * the next facturación's rows — a line already filed under the closed month that the feed keeps
- * listing was NOT billed at that close (a close-day purchase, a pending authorization that settled
- * after it), so it follows the feed forward instead of being deleted with the closed cycle when the
- * statement arrives. Exact key match only (merchant + amount + date, `webPasteLineDedupeKey`);
- * statement lines never move.
- */
-export function moveOpenBucketLinesByDedupeKey(
-  accountId: number,
-  dedupeKeys: ReadonlySet<string>,
-  targetBillingMonth: string
-): CcOpenBucketMoveResult {
-  if (dedupeKeys.size === 0) return { moved: 0, from_billing_months: [] };
-  const meta = creditCardMasterMetaForAccount(accountId);
-  /** The target month's bucket per currency, created when a line of that currency moves in. */
-  const targetStmtIds = new Map<string, number>();
-  let moved = 0;
-  const from = new Set<string>();
-  for (const st of listCcStatementsForAccount(accountId)) {
-    const bucketBm = parseOpenWebPasteBillingMonth(st.source_pdf);
-    if (!bucketBm || ymCompare(bucketBm, targetBillingMonth) >= 0) continue;
-    for (const line of listCcStatementLinesForStatement(st.id)) {
-      if (!line.dedupe_key || !dedupeKeys.has(line.dedupe_key)) continue;
-      let targetStmtId = targetStmtIds.get(line.currency);
-      if (targetStmtId == null) {
-        targetStmtId = ensureOpenWebPasteStatementId(accountId, targetBillingMonth, meta.cardGroup, meta.cardLast4, line.currency);
-        targetStmtIds.set(line.currency, targetStmtId);
-      }
-      moveBucketLine(targetStmtId, line.currency, line);
-      moved += 1;
-      from.add(bucketBm);
-    }
-  }
-  return { moved, from_billing_months: [...from].sort() };
-}
 
 /** Move the given open-bucket lines into `targetBillingMonth`'s bucket of each line's currency (created on demand). */
 export function moveOpenBucketLinesToBillingMonth(

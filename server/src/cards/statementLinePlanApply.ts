@@ -464,9 +464,9 @@ function applyInSession(
       )
     );
   const beforeLedger = lineIds();
-  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements);
+  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements, { keepManualPlanLines: false });
   const manual = reconcileManualInstallmentPurchasesAfterStatementImport(accountId, statements);
-  const overlap = planOneShotLinesSupersededByInstallmentPurchases(accountId);
+  const overlap = planOneShotLinesSupersededByInstallmentPurchases(accountId, { keepManualPlanLines: false });
   const piecesDropped = [...ledger.pieces_dropped, ...applyCardLinePlanDetailed(accountId, overlap).pieces_dropped];
   const afterLedger = lineIds();
   const gone = [...beforeLedger].filter((id) => !afterLedger.has(id));
@@ -515,7 +515,7 @@ function applyInSession(
 
   relinkCcTraspasoDeudaLinksForAccount(accountId);
   const grocery = learnGroceryBranchesFromCardLines(accountId);
-  const bucket = runBucketPasses(accountId, statements, null);
+  const bucket = runBucketPasses(accountId);
   note(ledger.earliestNewPurchaseDate);
   if (dated.length > 0) noteCardLineEvidence(accountId, dated.reduce((a, b) => (b < a ? b : a)));
   noteCardLineFinancingLinks(accountId);
@@ -729,7 +729,6 @@ function importResult(
     additionalCardCategoriesApplied: 0,
     categoriesRestored: a?.categories_restored ?? 0,
     earliestInsertedTxDate: earliestInserted,
-    planted_same_purchase: [],
     retired_flows_taken_back: a?.retired_flows_taken_back ?? [],
     inserted_flows,
     skipped_flows,
@@ -746,11 +745,7 @@ function importResult(
     grocery_branch_learning: a?.grocery_branch_learning ?? { learned: [], ambiguous: [] },
     bucket: a?.bucket ?? {
       statements_not_coming: { settled: [], annulled: [], moved: [], folded_onto_plan: [], removed_without_pair: [] },
-      truncated_merchant_dedupe: [],
-      truncated_merchant_skipped: [],
       refused_plan_merges: [],
-      planted_payments: { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null },
-      recurring_pending: { replaced: [], ambiguous: [], removed_from_date: null },
     },
     keep_rows: {
       wrote: a != null,

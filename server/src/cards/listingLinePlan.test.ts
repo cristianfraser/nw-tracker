@@ -37,6 +37,7 @@ function row(
     type: opts.type ?? null,
     role: opts.role ?? (amount > 0 ? "charge" : "credit"),
     repeat: opts.repeat ?? false,
+    payment_like: false,
   };
 }
 
@@ -62,6 +63,7 @@ function fileLine(
     role: "charge",
     under_plan: false,
     installment: false,
+    planted_payment: null,
     ...opts,
   };
 }
@@ -77,6 +79,8 @@ function input(rows: ListingPlanRow[], lines: ListingPlanFileLine[], opts: Parti
     window_days: 4,
     planted_window: { daysBefore: 0, daysAfter: 3 },
     paste: false,
+    restates: true,
+    recurring_pending: null,
     ...opts,
   };
 }
@@ -318,5 +322,39 @@ describe("listing line planner", () => {
     // A line not on file.
     const ghost: ListingLinePlan = { ...plan, rows: [{ ...plan.rows[0]!, line_id: 99 } as ListingLinePlan["rows"][number], plan.rows[1]!] };
     expect(() => assertListingLinePlanInvariant(inp, ghost)).toThrow(/line 99, which is not on file/);
+  });
+
+  it("a planted payment the bank lists in its own wording: the planted line restated (pass 4d); a planting writer holds instead", () => {
+    const bankRow = { ...row("2026-11-21", "PAGO EN CAJA VITEST", -50_000), payment_like: true };
+    const planted = fileLine(91, "2026-11-20", "PAGO", -50_000, { role: "planted_payment", planted_payment: { currency: "clp", amount: 50_000, paid_on: "2026-11-20" } });
+    expect(outcomes(planListingLines(input([bankRow], [planted])))).toEqual(["restate:91:planted_payment"]);
+    // Two planted payments of the money on different days (not interchangeable): nothing pairs, reported.
+    const twin = { ...planted, id: 92, dedupe_key: "line-92", date: "2026-11-19", planted_payment: { currency: "clp", amount: 50_000, paid_on: "2026-11-19" } };
+    const amb = planListingLines(input([bankRow], [planted, twin]));
+    expect(outcomes(amb)).toEqual(["insert"]);
+    expect(amb.ambiguous).toEqual([{ pass: "planted_payment", row_keys: [bankRow.key], line_ids: [91, 92] }]);
+    // A writer that never restates (a receipt) holds a row a line on file stands for.
+    const held = planListingLines(input([row("2026-11-20", "CAFE VITEST", 3_500)], [fileLine(93, "2026-11-20", "CAFE VITEST LAS CONDES", 3_500)], { restates: false }));
+    expect(outcomes(held)).toEqual(["skip:held_by_line"]);
+  });
+
+  it("an automatic charge's pending listing (pass 4e): restated as the posted row, folded when both are on file, its row skipped", () => {
+    const fits = (p: { merchant: string | null }, s: { merchant: string | null }) => (p.merchant === "CONVENIO VITEST" && s.merchant === "SEGURO VITEST" ? "seguro" : null);
+    const pendingLine = fileLine(95, "2026-11-03", "CONVENIO VITEST", 21_000);
+    const posted = row("2026-11-07", "SEGURO VITEST", 21_000);
+    // The pending line on file, the posted row new: one line, restated.
+    const a = planListingLines(input([posted], [pendingLine], { recurring_pending: fits, proved_currencies: new Set() }));
+    expect(outcomes(a)).toEqual(["restate:95:recurring_pending"]);
+    // Both rows listed together, only the pending line on file: the posted row restates it, the pending row is skipped.
+    const pendingRow = row("2026-11-03", "CONVENIO VITEST", 21_000, { key: "line-95" });
+    const b = planListingLines(input([pendingRow, posted], [pendingLine], { recurring_pending: fits }));
+    expect(outcomes(b)).toEqual(["skip:recurring_pending", "restate:95:recurring_pending"]);
+    // Both on file as lines of their own: the pending line folds into the posted one.
+    const postedLine = fileLine(96, "2026-11-07", "SEGURO VITEST", 21_000);
+    const postedRow = row("2026-11-07", "SEGURO VITEST", 21_000, { key: "line-96" });
+    const c = planListingLines(input([pendingRow, postedRow], [pendingLine, postedLine], { recurring_pending: fits }));
+    expect(outcomes(c)).toEqual(["skip:recurring_pending", "restate:96:exact_key"]);
+    expect(c.folds).toEqual([{ from_line_id: 95, into_line_id: 96, entry: "seguro" }]);
+    expect(c.unpaired_line_ids).toEqual([]);
   });
 });

@@ -107,7 +107,7 @@ describe("same-statement twin installment purchases", () => {
       keyBase: "vitest-twin-feb",
       rowIds: ["vt-feb-b", "vt-feb-c", "vt-feb-a"],
     });
-    mergeInstallmentLedgerFromStatements(accountId, parsedStatements([...jan, ...feb]));
+    mergeInstallmentLedgerFromStatements(accountId, parsedStatements([...jan, ...feb]), { keepManualPlanLines: false });
 
     const plans = plansFor(accountId, merchant);
     expect(plans.map((p) => p.twin_index)).toEqual([0, 1, 2]);
@@ -121,7 +121,7 @@ describe("same-statement twin installment purchases", () => {
     ]);
 
     // An incremental import (only the newer statement) lands on the same three plans.
-    mergeInstallmentLedgerFromStatements(accountId, parsedStatements(feb));
+    mergeInstallmentLedgerFromStatements(accountId, parsedStatements(feb), { keepManualPlanLines: false });
     expect(plansFor(accountId, merchant).map((p) => p.id)).toEqual(plans.map((p) => p.id));
 
     // The ledger loader accepts the twins and schedules all three cuotas in every month.
@@ -159,7 +159,7 @@ describe("same-statement twin installment purchases", () => {
       keyBase: "vitest-twin-late-feb",
       rowIds: ["vt-late-feb-a", "vt-late-feb-b"],
     });
-    expect(() => mergeInstallmentLedgerFromStatements(accountId, parsedStatements([...jan, ...feb]))).toThrow(
+    expect(() => mergeInstallmentLedgerFromStatements(accountId, parsedStatements([...jan, ...feb]), { keepManualPlanLines: false })).toThrow(
       /Twin plans start on the same statement/
     );
     expect(plansFor(accountId, merchant)).toEqual([]);
@@ -176,7 +176,7 @@ describe("same-statement twin installment purchases", () => {
         cuota: 1,
         keyBase: "vitest-twin-mid-jan",
         rowIds: ["vt-mid-jan-a"],
-      })));
+      })), { keepManualPlanLines: false });
     const before = plansFor(accountId, merchant);
     expect(before).toHaveLength(1);
 
@@ -188,7 +188,7 @@ describe("same-statement twin installment purchases", () => {
       keyBase: "vitest-twin-mid-feb",
       rowIds: ["vt-mid-feb-a", "vt-mid-feb-b"],
     });
-    expect(() => mergeInstallmentLedgerFromStatements(accountId, parsedStatements(feb))).toThrow(
+    expect(() => mergeInstallmentLedgerFromStatements(accountId, parsedStatements(feb), { keepManualPlanLines: false })).toThrow(
       /Twin plans start on the same statement/
     );
     expect(plansFor(accountId, merchant)).toEqual(before);

@@ -18,7 +18,7 @@ import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { ledgerPlanCuotas, planRows, type CardPlanRow } from "./cards/purchases.js";
 import { noteCardLineEvidence, noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
-import { bucketLineMatchesFeedLine, listOpenBucketLines } from "./ccFeedCuotaPurchases.js";
+import { listOpenBucketLines } from "./ccFeedCuotaPurchases.js";
 import { merchantsSame } from "./cards/purchases.js";
 import { planPrepaymentRows } from "./ccPlanPrepaymentsRead.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
@@ -105,8 +105,8 @@ export function recordPlanPrepayments(
   accountId: number,
   lines: readonly CcListingLine[],
   matches: readonly Match[],
-  /** A planned listing's row → the line it was written on (`cards/listingLinePlan.ts`): the row's line, never re-matched. */
-  lineOfRow?: (line: CcListingLine) => number | null
+  /** The listing's row → the line it was written on (`cards/listingLinePlan.ts`): the row's line, never re-matched. */
+  lineOfRow: (line: CcListingLine) => number | null
 ): CcPlanPrepaymentPaired[] {
   const prepayments = lines.filter((l) => l.plan_prepayment);
   const credits = lines.filter((l) => l.credit_note);
@@ -116,14 +116,14 @@ export function recordPlanPrepayments(
     const bucket = listOpenBucketLines(accountId);
     const registered = () => planPrepaymentRows(accountId);
     const lineFor = (feed: CcListingLine, taken: Set<number>, sign: 1 | -1) => {
-      const id = lineOfRow ? lineOfRow(feed) : undefined;
+      const id = lineOfRow(feed);
       return bucket.find(
         (b) =>
           !taken.has(b.id) &&
           !b.installment_flag &&
           b.amount != null &&
           Math.sign(b.amount) === sign &&
-          (lineOfRow ? b.id === id : bucketLineMatchesFeedLine(b, feed, 0))
+          b.id === id
       );
     };
     const planById = new Map(planRows([accountId]).map((p) => [p.id, p]));

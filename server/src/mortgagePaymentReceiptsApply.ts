@@ -11,9 +11,9 @@
  * (`planBucketSettlement`: same merchant once BCI's « (T)» is stripped, same pesos, the same day),
  * restating it as its line. The card's own unbilled listing (`card.unbilled_movements`, the Lider site) shows
  * the same charge under its cut name («TOKU *METLIFE HIPOTE»), the same pesos, the same day: the
- * listing import skips it as the planted line's fuzzy twin (`oneShotLineFuzzyMatchExists`, the
- * installment stem rule: one name a prefix of the other), so the planted line stays the card's
- * one charge until the statement settles it. A charge, not a payment: it is not registered in
+ * listing line planner pairs the row with the planted line (`cards/listingLinePlan.ts` pass 4a, the
+ * cross-dedupe merchant rule: one name a prefix of the other) and skips it as its later listing, so
+ * the planted line stays the card's one charge until the statement settles it. A charge, not a payment: it is not registered in
  * `cc_planted_payment_lines`.
  */
 import type { MortgagePaymentReceiptApplyDetails, MortgagePaymentReceiptPayload } from "nw-tracker-contracts";

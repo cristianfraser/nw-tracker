@@ -121,15 +121,14 @@ export function createManualCcInstallmentPurchase(
       const dropped = foldLineFlowOntoPlan(accountId, opts.sourceLineId, purchaseId, { lineStays: true });
       if (dropped) sourceLinePiecesDropped.push(dropped);
     }
-    // Fuzzy cross-source dedupe (merchant + date + amount tolerance) is only appropriate
-    // when the caller has no exact source line — e.g. a hand-entered manual purchase that
-    // supersedes a previously imported one-shot line. A conversion names its line
-    // (`sourceLineId`) and keeps it, so a second same-merchant/same-day line is never
-    // collateral-deleted.
+    // A hand-entered plan over a purchase already listed: the earliest listed line stays on file
+    // as the plan's line (as a conversion leaves it), any other rendering of it folds and goes
+    // (`planOneShotLinesForInstallmentPurchase`). A conversion names its line (`sourceLineId`), so
+    // a second same-merchant/same-day line is never taken.
     let pieces_dropped: CardLinePiecesDropped[] = sourceLinePiecesDropped;
     if (opts?.removeSupersededOneShotLines !== false && opts?.sourceLineId == null) {
       const superseded = planOneShotLinesForInstallmentPurchase(accountId, purchaseId);
-      if ((opts?.piecesOnSupersededLines ?? "refuse") === "refuse" && superseded.deleteLineIds.some(cardLineHasPieces)) {
+      if ((opts?.piecesOnSupersededLines ?? "refuse") === "refuse" && (superseded.foldOntoPlans ?? []).some((f) => cardLineHasPieces(f.fromLineId))) {
         throw new InputError("a card line this plan replaces has pieces: remove them first (a cuota plan takes no pieces)");
       }
       pieces_dropped = applyCardLinePlanDetailed(accountId, superseded).pieces_dropped;

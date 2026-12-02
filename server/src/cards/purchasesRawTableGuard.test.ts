@@ -25,7 +25,6 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "ccStatementPdfUpload.ts": "raw: renames a plan's source on upload",
   "ccStatementLineDelete.ts": "raw: deletes a bucket line by id",
   "ccPlantedPayments.ts": "raw: replaces planted payment lines by id",
-  "ccPlantedCharges.ts": "raw: the planted charge lines a listing line may be the later listing of",
   "migrationHooks/ccPlantedCharges328.ts": "raw: migration 328 registers the planted charge lines already on file",
   "migrationHooks/statementFingerprint292.ts": "raw: migration 292 hook (re-derives stored fingerprints from the stored lines; was under cards/)",
   "migrationHooks/cardLineDates370.ts": "raw: migration 370 hook (checks the padded line days, re-states their evidence)",
@@ -41,10 +40,8 @@ const RAW_TABLE_READERS: Record<string, string> = {
   // Identity between arriving evidence and stored lines (F9 step 4 / F17).
   "ccExpenseLineDedupe.ts": "raw: import dedupe (exact and fuzzy twins)",
   "ccCrossImportDedupe.ts": "raw: import-time fuzzy line lookup and the superseded-line remover",
-  "ccTruncatedMerchantDedupe.ts": "raw: pending vs settled bucket lines",
   "flows/cardLineAdoption.ts": "raw: the line recogniser (parser_row_id, identity), adoption by a replacing line, line categories",
   "flows/flowAdoption.ts": "raw: a new line's document key and card → the flow retired with it (take-back on insert)",
-  "ccRecurringPendingLines.ts": "raw: pending listing under another name",
   "ccManualInstallmentStatementReconcile.ts": "raw: manual plan replaced by its statement twin",
   "cardStatementCrossCheck.ts": "raw: JSON vs ledger cross-check",
   "santanderStatementImport.ts": "raw: stale-echo and plan lookups by canonical_row_id",

@@ -20,7 +20,7 @@ import {
   type StatementChargeLike,
 } from "./ccAnnulmentWriters.js";
 import { listAnnulledPurchases, annulledPurchaseOwedEvents } from "./ccAnnulledPurchases.js";
-import { listOpenBucketLines } from "./ccFeedCuotaPurchases.js";
+import { bucketLinePurchaseIso, listOpenBucketLines } from "./ccFeedCuotaPurchases.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
 import { snapshotTables } from "./test/snapshotTables.js";
@@ -91,8 +91,24 @@ describe("planCupoGap", () => {
     voided = insertLine(bucket, "2026-09-10", "VITEST VOIDED STORE", 71_300);
   }
 
+  /** The row → line pairing the listing planner would hand over: each row on the line of its own facts. */
+  function rowLinesOf(feedLines: readonly CcListingLine[]): Map<CcListingLine, number> {
+    const taken = new Set<number>();
+    const out = new Map<CcListingLine, number>();
+    for (const f of feedLines) {
+      const hit = listOpenBucketLines(accountId).find(
+        (l) => !taken.has(l.id) && l.merchant === f.merchant && l.amount === f.amount && bucketLinePurchaseIso(l) === f.transaction_date
+      );
+      if (hit) {
+        taken.add(hit.id);
+        out.set(f, hit.id);
+      }
+    }
+    return out;
+  }
+
   const plan = (bankUsed: number, feedLines: CcListingLine[] = [feedLine("2026-09-03", "VITEST TIENDA", 10_000)], feedCloseIso: string | null = null) =>
-    planCupoGap(accountId, { currency: "clp", bankUsed, observedAt: OBSERVED, feedCloseIso, feedLines });
+    planCupoGap(accountId, { currency: "clp", bankUsed, observedAt: OBSERVED, feedCloseIso, feedLines, rowLines: rowLinesOf(feedLines) });
 
   const bucketIds = () => listOpenBucketLines(accountId).map((l) => l.id);
 
@@ -129,7 +145,7 @@ describe("planCupoGap", () => {
     // app − bank = 3.481.300 − 3.410.000.
     expect(r.report).toMatchObject({ bank_used: 3_410_000, app_owed: APP_OWED, residual_now: 71_300, residual_ref: null, reference: null, delta: null, outcome: "no_reference" });
     expect(r.toAnnul).toBeNull();
-    expect(r.toRemove).toBeNull();
+    expect(r.toFold).toBeNull();
   });
 
   it("reads no gap when the residual did not grow (equal, or the bank now above the app)", () => {
@@ -158,12 +174,12 @@ describe("planCupoGap", () => {
     const r = plan(AUG_CLP + 10_000);
     expect(r.report).toMatchObject({ residual_now: 71_300, residual_ref: 0, reference: "ok", delta: 71_300, candidates: 1, outcome: "annulled" });
     expect(r.toAnnul?.id).toBe(voided);
-    expect(r.toRemove).toBeNull();
+    expect(r.toFold).toBeNull();
     expect(bucketIds()).toEqual([tienda, voided]);
     expect(listAnnulledPurchases(accountId)).toEqual([]);
   });
 
-  it("removes rather than annuls a candidate the listing restated under another name", () => {
+  it("folds rather than annuls a candidate the listing restated under another name", () => {
     august();
     september();
     verdict("2026-09-19T12:00:00.000Z", "ok", 0);
@@ -172,9 +188,9 @@ describe("planCupoGap", () => {
     const bucket = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'import:web-paste%'`).get(accountId) as { id: number };
     const restated = insertLine(bucket.id, "2026-09-11", "OTRO NOMBRE SPA", 71_300);
     const r = plan(AUG_CLP + 10_000 + 71_300, [feedLine("2026-09-03", "VITEST TIENDA", 10_000), feedLine("2026-09-11", "OTRO NOMBRE SPA", 71_300)]);
-    expect(r.report).toMatchObject({ delta: 71_300, candidates: 1, outcome: "restatement_removed" });
-    expect(r.toRemove?.id).toBe(voided);
-    expect(r.carryOnto?.id).toBe(restated);
+    expect(r.report).toMatchObject({ delta: 71_300, candidates: 1, outcome: "restatement_folded" });
+    // The voided line is a second copy of the purchase the restating row's line stands for: folded into it.
+    expect(r.toFold).toEqual({ fromLineId: voided, intoLineId: restated });
     expect(r.toAnnul).toBeNull();
     expect(bucketIds()).toEqual([tienda, voided, restated]);
   });
@@ -190,7 +206,7 @@ describe("planCupoGap", () => {
     const r = plan(AUG_CLP + 10_000 + 71_300, [feedLine("2026-09-03", "VITEST TIENDA", 10_000), feedLine("2026-09-11", "OTRO NOMBRE SPA", 71_300)]);
     expect(r.report).toMatchObject({ candidates: 1, outcome: "annulled" });
     expect(r.toAnnul?.id).toBe(voided);
-    expect(r.carryOnto).toBeNull();
+    expect(r.toFold).toBeNull();
     expect(bucketIds()).toEqual([earlier, tienda, voided]);
   });
 
@@ -230,7 +246,7 @@ describe("planCupoGap", () => {
     const r = plan(APP_OWED);
     expect(r.report).toMatchObject({ app_owed: APP_OWED + 71_300, delta: 71_300, candidates: 2, outcome: "ambiguous" });
     expect(r.toAnnul).toBeNull();
-    expect(r.toRemove).toBeNull();
+    expect(r.toFold).toBeNull();
     expect(bucketIds()).toEqual([tienda, voided, twin]);
   });
 

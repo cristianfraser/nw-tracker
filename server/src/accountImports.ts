@@ -62,7 +62,8 @@ export async function importCcWebPaste(accountId: number, text: string) {
     accountId,
     webPasteLinesFromPastedListing(listing, creditCardMasterMetaForAccount(accountId).cardGroup),
     "cc_web_paste",
-    listing.listing_order ? { listingOrder: listing.listing_order } : undefined
+    // A hand paste: a row cut at 15 characters never restates a line holding the full name.
+    { paste: true, ...(listing.listing_order ? { listingOrder: listing.listing_order } : {}) }
   );
 }
 

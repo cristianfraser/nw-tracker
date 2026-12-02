@@ -1,8 +1,7 @@
 import { parsedStatements, type ParsedRecord } from "./test/parsedStatementRecords.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { importCcStatementsMerge } from "./ccStatementsImport.js";
-import { replaceStatementLines } from "./cards/lineWrites.js";
+import { insertLines, replaceStatementLines } from "./cards/lineWrites.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
@@ -169,6 +168,8 @@ describe("statement import: same-statement lines", () => {
 describe("statement import vs open web-paste bucket", () => {
   // A bucket line the statement bills is no duplicate of its line: the statement restates it, so
   // the purchase stays on its row and the statement's figures win.
+  const paste = (iso: string, merchant: string, clp: number) => ({ transaction_date: iso, merchant, currency: "clp", amount: clp, raw_line: merchant });
+
   function wipe(accountId: number): void {
     db.prepare(
       `DELETE FROM cc_statement_lines WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ?)`
@@ -181,17 +182,8 @@ describe("statement import vs open web-paste bucket", () => {
     if (accountId == null) return;
     wipe(accountId);
 
-    const paste = row({
-      source_pdf: "import:web-paste|open|2025-06|clp",
-      statement_date: "20/06/2025",
-      merchant: "TOKU *METLIFE HIPOTE",
-      amount_clp: "753333",
-      transaction_date: "11/06/2025",
-      statement_monto_facturado: "",
-      row_id: "wp-fuzzy-1",
-    });
-    const rPaste = importCcStatementsMerge(accountId, parsedStatements([paste]));
-    expect(rPaste.linesInserted).toBe(1);
+    const rPaste = insertLines(accountId, { lines: [paste("2025-06-11", "TOKU *METLIFE HIPOTE", 753_333)], errors: [] });
+    expect(rPaste.inserted).toBe(1);
 
     const pdf = row({
       source_pdf: "2025-06-23 estado de cuenta tarjeta 4141.pdf",
@@ -218,16 +210,7 @@ describe("statement import vs open web-paste bucket", () => {
     if (accountId == null) return;
     wipe(accountId);
 
-    const paste = row({
-      source_pdf: "import:web-paste|open|2025-06|clp",
-      statement_date: "20/06/2025",
-      merchant: "EXPRESS LYON, SANTIAGO",
-      amount_clp: "19310",
-      transaction_date: "06/06/2025",
-      statement_monto_facturado: "",
-      row_id: "wp-key-1",
-    });
-    importCcStatementsMerge(accountId, parsedStatements([paste]));
+    insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS LYON, SANTIAGO", 19_310)], errors: [] });
 
     const pdf = row({
       source_pdf: "2025-06-23 estado de cuenta tarjeta 4141.pdf",
@@ -264,18 +247,9 @@ describe("statement import vs open web-paste bucket", () => {
     });
     importStatements(accountId, parsedStatements([pdf]));
 
-    const paste = row({
-      source_pdf: "import:web-paste|open|2025-06|clp",
-      statement_date: "20/06/2025",
-      merchant: "EXPRESS LYON, SANTIAGO",
-      amount_clp: "19310",
-      transaction_date: "06/06/2025",
-      statement_monto_facturado: "",
-      row_id: "wp-rev-1",
-    });
-    const rPaste = importCcStatementsMerge(accountId, parsedStatements([paste]));
-    expect(rPaste.linesInserted).toBe(0);
-    expect(rPaste.linesSkippedDuplicate).toBe(1);
+    const rPaste = insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS LYON, SANTIAGO", 19_310)], errors: [] });
+    expect(rPaste.inserted).toBe(0);
+    expect(rPaste.skipped_duplicate).toBe(1);
   });
 });
 

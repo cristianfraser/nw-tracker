@@ -12,7 +12,7 @@ import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
-import { lastCardLineId, settleRelistedAnnulments } from "./ccAnnulmentWriters.js";
+import { settleRelistedAnnulments } from "./ccAnnulmentWriters.js";
 import { getFlowCategory } from "./flows/flowCategories.js";
 import { getFlowNote, setFlowNote } from "./flows/flowNotes.js";
 import { foldRetiredFlowOfDocumentInto } from "./flows/flowAdoption.js";
@@ -228,9 +228,10 @@ describe("annulled purchases: the writers", () => {
     ]);
   });
 
-  it("deletes a renamed restatement another row's line already stands for, and a re-settled pre-authorization", () => {
+  it("folds a renamed restatement into the line another row already stands for, and deletes a re-settled pre-authorization", () => {
     const sept = bucket();
     const voided = insertLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436);
+    const catId = overrideCategory(voided);
     const settled = insertLine(sept, "2026-09-07", "SEG AUTO VITEST", 29_436);
     const preAuth = insertLine(sept, "2026-09-08", "SUPERMERCADO VITEST", 10_000);
     const result = feed({
@@ -246,6 +247,9 @@ describe("annulled purchases: the writers", () => {
     expect(lineExists(voided)).toBe(false);
     expect(lineExists(preAuth)).toBe(false);
     expect(lineExists(settled)).toBe(true);
+    // The renamed restatement is a second copy of the settled row's purchase: folded into its line
+    // (what was filed on it follows), never deleted with a carry.
+    expect(db.prepare(`SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`).get(settled)).toEqual({ category_id: catId });
     expect(result.listing_plan?.restated).toEqual([]);
     expect(result.listing_plan?.inserted).toBe(1);
     expect(annulments()).toEqual([]);
@@ -305,9 +309,14 @@ describe("annulled purchases: the writers", () => {
 
   // ── the cupo gap ─────────────────────────────────────────────────────────────────────────────
 
-  /** A listing with no SALDO INICIAL (BCI's shape) and the bank's cupo; judged right after, as the nightly does. */
-  function noCloseFeed(lines: ReturnType<typeof listingLine>[], bankClp: number, observedAt: string) {
-    const result = feed({ lines, close: false, bankUsed: { clp: bankClp, usd: AUG_USD }, observedAt });
+  /**
+   * A listing with no SALDO INICIAL (BCI's shape) and the bank's cupo; judged right after, as the
+   * nightly does. `residual`: a stable difference the app does not model (BCI's cuota rounding), so
+   * the cupo identity does not hold and the listing proves nothing — the cupo gap's domain. With 0
+   * the identity (facturado + cuotas por facturar + listed rows = the bank's) proves it complete.
+   */
+  function noCloseFeed(lines: ReturnType<typeof listingLine>[], bankClp: number, observedAt: string, residual = 120) {
+    const result = feed({ lines, close: false, bankUsed: { clp: bankClp + residual, usd: AUG_USD + (residual === 0 ? 0 : 1) }, observedAt });
     judgeLatestBankCupoCapture({ issuer: "santander" });
     return result;
   }
@@ -331,7 +340,9 @@ describe("annulled purchases: the writers", () => {
     // Observation 2: the bank stopped counting 71.300 and its listing no longer shows it.
     const second = noCloseFeed([listingLine("2026-09-03", "VITEST TIENDA", 10_000)], AUG_CLP + 10_000, "2026-09-20T12:00:00.000Z");
     const clp = second.cupo_gap.find((g) => g.currency === "clp")!;
-    expect(clp).toMatchObject({ residual_now: 71_300, residual_ref: 0, reference: "ok", delta: 71_300, candidates: 1, outcome: "annulled" });
+    // The card carries 120 the app does not model: the reference is that difference, the gap moved 71.300.
+    expect(clp).toMatchObject({ residual_now: 71_180, residual_ref: -120, reference: "smallest", delta: 71_300, candidates: 1, outcome: "annulled" });
+    expect(second.cupo_identity.map((c) => [c.currency, c.holds])).toEqual([["clp", false], ["usd", false]]);
     expect(second.mirror).toBeNull();
     expect(lineExists(merc)).toBe(false);
     expect(annulments()).toHaveLength(1);
@@ -355,73 +366,98 @@ describe("annulled purchases: the writers", () => {
     expect(annulments()).toEqual([]);
   });
 
-  it("a receipt's line the bank lists under another name stays the row the app first saw (cupo gap)", () => {
-    const sept = bucket();
-    insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
-    noCloseFeed([listingLine("2026-09-03", "VITEST TIENDA", 10_000)], AUG_CLP + 10_000, "2026-09-20T01:00:00.000Z");
-    // Written from the store's receipt, before the bank counts the purchase.
-    const fromReceipt = insertLine(sept, "2026-09-19", "EXPRESS VITEST, SANTIAGO", 17_616);
-    recordCardLineFlowFirstSeen(fromReceipt, "2026-09-19");
-    const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(fromReceipt) as { flow_id: number }).flow_id;
+  /** A line written from a store receipt before the bank counts the purchase: its flow and arrival stamp. */
+  function receiptLine(sept: number, iso: string, clp: number) {
+    const id = insertLine(sept, iso, "EXPRESS VITEST, SANTIAGO", clp);
+    recordCardLineFlowFirstSeen(id, iso);
+    const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
     const arrival = flowArrival(flow);
     expect(arrival.kind).toBe("stamped");
+    return { id, flow, arrival };
+  }
 
-    // The bank counts it and lists it under the acquirer's legal name.
-    const second = noCloseFeed(
-      [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616)],
-      AUG_CLP + 10_000 + 17_616,
-      "2026-09-20T12:00:00.000Z"
-    );
-    expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 17_616, candidates: 1, outcome: "restatement_removed" });
-    expect(lineExists(fromReceipt)).toBe(false);
-    const kept = db
+  const linesOfAmount = (clp: number) =>
+    db
       .prepare(
-        `SELECT l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = 17616`
+        `SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+         WHERE s.account_id = ? AND l.amount = ?`
       )
-      .all(accountId) as { merchant: string; flow_id: number }[];
-    expect(kept).toEqual([{ merchant: "SUPERMERCADO PLAZA VITEST LTDA.", flow_id: flow }]);
-    expect(flowArrival(flow)).toEqual(arrival);
-    expect(annulments()).toEqual([]);
-  });
+      .all(accountId, clp) as { id: number; merchant: string; flow_id: number }[];
 
-  it("a receipt's line stays a restatement and carries its flow when the shop has an earlier purchase at another amount (cupo gap)", () => {
-    const sept = bucket();
-    insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
-    // An earlier purchase at the same shop, on file for days (its line predates the import below).
-    insertLine(sept, "2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000);
-    noCloseFeed(
-      [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000)],
-      AUG_CLP + 10_000 + 9_000,
-      "2026-09-20T01:00:00.000Z"
-    );
-    const fromReceipt = insertLine(sept, "2026-09-19", "EXPRESS VITEST, SANTIAGO", 17_000);
-    recordCardLineFlowFirstSeen(fromReceipt, "2026-09-19");
-    const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(fromReceipt) as { flow_id: number }).flow_id;
-    const arrival = flowArrival(flow);
-    expect(arrival.kind).toBe("stamped");
+  for (const proved of [true, false]) {
+    const residual = proved ? 0 : 120;
+    const how = proved ? "proved by the cupo identity: restated in place" : "unproved: folded by the cupo gap, its arrival kept";
 
-    const second = noCloseFeed(
-      [
-        listingLine("2026-09-03", "VITEST TIENDA", 10_000),
-        listingLine("2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000),
-        listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 17_000),
-      ],
-      AUG_CLP + 10_000 + 9_000 + 17_000,
-      "2026-09-20T12:00:00.000Z"
-    );
-    expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 17_000, candidates: 1, outcome: "restatement_removed" });
-    expect(lineExists(fromReceipt)).toBe(false);
-    const kept = db
-      .prepare(
-        `SELECT l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = 17000`
-      )
-      .all(accountId) as { merchant: string; flow_id: number }[];
-    expect(kept).toEqual([{ merchant: "SUPERMERCADO PLAZA VITEST LTDA.", flow_id: flow }]);
-    expect(flowArrival(flow)).toEqual(arrival);
-    expect(annulments()).toEqual([]);
-  });
+    it(`a receipt's line the bank lists under the acquirer's name stays the purchase the app first saw (${how})`, () => {
+      const sept = bucket();
+      insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
+      noCloseFeed([listingLine("2026-09-03", "VITEST TIENDA", 10_000)], AUG_CLP + 10_000, "2026-09-20T01:00:00.000Z", residual);
+      const receipt = receiptLine(sept, "2026-09-19", 17_616);
+
+      const second = noCloseFeed(
+        [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616)],
+        AUG_CLP + 10_000 + 17_616,
+        "2026-09-20T12:00:00.000Z",
+        residual
+      );
+      const kept = linesOfAmount(17_616);
+      expect(kept.map((l) => l.merchant)).toEqual(["SUPERMERCADO PLAZA VITEST LTDA."]);
+      expect(flowArrival(kept[0]!.flow_id)).toEqual(receipt.arrival);
+      if (proved) {
+        // The planner's cross-name pass: the receipt's line takes the bank's wording, its id and flow kept.
+        expect(kept[0]).toMatchObject({ id: receipt.id, flow_id: receipt.flow });
+        expect(second.listing_plan?.restated).toEqual([expect.objectContaining({ line_id: receipt.id, rule: "restatement" })]);
+        expect(second.cupo_gap).toEqual([]);
+        expect(second.cupo_identity.find((c) => c.currency === "clp")).toMatchObject({ holds: true, fault: false, diff_after: 0 });
+      } else {
+        // No merchant link and no proof: the row is written beside it (reported), then the cupo gap
+        // folds the receipt's line into the bank's, the earlier arrival winning.
+        expect(second.listing_plan?.unproved_same_amount).toEqual([{ row_key: expect.any(String), line_ids: [receipt.id] }]);
+        expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 17_616, candidates: 1, outcome: "restatement_folded" });
+        expect(lineExists(receipt.id)).toBe(false);
+      }
+      expect(annulments()).toEqual([]);
+    });
+
+    it(`a receipt's line stays the purchase when the shop has an earlier purchase at another amount in the listing (${how})`, () => {
+      const sept = bucket();
+      insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
+      // An earlier purchase at the same shop, on file for days (its line predates the import below).
+      const earlier = insertLine(sept, "2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000);
+      noCloseFeed(
+        [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000)],
+        AUG_CLP + 10_000 + 9_000,
+        "2026-09-20T01:00:00.000Z",
+        residual
+      );
+      const receipt = receiptLine(sept, "2026-09-19", 17_000);
+      const stampsBefore = (db.prepare(`SELECT COUNT(*) AS n FROM flow_first_seen`).get() as { n: number }).n;
+
+      const second = noCloseFeed(
+        [
+          listingLine("2026-09-03", "VITEST TIENDA", 10_000),
+          listingLine("2026-09-16", "EXPRESS VITEST, SANTIAGO", 9_000),
+          listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 17_000),
+        ],
+        AUG_CLP + 10_000 + 9_000 + 17_000,
+        "2026-09-20T12:00:00.000Z",
+        residual
+      );
+      expect(lineExists(earlier)).toBe(true);
+      const kept = linesOfAmount(17_000);
+      expect(kept.map((l) => l.merchant)).toEqual(["SUPERMERCADO PLAZA VITEST LTDA."]);
+      expect(flowArrival(kept[0]!.flow_id)).toEqual(receipt.arrival);
+      if (proved) {
+        expect(kept[0]).toMatchObject({ id: receipt.id, flow_id: receipt.flow });
+        // No new arrival: the purchase is the receipt's line.
+        expect((db.prepare(`SELECT COUNT(*) AS n FROM flow_first_seen`).get() as { n: number }).n).toBe(stampsBefore);
+        expect(second.inserted).toBe(0);
+      } else {
+        expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 17_000, candidates: 1, outcome: "restatement_folded" });
+      }
+      expect(annulments()).toEqual([]);
+    });
+  }
 
   // ── a listing that shows the purchase again ──────────────────────────────────────────────────
 
@@ -564,11 +600,10 @@ describe("annulled purchases: the writers", () => {
     const [annulment] = annulments();
     expect(annulment).toBeDefined();
     // The planner wrote the row on a line, which a bucket pass of the same write then removed.
-    const goneLineId = lastCardLineId() + 1_000;
+    const goneLineId = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM cc_statement_lines`).get() as { id: number }).id + 1_000;
     const settled = settleRelistedAnnulments(
       accountId,
       [{ annulment: annulment!, feedLine: webLine("2026-09-10", "VITEST GONE LINE", 6_000) }],
-      0,
       0,
       () => goneLineId
     );

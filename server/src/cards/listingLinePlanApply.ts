@@ -37,6 +37,10 @@ export type ListingLinePlanReport = {
    * first-cuota nudge cannot tell which plan the row is, so it skips the row.
    */
   nudges_skipped: { row_key: string; line_id: number; plan_ids: number[] }[];
+  /** Second copies of a row's line folded into it (an automatic charge's pending listing). */
+  folds: ListingLinePlan["folds"];
+  /** In an unproved currency: inserted rows beside unpaired lines of their amount under another name (reported only). */
+  unproved_same_amount: ListingLinePlan["unproved_same_amount"];
 };
 
 export function listingLinePlanReport(
@@ -56,6 +60,8 @@ export function listingLinePlanReport(
     unpaired_line_ids: plan.unpaired_line_ids,
     relisted_annulments: [],
     nudges_skipped: [...nudgesSkipped],
+    folds: plan.folds,
+    unproved_same_amount: plan.unproved_same_amount,
   };
   for (const o of plan.rows) {
     if ((o.kind === "insert" || o.kind === "skip") && o.annulment_id != null) {

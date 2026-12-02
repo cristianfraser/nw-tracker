@@ -137,63 +137,45 @@ export function createPlansForFeedCuotaPurchases(
   lines: readonly CcListingLine[],
   feedFile: string | null,
   /**
-   * A planned listing's row → the line it was written on (`cards/listingLinePlan.ts`), else null:
-   * the row's line is that one (never re-matched), and a plan is looked for by the row's facts only
-   * when the row has no line.
+   * The listing's row → the line it was written on (`cards/listingLinePlan.ts`), else null: the
+   * row's line is that one (never re-matched), and a plan is looked for by the row's facts only when
+   * the row has no line.
    */
-  lineOfRow?: (line: CcListingLine) => number | null
+  lineOfRow: (line: CcListingLine) => number | null
 ): CcFeedPlanCreated[] {
   return withCardLineSession(accountId, "feed cuota plans", () => createPlansInSession(accountId, lines, feedFile, lineOfRow));
 }
 
-/**
- * The row's own bucket line: the line the planner wrote it on, or (an unplanned listing) the
- * listing's notion of the same purchase (same day; identical rows are identical purchases, each
- * with its line). `covered`: its line is already under a plan.
- */
+/** The row's own bucket line: the line the planner wrote it on. `covered`: its line is already under a plan. */
 function rowBucketLine(
   accountId: number,
   line: CcListingLine,
-  used: Set<number>,
-  lineOfRow: ((line: CcListingLine) => number | null) | undefined
+  lineOfRow: (line: CcListingLine) => number | null
 ): { line: CcOpenBucketLine | null; covered: boolean } {
-  if (lineOfRow) {
-    const id = lineOfRow(line);
-    const own = id == null ? undefined : listOpenBucketLines(accountId).find((b) => b.id === id && !b.installment_flag);
-    if (!own) return { line: null, covered: false };
-    return own.under_plan ? { line: null, covered: true } : { line: own, covered: false };
-  }
-  const rowLines = listOpenBucketLines(accountId).filter(
-    (b) => !used.has(b.id) && !b.installment_flag && bucketLineMatchesFeedLine(b, line, 0)
-  );
-  const ownLine = rowLines.find((b) => !b.under_plan) ?? null;
-  if (rowLines.length > 0 && ownLine == null) {
-    used.add(rowLines[0]!.id);
-    return { line: null, covered: true };
-  }
-  return { line: ownLine, covered: false };
+  const id = lineOfRow(line);
+  const own = id == null ? undefined : listOpenBucketLines(accountId).find((b) => b.id === id && !b.installment_flag);
+  if (!own) return { line: null, covered: false };
+  return own.under_plan ? { line: null, covered: true } : { line: own, covered: false };
 }
 
 function createPlansInSession(
   accountId: number,
   lines: readonly CcListingLine[],
   feedFile: string | null,
-  lineOfRow: ((line: CcListingLine) => number | null) | undefined
+  lineOfRow: (line: CcListingLine) => number | null
 ): CcFeedPlanCreated[] {
   const created: CcFeedPlanCreated[] = [];
   const meta = creditCardMasterMetaForAccount(accountId);
-  const used = new Set<number>();
   for (const line of lines) {
     const cp = line.cuota_purchase;
     if (!cp || cp.cuota_count == null || line.currency !== "clp") continue; // convention-ok: Chilean cuota products bill in pesos only
     const principal = Math.abs(Math.round(line.amount));
     if (principal <= 0) continue;
     // A line already under a plan is covered.
-    const own = rowBucketLine(accountId, line, used, lineOfRow);
+    const own = rowBucketLine(accountId, line, lineOfRow);
     if (own.covered) continue;
     const ownLine = own.line;
     if (ownLine == null && findPlanForOneShotLine(accountId, line.merchant, line.transaction_date, principal, line.currency)) continue;
-    if (ownLine != null) used.add(ownLine.id);
     const firstDue = firstCuotaBillingMonth(
       ccIssuerSlugForMasterAccount(accountId),
       cp.kind,
@@ -238,15 +220,15 @@ function createPlansInSession(
 const updKind = db.prepare(`UPDATE cc_statement_lines SET cuota_purchase_kind = ? WHERE id = ?`);
 
 /**
- * Tag the bucket line of each feed cuota purchase no plan covers (count unknown). Same day only —
- * the purchase row keeps its date — and the first untagged match per row. A line under a plan (a
+ * Tag the bucket line of each feed cuota purchase no plan covers (count unknown): the line the
+ * listing line planner wrote its row on. A line under a plan (a
  * converted line stays on its plan's flow) is the plan's line and never tagged. Returns the tagged ids.
  */
 export function tagFeedCuotaPurchaseLines(
   accountId: number,
   lines: readonly CcListingLine[],
-  /** A planned listing's row → its line (`createPlansForFeedCuotaPurchases`): the tag lands on exactly that line. */
-  lineOfRow?: (line: CcListingLine) => number | null
+  /** The listing's row → its line (`createPlansForFeedCuotaPurchases`): the tag lands on exactly that line. */
+  lineOfRow: (line: CcListingLine) => number | null
 ): number[] {
   return withCardLineSession(accountId, "feed cuota tags", () => tagInSession(accountId, lines, lineOfRow));
 }
@@ -254,7 +236,7 @@ export function tagFeedCuotaPurchaseLines(
 function tagInSession(
   accountId: number,
   lines: readonly CcListingLine[],
-  lineOfRow: ((line: CcListingLine) => number | null) | undefined
+  lineOfRow: (line: CcListingLine) => number | null
 ): number[] {
   const typed = lines.filter((l) => l.cuota_purchase && l.currency === "clp"); // convention-ok: Chilean cuota products bill in pesos only
   if (typed.length === 0) return [];
@@ -262,16 +244,9 @@ function tagInSession(
   const used = new Set<number>();
   const tagged: number[] = [];
   for (const feed of typed) {
-    let hit: CcOpenBucketLine | undefined;
-    if (lineOfRow) {
-      // The row's own line, through the pairing: a plan is its line's (its flow), never its facts.
-      const id = lineOfRow(feed);
-      hit = id == null ? undefined : bucket.find((b) => b.id === id && !used.has(b.id) && !b.installment_flag && !b.under_plan);
-    } else {
-      const principal = Math.abs(Math.round(feed.amount));
-      if (findPlanForOneShotLine(accountId, feed.merchant, feed.transaction_date, principal, feed.currency)) continue;
-      hit = bucket.find((b) => !used.has(b.id) && !b.installment_flag && !b.under_plan && bucketLineMatchesFeedLine(b, feed, 0));
-    }
+    // The row's own line, through the pairing: a plan is its line's (its flow), never its facts.
+    const id = lineOfRow(feed);
+    const hit = id == null ? undefined : bucket.find((b) => b.id === id && !used.has(b.id) && !b.installment_flag && !b.under_plan);
     if (!hit) continue;
     used.add(hit.id);
     if (hit.cuota_purchase_kind === feed.cuota_purchase!.kind) continue;

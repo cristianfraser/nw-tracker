@@ -41,11 +41,15 @@ import {
   type CardCanonicalLine,
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
-import { noteCardLineEvidence, noteCardLineFinancingLinks, withCardLineSession, type CardLinePlan } from "./cards/lineWriteSession.js";
-import { planTruncatedMerchantDuplicateRemoval, type TruncatedMerchantDedupeSkipped } from "./ccTruncatedMerchantDedupe.js";
+import { noteCardLineEvidence, noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWriteSession.js";
 import { settleBucketsOfStatementsNotComing, type CcBucketsNotComingResult } from "./cards/bucketsNotComing.js";
-import { planRecurringPendingReplacement, type RecurringPendingResult } from "./ccRecurringPendingLines.js";
-import { replacePlantedPaymentLinesFromImport, type PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
+import type { RecurringPendingResult } from "./ccRecurringPendingLines.js";
+import {
+  settlePlantedPaymentsOfListing,
+  type PlantedPaymentAmbiguity,
+  type PlantedPaymentMatchResult,
+  type PlantedPaymentPaired,
+} from "./ccPlantedPayments.js";
 import type { ListingLinePlan, ListingLinePlanInput } from "./cards/listingLinePlan.js";
 import { assertListingLinePlanApplied } from "./cards/listingLinePlanApply.js";
 
@@ -258,16 +262,19 @@ export type CcInstallmentLedgerMergeResult = {
 
 export function mergeInstallmentLedgerFromStatements(
   accountId: number,
-  statements: readonly CardCanonicalStatement[]
+  statements: readonly CardCanonicalStatement[],
+  /** A listing write keeps a hand-made or feed plan's listed line as its line (`planOneShotLinesSupersededByInstallmentPurchases`). */
+  opts: { keepManualPlanLines: boolean }
 ): CcInstallmentLedgerMergeResult {
   return withCardLineSession(accountId, "installment ledger merge", () =>
-    mergeInstallmentLedgerInSession(accountId, statements)
+    mergeInstallmentLedgerInSession(accountId, statements, opts)
   );
 }
 
 function mergeInstallmentLedgerInSession(
   accountId: number,
-  statements: readonly CardCanonicalStatement[]
+  statements: readonly CardCanonicalStatement[],
+  opts: { keepManualPlanLines: boolean }
 ): CcInstallmentLedgerMergeResult {
   const byLoan = groupInstallmentLoanChains(statements);
 
@@ -503,7 +510,7 @@ function mergeInstallmentLedgerInSession(
   // The gap fill is the plans this merge wrote (created, or their cuotas re-read): a plan no
   // statement of this import touched keeps the payments it has.
   const gapFilled = backfillMissingInstallmentPaymentsForPlans([...touchedPlanIds]).inserted;
-  const { pieces_dropped } = applyCardLinePlanDetailed(accountId, planOneShotLinesSupersededByInstallmentPurchases(accountId));
+  const { pieces_dropped } = applyCardLinePlanDetailed(accountId, planOneShotLinesSupersededByInstallmentPurchases(accountId, opts));
   // The contract consumes cupo on its purchase date: the stamps written after it are stale.
   noteCardLineEvidence(accountId, earliestNewPurchaseDate);
 
@@ -534,57 +541,19 @@ export type CcAccountImportMergeResult = {
 export type CcBucketPassesResult = {
   /** Buckets of a currency whose statement is not coming, settled by the bucket rule (`cards/bucketsNotComing.ts`). */
   statements_not_coming: CcBucketsNotComingResult;
-  /** `shorter → fuller` pairs whose cut / pending re-listing was removed. */
-  truncated_merchant_dedupe: string[];
-  /** Pairs the dedupe matched but left alone (a cuota plan's line, a differing listing type), with why. */
-  truncated_merchant_skipped: TruncatedMerchantDedupeSkipped[];
-  /** Merges the overlap pass and the bucket passes refused because they would have put two cuota plans on one flow (also a notification). */
+  /** Merges the overlap pass refused because they would have put two cuota plans on one flow (also a notification). */
   refused_plan_merges: RefusedPlanMerge[];
-  planted_payments: PlantedPaymentMatchResult;
-  recurring_pending: RecurringPendingResult;
 };
 
 /**
- * The bucket passes, after every import's lines are on file (a statement's too): a bucket of a
- * currency whose statement is not coming, settled as its statement would (`cards/bucketsNotComing.ts`), the shorter
- * re-listing of a purchase the bucket also holds in full (`ccTruncatedMerchantDedupe.ts`), a planted
- * payment the bank's own line now lists (`ccPlantedPayments.ts`; only a listing import carries the
- * bank's line), an automatic payment's pending listing its posted line replaces
- * (`ccRecurringPendingLines.ts`). Each planner plans; the funnel's step applies.
+ * The bucket pass, after every import's lines are on file (a statement's too): a bucket of a
+ * currency whose statement is not coming, settled as its statement would (`cards/bucketsNotComing.ts`).
+ * The cut-name, planted-payment and recurring-pending passes are the listing line planner's now
+ * (`cards/listingLinePlan.ts`): a listing restates the line its row stands for before anything is
+ * written, and a statement settles its bucket by matching (`cards/statementLinePlan.ts`).
  */
-export function runBucketPasses(
-  accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  listingBatchKind: string | null,
-  /**
-   * `cutNamePass: false` for a planned listing (`cards/listingLinePlan.ts`): the planner already
-   * paired every cut or pending re-listing with its line, so no line is removed for a fuller twin.
-   */
-  opts: { cutNamePass: boolean } = { cutNamePass: true }
-): CcBucketPassesResult {
-  const statementsNotComing = settleBucketsOfStatementsNotComing(accountId);
-  const refused: RefusedPlanMerge[] = [];
-  const apply = (plan: CardLinePlan): void => {
-    refused.push(...applyCardLinePlanDetailed(accountId, plan).refused_plan_merges);
-  };
-  const truncated = opts.cutNamePass
-    ? planTruncatedMerchantDuplicateRemoval(accountId)
-    : { deleteLineIds: [], carry: [], removed_pairs: [], skipped: [] };
-  apply(truncated);
-  const planted = listingBatchKind
-    ? replacePlantedPaymentLinesFromImport(accountId, statements, listingBatchKind)
-    : { result: { replaced: [], confirmed_in_place: [], ambiguous: [], removed_from_date: null }, plan: { deleteLineIds: [], carry: [] } };
-  apply(planted.plan);
-  const recurring = planRecurringPendingReplacement(accountId);
-  apply(recurring.plan);
-  return {
-    statements_not_coming: statementsNotComing,
-    truncated_merchant_dedupe: truncated.removed_pairs,
-    truncated_merchant_skipped: truncated.skipped,
-    refused_plan_merges: refused,
-    planted_payments: planted.result,
-    recurring_pending: recurring.result,
-  };
+export function runBucketPasses(accountId: number): CcBucketPassesResult {
+  return { statements_not_coming: settleBucketsOfStatementsNotComing(accountId), refused_plan_merges: [] };
 }
 
 /** Merge statements + installment ledger + billing (HTTP imports). */
@@ -633,12 +602,18 @@ export function jsonStatementsSupersededByPdf(
   return { json_closes_superseded_by_pdf, supersededJsonStatementIds, supersededReplaceKeys };
 }
 
+/** What the listing write settled after its rows: planted payments and automatic charges' pending listings. */
+export type CcListingSettledResult = {
+  planted_payments: PlantedPaymentMatchResult;
+  recurring_pending: RecurringPendingResult;
+};
+
 /**
- * A listing's lines (paste, feed, planted line, a receipt's line) into the card's open buckets, then
- * the plan ledger, the bucket repair and the bucket passes, as one card-line write. A listing never
- * replaces a line on file: a line it lists again is a duplicate it skips, and a line its passes
- * remove names the line that replaces it (`CardLinePlan.carry`). Statements import as a plan applied
- * (`importStatementDocuments`).
+ * A listing's lines (paste, feed, planted line, a receipt's line) into the card's open buckets, as
+ * the listing line plan says (`cards/listingLinePlan.ts`: each row restated onto the line on file it
+ * stands for, inserted, or skipped by name), then the plan's folds, the planted payments it settled,
+ * the plan ledger, the bucket repair and the bucket pass, as one card-line write. Statements import
+ * as a plan applied (`importStatementDocuments`).
  */
 export function mergeListingStatements(
   accountId: number,
@@ -648,41 +623,59 @@ export function mergeListingStatements(
     listingBatchKind: string;
     /** The order it prints its lines in (`listingOrder.ts`). */
     listingOrder?: ListingOrder;
-    /**
-     * The listing line plan (`cards/listingLinePlan.ts`) with its input: the rows are restated,
-     * inserted or skipped as planned, the plan is held to what was written, and the cut-name pass
-     * does not run.
-     */
-    listingPlan?: { input: ListingLinePlanInput; plan: ListingLinePlan };
+    /** The listing line plan with its input: the rows are written as planned and the plan is held to what was written. */
+    listingPlan: { input: ListingLinePlanInput; plan: ListingLinePlan };
   }
-): CcAccountImportMergeResult {
+): CcAccountImportMergeResult & { settled: CcListingSettledResult } {
   return withCardLineSession(accountId, "this listing import", () => mergeInSession(accountId, statements, opts));
 }
 
 function mergeInSession(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
-  opts: { listingBatchKind: string; listingOrder?: ListingOrder; listingPlan?: { input: ListingLinePlanInput; plan: ListingLinePlan } }
-): CcAccountImportMergeResult {
+  opts: { listingBatchKind: string; listingOrder?: ListingOrder; listingPlan: { input: ListingLinePlanInput; plan: ListingLinePlan } }
+): CcAccountImportMergeResult & { settled: CcListingSettledResult } {
   // All writes in the card-line write's one transaction, so a mid-merge error leaves no partial
   // state and a retry is a true no-op.
+  const { input, plan } = opts.listingPlan;
   const statementsResult = importCcStatementsMerge(accountId, statements, {
     listingBatchKind: opts.listingBatchKind,
     ...(opts.listingOrder ? { listingOrder: opts.listingOrder } : {}),
-    ...(opts.listingPlan ? { listingPlan: new Map(opts.listingPlan.plan.rows.map((o) => [o.row_key, o])) } : {}),
+    listingPlan: new Map(plan.rows.map((o) => [o.row_key, o])),
   });
   // The plan again, against what the apply wrote (row side, line side): a violation throws inside
   // the card-line write, so nothing is written.
-  if (opts.listingPlan) assertListingLinePlanApplied(accountId, opts.listingPlan.input, opts.listingPlan.plan, statementsResult.row_line_ids);
+  assertListingLinePlanApplied(accountId, input, plan, statementsResult.row_line_ids);
+  // The second copies of a row's line (an automatic charge's pending listing): folded into it, the
+  // earlier arrival's assignments winning.
+  const foldApplied = applyCardLinePlanDetailed(accountId, {
+    deleteLineIds: [],
+    carry: [],
+    fold: plan.folds.map((f) => ({ fromLineId: f.from_line_id, intoLineId: f.into_line_id })),
+  });
+  const settled: CcListingSettledResult = {
+    planted_payments: settlePlantedPaymentsOfListing(accountId, plantedPaymentsPairedByPlan(input, plan), plantedPaymentAmbiguities(input, plan)),
+    recurring_pending: {
+      replaced: plan.recurring.map((r) => ({
+        entry: r.entry,
+        pending_line_id: r.pending_line_id,
+        posted_line_id: r.outcome === "row_skipped" ? statementsResult.row_line_ids.get(r.posted_row_key) ?? null : r.outcome === "restated" ? r.pending_line_id : plan.folds.find((f) => f.from_line_id === r.pending_line_id)!.into_line_id,
+        outcome: r.outcome,
+      })),
+      ambiguous: plan.ambiguous
+        .filter((a) => a.pass === "recurring_pending")
+        .map((a) => `rows ${a.row_keys.join(", ")} / lines ${a.line_ids.join(", ") || "none"}: more than one pending/posted pairing`),
+    },
+  };
   // A statement for a close the card feed already observed must bill exactly the feed's
   // SALDO INICIAL on the same date. Throws inside the transaction, so a disagreeing import writes nothing.
   assertFeedClosesMatchStatements(accountId);
   // Two different statements of one currency closing in one billing month would merge into one
   // facturación (one close dropped). Throws inside the transaction, so nothing is written.
   assertOneStatementPerFacturacion(listCcStatementsForAccount(accountId), `Account ${accountId}`);
-  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements);
+  const ledger = mergeInstallmentLedgerFromStatements(accountId, statements, { keepManualPlanLines: true });
   const manual_installment_reconcile = reconcileManualInstallmentPurchasesAfterStatementImport(accountId, statements);
-  const overlap = planOneShotLinesSupersededByInstallmentPurchases(accountId);
+  const overlap = planOneShotLinesSupersededByInstallmentPurchases(accountId, { keepManualPlanLines: true });
   const overlapApplied = applyCardLinePlanDetailed(accountId, overlap);
   const web_paste_repair = repairMisplacedOpenWebPasteBuckets(accountId);
   relinkCcTraspasoDeudaLinksForAccount(accountId);
@@ -690,8 +683,11 @@ function mergeInSession(
   // bank's own line for its day and pesos — which this write may have just landed. Pairing it here
   // teaches the branch's merchant string, so the next receipt at that store writes its own line.
   const grocery_branch_learning = learnGroceryBranchesFromCardLines(accountId);
-  const bucketPasses = runBucketPasses(accountId, statements, opts.listingBatchKind, { cutNamePass: opts.listingPlan == null });
-  const bucket = { ...bucketPasses, refused_plan_merges: [...overlapApplied.refused_plan_merges, ...bucketPasses.refused_plan_merges] };
+  const bucketPasses = runBucketPasses(accountId);
+  const bucket = {
+    ...bucketPasses,
+    refused_plan_merges: [...foldApplied.refused_plan_merges, ...overlapApplied.refused_plan_merges, ...bucketPasses.refused_plan_merges],
+  };
   // Whatever this import added for past days invalidates the frozen daily stamps written after
   // it — a paste of last week's purchases must show up on those days, not as today's move.
   noteCardLineEvidence(accountId, earliestIso(statementsResult.earliestInsertedTxDate, ledger.earliestNewPurchaseDate));
@@ -706,7 +702,33 @@ function mergeInSession(
     web_paste_repair,
     grocery_branch_learning,
     bucket,
+    settled,
   };
+}
+
+/** The planted payment lines a bank listing's rows were restated onto (pass 1 by key, or 4d by its wording). */
+function plantedPaymentsPairedByPlan(input: ListingLinePlanInput, plan: ListingLinePlan): PlantedPaymentPaired[] {
+  if (!input.restates) return [];
+  const lineById = new Map(input.lines.map((l) => [l.id, l]));
+  const rowByKey = new Map(input.rows.map((r) => [r.key, r]));
+  return plan.rows.flatMap((o) => {
+    if (o.kind !== "restate" || lineById.get(o.line_id)?.role !== "planted_payment") return [];
+    const r = rowByKey.get(o.row_key)!;
+    return [{ line_id: o.line_id, same_key: o.rule === "exact_key", merchant: r.merchant, date: r.date }];
+  });
+}
+
+/** Bank payment rows that fit several planted payments (or one fitting several rows): nothing paired, reported. */
+function plantedPaymentAmbiguities(input: ListingLinePlanInput, plan: ListingLinePlan): PlantedPaymentAmbiguity[] {
+  const rowByKey = new Map(input.rows.map((r) => [r.key, r]));
+  return plan.ambiguous
+    .filter((a) => a.pass === "planted_payment")
+    .flatMap((a) =>
+      a.row_keys.map((k) => {
+        const r = rowByKey.get(k)!;
+        return { bank_line_merchant: r.merchant, bank_line_date: r.date, amount: -r.amount, currency: r.currency, planted_line_ids: a.line_ids };
+      })
+    );
 }
 
 /** The ledger statement keys a set of statements names (`card_group\tsource_pdf\tstatement_date`). */

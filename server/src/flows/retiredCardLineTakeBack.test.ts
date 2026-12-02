@@ -8,7 +8,8 @@ import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
 import { setFlowNote } from "./flowNotes.js";
 import { flowArrival, maxFirstSeenSeq } from "./flowFirstSeen.js";
 import { markAnnulledPurchaseManually, undoManualAnnulledPurchase } from "../ccAnnulledPurchaseManual.js";
-import { findRelistedAnnulments, lastCardLineId, settleRelistedAnnulments } from "../ccAnnulmentWriters.js";
+import { settleRelistedAnnulments, type CcRelistedAnnulmentPending } from "../ccAnnulmentWriters.js";
+import { annulledPurchaseById } from "../ccAnnulledPurchases.js";
 import type { CcListingLine } from "../ccWebPasteParse.js";
 import { expenseKeyParts } from "./flowKeyResolve.js";
 
@@ -18,6 +19,22 @@ import { expenseKeyParts } from "./flowKeyResolve.js";
  */
 const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
 afterAll(() => restoreDerivedCardState());
+
+
+/** The annulments a listing's planner paired with its rows (pass 4b), and the line each row was written on. */
+function relisted(result: ReturnType<typeof insertLines>, lines: readonly CcListingLine[]) {
+  const pairs = result.listing_plan?.relisted_annulments ?? [];
+  const pending: CcRelistedAnnulmentPending[] = pairs.map((p) => {
+    const annulment = annulledPurchaseById(p.annulment_id);
+    if (!annulment) throw new Error(`annulment ${p.annulment_id} is not on file`);
+    return { annulment, feedLine: lines[0]! };
+  });
+  const lineOf = (p: CcRelistedAnnulmentPending) => {
+    const pair = pairs.find((x) => x.annulment_id === p.annulment.id);
+    return pair ? (result.row_line_ids[pair.row_key] ?? null) : null;
+  };
+  return { pending, lineOf };
+}
 
 describe("a card line takes back the flow retired with its document", () => {
   let accountId = 0;
@@ -199,14 +216,13 @@ describe("a card line takes back the flow retired with its document", () => {
 
     const lines = [row("VITEST TAKEBACK RELIST", 2_220)];
     cardLineWrite(accountId, "vitest: a listing re-lists the purchase", () => {
-      const pending = findRelistedAnnulments(accountId, lines);
-      const lastLineIdBefore = lastCardLineId();
       const since = maxFirstSeenSeq();
       const result = insertLines(accountId, { lines, errors: [] });
       expect(result.retired_flows_taken_back).toEqual([
         expect.objectContaining({ status: "refused", reason: expect.stringMatching(/annulled purchase/) }),
       ]);
-      expect(settleRelistedAnnulments(accountId, pending, lastLineIdBefore, since)).toEqual([expect.objectContaining({ outcome: "line" })]);
+      const { pending, lineOf } = relisted(result, lines);
+      expect(settleRelistedAnnulments(accountId, pending, since, lineOf)).toEqual([expect.objectContaining({ outcome: "line" })]);
     });
     const [listed] = lineIds("VITEST TAKEBACK RELIST");
     expect(flowOf(listed!)).toBe(annulment.flow_id);
@@ -283,12 +299,11 @@ describe("an annulment whose flow is gone (recorded before migration 380)", () =
     flowlessAnnulment("VITEST FLOWLESS RELIST", 4_440);
     const lines = [row("VITEST FLOWLESS RELIST", 4_440)];
     cardLineWrite(accountId, "vitest: a listing re-lists the purchase", () => {
-      const pending = findRelistedAnnulments(accountId, lines);
-      expect(pending).toHaveLength(1);
-      const lastLineIdBefore = lastCardLineId();
       const since = maxFirstSeenSeq();
-      insertLines(accountId, { lines, errors: [] });
-      expect(settleRelistedAnnulments(accountId, pending, lastLineIdBefore, since)).toEqual([
+      const result = insertLines(accountId, { lines, errors: [] });
+      const { pending, lineOf } = relisted(result, lines);
+      expect(pending).toHaveLength(1);
+      expect(settleRelistedAnnulments(accountId, pending, since, lineOf)).toEqual([
         expect.objectContaining({ outcome: "line" }),
       ]);
     });

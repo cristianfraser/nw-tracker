@@ -47,8 +47,8 @@ afterAll(() => {
   clearAggregationCache();
 });
 
-function feed(date: string, merchant: string, amount: number) {
-  const line = listingLineFromCardListingLine({
+function row(date: string, merchant: string, amount: number) {
+  return listingLineFromCardListingLine({
     date,
     merchant,
     currency: "clp",
@@ -56,7 +56,14 @@ function feed(date: string, merchant: string, amount: number) {
     raw_text: `${date} ${merchant} ${amount}`,
     holder: "titular",
   });
-  return importCcListingLines(master, { lines: [line], errors: [] }, "cc_santander_fetch");
+}
+
+function feedRows(rows: ReturnType<typeof row>[]) {
+  return importCcListingLines(master, { lines: rows, errors: [] }, "cc_santander_fetch");
+}
+
+function feed(date: string, merchant: string, amount: number) {
+  return feedRows([row(date, merchant, amount)]);
 }
 
 function linesNamed(merchant: string): number {
@@ -69,17 +76,64 @@ function linesNamed(merchant: string): number {
   ).n;
 }
 
+function lineIdsNamed(merchant: string, amount: number): number[] {
+  return (
+    db
+      .prepare(
+        `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = ? AND l.amount = ? ORDER BY l.id`
+      )
+      .all(master, merchant, amount) as { id: number }[]
+  ).map((r) => r.id);
+}
+
 describe("replaceRecurringPendingLines", () => {
-  it("the posted line replaces the pending listing of the same pesos; another amount stays", () => {
+  it("the posted row restates the pending listing of the same pesos in place; another amount stays", () => {
     const pesos = Math.round(0.5 * ufProjector().ufOn(posted));
     feed(pending, "VITEST CONVENIO", pesos);
     feed(pending, "VITEST CONVENIO", pesos + 3_000);
     expect(linesNamed("VITEST CONVENIO")).toBe(2);
+    const [pendingLine] = lineIdsNamed("VITEST CONVENIO", pesos);
     const r = feed(posted, "VITEST SEGURO", pesos);
-    expect(r.recurring_pending?.replaced).toHaveLength(1);
-    expect(r.recurring_pending?.replaced[0]).toMatchObject({ entry: NAME, amount_clp: pesos, pending_on: pending });
+    expect(r.recurring_pending?.replaced).toEqual([{ entry: NAME, pending_line_id: pendingLine, posted_line_id: pendingLine, outcome: "restated" }]);
+    expect(r.inserted).toBe(0);
     expect(linesNamed("VITEST CONVENIO")).toBe(1);
+    // One line, the pending one under the posted wording: its id (and flow, arrival) kept.
+    expect(lineIdsNamed("VITEST SEGURO", pesos)).toEqual([pendingLine]);
+    // The next listing of the posted row is the same line again.
+    expect(feed(posted, "VITEST SEGURO", pesos).inserted).toBe(0);
     expect(linesNamed("VITEST SEGURO")).toBe(1);
+  });
+
+  it("both rows listed together are one purchase: the pending line restated as the posted row, the pending row skipped", () => {
+    const posted3 = chileCalendarAddDays(today, -3);
+    const pending3 = chileCalendarAddDays(today, -7);
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted3)) + 1;
+    feed(pending3, "VITEST CONVENIO", pesos);
+    const [pendingLine] = lineIdsNamed("VITEST CONVENIO", pesos);
+    const r = feedRows([row(pending3, "VITEST CONVENIO", pesos), row(posted3, "VITEST SEGURO", pesos)]);
+    expect(r.recurring_pending?.replaced).toEqual([expect.objectContaining({ pending_line_id: pendingLine, outcome: "restated" })]);
+    expect(r.listing_plan?.skipped).toEqual([expect.objectContaining({ reason: "recurring_pending" })]);
+    expect(lineIdsNamed("VITEST CONVENIO", pesos)).toEqual([]);
+    expect(lineIdsNamed("VITEST SEGURO", pesos)).toEqual([pendingLine]);
+  });
+
+  it("both on file as lines of their own: the pending line folds into the posted one", () => {
+    const posted4 = chileCalendarAddDays(today, -1);
+    const pending4 = chileCalendarAddDays(today, -4);
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted4)) + 2;
+    // A paste wrote both before either was settled (the planner's rule did not run between them).
+    importCcListingLines(master, { lines: [row(pending4, "VITEST CONVENIO", pesos)], errors: [] }, "cc_web_paste");
+    db.prepare(`DELETE FROM recurring_payment_patterns WHERE pattern = 'VITEST SEGURO'`).run();
+    importCcListingLines(master, { lines: [row(posted4, "VITEST SEGURO", pesos)], errors: [] }, "cc_web_paste");
+    const entry = (db.prepare(`SELECT id FROM recurring_payments WHERE name = ?`).get(NAME) as { id: number }).id;
+    db.prepare(`INSERT INTO recurring_payment_patterns (recurring_payment_id, pattern) VALUES (?, 'VITEST SEGURO')`).run(entry);
+    const [pendingLine] = lineIdsNamed("VITEST CONVENIO", pesos);
+    const [postedLine] = lineIdsNamed("VITEST SEGURO", pesos);
+    const r = feedRows([row(pending4, "VITEST CONVENIO", pesos), row(posted4, "VITEST SEGURO", pesos)]);
+    expect(r.recurring_pending?.replaced).toEqual([{ entry: NAME, pending_line_id: pendingLine, posted_line_id: postedLine, outcome: "folded" }]);
+    expect(r.listing_plan?.folds).toEqual([{ from_line_id: pendingLine, into_line_id: postedLine, entry: NAME }]);
+    expect(lineIdsNamed("VITEST CONVENIO", pesos)).toEqual([]);
+    expect(lineIdsNamed("VITEST SEGURO", pesos)).toEqual([postedLine]);
   });
 
   it("a pending listing converted to cuotas is its plan's purchase: the posted line does not replace it", () => {

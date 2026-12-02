@@ -2,7 +2,7 @@
 
 Status: plan, written 2026-12-01 against `main` 9b2ca46c, reviewed once (corrections folded in).
 Waves 0 and 0b built (02159291, a33889d9, cfc4770d); wave 1 built for the Santander feed (see
-«Wave 1 as built» below). Follows `docs/reimport-identity-audit.md` (2026-11-26), which moved card
+«Wave 1 as built» below); wave 2 built: every listing writer plans (see «Wave 2 as built»). Follows `docs/reimport-identity-audit.md` (2026-11-26), which moved card
 **statements** to «plan, then restate in place» (`cards/statementLinePlan.ts`) and left card
 **listings** on insert-then-clean-up.
 
@@ -435,6 +435,97 @@ path for batch kind `cc_santander_fetch` only. Where the code differs from the d
 **Wave 2** — every other `insertLines` writer through the planner: the Lider BCI listing with its cupo
 proof, hand pastes, receipts, planted payments, recurring pending, the manual annulment undo; plan
 supersede keeps hand and feed plans' lines.
+
+**Wave 2 as built (2026-12-02).** `insertLines` always plans (`loadListingLinePlanInput` →
+`planListingLines` → `mergeListingStatements`); `importCcStatementsMerge` requires the plan and writes
+exactly what it says. Where the code differs from the design above, and why:
+
+- *Who restates.* A bank listing (the card feeds, a hand paste) restates the line a row stands for.
+  A planting source (`cc_lider_boleta`, `cc_lender_receipt`, `cc_santander_receipt`,
+  `cc_manual_payment`, `cc_financing_payment`) and an annulment undone by hand never restate:
+  the planner input's `restates: false` turns every pairing with a line on file into a
+  `held_by_line` skip (the bank's wording and raw text stay; the receipt or the payment writes
+  nothing, as the old dedupe and fuzzy skips did). They pair no planted payment and no recurring
+  pending listing (those are the bank's listing's to settle). Their fuzzy reach is the planner's
+  passes (4-day reworded window), wider than the old same-day fuzzy skip: a receipt for a second,
+  different purchase at the same branch and amount within 4 days of a bank line is held by that
+  line. Accepted: the bank's listing has the same exposure and the cupo check would flag it.
+- *The Lider BCI listing's proof* (`ccListingCupoIdentity.ts`): for a card with no feed close on
+  record, per currency the bank reported a cupo in, `facturado + installment_remainder` of
+  `ccOwedByCurrency` on the capture's Chile day (the cupo check's terms) + every listed row (to the
+  coin) must equal the site's cupo utilizado. The window start is the app's latest close
+  (`ccOwedByCurrency.close_iso`: a statement close, or a provisional/announced one whose facturado the
+  identity read — the plan's «latest statement close», widened to the close the identity itself
+  used). After the write, every proved currency is read again against the app (`ccOwedTotalIn`);
+  a difference is reported as `cupo_identity[].fault` (result, contract detail, the Lider importer's
+  log), never thrown. A capture with no bank cupo proves nothing (no `ccOwedByCurrency` read). A
+  listing that re-lists a plan's cuota purchase at its principal while the plan's remainder is on
+  file fails the identity (counted twice) and proves nothing: conservative.
+- *Planted charge* (pass 4a): stays as planted, the bank's row a `planted_charge` skip (the wave-1
+  rule, unchanged). `grocery_branch_learning` and the read-time receipt pairing
+  (`groceryReceiptCardCharges.ts`: by day and pesos, merchant only as a tie-break) are untouched.
+  **A receipt under the acquirer's name**: in a proved currency pass 5 restates the planted line with
+  the bank's wording (id, flow, arrival kept; the next listing then holds it by exact key, so an
+  unproved hour never duplicates it). In an unproved currency nothing matches without a merchant
+  link: the row is inserted and reported (`listing_plan.unproved_same_amount`); when the bank's cupo
+  is in hand and the gap moved by exactly that line since it last agreed, the cupo gap folds the
+  planted line into the bank's (`restatement_folded`: the receipt's assignments and arrival win, the
+  surviving line id is the bank row's). Without a cupo reference both lines stay until the statement
+  settles the bucket.
+- *Planted payment* (pass 4d, `plantedPaymentFits`): restated with the bank's row; after the write
+  `settlePlantedPaymentsOfListing` drops its registration and confirms a manual payment.
+  `replaced[].bank_line_id` is the planted line's own id now. Exact-key pairs report as
+  `confirmed_in_place`. Interchangeable planted lines (same day and money) pair in order, not
+  ambiguous.
+- *Recurring pending* (pass 4e, `recurringPendingRule` over `recurringPendingFits`): runs in proved
+  and unproved currencies, only for bank listings. Pending side: an in-window plain charge line
+  (free, or held by its own row's exact key) or a new row; posted side: a row (free, or on its own
+  line by key); `mutual_unique`. Outcomes: the posted row restates the pending line (`restated`); both
+  on file as lines → the pending line folds into the posted row's line after the rows are written
+  (`ListingLinePlan.folds`, `foldCardLineFlowInto`, `folded`); a pending row listed beside its posted
+  row is a `recurring_pending` skip (`row_skipped` when no pending line existed). The bucket pass
+  `planRecurringPendingReplacement` is gone, so a statement import no longer runs it (its bucket
+  settlement handles the pending line by matching).
+- *Manual annulment undo*: the planner input lists only that annulment (`onlyAnnulmentId`); the row
+  must come out `insert` with that annulment (pass 4b), else the undo throws (a user action, never
+  the hourly path). The annulment row is deleted after its flow is handed over (no longer before
+  the insert), so the take-back never sees the flow as free.
+- *Plan supersede.* `planOneShotLinesSupersededByInstallmentPurchases(…, { keepManualPlanLines })`
+  and `planOneShotLinesForInstallmentPurchase`: a hand-made or feed plan (`source = 'manual'`) with no
+  line of its own keeps its earliest superseded line as its line (`foldOntoPlans[].lineStays`, as a
+  conversion); other renderings fold and go. Listing writes and hand-entered plans pass `true`;
+  **statement imports pass `false`** (the statement planner's own superseded set,
+  `statementLinePlan.ts`, removes those lines and the apply asserts exactly that set is gone — keeping
+  a line there would need the statement planner to treat it as a plan's line through its bucket
+  settlement; left as is).
+- *Mirror and cupo gap.* A restatement one row stands for folds into that row's line (`plan.fold`,
+  `CardLinePlan.carry` empty on every listing path). The cupo gap keeps `toAnnul`, gains `toFold`
+  (`restatement_folded`); a restatement two rows could stand for or a re-settlement writes nothing
+  (`restatement_left`, reported) — before, it deleted the line. The mirror still deletes a
+  re-settlement and an ambiguous restatement (the wave-1 rule, unchanged).
+- *Retired.* `importCcStatementsMerge`'s dedupe-key, plan-overlap, fuzzy and planted-charge-absorber
+  branches (`ccLineDedupeKeyExistsOnAccount`, `shouldSkipOneShotStatementImport`,
+  `oneShotLineFuzzyMatchExists/Id`, `plantedChargeAbsorber`/`absorberForPlanted`); the bucket passes
+  for cut names (`planTruncatedMerchantDuplicate*`, `isTruncatedMerchantOf`, windows
+  `truncated_merchant` / `pending_authorization`), planted payments
+  (`replacePlantedPaymentLinesFromImport`, `pairPaymentsWithPlanted`) and recurring pending — for
+  statement imports too: a statement settles its bucket by matching and folds several rows of one
+  charge (`statementLinePlan.ts`), so nothing needed them; `runBucketPasses` is only the
+  statements-not-coming pass and lost its options (`cutNamePass` is gone). The feed close's
+  move-forward (`moveOpenBucketLinesByDedupeKey`), `findRelistedAnnulments`, `lastCardLineId`, and the
+  fact-matching fallbacks of `pairBucketWithFeed`, `createPlansForFeedCuotaPurchases`,
+  `tagFeedCuotaPurchaseLines`, `recordPlanPrepayments` and `settleRelistedAnnulments` (the row → line
+  map is required). Kept for statements: `fuzzyDuplicateScanCovers`, `oneShotFuzzyMatchAmong`,
+  `patchCcLineOriginCardOnDedupeHit`; `isPendingAuthorizationOf` and `listingType` for the planner.
+- *Stored key.* A listing row is stored under its own key (pesos as listed, any other currency in its
+  smallest coin): a euro line used to be stored under the computed key of its truncated amount; such
+  a line on file is still found by that key (pass 1 reads every key) and restated under the row's.
+
+**Left for wave 3:** the docs (`.claude/rules/cards.md` «Listings never replace a row», the truncated
+merchant section, «Feed mirror», «Annulled card purchases» cupo-gap carry, planted payments
+«replaces it», «Pending listings under another name» in the upcoming-payments bullet;
+`.claude/rules/ingest-sources.md` `card.unbilled_movements` and the Lider listing;
+`docs/reimport-identity-audit.md` «Paths that keep identity»).
 
 **Wave 3** — docs: `.claude/rules/cards.md` («Listings never replace a row» → «Listings restate the
 rows on file»; the truncated-merchant section rewritten), `.claude/rules/ingest-sources.md`

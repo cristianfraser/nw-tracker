@@ -49,22 +49,6 @@ export const MATCH_WINDOWS = {
     amount: "exact",
     note: "merchant also has to match; the bucket line may be dated a day off the statement's",
   },
-  truncated_merchant: {
-    anchor: "fuller listing",
-    candidate: "listing cut at the web table's width",
-    ...sym(4),
-    unit: "days",
-    amount: "exact",
-    note: "the settled row may be restated a few days after the authorization",
-  },
-  pending_authorization: {
-    anchor: "settled row",
-    candidate: "pending authorization under a shorter name",
-    ...sym(0),
-    unit: "days",
-    amount: "exact",
-    note: "the feed keeps the date when it settles",
-  },
   feed_mirror: {
     anchor: "card feed row",
     candidate: "bucket line the feed no longer lists",

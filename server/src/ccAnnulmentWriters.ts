@@ -12,13 +12,12 @@ import { daysBetweenIso } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
 import type { CardLinePlan } from "./cards/lineWriteSession.js";
-import { merchantsMatchForCrossDedupe, merchantsSame } from "./cards/purchases.js";
+import { merchantsMatchForCrossDedupe } from "./cards/purchases.js";
 import {
   bucketLineMatchesFeedLine,
   bucketLinePurchaseIso,
   listingLineAmount,
   listingLineCurrency,
-  listOpenBucketLines,
   type CcOpenBucketLine,
   type ListingCurrency,
 } from "./ccFeedCuotaPurchases.js";
@@ -31,11 +30,9 @@ import {
 import {
   annulOpenBucketLines,
   deleteAnnulledPurchase,
-  listAnnulledPurchases,
   type CcAnnulledPurchase,
 } from "./ccAnnulledPurchases.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
-import { pairOneToOne } from "./matching/pairing.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { adoptFlow, flowExists } from "./flows/flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flows/flowIdentity.js";
@@ -106,53 +103,14 @@ export type CcRelistedAnnulment = {
 /** An annulment a listing shows again, waiting for the lines the listing writes ({@link settleRelistedAnnulments}). */
 export type CcRelistedAnnulmentPending = { annulment: CcAnnulledPurchase; feedLine: CcListingLine };
 
-/**
- * The bank listed an annulled purchase again (it had voided it, then re-authorized the same
- * charge). Only listing rows no existing bucket line accounts for count (a twin purchase that is
- * still listed must not undo the annulment of its voided sibling), each annulment is matched by at
- * most one row, and the match is the importer's own: same currency and amount, a matching merchant,
- * the dates within `MATCH_WINDOWS.feed_mirror`. Writes nothing: call BEFORE the listing's lines are
- * inserted (it reads the bucket as it was), then {@link settleRelistedAnnulments} after.
- */
-export function findRelistedAnnulments(accountId: number, feedLines: readonly CcListingLine[]): CcRelistedAnnulmentPending[] {
-  const annulled = listAnnulledPurchases(accountId);
-  if (annulled.length === 0 || feedLines.length === 0) return [];
-  const window = MATCH_WINDOWS.feed_mirror.daysAfter;
-  let free: readonly CcListingLine[] = feedLines;
-  for (const maxDayGap of [0, window]) {
-    free = pairOneToOne(listOpenBucketLines(accountId), free, {
-      strategy: "first",
-      accepts: (line, f) => bucketLineMatchesFeedLine(line, f, maxDayGap),
-    }).unclaimed;
-  }
-  const pass = pairOneToOne(annulled, free, {
-    strategy: "first",
-    accepts: (a, f) =>
-      a.currency === f.currency &&
-      sameCoin(a.amount, Math.abs(f.amount), f.currency) &&
-      Math.abs(daysBetweenIso(a.purchase_date, f.transaction_date)) <= window &&
-      merchantsSame(a.merchant, f.merchant),
-  });
-  return pass.pairs.map(({ left, right }) => ({ annulment: left, feedLine: right }));
-}
-
-/** The card's newest line id: the lines a listing writes after it are newer (`settleRelistedAnnulments`). */
-export function lastCardLineId(): number {
-  return (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM cc_statement_lines`).get() as { id: number }).id;
-}
-
 type LineFacts = { id: number; transaction_date: string | null; posting_date: string | null; merchant: string | null; currency: string; amount: number | null; flow_id: number | null };
 
-const selLinesOfKinds = (kinds: "listing" | "statement") =>
-  db.prepare<[number, number]>(
-    `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
-     FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-     WHERE s.account_id = ? AND l.id > ? AND l.installment_flag = 0
-       AND s.source_kind ${kinds === "listing" ? "IN" : "NOT IN"} ('listing_open', 'listing_other')
-     ORDER BY l.id`
-  );
-const selWrittenListingLines = selLinesOfKinds("listing");
-const selStatementLines = selLinesOfKinds("statement");
+const selStatementLines = db.prepare<[number]>(
+  `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
+   FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+   WHERE s.account_id = ? AND l.installment_flag = 0 AND s.source_kind NOT IN ('listing_open', 'listing_other')
+   ORDER BY l.id`
+);
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
 const selLineFacts = db.prepare<[number, number]>(
   `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
@@ -163,9 +121,8 @@ const selLineFacts = db.prepare<[number, number]>(
  * After the listing's lines are written, each re-listed purchase is handed to the row that now
  * stands for it, which takes the annulment's flow (the purchase the app first saw: its arrival,
  * category, note, big group), and only then does the annulment go:
- *  - the new listing line (id above `lastLineIdBefore`) written from its listing row — same
- *    currency, amount, merchant and day; one line per annulment and one annulment per line
- *    (`mutual_unique`) — takes it, the line's own flow folding in, the line's key answering for it;
+ *  - the new listing line the planner wrote its row on (pass 4b: same currency, amount, merchant
+ *    and day, one to one) takes it, the line's own flow folding in, the line's key answering for it;
  *  - else, when the row was skipped as a cuota plan's purchase, the one plan it matches (a peso
  *    one-shot of the plan's day, its principal or one cuota, `planMatchesOneShotLine`) takes it,
  *    folded into the flow the plan's lines read (its `installment-h:` key) — never an annulment
@@ -181,37 +138,25 @@ const selLineFacts = db.prepare<[number, number]>(
 export function settleRelistedAnnulments(
   accountId: number,
   pending: readonly CcRelistedAnnulmentPending[],
-  lastLineIdBefore: number,
   stampsSinceSeq: number,
   /**
-   * A planned listing (`cards/listingLinePlan.ts`): the line the planner wrote each re-listed
+   * The line the listing line planner (`cards/listingLinePlan.ts`, pass 4b) wrote each re-listed
    * purchase's row on, else null (the row was skipped: a plan or a statement line stands for it).
    * The pairing is the planner's, never re-matched. A line a later pass of the write removed (the
-   * bucket passes run before this) stands for nothing: the annulment is left standing and reported.
+   * bucket pass runs before this) stands for nothing: the annulment is left standing and reported.
    */
-  lineOfPending?: (p: CcRelistedAnnulmentPending) => number | null
+  lineOfPending: (p: CcRelistedAnnulmentPending) => number | null
 ): CcRelistedAnnulment[] {
   if (pending.length === 0) return [];
   const window = MATCH_WINDOWS.feed_mirror.daysAfter;
   const lineOf = new Map<CcRelistedAnnulmentPending, LineFacts>();
-  const ambiguous = new Set<CcRelistedAnnulmentPending>();
   const lineGone = new Map<CcRelistedAnnulmentPending, number>();
-  if (lineOfPending) {
-    for (const p of pending) {
-      const id = lineOfPending(p);
-      if (id == null) continue;
-      const line = selLineFacts.get(id, accountId) as LineFacts | undefined;
-      if (line) lineOf.set(p, line);
-      else lineGone.set(p, id);
-    }
-  } else {
-    const written = selWrittenListingLines.all(accountId, lastLineIdBefore) as LineFacts[];
-    const pass = pairOneToOne(pending, written, {
-      strategy: "mutual_unique",
-      accepts: (p, line) => bucketLineMatchesFeedLine(line, p.feedLine, 0),
-    });
-    for (const pr of pass.pairs) lineOf.set(pr.left, pr.right);
-    for (const x of pass.ambiguous) ambiguous.add(x.left);
+  for (const p of pending) {
+    const id = lineOfPending(p);
+    if (id == null) continue;
+    const line = selLineFacts.get(id, accountId) as LineFacts | undefined;
+    if (line) lineOf.set(p, line);
+    else lineGone.set(p, id);
   }
   const claimed = new Set([...lineOf.values()].map((l) => l.id));
   let plans: CardPlanForMatching[] | null = null;
@@ -222,7 +167,6 @@ export function settleRelistedAnnulments(
       if (outcome !== "left_standing") deleteAnnulledPurchase(a.id);
       return { annulled_purchase_id: a.id, merchant: a.merchant, amount: a.amount, currency: a.currency, purchase_date: a.purchase_date, outcome, row_id: rowId, reason };
     };
-    if (ambiguous.has(p)) return report("left_standing", null, "several new lines fit it, or it and another re-listed purchase fit one line");
     const gone = lineGone.get(p);
     if (gone != null) return report("left_standing", null, `the listing wrote its row on line ${gone}, which a later pass of the write removed`);
     const line = lineOf.get(p);
@@ -260,7 +204,7 @@ export function settleRelistedAnnulments(
         return report("plan", plan.id, null);
       }
     }
-    statementLines ??= selStatementLines.all(accountId, 0) as LineFacts[];
+    statementLines ??= selStatementLines.all(accountId) as LineFacts[];
     const onStatement = statementLines.filter((l) => !claimed.has(l.id) && bucketLineMatchesFeedLine(l, f, window));
     if (onStatement.length > 1) return report("left_standing", null, `${onStatement.length} statement lines match its listing row`);
     if (onStatement.length === 1) {

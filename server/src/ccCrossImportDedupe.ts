@@ -1,7 +1,6 @@
 import { putFlowCategory } from "./flows/flowCategories.js";
 import {
   findOneShotLinesOfPlan,
-  findPlanForOneShotLine,
   merchantsMatchForCrossDedupe,
   oneShotLinesSupersededByPlans,
   purchaseDateIsoFromLine,
@@ -45,26 +44,8 @@ export const upsertUniqueCat = {
 
 export { purchaseAmountsMatch };
 
-export function shouldSkipOneShotStatementImport(
-  accountId: number,
-  merchant: string | null,
-  purchaseDateIso: string | null,
-  amount: number,
-  /** The line's currency: only a plan in it stands for the line. */
-  currency: string
-): boolean {
-  return findPlanForOneShotLine(accountId, merchant, purchaseDateIso, amount, currency) != null;
-}
-
-const dbOneShotCandidates = db.prepare<[number, string, number]>(
-  `SELECT l.id, l.merchant, l.transaction_date, l.posting_date
-   FROM cc_statement_lines l
-   JOIN cc_statements s ON s.id = l.statement_id
-   WHERE s.account_id = ? AND l.installment_flag = 0 AND l.currency = ? AND l.amount = ?`
-);
-
 /**
- * The currencies the truncated-merchant fuzzy scan reads: peso lines only (the national
+ * The currencies the statement planner's fuzzy duplicate scan reads: peso lines only (the national
  * listings' cut merchant names, which it catches); a line in any other currency is never a fuzzy
  * duplicate.
  */
@@ -73,53 +54,9 @@ export function fuzzyDuplicateScanCovers(currency: string): boolean {
 }
 
 /**
- * Returns true when an existing one-shot line has the same date, the same amount in the same
- * currency ({@link fuzzyDuplicateScanCovers}), and a
- * fuzzy-matching merchant — catches re-imports where the bank truncated the merchant name.
- * `excludeLineIds`: the lines this import has written into the same statement. Two lines one
- * statement prints are two charges, so a line written from it a moment ago is never the same
- * purchase: «CASTANO 890» and «CASTANO LAS CONDES 890» of 08/09/2017 are both on the 22/09/2017
- * ·0274 statement, which only adds up with both. A line already on file (a re-import of the
- * statement) still counts.
- */
-export function oneShotLineFuzzyMatchExists(
-  accountId: number,
-  merchant: string | null,
-  purchaseDateIso: string | null,
-  amount: number,
-  currency: string,
-  opts?: { excludeLineIds?: ReadonlySet<number> }
-): boolean {
-  return oneShotLineFuzzyMatchId(accountId, merchant, purchaseDateIso, amount, currency, opts) != null;
-}
-
-/**
- * {@link oneShotLineFuzzyMatchExists}, returning the matched line's id so the caller can claim it
- * (one stored line stands for at most one incoming row): `excludeLineIds` also carries the lines
- * already claimed or held by another row's exact key.
- */
-export function oneShotLineFuzzyMatchId(
-  accountId: number,
-  merchant: string | null,
-  purchaseDateIso: string | null,
-  amount: number,
-  currency: string,
-  opts?: { excludeLineIds?: ReadonlySet<number> }
-): number | null {
-  if (!purchaseDateIso || !fuzzyDuplicateScanCovers(currency) || amount <= 0) return null;
-  const rows = dbOneShotCandidates.all(accountId, currency, amount) as {
-    id: number;
-    merchant: string | null;
-    transaction_date: string | null;
-    posting_date: string | null;
-  }[];
-  return oneShotFuzzyMatchAmong(rows, merchant, purchaseDateIso, opts?.excludeLineIds)?.id ?? null;
-}
-
-/**
  * The first of `candidates` (one-shot lines of the same amount and currency, in id order) that is the same
- * purchase by {@link oneShotLineFuzzyMatchExists}'s rule: the same purchase day and a fuzzy-matching
- * merchant. Pure.
+ * purchase: the same purchase day and a fuzzy-matching merchant (the statement planner's fuzzy
+ * duplicate, `cards/statementLinePlan.ts`). Pure.
  */
 export function oneShotFuzzyMatchAmong<L extends { id: number; merchant: string | null; transaction_date: string | null; posting_date: string | null }>(
   candidates: readonly L[],
@@ -359,7 +296,7 @@ export function applyCardLinePlanDetailed(
   replaceCardLines(carry);
   const pieces_dropped: CardLinePiecesDropped[] = [];
   for (const a of foldOntoPlans) {
-    const dropped = foldLineFlowOntoPlan(accountId, a.fromLineId, a.planId);
+    const dropped = foldLineFlowOntoPlan(accountId, a.fromLineId, a.planId, a.lineStays ? { lineStays: true } : undefined);
     if (dropped) pieces_dropped.push(dropped);
   }
   let n = 0;
@@ -513,17 +450,41 @@ export function cardLineHasPieces(lineId: number): boolean {
 }
 
 /**
- * The one-shot lines a plan supersedes (the line its purchase was listed as): a plan for each. The
- * lines are the funnel's to delete, and each line's flow folds into its plan's
- * ({@link foldLineFlowOntoPlan}: the purchase arrived when it was first listed, and what was filed
- * on it stays). A line a plan was converted from (the one-shot line on the plan's flow) stays:
- * the plan overlays it.
+ * The one-shot lines a plan supersedes (the line its purchase was listed as): a plan for each. Each
+ * line's flow folds into its plan's ({@link foldLineFlowOntoPlan}: the purchase arrived when it was
+ * first listed, and what was filed on it stays). A line a plan was converted from (the one-shot line
+ * on the plan's flow) stays: the plan overlays it.
+ *
+ * `keepManualPlanLines` (a listing write; docs/listing-restate-plan.md «Wave 2 as built»): a plan not
+ * from a statement (hand-made, feed) with no line of its own keeps its earliest superseded line on
+ * file as its line, as a conversion does (`lineStays`); the others fold and go. A statement import
+ * folds every superseded line (a statement plan's row is synthetic by design, and the statement
+ * settles its own bucket lines).
  */
-export function planOneShotLinesSupersededByInstallmentPurchases(accountId: number): CcCrossImportDedupePlan {
-  const sourceLineByPlan = sourceLinesOfPlans(accountId);
+export function planOneShotLinesSupersededByInstallmentPurchases(
+  accountId: number,
+  opts: { keepManualPlanLines: boolean }
+): CcCrossImportDedupePlan {
+  return settleSupersededLines(
+    supersededLinesLessPlanSources(oneShotLinesSupersededByPlans(accountId), sourceLinesOfPlans(accountId)),
+    opts.keepManualPlanLines
+  );
+}
+
+/** The superseded lines' plan (pure): each folds onto its plan; a manual plan's earliest one stays when asked. */
+export function settleSupersededLines(
+  superseded: readonly (readonly [number, { id: number; source: string }])[],
+  keepManualPlanLines: boolean
+): CcCrossImportDedupePlan {
   const ids: number[] = [];
-  const foldOntoPlans: { fromLineId: number; planId: number }[] = [];
-  for (const [lineId, purchase] of supersededLinesLessPlanSources(oneShotLinesSupersededByPlans(accountId), sourceLineByPlan)) {
+  const foldOntoPlans: { fromLineId: number; planId: number; lineStays?: boolean }[] = [];
+  const planHasLine = new Set<number>();
+  for (const [lineId, purchase] of [...superseded].sort((a, b) => a[0] - b[0])) {
+    if (keepManualPlanLines && purchase.source === "manual" && !planHasLine.has(purchase.id)) {
+      planHasLine.add(purchase.id);
+      foldOntoPlans.push({ fromLineId: lineId, planId: purchase.id, lineStays: true });
+      continue;
+    }
     ids.push(lineId);
     foldOntoPlans.push({ fromLineId: lineId, planId: purchase.id });
   }
@@ -566,17 +527,22 @@ export function sourceLinesOfPlans(accountId: number): Map<number, number> {
   );
 }
 
-/** The one-shot lines of one plan's purchase (a hand-entered plan settling its listed line). */
+/**
+ * The one-shot lines of one plan's purchase (a hand-entered plan settling its listed line): the
+ * earliest stays on file as the plan's line (`lineStays`, as a conversion leaves it: its id, flow
+ * and arrival), the others — other renderings of the purchase — fold onto the plan and go.
+ */
 export function planOneShotLinesForInstallmentPurchase(accountId: number, purchaseId: number): CardLinePlan {
   const purchase = db
     .prepare(
-      `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
-       FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
+      `SELECT id, source FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
     )
-    .get(purchaseId, accountId) as { id: number } | undefined;
+    .get(purchaseId, accountId) as { id: number; source: string } | undefined;
   if (!purchase) return { deleteLineIds: [], carry: [] };
-  const lineIds = findOneShotLinesOfPlan(accountId, purchase);
-  return { deleteLineIds: lineIds, carry: [], foldOntoPlans: lineIds.map((fromLineId) => ({ fromLineId, planId: purchase.id })) };
+  return settleSupersededLines(
+    findOneShotLinesOfPlan(accountId, purchase).map((lineId) => [lineId, purchase] as const),
+    true
+  );
 }
 
 export type CardLineReplacementResult = {

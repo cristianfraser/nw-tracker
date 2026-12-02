@@ -22,6 +22,7 @@ import { createManualCcInstallmentPurchase, convertStatementLineToInstallmentPur
 import { listPlansForLineMatching, oneShotLinesSupersededAmong, oneShotLinesSupersededByPlans } from "./cards/purchases.js";
 import { billLinkedToKey, insertBillLink } from "./flows/flowLinks.js";
 import { InputError } from "./inputError.js";
+import { planOneShotLinesSupersededByInstallmentPurchases, sourceLinesOfPlans } from "./ccCrossImportDedupe.js";
 import type { StatementDocumentsImportResult } from "./cards/statementLinePlanApply.js";
 import { replaceExpenseLinePieces } from "./expenseLinePieces.js";
 
@@ -153,7 +154,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     }
   });
 
-  it("two renderings of the purchase both fold into the plan: the earlier arrival's assignments win", () => {
+  it("a hand-entered plan keeps the purchase's listed line as its line; another rendering folds in: the earlier arrival's assignments win", () => {
     const merchant = `${PREFIX} BIKE SHOP`;
     const later = listedLine(merchant, "06/05/2026", 72_000, "b1");
     const earlier = listedLine(`${merchant} 1234`, "06/05/2026", 72_000, "b2");
@@ -164,7 +165,10 @@ describe("a one-shot line its cuota plan replaces", () => {
 
     const plan = createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-06", total_amount: 72_000, cuotas_totales: 6, merchant });
 
-    expect(lineExists(later)).toBe(false);
+    // The first listed line stays on file as the plan's line (as a conversion leaves it), never
+    // deleted and written again; the other rendering of the purchase folds in and goes.
+    expect(lineExists(later)).toBe(true);
+    expect(sourceLinesOfPlans(accountId).get(plan.id)).toBe(later);
     expect(lineExists(earlier)).toBe(false);
     for (const row of planRows(plan.id)) {
       expect(row.category_slug).toBe(categories[0]!.slug);
@@ -398,18 +402,19 @@ describe("a cuota-tagged bucket line the statement's plan prints under another m
 });
 
 describe("a genuine twin purchase beside a plan's", () => {
-  it("a hand-entered plan takes one of two identical lines; the other stays", () => {
+  it("a hand-entered plan takes one of two identical lines as its line; the other stays a purchase of its own", () => {
     const merchant = `${PREFIX} TWIN SHOP`;
     const a = listedLine(merchant, "11/05/2026", 20_000, "g1");
     const b = listedLine(merchant, "11/05/2026", 20_000, "g2");
 
-    createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-11", total_amount: 20_000, cuotas_totales: 2, merchant });
+    const plan = createManualCcInstallmentPurchase(accountId, { purchase_date: "2026-05-11", total_amount: 20_000, cuotas_totales: 2, merchant });
 
-    expect(lineExists(a)).toBe(false);
+    expect(lineExists(a)).toBe(true);
+    expect(sourceLinesOfPlans(accountId).get(plan.id)).toBe(a);
     expect(lineExists(b)).toBe(true);
-    // Once the plan's own line is gone, a later pass still does not hand it the twin: the line it
-    // took stays on its flow as history. The twin counts in every sum.
-    expect(oneShotLinesSupersededByPlans(accountId).has(b)).toBe(false);
+    // A later pass does not hand the plan the twin: the plan has its line. The twin counts in every sum.
+    expect(oneShotLinesSupersededByPlans(accountId).get(b)?.id).not.toBe(plan.id);
+    expect(planOneShotLinesSupersededByInstallmentPurchases(accountId, { keepManualPlanLines: true }).deleteLineIds).toEqual([]);
   });
 
   it("the matcher: one line per plan and rendering, in line order; twin plans take one each", () => {

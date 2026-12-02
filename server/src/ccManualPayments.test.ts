@@ -132,7 +132,7 @@ describe("manual card payments", () => {
     expect(before - after).toBe(71_234);
   });
 
-  it("a dollar payment: a later bank line with other wording replaces the planted one and confirms it", () => {
+  it("a dollar payment: a later bank line with other wording restates the planted one and confirms it", () => {
     const r = record({
       from_account_id: usdAccountId,
       card_account_id: master,
@@ -151,14 +151,21 @@ describe("manual card payments", () => {
     );
 
     const out = feed(chileCalendarAddDays(P, 1), "PAGO EN CAJA DIVISAS", "usd", 321.45);
-    expect(out.inserted).toBe(1);
+    // The planted line is the bank's payment: restated in place with its wording, never a second line.
+    expect(out.inserted).toBe(0);
     expect(out.planted_payments.replaced).toHaveLength(1);
     expect(out.planted_payments.replaced[0]).toMatchObject({
       planted_line_id: r.planted_line_id,
+      bank_line_id: r.planted_line_id,
       bank_line_merchant: "PAGO EN CAJA DIVISAS",
       currency: "usd",
     });
     expect(creditLines("usd", 321.45).map((l) => l.merchant)).toEqual(["PAGO EN CAJA DIVISAS"]);
+    expect(
+      db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount = -321.45`).all(master)
+    ).toEqual([{ id: r.planted_line_id }]);
+    // Its registration goes: a kept one would pair again.
+    expect(db.prepare(`SELECT 1 FROM cc_planted_payment_lines WHERE line_id = ?`).get(r.planted_line_id)).toBeUndefined();
     expect(confirmedOn(r.manual_payment_id)).not.toBeNull();
     expect(listOverdueUnconfirmedManualCardPayments("2099-01-01").map((o) => o.manual_payment_id)).not.toContain(
       r.manual_payment_id

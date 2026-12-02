@@ -1,7 +1,8 @@
 /**
- * Mirror the Santander card feed onto the open buckets (2026-09-26).
+ * Mirror a card listing onto the open buckets (2026-09-26; every card feed since
+ * docs/listing-restate-plan.md wave 2).
  *
- * The feed returns the card's whole unbilled list on every fetch, so a bucket line of the current
+ * A feed returns the card's whole unbilled list on every fetch, so a bucket line of the current
  * cycle that the feed no longer lists is something the bank dropped: a pending authorization it
  * voided, or restated under another name and date. Such lines stayed until the statement's
  * reconcile deleted them — «CONVENIO P.A.T.» 2x.xxx on 03/09/2026, the bank's pending listing of
@@ -18,15 +19,14 @@
  *  - only lines dated on/after the latest close (the current cycle; the closed cycle's lines are
  *    its evidence until the statement arrives),
  *  - never payments / divisas abonos (a payment planted from a bank receipt precedes the feed),
- *  - «listed» uses the importer's own notion of the same purchase (`bucketLineMatchesFeedLine`:
- *    same amount, matching merchant incl. the paste's 15-character cut, dates ≤ 4 days apart),
+ *  - «listed» is the listing line planner's pairing (`cards/listingLinePlan.ts`): the lines no row
+ *    stands for are exactly the ones it left unpaired,
  *  - more than {@link MIRROR_MAX_DELETIONS} lines on one card throws with the list instead of
  *    deleting — a feed that lost half its rows is a scraper failure, not a day of voids.
  */
 import type { CardLinePlan } from "./cards/lineWriteSession.js";
 import { merchantsSame } from "./cards/purchases.js";
 import {
-  bucketLineMatchesFeedLine,
   bucketLinePurchaseIso,
   listingLineAmount,
   listingLineCurrency,
@@ -40,7 +40,6 @@ import type { CcListingLine } from "./ccWebPasteParse.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { legacyAmountSlots } from "./cards/statementStorage.js";
 import { sameCoin } from "./matching/money.js";
-import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 
 export const MIRROR_MAX_DELETIONS = 12;
@@ -125,14 +124,6 @@ export function feedMirrorCurrencies(opts: {
   return proof;
 }
 
-/** Bucket lines of the mirrored window that no feed row accounts for (read-only planner). */
-export function planFeedMirror(
-  accountId: number,
-  opts: { windowStartIso: string; currencies: ReadonlySet<string>; feedLines: readonly CcListingLine[] }
-): CcOpenBucketLine[] {
-  return pairBucketWithFeed(accountId, opts).unlisted;
-}
-
 /**
  * The mirrored window's bucket lines against the listing (read-only): the lines no row accounts
  * for, and for each row that accounts for one, that line (`listedAs`: the row's own line on file).
@@ -144,11 +135,11 @@ export function pairBucketWithFeed(
     currencies: ReadonlySet<string>;
     feedLines: readonly CcListingLine[];
     /**
-     * A planned listing's row → the line it stands on (`cards/listingLinePlan.ts`: restated,
-     * inserted, a planted charge it was skipped for): the pairing is the planner's, never re-matched,
-     * so the lines no row took are exactly the ones the planner left unpaired.
+     * The listing's row → the line it stands on (`cards/listingLinePlan.ts`: restated, inserted, a
+     * planted charge it was skipped for): the pairing is the planner's, never re-matched, so the
+     * lines no row took are exactly the ones the planner left unpaired.
      */
-    rowLines?: ReadonlyMap<CcListingLine, number>;
+    rowLines: ReadonlyMap<CcListingLine, number>;
   }
 ): { unlisted: CcOpenBucketLine[]; listedAs: Map<CcListingLine, CcOpenBucketLine> } {
   const bucket = listOpenBucketLines(accountId);
@@ -161,35 +152,17 @@ export function pairBucketWithFeed(
     return iso != null && iso >= opts.windowStartIso;
   });
   const feed = opts.feedLines.filter((f) => opts.currencies.has(f.currency));
-  if (opts.rowLines) {
-    const byId = new Map(bucket.map((l) => [l.id, l]));
-    const listedAs = new Map<CcListingLine, CcOpenBucketLine>();
-    for (const f of feed) {
-      const id = opts.rowLines.get(f);
-      const line = id == null ? undefined : byId.get(id);
-      if (line) listedAs.set(f, line);
-    }
-    const listedIds = new Set([...listedAs.values()].map((l) => l.id));
-    return { unlisted: candidates.filter((line) => !listedIds.has(line.id) && !line.under_plan), listedAs };
-  }
-  // Exact-date matches first, so a same-amount purchase a few days later can't steal the row; each
-  // pass pairs the first fitting row (the feed's own order — not the nearest, kept as it was).
-  let unlisted = [...candidates];
-  let freeFeed = [...feed];
+  const byId = new Map(bucket.map((l) => [l.id, l]));
   const listedAs = new Map<CcListingLine, CcOpenBucketLine>();
-  for (const maxDayGap of [0, MATCH_WINDOWS.feed_mirror.daysAfter]) {
-    const pass = pairOneToOne(unlisted, freeFeed, {
-      strategy: "first",
-      accepts: (line, f) => bucketLineMatchesFeedLine(line, f, maxDayGap),
-    });
-    for (const pair of pass.pairs) listedAs.set(pair.right, pair.left);
-    unlisted = pass.unpaired;
-    freeFeed = pass.unclaimed;
+  for (const f of feed) {
+    const id = opts.rowLines.get(f);
+    const line = id == null ? undefined : byId.get(id);
+    if (line) listedAs.set(f, line);
   }
+  const listedIds = new Set([...listedAs.values()].map((l) => l.id));
   // A line under a cuota plan (converted to cuotas, on the plan's flow) is the plan's purchase: the
-  // listing dropping it annuls or restates nothing, the plan bills it. It still pairs above, so its
-  // listing row is not left free for another line.
-  return { unlisted: unlisted.filter((line) => !line.under_plan), listedAs };
+  // listing dropping it annuls or restates nothing, the plan bills it.
+  return { unlisted: candidates.filter((line) => !listedIds.has(line.id) && !line.under_plan), listedAs };
 }
 
 /**
@@ -210,7 +183,8 @@ export function pairBucketWithFeed(
  *    when the shop has another row at another amount in the window;
  *  - `credit`: not a charge (a pasted credit or payment) — there is no purchase to keep, deleted;
  *  - `dropped`: none of those — the bank voided the purchase.
- * Restatements change no history (the line they replace is deleted); dropped lines are annulled.
+ * A restatement one row stands for folds into that row's line, other restatements are deleted;
+ * dropped lines are annulled.
  *
  * **Arrival order, not «this import»** (`lineArrivedAfter`): a row can restate or re-settle an
  * unlisted line only when its paired line arrived after that line, so the verdict is the same
@@ -220,11 +194,11 @@ export function pairBucketWithFeed(
  * candidate.
  *
  * `listedAs` names the listed row a restated line became, when the listing leaves no doubt: the
- * one free row of its amount in the window. That row's own line on file then takes over the
- * deleted line's flow (`planOpenBucketMirror`), so what the app knew of the purchase — when it
- * first arrived, its category, note, big group — stays with it. Two candidate rows name none (the
- * line is deleted as before), and a re-settlement never carries: the other amount may be another
- * purchase at the same shop, and pieces filed on the old amount would not fit the new one.
+ * one free row of its amount in the window. The line then folds into that row's own line on file
+ * (`planOpenBucketMirror`: the earlier arrival's assignments win), so what the app knew of the
+ * purchase — when it first arrived, its category, note, big group — stays with it. Two candidate
+ * rows name none (the line is deleted as before), and a re-settlement never folds: the other amount
+ * may be another purchase at the same shop, and pieces filed on the old amount would not fit the new one.
  */
 export type UnlistedLineKind = "re_settlement" | "restatement" | "credit" | "dropped";
 
@@ -330,15 +304,18 @@ export function lineArrivedAfter(lines: readonly CcOpenBucketLine[]): (line: CcO
 }
 
 /**
- * The lines the bank dropped from its listing (read-only planner): restatements to delete
- * (`plan`), the rest to annul (`toAnnul`; the caller writes the annulments and applies the
- * deletions in one card-line write). More than {@link MIRROR_MAX_DELETIONS} lines in all throws.
+ * The lines the bank dropped from its listing (read-only planner): the lines to annul (`toAnnul`;
+ * the caller writes the annulments and applies the plan in one card-line write) and the plan for the
+ * rest. More than {@link MIRROR_MAX_DELETIONS} lines in all throws.
  *
- * A deleted line the listing restates under exactly one other row is carried onto that row's
- * line (`plan.carry` → `adoptReplacingCardLines`), each row's line taking one deleted line at
+ * A line the listing restates under exactly one other row — a second copy of the purchase that row's
+ * line already stands for — folds into that row's line (`plan.fold` → `foldCardLineFlowInto`: the
+ * earlier arrival's assignments win, its arrival stays), each row's line taking one folded line at
  * most: a boleta's line («EXPRESS LYON») the bank listed under its acquirer's name («SUPERMERCADO
- * PLAZA LYON LTDA.») used to be deleted beside a brand-new line, so the purchase read as arriving
- * again when the bank listed it (2026-11-26) and anything filed on the first line was lost.
+ * PLAZA LYON LTDA.») keeps the arrival the app first saw. The planner pairs such a row with the line
+ * itself in a proved currency (pass 5), so a fold here is what it could not pair one to one. A
+ * re-settled line (the same shop at another amount), a credit, or a restatement two rows could stand
+ * for is deleted with nothing carried (`plan.deleteLineIds`).
  */
 export function planOpenBucketMirror(
   accountId: number,
@@ -346,8 +323,8 @@ export function planOpenBucketMirror(
     windowStartIso: string;
     proof: FeedMirrorProof;
     feedLines: readonly CcListingLine[];
-    /** A planned listing's row → its line (`pairBucketWithFeed`). */
-    rowLines?: ReadonlyMap<CcListingLine, number>;
+    /** The listing's row → its line (`pairBucketWithFeed`). */
+    rowLines: ReadonlyMap<CcListingLine, number>;
   }
 ): { result: CcFeedMirrorResult; plan: CardLinePlan; toAnnul: CcOpenBucketLine[] } {
   const currencies = new Set(Object.keys(opts.proof));
@@ -355,7 +332,7 @@ export function planOpenBucketMirror(
     windowStartIso: opts.windowStartIso,
     currencies,
     feedLines: opts.feedLines,
-    ...(opts.rowLines ? { rowLines: opts.rowLines } : {}),
+    rowLines: opts.rowLines,
   });
   assertMirrorWithinLimit(accountId, opts.windowStartIso, unlisted);
   const classified = classifyUnlistedLines(unlisted, opts.feedLines, {
@@ -363,14 +340,15 @@ export function planOpenBucketMirror(
     arrivedAfter: lineArrivedAfter([...unlisted, ...listedAs.values()]),
   });
   const restated = classified.filter((c) => c.kind !== "dropped").map((c) => c.line);
-  const carry: { fromLineId: number; toLineId: number }[] = [];
-  const carriedOnto = new Set<number>();
+  const fold: { fromLineId: number; intoLineId: number }[] = [];
+  const foldedInto = new Set<number>();
   for (const c of classified) {
     const onto = c.listedAs ? listedAs.get(c.listedAs) : undefined;
-    if (!onto || carriedOnto.has(onto.id)) continue;
-    carriedOnto.add(onto.id);
-    carry.push({ fromLineId: c.line.id, toLineId: onto.id });
+    if (!onto || foldedInto.has(onto.id)) continue;
+    foldedInto.add(onto.id);
+    fold.push({ fromLineId: c.line.id, intoLineId: onto.id });
   }
+  const folding = new Set(fold.map((f) => f.fromLineId));
   const toAnnul = classified.filter((c) => c.kind === "dropped").map((c) => c.line);
   const result: CcFeedMirrorResult = {
     window_start: opts.windowStartIso,
@@ -379,5 +357,5 @@ export function planOpenBucketMirror(
     removed: restated.map(mirrorRemovedRow),
     annulled: [],
   };
-  return { result, plan: { deleteLineIds: restated.map((l) => l.id), carry }, toAnnul };
+  return { result, plan: { deleteLineIds: restated.filter((l) => !folding.has(l.id)).map((l) => l.id), carry: [], fold }, toAnnul };
 }

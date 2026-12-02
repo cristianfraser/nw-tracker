@@ -466,7 +466,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
         raw_line: "vitest",
         cuota_purchase: { kind: "cuota_comercio", cuota_count: null, count_source: null, stamp_tax_clp: null },
       },
-    ]);
+    ], () => lineId);
     expect(tagged).toEqual([]);
     expect(
       db.prepare(`SELECT cuota_purchase_kind FROM cc_statement_lines WHERE id = ?`).get(lineId)

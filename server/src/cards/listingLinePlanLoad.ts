@@ -14,6 +14,8 @@ import { listPlansForLineMatching, purchaseDateIsoFromLine } from "./purchases.j
 import { listAnnulledPurchases } from "../ccAnnulledPurchases.js";
 import { listingType } from "../ccTruncatedMerchantDedupe.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
+import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
+import { recurringPendingRule } from "../ccRecurringPendingLines.js";
 import type { CcListingLine } from "../ccWebPasteParse.js";
 import type {
   ListingLinePlanInput,
@@ -40,6 +42,9 @@ type LineRow = {
   planted_charge: 0 | 1;
   planted_payment: 0 | 1;
   prepayment: 0 | 1;
+  pp_currency: string | null;
+  pp_amount: number | null;
+  pp_paid_on: string | null;
 };
 
 const LINE_COLUMNS = `
@@ -48,6 +53,9 @@ const LINE_COLUMNS = `
   EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan,
   EXISTS (SELECT 1 FROM cc_planted_charge_lines pc WHERE pc.line_id = l.id) AS planted_charge,
   EXISTS (SELECT 1 FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS planted_payment,
+  (SELECT pp.currency FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_currency,
+  (SELECT pp.amount FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_amount,
+  (SELECT pp.paid_on FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_paid_on,
   EXISTS (SELECT 1 FROM cc_plan_prepayments pr WHERE pr.line_id = l.id OR pr.credit_line_id = l.id) AS prepayment`;
 
 const selOpenBucketLines = db.prepare(
@@ -81,7 +89,15 @@ export function loadListingLinePlanInput(
   accountId: number,
   statements: readonly CardCanonicalStatement[],
   rowsByKey: ReadonlyMap<string, CcListingLine>,
-  opts: { windowStartIso: string | null; provedCurrencies: ReadonlySet<string>; paste: boolean }
+  opts: {
+    windowStartIso: string | null;
+    provedCurrencies: ReadonlySet<string>;
+    paste: boolean;
+    /** False for a writer that never restates a line on file (`ListingLinePlanInput.restates`). */
+    restates: boolean;
+    /** Only this standing annulment may be re-listed (an annulment undone by hand names its own). */
+    onlyAnnulmentId?: number;
+  }
 ): ListingLinePlanInput {
   const rows: ListingPlanRow[] = [];
   for (const statement of statements) {
@@ -109,6 +125,7 @@ export function loadListingLinePlanInput(
         type: listed.cuota_purchase?.kind ?? listingType(null, listed.raw_line),
         role: listed.plan_prepayment ? "prepayment" : line.amount > 0 ? "charge" : "credit",
         repeat: taken === "repeat",
+        payment_like: isPaymentLikeCreditMerchant(line.merchant),
       });
     }
   }
@@ -146,6 +163,10 @@ export function loadListingLinePlanInput(
         role: lineRole(r),
         under_plan: r.under_plan === 1,
         installment: r.installment_flag === 1,
+        planted_payment:
+          r.planted_payment && r.pp_currency != null && r.pp_amount != null && r.pp_paid_on != null
+            ? { currency: r.pp_currency, amount: r.pp_amount, paid_on: r.pp_paid_on }
+            : null,
       };
     });
 
@@ -154,7 +175,9 @@ export function loadListingLinePlanInput(
     rows,
     lines,
     plans: listPlansForLineMatching(accountId),
-    annulments: listAnnulledPurchases(accountId).map((a) => ({
+    annulments: listAnnulledPurchases(accountId)
+      .filter((a) => opts.onlyAnnulmentId == null || a.id === opts.onlyAnnulmentId)
+      .map((a) => ({
       id: a.id,
       currency: a.currency,
       amount: a.amount,
@@ -165,5 +188,7 @@ export function loadListingLinePlanInput(
     window_days: MATCH_WINDOWS.feed_mirror.daysAfter,
     planted_window: MATCH_WINDOWS.planted_charge,
     paste: opts.paste,
+    restates: opts.restates,
+    recurring_pending: opts.restates ? recurringPendingRule() : null,
   };
 }

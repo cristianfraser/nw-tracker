@@ -67,7 +67,7 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): void {
     const planted = card.planted_payments ?? { replaced: [], confirmed_in_place: [], ambiguous: [] };
     for (const r of planted.replaced) {
       console.log(
-        `    planted payment line ${r.planted_line_id} replaced by the bank's ${r.bank_line_date} ` +
+        `    planted payment line ${r.planted_line_id} restated as the bank's ${r.bank_line_date} ` +
           `${r.bank_line_merchant} ${money(r.amount, r.currency)}`
       );
     }

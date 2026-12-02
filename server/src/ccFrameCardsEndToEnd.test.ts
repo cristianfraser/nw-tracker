@@ -605,14 +605,14 @@ describe("a dollar card with a euro side (atlantic)", () => {
       statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100.01, lines: [cuota(currency, 1)] });
     // A plan's currency is its statement's (docs/card-statement-streams-plan.md §C): the euro side's
     // cuota line is a euro plan of the card (S3b), removed again before the dollar one is written.
-    const euro = mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")]);
+    const euro = mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")], { keepManualPlanLines: false });
     expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency])).toEqual([[300.03, "eur"]]);
     for (const c of euro.chain_plans) db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(c.plan_id);
     // A currency the issuer does not bill in is refused, nothing written.
-    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt("clp")])).toThrow(/CLP is not a currency the card's issuer \(atlantic\) bills in/);
+    expect(() => mergeInstallmentLedgerFromStatements(atlantic, [stmt("clp")], { keepManualPlanLines: false })).toThrow(/CLP is not a currency the card's issuer \(atlantic\) bills in/);
     expect(planRows([atlantic])).toEqual([]);
 
-    const merged = mergeInstallmentLedgerFromStatements(atlantic, [stmt("usd")]);
+    const merged = mergeInstallmentLedgerFromStatements(atlantic, [stmt("usd")], { keepManualPlanLines: false });
     const planIds = merged.chain_plans.map((c) => c.plan_id);
     try {
       expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency, p.cuotas_totales])).toEqual([[300.03, "usd", 3]]);
@@ -622,7 +622,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
       // The feed's prepayment of a dollar plan is a dollar row: written in the plan's currency.
       const plan = planRows([atlantic])[0]!;
       const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200.02, raw_line: "vitest", plan_prepayment: true as const };
-      recordPlanPrepayments(atlantic, [feed], [{ feed, plan }]);
+      recordPlanPrepayments(atlantic, [feed], [{ feed, plan }], () => null);
       expect(db.prepare(`SELECT amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
       // A plan row on file in a currency none of the card's streams is in (bad stored state): the gap
       // fill and the plan readers refuse it.

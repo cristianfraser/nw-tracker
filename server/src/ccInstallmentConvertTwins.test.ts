@@ -120,7 +120,7 @@ describe("converting one of two identical purchases to cuotas", () => {
     convert(converted);
 
     // The feed mirror and the cupo-gap check annul or remove only the lines this returns.
-    const { unlisted } = pairBucketWithFeed(accountId, { windowStartIso: "2026-01-01", currencies: new Set(["clp"]), feedLines: [] });
+    const { unlisted } = pairBucketWithFeed(accountId, { windowStartIso: "2026-01-01", currencies: new Set(["clp"]), feedLines: [], rowLines: new Map() });
     expect(unlisted.map((l) => l.id)).toEqual([plain]);
   });
 
@@ -356,6 +356,6 @@ describe("a statement that bills two identical purchases converted to cuotas", (
     // superseded purchase line, folded into that plan (its own flow) and gone; nothing is left over.
     const lineExists = (id: number) => db.prepare(`SELECT 1 FROM cc_statement_lines WHERE id = ?`).get(id) != null;
     expect([a, b].filter(lineExists)).toEqual([]);
-    expect(planOneShotLinesSupersededByInstallmentPurchases(accountId).deleteLineIds).toEqual([]);
+    expect(planOneShotLinesSupersededByInstallmentPurchases(accountId, { keepManualPlanLines: false }).deleteLineIds).toEqual([]);
   });
 });

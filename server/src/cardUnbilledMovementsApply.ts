@@ -8,7 +8,6 @@ import type { CcListingLine } from "./ccWebPasteParse.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { assertFeedClosesMatchStatements, recordFeedBillingClose } from "./ccBillingCloses.js";
 import { latestFeedBillingClose } from "./cards/facturacion.js";
-import { moveOpenBucketLinesByDedupeKey } from "./ccOpenWebPasteRepair.js";
 import { creditCardMasterMetaForAccount, webPasteListingDedupeKeys } from "./ccWebPasteParse.js";
 import type { ListingLinePlanReport } from "./cards/listingLinePlanApply.js";
 import { listAnnulledPurchases } from "./ccAnnulledPurchases.js";
@@ -29,15 +28,15 @@ import {
   planOpenBucketMirror,
   type CcFeedMirrorAnnulled,
   type CcFeedMirrorResult,
+  type FeedMirrorProof,
 } from "./ccFeedMirror.js";
 import {
   annulUnlistedLines,
   chileDayOf,
-  findRelistedAnnulments,
-  lastCardLineId,
   settleRelistedAnnulments,
   type CcRelistedAnnulment,
 } from "./ccAnnulmentWriters.js";
+import { checkListingCupoIdentityAfterWrite, listingCupoIdentityProof, type ListingCupoIdentity } from "./ccListingCupoIdentity.js";
 import { planCupoGap, type CcCupoGapReport } from "./ccAnnulmentCupoGap.js";
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
@@ -127,10 +126,16 @@ export type CardListingAccountImportResult = {
   plan_prepayments: CcPlanPrepaymentPaired[];
   /**
    * What the listing line planner did, row by row (`cards/listingLinePlan.ts`): rows restated onto
-   * their line on file, inserted, skipped and why, what it could not pair; null for a listing still
-   * on the unplanned path.
+   * their line on file, inserted, skipped and why, what it could not pair; null for an empty listing.
    */
   listing_plan: ListingLinePlanReport | null;
+  /**
+   * A listing that states no close (the Lider BCI site), per currency the bank reported a cupo in:
+   * its completeness proof by the cupo identity, and the same identity read against the app after
+   * the write (`fault`: a proved listing left the app off the bank). Empty for a listing proved by
+   * its close (the Santander feed).
+   */
+  cupo_identity: ListingCupoIdentity[];
 };
 
 export type CardUnbilledMovementsImportResult = {
@@ -166,20 +171,16 @@ export function feedLineBillingMonths(
 }
 
 /**
- * Record the feed's close and move what it still lists past it — each line to its own month
- * (`feedLineBillingMonths`). One transaction: a cross-check failure (the SALDO INICIAL disagrees
- * with an imported statement of the same close) leaves no observation and moves nothing.
+ * Record the feed's close and say which month each row is filed under (`feedLineBillingMonths`);
+ * the listing line planner then moves each line the feed still lists into its row's bucket. One
+ * transaction: a cross-check failure (the SALDO INICIAL disagrees with an imported statement of the
+ * same close) leaves no observation.
  */
 function applyFeedClose(
   accountId: number,
   close: CardListingClose,
   lines: CcListingLine[],
-  sourceFile: string,
-  /**
-   * False for a planned listing: the planner pairs each row with its line on file, whatever its key,
-   * and the restate moves that line into the row's bucket (`lines_moved_forward` comes from it).
-   */
-  moveForward: boolean
+  sourceFile: string
 ): { close: Omit<CardListingCloseImport, "provisional_check">; lineBillingMonths: string[] } {
   return db.transaction(() => {
     const recorded = recordFeedBillingClose(accountId, {
@@ -191,21 +192,6 @@ function applyFeedClose(
     const rowsBillingMonth = addCalendarMonths(recorded.close.billing_month, 1);
     // After the close is on record: it is evidence for the cycles the lines fall in.
     const lineBillingMonths = feedLineBillingMonths(accountId, lines, rowsBillingMonth);
-    const meta = creditCardMasterMetaForAccount(accountId);
-    const keys = webPasteListingDedupeKeys(meta.cardGroup, lines);
-    const keysByMonth = new Map<string, Set<string>>();
-    keys.forEach((key, i) => {
-      const month = lineBillingMonths[i]!;
-      let set = keysByMonth.get(month);
-      if (!set) keysByMonth.set(month, (set = new Set()));
-      set.add(key);
-    });
-    let moved = 0;
-    if (moveForward) {
-      for (const [month, monthKeys] of keysByMonth) {
-        moved += moveOpenBucketLinesByDedupeKey(accountId, monthKeys, month).moved;
-      }
-    }
     return {
       close: {
         close_iso: recorded.close.close_date,
@@ -214,7 +200,8 @@ function applyFeedClose(
         saldo_inicial: recorded.close.saldo_inicial,
         rows_billing_month: rowsBillingMonth,
         lines_in_later_cycle: lineBillingMonths.filter((m) => m !== rowsBillingMonth).length,
-        lines_moved_forward: moved,
+        // The planner's restates move each listed line into its row's bucket (`applyCardListing`).
+        lines_moved_forward: 0,
       },
       lineBillingMonths,
     };
@@ -239,9 +226,10 @@ function provisionalCheck(
  * Apply one `card.unbilled_movements` listing (`sourceRef` = the feeder's document identity; it
  * keys the feed close and the cupo capture, so a resend of the same document is a repeat).
  *
- * Re-applying the same listing is harmless: the lines carry the same `ccOneShotDedupeKey` a manual
- * paste would produce, so repeats are skipped as duplicates. That is what makes a daily fetch of an
- * overlapping window (the feed returns the whole unbilled period every time) safe to run.
+ * Re-applying the same listing is harmless: every row goes through the listing line planner
+ * (`cards/listingLinePlan.ts`), so a row a line on file already stands for restates that line (the
+ * same row again writes nothing new). That is what makes a daily fetch of an overlapping window
+ * (the feed returns the whole unbilled period every time) safe to run.
  *
  * A listing that states a card's latest close (the feed's SALDO INICIAL) records it
  * (`cc_feed_billing_closes`), and since everything a post-close listing shows is unbilled by
@@ -336,35 +324,39 @@ function applyCardListing(
   observedAt: string
 ): Omit<CardListingAccountImportResult, "feed_close"> & { feed_close: Omit<CardListingCloseImport, "provisional_check"> | null } {
   const lines = card.lines.map((line) => listingLineFromCardListingLine(line));
-  // The Santander feed is written through the listing line planner (wave 1 of
-  // docs/listing-restate-plan.md): every row a purchase on file already is restates that line.
-  const planned = batchKind === "cc_santander_fetch";
   // Before any write: a prepayment no plan (or several) explains throws, the document stays staged.
   const prepaymentMatches = matchPlanPrepayments(accountId, lines);
   const close = closes.get(card.account.number);
-  const applied = close ? applyFeedClose(accountId, close, lines, sourceRef, !planned) : null;
-  // The window the listing covers and the currencies it proves complete: the planner's cross-name
-  // pass and, after the lines, the mirror read them. Only from a close on record (the window start)
-  // and per currency the listing proves complete: its SALDO INICIAL row, or the bank's cupo identity.
-  const stated = new Set<string>();
-  for (const [currency, amount] of Object.entries(close?.saldo_inicial ?? {})) if (amount != null) stated.add(currency);
-  const recordedClose = applied ? null : latestFeedBillingClose(accountId);
-  const windowStartIso = applied?.close.close_iso ?? recordedClose?.close_date ?? null;
-  const closeOnRecord = applied?.close ?? recordedClose;
+  const applied = close ? applyFeedClose(accountId, close, lines, sourceRef) : null;
   const bankUsed: Record<string, number> = {};
   if (bankCupo.status === "present") {
     for (const row of bankCupo.rows) if (row.account_id === accountId) bankUsed[row.currency] = row.cupo_utilizado;
   }
-  const proof =
-    windowStartIso && closeOnRecord
-      ? feedMirrorCurrencies({ stated, closeOnRecord, lines, bankUsed })
-      : {};
-  // Before the lines: a purchase the bank lists again (read against the bucket as it is); once the
-  // lines are written, the row that stands for it takes the annulment's flow and the annulment goes.
-  // A planned listing's planner pairs the rows with the annulments itself.
-  const relisted = planned ? [] : findRelistedAnnulments(accountId, lines);
-  const lastLineIdBefore = lastCardLineId();
-  const stampsSinceSeq = planned || relisted.length > 0 ? maxFirstSeenSeq() : 0;
+  const fetchedOnIso = chileDayOf(observedAt);
+  // The window the listing covers and the currencies it proves complete (the planner's cross-name
+  // pass and, after the lines, the mirror read them). A listing with a close on record (the
+  // Santander feed): from that close, per currency its SALDO INICIAL row or the bank's cupo identity
+  // against the close. A listing that states no close (the Lider BCI site): from the app's latest
+  // close, per currency the full cupo identity (facturado + cuotas por facturar + listed rows).
+  const recordedClose = applied ? null : latestFeedBillingClose(accountId);
+  const closeOnRecord = applied?.close ?? recordedClose;
+  let windowStartIso: string | null;
+  let proof: FeedMirrorProof;
+  let identities: ListingCupoIdentity[] = [];
+  const identityDay = bankCupo.status === "present" ? chileDayOf(bankCupo.observed_at) : fetchedOnIso;
+  if (closeOnRecord) {
+    const stated = new Set<string>();
+    for (const [currency, amount] of Object.entries(close?.saldo_inicial ?? {})) if (amount != null) stated.add(currency);
+    windowStartIso = applied?.close.close_iso ?? recordedClose?.close_date ?? null;
+    proof = windowStartIso ? feedMirrorCurrencies({ stated, closeOnRecord, lines, bankUsed }) : {};
+  } else {
+    const byIdentity = listingCupoIdentityProof(accountId, { observedYmd: identityDay, lines, bankUsed });
+    windowStartIso = byIdentity.windowStartIso;
+    proof = byIdentity.proof;
+    identities = byIdentity.identities;
+  }
+  const stampsSinceSeq = maxFirstSeenSeq();
+  // Every row through the listing line planner: a row a purchase on file already is restates that line.
   const result = insertLines(
     accountId,
     { lines, errors: [] },
@@ -372,19 +364,15 @@ function applyCardListing(
     {
       ...(applied ? { targetBillingMonth: applied.close.rows_billing_month, lineBillingMonths: applied.lineBillingMonths } : {}),
       ...(card.listing_order ? { listingOrder: card.listing_order } : {}),
-      ...(planned ? { restate: { windowStartIso, provedCurrencies: new Set(Object.keys(proof)) } } : {}),
+      listing: { windowStartIso, provedCurrencies: new Set(Object.keys(proof)) },
     }
   );
-  // A planned listing's row → the line it stands on (restated, inserted, or the planted charge it
-  // was skipped for): every later step reads this pairing instead of matching again.
-  const rowLines = planned ? listingRowLines(accountId, lines, result.row_line_ids, result.listing_plan) : null;
-  const lineOfRow = rowLines ? (line: CcListingLine) => rowLines.get(line) ?? null : undefined;
-  const feedClose = applied
-    ? { ...applied.close, ...(planned ? { lines_moved_forward: result.listing_plan?.moved_line_ids.length ?? 0 } : {}) }
-    : null;
-  const relistedAnnulments = planned
-    ? settlePlannedRelistedAnnulments(accountId, lines, result.listing_plan, rowLines!, lastLineIdBefore, stampsSinceSeq)
-    : settleRelistedAnnulments(accountId, relisted, lastLineIdBefore, stampsSinceSeq);
+  // The row → the line it stands on (restated, inserted, or the planted charge it was skipped for):
+  // every later step reads this pairing instead of matching again.
+  const rowLines = listingRowLines(accountId, lines, result.row_line_ids, result.listing_plan);
+  const lineOfRow = (line: CcListingLine) => rowLines.get(line) ?? null;
+  const feedClose = applied ? { ...applied.close, lines_moved_forward: result.listing_plan?.moved_line_ids.length ?? 0 } : null;
+  const relistedAnnulments = settlePlannedRelistedAnnulments(accountId, lines, result.listing_plan, rowLines, stampsSinceSeq);
   if (relistedAnnulments.some((r) => r.outcome !== "left_standing")) noteCardLineWritten(accountId);
   // After the lines: a cuota purchase's plan is made over its own line, which stays under it.
   const plansCreated = createPlansForFeedCuotaPurchases(accountId, lines, sourceRef, lineOfRow);
@@ -395,16 +383,16 @@ function applyCardListing(
   if (feedClose && (feedClose.status === "new" || feedClose.lines_moved_forward > 0)) noteCardLineWritten(accountId);
   // Last: everything this listing shows is now on file, so what the buckets hold beyond it is
   // what the bank dropped.
-  const fetchedOnIso = chileDayOf(observedAt);
   const annulled: CcFeedMirrorAnnulled[] = [];
   let mirror: CcFeedMirrorResult | null = null;
   if (windowStartIso && Object.keys(proof).length > 0) {
-    const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, ...(rowLines ? { rowLines } : {}) });
+    const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, rowLines });
     // The annulment rows are written before their lines go.
     const dropped = annulUnlistedLines(accountId, mirrorPlan.toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
     applyLinePlan(accountId, "card feed mirror", {
       deleteLineIds: [...mirrorPlan.plan.deleteLineIds, ...dropped.plan.deleteLineIds],
-      carry: mirrorPlan.plan.carry,
+      carry: [],
+      fold: mirrorPlan.plan.fold ?? [],
     });
     mirrorPlan.result.annulled = dropped.annulled;
     annulled.push(...dropped.annulled);
@@ -425,21 +413,20 @@ function applyCardListing(
         observedAt: bankCupo.observed_at,
         feedCloseIso: close?.close_iso ?? null,
         feedLines: lines,
-        ...(rowLines ? { rowLines } : {}),
+        rowLines,
       });
       cupoGap.push(gap.report);
       if (gap.toAnnul) {
         const one = annulUnlistedLines(accountId, [gap.toAnnul], { fetchedOnIso, basis: "cupo_gap", evidence: sourceRef });
         applyLinePlan(accountId, "card feed cupo gap", one.plan);
         annulled.push(...one.annulled);
-      } else if (gap.toRemove) {
-        applyLinePlan(accountId, "card feed cupo gap", {
-          deleteLineIds: [gap.toRemove.id],
-          carry: gap.carryOnto ? [{ fromLineId: gap.toRemove.id, toLineId: gap.carryOnto.id }] : [],
-        });
+      } else if (gap.toFold) {
+        applyLinePlan(accountId, "card feed cupo gap", { deleteLineIds: [], carry: [], fold: [gap.toFold] });
       }
     }
   }
+  // A listing proved by its cupo identity: the same identity against the app the write left.
+  const cupoIdentity = checkListingCupoIdentityAfterWrite(accountId, identityDay, identities);
   return {
     account: card.account.number,
     account_id: accountId,
@@ -460,6 +447,7 @@ function applyCardListing(
     planted_payments: result.planted_payments,
     plan_prepayments: planPrepayments,
     listing_plan: result.listing_plan,
+    cupo_identity: cupoIdentity,
   };
 }
 
@@ -498,7 +486,6 @@ function settlePlannedRelistedAnnulments(
   lines: readonly CcListingLine[],
   report: ListingLinePlanReport | null,
   rowLines: ReadonlyMap<CcListingLine, number>,
-  lastLineIdBefore: number,
   stampsSinceSeq: number
 ): CcRelistedAnnulment[] {
   if (!report || report.relisted_annulments.length === 0) return [];
@@ -511,5 +498,5 @@ function settlePlannedRelistedAnnulments(
     if (!annulment || !feedLine) throw new Error(`card feed: planned re-listing of annulment ${annulment_id} by row «${row_key}» names what is not on file`);
     return { annulment, feedLine };
   });
-  return settleRelistedAnnulments(accountId, pending, lastLineIdBefore, stampsSinceSeq, (p) => rowLines.get(p.feedLine) ?? null);
+  return settleRelistedAnnulments(accountId, pending, stampsSinceSeq, (p) => rowLines.get(p.feedLine) ?? null);
 }
