@@ -336,9 +336,8 @@ type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "au
  * Pairs already established by the gastos matcher: 1:1 `funded_deposit` links (auto or
  * manual) whose `checking-cartola:` purchase key resolves to a real checking outflow of the
  * same rounded amount as the deposit. These deposits are excluded from the heuristic pool
- * (the link already explains them), but the known pairing converts directly. Synthetic links
- * (gap mirrors) have no real outflow row and partial/multi allocations cannot become one 1:1
- * transfer; both are skipped.
+ * (the link already explains them), but the known pairing converts directly. Links with no real
+ * outflow row, and partial/multi allocations (they cannot become one 1:1 transfer), are skipped.
  */
 function collectLinkedLegPairs(): LinkedLegPair[] {
   const rows = db

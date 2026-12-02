@@ -141,7 +141,7 @@ const selPlanOnLineFlow = db.prepare(
 /** The cuota plan a line stands for, through its flow (a converted or feed plan's line), or null. */
 export function planOnLineFlow(lineId: number): number | null {
   const plans = (selPlanOnLineFlow.all(lineId) as { id: number }[]).map((r) => r.id);
-  if (plans.length > 1) throw new Error(`card line ${lineId}: its flow holds several cuota plans (${plans.join(", ")})`);
+  if (plans.length > 1) throw new Error(`card line ${lineId}: its flow holds several cuota plans (${plans.join(", ")}); split the plans onto their own flows`);
   return plans[0] ?? null;
 }
 

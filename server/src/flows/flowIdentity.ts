@@ -245,7 +245,7 @@ export function adoptMovementFlow(fromMovementId: number, toMovementId: number, 
 /**
  * The flow each expense line is (`flow_id` on the Expenses lines, F9 step 3): the flow its key
  * names, else the flow of the row it was built from (a card line, a plan's own line, a checking
- * movement, a manual expense, a gap mirror); none for a payslip deduction (no flow in step 3).
+ * movement, a manual expense); none for a payslip deduction (no flow in step 3).
  */
 export function withExpenseLineFlowIds<
   L extends { source: string; statement_line_id: number; purchase_key: string; installment_purchase_id?: number }

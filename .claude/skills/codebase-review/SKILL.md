@@ -12,7 +12,7 @@ Produce a single markdown report reviewing this repo for code smells, improvemen
 
 ## Context to load first
 
-- **AGENTS.md and the topic files under `.claude/rules/` are the source of truth for conventions** (AGENTS.md lists them; read the topic file of every area you review, since they load only when a matching file is read): fail-fast / no runtime fallbacks, UI copy via `client/src/i18n/master.json` (the locale files are generated), `cfraser/` files are import-time inputs only, number formatting via `client/src/format.ts` (never hardcoded-locale `Intl.NumberFormat`/`toLocaleString` for numbers), desktop/mobile table parity, `DataOrigin` provenance, `asyncHandler` on async Express routes.
+- **AGENTS.md and the topic files under `.claude/rules/` are the source of truth for conventions** (AGENTS.md lists them; read the topic file of every area you review, since they load only when a matching file is read): fail-fast / no runtime fallbacks, UI copy via `client/src/i18n/master.json` (the locale files are generated), `cfraser/` files are import-time inputs only, number formatting via `client/src/format.ts` (never hardcoded-locale `Intl.NumberFormat`/`toLocaleString` for numbers), desktop/mobile table parity, `DataOrigin` provenance, async Express handlers are never wrapped (Express 5 forwards a rejected handler to the terminal error middleware; GUIDELINES.md «Async route handlers must be wrapped»).
 - **Check memory and prior reports before starting.** Findings already delivered in earlier audits (e.g. the 2026-07-03 read-only audit: formatting/i18n breaches, cfraser-read-on-request-path, route import bloat) must not be re-reported — only note whether they regressed or grew.
 - The CLP/USD-fixed storage still listed under «Remaining work» in `docs/any-currency-plan.md` is known, deliberately-parked debt. Don't re-propose it unless you found something that changes its priority.
 
@@ -26,7 +26,7 @@ Report concrete, cited issues only — each with `file:line` and 1–3 sentences
 - Formatted strings cached in `useMemo`/state without `decimalSeparator` in deps.
 - Desktop/mobile table drift (columns present in one rendering but not the other).
 - `fs` reads of `cfraser/` outside `server/scripts/` and import helpers.
-- Async Express handlers not wrapped in `asyncHandler`.
+- Async Express handlers wrapped in `asyncHandler` or a try/catch that swallows (Express 5 forwards rejections to the error middleware; handlers are never wrapped).
 
 **General smells:**
 - Functions/files that have outgrown their responsibility — `flowsCheckingGastos.ts` and `routes/dashboard.ts` are known heavyweights; measure whether anything else is in that class.

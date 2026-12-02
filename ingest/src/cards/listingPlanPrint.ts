@@ -1,7 +1,7 @@
 /**
  * What a card listing's import did, as both listing importers print it (the Santander feed, the
  * Lider BCI site): one line of counts per outcome, then only what needs a look — what the planner
- * could not pair, merges refused, nudges skipped, rows written beside lines of their amount in an
+ * could not pair, merges refused, rows written beside lines of their amount in an
  * unproved currency, the cupo identity, and the second copies folded into a row's line.
  */
 import type { CardUnbilledMovementsApplyDetails } from "nw-tracker-contracts";

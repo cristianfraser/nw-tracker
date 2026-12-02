@@ -214,7 +214,7 @@ export type SourceSpec = {
   evidenceValues: (a: string, vocabulary?: EvidenceVocabulary) => string;
   /** Rows that are not flows (a real-estate bill is a link target). */
   where?: (a: string) => string;
-  /** The row carries `flow_id` (the gap mirrors are named by their evidence only). */
+  /** The row carries `flow_id` (a source whose rows are named by their evidence only has none). */
   hasFlowColumn: boolean;
 };
 
