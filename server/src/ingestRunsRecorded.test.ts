@@ -87,9 +87,9 @@ describe("recorded ingest runs", () => {
     const quiet = run("hourly", "2099-02-01T16:30:00.000Z", { steps: [{ label: "fetch broker e-mail", ok: true }] });
     recordIngestRunMessage(ingestRunById(quiet)!, { nowYmd: "2099-02-01" });
     expect(messagesSince()).toEqual([
-      { kind: "notification", title: "Hourly e-mail poll failed" },
-      { kind: "log", title: "Hourly e-mail poll failed" },
-      { kind: "log", title: "Hourly e-mail poll" },
+      { kind: "notification", title: "Hourly poll failed" },
+      { kind: "log", title: "Hourly poll failed" },
+      { kind: "log", title: "Hourly poll" },
     ]);
   });
 
@@ -100,8 +100,8 @@ describe("recorded ingest runs", () => {
     const crashed = run("nightly", "2099-03-02T01:10:00.000Z", { status: "failed", exit_code: 1, steps: [{ label: "fetch", ok: true }] });
     recordIngestRunMessage(ingestRunById(crashed)!, { nowYmd: "2099-03-01" });
     expect(messagesSince()).toEqual([
-      { kind: "notification", title: "Daily bank run failed" },
-      { kind: "notification", title: "Daily bank run failed" },
+      { kind: "notification", title: "Daily poll failed" },
+      { kind: "notification", title: "Daily poll failed" },
     ]);
     const open = db.prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE id > ? AND resolved_at IS NULL`).get(messageFloor) as { c: number };
     expect(open.c).toBe(2);

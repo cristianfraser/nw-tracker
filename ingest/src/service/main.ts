@@ -1,6 +1,6 @@
 /**
  * The ingest service (docs/ingest-split-plan.md, Phase 2): an always-on local listener the
- * server asks to run the nightly bank run or the hourly e-mail poll. Runs as the LaunchAgent
+ * server asks to run the daily poll or the hourly poll. Runs as the LaunchAgent
  * `com.user.nw-tracker-ingest` in the GUI session — the Santander fetch needs a window server.
  *
  *   npm run service -w nw-tracker-ingest

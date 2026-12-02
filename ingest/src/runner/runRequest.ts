@@ -7,9 +7,9 @@ import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
 import { lastSuccessfulSantanderFetchAt } from "../santander/fetchHistory.js";
 import { santanderLoginLatch } from "../santander/loginLatch.js";
-import { runHourly } from "./hourly.js";
+import { runHourlyPoll } from "./hourlyPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
-import { runNightly } from "./nightly.js";
+import { runDailyPoll } from "./dailyPoll.js";
 import { readRunGates, type RunGates } from "./runGates.js";
 import { logStamp, processStepRunner, type StepRunner } from "./steps.js";
 
@@ -18,8 +18,8 @@ import { logStamp, processStepRunner, type StepRunner } from "./steps.js";
  * carries. The service's runners are the only runners.
  */
 
-const LOG_BY_KIND = { nightly: "daily-run.log", hourly: "email-run.log" } as const;
-/** The hourly log rotates at 5 MB (24 runs a day), one generation kept. */
+const LOG_BY_KIND = { nightly: "daily-poll.log", hourly: "hourly-poll.log" } as const;
+/** The hourly poll log rotates at 5 MB (24 runs a day), one generation kept. */
 const HOURLY_LOG_ROTATE_BYTES = 5 * 1024 * 1024;
 
 /** The bank facts the server decides the next balance poll from. */
@@ -57,11 +57,11 @@ function openRunLog(kind: IngestRunRequest["kind"]): number {
   return fs.openSync(file, "a");
 }
 
-function notifyNightlyFailure(failed: number): void {
+function notifyDailyPollFailure(failed: number): void {
   // A desktop alert; harmless where osascript is missing.
   spawnSync("osascript", [
     "-e",
-    `display notification "${failed} step(s) failed — see the app or cfraser/daily-run.log" with title "nw-tracker daily run failed"`,
+    `display notification "${failed} step(s) failed — see the app or cfraser/daily-poll.log" with title "nw-tracker daily poll failed"`,
   ]);
 }
 
@@ -92,7 +92,7 @@ export async function runRequestedRun(
     const result =
       request.kind === "nightly"
         ? {
-            ...(await runNightly(x, {
+            ...(await runDailyPoll(x, {
               ...shared,
               statementJsonApply: gates.statementJsonApply,
               afpUnoFetch: request.afp_uno_fetch,
@@ -105,7 +105,7 @@ export async function runRequestedRun(
             })),
             activity: false,
           }
-        : await runHourly(x, {
+        : await runHourlyPoll(x, {
             ...shared,
             santanderFetch: request.santander_fetch,
             santanderVeto: () => santanderVeto(readSantanderState()),
@@ -117,7 +117,7 @@ export async function runRequestedRun(
           });
     const failed = x.steps.filter((s) => !s.ok).length;
     x.note(`${request.kind} run ${request.run_id} finished with ${failed} failed step(s)`);
-    if (request.kind === "nightly" && failed > 0 && !dryRun) notifyNightlyFailure(failed);
+    if (request.kind === "nightly" && failed > 0 && !dryRun) notifyDailyPollFailure(failed);
     return {
       started_at: startedAt,
       finished_at: new Date().toISOString(),

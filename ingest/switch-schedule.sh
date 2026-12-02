@@ -1,5 +1,5 @@
 #!/bin/bash
-# Put the nightly bank run and the hourly e-mail poll on the server's scheduler.
+# Put the daily poll and the hourly poll on the server's scheduler.
 #
 #   ingest/switch-schedule.sh to-server   # the server decides when; the ingest service runs them
 #   ingest/switch-schedule.sh status

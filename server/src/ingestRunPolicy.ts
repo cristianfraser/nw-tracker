@@ -17,7 +17,7 @@ import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
  *   already answered when a run requested for it exists or any daily run was recorded after it
  *   (a manual run, or a LaunchAgent run before this scheduler took over), and is skipped when a
  *   run finished less than an hour ago (a manual run just before 22:00).
- * - The hourly e-mail poll answers the :30 slot of every hour, plus one extra slot at 07:00 Chile
+ * - The hourly poll answers the :30 slot of every hour, plus one extra slot at 07:00 Chile
  *   on the 11th while the mortgage lender's quote of the cycle's cuota is not stored
  *   (`metlifeQuoteSlotAtOrBefore`): the bank posts the new cuota overnight, and the 07:00 run
  *   reads it before the user pays.

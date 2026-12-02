@@ -2,8 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ingest, processStepRunner, runStepRecord, shellQuote, stepCommandLine, STEP_TIMEOUT_EXIT_CODE } from "./steps.js";
-import { stepTimeoutMs, DEFAULT_STEP_TIMEOUT_MS, BANK_SESSION_TIMEOUT_MS, INBOX_PIPELINE_TIMEOUT_MS } from "./stepTimeouts.js";
+import { processStepRunner, runStepRecord, shellQuote, stepCommandLine, STEP_TIMEOUT_EXIT_CODE } from "./steps.js";
+import { ATOMS, atomCommand } from "./atoms.js";
+import { DEFAULT_STEP_TIMEOUT_MS, BANK_SESSION_TIMEOUT_MS, INBOX_PIPELINE_TIMEOUT_MS } from "./stepTimeouts.js";
 
 function alive(pid: number): boolean {
   try {
@@ -27,9 +28,9 @@ describe("stepCommandLine", () => {
 
 describe("step time limits", () => {
   it("gives bank sessions and the inbox pipeline their own, others the default", () => {
-    expect(ingest("fetch:santander", "--balance-poll").timeoutMs).toBe(BANK_SESSION_TIMEOUT_MS);
-    expect(ingest("import:cfraser-inbox").timeoutMs).toBe(INBOX_PIPELINE_TIMEOUT_MS);
-    expect(stepTimeoutMs("import:santander-movements")).toBe(DEFAULT_STEP_TIMEOUT_MS);
+    expect(atomCommand(ATOMS.santanderSession, "balancePoll")).toMatchObject({ script: "fetch:santander", args: ["--balance-poll"], timeoutMs: BANK_SESSION_TIMEOUT_MS });
+    expect(atomCommand(ATOMS.inbox, "run").timeoutMs).toBe(INBOX_PIPELINE_TIMEOUT_MS);
+    expect(atomCommand(ATOMS.santanderMovements, "run").timeoutMs).toBe(DEFAULT_STEP_TIMEOUT_MS);
   });
 
   it("every script with a limit exists in ingest/package.json", () => {

@@ -522,8 +522,8 @@
                 "es": "Ejecutor"
               },
               "desc": {
-                "en": "nightly at 22:00 and an hourly poll, started by the server; one failed step never stops the rest",
-                "es": "cada noche a las 22:00 y una revisión por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+                "en": "a daily poll at 22:00 and an hourly poll, started by the server; one failed step never stops the rest",
+                "es": "una consulta diaria a las 22:00 y una consulta por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
               }
             },
             "web": {
@@ -602,8 +602,8 @@
                 "es": "Planificador + cola de trabajos"
               },
               "desc": {
-                "en": "decides when the ingest service runs; nightly, hourly and deploys wait their turn",
-                "es": "decide cuándo corre el servicio de ingesta; las corridas nocturnas, las de cada hora y los deploys esperan su turno"
+                "en": "decides when the ingest service runs; daily polls, hourly polls and deploys wait their turn",
+                "es": "decide cuándo corre el servicio de ingesta; las consultas diarias, las horarias y los deploys esperan su turno"
               }
             },
             "recv": {
@@ -3218,8 +3218,8 @@
       }
     },
     "ingestRunsTitle": {
-      "en": "Bank and e-mail runs",
-      "es": "Corridas de banco y correo"
+      "en": "Daily and hourly polls",
+      "es": "Consultas diarias y horarias"
     },
     "ingest": {
       "demoGenerated": {
@@ -3244,12 +3244,12 @@
       },
       "kinds": {
         "hourly": {
-          "en": "E-mail poll (hourly)",
-          "es": "Revisión de correo (cada hora)"
+          "en": "Hourly poll",
+          "es": "Consulta horaria"
         },
         "nightly": {
-          "en": "Nightly run (bank + every import)",
-          "es": "Corrida nocturna (banco + todas las importaciones)"
+          "en": "Daily poll",
+          "es": "Consulta diaria"
         }
       },
       "status": {
@@ -3338,12 +3338,12 @@
       },
       "kinds": {
         "ingest_nightly": {
-          "en": "Nightly run",
-          "es": "Corrida nocturna"
+          "en": "Daily poll",
+          "es": "Consulta diaria"
         },
         "ingest_hourly": {
-          "en": "E-mail poll",
-          "es": "Revisión de correo"
+          "en": "Hourly poll",
+          "es": "Consulta horaria"
         },
         "deploy": {
           "en": "Deploy",

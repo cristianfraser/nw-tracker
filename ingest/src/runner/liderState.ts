@@ -8,7 +8,8 @@ import {
   type LiderState,
 } from "nw-tracker-contracts";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { ingest, type StepRunner } from "./steps.js";
+import { ATOMS, runAtom } from "./atoms.js";
+import type { StepRunner } from "./steps.js";
 
 /**
  * Lider BCI's card site in the runs: the fetch (`fetch:lider-bci`, which stages the open-cycle
@@ -88,7 +89,7 @@ export function liderVeto(state: LiderState, now: Date = new Date()): string | n
 }
 
 /**
- * Fetch Lider BCI's listing and import what is staged. The nightly passes `--retry-turnstile`, which retries
+ * Fetch Lider BCI's listing and import what is staged. The daily poll passes `--retry-turnstile`, which retries
  * past the Turnstile latch once a day (never past a rejected clave: the fetcher refuses that one
  * whatever the flag). The import runs even when the fetch failed: it sends whatever an earlier
  * fetch left staged. Returns the fetch's outcome and the rows the import wrote.
@@ -100,13 +101,11 @@ export async function runLiderFetchAndImport(
 ): Promise<{ outcome: LiderFetchOutcome | null; inserted: number }> {
   if (opts.dryRun) {
     x.note("=== (dry run) skipping fetch:lider-bci");
-    await x.step("Lider BCI movements (dry run)", ingest("import:lider-movements", "--dry-run"));
+    await runAtom(x, ATOMS.liderMovements, "dry");
     return { outcome: null, inserted: 0 };
   }
   const fetched =
-    mode === "nightly"
-      ? await x.step("fetch Lider BCI", ingest("fetch:lider-bci", "--retry-turnstile"))
-      : await x.step("fetch Lider BCI (hourly)", ingest("fetch:lider-bci"));
+    mode === "nightly" ? await runAtom(x, ATOMS.liderSession, "daily") : await runAtom(x, ATOMS.liderSession, "hourly");
   const outcome: LiderFetchOutcome = fetched.ok
     ? { mode, outcome: "ok", note: null }
     : fetched.code === LIDER_TURNSTILE_EXIT_CODE
@@ -114,6 +113,6 @@ export async function runLiderFetchAndImport(
       : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
   // Recorded the moment the site was tried, so a run that dies later still keeps the gap.
   opts.record(outcome);
-  const imported = await x.step(mode === "nightly" ? "Lider BCI movements" : "Lider BCI movements (hourly)", ingest("import:lider-movements"));
+  const imported = await runAtom(x, ATOMS.liderMovements, mode === "nightly" ? "daily" : "hourly");
   return { outcome, inserted: imported.result.inserted ?? 0 };
 }

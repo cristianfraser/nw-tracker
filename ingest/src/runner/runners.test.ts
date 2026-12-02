@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { StepResult } from "../stepResult.js";
-import { runHourly, type HourlyOptions } from "./hourly.js";
-import { runNightly, type NightlyOptions } from "./nightly.js";
+import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
+import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
 import { INGEST_JOB_ENV, stepJobId } from "../serverApi.js";
 import { runStepEnv, santanderVeto } from "./runRequest.js";
@@ -32,7 +32,7 @@ function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] 
   return { x, calls, notes };
 }
 
-const NIGHTLY: NightlyOptions = {
+const NIGHTLY: DailyPollOptions = {
   dryRun: false,
   statementJsonApply: true,
   fintualApply: true,
@@ -46,10 +46,10 @@ const NIGHTLY: NightlyOptions = {
   recordLiderFetch: () => {},
 };
 
-describe("runNightly", () => {
+describe("runDailyPoll", () => {
   it("runs the nightly sequence with the production flags", async () => {
     const { x, calls } = fakeRunner();
-    const result = await runNightly(x, NIGHTLY);
+    const result = await runDailyPoll(x, NIGHTLY);
     expect(calls).toEqual([
       "fetch:santander",
       "fetch:santander-docs",
@@ -96,18 +96,18 @@ describe("runNightly", () => {
 
   it("imports what is staged and goes on when the Lider fetch fails, naming a failed Turnstile", async () => {
     const turnstile = fakeRunner({}, [], { "fetch:lider-bci": 3 });
-    const result = await runNightly(turnstile.x, NIGHTLY);
+    const result = await runDailyPoll(turnstile.x, NIGHTLY);
     expect(result.lider).toEqual({ mode: "nightly", outcome: "turnstile", note: "Cloudflare Turnstile did not pass" });
     expect(turnstile.calls).toContain("import:lider-movements");
     expect(turnstile.calls).toContain("server-task cc_bank_cupo_check");
     expect(turnstile.calls.at(-1)).toBe("import:santander-statements --apply");
     const rejected = fakeRunner({}, ["fetch:lider-bci"]);
-    expect((await runNightly(rejected.x, NIGHTLY)).lider).toEqual({ mode: "nightly", outcome: "failed", note: "exit 1" });
+    expect((await runDailyPoll(rejected.x, NIGHTLY)).lider).toEqual({ mode: "nightly", outcome: "failed", note: "exit 1" });
   });
 
   it("fetches Racional only when the e-mail check named it, and keeps going after a failure", async () => {
     const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } }, ["fetch:santander"]);
-    const result = await runNightly(x, { ...NIGHTLY, racionalApply: false });
+    const result = await runDailyPoll(x, { ...NIGHTLY, racionalApply: false });
     expect(calls.slice(-4)).toEqual([
       "import:racional-emails",
       "fetch:racional",
@@ -122,40 +122,40 @@ describe("runNightly", () => {
   it("reads AFP UNO only when the server asks, writing only with the apply flag", async () => {
     const asked = { reason: "no clean import since 2030-10-10" };
     const { x, calls } = fakeRunner();
-    await runNightly(x, { ...NIGHTLY, afpUnoFetch: asked });
+    await runDailyPoll(x, { ...NIGHTLY, afpUnoFetch: asked });
     expect(calls).toContain("fetch:afp-uno --apply");
     const report = fakeRunner();
-    await runNightly(report.x, { ...NIGHTLY, afpUnoFetch: asked, afpUnoApply: false });
+    await runDailyPoll(report.x, { ...NIGHTLY, afpUnoFetch: asked, afpUnoApply: false });
     expect(report.x.steps.map((s) => s.label)).toContain("AFP UNO (report only)");
     expect(report.calls).toContain("fetch:afp-uno");
     const quiet = fakeRunner();
-    await runNightly(quiet.x, NIGHTLY);
+    await runDailyPoll(quiet.x, NIGHTLY);
     expect(quiet.calls.some((c) => c.includes("fetch:afp-uno"))).toBe(false);
   });
 
   it("reads the AFC when the server expects a contribution or a cartola mail was staged, writing only with the apply flag", async () => {
     const asked = { reason: "no AFC contribution for 2026-09 in the ledger yet", expected_period: "2026-09", overdue: false };
     const { x, calls } = fakeRunner();
-    await runNightly(x, { ...NIGHTLY, afcFetch: asked });
+    await runDailyPoll(x, { ...NIGHTLY, afcFetch: asked });
     expect(calls).toContain("fetch:afc --apply --expect=2026-09");
     const overdue = fakeRunner();
-    await runNightly(overdue.x, { ...NIGHTLY, afcFetch: { ...asked, overdue: true } });
+    await runDailyPoll(overdue.x, { ...NIGHTLY, afcFetch: { ...asked, overdue: true } });
     expect(overdue.calls).toContain("fetch:afc --apply --expect=2026-09 --overdue");
     const cartola = fakeRunner({ "fetch:afc-cartolas": { staged: 1 } });
-    await runNightly(cartola.x, NIGHTLY);
+    await runDailyPoll(cartola.x, NIGHTLY);
     expect(cartola.calls).toContain("fetch:afc --apply");
     const report = fakeRunner();
-    await runNightly(report.x, { ...NIGHTLY, afcFetch: asked, afcApply: false });
+    await runDailyPoll(report.x, { ...NIGHTLY, afcFetch: asked, afcApply: false });
     expect(report.x.steps.map((s) => s.label)).toContain("AFC (report only)");
     expect(report.calls).toContain("fetch:afc --expect=2026-09");
     const quiet = fakeRunner();
-    await runNightly(quiet.x, NIGHTLY);
+    await runDailyPoll(quiet.x, NIGHTLY);
     expect(quiet.calls.some((c) => c === "fetch:afc" || c.includes("fetch:afc --"))).toBe(false);
   });
 
   it("imports payslips when the server asks, reading the portal only when told to fetch", async () => {
     const fetched = fakeRunner();
-    await runNightly(fetched.x, { ...NIGHTLY, payslips: { fetch: true, reason: "no payslip for 2030-09 yet", period: "2030-09" } });
+    await runDailyPoll(fetched.x, { ...NIGHTLY, payslips: { fetch: true, reason: "no payslip for 2030-09 yet", period: "2030-09" } });
     expect(fetched.calls.filter((c) => /buk-payslips|payroll|previred/.test(c))).toEqual([
       "fetch:buk-payslips --unless-read=2030-09",
       "parse:payroll-liquidaciones",
@@ -163,17 +163,17 @@ describe("runNightly", () => {
       "import:payroll-liquidaciones --no-strict",
     ]);
     const importOnly = fakeRunner();
-    await runNightly(importOnly.x, { ...NIGHTLY, payslips: { fetch: false, reason: "payslip 2030-09 has no deposit paired yet", period: null } });
+    await runDailyPoll(importOnly.x, { ...NIGHTLY, payslips: { fetch: false, reason: "payslip 2030-09 has no deposit paired yet", period: null } });
     expect(importOnly.calls.some((c) => c.startsWith("fetch:buk-payslips"))).toBe(false);
     expect(importOnly.calls).toContain("import:payroll-liquidaciones --no-strict");
     const quiet = fakeRunner();
-    await runNightly(quiet.x, NIGHTLY);
+    await runDailyPoll(quiet.x, NIGHTLY);
     expect(quiet.calls.some((c) => /buk-payslips |payroll/.test(c))).toBe(false);
   });
 
   it("imports the payslips the night a payslip mail was staged, without reading the portal", async () => {
     const mailed = fakeRunner({ "fetch:buk-payslip-mails": { staged: 1 } });
-    await runNightly(mailed.x, NIGHTLY);
+    await runDailyPoll(mailed.x, NIGHTLY);
     expect(mailed.calls.some((c) => c.startsWith("fetch:buk-payslips"))).toBe(false);
     expect(mailed.calls).toContain("parse:payroll-liquidaciones");
     expect(mailed.calls).toContain("import:payroll-liquidaciones --no-strict");
@@ -182,19 +182,19 @@ describe("runNightly", () => {
 
   it("reads MetLife's portal only when the server asks, after the receipts", async () => {
     const quote = fakeRunner();
-    await runNightly(quote.x, { ...NIGHTLY, metlifeRead: { mode: "quote", reason: "cuota of 2030-11 not quoted yet" } });
+    await runDailyPoll(quote.x, { ...NIGHTLY, metlifeRead: { mode: "quote", reason: "cuota of 2030-11 not quoted yet" } });
     const i = quote.calls.indexOf("import:metlife-receipts");
     expect(quote.calls[i + 1]).toBe("fetch:metlife --read");
     expect(quote.x.steps.map((s) => s.label)).toContain("MetLife read (quote)");
     const dry = fakeRunner();
-    await runNightly(dry.x, { ...NIGHTLY, dryRun: true, metlifeRead: { mode: "posted", reason: "receipt for cuota 13" } });
+    await runDailyPoll(dry.x, { ...NIGHTLY, dryRun: true, metlifeRead: { mode: "posted", reason: "receipt for cuota 13" } });
     expect(dry.calls).toContain("fetch:metlife --read --dry-run");
     expect(dry.x.steps.map((s) => s.label)).toContain("MetLife read (posted) (dry run)");
   });
 
   it("opens no bank session in a dry run", async () => {
     const { x, calls } = fakeRunner();
-    expect((await runNightly(x, { ...NIGHTLY, dryRun: true })).santander).toBeNull();
+    expect((await runDailyPoll(x, { ...NIGHTLY, dryRun: true })).santander).toBeNull();
     expect(calls.some((c) => c.split(" ")[0] === "fetch:santander" || c.includes("cc_bank_cupo_check"))).toBe(false);
     expect(calls.some((c) => c.startsWith("fetch:lider-bci"))).toBe(false);
     expect(calls).toContain("import:lider-movements --dry-run");
@@ -209,7 +209,7 @@ describe("runNightly", () => {
   });
 });
 
-const HOURLY: HourlyOptions = {
+const HOURLY: HourlyPollOptions = {
   dryRun: false,
   fintualApply: true,
   racionalApply: true,
@@ -222,10 +222,10 @@ const HOURLY: HourlyOptions = {
   liderVeto: () => null,
 };
 
-describe("runHourly", () => {
+describe("runHourlyPoll", () => {
   it("fetches mail only, and imports nothing in a quiet hour", async () => {
     const { x, calls, notes } = fakeRunner({ "fetch:emails": { staged: 0 } });
-    expect(await runHourly(x, HOURLY)).toEqual({ santander: null, lider: null, activity: false });
+    expect(await runHourlyPoll(x, HOURLY)).toEqual({ santander: null, lider: null, activity: false });
     expect(calls).toEqual([
       "fetch:santander-docs",
       "fetch:lider-statements",
@@ -251,7 +251,7 @@ describe("runHourly", () => {
       "fetch:santander-docs": { staged: 2 },
       "fetch:emails": { staged: 1 },
     });
-    expect((await runHourly(x, HOURLY)).activity).toBe(true);
+    expect((await runHourlyPoll(x, HOURLY)).activity).toBe(true);
     expect(calls.slice(6)).toEqual([
       "import:cfraser-inbox",
       "import:fintual-emails --apply",
@@ -274,19 +274,19 @@ describe("runHourly", () => {
       "fetch:emails": { staged: 0 },
       "import:transfer-mails": { inserted: 1 },
     });
-    expect((await runHourly(x, HOURLY)).activity).toBe(true);
+    expect((await runHourlyPoll(x, HOURLY)).activity).toBe(true);
   });
 
   it("settles the stored notices and wires every hour, and bills when bank lines landed, without the overdue alarm, which stays the nightly's", async () => {
     // The inbox pipeline ran: charges may have landed, so the stored bills are followed.
     const { x } = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:santander-docs": { staged: 1 } });
-    await runHourly(x, HOURLY);
+    await runHourlyPoll(x, HOURLY);
     const labels = x.steps.map((s) => s.label);
     expect(labels.indexOf("Pair transfer notices")).toBe(labels.indexOf("Transfer mails") + 1);
     expect(labels.indexOf("Book incoming wires")).toBe(labels.indexOf("Transfer mails") + 2);
     expect(labels.indexOf("Follow utility bills")).toBe(labels.indexOf("Utility bill mails") + 1);
     const dry = fakeRunner();
-    await runHourly(dry.x, { ...HOURLY, dryRun: true });
+    await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true });
     expect(dry.calls).toEqual(
       expect.arrayContaining([
         "import:transfer-mails --dry-run",
@@ -297,7 +297,7 @@ describe("runHourly", () => {
     );
     // The nightly runs the bill settle with its alarm.
     const nightly = fakeRunner();
-    await runNightly(nightly.x, NIGHTLY);
+    await runDailyPoll(nightly.x, NIGHTLY);
     expect(nightly.calls).toContain("server-task utility_bills_settle");
     expect(nightly.calls).not.toContain("server-task utility_bills_settle --no-alarms");
   });
@@ -305,71 +305,71 @@ describe("runHourly", () => {
   it("counts what the settle tasks wrote as activity: movements from mail, wires booked, bills filed", async () => {
     for (const task of ["server-task transfer_notices_settle", "server-task incoming_wires_settle"]) {
       const { x } = fakeRunner({ "fetch:emails": { staged: 0 }, [task]: { inserted: 1 } });
-      expect((await runHourly(x, HOURLY)).activity).toBe(true);
+      expect((await runHourlyPoll(x, HOURLY)).activity).toBe(true);
     }
     // Bills are followed when the Lider listing wrote rows; a bill filed then is activity.
     const lider = { liderFetch: { mode: "poll" as const, reason: "hourly" } };
     const filed = fakeRunner({ "fetch:emails": { staged: 0 }, "import:lider-movements": { inserted: 1 }, "server-task utility_bills_settle": { inserted: 1 } });
-    await runHourly(filed.x, { ...HOURLY, ...lider });
+    await runHourlyPoll(filed.x, { ...HOURLY, ...lider });
     expect(filed.calls).toContain("server-task utility_bills_settle --no-alarms");
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 } });
-    expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
+    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
     expect(quiet.calls).not.toContain("server-task utility_bills_settle --no-alarms");
   });
 
   it("reads the bill mails every hour and counts a new one as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:utility-bills": { staged: 0 } });
-    expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
+    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
     expect(quiet.calls).toContain("import:utility-bills");
     const mailed = fakeRunner({ "fetch:emails": { staged: 0 }, "import:utility-bills": { staged: 1 } });
-    expect((await runHourly(mailed.x, HOURLY)).activity).toBe(true);
+    expect((await runHourlyPoll(mailed.x, HOURLY)).activity).toBe(true);
   });
 
   it("reads MetLife's receipts every hour and counts a sent one as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 0 } });
-    expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
+    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
     expect(quiet.calls).toContain("import:metlife-receipts");
     const paid = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 1, inserted: 1 } });
-    expect((await runHourly(paid.x, HOURLY)).activity).toBe(true);
+    expect((await runHourlyPoll(paid.x, HOURLY)).activity).toBe(true);
     const dry = fakeRunner();
-    await runHourly(dry.x, { ...HOURLY, dryRun: true });
+    await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true });
     expect(dry.calls).toContain("import:metlife-receipts --dry-run");
   });
 
   it("reads MetLife's portal when the server asks, counting a write as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 0 } });
     const posted = { mode: "posted" as const, reason: "receipt for cuota 13, not in the ledger" };
-    expect((await runHourly(quiet.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(false);
+    expect((await runHourlyPoll(quiet.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(false);
     expect(quiet.calls.slice(-5)).toEqual(["import:metlife-receipts", "import:shipment-mails", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply"]);
     expect(quiet.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
     const wrote = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 1, staged: 0 } });
-    expect((await runHourly(wrote.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(true);
+    expect((await runHourlyPoll(wrote.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(true);
     const quoted = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 1 } });
-    expect((await runHourly(quoted.x, { ...HOURLY, metlifeRead: { mode: "quote", reason: "the 11th" } })).activity).toBe(true);
+    expect((await runHourlyPoll(quoted.x, { ...HOURLY, metlifeRead: { mode: "quote", reason: "the 11th" } })).activity).toBe(true);
     const dry = fakeRunner();
-    await runHourly(dry.x, { ...HOURLY, dryRun: true, metlifeRead: posted });
+    await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true, metlifeRead: posted });
     expect(dry.calls).toContain("fetch:metlife --read --dry-run");
   });
 
   it("reads the Fintual wallet every hour and counts a booked interest credit as activity", async () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:fintual-wallet": { inserted: 0 } });
-    expect((await runHourly(quiet.x, HOURLY)).activity).toBe(false);
+    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
     const booked = fakeRunner({ "fetch:emails": { staged: 0 }, "import:fintual-wallet": { inserted: 1 } });
-    expect((await runHourly(booked.x, HOURLY)).activity).toBe(true);
+    expect((await runHourlyPoll(booked.x, HOURLY)).activity).toBe(true);
     const report = fakeRunner();
-    await runHourly(report.x, { ...HOURLY, fintualApply: false });
+    await runHourlyPoll(report.x, { ...HOURLY, fintualApply: false });
     expect(report.calls).toContain("import:fintual-wallet");
   });
 
   it("runs a photo waiting in the grocery inbox through the pipeline", async () => {
     const { x, calls } = fakeRunner();
-    await runHourly(x, { ...HOURLY, groceryInboxCount: () => 1 });
+    await runHourlyPoll(x, { ...HOURLY, groceryInboxCount: () => 1 });
     expect(calls).toContain("import:cfraser-inbox");
   });
 
   it("reads nothing more when every balance agrees", async () => {
     const { x, calls } = fakeRunner({ "fetch:santander": { fetch: [], differs: false } });
-    const result = await runHourly(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
+    const result = await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
     expect(result.santander).toEqual({ mode: "balance-poll", outcome: "ok", note: "every product agrees" });
     expect(calls.slice(6)).toEqual([
       "fetch:santander --balance-poll",
@@ -388,7 +388,7 @@ describe("runHourly", () => {
     const { x, calls } = fakeRunner({
       "fetch:santander": { fetch: ["card-movements", "checking-movements", "checking-usd-movements"], differs: true },
     });
-    const result = await runHourly(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
+    const result = await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
     expect(result).toEqual({
       santander: { mode: "balance-poll", outcome: "ok", note: "read card-movements, checking-movements, checking-usd-movements" },
       lider: null,
@@ -418,14 +418,14 @@ describe("runHourly", () => {
     const { x, calls } = fakeRunner({
       "fetch:santander": { fetch: [], differs: true },
     });
-    await runHourly(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
+    await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
     expect(calls).toContain("server-task cc_bank_cupo_check --recheck");
     expect(calls).not.toContain("import:cfraser-inbox");
   });
 
   it("declines a requested poll it cannot safely make", async () => {
     const { x, calls, notes } = fakeRunner();
-    const result = await runHourly(x, {
+    const result = await runHourlyPoll(x, {
       ...HOURLY,
       santanderFetch: { mode: "balance-poll", reason: "hourly" },
       santanderVeto: () => "login latched off after a credentials rejection",
@@ -440,12 +440,12 @@ describe("runHourly", () => {
   });
 });
 
-describe("runHourly — Lider BCI", () => {
+describe("runHourlyPoll — Lider BCI", () => {
   const asked = { reason: "hourly: the Lider BCI card's open cycle and cupo" };
 
   it("reads, imports and judges the capture when the server asks; rows written are activity", async () => {
     const { x, calls } = fakeRunner({ "import:lider-movements": { inserted: 2 } });
-    const result = await runHourly(x, { ...HOURLY, liderFetch: asked });
+    const result = await runHourlyPoll(x, { ...HOURLY, liderFetch: asked });
     expect(result.lider).toEqual({ mode: "poll", outcome: "ok", note: null });
     expect(result.activity).toBe(true);
     expect(calls.slice(6)).toEqual([
@@ -467,27 +467,27 @@ describe("runHourly — Lider BCI", () => {
 
   it("is quiet when the listing wrote nothing, and judges once when Santander differs too", async () => {
     const quiet = fakeRunner();
-    expect((await runHourly(quiet.x, { ...HOURLY, liderFetch: asked })).activity).toBe(false);
+    expect((await runHourlyPoll(quiet.x, { ...HOURLY, liderFetch: asked })).activity).toBe(false);
     expect(quiet.calls).not.toContain("server-task contribuciones_bills");
     const both = fakeRunner({ "fetch:santander": { fetch: [], differs: true } });
-    await runHourly(both.x, { ...HOURLY, liderFetch: asked, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
+    await runHourlyPoll(both.x, { ...HOURLY, liderFetch: asked, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
     expect(both.calls.filter((c) => c.includes("cc_bank_cupo_check"))).toEqual(["server-task cc_bank_cupo_check --recheck"]);
   });
 
   it("declines a requested read while a latch stands, and reads nothing unasked", async () => {
     const { x, calls, notes } = fakeRunner();
-    const result = await runHourly(x, { ...HOURLY, liderFetch: asked, liderVeto: () => "login latched off after the clave was rejected" });
+    const result = await runHourlyPoll(x, { ...HOURLY, liderFetch: asked, liderVeto: () => "login latched off after the clave was rejected" });
     expect(result.lider).toEqual({ mode: "poll", outcome: "vetoed", note: "login latched off after the clave was rejected" });
     expect(calls.some((c) => c.includes("lider-bci") || c.includes("lider-movements"))).toBe(false);
     expect(notes).toContain("=== Lider BCI (declined — login latched off after the clave was rejected)");
     const unasked = fakeRunner();
-    await runHourly(unasked.x, HOURLY);
+    await runHourlyPoll(unasked.x, HOURLY);
     expect(unasked.calls.some((c) => c.includes("lider-bci"))).toBe(false);
   });
 
   it("names a failed Turnstile", async () => {
     const { x } = fakeRunner({}, [], { "fetch:lider-bci": 3 });
-    expect((await runHourly(x, { ...HOURLY, liderFetch: asked })).lider).toEqual({
+    expect((await runHourlyPoll(x, { ...HOURLY, liderFetch: asked })).lider).toEqual({
       mode: "poll",
       outcome: "turnstile",
       note: "Cloudflare Turnstile did not pass",
@@ -536,7 +536,7 @@ describe("Lider state", () => {
 
 it("a poll the server never answered reads nothing", async () => {
   const { x, calls } = fakeRunner({ "fetch:santander": {} }, ["fetch:santander"]);
-  const result = await runHourly(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
+  const result = await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
   expect(result.santander).toEqual({ mode: "balance-poll", outcome: "failed", note: "the server never answered" });
   expect(calls).not.toContain("import:santander-movements");
 });

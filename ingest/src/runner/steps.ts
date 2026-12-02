@@ -9,7 +9,7 @@ import {
   type IngestRunStep,
 } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
-import { KILL_GRACE_MS, stepTimeoutMs } from "./stepTimeouts.js";
+import { KILL_GRACE_MS } from "./stepTimeouts.js";
 
 /**
  * Steps of a run: each is one ingest command; a failure is recorded and the run goes on (one bank
@@ -20,18 +20,9 @@ import { KILL_GRACE_MS, stepTimeoutMs } from "./stepTimeouts.js";
 
 /**
  * One ingest command: a script of `ingest/package.json` and its arguments, run in `ingest/`, and
- * the time it may take (`stepTimeouts.ts`) before the runner kills it.
+ * the time it may take (its atom's, `atoms.ts`) before the runner kills it.
  */
 export type IngestCommand = { script: string; args: readonly string[]; timeoutMs: number };
-
-export function ingest(script: string, ...args: string[]): IngestCommand {
-  return { script, args, timeoutMs: stepTimeoutMs(script) };
-}
-
-/** A server task (`contracts/tasks.ts`), through the ingest command that asks for it. */
-export function serverTask(task: string, ...args: string[]): IngestCommand {
-  return ingest("server-task", task, ...args);
-}
 
 /** The exit status recorded for a step the runner killed at its time limit (the `timeout` command's). */
 export const STEP_TIMEOUT_EXIT_CODE = 124;

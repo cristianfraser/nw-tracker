@@ -12,7 +12,7 @@ import { z } from "zod";
  *   feeder → server  POST /api/ingest/runs/<run_id>/complete     IngestRunCompletion
  */
 
-/** `nightly`: the 22:00 run (bank sessions, every import). `hourly`: the :30 e-mail poll. */
+/** `nightly`: the 22:00 run (bank sessions, every import). `hourly`: the :30 poll (the e-mail fetches and imports). */
 export const INGEST_RUN_KINDS = ["nightly", "hourly"] as const;
 export type IngestRunKind = (typeof INGEST_RUN_KINDS)[number];
 

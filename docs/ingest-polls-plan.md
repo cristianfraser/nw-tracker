@@ -8,7 +8,13 @@ Status (2026-12-02, branch `worktree-ingest-polls`; reviewed against the code, c
   bills hourly only when bank lines landed, with `alarms: false`; all nightly with alarms), `utility.bill` v2 with `next_period`; then the seen-only cursor with on-disk pending
   (`email/mailCursor.ts`, `email/pendingSend.ts`) for payment receipts, utility bills, transfer mails and wires, MetLife receipts and
   shipment mails. Stable ids first: a mail without a Message-ID is `nomid-<hash>`, attachments named by the message id.
-- Waves 4 and 5 — not started.
+- Wave 4 — done: the atom registry (`ingest/src/runner/atoms.ts`: every step declared once with its script, resource, time limit,
+  `needs` and its forms — the polls that run it, arguments, step label; `stepTimeouts.ts` keeps only the limit classes) and the shared
+  chains (`molecules.ts`); `hourlyPoll.ts` / `dailyPoll.ts` order and gate, and build every step from the registry (order, labels,
+  arguments and gates unchanged; `atoms.test.ts` pins scripts, ids and labels per poll). Renames: `runHourlyPoll` / `runDailyPoll`,
+  logs `cfraser/hourly-poll.log` / `daily-poll.log`, run titles «Hourly poll» / «Daily poll» (es «Consulta horaria» / «Consulta diaria»).
+  Kept: `ingest_runs.kind`, job kinds and dedupe keys, condition keys, contracts, routes, step labels, env vars, plist labels.
+- Wave 5 — not started.
 
 ## Why
 
@@ -17,7 +23,7 @@ The hourly poll averages **319 s** (max 6187 s) and the nightly **741 s** (max 1
 each mail source opens its own Gmail session, and no step has a timeout, so one hung bank session blocks
 the whole run (one balance poll took 5771 s). What runs is decided in three places: the server's
 `runRequestExtras` (`server/src/ingestRunScheduler.ts`, rules in `ingestRunPolicy.ts`), the runners' staged-count
-gates (`ingest/src/runner/hourly.ts`, `nightly.ts`) and the inbox pipeline's own steps
+gates (`ingest/src/runner/hourlyPoll.ts`, `dailyPoll.ts`; renamed from `hourly.ts` / `nightly.ts` in wave 4) and the inbox pipeline's own steps
 (`ingest/src/inbox/pipelineMain.ts`).
 
 ### Where the time goes (weighted by how often a step runs)
