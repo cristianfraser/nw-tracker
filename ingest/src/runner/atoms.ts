@@ -152,7 +152,8 @@ export const ATOMS = {
   // The session stages the card feed and the USD capture, and drops the checking xlsx in `cfraser/inbox/`.
   santanderSession: defineAtom({ id: "santander-session", script: "fetch:santander", resource: "santander-session", timeoutMs: BANK_SESSION_TIMEOUT_MS, provides: ["santander-session", "checking-xlsx"] }, {
     balancePoll: form(HOURLY, "Santander balance poll", "--balance-poll"),
-    full: form(DAILY, "fetch Santander"),
+    // The daily session runs once a day at a fixed time: never held back by a poll before it (`--min-interval=0`).
+    full: form(DAILY, "fetch Santander", "--min-interval=0"),
   }),
   santanderMovements: defineAtom({ id: "santander-movements", script: "import:santander-movements", resource: "server", needs: ["santander-session"], provides: ["card-lines"] }, {
     balancePoll: form(HOURLY, "Santander movements (balance poll)"),

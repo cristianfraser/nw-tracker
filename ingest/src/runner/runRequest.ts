@@ -31,10 +31,13 @@ export function readSantanderState(): SantanderState {
   };
 }
 
-/** Why a requested bank fetch must not run now, or null. */
-export function santanderVeto(state: SantanderState, now: Date = new Date()): string | null {
+/**
+ * Why a requested bank fetch must not run now, or null. A rejected clave always vetoes; the
+ * 35-minute gap is preventive and a manual run skips it.
+ */
+export function santanderVeto(state: SantanderState, now: Date = new Date(), manual: boolean = false): string | null {
   if (state.login_latched) return "login latched off after a credentials rejection";
-  if (state.last_attempt_at) {
+  if (!manual && state.last_attempt_at) {
     const minutes = (now.getTime() - Date.parse(state.last_attempt_at)) / 60_000;
     if (minutes < SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES) {
       return `last attempt ${Math.floor(minutes)} min ago — waiting ${SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES} min`;
@@ -91,6 +94,8 @@ export async function runRequestedRun(
   const startedAt = new Date().toISOString();
   try {
     x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
+    const manual = request.manual === true;
+    if (manual) x.note("manual run: preventive guards skipped");
     const shared = { dryRun, lanes };
     const result =
       request.kind === "nightly"
@@ -108,11 +113,12 @@ export async function runRequestedRun(
         : await runHourlyPoll(x, {
             ...shared,
             santanderFetch: request.santander_fetch,
-            santanderVeto: () => santanderVeto(readSantanderState()),
+            manual,
+            santanderVeto: () => santanderVeto(readSantanderState(), new Date(), manual),
             groceryInboxCount,
             metlifeRead: request.metlife_read,
             liderFetch: request.lider_fetch,
-            liderVeto: () => liderVeto(readLiderState()),
+            liderVeto: () => liderVeto(readLiderState(), new Date(), manual),
             recordLiderFetch: (outcome) => recordLiderFetch(outcome),
           });
     const failed = x.steps.filter((s) => !s.ok).length;

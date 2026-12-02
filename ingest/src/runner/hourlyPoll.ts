@@ -32,6 +32,8 @@ import type { StepRunner } from "./steps.js";
 
 export type HourlyPollOptions = {
   dryRun: boolean;
+  /** A run started by hand: the bank sessions skip their preventive guards (`--min-interval=0`, `--retry-turnstile`). */
+  manual?: boolean;
   santanderFetch: IngestRunRequest["santander_fetch"];
   /** A reason to decline the requested bank fetch, or null to go ahead (`santanderVeto`). */
   santanderVeto: () => string | null;
@@ -79,7 +81,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
         outcome = { mode, outcome: "vetoed", note: veto };
       } else {
         y.note(`${mode} — ${reason}`);
-        const poll = await runAtom(y, A.santanderSession, "balancePoll");
+        const poll = await runAtom(y, A.santanderSession, "balancePoll", ...(o.manual ? ["--min-interval=0"] : []));
         // `fetch` is absent when the poll never got the server's answer.
         const read = (poll.result.fetch as BankProductSummaryFetchStep[] | undefined) ?? null;
         listings = read ?? [];
@@ -116,7 +118,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       return { outcome: { mode: "poll", outcome: "vetoed", note: veto } satisfies LiderFetchOutcome, read: false };
     }
     y.note(`Lider BCI — ${o.liderFetch!.reason}`);
-    return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch }), read: true };
+    return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
   });
   const liderImport = plan.unit("lider-import", [liderFetch, santander], async (y) => {
     if (!(await liderFetch.done).read) return 0;

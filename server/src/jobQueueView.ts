@@ -160,7 +160,7 @@ export function retryJob(id: number, now: Date): JobActionOutcome {
     return { ok: false, status: 409, message: `Job ${id} (${job.kind}, ${job.status}) cannot be retried; only a failed or lost ingest run can` };
   }
   if (!ingestSchedulerEnabled()) return { ok: false, status: 409, message: "The ingest scheduler is off on this server instance." };
-  const { job: queued } = enqueueIngestRun(ingestKind, now, `manual: retry of job ${id}`, MANUAL_ENQUEUED_BY, now);
+  const { job: queued } = enqueueIngestRun(ingestKind, now, `manual: retry of job ${id}`, MANUAL_ENQUEUED_BY, now, true);
   console.log(`job-queue: ${job.kind} job ${id} retried as job ${queued.id}`);
   return { ok: true };
 }

@@ -75,11 +75,15 @@ export function recordLiderFetch(
   writeFileAtomic(runnerStateFile(ensureDir(cfraserDir)), JSON.stringify(state, null, 2));
 }
 
-/** Why a requested hourly read must not run now, or null. */
-export function liderVeto(state: LiderState, now: Date = new Date()): string | null {
+/**
+ * Why a requested hourly read must not run now, or null. A rejected clave always vetoes; the
+ * Turnstile latch and the 35-minute gap are preventive and a manual run skips them (its fetch
+ * passes `--retry-turnstile`).
+ */
+export function liderVeto(state: LiderState, now: Date = new Date(), manual: boolean = false): string | null {
   if (state.latched === "login_rejected") return "login latched off after the clave was rejected";
-  if (state.latched === "turnstile") return `Turnstile failed less than ${LIDER_TURNSTILE_LATCH_HOURS} h ago`;
-  if (state.last_attempt_at) {
+  if (state.latched === "turnstile" && !manual) return `Turnstile failed less than ${LIDER_TURNSTILE_LATCH_HOURS} h ago`;
+  if (!manual && state.last_attempt_at) {
     const minutes = (now.getTime() - Date.parse(state.last_attempt_at)) / 60_000;
     if (minutes < LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES) {
       return `last attempt ${Math.floor(minutes)} min ago — waiting ${LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES} min`;
@@ -98,14 +102,17 @@ export function liderVeto(state: LiderState, now: Date = new Date()): string | n
 export async function runLiderFetch(
   x: StepRunner,
   mode: LiderFetchOutcome["mode"],
-  opts: { dryRun: boolean; record: (outcome: LiderFetchOutcome) => void }
+  opts: { dryRun: boolean; record: (outcome: LiderFetchOutcome) => void; manual?: boolean }
 ): Promise<LiderFetchOutcome | null> {
   if (opts.dryRun) {
     x.note("=== (dry run) skipping fetch:lider-bci");
     return null;
   }
   const fetched =
-    mode === "nightly" ? await runAtom(x, ATOMS.liderSession, "daily") : await runAtom(x, ATOMS.liderSession, "hourly");
+    mode === "nightly"
+      ? await runAtom(x, ATOMS.liderSession, "daily")
+      : // A manual hourly retries past the Turnstile latch (never past a rejected clave: the fetcher refuses that one).
+        await runAtom(x, ATOMS.liderSession, "hourly", ...(opts.manual ? ["--retry-turnstile"] : []));
   const outcome: LiderFetchOutcome = fetched.ok
     ? { mode, outcome: "ok", note: null }
     : fetched.code === LIDER_TURNSTILE_EXIT_CODE

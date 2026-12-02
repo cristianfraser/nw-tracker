@@ -74,6 +74,7 @@ describe("job queue view", () => {
     expect(retryJob(nightly.id, at(7))).toEqual({ ok: true });
     const queued = buildJobQueuePayload(at(7)).queued;
     expect(queued).toEqual([expect.objectContaining({ kind_slug: "ingest_nightly", enqueued_by: "manual", reason: `manual: retry of job ${nightly.id}`, waiting: null })]);
+    expect(JSON.parse(jobById(queued[0]!.id)!.payload_json).manual).toBe(true);
   });
 });
 

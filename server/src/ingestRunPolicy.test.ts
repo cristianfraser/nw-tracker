@@ -124,6 +124,14 @@ describe("decideLiderPoll", () => {
     expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T14:55:00.000Z" }) })).not.toBeNull();
   });
 
+  it("a manual run skips the gap, the 22:00 clearance and the Turnstile latch, never a rejected clave", () => {
+    const now = at("2026-09-30T15:30:00Z");
+    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).not.toBeNull();
+    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).not.toBeNull();
+    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }), manual: true })).not.toBeNull();
+    expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }), manual: true })).toBeNull();
+  });
+
   it("leaves the 22:00 slot to the nightly, which always reads the site", () => {
     expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toBeNull();
     expect(decideLiderPoll({ now: at("2026-10-01T00:14:00Z"), state: state() })).not.toBeNull();
@@ -149,6 +157,12 @@ describe("decideSantanderBalancePoll", () => {
     const now = at("2026-09-30T15:30:00Z");
     expect(decideSantanderBalancePoll({ now, state: state({ login_latched: true }) })).toBeNull();
     expect(decideSantanderBalancePoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toBeNull();
+  });
+
+  it("a manual run skips the gap and the 22:00 clearance, never a latched login", () => {
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toMatchObject({ mode: "balance-poll" });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).toMatchObject({ mode: "balance-poll" });
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ login_latched: true }), manual: true })).toBeNull();
   });
 
   it("leaves the 22:00 slot clear: no poll at 21:30, none at 22:30 behind the nightly's own login", () => {

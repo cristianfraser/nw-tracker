@@ -113,7 +113,7 @@ export function jobById(id: number): JobRow | null {
   return (db.prepare(`SELECT * FROM jobs WHERE id = ?`).get(id) as JobRow | undefined) ?? null;
 }
 
-function queuedByDedupeKey(key: string): JobRow | null {
+export function queuedByDedupeKey(key: string): JobRow | null {
   return (db.prepare(`SELECT * FROM jobs WHERE status = 'queued' AND dedupe_key = ?`).get(key) as JobRow | undefined) ?? null;
 }
 

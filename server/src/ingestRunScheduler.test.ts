@@ -13,13 +13,15 @@ import {
   INGEST_UNREACHABLE_CONDITION_KEY,
   INGEST_UNREACHABLE_TITLE,
   MANUAL_RUN_REASON,
+  SCHEDULER_ENQUEUED_BY,
+  enqueueIngestRun,
   ingestSchedulerTick,
   requestFeederRun,
   startManualIngestRun,
   type FeederAnswer,
 } from "./ingestRunScheduler.js";
-import { completeIngestRun, ingestRunById, listRecentIngestRuns } from "./ingestRuns.js";
-import { heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js";
+import { completeIngestRun, ingestRunById, listRecentIngestRuns, markIngestRunRequested } from "./ingestRuns.js";
+import { claimJob, heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerJobRoutes } from "./routes/jobs.js";
@@ -31,7 +33,7 @@ import { clearJobs } from "./test/jobQueueTestUtils.js";
  */
 const NIGHTLY = new Date("2099-06-11T02:00:00Z");
 
-type Call = { runId: number; jobId: number | null; kind: IngestRunKind; reason: string; santanderFetch: IngestRunRequest["santander_fetch"]; liderFetch: IngestRunRequest["lider_fetch"] };
+type Call = { runId: number; jobId: number | null; kind: IngestRunKind; reason: string; santanderFetch: IngestRunRequest["santander_fetch"]; liderFetch: IngestRunRequest["lider_fetch"]; manual: IngestRunRequest["manual"] };
 
 /** A stand-in ingest service; `answer` can be changed between steps. */
 function fakeFeeder(answer: FeederAnswer) {
@@ -40,7 +42,7 @@ function fakeFeeder(answer: FeederAnswer) {
     answer,
     calls,
     request: async (r: IngestRunRequest): Promise<FeederAnswer> => {
-      calls.push({ runId: r.run_id, jobId: r.job_id, kind: r.kind, reason: r.reason, santanderFetch: r.santander_fetch, liderFetch: r.lider_fetch });
+      calls.push({ runId: r.run_id, jobId: r.job_id, kind: r.kind, reason: r.reason, santanderFetch: r.santander_fetch, liderFetch: r.lider_fetch, manual: r.manual });
       return feeder.answer;
     },
   };
@@ -286,7 +288,7 @@ describe("startManualIngestRun", () => {
     const out = startManualIngestRun("hourly", AT, true);
     expect(out).toMatchObject({ status: "queued", coalesced: false });
     await jobQueueTick(AT, { request: feeder.request, notified: new Set() });
-    expect(feeder.calls).toEqual([{ runId: expect.any(Number), jobId: (out as { job_id: number }).job_id, kind: "hourly", reason: MANUAL_RUN_REASON, santanderFetch: { mode: "balance-poll", reason: expect.any(String) }, liderFetch: { reason: expect.any(String) } }]);
+    expect(feeder.calls).toEqual([{ runId: expect.any(Number), jobId: (out as { job_id: number }).job_id, kind: "hourly", reason: MANUAL_RUN_REASON, santanderFetch: { mode: "balance-poll", reason: expect.any(String) }, liderFetch: { reason: expect.any(String) }, manual: true }]);
     const runId = lastRunId(feeder);
     expect(ingestRunById(runId)).toMatchObject({ kind: "hourly", status: "requested", slot_at: AT.toISOString() });
 
@@ -303,6 +305,53 @@ describe("startManualIngestRun", () => {
     const out = startManualIngestRun(scheduled.decision.action === "request" ? scheduled.decision.kind : "hourly", AT, true);
     expect(out).toMatchObject({ status: "queued", coalesced: true, job_id: scheduled.job_id });
     expect(jobById(scheduled.job_id!)).toMatchObject({ enqueued_by: "manual", reason: MANUAL_RUN_REASON, stale_after: null });
+  });
+});
+
+describe("manual runs and the preventive guards", () => {
+  const AT = new Date("2099-06-10T18:40:00Z");
+  beforeEach(clear);
+  afterEach(clear);
+
+  const payload = (id: number) => JSON.parse(jobById(id)!.payload_json) as { slot: string; manual?: true };
+
+  it("keeps the manual marker whichever order a scheduler enqueue and a manual click land in", () => {
+    // Scheduled first, then the click: the job becomes manual.
+    const scheduled = enqueueIngestRun("hourly", new Date("2099-06-10T18:30:00Z"), ":30 slot", SCHEDULER_ENQUEUED_BY, AT);
+    expect(payload(scheduled.job.id).manual).toBeUndefined();
+    startManualIngestRun("hourly", AT, true);
+    expect(payload(scheduled.job.id).manual).toBe(true);
+    // The next scheduler tick landing on the queued manual job does not drop it.
+    enqueueIngestRun("hourly", new Date("2099-06-10T19:30:00Z"), ":30 slot", SCHEDULER_ENQUEUED_BY, AT);
+    expect(payload(scheduled.job.id)).toMatchObject({ slot: "2099-06-10T19:30:00.000Z", manual: true });
+    expect(jobById(scheduled.job.id)).toMatchObject({ enqueued_by: "manual", stale_after: null });
+  });
+
+  it("a scheduled run stays unmarked", () => {
+    const job = enqueueIngestRun("nightly", NIGHTLY, "22:00 slot", SCHEDULER_ENQUEUED_BY, AT).job;
+    expect(payload(job.id)).toEqual({ slot: NIGHTLY.toISOString() });
+  });
+
+  it("a manual run is requested with manual and skips the gap behind the bank's last attempt; the attempt is still recorded", async () => {
+    db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run("2099-06-10T02:00:00.000Z");
+    const recent = { ...STATE, last_attempt_at: "2099-06-10T18:30:00.000Z", last_success_at: "2099-06-10T18:30:00.000Z" };
+    const feeder = fakeFeeder({ status: "accepted" });
+    // Seed the bank's latest state through a finished run.
+    const seedAt = new Date("2099-06-10T18:00:00Z");
+    const seedJob = enqueueIngestRun("hourly", seedAt, "seed", SCHEDULER_ENQUEUED_BY, seedAt).job;
+    claimJob(seedJob.id, "ingest-service", seedAt);
+    const seed = markIngestRunRequested("hourly", seedAt, "seed", seedAt, null, seedJob.id);
+    completeIngestRun(seed, report({ santander: null, santander_state: recent }));
+    expect(startManualIngestRun("hourly", AT, true)).toMatchObject({ status: "queued" });
+    await jobQueueTick(AT, { request: feeder.request, notified: new Set() });
+    expect(feeder.calls.at(-1)).toMatchObject({ manual: true, santanderFetch: { mode: "balance-poll" } });
+    completeIngestRun(lastRunId(feeder), report({ santander: null, santander_state: { ...recent, last_attempt_at: AT.toISOString() } }));
+    // The next scheduled poll, 25 min later, sees that attempt: the gap applies to it, with no manual flag.
+    const next = new Date("2099-06-10T19:05:00Z");
+    enqueueIngestRun("hourly", new Date("2099-06-10T19:00:00Z"), ":30 slot", SCHEDULER_ENQUEUED_BY, next);
+    await jobQueueTick(next, { request: feeder.request, notified: new Set() });
+    expect(feeder.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null });
+    expect(feeder.calls.at(-1)!.manual).toBeUndefined();
   });
 });
 

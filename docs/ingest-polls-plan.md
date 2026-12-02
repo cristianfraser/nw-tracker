@@ -205,6 +205,25 @@ Shared state to fix before anything runs at the same time:
 - Unverified: Keychain prompts and several visible browser windows at once on the home server. Santander and
   Lider together get one supervised trial first (a failed Turnstile latches Lider for 20 h).
 
+## Manual runs and the guards
+
+A run the user starts by hand (Activity «Run now»; the Cola's «Retry», which re-queues as manual) skips every
+**preventive** guard and keeps every **serious** one. Scheduled runs are unchanged.
+
+- Marker: the job payload `{slot, manual?: true}`. `enqueueIngestRun` ORs the flag with the queued job's, so
+  coalescing (newest payload wins) never drops it and a click on a queued scheduled job sets it; a manual job is
+  never stale and never «covered» by a daily run. Nothing reads the reason text.
+- Request: `IngestRunRequest.manual` (optional `true`, left out when false; an added optional field, no version).
+- Skipped: the server's «bank tried < 35 min ago» and «within 45 min of 22:00» checks (`decideSantanderBalancePoll`,
+  `decideLiderPoll`), the runner's 35-min vetoes (`santanderVeto`, `liderVeto`, time branch only), the Santander
+  fetcher's 30-min run guard (hourly balance poll form + `--min-interval=0`), Lider's Turnstile latch (`decideLiderPoll`,
+  `liderVeto`; hourly fetch + `--retry-turnstile`). Never `--force` (it re-downloads recorded documents).
+- Kept: Santander `login_latched`, Lider `login_rejected`.
+- Daily poll: its Santander session always passes `--min-interval=0` (once a day at a fixed time; a manual hourly at
+  21:45 must not make the 22:00 session refuse). Step labels never change.
+- The run log notes «manual run: preventive guards skipped» once; the manual run's attempt is recorded like any
+  other, so the 35-min gap applies to the next scheduled poll.
+
 ## Names
 
 Change display and code names only: UI copy (i18n), function names (`runHourly` → `runHourlyPoll`), log

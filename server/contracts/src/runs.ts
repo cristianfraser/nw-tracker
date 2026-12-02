@@ -105,6 +105,12 @@ export const ingestRunRequestSchema = z
       .default(null),
     /** Hourly only: read Lider BCI's card site this poll, and why (`decideLiderPoll`). Absent = no. */
     lider_fetch: z.object({ reason: z.string().min(1) }).strict().nullable().default(null),
+    /**
+     * A run the user started by hand («Run now», the queue's Retry): the runner skips the
+     * preventive bank guards (the 35-minute gap, the bank's run guard, the Turnstile latch) and
+     * keeps the serious ones (a rejected clave). Left out on a scheduled run.
+     */
+    manual: z.literal(true).optional(),
   })
   .strict()
   .refine((r) => r.kind === "hourly" || r.lider_fetch === null, {

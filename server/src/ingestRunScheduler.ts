@@ -42,6 +42,7 @@ import {
   ingestRunKindOfJob,
   jobKindForIngestRun,
   jobPayload,
+  queuedByDedupeKey,
   releaseJob,
   supersedeJob,
   type JobRow,
@@ -137,10 +138,10 @@ type RunRequestExtras = {
 };
 
 /** What a run of `kind` requested now carries besides its kind: the same rules for a slot and a manual run. */
-function runRequestExtras(kind: IngestRunKind, now: Date): RunRequestExtras {
+function runRequestExtras(kind: IngestRunKind, now: Date, { manual }: { manual: boolean }): RunRequestExtras {
   return {
     // An hourly poll opens the bank to compare its balances with the app (`decideSantanderBalancePoll`).
-    santanderFetch: kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState() }) : null,
+    santanderFetch: kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual }) : null,
     // Every nightly reads AFP UNO's balance; the read fetches the certificates when its cuotas moved.
     afpUnoFetch: kind === "nightly" ? decideAfpUnoFetch() : null,
     // A nightly reads the AFC from the 14th after a payroll month until its contribution is in.
@@ -156,7 +157,7 @@ function runRequestExtras(kind: IngestRunKind, now: Date): RunRequestExtras {
     metlifeRead: decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
     // An hourly poll reads Lider BCI's card site (the nightly always does) unless a latch stands,
     // the site was tried moments ago, or the 22:00 slot is near (`decideLiderPoll`).
-    liderFetch: kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState() }) : null,
+    liderFetch: kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState(), manual }) : null,
   };
 }
 
@@ -178,8 +179,16 @@ const HOUR_MS = 3_600_000;
 /** A run the service did not take (busy, or silent) is offered again after this long. */
 export const INGEST_DISPATCH_RETRY_MS = TICK_MS;
 
-/** What an ingest job carries: the slot it answers (a manual run's is the request instant). */
-export type IngestJobPayload = { slot: string };
+/**
+ * What an ingest job carries: the slot it answers (a manual run's is the request instant) and,
+ * on a run the user started by hand («Run now», the queue's Retry), `manual: true` — the run skips
+ * the preventive bank guards. The marker is structured state; nothing reads the job's reason text.
+ */
+export type IngestJobPayload = { slot: string; manual?: true };
+
+export function ingestJobIsManual(job: JobRow): boolean {
+  return jobPayload<IngestJobPayload>(job).manual === true;
+}
 
 function ingestKindOfJob(job: JobRow): IngestRunKind {
   const kind = ingestRunKindOfJob(job.kind);
@@ -199,16 +208,28 @@ export function ingestJobSlot(job: JobRow): Date {
  * waits is absorbed by it). A scheduled hourly goes stale at the next slot; a nightly and a manual
  * run wait however long it takes.
  */
-export function enqueueIngestRun(kind: IngestRunKind, slot: Date, reason: string, enqueuedBy: string, now: Date): { job: JobRow; coalesced: boolean } {
+export function enqueueIngestRun(
+  kind: IngestRunKind,
+  slot: Date,
+  reason: string,
+  enqueuedBy: string,
+  now: Date,
+  manual: boolean = false
+): { job: JobRow; coalesced: boolean } {
+  const key = jobKindForIngestRun(kind);
+  // Coalescing keeps the newest payload, so the flag is merged here: a run is manual when either
+  // the queued job or the new request is (a scheduler tick must not demote a queued manual run).
+  const queued = queuedByDedupeKey(key);
+  const isManual = manual || (queued != null && ingestJobIsManual(queued));
   const out = enqueueJob(
     {
-      kind: jobKindForIngestRun(kind),
-      dedupe_key: jobKindForIngestRun(kind),
-      payload: { slot: slot.toISOString() } satisfies IngestJobPayload,
-      enqueued_by: enqueuedBy,
+      kind: key,
+      dedupe_key: key,
+      payload: { slot: slot.toISOString(), ...(isManual ? { manual: true as const } : {}) } satisfies IngestJobPayload,
+      enqueued_by: isManual ? MANUAL_ENQUEUED_BY : enqueuedBy,
       reason,
       not_before: slot,
-      stale_after: kind === "hourly" && enqueuedBy === SCHEDULER_ENQUEUED_BY ? new Date(slot.getTime() + HOUR_MS) : null,
+      stale_after: kind === "hourly" && !isManual && enqueuedBy === SCHEDULER_ENQUEUED_BY ? new Date(slot.getTime() + HOUR_MS) : null,
     },
     now
   );
@@ -259,7 +280,7 @@ export function ingestSchedulerTick(now: Date): IngestTickOutcome {
  * hand, or one the job waited behind). A manual job always runs.
  */
 function coveredByDailyRun(job: JobRow, kind: IngestRunKind, slot: Date, now: Date): string | null {
-  if (job.enqueued_by !== SCHEDULER_ENQUEUED_BY) return null;
+  if (job.enqueued_by !== SCHEDULER_ENQUEUED_BY || ingestJobIsManual(job)) return null;
   const last = lastNightlyRecordedAt();
   if (!last) return null;
   if (kind === "nightly") {
@@ -297,7 +318,8 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     return "superseded";
   }
   if (!claimJob(job.id, INGEST_SERVICE_WORKER, now)) return "not_claimed";
-  const extras = runRequestExtras(kind, now);
+  const manual = ingestJobIsManual(job);
+  const extras = runRequestExtras(kind, now, { manual });
   const runId = markIngestRunRequested(kind, slot, job.reason, now, extras.santanderFetch, job.id, extras.metlifeRead, extras.liderFetch);
   const answer = await ctx.request({
     run_id: runId,
@@ -310,6 +332,7 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     payslips: extras.payslips,
     metlife_read: extras.metlifeRead,
     lider_fetch: extras.liderFetch,
+    ...(manual ? { manual: true as const } : {}),
   });
   if (answer.status !== "unreachable") resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);
   if (answer.status === "accepted") {
@@ -363,7 +386,7 @@ export function startManualIngestRun(kind: IngestRunKind, now: Date, schedulerOn
       message: "The ingest scheduler is off on this server instance (INGEST_SCHEDULER_ENABLED); only the primary instance can start a run.",
     };
   }
-  const { job, coalesced } = enqueueIngestRun(kind, now, MANUAL_RUN_REASON, MANUAL_ENQUEUED_BY, now);
+  const { job, coalesced } = enqueueIngestRun(kind, now, MANUAL_RUN_REASON, MANUAL_ENQUEUED_BY, now, true);
   console.log(`ingest-runs: manual ${kind} run ${coalesced ? `moved up queued job ${job.id}` : `queued as job ${job.id}`}`);
   return { status: "queued", job_id: job.id, coalesced };
 }

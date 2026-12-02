@@ -117,6 +117,8 @@ export type SantanderBalancePollInputs = {
   now: Date;
   /** The feeder's bank facts from its latest report; null before the first report. */
   state: SantanderState | null;
+  /** A run the user started by hand skips the preventive guards (the gap, the 22:00 clearance); the latch stands. */
+  manual?: boolean;
 };
 
 /**
@@ -124,14 +126,17 @@ export type SantanderBalancePollInputs = {
  * latched off after a credentials rejection, when the bank was tried moments ago (the nightly's
  * own fetch, a manual run) or when the 22:00 slot is near. The poll compares every product's
  * stated balance with the app and reads only the movements of the ones that disagree — a movement
- * made anywhere (by the user or not) shows within the hour.
+ * made anywhere (by the user or not) shows within the hour. A manual run skips the gap and the
+ * 22:00 clearance and keeps the latch.
  */
 export function decideSantanderBalancePoll(i: SantanderBalancePollInputs): { mode: SantanderFetchMode; reason: string } | null {
   if (i.state?.login_latched) return null;
-  const lastAttempt = i.state?.last_attempt_at ? new Date(i.state.last_attempt_at) : null;
-  if (lastAttempt && i.now.getTime() - lastAttempt.getTime() < SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES * 60_000) return null;
-  const nextNightly = nightlySlotAtOrBefore(new Date(i.now.getTime() + 24 * HOUR_MS));
-  if (nextNightly.getTime() - i.now.getTime() < BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES * 60_000) return null;
+  if (!i.manual) {
+    const lastAttempt = i.state?.last_attempt_at ? new Date(i.state.last_attempt_at) : null;
+    if (lastAttempt && i.now.getTime() - lastAttempt.getTime() < SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES * 60_000) return null;
+    const nextNightly = nightlySlotAtOrBefore(new Date(i.now.getTime() + 24 * HOUR_MS));
+    if (nextNightly.getTime() - i.now.getTime() < BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES * 60_000) return null;
+  }
   return { mode: "balance-poll", reason: "hourly: the bank's balances against the app" };
 }
 
@@ -140,14 +145,19 @@ export function decideSantanderBalancePoll(i: SantanderBalancePollInputs): { mod
  * check): every hour, except when a latch the fetcher wrote stands (a rejected clave — three
  * failures block it at the bank — or a failed Turnstile), when the site was tried moments ago,
  * or when the 22:00 slot is near (the nightly reads it anyway). The facts are the feeder's, from
- * its latest run report; none yet (a feeder before the read, or no report) asks.
+ * its latest run report; none yet (a feeder before the read, or no report) asks. A manual run
+ * skips the gap, the 22:00 clearance and the Turnstile latch (the fetch retries past it) and keeps
+ * the rejected-clave latch.
  */
-export function decideLiderPoll(i: { now: Date; state: LiderState | null }): { reason: string } | null {
-  if (i.state?.latched) return null;
-  const lastAttempt = i.state?.last_attempt_at ? new Date(i.state.last_attempt_at) : null;
-  if (lastAttempt && i.now.getTime() - lastAttempt.getTime() < LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES * 60_000) return null;
-  const nextNightly = nightlySlotAtOrBefore(new Date(i.now.getTime() + 24 * HOUR_MS));
-  if (nextNightly.getTime() - i.now.getTime() < BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES * 60_000) return null;
+export function decideLiderPoll(i: { now: Date; state: LiderState | null; manual?: boolean }): { reason: string } | null {
+  if (i.state?.latched === "login_rejected") return null;
+  if (i.state?.latched && !i.manual) return null;
+  if (!i.manual) {
+    const lastAttempt = i.state?.last_attempt_at ? new Date(i.state.last_attempt_at) : null;
+    if (lastAttempt && i.now.getTime() - lastAttempt.getTime() < LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES * 60_000) return null;
+    const nextNightly = nightlySlotAtOrBefore(new Date(i.now.getTime() + 24 * HOUR_MS));
+    if (nextNightly.getTime() - i.now.getTime() < BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES * 60_000) return null;
+  }
   return { reason: "hourly: the Lider BCI card's open cycle and cupo" };
 }
 

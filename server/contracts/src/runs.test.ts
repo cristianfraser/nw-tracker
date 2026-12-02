@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INGEST_RUN_STEP_NOTICES_MAX, ingestRunCompletionSchema, ingestRunStepSchema } from "./runs.js";
+import { INGEST_RUN_STEP_NOTICES_MAX, ingestRunCompletionSchema, ingestRunRequestSchema, ingestRunStepSchema } from "./runs.js";
 
 describe("ingestRunStepSchema notices", () => {
   it("accepts a step without notices (an older feeder) and one with them, passed or failed", () => {
@@ -40,5 +40,15 @@ describe("ingestRunStepSchema timed_out", () => {
       ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 600, problems: ["timed out after 10 min"], timed_out: true }).success
     ).toBe(true);
     expect(ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 600, timed_out: false }).success).toBe(false);
+  });
+});
+
+describe("ingestRunRequestSchema manual", () => {
+  const base = { run_id: 1, kind: "hourly", reason: "slot", santander_fetch: null };
+
+  it("accepts a request without it (a scheduled run) and with true, refuses false", () => {
+    expect(ingestRunRequestSchema.parse(base).manual).toBeUndefined();
+    expect(ingestRunRequestSchema.parse({ ...base, manual: true }).manual).toBe(true);
+    expect(ingestRunRequestSchema.safeParse({ ...base, manual: false }).success).toBe(false);
   });
 });

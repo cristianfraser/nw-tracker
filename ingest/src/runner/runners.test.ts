@@ -49,7 +49,7 @@ describe("runDailyPoll", () => {
     const { x, calls } = fakeRunner();
     const result = await runDailyPoll(x, NIGHTLY);
     expect(calls).toEqual([
-      "fetch:santander",
+      "fetch:santander --min-interval=0",
       "fetch:santander-docs",
       "fetch:lider-boletas",
       "fetch:lider-statements",
@@ -523,6 +523,45 @@ it("a poll the server never answered reads nothing", async () => {
   const result = await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
   expect(result.santander).toEqual({ mode: "balance-poll", outcome: "failed", note: "the server never answered" });
   expect(calls).not.toContain("import:santander-movements");
+});
+
+describe("manual runs skip the preventive guards", () => {
+  const asked = { reason: "hourly: the Lider BCI card's open cycle and cupo" };
+  const now = new Date("2026-09-30T15:00:00Z");
+  const markers = { last_catch_up_attempt_at: null, last_payday_attempt_ymd: null };
+
+  it("santanderVeto: the gap is skipped, the latch stands", () => {
+    const recent = { last_attempt_at: "2026-09-30T14:40:00.000Z", last_success_at: null, login_latched: false, ...markers };
+    expect(santanderVeto(recent, now)).toMatch(/waiting/);
+    expect(santanderVeto(recent, now, true)).toBeNull();
+    expect(santanderVeto({ ...recent, login_latched: true }, now, true)).toMatch(/latched/);
+  });
+
+  it("liderVeto: the gap and the Turnstile latch are skipped, a rejected clave stands", () => {
+    const recent = { last_attempt_at: "2026-09-30T14:40:00.000Z", last_success_at: null, latched: null } as const;
+    expect(liderVeto(recent, now)).toMatch(/waiting/);
+    expect(liderVeto(recent, now, true)).toBeNull();
+    expect(liderVeto({ ...recent, latched: "turnstile" }, now)).toMatch(/Turnstile/);
+    expect(liderVeto({ ...recent, latched: "turnstile" }, now, true)).toBeNull();
+    expect(liderVeto({ ...recent, latched: "login_rejected" }, now, true)).toMatch(/rejected/);
+  });
+
+  it("the hourly balance poll and Lider read pass their guard-skipping flags only when manual", async () => {
+    for (const manual of [false, true]) {
+      const { x, calls } = fakeRunner({ "fetch:santander": { fetch: [], differs: false } });
+      await runHourlyPoll(x, { ...HOURLY, manual, santanderFetch: { mode: "balance-poll", reason: "hourly" }, liderFetch: asked });
+      expect(calls.includes("fetch:santander --balance-poll --min-interval=0")).toBe(manual);
+      expect(calls.includes("fetch:santander --balance-poll")).toBe(!manual);
+      expect(calls.includes("fetch:lider-bci --retry-turnstile")).toBe(manual);
+      expect(calls.includes("fetch:lider-bci")).toBe(!manual);
+    }
+  });
+
+  it("the daily Santander session always passes --min-interval=0", async () => {
+    const { x, calls } = fakeRunner();
+    await runDailyPoll(x, NIGHTLY);
+    expect(calls.some((c) => c === "fetch:santander --min-interval=0")).toBe(true);
+  });
 });
 
 describe("santanderVeto", () => {
