@@ -1,7 +1,7 @@
 # Demo person: after the cash follow-up — the US-chapter leftovers and phase 8
 
 Plan (2026-11-10). `docs/demo-us-chapter-plan.md` built phases 1–7 and left phase 8 and an
-«Open after the plan» list; `docs/demo-cash-savings-plan.md` added the cash follow-up. This plan
+«Open after the plan» list; `docs/history/demo-cash-savings-plan.md` added the cash follow-up. This plan
 triages what is left into three waves of agent work and says what is dropped. Facts checked
 2026-11-10 on the merged tree and the local demo pair.
 

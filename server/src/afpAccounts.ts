@@ -2,7 +2,7 @@
  * The AFP fund accounts: every account whose asset-group leaf kind is `afp`, each on its own
  * display series (`accounts.fund_series_key`, `afp_<afp>_cuota_<fund>`). «The live UNO account»
  * — the one the nightly certificate read and the official sync write — is found by its series,
- * never by an import key (docs/afp-fund-accounts-plan.md, decision 6).
+ * never by an import key (docs/history/afp-fund-accounts-plan.md, decision 6).
  */
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";

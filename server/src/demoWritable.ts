@@ -10,7 +10,7 @@ import { demoModeEnabled } from "./demoModeFlag.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
 
 /**
- * The hosted demo is writable in a narrow way (docs/demo-about-plan.md §4, 2026-11-07): every
+ * The hosted demo is writable in a narrow way (docs/history/demo-about-plan.md §4, 2026-11-07): every
  * visitor shares one database, a few edits without free text are open (`demoWritePolicy.ts`), each
  * visitor gets {@link DEMO_WRITES_PER_VISITOR_PER_DAY} of them a day, and the database goes back to
  * the generated state — a copy saved right after generation — when the demo goes idle and every

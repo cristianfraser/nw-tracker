@@ -5,7 +5,7 @@ general feature — a real person may declare a residency, hold a London-listed 
 covered call — and the demo tells the story that exercises it. Facts about the code were
 checked 2026-11-10 on the merged tree (`main` 37a30948) by three read-only passes; the law is
 stated as readings to VERIFY in each wave's research step, each wave quoting its sources in the
-module header, as wave C of `docs/demo-next-steps-plan.md` did.
+module header, as wave C of `docs/history/demo-next-steps-plan.md` did.
 
 This plan supersedes two lines of `docs/demo-us-chapter-plan.md`: «Chilean tax resident
 throughout» (line 36) and the deferral of a non-resident F22 mode (line 214). It replaces the

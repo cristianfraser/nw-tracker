@@ -9,7 +9,7 @@
  * A fund switch is a transfer between two fund accounts. The fund the chain left has its display
  * series ending on the day its sale price showed, so an on-or-before read keeps that account at
  * exactly the pesos that left while the money is in transit — no synthetic series, no phantom
- * P/L couplet (docs/afp-fund-accounts-plan.md, decision 2).
+ * P/L couplet (docs/history/afp-fund-accounts-plan.md, decision 2).
  */
 import { AFP_UNO_CUOTA_SERIES_KEY, parseAfpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { accountProfileOptional, CUOTA_LEDGER_KINDS } from "./accountProfile.js";

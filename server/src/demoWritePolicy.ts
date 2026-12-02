@@ -2,7 +2,7 @@ import { demoModeEnabled } from "./demoModeFlag.js";
 import { InputError } from "./inputError.js";
 
 /**
- * Which writes the hosted demo accepts (docs/demo-about-plan.md §4). A leaf module: the read-only
+ * Which writes the hosted demo accepts (docs/history/demo-about-plan.md §4). A leaf module: the read-only
  * guard (httpSecurity.ts) and the quota middleware (demoWritable.ts) both read it.
  *
  * Open: edits that carry no free text — a visitor's change shows to every other visitor until the

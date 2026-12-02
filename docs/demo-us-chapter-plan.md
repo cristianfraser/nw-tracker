@@ -1,6 +1,6 @@
 # Demo person: the US chapter, and more depth in every bucket
 
-Plan (2026-11-09). Extends the demo person of `docs/demo-generator-plan.md` with a story turn —
+Plan (2026-11-09). Extends the demo person of `docs/history/demo-generator-plan.md` with a story turn —
 after about a year and a half as a contractor, the same company brings him into the US on a
 direct contract at a higher salary — with a first rental apartment bought as an investment in
 2020, and with the complexity the retirement, brokerage, cash and real-estate buckets lack

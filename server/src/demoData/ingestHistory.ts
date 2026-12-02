@@ -1,5 +1,5 @@
 /**
- * The demo's ingest history (docs/demo-about-plan.md, step 4): what the scheduler and the ingest
+ * The demo's ingest history (docs/history/demo-about-plan.md, step 4): what the scheduler and the ingest
  * service would have recorded while the fictional person's documents arrived, so the Activity page
  * shows the pipeline. Generated, like everything else in the demo, from the same
  * story: a nightly run at 22:00 Chile every day, an hourly poll at :30 every hour (it records an

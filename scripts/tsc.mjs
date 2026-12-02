@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The typechecker: TypeScript 7 (native), installed under the `typescript-7` alias because
-// typescript-eslint still needs the classic `typescript` 5.x API (docs/test-speed-plan.md step 3).
+// typescript-eslint still needs the classic `typescript` 5.x API (docs/history/test-speed-plan.md step 3).
 // Both packages ship a `tsc` bin, so never rely on node_modules/.bin/tsc — call this wrapper.
 // Usage (from a workspace): node <root>/scripts/tsc.mjs --noEmit
 import { spawnSync } from "node:child_process";

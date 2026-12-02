@@ -59,7 +59,7 @@ function createTestDb(testPath: string): void {
 }
 
 /**
- * Per-worker run (docs/test-speed-plan.md step 2): the forks clone the base and never open it,
+ * Per-worker run (docs/history/test-speed-plan.md step 2): the forks clone the base and never open it,
  * so it must be current before they do — apply any migration newer than the base in a child
  * process (`db.ts` migrates on import) and fold the WAL into the main file (a clone copies the
  * main file only). Clones left by runs that died before their teardown are removed.

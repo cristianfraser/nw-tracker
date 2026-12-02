@@ -4,7 +4,7 @@
  * unless named `Usd`; "real" CLP amounts are in pesos of the person's `realBaseMonth` and are
  * indexed by the UF (≈ IPC) when spent.
  *
- * - `DEMO_PERSON`: the hosted demo (2016 → today; docs/demo-generator-plan.md).
+ * - `DEMO_PERSON`: the hosted demo (2016 → today; docs/history/demo-generator-plan.md).
  * - `testPerson(today)`: the Vitest database — the same engine on a short life ending today
  *   (about twenty months), so the suite stays fast.
  */

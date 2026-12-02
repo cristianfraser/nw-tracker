@@ -1,7 +1,7 @@
 # Untangle plan: decision log (2026-11-06, merged 2026-11-07)
 
 This is the one plan. It merges the app-wide untangle pass with
-`docs/expense-identity-plan.md` (committed in `b00d88ca`), which this plan supersedes: the
+`docs/history/expense-identity-plan.md` (committed in `b00d88ca`), which this plan supersedes: the
 expense plan's phases now live under F9 (stable expense identity), F10 (purchases module),
 F11 (conversion keeps the line), F12 (row controls) and F20 (expense links).
 
@@ -2203,7 +2203,7 @@ Left by wave 8b:
   `now`, month-end mark arguments, `primary_portfolio_group_id` set by `placeAccount`,
   `linkBucketSubtree`, the legacy `?group=` line); AGENTS.md (flag rule in contracts);
   `.claude/rules/ingest-protocol.md` and `ingest/README.md` (gates read at service start);
-  `docs/afp-fund-accounts-plan.md`, `docs/demo-us-chapter-plan.md`, `docs/holdings-currency-plan.md`
+  `docs/history/afp-fund-accounts-plan.md`, `docs/demo-us-chapter-plan.md`, `docs/holdings-currency-plan.md`
   (names of deleted seed functions, «UNO Fondo A when undeclared»).
 
 ### Wave 8c — the last node-value decisions (one stream; before wave 9)

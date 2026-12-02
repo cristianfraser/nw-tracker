@@ -43,7 +43,7 @@ export const TERM_DEPOSIT_ACCOUNT_IMPORT_KEY = "import:dap|key=dap";
 /** The crypto exchange's peso wallet (role `buda_wallet`). */
 export const BUDA_ACCOUNT_IMPORT_KEY = "import:buda|key=buda_clp";
 
-/** An AFP fund account: one per fund manager and fund (`docs/afp-fund-accounts-plan.md`). */
+/** An AFP fund account: one per fund manager and fund (`docs/history/afp-fund-accounts-plan.md`). */
 export function afpAccountImportKey(afp: string, fund: string): string {
   return `import:afp|afp=${afp}|fund=${fund}`;
 }

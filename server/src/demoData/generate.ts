@@ -1,5 +1,5 @@
 /**
- * The synthetic database generator (docs/demo-generator-plan.md), for the hosted demo's person
+ * The synthetic database generator (docs/history/demo-generator-plan.md), for the hosted demo's person
  * and the Vitest person (`person.ts`). Order:
  *
  * 1. accounts and the nav trees, and the real-estate places (one per house; a DFL-2 house says so);

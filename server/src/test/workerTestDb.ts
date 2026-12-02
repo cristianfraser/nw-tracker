@@ -1,5 +1,5 @@
 /**
- * One SQLite file per Vitest fork (docs/test-speed-plan.md step 2).
+ * One SQLite file per Vitest fork (docs/history/test-speed-plan.md step 2).
  *
  * The base `nw-tracker.test.db` is generated (or migrated) once per run by `vitest.globalSetup.ts`
  * and is never opened by a test file. Each fork works on its own clone,

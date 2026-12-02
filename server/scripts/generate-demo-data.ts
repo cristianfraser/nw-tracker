@@ -1,5 +1,5 @@
 /**
- * Generate a synthetic DB (src/demoData, docs/demo-generator-plan.md): a person's life told
+ * Generate a synthetic DB (src/demoData, docs/history/demo-generator-plan.md): a person's life told
  * through cartolas, card statements and payslips, imported through the real import paths.
  *
  *   NW_TRACKER_TEST_DB=/abs/path/demo.db npx tsx scripts/generate-demo-data.ts [market flag]

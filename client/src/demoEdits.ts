@@ -2,7 +2,7 @@ import { DEMO_BUILD } from "./dashboardPath";
 
 /**
  * The hosted demo accepts a few edits without free text (server: `demoWritePolicy.ts`,
- * docs/demo-about-plan.md §4). In a demo build the controls for the closed ones — notes, creating or
+ * docs/history/demo-about-plan.md §4). In a demo build the controls for the closed ones — notes, creating or
  * renaming big groups, deleting imported lines, income type changes, branch picks — are hidden
  * rather than left to fail, and a manual expense's description is picked from the server's list.
  */

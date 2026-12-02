@@ -3,7 +3,7 @@ export const DEMO_BUILD = import.meta.env.VITE_DEMO_MODE === "1";
 
 /**
  * Where the dashboard lives. Every build serves it at `/dashboard`; a personal instance also at
- * `/` (its home), while the hosted demo's `/` is the About page (docs/demo-about-plan.md).
+ * `/` (its home), while the hosted demo's `/` is the About page (docs/history/demo-about-plan.md).
  */
 export const DASHBOARD_ALIAS_PATH = "/dashboard";
 
