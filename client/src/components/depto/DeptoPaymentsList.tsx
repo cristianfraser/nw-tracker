@@ -127,6 +127,7 @@ export function DeptoPaymentsList({
   loanCurrency,
   payCurrency,
   onRegisterPayment,
+  onEditMinimum = null,
 }: {
   scope: DeptoPrepayScope;
   payments: DeptoPaymentsListInput;
@@ -134,6 +135,8 @@ export function DeptoPaymentsList({
   payCurrency: string;
   /** Opens the payment form; null when the account has no such capability. */
   onRegisterPayment: (() => void) | null;
+  /** Opens the minimum-payment correction for a cuota row; null where the list spans loans or edits are off. */
+  onEditMinimum?: ((row: DeptoPaymentRowDto) => void) | null;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -280,6 +283,7 @@ export function DeptoPaymentsList({
             unit={unit}
             cell={block?.rows[row.key]}
             prepayClass={prepayClass}
+            onEditMinimum={onEditMinimum}
           />
         ))}
       </div>
@@ -312,6 +316,7 @@ function PaymentRow({
   unit,
   cell,
   prepayClass,
+  onEditMinimum,
 }: {
   row: DeptoPaymentRowDto & LoanTag;
   scale: number;
@@ -320,6 +325,7 @@ function PaymentRow({
   unit: string;
   cell: DeptoPrepayCellDto | undefined;
   prepayClass: string | undefined;
+  onEditMinimum: ((row: DeptoPaymentRowDto) => void) | null;
 }) {
   const { t } = useTranslation();
   const isPrepago = row.kind === "prepago";
@@ -348,7 +354,23 @@ function PaymentRow({
         ]}
       />
       <Cell lines={[formatMoney({ value: row.balance_loan, currency: loanCurrency }), formatMoney({ value: row.balance_pay, currency: payCurrency })]} />
-      <span className={cn("mono", styles.r, styles.muted)}>{row.min_loan != null ? formatMoney({ value: row.min_loan, currency: loanCurrency }) : "—"}</span>
+      <span className={cn("mono", styles.r, styles.muted)}>
+        {onEditMinimum && !isPrepago ? (
+          <button
+            type="button"
+            className={styles.lnk}
+            onClick={() => onEditMinimum(row)}
+            title={t("accountDetail.depto.editMinimum")}
+            aria-label={t("accountDetail.depto.editMinimumTitle", { cuota: row.key })}
+          >
+            {row.min_loan != null ? formatMoney({ value: row.min_loan, currency: loanCurrency }) : t("accountDetail.depto.editMinimum")}
+          </button>
+        ) : row.min_loan != null ? (
+          formatMoney({ value: row.min_loan, currency: loanCurrency })
+        ) : (
+          "—"
+        )}
+      </span>
       <span className={prepayClass}>
         <PrepayCell cell={cell} unit={unit} />
       </span>

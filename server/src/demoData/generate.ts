@@ -37,7 +37,6 @@ import { placeAllAccounts } from "../accountPlacement.js";
 import { ensureRetirementCountrySplit, seedNavTree } from "../seedNavTree.js";
 import { writeFundUnitSeriesRows } from "../fundUnitDaily.js";
 import { employmentPayslipsKind } from "nw-tracker-contracts";
-import { ensureAccountSyncSourcesSeeded } from "../accountSyncSources.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { afpDisplaySeriesKey, AFP_UNO_CUOTA_SERIES_KEY } from "../afpUnoSeries.js";
 import { afpDisplayThroughDay, buildAfpDisplayRowsForFund, upsertAfpDisplayRows } from "../afpUnoOfficialSync.js";
@@ -890,7 +889,6 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   writeGroceryReceipts(ledger, market);
   // The US job held today, declared as an income regime: the month's pays to come are expected income.
   declareDemoIncomeRegime(person, today);
-  ensureAccountSyncSourcesSeeded();
   seedNavTree();
   applyColors(ids);
 

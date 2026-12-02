@@ -5,6 +5,7 @@ import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountFlowsSection } from "../../components/account/AccountFlowsSection";
 import { AccountActions } from "../../components/account/AccountActions";
 import { MortgagePaymentForm } from "../../components/account/MortgagePaymentForm";
+import { MortgageMinimumForm } from "../../components/account/MortgageMinimumForm";
 import { DeptoHeader } from "../../components/depto/DeptoHeader";
 import { DeptoPropertyBands } from "../../components/depto/DeptoPropertyGlance";
 import { DeptoBalanceBand, DeptoProjection } from "../../components/depto/DeptoMortgageGlance";
@@ -14,6 +15,7 @@ import { loadableClass } from "../../components/ui/Loadable";
 import { useAccountMovementForm } from "./accountSurfaces";
 import { isDeptoMortgageCategory } from "./shared";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
+import type { DeptoPaymentRowDto } from "../../types";
 
 /**
  * A property or its mortgage (server `depto_glance`, `deptoGlance.ts`): one header (the hero in the
@@ -32,6 +34,7 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
   const { form: addMovementsForm } = useAccountMovementForm(data);
   const [flowsOpen, setFlowsOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [minimumRow, setMinimumRow] = useState<DeptoPaymentRowDto | null>(null);
   const unit = glance?.unit ?? data.unit;
   // Undefined while the bundle is pending: the bands render their frames and format nothing.
   const loanCurrency = glance?.loan_currency;
@@ -87,6 +90,7 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
                   loanCurrency={loanCurrency}
                   payCurrency={payCurrency}
                   onRegisterPayment={paymentCreate ? () => setPaymentOpen(true) : null}
+                  onEditMinimum={paymentCreate ? setMinimumRow : null}
                 />
               ) : null}
             </div>
@@ -99,6 +103,25 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
               closeAriaLabel={t("accountDetail.checking.monthModalClose")}
             >
               <MortgagePaymentForm accountId={summary.account_id} schema={paymentCreate} />
+            </Modal>
+          ) : null}
+          {paymentCreate && loanCurrency ? (
+            <Modal
+              open={minimumRow != null}
+              onClose={() => setMinimumRow(null)}
+              title={minimumRow ? t("accountDetail.depto.editMinimumTitle", { cuota: minimumRow.key }) : ""}
+              closeAriaLabel={t("accountDetail.checking.monthModalClose")}
+            >
+              {minimumRow ? (
+                <MortgageMinimumForm
+                  key={minimumRow.key}
+                  accountId={summary.account_id}
+                  cuota={minimumRow.key}
+                  minLoan={minimumRow.min_loan}
+                  loanCurrency={loanCurrency}
+                  onDone={() => setMinimumRow(null)}
+                />
+              ) : null}
             </Modal>
           ) : null}
         </>

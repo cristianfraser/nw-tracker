@@ -382,7 +382,7 @@ export const UNLOGGED_TABLES: readonly string[] = [
 
 /** Tables with write triggers. */
 export const WRITE_LOGGED_TABLES: readonly string[] = [
-  "account_sync_sources", "accounts", "app_settings", "art107_instruments", "asset_groups",
+  "accounts", "app_settings", "art107_instruments", "asset_groups",
   "bank_account_balance_checks", "bank_account_balance_snapshots", "bank_account_numbers",
   "bank_transfer_notices", "benchmarks", "broker_read_coverage", "broker_withdrawal_requests", "categories",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "cc_expense_big_groups",

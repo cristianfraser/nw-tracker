@@ -19,7 +19,6 @@ function cleanupCertData(): void {
     const id = certAccountId(notes);
     if (id == null) continue;
     db.prepare("DELETE FROM movements WHERE account_id = ?").run(id);
-    db.prepare("DELETE FROM account_sync_sources WHERE account_id = ?").run(id);
     db.prepare("DELETE FROM accounts WHERE id = ?").run(id);
   }
 }

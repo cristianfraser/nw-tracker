@@ -1519,7 +1519,12 @@
       "yearsEarlier": "{{years}} años antes",
       "termYears": "{{years}} años",
       "termMax": "máximo",
-      "noLedger": "Este crédito aún no tiene pagos registrados."
+      "noLedger": "Este crédito aún no tiene pagos registrados.",
+      "editMinimum": "Corregir la cuota mínima",
+      "editMinimumTitle": "Cuota mínima de la cuota {{cuota}}",
+      "editMinimumLabel": "Cuota mínima ({{currency}})",
+      "editMinimumHint": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia.",
+      "editMinimumSave": "Guardar"
     },
     "positionGlance": {
       "sessionClosed": "al cierre de {{market}}",

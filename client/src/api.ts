@@ -8,6 +8,7 @@ import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
+import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
@@ -600,6 +601,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  editMortgageMinimum: (id: string | number, cuota: string, body: MortgageReq.MortgageMinimumEditBody) =>
+    j<{ cuota: string; min_loan: number; resplit: boolean; principal_pay: number | null; extra_principal_pay: number | null }>(
+      `/api/accounts/${id}/mortgage-payments/${encodeURIComponent(cuota)}/minimum`,
+      { method: "PATCH", body: JSON.stringify(body) }
+    ),
   accountValuations: (id: string | number) =>
     j<{ valuations: { id: number; as_of_date: string; value: number; currency: string }[] }>(
       `/api/accounts/${id}/valuations`

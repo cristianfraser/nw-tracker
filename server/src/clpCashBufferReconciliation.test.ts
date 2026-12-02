@@ -133,7 +133,6 @@ describe("CLP cash buffer (panel clp_cash account) reconciliation", () => {
 
   afterAll(() => {
     removeAccountPlacement(bufferId);
-    db.prepare(`DELETE FROM account_sync_sources WHERE account_id = ?`).run(bufferId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(bufferId);
     db.prepare(`DELETE FROM asset_groups WHERE slug = 'cash_eqs__cash_savings__vitest_fintual_clp__clp'`).run();
   });

@@ -76,6 +76,14 @@ describe("propertyPagoAcumuladoInUnitByDate in UF", () => {
     expect(propertyPagoAcumuladoInUnitByDate([], ledger, "uf").size).toBe(0);
     expect(propertyPagoAcumuladoInUnitByDate(["2098-03-31"], [], "uf").size).toBe(0);
   });
+
+  it("cuts a chart date on the 1st at that day, not at its month's end", () => {
+    // A mark dated the 1st is a real day: the payment of the 10th is not paid yet on it.
+    const ledger = [payment("1", "2098-03-01", 400_000), payment("2", "2098-03-10", 800_000)];
+    const byDate = propertyPagoAcumuladoInUnitByDate(["2098-03-01", "2098-03-31"], ledger, "clp");
+    expect(byDate.get("2098-03-01")).toBe(400_000);
+    expect(byDate.get("2098-03-31")).toBe(1_200_000);
+  });
 });
 
 describe("patchAccountLiveLastPoint", () => {

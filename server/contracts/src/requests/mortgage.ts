@@ -24,3 +24,12 @@ export const mortgagePaymentBodySchema = z.object({
   credito_restante_loan: optional("credito_restante_loan"),
 });
 export type MortgagePaymentBody = z.input<typeof mortgagePaymentBodySchema>;
+
+/**
+ * `PATCH /api/accounts/:id/mortgage-payments/:cuota/minimum`: a stored cuota's minimum payment
+ * corrected, in the loan currency.
+ */
+export const mortgageMinimumEditBodySchema = z.object({
+  min_loan: z.number({ error: "min_loan is required" }).positive("min_loan must be a positive number"),
+});
+export type MortgageMinimumEditBody = z.input<typeof mortgageMinimumEditBodySchema>;

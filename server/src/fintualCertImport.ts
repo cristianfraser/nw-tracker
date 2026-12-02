@@ -15,7 +15,6 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import type { FundAccountTransactionsApplyDetails, FundAccountTransactionsPayload } from "nw-tracker-contracts";
-import { reseedAllAccountSyncSources } from "./accountSyncSources.js";
 import { placeAccount } from "./accountPlacement.js";
 import { DEPOSIT_FLOW_KIND_PERSONAL } from "./depositFlowKind.js";
 import { aggregateFintualCertificado, type FintualCertificadoAggregateScan } from "./fintualCertificadoTransacciones.js";
@@ -279,9 +278,8 @@ export function importFintualCertificado(
       });
     }
 
-    // Valor-cuota hints and the sync reseed are additive/idempotent.
+    // Valor-cuota hints are additive/idempotent.
     const fundUnitRows = backfillFintualCertValorCuotaFromScan(scan, matchFintualCertificadoInvestment, false);
-    reseedAllAccountSyncSources();
 
     return {
       accountsEnsured: ids.length,

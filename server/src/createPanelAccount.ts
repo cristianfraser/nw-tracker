@@ -16,7 +16,6 @@ import {
   portfolioGroupHasChildGroupItems,
 } from "./portfolioGroupTree.js";
 import { prettyRgbTripletForAccountId } from "./chartColorRgb.js";
-import { reseedAccountSyncSources } from "./accountSyncSources.js";
 import { accountBucketSlug, placeAccount } from "./accountPlacement.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import {
@@ -177,7 +176,6 @@ function createOptionContractAccount(acc: PanelAccountCreateBody["account"]): Pa
     placeAccount(accountId);
   })();
 
-  reseedAccountSyncSources(accountId);
   // The underlying's series is what the contract is marked from: the route syncs its EOD bars.
   return { account_id: accountId, asset_group_id: assetGroupId, created_leaf_bucket: createdLeafBucket, ticker: underlying };
 }
@@ -302,8 +300,6 @@ export function createPanelAccount(body: PanelAccountCreateBody): PanelAccountCr
     placeAccount(accountId);
   });
   tx();
-
-  reseedAccountSyncSources(accountId);
 
   return {
     account_id: accountId,

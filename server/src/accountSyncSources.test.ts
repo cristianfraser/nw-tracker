@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import {
-  inferSyncSourcesForAccount,
-  reseedAccountSyncSources,
-  reseedAllAccountSyncSources,
-  syncSourcesForAccountId,
-} from "./accountSyncSources.js";
+import { accountIdsWithAnyStaleSyncSource, inferSyncSourcesForAccount } from "./accountSyncSources.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 
 describe("accountSyncSources", () => {
@@ -111,8 +106,9 @@ describe("accountSyncSources", () => {
     ).toEqual([]);
   });
 
-  it("reseedAllAccountSyncSources persists rows for synced accounts", () => {
-    // Own fixtures — one account per inference rule (fintual / afp_uno / equity ticker).
+  it("names an account created after boot by the sources that keep it current", () => {
+    // Own fixtures — one account per inference rule (fintual / afp_uno / equity ticker), written
+    // straight into `accounts` as any creator does: nothing is seeded for them.
     const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as {
       id: number;
     };
@@ -130,24 +126,13 @@ describe("accountSyncSources", () => {
     const equityId = mk("Sync fixture SPY", "test:sync-fixture-spy", "SPY");
 
     try {
-      const { links } = reseedAllAccountSyncSources();
-      expect(links).toBeGreaterThan(0);
-
-      expect(syncSourcesForAccountId(fintualId)).toContain("fintual");
-      expect(syncSourcesForAccountId(afpId)).toEqual(["afp_uno"]);
-      expect(syncSourcesForAccountId(equityId)).toContain("stocks_nyse");
+      expect(accountIdsWithAnyStaleSyncSource(["fintual"]).has(fintualId)).toBe(true);
+      expect(accountIdsWithAnyStaleSyncSource(["afp_uno"]).has(afpId)).toBe(true);
+      expect(accountIdsWithAnyStaleSyncSource(["afp_uno"]).has(equityId)).toBe(false);
+      expect(accountIdsWithAnyStaleSyncSource(["stocks_nyse"]).has(equityId)).toBe(true);
+      expect(accountIdsWithAnyStaleSyncSource([]).size).toBe(0);
     } finally {
       for (const id of [fintualId, afpId, equityId]) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
-      reseedAllAccountSyncSources();
     }
-  });
-
-  it("reseedAccountSyncSources replaces links for one account", () => {
-    const account = db
-      .prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`)
-      .get() as { id: number } | undefined;
-    expect(account).toBeTruthy();
-    const sources = reseedAccountSyncSources(account!.id);
-    expect(syncSourcesForAccountId(account!.id)).toEqual(sources);
   });
 });

@@ -364,5 +364,3 @@ initSchema();
 runMigrations();
 // A migrated database must carry the movements flow trigger the code specifies (fail fast, no repair).
 assertMovementFlowTriggerCurrent(dbInternal);
-// The account_sync_sources backfill runs after this module, from index.ts and the demo generator
-// (`ensureAccountSyncSourcesSeeded`, accountSyncSources.ts).

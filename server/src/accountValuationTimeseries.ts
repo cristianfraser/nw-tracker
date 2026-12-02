@@ -140,16 +140,6 @@ export function deptoHipotecaChartColorRgb(propertyAccountId: number): string | 
 
 type MovDep = DepositInflowEvent;
 
-/** Flows through snapshot date `d` (month-end `YYYY-MM-DD`, or legacy `YYYY-MM-01` converted to month-end). */
-function depositCutoffForSnapshotRow(asOfLabel: string): string {
-  const m = /^(\d{4})-(\d{2})-01$/.exec(asOfLabel);
-  if (!m) return asOfLabel;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  if (!Number.isFinite(y) || mo < 1 || mo > 12) return asOfLabel;
-  return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
-}
-
 function sortMovsChronological(movs: MovDep[]): MovDep[] {
   return [...movs].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
 }
@@ -163,8 +153,7 @@ function depositCursor(movs: MovDep[]): DepositCursor {
 
 /** The cursor's cumulative through snapshot date `d` (dates are fed in ascending order). */
 function advanceDepositCursor(c: DepositCursor, d: string, unit: TsUnit): number {
-  const cut = depositCutoffForSnapshotRow(d);
-  while (c.i < c.movs.length && c.movs[c.i]!.occurred_on <= cut) {
+  while (c.i < c.movs.length && c.movs[c.i]!.occurred_on <= d) {
     c.cum += flowEventInUnit(c.movs[c.i]!, unit);
     c.i++;
   }
@@ -485,8 +474,7 @@ function propertyDeptoClpSeriesBySnapshotDate(
   let lastPagoAcum: number | null = null;
   let lastRestanteClp: number | null = null;
   for (const d of dateStrsAsc) {
-    const cut = depositCutoffForSnapshotRow(d);
-    while (j < sorted.length && sorted[j].occurred_on <= cut) {
+    while (j < sorted.length && sorted[j].occurred_on <= d) {
       const row = sorted[j];
       const vn = row.valor_neto_clp;
       if (vn != null && Number.isFinite(vn)) lastValor = vn;
@@ -523,8 +511,7 @@ export function propertyPagoAcumuladoInUnitByDate(
   let j = 0;
   let cum: number | null = null;
   for (const d of dateStrsAsc) {
-    const cut = depositCutoffForSnapshotRow(d);
-    while (j < sorted.length && sorted[j]!.occurred_on <= cut) {
+    while (j < sorted.length && sorted[j]!.occurred_on <= d) {
       const row = sorted[j]!;
       cum = (cum ?? 0) + convertFlow(row.pago_clp, "clp", unit, row.occurred_on);
       j++;
@@ -808,7 +795,7 @@ function buildPlainAccountPoints(
       }
       const rows: Record<string, string | number | null>[] = [];
       for (const d of grid.dateStrs) {
-        if (depositCutoffForSnapshotRow(d) >= today) break;
+        if (d >= today) break;
         rows.push(plainPointsRow(lines, d, unit, true, walk));
       }
       return {

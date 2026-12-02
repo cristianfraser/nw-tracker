@@ -8,7 +8,6 @@ import { seedNavTree } from "./seedNavTree.js";
 import { startGlobalSyncScheduler } from "./globalSyncScheduler.js";
 import { startLiveMarketQuotesScheduler } from "./liveMarketQuotesScheduler.js";
 import { loadRootDotenv } from "./rootDotenv.js";
-import { ensureAccountSyncSourcesSeeded } from "./accountSyncSources.js";
 import {
   crossSiteWriteGuardMiddleware,
   demoReadOnlyMiddleware,
@@ -73,7 +72,6 @@ loadRootDotenv();
 const config = initServerConfig();
 console.log(describeServerConfig(config));
 await bootstrapDemoModeIfEnabled();
-ensureAccountSyncSourcesSeeded();
 syncCardToCardPaymentTransfersAtBoot();
 
 const app = express();

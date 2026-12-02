@@ -6,6 +6,8 @@ import {
   previewMortgagePayment,
 } from "../mortgagePaymentCreate.js";
 import { mortgageLedgerRowDto } from "../mortgageLedgerDto.js";
+import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
+import { mortgageMinimumEditBodySchema } from "nw-tracker-contracts/requests/mortgage";
 import { buildMortgageUfReminder } from "../mortgageUfReminder.js";
 import { writeHandler } from "../inputError.js";
 import { buildMortgageGroupGlance, mortgageGroupPrepayBlock } from "../mortgageGroupGlance.js";
@@ -13,7 +15,7 @@ import { buildLiabilitiesGlance } from "../liabilitiesGlance.js";
 import { buildRealEstateGroupGlance } from "../realEstateGroupGlance.js";
 import { requestDisplayUnit } from "../displayUnits.js";
 import { timeHeavyAsync } from "../heavyWork.js";
-import { accountIdFromReq } from "./shared.js";
+import { accountIdFromReq, parseBody } from "./shared.js";
 
 export function registerMortgageRoutes(app: express.Express): void {
   // UF-timing reminder for the CC-paid Depto mortgage cuota (global toast). Cheap indexed
@@ -87,6 +89,14 @@ app.post("/api/accounts/:id/mortgage-payments", writeHandler((req, res) => {
   const input = parseMortgagePaymentBody(req.body);
   const committed = commitMortgagePayment(id, input);
   res.status(201).json({ ...committed, sheet_row: mortgageLedgerRowDto(committed.sheet_row) });
+}));
+
+// A stored cuota's minimum corrected (`mortgagePaymentMinimumEdit.ts`): a hand-logged cuota's
+// principal split is done again with it; a prepago or an unknown cuota is a 400.
+app.patch("/api/accounts/:id/mortgage-payments/:cuota/minimum", writeHandler((req, res) => {
+  const id = accountIdFromReq(req);
+  const body = parseBody(mortgageMinimumEditBodySchema, req);
+  res.json(editMortgagePaymentMinimum(id, String(req.params.cuota ?? ""), body.min_loan));
 }));
 
 /** Tarjeta de crédito: cupos desde SQLite (`cc_installment_*` o estados PDF); sin lectura runtime del CSV. */

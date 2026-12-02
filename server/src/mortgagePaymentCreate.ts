@@ -49,7 +49,7 @@ export function mortgagePaymentCreateSchemaForAccount(
   };
 }
 
-function requireDeptoMortgageAccount(accountId: number): void {
+export function requireDeptoMortgageAccount(accountId: number): void {
   const account = accountRowForId(accountId);
   if (!account) throw new InputError("Account not found");
   if (accountBucketKindSlug(account.bucket_slug) !== "mortgage") {

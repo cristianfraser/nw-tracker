@@ -4717,7 +4717,12 @@
       "yearsEarlier": { "en": "{{years}} years sooner", "es": "{{years}} años antes" },
       "termYears": { "en": "{{years}} years", "es": "{{years}} años" },
       "termMax": { "en": "maximum", "es": "máximo" },
-      "noLedger": { "en": "This loan has no payments on file yet.", "es": "Este crédito aún no tiene pagos registrados." }
+      "noLedger": { "en": "This loan has no payments on file yet.", "es": "Este crédito aún no tiene pagos registrados." },
+      "editMinimum": { "en": "Correct the minimum payment", "es": "Corregir la cuota mínima" },
+      "editMinimumTitle": { "en": "Minimum payment of cuota {{cuota}}", "es": "Cuota mínima de la cuota {{cuota}}" },
+      "editMinimumLabel": { "en": "Minimum payment ({{currency}})", "es": "Cuota mínima ({{currency}})" },
+      "editMinimumHint": { "en": "As the lender's statement prints it. On a cuota logged by hand, the scheduled and extra principal are split again from it; the balance stays.", "es": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia." },
+      "editMinimumSave": { "en": "Save", "es": "Guardar" }
     },
     "positionGlance": {
       "sessionClosed": { "en": "at the {{market}} close", "es": "al cierre de {{market}}" },

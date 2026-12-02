@@ -26,7 +26,6 @@ function cleanup(): void {
   if (accountId) {
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(accountId);
     removeAccountPlacement(accountId);
-    db.prepare(`DELETE FROM account_sync_sources WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
     db.prepare(`DELETE FROM asset_groups WHERE slug LIKE '%vitest_bank_usd__usd'`).run();
   }
