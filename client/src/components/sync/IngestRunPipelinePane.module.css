@@ -151,6 +151,7 @@
 }
 .wide {
   display: grid;
+  gap: 0.6rem;
 }
 .narrow {
   display: none;
@@ -456,7 +457,7 @@ button.annRow:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.9rem;
-  margin: 0.5rem 0 0.75rem;
+  margin: 0;
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }

@@ -197,7 +197,6 @@ function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
 
   return (
     <div className={styles.r2}>
-      <Annotations p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       <div className={styles.wide}>
         <Graph p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
         <Legend />
@@ -213,6 +212,7 @@ function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
       <div className={styles.narrow}>
         <JobList p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       </div>
+      <Annotations p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       {p.steps.length ? (
         <div className={styles.jpanel}>
           <div className={styles.jhead}>
