@@ -273,11 +273,13 @@ function Annotations({
         </span>
       </>
     );
+    const current = unit != null && (unit.id === selected || (selected != null && a.blocked_units.includes(selected)));
     return unit ? (
       <button
         key={i}
         type="button"
-        className={cn(styles.annRow, (unit.id === selected || (selected != null && a.blocked_units.includes(selected))) && styles.annRowSel)}
+        className={cn(styles.annRow, current && styles.annRowSel)}
+        aria-current={current ? "true" : undefined}
         onClick={() => onSelect(unit.id)}
       >
         {content}
