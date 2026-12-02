@@ -1,6 +1,5 @@
 /** Credit-card installments, purchases, statement lines, web-paste/PDF imports, config. Split verbatim from index.ts; paths unchanged. */
 import express from "express";
-import { accountBucketKindSlug, bucketSlugForAccountId } from "../accountBucket.js";
 import {
   deleteManualCcInstallmentPurchase,
   setStatementLineCuotas,
@@ -21,6 +20,7 @@ import {
 } from "../ccAccountConfig.js";
 import { loadCreditCardBillingConfig } from "../cards/config.js";
 import {
+  accountImportSpecs,
   importCcStatementPdfUpload,
   importCcWebPaste,
   importCuentaVistaWebPaste,
@@ -126,17 +126,7 @@ app.get("/api/accounts/:id/import-specs", (req, res) => {
     res.status(400).json({ error: "invalid account id" });
     return;
   }
-  const bucketSlug = bucketSlugForAccountId(id);
-  const bucketKind = bucketSlug ? accountBucketKindSlug(bucketSlug) : "";
-  res.json({
-    account_id: id,
-    bucket_slug: bucketSlug,
-    supports_cc_web_paste: bucketKind === "credit_card",
-    supports_cc_statement_pdf: bucketKind === "credit_card",
-    supports_checking_recent_xlsx: bucketKind === "cuenta_corriente",
-    supports_checking_cartola_xlsx: bucketKind === "cuenta_corriente",
-    supports_cuenta_vista_web_paste: bucketKind === "cuenta_vista",
-  });
+  res.json(accountImportSpecs(id));
 });
 
 app.post(

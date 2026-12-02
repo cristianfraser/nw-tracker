@@ -6,9 +6,13 @@
  * 0. A Fintual certificado dropped in the inbox: install + reconcile, report only
  *    (`import:fintual-cert --from-inbox`).
  * 1. Organize inbox PDFs → credit-card / cartola folders (writes the inbox manifest). The
- *    organizer decrypts and repairs what it files; a PDF no rule places stays in the inbox and
- *    fails the step, named (the pipeline stops).
- * 2. Organize checking cartola `.xlsx` from the inbox → `excels/cuenta corriente/`
+ *    organizer decrypts and repairs what it files; a PDF no rule places stays in the inbox and is a
+ *    problem of the step, named: the pipeline goes on with what was filed and exits non-zero at the
+ *    end (an organizer that dies without its manifest stops it at once). The cartolas it filed are
+ *    recorded pending at once (`recordFiledCartolas`), so a run that stops or skips the cartola
+ *    import before it answers never loses them: the next run sends them.
+ * 2. Organize checking cartola `.xlsx` from the inbox → `excels/cuenta corriente/` (a workbook it
+ *    cannot file is deferred like step 1's; the ones filed are pending at once)
  * 3. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
  *    add up to what it prints is withheld from the CSV (its rows on file stay as they are): the
  *    pipeline goes on with the others and the step ends failed, naming it in its problems.
@@ -47,8 +51,8 @@ import {
   loadCfraserOrganizeManifest,
   resolveCfraserOrganizeManifestPath,
 } from "./organizeManifest.js";
-import { checkingCartolaStepArgs, cuentaVistaCartolaStepArgs, deferStepFailure } from "./cartolaSteps.js";
-import { readPendingCartolas } from "../santander/cartolaPending.js";
+import { checkingCartolaStepArgs, cuentaVistaCartolaStepArgs, deferStepFailure, organizeStepOutcome } from "./cartolaSteps.js";
+import { readPendingCartolas, recordFiledCartolas } from "../santander/cartolaPending.js";
 
 const REPO_ROOT = resolveRepoRoot();
 
@@ -116,6 +120,10 @@ async function main(): Promise<void> {
     console.log("\n=== Fintual certificado CSV (skipped) ===");
   }
 
+  // A failure that does not stop the steps below: reported at the end.
+  let deferredFailureCode = 0;
+  const filedAt = new Date().toISOString();
+
   let organizeManifest = emptyCfraserOrganizeManifest();
   if (!skipOrganize) {
     const manifestPath = resolveCfraserOrganizeManifestPath();
@@ -124,10 +132,23 @@ async function main(): Promise<void> {
     const organizeArgs = ["run", "organize:inbox", "-w", "nw-tracker-ingest", "--", `--manifest=${manifestPath}`];
     if (dryRun) organizeArgs.push("--dry-run");
     const code = runStep("Organize PDFs (cfraser/inbox → statements/)", "npm", organizeArgs);
+    const manifestWritten = fs.existsSync(manifestPath);
     organizeManifest = loadCfraserOrganizeManifest(manifestPath);
-    // Every PDF the organizer left unplaced is a problem of this step, named in the run message.
-    if (organizeManifest.errors.length > 0) reportStepResult({ problems: organizeManifest.errors });
-    if (code !== 0) process.exit(code);
+    // The cartolas it filed have left the inbox: pending until their import answers for them,
+    // recorded before anything below can stop the run.
+    if (!dryRun) {
+      recordFiledCartolas("checking", basenamesFromCfraserOrganizePaths(organizeManifest.checking_pdfs), filedAt);
+      recordFiledCartolas("cuenta-vista", basenamesFromCfraserOrganizePaths(organizeManifest.cuenta_vista_pdfs), filedAt);
+    }
+    const outcome = organizeStepOutcome(code, manifestWritten, organizeManifest.errors);
+    if (outcome === "exit") process.exit(code);
+    // Every PDF the organizer left unplaced is a problem of this step, named in the run message; it
+    // stays in the inbox and fails the step on every run, but blocks no other document.
+    if (outcome === "defer") {
+      for (const p of organizeManifest.errors) console.error(`# UNPLACED: ${p}`);
+      reportStepResult({ problems: organizeManifest.errors });
+      deferredFailureCode = deferStepFailure(deferredFailureCode, code !== 0 ? code : 1);
+    }
   } else {
     console.log("\n=== Organize PDFs (skipped) ===");
   }
@@ -138,12 +159,24 @@ async function main(): Promise<void> {
     const args = ["run", "organize:checking-cartola-xlsx", "-w", "nw-tracker-ingest", "--", `--manifest=${xlsxManifest}`];
     if (dryRun) args.push("--dry-run");
     const code = runStep("Organize checking cartola xlsx (inbox → excels/)", "npm", args);
-    if (code !== 0) process.exit(code);
-    xlsxMoved = (JSON.parse(fs.readFileSync(xlsxManifest, "utf8")) as { moved: { from: string; to: string }[] }).moved;
+    // Like the PDF organizer: a workbook it could not file is a problem of the step and stays in
+    // the inbox; what it filed goes on (and is pending at once). No manifest = it died: stop.
+    if (!fs.existsSync(xlsxManifest)) process.exit(code !== 0 ? code : 1);
+    const xlsx = JSON.parse(fs.readFileSync(xlsxManifest, "utf8")) as {
+      moved: { from: string; to: string }[];
+      errors: { file: string; error: string }[];
+    };
+    xlsxMoved = xlsx.moved;
+    if (!dryRun) recordFiledCartolas("checking", xlsxMoved.map((m) => path.basename(m.to)), filedAt);
+    const xlsxErrors = xlsx.errors.map((e) => `${e.file}: ${e.error}`);
+    const xlsxOutcome = organizeStepOutcome(code, true, xlsxErrors);
+    if (xlsxOutcome === "exit") process.exit(code);
+    if (xlsxOutcome === "defer") {
+      reportStepResult({ problems: xlsxErrors });
+      deferredFailureCode = deferStepFailure(deferredFailureCode, code !== 0 ? code : 1);
+    }
   }
 
-  // A failure that does not stop the steps below: reported at the end.
-  let deferredFailureCode = 0;
   if (!skipParse) {
     const code = runStep("Parse credit-card PDFs", "npm", ["run", "parse:cc-pdfs", "-w", "nw-tracker-ingest"]);
     if (code !== 0) {

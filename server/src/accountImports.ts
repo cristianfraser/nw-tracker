@@ -1,7 +1,7 @@
-import { accountBucketKindSlug } from "./accountBucket.js";
+import { accountBucketKindSlug, bucketSlugForAccountId } from "./accountBucket.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
-import { importCcStatementPdfsForAccount, type CcPdfUploadFile } from "./ccStatementPdfUpload.js";
+import { cardStatementPdfIssuerOfAccount, importCcStatementPdfsForAccount, type CcPdfUploadFile } from "./ccStatementPdfUpload.js";
 import {
   newWebPasteBatchId,
   creditCardMasterMetaForAccount,
@@ -24,6 +24,26 @@ import {
 } from "./checkingPartialMovementsImport.js";
 import { parseCuentaVistaWebPasteText } from "./cuentaVistaWebPasteParse.js";
 import { createImportBatch } from "./importBatches.js";
+
+/**
+ * The imports the account page offers (`GET /api/accounts/:id/import-specs`), by the account's
+ * bucket; the card statement PDF only for a card master whose issuer the PDF parser reads
+ * (`cardStatementPdfIssuerOfAccount`), so a CMR card is never offered an upload it would refuse.
+ */
+export function accountImportSpecs(accountId: number) {
+  const bucketSlug = bucketSlugForAccountId(accountId);
+  const bucketKind = bucketSlug ? accountBucketKindSlug(bucketSlug) : "";
+  const card = bucketKind === "credit_card";
+  return {
+    account_id: accountId,
+    bucket_slug: bucketSlug,
+    supports_cc_web_paste: card,
+    supports_cc_statement_pdf: card && cardStatementPdfIssuerOfAccount(accountId) != null,
+    supports_checking_recent_xlsx: bucketKind === "cuenta_corriente",
+    supports_checking_cartola_xlsx: bucketKind === "cuenta_corriente",
+    supports_cuenta_vista_web_paste: bucketKind === "cuenta_vista",
+  };
+}
 
 function assertCreditCardAccount(accountId: number): void {
   const row = db

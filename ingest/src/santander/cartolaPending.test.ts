@@ -2,7 +2,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { documentOfFileLog, nextPendingCartolas, pendingAfterFailedSend, readPendingCartolas, writePendingCartolas, type PendingCartola } from "./cartolaPending.js";
+import {
+  documentOfFileLog,
+  FILED_NOT_SENT_PROBLEM,
+  nextPendingCartolas,
+  pendingAfterFailedSend,
+  pendingWithFiled,
+  readPendingCartolas,
+  recordFiledCartolas,
+  writePendingCartolas,
+  type PendingCartola,
+} from "./cartolaPending.js";
 
 const file = (name: string, status: string, problems: string[] = []) => ({ file: name, period_month: "2026-09", status, movements_parsed: 1, movements_imported: 0, error: null, problems });
 const NOW = "2026-11-27T22:00:00.000Z";
@@ -76,5 +86,33 @@ describe("pending cartolas", () => {
     expect(readPendingCartolas("checking", f)).toEqual([]);
     expect(readPendingCartolas("cuenta-vista", f).map((p) => p.document)).toEqual(["b.pdf"]);
     expect(fs.readdirSync(path.dirname(f))).toEqual(["state.json"]);
+  });
+  it("a cartola the organizer filed is pending at once, so a run that stops before its import never loses it", () => {
+    const prev: PendingCartola[] = [{ document: "old.pdf", since: "2026-11-01T00:00:00.000Z", status: "refused", problems: ["r"] }];
+    const filed = pendingWithFiled(prev, ["old.pdf", "2026-10-30 cartola.pdf", "Octubre 2026.xlsx", "pdf"], NOW);
+    expect(filed).toEqual([
+      prev[0],
+      { document: "2026-10-30 cartola.pdf", since: NOW, status: "not_sent", problems: [FILED_NOT_SENT_PROBLEM] },
+      { document: "Octubre 2026.xlsx", since: NOW, status: "not_sent", problems: [FILED_NOT_SENT_PROBLEM] },
+    ]);
+
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cartola-pending-")), "state.json");
+    recordFiledCartolas("checking", ["2026-10-30 cartola.pdf"], NOW, f);
+    recordFiledCartolas("cuenta-vista", [], NOW, f);
+    // The pipeline stopped before the import: the next run still finds it pending.
+    const afterStop = readPendingCartolas("checking", f);
+    expect(afterStop.map((p) => [p.document, p.status])).toEqual([["2026-10-30 cartola.pdf", "not_sent"]]);
+    expect(fs.existsSync(f) && readPendingCartolas("cuenta-vista", f)).toEqual([]);
+
+    // Its import answers: imported or already on file, it leaves as resolved (never «not found on disk»).
+    for (const status of ["imported", "skipped_already_imported"]) {
+      const next = nextPendingCartolas(afterStop, () => true, [file("pdf:2026-10-30 cartola.pdf", status)], NOW);
+      expect(next).toEqual({ pending: [], resolved: ["2026-10-30 cartola.pdf"], dropped: [] });
+    }
+    // Refused, it stays pending with the server's reason.
+    const refused = nextPendingCartolas(afterStop, () => true, [file("pdf:2026-10-30 cartola.pdf", "refused", ["ledger differs"])], NOW);
+    expect(refused.pending).toEqual([{ document: "2026-10-30 cartola.pdf", since: NOW, status: "refused", problems: ["ledger differs"] }]);
+    // A run that skipped the PDFs (not asked) keeps it.
+    expect(nextPendingCartolas(afterStop, () => false, [], NOW).pending).toEqual(afterStop);
   });
 });

@@ -73,10 +73,11 @@ type CapturedDownload =
  * clicks away from Chrome's downloader, which Chrome 152 crashes in) and is written from those
  * bytes; a real HTTP download still comes through Playwright's download event and `saveAs`.
  *
- * The bank's own filename is preserved on purpose: `import:cfraser-inbox` identifies documents by
- * it (`80_<seq>_<account>_YYYYMMDD.pdf` = card statement, `1_…_CC.pdf` = cuenta corriente cartola,
- * `ultimos movimientos-Cuenta Corriente.xlsx` = the daily checking feed). Renaming here would
- * silently break the downstream organizer, and a file without a name is refused for the same reason.
+ * The bank's own filename is preserved on purpose: the workbooks the session downloads are filed
+ * by it (`ultimos movimientos-Cuenta Corriente.xlsx` = the daily checking feed, read by
+ * `import:checking-movements`; `Cartola de cuenta Corriente - <Mes> <año>.xlsx` = the monthly
+ * cartola, filed by `organize:checking-cartola-xlsx`). Renaming here would silently break those
+ * steps, and a file without a name is refused for the same reason.
  */
 export async function downloadTo(
   page: Page,

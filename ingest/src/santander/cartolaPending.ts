@@ -16,7 +16,9 @@ import { resolveCfraserDir } from "../paths.js";
  * reader found (filed away, deleted) leaves with a notice. A PDF reader that fails as a whole, or a
  * send that fails, makes every document the run asked for pending (`parse_error` / `not_sent`,
  * with the reason): a PDF the organizer filed this run has left the inbox and is sent again only
- * from this list. The file is written through a temp file and a rename.
+ * from this list. The pipeline also records every cartola the organizers file as pending (`not_sent`,
+ * `recordFiledCartolas`) before any later step can stop the run, so it leaves the list only once its
+ * import answers for it. The file is written through a temp file and a rename.
  */
 
 export type CartolaAccountKey = "checking" | "cuenta-vista";
@@ -144,4 +146,28 @@ export function pendingAfterFailedSend(
     out.set(e.document, { document: e.document, since: out.get(e.document)?.since ?? now, status: e.status, problems: [e.problem] });
   }
   return [...out.values()];
+}
+
+/** The problem a cartola the organizer filed carries until its import step answers for it. */
+export const FILED_NOT_SENT_PROBLEM = "filed from the inbox; not sent yet";
+
+/**
+ * The pending list once the inbox organizer has filed `documents`: each one not already pending
+ * is pending as `not_sent` until the import step answers for it. The organizer has moved them out
+ * of the inbox, so a run that stops (or skips the import) before the import step answers would
+ * otherwise never send them again. A document already pending keeps its entry.
+ */
+export function pendingWithFiled(previous: readonly PendingCartola[], documents: readonly string[], now: string): PendingCartola[] {
+  const out = new Map(previous.map((p) => [p.document, p]));
+  for (const doc of documents) {
+    if (!isDocumentName(doc) || out.has(doc)) continue;
+    out.set(doc, { document: doc, since: now, status: "not_sent", problems: [FILED_NOT_SENT_PROBLEM] });
+  }
+  return [...out.values()];
+}
+
+/** Record the cartolas the organizer filed as pending (`pendingWithFiled`); nothing for an empty list. */
+export function recordFiledCartolas(account: CartolaAccountKey, documents: readonly string[], now: string, file = cartolaPendingPath()): void {
+  if (documents.length === 0) return;
+  writePendingCartolas(account, pendingWithFiled(readPendingCartolas(account, file), documents, now), file);
 }

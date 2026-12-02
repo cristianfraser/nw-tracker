@@ -175,7 +175,8 @@ export const ATOMS = {
     dry: form(DAILY, dryLabel("Lider BCI movements"), "--dry-run"),
   }),
 
-  // The inbox pipeline: one molecule holding the inbox folder (it stops at its first failing step).
+  // The inbox pipeline: one molecule holding the inbox folder (an unplaced document, a refused cartola
+  // or a withheld statement fails it at the end; a broken step stops it at once).
   inbox: defineAtom(
     {
       id: "inbox-pipeline",

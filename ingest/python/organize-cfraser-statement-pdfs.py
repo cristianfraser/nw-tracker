@@ -16,8 +16,10 @@ decrypted in place first, then each is classified from its text — a cartola by
 and the account printed in its header, a card statement by its printed close and card.
 
 A PDF no rule places (readable text that is neither a card statement nor a cartola, a scan, one no
-configured password opens, a statement or cartola failing its own checks) stays in the inbox and
-fails the run, named (exit 1). Everything placeable is still filed. Confirmed duplicates (the
+configured password opens, a statement or cartola failing its own checks, a statement whose
+fetcher's issuer disagrees with `lider_filename_last4s`) stays in the inbox and fails the run,
+named (exit 1, listed in the manifest's `errors`; the inbox pipeline goes on with what was filed).
+Everything placeable is still filed. Confirmed duplicates (the
 classified slot already on disk) move to `cfraser/inbox/duplicates/` without failing.
 
 Passwords: `SANTANDER_CC_STATEMENT_PDF_PASSWORD`, `LIDER_CC_STATEMENT_PDF_PASSWORD` (root `.env`).
@@ -43,6 +45,7 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cc_statement_pdf_paths import cc_dest_path  # noqa: E402
+import cc_cards  # noqa: E402
 
 from cartola_pdf_kind import (  # noqa: E402
     CARTOLA_PRODUCT_CHECKING,
@@ -320,6 +323,27 @@ def has_readable_text(text: str | None) -> bool:
     return text is not None and len(re.findall(r"[^\W\d_]", text)) >= _MIN_READABLE_LETTERS
 
 
+def filed_issuer_mismatch(name: str, issuer: str, last4: str) -> str | None:
+    """
+    The parser reads a filed statement's issuer from its card (`card_group_for_pdf_name`: a last4 in
+    `cc_cards.LIDER_FILENAME_LAST4S` is Lider's), so the fetcher's issuer and that list must agree
+    before the file is filed: a Lider card missing from the list would be parsed as Santander, a
+    Santander card in it as Lider. The error names the `cc-cards.json` key to fix.
+    """
+    in_lider_list = last4 in cc_cards.LIDER_FILENAME_LAST4S
+    if issuer == ISSUER_BCI and not in_lider_list:
+        return (
+            f"{name}: a Lider statement of card ·{last4}, which is not in `lider_filename_last4s` of "
+            "cfraser/cc-cards.json — add it there (left in the inbox)"
+        )
+    if issuer != ISSUER_BCI and in_lider_list:
+        return (
+            f"{name}: a Santander statement of card ·{last4}, which `lider_filename_last4s` of "
+            "cfraser/cc-cards.json lists as a Lider card — fix that list (left in the inbox)"
+        )
+    return None
+
+
 def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
     """
     File every inbox PDF no cartola pass claimed as a card statement of the issuer its name gives
@@ -352,6 +376,10 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
             continue
         if not last4:
             errors.append(f"{p.name}: no card last4 in its text")
+            continue
+        issuer_err = filed_issuer_mismatch(p.name, issuer, last4)
+        if issuer_err:
+            errors.append(issuer_err)
             continue
         doc_type = "estado de cuenta tarjeta usd" if intl else "estado de cuenta tarjeta"
         dest = cc_dest_path(CC_DIR, last4, intl, f"{iso} {doc_type} {last4}")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkingCartolaStepArgs, cuentaVistaCartolaStepArgs, deferStepFailure } from "./cartolaSteps.js";
+import { checkingCartolaStepArgs, cuentaVistaCartolaStepArgs, deferStepFailure, organizeStepOutcome } from "./cartolaSteps.js";
 
 const base = { force: false, skipCheckingPdf: false, skipPdfParse: false, dryRun: false, xlsxFiled: [], pdfFiled: [], pending: [] };
 
@@ -47,5 +47,11 @@ describe("the checking cartola reader's lists", () => {
     fs.writeFileSync(path.join(dir, "cartola cuenta corriente 2026-10.xlsx"), "not a workbook");
     expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true, onlyXlsx: [] })).toEqual({ statements: [], unreadable: [] });
     expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true }).unreadable.map((u) => u.document)).toEqual(["cartola cuenta corriente 2026-10.xlsx"]);
+  });
+  it("an organizer that left a PDF unplaced defers its failure; one that died without its manifest stops the pipeline", () => {
+    expect(organizeStepOutcome(0, true, [])).toBe("ok");
+    expect(organizeStepOutcome(1, true, ["TERMS.pdf: no rule places it"])).toBe("defer");
+    expect(organizeStepOutcome(1, false, [])).toBe("exit");
+    expect(organizeStepOutcome(1, true, [])).toBe("exit");
   });
 });

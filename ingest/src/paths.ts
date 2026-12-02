@@ -18,8 +18,11 @@ export function resolveCfraserDir(): string {
 }
 
 /**
- * Drop zone consumed by `npm run import:cfraser-inbox`. Shared by both banks on purpose — the
- * organizer identifies documents by their filename, not by which fetcher produced them.
+ * Where the fetchers stage documents for `npm run import:cfraser-inbox`, shared by both banks.
+ * Every file in it comes from a fetcher that knows its source: the Lider statement fetcher names
+ * its PDF `lider-<mail date> <number>.pdf`, which is how the organizer knows the issuer; Santander's
+ * mailed PDFs keep the bank's names and are classified by their text; the session's workbooks are
+ * filed by the bank's own filename.
  */
 export function resolveInboxDir(): string {
   const env = process.env.CFRASER_INBOX_DIR?.trim();

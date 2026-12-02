@@ -11,7 +11,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { importCcStatementPdfsForAccount } from "./ccStatementPdfUpload.js";
+import { cardStatementPdfIssuerOfAccount, importCcStatementPdfsForAccount } from "./ccStatementPdfUpload.js";
+import { accountImportSpecs } from "./accountImports.js";
+import { InputError } from "./inputError.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -159,8 +161,24 @@ describe("importCcStatementPdfsForAccount", () => {
     const cmr = createTempCardMaster({ issuer: "cmr", last4: "9945", key: "vitest-pdf-upload-cmr" });
     try {
       const none = stubParse([]);
-      await expect(importCcStatementPdfsForAccount(cmr, [pdf("a.pdf")])).rejects.toThrow(/account \d+ is a cmr card/);
+      const refusal = await importCcStatementPdfsForAccount(cmr, [pdf("a.pdf")]).catch((e: unknown) => e);
+      expect(refusal).toBeInstanceOf(InputError);
+      expect((refusal as InputError).status).toBe(400);
+      expect((refusal as InputError).message).toMatch(/account \d+ is a cmr card/);
       expect(none).not.toHaveBeenCalled();
+      expect(fs.readdirSync(archive)).toEqual([]);
+    } finally {
+      deleteTempCardMaster(cmr);
+    }
+  });
+
+  it("the account page offers the PDF upload only on a card whose statements the parser reads", () => {
+    expect(cardStatementPdfIssuerOfAccount(card)).toBe("santander");
+    expect(accountImportSpecs(card)).toMatchObject({ supports_cc_web_paste: true, supports_cc_statement_pdf: true });
+    const cmr = createTempCardMaster({ issuer: "cmr", last4: "9946", key: "vitest-pdf-upload-cmr-specs" });
+    try {
+      expect(cardStatementPdfIssuerOfAccount(cmr)).toBeNull();
+      expect(accountImportSpecs(cmr)).toMatchObject({ supports_cc_web_paste: true, supports_cc_statement_pdf: false });
     } finally {
       deleteTempCardMaster(cmr);
     }

@@ -512,6 +512,25 @@ class InboxRunTest(unittest.TestCase):
         self.assertEqual(mod.inbox_statement_issuer("2026-10-28 155000000.pdf"), mod.ISSUER_SANTANDER)
         self.assertEqual(mod.inbox_statement_issuer("TC_NAC-1_2.pdf"), mod.ISSUER_SANTANDER)
 
+    def test_a_lider_statement_of_a_card_missing_from_lider_filename_last4s_fails_naming_the_key(self) -> None:
+        lines = [ln.replace("4343", "4344") for ln in LIDER_STATEMENT]
+        _root, inbox, code, manifest = self._run(lambda root, inbox: _text_pdf(inbox / "lider-2026-10-28 155000000.pdf", lines))
+        self.assertEqual(code, 1)
+        self.assertEqual(manifest["credit_card_pdfs"], [])
+        self.assertEqual(len(manifest["errors"]), 1)
+        self.assertIn("lider_filename_last4s", manifest["errors"][0])
+        self.assertIn("·4344", manifest["errors"][0])
+        self.assertTrue((inbox / "lider-2026-10-28 155000000.pdf").is_file())
+
+    def test_a_santander_statement_of_a_card_listed_as_lider_fails_naming_the_key(self) -> None:
+        lines = [ln.replace("4141", "4343") for ln in CARD_STATEMENT]
+        _root, inbox, code, manifest = self._run(lambda root, inbox: _text_pdf(inbox / "TC_NAC-1_2.pdf", lines))
+        self.assertEqual(code, 1)
+        self.assertEqual(manifest["credit_card_pdfs"], [])
+        self.assertEqual(len(manifest["errors"]), 1)
+        self.assertIn("lider_filename_last4s", manifest["errors"][0])
+        self.assertTrue((inbox / "TC_NAC-1_2.pdf").is_file())
+
     def test_everything_placeable_is_filed_beside_a_file_that_fails(self) -> None:
         def build(root, inbox):
             _text_pdf(inbox / "TC_NAC-1_2.pdf", CARD_STATEMENT)

@@ -12,6 +12,7 @@ import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { requestFeederParse } from "./ingestFeeder.js";
 import { resolveCcStatementSlotDir } from "./cfraserPaths.js";
 import { db } from "./db.js";
+import { InputError } from "./inputError.js";
 import {
   archivedCreditCardStatementPdfFileName,
   canonicalCcStatementPdfName,
@@ -60,18 +61,33 @@ export type CcStatementPdfImportResult = {
   parse_failures: string[];
 };
 
+const stmtCardIssuer = db.prepare(`SELECT issuer FROM credit_card_account_config WHERE account_id = ?`);
+
 /**
- * The issuer the parser reads the account's statements as: the card master's own
- * (`credit_card_account_config.issuer`), never guessed from the PDF. A card of an issuer the PDF
- * parser does not read is refused before anything is sent.
+ * The issuer the PDF parser reads the account's statements as — the card master's own
+ * (`credit_card_account_config.issuer`), never guessed from the PDF — or null when the account is
+ * no card master or its issuer's statements are not read by the parser (CMR, the demo issuers).
+ * The account page offers the PDF upload only where this is not null (`accountImportSpecs`).
  */
-function cardStatementPdfIssuerOfAccount(accountId: number): CardStatementPdfIssuer {
+export function cardStatementPdfIssuerOfAccount(accountId: number): CardStatementPdfIssuer | null {
+  const row = stmtCardIssuer.get(accountId) as { issuer: string | null } | undefined;
+  if (!row) return null;
   const issuer = ccIssuerSlugForMasterAccount(accountId);
-  const known = CARD_STATEMENT_PDF_ISSUERS.find((i) => i === issuer);
-  if (!known) {
-    throw new Error(`Card statement PDFs are read for ${CARD_STATEMENT_PDF_ISSUERS.join(" and ")} cards; account ${accountId} is a ${issuer} card`);
+  return CARD_STATEMENT_PDF_ISSUERS.find((i) => i === issuer) ?? null;
+}
+
+/** The parser's issuer for an upload, refused as an input error before anything is written. */
+function requireCardStatementPdfIssuer(accountId: number): CardStatementPdfIssuer {
+  const issuer = cardStatementPdfIssuerOfAccount(accountId);
+  if (issuer == null) {
+    const row = stmtCardIssuer.get(accountId) as { issuer: string | null } | undefined;
+    throw new InputError(
+      row
+        ? `Card statement PDFs are read for ${CARD_STATEMENT_PDF_ISSUERS.join(" and ")} cards; account ${accountId} is a ${row.issuer} card`
+        : `Account ${accountId} is not a card master: statement PDFs are uploaded to a card master`
+    );
   }
-  return known;
+  return issuer;
 }
 
 /**
@@ -176,6 +192,9 @@ export async function importCcStatementPdfsForAccount(
     throw new Error("At least one PDF file is required");
   }
 
+  // Refused before anything is written: a card whose statements the parser does not read.
+  const issuer = requireCardStatementPdfIssuer(accountId);
+
   // The uploads are kept here under their own names: `persistUploadedCcStatementPdfs` files
   // each one in its card's statement folder once its lines are imported.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nw-cc-pdf-"));
@@ -190,7 +209,7 @@ export async function importCcStatementPdfsForAccount(
 
     const parsed = await parseUploadedPdfs(
       files.map((f, i) => ({ name: uploadedNames[i]!, buffer: f.buffer })),
-      cardStatementPdfIssuerOfAccount(accountId)
+      issuer
     );
     const parseFailures = parsed.failures;
     if (parsed.statements.length === 0) {

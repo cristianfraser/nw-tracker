@@ -67,3 +67,15 @@ export function cuentaVistaCartolaStepArgs(o: CuentaVistaCartolaStepInput): stri
 export function deferStepFailure(deferred: number, code: number): number {
   return deferred !== 0 ? deferred : code;
 }
+
+/**
+ * What the pipeline does after the inbox organizer: `exit` when it failed without writing its
+ * manifest (a crash: nothing is known about what it filed), or failed with no error to report;
+ * `defer` when it left PDFs unplaced (its manifest's `errors`): they are the step's problems, the
+ * files stay in the inbox and fail the step every run, and the pipeline goes on with what was
+ * filed; `ok` otherwise.
+ */
+export function organizeStepOutcome(code: number, manifestWritten: boolean, errors: readonly string[]): "ok" | "defer" | "exit" {
+  if (code !== 0 && (!manifestWritten || errors.length === 0)) return "exit";
+  return errors.length > 0 ? "defer" : "ok";
+}
