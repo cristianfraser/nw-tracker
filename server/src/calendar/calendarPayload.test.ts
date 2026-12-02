@@ -37,15 +37,15 @@ describe("calendar payload", () => {
     }
   });
 
-  it("serves every day of each month, totals the counted events, and keeps past days to their holiday", () => {
+  it("serves every day of each month, totals the counted events, and keeps past days to what happened on them", () => {
     const calendar = buildCalendarPayloadFor("clp", MONTH, 3, TODAY);
     expect(calendar.months.map((m) => m.month)).toEqual([MONTH, addCalendarMonths(MONTH, 1), addCalendarMonths(MONTH, 2)]);
     for (const m of calendar.months) {
       expect(m.days[0]!.date).toBe(`${m.month}-01`);
       let out = 0;
       for (const d of m.days) {
-        if (d.date < TODAY) for (const e of d.events) expect(e.status).toBe("paid");
-        for (const e of d.events) if (e.status === "paid") expect(e.counts_in_totals).toBe(false);
+        if (d.date < TODAY) for (const e of d.events) expect(["paid", "done"]).toContain(e.status);
+        for (const e of d.events) if (e.status === "paid" || e.status === "done") expect(e.counts_in_totals).toBe(false);
         const counted = d.events.filter((e) => e.counts_in_totals && e.direction === "out");
         expect(d.out_total).toBe(counted.reduce((a, e) => a + (e.amount_in_unit ?? 0), 0));
         for (const e of d.events) expect(e.kind).not.toBe("holiday");

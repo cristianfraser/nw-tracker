@@ -1,6 +1,6 @@
 # Calendar: what is coming up, by date
 
-Status (2026-12-01): C0, C1 and C2 are built (the calendar page, pending arrivals, arrivals and the expected salary on the calendar and the home tile); C3–C5 are not.
+Status (2026-12-01): C0, C1 and C2 are built (the calendar page, pending arrivals, arrivals and the expected salary on the calendar and the home tile); C3–C5 are not. 2026-12-02: C6a is built (past events of the month in progress stay on their day, status `done`, DTO v8; §2.8); C6b (past months) is not.
 
 The page's layout (§2.6) was redesigned on 2026-12-01 as month rows: each month its grid (`MonthGrid`, shared with the Expenses calendar) beside its days, three months asked first and the rest of the horizon when scrolled to; events carry `color_rgb` (DTO v4). Mockups: `docs/mockups/calendar-mockups-round2.html` (R1). Payments made stay on their day (DTO v5, `paidEvents` in `calendarEvents.ts`): in the month in progress a past day carries each card payment, loan payment, gastos comunes / contribuciones bill and declared payment on the day it was made (status `paid`, outside «to pay», summed in the month's `paid_total`); they still leave «Próximos pagos». Later facturaciones' cuotas are on the calendar too (DTO v6, `laterCuotaEvents`): for each facturación after a card's open one, the cuotas already scheduled to bill in it, on its pay-by, as an estimated `card_payment` with detail `cuotas_only` (the card group lanes' rule; never on the closed or open facturación, whose amounts hold their cuotas).
 
@@ -340,7 +340,8 @@ interface CalendarDto {
 ```
 
 Past days of the current month carry holidays only: a paid payment leaves the list, as on the tile.
-Overdue payments and late arrivals sit on today (the tile's rule: they count in the current month).
+(Superseded: since DTO v5 a past day carries the payments made on it; §2.8 extends that to every
+event that happened, and to past months.) Overdue payments and late arrivals sit on today (the tile's rule: they count in the current month).
 
 Cache: `calendar|<unit>|<from>|<months>`, day- and data-version-fresh, dropped by the families its
 sources read and, like the home bundle's upcoming block, by any API write (bill rows and declared
@@ -397,8 +398,6 @@ overview inputs).
 
 ### 2.7 Deliberately out
 
-- Past events (what was paid, when). The calendar looks forward; history is the flows and account
-  pages.
 - A projected cash balance by day (today's cash + arrivals − payments). It is the natural next
   step and the event model allows it (`direction`, `counts_in_totals`), but it needs a decision on
   which payments leave checking and which are card charges. Not in this plan's phases.
@@ -410,6 +409,109 @@ overview inputs).
 - Deliveries of goods bought online: planned apart in `docs/deliveries-plan.md` (a `delivery`
   event kind fed by store mails and carrier tracking).
 
+### 2.8 Past events and past months (owner, 2026-12-02)
+
+**The rule.** An event that happened stays on its day. A past day shows everything that happened
+on it, not only what was paid; the month in progress shows its past days in full, and a past month
+can be asked for like any other. What is still open (an unpaid payment, a late arrival, a late or
+unconfirmed delivery) keeps sitting on today, as now. This replaces «past days hold only what was
+paid» (§2.4, DTO v5) and the deliveries plan's «show nothing past ones» (deliveries-plan §4.4).
+
+**Today (2026-12-02), what leaves a past day of the month in progress:**
+
+| Kind | Now | Where it drops |
+| --- | --- | --- |
+| card payment, mortgage, bill (gastos comunes, contribuciones), declared and automatic payments | kept, `paid` | — (`paidEvents`) |
+| holiday | kept | — |
+| delivery | gone once delivered or cancelled | `listOpenShipments` reads `expected` / `in_transit` only |
+| card close | gone the day after | `cardCloseEvents` skips `date < today` |
+| salary | gone once received | `salaryEvents` skips `net_received`; nothing stands for a received salary |
+| arrival | gone once landed | `listPendingArrivals` lists `pending` only |
+| later cuotas | — | forward only by nature: once billed and paid they are a card payment |
+
+And the payload drops anything on a past day whose status is not `paid` (`calendarPayload.ts`: «a
+past day holds only what was paid on it»); the page draws a past day the same way. Seen live: two
+Apple shipments delivered on 2026-12-01 (closed by the carrier read) vanished from the calendar.
+
+**Status.** One new value, `done`: something that happened on its day. `paid` stays for money that
+left (DTO v5); a salary or an arrival that landed is `done` with `direction: "in"`, a close or a
+delivery `done` with `direction: "none"` — the client words each by kind and direction
+(«received», «closed», «delivered»), so the status does not repeat what kind and direction say. A
+cancelled or expired shipment or arrival shows nothing (it did not happen).
+
+**Past events, by kind — each from the structured record that states it, never re-matched:**
+
+- **Deliveries** (`listDeliveredShipments(from, to)` beside `listOpenShipments`): `shipments`
+  `delivered`, on `delivered_on` (never null: migration 405's CHECK and the tracking contract), the
+  store and label as now. Date certainty by how it closed: `fixed` from the carrier or by hand,
+  `expected` from a mail (the mail's day, `shipments.ts` close by mail).
+- **Card closes** (`closedFacturacionEvents`, beside `cardCloseEvents`): the cached billing detail's
+  closed facturaciones on their close day, `done`, the billed total as an informational amount
+  (`fixed` from a statement or feed close, `estimated` for a provisional close without the bank's
+  figure). Boundary so the two never emit one key: forward builder `date >= today`, this one
+  `date < today` and not the open facturación. An open facturación whose estimated close passed
+  with no bank evidence shows nothing until the evidence arrives, then `done` on the real day.
+- **Salary** (`receivedSalaryEvents`, beside `salaryEvents`): `payroll_work_earnings` rows with a
+  `movement_id` (the structured link of a payslip to the credit that paid it), on the movement's
+  day (`wire_received_on` for a wire), amount `liquido` in `liquido_currency`, `done`, `in`. For the
+  month in progress before the payslip is on file, the projection's own match: `assignNetCredits`
+  (`incomeProjection.ts`) returns item key → credit line instead of a key set, and the item carries
+  `received_movement_id` / `received_on` / the credit's amount — the tolerance match is never re-run
+  on history. A received salary with neither (no payslip linked, no projection match) shows nothing.
+- **Arrivals** (`listLandedArrivals(from, to)` beside `listPendingArrivals`): `pending_arrivals`
+  `landed` with a `landed_movement_id`, on that movement's day, amount = its to-leg in its own
+  currency (`movementAmounts.ts` / `transferToLegUnits` rules), `done`, `in`. A landed row whose
+  movement is gone (`ON DELETE SET NULL`, a re-import rewrote the transfer) or that was landed
+  without one is not shown, and counted in the payload (`landed_without_movement`) so the gap is
+  visible, never guessed.
+- **Payments** (`paidEvents`): unchanged readers, window = the range's days through today instead
+  of «the month in progress through today». Card payment evidence and the depto ledger are
+  whole-history. Declared and automatic payments: `matchRecurringPayments` already decides every
+  occurrence from 400 days before the declaration (`recurringPaymentMatch.ts`); only the `exposed`
+  list hides older ones. Past months read one new accessor over the decided occurrences (`paid`, on
+  `matched.purchase_on`), leaving `exposed` and the tile untouched. Before declaration − 400 days
+  there is nothing, by design.
+- **Cards for history**: `listCreditCardMasterAccountIds` drops superseded masters and the builders
+  skip `cardStoppedBilling`; past windows read every master (superseded and stopped included), for
+  closes and payments alike, or old cards silently go missing from history.
+- **Holidays**: the table (`covered_from_year` 2025 → 2030). Earlier years read today as «no
+  holidays» (`marketHolidays.ts`); the calendar's reader (`chileHolidayKey` and the day's
+  `bank_day`) throws before `covered_from_year` as it does after `covered_through_year`, and the
+  route answers 400 naming the first covered month. Extend the list backwards when a month before it
+  is wanted, not up front.
+
+**The home tile stays as it is.** «Próximos pagos» calls `salaryEvents`, `pendingArrivalEvents`,
+`cardCloseEvents` and `deliveryEvents` (`upcomingIncoming.ts`) and places anything dated before
+today in the current month. Every `done` event comes from its own builder, called only by
+`buildCalendarEvents`; the forward builders keep their output exactly.
+
+**The payload.** A past day keeps every event whose status is `paid` or `done`; anything else dated
+before today is placed on today (overdue, late, an unconfirmed delivery) or not built. A past event
+converts into the unit **on its own day** (`convertFlow` rules: the day's stored rate), not at
+today's mid as forward events do, so a month's figures agree with the flows pages. When the window
+lies wholly before today, the forward builders and `collectUpcomingPaymentItems` are not run:
+`out_total`, `in_total` and `overdue` are empty by construction, no special case.
+
+**Totals.** `paid_total` counts only money that left cash: a bill, declared payment or cuota paid
+with a card line is shown `paid` on its day but excluded from the total (the card's payment counts
+it), as `automatic_charge` already is; a card-to-card payment likewise. No `received_total`:
+received income is the flows card's figure, and a landed retiro is an own transfer, not income.
+
+**Past months.** `GET /api/calendar?from=` accepts a month before the current one (still at most 12
+per request, lower bound the holiday list). Cache key unchanged (`calendar|<unit>|<from>|<months>`),
+day- and data-version-fresh, not warmed.
+
+**The page.** Past days draw `done` events as paid ones are drawn (muted, a tick, the kind's word).
+The month strip gains earlier months: scrolling above the current month asks for the three before
+it (a held query, like the later window). The month in progress stays the landing position.
+`compareCalendarEvents`' urgency order and the client's `paid` checks learn `done`; i18n keys for
+the new words in `master.json`.
+
+**DTO.** `CalendarEventStatus` + `done`; `landed_without_movement`; `from` accepts the past. Bump
+`DTO_SCHEMA_VERSIONS.calendar` only: a widened response enum and a wider accepted `from` are
+additive (AGENTS: `API_VERSION` is for renamed or removed fields and refused bodies); an old tab
+draws a past event unticked until it reloads at its next navigation.
+
 ## 3. Phases
 
 | Phase | What | Touches | Depends on |
@@ -420,6 +522,8 @@ overview inputs).
 | **C3** | Utility bills as `bill` events (unsettled `utility_bills` with a `due_on`), on the calendar and the tile. Guard against a declared payment for the same bill (a `recurring_payments` entry whose patterns match the provider: one of the two, decided at build, reported when both exist). | `calendarEvents.ts`, `upcomingPayments.ts` | C1 |
 | **C4** | The month grid; later facturaciones' cuotas from the lanes; `document` events (cartola / statement expected by, from the coverage's `missing` cells and `documentLateOn`). | client, `calendarEvents.ts` | C1 |
 | **C5** | Racional pending Retiros, manual arrivals and the tax refund, arrival lines on account pages, a demo story with one pending arrival (`demoData`). | ingest crawl contract, form + route, account bundles, generator | C2 |
+| **C6a** | Past events in the month in progress (§2.8): status `done`; delivered shipments, closed facturaciones, received salaries (payslip link; the projection's match returning its credit), landed arrivals, each from its own builder; the payload's past-day rule; the page's wording; deliveries-plan §4.4 rewritten. No migration. | `calendarEvents.ts`, `calendarPayload.ts`, `shipments.ts`, `pendingArrivals.ts`, `incomeProjection.ts`, contracts DTO, `CalendarPage.tsx`, `master.json` | C2, deliveries D1 |
+| **C6b** | Past months: `from` before the current month, per-day conversion of past events, every master card for history, the recurring accessor over decided occurrences, `paid_total` counting cash only, the holiday reader throwing before its first year, earlier months in the page's strip. | `calendarPayload.ts`, `calendarEvents.ts`, `recurringPaymentMatch.ts` / `upcomingPayments.ts`, `creditCardTree.ts`, `marketHolidays.ts`, `CalendarPage.tsx` | C6a |
 
 Recommended first slice: **C0 + C1**. It fixes the event model against real data before a table is
 designed around it, ships without touching ingest or the database, and C0 is needed in December

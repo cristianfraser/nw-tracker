@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
@@ -28,13 +29,14 @@ const CELL_MARKS = 4;
  * An event's mark, the same on its day's cell and on its line: a dot in its item's colour (the
  * server's `color_rgb`; a salary the income kind's), a ring for a card close, a diamond for money in
  * (hollow for a pay day with no amount), a red ring around a payment past its date, a tick for a
- * payment made, a parcel for goods on their way.
+ * payment made or anything else that happened (money landed, a close), a parcel for goods on their
+ * way or delivered.
  */
 function EventMark({ event }: { event: CalendarEventDto }) {
   if (event.kind === "delivery") {
     return <PackageIcon size={11} className={cn(styles.mark, styles.markDelivery)} />;
   }
-  if (event.status === "paid") {
+  if (event.status === "paid" || event.status === "done") {
     return (
       <i className={cn(styles.mark, styles.markPaid)} aria-hidden="true">
         ✓
@@ -85,11 +87,21 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
   );
 }
 
+/** What a past event says happened: paid, delivered, received (money in) or closed (a card close). */
+function happenedWord(t: TFunction, event: CalendarEventDto): string {
+  if (event.status === "paid") return t("calendar.paid");
+  if (event.kind === "delivery") return t("calendar.done.delivered");
+  if (event.kind === "card_close") return t("calendar.done.closed");
+  if (event.direction === "in") return t("calendar.done.received");
+  throw new Error(`calendar: no word for done ${event.kind} ${event.key}`);
+}
+
 /** One event: its kind, its name (linked to its page), its detail, and its amount on the right. */
 function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const { t } = useTranslation();
   const pastDue = event.status === "overdue" || event.status === "late";
-  const paid = event.status === "paid";
+  // What happened reads like a payment made: muted, with the kind's word.
+  const happened = event.status === "paid" || event.status === "done";
   // A delivery past its date with no delivered signal reads muted (it leaves the calendar a week later).
   const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
   const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date) : null;
@@ -105,7 +117,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   );
   return (
     <li
-      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed, paid && styles.paid)}
+      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed, happened && styles.paid)}
       title={unconfirmed ? `${dateHint} · ${t("calendar.delivery.unconfirmedHint")}` : dateHint}
     >
       <span className={cn(styles.kind, styles[`kind_${event.direction}`])}>
@@ -115,7 +127,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
       <span className={styles.name}>
         {name}
         {detail ? <span className="muted"> · {detail}</span> : null}
-        {paid ? <span className="muted"> · {t("calendar.paid")}</span> : null}
+        {happened ? <span className="muted"> · {happenedWord(t, event)}</span> : null}
         {pastDue ? (
           <span className={styles.status}>
             {" "}
@@ -179,8 +191,8 @@ function DayRow({
 /**
  * A day of the month grid: its number over its events' marks. A weekend is shaded, a holiday red-edged,
  * a past day dimmed, today outlined. A day with something on it is a button that brings its lines
- * into view; hovering or focusing it lights them, and the reverse. A past day shows what was paid
- * on it, ticked. An overdue payment is on today (the server's rule) and also marks the day it was due.
+ * into view; hovering or focusing it lights them, and the reverse. A past day shows what happened
+ * on it, ticked (a delivery keeps its parcel). An overdue payment is on today (the server's rule) and also marks the day it was due.
  */
 function DayCell({
   day,
@@ -201,7 +213,7 @@ function DayCell({
   onLit: (date: string | null) => void;
 }) {
   const { t } = useTranslation();
-  // A past day: what was paid on it, and a payment due then and still unpaid.
+  // A past day: what happened on it, and a payment due then and still unpaid.
   const marks = day.date < today ? [...overdue, ...day.events] : day.events;
   const className = cn(
     styles.cell,
@@ -420,6 +432,13 @@ export function CalendarPage() {
             <Link to="/flows/income" className="text-link">
               {t("calendar.projectionErrors")}
             </Link>
+          </p>
+        ) : null}
+        {data != null && data.landed_without_movement > 0 ? (
+          <p className="muted">
+            {data.landed_without_movement === 1
+              ? t("calendar.landedWithoutMovementOne")
+              : t("calendar.landedWithoutMovement", { count: data.landed_without_movement })}
           </p>
         ) : null}
         <nav className={styles.strip} aria-label={t("calendar.monthsAria")}>

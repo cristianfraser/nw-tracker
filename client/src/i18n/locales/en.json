@@ -705,6 +705,13 @@
     "nextSevenDays": "Next 7 days",
     "empty": "Nothing coming up",
     "paid": "Paid",
+    "done": {
+      "delivered": "Delivered",
+      "received": "Received",
+      "closed": "Closed"
+    },
+    "landedWithoutMovement": "{{count}} arrivals this month are marked received with no movement on file, so they are not shown",
+    "landedWithoutMovementOne": "1 arrival this month is marked received with no movement on file, so it is not shown",
     "cuotasOnly": "cuotas · Statement {{month}}",
     "cuotasOnlyHint": "Only the cuotas already scheduled for this statement; its purchases are not known yet",
     "monthEmpty": "Nothing this month",
@@ -740,7 +747,8 @@
       "until": "until {{date}}",
       "inTransit": "on its way",
       "unconfirmed": "not confirmed",
-      "unconfirmedHint": "Past its date with no delivery confirmed"
+      "unconfirmedHint": "Past its date with no delivery confirmed",
+      "expected": "expected {{date}}"
     },
     "holidays": {
       "new_year": "New Year's Day",

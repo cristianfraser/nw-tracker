@@ -30,7 +30,7 @@
  *   the arrival lands or is cancelled.
  */
 import type { BrokerNotification, PendingArrivalsApplyReport } from "nw-tracker-contracts";
-import type { PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
+import type { Money, PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
 import { addDaysIso } from "nw-tracker-contracts";
 import { accountOrNull, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest } from "./brokerNotifications.js";
@@ -432,4 +432,61 @@ export function cancelPendingArrivalByHand(id: number, note: string | null): { i
   ).run(note && note.length > 0 ? note : null, id);
   resolveAppMessages(pendingArrivalConditionKey(id));
   return { id, state: "cancelled" };
+}
+
+/** An arrival that landed, as the calendar's past days read it: the request and the movement that landed it. */
+export type LandedArrival = Omit<PendingArrivalDto, "status"> & {
+  /** The landing movement's day. */
+  landed_on: string;
+  /** What landed, in its own currency: the movement's to-leg (a conversion's counter leg), never what was asked. */
+  landed_amount: Money;
+};
+
+/**
+ * Arrivals landed from `from` through `to` (ISO days, inclusive) by the day of the movement that
+ * landed them (docs/calendar-plan.md §2.8), and how many landed rows of those days have no movement
+ * on file (landed without one, or its movement re-imported away: `ON DELETE SET NULL`), counted by
+ * their expected day — not listed, since nothing states the day they landed.
+ */
+export function listLandedArrivals(from: string, to: string): { arrivals: LandedArrival[]; without_movement: number } {
+  const rows = db
+    .prepare(
+      `SELECT a.*, m.occurred_on AS landed_on, m.amount AS m_amount, m.currency AS m_currency,
+              m.counter_amount AS m_counter_amount, m.counter_currency AS m_counter_currency
+         FROM pending_arrivals a JOIN movements m ON m.id = a.landed_movement_id
+        WHERE a.state = 'landed' AND m.occurred_on BETWEEN ? AND ?
+        ORDER BY m.occurred_on, a.id`
+    )
+    .all(from, to) as (ArrivalRow & {
+    landed_on: string;
+    m_amount: number;
+    m_currency: string;
+    m_counter_amount: number | null;
+    m_counter_currency: string | null;
+  })[];
+  const { n } = db
+    .prepare(`SELECT COUNT(*) AS n FROM pending_arrivals WHERE state = 'landed' AND landed_movement_id IS NULL AND expected_on BETWEEN ? AND ?`)
+    .get(from, to) as { n: number };
+  return {
+    arrivals: rows.map((a) => ({
+      id: a.id,
+      source: a.source,
+      source_ref: a.source_ref,
+      requested_at: a.requested_at,
+      from_account_id: a.from_account_id,
+      from_label: a.from_label,
+      to_account_id: a.to_account_id,
+      amount: { value: a.amount, currency: a.currency },
+      amount_final: a.amount_final === 1,
+      expected_on: a.expected_on,
+      expected_on_stated: a.expected_on_stated === 1,
+      cancel_until: a.cancel_until,
+      landed_on: a.landed_on,
+      landed_amount:
+        a.m_counter_currency != null && a.m_counter_amount != null
+          ? { value: Math.abs(a.m_counter_amount), currency: a.m_counter_currency }
+          : { value: Math.abs(a.m_amount), currency: a.m_currency },
+    })),
+    without_movement: n,
+  };
 }
