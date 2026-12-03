@@ -1,5 +1,5 @@
 import type { IngestRunRequest } from "nw-tracker-contracts";
-import { ATOMS, runAtom, type Atom, type AtomForm } from "./atoms.js";
+import { ATOMS, runAtom, skipAtom, type Atom, type AtomForm } from "./atoms.js";
 import type { StepOutcome, StepRunner } from "./steps.js";
 
 /**
@@ -19,10 +19,27 @@ export function settleStep(x: StepRunner, dryRun: boolean, atom: Atom<{ run: Ato
  */
 export async function runMetlifeRead(x: StepRunner, request: IngestRunRequest["metlife_read"], dryRun: boolean): Promise<number> {
   if (request == null) {
-    x.note("=== MetLife read (not asked)");
+    // The server sends no reason with a read it leaves out (`decideMetlifeRead`).
+    x.skip("MetLife read", "the server did not ask for it");
     return 0;
   }
   x.note(`MetLife read: ${request.reason}`);
   const r = await runAtom(x, ATOMS.metlifeRead, dryRun ? (`${request.mode}Dry` as const) : request.mode);
   return (r.result.inserted ?? 0) + (r.result.staged ?? 0);
+}
+
+/**
+ * Goods on their way, both polls: «Shipment check» sends the store and courier mails and asks the
+ * server how many shipments a carrier should read now (`shipments_due`); «Track shipments» runs
+ * only when that count is not zero. A check that reported no count (it failed before asking)
+ * leaves the carriers to run, as before.
+ */
+export async function runShipments(x: StepRunner, dryRun: boolean): Promise<{ mails: number; readings: number }> {
+  const check = await runAtom(x, ATOMS.shipmentMails, dryRun ? "dry" : "run");
+  if (check.result.shipments_due === 0) {
+    skipAtom(x, ATOMS.trackShipments, dryRun ? "dry" : "run", "no shipment due a carrier read");
+    return { mails: check.result.staged ?? 0, readings: 0 };
+  }
+  const tracking = await runAtom(x, ATOMS.trackShipments, dryRun ? "dry" : "run");
+  return { mails: check.result.staged ?? 0, readings: tracking.result.inserted ?? 0 };
 }

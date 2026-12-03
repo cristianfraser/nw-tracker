@@ -237,7 +237,7 @@ export const ATOMS = {
     runDry(BOTH, "Transfer mails")
   ),
   paymentReceiptMails: defineAtom({ id: "payment-receipt-mails", script: "import:payment-receipt-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"] }, runDry(DAILY, "Payment receipt mails")),
-  shipmentMails: defineAtom({ id: "shipment-mails", script: "import:shipment-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, provides: ["shipment-mails"] }, runDry(BOTH, "Shipment mails")),
+  shipmentMails: defineAtom({ id: "shipment-mails", script: "import:shipment-mails", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, provides: ["shipment-mails"] }, runDry(BOTH, "Shipment check")),
   trackShipments: defineAtom({ id: "track-shipments", script: "track:shipments", resource: "http", needs: ["shipment-mails"] }, runDry(BOTH, "Track shipments")),
   utilityBills: defineAtom(
     { id: "utility-bills", script: "import:utility-bills", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines", "checking-lines"], provides: ["utility-bills"] },
@@ -318,6 +318,11 @@ export function atomCommand<F extends Record<string, AtomForm>, K extends keyof 
 }
 
 /** Run one atom as a step under its form's label. */
+/** Leave an atom's step out on purpose (`StepRunner.skip`), under the label its form records. */
+export function skipAtom<F extends Record<string, AtomForm>, K extends keyof F & string>(x: StepRunner, atom: Atom<F>, formName: K, reason: string): void {
+  x.skip(atom.forms[formName]!.label, reason);
+}
+
 export function runAtom<F extends Record<string, AtomForm>, K extends keyof F & string>(
   x: StepRunner,
   atom: Atom<F>,

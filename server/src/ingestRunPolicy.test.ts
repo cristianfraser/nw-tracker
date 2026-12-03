@@ -111,31 +111,50 @@ describe("decideLiderPoll", () => {
 
   it("reads every hour, before the first report too", () => {
     expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: state() })).toEqual({
-      reason: "hourly: the Lider BCI card's open cycle and cupo",
+      request: { reason: "hourly: the Lider BCI card's open cycle and cupo" },
     });
-    expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: null })).not.toBeNull();
+    expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: null })).toHaveProperty("request");
   });
 
   it("skips while a latch stands and right after an attempt", () => {
     const now = at("2026-09-30T15:30:00Z");
-    expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }) })).toBeNull();
-    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }) })).toBeNull();
-    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toBeNull();
-    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T14:55:00.000Z" }) })).not.toBeNull();
+    expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }) })).toHaveProperty("skip");
+    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }) })).toHaveProperty("skip");
+    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toHaveProperty("skip");
+    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T14:55:00.000Z" }) })).toHaveProperty("request");
   });
 
   it("a manual run skips the gap, the 22:00 clearance and the Turnstile latch, never a rejected clave", () => {
     const now = at("2026-09-30T15:30:00Z");
-    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).not.toBeNull();
-    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).not.toBeNull();
-    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }), manual: true })).not.toBeNull();
-    expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }), manual: true })).toBeNull();
+    expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toHaveProperty("request");
+    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).toHaveProperty("request");
+    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }), manual: true })).toHaveProperty("request");
+    expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }), manual: true })).toHaveProperty("skip");
   });
 
   it("leaves the 22:00 slot to the nightly, which always reads the site", () => {
-    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toBeNull();
-    expect(decideLiderPoll({ now: at("2026-10-01T00:14:00Z"), state: state() })).not.toBeNull();
-    expect(decideLiderPoll({ now: at("2026-09-30T23:30:00Z"), state: state() })).not.toBeNull();
+    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toHaveProperty("skip");
+    expect(decideLiderPoll({ now: at("2026-10-01T00:14:00Z"), state: state() })).toHaveProperty("request");
+    expect(decideLiderPoll({ now: at("2026-09-30T23:30:00Z"), state: state() })).toHaveProperty("request");
+  });
+});
+
+describe("a left-out bank read says why", () => {
+  const fresh = { last_attempt_at: "2026-09-30T14:30:30.000Z", last_success_at: "2026-09-30T14:30:30.000Z" };
+  it("names the 22:00 clearance, the gap and the latch", () => {
+    // 21:30 Chile on 2026-09-30 is 00:30Z on 2026-10-01.
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: { ...fresh, login_latched: false } })).toEqual({
+      skip: "the 22:00 run starts in 30 min and reads it (clearance 45 min)",
+    });
+    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: { ...fresh, latched: null } })).toEqual({
+      skip: "the 22:00 run starts in 30 min and reads it (clearance 45 min)",
+    });
+    expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: { ...fresh, last_attempt_at: "2026-09-30T15:20:00.000Z", latched: null } })).toEqual({
+      skip: "the site was tried 10 min ago (gap 35 min)",
+    });
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: { ...fresh, login_latched: true } })).toEqual({
+      skip: "the login is latched off after a credentials rejection",
+    });
   });
 });
 
@@ -149,28 +168,28 @@ describe("decideSantanderBalancePoll", () => {
   });
 
   it("polls every hour, before the first report too", () => {
-    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state() })).toMatchObject({ mode: "balance-poll" });
-    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: null })).toMatchObject({ mode: "balance-poll" });
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state() })).toMatchObject({ request: { mode: "balance-poll" } });
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: null })).toMatchObject({ request: { mode: "balance-poll" } });
   });
 
   it("skips a latched login and an attempt minutes ago", () => {
     const now = at("2026-09-30T15:30:00Z");
-    expect(decideSantanderBalancePoll({ now, state: state({ login_latched: true }) })).toBeNull();
-    expect(decideSantanderBalancePoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toBeNull();
+    expect(decideSantanderBalancePoll({ now, state: state({ login_latched: true }) })).toHaveProperty("skip");
+    expect(decideSantanderBalancePoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toHaveProperty("skip");
   });
 
   it("a manual run skips the gap and the 22:00 clearance, never a latched login", () => {
-    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toMatchObject({ mode: "balance-poll" });
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).toMatchObject({ mode: "balance-poll" });
-    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ login_latched: true }), manual: true })).toBeNull();
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toMatchObject({ request: { mode: "balance-poll" } });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).toMatchObject({ request: { mode: "balance-poll" } });
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ login_latched: true }), manual: true })).toHaveProperty("skip");
   });
 
   it("leaves the 22:00 slot clear: no poll at 21:30, none at 22:30 behind the nightly's own login", () => {
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toBeNull();
-    expect(decideSantanderBalancePoll({ now: at("2026-09-30T23:30:00Z"), state: state() })).toMatchObject({ mode: "balance-poll" });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toHaveProperty("skip");
+    expect(decideSantanderBalancePoll({ now: at("2026-09-30T23:30:00Z"), state: state() })).toMatchObject({ request: { mode: "balance-poll" } });
     const nightly = state({ last_attempt_at: "2026-10-01T01:00:40.000Z" });
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:30:00Z"), state: nightly })).toBeNull();
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T02:30:00Z"), state: nightly })).toMatchObject({ mode: "balance-poll" });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:30:00Z"), state: nightly })).toHaveProperty("skip");
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T02:30:00Z"), state: nightly })).toMatchObject({ request: { mode: "balance-poll" } });
   });
 });
 

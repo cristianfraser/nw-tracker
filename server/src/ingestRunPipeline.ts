@@ -6,6 +6,7 @@ import {
   ingestRunShapeProblem,
   ingestRunUnitSchema,
   type IngestRunPlannedUnit,
+  type IngestRunUnitSkip,
   type IngestRunUnitState,
 } from "nw-tracker-contracts";
 import type {
@@ -81,8 +82,8 @@ function stepAnnotations(steps: readonly DailyRunStep[], unitId: string | null):
   return out;
 }
 
-/** A unit as the layout reads it: as declared, and where it stands (`pending`: not started yet). */
-type LaidUnit = IngestRunPlannedUnit & { state: IngestRunUnitState | "pending" };
+/** A unit as the layout reads it: as declared, where it stands (`pending`: not started yet) and the steps its gates skipped. */
+type LaidUnit = IngestRunPlannedUnit & { state: IngestRunUnitState | "pending"; skipped?: readonly IngestRunUnitSkip[] };
 
 /** A step that started and has not ended, by its unit. */
 type RunningSteps = ReadonlyMap<string, { label: string; started_at: string }>;
@@ -95,7 +96,8 @@ function unitStatus(unit: LaidUnit, steps: readonly DailyRunStep[]): IngestRunPi
   const failed = steps.filter((s) => !s.ok);
   if (failed.some((s) => !s.timed_out)) return "failed";
   if (failed.length > 0) return "timed_out";
-  return steps.length === 0 ? "idle" : "ok";
+  if (steps.length > 0) return "ok";
+  return (unit.skipped?.length ?? 0) > 0 ? "skipped" : "idle";
 }
 
 /** The declared waits less those another path already implies (`a → c` drops when `a → b → c`). */
@@ -126,7 +128,7 @@ function reducedEdges(units: readonly IngestRunPlannedUnit[]): { from: string; t
 const BAD: ReadonlySet<IngestRunPipelineUnitStatus> = new Set(["failed", "timed_out", "blocked"]);
 
 function emptyCounts(): Record<IngestRunPipelineUnitStatus, number> {
-  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 0, running: 0 };
+  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 0, idle: 0, pending: 0, running: 0 };
 }
 
 function stagesOf(units: readonly IngestRunPlannedUnit[], status: ReadonlyMap<string, IngestRunPipelineUnitStatus>): IngestRunPipelineResponse["stages"] {
@@ -151,8 +153,11 @@ function inFlightPipeline(run: IngestRunPipelineResponse["run"], row: IngestRunR
     const misfit = ingestRunProgressShapeProblem(progress, planned);
     if (misfit) throw new Error(`ingest run ${row.id}: stored progress does not fit its shape: ${misfit}`);
   }
-  const state = new Map((progress?.units ?? []).map((u) => [u.id, u.state]));
-  const units: LaidUnit[] = planned.map((u) => ({ ...u, state: state.get(u.id) ?? "pending" }));
+  const reported = new Map((progress?.units ?? []).map((u) => [u.id, u]));
+  const units: LaidUnit[] = planned.map((u) => {
+    const r = reported.get(u.id);
+    return { ...u, state: r?.state ?? "pending", skipped: r?.skipped };
+  });
   const running = new Map((progress?.running ?? []).map((r) => [r.unit, { label: r.label, started_at: r.started_at }]));
   return layoutPipeline(run, units, progress?.steps ?? [], running);
 }
@@ -204,6 +209,7 @@ function layoutPipeline(
       status: st,
       seconds: own.length > 0 ? own.reduce((n, s) => n + (s.seconds ?? 0), 0) : null,
       steps: own.map(pipelineStep),
+      skipped: (u.skipped ?? []).map((k) => ({ label: k.label, reason: k.reason })),
       failed_step: own.find((s) => !s.ok)?.label ?? null,
       notice_count: own.reduce((n, s) => n + (s.notices?.length ?? 0), 0),
       blocked_by: blockedBy,

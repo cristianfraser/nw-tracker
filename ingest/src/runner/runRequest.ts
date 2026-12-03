@@ -131,11 +131,13 @@ export async function runRequestedRun(
         : await runHourlyPoll(x, {
             ...shared,
             santanderFetch: request.santander_fetch,
+            santanderSkip: request.santander_skip,
             manual,
             santanderVeto: () => santanderVeto(readSantanderState(), new Date(), manual),
             groceryInboxCount,
             metlifeRead: request.metlife_read,
             liderFetch: request.lider_fetch,
+            liderSkip: request.lider_skip,
             liderVeto: () => liderVeto(readLiderState(), new Date(), manual),
             recordLiderFetch: (outcome) => recordLiderFetch(outcome),
           });

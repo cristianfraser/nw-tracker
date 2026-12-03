@@ -203,10 +203,18 @@ export interface IngestRunSummary {
 
 /**
  * A unit's state in the pipeline view: `blocked` = a unit it waits for failed, so it never started;
- * `idle` = it ran no step (its gates closed); while the run is in flight, `pending` = it has not
- * started and `running` = it started and has not settled (a unit that settled shows its outcome).
+ * `skipped` = it ran no step and its gates said why (`skipped` on the unit); `idle` = it ran no step
+ * and named no skip (nothing to do, or a run from before skip reasons); while the run is in flight,
+ * `pending` = it has not started and `running` = it started and has not settled (a unit that
+ * settled shows its outcome).
  */
-export type IngestRunPipelineUnitStatus = "ok" | "failed" | "timed_out" | "blocked" | "idle" | "pending" | "running";
+export type IngestRunPipelineUnitStatus = "ok" | "failed" | "timed_out" | "blocked" | "skipped" | "idle" | "pending" | "running";
+
+/** A step a unit's gate left out, and why (stored English, shown as stored). */
+export interface IngestRunPipelineSkip {
+  label: string;
+  reason: string;
+}
 
 /** One step of a run as its report lists it (labels stored English, like the run message). */
 export interface IngestRunPipelineStep {
@@ -230,6 +238,8 @@ export interface IngestRunPipelineUnit {
   /** Its steps' seconds added up; null when it ran none. */
   seconds: number | null;
   steps: IngestRunPipelineStep[];
+  /** The steps its gates left out, and why (after its steps in the detail list; never counted as steps). */
+  skipped: IngestRunPipelineSkip[];
   /** The first failed step's label, for the unit's sub line. */
   failed_step: string | null;
   notice_count: number;

@@ -61,6 +61,12 @@ export const ingestRunRequestSchema = z
       .strict()
       .nullable(),
     /**
+     * Hourly only: why the server did not ask for the balance poll (the 22:00 run is near, the
+     * bank was tried moments ago, the login is latched), for the run's shape. Left out when it
+     * asked, on the nightly, and by a server before skip reasons.
+     */
+    santander_skip: z.string().min(1).optional(),
+    /**
      * Nightly only: read the pension fund manager's certificates this run, and why (from the 10th
      * of a month until a read imports new rows cleanly). Absent = no.
      */
@@ -107,6 +113,8 @@ export const ingestRunRequestSchema = z
       .default(null),
     /** Hourly only: read Lider BCI's card site this poll, and why (`decideLiderPoll`). Absent = no. */
     lider_fetch: z.object({ reason: z.string().min(1) }).strict().nullable().default(null),
+    /** Hourly only: why the server did not ask for the Lider BCI read (like `santander_skip`). */
+    lider_skip: z.string().min(1).optional(),
     /**
      * A run the user started by hand («Run now», the queue's Retry): the runner skips the
      * preventive bank guards (the 35-minute gap, the bank's run guard, the Turnstile latch) and
@@ -120,6 +128,15 @@ export const ingestRunRequestSchema = z
   })
   .refine((r) => r.kind === "hourly" || r.santander_fetch === null, {
     message: "only an hourly run takes a santander_fetch",
+  })
+  .refine((r) => r.kind === "hourly" || (r.santander_skip === undefined && r.lider_skip === undefined), {
+    message: "only an hourly run takes a santander_skip or a lider_skip",
+  })
+  .refine((r) => r.santander_fetch === null || r.santander_skip === undefined, {
+    message: "a santander_fetch and a santander_skip exclude each other",
+  })
+  .refine((r) => r.lider_fetch === null || r.lider_skip === undefined, {
+    message: "a lider_fetch and a lider_skip exclude each other",
   })
   .refine((r) => r.kind === "nightly" || r.afp_uno_fetch === null, {
     message: "only a nightly run takes an afp_uno_fetch",
@@ -257,6 +274,10 @@ export type IngestRunStage = (typeof INGEST_RUN_STAGES)[number];
 export const INGEST_RUN_UNIT_OUTCOMES = ["ran", "threw", "not_started"] as const;
 export type IngestRunUnitOutcome = (typeof INGEST_RUN_UNIT_OUTCOMES)[number];
 
+/** A step a unit's gate left out, and why. */
+export const ingestRunUnitSkipSchema = z.object({ label: z.string().min(1), reason: z.string().min(1) }).strict();
+export type IngestRunUnitSkip = z.infer<typeof ingestRunUnitSkipSchema>;
+
 /** One unit of a run as the poll declared it (`lanes.ts`), with its outcome: the run's shape. */
 export const ingestRunUnitSchema = z
   .object({
@@ -267,6 +288,12 @@ export const ingestRunUnitSchema = z
     /** The units it waits for, as declared. */
     after: z.array(z.string().min(1)),
     outcome: z.enum(INGEST_RUN_UNIT_OUTCOMES),
+    /**
+     * The steps its gates left out on purpose, in the order the unit passed them: the step's label
+     * (stored English) and why, as the runner's log line says it. Left out when none, and by a
+     * feeder before skip reasons. Never steps: no badge, count or failure reads them.
+     */
+    skipped: z.array(ingestRunUnitSkipSchema).optional(),
   })
   .strict();
 

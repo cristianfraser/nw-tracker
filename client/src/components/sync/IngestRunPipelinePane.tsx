@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 import type {
   IngestRunPipelineAnnotation,
   IngestRunPipelineResponse,
+  IngestRunPipelineSkip,
   IngestRunPipelineStep,
   IngestRunPipelineUnit,
   IngestRunPipelineUnitStatus,
@@ -35,6 +36,7 @@ const ICON_PATH: Record<IconStatus, ReactNode> = {
   failed: <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" />,
   timed_out: <path d="M8 4.8V8l2.1 1.4" />,
   idle: <path d="M4.4 11.6l7.2-7.2" />,
+  skipped: <path d="M5.3 5.6L7.7 8l-2.4 2.4M8.5 5.6L10.9 8l-2.4 2.4" />,
   blocked: null,
   pending: <path d="M5.3 8h.01M8 8h.01M10.7 8h.01" strokeWidth="1.9" />,
   running: null,
@@ -75,9 +77,9 @@ function stepStatus(s: IngestRunPipelineStep): IngestRunPipelineUnitStatus {
   return s.timed_out ? "timed_out" : "failed";
 }
 
-/** A job's time is shown once it settled with steps: a running job's ended steps are not its duration. */
+/** A job's time is shown once it settled having run steps: a running job's ended steps are not its duration. */
 function unitShowsDuration(unit: IngestRunPipelineUnit): boolean {
-  return unit.status !== "blocked" && unit.status !== "pending" && unit.status !== "running";
+  return unit.status !== "blocked" && unit.status !== "skipped" && unit.status !== "pending" && unit.status !== "running";
 }
 
 function formatDuration(t: TFunction, seconds: number | null): string {
@@ -367,6 +369,10 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
           <span className={styles.jobBad}>{unit.failed_step}</span>
         ) : unit.status === "blocked" || unit.status === "pending" ? (
           <span className={styles.jobMuted}>{t(`importSync.pipeline.status.${unit.status}`)}</span>
+        ) : unit.status === "skipped" ? (
+          <span className={styles.jobMuted} title={unit.skipped.map((k) => `${k.label}: ${k.reason}`).join("\n")}>
+            {t("importSync.pipeline.status.skipped")}
+          </span>
         ) : unit.notice_count ? (
           <span className={styles.info}>{t("importSync.pipeline.noticesN", { n: formatGroupedDecimal(unit.notice_count, 0) })}</span>
         ) : null}
@@ -523,6 +529,7 @@ function Legend({ p }: { p: IngestRunPipelineResponse }) {
       {item("failed")}
       {item("timed_out")}
       {item("blocked")}
+      {item("skipped")}
       <span>
         <span className={styles.lgLine} />
         {t("importSync.pipeline.legendWaits")}
@@ -563,7 +570,7 @@ function JobSteps({ unit, unitById }: { unit: IngestRunPipelineUnit; unitById: U
   if (unit.status === "running") {
     return (
       <>
-        {unit.steps.length ? <StepList steps={unit.steps} /> : null}
+        {unit.steps.length || unit.skipped.length ? <StepList steps={unit.steps} skipped={unit.skipped} /> : null}
         <div className={styles.jempty}>
           <StatusIcon status="running" /> {unit.running_step ? `${unit.running_step.label} · ` : ""}
           {t("importSync.pipeline.stepRunning")}
@@ -578,12 +585,15 @@ function JobSteps({ unit, unitById }: { unit: IngestRunPipelineUnit; unitById: U
       </div>
     );
   }
-  if (!unit.steps.length) return <div className={styles.jempty}>{t("importSync.pipeline.nothingToDo")}</div>;
-  return <StepList steps={unit.steps} />;
+  if (!unit.steps.length && !unit.skipped.length) return <div className={styles.jempty}>{t("importSync.pipeline.nothingToDo")}</div>;
+  return <StepList steps={unit.steps} skipped={unit.skipped} />;
 }
 
-/** A job's steps as a CI job log lists them: each failed step with its problems, any step with its notices. */
-function StepList({ steps }: { steps: IngestRunPipelineStep[] }) {
+/**
+ * A job's steps as a CI job log lists them: each failed step with its problems, any step with its
+ * notices, then the steps the run left out, each with why (they are not steps: nothing ran).
+ */
+function StepList({ steps, skipped = [] }: { steps: IngestRunPipelineStep[]; skipped?: IngestRunPipelineSkip[] }) {
   const { t } = useTranslation();
   return (
     <ol className={styles.steps}>
@@ -602,6 +612,19 @@ function StepList({ steps }: { steps: IngestRunPipelineStep[] }) {
           </li>
         );
       })}
+      {skipped.map((k, i) => (
+        <li key={`skip${i}`} className={cn(styles.step, styles.stepSkipped)}>
+          <div className={styles.stepLine}>
+            <StatusIcon status="skipped" />
+            <span className={styles.stepLabel}>{k.label}</span>
+            <span className={styles.stepReason}>{t("importSync.pipeline.status.skipped")}</span>
+            <span className={styles.stepDur} />
+          </div>
+          <ul className={styles.lines}>
+            <li>{k.reason}</li>
+          </ul>
+        </li>
+      ))}
     </ol>
   );
 }

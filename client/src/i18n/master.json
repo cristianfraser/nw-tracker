@@ -3272,6 +3272,10 @@
         "running": {
           "en": "running",
           "es": "en curso"
+        },
+        "skipped": {
+          "en": "skipped",
+          "es": "omitido"
         }
       },
       "steps": {

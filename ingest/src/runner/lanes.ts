@@ -1,4 +1,4 @@
-import type { IngestRunPlannedUnit, IngestRunProgress, IngestRunRunningStep, IngestRunStage, IngestRunStep, IngestRunUnit, IngestRunUnitState } from "nw-tracker-contracts";
+import type { IngestRunPlannedUnit, IngestRunProgress, IngestRunRunningStep, IngestRunStep, IngestRunUnit, IngestRunUnitState, RunUnitDescription } from "nw-tracker-contracts";
 import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
 
 /**
@@ -28,25 +28,27 @@ import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
  * - **The run's shape.** Given a {@link RunShape}, the plan records each unit as declared (its name
  *   and stage from the poll's table, the units it waits for) and what became of it, into a list the
  *   caller holds — so a run whose poll throws still reports its shape — and tags each step with its
- *   unit (the record itself: `finish` matches records by identity). When {@link LanePlan.finish} is
+ *   unit (the record itself: `finish` matches records by identity), and each step a unit's gate
+ *   skips (`skip`: label and reason) on the unit. When {@link LanePlan.finish} is
  *   called every unit has been declared, so it first hands the declared units, without outcomes,
  *   to {@link RunShape.onDeclared}: the run's planned shape, sent before anything settled.
  * - **Progress.** Given {@link RunShape.onProgress}, the plan hands it the run's whole state each
  *   time it changes — a unit starts or settles, a step starts (once it holds its lock) or ends:
- *   each started unit's state, the steps that ended in the order they ended, the steps running.
+ *   each started unit's state and the steps its gates skipped, the steps that ended in the order
+ *   they ended, the steps running.
  *   The caller decides how often to send it; each call is a whole snapshot.
  */
 
-/** A unit's name (stored English, like the step labels) and the stage the poll lays it out in. */
-export type UnitDescription = { label: string; stage: IngestRunStage };
-
-/** Where the plan records the run's units, and the poll's table of them. */
+/**
+ * The poll's table of units (`runUnits.ts` in the contracts: name, stage, the units each waits for)
+ * and, when the run's shape is recorded, where. The table is checked on every run.
+ */
 export type RunShape = {
-  sink: IngestRunUnit[];
-  describe: Readonly<Record<string, UnitDescription>>;
-  /** Called once, when declaration closes (`finish`), with every unit as declared. */
+  sink: IngestRunUnit[] | null;
+  describe: Readonly<Record<string, RunUnitDescription>>;
+  /** Called once, when declaration closes (`finish`), with every unit as declared (with a `sink` only). */
   onDeclared?: (units: IngestRunPlannedUnit[]) => void;
-  /** Called with the run's whole state each time it changes (a unit or a step starts or ends). */
+  /** Called with the run's whole state each time it changes: a unit or a step starts or ends, a step is skipped (with a `sink` only). */
   onProgress?: (progress: Omit<IngestRunProgress, "seq">) => void;
 };
 
@@ -106,7 +108,7 @@ export class LanePlan {
   constructor(
     private readonly x: StepRunner,
     private readonly opts: LaneOptions,
-    private readonly shape: RunShape | null = null
+    private readonly shape: RunShape
   ) {
     this.base = x.steps.length;
   }
@@ -118,13 +120,13 @@ export class LanePlan {
   unit<T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> {
     if (this.finished) throw new Error(`lanes: unit ${id} declared after finish()`);
     const records: IngestRunStep[] = [];
-    const entry = this.shape ? this.declare(id, after) : null;
+    const entry = this.declare(id, after);
     const waitFor = this.opts.parallel ? after.map((u) => u.done) : this.units.map((u) => u.done);
     const start = Promise.allSettled(waitFor).then((settled) => {
       const failed = settled.find((s) => s.status === "rejected");
       if (failed) throw new DependencyFailed(`${id}: not started, a unit before it failed`);
     });
-    const y = this.unitRunner(records, entry ? id : null);
+    const y = this.unitRunner(records, entry);
     const done = start.then(() => {
       if (entry) this.progress(id, "running");
       return run(y);
@@ -148,7 +150,8 @@ export class LanePlan {
   /** Wait for every unit, put the report's steps in declared order, and throw the first error. */
   async finish(): Promise<void> {
     this.finished = true;
-    this.shape?.onDeclared?.(this.shape.sink.map(({ id, label, stage, after }) => ({ id, label, stage, after: [...after] })));
+    const sink = this.shape.sink;
+    if (sink) this.shape.onDeclared?.(sink.map(({ id, label, stage, after }) => ({ id, label, stage, after: [...after] })));
     const settled = await Promise.allSettled(this.units.map((u) => u.done));
     const errors = settled.flatMap((s) => (s.status === "rejected" ? [s.reason as unknown] : []));
     // A unit's own error first: it is the cause, a dependency failure only its consequence.
@@ -162,19 +165,34 @@ export class LanePlan {
     if (first !== undefined) throw first;
   }
 
-  private declare(id: string, after: readonly Unit<unknown>[]): IngestRunUnit {
-    const d = this.shape!.describe[id];
+  /** Checks the unit against the poll's table (always) and records it when the run's shape is kept. */
+  private declare(id: string, after: readonly Unit<unknown>[]): IngestRunUnit | null {
+    const d = this.shape.describe[id];
     if (!d) throw new Error(`lanes: unit ${id} is not in the poll's unit table`);
-    const entry: IngestRunUnit = { id, label: d.label, stage: d.stage, after: after.map((u) => u.id), outcome: "ran" };
-    this.shape!.sink.push(entry);
+    const waits = after.map((u) => u.id);
+    const declared = new Set(d.after);
+    if (waits.length !== declared.size || !waits.every((w) => declared.has(w))) {
+      throw new Error(`lanes: unit ${id} waits for [${waits.join(", ")}] but the poll's unit table says [${d.after.join(", ")}]`);
+    }
+    if (!this.shape.sink) return null;
+    const entry: IngestRunUnit = { id, label: d.label, stage: d.stage, after: waits, outcome: "ran" };
+    this.shape.sink.push(entry);
     return entry;
   }
 
-  private unitRunner(records: IngestRunStep[], unitId: string | null): StepRunner {
+  private unitRunner(records: IngestRunStep[], entry: IngestRunUnit | null): StepRunner {
     const x = this.x;
+    const unitId = entry?.id ?? null;
     return {
       steps: records,
       note: (message) => x.note(message),
+      skip: (label, reason) => {
+        x.skip(label, reason);
+        if (entry) {
+          (entry.skipped ??= []).push({ label, reason });
+          this.progress();
+        }
+      },
       step: async (label, command): Promise<StepOutcome> => {
         const key = this.opts.parallel ? exclusiveLockKey(command.resource, this.opts.parallelBankSessions) : null;
         const release = key ? await this.lock(key).acquire() : null;
@@ -203,10 +221,15 @@ export class LanePlan {
   /** Record a unit's new state (if any) and hand the whole state to `onProgress`. */
   private progress(unitId?: string, state?: IngestRunUnitState): void {
     if (unitId !== undefined && state !== undefined) this.states.set(unitId, state);
-    const onProgress = this.shape?.onProgress;
-    if (!onProgress) return;
+    const onProgress = this.shape.onProgress;
+    const sink = this.shape.sink;
+    if (!onProgress || !sink) return;
+    const skippedOf = new Map(sink.map((u) => [u.id, u.skipped]));
     onProgress({
-      units: [...this.states].map(([id, st]) => ({ id, state: st })),
+      units: [...this.states].map(([id, st]) => {
+        const skipped = skippedOf.get(id);
+        return skipped?.length ? { id, state: st, skipped: skipped.map((k) => ({ ...k })) } : { id, state: st };
+      }),
       steps: this.ended.map((r) => ({ ...r, unit: r.unit! })),
       running: [...this.running].map((r) => ({ ...r })),
     });

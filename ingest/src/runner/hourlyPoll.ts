@@ -1,8 +1,8 @@
-import type { BankProductSummaryFetchStep, IngestRunPlannedUnit, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
-import { ATOMS as A, runAtom } from "./atoms.js";
-import { LanePlan, type LaneOptions, type UnitDescription, type RunShape } from "./lanes.js";
+import { HOURLY_POLL_UNITS, type BankProductSummaryFetchStep, type IngestRunPlannedUnit, type IngestRunRequest, type IngestRunUnit, type LiderFetchOutcome, type SantanderFetchOutcome } from "nw-tracker-contracts";
+import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
+import { LanePlan, type LaneOptions, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { runMetlifeRead, settleStep } from "./molecules.js";
+import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -35,6 +35,8 @@ export type HourlyPollOptions = {
   /** A run started by hand: the bank sessions skip their preventive guards (`--min-interval=0`, `--retry-turnstile`). */
   manual?: boolean;
   santanderFetch: IngestRunRequest["santander_fetch"];
+  /** Why the server left the balance poll out, when it did (recorded as the unit's skip). */
+  santanderSkip?: string;
   /** A reason to decline the requested bank fetch, or null to go ahead (`santanderVeto`). */
   santanderVeto: () => string | null;
   /** Photos waiting in `cfraser/grocery-receipts/inbox` — the one input no fetch stages. */
@@ -43,6 +45,8 @@ export type HourlyPollOptions = {
   metlifeRead: IngestRunRequest["metlife_read"];
   /** The server's request to read Lider BCI's card site this hour, or null. */
   liderFetch: IngestRunRequest["lider_fetch"];
+  /** Why the server left the Lider read out, when it did. */
+  liderSkip?: string;
   /** A reason to decline the requested Lider read, or null to go ahead (`liderVeto`). */
   liderVeto: () => string | null;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
@@ -57,25 +61,10 @@ export type HourlyPollOptions = {
   onProgress?: RunShape["onProgress"];
 };
 
-/** The hourly poll's units: the name each is shown under and its stage (see `DAILY_POLL_UNITS`). */
-export const HOURLY_POLL_UNITS = {
-  mail: { label: "Mail fetchers", stage: "start" },
-  santander: { label: "Santander balance poll", stage: "start" },
-  "lider-fetch": { label: "Lider BCI session", stage: "start" },
-  shipments: { label: "Shipments", stage: "start" },
-  "lider-import": { label: "Lider BCI import", stage: "feeds" },
-  imports: { label: "Imports", stage: "feeds" },
-  transfers: { label: "Transfers", stage: "settle" },
-  "utility-bills": { label: "Utility bills", stage: "settle" },
-  "metlife-receipts": { label: "MetLife receipts", stage: "settle" },
-  "metlife-read": { label: "MetLife portal", stage: "settle" },
-  "fintual-wallet": { label: "Fintual wallet", stage: "settle" },
-} as const satisfies Record<string, UnitDescription>;
-
 export type HourlyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null; activity: boolean };
 
 export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promise<HourlyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress } : null);
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress });
 
   const mail = plan.unit("mail", [], async (y) => {
     const saved: number[] = [];
@@ -94,11 +83,16 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     let outcome: SantanderFetchOutcome | null = null;
     let listings: BankProductSummaryFetchStep[] = [];
     let differs = false;
-    if (!o.dryRun && o.santanderFetch) {
+    if (o.dryRun) {
+      skipAtom(y, A.santanderSession, "balancePoll", "dry run");
+    } else if (o.santanderFetch == null) {
+      // The server's reason; none from a server before skip reasons.
+      if (o.santanderSkip) skipAtom(y, A.santanderSession, "balancePoll", o.santanderSkip);
+    } else {
       const { mode, reason } = o.santanderFetch;
       const veto = o.santanderVeto();
       if (veto) {
-        y.note(`=== Santander ${mode} (declined — ${veto})`);
+        skipAtom(y, A.santanderSession, "balancePoll", `declined — ${veto}`);
         outcome = { mode, outcome: "vetoed", note: veto };
       } else {
         y.note(`${mode} — ${reason}`);
@@ -132,17 +126,27 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   // so the card imports reach the server in the order they always did.
   const liderAsked = !o.dryRun && o.liderFetch != null;
   const liderFetch = plan.unit("lider-fetch", [], async (y) => {
-    if (!liderAsked) return { outcome: null, read: false };
+    if (o.dryRun) {
+      skipAtom(y, A.liderSession, "hourly", "dry run");
+      return { outcome: null, read: false };
+    }
+    if (!liderAsked) {
+      if (o.liderSkip) skipAtom(y, A.liderSession, "hourly", o.liderSkip);
+      return { outcome: null, read: false };
+    }
     const veto = o.liderVeto();
     if (veto) {
-      y.note(`=== Lider BCI (declined — ${veto})`);
+      skipAtom(y, A.liderSession, "hourly", `declined — ${veto}`);
       return { outcome: { mode: "poll", outcome: "vetoed", note: veto } satisfies LiderFetchOutcome, read: false };
     }
     y.note(`Lider BCI — ${o.liderFetch!.reason}`);
     return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
   });
   const liderImport = plan.unit("lider-import", [liderFetch, santander], async (y) => {
-    if (!(await liderFetch.done).read) return 0;
+    if (!(await liderFetch.done).read) {
+      skipAtom(y, A.liderMovements, "hourly", "no Lider BCI listing was read this hour");
+      return 0;
+    }
     const inserted = await runLiderImport(y, "poll", false);
     // A Tesorería payment on the BCI card is its contribuciones cuota the hour it is listed.
     if (inserted > 0) await runAtom(y, A.contribucionesBills, "lider");
@@ -152,7 +156,10 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   // Imports only when a fetch staged something new this hour (or a photo is waiting); anything
   // the gate misses is retried by the daily poll, whose pipeline runs unconditionally.
   const imports = plan.unit("imports", [mail, santander, liderImport], async (y) => {
-    if (o.dryRun) return { inboxRan: false };
+    if (o.dryRun) {
+      skipAtom(y, A.inbox, "run", "dry run");
+      return { inboxRan: false };
+    }
     const m = await mail.done;
     const s = await santander.done;
     const liderRead = (await liderFetch.done).read;
@@ -164,7 +171,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       await runAtom(y, A.inbox, "run");
       inboxRan = true;
     } else {
-      y.note("=== inbox pipeline (skipped — nothing new staged)");
+      skipAtom(y, A.inbox, "run", "nothing new staged");
     }
     // After every import: a difference the bank's movements did not explain is notified, and a
     // new Lider capture is judged.
@@ -174,18 +181,18 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       await runAtom(y, A.fintualEmails, "apply");
       await runAtom(y, A.racionalEmails, "apply");
     } else {
-      y.note("=== Fintual e-mail movements (skipped — no new broker mail)");
-      y.note("=== Racional e-mail movements (skipped — no new broker mail)");
+      skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
+      skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
     }
     if (m.fdSaved > 0) {
       await runAtom(y, A.fintualAcciones, "apply");
     } else {
-      y.note("=== Fintual Acciones dividend breakdowns (skipped — no new document)");
+      skipAtom(y, A.fintualAcciones, "apply", "no new document");
     }
     if (m.amSaved > 0) {
       await runAtom(y, A.appleMailImport, "run");
     } else {
-      y.note("=== Apple receipts (skipped — no new mail)");
+      skipAtom(y, A.appleMailImport, "run", "no new mail");
     }
     return { inboxRan };
   });
@@ -217,7 +224,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       const settled = await runAtom(y, A.utilityBillsSettle, o.dryRun ? "hourlyDry" : "hourly");
       filed = settled.result.inserted ?? 0;
     } else {
-      y.note("=== Follow utility bills (skipped — no bank lines landed this hour)");
+      skipAtom(y, A.utilityBillsSettle, "hourly", "no bank lines landed this hour");
     }
     return { mails: sent.result.staged ?? 0, filed };
   });
@@ -227,13 +234,10 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const metlife = plan.unit("metlife-receipts", [imports], async (y) => (await runAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run")).result.staged ?? 0);
 
   // Every hour: store and courier mails about goods on their way (a «despachado … hoy» lands on
-  // the calendar the hour it is mailed), then the carriers of the shipments the server lists. They
-  // read nothing another step brings in, so they start with the run.
-  const shipments = plan.unit("shipments", [], async (y) => {
-    const mails = await runAtom(y, A.shipmentMails, o.dryRun ? "dry" : "run");
-    const tracking = await runAtom(y, A.trackShipments, o.dryRun ? "dry" : "run");
-    return { mails: mails.result.staged ?? 0, readings: tracking.result.inserted ?? 0 };
-  });
+  // the calendar the hour it is mailed), then the carriers of the shipments the server lists — the
+  // check asks how many are due and the carriers' step is skipped at none. They read nothing
+  // another step brings in, so they start with the run.
+  const shipments = plan.unit("shipments", [], (y) => runShipments(y, o.dryRun));
 
   // When the server asks: MetLife's portal — the cuota quoted this cycle, or the cuota a receipt
   // says was paid — after the receipts, so a cuota paid this hour is read with its receipt in.

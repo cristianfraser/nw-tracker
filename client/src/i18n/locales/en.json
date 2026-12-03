@@ -1082,7 +1082,8 @@
         "blocked": "did not start",
         "idle": "idle",
         "pending": "pending",
-        "running": "running"
+        "running": "running",
+        "skipped": "skipped"
       },
       "steps": "{{n}} steps",
       "failedN": "{{n}} failed",

@@ -1,8 +1,8 @@
-import type { IngestRunPlannedUnit, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
-import { ATOMS as A, runAtom } from "./atoms.js";
-import { LanePlan, type LaneOptions, type Unit, type UnitDescription, type RunShape } from "./lanes.js";
+import { DAILY_POLL_UNITS, type IngestRunPlannedUnit, type IngestRunRequest, type IngestRunUnit, type LiderFetchOutcome, type SantanderFetchOutcome } from "nw-tracker-contracts";
+import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
+import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { runMetlifeRead, settleStep } from "./molecules.js";
+import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -34,34 +34,6 @@ import type { StepRunner } from "./steps.js";
  *                                 statement JSON
  * ```
  */
-
-/**
- * The daily poll's units: the name each is shown under and its stage — the columns of the barrier
- * diagram above (stored with each run; `lanes.test.ts` holds every unit's stage at or after the
- * stages of the units it waits for).
- */
-export const DAILY_POLL_UNITS = {
-  "santander-session": { label: "Santander session", stage: "start" },
-  mail: { label: "Mail fetchers", stage: "start" },
-  "lider-fetch": { label: "Lider BCI session", stage: "start" },
-  shipments: { label: "Shipments", stage: "start" },
-  "broker-fetch": { label: "Broker mail", stage: "start" },
-  "afp-uno": { label: "AFP UNO", stage: "start" },
-  inbox: { label: "Inbox pipeline", stage: "feeds" },
-  "santander-imports": { label: "Santander imports", stage: "feeds" },
-  "lider-import": { label: "Lider BCI import", stage: "feeds" },
-  "card-checks": { label: "Card checks", stage: "feeds" },
-  transfers: { label: "Transfers", stage: "settle" },
-  "payment-receipts": { label: "Payment receipts", stage: "settle" },
-  "utility-bills": { label: "Utility bills", stage: "settle" },
-  metlife: { label: "MetLife", stage: "settle" },
-  apple: { label: "Apple", stage: "settle" },
-  "broker-imports": { label: "Broker imports", stage: "brokers" },
-  racional: { label: "Racional", stage: "brokers" },
-  afc: { label: "AFC", stage: "brokers" },
-  payslips: { label: "Payslips", stage: "brokers" },
-  "statement-json": { label: "Statement JSON", stage: "close" },
-} as const satisfies Record<string, UnitDescription>;
 
 export type DailyPollOptions = {
   dryRun: boolean;
@@ -95,7 +67,7 @@ export type DailyPollOptions = {
 export type DailyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null };
 
 export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<DailyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: DAILY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress } : null);
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: DAILY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress });
   const all: Unit<unknown>[] = [];
   const unit = <T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> => {
     const u = plan.unit(id, after, run);
@@ -106,7 +78,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   // 1. Santander web session — daily movements (card + checking) plus the facturación JSON.
   const santanderSession = unit("santander-session", [], async (y): Promise<SantanderFetchOutcome | null> => {
     if (o.dryRun) {
-      y.note("=== (dry run) skipping fetch:santander");
+      skipAtom(y, A.santanderSession, "full", "dry run");
       return null;
     }
     const fetched = await runAtom(y, A.santanderSession, "full");
@@ -180,10 +152,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
 
   // 3c''. Goods on their way: store and courier mails (new and pending), then the carriers. They
   // read nothing another step brings in, so they start with the run.
-  unit("shipments", [], async (y) => {
-    await runAtom(y, A.shipmentMails, o.dryRun ? "dry" : "run");
-    await runAtom(y, A.trackShipments, o.dryRun ? "dry" : "run");
-  });
+  unit("shipments", [], (y) => runShipments(y, o.dryRun));
 
   // 3c'''. Utility bills (ENEL, Metrogas): each becomes its place's bill row once the card or
   // checking charge that paid it is in (imported above; a transfer's notice paired), with the
@@ -237,7 +206,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       await runAtom(y, A.racionalFetch, "run");
       await runAtom(y, A.racionalMovements, "apply");
     } else {
-      y.note("=== Racional (skipped — no e-mail said anything moved)");
+      skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
     }
   });
 
@@ -245,9 +214,9 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   // portal nothing else feeds: it starts with the run.
   unit("afp-uno", [], async (y) => {
     if (o.afpUnoFetch == null) {
-      y.note("=== AFP UNO (not tonight)");
+      skipAtom(y, A.afpUno, "apply", "the server did not ask for it tonight");
     } else if (o.dryRun) {
-      y.note(`=== (dry run) skipping fetch:afp-uno (${o.afpUnoFetch.reason})`);
+      skipAtom(y, A.afpUno, "apply", `dry run (asked: ${o.afpUnoFetch.reason})`);
     } else {
       y.note(`AFP UNO: ${o.afpUnoFetch.reason}`);
       await runAtom(y, A.afpUno, "apply");
@@ -263,9 +232,9 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     const { afcCartolasSaved } = await mail.done;
     const afcFetch = o.afcFetch ?? (afcCartolasSaved > 0 ? { reason: `${afcCartolasSaved} cartola mail(s) staged tonight` } : null);
     if (afcFetch == null) {
-      y.note("=== AFC (not tonight)");
+      skipAtom(y, A.afc, "apply", "no contribution expected and no cartola mail tonight");
     } else if (o.dryRun) {
-      y.note(`=== (dry run) skipping fetch:afc (${afcFetch.reason})`);
+      skipAtom(y, A.afc, "apply", `dry run (asked: ${afcFetch.reason})`);
     } else {
       y.note(`AFC: ${afcFetch.reason}`);
       const args: string[] = [];
@@ -283,9 +252,9 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     const payslips =
       o.payslips ?? (payslipMailsSaved > 0 ? { fetch: false, reason: `${payslipMailsSaved} payslip mail(s) staged tonight`, period: null } : null);
     if (payslips == null) {
-      y.note("=== payslips (not tonight)");
+      skipAtom(y, A.importPayslips, "run", "the server did not ask and no payslip mail came tonight");
     } else if (o.dryRun) {
-      y.note(`=== (dry run) skipping payslips (${payslips.reason})`);
+      skipAtom(y, A.importPayslips, "run", `dry run (asked: ${payslips.reason})`);
     } else {
       y.note(`payslips: ${payslips.reason}${o.payslips && payslipMailsSaved > 0 ? `; ${payslipMailsSaved} payslip mail(s) staged tonight` : ""}`);
       if (payslips.fetch) {

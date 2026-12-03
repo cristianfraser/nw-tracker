@@ -17,6 +17,8 @@ export type StepResult = {
   fetch?: string[];
   /** A product the bank states differently from the app (the balance poll). */
   differs?: boolean;
+  /** Shipments a carrier should read now, as the server lists them (the shipment check). */
+  shipments_due?: number;
   /** The broker mail named a broker whose movement list must be read («racional»). */
   read_brokers?: string[];
   /** Why the step failed, in its own words: the run message lists them under the step. */

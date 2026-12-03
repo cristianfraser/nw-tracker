@@ -1082,7 +1082,8 @@
         "blocked": "no empezó",
         "idle": "sin trabajo",
         "pending": "pendiente",
-        "running": "en curso"
+        "running": "en curso",
+        "skipped": "omitido"
       },
       "steps": "{{n}} pasos",
       "failedN": "{{n}} fallido(s)",

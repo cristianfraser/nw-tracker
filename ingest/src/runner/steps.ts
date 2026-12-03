@@ -53,14 +53,24 @@ export const STEP_TIMEOUT_EXIT_CODE = 124;
  */
 export type StepOutcome = { ok: boolean; code: number; timedOut: boolean; result: StepResult; record: IngestRunStep };
 
+/** The run log's line for a step a gate left out. */
+export function skipLine(label: string, reason: string): string {
+  return `=== ${label} (skipped — ${reason})`;
+}
+
 export interface StepRunner {
   /**
    * Run one command, record it as a step (`record`, also pushed on `steps`), and return whether it
    * passed and what it reported.
    */
   step(label: string, command: IngestCommand): Promise<StepOutcome>;
-  /** A line in the run log that is not a step (a skip and its reason). */
+  /** A line in the run log that is not a step. */
   note(message: string): void;
+  /**
+   * A step a gate leaves out on purpose, and why: a `=== <label> (skipped — <reason>)` line in the
+   * run log, and, inside a unit, an entry of the unit's `skipped` in the run's shape. Never a step.
+   */
+  skip(label: string, reason: string): void;
   readonly steps: IngestRunStep[];
 }
 
@@ -164,6 +174,7 @@ export function processStepRunner(opts: {
   return {
     steps,
     note,
+    skip: (label, reason) => note(skipLine(label, reason)),
     async step(label, command) {
       const startedAt = Date.now();
       const seq = ++started;
