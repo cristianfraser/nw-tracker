@@ -9,6 +9,7 @@ import { z } from "zod";
  * A request is idempotent per run id: the server cannot tell a request the feeder never got from
  * one whose answer it missed (a timeout right after a wake), so it asks again with the same id.
  * The run in progress answers 202 again; a finished one answers `already_ran`, never runs twice.
+ *   feeder → server  POST /api/ingest/runs/<run_id>/shape        IngestRunShape (once the poll declared its units)
  *   feeder → server  POST /api/ingest/runs/<run_id>/complete     IngestRunCompletion
  */
 
@@ -270,12 +271,16 @@ export const ingestRunUnitSchema = z
 
 export type IngestRunUnit = z.infer<typeof ingestRunUnitSchema>;
 
+/** A unit as the poll declared it, before anything became of it: the run's planned shape. */
+export const ingestRunPlannedUnitSchema = ingestRunUnitSchema.omit({ outcome: true });
+export type IngestRunPlannedUnit = z.infer<typeof ingestRunPlannedUnitSchema>;
+
 /**
  * The run's shape holds together: unit ids are unique, every `after` and every step's `unit` names
  * a unit, a unit waits only for units declared before it, and its stage is never earlier than
  * theirs. Null when it does, else why not.
  */
-export function ingestRunShapeProblem(units: readonly IngestRunUnit[], steps: readonly Pick<IngestRunStep, "label" | "unit">[] | null): string | null {
+export function ingestRunShapeProblem(units: readonly IngestRunPlannedUnit[], steps: readonly Pick<IngestRunStep, "label" | "unit">[] | null): string | null {
   const index = new Map<string, number>();
   for (const [i, u] of units.entries()) {
     if (index.has(u.id)) return `unit ${u.id} declared twice`;
@@ -296,6 +301,21 @@ export function ingestRunShapeProblem(units: readonly IngestRunUnit[], steps: re
   }
   return null;
 }
+
+/**
+ * The run's planned shape, sent by the feeder as soon as the poll has declared its units (before
+ * any of them settled), so the run in flight can be drawn whole: every unit, its stage and its
+ * waits. The completion's `units` are the same list with each unit's outcome.
+ */
+export const ingestRunShapeSchema = z
+  .object({ units: z.array(ingestRunPlannedUnitSchema).min(1) })
+  .strict()
+  .superRefine((s, ctx) => {
+    const problem = ingestRunShapeProblem(s.units, null);
+    if (problem) ctx.addIssue({ code: "custom", path: ["units"], message: problem });
+  });
+
+export type IngestRunShape = z.infer<typeof ingestRunShapeSchema>;
 
 export const ingestRunCompletionSchema = z
   .object({

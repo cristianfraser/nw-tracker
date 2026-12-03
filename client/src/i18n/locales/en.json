@@ -1080,7 +1080,8 @@
         "failed": "failed",
         "timed_out": "timed out",
         "blocked": "did not start",
-        "idle": "idle"
+        "idle": "idle",
+        "pending": "pending"
       },
       "steps": "{{n}} steps",
       "failedN": "{{n}} failed",
@@ -1105,7 +1106,9 @@
       "legendBlocked": "did not start",
       "pickJob": "Pick a job in the graph to see its steps.",
       "nothingToDo": "Nothing to do this run.",
-      "running": "Running: the pipeline shows once the run reports.",
+      "running": "Running: the jobs show once the ingest service sends them.",
+      "inProgress": "in progress · {{n}} jobs",
+      "notFinished": "Not finished yet.",
       "noSteps": "No steps reported.",
       "moreLines": "+{{n}} more",
       "fewerLines": "show less",

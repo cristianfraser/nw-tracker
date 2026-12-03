@@ -112,6 +112,7 @@ export const INGEST_ERROR_CODES = [
   "statement_not_reconciled",
   "unknown_ingest_run",
   "invalid_run_report",
+  "invalid_run_shape",
   "run_not_waiting",
   "unknown_ingest_task",
   "invalid_task_request",

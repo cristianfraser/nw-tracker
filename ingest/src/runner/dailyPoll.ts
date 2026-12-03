@@ -1,4 +1,4 @@
-import type { IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
+import type { IngestRunPlannedUnit, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
 import { ATOMS as A, runAtom } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type UnitDescription } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
@@ -86,12 +86,14 @@ export type DailyPollOptions = {
   lanes: LaneOptions;
   /** Where the run's units are recorded (the run report's `units`); null records none. */
   units?: IngestRunUnit[] | null;
+  /** Gets the run's planned shape once every unit is declared (with `units` only). */
+  onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
 };
 
 export type DailyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null };
 
 export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<DailyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: DAILY_POLL_UNITS } : null);
+  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: DAILY_POLL_UNITS, onDeclared: o.onShapeDeclared } : null);
   const all: Unit<unknown>[] = [];
   const unit = <T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> => {
     const u = plan.unit(id, after, run);

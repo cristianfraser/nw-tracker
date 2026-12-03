@@ -4,6 +4,7 @@ import {
   type IngestRunCompletion,
   type IngestRunKind,
   type IngestRunRequest,
+  type IngestRunShape,
   type LiderState,
   type SantanderState,
 } from "nw-tracker-contracts";
@@ -32,6 +33,8 @@ export type IngestRunRow = {
   steps_json: string | null;
   /** The run's units as the feeder declared them (migration 412); null before the run shape. */
   units_json: string | null;
+  /** The units the poll declared, sent when the run started (migration 413); null when none was sent. */
+  planned_units_json: string | null;
   error: string | null;
   santander_request: "balance-poll" | "catch-up" | "payday" | null;
   santander_request_reason: string | null;
@@ -244,6 +247,18 @@ export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: strin
     const previous = latestRecordedIngestRun("hourly", { excludingRunId: row.id });
     recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id });
   }
+}
+
+/**
+ * Keep a run's planned shape, sent by the feeder once its poll declared its units: only while the
+ * run waits for its report (a resend, or a retried dispatch's, replaces it). Null when the run is
+ * not waiting, for the route to refuse.
+ */
+export function recordIngestRunShape(id: number, shape: IngestRunShape): IngestRunRow | null {
+  const changed = db
+    .prepare(`UPDATE ingest_runs SET planned_units_json = ? WHERE id = ? AND status IN ('requested', 'not_started')`)
+    .run(JSON.stringify(shape.units), id).changes;
+  return changed === 1 ? ingestRunById(id) : null;
 }
 
 export function markIngestRunNotStarted(id: number, error: string): void {

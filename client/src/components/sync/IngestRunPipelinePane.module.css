@@ -33,6 +33,9 @@
 .icon_idle {
   color: #6b7686;
 }
+.icon_pending {
+  color: var(--muted);
+}
 .icon_notice {
   color: var(--accent);
 }
@@ -353,6 +356,10 @@ button.annRow:hover {
 }
 .job_blocked .jobName {
   color: var(--muted);
+}
+/* A job of a run in flight: a box like any other, nothing measured yet. */
+.job_pending {
+  background: transparent;
 }
 /* The selected job lifts a little, its border (its status colour) one pixel thicker — the
    padding gives the pixel back, so the box keeps its size — under a silver sheen, over its

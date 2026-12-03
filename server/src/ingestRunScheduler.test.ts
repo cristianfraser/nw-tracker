@@ -20,6 +20,7 @@ import {
   startManualIngestRun,
   type FeederAnswer,
 } from "./ingestRunScheduler.js";
+import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, markIngestRunRequested } from "./ingestRuns.js";
 import { claimJob, heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
@@ -402,6 +403,38 @@ describe("run reports", () => {
     await expect(client.completeRun(run_id, failed)).rejects.toThrow(/run_not_waiting/);
     await expect(client.completeRun(999_999, failed)).rejects.toThrow(/unknown_ingest_run/);
     expect(listRecentIngestRuns(1)[0]?.id).toBe(run_id);
+  });
+
+  it("keeps a run's planned shape while it is in flight, drawn pending, and refuses it once reported", async () => {
+    const feeder = fakeFeeder({ status: "accepted" });
+    await step("2099-06-11T02:00:10Z", feeder);
+    const run_id = lastRunId(feeder);
+    const base = await start();
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
+    const units = [
+      { id: "mail", label: "Mail", stage: "start" as const, after: [] },
+      { id: "inbox", label: "Inbox", stage: "feeds" as const, after: ["mail"] },
+    ];
+    // A shape that does not hold (a wait for an undeclared unit) is refused and keeps nothing.
+    const bad = await fetch(`${base}/api/ingest/runs/${run_id}/shape`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ units: [units[1]] }),
+    });
+    expect([bad.status, ((await bad.json()) as { error: string }).error]).toEqual([400, "invalid_run_shape"]);
+    expect(ingestRunById(run_id)!.planned_units_json).toBeNull();
+    await client.reportRunShape(run_id, { units });
+    const p = buildIngestRunPipeline(ingestRunById(run_id)!);
+    expect(p.layout).toBe("pipeline");
+    expect(p.units.map((u) => [u.id, u.status])).toEqual([
+      ["mail", "pending"],
+      ["inbox", "pending"],
+    ]);
+    expect(p.edges).toEqual([{ from: "mail", to: "inbox", blocked: false }]);
+    await client.completeRun(run_id, report({ steps: [{ label: "fetch mail", ok: true, seconds: 1 }] }));
+    await expect(client.reportRunShape(run_id, { units })).rejects.toThrow(/run_not_waiting/);
+    await expect(client.reportRunShape(999_999, { units })).rejects.toThrow(/unknown_ingest_run/);
+    expect(buildIngestRunPipeline(ingestRunById(run_id)!).layout).toBe("steps");
   });
 
   it("heartbeats a running job, and refuses one that is not running", async () => {

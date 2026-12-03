@@ -21,6 +21,7 @@ function row(steps: DailyRunStep[] | null, units: IngestRunUnit[] | null, status
     failed_steps: steps ? steps.filter((s) => !s.ok).length : null,
     steps_json: steps ? JSON.stringify(steps) : null,
     units_json: units ? JSON.stringify(units) : null,
+    planned_units_json: null,
     error: status === "lost" ? "no heartbeat" : status === "not_started" ? "ingest service unreachable" : null,
     santander_request: null,
     santander_request_reason: null,
@@ -81,7 +82,7 @@ describe("buildIngestRunPipeline", () => {
       ["statements", "blocked"],
       ["quiet", "idle"],
     ]);
-    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, idle: 1 });
+    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, idle: 1, pending: 0 });
     expect(p.stages).toEqual([
       { stage: "start", unit_ids: ["mail", "session"], bad: 1 },
       { stage: "feeds", unit_ids: ["inbox", "imports"], bad: 1 },
@@ -156,6 +157,31 @@ describe("completeIngestRun stores the run's shape", () => {
   const ids: number[] = [];
   afterAll(() => {
     if (ids.length) db.prepare(`DELETE FROM ingest_runs WHERE id IN (${ids.map(() => "?").join(",")})`).run(...ids);
+  });
+
+  it("draws a run in flight from its planned shape, every unit pending, and says it is running without one", () => {
+    const planned = [u("mail", "start"), u("session", "start"), u("inbox", "feeds", ["mail"]), u("settle", "settle", ["mail", "inbox", "session"])].map(
+      ({ id, label, stage, after }) => ({ id, label, stage, after })
+    );
+    const inFlight = { ...row(null, null, "requested"), finished_at: null, recorded_at: null, planned_units_json: JSON.stringify(planned) };
+    const p = buildIngestRunPipeline(inFlight);
+    expect(p.layout).toBe("pipeline");
+    expect(p.units.every((x) => x.status === "pending" && x.steps.length === 0 && x.seconds === null)).toBe(true);
+    expect(p.counts).toEqual({ ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 4 });
+    expect(p.stages.map((s) => [s.stage, s.unit_ids, s.bad])).toEqual([
+      ["start", ["mail", "session"], 0],
+      ["feeds", ["inbox"], 0],
+      ["settle", ["settle"], 0],
+    ]);
+    // mail → settle is implied by mail → inbox → settle.
+    expect(p.edges).toEqual([
+      { from: "mail", to: "inbox", blocked: false },
+      { from: "inbox", to: "settle", blocked: false },
+      { from: "session", to: "settle", blocked: false },
+    ]);
+    expect([p.steps, p.annotations]).toEqual([[], []]);
+    const noShape = buildIngestRunPipeline({ ...inFlight, planned_units_json: null });
+    expect([noShape.layout, noShape.steps]).toEqual(["steps", []]);
   });
 
   it("writes the reported units, and null from a feeder before the run shape", () => {

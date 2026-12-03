@@ -525,6 +525,9 @@ export function useIngestRunPipeline(id: number, status: string) {
     queryKey: queryKeys.ingestRunPipeline(id, status),
     queryFn: () => api.ingestRunPipeline(id),
     staleTime: status === "requested" ? 0 : Infinity,
+    // A run in flight is asked again while it runs: its planned shape arrives just after it starts
+    // (and, next, how far each job got). Never dims: the pane reads `queryShowsLoading`.
+    refetchInterval: status === "requested" ? 5_000 : false,
   });
 }
 

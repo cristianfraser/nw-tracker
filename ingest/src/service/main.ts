@@ -24,7 +24,17 @@ const gates = readRunGates();
 const client = ingestClient();
 
 const { server } = createFeederServer({
-  run: (request) => runRequestedRun(request, { gates }),
+  run: (request) =>
+    runRequestedRun(request, {
+      gates,
+      // The planned shape lets the Activity page draw the run in flight; the report carries it
+      // again, so a shape that does not get through costs nothing but that view.
+      onShape: (units) => {
+        client
+          .reportRunShape(request.run_id, { units })
+          .catch((err) => log(`run ${request.run_id}: shape not delivered — ${err instanceof Error ? err.message : String(err)}`));
+      },
+    }),
   report: (runId, completion) => reportWithRetry((id, c) => client.completeRun(id, c), runId, completion, log),
   heartbeat: (jobId) => client.heartbeatJob(jobId),
   santanderState: readSantanderState,

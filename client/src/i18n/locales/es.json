@@ -1080,7 +1080,8 @@
         "failed": "falló",
         "timed_out": "tiempo agotado",
         "blocked": "no empezó",
-        "idle": "sin trabajo"
+        "idle": "sin trabajo",
+        "pending": "pendiente"
       },
       "steps": "{{n}} pasos",
       "failedN": "{{n}} fallido(s)",
@@ -1105,7 +1106,9 @@
       "legendBlocked": "no empezó",
       "pickJob": "Elige un trabajo en el grafo para ver sus pasos.",
       "nothingToDo": "Nada que hacer en esta corrida.",
-      "running": "En curso: el pipeline aparece cuando la corrida informe.",
+      "running": "En curso: los trabajos aparecen cuando el servicio de ingesta los envíe.",
+      "inProgress": "en curso · {{n}} trabajos",
+      "notFinished": "Aún no termina.",
       "noSteps": "No se informaron pasos.",
       "moreLines": "+{{n}} más",
       "fewerLines": "mostrar menos",

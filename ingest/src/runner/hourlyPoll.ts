@@ -1,4 +1,4 @@
-import type { BankProductSummaryFetchStep, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
+import type { BankProductSummaryFetchStep, IngestRunPlannedUnit, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
 import { ATOMS as A, runAtom } from "./atoms.js";
 import { LanePlan, type LaneOptions, type UnitDescription } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
@@ -51,6 +51,8 @@ export type HourlyPollOptions = {
   lanes: LaneOptions;
   /** Where the run's units are recorded (the run report's `units`); null records none. */
   units?: IngestRunUnit[] | null;
+  /** Gets the run's planned shape once every unit is declared (with `units` only). */
+  onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
 };
 
 /** The hourly poll's units: the name each is shown under and its stage (see `DAILY_POLL_UNITS`). */
@@ -71,7 +73,7 @@ export const HOURLY_POLL_UNITS = {
 export type HourlyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null; activity: boolean };
 
 export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promise<HourlyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: HOURLY_POLL_UNITS } : null);
+  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared } : null);
 
   const mail = plan.unit("mail", [], async (y) => {
     const saved: number[] = [];

@@ -9,7 +9,7 @@ import {
   type IngestSource,
 } from "./envelope.js";
 import type { IngestKindDefinition } from "./defineKind.js";
-import { INGEST_RUNS_API_PATH, ingestRunCompletionSchema, type IngestRunCompletion } from "./runs.js";
+import { INGEST_RUNS_API_PATH, ingestRunCompletionSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunShape } from "./runs.js";
 import { jobHeartbeatPath } from "./jobs.js";
 import {
   CC_MANUAL_PAYMENT_TASK,
@@ -121,6 +121,8 @@ export interface IngestClient {
     source: IngestSource,
     options?: { dryRun?: boolean }
   ): Promise<IngestResult>;
+  /** Send a run's planned shape once its poll declared its units (`runs.ts`, `IngestRunShape`). */
+  reportRunShape(runId: number, shape: IngestRunShape): Promise<void>;
   /** Report a run the server asked for as finished. */
   completeRun(runId: number, completion: IngestRunCompletion): Promise<void>;
   /** The worker holding queue job `jobId` is alive (`jobs.ts`). Throws on a refusal (the job is not running). */
@@ -191,6 +193,9 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
         payload: checked,
       });
       return ingestResultSchema.parse(json);
+    },
+    async reportRunShape(runId, shape) {
+      await post(`${INGEST_RUNS_API_PATH}/${runId}/shape`, ingestRunShapeSchema.parse(shape));
     },
     async completeRun(runId, completion) {
       await post(`${INGEST_RUNS_API_PATH}/${runId}/complete`, ingestRunCompletionSchema.parse(completion));

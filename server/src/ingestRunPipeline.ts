@@ -1,7 +1,9 @@
 import {
   INGEST_RUN_STAGES,
+  ingestRunPlannedUnitSchema,
   ingestRunShapeProblem,
   ingestRunUnitSchema,
+  type IngestRunPlannedUnit,
   type IngestRunUnit,
 } from "nw-tracker-contracts";
 import type {
@@ -37,6 +39,7 @@ export function ingestRunSummary(row: IngestRunRow): IngestRunSummary {
 }
 
 const storedUnitsSchema = ingestRunUnitSchema.array();
+const storedPlannedUnitsSchema = ingestRunPlannedUnitSchema.array();
 
 function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {
   return {
@@ -86,7 +89,7 @@ function unitStatus(unit: IngestRunUnit, steps: readonly DailyRunStep[]): Ingest
 }
 
 /** The declared waits less those another path already implies (`a → c` drops when `a → b → c`). */
-function reducedEdges(units: readonly IngestRunUnit[]): { from: string; to: string }[] {
+function reducedEdges(units: readonly IngestRunPlannedUnit[]): { from: string; to: string }[] {
   const after = new Map(units.map((u) => [u.id, u.after]));
   const reach = new Map<string, Set<string>>();
   const ancestors = (id: string): Set<string> => {
@@ -113,11 +116,47 @@ function reducedEdges(units: readonly IngestRunUnit[]): { from: string; to: stri
 const BAD: ReadonlySet<IngestRunPipelineUnitStatus> = new Set(["failed", "timed_out", "blocked"]);
 
 function emptyCounts(): Record<IngestRunPipelineUnitStatus, number> {
-  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0 };
+  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 0 };
+}
+
+function stagesOf(units: readonly IngestRunPlannedUnit[], status: ReadonlyMap<string, IngestRunPipelineUnitStatus>): IngestRunPipelineResponse["stages"] {
+  return INGEST_RUN_STAGES.flatMap((stage) => {
+    const ids = units.filter((u) => u.stage === stage).map((u) => u.id);
+    if (ids.length === 0) return [];
+    return [{ stage, unit_ids: ids, bad: ids.filter((id) => BAD.has(status.get(id)!)).length }];
+  });
+}
+
+/**
+ * A run in flight drawn from the shape its feeder sent at the start: every unit as declared, each
+ * `pending`, with its waits; nothing to count or annotate until the report arrives.
+ */
+function inFlightPipeline(run: IngestRunPipelineResponse["run"], row: IngestRunRow, plannedJson: string): IngestRunPipelineResponse {
+  const planned = storedPlannedUnitsSchema.parse(JSON.parse(plannedJson));
+  const problem = ingestRunShapeProblem(planned, null);
+  if (problem) throw new Error(`ingest run ${row.id}: stored planned shape does not hold: ${problem}`);
+  const status = new Map<string, IngestRunPipelineUnitStatus>(planned.map((u) => [u.id, "pending"]));
+  const counts = emptyCounts();
+  counts.pending = planned.length;
+  const units: IngestRunPipelineUnit[] = planned.map((u) => ({
+    id: u.id,
+    label: u.label,
+    stage: u.stage,
+    after: u.after,
+    status: "pending",
+    seconds: null,
+    steps: [],
+    failed_step: null,
+    notice_count: 0,
+    blocked_by: [],
+  }));
+  const edges = reducedEdges(planned).map((e) => ({ ...e, blocked: false }));
+  return { run, layout: "pipeline", counts, stages: stagesOf(planned, status), units, edges, steps: [], annotations: [] };
 }
 
 export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResponse {
   const run = { ...ingestRunSummary(row), started_at: row.started_at, seconds: runSeconds(row), dry_run: row.dry_run === 1 };
+  if (row.status === "requested" && row.planned_units_json != null) return inFlightPipeline(run, row, row.planned_units_json);
   const steps = reportSteps(row);
   if (row.units_json == null) {
     const flat = steps.map(pipelineStep);
@@ -169,11 +208,7 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
     });
   }
 
-  const stages = INGEST_RUN_STAGES.flatMap((stage) => {
-    const ids = declared.filter((u) => u.stage === stage).map((u) => u.id);
-    if (ids.length === 0) return [];
-    return [{ stage, unit_ids: ids, bad: ids.filter((id) => BAD.has(status.get(id)!)).length }];
-  });
+  const stages = stagesOf(declared, status);
   const edges: IngestRunPipelineEdge[] = reducedEdges(declared).map((e) => ({
     ...e,
     blocked: BAD.has(status.get(e.from)!) && status.get(e.to) === "blocked",

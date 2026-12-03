@@ -3264,6 +3264,10 @@
         "idle": {
           "en": "idle",
           "es": "sin trabajo"
+        },
+        "pending": {
+          "en": "pending",
+          "es": "pendiente"
         }
       },
       "steps": {
@@ -3359,8 +3363,16 @@
         "es": "Nada que hacer en esta corrida."
       },
       "running": {
-        "en": "Running: the pipeline shows once the run reports.",
-        "es": "En curso: el pipeline aparece cuando la corrida informe."
+        "en": "Running: the jobs show once the ingest service sends them.",
+        "es": "En curso: los trabajos aparecen cuando el servicio de ingesta los envíe."
+      },
+      "inProgress": {
+        "en": "in progress · {{n}} jobs",
+        "es": "en curso · {{n}} trabajos"
+      },
+      "notFinished": {
+        "en": "Not finished yet.",
+        "es": "Aún no termina."
       },
       "noSteps": {
         "en": "No steps reported.",

@@ -1,4 +1,4 @@
-import type { IngestRunStage, IngestRunStep, IngestRunUnit } from "nw-tracker-contracts";
+import type { IngestRunPlannedUnit, IngestRunStage, IngestRunStep, IngestRunUnit } from "nw-tracker-contracts";
 import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
 
 /**
@@ -28,14 +28,21 @@ import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
  * - **The run's shape.** Given a {@link RunShape}, the plan records each unit as declared (its name
  *   and stage from the poll's table, the units it waits for) and what became of it, into a list the
  *   caller holds — so a run whose poll throws still reports its shape — and tags each step with its
- *   unit (the record itself: `finish` matches records by identity).
+ *   unit (the record itself: `finish` matches records by identity). When {@link LanePlan.finish} is
+ *   called every unit has been declared, so it first hands the declared units, without outcomes,
+ *   to {@link RunShape.onDeclared}: the run's planned shape, sent before anything settled.
  */
 
 /** A unit's name (stored English, like the step labels) and the stage the poll lays it out in. */
 export type UnitDescription = { label: string; stage: IngestRunStage };
 
 /** Where the plan records the run's units, and the poll's table of them. */
-export type RunShape = { sink: IngestRunUnit[]; describe: Readonly<Record<string, UnitDescription>> };
+export type RunShape = {
+  sink: IngestRunUnit[];
+  describe: Readonly<Record<string, UnitDescription>>;
+  /** Called once, when declaration closes (`finish`), with every unit as declared. */
+  onDeclared?: (units: IngestRunPlannedUnit[]) => void;
+};
 
 export type LaneOptions = {
   /** Units without a dependency between them run at the same time. */
@@ -121,6 +128,7 @@ export class LanePlan {
   /** Wait for every unit, put the report's steps in declared order, and throw the first error. */
   async finish(): Promise<void> {
     this.finished = true;
+    this.shape?.onDeclared?.(this.shape.sink.map(({ id, label, stage, after }) => ({ id, label, stage, after: [...after] })));
     const settled = await Promise.allSettled(this.units.map((u) => u.done));
     const errors = settled.flatMap((s) => (s.status === "rejected" ? [s.reason as unknown] : []));
     // A unit's own error first: it is the cause, a dependency failure only its consequence.

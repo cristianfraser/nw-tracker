@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ingestRunCompletionSchema, ingestRunRequestSchema } from "nw-tracker-contracts";
+import { ingestRunCompletionSchema, ingestRunRequestSchema, ingestRunShapeSchema, type IngestRunPlannedUnit } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runRequestedRun } from "./runRequest.js";
 import type { StepRunner } from "./steps.js";
@@ -49,6 +49,27 @@ describe("runRequestedRun", () => {
     expect(parsed.steps?.length).toBeGreaterThan(0);
     expect(parsed.steps?.every((s) => s.unit !== undefined)).toBe(true);
   });
+
+  // The planned shape (sent at once, so the Activity page draws the run in flight) is the
+  // completion's units less their outcomes, handed over before any step ran.
+  for (const kind of ["nightly", "hourly"] as const) {
+    for (const parallelLanes of [true, false]) {
+      it(`hands over the ${kind} poll's planned shape before any step (lanes ${parallelLanes ? "on" : "off"})`, async () => {
+        const x = fakeRunner();
+        const shapes: { units: IngestRunPlannedUnit[]; stepsSoFar: number }[] = [];
+        const completion = await runRequestedRun(ingestRunRequestSchema.parse({ ...request, kind }), {
+          makeRunner: () => x,
+          gates: { ...gates, parallelLanes },
+          onShape: (units) => shapes.push({ units, stepsSoFar: x.steps.length }),
+        });
+        expect(shapes).toHaveLength(1);
+        expect(shapes[0]!.stepsSoFar).toBe(0);
+        ingestRunShapeSchema.parse({ units: shapes[0]!.units });
+        const reported = ingestRunCompletionSchema.parse(completion).units!.map(({ id, label, stage, after }) => ({ id, label, stage, after }));
+        expect(shapes[0]!.units).toEqual(reported);
+      });
+    }
+  }
 
   it("reports the shape of a run whose poll throws, the crash line outside the units", async () => {
     const completion = await runRequestedRun(request, { makeRunner: () => fakeRunner("import:cfraser-inbox"), gates });

@@ -21,8 +21,9 @@ import styles from "./IngestRunPipelinePane.module.css";
  * One ingest run as a CI pipeline (docs/mockups/run-pipeline, R2a), in a pane under its row: a bar
  * with its counts and why it ran, the annotations (what failed and why, one line each), the graph
  * of its jobs (the poll's units) by stage with the waits between them, and the selected job's
- * steps under it. Narrow, the graph gives way to the same jobs as a list by stage. The server lays
- * the run out (`GET /api/import-sync/ingest-runs/:id/pipeline`); the pane only picks.
+ * steps under it. Narrow, the graph gives way to the same jobs as a list by stage. A run in flight
+ * is the same graph with every job pending, from the shape the ingest service sent at its start.
+ * The server lays the run out (`GET /api/import-sync/ingest-runs/:id/pipeline`); the pane only picks.
  */
 
 type IconStatus = IngestRunPipelineUnitStatus | "notice";
@@ -33,6 +34,7 @@ const ICON_PATH: Record<IconStatus, ReactNode> = {
   timed_out: <path d="M8 4.8V8l2.1 1.4" />,
   idle: <path d="M4.4 11.6l7.2-7.2" />,
   blocked: null,
+  pending: <path d="M5.3 8h.01M8 8h.01M10.7 8h.01" strokeWidth="1.9" />,
   notice: (
     <>
       <path d="M8 7.2v3.6" />
@@ -110,8 +112,14 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
   const steps = p ? allSteps(p) : [];
   const failed = steps.filter((s) => !s.ok).length;
   const withNotices = steps.filter((s) => s.notices.length > 0).length;
-  // A run with no steps (in flight, lost, never started) has nothing to count.
-  const counts: ReactNode[] = p && steps.length > 0
+  // A run in flight counts its jobs; one with no steps (lost, never started) has nothing to count.
+  const counts: ReactNode[] = p && p.counts.pending > 0
+    ? [
+        <span key="r" className={styles.info}>
+          {t("importSync.pipeline.inProgress", { n: formatGroupedDecimal(p.units.length, 0) })}
+        </span>,
+      ]
+    : p && steps.length > 0
     ? [
         <span key="n">{t("importSync.pipeline.steps", { n: formatGroupedDecimal(steps.length, 0) })}</span>,
         failed ? (
@@ -200,7 +208,7 @@ function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
       <Annotations p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
       <div className={styles.wide}>
         <Graph p={p} unitById={unitById} selected={selected} onSelect={setChosen} />
-        <Legend />
+        <Legend p={p} />
         {selected && unitById.get(selected) ? (
           <div className={styles.jpanel}>
             <JobHead unit={unitById.get(selected)!} unitById={unitById} />
@@ -330,12 +338,12 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
         <StepStrip steps={unit.steps} />
         {unit.failed_step ? (
           <span className={styles.jobBad}>{unit.failed_step}</span>
-        ) : unit.status === "blocked" ? (
-          <span className={styles.jobMuted}>{t("importSync.pipeline.status.blocked")}</span>
+        ) : unit.status === "blocked" || unit.status === "pending" ? (
+          <span className={styles.jobMuted}>{t(`importSync.pipeline.status.${unit.status}`)}</span>
         ) : unit.notice_count ? (
           <span className={styles.info}>{t("importSync.pipeline.noticesN", { n: formatGroupedDecimal(unit.notice_count, 0) })}</span>
         ) : null}
-        <span className={styles.jobDur}>{unit.status === "blocked" ? "" : formatDuration(t, unit.seconds) || "—"}</span>
+        <span className={styles.jobDur}>{unit.status === "blocked" || unit.status === "pending" ? "" : formatDuration(t, unit.seconds) || "—"}</span>
       </span>
     </button>
   );
@@ -473,7 +481,7 @@ function Graph({
   );
 }
 
-function Legend() {
+function Legend({ p }: { p: IngestRunPipelineResponse }) {
   const { t } = useTranslation();
   const item = (status: IngestRunPipelineUnitStatus) => (
     <span>
@@ -482,6 +490,7 @@ function Legend() {
   );
   return (
     <div className={styles.legend}>
+      {p.counts.pending > 0 ? item("pending") : null}
       {item("ok")}
       {item("failed")}
       {item("timed_out")}
@@ -520,6 +529,13 @@ function JobSteps({ unit, unitById }: { unit: IngestRunPipelineUnit; unitById: U
     return (
       <div className={styles.jempty}>
         <StatusIcon status="blocked" /> {t("importSync.pipeline.notStarted")} · {blockedWhy(t, unit, unitById)}
+      </div>
+    );
+  }
+  if (unit.status === "pending") {
+    return (
+      <div className={styles.jempty}>
+        <StatusIcon status="pending" /> {t("importSync.pipeline.notFinished")}
       </div>
     );
   }

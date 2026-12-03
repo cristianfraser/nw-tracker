@@ -7,6 +7,7 @@ import {
   findIngestKind,
   ingestEnvelopeSchema,
   ingestRunCompletionSchema,
+  ingestRunShapeSchema,
   ingestTaskRequestSchema,
   INGEST_TASK_NAMES,
   CC_MANUAL_PAYMENT_TASK,
@@ -20,7 +21,7 @@ import {
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
-import { completeIngestRun, ingestRunById, listRecentIngestRuns } from "../ingestRuns.js";
+import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
@@ -90,6 +91,28 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
   // The run protocol (Phase 2): recent runs, and the feeder's report when one is over.
   router.get("/runs", (_req, res) => {
     res.json({ runs: listRecentIngestRuns() });
+  });
+
+  // The run's planned shape, sent once its poll declared its units: the Activity page draws the
+  // run in flight from it. Accepted while the run waits for its report.
+  router.post("/runs/:id/shape", (req, res) => {
+    const refuse = (status: number, body: IngestErrorBody) => void res.status(status).json(body);
+    const id = Number(req.params.id);
+    const run = Number.isInteger(id) && id > 0 ? ingestRunById(id) : null;
+    if (!run) {
+      refuse(404, { error: "unknown_ingest_run", message: `No ingest run ${String(req.params.id)}` });
+      return;
+    }
+    const shape = ingestRunShapeSchema.safeParse(req.body);
+    if (!shape.success) {
+      refuse(400, { error: "invalid_run_shape", message: "Not a run shape.", issues: shape.error.issues });
+      return;
+    }
+    if (!recordIngestRunShape(id, shape.data)) {
+      refuse(409, { error: "run_not_waiting", message: `Ingest run ${id} is ${run.status}, not in flight` });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   router.post("/runs/:id/complete", (req, res) => {
