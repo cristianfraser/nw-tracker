@@ -300,7 +300,7 @@ export const ingestRunUnitSchema = z
 export type IngestRunUnit = z.infer<typeof ingestRunUnitSchema>;
 
 /** A unit as the poll declared it, before anything became of it: the run's planned shape. */
-export const ingestRunPlannedUnitSchema = ingestRunUnitSchema.omit({ outcome: true });
+export const ingestRunPlannedUnitSchema = ingestRunUnitSchema.omit({ outcome: true, skipped: true });
 export type IngestRunPlannedUnit = z.infer<typeof ingestRunPlannedUnitSchema>;
 
 /**
@@ -308,7 +308,7 @@ export type IngestRunPlannedUnit = z.infer<typeof ingestRunPlannedUnitSchema>;
  * a unit, a unit waits only for units declared before it, and its stage is never earlier than
  * theirs. Null when it does, else why not.
  */
-export function ingestRunShapeProblem(units: readonly IngestRunPlannedUnit[], steps: readonly Pick<IngestRunStep, "label" | "unit">[] | null): string | null {
+export function ingestRunShapeProblem(units: readonly Pick<IngestRunUnit, "id" | "stage" | "after">[], steps: readonly Pick<IngestRunStep, "label" | "unit">[] | null): string | null {
   const index = new Map<string, number>();
   for (const [i, u] of units.entries()) {
     if (index.has(u.id)) return `unit ${u.id} declared twice`;
@@ -366,13 +366,22 @@ export type IngestRunRunningStep = z.infer<typeof ingestRunRunningStepSchema>;
 /**
  * The run in flight as the feeder last saw it, sent after the shape while the run goes on: each
  * started unit's state, every step that ended (each naming its unit, in the order they ended) and
- * the steps running now. Each snapshot is whole — the latest one replaces the one before — and
+ * the steps running now (a unit also lists the steps its gates skipped). Each snapshot is whole — the latest one replaces the one before — and
  * `seq` grows with each, so one that arrives late (a retry) never replaces a newer one.
  */
 export const ingestRunProgressSchema = z
   .object({
     seq: z.number().int().nonnegative(),
-    units: z.array(z.object({ id: z.string().min(1), state: z.enum(INGEST_RUN_UNIT_STATES) }).strict()),
+    units: z.array(
+      z
+        .object({
+          id: z.string().min(1),
+          state: z.enum(INGEST_RUN_UNIT_STATES),
+          /** The steps its gates skipped so far, as the report's unit lists them; left out when none. */
+          skipped: z.array(ingestRunUnitSkipSchema).optional(),
+        })
+        .strict()
+    ),
     steps: z.array(ingestRunStepSchema.required({ unit: true })),
     running: z.array(ingestRunRunningStepSchema),
   })
