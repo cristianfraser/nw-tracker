@@ -4,6 +4,7 @@ import type { BankName } from "./config.js";
 import { withFileLockSync } from "./fileLock.js";
 import { log } from "./log.js";
 import { readJsonStateFile } from "./stateFile.js";
+import { parseNonNegativeNumber } from "./numberArgs.js";
 
 /**
  * Minimum gap between runs against the same bank.
@@ -13,6 +14,16 @@ import { readJsonStateFile } from "./stateFile.js";
  * that pattern take deliberate effort rather than happen by reflex.
  */
 export const DEFAULT_MIN_INTERVAL_MINUTES = 30;
+
+/**
+ * The gap a command waits for: `--min-interval=<minutes>`, else {@link DEFAULT_MIN_INTERVAL_MINUTES}.
+ * A manual run passes `--min-interval=0` (the gap is preventive; `--force` is kept for a person).
+ * A value that is not a number ≥ 0 throws.
+ */
+export function minIntervalArg(argv: readonly string[]): number {
+  const arg = argv.find((a) => a.startsWith("--min-interval="));
+  return arg === undefined ? DEFAULT_MIN_INTERVAL_MINUTES : parseNonNegativeNumber("--min-interval", arg.slice("--min-interval=".length));
+}
 
 type RunState = Partial<Record<BankName, string>>;
 

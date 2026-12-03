@@ -598,6 +598,35 @@ describe("manual runs skip the preventive guards", () => {
     }
   });
 
+  it("a manual daily poll lifts each portal's gap; a scheduled one keeps it", async () => {
+    for (const manual of [false, true]) {
+      const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } });
+      await runDailyPoll(x, {
+        ...NIGHTLY,
+        manual,
+        afpUnoFetch: { reason: "every night" },
+        afcFetch: { reason: "no AFC contribution for 2026-09 in the ledger yet", expected_period: "2026-09", overdue: false },
+        payslips: { fetch: true, reason: "no payslip for 2030-09 yet", period: "2030-09" },
+        metlifeRead: { mode: "quote", reason: "cuota of 2030-11 not quoted yet" },
+      });
+      const gap = manual ? " --min-interval=0" : "";
+      expect(calls).toContain(`fetch:afp-uno --apply${gap}`);
+      expect(calls).toContain(`fetch:afc --apply${gap} --expect=2026-09`);
+      expect(calls).toContain(`fetch:racional${gap}`);
+      expect(calls).toContain(`fetch:buk-payslips --unless-read=2030-09${gap}`);
+      expect(calls).toContain(`fetch:metlife --read${gap}`);
+      expect(calls).toContain("fetch:santander --min-interval=0");
+    }
+  });
+
+  it("a manual hourly MetLife read lifts the fetcher's gap", async () => {
+    for (const manual of [false, true]) {
+      const { x, calls } = fakeRunner({ "fetch:emails": { staged: 0 } });
+      await runHourlyPoll(x, { ...HOURLY, manual, metlifeRead: { mode: "posted", reason: "receipt for cuota 13" } });
+      expect(calls).toContain(`fetch:metlife --read${manual ? " --min-interval=0" : ""}`);
+    }
+  });
+
   it("the daily Santander session always passes --min-interval=0", async () => {
     const { x, calls } = fakeRunner();
     await runDailyPoll(x, NIGHTLY);

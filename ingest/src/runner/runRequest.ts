@@ -124,6 +124,7 @@ export async function runRequestedRun(
               afcFetch: request.afc_fetch,
               payslips: request.payslips,
               metlifeRead: request.metlife_read,
+              manual,
               recordLiderFetch: (outcome) => recordLiderFetch(outcome),
             })),
             activity: false,

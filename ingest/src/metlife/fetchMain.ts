@@ -12,7 +12,7 @@
  */
 import { runMetlifeCapture } from "./capture.js";
 import { runMetlifeRead } from "./read.js";
-import { DEFAULT_MIN_INTERVAL_MINUTES } from "../runGuard.js";
+import { minIntervalArg } from "../runGuard.js";
 import { log } from "../log.js";
 
 const FORCED_EXIT_GRACE_MS = 10_000;
@@ -23,8 +23,7 @@ process.on("SIGTERM", () => process.exit(143));
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
-  const min = Number(argv.find((a) => a.startsWith("--min-interval="))?.split("=")[1]);
-  const minIntervalMinutes = Number.isFinite(min) && min >= 0 ? min : DEFAULT_MIN_INTERVAL_MINUTES;
+  const minIntervalMinutes = minIntervalArg(argv);
   const read = argv.includes("--read");
   const capture = argv.includes("--capture");
   if (read === capture) throw new Error("fetch:metlife takes exactly one of --read and --capture");

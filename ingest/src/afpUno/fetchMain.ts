@@ -4,6 +4,7 @@
  *   npm run fetch:afp-uno -w nw-tracker-ingest                          # report only
  *   npm run fetch:afp-uno -w nw-tracker-ingest -- --apply --background  # write (the nightly)
  *   … -- --certificates                                                 # read them regardless
+ *   … -- --min-interval=0                                               # a manual run: no 30-min gap
  *
  * The home page's balance goes to the server first (`pension_account.balance`). When its cuotas
  * equal the ledger's, the server checks the stated pesos against the app's value and that is
@@ -42,7 +43,7 @@ import { parseChileanNumber } from "nw-tracker-contracts";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
-import { assertRunAllowed, DEFAULT_MIN_INTERVAL_MINUTES } from "../runGuard.js";
+import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { chileWallClock } from "../santander/fetchHistory.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText } from "./certificates.js";
@@ -58,6 +59,8 @@ const CERTIFICATE_PERIODS = 12;
 const apply = process.argv.includes("--apply");
 const background = process.argv.includes("--background");
 const force = process.argv.includes("--force");
+/** The gap since the last attempt (`--min-interval=<minutes>`; a manual run passes 0). */
+const minIntervalMinutes = minIntervalArg(process.argv);
 /** Read the certificates even when the stated cuotas equal the ledger's. */
 const forceCertificates = process.argv.includes("--certificates");
 
@@ -265,7 +268,7 @@ async function main(): Promise<number> {
   // Config and Keychain first: a setup error is not a run and must not start the guard's clock.
   const config = loadBankConfig(BANK);
   const clave = readKeychainSecret(config.keychain_service, config.loginAccount);
-  assertRunAllowed(BANK, DEFAULT_MIN_INTERVAL_MINUTES, force);
+  assertRunAllowed(BANK, minIntervalMinutes, force);
 
   // A run's certificates are kept or deleted when it ends; anything left here is from a run
   // that failed to parse them, and the certificates of this run supersede it.

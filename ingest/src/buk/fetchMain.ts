@@ -5,6 +5,7 @@
  *   npm run fetch:buk-payslips -w nw-tracker-ingest -- --dry-run # lists, downloads nothing
  *   npm run fetch:buk-payslips -w nw-tracker-ingest -- --unless-read=2026-11
  *                                     # does nothing (no sign-in) when the portal's copy of that month is on file
+ *   … -- --min-interval=0             # a manual run: no 30-min gap since the last attempt
  *
  * Buk signs in at `<company>.buk.cl/users/sign_in` in two steps (e-mail, then password) — the
  * e-mail is the WORK address, not the personal one (`cfraser/buk-fetch.json`, Keychain
@@ -27,7 +28,7 @@ import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
-import { assertRunAllowed, DEFAULT_MIN_INTERVAL_MINUTES } from "../runGuard.js";
+import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from "./payslipCopies.js";
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 
@@ -37,6 +38,8 @@ const BASE_URL = "https://webdoxclm.buk.cl";
 const dryRun = process.argv.includes("--dry-run");
 const background = process.argv.includes("--background");
 const force = process.argv.includes("--force");
+/** The gap since the last attempt (`--min-interval=<minutes>`; a manual run passes 0). */
+const minIntervalMinutes = minIntervalArg(process.argv);
 const unlessRead = process.argv.find((a) => a.startsWith("--unless-read="))?.split("=")[1] ?? null;
 
 /** A screenshot and the page's text, for an unattended failure; returns where they went. */
@@ -115,7 +118,7 @@ async function main(): Promise<number> {
   }
   const config = loadBankConfig(BANK);
   const password = readKeychainSecret(config.keychain_service, config.loginAccount);
-  assertRunAllowed(BANK, DEFAULT_MIN_INTERVAL_MINUTES, force);
+  assertRunAllowed(BANK, minIntervalMinutes, force);
 
   const context = await launchBrowser({ bank: BANK, headless: false, background });
   let saved = 0;

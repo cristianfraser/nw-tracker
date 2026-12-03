@@ -2,7 +2,7 @@ import { DAILY_POLL_UNITS, type IngestRunPlannedUnit, type IngestRunRequest, typ
 import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
+import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -52,6 +52,12 @@ export type DailyPollOptions = {
   payslips: { fetch: boolean; reason: string; period: string | null } | null;
   /** The server's request to read MetLife's portal tonight (`quote` | `posted`), or null. */
   metlifeRead: IngestRunRequest["metlife_read"];
+  /**
+   * A run started by hand: the portals skip their preventive gap (`--min-interval=0` to AFP UNO,
+   * the AFC, Racional, Buk and MetLife). The Santander session never waits on the nightly, and
+   * the nightly's Lider fetch always passes `--retry-turnstile`.
+   */
+  manual?: boolean;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
   recordLiderFetch: (outcome: LiderFetchOutcome) => void;
   /** How the units overlap (`NW_TRACKER_PARALLEL_LANES`, `NW_TRACKER_PARALLEL_BANK_SESSIONS`). */
@@ -68,6 +74,9 @@ export type DailyPollResult = { santander: SantanderFetchOutcome | null; lider: 
 
 export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<DailyPollResult> {
   const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: DAILY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress });
+  const manual = o.manual === true;
+  /** What a portal step adds on a manual run: no preventive gap. */
+  const gap = manualGapArgs(manual);
   const all: Unit<unknown>[] = [];
   const unit = <T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> => {
     const u = plan.unit(id, after, run);
@@ -167,7 +176,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   // When the server asks: MetLife's portal (the cuota quoted, or the cuota a receipt says was paid).
   const metlife = unit("metlife", [cardChecks], async (y) => {
     await runAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run");
-    await runMetlifeRead(y, o.metlifeRead, o.dryRun);
+    await runMetlifeRead(y, o.metlifeRead, o.dryRun, manual);
   });
 
   // 3d. Apple's mails, once the card lines they explain are in (a MetLife receipt plants one): which
@@ -203,7 +212,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       await runAtom(y, A.racionalMovements, "dry");
     } else if (await brokerImports.done) {
       y.note("e-mail reported new Racional activity — fetching");
-      await runAtom(y, A.racionalFetch, "run");
+      await runAtom(y, A.racionalFetch, "run", ...gap);
       await runAtom(y, A.racionalMovements, "apply");
     } else {
       skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
@@ -219,7 +228,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       skipAtom(y, A.afpUno, "apply", `dry run (asked: ${o.afpUnoFetch.reason})`);
     } else {
       y.note(`AFP UNO: ${o.afpUnoFetch.reason}`);
-      await runAtom(y, A.afpUno, "apply");
+      await runAtom(y, A.afpUno, "apply", ...gap);
     }
   });
 
@@ -237,7 +246,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       skipAtom(y, A.afc, "apply", `dry run (asked: ${afcFetch.reason})`);
     } else {
       y.note(`AFC: ${afcFetch.reason}`);
-      const args: string[] = [];
+      const args: string[] = [...gap];
       if (afcFetch.expected_period) args.push(`--expect=${afcFetch.expected_period}`);
       if (afcFetch.overdue) args.push("--overdue");
       await runAtom(y, A.afc, "apply", ...args);
@@ -259,7 +268,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       y.note(`payslips: ${payslips.reason}${o.payslips && payslipMailsSaved > 0 ? `; ${payslipMailsSaved} payslip mail(s) staged tonight` : ""}`);
       if (payslips.fetch) {
         if (!payslips.period) throw new Error("payslips: a portal fetch without its period");
-        await runAtom(y, A.bukPayslips, "run", `--unless-read=${payslips.period}`);
+        await runAtom(y, A.bukPayslips, "run", `--unless-read=${payslips.period}`, ...gap);
       }
       await runAtom(y, A.parsePayslips, "run");
       // The months' legal parameters the payslip checks read (Previred; only new months are fetched).

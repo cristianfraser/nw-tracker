@@ -5,7 +5,7 @@ import { runAfcCapture } from "./afc/capture.js";
 import type { BankName } from "./config.js";
 import type { RunOptions } from "./runTypes.js";
 import fs from "node:fs";
-import { DEFAULT_MIN_INTERVAL_MINUTES } from "./runGuard.js";
+import { minIntervalArg } from "./runGuard.js";
 import { log } from "./log.js";
 import { parseNonNegativeNumber } from "./numberArgs.js";
 
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     background: argv.includes("--background"),
     movementsOnly: argv.includes("--movements-only"),
     balancePoll: argv.includes("--balance-poll"),
-    minIntervalMinutes: numericFlag(argv, "min-interval", DEFAULT_MIN_INTERVAL_MINUTES),
+    minIntervalMinutes: minIntervalArg(argv),
     force: argv.includes("--force"),
     only: listFlag(argv, "only"),
   });

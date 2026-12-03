@@ -7,6 +7,15 @@ import type { StepOutcome, StepRunner } from "./steps.js";
  * same way. The gates that decide whether a molecule runs stay in the polls, where they read.
  */
 
+/**
+ * The arguments that lift a fetcher's preventive gap (the run guard's 30 minutes since its last
+ * attempt) on a manual run; none on a scheduled one. Never `--force`, which some fetchers also
+ * read as «download again».
+ */
+export function manualGapArgs(manual: boolean): string[] {
+  return manual ? ["--min-interval=0"] : [];
+}
+
 /** A settle task (`transfer_notices_settle`, `incoming_wires_settle`): `--dry-run` in a dry run, the server rolls back what it would write. */
 export function settleStep(x: StepRunner, dryRun: boolean, atom: Atom<{ run: AtomForm; dry: AtomForm }>): Promise<StepOutcome> {
   return runAtom(x, atom, dryRun ? "dry" : "run");
@@ -15,16 +24,17 @@ export function settleStep(x: StepRunner, dryRun: boolean, atom: Atom<{ run: Ato
 /**
  * «MetLife read (<mode>)» when the server asked for one (`fetch:metlife --read`, `--dry-run` in a
  * dry run: the server rolls back what it would write). Returns what it wrote — paid cuotas plus a
- * new quote row — so the hourly poll counts it as activity.
+ * new quote row — so the hourly poll counts it as activity. A manual run reads without the
+ * fetcher's 30-minute gap (`--min-interval=0`).
  */
-export async function runMetlifeRead(x: StepRunner, request: IngestRunRequest["metlife_read"], dryRun: boolean): Promise<number> {
+export async function runMetlifeRead(x: StepRunner, request: IngestRunRequest["metlife_read"], dryRun: boolean, manual: boolean): Promise<number> {
   if (request == null) {
     // The server sends no reason with a read it leaves out (`decideMetlifeRead`).
     x.skip("MetLife read", "the server did not ask for it");
     return 0;
   }
   x.note(`MetLife read: ${request.reason}`);
-  const r = await runAtom(x, ATOMS.metlifeRead, dryRun ? (`${request.mode}Dry` as const) : request.mode);
+  const r = await runAtom(x, ATOMS.metlifeRead, dryRun ? (`${request.mode}Dry` as const) : request.mode, ...manualGapArgs(manual));
   return (r.result.inserted ?? 0) + (r.result.staged ?? 0);
 }
 

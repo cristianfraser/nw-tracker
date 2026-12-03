@@ -2,7 +2,7 @@ import { HOURLY_POLL_UNITS, type BankProductSummaryFetchStep, type IngestRunPlan
 import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
 import { LanePlan, type LaneOptions, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
+import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -96,7 +96,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
         outcome = { mode, outcome: "vetoed", note: veto };
       } else {
         y.note(`${mode} — ${reason}`);
-        const poll = await runAtom(y, A.santanderSession, "balancePoll", ...(o.manual ? ["--min-interval=0"] : []));
+        const poll = await runAtom(y, A.santanderSession, "balancePoll", ...manualGapArgs(o.manual === true));
         // `fetch` is absent when the poll never got the server's answer.
         const read = (poll.result.fetch as BankProductSummaryFetchStep[] | undefined) ?? null;
         listings = read ?? [];
@@ -241,7 +241,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
 
   // When the server asks: MetLife's portal — the cuota quoted this cycle, or the cuota a receipt
   // says was paid — after the receipts, so a cuota paid this hour is read with its receipt in.
-  const metlifeRead = plan.unit("metlife-read", [metlife], (y) => runMetlifeRead(y, o.metlifeRead, o.dryRun));
+  const metlifeRead = plan.unit("metlife-read", [metlife], (y) => runMetlifeRead(y, o.metlifeRead, o.dryRun, o.manual === true));
 
   // Every hour: the Fintual dollar wallet's cash interest, which no mail announces (one /gql
   // request); a credit is in the ledger within the hour it posts. After the broker mail imports,

@@ -8,7 +8,7 @@
  */
 import { runAfcCapture } from "./capture.js";
 import { runAfcFetch } from "./fetch.js";
-import { DEFAULT_MIN_INTERVAL_MINUTES } from "../runGuard.js";
+import { minIntervalArg } from "../runGuard.js";
 import { log } from "../log.js";
 
 const FORCED_EXIT_GRACE_MS = 10_000;
@@ -19,9 +19,7 @@ process.on("SIGTERM", () => process.exit(143));
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
-  const minRaw = argv.find((a) => a.startsWith("--min-interval="))?.split("=")[1];
-  const min = Number(minRaw);
-  const minIntervalMinutes = Number.isFinite(min) && min >= 0 ? min : DEFAULT_MIN_INTERVAL_MINUTES;
+  const minIntervalMinutes = minIntervalArg(argv);
   const force = argv.includes("--force");
   const background = argv.includes("--background");
   const login = argv.includes("--clave-unica") ? "clave_unica" : "afc";
