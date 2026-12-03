@@ -17,11 +17,12 @@ import type {
   IncomeRegimeViewDto,
 } from "nw-tracker-contracts/dto";
 import { reloadForOutdatedApiVersion, reloadStaleTabAfterFailedRead } from "./clientBuild";
+import { apiBase } from "./apiBase";
 import i18n from "./i18n";
 import type { DisplayUnit } from "./queries/keys";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
 
-const base = () => import.meta.env.VITE_API_URL ?? "";
+const base = apiBase;
 
 /**
  * A server-built `/api/…` link (an `<a href>`, a URL pdf.js reads) resolved against the same API
@@ -113,7 +114,7 @@ function clientOutdatedServedVersion(status: number, body: string): number | nul
  * as a sentence, an HTML page as a "server unreachable" sentence, a JSON `{ error }` as its message.
  * Every request names the API version this client was built for; a server on another one refuses
  * it as `client_outdated` and the tab reloads onto the served client, and a read that fails while
- * the tab already knows it runs an older build reloads it too (clientBuild.ts).
+ * the tab already knows it runs an older build reloads it too once the server answers its health probe (clientBuild.ts).
  */
 async function request(path: string, init: RequestInit): Promise<{ res: Response; text: string }> {
   const url = `${base()}${path}`;
@@ -123,6 +124,7 @@ async function request(path: string, init: RequestInit): Promise<{ res: Response
   try {
     res = await fetch(url, { credentials: "same-origin", ...init, headers });
   } catch (e) {
+    if ((init.method ?? "GET").toUpperCase() === "GET") reloadStaleTabAfterFailedRead();
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(apiTroubleMessage("common.apiUnreachable", msg), { cause: e });
   }

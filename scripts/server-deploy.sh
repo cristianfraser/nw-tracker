@@ -8,13 +8,19 @@
 # (docs/job-queue-plan.md) and claim it — the queue grants it only when nothing else runs (the
 # `server-restart` resource: an ingest run in flight finishes first, and nothing new starts while
 # the deploy waits or runs). Once granted: snapshot the database, fast-forward, `npm ci` only when
-# a package file changed, rebuild the client beside the served one and swap it in, register the
-# instruments the registry lacks (the script also applies pending migrations), restart the server (and the ingest service when its
-# code changed), wait for /api/health to report the new commit, and complete the job. A deploy
+# a package file changed, build the client into client/builds/<sha> (what the running server serves
+# is not touched), register the instruments the registry lacks (the script also applies pending
+# migrations), repoint the client/dist symlink at the new build and restart the server right after
+# (and the ingest service when its code changed), wait for /api/health to report the new commit, and complete the job. A deploy
 # whose server does not come back healthy is rolled back to the previous commit. Pushes made while
 # a deploy waits are deployed together: the queued job moves to the newest commit. Outcomes go to
 # cfraser/deploy.log, to the job, and to the app's messages (a failure as a notification).
 set -euo pipefail
+
+# The whole body is one function, called on the last line: bash reads a script as it runs, and this
+# script fast-forwards its own file mid-run (`git merge`), so a body parsed piecemeal could read a
+# half-old, half-new script. With `main` the file is parsed before anything runs.
+main() {
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$REPO/cfraser/deploy.log"
@@ -215,39 +221,101 @@ install_deps() {
   fi
 }
 
-# 1 once this run swapped a new build into client/dist (the one it replaced is client/dist.prev).
-CLIENT_SWAPPED=0
+# Client builds live in client/builds/<sha>; client/dist is a symlink to the active one. A server
+# process pins the real path of client/dist when it boots and serves that build for its whole life
+# (server/src/staticClientDist.ts), so building a new client touches nothing it serves, and the
+# switch happens only at the restart (activate_client right before it).
+BUILDS=client/builds
+# The build client/dist pointed at before this run activated anything (the rollback target);
+# CLIENT_ACTIVATED = 1 once this run repointed client/dist.
+PRIOR_BUILD=""
+CLIENT_ACTIVATED=0
 
-build_client() {
-  # Build beside the served client and swap it in with two renames: an in-place build empties
-  # client/dist first, and the running server answered 404 for the whole build.
-  log "client build"
-  rm -rf client/dist.next
-  npm run build -w nw-tracker-client -- --outDir dist.next >>"$LOG" 2>&1 || { log "client build failed"; return 1; }
-  [[ -f client/dist.next/index.html ]] || { log "client build wrote no index.html"; return 1; }
-  rm -rf client/dist.prev
-  if [[ -d client/dist ]]; then mv client/dist client/dist.prev; fi
-  mv client/dist.next client/dist
-  CLIENT_SWAPPED=1
+# Repoint: a symlink made beside client/dist replaces it by one rename. `mv -h` (BSD) treats an
+# existing client/dist symlink as a file; a plain `mv` would move the new link INTO the directory
+# it points at. Where `mv -h` is refused, the link is removed and made again: not atomic, which is
+# harmless since every server process pins its build at boot and nothing reads client/dist between.
+repoint_client() { # build-name
+  rm -f client/dist.tmp
+  ln -s "builds/$1" client/dist.tmp || return 1
+  mv -h client/dist.tmp client/dist 2>>"$LOG" && return 0
+  log "mv -h refused; replacing the client/dist symlink in two steps"
+  rm -f client/dist.tmp
+  [[ -L client/dist || ! -e client/dist ]] || { log "client/dist is not a symlink; not replacing it"; return 1; }
+  rm -f client/dist && ln -s "builds/$1" client/dist
 }
 
-install_and_build() { install_deps "$1" && build_client; }
+# The build name client/dist points at ("" when it is not a symlink into client/builds).
+active_client_build() {
+  [[ -L client/dist ]] || return 0
+  local target
+  target="$(readlink client/dist)"
+  [[ "$target" == builds/* ]] && printf '%s' "${target#builds/}"
+  return 0
+}
 
-# The rollback's client: the build this run replaced, swapped back (no rebuild); a rebuild only
-# when there is none to swap back. Nothing to do when the failed deploy never swapped its client
-# in (the old one is still served). Prints nothing; returns non-zero when the old client is not
-# being served.
+build_client() { # sha8 → client/builds/<sha8>, built beside everything served
+  local name="$1"
+  log "client build ($name)"
+  mkdir -p "$BUILDS"
+  # A leftover of that name (an earlier run failed after building it) is rebuilt: it may be partial.
+  rm -rf "$BUILDS/$name.next" "$BUILDS/$name"
+  npm run build -w nw-tracker-client -- --outDir "builds/$name.next" >>"$LOG" 2>&1 || { log "client build failed"; return 1; }
+  [[ -f "$BUILDS/$name.next/index.html" ]] || { log "client build wrote no index.html"; return 1; }
+  mv "$BUILDS/$name.next" "$BUILDS/$name"
+}
+
+install_and_build() { install_deps "$1" && build_client "$(git rev-parse --short=8 HEAD)"; }
+
+# Point client/dist at the new build; runs immediately before the restart. First run: a real
+# client/dist directory becomes builds/pre-<old sha> (kept as a rollback target and for its
+# assets) and the stale dist.prev / dist.next / dist.failed leftovers of the old scheme go.
+activate_client() { # sha8
+  PRIOR_BUILD="$(active_client_build)"
+  # From here on a failure is rolled back by restore_client (it repoints at PRIOR_BUILD), so a
+  # conversion that moved the old directory but could not link it never leaves no client/dist.
+  CLIENT_ACTIVATED=1
+  if [[ -d client/dist && ! -L client/dist ]]; then
+    PRIOR_BUILD="pre-$(git rev-parse --short=8 "$old")"
+    mkdir -p "$BUILDS"
+    rm -rf "${BUILDS:?}/$PRIOR_BUILD"
+    mv client/dist "$BUILDS/$PRIOR_BUILD" || { log "client/dist could not move to $BUILDS/$PRIOR_BUILD"; return 1; }
+    log "client/dist converted: the old directory is now $BUILDS/$PRIOR_BUILD"
+  fi
+  repoint_client "$1" || { log "client/dist could not point at $BUILDS/$1"; return 1; }
+  rm -rf client/dist.prev client/dist.next client/dist.failed
+}
+
+# Keep the active build and the two most recent others; run only after the new server is healthy.
+prune_client_builds() {
+  local active n=0 name
+  active="$(active_client_build)"
+  [[ -n "$active" ]] || return 0
+  # shellcheck disable=SC2012 # build names carry no spaces
+  while IFS= read -r name; do
+    [[ "$name" == "$active" || "$name" == *.next ]] && continue
+    n=$((n + 1))
+    (( n > 2 )) && { rm -rf "${BUILDS:?}/$name"; log "pruned client build $name"; }
+  done < <(ls -t "$BUILDS" 2>/dev/null)
+  return 0
+}
+
+# The rollback's client: client/dist repointed at the build it served before this run (no
+# rebuild); the old commit's client is built only when there is none. Nothing to do when this run
+# never activated its client (the old one is still served).
 restore_client() {
-  (( CLIENT_SWAPPED )) || return 0
-  if [[ -f client/dist.prev/index.html ]]; then
-    rm -rf client/dist.failed
-    mv client/dist client/dist.failed && mv client/dist.prev client/dist || { log "rollback: swapping client/dist.prev back failed"; return 1; }
-    rm -rf client/dist.failed
-    log "rollback: previous client swapped back from client/dist.prev"
+  (( CLIENT_ACTIVATED )) || return 0
+  # A conversion that failed before moving the old directory left it serving as it was.
+  if [[ -d client/dist && ! -L client/dist && -f client/dist/index.html ]]; then return 0; fi
+  if [[ -n "$PRIOR_BUILD" && -f "$BUILDS/$PRIOR_BUILD/index.html" ]]; then
+    repoint_client "$PRIOR_BUILD" || { log "rollback: repointing client/dist at $PRIOR_BUILD failed"; return 1; }
+    log "rollback: client/dist points at $PRIOR_BUILD again"
     return 0
   fi
-  log "rollback: no client/dist.prev to swap back; rebuilding the client"
-  build_client || { log "rollback: client rebuild failed"; return 1; }
+  local name
+  name="$(git rev-parse --short=8 HEAD)"
+  log "rollback: no previous client build to point at; rebuilding the client of $name"
+  build_client "$name" && repoint_client "$name" || { log "rollback: client rebuild failed"; return 1; }
 }
 
 # Register the instruments the registry lacks (docs/demo-app-features-plan.md §4). Runs from the
@@ -260,6 +328,10 @@ register_instruments() {
 }
 
 restart() {
+  # The new client goes live together with the server that serves it (not at build time:
+  # register_instruments runs in between, and a KeepAlive respawn would boot the old server onto it).
+  # A rollback restarts with its client already restored, so only the forward deploy activates here.
+  if [[ "${2:-}" == "activate" ]]; then activate_client "$(git rev-parse --short=8 HEAD)" || return 1; fi
   launchctl kickstart -k "$DOMAIN/$SERVER_AGENT" || return 1
   if ingest_changed "$1" && launchctl print "$DOMAIN/$INGEST_AGENT" >/dev/null 2>&1; then
     launchctl kickstart -k "$DOMAIN/$INGEST_AGENT"
@@ -314,8 +386,9 @@ SNAPSHOT="${SNAPSHOT:-server/data/snapshots/<timestamp>-before-deploy-$short.db}
 new_migrations="$(git diff --name-only --diff-filter=A "$old" "$new" -- server/migrations | sed 's|^server/migrations/||' | tr '\n' ' ')"
 git merge --ff-only --quiet "$new"
 
-if job_heartbeat && install_and_build "$changed" && job_heartbeat && register_instruments && job_heartbeat && restart "$changed" && healthy_at "$new"; then
+if job_heartbeat && install_and_build "$changed" && job_heartbeat && register_instruments && job_heartbeat && restart "$changed" activate && healthy_at "$new"; then
   STAGE=finished
+  prune_client_builds
   log "Deployed $short"
   message log "Deploy $short" "$(printf 'Deployed %s.\n%s' "$short" "$commits")"
   job_complete true ""
@@ -351,3 +424,7 @@ db_note+=" To undo them, stop the server and restore by hand from $SNAPSHOT (wri
 message notification "Deploy failed: $short" "$(printf 'The server did not come back healthy on %s and %s. %s%s Details in cfraser/deploy.log.\n%s' "$short" "$outcome" "$rollback_problems" "$db_note" "$commits")"
 echo "$new:failed" > "$STATE"
 exit 1
+
+}
+
+main "$@"

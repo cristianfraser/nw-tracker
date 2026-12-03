@@ -21,7 +21,7 @@ import { requestContext } from "./requestContext.js";
 import { demoOwnerCookieMiddleware, demoVisitLogMiddleware } from "./demoAnalytics.js";
 import { startDemoArrivals } from "./demoArrivals.js";
 import { demoWriteQuotaMiddleware, startDemoResetScheduler } from "./demoWritable.js";
-import { registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
+import { pinClientDist, registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
 import { ensureCacheFresh } from "./cacheRegistry.js";
 import { runAsOwnWrite } from "./liveQuotesStamp.js";
@@ -161,8 +161,9 @@ registerJobRoutes(app);
 registerUsageRoutes(app);
 
 if (serveClientDistEnabled()) {
+  const clientDir = pinClientDist();
   registerClientDistStatic(app);
-  console.log("static: serving client/dist with SPA fallback (SERVE_CLIENT_DIST=1)");
+  console.log(`static: serving ${clientDir} with SPA fallback (SERVE_CLIENT_DIST=1)`);
 }
 
 app.use(terminalErrorHandler);

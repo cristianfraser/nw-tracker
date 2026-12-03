@@ -1,6 +1,7 @@
 /** Health check + nav/meta trees (sidebar nav, rates instruments). Split verbatim from index.ts; paths unchanged. */
 import express from "express";
 import { getAppVersion } from "../appVersion.js";
+import { servedClientBuildId } from "../clientBuild.js";
 import { demoModeEnabled } from "../demoMode.js";
 import { currenciesPayload } from "../displayUnits.js";
 import { getNetWorthNavGroupNodeWithLiabilities } from "../navTree.js";
@@ -8,7 +9,7 @@ import { cachedSidebarNavPayload } from "../sidebarNavChartBuckets.js";
 
 export function registerMetaRoutes(app: express.Express): void {
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, version: getAppVersion() });
+  res.json({ ok: true, version: getAppVersion(), client_build: servedClientBuildId() });
 });
 
 /** Loaded currencies (code, symbol, minor digits, tier): the client's display-unit picker and money formats. */

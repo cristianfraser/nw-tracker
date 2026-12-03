@@ -2,6 +2,9 @@ node_modules
 dist
 dist.next
 dist.prev
+dist.failed
+dist.tmp
+builds
 dist-ssr
 *.local
 .DS_Store
