@@ -75,6 +75,11 @@ function stepStatus(s: IngestRunPipelineStep): IngestRunPipelineUnitStatus {
   return s.timed_out ? "timed_out" : "failed";
 }
 
+/** A job's time is shown once it settled with steps: a running job's ended steps are not its duration. */
+function unitShowsDuration(unit: IngestRunPipelineUnit): boolean {
+  return unit.status !== "blocked" && unit.status !== "pending" && unit.status !== "running";
+}
+
 function formatDuration(t: TFunction, seconds: number | null): string {
   if (seconds == null) return "";
   const total = Math.round(seconds);
@@ -121,7 +126,7 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
   const withNotices = steps.filter((s) => s.notices.length > 0).length;
   // A run in flight counts its jobs; one with no steps (lost, never started) has nothing to count.
   const inFlight = p != null && p.run.status === "requested" && p.layout === "pipeline";
-  const done = p ? p.units.filter((u) => u.status !== "pending" && u.status !== "running").length : 0;
+  const done = p ? p.units.length - p.counts.pending - p.counts.running : 0;
   const counts: ReactNode[] = p && inFlight
     ? [
         <span key="r" className={styles.info}>
@@ -355,16 +360,17 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
       </span>
       <span className={styles.jobSub}>
         <StepStrip steps={unit.steps} />
-        {unit.failed_step ? (
-          <span className={styles.jobBad}>{unit.failed_step}</span>
-        ) : unit.status === "running" ? (
+        {/* A running job names what it does now; a step that failed before stays red in its strip. */}
+        {unit.status === "running" ? (
           <span className={styles.jobRunning}>{unit.running_step?.label ?? t("importSync.pipeline.status.running")}</span>
+        ) : unit.failed_step ? (
+          <span className={styles.jobBad}>{unit.failed_step}</span>
         ) : unit.status === "blocked" || unit.status === "pending" ? (
           <span className={styles.jobMuted}>{t(`importSync.pipeline.status.${unit.status}`)}</span>
         ) : unit.notice_count ? (
           <span className={styles.info}>{t("importSync.pipeline.noticesN", { n: formatGroupedDecimal(unit.notice_count, 0) })}</span>
         ) : null}
-        <span className={styles.jobDur}>{unit.status === "blocked" || unit.status === "pending" || unit.status === "running" ? "" : formatDuration(t, unit.seconds) || "—"}</span>
+        <span className={styles.jobDur}>{unitShowsDuration(unit) ? formatDuration(t, unit.seconds) || "—" : ""}</span>
       </span>
     </button>
   );
@@ -667,7 +673,10 @@ function JobList({
                   <StatusIcon status={u.status} />
                   <span className={styles.jobName}>{u.label}</span>
                   <StepStrip steps={u.steps} />
-                  <span className={styles.jobDur}>{formatDuration(t, u.seconds)}</span>
+                  {u.status === "running" ? (
+                    <span className={styles.jobRunning}>{u.running_step?.label ?? t("importSync.pipeline.status.running")}</span>
+                  ) : null}
+                  <span className={styles.jobDur}>{unitShowsDuration(u) ? formatDuration(t, u.seconds) : ""}</span>
                   <span className={cn(styles.chev, isOpen && styles.chevOpen)} aria-hidden="true">
                     ›
                   </span>

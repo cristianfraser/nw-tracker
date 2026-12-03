@@ -39,7 +39,7 @@ export type IngestRunRow = {
   units_json: string | null;
   /** The units the poll declared, sent when the run started (migration 413); null when none was sent. */
   planned_units_json: string | null;
-  /** The feeder's latest progress snapshot while the run is in flight (migration 414); null until one is sent. */
+  /** The feeder's latest progress snapshot while the run is in flight (migration 414); null until one is sent, and once the run is reported or lost. */
   progress_json: string | null;
   error: string | null;
   santander_request: "balance-poll" | "catch-up" | "payday" | null;
@@ -160,7 +160,7 @@ export function lastMetlifeReadRequestedAt(): Date | null {
 export function markIngestRunLostForJob(jobId: number, error: string, now: Date): IngestRunRow | null {
   const row = db.prepare(`SELECT * FROM ingest_runs WHERE job_id = ? AND status = 'requested'`).get(jobId) as IngestRunRow | undefined;
   if (!row) return null;
-  db.prepare(`UPDATE ingest_runs SET status = 'lost', error = ?, recorded_at = ? WHERE id = ?`).run(error, now.toISOString(), row.id);
+  db.prepare(`UPDATE ingest_runs SET status = 'lost', error = ?, recorded_at = ?, progress_json = NULL WHERE id = ?`).run(error, now.toISOString(), row.id);
   const lost = ingestRunById(row.id)!;
   recordIngestRunMessage(lost);
   return lost;
@@ -326,7 +326,7 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
     // A dry run is no run of the ledger: it leaves `recorded_at` as it was.
     db.prepare(
       `UPDATE ingest_runs SET status = ?, started_at = ?, finished_at = ?, exit_code = ?, failed_steps = ?,
-         steps_json = ?, units_json = ?, error = NULL, santander_outcome = ?, santander_note = ?, santander_state_json = ?,
+         steps_json = ?, units_json = ?, progress_json = NULL, error = NULL, santander_outcome = ?, santander_note = ?, santander_state_json = ?,
          lider_outcome = ?, lider_note = ?, lider_state_json = ?, activity = ?, dry_run = ?,
          recorded_at = CASE WHEN ? THEN recorded_at ELSE ? END
        WHERE id = ?`

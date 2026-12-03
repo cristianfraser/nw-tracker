@@ -484,6 +484,8 @@ describe("run reports", () => {
     await expect(client.reportRunProgress(999_999, ran)).rejects.toThrow(/unknown_ingest_run/);
     await client.completeRun(run_id, report({ steps: [{ label: "fetch mail", ok: true, seconds: 1 }] }));
     await expect(client.reportRunProgress(run_id, { ...ran, seq: 4 })).rejects.toThrow(/run_not_waiting/);
+    // The report replaces the snapshot: nothing in flight is left on a finished run.
+    expect(ingestRunById(run_id)!.progress_json).toBeNull();
   });
 
   it("heartbeats a running job, and refuses one that is not running", async () => {
