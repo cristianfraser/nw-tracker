@@ -203,10 +203,10 @@ export interface IngestRunSummary {
 
 /**
  * A unit's state in the pipeline view: `blocked` = a unit it waits for failed, so it never started;
- * `idle` = it ran no step (its gates closed); `pending` = the run is in flight and has not reported
- * yet (every unit of a run drawn from its planned shape).
+ * `idle` = it ran no step (its gates closed); while the run is in flight, `pending` = it has not
+ * started and `running` = it started and has not settled (a unit that settled shows its outcome).
  */
-export type IngestRunPipelineUnitStatus = "ok" | "failed" | "timed_out" | "blocked" | "idle" | "pending";
+export type IngestRunPipelineUnitStatus = "ok" | "failed" | "timed_out" | "blocked" | "idle" | "pending" | "running";
 
 /** One step of a run as its report lists it (labels stored English, like the run message). */
 export interface IngestRunPipelineStep {
@@ -235,6 +235,8 @@ export interface IngestRunPipelineUnit {
   notice_count: number;
   /** The units it waits for that failed or were blocked, when it is blocked (declared order). */
   blocked_by: string[];
+  /** The step it runs now, while the run is in flight; null otherwise. */
+  running_step: { label: string; started_at: string } | null;
 }
 
 /** A column of the pipeline: the stage's units in declared order and how many went wrong. */

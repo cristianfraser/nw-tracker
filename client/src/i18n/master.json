@@ -3268,6 +3268,10 @@
         "pending": {
           "en": "pending",
           "es": "pendiente"
+        },
+        "running": {
+          "en": "running",
+          "es": "en curso"
         }
       },
       "steps": {
@@ -3367,8 +3371,12 @@
         "es": "En curso: los trabajos aparecen cuando el servicio de ingesta los envíe."
       },
       "inProgress": {
-        "en": "in progress · {{n}} jobs",
-        "es": "en curso · {{n}} trabajos"
+        "en": "in progress · {{done}}/{{n}} jobs",
+        "es": "en curso · {{done}}/{{n}} trabajos"
+      },
+      "stepRunning": {
+        "en": "running…",
+        "es": "en curso…"
       },
       "notFinished": {
         "en": "Not finished yet.",

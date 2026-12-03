@@ -12,6 +12,7 @@ import { DEFAULT_INGEST_SERVICE_PORT } from "nw-tracker-contracts";
 import { log } from "../log.js";
 import { envValue, ingestClient } from "../serverApi.js";
 import { createFeederServer, reportWithRetry } from "./feederServer.js";
+import { createRunStateReporter } from "./runStateReporter.js";
 import { readSantanderState, runRequestedRun } from "../runner/runRequest.js";
 import { readLiderState } from "../runner/liderState.js";
 import { PARSE_FORMATS } from "../parse/formats.js";
@@ -24,17 +25,21 @@ const gates = readRunGates();
 const client = ingestClient();
 
 const { server } = createFeederServer({
-  run: (request) =>
-    runRequestedRun(request, {
-      gates,
-      // The planned shape lets the Activity page draw the run in flight; the report carries it
-      // again, so a shape that does not get through costs nothing but that view.
-      onShape: (units) => {
-        client
-          .reportRunShape(request.run_id, { units })
-          .catch((err) => log(`run ${request.run_id}: shape not delivered — ${err instanceof Error ? err.message : String(err)}`));
-      },
-    }),
+  run: async (request) => {
+    // The planned shape and the progress let the Activity page draw the run in flight; the report
+    // carries everything again, so a send that does not get through costs nothing but that view.
+    const reporter = createRunStateReporter({
+      runId: request.run_id,
+      sendShape: (shape) => client.reportRunShape(request.run_id, shape),
+      sendProgress: (progress) => client.reportRunProgress(request.run_id, progress),
+      log,
+    });
+    try {
+      return await runRequestedRun(request, { gates, onShape: reporter.shape, onProgress: reporter.progress });
+    } finally {
+      await reporter.stop();
+    }
+  },
   report: (runId, completion) => reportWithRetry((id, c) => client.completeRun(id, c), runId, completion, log),
   heartbeat: (jobId) => client.heartbeatJob(jobId),
   santanderState: readSantanderState,

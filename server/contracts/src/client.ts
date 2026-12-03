@@ -9,7 +9,7 @@ import {
   type IngestSource,
 } from "./envelope.js";
 import type { IngestKindDefinition } from "./defineKind.js";
-import { INGEST_RUNS_API_PATH, ingestRunCompletionSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunShape } from "./runs.js";
+import { INGEST_RUNS_API_PATH, ingestRunCompletionSchema, ingestRunProgressSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunProgress, type IngestRunShape } from "./runs.js";
 import { jobHeartbeatPath } from "./jobs.js";
 import {
   CC_MANUAL_PAYMENT_TASK,
@@ -123,6 +123,8 @@ export interface IngestClient {
   ): Promise<IngestResult>;
   /** Send a run's planned shape once its poll declared its units (`runs.ts`, `IngestRunShape`). */
   reportRunShape(runId: number, shape: IngestRunShape): Promise<void>;
+  /** Send the run's latest progress, after its shape (`runs.ts`, `IngestRunProgress`). */
+  reportRunProgress(runId: number, progress: IngestRunProgress): Promise<void>;
   /** Report a run the server asked for as finished. */
   completeRun(runId: number, completion: IngestRunCompletion): Promise<void>;
   /** The worker holding queue job `jobId` is alive (`jobs.ts`). Throws on a refusal (the job is not running). */
@@ -196,6 +198,9 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     },
     async reportRunShape(runId, shape) {
       await post(`${INGEST_RUNS_API_PATH}/${runId}/shape`, ingestRunShapeSchema.parse(shape));
+    },
+    async reportRunProgress(runId, progress) {
+      await post(`${INGEST_RUNS_API_PATH}/${runId}/progress`, ingestRunProgressSchema.parse(progress));
     },
     async completeRun(runId, completion) {
       await post(`${INGEST_RUNS_API_PATH}/${runId}/complete`, ingestRunCompletionSchema.parse(completion));

@@ -5,6 +5,7 @@ import {
   SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
   type IngestRunCompletion,
   type IngestRunPlannedUnit,
+  type IngestRunProgress,
   type IngestRunRequest,
   type IngestRunUnit,
   type SantanderState,
@@ -93,6 +94,8 @@ export async function runRequestedRun(
     gates?: RunGates;
     /** Gets the run's planned shape once the poll declared its units, before any settled. */
     onShape?: (units: IngestRunPlannedUnit[]) => void;
+    /** Gets the run's whole state each time it changes, after the shape. */
+    onProgress?: (progress: Omit<IngestRunProgress, "seq">) => void;
   } = {}
 ): Promise<IngestRunCompletion> {
   // The service reads its gates once at start and hands them in; a run started any other way reads them now.
@@ -111,7 +114,7 @@ export async function runRequestedRun(
     x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
     const manual = request.manual === true;
     if (manual) x.note("manual run: preventive guards skipped");
-    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape };
+    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress };
     const result =
       request.kind === "nightly"
         ? {

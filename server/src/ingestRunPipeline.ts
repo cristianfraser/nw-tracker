@@ -1,10 +1,12 @@
 import {
   INGEST_RUN_STAGES,
   ingestRunPlannedUnitSchema,
+  ingestRunProgressSchema,
+  ingestRunProgressShapeProblem,
   ingestRunShapeProblem,
   ingestRunUnitSchema,
   type IngestRunPlannedUnit,
-  type IngestRunUnit,
+  type IngestRunUnitState,
 } from "nw-tracker-contracts";
 import type {
   IngestRunPipelineAnnotation,
@@ -79,9 +81,17 @@ function stepAnnotations(steps: readonly DailyRunStep[], unitId: string | null):
   return out;
 }
 
-function unitStatus(unit: IngestRunUnit, steps: readonly DailyRunStep[]): IngestRunPipelineUnitStatus {
-  if (unit.outcome === "not_started") return "blocked";
-  if (unit.outcome === "threw") return "failed";
+/** A unit as the layout reads it: as declared, and where it stands (`pending`: not started yet). */
+type LaidUnit = IngestRunPlannedUnit & { state: IngestRunUnitState | "pending" };
+
+/** A step that started and has not ended, by its unit. */
+type RunningSteps = ReadonlyMap<string, { label: string; started_at: string }>;
+
+function unitStatus(unit: LaidUnit, steps: readonly DailyRunStep[]): IngestRunPipelineUnitStatus {
+  if (unit.state === "pending") return "pending";
+  if (unit.state === "running") return "running";
+  if (unit.state === "not_started") return "blocked";
+  if (unit.state === "threw") return "failed";
   const failed = steps.filter((s) => !s.ok);
   if (failed.some((s) => !s.timed_out)) return "failed";
   if (failed.length > 0) return "timed_out";
@@ -116,7 +126,7 @@ function reducedEdges(units: readonly IngestRunPlannedUnit[]): { from: string; t
 const BAD: ReadonlySet<IngestRunPipelineUnitStatus> = new Set(["failed", "timed_out", "blocked"]);
 
 function emptyCounts(): Record<IngestRunPipelineUnitStatus, number> {
-  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 0 };
+  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 0, running: 0 };
 }
 
 function stagesOf(units: readonly IngestRunPlannedUnit[], status: ReadonlyMap<string, IngestRunPipelineUnitStatus>): IngestRunPipelineResponse["stages"] {
@@ -128,30 +138,23 @@ function stagesOf(units: readonly IngestRunPlannedUnit[], status: ReadonlyMap<st
 }
 
 /**
- * A run in flight drawn from the shape its feeder sent at the start: every unit as declared, each
- * `pending`, with its waits; nothing to count or annotate until the report arrives.
+ * A run in flight drawn from the shape its feeder sent at the start and the latest progress it sent
+ * since: every unit as declared, each `pending` until it starts, `running` until it settles, then
+ * as a finished run's; the steps that ended under their units, read like a report's.
  */
 function inFlightPipeline(run: IngestRunPipelineResponse["run"], row: IngestRunRow, plannedJson: string): IngestRunPipelineResponse {
   const planned = storedPlannedUnitsSchema.parse(JSON.parse(plannedJson));
   const problem = ingestRunShapeProblem(planned, null);
   if (problem) throw new Error(`ingest run ${row.id}: stored planned shape does not hold: ${problem}`);
-  const status = new Map<string, IngestRunPipelineUnitStatus>(planned.map((u) => [u.id, "pending"]));
-  const counts = emptyCounts();
-  counts.pending = planned.length;
-  const units: IngestRunPipelineUnit[] = planned.map((u) => ({
-    id: u.id,
-    label: u.label,
-    stage: u.stage,
-    after: u.after,
-    status: "pending",
-    seconds: null,
-    steps: [],
-    failed_step: null,
-    notice_count: 0,
-    blocked_by: [],
-  }));
-  const edges = reducedEdges(planned).map((e) => ({ ...e, blocked: false }));
-  return { run, layout: "pipeline", counts, stages: stagesOf(planned, status), units, edges, steps: [], annotations: [] };
+  const progress = row.progress_json == null ? null : ingestRunProgressSchema.parse(JSON.parse(row.progress_json));
+  if (progress) {
+    const misfit = ingestRunProgressShapeProblem(progress, planned);
+    if (misfit) throw new Error(`ingest run ${row.id}: stored progress does not fit its shape: ${misfit}`);
+  }
+  const state = new Map((progress?.units ?? []).map((u) => [u.id, u.state]));
+  const units: LaidUnit[] = planned.map((u) => ({ ...u, state: state.get(u.id) ?? "pending" }));
+  const running = new Map((progress?.running ?? []).map((r) => [r.unit, { label: r.label, started_at: r.started_at }]));
+  return layoutPipeline(run, units, progress?.steps ?? [], running);
 }
 
 export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResponse {
@@ -166,11 +169,24 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
   const declared = storedUnitsSchema.parse(JSON.parse(row.units_json));
   const problem = ingestRunShapeProblem(declared, steps);
   if (problem) throw new Error(`ingest run ${row.id}: stored shape does not hold: ${problem}`);
+  const units: LaidUnit[] = declared.map(({ outcome, ...u }) => ({ ...u, state: outcome }));
+  return layoutPipeline(run, units, steps, new Map());
+}
 
+/**
+ * The pipeline of a run's units, finished or in flight: each unit's steps (`steps` in the order
+ * they are listed; one without a unit is a loose line) and status, the counts, the stages, the
+ * edges and the annotations of the steps that ended.
+ */
+function layoutPipeline(
+  run: IngestRunPipelineResponse["run"],
+  declared: readonly LaidUnit[],
+  steps: readonly DailyRunStep[],
+  running: RunningSteps
+): IngestRunPipelineResponse {
   const stepsOf = new Map<string, DailyRunStep[]>(declared.map((u) => [u.id, []]));
   const loose: DailyRunStep[] = [];
   for (const s of steps) (s.unit === undefined ? loose : stepsOf.get(s.unit)!).push(s);
-
   const status = new Map(declared.map((u) => [u.id, unitStatus(u, stepsOf.get(u.id)!)]));
   const counts = emptyCounts();
   const annotations: IngestRunPipelineAnnotation[] = [];
@@ -191,6 +207,7 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
       failed_step: own.find((s) => !s.ok)?.label ?? null,
       notice_count: own.reduce((n, s) => n + (s.notices?.length ?? 0), 0),
       blocked_by: blockedBy,
+      running_step: st === "running" ? (running.get(u.id) ?? null) : null,
     };
   });
   annotations.push(...stepAnnotations(loose, null));

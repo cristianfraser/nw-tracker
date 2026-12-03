@@ -1,4 +1,4 @@
-import type { IngestRunPlannedUnit, IngestRunStage, IngestRunStep, IngestRunUnit } from "nw-tracker-contracts";
+import type { IngestRunPlannedUnit, IngestRunProgress, IngestRunRunningStep, IngestRunStage, IngestRunStep, IngestRunUnit, IngestRunUnitState } from "nw-tracker-contracts";
 import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
 
 /**
@@ -31,6 +31,10 @@ import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
  *   unit (the record itself: `finish` matches records by identity). When {@link LanePlan.finish} is
  *   called every unit has been declared, so it first hands the declared units, without outcomes,
  *   to {@link RunShape.onDeclared}: the run's planned shape, sent before anything settled.
+ * - **Progress.** Given {@link RunShape.onProgress}, the plan hands it the run's whole state each
+ *   time it changes — a unit starts or settles, a step starts (once it holds its lock) or ends:
+ *   each started unit's state, the steps that ended in the order they ended, the steps running.
+ *   The caller decides how often to send it; each call is a whole snapshot.
  */
 
 /** A unit's name (stored English, like the step labels) and the stage the poll lays it out in. */
@@ -42,6 +46,8 @@ export type RunShape = {
   describe: Readonly<Record<string, UnitDescription>>;
   /** Called once, when declaration closes (`finish`), with every unit as declared. */
   onDeclared?: (units: IngestRunPlannedUnit[]) => void;
+  /** Called with the run's whole state each time it changes (a unit or a step starts or ends). */
+  onProgress?: (progress: Omit<IngestRunProgress, "seq">) => void;
 };
 
 export type LaneOptions = {
@@ -92,6 +98,10 @@ export class LanePlan {
   private readonly locks = new Map<string, Mutex>();
   private readonly base: number;
   private finished = false;
+  /** Progress: each started unit's state, the steps that ended (in that order), the steps running. */
+  private readonly states = new Map<string, IngestRunUnitState>();
+  private readonly ended: IngestRunStep[] = [];
+  private readonly running = new Set<IngestRunRunningStep>();
 
   constructor(
     private readonly x: StepRunner,
@@ -115,12 +125,22 @@ export class LanePlan {
       if (failed) throw new DependencyFailed(`${id}: not started, a unit before it failed`);
     });
     const y = this.unitRunner(records, entry ? id : null);
-    const done = start.then(() => run(y));
+    const done = start.then(() => {
+      if (entry) this.progress(id, "running");
+      return run(y);
+    });
     // The plan reads every outcome in finish(); a rejection is never unhandled meanwhile. Attached
     // before finish() waits, so the outcome is recorded by the time the plan settles.
-    done.catch((err: unknown) => {
-      if (entry) entry.outcome = err instanceof DependencyFailed ? "not_started" : "threw";
-    });
+    done.then(
+      () => {
+        if (entry) this.progress(id, "ran");
+      },
+      (err: unknown) => {
+        if (!entry) return;
+        entry.outcome = err instanceof DependencyFailed ? "not_started" : "threw";
+        this.progress(id, entry.outcome);
+      }
+    );
     this.units.push({ id, done, records });
     return { id, done };
   }
@@ -158,16 +178,38 @@ export class LanePlan {
       step: async (label, command): Promise<StepOutcome> => {
         const key = this.opts.parallel ? exclusiveLockKey(command.resource, this.opts.parallelBankSessions) : null;
         const release = key ? await this.lock(key).acquire() : null;
+        const now: IngestRunRunningStep | null = unitId !== null ? { unit: unitId, label, started_at: new Date().toISOString() } : null;
+        if (now) {
+          this.running.add(now);
+          this.progress();
+        }
         try {
           const outcome = await x.step(label, command);
           if (unitId !== null) outcome.record.unit = unitId;
           records.push(outcome.record);
+          if (now) this.ended.push(outcome.record);
           return outcome;
         } finally {
           release?.();
+          if (now) {
+            this.running.delete(now);
+            this.progress();
+          }
         }
       },
     };
+  }
+
+  /** Record a unit's new state (if any) and hand the whole state to `onProgress`. */
+  private progress(unitId?: string, state?: IngestRunUnitState): void {
+    if (unitId !== undefined && state !== undefined) this.states.set(unitId, state);
+    const onProgress = this.shape?.onProgress;
+    if (!onProgress) return;
+    onProgress({
+      units: [...this.states].map(([id, st]) => ({ id, state: st })),
+      steps: this.ended.map((r) => ({ ...r, unit: r.unit! })),
+      running: [...this.running].map((r) => ({ ...r })),
+    });
   }
 
   private lock(key: string): Mutex {

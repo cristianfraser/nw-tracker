@@ -7,6 +7,7 @@ import {
   findIngestKind,
   ingestEnvelopeSchema,
   ingestRunCompletionSchema,
+  ingestRunProgressSchema,
   ingestRunShapeSchema,
   ingestTaskRequestSchema,
   INGEST_TASK_NAMES,
@@ -21,7 +22,7 @@ import {
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
-import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordIngestRunShape } from "../ingestRuns.js";
+import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
@@ -110,6 +111,37 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     }
     if (!recordIngestRunShape(id, shape.data)) {
       refuse(409, { error: "run_not_waiting", message: `Ingest run ${id} is ${run.status}, not in flight` });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  // The run in flight as the feeder last saw it, sent after the shape. Accepted while the run
+  // waits for its report and has its shape; an older snapshot than the stored one is ignored.
+  router.post("/runs/:id/progress", (req, res) => {
+    const refuse = (status: number, body: IngestErrorBody) => void res.status(status).json(body);
+    const id = Number(req.params.id);
+    const run = Number.isInteger(id) && id > 0 ? ingestRunById(id) : null;
+    if (!run) {
+      refuse(404, { error: "unknown_ingest_run", message: `No ingest run ${String(req.params.id)}` });
+      return;
+    }
+    const progress = ingestRunProgressSchema.safeParse(req.body);
+    if (!progress.success) {
+      refuse(400, { error: "invalid_run_progress", message: "Not a run progress.", issues: progress.error.issues });
+      return;
+    }
+    const result = recordIngestRunProgress(id, progress.data);
+    if (result === "not_waiting") {
+      refuse(409, { error: "run_not_waiting", message: `Ingest run ${id} is ${run.status}, not in flight` });
+      return;
+    }
+    if (result === "shape_missing") {
+      refuse(409, { error: "run_shape_missing", message: `Ingest run ${id} has no shape yet` });
+      return;
+    }
+    if (typeof result === "object") {
+      refuse(400, { error: "invalid_run_progress", message: result.misfit });
       return;
     }
     res.json({ ok: true });

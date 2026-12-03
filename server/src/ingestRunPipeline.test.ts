@@ -22,6 +22,7 @@ function row(steps: DailyRunStep[] | null, units: IngestRunUnit[] | null, status
     steps_json: steps ? JSON.stringify(steps) : null,
     units_json: units ? JSON.stringify(units) : null,
     planned_units_json: null,
+    progress_json: null,
     error: status === "lost" ? "no heartbeat" : status === "not_started" ? "ingest service unreachable" : null,
     santander_request: null,
     santander_request_reason: null,
@@ -82,7 +83,7 @@ describe("buildIngestRunPipeline", () => {
       ["statements", "blocked"],
       ["quiet", "idle"],
     ]);
-    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, idle: 1, pending: 0 });
+    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, idle: 1, pending: 0, running: 0 });
     expect(p.stages).toEqual([
       { stage: "start", unit_ids: ["mail", "session"], bad: 1 },
       { stage: "feeds", unit_ids: ["inbox", "imports"], bad: 1 },
@@ -167,7 +168,7 @@ describe("completeIngestRun stores the run's shape", () => {
     const p = buildIngestRunPipeline(inFlight);
     expect(p.layout).toBe("pipeline");
     expect(p.units.every((x) => x.status === "pending" && x.steps.length === 0 && x.seconds === null)).toBe(true);
-    expect(p.counts).toEqual({ ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 4 });
+    expect(p.counts).toEqual({ ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0, pending: 4, running: 0 });
     expect(p.stages.map((s) => [s.stage, s.unit_ids, s.bad])).toEqual([
       ["start", ["mail", "session"], 0],
       ["feeds", ["inbox"], 0],
@@ -182,6 +183,52 @@ describe("completeIngestRun stores the run's shape", () => {
     expect([p.steps, p.annotations]).toEqual([[], []]);
     const noShape = buildIngestRunPipeline({ ...inFlight, planned_units_json: null });
     expect([noShape.layout, noShape.steps]).toEqual(["steps", []]);
+  });
+
+  it("draws a run in flight from its progress: ran, failed, running, blocked and pending units", () => {
+    const planned = [
+      u("mail", "start"),
+      u("session", "start"),
+      u("inbox", "feeds", ["mail"]),
+      u("imports", "feeds", ["session"]),
+      u("settle", "settle", ["inbox", "imports"]),
+    ].map(({ id, label, stage, after }) => ({ id, label, stage, after }));
+    const progress = {
+      seq: 3,
+      units: [
+        { id: "mail", state: "ran" },
+        { id: "session", state: "ran" },
+        { id: "inbox", state: "running" },
+        { id: "imports", state: "not_started" },
+      ],
+      steps: [
+        { label: "fetch mail", ok: true, seconds: 2, unit: "mail" },
+        { label: "open session", ok: false, seconds: 1, unit: "session", problems: ["login refused"] },
+      ],
+      running: [{ unit: "inbox", label: "file inbox", started_at: "2099-01-01T04:00:05.000Z" }],
+    };
+    const inFlight = {
+      ...row(null, null, "requested"),
+      finished_at: null,
+      recorded_at: null,
+      planned_units_json: JSON.stringify(planned),
+      progress_json: JSON.stringify(progress),
+    };
+    const p = buildIngestRunPipeline(inFlight);
+    expect(p.units.map((x) => [x.id, x.status])).toEqual([
+      ["mail", "ok"],
+      ["session", "failed"],
+      ["inbox", "running"],
+      ["imports", "blocked"],
+      ["settle", "pending"],
+    ]);
+    expect(p.units.map((x) => x.running_step)).toEqual([null, null, { label: "file inbox", started_at: "2099-01-01T04:00:05.000Z" }, null, null]);
+    expect(p.counts).toEqual({ ok: 1, failed: 1, timed_out: 0, blocked: 1, idle: 0, pending: 1, running: 1 });
+    expect(p.annotations).toEqual([
+      { kind: "error", unit_id: "session", step_label: "open session", lines: ["login refused"], blocked_units: [], blocked_by: [] },
+      { kind: "blocked", unit_id: "imports", step_label: null, lines: [], blocked_units: ["imports"], blocked_by: ["session"] },
+    ]);
+    expect(() => buildIngestRunPipeline({ ...inFlight, progress_json: JSON.stringify({ ...progress, units: [{ id: "ghost", state: "ran" }], running: [] }) })).toThrow("does not fit its shape");
   });
 
   it("writes the reported units, and null from a feeder before the run shape", () => {

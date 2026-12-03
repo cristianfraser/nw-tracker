@@ -1,6 +1,6 @@
 import type { BankProductSummaryFetchStep, IngestRunPlannedUnit, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
 import { ATOMS as A, runAtom } from "./atoms.js";
-import { LanePlan, type LaneOptions, type UnitDescription } from "./lanes.js";
+import { LanePlan, type LaneOptions, type UnitDescription, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
 import { runMetlifeRead, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
@@ -53,6 +53,8 @@ export type HourlyPollOptions = {
   units?: IngestRunUnit[] | null;
   /** Gets the run's planned shape once every unit is declared (with `units` only). */
   onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
+  /** Gets the run's whole state each time it changes (with `units` only). */
+  onProgress?: RunShape["onProgress"];
 };
 
 /** The hourly poll's units: the name each is shown under and its stage (see `DAILY_POLL_UNITS`). */
@@ -73,7 +75,7 @@ export const HOURLY_POLL_UNITS = {
 export type HourlyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null; activity: boolean };
 
 export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promise<HourlyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared } : null);
+  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress } : null);
 
   const mail = plan.unit("mail", [], async (y) => {
     const saved: number[] = [];

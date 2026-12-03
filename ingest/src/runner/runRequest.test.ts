@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ingestRunCompletionSchema, ingestRunRequestSchema, ingestRunShapeSchema, type IngestRunPlannedUnit } from "nw-tracker-contracts";
+import {
+  ingestRunCompletionSchema,
+  ingestRunProgressSchema,
+  ingestRunProgressShapeProblem,
+  ingestRunRequestSchema,
+  ingestRunShapeSchema,
+  type IngestRunPlannedUnit,
+  type IngestRunProgress,
+} from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runRequestedRun } from "./runRequest.js";
 import type { StepRunner } from "./steps.js";
@@ -69,6 +77,38 @@ describe("runRequestedRun", () => {
         expect(shapes[0]!.units).toEqual(reported);
       });
     }
+  }
+
+  // Progress: each snapshot is whole and fits the shape; the last one is what the report says, a
+  // step's running line gone once it ended.
+  for (const throwOn of [null, "import:cfraser-inbox"]) {
+    it(`hands over progress snapshots that end as the report does (${throwOn ? "a unit throws" : "clean run"})`, async () => {
+      const x = fakeRunner(throwOn);
+      let planned: IngestRunPlannedUnit[] = [];
+      const snapshots: Omit<IngestRunProgress, "seq">[] = [];
+      const completion = await runRequestedRun(request, {
+        makeRunner: () => x,
+        gates,
+        onShape: (units) => (planned = units),
+        onProgress: (p) => snapshots.push(structuredClone(p)),
+      });
+      expect(snapshots.length).toBeGreaterThan(planned.length);
+      for (const p of snapshots) {
+        const parsed = ingestRunProgressSchema.parse({ seq: 0, ...p });
+        expect(ingestRunProgressShapeProblem(parsed, planned)).toBeNull();
+      }
+      expect(snapshots.some((p) => p.running.length > 0)).toBe(true);
+      const last = snapshots.at(-1)!;
+      const parsed = ingestRunCompletionSchema.parse(completion);
+      expect(last.running).toEqual([]);
+      expect(new Map(last.units.map((u) => [u.id, u.state]))).toEqual(
+        new Map(parsed.units!.filter((u) => last.units.some((l) => l.id === u.id)).map((u) => [u.id, u.outcome]))
+      );
+      // Every unit that settled is listed; a unit that never started is listed as not_started.
+      expect(last.units).toHaveLength(parsed.units!.length);
+      const sorted = (steps: { label: string; unit?: string }[]) => steps.map((s) => `${s.unit}|${s.label}`).sort();
+      expect(sorted(last.steps)).toEqual(sorted(parsed.steps!.filter((s) => s.unit !== undefined)));
+    });
   }
 
   it("reports the shape of a run whose poll throws, the crash line outside the units", async () => {

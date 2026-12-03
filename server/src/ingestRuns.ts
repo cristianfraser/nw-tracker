@@ -1,8 +1,12 @@
 import {
+  ingestRunPlannedUnitSchema,
+  ingestRunProgressSchema,
+  ingestRunProgressShapeProblem,
   liderStateSchema,
   santanderStateSchema,
   type IngestRunCompletion,
   type IngestRunKind,
+  type IngestRunProgress,
   type IngestRunRequest,
   type IngestRunShape,
   type LiderState,
@@ -35,6 +39,8 @@ export type IngestRunRow = {
   units_json: string | null;
   /** The units the poll declared, sent when the run started (migration 413); null when none was sent. */
   planned_units_json: string | null;
+  /** The feeder's latest progress snapshot while the run is in flight (migration 414); null until one is sent. */
+  progress_json: string | null;
   error: string | null;
   santander_request: "balance-poll" | "catch-up" | "payday" | null;
   santander_request_reason: string | null;
@@ -251,14 +257,38 @@ export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: strin
 
 /**
  * Keep a run's planned shape, sent by the feeder once its poll declared its units: only while the
- * run waits for its report (a resend, or a retried dispatch's, replaces it). Null when the run is
+ * run waits for its report (a resend, or a retried dispatch's, replaces it, and drops the progress
+ * of the shape it replaces: a new attempt counts its snapshots from the start). Null when the run is
  * not waiting, for the route to refuse.
  */
 export function recordIngestRunShape(id: number, shape: IngestRunShape): IngestRunRow | null {
   const changed = db
-    .prepare(`UPDATE ingest_runs SET planned_units_json = ? WHERE id = ? AND status IN ('requested', 'not_started')`)
+    .prepare(`UPDATE ingest_runs SET planned_units_json = ?, progress_json = NULL WHERE id = ? AND status IN ('requested', 'not_started')`)
     .run(JSON.stringify(shape.units), id).changes;
   return changed === 1 ? ingestRunById(id) : null;
+}
+
+export type IngestRunProgressResult = "recorded" | "stale" | "not_waiting" | "shape_missing" | { misfit: string };
+
+/**
+ * Keep the run's latest progress snapshot: only while the run waits for its report and has its
+ * shape, only if it fits that shape, and only if its `seq` is above the stored one (a late retry
+ * of an older snapshot is harmless: `stale`).
+ */
+export function recordIngestRunProgress(id: number, progress: IngestRunProgress): IngestRunProgressResult {
+  return db.transaction((): IngestRunProgressResult => {
+    const row = db
+      .prepare(`SELECT status, planned_units_json, progress_json FROM ingest_runs WHERE id = ?`)
+      .get(id) as Pick<IngestRunRow, "status" | "planned_units_json" | "progress_json"> | undefined;
+    if (!row || (row.status !== "requested" && row.status !== "not_started")) return "not_waiting";
+    if (row.planned_units_json == null) return "shape_missing";
+    const planned = ingestRunPlannedUnitSchema.array().parse(JSON.parse(row.planned_units_json));
+    const misfit = ingestRunProgressShapeProblem(progress, planned);
+    if (misfit) return { misfit };
+    if (row.progress_json != null && ingestRunProgressSchema.parse(JSON.parse(row.progress_json)).seq >= progress.seq) return "stale";
+    db.prepare(`UPDATE ingest_runs SET progress_json = ? WHERE id = ?`).run(JSON.stringify(progress), id);
+    return "recorded";
+  })();
 }
 
 export function markIngestRunNotStarted(id: number, error: string): void {

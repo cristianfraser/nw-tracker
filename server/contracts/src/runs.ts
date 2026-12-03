@@ -10,6 +10,7 @@ import { z } from "zod";
  * one whose answer it missed (a timeout right after a wake), so it asks again with the same id.
  * The run in progress answers 202 again; a finished one answers `already_ran`, never runs twice.
  *   feeder → server  POST /api/ingest/runs/<run_id>/shape        IngestRunShape (once the poll declared its units)
+ *   feeder → server  POST /api/ingest/runs/<run_id>/progress     IngestRunProgress (while it runs, the latest state; after the shape)
  *   feeder → server  POST /api/ingest/runs/<run_id>/complete     IngestRunCompletion
  */
 
@@ -316,6 +317,70 @@ export const ingestRunShapeSchema = z
   });
 
 export type IngestRunShape = z.infer<typeof ingestRunShapeSchema>;
+
+/**
+ * Where a unit stands while its run is in flight: `running` (it started, it has not settled) or its
+ * outcome once settled. A unit the progress leaves out has not started.
+ */
+export const INGEST_RUN_UNIT_STATES = ["running", ...INGEST_RUN_UNIT_OUTCOMES] as const;
+export type IngestRunUnitState = (typeof INGEST_RUN_UNIT_STATES)[number];
+
+/** A step that started and has not ended: its unit, its label and when it started. */
+export const ingestRunRunningStepSchema = z
+  .object({
+    unit: z.string().min(1),
+    label: z.string().min(1),
+    started_at: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+
+export type IngestRunRunningStep = z.infer<typeof ingestRunRunningStepSchema>;
+
+/**
+ * The run in flight as the feeder last saw it, sent after the shape while the run goes on: each
+ * started unit's state, every step that ended (each naming its unit, in the order they ended) and
+ * the steps running now. Each snapshot is whole — the latest one replaces the one before — and
+ * `seq` grows with each, so one that arrives late (a retry) never replaces a newer one.
+ */
+export const ingestRunProgressSchema = z
+  .object({
+    seq: z.number().int().nonnegative(),
+    units: z.array(z.object({ id: z.string().min(1), state: z.enum(INGEST_RUN_UNIT_STATES) }).strict()),
+    steps: z.array(ingestRunStepSchema.required({ unit: true })),
+    running: z.array(ingestRunRunningStepSchema),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    const problem = ingestRunProgressProblem(p);
+    if (problem) ctx.addIssue({ code: "custom", path: ["units"], message: problem });
+  });
+
+export type IngestRunProgress = z.infer<typeof ingestRunProgressSchema>;
+
+/** A progress snapshot holds together on its own: each unit listed once, a running step's unit running. */
+function ingestRunProgressProblem(p: Pick<IngestRunProgress, "units" | "running">): string | null {
+  const state = new Map<string, IngestRunUnitState>();
+  for (const u of p.units) {
+    if (state.has(u.id)) return `unit ${u.id} listed twice`;
+    state.set(u.id, u.state);
+  }
+  for (const r of p.running) {
+    if (state.get(r.unit) !== "running") return `step «${r.label}» runs in unit ${r.unit}, which is not running`;
+  }
+  return null;
+}
+
+/**
+ * A progress snapshot fits the run's planned shape: every unit it names, every step's and every
+ * running step's unit is a planned unit. Null when it does, else why not.
+ */
+export function ingestRunProgressShapeProblem(progress: IngestRunProgress, planned: readonly IngestRunPlannedUnit[]): string | null {
+  const ids = new Set(planned.map((u) => u.id));
+  for (const u of progress.units) if (!ids.has(u.id)) return `unit ${u.id} is not in the run's shape`;
+  for (const st of progress.steps) if (!ids.has(st.unit)) return `step «${st.label}» names unit ${st.unit}, not in the run's shape`;
+  for (const r of progress.running) if (!ids.has(r.unit)) return `running step «${r.label}» names unit ${r.unit}, not in the run's shape`;
+  return null;
+}
 
 export const ingestRunCompletionSchema = z
   .object({

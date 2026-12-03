@@ -113,6 +113,9 @@ export const INGEST_ERROR_CODES = [
   "unknown_ingest_run",
   "invalid_run_report",
   "invalid_run_shape",
+  "invalid_run_progress",
+  /** Progress for a run whose planned shape the server never got (it is sent first). */
+  "run_shape_missing",
   "run_not_waiting",
   "unknown_ingest_task",
   "invalid_task_request",

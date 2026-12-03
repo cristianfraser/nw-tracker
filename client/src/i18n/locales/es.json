@@ -1081,7 +1081,8 @@
         "timed_out": "tiempo agotado",
         "blocked": "no empezó",
         "idle": "sin trabajo",
-        "pending": "pendiente"
+        "pending": "pendiente",
+        "running": "en curso"
       },
       "steps": "{{n}} pasos",
       "failedN": "{{n}} fallido(s)",
@@ -1107,7 +1108,8 @@
       "pickJob": "Elige un trabajo en el grafo para ver sus pasos.",
       "nothingToDo": "Nada que hacer en esta corrida.",
       "running": "En curso: los trabajos aparecen cuando el servicio de ingesta los envíe.",
-      "inProgress": "en curso · {{n}} trabajos",
+      "inProgress": "en curso · {{done}}/{{n}} trabajos",
+      "stepRunning": "en curso…",
       "notFinished": "Aún no termina.",
       "noSteps": "No se informaron pasos.",
       "moreLines": "+{{n}} más",

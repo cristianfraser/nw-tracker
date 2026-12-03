@@ -437,6 +437,55 @@ describe("run reports", () => {
     expect(buildIngestRunPipeline(ingestRunById(run_id)!).layout).toBe("steps");
   });
 
+  it("keeps the latest progress of a run in flight, ignores an older one, and refuses it before the shape and after the report", async () => {
+    const feeder = fakeFeeder({ status: "accepted" });
+    await step("2099-06-11T02:00:10Z", feeder);
+    const run_id = lastRunId(feeder);
+    const base = await start();
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
+    const units = [
+      { id: "mail", label: "Mail", stage: "start" as const, after: [] },
+      { id: "inbox", label: "Inbox", stage: "feeds" as const, after: ["mail"] },
+    ];
+    const running = {
+      seq: 1,
+      units: [{ id: "mail", state: "running" as const }],
+      steps: [],
+      running: [{ unit: "mail", label: "fetch mail", started_at: "2099-06-11T02:00:12.000Z" }],
+    };
+    const ran = {
+      seq: 2,
+      units: [
+        { id: "mail", state: "ran" as const },
+        { id: "inbox", state: "running" as const },
+      ],
+      steps: [{ label: "fetch mail", ok: true, seconds: 1, unit: "mail" }],
+      running: [{ unit: "inbox", label: "file inbox", started_at: "2099-06-11T02:00:14.000Z" }],
+    };
+    await expect(client.reportRunProgress(run_id, running)).rejects.toThrow(/run_shape_missing/);
+    await client.reportRunShape(run_id, { units });
+    await client.reportRunProgress(run_id, running);
+    expect(buildIngestRunPipeline(ingestRunById(run_id)!).units.map((u) => u.status)).toEqual(["running", "pending"]);
+    await client.reportRunProgress(run_id, ran);
+    // A late retry of the older snapshot is accepted and changes nothing.
+    await client.reportRunProgress(run_id, running);
+    const p = buildIngestRunPipeline(ingestRunById(run_id)!);
+    expect(p.units.map((u) => [u.status, u.running_step?.label ?? null])).toEqual([
+      ["ok", null],
+      ["running", "file inbox"],
+    ]);
+    // A unit the shape does not hold is refused, over the wire (the client would send it as it is).
+    const bad = await fetch(`${base}/api/ingest/runs/${run_id}/progress`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ seq: 3, units: [{ id: "ghost", state: "ran" }], steps: [], running: [] }),
+    });
+    expect([bad.status, ((await bad.json()) as { error: string }).error]).toEqual([400, "invalid_run_progress"]);
+    await expect(client.reportRunProgress(999_999, ran)).rejects.toThrow(/unknown_ingest_run/);
+    await client.completeRun(run_id, report({ steps: [{ label: "fetch mail", ok: true, seconds: 1 }] }));
+    await expect(client.reportRunProgress(run_id, { ...ran, seq: 4 })).rejects.toThrow(/run_not_waiting/);
+  });
+
   it("heartbeats a running job, and refuses one that is not running", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
     const { job_id } = await step("2099-06-11T02:00:10Z", feeder);

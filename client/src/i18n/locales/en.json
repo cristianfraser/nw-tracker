@@ -1081,7 +1081,8 @@
         "timed_out": "timed out",
         "blocked": "did not start",
         "idle": "idle",
-        "pending": "pending"
+        "pending": "pending",
+        "running": "running"
       },
       "steps": "{{n}} steps",
       "failedN": "{{n}} failed",
@@ -1107,7 +1108,8 @@
       "pickJob": "Pick a job in the graph to see its steps.",
       "nothingToDo": "Nothing to do this run.",
       "running": "Running: the jobs show once the ingest service sends them.",
-      "inProgress": "in progress · {{n}} jobs",
+      "inProgress": "in progress · {{done}}/{{n}} jobs",
+      "stepRunning": "running…",
       "notFinished": "Not finished yet.",
       "noSteps": "No steps reported.",
       "moreLines": "+{{n}} more",

@@ -39,6 +39,20 @@
 .icon_notice {
   color: var(--accent);
 }
+.icon_running {
+  color: var(--accent);
+  animation: pipeline-spin 1.1s linear infinite;
+}
+@keyframes pipeline-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon_running {
+    animation: none;
+  }
+}
 .neg,
 .text_failed {
   color: var(--negative);
@@ -361,6 +375,10 @@ button.annRow:hover {
 .job_pending {
   background: transparent;
 }
+/* A job that started and has not settled: accent border, its running step in the sub line. */
+.job_running {
+  border-color: var(--accent);
+}
 /* The selected job lifts a little, its border (its status colour) one pixel thicker — the
    padding gives the pixel back, so the box keeps its size — under a silver sheen, over its
    status glow. */
@@ -427,6 +445,13 @@ button.annRow:hover {
 }
 .jobMuted {
   color: #6b7686;
+}
+.jobRunning {
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 .jobSub > .info,
 .jobSub > .jobMuted {
@@ -629,6 +654,9 @@ button.annRow:hover {
 }
 .jl_timed_out > .jlLine {
   box-shadow: inset 2px 0 0 var(--run-warn);
+}
+.jl_running > .jlLine {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .jl_blocked .jobName,
 .jl_idle .jobName {
