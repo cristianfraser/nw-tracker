@@ -521,9 +521,12 @@ export function useIngestRunsStatus() {
 
 /** One run laid out as a pipeline (mounted only while its pane is open). A finished run never changes. */
 export function useIngestRunPipeline(id: number, status: string) {
+  const queryKey = queryKeys.ingestRunPipeline(id, status);
   return useQuery({
-    queryKey: queryKeys.ingestRunPipeline(id, status),
+    queryKey,
     queryFn: () => api.ingestRunPipeline(id),
+    // When the run finishes its in-flight graph stays (dimmed) until the finished one arrives.
+    placeholderData: sameEntityPlaceholder(queryKey),
     staleTime: status === "requested" ? 0 : Infinity,
     // A run in flight is asked again while it runs: its planned shape arrives just after it starts
     // (and, next, how far each job got). Never dims: the pane reads `queryShowsLoading`.
