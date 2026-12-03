@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>B · A "Vigente" strip above the months</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="base.css">
+<style>
+  .tile h2 { color: var(--muted); }
+  .tile h2 a { color: inherit; text-decoration: none; }
+  svg.i { width: 1rem; height: 1rem; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The strip */
+  .vigente { margin: 0 0 0.9rem; padding: 0.45rem 0 0.55rem; border-block: 1px solid var(--border); font-size: var(--font-size-card-meta); }
+  .vigente-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: var(--font-size-card-label); margin-bottom: 0.35rem; }
+  .vig { display: block; margin: 0; padding: 0.2rem 0; color: var(--text); text-decoration: none; }
+  .vig + .vig { margin-top: 0.3rem; }
+  .vig-name { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+  .vig-name svg { color: var(--accent); }
+  .vig-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vig:hover .vig-name span { text-decoration: underline; text-underline-offset: 2px; }
+  .vig-meta { display: flex; justify-content: space-between; gap: 0.6rem; margin: 0.15rem 0 0.25rem 1.4rem; color: var(--muted); }
+  .vig-meta b { font-weight: 500; color: var(--text); }
+  .bar { height: 3px; margin-left: 1.4rem; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+
+  /* Collapsed chip */
+  .chip { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0 0.8rem; padding: 0.25rem 0.6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; color: var(--text); font: inherit; font-size: var(--font-size-card-meta); cursor: pointer; }
+  .chip svg.i { color: var(--accent); width: 0.9rem; height: 0.9rem; }
+  .chip .chev { color: var(--muted); transition: transform .15s; display: inline-block; }
+  .chip[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .chip-soon { color: var(--muted); }
+  [hidden] { display: none !important; }
+
+  /* The month lists: as today */
+  .month { margin-bottom: 0.7rem; }
+  .month-head { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--font-size-card-meta); }
+  .month-head .name { color: var(--muted); font-size: var(--font-size-card-label); }
+  .lines { margin: 0.2rem 0 0; padding: 0; list-style: none; font-size: var(--font-size-card-meta); }
+  .lines li { display: grid; grid-template-columns: minmax(0, 1fr) 3.6rem 1.1rem 6rem; align-items: baseline; padding: 0.12rem 0; }
+  .lines .lab { display: flex; align-items: baseline; gap: 0.3rem; min-width: 0; }
+  .lines .lab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lines .lab::after { content: ""; flex: 1 1 1rem; min-width: 1rem; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); transform: translateY(-0.3em); }
+  .lines .due { grid-column: 2; text-align: right; color: var(--muted); }
+  .lines .due b { font-weight: 400; opacity: .5; }
+  .lines .dot { grid-column: 3; align-self: center; justify-self: center; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: oklch(0.6 0.15 255); animation: br 7.5s ease-in-out infinite; }
+  .lines .amt { grid-column: 4; text-align: right; }
+  .lines .note { color: var(--muted); }
+  .lines .note .amt { font-style: italic; }
+  .lines svg.i { color: var(--muted); align-self: center; }
+  /* A range that starts later: one line, the span on the right instead of a day and an amount */
+  .lines li.range .lab > span { color: var(--text); }
+  .lines li.range svg.i { color: var(--accent); }
+  .lines li.range .span { grid-column: 2 / 5; text-align: right; color: var(--muted); }
+  .lines li.range a { color: inherit; text-decoration: none; }
+  .lines li.range a:hover { text-decoration: underline; text-underline-offset: 2px; }
+  @keyframes br { 0%,100% { opacity: .25 } 20%,80% { opacity: .7 } }
+  @media (prefers-reduced-motion: reduce) { .lines .dot { animation: none; opacity: .7; } }
+
+  .cap { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0.6rem 0 0; font-style: italic; }
+  .notes { max-width: 60rem; margin: 2rem 0 0; padding-left: 1.1rem; font-size: var(--font-size-caption); }
+  .notes li { margin-bottom: 0.35rem; }
+  .notes h3 { font-size: var(--font-size-ui); margin: 0 0 .4rem; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12.5V4a1 1 0 0 1 1-1h8.5a1 1 0 0 1 .7.3l7.5 7.5a1 1 0 0 1 0 1.4l-8.5 8.5a1 1 0 0 1-1.4 0L3.3 13.2a1 1 0 0 1-.3-.7z"/><circle cx="8" cy="8" r="1.4"/></symbol>
+  <symbol id="parcel" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></symbol>
+</svg>
+
+<h1 class="mock-title">B · A "Vigente" strip above the months</h1>
+<p class="mock-idea">Ranges that cover today leave the month lists and live in a compact «Vigente ahora» strip above them: name, end date, a thin time-elapsed bar and the days left. A range that starts later is one line on its start day in its month, and moves up to the strip when it begins. Trade-off: the tile grows by one block (about two lines per active range) and the same event lives in two places over its life.</p>
+
+<div class="mock-stage">
+
+  <!-- Rail, today -->
+  <div>
+    <p class="mock-frame-label">Dashboard (≈416 px) · hoy 2026-12-03</p>
+    <div class="tile tile--rail">
+      <h2><a href="#">Calendario</a></h2>
+      <div class="vigente" aria-label="Vigente ahora">
+        <div class="vigente-head"><span>Vigente ahora</span></div>
+        <a class="vig" href="#" target="_blank" rel="noopener">
+          <div class="vig-name"><svg class="i"><use href="#tag"/></svg><span>3 cuotas sin interés en todo · Santander</span></div>
+          <div class="vig-meta"><span>hasta <b class="mono">2026-12-31</b></span><span class="mono">28 d</span></div>
+          <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="35" aria-valuenow="7" aria-label="7 de 35 días transcurridos"><i style="width:20%"></i></div>
+        </a>
+      </div>
+
+      <div class="month">
+        <div class="month-head"><span class="name">Diciembre 2026</span><span class="mono">$1.284.500</span></div>
+        <ul class="lines">
+          <li class="note"><span class="lab"><svg class="i"><use href="#parcel"/></svg><span>Tienda Aurora</span></span><span class="due mono"><b>el</b> 04</span><span class="dot" title="Mañana"></span></li>
+          <li><span class="lab"><span>Santander ·0000</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$612.300</span></li>
+          <li><span class="lab"><span>Hipoteca · Banco Hipotecario</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$498.200</span></li>
+          <li><span class="lab"><span>Gastos comunes · Depto</span></span><span class="due mono"><b>el</b> 10</span><span class="amt mono">$174.000</span></li>
+          <li class="range"><span class="lab"><svg class="i"><use href="#tag"/></svg><a href="#" target="_blank" rel="noopener"><span>6 cuotas sin interés · Electro Sur</span></a></span><span class="span mono">del 12 al 14</span></li>
+          <li class="note"><span class="lab"><span>Cierre · Santander ·0000</span></span><span class="due mono"><b>el</b> 22</span><span class="amt mono">$205.400</span></li>
+          <li class="range"><span class="lab"><svg class="i"><use href="#parcel"/></svg><a href="#"><span>Envío Tienda Aurora</span></a></span><span class="span mono">del 26 al 4 ene</span></li>
+          <li><span class="lab"><span>Sueldo · Constructora Andina SpA</span></span><span class="due mono"><b>el</b> 30</span><span class="amt mono">+$2.350.000</span></li>
+        </ul>
+      </div>
+      <div class="month">
+        <div class="month-head"><span class="name">Enero 2027</span><span class="mono">$1.190.700</span></div>
+        <ul class="lines">
+          <li><span class="lab"><span>Santander ·0000</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$518.500</span></li>
+          <li><span class="lab"><span>Hipoteca · Banco Hipotecario</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$498.200</span></li>
+          <li><span class="lab"><span>Gastos comunes · Depto</span></span><span class="due mono"><b>el</b> 10</span><span class="amt mono">$174.000</span></li>
+          <li><span class="lab"><span>Sueldo · Constructora Andina SpA</span></span><span class="due mono"><b>el</b> 30</span><span class="amt mono">+$2.350.000</span></li>
+        </ul>
+      </div>
+      <p class="cap">El envío (26 dic → 4 ene) aparece una vez, en diciembre, su mes de inicio; enero no lo repite.</p>
+    </div>
+  </div>
+
+  <!-- Phone, today -->
+  <div>
+    <p class="mock-frame-label">Teléfono (≈345 px) · hoy 2026-12-03 · una vigente: franja completa</p>
+    <div class="tile tile--phone">
+      <h2><a href="#">Calendario</a></h2>
+      <div class="vigente" aria-label="Vigente ahora">
+        <div class="vigente-head"><span>Vigente ahora</span></div>
+        <a class="vig" href="#" target="_blank" rel="noopener">
+          <div class="vig-name"><svg class="i"><use href="#tag"/></svg><span>3 cuotas sin interés en todo · Santander</span></div>
+          <div class="vig-meta"><span>hasta <b class="mono">2026-12-31</b></span><span class="mono">28 d</span></div>
+          <div class="bar"><i style="width:20%"></i></div>
+        </a>
+      </div>
+      <div class="month">
+        <div class="month-head"><span class="name">Diciembre 2026</span><span class="mono">$1.284.500</span></div>
+        <ul class="lines">
+          <li class="note"><span class="lab"><svg class="i"><use href="#parcel"/></svg><span>Tienda Aurora</span></span><span class="due mono"><b>el</b> 04</span><span class="dot"></span></li>
+          <li><span class="lab"><span>Santander ·0000</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$612.300</span></li>
+          <li><span class="lab"><span>Hipoteca · Banco Hipotecario</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$498.200</span></li>
+          <li><span class="lab"><span>Gastos comunes · Depto</span></span><span class="due mono"><b>el</b> 10</span><span class="amt mono">$174.000</span></li>
+          <li class="range"><span class="lab"><svg class="i"><use href="#tag"/></svg><a href="#" target="_blank" rel="noopener"><span>6 cuotas sin interés · Electro Sur</span></a></span><span class="span mono">del 12 al 14</span></li>
+          <li class="note"><span class="lab"><span>Cierre · Santander ·0000</span></span><span class="due mono"><b>el</b> 22</span><span class="amt mono">$205.400</span></li>
+          <li class="range"><span class="lab"><svg class="i"><use href="#parcel"/></svg><a href="#"><span>Envío Tienda Aurora</span></a></span><span class="span mono">del 26 al 4 ene</span></li>
+          <li><span class="lab"><span>Sueldo · Constructora Andina SpA</span></span><span class="due mono"><b>el</b> 30</span><span class="amt mono">+$2.350.000</span></li>
+        </ul>
+      </div>
+      <div class="month">
+        <div class="month-head"><span class="name">Enero 2027</span><span class="mono">$1.190.700</span></div>
+        <ul class="lines">
+          <li><span class="lab"><span>Santander ·0000</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$518.500</span></li>
+          <li><span class="lab"><span>Hipoteca · Banco Hipotecario</span></span><span class="due mono"><b>el</b> 05</span><span class="amt mono">$498.200</span></li>
+          <li><span class="lab"><span>Gastos comunes · Depto</span></span><span class="due mono"><b>el</b> 10</span><span class="amt mono">$174.000</span></li>
+          <li><span class="lab"><span>Sueldo · Constructora Andina SpA</span></span><span class="due mono"><b>el</b> 30</span><span class="amt mono">+$2.350.000</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phone, collapsed chip, two active (illustrative later day) -->
+  <div>
+    <p class="mock-frame-label">Teléfono (≈345 px) · variante con chip · ejemplo 2026-12-13, dos vigentes (pulsa el chip)</p>
+    <div class="tile tile--phone">
+      <h2><a href="#">Calendario</a></h2>
+      <button class="chip" id="chip" aria-expanded="false" aria-controls="strip2">
+        <svg class="i"><use href="#tag"/></svg><span>2 vigentes</span><span class="chip-soon">· la próxima termina en 1 d</span><span class="chev" aria-hidden="true">›</span>
+      </button>
+      <div class="vigente" id="strip2" hidden aria-label="Vigente ahora">
+        <div class="vigente-head"><span>Vigente ahora</span></div>
+        <a class="vig" href="#" target="_blank" rel="noopener">
+          <div class="vig-name"><svg class="i"><use href="#tag"/></svg><span>6 cuotas sin interés · Electro Sur</span></div>
+          <div class="vig-meta"><span>hasta <b class="mono">2026-12-14</b></span><span class="mono">1 d</span></div>
+          <div class="bar"><i style="width:67%"></i></div>
+        </a>
+        <a class="vig" href="#" target="_blank" rel="noopener">
+          <div class="vig-name"><svg class="i"><use href="#tag"/></svg><span>3 cuotas sin interés en todo · Santander</span></div>
+          <div class="vig-meta"><span>hasta <b class="mono">2026-12-31</b></span><span class="mono">18 d</span></div>
+          <div class="bar"><i style="width:49%"></i></div>
+        </a>
+      </div>
+      <div class="month">
+        <div class="month-head"><span class="name">Diciembre 2026</span><span class="mono">$174.000</span></div>
+        <ul class="lines">
+          <li class="note"><span class="lab"><span>Cierre · Santander ·0000</span></span><span class="due mono"><b>el</b> 22</span><span class="amt mono">$205.400</span></li>
+          <li class="range"><span class="lab"><svg class="i"><use href="#parcel"/></svg><a href="#"><span>Envío Tienda Aurora</span></a></span><span class="span mono">del 26 al 4 ene</span></li>
+          <li><span class="lab"><span>Sueldo · Constructora Andina SpA</span></span><span class="due mono"><b>el</b> 30</span><span class="amt mono">+$2.350.000</span></li>
+        </ul>
+      </div>
+      <p class="cap">Mes en curso recortado: los pagos del 5 y el 10 ya pasaron en este ejemplo.</p>
+    </div>
+  </div>
+</div>
+
+<div class="notes muted">
+  <h3>Notas</h3>
+  <ul>
+    <li><b>Qué cambia:</b> un bloque nuevo sobre los meses, solo cuando hay rangos que cubren hoy; sin ellos no aparece y la tile queda como hoy. Cada rango vigente son dos líneas (nombre; «hasta 2026-12-31» + «28 d») sobre una barra de 3 px que indica el tiempo transcurrido (7 de 35 días = 20 %), en <span class="mono">--accent</span>, sin rojo ni verde. Elegí dos líneas en vez de una porque con nombres largos como «3 cuotas sin interés en todo · Santander» una sola línea los truncaría hasta ocultar lo útil: el fin y los días restantes. No suma al total del mes ni tiene monto.</li>
+    <li><b>Rangos futuros y que cruzan meses:</b> una línea en su mes de inicio, con «del 12 al 14» (o «del 26 al 4 ene») donde irían día y monto, y el mismo icono de etiqueta o paquete. Un rango que cruza meses aparece una sola vez (mes de inicio). Al empezar, pasa a la franja y sale de la lista. El servidor envía <span class="mono">date</span>, <span class="mono">date_to</span> y «vigente»; el cliente solo elige qué bloque dibujar y no deriva rangos. Los «28 d» y el porcentaje de la barra también los calcula el servidor.</li>
+    <li><b>Teléfono, chip o franja:</b> con una vigente la franja completa (3 líneas aprox.) es aceptable y se queda así. Con dos o más, el chip «2 vigentes ›» (con lo que termina antes) ocupa una sola línea y se abre en el sitio; mi propuesta: franja completa hasta 1 rango, chip desde 2 en teléfono, franja completa siempre en el rail. Aquí el chip es solo JS de demostración.</li>
+    <li><b>Página /calendar:</b> la misma franja arriba (ancha, con todos los rangos vigentes en una fila cada uno) y, en el mes, los rangos futuros como línea del día de inicio; opcional un filtro «incluir ya terminados».</li>
+    <li><b>Preguntas abiertas:</b> ¿un rango que ya empezó y cuyo inicio es anterior al mes mostrado debe verse además en la lista de su mes? (aquí no: solo en la franja). ¿Un rango de un solo día (hoy) va en la franja con «hoy»? ¿Los envíos con ventana prefieren la franja o seguir como nota de paquete?</li>
+  </ul>
+</div>
+
+<script>
+  var chip = document.getElementById('chip'), strip = document.getElementById('strip2');
+  chip.addEventListener('click', function () {
+    var open = chip.getAttribute('aria-expanded') === 'true';
+    chip.setAttribute('aria-expanded', String(!open));
+    strip.hidden = open;
+  });
+</script>
+</body>
+</html>

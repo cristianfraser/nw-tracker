@@ -77,4 +77,5 @@ export const HOURLY_POLL_UNITS = {
   shipments: { label: "Shipments", stage: "start", after: [] },
   "metlife-read": { label: "MetLife portal", stage: "settle", after: ["metlife-receipts"] },
   "fintual-wallet": { label: "Fintual wallet", stage: "settle", after: ["imports"] },
+  "santander-promos": { label: "Santander promotions", stage: "start", after: [] },
 } as const satisfies Record<string, RunUnitDescription>;

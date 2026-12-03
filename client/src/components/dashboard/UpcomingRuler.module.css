@@ -1,0 +1,391 @@
+/* The ruler above «Calendario»'s month lists (docs/santander-promos-calendar-plan.md §4): the two
+   months as one row of days, a tick for each dated row (a payment's height is its amount), a bar in
+   a lane for each range. Every position is a fraction the server computed; this draws them. */
+.ruler {
+  position: relative;
+  margin: 0 0 0.35rem;
+}
+
+.monthRow,
+.axisRow {
+  position: relative;
+  height: 1rem;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+
+.monthName {
+  position: absolute;
+  top: 0;
+  padding-left: 0.25rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.axisMark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.66rem;
+}
+
+.body {
+  position: relative;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 0 0 var(--card-radius) var(--card-radius);
+}
+
+.bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.weekend {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--muted) 9%, transparent);
+}
+
+.monthLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--border);
+}
+
+.today {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 0;
+  border-left: 1px solid var(--accent);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.today::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The ticks' lane: the baseline is the bottom edge, a payment grows up from it. */
+.payLane {
+  position: relative;
+  height: 1.55rem;
+}
+
+.lanes {
+  position: relative;
+  border-top: 1px solid var(--border);
+}
+
+.tick {
+  position: absolute;
+  bottom: 2px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+  z-index: 2;
+  color: var(--text);
+}
+
+/* A bigger hit area than the mark itself (a phone's finger, a 4 px bar). */
+.tick::after {
+  content: "";
+  position: absolute;
+  inset: -4px -5px;
+}
+
+.tickPayment {
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 1px;
+  background: var(--text);
+  opacity: 0.85;
+}
+
+.tickIncoming {
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.tickClose {
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.tickDelivery {
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border: 1.5px solid var(--muted);
+  border-radius: 1px;
+}
+
+.tickLate.tickPayment {
+  background: var(--negative);
+  opacity: 1;
+}
+
+.tickLate:is(.tickIncoming, .tickClose, .tickDelivery) {
+  border-color: var(--negative);
+}
+
+.tickOn.tickPayment {
+  background: var(--accent);
+  opacity: 1;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.tickOn:is(.tickIncoming, .tickClose, .tickDelivery) {
+  border-color: var(--accent);
+}
+
+.tick:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* A row due today or tomorrow: the list's breathing dot, above its tick. */
+.tickSoon::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: rulerBreathe 2s ease-in-out infinite;
+}
+
+@keyframes rulerBreathe {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tickSoon::before {
+    animation: none;
+  }
+}
+
+/* One range: its bar and its end text, one link. `item` spans from the bar's start to the ruler's
+   edge (text after), from the edge to the bar's end (text before) or just the bar (text inside);
+   the text is clipped to the room between the bar and the edge, so it never leaves the tile. */
+.item {
+  position: absolute;
+  height: 1.15rem;
+  display: block;
+  font-size: 0.68rem;
+  color: var(--text);
+  text-decoration: none;
+  z-index: 2;
+}
+
+.bar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--accent-dim);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.barStarted {
+  border-left-style: dashed;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.barStarted::before {
+  content: "‹";
+  padding: 0 0.2rem 0 0.15rem;
+  color: var(--accent);
+}
+
+.barClippedEnd {
+  border-right-style: dashed;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Not started yet: an outline only, so «in force» and «not yet» differ by fill, not colour. */
+.barFuture {
+  background: transparent;
+  border-style: dashed;
+}
+
+.item:hover .bar,
+.itemOn .bar {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  border-color: var(--accent);
+}
+
+.item:hover .barFuture,
+.itemOn .barFuture {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.barName,
+.endText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barName {
+  padding: 0 0.3rem;
+}
+
+.endText {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+.endText > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.endTextAfter {
+  right: 0;
+  padding-left: 0.35rem;
+}
+
+.endTextBefore {
+  left: 0;
+  justify-content: flex-end;
+  padding-right: 0.35rem;
+}
+
+.endText b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.item:hover .endText,
+.itemOn .endText {
+  color: var(--text);
+}
+
+.parcel {
+  margin-right: 0.2rem;
+  vertical-align: -1px;
+}
+
+/* «+N more» under the lanes, in a row of its own. */
+.more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 0.4rem;
+  font-size: 0.68rem;
+}
+
+.readout {
+  min-height: 1.15rem;
+  margin: 0.3rem 0 0.2rem;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.readout b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.legend i {
+  display: inline-block;
+  vertical-align: -1px;
+  margin-right: 0.25rem;
+}
+
+.legendPayment {
+  width: 4px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--text);
+  opacity: 0.85;
+}
+
+.legendIncoming {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--text);
+  border-radius: 50%;
+}
+
+.legendClose {
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.legendDelivery {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--muted);
+  border-radius: 1px;
+}
+
+.legendWeekend {
+  width: 9px;
+  height: 9px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}

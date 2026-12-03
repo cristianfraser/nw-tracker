@@ -1583,6 +1583,80 @@
   },
   "dashboard": {
     "ccUpcoming": {
+      "timeline": {
+        "ariaLabel": {
+          "en": "The next two months on a ruler: payments, money coming in, closes, deliveries and ranges",
+          "es": "Los próximos dos meses en una regla: pagos, ingresos, cierres, envíos y rangos"
+        },
+        "today": {
+          "en": "Today {{date}}",
+          "es": "Hoy {{date}}"
+        },
+        "until": {
+          "en": "until {{date}}",
+          "es": "hasta {{date}}"
+        },
+        "daysLeft": {
+          "en": "{{n}} d left",
+          "es": "quedan {{n}} d"
+        },
+        "endsToday": {
+          "en": "ends today",
+          "es": "termina hoy"
+        },
+        "startsIn": {
+          "en": "starts in {{n}} d",
+          "es": "empieza en {{n}} d"
+        },
+        "more": {
+          "en": "+{{n}} more",
+          "es": "+{{n}} más"
+        },
+        "moreHint": {
+          "en": "{{n}} more ranges on the calendar",
+          "es": "{{n}} rangos más en el calendario"
+        },
+        "legend": {
+          "payment": {
+            "en": "payment (height = amount)",
+            "es": "pago (alto = monto)"
+          },
+          "incoming": {
+            "en": "income",
+            "es": "ingreso"
+          },
+          "close": {
+            "en": "close",
+            "es": "cierre"
+          },
+          "delivery": {
+            "en": "delivery",
+            "es": "envío"
+          },
+          "weekend": {
+            "en": "weekend",
+            "es": "fin de semana"
+          }
+        },
+        "kind": {
+          "payment": {
+            "en": "Payments",
+            "es": "Pagos"
+          },
+          "incoming": {
+            "en": "Income",
+            "es": "Ingreso"
+          },
+          "close": {
+            "en": "Close",
+            "es": "Cierre"
+          },
+          "delivery": {
+            "en": "Delivery",
+            "es": "Envío"
+          }
+        }
+      },
       "title": {
         "en": "Upcoming",
         "es": "Calendario"
@@ -2090,6 +2164,48 @@
       "document": {
         "en": "Document",
         "es": "Documento"
+      },
+      "promotion": {
+        "en": "Promotion",
+        "es": "Promoción"
+      }
+    },
+    "issuers": {
+      "santander": {
+        "en": "Santander",
+        "es": "Santander"
+      }
+    },
+    "range": {
+      "starts": {
+        "en": "starts",
+        "es": "comienza"
+      },
+      "since": {
+        "en": "since {{date}}",
+        "es": "desde {{date}}"
+      },
+      "lastDay": {
+        "en": "last day",
+        "es": "último día"
+      },
+      "until": {
+        "en": "until {{date}}",
+        "es": "hasta {{date}}"
+      },
+      "ended": {
+        "en": "ended",
+        "es": "terminó"
+      },
+      "short": {
+        "promotion": {
+          "en": "Promo",
+          "es": "Promo"
+        },
+        "delivery": {
+          "en": "Delivery",
+          "es": "Entrega"
+        }
       }
     },
     "delivery": {

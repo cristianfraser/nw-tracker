@@ -12,7 +12,7 @@ import {
   type LiderState,
   type SantanderState,
 } from "nw-tracker-contracts";
-import { recordDailyRun, recordHourlyEmailRun, runStepsSucceeded, type DailyRunStep, type PreviousRun } from "./dailyRunLog.js";
+import { recordDailyRun, recordHourlyEmailRun, runStepsLoudSucceeded, type DailyRunStep, type PreviousRun } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
@@ -210,8 +210,9 @@ function asPreviousRun(row: IngestRunRow): PreviousRun {
   const steps = ingestRunReportSteps(row);
   return {
     at: new Date(row.recorded_at!),
-    succeeded: runStepsSucceeded(steps),
-    failedLabels: [...new Set(steps.filter((s) => !s.ok).map((s) => s.label))],
+    // A quiet failure (`DailyRunStep.failure`) starts no outage and is no failure to compare with.
+    succeeded: runStepsLoudSucceeded(steps),
+    failedLabels: [...new Set(steps.filter((s) => !s.ok && s.failure !== "log").map((s) => s.label))],
   };
 }
 

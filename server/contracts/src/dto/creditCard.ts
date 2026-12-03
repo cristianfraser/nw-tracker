@@ -140,6 +140,91 @@ export interface UpcomingIncomingDto {
  */
 export type UpcomingNoteDto = CalendarEventDto & { kind: "card_close" | "delivery" };
 
+/**
+ * One mark on the tile's ruler (server `calendar/upcomingTimeline.ts`): what a day holds of one
+ * kind, standing for the list rows (`row_keys`) the month lists draw for it. Positions are
+ * fractions (0–1) of the ruler's width.
+ */
+export interface UpcomingTimelineTickDto {
+  date: string;
+  kind: "payment" | "incoming" | "close" | "delivery";
+  /** The day's centre on the ruler. */
+  at: number;
+  /** A payment tick's height: the day's payments in the unit over the busiest day's (max = 1); null for any other kind. */
+  ratio: number | null;
+  /** Σ of the day's payments in the unit (payment ticks), the day's money coming in (incoming ticks); null for a close and a delivery. */
+  amount_in_unit: number | null;
+  /** The keys of the month lists' rows this tick stands for (`items`, `incoming` and `notes` keys). */
+  row_keys: string[];
+  /** The tick of another kind on the same day sits beside it: 0 for the first, 1 for the second, … */
+  stack: number;
+  /** A row of the tick is due today or tomorrow (breathing dot), or null. */
+  soon: "today" | "tomorrow" | null;
+  /** A row of the tick is overdue or a delivery past its last day (reads in red). */
+  late: boolean;
+}
+
+/** A range on the ruler: a promotion, or a delivery window of more than one day that is not late. */
+export interface UpcomingTimelineLaneDto {
+  /** The calendar event's key (a delivery's is its list row's key too). */
+  key: string;
+  kind: "promotion" | "delivery";
+  name: string;
+  /** `ongoing`: started before today, still valid; `future`: starts later. */
+  state: "ongoing" | "future";
+  /** The range's own first and last day (never clipped). */
+  date: string;
+  date_to: string;
+  /** The bar, clipped to the ruler, as fractions of its width. */
+  left: number;
+  width: number;
+  /** The range started before the ruler's first day. */
+  clipped_start: boolean;
+  /** The range goes on past the ruler's last day. */
+  clipped_end: boolean;
+  /** Which lane row (0-based) the bar sits on. */
+  row: number;
+  /** Days from today to the last day (0 = it ends today); the end text's «quedan N d». */
+  days_left: number;
+  /** Days from today to the first day for a `future` range; null when it is ongoing. */
+  starts_in_days: number | null;
+  /** The bar is wide enough to carry the name itself. */
+  name_in_bar: boolean;
+  /** Where the end text sits: after the bar, before it (no room after) or inside it (no room either side). */
+  end_label: "after" | "before" | "inside";
+  /** A promotion's bank page (opens in a new tab), a delivery's route; null when there is none. */
+  route_path: string | null;
+  /** `route_path` is an address outside the app. */
+  external: boolean;
+}
+
+/**
+ * The tile's ruler over the two months its lists show (server `calendar/upcomingTimeline.ts`), every
+ * position and height already computed: the client only draws. `lanes` are at most three (the
+ * ongoing ones first); `more_lanes` counts the rest, which the calendar page shows.
+ */
+export interface UpcomingTimelineDto {
+  /** First and last day of the ruler (ISO), and how many days it has. */
+  first: string;
+  last: string;
+  days: number;
+  /** Chile today and its centre on the ruler; null when today is before the ruler. */
+  today: string;
+  today_at: number | null;
+  /** The month blocks: where each starts and how wide it is. */
+  months: { month: string; left: number; width: number }[];
+  /** The weekend runs to tint. */
+  weekends: { left: number; width: number }[];
+  /** Day-of-month marks (the 1st, 8th, 15th and 22nd of each month). */
+  axis: { date: string; at: number }[];
+  ticks: UpcomingTimelineTickDto[];
+  lanes: UpcomingTimelineLaneDto[];
+  /** How many lane rows the lanes use (0 when no range is on the ruler). */
+  lane_rows: number;
+  /** Ranges beyond the three drawn. */
+  more_lanes: number;
+}
+
 export type UpcomingPaymentsDto = {
   /** `DTO_SCHEMA_VERSIONS.upcoming_payments`: the client stores this payload under that version. */
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["upcoming_payments"];
@@ -167,6 +252,8 @@ export type UpcomingPaymentsDto = {
   }[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];
+  /** The ruler above the month lists: the lists' two months as ticks, and the ranges as lanes. */
+  timeline: UpcomingTimelineDto;
 };
 
 /** A feed-typed cuota purchase still waiting for its count (server `pendingCuotaPurchaseLines`). */

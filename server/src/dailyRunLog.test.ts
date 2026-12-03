@@ -236,4 +236,63 @@ describe("recordHourlyEmailRun", () => {
     expect(kindAndTitle(ended.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_MESSAGE_TITLE });
     expect(resolvedAt(failed.message_id)).not.toBeNull();
   });
+
+  describe("quiet failures (a step whose atom declares `failure: log`)", () => {
+    const quiet: DailyRunStep = { label: "Santander promotions", ok: false, failure: "log", problems: ["the promotion page does not look like the bank's"] };
+    const fetchFails: DailyRunStep = { label: "fetch broker e-mail", ok: false };
+    const keyOf = (id: number | null) => (db.prepare(`SELECT condition_key FROM app_messages WHERE id = ?`).get(id) as { condition_key: string | null }).condition_key;
+
+    it("a poll whose only failure is quiet is a keyless log, still titled failed and listing the failure", () => {
+      for (const previous of [null, cleanPoll]) {
+        const r = hourly([quiet, { label: "fetch broker e-mail", ok: true, seconds: 5 }], { previous });
+        expect(r).toMatchObject({ ok: false, recorded: true, kind: "log" });
+        expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_FAILED_TITLE });
+        expect(keyOf(r.message_id)).toBeNull();
+        expect(r.body).toContain("FAIL  Santander promotions");
+        expect(r.body).toContain("does not look like the bank's");
+      }
+    });
+
+    it("never badges alongside a failure the rule only logs, and a loud failure still badges", () => {
+      expect(hourly([fetchFails, quiet], { previous: failedPoll(["fetch broker e-mail"]) }).kind).toBe("log");
+      expect(hourly([fetchFails, quiet], { previous: cleanPoll }).kind).toBe("notification");
+    });
+
+    it("is no failing label: a quiet step failing newly does not re-badge an ongoing outage", () => {
+      // The previous poll (as `asPreviousRun` reads it) lists loud labels only; this poll adds a quiet one.
+      const r = hourly([fetchFails, quiet], { previous: failedPoll(["fetch broker e-mail"]) });
+      expect(kindAndTitle(r.message_id).kind).toBe("log");
+    });
+
+    it("resolves the hourly outage's notification, like a clean poll", () => {
+      const failed = hourly([fetchFails], { previous: cleanPoll });
+      expect(failed.kind).toBe("notification");
+      expect(resolvedAt(failed.message_id)).toBeNull();
+      hourly([{ label: "fetch broker e-mail", ok: true }, quiet], { previous: failedPoll(["fetch broker e-mail"]) });
+      expect(resolvedAt(failed.message_id)).not.toBeNull();
+    });
+
+    it("a poll with no step at all is still a failure that resolves nothing", () => {
+      const failed = hourly([fetchFails], { previous: cleanPoll });
+      hourly([], { previous: failedPoll(["fetch broker e-mail"]) });
+      expect(resolvedAt(failed.message_id)).toBeNull();
+    });
+
+    it("a notice on a quiet-failed poll rides in its own notification", () => {
+      const r = hourly([quiet, { label: "inbox pipeline", ok: true, notices: ["Not fetched: A.pdf is over the 25 MB bound"] }], { previous: cleanPoll });
+      expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: HOURLY_POLL_FAILED_TITLE });
+      expect(kindAndTitle(r.notice_message_id)).toEqual({ kind: "notification", title: HOURLY_POLL_NOTICES_TITLE });
+    });
+
+    it("the nightly rule is the same: only quiet failures log under the failed title and resolve the key", () => {
+      const failed = daily([{ label: "fetch Santander", ok: false }]);
+      expect(kindAndTitle(failed.message_id)).toEqual({ kind: "notification", title: DAILY_POLL_FAILED_TITLE });
+      const r = daily([quiet, { label: "fetch Santander", ok: true }]);
+      expect(r.ok).toBe(false);
+      expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: DAILY_POLL_FAILED_TITLE });
+      expect(keyOf(r.message_id)).toBeNull();
+      expect(resolvedAt(failed.message_id)).not.toBeNull();
+      expect(daily([quiet, { label: "fetch Santander", ok: false }]).kind).toBe("notification");
+    });
+  });
 });

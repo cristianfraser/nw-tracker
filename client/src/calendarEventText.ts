@@ -3,7 +3,7 @@ import { formatDayMonthShortLabel, formatYearMonthLabel } from "./formatDateLabe
 import type { CalendarEventDetail } from "./types";
 
 /** An event's detail as its line reads it (the facturación month, the cuota, the declared text, a partial salary). */
-export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetail, date: string): string | null {
+export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetail, date: string, dateTo: string): string | null {
   switch (detail.kind) {
     case "billing_month":
       return t("dashboard.ccUpcoming.billingMonthHint", { month: formatYearMonthLabel(detail.month) });
@@ -23,11 +23,13 @@ export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetai
       return detail.days_paid != null && detail.days_paid < 30 ? t("calendar.salaryPartial", { days: detail.days_paid }) : null;
     case "arrival":
       return t("calendar.arrivalFrom", { label: detail.from_label });
+    case "promotion":
+      return t(`calendar.issuers.${detail.issuer}`);
     case "delivery":
       // What is in it, then a range's last day, the day it moved from (delivered: the day it was expected) and where it stands.
       return [
         detail.label,
-        detail.date_to !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(detail.date_to) }) : null,
+        dateTo !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(dateTo) }) : null,
         detail.previous_date
           ? t(detail.status === "delivered" ? "calendar.delivery.expected" : "calendar.delivery.was", {
               date: formatDayMonthShortLabel(detail.previous_date),

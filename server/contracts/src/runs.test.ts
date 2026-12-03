@@ -80,3 +80,11 @@ describe("ingestRunCompletionSchema units", () => {
     expect(parses([unit("mail", "start", ["ghost"])])).toBe(false);
   });
 });
+
+describe("ingestRunStepSchema failure", () => {
+  it("accepts a step without it (an older feeder) and a quiet one, refuses any other value", () => {
+    expect(ingestRunStepSchema.safeParse({ label: "Santander promotions", ok: false, seconds: 3, problems: ["wall"] }).success).toBe(true);
+    expect(ingestRunStepSchema.safeParse({ label: "Santander promotions", ok: false, seconds: 3, problems: ["wall"], failure: "log" }).success).toBe(true);
+    expect(ingestRunStepSchema.safeParse({ label: "Santander promotions", ok: false, seconds: 3, failure: "quiet" }).success).toBe(false);
+  });
+});

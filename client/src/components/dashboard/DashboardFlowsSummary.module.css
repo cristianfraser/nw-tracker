@@ -114,6 +114,12 @@
   min-width: 0;
 }
 
+/* A row the ruler's tick (or range) above it stands for, while either is hovered. */
+.rowOn {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 /* A payment's name stays on one line: a long one ends in «…», whole on hover. */
 .paymentLine dt > * {
   min-width: 0;

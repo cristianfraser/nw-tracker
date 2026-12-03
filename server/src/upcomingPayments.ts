@@ -27,6 +27,7 @@ import {
   firstMortgageScheduleYmd,
   mortgageScheduleYmdForCuota,
 } from "./mortgageScenarioPayments.js";
+import { buildUpcomingTimeline } from "./calendar/upcomingTimeline.js";
 import { buildMortgageUfReminder } from "./mortgageUfReminder.js";
 import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
@@ -888,11 +889,14 @@ export function buildUpcomingPayments(
   unit: CurrencyCode = "clp"
 ): UpcomingPaymentsBlock {
   const { items, automatic } = collectUpcomingPaymentItems(todayYmd, upcomingPaymentsHorizonEndMonth(todayYmd), ufProjector());
+  const months = upcomingPaymentsDtoMonths(upcomingMonthsInUnit(groupUpcomingByMonth(items, todayYmd), unit, todayYmd));
   return {
     schema_version: DTO_SCHEMA_VERSIONS.upcoming_payments,
     unit,
-    months: upcomingPaymentsDtoMonths(upcomingMonthsInUnit(groupUpcomingByMonth(items, todayYmd), unit, todayYmd)),
+    months,
     automatic_recurring: automatic.map(automaticRecurringDto),
+    // Payments only here; `withUpcomingIncoming` builds the ruler again with the notes and the ranges.
+    timeline: buildUpcomingTimeline(months, [], todayYmd),
   };
 }
 

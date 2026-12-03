@@ -183,6 +183,48 @@ button.cell {
   opacity: 1;
 }
 
+/* A range's band along the cell's bottom edge (an accent tint; a delivery window neutral), the
+   first shown day carrying its short label so the colour is never the only signal. */
+.bands {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.band {
+  height: 0.6rem;
+  overflow: hidden;
+  padding-left: 3px;
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  color: var(--text);
+  font-size: 0.5rem;
+  line-height: 0.6rem;
+  white-space: nowrap;
+}
+
+.band[data-kind="delivery"] {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.band[data-first] {
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+
+.band[data-last] {
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
+
+/* The marks sit above the bands. */
+.cellBanded .marks {
+  bottom: calc(3px + var(--bands) * 0.6rem + var(--bands) * 1px);
+}
+
 .marks {
   position: absolute;
   left: 4px;
@@ -243,6 +285,14 @@ button.cell {
 .marks .markDelivery {
   width: 9px;
   height: 9px;
+}
+
+/* A range's kind swatch on its line. */
+.markRange {
+  width: 14px;
+  height: 7px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 /* A payment made: a tick, no colour. */

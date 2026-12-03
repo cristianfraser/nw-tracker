@@ -581,6 +581,29 @@
   },
   "dashboard": {
     "ccUpcoming": {
+      "timeline": {
+        "ariaLabel": "Los próximos dos meses en una regla: pagos, ingresos, cierres, envíos y rangos",
+        "today": "Hoy {{date}}",
+        "until": "hasta {{date}}",
+        "daysLeft": "quedan {{n}} d",
+        "endsToday": "termina hoy",
+        "startsIn": "empieza en {{n}} d",
+        "more": "+{{n}} más",
+        "moreHint": "{{n}} rangos más en el calendario",
+        "legend": {
+          "payment": "pago (alto = monto)",
+          "incoming": "ingreso",
+          "close": "cierre",
+          "delivery": "envío",
+          "weekend": "fin de semana"
+        },
+        "kind": {
+          "payment": "Pagos",
+          "incoming": "Ingreso",
+          "close": "Cierre",
+          "delivery": "Envío"
+        }
+      },
       "title": "Calendario",
       "empty": "Nada por pagar en los próximos meses.",
       "partlyPaidHint": "Lo que queda tras los pagos y abonos desde el cierre. La facturación fue de {{amount}}.",
@@ -740,7 +763,22 @@
       "arrival": "Por llegar",
       "delivery": "Entrega",
       "holiday": "Feriado",
-      "document": "Documento"
+      "document": "Documento",
+      "promotion": "Promoción"
+    },
+    "issuers": {
+      "santander": "Santander"
+    },
+    "range": {
+      "starts": "comienza",
+      "since": "desde {{date}}",
+      "lastDay": "último día",
+      "until": "hasta {{date}}",
+      "ended": "terminó",
+      "short": {
+        "promotion": "Promo",
+        "delivery": "Entrega"
+      }
     },
     "delivery": {
       "was": "antes {{date}}",

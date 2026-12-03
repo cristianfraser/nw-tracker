@@ -126,7 +126,9 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
       direction: "none",
       date_certainty: "fixed",
       counts_in_totals: false,
-      detail: { kind: "delivery", status: "delivered", date_to: PAST_DAY, previous_date: LAST_MONTH_DAY },
+      date_to: PAST_DAY,
+      ongoing: false,
+      detail: { kind: "delivery", status: "delivered", previous_date: LAST_MONTH_DAY },
     });
     // A delivered mail states its own day: expected, not fixed; promised today, so no earlier day.
     expect(eventsOn(calendar, TODAY).find((x) => x.key === `delivery|${byMail}`)).toMatchObject({

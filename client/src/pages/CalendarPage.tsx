@@ -11,11 +11,11 @@ import { Loadable } from "../components/ui/Loadable";
 import { MonthGrid, type MonthGridHalf } from "../components/ui/MonthGrid";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatCurrency, formatMoney } from "../format";
-import { formatWeekdayShort, formatYearMonthLabel } from "../formatDateLabel";
+import { formatDayMonthShortLabel, formatWeekdayShort, formatYearMonthLabel } from "../formatDateLabel";
 import { useTranslation } from "../i18n";
 import { calendarEventDetailText } from "../calendarEventText";
 import { useHeldCalendar } from "../queries/hooks";
-import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto } from "../types";
+import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeDto } from "../types";
 import styles from "./CalendarPage.module.css";
 
 /** The months asked at once: the current one and the two after it. */
@@ -88,11 +88,61 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
   );
 }
 
+/**
+ * What a range says on a day it is named: its first shown day (when it started, or since when),
+ * its last day (or until when, at the month's end) and today. A delivery window is named by its own
+ * list row, not here.
+ */
+function rangeNotes(t: TFunction, range: CalendarRangeDto, date: string, today: string): string[] {
+  if (range.event.kind === "delivery") return [];
+  const { event } = range;
+  const notes: string[] = [];
+  if (date === range.shown_from) {
+    notes.push(event.date === range.shown_from ? t("calendar.range.starts") : t("calendar.range.since", { date: formatDayMonthShortLabel(event.date) }));
+  }
+  if (date === range.shown_to) {
+    notes.push(event.date_to === range.shown_to ? t("calendar.range.lastDay") : t("calendar.range.until", { date: formatDayMonthShortLabel(event.date_to) }));
+  } else if (date === today) {
+    notes.push(t("calendar.range.until", { date: formatDayMonthShortLabel(event.date_to) }));
+  }
+  if (event.status === "done" && date === range.shown_to) notes.push(t("calendar.range.ended"));
+  return notes;
+}
+
+/** A range named on its day: its kind, its name (a promotion links to the bank's page, in a new tab), what the day is for it. */
+function RangeLine({ range, notes }: { range: CalendarRangeDto; notes: string[] }) {
+  const { t } = useTranslation();
+  const { event } = range;
+  const ended = event.status === "done";
+  const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date, event.date_to) : null;
+  return (
+    <li className={cn(styles.event, ended && styles.paid)} title={`${event.date} → ${event.date_to}`}>
+      <span className={styles.kind}>
+        <i className={cn(styles.mark, styles.markRange)} aria-hidden="true" />
+        {t(`calendar.kinds.${event.kind}`)}
+      </span>
+      <span className={styles.name}>
+        {event.route_path ? (
+          <a href={event.route_path} target="_blank" rel="noopener noreferrer" className="text-link">
+            {event.name}
+          </a>
+        ) : (
+          event.name
+        )}
+        {detail ? <span className="muted"> · {detail}</span> : null}
+        <span className="muted"> · {notes.join(" · ")}</span>
+      </span>
+      <span className={styles.amount} />
+    </li>
+  );
+}
+
 /** What a past event says happened: paid, delivered, received (money in) or closed (a card close). */
 function happenedWord(t: TFunction, event: CalendarEventDto): string {
   if (event.status === "paid") return t("calendar.paid");
   if (event.kind === "delivery") return t("calendar.done.delivered");
   if (event.kind === "card_close") return t("calendar.done.closed");
+  if (event.kind === "promotion") return t("calendar.range.ended");
   if (event.direction === "in") return t("calendar.done.received");
   throw new Error(`calendar: no word for done ${event.kind} ${event.key}`);
 }
@@ -105,10 +155,10 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const happened = event.status === "paid" || event.status === "done";
   // A delivery past its date with no delivered signal reads muted (it leaves the calendar a week later).
   const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
-  const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date) : null;
+  const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date, event.date_to) : null;
   const dateHint = event.date_certainty === "estimated" ? `≈ ${event.date}` : event.date;
   // The day it was due: a late delivery's is the last day it was promised for (a range's end), as the home tile shows it.
-  const dueDay = event.status === "late" && event.detail?.kind === "delivery" ? event.detail.date_to : event.date;
+  const dueDay = event.status === "late" && event.detail?.kind === "delivery" ? event.date_to : event.date;
   const name = event.route_path ? (
     <Link to={event.route_path} className="text-link">
       {event.name}
@@ -151,12 +201,15 @@ function DayRow({
   day,
   today,
   unit,
+  named,
   lit,
   onLit,
 }: {
   day: CalendarDayDto;
   today: string;
   unit: string;
+  /** The ranges this day names, with what it says of each. */
+  named: readonly { range: CalendarRangeDto; notes: string[] }[];
   lit: boolean;
   onLit: (date: string | null) => void;
 }) {
@@ -181,6 +234,9 @@ function DayRow({
             <span className={styles.name}>{t(`calendar.holidays.${day.holiday.key}`)}</span>
           </li>
         ) : null}
+        {named.map((n) => (
+          <RangeLine key={n.range.key} range={n.range} notes={n.notes} />
+        ))}
         {day.events.map((e) => (
           <EventLine key={e.key} event={e} unit={unit} />
         ))}
@@ -201,6 +257,8 @@ function DayCell({
   half,
   today,
   overdue,
+  bands,
+  named,
   lit,
   onLit,
 }: {
@@ -210,6 +268,10 @@ function DayCell({
   today: string;
   /** Payments past their date that were due this day. */
   overdue: readonly CalendarEventDto[];
+  /** The ranges covering the day, one band each. */
+  bands: readonly CalendarRangeDto[];
+  /** How many of them the day's list names. */
+  named: number;
   lit: boolean;
   onLit: (date: string | null) => void;
 }) {
@@ -222,11 +284,28 @@ function DayCell({
     day.holiday != null && styles.cellHoliday,
     day.date < today && styles.cellPast,
     day.date === today && styles.cellToday,
+    bands.length > 0 && styles.cellBanded,
     lit && styles.cellLit
   );
+  const bandStyle = { "--bands": bands.length } as CSSProperties;
   const content = (
     <>
       <span className={styles.number}>{number}</span>
+      {bands.length > 0 ? (
+        <span className={styles.bands} aria-hidden="true">
+          {bands.map((b) => (
+            <span
+              key={b.key}
+              className={styles.band}
+              data-kind={b.event.kind}
+              data-first={day.date === b.shown_from ? "" : undefined}
+              data-last={day.date === b.shown_to ? "" : undefined}
+            >
+              {day.date === b.shown_from ? t(`calendar.range.short.${b.event.kind}`) : null}
+            </span>
+          ))}
+        </span>
+      ) : null}
       {marks.length > 0 ? (
         <span className={styles.marks}>
           {marks.slice(0, CELL_MARKS).map((e) => (
@@ -237,13 +316,13 @@ function DayCell({
       ) : null}
     </>
   );
-  const title = day.holiday ? `${day.date} · ${t(`calendar.holidays.${day.holiday.key}`)}` : day.date;
-  const listed = day.events.length > 0 || day.holiday != null;
+  const title = [day.holiday ? `${day.date} · ${t(`calendar.holidays.${day.holiday.key}`)}` : day.date, ...bands.map((b) => b.event.name)].join(" · ");
+  const listed = day.events.length > 0 || day.holiday != null || named > 0;
   // A past day's overdue payment is listed on today: a cell with nothing else points there.
   const target = listed ? day.date : overdue.length > 0 ? today : null;
   if (target == null) {
     return (
-      <span className={className} data-half={half ?? undefined} title={title}>
+      <span className={className} style={bandStyle} data-half={half ?? undefined} title={title}>
         {content}
       </span>
     );
@@ -252,9 +331,14 @@ function DayCell({
     <button
       type="button"
       className={className}
+      style={bandStyle}
       data-half={half ?? undefined}
       title={title}
-      aria-label={marks.length === 1 ? t("calendar.dayEventsOne", { date: day.date }) : t("calendar.dayEvents", { date: day.date, count: marks.length })}
+      aria-label={
+        marks.length + named === 1
+          ? t("calendar.dayEventsOne", { date: day.date })
+          : t("calendar.dayEvents", { date: day.date, count: marks.length + named })
+      }
       onMouseEnter={() => onLit(target)}
       onMouseLeave={() => onLit(null)}
       onFocus={() => onLit(target)}
@@ -309,7 +393,13 @@ function MonthRow({
 }) {
   const { t } = useTranslation();
   const byDate = new Map(month.days.map((d) => [d.date, d]));
-  const listed = month.days.filter((d) => d.events.length > 0 || d.holiday != null);
+  const rangesByKey = new Map(month.ranges.map((r) => [r.key, r]));
+  const bandsOf = (d: CalendarDayDto) => d.range_keys.map((k) => rangesByKey.get(k)!);
+  const namedOf = (d: CalendarDayDto) =>
+    bandsOf(d)
+      .map((range) => ({ range, notes: rangeNotes(t, range, d.date, today) }))
+      .filter((n) => n.notes.length > 0);
+  const listed = month.days.filter((d) => d.events.length > 0 || d.holiday != null || namedOf(d).length > 0);
   const headingId = `${monthTileId(month.month)}-heading`;
   return (
     <PageGridTile id={monthTileId(month.month)} className={styles.monthTile} aria-labelledby={headingId}>
@@ -333,6 +423,8 @@ function MonthRow({
                     half={half}
                     today={today}
                     overdue={overdue.filter((e) => e.date === ymd)}
+                    bands={bandsOf(day)}
+                    named={namedOf(day).length}
                     lit={lit === ymd || (lit === today && ymd < today && overdue.some((e) => e.date === ymd))}
                     onLit={onLit}
                   />
@@ -345,7 +437,7 @@ function MonthRow({
           ) : (
             <ul className={styles.days}>
               {listed.map((d) => (
-                <DayRow key={d.date} day={d} today={today} unit={unit} lit={lit === d.date} onLit={onLit} />
+                <DayRow key={d.date} day={d} today={today} unit={unit} named={namedOf(d)} lit={lit === d.date} onLit={onLit} />
               ))}
             </ul>
           )}
@@ -457,7 +549,7 @@ export function CalendarPage() {
         </PageGridTile>
       ) : (
         <Loadable loading={loading || data == null} className={cn("page-grid", styles.months)}>
-          {data != null && data.months.every((m) => m.days.every((d) => d.events.length === 0)) ? (
+          {data != null && data.months.every((m) => m.ranges.length === 0 && m.days.every((d) => d.events.length === 0)) ? (
             <PageGridTile id="calendar-empty">
               <p className="muted">{t("calendar.empty")}</p>
             </PageGridTile>

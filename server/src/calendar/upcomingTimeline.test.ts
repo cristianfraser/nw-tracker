@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import type { CalendarEventDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
+import { buildUpcomingTimeline } from "./upcomingTimeline.js";
+
+/** The ruler over two months (docs/santander-promos-calendar-plan.md §4): synthetic months and events, no database. */
+const TODAY = "2096-12-03";
+type Month = UpcomingPaymentsDto["months"][number];
+
+function item(key: string, due: string, amountInUnit: number, o: Partial<Month["items"][number]> = {}): Month["items"][number] {
+  return { key, due_iso: due, amount_in_unit: amountInUnit, overdue: false, due_soon: null, ...o } as Month["items"][number];
+}
+function note(key: string, kind: "card_close" | "delivery", date: string, o: Partial<Month["notes"][number]> = {}): Month["notes"][number] {
+  return { key, kind, date, status: "upcoming", ...o } as Month["notes"][number];
+}
+function month(pay_month: string, parts: Partial<Pick<Month, "items" | "incoming" | "notes">> = {}): Month {
+  return { pay_month, total: 0, items: [], incoming: [], notes: [], order: [], ...parts };
+}
+function range(key: string, kind: "promotion" | "delivery", date: string, dateTo: string, o: Partial<CalendarEventDto> = {}): CalendarEventDto {
+  return {
+    key,
+    kind,
+    date,
+    date_to: dateTo,
+    ongoing: date < TODAY && dateTo >= TODAY,
+    status: "upcoming",
+    name: key,
+    route_path: kind === "promotion" ? "https://bank.vitest.test/promo" : null,
+    ...o,
+  } as CalendarEventDto;
+}
+
+const DEC = month("2096-12", {
+  items: [item("card", "2096-12-05", 600), item("hip", "2096-12-05", 400), item("hoa", "2096-12-10", 250)],
+  incoming: [{ key: "sal", kind: "salary", date: "2096-12-30", status: "upcoming", amount_in_unit: 2350 } as Month["incoming"][number]],
+  notes: [note("close", "card_close", "2096-12-22"), note("parcel", "delivery", "2096-12-04", { status: "tomorrow" })],
+});
+const JAN = month("2097-01", { items: [item("card2", "2097-01-05", 500)] });
+
+describe("the ruler's days", () => {
+  const t = buildUpcomingTimeline([DEC, JAN], [], TODAY);
+
+  it("spans the lists' two months with today, month blocks, weekends and an axis", () => {
+    expect([t.first, t.last, t.days, t.today]).toEqual(["2096-12-01", "2097-01-31", 62, TODAY]);
+    expect(t.today_at).toBeCloseTo(2.5 / 62, 3);
+    expect(t.months).toEqual([
+      { month: "2096-12", left: 0, width: 0.5 },
+      { month: "2097-01", left: 0.5, width: 0.5 },
+    ]);
+    expect(t.axis).toHaveLength(8);
+    expect(t.axis[0]).toMatchObject({ date: "2096-12-01" });
+    // Saturday and Sunday are one run (never wider than two days).
+    expect(t.weekends[0]).toMatchObject({ left: 0 });
+    expect(t.weekends.every((w) => w.width <= 2 / 62 + 1e-4)).toBe(true);
+  });
+
+  it("is always this month and the next, whatever months the lists hold", () => {
+    const empty = buildUpcomingTimeline([], [], TODAY);
+    expect([empty.first, empty.last]).toEqual(["2096-12-01", "2097-01-31"]);
+    expect(empty.ticks).toEqual([]);
+    expect(empty.lane_rows).toBe(0);
+    // A quiet month never shifts the ruler or stretches it over a gap: a later month's rows stay off it.
+    const later = buildUpcomingTimeline([month("2097-02")], [], TODAY);
+    expect([later.first, later.last]).toEqual(["2096-12-01", "2097-01-31"]);
+    expect(later.today_at).not.toBeNull();
+    expect(later.ticks).toEqual([]);
+  });
+});
+
+describe("ticks", () => {
+  const t = buildUpcomingTimeline([DEC, JAN], [], TODAY);
+  const tick = (date: string, kind: string) => t.ticks.find((x) => x.date === date && x.kind === kind)!;
+
+  it("sums a day's payments into one tick whose height is the share of the busiest day", () => {
+    expect(tick("2096-12-05", "payment")).toMatchObject({ ratio: 1, amount_in_unit: 1000, row_keys: ["card", "hip"] });
+    expect(tick("2096-12-10", "payment").ratio).toBeCloseTo(0.25, 4);
+    expect(tick("2097-01-05", "payment").ratio).toBeCloseTo(0.5, 4);
+  });
+
+  it("gives money in, closes and deliveries their own kind with no height, stacked on a shared day", () => {
+    expect(tick("2096-12-30", "incoming")).toMatchObject({ ratio: null, amount_in_unit: 2350, row_keys: ["sal"] });
+    expect(tick("2096-12-22", "close")).toMatchObject({ ratio: null, amount_in_unit: null });
+    expect(tick("2096-12-04", "delivery")).toMatchObject({ soon: "tomorrow", row_keys: ["parcel"] });
+    const same = buildUpcomingTimeline([month("2096-12", { items: [item("a", "2096-12-22", 10)], notes: [note("c", "card_close", "2096-12-22")] })], [], TODAY);
+    expect(same.ticks.map((x) => [x.kind, x.stack])).toEqual([["payment", 0], ["close", 1]]);
+  });
+
+  it("puts an overdue payment from before the ruler on its first day, marked late, and leaves later months out", () => {
+    const m = month("2096-12", { items: [item("old", "2096-11-20", 90, { overdue: true })] });
+    const far = month("2097-05", { items: [item("far", "2097-05-02", 90)] });
+    const r = buildUpcomingTimeline([m, month("2097-01"), far], [], TODAY);
+    expect(r.ticks).toHaveLength(1);
+    expect(r.ticks[0]).toMatchObject({ date: "2096-12-01", late: true, row_keys: ["old"] });
+  });
+});
+
+describe("lanes", () => {
+  it("clips a promotion that started before the ruler and states its end as parts", () => {
+    const t = buildUpcomingTimeline([DEC, JAN], [range("p1", "promotion", "2096-11-27", "2096-12-31")], TODAY);
+    expect(t.lane_rows).toBe(1);
+    expect(t.lanes).toEqual([
+      expect.objectContaining({
+        key: "p1",
+        kind: "promotion",
+        state: "ongoing",
+        left: 0,
+        clipped_start: true,
+        clipped_end: false,
+        days_left: 28,
+        starts_in_days: null,
+        name_in_bar: true,
+        end_label: "after",
+        row: 0,
+        external: true,
+        date_to: "2096-12-31",
+      }),
+    ]);
+    expect(t.lanes[0]!.width).toBeCloseTo(31 / 62, 3);
+  });
+
+  it("marks a promotion that starts later as future with the days until it starts, and does not clip it", () => {
+    const t = buildUpcomingTimeline([DEC, JAN], [range("p2", "promotion", "2096-12-12", "2096-12-14")], TODAY);
+    expect(t.lanes[0]).toMatchObject({ state: "future", starts_in_days: 9, days_left: 11, clipped_start: false, name_in_bar: false });
+  });
+
+  it("packs lanes that do not meet on one row and sends the rest to a second", () => {
+    const events = [
+      range("a", "promotion", "2096-12-02", "2096-12-04"),
+      range("b", "promotion", "2096-12-03", "2096-12-05"),
+      range("c", "promotion", "2097-01-25", "2097-01-28", { status: "upcoming" }),
+    ];
+    const t = buildUpcomingTimeline([DEC, JAN], events, TODAY);
+    const row = (k: string) => t.lanes.find((l) => l.key === k)!.row;
+    expect(row("a")).toBe(0);
+    expect(row("b")).toBe(1);
+    expect(t.lane_rows).toBe(2);
+  });
+
+  it("draws three lanes at most, ongoing first, and counts the rest", () => {
+    const events = [
+      range("f1", "promotion", "2096-12-20", "2096-12-22"),
+      range("f2", "promotion", "2096-12-21", "2096-12-23"),
+      range("o1", "promotion", "2096-12-01", "2096-12-31"),
+      range("f3", "promotion", "2096-12-24", "2096-12-26"),
+      range("f4", "promotion", "2096-12-27", "2096-12-28"),
+    ];
+    const t = buildUpcomingTimeline([DEC, JAN], events, TODAY);
+    expect(t.lanes.map((l) => l.key)).toEqual(["o1", "f1", "f2"]);
+    expect(t.more_lanes).toBe(2);
+    expect(t.lane_rows).toBeLessThanOrEqual(3);
+  });
+
+  it("draws a delivery lane only for a window of more than one day that is not late", () => {
+    const events = [
+      range("delivery|1", "delivery", "2096-12-26", "2097-01-04"),
+      range("delivery|2", "delivery", "2096-12-10", "2096-12-10"),
+      range("delivery|3", "delivery", "2096-11-28", "2096-12-01", { status: "late" }),
+    ];
+    const t = buildUpcomingTimeline([DEC, JAN], events, TODAY);
+    expect(t.lanes.map((l) => l.key)).toEqual(["delivery|1"]);
+    expect(t.lanes[0]).toMatchObject({ kind: "delivery", external: false, route_path: null, state: "future", clipped_start: false });
+  });
+
+  it("leaves an ended promotion and a range outside the ruler out, and clips the end", () => {
+    const events = [
+      range("done", "promotion", "2096-11-01", "2096-12-02", { status: "done" }),
+      range("past", "promotion", "2096-10-01", "2096-10-20"),
+      range("long", "promotion", "2096-12-20", "2097-03-01"),
+    ];
+    const t = buildUpcomingTimeline([DEC, JAN], events, TODAY);
+    expect(t.lanes.map((l) => l.key)).toEqual(["long"]);
+    expect(t.lanes[0]).toMatchObject({ clipped_end: true });
+    expect(t.lanes[0]!.left + t.lanes[0]!.width).toBeCloseTo(1, 3);
+    // No room after the bar: the end text goes before it.
+    expect(t.lanes[0]!.end_label).toBe("before");
+  });
+
+  it("keeps the ticks and draws no lane rows when no range is on the ruler", () => {
+    const t = buildUpcomingTimeline([DEC, JAN], [], TODAY);
+    expect(t.lanes).toEqual([]);
+    expect(t.lane_rows).toBe(0);
+    expect(t.more_lanes).toBe(0);
+    expect(t.ticks.length).toBeGreaterThan(0);
+  });
+});

@@ -48,6 +48,11 @@ export type DailyRunStep = {
   notices?: string[];
   /** The runner killed the step at its time limit (also `ok: false`). */
   timed_out?: boolean;
+  /**
+   * `log`: the step's atom declares its failure quiet (`ingest/src/runner/atoms.ts`): it is
+   * recorded and listed, and decides nothing else (no badge, no outage). Only on a failed step.
+   */
+  failure?: "log";
   /** The unit of the run's shape it ran in (`ingest_runs.units_json`); absent before the run shape. */
   unit?: string;
 };
@@ -101,6 +106,25 @@ export function staleDailyRunDays(lastSuccessAt: Date | null, nowYmd = chileCale
  */
 export function runStepsSucceeded(steps: readonly DailyRunStep[]): boolean {
   return steps.length > 0 && steps.every((s) => s.ok);
+}
+
+/** A failed step whose atom declares its failure quiet. */
+function isQuietFailure(step: DailyRunStep): boolean {
+  return !step.ok && step.failure === "log";
+}
+
+/** The failed steps that count: every failure but the quiet ones. */
+function loudFailures(steps: readonly DailyRunStep[]): DailyRunStep[] {
+  return steps.filter((s) => !s.ok && !isQuietFailure(s));
+}
+
+/**
+ * Whether a run counts as clean for what follows it: it ran steps and none failed except quiet
+ * ones. The badge rule, the outage it may start and the keys it resolves read this; the run's own
+ * title and status still say «failed» (`runStepsSucceeded`).
+ */
+export function runStepsLoudSucceeded(steps: readonly DailyRunStep[]): boolean {
+  return steps.length > 0 && loudFailures(steps).length === 0;
 }
 
 /** Names the failed steps that were killed at their time limit, or nothing. */
@@ -170,12 +194,15 @@ export function recordDailyRun(
   const ok = runStepsSucceeded(steps);
   const dryRun = opts.dryRun ?? false;
   const body = formatDailyRunBody(steps, opts.lastSuccessAt, opts.nowYmd);
-  const kind: "log" | "notification" = ok && runNoticeCount(steps) === 0 ? "log" : "notification";
   const jobId = opts.jobId ?? null;
+  // A run whose only failures are quiet ones is titled failed but is no outage: a keyless log (a
+  // notification, keyless, only for a notice), and it resolves the key like a clean run.
+  const quietOnly = !ok && runStepsLoudSucceeded(steps);
+  const kind: "log" | "notification" = (ok || quietOnly) && runNoticeCount(steps) === 0 ? "log" : "notification";
   const message_id = ok
     ? insertAppMessage(kind, DAILY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })
-    : insertAppMessage(kind, DAILY_POLL_FAILED_TITLE, body, { dryRun, conditionKey: NIGHTLY_RUN_CONDITION_KEY, jobId });
-  if (ok) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY, dryRun);
+    : insertAppMessage(kind, DAILY_POLL_FAILED_TITLE, body, { dryRun, conditionKey: quietOnly ? null : NIGHTLY_RUN_CONDITION_KEY, jobId });
+  if (ok || quietOnly) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY, dryRun);
   return { ok, message_id, kind, body };
 }
 
@@ -212,7 +239,9 @@ function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonl
  * file keeps the trace. A run with activity records a `log`. Failures always record; which of them
  * badge (`notification`, under the key {@link HOURLY_RUN_CONDITION_KEY}) is `hourlyFailureBadges`,
  * from `previous` (the poll before this one, `latestRecordedIngestRun`); the others are keyless
- * `log`s. Every clean poll resolves the key.
+ * `log`s. Every clean poll resolves the key. A quiet failure (`DailyRunStep.failure`) is listed and
+ * titles the poll failed, but never badges, never counts among the failed labels `previous` and the
+ * rule compare, and a poll whose only failures are quiet resolves the key like a clean one.
  *
  * The first success after a failed poll is recorded even when quiet, as a `log`, so the Activity
  * page shows the outage ended. A clean poll is never a notification.
@@ -230,14 +259,16 @@ export function recordHourlyEmailRun(
   const dryRun = opts.dryRun ?? false;
   const body = formatRunStepLines(steps).join("\n");
   const noticed = runNoticeCount(steps) > 0;
-  if (ok) resolveAppMessages(HOURLY_RUN_CONDITION_KEY, dryRun);
+  // A quiet failure (a step whose atom says so) is recorded in the body and the title but decides
+  // nothing: a poll with no other failure ends the outage the key reports, whichever steps are quiet.
+  if (runStepsLoudSucceeded(steps)) resolveAppMessages(HOURLY_RUN_CONDITION_KEY, dryRun);
   const endsOutage = ok && opts.previous != null && !opts.previous.succeeded;
   if (ok && !opts.activity && !endsOutage && !noticed) {
     return { ok, recorded: false, message_id: null, kind: null, body, notice_message_id: null };
   }
-  const failedLabels = [...new Set(steps.filter((s) => !s.ok).map((s) => s.label))];
+  const failedLabels = [...new Set(loudFailures(steps).map((s) => s.label))];
   const kind: "log" | "notification" =
-    !ok && hourlyFailureBadges(opts.previous, failedLabels, opts.nowYmd ?? chileCalendarTodayYmd()) ? "notification" : "log";
+    !ok && failedLabels.length > 0 && hourlyFailureBadges(opts.previous, failedLabels, opts.nowYmd ?? chileCalendarTodayYmd()) ? "notification" : "log";
   const jobId = opts.jobId ?? null;
   const message_id = ok
     ? insertAppMessage(kind, HOURLY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })

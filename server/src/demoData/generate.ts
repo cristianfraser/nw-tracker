@@ -43,6 +43,7 @@ import { afpDisplayThroughDay, buildAfpDisplayRowsForFund, upsertAfpDisplayRows 
 import { officialPensionFundUnits } from "../spAfpFundUnits.js";
 import { loadUfLookup, ufImpliedIpcVariationPct, writeOfficialIpcMonths } from "../siiOfficialIpc.js";
 import { applyBankAccountStatements } from "../bankAccountStatementsApply.js";
+import { applyCardPromotions } from "../cardPromotions/cardPromotionsApply.js";
 import { applyBankAccountMovements } from "../bankAccountMovementsApply.js";
 import { applyCanonicalCardStatements } from "../ccParsedStatementsApply.js";
 import { importCcListingLines } from "../accountImports.js";
@@ -889,6 +890,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   writeGroceryReceipts(ledger, market);
   // The US job held today, declared as an income regime: the month's pays to come are expected income.
   declareDemoIncomeRegime(person, today);
+  writeDemoCardPromotion(today);
   seedNavTree();
   applyColors(ids);
 
@@ -896,6 +898,28 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   // Last: the history reads the finished ledger (the bank checks state what it holds).
   writeIngestHistory(ledger, ids, person, today);
   return report;
+}
+
+/**
+ * One synthetic «cuotas sin interés en todo» promotion running today (started six days ago, ends in
+ * 25), written through the real `card.promotions` apply, so the demo's and the Vitest person's
+ * calendar show a range.
+ */
+function writeDemoCardPromotion(today: Ymd): void {
+  const from = addDays(today, -6);
+  applyCardPromotions({
+    issuer: "santander",
+    // The morning of its first day (12:00 UTC is that Chile day in either offset).
+    read_at: `${from}T12:00:00Z`,
+    source_url: "https://banco.example/promos/todo",
+    promo: {
+      title: "3 CUOTAS SIN INTERÉS EN TODO",
+      installments: 3,
+      valid_from: from,
+      valid_until: addDays(today, 25),
+      raw_text: "Válido del día de inicio al término de la promoción (demo)",
+    },
+  });
 }
 
 /** Steps 3–6b: the life ledger and everything written from it, for one pass. */

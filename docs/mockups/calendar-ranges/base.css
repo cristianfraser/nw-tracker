@@ -1,0 +1,58 @@
+/* Shared base for the calendar-range mockups: the app's own tokens (client/src/styles/tokens.css)
+   and the page scaffold. Each mockup links this file
+   and adds its own <style>. The app is dark only. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --surface: #141a22;
+  --surface2: #1c2430;
+  --border: #2a3544;
+  --text: #e8edf4;
+  --muted: #8b98a8;
+  --accent: #3d9cf9;
+  --accent-dim: #2563a8;
+  --positive: #34d399;
+  --negative: #f87171;
+  --estimate: #f59e0b;
+  --font-size-card-label: 0.75rem;
+  --font-size-card-meta: 0.72rem;
+  --font-size-caption: 0.78rem;
+  --font-size-prose-sm: 0.8rem;
+  --font-size-table: 0.82rem;
+  --font-size-ui: 0.9rem;
+  --font-size-section-title: 1.05rem;
+  --card-radius: 5px;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--font-size-ui);
+  line-height: 1.4;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* Page scaffold: a title, a one-line idea, then the tile at each width side by side. */
+.mock-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.25rem; }
+.mock-idea { color: var(--muted); font-size: var(--font-size-prose-sm); margin: 0 0 1.25rem; max-width: 60rem; }
+.mock-stage { display: flex; flex-wrap: wrap; gap: 2rem; align-items: flex-start; }
+.mock-frame-label { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0 0 0.4rem; }
+
+/* The tile as the dashboard draws it: no card chrome, a heading and the list. `container-type`
+   so a mockup can use the app's own breakpoints (34rem: tighter rows; 450px: display unit only). */
+.tile { container-type: inline-size; }
+.tile--rail { width: 26rem; }      /* the big-desktop rail */
+.tile--wide { width: 44rem; }      /* a wide dashboard column */
+.tile--phone { width: 21.5rem; }   /* a phone, inside the page margins */
+.tile h2 { font-size: var(--font-size-section-title); font-weight: 600; margin: 0 0 0.5rem; }
+

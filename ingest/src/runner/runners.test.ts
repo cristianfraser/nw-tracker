@@ -230,6 +230,7 @@ describe("runHourlyPoll", () => {
       "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
+      "fetch:santander-promos",
     ]);
     expect(notes).toContain("=== inbox pipeline (skipped — nothing new staged)");
     expect(notes).toContain("=== Follow utility bills (skipped — no bank lines landed this hour)");
@@ -254,6 +255,7 @@ describe("runHourlyPoll", () => {
       "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
+      "fetch:santander-promos",
     ]);
     expect(x.steps.map((s) => s.label)).toEqual(expect.arrayContaining(["Pair transfer notices", "Follow utility bills"]));
   });
@@ -329,7 +331,7 @@ describe("runHourlyPoll", () => {
     const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 0 } });
     const posted = { mode: "posted" as const, reason: "receipt for cuota 13, not in the ledger" };
     expect((await runHourlyPoll(quiet.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(false);
-    expect(quiet.calls.slice(-5)).toEqual(["import:metlife-receipts", "import:shipment-mails", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply"]);
+    expect(quiet.calls.slice(-6)).toEqual(["import:metlife-receipts", "import:shipment-mails", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply", "fetch:santander-promos"]);
     expect(quiet.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
     const wrote = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 1, staged: 0 } });
     expect((await runHourlyPoll(wrote.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(true);
@@ -367,6 +369,7 @@ describe("runHourlyPoll", () => {
       "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
+      "fetch:santander-promos",
     ]);
   });
 
@@ -397,6 +400,7 @@ describe("runHourlyPoll", () => {
       "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
+      "fetch:santander-promos",
     ]);
   });
 
@@ -487,6 +491,7 @@ describe("runHourlyPoll — Lider BCI", () => {
       "import:shipment-mails",
       "track:shipments",
       "import:fintual-wallet --apply",
+      "fetch:santander-promos",
     ]);
   });
 

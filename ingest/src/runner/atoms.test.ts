@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ALL_ATOMS, ATOMS, type Poll } from "./atoms.js";
+import { ALL_ATOMS, ATOMS, atomCommand, type Poll } from "./atoms.js";
+import { exclusiveLockKey } from "./lanes.js";
 
 const scripts = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")).scripts as Record<string, string>;
 
@@ -22,6 +23,14 @@ describe("the atom registry", () => {
     }
     expect(labels.length).toBeGreaterThan(0);
     expect(labels.filter((l, i) => labels.indexOf(l) !== i)).toEqual([]);
+  });
+
+  it("makes the promotions read quiet: its command carries the failure kind, no other atom's does", () => {
+    expect(atomCommand(ATOMS.santanderPromos, "run").failure).toBe("log");
+    expect(atomCommand(ATOMS.santanderPromos, "dry").args).toEqual(["--dry-run"]);
+    expect(ALL_ATOMS.filter((a) => a.failure).map((a) => a.id)).toEqual(["santander-promos"]);
+    // A browser window: it queues behind the bank sessions for the shared lock.
+    expect(exclusiveLockKey(ATOMS.santanderPromos.resource, false)).toBe(exclusiveLockKey(ATOMS.liderSession.resource, false));
   });
 
   it("keeps the time limit of each class of step", () => {

@@ -22,6 +22,8 @@
  *   of the line that paid it — so a payment stays on the calendar after it leaves «Próximos pagos»;
  * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`);
  * - deliveries: `deliveryEvents`, from `listOpenShipments` (`shipments.ts`): never money;
+ * - promotions (`promotionEvents`, `card_promotions`): a bank's «cuotas sin interés en todo» range,
+ *   never money, kept in the month in progress once ended;
  * - what happened (docs/calendar-plan.md §2.8, status `done`, the month in progress through today):
  *   each delivered shipment on the day it arrived (`deliveredEvents`), each card close
  *   (`closedFacturacionEvents`), each salary on the day its net landed (`receivedSalaryEvents`), each
@@ -41,6 +43,7 @@ import { cardStoppedBilling } from "../cards/lifecycle.js";
 import { getAccountColorRgb, placeColorRgb, recurringPaymentColorRgb } from "../chartColorRgb.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { openAndLatestClosedFacturacion } from "../dashboardCcUpcomingPayments.js";
+import { chileWallClockAt } from "../chileDate.js";
 import { db } from "../db.js";
 import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
@@ -66,8 +69,10 @@ import {
  * An event as built, before the display unit: the served event without `amount_in_unit`, plus what
  * a card payment owes per currency (the unit converts each currency on its own, as «Próximos pagos» does).
  */
-export type CalendarEvent = Omit<CalendarEventDto, "amount_in_unit"> & {
+export type CalendarEvent = Omit<CalendarEventDto, "amount_in_unit" | "date_to" | "ongoing"> & {
   owed_by_currency: Record<string, number> | null;
+  /** A range's last day; unset = a one-day event (`calendarEventsInUnit` states `date_to` and `ongoing`). */
+  range_to?: string;
 };
 
 /** The days the calendar covers: `from` and `to` inclusive (YYYY-MM-DD). */
@@ -475,11 +480,74 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
     // Past its last informed day with nothing closing it: late (a range is due through its last day).
     status: s.date_to < today ? "late" : statusOfDate(s.date_from < today ? today : s.date_from, today),
     name: s.store_name,
-    detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.date_to, status: s.status },
+    detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: s.status },
+    range_to: s.date_to,
     route_path: null,
     color_rgb: null,
     source: { type: "shipment", ref: String(s.id) },
   };
+}
+
+type PromotionRow = {
+  id: number;
+  issuer: "santander";
+  source_url: string;
+  title: string;
+  installments: number;
+  valid_from: string | null;
+  valid_until: string;
+  first_seen_at: string;
+};
+
+const promotionRowsStmt = db.prepare<[], PromotionRow>(
+  `SELECT id, issuer, source_url, title, installments, valid_from, valid_until, first_seen_at FROM card_promotions ORDER BY id DESC`
+);
+
+/**
+ * The bank's promotions overlapping the range (`card_promotions`, docs/santander-promos-calendar-plan.md
+ * §3–4), kind `promotion`: a range from its first day (`valid_from`, else the Chile day it was first
+ * seen) through `valid_until`, direction none, no amount, in no total, linking to the bank's page.
+ * Rows of one page whose ranges overlap are one promotion (an extension read in place is a second
+ * row): only the newest by id shows. A running or coming promotion reads `upcoming`/`today`/`tomorrow`
+ * (an ongoing one `today`), an ended one `done` (it stays in the month in progress). The date is
+ * `fixed` when the page stated the first day, `estimated` when it is the day it was first seen.
+ */
+export function promotionEvents(today: string, range: CalendarRange): CalendarEvent[] {
+  const rows = promotionRowsStmt.all().map((r) => ({
+    r,
+    from: r.valid_from ?? chileWallClockAt(new Date(r.first_seen_at)).ymd,
+  }));
+  const kept: typeof rows = [];
+  for (const row of rows) {
+    if (row.from > row.r.valid_until) {
+      throw new Error(`calendar: promotion ${row.r.id} was first seen on ${row.from}, after it ended on ${row.r.valid_until}`);
+    }
+    // Newest first: an older row of the same page overlapping a kept one is the same promotion.
+    const overlaps = kept.some((k) => k.r.source_url === row.r.source_url && k.from <= row.r.valid_until && row.from <= k.r.valid_until);
+    if (!overlaps) kept.push(row);
+  }
+  return kept
+    .filter((k) => k.from <= range.to && k.r.valid_until >= range.from)
+    .map(({ r, from }) => ({
+      key: `promotion:${r.id}`,
+      kind: "promotion" as const,
+      date: from,
+      range_to: r.valid_until,
+      date_kind: "on" as const,
+      date_certainty: r.valid_from == null ? ("estimated" as const) : ("fixed" as const),
+      direction: "none" as const,
+      amount: null,
+      owed_by_currency: null,
+      amount_certainty: null,
+      counts_in_totals: false,
+      status: r.valid_until < today ? ("done" as const) : statusOfDate(from < today ? today : from, today),
+      name: r.title,
+      detail: { kind: "promotion" as const, issuer: r.issuer, installments: r.installments },
+      route_path: r.source_url,
+      color_rgb: null,
+      source: { type: "card_promotion" as const, ref: String(r.id) },
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
 }
 
 /** A payment made, on its day: money that left, stated by a document, never in the totals still to pay. */
@@ -665,7 +733,7 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
       amount: null,
       amount_certainty: null,
       name: s.store_name,
-      detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, date_to: s.delivered_on, status: "delivered" },
+      detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: "delivered" },
       route_path: null,
       color_rgb: null,
       source: { type: "shipment", ref: String(s.id) },
@@ -837,6 +905,7 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
   events.push(...salary.events);
   events.push(...pendingArrivalEvents(today, range));
   events.push(...deliveryEvents(today, range));
+  events.push(...promotionEvents(today, range));
   events.push(...deliveredEvents(today, range));
   events.push(...closedFacturacionEvents(today, range));
   events.push(...receivedSalaryEvents(today, range));

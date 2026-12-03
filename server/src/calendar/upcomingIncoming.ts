@@ -10,15 +10,17 @@
  *
  * The same way each month lists its `notes`: the calendar's card closes (`cardCloseEvents`, the bill
  * so far) and deliveries (`deliveryEvents`; a late one sits in the current month on the day it was
- * due, first, as an overdue payment does), neither in the month's total. The tile's rows beyond its payments are the calendar's
+ * due, first, as an overdue payment does), neither in the month's total. The block's `timeline` (the ruler above
+ * the lists, `upcomingTimeline.ts`) is built here from the merged months and the calendar's range events. The tile's rows beyond its payments are the calendar's
  * events, picked by kind here, so a kind the tile shows cannot read differently on the two.
  */
 import type { CalendarEventDto, UpcomingIncomingDto, UpcomingNoteDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
 import type { CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
-import { cardCloseEvents, deliveryEvents, pendingArrivalEvents, salaryEvents, type CalendarEvent } from "./calendarEvents.js";
+import { cardCloseEvents, deliveryEvents, pendingArrivalEvents, promotionEvents, salaryEvents, type CalendarEvent } from "./calendarEvents.js";
 import { calendarEventsInUnit, compareCalendarEvents } from "./calendarPayload.js";
+import { buildUpcomingTimeline } from "./upcomingTimeline.js";
 
 export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, unit: CurrencyCode): UpcomingPaymentsDto {
   const currentMonth = today.slice(0, 7);
@@ -28,11 +30,8 @@ export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, 
     (e) => e.amount != null
   );
   const byMonth = groupByMonth(calendarEventsInUnit(events, unit, today), today, lastMonth);
-  const notesByMonth = groupByMonth(
-    calendarEventsInUnit([...cardCloseEvents(today, range), ...deliveryEvents(today, range)], unit, today),
-    today,
-    lastMonth
-  );
+  const deliveries = deliveryEvents(today, range);
+  const notesByMonth = groupByMonth(calendarEventsInUnit([...cardCloseEvents(today, range), ...deliveries], unit, today), today, lastMonth);
   const incomingOf = (month: string): UpcomingIncomingDto[] =>
     (byMonth.get(month) ?? []).sort(compareCalendarEvents).map(incomingDto);
   const notesOf = (month: string): UpcomingNoteDto[] =>
@@ -50,7 +49,9 @@ export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, 
     }
   }
   months.sort((a, b) => a.pay_month.localeCompare(b.pay_month));
-  return { ...block, months };
+  // The ruler's ranges are the calendar's own events: the bank's promotions and the delivery windows.
+  const rangeEvents = calendarEventsInUnit([...promotionEvents(today, range), ...deliveries], unit, today);
+  return { ...block, months, timeline: buildUpcomingTimeline(months, rangeEvents, today) };
 }
 
 /** Events by the tile's month: a late one, or one past its day (a delivery), in the current month. */
@@ -73,7 +74,7 @@ function noteDto(e: CalendarEventDto, today: string): UpcomingNoteDto {
   if (e.kind !== "card_close" && e.kind !== "delivery") throw new Error(`upcoming notes: event ${e.key} is a ${e.kind}`);
   if (e.status === "late") {
     if (e.detail?.kind !== "delivery") throw new Error(`upcoming notes: late event ${e.key} is not a delivery`);
-    return { ...e, kind: e.kind, date: e.detail.date_to };
+    return { ...e, kind: e.kind, date: e.date_to };
   }
   return { ...e, kind: e.kind, date: e.date < today ? today : e.date };
 }

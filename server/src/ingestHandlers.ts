@@ -40,6 +40,7 @@ import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
+import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyUtilityBills } from "./utilityBillsApply.js";
 import {
   applyCardUnbilledMovements,
@@ -215,6 +216,7 @@ const HANDLERS: IngestHandlerMap = {
   "utility.bill": { apply: ({ payload }) => ({ details: applyUtilityBills(payload) }) },
   "purchase.shipments": { apply: ({ payload, envelope }) => applyPurchaseShipments(payload, envelope.source.ref) },
   "shipment.tracking": { apply: ({ payload }) => ({ details: applyShipmentTracking(payload) }) },
+  "card.promotions": { apply: ({ payload }) => ({ details: applyCardPromotions(payload) }) },
   "card.unbilled_movements": {
     apply: ({ payload, envelope }) => ({ details: cardUnbilledDetails(applyCardUnbilledMovements(payload, envelope.source.ref)) }),
   },

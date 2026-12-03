@@ -64,6 +64,8 @@ export type Atom<F extends Record<string, AtomForm> = Record<string, AtomForm>> 
   timeoutMs: number;
   needs: readonly AtomNeed[];
   provides: readonly AtomNeed[];
+  /** `log`: a failure of this atom's steps is logged, never badged (a read nobody needs told it failed). */
+  failure?: "log";
   forms: F;
 };
 
@@ -74,6 +76,7 @@ type Spec = {
   timeoutMs?: number;
   needs?: readonly AtomNeed[];
   provides?: readonly AtomNeed[];
+  failure?: "log";
 };
 
 function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): Atom<F> {
@@ -84,6 +87,7 @@ function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): A
     timeoutMs: spec.timeoutMs ?? DEFAULT_STEP_TIMEOUT_MS,
     needs: spec.needs ?? [],
     provides: spec.provides ?? [],
+    ...(spec.failure ? { failure: spec.failure } : {}),
     forms,
   };
 }
@@ -288,6 +292,11 @@ export const ATOMS = {
   afc: defineAtom({ id: "afc", script: "fetch:afc", resource: "portal:afc", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["cartola-mail"] }, {
     apply: form(DAILY, "AFC (apply)", "--apply"),
   }),
+  /**
+   * The bank's «cuotas sin interés en todo» page, read in a real Chrome window of its own profile
+   * (docs/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
+   */
+  santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, "Santander promotions")),
   /** Extra argument after the form's: `--unless-read=<period>`. */
   bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
     run: form(DAILY, "fetch Buk payslips"),
@@ -314,7 +323,7 @@ export const ALL_ATOMS: readonly Atom[] = Object.values(ATOMS);
 
 /** The command of an atom's form, with arguments a gate adds (`--expect=<period>`) after the form's. */
 export function atomCommand<F extends Record<string, AtomForm>, K extends keyof F & string>(atom: Atom<F>, formName: K, ...extra: string[]): IngestCommand {
-  return { script: atom.script, args: [...atom.forms[formName]!.args, ...extra], timeoutMs: atom.timeoutMs, resource: atom.resource };
+  return { script: atom.script, args: [...atom.forms[formName]!.args, ...extra], timeoutMs: atom.timeoutMs, resource: atom.resource, ...(atom.failure ? { failure: atom.failure } : {}) };
 }
 
 /** Run one atom as a step under its form's label. */

@@ -1,0 +1,212 @@
+/**
+ * The ruler above the home tile's month lists (docs/santander-promos-calendar-plan.md §4, direction
+ * C): the lists' two months as one row of days, every dated row a tick and every range (a bank
+ * promotion, a delivery window of more than a day that is not late) a bar in a lane. Built here, whole:
+ * positions are fractions of the ruler's width, tick heights are ratios of the busiest day, lanes are
+ * packed into rows and clipped to the ruler, so the client only draws (GUIDELINES: the server computes
+ * display shapes). Pure — the block's months and the range events come in — so the tile and its tests
+ * share one builder; the ranges are the calendar's own events (`promotionEvents`, `deliveryEvents`).
+ */
+import type { CalendarEventDto, UpcomingPaymentsDto, UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto } from "nw-tracker-contracts/dto";
+import { addCalendarMonths, daysBetweenIso, isoWeekdayOf, monthEndUtcYmd } from "nw-tracker-contracts";
+
+/** Lanes drawn; the rest is a count that links to the calendar. */
+export const UPCOMING_TIMELINE_MAX_LANES = 3;
+/** A bar at least this wide (of the ruler) carries the range's name itself. */
+const NAME_IN_BAR_MIN_WIDTH = 0.4;
+/** Room (of the ruler's width) an end text needs after a bar: the end alone, or the name with it. */
+const END_ROOM = 0.28;
+const NAME_AND_END_ROOM = 0.4;
+/** Day-of-month marks on the axis. */
+const AXIS_DAYS = [1, 8, 15, 22] as const;
+
+const TICK_KIND_ORDER: Record<UpcomingTimelineTickDto["kind"], number> = { payment: 0, incoming: 1, close: 2, delivery: 3 };
+
+/** A fraction at four decimals: enough for a ruler of a few hundred pixels, small in the payload. */
+function fraction(n: number): number {
+  return Math.round(n * 10000) / 10000;
+}
+
+type Month = UpcomingPaymentsDto["months"][number];
+
+/** A row of the month lists as a tick draws it. */
+type TickSource = {
+  date: string;
+  kind: UpcomingTimelineTickDto["kind"];
+  key: string;
+  amount: number | null;
+  soon: "today" | "tomorrow" | null;
+  late: boolean;
+};
+
+function tickSources(month: Month): TickSource[] {
+  const out: TickSource[] = [];
+  for (const it of month.items) {
+    out.push({ date: it.due_iso, kind: "payment", key: it.key, amount: it.amount_in_unit, soon: it.due_soon, late: it.overdue });
+  }
+  for (const it of month.incoming) {
+    out.push({
+      date: it.date,
+      kind: "incoming",
+      key: it.key,
+      amount: it.amount_in_unit,
+      soon: it.status === "today" || it.status === "tomorrow" ? it.status : null,
+      late: it.status === "late",
+    });
+  }
+  for (const it of month.notes) {
+    out.push({
+      date: it.date,
+      kind: it.kind === "card_close" ? "close" : "delivery",
+      key: it.key,
+      amount: null,
+      soon: it.status === "today" || it.status === "tomorrow" ? it.status : null,
+      late: it.status === "late",
+    });
+  }
+  return out;
+}
+
+/**
+ * The ranges the ruler draws: a promotion still valid or coming, a delivery window longer than a day
+ * while it is not late. An ended promotion, a late delivery and a one-day delivery are not lanes.
+ */
+function isLaneEvent(e: CalendarEventDto): boolean {
+  if (e.kind === "promotion") return e.status !== "done";
+  if (e.kind === "delivery") return e.date_to > e.date && e.status !== "late";
+  return false;
+}
+
+export function buildUpcomingTimeline(months: UpcomingPaymentsDto["months"], rangeEvents: readonly CalendarEventDto[], today: string): UpcomingTimelineDto {
+  // The ruler is always this month and the next (the lists' first two months as a rule: the block
+  // lists only months with items, so a quiet month must not shift the ruler or stretch it over a gap).
+  const firstMonth = today.slice(0, 7);
+  const lastMonth = addCalendarMonths(firstMonth, 1);
+  const first = `${firstMonth}-01`;
+  const last = monthEndUtcYmd(lastMonth);
+  const days = daysBetweenIso(first, last) + 1;
+  const index = (ymd: string): number => daysBetweenIso(first, ymd);
+  const clampedIndex = (ymd: string): number => Math.min(Math.max(index(ymd), 0), days - 1);
+  const atOf = (i: number): number => fraction((i + 0.5) / days);
+
+  const rulerMonths: UpcomingTimelineDto["months"] = [];
+  const axis: UpcomingTimelineDto["axis"] = [];
+  for (let m = firstMonth; m <= lastMonth; m = addCalendarMonths(m, 1)) {
+    const start = index(`${m}-01`);
+    const width = daysBetweenIso(`${m}-01`, monthEndUtcYmd(m)) + 1;
+    rulerMonths.push({ month: m, left: fraction(start / days), width: fraction(width / days) });
+    for (const d of AXIS_DAYS) axis.push({ date: `${m}-${String(d).padStart(2, "0")}`, at: atOf(start + d - 1) });
+  }
+
+  // Saturday and Sunday together are one run.
+  const weekends: UpcomingTimelineDto["weekends"] = [];
+  for (let i = 0; i < days; ) {
+    const weekday = isoWeekdayOf(first) + i;
+    const wd = ((weekday - 1) % 7) + 1;
+    if (wd === 6 || wd === 7) {
+      const runLength = wd === 6 ? Math.min(2, days - i) : 1;
+      weekends.push({ left: fraction(i / days), width: fraction(runLength / days) });
+      i += runLength;
+    } else {
+      i += 1;
+    }
+  }
+
+  // Ticks: what a day holds of one kind. Only rows of the months the ruler covers; a row dated before
+  // the ruler (overdue, late) sits on its first day.
+  const sources = months
+    .filter((m) => m.pay_month >= firstMonth && m.pay_month <= lastMonth)
+    .flatMap(tickSources)
+    .filter((s) => s.date <= last)
+    .map((s) => ({ ...s, date: s.date < first ? first : s.date }));
+  const byTick = new Map<string, TickSource[]>();
+  for (const s of sources) {
+    const k = `${s.date}|${s.kind}`;
+    byTick.set(k, [...(byTick.get(k) ?? []), s]);
+  }
+  const paymentTotals = [...byTick.values()].filter((g) => g[0]!.kind === "payment").map((g) => g.reduce((sum, s) => sum + (s.amount ?? 0), 0));
+  const busiest = Math.max(0, ...paymentTotals);
+  const ordered = [...byTick.values()].sort((a, b) => a[0]!.date.localeCompare(b[0]!.date) || TICK_KIND_ORDER[a[0]!.kind] - TICK_KIND_ORDER[b[0]!.kind]);
+  const stackOfDay = new Map<string, number>();
+  const ticks: UpcomingTimelineTickDto[] = ordered.map((group) => {
+    const { date, kind } = group[0]!;
+    const sum = group.reduce((acc, s) => acc + (s.amount ?? 0), 0);
+    const stack = stackOfDay.get(date) ?? 0;
+    stackOfDay.set(date, stack + 1);
+    return {
+      date,
+      kind,
+      at: atOf(index(date)),
+      ratio: kind === "payment" ? (busiest > 0 ? fraction(sum / busiest) : 0) : null,
+      amount_in_unit: kind === "payment" || kind === "incoming" ? sum : null,
+      row_keys: group.map((s) => s.key),
+      stack,
+      soon: group.some((s) => s.soon === "today") ? "today" : group.some((s) => s.soon === "tomorrow") ? "tomorrow" : null,
+      late: group.some((s) => s.late),
+    };
+  });
+
+  // Lanes: ongoing first, then by first day. Three at most; the rest is a count.
+  const candidates = rangeEvents
+    .filter(isLaneEvent)
+    .filter((e) => e.date <= last && e.date_to >= first)
+    .sort((a, b) => Number(a.date > today) - Number(b.date > today) || a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+  const drawn = candidates.slice(0, UPCOMING_TIMELINE_MAX_LANES);
+  const rowEnds: { from: number; to: number }[][] = [];
+  const lanes: UpcomingTimelineLaneDto[] = drawn.map((e) => {
+    const start = clampedIndex(e.date);
+    const end = clampedIndex(e.date_to);
+    const left = start / days;
+    const width = (end - start + 1) / days;
+    const nameInBar = width >= NAME_IN_BAR_MIN_WIDTH;
+    const needed = nameInBar ? END_ROOM : NAME_AND_END_ROOM;
+    const roomAfter = 1 - (left + width);
+    const endLabel: UpcomingTimelineLaneDto["end_label"] = roomAfter >= needed ? "after" : left >= needed ? "before" : "inside";
+    // The span the bar and its text take, for packing lanes into rows.
+    const span = {
+      from: endLabel === "before" ? left - needed : left,
+      to: endLabel === "after" ? left + width + needed : left + width,
+    };
+    let row = rowEnds.findIndex((taken) => taken.every((t) => span.to <= t.from || span.from >= t.to));
+    if (row < 0) {
+      rowEnds.push([]);
+      row = rowEnds.length - 1;
+    }
+    rowEnds[row]!.push(span);
+    const started = e.date <= today;
+    return {
+      key: e.key,
+      kind: e.kind as "promotion" | "delivery",
+      name: e.name,
+      state: started ? "ongoing" : "future",
+      date: e.date,
+      date_to: e.date_to,
+      left: fraction(left),
+      width: fraction(width),
+      clipped_start: e.date < first,
+      clipped_end: e.date_to > last,
+      row,
+      days_left: daysBetweenIso(today, e.date_to),
+      starts_in_days: started ? null : daysBetweenIso(today, e.date),
+      name_in_bar: nameInBar,
+      end_label: endLabel,
+      route_path: e.route_path,
+      external: e.route_path != null && /^https?:\/\//.test(e.route_path),
+    };
+  });
+
+  return {
+    first,
+    last,
+    days,
+    today,
+    today_at: today >= first && today <= last ? atOf(index(today)) : null,
+    months: rulerMonths,
+    weekends,
+    axis,
+    ticks,
+    lanes,
+    lane_rows: rowEnds.length,
+    more_lanes: candidates.length - drawn.length,
+  };
+}

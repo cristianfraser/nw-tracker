@@ -118,4 +118,19 @@ describe("recorded ingest runs", () => {
     // 2099-03-01T01:10Z is 2099-02-28 22:10 in Chile: four Chile days before 2099-03-04.
     expect(body).toContain("Last successful run was 4 day(s) ago");
   });
+
+  it("reads a quiet failure as no failure: the previous poll is clean and names no failed label", () => {
+    floor();
+    const quiet: DailyRunStep = { label: "Santander promotions", ok: false, failure: "log", problems: ["wall"] };
+    const poll = run("hourly", "2099-04-01T01:30:00.000Z", { status: "failed", exit_code: 1, steps: [{ label: "fetch", ok: true }, quiet] });
+    recordIngestRunMessage(ingestRunById(poll)!, { nowYmd: "2099-03-31" });
+    expect(latestRecordedIngestRun("hourly")).toMatchObject({ succeeded: true, failedLabels: [] });
+    // The poll after it, failing for real, starts an outage again (it badges), whatever the quiet step did.
+    const next = run("hourly", "2099-04-01T02:30:00.000Z", { status: "failed", exit_code: 1, steps: [{ label: "fetch", ok: false }, quiet] });
+    recordIngestRunMessage(ingestRunById(next)!, { nowYmd: "2099-03-31" });
+    expect(messagesSince()).toEqual([
+      { kind: "log", title: "Hourly poll failed" },
+      { kind: "notification", title: "Hourly poll failed" },
+    ]);
+  });
 });

@@ -47,6 +47,12 @@ describe("runStepRecord", () => {
     expect(killed).toMatchObject({ label: "fetch Santander", ok: false, timed_out: true, problems: ["timed out after 10 min", "login"] });
     expect("timed_out" in runStepRecord("x", false, 1, {})).toBe(false);
   });
+
+  it("carries a quiet failure on a failed step only", () => {
+    expect(runStepRecord("Santander promotions", false, 3, { problems: ["wall"] }, null, true)).toMatchObject({ ok: false, failure: "log" });
+    expect("failure" in runStepRecord("Santander promotions", true, 3, {}, null, true)).toBe(false);
+    expect("failure" in runStepRecord("fetch", false, 3, {})).toBe(false);
+  });
 });
 
 describe("processStepRunner", () => {

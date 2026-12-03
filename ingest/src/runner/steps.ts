@@ -42,6 +42,8 @@ export type IngestCommand = {
   timeoutMs: number;
   /** What the step holds while it runs (its atom's): the lanes take the exclusive ones in turn (`lanes.ts`). */
   resource?: AtomResource;
+  /** `log`: this step's failure is quiet (its atom's): recorded in the run's log, never badged (`dailyRunLog.ts`). */
+  failure?: "log";
 };
 
 /** The exit status recorded for a step the runner killed at its time limit (the `timeout` command's). */
@@ -85,7 +87,8 @@ export function runStepRecord(
   ok: boolean,
   seconds: number,
   result: StepResult,
-  timedOutAfterMs: number | null = null
+  timedOutAfterMs: number | null = null,
+  quietFailure = false
 ): IngestRunStep {
   const line = (text: string) => text.slice(0, INGEST_RUN_STEP_LINE_MAX);
   // The line that says why a killed step ended comes before what the step itself reported.
@@ -106,6 +109,8 @@ export function runStepRecord(
     ...(problems.length > 0 ? { problems } : {}),
     ...(notices.length > 0 ? { notices } : {}),
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),
+    // Only on a failed step: a report where the step passed is the same as before the field.
+    ...(!ok && quietFailure ? { failure: "log" as const } : {}),
   };
 }
 
@@ -255,7 +260,7 @@ export function processStepRunner(opts: {
         write(outcomeLine);
       }
       const result = readStepResult(resultFile);
-      const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null);
+      const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null, command.failure === "log");
       steps.push(record);
       fs.rmSync(resultFile, { force: true });
       return { ok, code, timedOut, result, record };

@@ -581,6 +581,29 @@
   },
   "dashboard": {
     "ccUpcoming": {
+      "timeline": {
+        "ariaLabel": "The next two months on a ruler: payments, money coming in, closes, deliveries and ranges",
+        "today": "Today {{date}}",
+        "until": "until {{date}}",
+        "daysLeft": "{{n}} d left",
+        "endsToday": "ends today",
+        "startsIn": "starts in {{n}} d",
+        "more": "+{{n}} more",
+        "moreHint": "{{n}} more ranges on the calendar",
+        "legend": {
+          "payment": "payment (height = amount)",
+          "incoming": "income",
+          "close": "close",
+          "delivery": "delivery",
+          "weekend": "weekend"
+        },
+        "kind": {
+          "payment": "Payments",
+          "incoming": "Income",
+          "close": "Close",
+          "delivery": "Delivery"
+        }
+      },
       "title": "Upcoming",
       "empty": "Nothing due in the coming months.",
       "partlyPaidHint": "Still owed after the payments and credits since the close. The facturación billed {{amount}}.",
@@ -740,7 +763,22 @@
       "arrival": "On its way",
       "delivery": "Delivery",
       "holiday": "Holiday",
-      "document": "Document"
+      "document": "Document",
+      "promotion": "Promotion"
+    },
+    "issuers": {
+      "santander": "Santander"
+    },
+    "range": {
+      "starts": "starts",
+      "since": "since {{date}}",
+      "lastDay": "last day",
+      "until": "until {{date}}",
+      "ended": "ended",
+      "short": {
+        "promotion": "Promo",
+        "delivery": "Delivery"
+      }
     },
     "delivery": {
       "was": "was {{date}}",

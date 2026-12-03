@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Calendario · rangos en el tile</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  nav { display:flex; gap:1rem; flex-wrap:wrap; margin:0 0 1.5rem; font-size:var(--font-size-prose-sm); }
+  nav a { color: var(--accent); }
+  section { margin: 0 0 2.5rem; }
+  iframe { width: 100%; height: 1150px; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--bg); }
+</style></head><body>
+<h1 class="mock-title">Rangos en el tile «Calendario»: 4 direcciones</h1>
+<p class="mock-idea">A y B son agregados al tile de hoy; C y D lo rehacen. Mismos datos sintéticos en todas (hoy = 2026-12-03).</p>
+<nav><a href="#a">A · Líneas dentro del mes</a><a href="#b">B · Franja «Vigente»</a><a href="#c">C · Línea de tiempo</a><a href="#d">D · Agenda con rieles</a></nav>
+<section id="a"><iframe src="a-in-month-lines.html"></iframe></section>
+<section id="b"><iframe src="b-vigente-strip.html"></iframe></section>
+<section id="c"><iframe src="c-timeline-ruler.html"></iframe></section>
+<section id="d"><iframe src="d-agenda-rails.html"></iframe></section>
+</body></html>

@@ -192,6 +192,13 @@ export const ingestRunStepSchema = z
      * did not time out, so an older server still parses the report.
      */
     timed_out: z.literal(true).optional(),
+    /**
+     * `log`: the step's atom declares its failure quiet (a read the user does not need to be told
+     * failed: the bank's promotions page). Only on a failed step, so an older server still parses
+     * the report of a run where it passed. A poll whose only failed steps are quiet is recorded as
+     * a keyless `log` and starts no outage (`dailyRunLog.ts`).
+     */
+    failure: z.literal("log").optional(),
     /** The unit (`run.units[].id`) the step ran in; left out by a feeder before the run shape. */
     unit: z.string().min(1).optional(),
   })

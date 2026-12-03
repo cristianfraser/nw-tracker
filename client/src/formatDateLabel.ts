@@ -110,6 +110,13 @@ export function formatDayMonthShortLabel(ymd: string): string {
   return `${monthShort(mo)} ${Number(m[3])}`;
 }
 
+/** `2026-12-31` → `12-31` (the ISO day without its year, where the year is the surrounding block's: a ruler's range ends). */
+export function formatMonthDayIso(ymd: string): string {
+  const m = /^\d{4}-(\d{2}-\d{2})/.exec(ymd.trim());
+  if (!m) throw new Error(`formatMonthDayIso: not an ISO date: ${ymd}`);
+  return m[1]!;
+}
+
 /**
  * `2026-12-10` → `{ day: "10", suffix: "" }` / `{ day: "10", suffix: "th" }` (a day under a month
  * heading: «hasta el 10», «by the 10th»), apart so the number can be set in its own font.

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C · A two-month timeline above the lists</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* ---- the ruler ---- */
+  .ruler { position: relative; margin: 0 0 0.35rem; }
+  .ruler-months, .ruler-axis { position: relative; height: 1rem; font-size: var(--font-size-card-meta); color: var(--muted); }
+  .ruler-months span { position: absolute; top: 0; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .ruler-axis span { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.66rem; }
+  .ruler-body { position: relative; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); border-radius: 0 0 var(--card-radius) var(--card-radius); }
+  .ruler-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .wk { position: absolute; top: 0; bottom: 0; background: rgba(139, 152, 168, 0.09); }
+  .mday { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--border); }
+  .today { position: absolute; top: -1px; bottom: -1px; width: 0; border-left: 1px solid var(--accent); z-index: 3; pointer-events: none; }
+  .today::before { content: ""; position: absolute; top: 0; left: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
+  .lane { position: relative; height: 1.15rem; }
+  .lane--pay { height: 1.55rem; border-bottom: 1px solid var(--border); }
+
+  /* payment ticks: height = amount, bottom aligned */
+  .tick { position: absolute; bottom: 2px; width: 4px; margin-left: -2px; border-radius: 1px; background: var(--text); opacity: 0.85; cursor: default; z-index: 2; }
+  .tick::after { content: ""; position: absolute; inset: -4px -5px; }       /* bigger hit area */
+  .tick--in { width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: transparent; border: 1.5px solid var(--text); }
+  .tick--close { width: 6px; height: 6px; margin-left: -3px; background: transparent; border: 1.5px solid var(--muted); transform: rotate(45deg); }
+  .tick--parcel { width: 7px; height: 7px; margin-left: -3.5px; background: transparent; border: 1.5px solid var(--muted); border-radius: 1px; }
+  .tick.is-hl { background: var(--accent); opacity: 1; box-shadow: 0 0 0 2px rgba(61, 156, 249, 0.35); }
+  .tick--in.is-hl, .tick--close.is-hl, .tick--parcel.is-hl { background: transparent; border-color: var(--accent); }
+  .tick.pulse::before { content: ""; position: absolute; left: 50%; top: -5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); animation: breathe 2s ease-in-out infinite; }
+
+  /* range bars: one lane per range */
+  .bar { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: rgba(61, 156, 249, 0.22); border: 1px solid var(--accent-dim); display: flex; align-items: center; overflow: hidden; color: var(--text); text-decoration: none; font-size: 0.68rem; z-index: 2; }
+  .bar.clip-l { border-left-style: dashed; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .bar.clip-l::before { content: "‹"; padding: 0 0.2rem 0 0.15rem; color: var(--accent); }
+  .bar.is-hl { background: rgba(61, 156, 249, 0.42); border-color: var(--accent); }
+  .bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.3rem; }
+  .bar--starts { background: transparent; border-style: dashed; }   /* not started yet */
+  .bar--starts.is-hl { background: rgba(61, 156, 249, 0.25); }
+  .after { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; font-size: 0.68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0.35rem; text-decoration: none; z-index: 2; }
+  .after b { font-weight: 500; color: var(--text); }
+  .after a, a.after { color: inherit; }
+  .after .ell { overflow: hidden; text-overflow: ellipsis; }
+  a.after:hover .ell, a.after.is-hl .ell { color: var(--text); }
+  .lane-tag { position: absolute; z-index: 2; }
+
+  .readout { min-height: 1.15rem; margin: 0.3rem 0 0.7rem; font-size: var(--font-size-card-meta); color: var(--muted); }
+  .readout b { color: var(--text); font-weight: 500; }
+
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.66rem; color: var(--muted); margin: 0.1rem 0 0; }
+  .legend i { display: inline-block; vertical-align: -1px; margin-right: 0.25rem; }
+  .legend .l-pay { width: 4px; height: 9px; background: var(--text); border-radius: 1px; opacity: 0.85; }
+  .legend .l-in { width: 7px; height: 7px; border: 1.5px solid var(--text); border-radius: 50%; }
+  .legend .l-close { width: 6px; height: 6px; border: 1.5px solid var(--muted); transform: rotate(45deg); }
+  .legend .l-parcel { width: 7px; height: 7px; border: 1.5px solid var(--muted); border-radius: 1px; }
+  .legend .l-wk { width: 9px; height: 9px; background: rgba(139, 152, 168, 0.18); }
+
+  /* ---- the month lists (no range rows) ---- */
+  .month { margin-top: 0.8rem; }
+  .month-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.25rem; }
+  .month-name { font-weight: 600; font-size: var(--font-size-ui); }
+  .month-total { color: var(--muted); font-size: var(--font-size-table); }
+  .row { display: grid; grid-template-columns: 1fr 3.1rem auto; align-items: baseline; gap: 0.4rem; padding: 0.22rem 0.3rem; margin: 0 -0.3rem; border-radius: 3px; font-size: var(--font-size-table); }
+  .row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .day { color: var(--muted); display: flex; gap: 0.3rem; align-items: center; }
+  .row .amt { text-align: right; }
+  .row--note { color: var(--muted); }
+  .row--note .amt { font-style: italic; }
+  .row--in .amt { color: var(--text); }
+  .row.is-hl { background: rgba(61, 156, 249, 0.14); box-shadow: inset 2px 0 0 var(--accent); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: breathe 2s ease-in-out infinite; display: inline-block; }
+  .parcel { width: 12px; height: 12px; vertical-align: -2px; margin-right: 0.25rem; }
+  @keyframes breathe { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.1); } }
+
+  .notes { margin: 1.5rem 0 0; padding-left: 1.1rem; font-size: var(--font-size-caption); max-width: 60rem; }
+  .notes li { margin-bottom: 0.3rem; }
+</style>
+</head>
+<body>
+<h1 class="mock-title">C · A two-month timeline above the lists</h1>
+<p class="mock-idea">A compact day ruler (2026-12-01 → 2027-01-31) carries every range as a bar in its own lane and every dated item as a tick; the month lists keep their rows but lose ranges entirely. Trade-off: the ruler adds about 8 rem of height and is read by position and shape, so the lists stay the place for exact amounts.</p>
+
+<div class="mock-stage">
+  <div>
+    <p class="mock-frame-label">Dashboard (≈416 px)</p>
+    <div class="tile tile--rail" data-tile>
+      <h2>Calendario</h2>
+      <div class="ruler">
+        <div class="ruler-months"></div>
+        <div class="ruler-axis"></div>
+        <div class="ruler-body">
+          <div class="ruler-bg"></div>
+          <div class="lane lane--pay">
+            <span class="tick" data-d="2026-12-04" data-kind="parcel" data-keys="aurora" data-tip="2026-12-04 · Envío Tienda Aurora (mañana)"></span>
+            <span class="tick" data-d="2026-12-05" data-amt="1110500" data-keys="card-d hip-d" data-tip="2026-12-05 · $1.110.500 (Santander + Hipoteca)"></span>
+            <span class="tick" data-d="2026-12-10" data-amt="174000" data-keys="gc-d" data-tip="2026-12-10 · Gastos comunes $174.000"></span>
+            <span class="tick" data-d="2026-12-22" data-kind="close" data-keys="close" data-tip="2026-12-22 · Cierre Santander ·0000"></span>
+            <span class="tick" data-d="2026-12-30" data-kind="in" data-keys="sal-d" data-tip="2026-12-30 · Sueldo +$2.350.000"></span>
+            <span class="tick" data-d="2027-01-05" data-amt="1016700" data-keys="card-e hip-e" data-tip="2027-01-05 · $1.016.700 (Santander + Hipoteca)"></span>
+            <span class="tick" data-d="2027-01-10" data-amt="174000" data-keys="gc-e" data-tip="2027-01-10 · Gastos comunes $174.000"></span>
+            <span class="tick" data-d="2027-01-30" data-kind="in" data-keys="sal-e" data-tip="2027-01-30 · Sueldo +$2.350.000"></span>
+          </div>
+          <div class="lane">
+            <a class="bar" data-from="2026-11-27" data-to="2026-12-31" href="#" target="_blank" rel="noopener" data-tip="Promo · 2026-11-27 → 2026-12-31 · quedan 28 días"><span>3 cuotas sin interés en todo · Santander</span></a>
+            <a class="after" data-after="2026-12-31" href="#" target="_blank" rel="noopener"><span class="ell"><b class="mono">hasta 12-31</b> · quedan 28 d</span></a>
+          </div>
+          <div class="lane">
+            <a class="bar bar--starts" data-from="2026-12-12" data-to="2026-12-14" href="#" target="_blank" rel="noopener" data-tip="Promo · 2026-12-12 → 2026-12-14 · empieza en 9 días"><span></span></a>
+            <a class="after" data-after="2026-12-14" href="#" target="_blank" rel="noopener"><span class="ell">6 cuotas · Electro Sur · <b class="mono">12-12 → 12-14</b></span></a>
+          </div>
+          <div class="lane">
+            <a class="bar bar--starts" data-from="2026-12-26" data-to="2027-01-04" href="#" data-tip="Envío Tienda Aurora · 2026-12-26 → 2027-01-04"><span></span></a>
+            <a class="after" data-after="2027-01-04" href="#"><span class="ell">Envío Aurora · <b class="mono">12-26 → 01-04</b></span></a>
+          </div>
+        </div>
+      </div>
+      <div class="readout"></div>
+      <div class="legend"><span><i class="l-pay"></i>pago (alto = monto)</span><span><i class="l-in"></i>ingreso</span><span><i class="l-close"></i>cierre</span><span><i class="l-parcel"></i>envío</span><span><i class="l-wk"></i>fin de semana</span></div>
+
+      <div class="month">
+        <div class="month-head"><span class="month-name">Diciembre 2026</span><span class="month-total mono">$1.284.500</span></div>
+        <div class="row row--note" data-key="aurora"><span class="lbl"><svg class="parcel" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5l6-3 6 3v6l-6 3-6-3z M2 5l6 3 6-3 M8 8v6"/></svg>Tienda Aurora</span><span class="day mono">el 4 <i class="dot"></i></span><span class="amt"></span></div>
+        <div class="row" data-key="card-d"><span class="lbl">Santander ·0000</span><span class="day mono">el 5</span><span class="amt mono">$612.300</span></div>
+        <div class="row" data-key="hip-d"><span class="lbl">Hipoteca · Banco Hipotecario</span><span class="day mono">el 5</span><span class="amt mono">$498.200</span></div>
+        <div class="row" data-key="gc-d"><span class="lbl">Gastos comunes · Depto</span><span class="day mono">el 10</span><span class="amt mono">$174.000</span></div>
+        <div class="row row--note" data-key="close"><span class="lbl">Cierre · Santander ·0000</span><span class="day mono">el 22</span><span class="amt mono">$205.400</span></div>
+        <div class="row row--in" data-key="sal-d"><span class="lbl">Sueldo · Constructora Andina SpA</span><span class="day mono">el 30</span><span class="amt mono">+$2.350.000</span></div>
+      </div>
+      <div class="month">
+        <div class="month-head"><span class="month-name">Enero 2027</span><span class="month-total mono">$1.190.700</span></div>
+        <div class="row" data-key="card-e"><span class="lbl">Santander ·0000</span><span class="day mono">el 5</span><span class="amt mono">$518.500</span></div>
+        <div class="row" data-key="hip-e"><span class="lbl">Hipoteca · Banco Hipotecario</span><span class="day mono">el 5</span><span class="amt mono">$498.200</span></div>
+        <div class="row" data-key="gc-e"><span class="lbl">Gastos comunes · Depto</span><span class="day mono">el 10</span><span class="amt mono">$174.000</span></div>
+        <div class="row row--in" data-key="sal-e"><span class="lbl">Sueldo · Constructora Andina SpA</span><span class="day mono">el 30</span><span class="amt mono">+$2.350.000</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <p class="mock-frame-label">Teléfono (≈345 px)</p>
+    <div class="tile tile--phone" data-tile>
+      <h2>Calendario</h2>
+      <div class="ruler">
+        <div class="ruler-months"></div>
+        <div class="ruler-axis"></div>
+        <div class="ruler-body">
+          <div class="ruler-bg"></div>
+          <div class="lane lane--pay">
+            <span class="tick" data-d="2026-12-04" data-kind="parcel" data-keys="aurora" data-tip="2026-12-04 · Envío Tienda Aurora (mañana)"></span>
+            <span class="tick" data-d="2026-12-05" data-amt="1110500" data-keys="card-d hip-d" data-tip="2026-12-05 · $1.110.500 (Santander + Hipoteca)"></span>
+            <span class="tick" data-d="2026-12-10" data-amt="174000" data-keys="gc-d" data-tip="2026-12-10 · Gastos comunes $174.000"></span>
+            <span class="tick" data-d="2026-12-22" data-kind="close" data-keys="close" data-tip="2026-12-22 · Cierre Santander ·0000"></span>
+            <span class="tick" data-d="2026-12-30" data-kind="in" data-keys="sal-d" data-tip="2026-12-30 · Sueldo +$2.350.000"></span>
+            <span class="tick" data-d="2027-01-05" data-amt="1016700" data-keys="card-e hip-e" data-tip="2027-01-05 · $1.016.700 (Santander + Hipoteca)"></span>
+            <span class="tick" data-d="2027-01-10" data-amt="174000" data-keys="gc-e" data-tip="2027-01-10 · Gastos comunes $174.000"></span>
+            <span class="tick" data-d="2027-01-30" data-kind="in" data-keys="sal-e" data-tip="2027-01-30 · Sueldo +$2.350.000"></span>
+          </div>
+          <div class="lane">
+            <a class="bar" data-from="2026-11-27" data-to="2026-12-31" href="#" target="_blank" rel="noopener" data-tip="Promo · 2026-11-27 → 2026-12-31 · quedan 28 días"><span>3 cuotas sin interés · Santander</span></a>
+            <a class="after" data-after="2026-12-31" href="#" target="_blank" rel="noopener"><span class="ell"><b class="mono">hasta 12-31</b> · 28 d</span></a>
+          </div>
+          <div class="lane">
+            <a class="bar bar--starts" data-from="2026-12-12" data-to="2026-12-14" href="#" target="_blank" rel="noopener" data-tip="Promo · 2026-12-12 → 2026-12-14 · empieza en 9 días"><span></span></a>
+            <a class="after" data-after="2026-12-14" href="#" target="_blank" rel="noopener"><span class="ell">6 cuotas · Electro Sur · <b class="mono">12-12</b></span></a>
+          </div>
+          <div class="lane">
+            <a class="bar bar--starts" data-from="2026-12-26" data-to="2027-01-04" href="#" data-tip="Envío Tienda Aurora · 2026-12-26 → 2027-01-04"><span></span></a>
+            <a class="after" data-after="2027-01-04" href="#"><span class="ell">Envío Aurora · <b class="mono">→ 01-04</b></span></a>
+          </div>
+        </div>
+      </div>
+      <div class="readout"></div>
+      <div class="legend"><span><i class="l-pay"></i>pago (alto = monto)</span><span><i class="l-in"></i>ingreso</span><span><i class="l-close"></i>cierre</span><span><i class="l-parcel"></i>envío</span></div>
+
+      <div class="month">
+        <div class="month-head"><span class="month-name">Diciembre 2026</span><span class="month-total mono">$1.284.500</span></div>
+        <div class="row row--note" data-key="aurora"><span class="lbl"><svg class="parcel" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5l6-3 6 3v6l-6 3-6-3z M2 5l6 3 6-3 M8 8v6"/></svg>Tienda Aurora</span><span class="day mono">el 4 <i class="dot"></i></span><span class="amt"></span></div>
+        <div class="row" data-key="card-d"><span class="lbl">Santander ·0000</span><span class="day mono">el 5</span><span class="amt mono">$612.300</span></div>
+        <div class="row" data-key="hip-d"><span class="lbl">Hipoteca · Banco Hipotecario</span><span class="day mono">el 5</span><span class="amt mono">$498.200</span></div>
+        <div class="row" data-key="gc-d"><span class="lbl">Gastos comunes · Depto</span><span class="day mono">el 10</span><span class="amt mono">$174.000</span></div>
+        <div class="row row--note" data-key="close"><span class="lbl">Cierre · Santander ·0000</span><span class="day mono">el 22</span><span class="amt mono">$205.400</span></div>
+        <div class="row row--in" data-key="sal-d"><span class="lbl">Sueldo · Constructora Andina SpA</span><span class="day mono">el 30</span><span class="amt mono">+$2.350.000</span></div>
+      </div>
+      <div class="month">
+        <div class="month-head"><span class="month-name">Enero 2027</span><span class="month-total mono">$1.190.700</span></div>
+        <div class="row" data-key="card-e"><span class="lbl">Santander ·0000</span><span class="day mono">el 5</span><span class="amt mono">$518.500</span></div>
+        <div class="row" data-key="hip-e"><span class="lbl">Hipoteca · Banco Hipotecario</span><span class="day mono">el 5</span><span class="amt mono">$498.200</span></div>
+        <div class="row" data-key="gc-e"><span class="lbl">Gastos comunes · Depto</span><span class="day mono">el 10</span><span class="amt mono">$174.000</span></div>
+        <div class="row row--in" data-key="sal-e"><span class="lbl">Sueldo · Constructora Andina SpA</span><span class="day mono">el 30</span><span class="amt mono">+$2.350.000</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<ul class="notes muted">
+  <li><b>What changes:</b> ranges leave the lists entirely and become bars (one lane each) on a 62-day ruler. An ongoing range is a bar clipped at the left edge (dashed, «‹»), a future one is a dashed outline, so «vigente» and «todavía no» differ by fill, not colour. The end sits beside the bar («hasta 12-31 · quedan 28 d»). A range spanning both months is one bar crossing the month line, drawn once. No amount, no tick, so it cannot read as a payment or enter the totals.</li>
+  <li><b>Phone:</b> I squeezed both months into the width (≈5,5 px a day) instead of scrolling: ticks and bars stay legible, the whole 62 days are visible at once, and nothing hides off-screen. Bar labels truncate, and the trailing label carries only the end date. The cost is hit-target size, so ticks have a padded touch area; tap replaces hover.</li>
+  <li><b>Hover:</b> a tick highlights its list row(s), a row highlights its tick, a bar or tick fills the line under the ruler with its exact dates. Try it. Two payments on one day share one tick (height = their sum), so it highlights both rows.</li>
+  <li><b>Server:</b> each bar comes from the server's <span class="mono">date</span>, <span class="mono">date_to</span> and ongoing flag, including the clipped-left state and the «quedan N días» text; the client only positions.</li>
+  <li><b>Open:</b> the full <span class="mono">/calendar</span> page would show the same ruler over a month grid, with the window sliding by month. Open question: past six or so concurrent ranges the lanes grow — cap at three and fold the rest into «+2 más»?</li>
+</ul>
+
+<script>
+(function () {
+  var START = Date.UTC(2026, 11, 1), N = 62, TODAY = "2026-12-03";
+  function idx(iso) { var p = iso.split("-"); return Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - START) / 864e5); }
+  function pct(i) { return (i / N * 100) + "%"; }
+  var DEF = '<b>Hoy 2026-12-03</b> · 1 promoción vigente, termina el 2026-12-31 (quedan 28 días). Pasa el cursor sobre una barra o un punto.';
+
+  document.querySelectorAll("[data-tile]").forEach(function (tile) {
+    var months = tile.querySelector(".ruler-months"), axis = tile.querySelector(".ruler-axis"), bg = tile.querySelector(".ruler-bg");
+    var readout = tile.querySelector(".readout");
+    months.innerHTML = '<span style="left:0">Dic 2026</span><span style="left:calc(' + pct(31) + ' + 4px)">Ene 2027</span>';
+    [1, 8, 15, 22].forEach(function (d) { [0, 31].forEach(function (off) {
+      var i = off + d - 1; axis.insertAdjacentHTML("beforeend", '<span class="mono" style="left:' + pct(i + 0.5) + '">' + d + '</span>'); }); });
+    var h = "";
+    for (var i = 0; i < N; i++) { var dow = new Date(START + i * 864e5).getUTCDay(); if (dow === 0 || dow === 6) h += '<div class="wk" style="left:' + pct(i) + ';width:' + (100 / N) + '%"></div>'; }
+    h += '<div class="mday" style="left:' + pct(31) + '"></div>';
+    bg.innerHTML = h;
+    tile.querySelector(".ruler-body").insertAdjacentHTML("beforeend", '<div class="today" style="left:' + pct(idx(TODAY) + 0.5) + '" title="Hoy 2026-12-03"></div>');
+
+    tile.querySelectorAll(".tick").forEach(function (t) {
+      var i = idx(t.dataset.d); t.style.left = pct(i + 0.5);
+      if (t.dataset.kind) t.classList.add("tick--" + t.dataset.kind);
+      else t.style.height = (4 + (+t.dataset.amt) / 1200000 * 14) + "px";
+      if (t.dataset.d === "2026-12-04") t.classList.add("pulse");
+    });
+    tile.querySelectorAll(".bar").forEach(function (b) {
+      var a = idx(b.dataset.from), z = idx(b.dataset.to);
+      if (a < 0) { a = 0; b.classList.add("clip-l"); }
+      b.style.left = pct(a); b.style.width = ((z - a + 1) / N * 100) + "%";
+    });
+    tile.querySelectorAll(".after").forEach(function (l) {
+      l.style.left = "calc(" + pct(idx(l.dataset.after) + 1) + " + 2px)";
+      l.dataset.bar = "1";
+    });
+
+    function clear() { tile.querySelectorAll(".is-hl").forEach(function (e) { e.classList.remove("is-hl"); }); readout.innerHTML = DEF; }
+    function showTip(el) { readout.innerHTML = '<b>' + el.dataset.tip + '</b>'; }
+    tile.querySelectorAll(".tick").forEach(function (t) {
+      function on() { clear(); t.classList.add("is-hl"); showTip(t);
+        t.dataset.keys.split(" ").forEach(function (k) { var r = tile.querySelector('.row[data-key="' + k + '"]'); if (r) r.classList.add("is-hl"); }); }
+      t.addEventListener("mouseenter", on); t.addEventListener("mouseleave", clear); t.addEventListener("click", on);
+    });
+    tile.querySelectorAll(".row").forEach(function (r) {
+      r.addEventListener("mouseenter", function () { clear(); r.classList.add("is-hl");
+        tile.querySelectorAll(".tick").forEach(function (t) { if (t.dataset.keys.split(" ").indexOf(r.dataset.key) >= 0) { t.classList.add("is-hl"); } }); });
+      r.addEventListener("mouseleave", clear);
+    });
+    tile.querySelectorAll(".bar").forEach(function (b) {
+      var lane = b.parentNode, lab = lane.querySelector(".after");
+      function on() { clear(); b.classList.add("is-hl"); if (lab) lab.classList.add("is-hl"); showTip(b); }
+      [b, lab].forEach(function (e) { if (e) { e.addEventListener("mouseenter", on); e.addEventListener("mouseleave", clear); } });
+    });
+    clear();
+  });
+})();
+</script>
+</body>
+</html>

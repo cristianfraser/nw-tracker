@@ -7,7 +7,10 @@ import type { BankName } from "./config.js";
 import { log } from "./log.js";
 
 export type LaunchOptions = {
-  bank: BankName;
+  /** The bank's own profile (`resolveBrowserProfileDir`); a reader that is no bank names `profileDir` instead. */
+  bank?: BankName;
+  /** An explicit profile directory, for a page read that is no bank session (`resolveSantanderPromosProfileDir`). */
+  profileDir?: string;
   headless: boolean;
   /** Park the window off-screen: a real (non-headless) Chrome the user never sees. */
   background?: boolean;
@@ -140,7 +143,8 @@ function keepDisplayAwake(): () => void {
  * run as a brand-new device.
  */
 export async function launchBrowser(opts: LaunchOptions): Promise<BrowserContext> {
-  const profileDir = ensureDir(resolveBrowserProfileDir(opts.bank));
+  if ((opts.bank == null) === (opts.profileDir == null)) throw new Error("launchBrowser: name exactly one of bank and profileDir");
+  const profileDir = ensureDir(opts.profileDir ?? resolveBrowserProfileDir(opts.bank!));
   disablePasswordManager(profileDir);
   log(`Chrome profile: ${profileDir}`);
   if (opts.background) log("background mode — window parked off-screen");

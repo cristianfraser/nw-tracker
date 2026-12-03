@@ -269,7 +269,8 @@ describe("open shipments on the calendar", () => {
       amount: null,
       status: "late",
       date_certainty: "expected",
-      detail: { kind: "delivery", label: "Vitest box", status: "unconfirmed", date_to: "2096-07-03", previous_date: null },
+      range_to: "2096-07-03",
+      detail: { kind: "delivery", label: "Vitest box", status: "unconfirmed", previous_date: null },
     });
 
     setShipmentDateByHand(id, "2096-07-08");

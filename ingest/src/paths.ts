@@ -58,6 +58,11 @@ export function resolveBrowserProfileDir(bank: BankName): string {
   return path.join(resolveCfraserDir(), `.browser-profile-${bank}`);
 }
 
+/** The promotions reader's own Chrome profile: never a bank session's (`fetch:santander-promos`). */
+export function resolveSantanderPromosProfileDir(): string {
+  return path.join(resolveCfraserDir(), ".santander-promos-profile");
+}
+
 export function ensureDir(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
   return dir;

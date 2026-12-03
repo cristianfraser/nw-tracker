@@ -251,6 +251,14 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     return r.result.inserted ?? 0;
   });
 
+  // Every hour: the bank's promotions page (a browser window of its own profile, behind the bank
+  // sessions in the browser lock's queue, so it never delays the balance poll). Its failures are
+  // logged, never badged. Declared last: with lanes off it runs after everything else.
+  const promos = plan.unit("santander-promos", [], async (y) => {
+    const r = await runAtom(y, A.santanderPromos, o.dryRun ? "dry" : "run");
+    return r.result.inserted ?? 0;
+  });
+
   await plan.finish();
 
   const m = await mail.done;
@@ -262,6 +270,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const sh = await shipments.done;
   const metlifeWrites = await metlifeRead.done;
   const walletInterest = await wallet.done;
+  const promosStored = await promos.done;
   const activity =
     m.sdSaved > 0 ||
     m.lsSaved > 0 ||
@@ -278,7 +287,8 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     metlifeWrites > 0 ||
     sh.mails > 0 ||
     sh.readings > 0 ||
-    walletInterest > 0;
+    walletInterest > 0 ||
+    promosStored > 0;
   if (activity) {
     x.note(
       `activity this hour: santander-docs saved=${m.sdSaved}, lider statement saved=${m.lsSaved}, ` +
@@ -286,7 +296,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
         `santander listings read=${s.listings.length}, lider rows=${liderInserted}, movements from transfer mails=${mailMovements}, new bill mails=${b.mails}, bills filed=${b.filed}, ` +
         `metlife receipts=${metlifeReceipts}, metlife portal writes=${metlifeWrites}, ` +
         `shipment mails=${sh.mails}, carrier date readings=${sh.readings}, ` +
-        `fintual wallet interest=${walletInterest}`
+        `fintual wallet interest=${walletInterest}, santander promotions stored=${promosStored}`
     );
   }
   return { santander: s.outcome, lider: (await liderFetch.done).outcome, activity };

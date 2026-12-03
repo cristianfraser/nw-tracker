@@ -35,6 +35,8 @@ export type CalendarEventKind =
   | "arrival"
   /** Goods bought online expected that day (a shipment; never money). */
   | "delivery"
+  /** A bank's «N cuotas sin interés en todo» promotion: a range, never money (`card_promotions`). */
+  | "promotion"
   /** A Chile bank holiday. */
   | "holiday"
   | "document";
@@ -69,8 +71,8 @@ export type CalendarEventDetail =
   /** `from_label`: the source account by its app name; the label the source printed for a broker cash account or no source account. */
   | { kind: "arrival"; from_label: string }
   /**
-   * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), the
-   * last day of a range (`date_to`, = the event's date for a day), and where it stands —
+   * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), and
+   * where it stands —
    * `unconfirmed` two days past its last day with no delivered signal (muted; gone seven days later),
    * `delivered` on the day it arrived (`previous_date`: the day it was last expected, when another).
    */
@@ -78,9 +80,10 @@ export type CalendarEventDetail =
       kind: "delivery";
       label: string;
       previous_date: string | null;
-      date_to: string;
       status: "expected" | "in_transit" | "unconfirmed" | "delivered";
-    };
+    }
+  /** A promotion: the bank (named by the client's i18n) and the number of cuotas; the event's name is the title as the page printed it. */
+  | { kind: "promotion"; issuer: "santander"; installments: number };
 
 export type CalendarEventSourceType =
   | "upcoming_payment"
@@ -93,6 +96,8 @@ export type CalendarEventSourceType =
   | "income_regime"
   | "pending_arrival"
   | "shipment"
+  /** `card_promotions.id`. */
+  | "card_promotion"
   | "holiday_table"
   | "document_coverage"
   /** A payment on file: a card's payment line or header, a loan payment, a place's bill, a declared payment's line. */
@@ -102,8 +107,12 @@ export interface CalendarEventDto {
   /** Stable: «Próximos pagos»' key for a payment, else `<kind>|<source ids>`. */
   key: string;
   kind: CalendarEventKind;
-  /** The ISO day the event is for (an overdue payment keeps its own day; the payload places it on today). */
+  /** The ISO day the event is for (an overdue payment keeps its own day; the payload places it on today). A range's true first day, never clipped. */
   date: string;
+  /** The last ISO day of a range (a delivery window, a promotion); = `date` for a one-day event. */
+  date_to: string;
+  /** A range that started before today (Chile) and is still valid today; false for a one-day event. */
+  ongoing: boolean;
   /** A day it happens, or a deadline. */
   date_kind: "on" | "by";
   date_certainty: CalendarCertainty;
@@ -131,6 +140,20 @@ export interface CalendarEventDto {
   source: { type: CalendarEventSourceType; ref: string };
 }
 
+/**
+ * An event that spans days (`date_to` after `date`): carried once by its month, clipped to it, and
+ * drawn as a band on each day it covers (`CalendarDayDto.range_keys`). A promotion is only here;
+ * a delivery window keeps its list row on the days too.
+ */
+export interface CalendarRangeDto {
+  /** The event's key. */
+  key: string;
+  event: CalendarEventDto;
+  /** The first and last day of the range inside the month (YYYY-MM-DD). */
+  shown_from: string;
+  shown_to: string;
+}
+
 export interface CalendarDayDto {
   date: string;
   /** ISO weekday, Monday first. */
@@ -142,6 +165,8 @@ export interface CalendarDayDto {
   /** Σ `amount_in_unit` of the day's events that count, money out and money in, in the unit. */
   out_total: number;
   in_total: number;
+  /** The keys of the month's `ranges` covering this day. */
+  range_keys: string[];
   /** Overdue and late first, then money in, then by kind and name, payments made last. A holiday is the day's `holiday`, not an event here. */
   events: CalendarEventDto[];
 }
@@ -155,6 +180,8 @@ export interface CalendarMonthDto {
   paid_total: number;
   /** Every day of the month (the grid needs no date maths). */
   days: CalendarDayDto[];
+  /** The ranges overlapping the month (by date, then key), each clipped to it. */
+  ranges: CalendarRangeDto[];
 }
 
 /**

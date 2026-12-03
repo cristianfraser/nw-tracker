@@ -39,6 +39,7 @@ export * from "./kinds/mortgagePaymentReceipt.js";
 export * from "./kinds/mortgageLenderStatement.js";
 export * from "./kinds/purchaseShipments.js";
 export * from "./kinds/shipmentTracking.js";
+export * from "./kinds/cardPromotions.js";
 export * from "./pastedListing.js";
 export * from "./listingOrder.js";
 export * from "./tasks.js";

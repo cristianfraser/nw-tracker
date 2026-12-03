@@ -4,7 +4,7 @@
  * uses (`upcomingMonthsInUnit`: today's mid, each currency a card owes converted on its own, every
  * figure rounded to the unit's coin), with the day and month totals of the events that count.
  */
-import type { CalendarDayDto, CalendarDto, CalendarEventDto, CalendarEventKind } from "nw-tracker-contracts/dto";
+import type { CalendarDayDto, CalendarDto, CalendarEventDto, CalendarEventKind, CalendarRangeDto } from "nw-tracker-contracts/dto";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import { addCalendarMonths, addDaysIso, monthEndUtcYmd } from "nw-tracker-contracts";
 import { getAggregationCached } from "../cacheRegistry.js";
@@ -33,8 +33,9 @@ const KIND_ORDER: Record<CalendarEventKind, number> = {
   automatic_charge: 6,
   card_close: 7,
   delivery: 8,
-  document: 9,
-  holiday: 10,
+  promotion: 9,
+  document: 10,
+  holiday: 11,
 };
 
 export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto): number {
@@ -58,7 +59,7 @@ export function calendarEventsInUnit(events: readonly CalendarEvent[], unit: Cur
     if (v == null || !Number.isFinite(v)) throw new Error(`calendar: no ${from}→${unit} rate on or before ${today}`);
     return roundToCurrency(v, unit);
   };
-  return events.map(({ owed_by_currency, ...e }) => {
+  return events.map(({ owed_by_currency, range_to, ...e }) => {
     let amountInUnit: number | null = null;
     if (owed_by_currency != null) {
       let sum = 0;
@@ -67,7 +68,8 @@ export function calendarEventsInUnit(events: readonly CalendarEvent[], unit: Cur
     } else if (e.amount != null) {
       amountInUnit = inUnit(e.amount.value, e.amount.currency);
     }
-    return { ...e, amount_in_unit: amountInUnit };
+    const dateTo = range_to ?? e.date;
+    return { ...e, date_to: dateTo, ongoing: e.date < today && dateTo >= today, amount_in_unit: amountInUnit };
   });
 }
 
@@ -106,11 +108,14 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
   const byDay = new Map<string, CalendarEventDto[]>();
   const holidays = new Map<string, string>();
   const overdue: CalendarEventDto[] = [];
+  // Events spanning days: each month carries those overlapping it once, clipped (a promotion is only here).
+  const ranged: CalendarEventDto[] = events.filter((e) => e.kind === "promotion" || e.date_to > e.date).sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   for (const e of events) {
     if (e.kind === "holiday") {
       holidays.set(e.date, e.name);
       continue;
     }
+    if (e.kind === "promotion") continue;
     const pastDue = e.status === "overdue" || e.status === "late";
     if (e.status === "overdue") overdue.push(e);
     // An open delivery past its date stays on today until it is closed or gone (`listOpenShipments`).
@@ -127,6 +132,10 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     const month = addCalendarMonths(fromMonth, m);
     const last = monthEndUtcYmd(month);
     const days: CalendarDayDto[] = [];
+    const first = `${month}-01`;
+    const ranges: CalendarRangeDto[] = ranged
+      .filter((e) => e.date <= last && e.date_to >= first)
+      .map((e) => ({ key: e.key, event: e, shown_from: e.date > first ? e.date : first, shown_to: e.date_to < last ? e.date_to : last }));
     let monthOut = 0;
     let monthIn = 0;
     let monthPaid = 0;
@@ -156,6 +165,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
         holiday: holidayKey == null ? null : { key: holidayKey },
         out_total: out,
         in_total: inn,
+        range_keys: ranges.filter((r) => r.shown_from <= day && day <= r.shown_to).map((r) => r.key),
         events: dayEvents,
       });
     }
@@ -165,6 +175,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
       in_total: roundToCurrency(monthIn, unit),
       paid_total: roundToCurrency(monthPaid, unit),
       days,
+      ranges,
     });
   }
   return {
