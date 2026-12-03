@@ -590,13 +590,6 @@
         "startsIn": "empieza en {{n}} d",
         "more": "+{{n}} más",
         "moreHint": "{{n}} rangos más en el calendario",
-        "legend": {
-          "payment": "pago (alto = monto)",
-          "incoming": "ingreso",
-          "close": "cierre",
-          "delivery": "envío",
-          "weekend": "fin de semana"
-        },
         "kind": {
           "payment": "Pagos",
           "incoming": "Ingreso",

@@ -70,11 +70,23 @@
   padding-inline: var(--inset-start) var(--inset-end);
 }
 
-/* The tile keeps room for two months of five payments each (about the «Flujos» period cards'
-   height beside it), so it does not grow when the bundle lands, nor when a month lists a payment
-   more; a busier month still grows it. */
+/* The tile keeps the loaded height of its ruler over two months (one of six rows, one of four:
+   340,5px measured), since the loading frame draws the ruler but no months; so it does not grow
+   when the bundle lands. A busier month, or a range lane under the ruler, still grows it. */
 .upcomingTile {
-  min-height: 12.25rem;
+  min-height: 21.3rem;
+  /* The lists' end padding: the expense row's ⋯ column and its gap (below). */
+  --upcoming-end: calc(1.75rem + 0.6rem);
+}
+
+/* A loaded payload with nothing due draws one line, not two months: no floor to keep. */
+.upcomingTile.upcomingTileEmpty {
+  min-height: 0;
+}
+
+/* The ruler over the lists ends where their amounts do. */
+.upcomingRuler {
+  padding-inline-end: var(--upcoming-end);
 }
 
 /* «Próximos pagos»: a pay month and its total, over the payments due in it — what each is on
@@ -87,7 +99,7 @@
 :global(.cards.cards--list).upcoming {
   --due-soon-blue: oklch(0.6 0.15 255);
   grid-template-columns: minmax(0, 1fr) auto 1.1rem auto;
-  padding-inline-end: calc(1.75rem + 0.6rem);
+  padding-inline-end: var(--upcoming-end);
 }
 
 :global(.cards.cards--list).upcoming>.period,
@@ -214,6 +226,14 @@
   display: inline-block;
   min-width: 2ch;
   text-align: right;
+}
+
+/* The ordinal after it, in a box as wide as «nd», the widest in DM Sans (1,2em; «rd» and «th»
+   0,98, «st» 0,88), so the digits line up while the cell is right-aligned. */
+.daySuffix {
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
 }
 
 /* An amount no document states yet: in italics, at full color like a stated one. */

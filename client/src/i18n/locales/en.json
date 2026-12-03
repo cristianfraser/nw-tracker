@@ -590,13 +590,6 @@
         "startsIn": "starts in {{n}} d",
         "more": "+{{n}} more",
         "moreHint": "{{n}} more ranges on the calendar",
-        "legend": {
-          "payment": "payment (height = amount)",
-          "incoming": "income",
-          "close": "close",
-          "delivery": "delivery",
-          "weekend": "weekend"
-        },
         "kind": {
           "payment": "Payments",
           "incoming": "Income",

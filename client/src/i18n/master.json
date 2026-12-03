@@ -1616,28 +1616,6 @@
           "en": "{{n}} more ranges on the calendar",
           "es": "{{n}} rangos más en el calendario"
         },
-        "legend": {
-          "payment": {
-            "en": "payment (height = amount)",
-            "es": "pago (alto = monto)"
-          },
-          "incoming": {
-            "en": "income",
-            "es": "ingreso"
-          },
-          "close": {
-            "en": "close",
-            "es": "cierre"
-          },
-          "delivery": {
-            "en": "delivery",
-            "es": "envío"
-          },
-          "weekend": {
-            "en": "weekend",
-            "es": "fin de semana"
-          }
-        },
         "kind": {
           "payment": {
             "en": "Payments",

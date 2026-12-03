@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { formatCurrency } from "../../format";
 import { dayOfMonthLabelParts, formatMonthDayIso, formatYearMonthLabel } from "../../formatDateLabel";
-import type { UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto } from "../../types";
+import type { UpcomingTimelineDto, UpcomingTimelineLaneDto } from "../../types";
 import { cn } from "../../cn";
 import { PackageIcon } from "../icons/PackageIcon";
 import styles from "./UpcomingRuler.module.css";
 
-/** What the pointer is on: the list rows it stands for (by key) and, for a tick or a bar, the line the ruler reads out. */
-export type RulerHover = { keys: readonly string[]; text: ReactNode } | null;
+/** What the pointer is on: the list rows it stands for (by key). */
+export type RulerHover = { keys: readonly string[] } | null;
 
 const pct = (fraction: number): string => `${fraction * 100}%`;
 
@@ -51,8 +51,9 @@ function LaneLink({ lane, className, style, title, onEnter, onLeave, children }:
  * busiest day, money in a ring, a card close a diamond, a delivery a square), every range a bar in
  * its own lane with its end beside it. The server computed each position, height, lane row and
  * clip (`upcoming_payments.timeline`); this only draws. Hovering a tick or a bar marks the list rows
- * it stands for, and a row marks its tick (`hover`, kept by the panel). With no `timeline` yet the
- * empty frame shows (dimmed by the panel). With no ranges there are no lane rows.
+ * it stands for, and a row marks its tick (`hover`, kept by the panel); a tick's date, kind, rows
+ * and amount are its accessible label. With no `timeline` yet the empty frame shows (dimmed by the
+ * panel). With no ranges there are no lane rows.
  */
 export function UpcomingRuler({
   timeline,
@@ -62,20 +63,15 @@ export function UpcomingRuler({
   onHover,
 }: {
   timeline: UpcomingTimelineDto | null;
+  /** The payload's unit, for a tick's amount in its label. */
   unit: string;
-  /** A list row's name by its key, for the line a tick reads out. */
+  /** A list row's name by its key, for a tick's label. */
   rowName: (key: string) => string;
   hover: RulerHover;
   onHover: (hover: RulerHover) => void;
 }) {
   const { t } = useTranslation();
   const on = (keys: readonly string[]): boolean => hover != null && keys.some((k) => hover.keys.includes(k));
-  const tickText = (tick: UpcomingTimelineTickDto): ReactNode => (
-    <>
-      <b className="mono">{tick.date}</b> · {tick.row_keys.map(rowName).join(" · ")}
-      {tick.amount_in_unit != null ? <> · <span className="mono">{formatCurrency(tick.amount_in_unit, unit)}</span></> : null}
-    </>
-  );
   const endText = (lane: UpcomingTimelineLaneDto): ReactNode => {
     if (lane.state === "future") {
       return (
@@ -149,13 +145,20 @@ export function UpcomingRuler({
                 left: tick.stack === 0 ? pct(tick.at) : `calc(${pct(tick.at)} + ${tick.stack * TICK_STACK_PX}px)`,
                 height: tick.ratio != null ? `${TICK_MIN_PX + tick.ratio * TICK_RANGE_PX}px` : undefined,
               }}
-              aria-label={`${tick.date} · ${t(`dashboard.ccUpcoming.timeline.kind.${tick.kind}`)} · ${tick.row_keys.map(rowName).join(", ")}`}
+              aria-label={[
+                tick.date,
+                t(`dashboard.ccUpcoming.timeline.kind.${tick.kind}`),
+                tick.row_keys.map(rowName).join(", "),
+                tick.amount_in_unit != null ? formatCurrency(tick.amount_in_unit, unit) : null,
+              ]
+                .filter((s) => s != null)
+                .join(" · ")}
               data-tick={i}
-              onMouseEnter={() => onHover({ keys: tick.row_keys, text: tickText(tick) })}
+              onMouseEnter={() => onHover({ keys: tick.row_keys })}
               onMouseLeave={() => onHover(null)}
-              onFocus={() => onHover({ keys: tick.row_keys, text: tickText(tick) })}
+              onFocus={() => onHover({ keys: tick.row_keys })}
               onBlur={() => onHover(null)}
-              onClick={() => onHover({ keys: tick.row_keys, text: tickText(tick) })}
+              onClick={() => onHover({ keys: tick.row_keys })}
             />
           ))}
         </div>
@@ -163,7 +166,7 @@ export function UpcomingRuler({
           <div className={styles.lanes} style={{ height: `${(timeline.lane_rows + (timeline.more_lanes > 0 ? 1 : 0)) * 1.15}rem` }}>
             {timeline.lanes.map((lane) => {
               const keys = lane.kind === "delivery" ? [lane.key] : [];
-              const enter = () => onHover({ keys, text: <b>{laneHint(lane)}</b> });
+              const enter = () => onHover({ keys });
               // The anchor spans from where the bar starts to the ruler's edge (text after), from the
               // edge to where the bar ends (text before) or just the bar (text inside), so the text
               // clips at the room it has.
@@ -219,16 +222,6 @@ export function UpcomingRuler({
           </div>
         ) : null}
       </div>
-      <div className={styles.readout} aria-live="polite">
-        {hover?.text ?? (timeline != null ? t("dashboard.ccUpcoming.timeline.today", { date: timeline.today }) : null)}
-      </div>
-      <ul className={styles.legend}>
-        <li><i className={styles.legendPayment} />{t("dashboard.ccUpcoming.timeline.legend.payment")}</li>
-        <li><i className={styles.legendIncoming} />{t("dashboard.ccUpcoming.timeline.legend.incoming")}</li>
-        <li><i className={styles.legendClose} />{t("dashboard.ccUpcoming.timeline.legend.close")}</li>
-        <li><i className={styles.legendDelivery} />{t("dashboard.ccUpcoming.timeline.legend.delivery")}</li>
-        <li><i className={styles.legendWeekend} />{t("dashboard.ccUpcoming.timeline.legend.weekend")}</li>
-      </ul>
     </div>
   );
 }

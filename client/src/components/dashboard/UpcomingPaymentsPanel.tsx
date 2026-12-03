@@ -30,6 +30,14 @@ const COLLAPSED_MONTHS = 2;
 type RowHover = { on: boolean; handlers: Pick<HTMLAttributes<HTMLElement>, "onMouseEnter" | "onMouseLeave"> };
 
 /**
+ * An English day's ordinal («st», «nd», «rd», «th») in a box as wide as the widest of them, so the
+ * right-aligned date column lines its day numbers up whatever the suffix. None in Spanish.
+ */
+function DaySuffix({ suffix }: { suffix: string }) {
+  return suffix === "" ? null : <span className={styles.daySuffix}>{suffix}</span>;
+}
+
+/**
  * The due date and how it reads: «by» a deadline or «on» a day. The row sits under its month, so
  * only the day shows; an overdue row (counted in the current month) keeps its full date, in red.
  */
@@ -54,7 +62,7 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
         {item.due_kind === "on" ? t("dashboard.ccUpcoming.payOnDay") : t("dashboard.ccUpcoming.payByDay")}
       </span>{" "}
       <span className={`mono ${styles.dueDay}`}>{day}</span>
-      {suffix}
+      <DaySuffix suffix={suffix} />
     </span>
   );
 }
@@ -239,7 +247,7 @@ function IncomingLine({ item, unit, rowHover }: { item: UpcomingIncomingDto; uni
         ) : (
           <span className="muted" title={dateHint}>
             <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-            {suffix}
+            <DaySuffix suffix={suffix} />
           </span>
         )}
       </dd>
@@ -297,12 +305,12 @@ function NoteLine({ item, month, rowHover }: { item: UpcomingNoteDto; month: str
         ) : item.status === "late" ? (
           <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
             <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-            {suffix}
+            <DaySuffix suffix={suffix} />
           </span>
         ) : (
           <span className="muted" title={item.date_certainty === "fixed" ? item.date : `≈ ${item.date}`}>
             <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-            {suffix}
+            <DaySuffix suffix={suffix} />
           </span>
         )}
       </dd>
@@ -382,7 +390,7 @@ function UpcomingTile({
   const { t } = useTranslation();
   const [hover, setHover] = useState<RulerHover>(null);
   const shownMonths = allMonths.slice(0, COLLAPSED_MONTHS);
-  // A list row's name by its key, for the line a tick reads out.
+  // A list row's name by its key, for a tick's label.
   const rowNames = new Map<string, string>();
   for (const m of shownMonths) {
     for (const i of m.items) rowNames.set(i.key, i.name);
@@ -396,14 +404,14 @@ function UpcomingTile({
   };
   const hoverOf = (key: string): RowHover => ({
     on: hover?.keys.includes(key) ?? false,
-    handlers: { onMouseEnter: () => setHover({ keys: [key], text: null }), onMouseLeave: () => setHover(null) },
+    handlers: { onMouseEnter: () => setHover({ keys: [key] }), onMouseLeave: () => setHover(null) },
   });
   return (
-    <PageGridTile id="cc-upcoming" className={styles.upcomingTile}>
+    <PageGridTile id="cc-upcoming" className={cn(styles.upcomingTile, data != null && allMonths.length === 0 && styles.upcomingTileEmpty)}>
       <h2>
         <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
       </h2>
-      <div className={loadableClass(loading || data == null)}>
+      <div className={loadableClass(loading || data == null, styles.upcomingRuler)}>
         <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={setHover} />
       </div>
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
