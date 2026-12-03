@@ -82,7 +82,8 @@ function unitStatus(unit: IngestRunUnit, steps: readonly DailyRunStep[]): Ingest
   const failed = steps.filter((s) => !s.ok);
   if (failed.some((s) => !s.timed_out)) return "failed";
   if (failed.length > 0) return "timed_out";
-  return steps.length === 0 ? "idle" : "ok";
+  if (steps.length > 0) return "ok";
+  return (unit.skipped?.length ?? 0) > 0 ? "skipped" : "idle";
 }
 
 /** The declared waits less those another path already implies (`a → c` drops when `a → b → c`). */
@@ -113,7 +114,7 @@ function reducedEdges(units: readonly IngestRunUnit[]): { from: string; to: stri
 const BAD: ReadonlySet<IngestRunPipelineUnitStatus> = new Set(["failed", "timed_out", "blocked"]);
 
 function emptyCounts(): Record<IngestRunPipelineUnitStatus, number> {
-  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, idle: 0 };
+  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 0, idle: 0 };
 }
 
 export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResponse {
@@ -149,6 +150,7 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
       status: st,
       seconds: own.length > 0 ? own.reduce((n, s) => n + (s.seconds ?? 0), 0) : null,
       steps: own.map(pipelineStep),
+      skipped: (u.skipped ?? []).map((k) => ({ label: k.label, reason: k.reason })),
       failed_step: own.find((s) => !s.ok)?.label ?? null,
       notice_count: own.reduce((n, s) => n + (s.notices?.length ?? 0), 0),
       blocked_by: blockedBy,

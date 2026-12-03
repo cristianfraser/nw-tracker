@@ -1,8 +1,8 @@
 import type { IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
-import { ATOMS as A, runAtom } from "./atoms.js";
+import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type UnitDescription } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { runMetlifeRead, settleStep } from "./molecules.js";
+import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -102,7 +102,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   // 1. Santander web session — daily movements (card + checking) plus the facturación JSON.
   const santanderSession = unit("santander-session", [], async (y): Promise<SantanderFetchOutcome | null> => {
     if (o.dryRun) {
-      y.note("=== (dry run) skipping fetch:santander");
+      skipAtom(y, A.santanderSession, "full", "dry run");
       return null;
     }
     const fetched = await runAtom(y, A.santanderSession, "full");
@@ -176,10 +176,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
 
   // 3c''. Goods on their way: store and courier mails (new and pending), then the carriers. They
   // read nothing another step brings in, so they start with the run.
-  unit("shipments", [], async (y) => {
-    await runAtom(y, A.shipmentMails, o.dryRun ? "dry" : "run");
-    await runAtom(y, A.trackShipments, o.dryRun ? "dry" : "run");
-  });
+  unit("shipments", [], (y) => runShipments(y, o.dryRun));
 
   // 3c'''. Utility bills (ENEL, Metrogas): each becomes its place's bill row once the card or
   // checking charge that paid it is in (imported above; a transfer's notice paired), with the
@@ -233,7 +230,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       await runAtom(y, A.racionalFetch, "run");
       await runAtom(y, A.racionalMovements, "apply");
     } else {
-      y.note("=== Racional (skipped — no e-mail said anything moved)");
+      skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
     }
   });
 
@@ -241,9 +238,9 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   // portal nothing else feeds: it starts with the run.
   unit("afp-uno", [], async (y) => {
     if (o.afpUnoFetch == null) {
-      y.note("=== AFP UNO (not tonight)");
+      skipAtom(y, A.afpUno, "apply", "the server did not ask for it tonight");
     } else if (o.dryRun) {
-      y.note(`=== (dry run) skipping fetch:afp-uno (${o.afpUnoFetch.reason})`);
+      skipAtom(y, A.afpUno, "apply", `dry run (asked: ${o.afpUnoFetch.reason})`);
     } else {
       y.note(`AFP UNO: ${o.afpUnoFetch.reason}`);
       await runAtom(y, A.afpUno, "apply");
@@ -259,9 +256,9 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     const { afcCartolasSaved } = await mail.done;
     const afcFetch = o.afcFetch ?? (afcCartolasSaved > 0 ? { reason: `${afcCartolasSaved} cartola mail(s) staged tonight` } : null);
     if (afcFetch == null) {
-      y.note("=== AFC (not tonight)");
+      skipAtom(y, A.afc, "apply", "no contribution expected and no cartola mail tonight");
     } else if (o.dryRun) {
-      y.note(`=== (dry run) skipping fetch:afc (${afcFetch.reason})`);
+      skipAtom(y, A.afc, "apply", `dry run (asked: ${afcFetch.reason})`);
     } else {
       y.note(`AFC: ${afcFetch.reason}`);
       const args: string[] = [];
@@ -279,9 +276,9 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     const payslips =
       o.payslips ?? (payslipMailsSaved > 0 ? { fetch: false, reason: `${payslipMailsSaved} payslip mail(s) staged tonight`, period: null } : null);
     if (payslips == null) {
-      y.note("=== payslips (not tonight)");
+      skipAtom(y, A.importPayslips, "run", "the server did not ask and no payslip mail came tonight");
     } else if (o.dryRun) {
-      y.note(`=== (dry run) skipping payslips (${payslips.reason})`);
+      skipAtom(y, A.importPayslips, "run", `dry run (asked: ${payslips.reason})`);
     } else {
       y.note(`payslips: ${payslips.reason}${o.payslips && payslipMailsSaved > 0 ? `; ${payslipMailsSaved} payslip mail(s) staged tonight` : ""}`);
       if (payslips.fetch) {

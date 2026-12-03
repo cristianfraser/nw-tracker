@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { IngestRunUnit } from "nw-tracker-contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { StepResult } from "../stepResult.js";
 import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
@@ -8,7 +9,7 @@ import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
 import { INGEST_JOB_ENV, stepJobId } from "../serverApi.js";
 import { runStepEnv, santanderVeto } from "./runRequest.js";
-import { runStepRecord, type StepRunner } from "./steps.js";
+import { runStepRecord, skipLine, type StepRunner } from "./steps.js";
 
 /**
  * A runner that executes nothing: records each ingest command («script args»), plays the given
@@ -20,6 +21,7 @@ function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] 
   const x: StepRunner = {
     steps: [],
     note: (m) => void notes.push(m),
+    skip: (label, reason) => void notes.push(skipLine(label, reason)),
     async step(label, command) {
       calls.push([command.script, ...command.args].join(" "));
       const key = command.script === "server-task" ? `server-task ${command.args[0]}` : command.script;
@@ -420,7 +422,46 @@ describe("runHourlyPoll", () => {
       note: "login latched off after a credentials rejection",
     });
     expect(calls).not.toContain("fetch:santander --balance-poll");
-    expect(notes).toContain("=== Santander balance-poll (declined — login latched off after a credentials rejection)");
+    expect(notes).toContain("=== Santander balance poll (skipped — declined — login latched off after a credentials rejection)");
+  });
+});
+
+describe("runHourlyPoll — skipped steps on the run's units", () => {
+  const skippedOf = (units: IngestRunUnit[], id: string) => units.find((u) => u.id === id)?.skipped;
+
+  it("records why the server left the bank reads out, and the gates that closed after them", async () => {
+    const units: IngestRunUnit[] = [];
+    const { x, calls } = fakeRunner();
+    await runHourlyPoll(x, {
+      ...HOURLY,
+      units,
+      santanderSkip: "the 22:00 run starts in 30 min and reads it (clearance 45 min)",
+      liderSkip: "the site was tried 10 min ago (gap 35 min)",
+    });
+    expect(calls.some((c) => c.startsWith("fetch:santander ") || c.includes("lider-bci"))).toBe(false);
+    expect(skippedOf(units, "santander")).toEqual([
+      { label: "Santander balance poll", reason: "the 22:00 run starts in 30 min and reads it (clearance 45 min)" },
+    ]);
+    expect(skippedOf(units, "lider-fetch")).toEqual([{ label: "fetch Lider BCI (hourly)", reason: "the site was tried 10 min ago (gap 35 min)" }]);
+    expect(skippedOf(units, "lider-import")).toEqual([{ label: "Lider BCI movements (hourly)", reason: "no Lider BCI listing was read this hour" }]);
+    expect(skippedOf(units, "imports")?.map((k) => k.label)).toContain("inbox pipeline");
+    // Skips are never steps: the report lists only what ran.
+    expect(x.steps.some((st) => st.label === "Santander balance poll" || st.label === "inbox pipeline")).toBe(false);
+  });
+
+  it("leaves «Track shipments» out when the check says none is due, and runs it when the check reported no count", async () => {
+    const units: IngestRunUnit[] = [];
+    const none = fakeRunner({ "import:shipment-mails": { staged: 0, shipments_due: 0 } });
+    await runHourlyPoll(none.x, { ...HOURLY, units });
+    expect(none.calls).toContain("import:shipment-mails");
+    expect(none.calls).not.toContain("track:shipments");
+    expect(skippedOf(units, "shipments")).toEqual([{ label: "Track shipments", reason: "no shipment due a carrier read" }]);
+    const due = fakeRunner({ "import:shipment-mails": { shipments_due: 1 } });
+    await runHourlyPoll(due.x, HOURLY);
+    expect(due.calls).toContain("track:shipments");
+    const unknown = fakeRunner({}, ["import:shipment-mails"]);
+    await runHourlyPoll(unknown.x, HOURLY);
+    expect(unknown.calls).toContain("track:shipments");
   });
 });
 
@@ -463,7 +504,7 @@ describe("runHourlyPoll — Lider BCI", () => {
     const result = await runHourlyPoll(x, { ...HOURLY, liderFetch: asked, liderVeto: () => "login latched off after the clave was rejected" });
     expect(result.lider).toEqual({ mode: "poll", outcome: "vetoed", note: "login latched off after the clave was rejected" });
     expect(calls.some((c) => c.includes("lider-bci") || c.includes("lider-movements"))).toBe(false);
-    expect(notes).toContain("=== Lider BCI (declined — login latched off after the clave was rejected)");
+    expect(notes).toContain("=== fetch Lider BCI (hourly) (skipped — declined — login latched off after the clave was rejected)");
     const unasked = fakeRunner();
     await runHourlyPoll(unasked.x, HOURLY);
     expect(unasked.calls.some((c) => c.includes("lider-bci"))).toBe(false);

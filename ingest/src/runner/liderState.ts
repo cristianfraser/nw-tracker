@@ -8,7 +8,7 @@ import {
   type LiderState,
 } from "nw-tracker-contracts";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { ATOMS, runAtom } from "./atoms.js";
+import { ATOMS, runAtom, skipAtom } from "./atoms.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -105,7 +105,7 @@ export async function runLiderFetch(
   opts: { dryRun: boolean; record: (outcome: LiderFetchOutcome) => void; manual?: boolean }
 ): Promise<LiderFetchOutcome | null> {
   if (opts.dryRun) {
-    x.note("=== (dry run) skipping fetch:lider-bci");
+    skipAtom(x, ATOMS.liderSession, mode === "nightly" ? "daily" : "hourly", "dry run");
     return null;
   }
   const fetched =

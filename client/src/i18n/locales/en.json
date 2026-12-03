@@ -1080,7 +1080,8 @@
         "failed": "failed",
         "timed_out": "timed out",
         "blocked": "did not start",
-        "idle": "idle"
+        "idle": "idle",
+        "skipped": "skipped"
       },
       "steps": "{{n}} steps",
       "failedN": "{{n}} failed",

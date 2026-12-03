@@ -30,6 +30,7 @@
   color: var(--run-warn);
 }
 .icon_blocked,
+.icon_skipped,
 .icon_idle {
   color: #6b7686;
 }
@@ -347,11 +348,13 @@ button.annRow:hover {
   border-color: var(--run-warn);
   --job-glow: 0 0 10px -2px color-mix(in srgb, var(--run-warn) 45%, transparent);
 }
-.job_blocked {
+.job_blocked,
+.job_skipped {
   background: transparent;
   border-style: dashed;
 }
-.job_blocked .jobName {
+.job_blocked .jobName,
+.job_skipped .jobName {
   color: var(--muted);
 }
 /* The selected job lifts a little, its border (its status colour) one pixel thicker — the
@@ -624,6 +627,7 @@ button.annRow:hover {
   box-shadow: inset 2px 0 0 var(--run-warn);
 }
 .jl_blocked .jobName,
+.jl_skipped .jobName,
 .jl_idle .jobName {
   color: var(--muted);
 }
@@ -637,4 +641,12 @@ button.annRow:hover {
 }
 .chevOpen {
   transform: rotate(90deg);
+}
+.stepSkipped .stepLabel,
+.stepSkipped .stepReason,
+.stepSkipped .lines {
+  color: var(--muted);
+}
+.stepSkipped .lines {
+  border-left-color: var(--border);
 }

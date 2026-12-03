@@ -107,7 +107,7 @@ export class LanePlan {
       const failed = settled.find((s) => s.status === "rejected");
       if (failed) throw new DependencyFailed(`${id}: not started, a unit before it failed`);
     });
-    const y = this.unitRunner(records, entry ? id : null);
+    const y = this.unitRunner(records, entry);
     const done = start.then(() => run(y));
     // The plan reads every outcome in finish(); a rejection is never unhandled meanwhile. Attached
     // before finish() waits, so the outcome is recorded by the time the plan settles.
@@ -142,11 +142,16 @@ export class LanePlan {
     return entry;
   }
 
-  private unitRunner(records: IngestRunStep[], unitId: string | null): StepRunner {
+  private unitRunner(records: IngestRunStep[], entry: IngestRunUnit | null): StepRunner {
     const x = this.x;
+    const unitId = entry?.id ?? null;
     return {
       steps: records,
       note: (message) => x.note(message),
+      skip: (label, reason) => {
+        x.skip(label, reason);
+        if (entry) (entry.skipped ??= []).push({ label, reason });
+      },
       step: async (label, command): Promise<StepOutcome> => {
         const key = this.opts.parallel ? exclusiveLockKey(command.resource, this.opts.parallelBankSessions) : null;
         const release = key ? await this.lock(key).acquire() : null;

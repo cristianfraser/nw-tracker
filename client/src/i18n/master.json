@@ -3264,6 +3264,10 @@
         "idle": {
           "en": "idle",
           "es": "sin trabajo"
+        },
+        "skipped": {
+          "en": "skipped",
+          "es": "omitido"
         }
       },
       "steps": {

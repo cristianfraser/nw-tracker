@@ -17,6 +17,11 @@
  * conflict, a failed send or a mail pending for 45 days fails the step; the other mails still go.
  * `--days=N` is a window read (staged as `cfraser/shipment-mails/<source>-window.json`) that touches
  * neither cursor nor pending; a dry run writes neither.
+ *
+ * The default run is the polls' «Shipment check»: once the mails are in, it asks the server which
+ * shipments a carrier should read now (`shipments_to_track`, a read) and reports how many as
+ * `shipments_due`, so the run leaves «Track shipments» out when none is due. A failed ask is a
+ * problem of the step and reports no count (the run then reads the carriers anyway).
  */
 import fs from "node:fs";
 import { purchaseShipmentsKind, type PurchaseShipmentsApplyDetails, type PurchaseShipmentsPayload } from "nw-tracker-contracts";
@@ -84,9 +89,22 @@ async function streamMain(session: MailSession): Promise<number> {
     const detail = (a.result.details as PurchaseShipmentsApplyDetails | undefined)?.detail ?? "";
     log(`  ${describe(a.items[0]!.item.payload)} — ${a.result.status}${a.result.retry ? " (waiting)" : ""}: ${detail}`);
   }
-  for (const p of sent.problems) log(p);
-  reportStepResult({ staged: fresh, ...(sent.problems.length > 0 ? { problems: sent.problems.slice(0, 20) } : {}) });
-  return sent.problems.length > 0 ? 1 : 0;
+  const problems = [...sent.problems];
+  // After the mails: a mail applied above may have made a shipment trackable.
+  let due: number | null = null;
+  try {
+    due = (await (client ?? ingestClient()).shipmentsToTrack()).shipments.length;
+    log(`${due} shipment(s) due a carrier read`);
+  } catch (err) {
+    problems.push(`shipments to track: ${describeIngestFailure(err)}`);
+  }
+  for (const p of problems) log(p);
+  reportStepResult({
+    staged: fresh,
+    ...(due != null ? { shipments_due: due } : {}),
+    ...(problems.length > 0 ? { problems: problems.slice(0, 20) } : {}),
+  });
+  return problems.length > 0 ? 1 : 0;
 }
 
 /** `--days=N`: a window read, sent mail by mail; no cursor or pending. */

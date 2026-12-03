@@ -19,6 +19,8 @@ import {
   metlifeQuoteSlotAtOrBefore,
   decideLiderPoll,
   decideSantanderBalancePoll,
+  pollRequest,
+  pollSkip,
   type IngestSchedulerDecision,
 } from "./ingestRunPolicy.js";
 import { latestPayslip, latestSalaryPayslipPeriod } from "./payslipsApply.js";
@@ -135,13 +137,21 @@ type RunRequestExtras = {
   payslips: IngestRunRequest["payslips"];
   metlifeRead: IngestRunRequest["metlife_read"];
   liderFetch: IngestRunRequest["lider_fetch"];
+  /** Hourly: why the balance poll / the Lider read was left out (shown on the run's unit). */
+  santanderSkip: string | undefined;
+  liderSkip: string | undefined;
 };
 
 /** What a run of `kind` requested now carries besides its kind: the same rules for a slot and a manual run. */
 function runRequestExtras(kind: IngestRunKind, now: Date, { manual }: { manual: boolean }): RunRequestExtras {
+  // An hourly poll opens the bank to compare its balances with the app (`decideSantanderBalancePoll`)
+  // and reads Lider BCI's card site (the nightly always does) unless a latch stands, the site was
+  // tried moments ago, or the 22:00 slot is near (`decideLiderPoll`); a left-out read says why.
+  const santander = kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual }) : null;
+  const lider = kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState(), manual }) : null;
   return {
-    // An hourly poll opens the bank to compare its balances with the app (`decideSantanderBalancePoll`).
-    santanderFetch: kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual }) : null,
+    santanderFetch: pollRequest(santander),
+    santanderSkip: pollSkip(santander),
     // Every nightly reads AFP UNO's balance; the read fetches the certificates when its cuotas moved.
     afpUnoFetch: kind === "nightly" ? decideAfpUnoFetch() : null,
     // A nightly reads the AFC from the 14th after a payroll month until its contribution is in.
@@ -155,20 +165,21 @@ function runRequestExtras(kind: IngestRunKind, now: Date, { manual }: { manual: 
     // Either kind reads the mortgage lender's portal while the cycle's quote is missing (from 07:00
     // on the 11th) or a payment receipt names a cuota the ledger lacks; at most once an hour.
     metlifeRead: decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
-    // An hourly poll reads Lider BCI's card site (the nightly always does) unless a latch stands,
-    // the site was tried moments ago, or the 22:00 slot is near (`decideLiderPoll`).
-    liderFetch: kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState(), manual }) : null,
+    liderFetch: pollRequest(lider),
+    liderSkip: pollSkip(lider),
   };
 }
 
 function extrasNote(e: RunRequestExtras): string {
   return (
     (e.santanderFetch ? `; Santander ${e.santanderFetch.mode}: ${e.santanderFetch.reason}` : "") +
+    (e.santanderSkip ? `; no Santander poll: ${e.santanderSkip}` : "") +
     (e.afpUnoFetch ? `; AFP UNO: ${e.afpUnoFetch.reason}` : "") +
     (e.afcFetch ? `; AFC: ${e.afcFetch.reason}` : "") +
     (e.payslips ? `; payslips: ${e.payslips.reason}` : "") +
     (e.metlifeRead ? `; MetLife ${e.metlifeRead.mode}: ${e.metlifeRead.reason}` : "") +
-    (e.liderFetch ? `; Lider BCI: ${e.liderFetch.reason}` : "")
+    (e.liderFetch ? `; Lider BCI: ${e.liderFetch.reason}` : "") +
+    (e.liderSkip ? `; no Lider BCI read: ${e.liderSkip}` : "")
   );
 }
 
@@ -332,6 +343,8 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     payslips: extras.payslips,
     metlife_read: extras.metlifeRead,
     lider_fetch: extras.liderFetch,
+    ...(extras.santanderSkip ? { santander_skip: extras.santanderSkip } : {}),
+    ...(extras.liderSkip ? { lider_skip: extras.liderSkip } : {}),
     ...(manual ? { manual: true as const } : {}),
   });
   if (answer.status !== "unreachable") resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);

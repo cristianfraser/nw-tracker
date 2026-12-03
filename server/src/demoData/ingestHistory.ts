@@ -25,7 +25,7 @@
  *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
  */
-import { ingestRunShapeProblem, type IngestRunStage, type IngestRunUnit } from "nw-tracker-contracts";
+import { ingestRunShapeProblem, type IngestRunStage, type IngestRunUnit, type IngestRunUnitSkip } from "nw-tracker-contracts";
 import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "../ccOwedByCurrency.js";
@@ -34,6 +34,7 @@ import type { DailyRunStep } from "../dailyRunLog.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { db } from "../db.js";
 import { ingestRunById, markIngestRunRequested, recordIngestRunMessage } from "../ingestRuns.js";
+import { decideSantanderBalancePoll } from "../ingestRunPolicy.js";
 import { INGEST_SERVICE_WORKER, SCHEDULER_ENQUEUED_BY } from "../ingestRunScheduler.js";
 import { INGEST_TASKS } from "../ingestTasks.js";
 import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js";
@@ -213,15 +214,30 @@ export const DEMO_HOURLY_UNITS: Readonly<Record<string, DemoUnit>> = {
   transfers: { label: "Transfers", stage: "settle", after: ["imports"], steps: ["Transfer mails"] },
 };
 
-/** A run's shape from a demo table: every unit declared (one that ran no step stays idle), each step tagged. */
-export function demoRunShape(table: Readonly<Record<string, DemoUnit>>, steps: readonly DailyRunStep[]): { units: IngestRunUnit[]; steps: DailyRunStep[] } {
+/**
+ * A run's shape from a demo table: every unit declared (one that ran no step stays idle unless
+ * `skipped` names why), each step tagged.
+ */
+export function demoRunShape(
+  table: Readonly<Record<string, DemoUnit>>,
+  steps: readonly DailyRunStep[],
+  skipped: Readonly<Record<string, IngestRunUnitSkip[]>> = {}
+): { units: IngestRunUnit[]; steps: DailyRunStep[] } {
   const unitOf = new Map(Object.entries(table).flatMap(([id, u]) => u.steps.map((label) => [label, id] as const)));
   const tagged = steps.map((s) => {
     const unit = unitOf.get(s.label);
     if (!unit) throw new Error(`demo ingest: step «${s.label}» is in no unit`);
     return { ...s, unit };
   });
-  const units = Object.entries(table).map(([id, u]) => ({ id, label: u.label, stage: u.stage, after: [...u.after], outcome: "ran" as const }));
+  for (const id of Object.keys(skipped)) if (!table[id]) throw new Error(`demo ingest: skip for unknown unit ${id}`);
+  const units = Object.entries(table).map(([id, u]) => ({
+    id,
+    label: u.label,
+    stage: u.stage,
+    after: [...u.after],
+    outcome: "ran" as const,
+    ...(skipped[id]?.length ? { skipped: skipped[id] } : {}),
+  }));
   const problem = ingestRunShapeProblem(units, tagged);
   if (problem) throw new Error(`demo ingest: ${problem}`);
   return { units, steps: tagged };
@@ -234,6 +250,8 @@ type RunPlan = {
   steps: DailyRunStep[];
   activity: boolean;
   santander: { request: "balance-poll" | null; reason: string | null; outcome: "ok" | "failed" | null };
+  /** Steps a unit's gate left out, and why, by unit id. */
+  skipped?: Record<string, IngestRunUnitSkip[]>;
   /** Run after the steps' first ~minute: the night's bank checks. */
   bankChecks?: Ymd;
 };
@@ -270,6 +288,13 @@ function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boole
   };
 }
 
+/** Why the server left the balance poll out of a demo hourly (`decideSantanderBalancePoll`'s words). */
+function demoSkipReason(slot: Date): string {
+  const d = decideSantanderBalancePoll({ now: slot, state: null });
+  if (!("skip" in d)) throw new Error(`demo ingest: the ${slot.toISOString()} poll would ask for the bank`);
+  return d.skip;
+}
+
 /** A bank mail under an unknown subject over the fetch's bound: recorded, not fetched, a notice of the fetch (ingest-sources «A notice is seen»). */
 const OVERSIZED_MAIL_NOTICE =
   "Santander documents: not fetched — Condiciones.pdf is 31 MB, over the 25 MB bound of a mail under an unknown subject";
@@ -304,6 +329,8 @@ function hourlyPlan(
     santander: balancePoll
       ? { request: "balance-poll", reason: "hourly: the bank's balances against the app", outcome: "ok" }
       : { request: null, reason: null, outcome: null },
+    // The server's own words for a poll it left out (the demo leaves out only the 21:30 one).
+    ...(balancePoll ? {} : { skipped: { santander: [{ label: "Santander balance poll", reason: demoSkipReason(slot) }] } }),
   };
 }
 
@@ -336,7 +363,7 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
   const seconds = plan.steps.reduce((s, x) => s + (x.seconds ?? 0), 0);
   const finished = new Date(start.getTime() + Math.round((seconds + r.range(2, 6)) * 1000));
   heartbeatJob(job.id, new Date(Math.min(finished.getTime(), start.getTime() + 60_000)));
-  const shape = demoRunShape(plan.kind === "nightly" ? DEMO_NIGHTLY_UNITS : DEMO_HOURLY_UNITS, plan.steps);
+  const shape = demoRunShape(plan.kind === "nightly" ? DEMO_NIGHTLY_UNITS : DEMO_HOURLY_UNITS, plan.steps, plan.skipped);
   const failedSteps = plan.steps.filter((s) => !s.ok).length;
   const ok = failedSteps === 0;
   db.prepare(

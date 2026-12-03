@@ -5,7 +5,7 @@ import { ALL_ATOMS, type Atom, type Poll } from "./atoms.js";
 import { DAILY_POLL_UNITS, runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
 import { HOURLY_POLL_UNITS, runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
 import { LanePlan, type LaneOptions } from "./lanes.js";
-import type { IngestCommand, StepRunner } from "./steps.js";
+import { skipLine, type IngestCommand, type StepRunner } from "./steps.js";
 
 /**
  * The polls' lanes, run by a fake runner whose steps take a controllable time: each step's start
@@ -36,6 +36,7 @@ function timedRunner(results: Record<string, StepResult>, duration: (key: string
   const x: StepRunner = {
     steps: [],
     note: (m) => void notes.push(m),
+    skip: (label, reason) => void notes.push(skipLine(label, reason)),
     async step(label, command) {
       const key = keyOf(command);
       const ev: Event = { label, key, resource: command.resource, start: ++clock, end: Infinity };

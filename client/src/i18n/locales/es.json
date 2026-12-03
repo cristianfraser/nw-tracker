@@ -1080,7 +1080,8 @@
         "failed": "falló",
         "timed_out": "tiempo agotado",
         "blocked": "no empezó",
-        "idle": "sin trabajo"
+        "idle": "sin trabajo",
+        "skipped": "omitido"
       },
       "steps": "{{n}} pasos",
       "failedN": "{{n}} fallido(s)",

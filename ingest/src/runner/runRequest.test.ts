@@ -27,6 +27,7 @@ function fakeRunner(throwOn: string | null = null): StepRunner {
   const x: StepRunner = {
     steps: [],
     note: () => {},
+    skip: () => {},
     async step(label, command) {
       if (command.script === throwOn) throw new Error(`bug in ${label}`);
       const record = { label, ok: true, seconds: 0 };

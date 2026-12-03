@@ -33,7 +33,16 @@ import { clearJobs } from "./test/jobQueueTestUtils.js";
  */
 const NIGHTLY = new Date("2099-06-11T02:00:00Z");
 
-type Call = { runId: number; jobId: number | null; kind: IngestRunKind; reason: string; santanderFetch: IngestRunRequest["santander_fetch"]; liderFetch: IngestRunRequest["lider_fetch"]; manual: IngestRunRequest["manual"] };
+type Call = {
+  runId: number;
+  jobId: number | null;
+  kind: IngestRunKind;
+  reason: string;
+  santanderFetch: IngestRunRequest["santander_fetch"];
+  liderFetch: IngestRunRequest["lider_fetch"];
+  manual: IngestRunRequest["manual"];
+  santanderSkip?: string;
+};
 
 /** A stand-in ingest service; `answer` can be changed between steps. */
 function fakeFeeder(answer: FeederAnswer) {
@@ -42,7 +51,16 @@ function fakeFeeder(answer: FeederAnswer) {
     answer,
     calls,
     request: async (r: IngestRunRequest): Promise<FeederAnswer> => {
-      calls.push({ runId: r.run_id, jobId: r.job_id, kind: r.kind, reason: r.reason, santanderFetch: r.santander_fetch, liderFetch: r.lider_fetch, manual: r.manual });
+      calls.push({
+        runId: r.run_id,
+        jobId: r.job_id,
+        kind: r.kind,
+        reason: r.reason,
+        santanderFetch: r.santander_fetch,
+        liderFetch: r.lider_fetch,
+        manual: r.manual,
+        ...(r.santander_skip ? { santanderSkip: r.santander_skip } : {}),
+      });
       return feeder.answer;
     },
   };
@@ -237,10 +255,11 @@ describe("scheduler + executor", () => {
     completeIngestRun(lastRunId(ok), report({ santander_state: bankFacts }));
     // The hour's poll queued at 02:00:40 starts once the nightly is done: the bank was tried 25 s ago.
     await step("2099-06-11T02:00:40Z", ok);
-    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null });
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null, santanderSkip: "the bank was tried 0 min ago (gap 35 min)" });
     completeIngestRun(lastRunId(ok), report({ santander: null, santander_state: bankFacts }));
     await step("2099-06-11T03:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
+    expect(ok.calls.at(-1)!.santanderSkip).toBeUndefined();
     expect(ingestRunById(lastRunId(ok))).toMatchObject({ santander_request: "balance-poll" });
   });
 

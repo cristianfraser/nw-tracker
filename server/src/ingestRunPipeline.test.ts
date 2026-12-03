@@ -81,7 +81,7 @@ describe("buildIngestRunPipeline", () => {
       ["statements", "blocked"],
       ["quiet", "idle"],
     ]);
-    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, idle: 1 });
+    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, skipped: 0, idle: 1 });
     expect(p.stages).toEqual([
       { stage: "start", unit_ids: ["mail", "session"], bad: 1 },
       { stage: "feeds", unit_ids: ["inbox", "imports"], bad: 1 },
@@ -186,6 +186,31 @@ describe("completeIngestRun stores the run's shape", () => {
       expect(stored.units_json === null ? null : JSON.parse(stored.units_json)).toEqual(units ?? null);
       expect(buildIngestRunPipeline(stored).layout).toBe(units ? "pipeline" : "steps");
     }
+  });
+});
+
+describe("skipped steps", () => {
+  it("shows a unit whose gates named why it ran nothing as skipped, and lists a running unit's skips beside its steps", () => {
+    const units: IngestRunUnit[] = [
+      { ...u("santander", "start"), skipped: [{ label: "Santander balance poll", reason: "the 22:00 run starts in 30 min and reads it" }] },
+      { ...u("shipments", "start"), skipped: [{ label: "Track shipments", reason: "no shipment due a carrier read" }] },
+      u("quiet", "settle"),
+    ];
+    const steps: DailyRunStep[] = [{ label: "Shipment check", ok: true, seconds: 7, unit: "shipments" }];
+    const p = buildIngestRunPipeline(row(steps, units, "done"));
+    expect(p.units.map((x) => [x.id, x.status])).toEqual([
+      ["santander", "skipped"],
+      ["shipments", "ok"],
+      ["quiet", "idle"],
+    ]);
+    expect(p.counts).toEqual({ ok: 1, failed: 0, timed_out: 0, blocked: 0, skipped: 1, idle: 1 });
+    expect(p.stages.find((st) => st.stage === "start")!.bad).toBe(0);
+    const shipments = p.units.find((x) => x.id === "shipments")!;
+    expect([shipments.steps.map((st) => st.label), shipments.skipped]).toEqual([
+      ["Shipment check"],
+      [{ label: "Track shipments", reason: "no shipment due a carrier read" }],
+    ]);
+    expect(p.units.find((x) => x.id === "santander")!.seconds).toBeNull();
   });
 });
 
