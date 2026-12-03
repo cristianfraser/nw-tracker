@@ -7,7 +7,6 @@ import type { RunOptions } from "./runTypes.js";
 import fs from "node:fs";
 import { minIntervalArg } from "./runGuard.js";
 import { log } from "./log.js";
-import { parseNonNegativeNumber } from "./numberArgs.js";
 
 /**
  * How long the process may linger after the run is over before it is exited by force.
@@ -53,13 +52,6 @@ const RUNNERS: Partial<Record<BankName, (opts: RunOptions) => Promise<number>>> 
 function listFlag(argv: string[], name: string): string[] {
   const raw = argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? "";
   return raw.split(",").map((v) => v.trim()).filter(Boolean);
-}
-
-/** Read `--flag=value`: `fallback` when the flag is absent; a value that is not a number ≥ 0 throws. */
-function numericFlag(argv: string[], name: string, fallback: number): number {
-  const arg = argv.find((a) => a.startsWith(`--${name}=`));
-  if (arg === undefined) return fallback;
-  return parseNonNegativeNumber(`--${name}`, arg.slice(`--${name}=`.length));
 }
 
 async function main(): Promise<void> {
