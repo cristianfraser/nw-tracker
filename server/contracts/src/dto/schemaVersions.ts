@@ -34,8 +34,9 @@ export const DTO_SCHEMA_VERSIONS = {
    * v12: each month carries `notes` (card closes, deliveries: calendar events), in `order` too;
    * v13: calendar events carry `date_to` and `ongoing` (a delivery's range left its detail);
    * v14: `timeline`, the ruler over the lists' two months (ticks and range lanes).
+   * v15: the ruler's `holidays`; a lane's `name_at` replaces `name_in_bar` / `end_label`.
    */
-  upcoming_payments: 14,
+  upcoming_payments: 15,
   /**
    * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`

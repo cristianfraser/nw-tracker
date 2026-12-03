@@ -70,18 +70,24 @@
   padding-inline: var(--inset-start) var(--inset-end);
 }
 
-/* The tile keeps the loaded height of its ruler over two months (one of six rows, one of four:
-   340,5px measured), since the loading frame draws the ruler but no months; so it does not grow
-   when the bundle lands. A busier month, or a range lane under the ruler, still grows it. */
+/* The lists' end padding: the expense row's ⋯ column and its gap (below). */
 .upcomingTile {
-  min-height: 21.3rem;
-  /* The lists' end padding: the expense row's ⋯ column and its gap (below). */
   --upcoming-end: calc(1.75rem + 0.6rem);
 }
 
-/* A loaded payload with nothing due draws one line, not two months: no floor to keep. */
-.upcomingTile.upcomingTileEmpty {
-  min-height: 0;
+/* The month lists sit in a box of fixed height (two months of six and four rows, 150px
+   measured), drawn already in the loading frame, so the tile does not move when the bundle
+   lands; a busier month scrolls inside it. */
+:global(.cards.cards--list).upcoming {
+  height: 9.5rem;
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* A loaded payload with nothing due draws one line, not two months: no box to keep. */
+.upcomingTile.upcomingTileEmpty :global(.cards.cards--list).upcoming {
+  height: auto;
 }
 
 /* The ruler over the lists ends where their amounts do. */

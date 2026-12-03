@@ -184,14 +184,15 @@ export interface UpcomingTimelineLaneDto {
   clipped_end: boolean;
   /** Which lane row (0-based) the bar sits on. */
   row: number;
-  /** Days from today to the last day (0 = it ends today); the end text's «quedan N d». */
+  /** Days from today to the last day (0 = it ends today); the hover's «quedan N d». */
   days_left: number;
   /** Days from today to the first day for a `future` range; null when it is ongoing. */
   starts_in_days: number | null;
-  /** The bar is wide enough to carry the name itself. */
-  name_in_bar: boolean;
-  /** Where the end text sits: after the bar, before it (no room after) or inside it (no room either side). */
-  end_label: "after" | "before" | "inside";
+  /**
+   * Where the name sits: in the bar (wide enough, or no room either side), after it, or before it
+   * (no room after).
+   */
+  name_at: "bar" | "after" | "before";
   /** A promotion's bank page (opens in a new tab), a delivery's route; null when there is none. */
   route_path: string | null;
   /** `route_path` is an address outside the app. */
@@ -215,6 +216,8 @@ export interface UpcomingTimelineDto {
   months: { month: string; left: number; width: number }[];
   /** The weekend runs to tint. */
   weekends: { left: number; width: number }[];
+  /** Chile's holidays on the ruler: the day, its key (`calendar.holidays.<key>`) and its centre. */
+  holidays: { date: string; key: string; at: number }[];
   /** Day-of-month marks (the 1st, 8th, 15th and 22nd of each month). */
   axis: { date: string; at: number }[];
   ticks: UpcomingTimelineTickDto[];

@@ -8,15 +8,14 @@
  * share one builder; the ranges are the calendar's own events (`promotionEvents`, `deliveryEvents`).
  */
 import type { CalendarEventDto, UpcomingPaymentsDto, UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto } from "nw-tracker-contracts/dto";
-import { addCalendarMonths, daysBetweenIso, isoWeekdayOf, monthEndUtcYmd } from "nw-tracker-contracts";
+import { addCalendarMonths, addDaysIso, daysBetweenIso, isoWeekdayOf, monthEndUtcYmd } from "nw-tracker-contracts";
 
 /** Lanes drawn; the rest is a count that links to the calendar. */
 export const UPCOMING_TIMELINE_MAX_LANES = 3;
 /** A bar at least this wide (of the ruler) carries the range's name itself. */
 const NAME_IN_BAR_MIN_WIDTH = 0.4;
-/** Room (of the ruler's width) an end text needs after a bar: the end alone, or the name with it. */
-const END_ROOM = 0.28;
-const NAME_AND_END_ROOM = 0.4;
+/** Room (of the ruler's width) a narrower bar's name needs beside it. */
+const NAME_ROOM = 0.25;
 /** Day-of-month marks on the axis. */
 const AXIS_DAYS = [1, 8, 15, 22] as const;
 
@@ -77,7 +76,16 @@ function isLaneEvent(e: CalendarEventDto): boolean {
   return false;
 }
 
-export function buildUpcomingTimeline(months: UpcomingPaymentsDto["months"], rangeEvents: readonly CalendarEventDto[], today: string): UpcomingTimelineDto {
+/**
+ * `holidayOf` names a day's holiday (Chile's table, `chileHolidayKey`), null on a working day; the
+ * caller passes it so the ruler's tests run in years the table does not list.
+ */
+export function buildUpcomingTimeline(
+  months: UpcomingPaymentsDto["months"],
+  rangeEvents: readonly CalendarEventDto[],
+  today: string,
+  holidayOf: (ymd: string) => string | null,
+): UpcomingTimelineDto {
   // The ruler is always this month and the next (the lists' first two months as a rule: the block
   // lists only months with items, so a quiet month must not shift the ruler or stretch it over a gap).
   const firstMonth = today.slice(0, 7);
@@ -110,6 +118,14 @@ export function buildUpcomingTimeline(months: UpcomingPaymentsDto["months"], ran
     } else {
       i += 1;
     }
+  }
+
+  // A holiday is a red line at its day's centre, whatever weekday it falls on.
+  const holidays: UpcomingTimelineDto["holidays"] = [];
+  for (let i = 0; i < days; i += 1) {
+    const date = addDaysIso(first, i);
+    const key = holidayOf(date);
+    if (key != null) holidays.push({ date, key, at: atOf(i) });
   }
 
   // Ticks: what a day holds of one kind. Only rows of the months the ruler covers; a row dated before
@@ -158,14 +174,13 @@ export function buildUpcomingTimeline(months: UpcomingPaymentsDto["months"], ran
     const end = clampedIndex(e.date_to);
     const left = start / days;
     const width = (end - start + 1) / days;
-    const nameInBar = width >= NAME_IN_BAR_MIN_WIDTH;
-    const needed = nameInBar ? END_ROOM : NAME_AND_END_ROOM;
     const roomAfter = 1 - (left + width);
-    const endLabel: UpcomingTimelineLaneDto["end_label"] = roomAfter >= needed ? "after" : left >= needed ? "before" : "inside";
-    // The span the bar and its text take, for packing lanes into rows.
+    const nameAt: UpcomingTimelineLaneDto["name_at"] =
+      width >= NAME_IN_BAR_MIN_WIDTH ? "bar" : roomAfter >= NAME_ROOM ? "after" : left >= NAME_ROOM ? "before" : "bar";
+    // The span the bar and its name take, for packing lanes into rows.
     const span = {
-      from: endLabel === "before" ? left - needed : left,
-      to: endLabel === "after" ? left + width + needed : left + width,
+      from: nameAt === "before" ? left - NAME_ROOM : left,
+      to: nameAt === "after" ? left + width + NAME_ROOM : left + width,
     };
     let row = rowEnds.findIndex((taken) => taken.every((t) => span.to <= t.from || span.from >= t.to));
     if (row < 0) {
@@ -188,8 +203,7 @@ export function buildUpcomingTimeline(months: UpcomingPaymentsDto["months"], ran
       row,
       days_left: daysBetweenIso(today, e.date_to),
       starts_in_days: started ? null : daysBetweenIso(today, e.date),
-      name_in_bar: nameInBar,
-      end_label: endLabel,
+      name_at: nameAt,
       route_path: e.route_path,
       external: e.route_path != null && /^https?:\/\//.test(e.route_path),
     };
@@ -203,6 +217,7 @@ export function buildUpcomingTimeline(months: UpcomingPaymentsDto["months"], ran
     today_at: today >= first && today <= last ? atOf(index(today)) : null,
     months: rulerMonths,
     weekends,
+    holidays,
     axis,
     ticks,
     lanes,

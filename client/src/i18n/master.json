@@ -1592,10 +1592,6 @@
           "en": "Today {{date}}",
           "es": "Hoy {{date}}"
         },
-        "until": {
-          "en": "until {{date}}",
-          "es": "hasta {{date}}"
-        },
         "daysLeft": {
           "en": "{{n}} d left",
           "es": "quedan {{n}} d"

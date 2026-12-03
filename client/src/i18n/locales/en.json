@@ -584,7 +584,6 @@
       "timeline": {
         "ariaLabel": "The next two months on a ruler: payments, money coming in, closes, deliveries and ranges",
         "today": "Today {{date}}",
-        "until": "until {{date}}",
         "daysLeft": "{{n}} d left",
         "endsToday": "ends today",
         "startsIn": "starts in {{n}} d",

@@ -61,9 +61,9 @@ function EventMark({ event }: { event: CalendarEventDto }) {
 
 
 /**
- * The amount in its own currency, «+» on money in; an estimated or expected amount reads in
- * italics (the dashboard's convention), its reason on hover; in another display unit the hover adds
- * the unit's figure. A card close's amount is the bill so far (a later close's, its scheduled cuotas), said on hover.
+ * The amount in the display unit, «+» on money in; an estimated or expected amount reads in
+ * italics (the dashboard's convention), its reason on hover; stated in another currency, the hover
+ * adds the amount as stated. A card close's amount is the bill so far (a later close's, its scheduled cuotas), said on hover.
  */
 function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const { t } = useTranslation();
@@ -74,7 +74,8 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
   if (event.detail?.kind === "cuotas_only") hints.push(t("calendar.cuotasOnlyHint"));
   if (event.amount_certainty === "estimated") hints.push(t("calendar.estimatedHint"));
   if (event.amount_certainty === "expected") hints.push(t("calendar.expectedHint"));
-  if (event.amount.currency !== unit && event.amount_in_unit != null) hints.push(`≈ ${formatCurrency(event.amount_in_unit, unit)}`);
+  if (event.amount_in_unit == null) throw new Error(`calendar: ${event.key} has an amount but none in the unit`);
+  if (event.amount.currency !== unit) hints.push(formatMoney(event.amount, { precision: "full" }));
   const sign = event.direction === "in" ? "+" : "";
   const unsure = event.amount_certainty === "estimated" || event.amount_certainty === "expected";
   return (
@@ -83,7 +84,7 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
       title={hints.join(" · ") || undefined}
     >
       {sign}
-      {formatMoney(event.amount)}
+      {formatCurrency(event.amount_in_unit, unit)}
     </span>
   );
 }

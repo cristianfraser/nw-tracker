@@ -584,7 +584,6 @@
       "timeline": {
         "ariaLabel": "Los próximos dos meses en una regla: pagos, ingresos, cierres, envíos y rangos",
         "today": "Hoy {{date}}",
-        "until": "hasta {{date}}",
         "daysLeft": "quedan {{n}} d",
         "endsToday": "termina hoy",
         "startsIn": "empieza en {{n}} d",

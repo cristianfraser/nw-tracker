@@ -1,4 +1,4 @@
-import { useState, type HTMLAttributes } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes, type RefObject } from "react";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
@@ -105,27 +105,25 @@ function DueSoonDot({ dueSoon, event = false }: { dueSoon: "today" | "tomorrow" 
 }
 
 /**
- * A bill reads in the currency it is stated in; in another display unit the hover adds the amount
- * in it (the server's `*_in_unit`, at today's rate).
+ * A bill reads in the display unit (the server's `*_in_unit`, at today's mid rate); stated in another
+ * currency, the hover adds the amount as stated.
  */
-function withUnitHint(hint: string | undefined, amount: Money, amountInUnit: number, unit: string): string | undefined {
+function withNativeHint(hint: string | undefined, amount: Money, unit: string): string | undefined {
   if (amount.currency === unit) return hint;
-  const inUnit = `≈ ${formatCurrency(amountInUnit, unit)}`;
-  return hint ? `${hint} · ${inUnit}` : inUnit;
+  const native = formatMoney(amount, { precision: "full" });
+  return hint ? `${hint} · ${native}` : native;
 }
 
 /** What is owed: a card's after its payments (the facturación on hover once part is paid), the mortgage's cuota (its bounds on hover). */
 function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string }) {
   const { t } = useTranslation();
   const card: CcUpcomingPaymentRowDto | null = item.card;
+  const shown = formatCurrency(item.amount_in_unit, unit);
   if (card && card.amount.value !== card.billed.value) {
     const billed = formatMoney(card.billed);
     return (
-      <span
-        className="mono"
-        title={withUnitHint(t("dashboard.ccUpcoming.partlyPaidHint", { amount: billed }), item.amount, item.amount_in_unit, unit)}
-      >
-        {formatMoney(card.amount)}
+      <span className="mono" title={withNativeHint(t("dashboard.ccUpcoming.partlyPaidHint", { amount: billed }), item.amount, unit)}>
+        {shown}
       </span>
     );
   }
@@ -133,23 +131,20 @@ function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string
   // The mortgage shows one figure (its usual pace); the lender's minimum and maximum are only on hover.
   if (item.bounds != null) {
     const bounds = t("dashboard.ccUpcoming.mortgageBoundsHint", {
-      min: formatMoney(item.bounds.min, { precision: "full" }),
-      max: formatMoney(item.bounds.max, { precision: "full" }),
+      min: formatCurrency(item.bounds.min_in_unit, unit),
+      max: formatCurrency(item.bounds.max_in_unit, unit),
     });
     const hint = `${bounds} · ${t("dashboard.ccUpcoming.mortgagePaceHint")}${item.estimated ? ` · ${t("dashboard.ccUpcoming.estimatedHint")}` : ""}`;
     return (
-      <span className={className} title={withUnitHint(hint, item.amount, item.amount_in_unit, unit)}>
-        {formatMoney(item.amount, { precision: "full" })}
+      <span className={className} title={withNativeHint(hint, item.amount, unit)}>
+        {shown}
       </span>
     );
   }
   // An estimate reads in italics (no «≈»), its reason on hover.
   return (
-    <span
-      className={className}
-      title={withUnitHint(item.estimated ? t("dashboard.ccUpcoming.estimatedHint") : undefined, item.amount, item.amount_in_unit, unit)}
-    >
-      {formatMoney(item.amount)}
+    <span className={className} title={withNativeHint(item.estimated ? t("dashboard.ccUpcoming.estimatedHint") : undefined, item.amount, unit)}>
+      {shown}
     </span>
   );
 }
@@ -255,13 +250,19 @@ function IncomingLine({ item, unit, rowHover }: { item: UpcomingIncomingDto; uni
       <dd className={styles.amount}>
         <span
           className={estimated ? `mono ${styles.estimate}` : "mono"}
-          title={withUnitHint(estimated ? t("dashboard.ccUpcoming.incomingEstimatedHint") : undefined, item.amount, item.amount_in_unit, unit)}
+          title={withNativeHint(estimated ? t("dashboard.ccUpcoming.incomingEstimatedHint") : undefined, item.amount, unit)}
         >
-          +{formatMoney(item.amount)}
+          +{formatCurrency(item.amount_in_unit, unit)}
         </span>
       </dd>
     </div>
   );
+}
+
+/** A note's amount in the unit: the server converts every amount it states. */
+function requireAmountInUnit(item: UpcomingNoteDto): number {
+  if (item.amount_in_unit == null) throw new Error(`upcoming payments: note ${item.key} has an amount but none in the unit`);
+  return item.amount_in_unit;
 }
 
 /**
@@ -269,7 +270,7 @@ function IncomingLine({ item, unit, rowHover }: { item: UpcomingIncomingDto; uni
  * far (a later close: the cuotas already scheduled in it), muted and never in the month's total; goods on their way, with a parcel. The name links like
  * a payment's; the detail is on hover.
  */
-function NoteLine({ item, month, rowHover }: { item: UpcomingNoteDto; month: string; rowHover: RowHover }) {
+function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; month: string; unit: string; rowHover: RowHover }) {
   const { t } = useTranslation();
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date, item.date_to) : null;
@@ -321,9 +322,9 @@ function NoteLine({ item, month, rowHover }: { item: UpcomingNoteDto; month: str
         {item.amount != null ? (
           <span
             className={`mono muted ${styles.estimate}`}
-            title={item.detail?.kind === "cuotas_only" ? t("calendar.cuotasOnlyHint") : t("calendar.closeBillSoFar")}
+            title={withNativeHint(item.detail?.kind === "cuotas_only" ? t("calendar.cuotasOnlyHint") : t("calendar.closeBillSoFar"), item.amount, unit)}
           >
-            {formatMoney(item.amount)}
+            {formatCurrency(requireAmountInUnit(item), unit)}
           </span>
         ) : null}
       </dd>
@@ -336,10 +337,10 @@ function NoteLine({ item, month, rowHover }: { item: UpcomingNoteDto; month: str
  * cards' facturaciones, the mortgage cuota, gastos comunes, contribuciones and declared payments —
  * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
  * beside its name, its payments below with the date and amount on the right. The first two months
- * show, in a tile with a minimum height (`.upcomingTile`) so the panel does not grow when the data
- * lands or a month lists a payment more; the title links to the calendar, which shows every month. Each month also lists the
- * money expected in (`incoming`: pending arrivals, the expected salary) with a «+», outside its total. The bills read in their own currency whatever the
- * display unit; in another unit the hover adds each amount in it (in the payload's own `unit`). The
+ * show, in a list box of fixed height (`.upcoming`) so the panel does not grow when the data
+ * lands; a busier pair of months scrolls inside it; the title links to the calendar, which shows every month. Each month also lists the
+ * money expected in (`incoming`: pending arrivals, the expected salary) with a «+», outside its total. Every amount reads in the payload's own `unit` (the
+ * server's `*_in_unit`); a bill stated in another currency shows that amount on hover. The
  * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
  * `data` is the bundle's block as the page shows it (held across a unit switch or a remount, dimmed,
  * in its own unit);
@@ -389,6 +390,17 @@ function UpcomingTile({
 }) {
   const { t } = useTranslation();
   const [hover, setHover] = useState<RulerHover>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // A tick lights rows the list box may have scrolled away: bring the first into the box (the box
+  // only, never the page).
+  useEffect(() => {
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(`.${styles.rowOn}`);
+    if (list == null || row == null) return;
+    const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
+  }, [hover]);
   const shownMonths = allMonths.slice(0, COLLAPSED_MONTHS);
   // A list row's name by its key, for a tick's label.
   const rowNames = new Map<string, string>();
@@ -415,18 +427,21 @@ function UpcomingTile({
         <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={setHover} />
       </div>
       {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
-      <UpcomingMonthCards months={shownMonths} unit={unit} loading={loading || data == null} hoverOf={hoverOf} />
+      <UpcomingMonthCards listRef={listRef} months={shownMonths} unit={unit} loading={loading || data == null} hoverOf={hoverOf} />
     </PageGridTile>
   );
 }
 
 /** A card per pay month: its name and total, its payments below with the date and amount on the right. */
 function UpcomingMonthCards({
+  listRef,
   months,
   unit,
   loading,
   hoverOf,
 }: {
+  /** The list box, scrolled by `UpcomingTile` to a row its ruler lights. */
+  listRef: RefObject<HTMLDivElement | null>;
   months: readonly UpcomingPaymentsDto["months"][number][];
   unit: string;
   loading: boolean;
@@ -434,7 +449,7 @@ function UpcomingMonthCards({
   hoverOf: (key: string) => RowHover;
 }) {
   return (
-    <div className={loadableClass(loading, "cards cards--list", styles.upcoming)}>
+    <div ref={listRef} className={loadableClass(loading, "cards cards--list", styles.upcoming)}>
       {months.map((month) => (
         <div key={month.pay_month} className={`card ${styles.period}`}>
           <div className={styles.monthHeading}>
@@ -452,7 +467,7 @@ function UpcomingMonthCards({
               if (row.kind === "note") {
                 const item = month.notes.find((i) => i.key === row.key);
                 if (!item) throw new Error(`upcoming payments: note row ${row.key} not in its month`);
-                return <NoteLine key={item.key} item={item} month={month.pay_month} rowHover={hoverOf(item.key)} />;
+                return <NoteLine key={item.key} item={item} month={month.pay_month} unit={unit} rowHover={hoverOf(item.key)} />;
               }
               const item = month.items.find((i) => i.key === row.key);
               if (!item) throw new Error(`upcoming payments: payment row ${row.key} not in its month`);

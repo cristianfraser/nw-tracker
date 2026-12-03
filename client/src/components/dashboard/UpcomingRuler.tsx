@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { formatCurrency } from "../../format";
-import { dayOfMonthLabelParts, formatMonthDayIso, formatYearMonthLabel } from "../../formatDateLabel";
+import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabel";
 import type { UpcomingTimelineDto, UpcomingTimelineLaneDto } from "../../types";
 import { cn } from "../../cn";
 import { PackageIcon } from "../icons/PackageIcon";
@@ -72,28 +72,16 @@ export function UpcomingRuler({
 }) {
   const { t } = useTranslation();
   const on = (keys: readonly string[]): boolean => hover != null && keys.some((k) => hover.keys.includes(k));
-  const endText = (lane: UpcomingTimelineLaneDto): ReactNode => {
-    if (lane.state === "future") {
-      return (
-        <b className="mono">
-          {formatMonthDayIso(lane.date)} → {formatMonthDayIso(lane.date_to)}
-        </b>
-      );
-    }
-    return (
-      <>
-        <b className="mono">{t("dashboard.ccUpcoming.timeline.until", { date: formatMonthDayIso(lane.date_to) })}</b>
-        {" · "}
-        {lane.days_left === 0 ? t("dashboard.ccUpcoming.timeline.endsToday") : t("dashboard.ccUpcoming.timeline.daysLeft", { n: lane.days_left })}
-      </>
-    );
-  };
   const laneHint = (lane: UpcomingTimelineLaneDto): string =>
     [
       t(`calendar.range.short.${lane.kind}`),
       lane.name,
       `${lane.date} → ${lane.date_to}`,
-      lane.state === "future" ? t("dashboard.ccUpcoming.timeline.startsIn", { n: lane.starts_in_days }) : null,
+      lane.state === "future"
+        ? t("dashboard.ccUpcoming.timeline.startsIn", { n: lane.starts_in_days })
+        : lane.days_left === 0
+          ? t("dashboard.ccUpcoming.timeline.endsToday")
+          : t("dashboard.ccUpcoming.timeline.daysLeft", { n: lane.days_left }),
     ]
       .filter((s) => s != null)
       .join(" · ");
@@ -119,10 +107,10 @@ export function UpcomingRuler({
           {timeline?.weekends.map((w) => (
             <div key={w.left} className={styles.weekend} style={{ left: pct(w.left), width: pct(w.width) }} />
           ))}
-          {timeline?.months.slice(1).map((m) => (
-            <div key={m.month} className={styles.monthLine} style={{ left: pct(m.left) }} />
-          ))}
         </div>
+        {timeline?.holidays.map((h) => (
+          <div key={h.date} className={styles.holiday} style={{ left: pct(h.at) }} title={`${h.date} · ${t(`calendar.holidays.${h.key}`)}`} />
+        ))}
         {timeline?.today_at != null ? (
           <div className={styles.today} style={{ left: pct(timeline.today_at) }} title={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} />
         ) : null}
@@ -167,13 +155,13 @@ export function UpcomingRuler({
             {timeline.lanes.map((lane) => {
               const keys = lane.kind === "delivery" ? [lane.key] : [];
               const enter = () => onHover({ keys });
-              // The anchor spans from where the bar starts to the ruler's edge (text after), from the
-              // edge to where the bar ends (text before) or just the bar (text inside), so the text
+              // The anchor spans from where the bar starts to the ruler's edge (name after), from the
+              // edge to where the bar ends (name before) or just the bar (name in it), so the name
               // clips at the room it has.
               const end = lane.left + lane.width;
-              const [from, span] = lane.end_label === "after" ? [lane.left, 1 - lane.left] : lane.end_label === "before" ? [0, end] : [lane.left, lane.width];
+              const [from, span] = lane.name_at === "after" ? [lane.left, 1 - lane.left] : lane.name_at === "before" ? [0, end] : [lane.left, lane.width];
               const barWidth = lane.width / span;
-              const barSide = lane.end_label === "before" ? { right: 0 } : { left: 0 };
+              const barSide = lane.name_at === "before" ? { right: 0 } : { left: 0 };
               const name = lane.kind === "delivery" ? (
                 <>
                   <PackageIcon size={11} className={styles.parcel} aria-label={t("calendar.kinds.delivery")} />
@@ -196,19 +184,14 @@ export function UpcomingRuler({
                     className={cn(styles.bar, lane.clipped_start && styles.barStarted, lane.clipped_end && styles.barClippedEnd, lane.state === "future" && styles.barFuture)}
                     style={{ ...barSide, width: pct(barWidth) }}
                   >
-                    {lane.name_in_bar || lane.end_label === "inside" ? (
-                      <span className={styles.barName}>{lane.end_label === "inside" ? endText(lane) : name}</span>
-                    ) : null}
+                    {lane.name_at === "bar" ? <span className={styles.barName}>{name}</span> : null}
                   </span>
-                  {lane.end_label !== "inside" ? (
+                  {lane.name_at !== "bar" ? (
                     <span
-                      className={cn(styles.endText, lane.end_label === "after" ? styles.endTextAfter : styles.endTextBefore)}
-                      style={lane.end_label === "after" ? { left: pct(barWidth) } : { right: pct(barWidth) }}
+                      className={cn(styles.endText, lane.name_at === "after" ? styles.endTextAfter : styles.endTextBefore)}
+                      style={lane.name_at === "after" ? { left: pct(barWidth) } : { right: pct(barWidth) }}
                     >
-                      <span>
-                        {lane.name_in_bar ? null : <>{name} · </>}
-                        {endText(lane)}
-                      </span>
+                      <span>{name}</span>
                     </span>
                   ) : null}
                 </LaneLink>
