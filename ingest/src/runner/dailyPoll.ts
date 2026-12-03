@@ -1,6 +1,6 @@
-import type { IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, type IngestRunRequest, type IngestRunUnit, type LiderFetchOutcome, type SantanderFetchOutcome } from "nw-tracker-contracts";
 import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
-import { LanePlan, type LaneOptions, type Unit, type UnitDescription } from "./lanes.js";
+import { LanePlan, type LaneOptions, type Unit } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
 import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
@@ -35,34 +35,6 @@ import type { StepRunner } from "./steps.js";
  * ```
  */
 
-/**
- * The daily poll's units: the name each is shown under and its stage — the columns of the barrier
- * diagram above (stored with each run; `lanes.test.ts` holds every unit's stage at or after the
- * stages of the units it waits for).
- */
-export const DAILY_POLL_UNITS = {
-  "santander-session": { label: "Santander session", stage: "start" },
-  mail: { label: "Mail fetchers", stage: "start" },
-  "lider-fetch": { label: "Lider BCI session", stage: "start" },
-  shipments: { label: "Shipments", stage: "start" },
-  "broker-fetch": { label: "Broker mail", stage: "start" },
-  "afp-uno": { label: "AFP UNO", stage: "start" },
-  inbox: { label: "Inbox pipeline", stage: "feeds" },
-  "santander-imports": { label: "Santander imports", stage: "feeds" },
-  "lider-import": { label: "Lider BCI import", stage: "feeds" },
-  "card-checks": { label: "Card checks", stage: "feeds" },
-  transfers: { label: "Transfers", stage: "settle" },
-  "payment-receipts": { label: "Payment receipts", stage: "settle" },
-  "utility-bills": { label: "Utility bills", stage: "settle" },
-  metlife: { label: "MetLife", stage: "settle" },
-  apple: { label: "Apple", stage: "settle" },
-  "broker-imports": { label: "Broker imports", stage: "brokers" },
-  racional: { label: "Racional", stage: "brokers" },
-  afc: { label: "AFC", stage: "brokers" },
-  payslips: { label: "Payslips", stage: "brokers" },
-  "statement-json": { label: "Statement JSON", stage: "close" },
-} as const satisfies Record<string, UnitDescription>;
-
 export type DailyPollOptions = {
   dryRun: boolean;
   /** The server's request to read AFP UNO's certificates tonight, and why; null = not tonight. */
@@ -91,7 +63,7 @@ export type DailyPollOptions = {
 export type DailyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null };
 
 export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<DailyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: DAILY_POLL_UNITS } : null);
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: DAILY_POLL_UNITS });
   const all: Unit<unknown>[] = [];
   const unit = <T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> => {
     const u = plan.unit(id, after, run);

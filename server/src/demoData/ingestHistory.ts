@@ -20,12 +20,13 @@
  * history ends with the last hourly poll of the night before `today`.
  *
  * Each run reports its shape as the real polls do (`ingest_runs.units_json`, every step tagged with
- * its unit), from the demo's own tables below: a smaller cast than the real polls, laid out in the
- * same stages, so the Activity page's pipeline view has a graph to show.
+ * its unit): every unit of the real poll's table (`DAILY_POLL_UNITS` / `HOURLY_POLL_UNITS`), the
+ * demo's steps under the unit that runs them and every other unit drawn skipped, so the Activity
+ * page's pipeline view shows the real graph.
  *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
  */
-import { ingestRunShapeProblem, type IngestRunStage, type IngestRunUnit, type IngestRunUnitSkip } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunShapeProblem, type IngestRunUnit, type IngestRunUnitSkip, type RunUnitDescription } from "nw-tracker-contracts";
 import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "../ccOwedByCurrency.js";
@@ -34,7 +35,7 @@ import type { DailyRunStep } from "../dailyRunLog.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { db } from "../db.js";
 import { ingestRunById, markIngestRunRequested, recordIngestRunMessage } from "../ingestRuns.js";
-import { decideSantanderBalancePoll } from "../ingestRunPolicy.js";
+import { decideLiderPoll, decideSantanderBalancePoll } from "../ingestRunPolicy.js";
 import { INGEST_SERVICE_WORKER, SCHEDULER_ENQUEUED_BY } from "../ingestRunScheduler.js";
 import { INGEST_TASKS } from "../ingestTasks.js";
 import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js";
@@ -177,73 +178,76 @@ function nightlyBankChecks(ids: Map<Acct, number>, person: Person, ymd: Ymd, obs
   INGEST_TASKS.cc_bank_cupo_check({ dry_run: false, recheck: false });
 }
 
-type DemoUnit = { label: string; stage: IngestRunStage; after: readonly string[]; steps: readonly string[] };
-
-/** The demo nightly's units, in declared order, each with the step labels it runs. */
-export const DEMO_NIGHTLY_UNITS: Readonly<Record<string, DemoUnit>> = {
-  "santander-session": { label: "Santander session", stage: "start", after: [], steps: ["fetch Santander"] },
-  mail: { label: "Mail fetchers", stage: "start", after: [], steps: ["Santander e-mail documents", "BCI statement e-mail", "AFC cartolas e-mail"] },
-  "broker-fetch": { label: "Broker mail", stage: "start", after: [], steps: ["fetch broker e-mail"] },
-  "afp-uno": { label: "AFP UNO", stage: "start", after: [], steps: ["AFP UNO (apply)"] },
-  inbox: { label: "Inbox pipeline", stage: "feeds", after: ["santander-session", "mail"], steps: ["inbox pipeline"] },
-  "santander-imports": {
-    label: "Santander imports",
-    stage: "feeds",
-    after: ["inbox"],
-    steps: ["Santander movements", "Santander USD movements", "Convert CC payment mirrors after card feed"],
-  },
-  "card-checks": { label: "Card checks", stage: "feeds", after: ["santander-imports"], steps: ["CC bank cupo check", "Mortgage card match check"] },
-  transfers: { label: "Transfers", stage: "settle", after: ["santander-imports"], steps: ["Transfer mails"] },
-  "payment-receipts": { label: "Payment receipts", stage: "settle", after: ["inbox"], steps: ["Payment receipt mails"] },
-  "utility-bills": { label: "Utility bills", stage: "settle", after: ["transfers"], steps: ["Utility bill mails"] },
-  "broker-imports": { label: "Broker imports", stage: "brokers", after: ["broker-fetch"], steps: ["broker e-mail check"] },
-  payslips: { label: "Payslips", stage: "brokers", after: ["inbox"], steps: ["parse payslips", "payroll parameters", "import payslips"] },
-  "statement-json": {
-    label: "Statement JSON",
-    stage: "close",
-    after: ["card-checks", "payment-receipts", "utility-bills", "broker-imports", "payslips", "afp-uno"],
-    steps: ["Santander statements (apply)"],
-  },
+/**
+ * The step labels the demo writes, under the real unit that runs each (`ingest/src/runner/atoms.ts`
+ * and the polls), by the poll's unit id. A unit named in no list has no simulated step.
+ */
+const DEMO_NIGHTLY_STEPS: Readonly<Record<string, readonly string[]>> = {
+  "santander-session": ["fetch Santander"],
+  mail: ["Santander e-mail documents", "BCI statement e-mail", "AFC cartolas e-mail"],
+  inbox: ["inbox pipeline"],
+  "santander-imports": ["Santander movements", "Santander USD movements"],
+  "lider-fetch": ["fetch Lider BCI"],
+  "lider-import": ["Lider BCI movements"],
+  "card-checks": ["Convert CC payment mirrors after card feed", "CC bank cupo check", "Mortgage card match check"],
+  transfers: ["Transfer mails"],
+  "payment-receipts": ["Payment receipt mails"],
+  "utility-bills": ["Utility bill mails"],
+  "broker-fetch": ["fetch broker e-mail"],
+  "broker-imports": ["broker e-mail check"],
+  "afp-uno": ["AFP UNO (apply)"],
+  payslips: ["parse payslips", "payroll parameters", "import payslips"],
+  "statement-json": ["Santander statements (apply)"],
 };
 
-/** The demo hourly poll's units. */
-export const DEMO_HOURLY_UNITS: Readonly<Record<string, DemoUnit>> = {
-  mail: { label: "Mail fetchers", stage: "start", after: [], steps: ["Santander e-mail documents", "BCI statement e-mail", "fetch broker e-mail"] },
-  santander: { label: "Santander balance poll", stage: "start", after: [], steps: ["Santander balance poll"] },
-  imports: { label: "Imports", stage: "feeds", after: ["mail", "santander"], steps: ["inbox pipeline"] },
-  transfers: { label: "Transfers", stage: "settle", after: ["imports"], steps: ["Transfer mails"] },
+const DEMO_HOURLY_STEPS: Readonly<Record<string, readonly string[]>> = {
+  mail: ["Santander e-mail documents", "BCI statement e-mail", "fetch broker e-mail"],
+  santander: ["Santander balance poll"],
+  "lider-fetch": ["fetch Lider BCI (hourly)"],
+  "lider-import": ["Lider BCI movements (hourly)"],
+  imports: ["inbox pipeline", "CC bank cupo check (Lider BCI)"],
+  transfers: ["Transfer mails"],
 };
+
+/** What a unit the demo does not simulate says about itself. */
+const NOT_SIMULATED = "not simulated on the demo";
 
 /**
- * A run's shape from a demo table: every unit declared (one that ran no step stays idle unless
- * `skipped` names why), each step tagged.
+ * A run's shape from the real poll's table (`DAILY_POLL_UNITS` / `HOURLY_POLL_UNITS`): every unit
+ * declared in the table's order, each step tagged with the unit that runs it (and listed in the
+ * units' order, as the real report lists them). A unit with no step and no skip of its own is drawn
+ * skipped as «not simulated on the demo». A step in no unit, or a skip for an unknown unit, throws.
  */
 export function demoRunShape(
-  table: Readonly<Record<string, DemoUnit>>,
+  kind: "nightly" | "hourly",
   steps: readonly DailyRunStep[],
   skipped: Readonly<Record<string, IngestRunUnitSkip[]>> = {}
 ): { units: IngestRunUnit[]; steps: DailyRunStep[] } {
-  const unitOf = new Map(Object.entries(table).flatMap(([id, u]) => u.steps.map((label) => [label, id] as const)));
-  const tagged = steps.map((s) => {
-    const unit = unitOf.get(s.label);
-    if (!unit) throw new Error(`demo ingest: step «${s.label}» is in no unit`);
-    return { ...s, unit };
+  const table: Readonly<Record<string, RunUnitDescription>> = kind === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+  const stepUnits = kind === "nightly" ? DEMO_NIGHTLY_STEPS : DEMO_HOURLY_STEPS;
+  const ids = Object.keys(table);
+  for (const id of [...Object.keys(stepUnits), ...Object.keys(skipped)]) if (!table[id]) throw new Error(`demo ingest: unknown unit ${id}`);
+  const unitOf = new Map(Object.entries(stepUnits).flatMap(([id, labels]) => labels.map((label) => [label, id] as const)));
+  const tagged = steps.map((st) => {
+    const unit = unitOf.get(st.label);
+    if (!unit) throw new Error(`demo ingest: step «${st.label}» is in no unit`);
+    return { ...st, unit };
   });
-  for (const id of Object.keys(skipped)) if (!table[id]) throw new Error(`demo ingest: skip for unknown unit ${id}`);
-  const units = Object.entries(table).map(([id, u]) => ({
-    id,
-    label: u.label,
-    stage: u.stage,
-    after: [...u.after],
-    outcome: "ran" as const,
-    ...(skipped[id]?.length ? { skipped: skipped[id] } : {}),
-  }));
+  // Array.sort is stable: a unit's steps keep their order.
+  tagged.sort((x, y) => ids.indexOf(x.unit) - ids.indexOf(y.unit));
+  const ran = new Set(tagged.map((st) => st.unit));
+  const units = ids.map((id): IngestRunUnit => {
+    const u = table[id]!;
+    const own = skipped[id] ?? [];
+    const skips = own.length === 0 && !ran.has(id) ? [{ label: u.label, reason: NOT_SIMULATED }] : own;
+    return { id, label: u.label, stage: u.stage, after: [...u.after], outcome: "ran", ...(skips.length ? { skipped: skips } : {}) };
+  });
   const problem = ingestRunShapeProblem(units, tagged);
   if (problem) throw new Error(`demo ingest: ${problem}`);
   return { units, steps: tagged };
 }
 
-type RunPlan = {
+export type RunPlan = {
   kind: "nightly" | "hourly";
   slot: Date;
   reason: string;
@@ -256,7 +260,12 @@ type RunPlan = {
   bankChecks?: Ymd;
 };
 
-function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boolean, bankFails: boolean): RunPlan {
+/**
+ * `lider` is a stream of its own for the Lider BCI steps (null: the person has no BCI card that
+ * day, so the run says nothing of Lider): drawing their seconds from the day's stream would move
+ * every later draw of the history.
+ */
+export function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boolean, bankFails: boolean, lider: Rng | null): RunPlan {
   const steps: DailyRunStep[] = [
     step(r, "fetch Santander", bankFails ? 92 : 64, bankFails ? 96 : 110, !bankFails),
     step(r, "Santander e-mail documents", 3, 8),
@@ -276,6 +285,7 @@ function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boole
     step(r, "AFP UNO (apply)", 24, 41),
     ...(payslipNight ? [step(r, "parse payslips", 3, 6), step(r, "payroll parameters", 2, 4), step(r, "import payslips", 2, 5)] : []),
     step(r, "Santander statements (apply)", 2, 6),
+    ...(lider ? [step(lider, "fetch Lider BCI", 20, 36), step(lider, "Lider BCI movements", 1, 3)] : []),
   ];
   return {
     kind: "nightly",
@@ -295,17 +305,35 @@ function demoSkipReason(slot: Date): string {
   return d.skip;
 }
 
+/** What the runner records on `lider-import` when the hour read no listing (`hourlyPoll.ts`). */
+const LIDER_NOT_READ = "no Lider BCI listing was read this hour";
+
+/** Whether the server would ask for the Lider read at the slot; throws where it disagrees with the demo's own choice. */
+function liderPollAsked(slot: Date, demoPolls: boolean): boolean {
+  const asks = "request" in decideLiderPoll({ now: slot, state: null });
+  if (asks !== demoPolls) throw new Error(`demo ingest: the ${slot.toISOString()} poll ${asks ? "would" : "would not"} read Lider BCI, the demo ${demoPolls ? "does" : "does not"}`);
+  return asks;
+}
+
+/** Why the server left the Lider read out of a demo hourly (`decideLiderPoll`'s words). */
+function liderSkipReason(slot: Date): string {
+  const d = decideLiderPoll({ now: slot, state: null });
+  if (!("skip" in d)) throw new Error(`demo ingest: the ${slot.toISOString()} poll would ask for Lider BCI`);
+  return d.skip;
+}
+
 /** A bank mail under an unknown subject over the fetch's bound: recorded, not fetched, a notice of the fetch (ingest-sources «A notice is seen»). */
 const OVERSIZED_MAIL_NOTICE =
   "Santander documents: not fetched — Condiciones.pdf is 31 MB, over the 25 MB bound of a mail under an unknown subject";
 
-function hourlyPlan(
+export function hourlyPlan(
   r: Rng,
   slot: Date,
   docs: readonly MailDoc[],
   balancePoll: boolean,
   mailFails: boolean,
-  oversizedMail: boolean
+  oversizedMail: boolean,
+  lider: Rng | null
 ): RunPlan {
   const failing = mailFails ? r.pick(["Santander e-mail documents", "Transfer mails"] as const) : null;
   const has = (label: MailDoc["label"]) => docs.some((d) => d.label === label);
@@ -320,6 +348,28 @@ function hourlyPlan(
     ...(docs.length > 0 ? [step(r, "inbox pipeline", 14, 38)] : []),
     step(r, "Transfer mails", 3, 7, failing !== "Transfer mails"),
   ];
+  // Lider BCI: the server's own answer for this slot decides (a step when it asks, its reason when
+  // it does not); the demo reads the card site exactly where it polls the bank.
+  const liderAsked = lider != null && liderPollAsked(slot, balancePoll);
+  const skipped: Record<string, IngestRunUnitSkip[]> = {};
+  if (!balancePoll) skipped.santander = [{ label: "Santander balance poll", reason: demoSkipReason(slot) }];
+  if (lider) {
+    if (liderAsked) {
+      steps.push(step(lider, "fetch Lider BCI (hourly)", 20, 36), step(lider, "Lider BCI movements (hourly)", 1, 3), step(lider, "CC bank cupo check (Lider BCI)", 1.5, 4));
+    } else {
+      skipped["lider-fetch"] = [{ label: "fetch Lider BCI (hourly)", reason: liderSkipReason(slot) }];
+      skipped["lider-import"] = [{ label: "Lider BCI movements (hourly)", reason: LIDER_NOT_READ }];
+    }
+  }
+  // What the imports unit finds nothing to do for (`runHourlyPoll`): the demo's mail holds no
+  // broker, Fintual Acciones or Apple document, and the inbox pipeline runs only for a staged one.
+  skipped.imports = [
+    ...(docs.length > 0 ? [] : [{ label: "inbox pipeline", reason: "nothing new staged" }]),
+    { label: "Fintual e-mail movements (apply)", reason: "no new broker mail" },
+    { label: "Racional e-mail movements (apply)", reason: "no new broker mail" },
+    { label: "Fintual Acciones dividend breakdowns (apply)", reason: "no new document" },
+    { label: "Apple receipts", reason: "no new mail" },
+  ];
   return {
     kind: "hourly",
     slot,
@@ -330,7 +380,7 @@ function hourlyPlan(
       ? { request: "balance-poll", reason: "hourly: the bank's balances against the app", outcome: "ok" }
       : { request: null, reason: null, outcome: null },
     // The server's own words for a poll it left out (the demo leaves out only the 21:30 one).
-    ...(balancePoll ? {} : { skipped: { santander: [{ label: "Santander balance poll", reason: demoSkipReason(slot) }] } }),
+    skipped,
   };
 }
 
@@ -363,7 +413,7 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
   const seconds = plan.steps.reduce((s, x) => s + (x.seconds ?? 0), 0);
   const finished = new Date(start.getTime() + Math.round((seconds + r.range(2, 6)) * 1000));
   heartbeatJob(job.id, new Date(Math.min(finished.getTime(), start.getTime() + 60_000)));
-  const shape = demoRunShape(plan.kind === "nightly" ? DEMO_NIGHTLY_UNITS : DEMO_HOURLY_UNITS, plan.steps, plan.skipped);
+  const shape = demoRunShape(plan.kind, plan.steps, plan.skipped);
   const failedSteps = plan.steps.filter((s) => !s.ok).length;
   const ok = failedSteps === 0;
   db.prepare(
@@ -433,8 +483,11 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
       // One stream per day, drawn in a fixed order: a day's runs never depend on another day's.
       const r = stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}`);
       const bankFails = r.chance(1 / 28);
+      // Lider BCI's steps draw from streams of their own, so the day's draws above and below stay put.
+      const hasLider = person.cards.some((c) => c.issuer === "bci" && c.from <= monthOf(ymd));
+      const liderStream = (label: string): Rng | null => (hasLider ? stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}|lider|${label}`) : null);
       const writeNightly = (): void => {
-        const plan = nightlyPlan(r, ymd, payslipNights.has(ymd), hasMortgage, bankFails);
+        const plan = nightlyPlan(r, ymd, payslipNights.has(ymd), hasMortgage, bankFails, liderStream("nightly"));
         writeRun(plan, r, (start, jobId) => {
           const checksYmd = plan.bankChecks;
           if (!checksYmd) return;
@@ -458,7 +511,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         const balancePoll = hour !== 21;
         // Last day, 09:30: a PDF the inbox holds — the one finding «Needs attention» shows.
         const oversizedMail = ymd === lastNight && hour === 9;
-        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), oversizedMail), r, () => {});
+        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), oversizedMail, liderStream(`hourly|${hour}`)), r, () => {});
       }
     }
     db.prepare(

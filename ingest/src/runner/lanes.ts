@@ -1,4 +1,4 @@
-import type { IngestRunStage, IngestRunStep, IngestRunUnit } from "nw-tracker-contracts";
+import type { IngestRunStep, IngestRunUnit, RunUnitDescription } from "nw-tracker-contracts";
 import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
 
 /**
@@ -31,11 +31,11 @@ import type { AtomResource, StepOutcome, StepRunner } from "./steps.js";
  *   unit (the record itself: `finish` matches records by identity).
  */
 
-/** A unit's name (stored English, like the step labels) and the stage the poll lays it out in. */
-export type UnitDescription = { label: string; stage: IngestRunStage };
-
-/** Where the plan records the run's units, and the poll's table of them. */
-export type RunShape = { sink: IngestRunUnit[]; describe: Readonly<Record<string, UnitDescription>> };
+/**
+ * The poll's table of units (`runUnits.ts` in the contracts: name, stage, the units each waits for)
+ * and, when the run's shape is recorded, where. The table is checked on every run.
+ */
+export type RunShape = { sink: IngestRunUnit[] | null; describe: Readonly<Record<string, RunUnitDescription>> };
 
 export type LaneOptions = {
   /** Units without a dependency between them run at the same time. */
@@ -89,7 +89,7 @@ export class LanePlan {
   constructor(
     private readonly x: StepRunner,
     private readonly opts: LaneOptions,
-    private readonly shape: RunShape | null = null
+    private readonly shape: RunShape
   ) {
     this.base = x.steps.length;
   }
@@ -101,7 +101,7 @@ export class LanePlan {
   unit<T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> {
     if (this.finished) throw new Error(`lanes: unit ${id} declared after finish()`);
     const records: IngestRunStep[] = [];
-    const entry = this.shape ? this.declare(id, after) : null;
+    const entry = this.declare(id, after);
     const waitFor = this.opts.parallel ? after.map((u) => u.done) : this.units.map((u) => u.done);
     const start = Promise.allSettled(waitFor).then((settled) => {
       const failed = settled.find((s) => s.status === "rejected");
@@ -134,11 +134,18 @@ export class LanePlan {
     if (first !== undefined) throw first;
   }
 
-  private declare(id: string, after: readonly Unit<unknown>[]): IngestRunUnit {
-    const d = this.shape!.describe[id];
+  /** Checks the unit against the poll's table (always) and records it when the run's shape is kept. */
+  private declare(id: string, after: readonly Unit<unknown>[]): IngestRunUnit | null {
+    const d = this.shape.describe[id];
     if (!d) throw new Error(`lanes: unit ${id} is not in the poll's unit table`);
-    const entry: IngestRunUnit = { id, label: d.label, stage: d.stage, after: after.map((u) => u.id), outcome: "ran" };
-    this.shape!.sink.push(entry);
+    const waits = after.map((u) => u.id);
+    const declared = new Set(d.after);
+    if (waits.length !== declared.size || !waits.every((w) => declared.has(w))) {
+      throw new Error(`lanes: unit ${id} waits for [${waits.join(", ")}] but the poll's unit table says [${d.after.join(", ")}]`);
+    }
+    if (!this.shape.sink) return null;
+    const entry: IngestRunUnit = { id, label: d.label, stage: d.stage, after: waits, outcome: "ran" };
+    this.shape.sink.push(entry);
     return entry;
   }
 

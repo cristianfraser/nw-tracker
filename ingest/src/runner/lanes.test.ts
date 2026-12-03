@@ -1,9 +1,9 @@
-import { ingestRunShapeProblem, type IngestRunUnit } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunShapeProblem, type IngestRunUnit } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import type { StepResult } from "../stepResult.js";
 import { ALL_ATOMS, type Atom, type Poll } from "./atoms.js";
-import { DAILY_POLL_UNITS, runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
-import { HOURLY_POLL_UNITS, runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
+import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
+import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
 import { LanePlan, type LaneOptions } from "./lanes.js";
 import { skipLine, type IngestCommand, type StepRunner } from "./steps.js";
 
@@ -261,11 +261,17 @@ describe("the closing steps", () => {
   });
 });
 
+const BAD_TABLE = {
+  bad: { label: "Bad", stage: "start", after: [] },
+  "after-bad": { label: "After bad", stage: "feeds", after: ["bad"] },
+  other: { label: "Other", stage: "start", after: [] },
+} as const;
+
 describe("LanePlan", () => {
   it("lets the other lanes finish when a unit throws, skips what waited for it, then throws", async () => {
     for (const lanes of [ON, OFF]) {
       const { x, events } = timedRunner({}, () => 1);
-      const plan = new LanePlan(x, lanes);
+      const plan = new LanePlan(x, lanes, { sink: null, describe: BAD_TABLE });
       const bad = plan.unit("bad", [], async (y) => {
         await y.step("a", { script: "a", args: [], timeoutMs: 1 });
         throw new Error("bug");
@@ -289,7 +295,7 @@ describe("the run's shape", () => {
     const { x } = timedRunner(results, () => 0);
     const units: IngestRunUnit[] = [];
     await run(x, units);
-    expect(units.map((u) => u.id).sort()).toEqual(Object.keys(table).sort());
+    expect(units.map((u) => u.id)).toEqual(Object.keys(table));
     expect(ingestRunShapeProblem(units, x.steps)).toBeNull();
     expect(units.every((u) => u.outcome === "ran")).toBe(true);
     expect(x.steps.every((s) => s.unit !== undefined)).toBe(true);
@@ -299,8 +305,7 @@ describe("the run's shape", () => {
     for (const lanes of [ON, OFF]) {
       const { x } = timedRunner({}, () => 1);
       const units: IngestRunUnit[] = [];
-      const table = { bad: { label: "Bad", stage: "start" }, "after-bad": { label: "After bad", stage: "feeds" }, other: { label: "Other", stage: "start" } } as const;
-      const plan = new LanePlan(x, lanes, { sink: units, describe: table });
+      const plan = new LanePlan(x, lanes, { sink: units, describe: BAD_TABLE });
       const bad = plan.unit("bad", [], async (y) => {
         await y.step("a", { script: "a", args: [], timeoutMs: 1 });
         throw new Error("bug");
@@ -320,7 +325,17 @@ describe("the run's shape", () => {
 
   it("refuses a unit its poll's table does not name", () => {
     const { x } = timedRunner({}, () => 0);
-    const plan = new LanePlan(x, ON, { sink: [], describe: {} });
+    const plan = new LanePlan(x, ON, { sink: null, describe: {} });
     expect(() => plan.unit("ghost", [], async () => {})).toThrow("not in the poll's unit table");
+  });
+
+  it("refuses a unit whose waits differ from its table entry, recorded or not", () => {
+    for (const sink of [null, []]) {
+      const { x } = timedRunner({}, () => 0);
+      const plan = new LanePlan(x, ON, { sink, describe: BAD_TABLE });
+      const bad = plan.unit("bad", [], async () => {});
+      expect(() => plan.unit("other", [bad], async () => {})).toThrow("the poll's unit table says []");
+      expect(() => plan.unit("after-bad", [], async () => {})).toThrow("the poll's unit table says [bad]");
+    }
   });
 });

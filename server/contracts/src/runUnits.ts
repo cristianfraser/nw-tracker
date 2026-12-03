@@ -1,0 +1,80 @@
+import type { IngestRunStage } from "./runs.js";
+
+/**
+ * The polls' unit tables (docs/ingest-polls-plan.md, «Parallel lanes»): for each poll, the units it
+ * declares in the order the runner declares them, each with the name it is shown under (stored
+ * English, like the step labels), its stage and the units it waits for (`after`).
+ *
+ * The runners (`ingest/src/runner/dailyPoll.ts`, `hourlyPoll.ts`) keep their own `plan.unit(id,
+ * after, run)` declarations, and `LanePlan.unit` throws when one differs from its entry here (id
+ * unknown, or `after` not the same set), so the table cannot drift from the runners. The demo's
+ * generated runs (`server/src/demoData/ingestHistory.ts`) read the same tables.
+ */
+export type RunUnitDescription = { label: string; stage: IngestRunStage; after: readonly string[] };
+
+/**
+ * The daily poll's units, in declared order — the order the steps run with lanes off. The columns
+ * of the barrier diagram in `dailyPoll.ts` are the stages (`lanes.test.ts` holds every unit's
+ * stage at or after the stages of the units it waits for).
+ */
+export const DAILY_POLL_UNITS = {
+  "santander-session": { label: "Santander session", stage: "start", after: [] },
+  mail: { label: "Mail fetchers", stage: "start", after: [] },
+  inbox: { label: "Inbox pipeline", stage: "feeds", after: ["santander-session", "mail"] },
+  "santander-imports": { label: "Santander imports", stage: "feeds", after: ["inbox"] },
+  "lider-fetch": { label: "Lider BCI session", stage: "start", after: [] },
+  "lider-import": { label: "Lider BCI import", stage: "feeds", after: ["lider-fetch", "santander-imports"] },
+  "card-checks": { label: "Card checks", stage: "feeds", after: ["lider-import"] },
+  transfers: { label: "Transfers", stage: "settle", after: ["card-checks"] },
+  "payment-receipts": { label: "Payment receipts", stage: "settle", after: ["card-checks"] },
+  shipments: { label: "Shipments", stage: "start", after: [] },
+  "utility-bills": { label: "Utility bills", stage: "settle", after: ["transfers"] },
+  metlife: { label: "MetLife", stage: "settle", after: ["card-checks"] },
+  apple: { label: "Apple", stage: "settle", after: ["metlife"] },
+  "broker-fetch": { label: "Broker mail", stage: "start", after: [] },
+  "broker-imports": { label: "Broker imports", stage: "brokers", after: ["broker-fetch", "transfers"] },
+  racional: { label: "Racional", stage: "brokers", after: ["broker-imports"] },
+  "afp-uno": { label: "AFP UNO", stage: "start", after: [] },
+  afc: { label: "AFC", stage: "brokers", after: ["mail", "racional"] },
+  payslips: { label: "Payslips", stage: "brokers", after: ["mail", "afc"] },
+  "statement-json": {
+    label: "Statement JSON",
+    stage: "close",
+    after: [
+      "santander-session",
+      "mail",
+      "inbox",
+      "santander-imports",
+      "lider-fetch",
+      "lider-import",
+      "card-checks",
+      "transfers",
+      "payment-receipts",
+      "shipments",
+      "utility-bills",
+      "metlife",
+      "apple",
+      "broker-fetch",
+      "broker-imports",
+      "racional",
+      "afp-uno",
+      "afc",
+      "payslips",
+    ],
+  },
+} as const satisfies Record<string, RunUnitDescription>;
+
+/** The hourly poll's units, in declared order (see `DAILY_POLL_UNITS`). */
+export const HOURLY_POLL_UNITS = {
+  mail: { label: "Mail fetchers", stage: "start", after: [] },
+  santander: { label: "Santander balance poll", stage: "start", after: [] },
+  "lider-fetch": { label: "Lider BCI session", stage: "start", after: [] },
+  "lider-import": { label: "Lider BCI import", stage: "feeds", after: ["lider-fetch", "santander"] },
+  imports: { label: "Imports", stage: "feeds", after: ["mail", "santander", "lider-import"] },
+  transfers: { label: "Transfers", stage: "settle", after: ["imports"] },
+  "utility-bills": { label: "Utility bills", stage: "settle", after: ["transfers"] },
+  "metlife-receipts": { label: "MetLife receipts", stage: "settle", after: ["imports"] },
+  shipments: { label: "Shipments", stage: "start", after: [] },
+  "metlife-read": { label: "MetLife portal", stage: "settle", after: ["metlife-receipts"] },
+  "fintual-wallet": { label: "Fintual wallet", stage: "settle", after: ["imports"] },
+} as const satisfies Record<string, RunUnitDescription>;

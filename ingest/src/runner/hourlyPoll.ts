@@ -1,6 +1,6 @@
-import type { BankProductSummaryFetchStep, IngestRunRequest, IngestRunUnit, LiderFetchOutcome, SantanderFetchOutcome } from "nw-tracker-contracts";
+import { HOURLY_POLL_UNITS, type BankProductSummaryFetchStep, type IngestRunRequest, type IngestRunUnit, type LiderFetchOutcome, type SantanderFetchOutcome } from "nw-tracker-contracts";
 import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
-import { LanePlan, type LaneOptions, type UnitDescription } from "./lanes.js";
+import { LanePlan, type LaneOptions } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
 import { runMetlifeRead, runShipments, settleStep } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
@@ -57,25 +57,10 @@ export type HourlyPollOptions = {
   units?: IngestRunUnit[] | null;
 };
 
-/** The hourly poll's units: the name each is shown under and its stage (see `DAILY_POLL_UNITS`). */
-export const HOURLY_POLL_UNITS = {
-  mail: { label: "Mail fetchers", stage: "start" },
-  santander: { label: "Santander balance poll", stage: "start" },
-  "lider-fetch": { label: "Lider BCI session", stage: "start" },
-  shipments: { label: "Shipments", stage: "start" },
-  "lider-import": { label: "Lider BCI import", stage: "feeds" },
-  imports: { label: "Imports", stage: "feeds" },
-  transfers: { label: "Transfers", stage: "settle" },
-  "utility-bills": { label: "Utility bills", stage: "settle" },
-  "metlife-receipts": { label: "MetLife receipts", stage: "settle" },
-  "metlife-read": { label: "MetLife portal", stage: "settle" },
-  "fintual-wallet": { label: "Fintual wallet", stage: "settle" },
-} as const satisfies Record<string, UnitDescription>;
-
 export type HourlyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null; activity: boolean };
 
 export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promise<HourlyPollResult> {
-  const plan = new LanePlan(x, o.lanes, o.units ? { sink: o.units, describe: HOURLY_POLL_UNITS } : null);
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: HOURLY_POLL_UNITS });
 
   const mail = plan.unit("mail", [], async (y) => {
     const saved: number[] = [];
