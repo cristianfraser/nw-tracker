@@ -3308,6 +3308,22 @@
       }
     },
     "catalog": {
+      "run": {
+        "en": "Run",
+        "es": "Correr"
+      },
+      "runPending": {
+        "en": "Queuing…",
+        "es": "Encolando…"
+      },
+      "runQueued": {
+        "en": "Queued: it starts when the ingest service is free.",
+        "es": "En cola: parte cuando el servicio de ingesta esté libre."
+      },
+      "runCoalesced": {
+        "en": "Already queued.",
+        "es": "Ya estaba en cola."
+      },
       "title": {
         "en": "What the polls run",
         "es": "Qué ejecutan las consultas"
@@ -3553,6 +3569,10 @@
           "en": "Hourly poll",
           "es": "Consulta horaria"
         },
+        "unit": {
+          "en": "Unit run",
+          "es": "Corrida de una unidad"
+        },
         "nightly": {
           "en": "Daily poll",
           "es": "Consulta diaria"
@@ -3630,6 +3650,10 @@
         "ingest_hourly": {
           "en": "Hourly poll",
           "es": "Consulta horaria"
+        },
+        "ingest_unit": {
+          "en": "Unit run",
+          "es": "Corrida de una unidad"
         },
         "deploy": {
           "en": "Deploy",

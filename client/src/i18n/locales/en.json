@@ -1097,6 +1097,10 @@
       "factPublisher": "Publisher"
     },
     "catalog": {
+      "run": "Run",
+      "runPending": "Queuing…",
+      "runQueued": "Queued: it starts when the ingest service is free.",
+      "runCoalesced": "Already queued.",
       "title": "What the polls run",
       "never": "never recorded",
       "lastRun": "Last run",
@@ -1165,6 +1169,7 @@
       "colNext": "Next",
       "kinds": {
         "hourly": "Hourly poll",
+        "unit": "Unit run",
         "nightly": "Daily poll"
       },
       "status": {
@@ -1189,6 +1194,7 @@
       "kinds": {
         "ingest_nightly": "Daily poll",
         "ingest_hourly": "Hourly poll",
+        "ingest_unit": "Unit run",
         "deploy": "Deploy"
       },
       "resources": {

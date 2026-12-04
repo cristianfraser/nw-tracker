@@ -961,6 +961,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ kind }),
     }),
+  /** Run one unit of a poll alone, now; queued like a run (202 with the job). */
+  startIngestUnitRun: (poll: import("./types").IngestPollKind, unit: string) =>
+    j<{ job_id: number; coalesced: boolean }>("/api/import-sync/ingest-units", {
+      method: "POST",
+      body: JSON.stringify({ poll, unit }),
+    }),
   jobQueue: () => j<import("./types").JobQueueResponse>("/api/import-sync/jobs"),
   cancelJob: (id: number) => j<import("./types").JobQueueResponse>(`/api/import-sync/jobs/${id}/cancel`, { method: "POST" }),
   retryJob: (id: number) => j<import("./types").JobQueueResponse>(`/api/import-sync/jobs/${id}/retry`, { method: "POST" }),

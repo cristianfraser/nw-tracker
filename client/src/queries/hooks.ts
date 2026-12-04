@@ -528,6 +528,17 @@ export function useIngestCatalog() {
   });
 }
 
+/** Run one unit of a poll alone; the queue and the run status refresh. */
+export function useStartIngestUnitRunMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { poll: import("../types").IngestPollKind; unit: string }) => api.startIngestUnitRun(v.poll, v.unit),
+    onSuccess: () => {
+      void invalidateResources(queryClient, [...resources.jobQueue(), ...resources.ingestRuns()]);
+    },
+  });
+}
+
 /** One run laid out as a pipeline (mounted only while its pane is open). A finished run never changes. */
 export function useIngestRunPipeline(id: number, status: string) {
   const queryKey = queryKeys.ingestRunPipeline(id, status);
