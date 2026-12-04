@@ -118,7 +118,14 @@ export async function runSantander(opts: RunOptions): Promise<number> {
     try {
       const page = await firstPage(context);
       recorder.attach(page);
-      await login(page, recorder, config.rut, password);
+      recorder.currentStep = "login";
+      try {
+        await login(page, recorder, config.rut, password);
+      } catch (err) {
+        // The login is no step: its failure (a bounce back to the login page included) leaves its frames here.
+        await recorder.trace?.writeStepEnd(page, "login", false);
+        throw err;
+      }
       return { context, page, keepAlive: keepSessionAlive(page) };
     } catch (err) {
       await context.close().catch((closeErr: unknown) => {
@@ -164,7 +171,13 @@ export async function runSantander(opts: RunOptions): Promise<number> {
     }
   };
 
-  let session = await openSession();
+  let session: Session;
+  try {
+    session = await openSession();
+  } catch (err) {
+    recorder.trace?.finish({ ok: false, stamp, error: errorMessage(err) });
+    throw err;
+  }
   let relaunches = 0;
   let sessionExtensions = 0;
   let sessionDead = false;

@@ -21,7 +21,7 @@ import { resolveMovementsDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { printListingPlan } from "../cards/listingPlanPrint.js";
+import { listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
 import { santanderAccountBalances, santanderCardFeedPayload, type SantanderMovementsFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -45,11 +45,7 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): void {
   else if (cupo.status !== "absent") {
     console.log(`  bank cupo ${cupo.status}: ${cupo.snapshots} card/currency row(s) observed ${cupo.observed_at}`);
   }
-  const shortNotices = details.cards.flatMap((card) =>
-    (card.listing_short ?? []).map(
-      (s) => `Listing short: ${s.unpaired_lines} unpaired ${s.currency.toUpperCase()} line(s) on card ${card.account.slice(-4)} kept, the bank's cupo still counts them`
-    )
-  );
+  const shortNotices = listingShortNotices(details);
   if (shortNotices.length > 0) reportStepResult({ notices: shortNotices });
   for (const card of details.cards) {
     console.log(

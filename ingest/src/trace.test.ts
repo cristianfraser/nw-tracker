@@ -52,6 +52,10 @@ describe("redaction", () => {
     expect(maskTokens("t=eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.sig_abc-123 end")).toBe("t=«token» end");
   });
 
+  it("masks the value under a token-named JSON key", () => {
+    expect(maskTokens('{"access_token":"abc","id_token": "def","x":"keep"}')).toBe('{"access_token":"«token»","id_token": "«token»","x":"keep"}');
+  });
+
   it("drops script contents and password values from HTML", () => {
     const html = '<body><script>var t="secret"</script><input type="password" name="p" value="hunter2"><p>ok</p></body>';
     const out = sanitizeHtml(html);

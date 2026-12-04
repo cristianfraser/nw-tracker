@@ -410,7 +410,9 @@ function applyCardListing(
   let mirror: CcFeedMirrorResult | null = null;
   if (windowStartIso && Object.keys(proof).length > 0) {
     const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, listedOnIso: fetchedOnIso, rowLines });
-    // The annulment rows are written before their lines go.
+    // First what the mirror restates (deleted or folded into the row's line): the app's owed the
+    // annulment check reads must be the ledger without those second copies.
+    refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed mirror", { deleteLineIds: mirrorPlan.plan.deleteLineIds, fold: mirrorPlan.plan.fold ?? [] }));
     // A currency with the session's bank cupo in hand annuls only what that cupo agrees was dropped.
     let toAnnul = mirrorPlan.toAnnul;
     if (bankCupo.status === "present") {
@@ -426,11 +428,9 @@ function applyCardListing(
       }
       toAnnul = toAnnul.filter((l) => !kept.has(l.id));
     }
+    // The annulment rows are written before their lines go.
     const dropped = annulUnlistedLines(accountId, toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
-    refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed mirror", {
-      deleteLineIds: [...mirrorPlan.plan.deleteLineIds, ...dropped.plan.deleteLineIds],
-      fold: mirrorPlan.plan.fold ?? [],
-    }));
+    refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed mirror", { deleteLineIds: dropped.plan.deleteLineIds, fold: [] }));
     mirrorPlan.result.annulled = dropped.annulled;
     annulled.push(...dropped.annulled);
     mirror = mirrorPlan.result;
@@ -443,7 +443,8 @@ function applyCardListing(
     // Every currency the bank reported a cupo in, in a fixed order.
     for (const currency of Object.keys(bankUsed).sort()) {
       const used = bankUsed[currency]!;
-      if (proof[currency] != null) continue;
+      // A proved currency is judged by the mirror, except where its feed_drop was withheld above: the gap's change proof may still name the one real drop.
+      if (proof[currency] != null && !listingShort.some((r) => r.currency === currency)) continue;
       const gap = planCupoGap(accountId, {
         currency,
         bankUsed: used,

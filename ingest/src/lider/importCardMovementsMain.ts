@@ -15,7 +15,7 @@ import { resolveCfraserDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { printListingPlan } from "../cards/listingPlanPrint.js";
+import { listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
 import { liderCardFeedPayload, type LiderCardFeedFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -110,7 +110,10 @@ async function main(): Promise<number> {
         label: name,
         fetched_at: raw.observed_at,
       });
-      inserted += printDetails(result.details as CardUnbilledMovementsApplyDetails);
+      const details = result.details as CardUnbilledMovementsApplyDetails;
+      inserted += printDetails(details);
+      const notices = listingShortNotices(details);
+      if (notices.length > 0) reportStepResult({ notices });
       return result;
     },
     report: () => undefined,

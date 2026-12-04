@@ -228,6 +228,43 @@ describe("annulled purchases: the writers", () => {
     expect(annulledOwedAtYmd(accountId, "2026-09-19").size).toBe(0);
   });
 
+  // ── a short listing: the same session's bank cupo must agree with a feed_drop ──────────────────
+
+  it("annuls nothing when the bank's cupo still counts the line the listing lacks (a short listing), and says so", () => {
+    const sept = bucket();
+    insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
+    const voided = insertLine(sept, "2026-09-10", "VITEST VOIDED STORE", 71_300);
+    // The app owes 3.481.300; the bank counts all of it, so the listing is what is short.
+    const result = feed({ lines: [listingLine("2026-09-03", "VITEST TIENDA", 10_000)], bankUsed: { clp: AUG_CLP + 81_300, usd: AUG_USD } });
+    expect(lineExists(voided)).toBe(true);
+    expect(annulments()).toHaveLength(0);
+    expect(result.annulled).toHaveLength(0);
+    expect(result.listing_short).toMatchObject([{ currency: "clp", unpaired_lines: 1, unpaired_amount: 71_300 }]);
+  });
+
+  it("annuls the line when the bank's cupo dropped it too", () => {
+    const sept = bucket();
+    insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
+    const voided = insertLine(sept, "2026-09-10", "VITEST VOIDED STORE", 71_300);
+    const result = feed({ lines: [listingLine("2026-09-03", "VITEST TIENDA", 10_000)], bankUsed: { clp: AUG_CLP + 10_000, usd: AUG_USD } });
+    expect(lineExists(voided)).toBe(false);
+    expect(annulments()).toHaveLength(1);
+    expect(result.listing_short).toEqual([]);
+  });
+
+  it("mixed: one real drop and one false one agree with neither the whole nor the part, so nothing is annulled", () => {
+    const sept = bucket();
+    insertLine(sept, "2026-09-02", "VITEST KEPT", 5_000);
+    const tienda = insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
+    const voided = insertLine(sept, "2026-09-10", "VITEST VOIDED STORE", 71_300);
+    // The bank dropped only the 71.300; the listing also lacks the 10.000 it still counts.
+    const result = feed({ lines: [listingLine("2026-09-02", "VITEST KEPT", 5_000)], bankUsed: { clp: AUG_CLP + 15_000, usd: AUG_USD } });
+    expect(lineExists(tienda)).toBe(true);
+    expect(lineExists(voided)).toBe(true);
+    expect(annulments()).toHaveLength(0);
+    expect(result.listing_short).toMatchObject([{ currency: "clp", unpaired_lines: 2 }]);
+  });
+
   it("folds a renamed restatement into the line another row already stands for, and deletes a re-settled pre-authorization", () => {
     const sept = bucket();
     const voided = insertLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436);

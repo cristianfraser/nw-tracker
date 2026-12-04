@@ -59,3 +59,12 @@ export function listingPlanLines(card: CardDetails): string[] {
 export function printListingPlan(card: CardDetails): void {
   for (const line of listingPlanLines(card)) console.log(`    ${line}`);
 }
+
+/** One step notice per card whose short listing left dropped purchases standing (the bank's cupo still counts them). */
+export function listingShortNotices(details: { cards: CardDetails[] }): string[] {
+  return details.cards.flatMap((card) =>
+    (card.listing_short ?? []).map(
+      (s) => `Listing short: ${s.unpaired_lines} unpaired ${s.currency.toUpperCase()} line(s) on card ${card.account.slice(-4)} kept, the bank's cupo still counts them`
+    )
+  );
+}

@@ -61,7 +61,9 @@ export function withErrorContext(message: string, err: unknown): string {
 export function maskTokens(text: string): string {
   return text
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{12,}/gi, "Bearer «token»")
-    .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, "«token»");
+    .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, "«token»")
+    // A JSON value under a token-named key, whatever its shape (`"access_token": "…"`).
+    .replace(/("(?:[A-Za-z_]*token|authorization|bearer|api[_-]?key|client[_-]?secret)"\s*:\s*)"[^"]*"/gi, '$1"«token»"');
 }
 
 /** A page's HTML without script contents and password-field values, tokens masked. */
