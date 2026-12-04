@@ -4,6 +4,7 @@ import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { enqueueIngestUnitRun, startManualIngestUnitRun, type FeederAnswer } from "./ingestRunScheduler.js";
+import { catalogRuns } from "./ingestCatalog.js";
 import { completeIngestRun, ingestRunById, unitRunsCoverLatestNightlyFailure } from "./ingestRuns.js";
 import { jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
@@ -78,6 +79,16 @@ describe("running one unit of a poll", () => {
     expect([r.afp_uno_fetch, r.payslips, r.metlife_read, r.santander_fetch, r.lider_fetch]).toEqual([null, null, null, null, null]);
     expect(ingestRunById(r.run_id)).toMatchObject({ kind: "unit", poll: "nightly", unit: "afc", status: "requested", job_id: job.id });
     expect(listJobsByStatus("running").map((j) => j.id)).toEqual([job.id]);
+  });
+
+  it("writes off a queued unit job whose unit the poll no longer has, instead of throwing every tick", async () => {
+    const f = feeder();
+    const { job } = enqueueIngestUnitRun("nightly", "afc", AT);
+    db.prepare(`UPDATE jobs SET payload_json = json_set(payload_json, '$.unit', 'gone') WHERE id = ?`).run(job.id);
+    await jobQueueTick(AT, { request: f.request, notified: new Set() });
+    expect(f.requests).toHaveLength(0);
+    expect(jobById(job.id)!.status).not.toBe("queued");
+    expect(messages().some((m) => m.kind === "notification" && m.title === "Unit run dropped")).toBe(true);
   });
 
   it("forces each due-only unit's read, and the bank's reads only for their own unit", async () => {
@@ -170,5 +181,23 @@ describe("a unit run and the open «Daily poll failed»", () => {
     completeIngestRun(f.requests[0]!.run_id, report());
     const open = db.prepare(`SELECT resolved_at FROM app_messages WHERE condition_key = ? AND id > ?`).get(NIGHTLY_RUN_CONDITION_KEY, messageIdFloor) as { resolved_at: string | null };
     expect(open.resolved_at).not.toBeNull();
+  });
+});
+
+describe("the catalog's runs of a poll", () => {
+  it("lists the poll's runs and its unit runs together, newest first, and a unit run beats an older poll run", () => {
+    const insert = (kind: string, poll: string | null, unit: string | null, at: string, ok: boolean) =>
+      db
+        .prepare(
+          `INSERT INTO ingest_runs (kind, poll, unit, slot_at, status, reason, finished_at, recorded_at, steps_json, exit_code)
+           VALUES (?, ?, ?, ?, ?, 'r', ?, ?, ?, 0)`
+        )
+        .run(kind, poll, unit, at, ok ? "done" : "failed", at, at, JSON.stringify([{ label: "AFC (apply)", ok, unit: "afc" }]));
+    insert("nightly", null, null, "2099-06-10T03:00:00.000Z", false);
+    insert("unit", "nightly", "afc", "2099-06-10T05:00:00.000Z", true);
+    insert("unit", "hourly", "mail", "2099-06-10T06:00:00.000Z", true);
+    const runs = catalogRuns("nightly");
+    expect(runs.map((r) => r.kind)).toEqual(["unit", "nightly"]);
+    expect(runs.every((r) => r.poll === null || r.poll === "nightly")).toBe(true);
   });
 });

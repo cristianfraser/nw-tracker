@@ -399,7 +399,20 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
   const kind = ingestKindOfJob(job);
   const slot = ingestJobSlot(job);
   // A unit run answers no slot: nothing covers it, and it is never superseded.
-  const unit = kind === "unit" ? ingestUnitOfJob(job) : null;
+  let unit: { poll: IngestPollKind; unit: string } | null = null;
+  if (kind === "unit") {
+    try {
+      unit = ingestUnitOfJob(job);
+    } catch (e) {
+      // A unit the poll no longer has (renamed or removed after the job was queued): written off, never retried.
+      const error = e instanceof Error ? e.message : String(e);
+      if (supersedeJob(job.id, now, error)) {
+        insertAppMessage("notification", "Unit run dropped", `${error}. The unit is no longer part of its poll.`, { jobId: job.id });
+        console.log(`ingest-runs: unit job ${job.id} superseded — ${error}`);
+      }
+      return "superseded";
+    }
+  }
   const covered = kind === "unit" ? null : coveredByDailyRun(job, kind, slot, now);
   if (covered && kind !== "unit") {
     if (supersedeJob(job.id, now, covered)) {

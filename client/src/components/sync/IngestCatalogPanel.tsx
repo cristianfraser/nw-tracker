@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
 import type { TFunction } from "i18next";
@@ -18,6 +19,12 @@ function occurrenceText(t: TFunction, o: IngestCatalogOccurrence | null): string
 function UnitRow({ poll, unit, labels, canRun }: { poll: IngestPollKind; unit: IngestCatalogUnit; labels: Map<string, string>; canRun: boolean }) {
   const { t } = useTranslation();
   const run = useStartIngestUnitRunMutation();
+  // The «queued» note is about the run just asked for: it goes once the unit has a newer result.
+  const lastRunId = unit.last?.run_id ?? null;
+  const { reset } = run;
+  useEffect(() => {
+    reset();
+  }, [lastRunId, reset]);
   return (
     <OpenRow
       lead={unit.last ? formatWhen(unit.last.at) : "—"}

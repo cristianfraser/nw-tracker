@@ -478,7 +478,7 @@ function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[])
   const table: Record<string, { label: string }> = row.poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
   const label = table[row.unit]?.label ?? row.unit;
   const poll = row.poll === "nightly" ? "Daily poll" : "Hourly poll";
-  const failed = steps.some((s) => !s.ok);
+  const failed = steps.some((s) => !s.ok && s.failure !== "log");
   const body = steps.length > 0 ? formatRunStepLines(steps).join("\n") : "No step ran: every step of the unit was left out by its gates.";
   insertAppMessage(failed ? "notification" : "log", failed ? `Unit failed: ${label} (${poll})` : `Unit ran: ${label} (${poll})`, body, { jobId: row.job_id });
   if (!failed && row.poll === "nightly" && unitRunsCoverLatestNightlyFailure()) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY);

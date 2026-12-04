@@ -64,7 +64,10 @@ export function IngestRunsPanel({
       ? t("importSync.ingest.schedulerOff")
       : status.in_flight
         ? t("importSync.ingest.inFlight", {
-            kind: t(`importSync.ingest.kinds.${status.in_flight.kind}`),
+            kind:
+              status.in_flight.kind === "unit"
+                ? `${t("importSync.ingest.kinds.unit")}: ${status.in_flight.unit ?? ""}`
+                : t(`importSync.ingest.kinds.${status.in_flight.kind}`),
             time: formatWhen(status.in_flight.requested_at),
           })
         : t("importSync.ingest.idle");

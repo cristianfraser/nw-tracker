@@ -1,4 +1,4 @@
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, type RunUnitDescription } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, type IngestPollKind, type RunUnitDescription } from "nw-tracker-contracts";
 import type {
   IngestCatalogOccurrence,
   IngestCatalogResponse,
@@ -6,7 +6,7 @@ import type {
   IngestCatalogUnit,
 } from "nw-tracker-contracts/dto/sync";
 import type { DailyRunStep } from "./dailyRunLog.js";
-import type { IngestRunRow } from "./ingestRuns.js";
+import { listRecordedIngestRuns, listRecordedUnitRuns, type IngestRunRow } from "./ingestRuns.js";
 
 /**
  * The Activity page's catalog of what the polls run (docs/ingest-diagnostics-plan.md, part 4): every
@@ -21,6 +21,13 @@ const POLLS = [
 
 /** How many recorded runs of a poll the catalog looks back over. */
 export const CATALOG_RUN_LOOKBACK = 200;
+
+/** A poll's recorded runs and the unit runs of its units, newest first: a unit run by hand is the latest word on its unit. */
+export function catalogRuns(poll: IngestPollKind): IngestRunRow[] {
+  return [...listRecordedIngestRuns(poll, CATALOG_RUN_LOOKBACK), ...listRecordedUnitRuns(poll, CATALOG_RUN_LOOKBACK)].sort(
+    (a, b) => (b.recorded_at ?? "").localeCompare(a.recorded_at ?? "") || b.id - a.id
+  );
+}
 
 function occurrence(row: IngestRunRow, steps: readonly DailyRunStep[]): IngestCatalogOccurrence {
   const measured = steps.filter((s) => s.seconds != null);
