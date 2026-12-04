@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
-import type { HolidayDisplayCalendar } from "nw-tracker-contracts";
+import type { CalendarDayDto } from "nw-tracker-contracts/dto";
+
+type HolidayDisplayCalendar = CalendarDayDto["holidays"][number]["calendar"];
 
 /**
  * How the calendar surfaces paint a holiday (docs/holiday-calendars-plan.md, wave 4): one background
