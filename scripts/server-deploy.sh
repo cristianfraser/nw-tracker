@@ -212,6 +212,8 @@ ingest_changed() { grep -qE '^(ingest/|server/contracts/)|(^|/)package(-lock)?\.
 # The ingest Python environment (ingest/python/.venv) is built from the committed lockfile with uv.
 # A missing uv is a warning, not a failed deploy: the ingest steps that need Python fail fast with the
 # install command until it is there.
+# uv installs to ~/.local/bin, which the agent plist's PATH does not list.
+export PATH="$HOME/.local/bin:$PATH"
 python_changed() { grep -qE '^ingest/python/(pyproject\.toml|uv\.lock|\.python-version)$' <<<"$1"; }
 sync_python_env() {
   python_changed "$1" || return 0
