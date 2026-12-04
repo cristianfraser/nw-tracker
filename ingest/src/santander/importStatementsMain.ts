@@ -33,6 +33,7 @@ import {
   type ParsedSantanderStatement,
   type SantanderStatementGroupOutcomes,
 } from "./statementJson.js";
+import { reportStepResult } from "../stepResult.js";
 
 const apply = process.argv.includes("--apply");
 const dirArg = process.argv.find((a) => a.startsWith("--dir="))?.split("=")[1];
@@ -48,6 +49,7 @@ async function main(): Promise<number> {
     : listSantanderStatementFiles(dir);
   if (files.length === 0) {
     console.log(`No statement JSON in ${dir}.`);
+    reportStepResult({ nothing_to_do: "no statement JSON staged" });
     console.log("Run `npm run fetch:santander` (statements are saved on every run), or pass --dir=<capture dir>.");
     return 0;
   }

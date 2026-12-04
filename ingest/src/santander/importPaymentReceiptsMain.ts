@@ -16,6 +16,7 @@ import { cardPaymentReceiptKind, type CardPaymentReceiptApplyDetails, type CardP
 import { ingestClient } from "../serverApi.js";
 import { sendStaged } from "../stagedFiles.js";
 import { listStagedReceiptFiles, santanderPaymentReceiptPayload, type StagedPaymentReceipt } from "./paymentReceipts.js";
+import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -28,6 +29,7 @@ async function main(): Promise<number> {
   const files = listStagedReceiptFiles();
   if (files.length === 0) {
     console.log("No staged Santander payment receipts.");
+    reportStepResult({ nothing_to_do: "no staged receipts" });
     return 0;
   }
   // Decoded before anything is sent: a receipt that does not parse fails the step.

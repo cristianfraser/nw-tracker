@@ -287,6 +287,22 @@ describe("LanePlan", () => {
   });
 });
 
+describe("a step with nothing to import", () => {
+  it("is recorded as a skip on its unit, never as a passed step", async () => {
+    const { x, notes } = timedRunner({ imp: { nothing_to_do: "no staged files" }, other: { inserted: 1 } }, () => 0);
+    const units: IngestRunUnit[] = [];
+    const plan = new LanePlan(x, ON, { sink: units, describe: BAD_TABLE });
+    plan.unit("bad", [], async (y) => {
+      await y.step("Import", { script: "imp", args: [], timeoutMs: 1 });
+      await y.step("Other", { script: "other", args: [], timeoutMs: 1 });
+    });
+    await plan.finish();
+    expect(x.steps.map((s) => s.label)).toEqual(["Other"]);
+    expect(units[0]?.skipped).toEqual([{ label: "Import", reason: "no staged files" }]);
+    expect(notes).toContain(skipLine("Import", "no staged files"));
+  });
+});
+
 describe("the run's shape", () => {
   it.each([
     ["hourly", HOURLY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runHourlyPoll(x, { ...HOURLY, lanes: ON, units }), HOURLY_RESULTS],

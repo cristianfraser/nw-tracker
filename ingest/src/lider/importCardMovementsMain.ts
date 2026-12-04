@@ -84,6 +84,7 @@ async function main(): Promise<number> {
   const files = stagedFiles();
   if (files.length === 0) {
     console.log(`No fetched movement files in ${dir}. Run: npm run fetch:lider-bci -w nw-tracker-ingest`);
+    reportStepResult({ nothing_to_do: "no fetched movement files" });
     return 0;
   }
   if (dryRun) {

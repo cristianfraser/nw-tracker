@@ -18,6 +18,7 @@ import { brokerMovementsKind, type BrokerMovementsApplyDetails } from "nw-tracke
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { advanceRacionalCrawlCursor, readRacionalCrawlCursor } from "./crawlCursor.js";
 import { archiveRacionalRead, decodeStagedRacionalRead, listStagedRacionalReads } from "./stagedReads.js";
+import { reportStepResult } from "../stepResult.js";
 
 const apply = process.argv.includes("--apply");
 
@@ -25,6 +26,7 @@ async function main(): Promise<number> {
   const reads = listStagedRacionalReads();
   if (reads.length === 0) {
     console.log("No staged Racional reads. Run: npm run fetch:racional");
+    reportStepResult({ nothing_to_do: "no staged reads" });
     return 0;
   }
   const cursor = readRacionalCrawlCursor();

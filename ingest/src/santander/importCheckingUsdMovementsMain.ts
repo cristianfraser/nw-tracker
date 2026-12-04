@@ -19,6 +19,7 @@ import { resolveCaptureDir } from "../paths.js";
 import { ingestClient } from "../serverApi.js";
 import { sendStaged } from "../stagedFiles.js";
 import { readUsdCapture, santanderUsdMovementsPayload, stagedUsdCaptureDirs } from "./checkingUsdFeed.js";
+import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
 const capturesDir = resolveCaptureDir("santander");
@@ -37,6 +38,7 @@ async function main(): Promise<number> {
   const dirs = stagedUsdCaptureDirs(capturesDir);
   if (dirs.length === 0) {
     console.log("=== Checking USD movements (no capture staged) ===");
+    reportStepResult({ nothing_to_do: "no capture staged" });
     return 0;
   }
   console.log(`=== Import checking USD movements${dryRun ? " (dry run)" : ""} ===`);

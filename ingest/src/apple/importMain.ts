@@ -17,6 +17,7 @@ import { log } from "../log.js";
 import { ingestClient } from "../serverApi.js";
 import { sendStaged } from "../stagedFiles.js";
 import { appleMailPayload, listStagedAppleMailFiles, type StagedAppleMail } from "./appStoreMail.js";
+import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -24,6 +25,7 @@ async function main(): Promise<number> {
   const files = listStagedAppleMailFiles();
   if (files.length === 0) {
     console.log("No staged Apple mail.");
+    reportStepResult({ nothing_to_do: "no staged mail" });
     return 0;
   }
   let failed = 0;

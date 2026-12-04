@@ -13,6 +13,12 @@ export type StepResult = {
   staged?: number;
   /** Rows an import wrote (movements written from mail, paid mortgage cuotas, interest credits). */
   inserted?: number;
+  /**
+   * An import that found nothing staged to import, and why («no fetched movement files»). Set on a
+   * passing step only: the runner records it as a step the run left out (skipped, with this reason),
+   * never as a step that passed.
+   */
+  nothing_to_do?: string;
   /** Listings the bank's product summary asked to read (the balance poll). */
   fetch?: string[];
   /** A product the bank states differently from the app (the balance poll). */
