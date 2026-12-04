@@ -1,11 +1,11 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/** An arrow pointing down and left: money coming in. After Lucide's «arrow-down-left» (ISC, https://lucide.dev). */
-export function ArrowDownLeftIcon(props: IconProps) {
+/** An arrow pointing down and right: money coming in. After Lucide's «arrow-down-right» (ISC, https://lucide.dev). */
+export function ArrowDownRightIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <path d="M17 7 7 17" />
-      <path d="M17 17H7V7" />
+      <path d="m7 7 10 10" />
+      <path d="M17 7v10H7" />
     </svg>
   );
 }

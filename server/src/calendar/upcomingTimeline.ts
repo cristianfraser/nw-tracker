@@ -21,7 +21,8 @@ export const UPCOMING_TIMELINE_DAYS_AHEAD = 60;
 /** Day-of-month marks on the axis. */
 const AXIS_DAYS = [1, 8, 15, 22] as const;
 
-const TICK_KIND_ORDER: Record<UpcomingTimelineTickDto["kind"], number> = { payment: 0, incoming: 1, close: 2, delivery: 3 };
+/** The tie-break when two ticks of a day name no row of the lists: the lists' own kind order. */
+const TICK_KIND_ORDER: Record<UpcomingTimelineTickDto["kind"], number> = { incoming: 0, payment: 1, close: 2, delivery: 3 };
 
 /** A fraction at four decimals: enough for a ruler of a few hundred pixels, small in the payload. */
 function fraction(n: number): number {
@@ -151,7 +152,17 @@ export function buildUpcomingTimeline(
   }
   const paymentTotals = [...byTick.values()].filter((g) => g[0]!.kind === "payment").map((g) => g.reduce((sum, s) => sum + (s.amount ?? 0), 0));
   const busiest = Math.max(0, ...paymentTotals);
-  const ordered = [...byTick.values()].sort((a, b) => a[0]!.date.localeCompare(b[0]!.date) || TICK_KIND_ORDER[a[0]!.kind] - TICK_KIND_ORDER[b[0]!.kind]);
+  // Ticks of one day go left to right in the order of the lists' rows that day (`order`: money in, then
+  // payments, then notes), so scrolling down a day's rows lights its marks from left to right.
+  const rowPosition = new Map<string, number>();
+  for (const m of months) for (const row of m.order) rowPosition.set(row.key, rowPosition.size);
+  const firstRowOf = (group: TickSource[]) => Math.min(...group.map((s) => rowPosition.get(s.key) ?? Number.MAX_SAFE_INTEGER));
+  const ordered = [...byTick.values()].sort(
+    (a, b) =>
+      a[0]!.date.localeCompare(b[0]!.date) ||
+      firstRowOf(a) - firstRowOf(b) ||
+      TICK_KIND_ORDER[a[0]!.kind] - TICK_KIND_ORDER[b[0]!.kind]
+  );
   const stackOfDay = new Map<string, number>();
   const ticks: UpcomingTimelineTickDto[] = ordered.map((group) => {
     const { date, kind } = group[0]!;

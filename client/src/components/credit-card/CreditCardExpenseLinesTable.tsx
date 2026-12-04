@@ -28,7 +28,7 @@ import { CalendarIcon } from "../icons/CalendarIcon";
 import { PencilIcon } from "../icons/PencilIcon";
 import { BanIcon, FolderIcon, SplitIcon, TrashIcon } from "../icons/RowToolIcons";
 import { ArrowUpRightIcon } from "../icons/ArrowUpRightIcon";
-import { ArrowDownLeftIcon, ArrowLeftRightIcon, ReturnArrowIcon } from "../icons/MoneyDirectionIcons";
+import { ArrowDownRightIcon, ArrowLeftRightIcon, ReturnArrowIcon } from "../icons/MoneyDirectionIcons";
 import { ExpenseLinePiecesDialog } from "./ExpenseLinePiecesDialog";
 import {
   ExpenseRowMoreButton,
@@ -281,7 +281,7 @@ function MoneyDirectionIcon({ flow }: { flow: ExpenseRowFlow }) {
     : flow.credit_kind != null
       ? ReturnArrowIcon
       : flow.direction === "in"
-        ? ArrowDownLeftIcon
+        ? ArrowDownRightIcon
         : ArrowLeftRightIcon;
   const label = t(`dashboard.latestMovements.direction.${kind}`);
   return (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarEventDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
+import { mergedOrder } from "./upcomingIncoming.js";
 import { buildUpcomingTimeline } from "./upcomingTimeline.js";
 
 /** The ruler over two months (docs/santander-promos-calendar-plan.md §4): synthetic months and events, no database. */
@@ -82,6 +83,16 @@ describe("ticks", () => {
     expect(tick("2096-12-04", "delivery")).toMatchObject({ soon: "tomorrow", row_keys: ["parcel"] });
     const same = buildUpcomingTimeline([month("2096-12", { items: [item("a", "2096-12-22", 10)], notes: [note("c", "card_close", "2096-12-22")] })], [], TODAY, NO_HOLIDAYS);
     expect(same.ticks.map((x) => [x.kind, x.stack])).toEqual([["payment", 0], ["close", 1]]);
+  });
+
+  it("stacks a day's marks in the order of the lists' rows: money in, payments, then notes", () => {
+    const items = [item("a", "2096-12-22", 10)];
+    const incoming = [{ key: "sal", kind: "salary", date: "2096-12-22", status: "upcoming", amount_in_unit: 5 } as Month["incoming"][number]];
+    const notes = [note("c", "card_close", "2096-12-22")];
+    const m = month("2096-12", { items, incoming, notes });
+    m.order = mergedOrder(items, incoming, notes);
+    const r = buildUpcomingTimeline([m], [], TODAY, NO_HOLIDAYS);
+    expect(r.ticks.map((x) => [x.kind, x.stack, x.row_keys[0]])).toEqual([["incoming", 0, "sal"], ["payment", 1, "a"], ["close", 2, "c"]]);
   });
 
   it("puts an overdue payment from before the ruler on its first day, marked late, and leaves later months out", () => {

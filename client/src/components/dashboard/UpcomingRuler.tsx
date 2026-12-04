@@ -5,6 +5,7 @@ import { formatCurrency } from "../../format";
 import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabel";
 import type { UpcomingTimelineDto, UpcomingTimelineLaneDto } from "../../types";
 import { cn } from "../../cn";
+import { ArrowDownRightIcon } from "../icons/MoneyDirectionIcons";
 import { PackageIcon } from "../icons/PackageIcon";
 import styles from "./UpcomingRuler.module.css";
 
@@ -150,7 +151,9 @@ export function UpcomingRuler({
               onFocus={() => onHover({ keys: tick.row_keys })}
               onBlur={() => onHover(null)}
               onClick={() => onHover({ keys: tick.row_keys })}
-            />
+            >
+              {tick.kind === "incoming" ? <ArrowDownRightIcon size={9} strokeWidth={2.5} className={styles.tickArrow} /> : null}
+            </button>
           ))}
         </div>
         {timeline != null && timeline.lane_rows > 0 ? (

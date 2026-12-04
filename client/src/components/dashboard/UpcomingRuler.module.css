@@ -65,7 +65,7 @@
   bottom: -1px;
   width: 0;
   border-left: 1px solid var(--accent);
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
 }
 
@@ -86,9 +86,21 @@
   height: 1.55rem;
 }
 
+/* Below the divider, a darker wash over the day bands: the ranges are the quiet half of the ruler.
+   The bars (and their names) sit above it, at full strength. */
 .lanes {
   position: relative;
   border-top: 1px solid var(--border);
+}
+
+.lanes::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  /* Above the weekend and holiday bands (2) and below today's line and the bars (4). */
+  z-index: 3;
 }
 
 .tick {
@@ -118,20 +130,26 @@
   opacity: 0.85;
 }
 
+/* Money in: a small arrow pointing down and right (the movement rows' direction icon), in the text colour. */
 .tickIncoming {
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
 }
 
+.tickArrow {
+  display: block;
+}
+
+/* A card close: a small outlined card with its stripe, so it is never read as a range bar or a payment's bar. */
 .tickClose {
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
-  border: 1.5px solid var(--muted);
-  transform: rotate(45deg);
+  --card-ink: var(--muted);
+  width: 10px;
+  height: 7px;
+  margin-left: -5px;
+  border: 1.5px solid var(--card-ink);
+  border-radius: 1.5px;
+  background: linear-gradient(var(--card-ink), var(--card-ink)) 0 0.5px / 100% 1px no-repeat;
 }
 
 .tickDelivery {
@@ -147,8 +165,23 @@
   opacity: 1;
 }
 
-.tickLate:is(.tickIncoming, .tickClose, .tickDelivery) {
+.tickLate:is(.tickDelivery) {
   border-color: var(--negative);
+}
+
+.tickLate.tickIncoming {
+  color: var(--negative);
+}
+
+.tickLate.tickClose {
+  --card-ink: var(--negative);
+}
+
+/* A lit mark comes in front of its neighbours (a bar, a card or an arrow of the next day), with a thin halo
+   in the page colour so it never merges into them. */
+.tickOn {
+  z-index: 3;
+  filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 1.5px var(--bg));
 }
 
 .tickOn.tickPayment {
@@ -157,8 +190,16 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-.tickOn:is(.tickIncoming, .tickClose, .tickDelivery) {
+.tickOn:is(.tickDelivery) {
   border-color: var(--accent);
+}
+
+.tickOn.tickIncoming {
+  color: var(--accent);
+}
+
+.tickOn.tickClose {
+  --card-ink: var(--accent);
 }
 
 .tick:focus-visible {

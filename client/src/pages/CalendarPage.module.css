@@ -286,7 +286,7 @@ button.cell {
   font-size: 0.56rem;
 }
 
-/* An event's mark: a dot in its item's colour; a ring for a card close; a diamond for money in. */
+/* An event's mark: a dot in its item's colour; a small card for a card close; an arrow for money in. */
 .mark {
   flex: none;
   display: inline-block;
@@ -296,21 +296,26 @@ button.cell {
   background: var(--mark);
 }
 
+/* A card close: a small outlined card with its stripe (the ruler's mark too). */
 .markClose {
+  width: 10px;
+  height: 7px;
   border: 1.5px solid var(--mark);
-  background: none;
+  border-radius: 1.5px;
+  background: linear-gradient(var(--mark), var(--mark)) 0 0.5px / 100% 1px no-repeat;
 }
 
-.markIn,
-.markInHollow {
-  border-radius: 1px;
-  background: var(--mark);
-  transform: rotate(45deg) scale(0.86);
+/* Money in: a small arrow pointing down and right, fainter while the amount is not known. */
+.markIn {
+  width: 9px;
+  height: 9px;
+  border-radius: 0;
+  background: none;
+  color: var(--mark);
 }
 
-.markInHollow {
-  border: 1.5px solid var(--mark);
-  background: none;
+.markInFaint {
+  opacity: 0.5;
 }
 
 /* Goods on their way: a parcel, larger than a dot so it reads, in the neutral grey. */

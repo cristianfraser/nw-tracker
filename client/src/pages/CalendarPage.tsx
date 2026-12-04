@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
 import { cn } from "../cn";
+import { ArrowDownRightIcon } from "../components/icons/MoneyDirectionIcons";
 import { PackageIcon } from "../components/icons/PackageIcon";
 import { incomeKindColor } from "../components/income/incomeColors";
 import { PageGridTile } from "../components/layout/PageGridTile";
@@ -27,8 +28,8 @@ const CELL_MARKS = 4;
 
 /**
  * An event's mark, the same on its day's cell and on its line: a dot in its item's colour (the
- * server's `color_rgb`; a salary the income kind's), a ring for a card close, a diamond for money in
- * (hollow for a pay day with no amount), a red ring around a payment past its date, a tick for a
+ * server's `color_rgb`; a salary the income kind's), a small card for a card close, a small arrow
+ * pointing down and right for money in (fainter for a pay day with no amount), a red ring around a payment past its date, a tick for a
  * payment made or anything else that happened (money landed, a close), a parcel for goods on their
  * way or delivered.
  */
@@ -43,8 +44,7 @@ function EventMark({ event }: { event: CalendarEventDto }) {
       </i>
     );
   }
-  const shape =
-    event.kind === "card_close" ? styles.markClose : event.direction === "in" ? (event.amount == null ? styles.markInHollow : styles.markIn) : null;
+  const shape = event.kind === "card_close" ? styles.markClose : null;
   const pastDue = event.status === "overdue" || event.status === "late";
   // No colour from the server: a salary reads in the income page's salary colour, money in white, the rest neutral.
   const color =
@@ -56,6 +56,16 @@ function EventMark({ event }: { event: CalendarEventDto }) {
           ? "var(--text)"
           : "var(--muted)";
   const style = { "--mark": color } as CSSProperties;
+  if (event.kind !== "card_close" && event.direction === "in") {
+    return (
+      <ArrowDownRightIcon
+        size={9}
+        strokeWidth={2.5}
+        className={cn(styles.mark, styles.markIn, event.amount == null && styles.markInFaint, pastDue && styles.markPastDue)}
+        style={style}
+      />
+    );
+  }
   return <i className={cn(styles.mark, shape, pastDue && styles.markPastDue)} style={style} aria-hidden="true" />;
 }
 
