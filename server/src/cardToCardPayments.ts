@@ -206,7 +206,7 @@ const selStored = db.prepare(
 const insRow = db.prepare(
   `INSERT INTO card_to_card_payments (movement_id, financing_link_id, part_kind, part_ref) VALUES (?, ?, ?, ?)`
 );
-const setRowRef = db.prepare(`UPDATE card_to_card_payments SET part_ref = ? WHERE movement_id = ?`);
+const setRowRef = db.prepare(`UPDATE card_to_card_payments SET part_kind = ?, part_ref = ? WHERE movement_id = ?`);
 const selMovementFlow = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`);
 
 function movementFlow(movementId: number): number {
@@ -215,17 +215,24 @@ function movementFlow(movementId: number): number {
   return flow;
 }
 
-/** What makes two parts the same transfer, whatever names them. */
+/**
+ * What makes two parts the same transfer, whatever names them — a charge or the plan its purchase
+ * became (a line converted to cuotas) states the same payment.
+ */
 function transferSignature(p: {
   financing_link_id: number;
-  part_kind: string;
   from_account_id: number;
   to_account_id: number;
   amount: number;
   currency: string;
   occurred_on: string;
 }): string {
-  return [p.financing_link_id, p.part_kind, p.from_account_id, p.to_account_id, p.amount, p.currency, p.occurred_on].join("|");
+  return [p.financing_link_id, p.from_account_id, p.to_account_id, p.amount, p.currency, p.occurred_on].join("|");
+}
+
+/** The same record, cards and currency: a payment whose amount or day moved (a statement re-dated it). */
+function recordSignature(p: { financing_link_id: number; from_account_id: number; to_account_id: number; currency: string }): string {
+  return [p.financing_link_id, p.from_account_id, p.to_account_id, p.currency].join("|");
 }
 
 function noteFor(p: CardToCardPart): string {
@@ -327,9 +334,24 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
       const fresh = newBySignature.get(signature) ?? [];
       if (fresh.length === 1 && goneBySignature.get(signature) === 1 && isPlainTransfer(g.stored)) {
         const part = fresh[0]!;
-        setRowRef.run(part.part_ref, g.stored.movement_id);
+        setRowRef.run(part.part_kind, part.part_ref, g.stored.movement_id);
         expected.delete(partKey(part));
         result.rekeyed.push({ movement_id: g.stored.movement_id, part_kind: part.part_kind, from_ref: g.before.part_ref, to_ref: part.part_ref });
+        continue;
+      }
+      // One gone part and one new part of the same record, cards and currency, whose amount or day
+      // moved: the payment is the same, stated again. The new transfer takes the old one's arrival
+      // and assignments, as a transfer whose pesos or day changed does.
+      const sameRecord = [...expected.values()].filter((p) => recordSignature(p) === recordSignature(g.before));
+      const goneSameRecord = gone.filter((o) => recordSignature(o.before) === recordSignature(g.before));
+      if (sameRecord.length === 1 && goneSameRecord.length === 1 && isPlainTransfer(g.stored)) {
+        const want = sameRecord[0]!;
+        const movementId = writeMovement(want);
+        mergeFlowInto(movementFlow(g.stored.movement_id), movementFlow(movementId), "from");
+        deleteMovements([g.stored.movement_id]);
+        insRow.run(movementId, want.financing_link_id, want.part_kind, want.part_ref);
+        expected.delete(partKey(want));
+        result.updated.push({ before: g.before, after: { ...want, movement_id: movementId } });
         continue;
       }
       deleteMovements([g.stored.movement_id]);

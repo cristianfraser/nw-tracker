@@ -46,6 +46,8 @@ import {
   deleteCcFacturadoFinancingLink,
   listCcFacturadoFinancingLinks,
   recordCcFacturadoPayment,
+  replaceChargeWithPlan,
+  restateCcFacturadoPayment,
 } from "./ccFacturadoFinancingLinksDb.js";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
@@ -131,8 +133,16 @@ export type FacturadoFinancingPlan = {
   matches: FacturadoFinancingMatch[];
   ambiguous: { financed_account_id: number; financed_billing_month: string; reason: string }[];
   near_misses: FacturadoNearMiss[];
-  /** Records whose purchases are all gone: dropped (by the apply) and matched afresh. */
+  /**
+   * Records whose purchases are all gone: matched afresh by the apply — in place (same link row) when
+   * a complete match names the same facturado, else dropped.
+   */
   stale_record_ids: number[];
+  /**
+   * Recorded one-shot charges whose purchase became a cuota plan (a line converted to cuotas stays on
+   * its flow): the record follows the purchase, the charge becoming the plan, on the same link.
+   */
+  charges_to_plans: { link_id: number; account_id: number; flow_id: number; plan_id: number; purchase_key: string }[];
 };
 
 function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
@@ -301,8 +311,13 @@ function headerNamesPayment(accountId: number, amount: number): boolean {
   return headerPaymentEvents(accountId, frame, { dated: false }).headers.some((h) => h.amount === amount);
 }
 
-/** A recorded charge's flow still holds the one-shot purchase it recorded. */
-function chargeIsLive(flowId: number): boolean {
+/**
+ * A recorded charge's flow still holds the one-shot purchase it recorded. A flow a cuota plan
+ * answers to holds that plan's purchase (a line converted to cuotas stays on file as the plan's
+ * line): the charge is no live one-shot there, its record follows the plan (`charges_to_plans`).
+ */
+function chargeIsLive(flowId: number, planFlows: ReadonlySet<number>): boolean {
+  if (planFlows.has(flowId)) return false;
   return findLines({ flowId, amountSign: "positive", installmentFlag: 0 }).some(
     (l) => l.kind === "card_purchase" && l.cuota_purchase_kind == null
   );
@@ -311,18 +326,45 @@ function chargeIsLive(flowId: number): boolean {
 /** What the evidence says, without writing anything. */
 export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
   const records = listCcFacturadoFinancingLinks();
+  const allPlans = planRows();
+  const planByFlow = new Map<number, (typeof allPlans)[number]>();
+  for (const p of allPlans) if (p.flow_id != null) planByFlow.set(p.flow_id, p);
+  const planFlows = new Set(planByFlow.keys());
+  // A charge whose flow a plan answers to is that plan's payment: the record names the plan, in place.
+  const chargesToPlans: FacturadoFinancingPlan["charges_to_plans"] = [];
+  for (const r of records) {
+    for (const c of r.charges ?? []) {
+      const p = planByFlow.get(c.flow_id);
+      if (!p || p.account_id !== c.account_id) continue;
+      const key = planPurchaseKey(p.account_id, p);
+      if (key) chargesToPlans.push({ link_id: r.id, account_id: p.account_id, flow_id: c.flow_id, plan_id: p.id, purchase_key: key });
+    }
+  }
+  const upgradedCharges = new Set(chargesToPlans.map((u) => `${u.link_id}|${u.flow_id}`));
+  // A record that names a plan, or whose charge becomes one, is not stale.
   const stale = records.filter(
-    (r) => r.financing.length === 0 && (r.charges ?? []).every((c) => !chargeIsLive(c.flow_id))
+    (r) =>
+      r.financing.length === 0 &&
+      (r.charges ?? []).every((c) => !upgradedCharges.has(`${r.id}|${c.flow_id}`) && !chargeIsLive(c.flow_id, planFlows))
   );
   const staleIds = new Set(stale.map((r) => r.id));
   const live = records.filter((r) => !staleIds.has(r.id));
   const recordedMonths = new Set(live.map((l) => `${l.financed_account_id}|${l.financed_billing_month}`));
-  const recordedPlanKeys = new Set(live.flatMap((l) => l.financing.map((f) => `${f.account_id}|${f.purchase_key}`)));
+  const recordedPlanKeys = new Set([
+    ...live.flatMap((l) => l.financing.map((f) => `${f.account_id}|${f.purchase_key}`)),
+    ...chargesToPlans.map((u) => `${u.account_id}|${u.purchase_key}`),
+  ]);
   const recordedFlows = new Set(live.flatMap((l) => (l.charges ?? []).map((c) => c.flow_id)));
   const pool = paymentPool(recordedPlanKeys).filter(
     (p) => p.kind === "plan" || p.flow_id == null || !recordedFlows.has(p.flow_id)
   );
-  const plan: FacturadoFinancingPlan = { matches: [], ambiguous: [], near_misses: [], stale_record_ids: stale.map((r) => r.id) };
+  const plan: FacturadoFinancingPlan = {
+    matches: [],
+    ambiguous: [],
+    near_misses: [],
+    stale_record_ids: stale.map((r) => r.id),
+    charges_to_plans: chargesToPlans,
+  };
   const candidates: { f: FinancedFacturado; pick: FacturadoPayment[] }[] = [];
   const today = chileCalendarTodayYmd();
 
@@ -415,6 +457,8 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
 export type FacturadoFinancingApplyResult = FacturadoFinancingPlan & {
   /** Facturados whose payment was recorded by this pass. */
   links_created: { financed_account_id: number; financed_billing_month: string }[];
+  /** Stale records matched afresh in place: the link row (and its payment transfers) stays. */
+  links_restated: { link_id: number; financed_account_id: number; financed_billing_month: string }[];
   payments_planted: { financed_account_id: number; paid_on: string; amount: number; currency: string }[];
   /** One-shot payment lines filed as internal transfers by this pass. */
   lines_filed_as_transfer: { account_id: number; line_id: number; financed_account_id: number; financed_billing_month: string }[];
@@ -453,24 +497,51 @@ export function applyFacturadoFinancingLinks(
   running = true;
   try {
     const plan = planFacturadoFinancingLinks();
-    for (const id of plan.stale_record_ids) deleteCcFacturadoFinancingLink(id);
+    for (const u of plan.charges_to_plans) {
+      replaceChargeWithPlan({ linkId: u.link_id, flowId: u.flow_id, accountId: u.account_id, purchaseKey: u.purchase_key });
+    }
+    // A stale record a complete match names again keeps its link row: its payment transfers hang off it.
+    const staleLinks = new Map(
+      listCcFacturadoFinancingLinks()
+        .filter((r) => plan.stale_record_ids.includes(r.id))
+        .map((r) => [`${r.financed_account_id}|${r.financed_billing_month}`, r.id] as const)
+    );
+    const restatedIds = new Set<number>();
+    for (const m of plan.matches) {
+      const id = m.status === "complete" ? staleLinks.get(`${m.financed_account_id}|${m.financed_billing_month}`) : undefined;
+      if (id != null) restatedIds.add(id);
+    }
+    for (const id of plan.stale_record_ids) if (!restatedIds.has(id)) deleteCcFacturadoFinancingLink(id);
     const result: FacturadoFinancingApplyResult = {
       ...plan,
       links_created: [],
+      links_restated: [],
       payments_planted: [],
       lines_filed_as_transfer: [],
     };
     for (const m of plan.matches) {
       if (m.status === "complete") {
-        recordCcFacturadoPayment({
-          financedAccountId: m.financed_account_id,
-          financedBillingMonth: m.financed_billing_month,
-          plans: m.payments.flatMap((p) => (p.kind === "plan" ? [{ account_id: p.account_id, purchase_key: p.purchase_key }] : [])),
-          charges: m.payments.flatMap((p) =>
-            p.kind === "one_shot" ? [{ account_id: p.account_id, flow_id: p.flow_id!, amount: p.principal, currency: p.currency }] : []
-          ),
-        });
-        result.links_created.push({ financed_account_id: m.financed_account_id, financed_billing_month: m.financed_billing_month });
+        const plans = m.payments.flatMap((p) => (p.kind === "plan" ? [{ account_id: p.account_id, purchase_key: p.purchase_key }] : []));
+        const charges = m.payments.flatMap((p) =>
+          p.kind === "one_shot" ? [{ account_id: p.account_id, flow_id: p.flow_id!, amount: p.principal, currency: p.currency }] : []
+        );
+        const staleId = staleLinks.get(`${m.financed_account_id}|${m.financed_billing_month}`);
+        if (staleId != null) {
+          restateCcFacturadoPayment({ linkId: staleId, plans, charges });
+          result.links_restated.push({
+            link_id: staleId,
+            financed_account_id: m.financed_account_id,
+            financed_billing_month: m.financed_billing_month,
+          });
+        } else {
+          recordCcFacturadoPayment({
+            financedAccountId: m.financed_account_id,
+            financedBillingMonth: m.financed_billing_month,
+            plans,
+            charges,
+          });
+          result.links_created.push({ financed_account_id: m.financed_account_id, financed_billing_month: m.financed_billing_month });
+        }
       }
       for (const p of m.payments) {
         if (p.kind !== "one_shot") continue;

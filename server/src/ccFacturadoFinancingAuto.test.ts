@@ -332,7 +332,7 @@ describe("facturado paid with purchases on another card", () => {
     expect(after.financing).toHaveLength(1);
   });
 
-  it("drops a record whose charge is gone and matches the facturado afresh", () => {
+  it("restates a record whose charge is gone in place, on the same link row", () => {
     if (!financed || !financing) return;
     const before = listCcFacturadoFinancingLinks().find((r) => r.financed_account_id === financed && r.financed_billing_month === "2036-02")!;
     db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(ids.oneShot);
@@ -343,7 +343,33 @@ describe("facturado paid with purchases on another card", () => {
     expect(lineIds(p.matches.find(forMonth("2036-02")))).toEqual([`line:${settled}`]);
     applyFacturadoFinancingLinks(plantFinancingPayment);
     const after = listCcFacturadoFinancingLinks().find((r) => r.financed_account_id === financed && r.financed_billing_month === "2036-02")!;
-    expect(after.id).not.toBe(before.id);
+    // The link row stays (its payment transfers hang off it): it names the new charge.
+    expect(after.id).toBe(before.id);
     expect(after.charges).toHaveLength(1);
+  });
+
+  it("a recorded charge follows its purchase when it is converted to cuotas, on the same record", () => {
+    if (!financed || !financing) return;
+    facturado("2037-02", 777_001);
+    const lineId = line("late-conv", "03/03/2037", "EXPRESS PLAZA L", 777_001);
+    applyFacturadoFinancingLinks(plantFinancingPayment);
+    const recorded = listCcFacturadoFinancingLinks().find(forMonth("2037-02"))!;
+    expect(recorded.charges).toHaveLength(1);
+    expect(recorded.financing).toEqual([]);
+
+    // A hand conversion leaves the plan on the charge's flow, the line kept on file.
+    const planId = plan("late-conv", "2037-03-03", 777_001, "EXPRESS PLAZA L");
+    foldLineFlowOntoPlan(financing, lineId, planId, { lineStays: true });
+    const p = planFacturadoFinancingLinks();
+    expect(p.stale_record_ids).not.toContain(recorded.id);
+    expect(p.charges_to_plans.map((u) => [u.link_id, u.plan_id])).toEqual([[recorded.id, planId]]);
+    applyFacturadoFinancingLinks(plantFinancingPayment);
+    const after = listCcFacturadoFinancingLinks().find(forMonth("2037-02"))!;
+    expect(after.id).toBe(recorded.id);
+    expect(after.charges).toEqual([]);
+    expect(after.financing).toEqual([{ account_id: financing, purchase_key: `installment:${planId}` }]);
+    // Settled: nothing left to upgrade, and the month is not matched again.
+    expect(planFacturadoFinancingLinks().charges_to_plans).toEqual([]);
+    expect(planFacturadoFinancingLinks().matches.find(forMonth("2037-02"))).toBeUndefined();
   });
 });

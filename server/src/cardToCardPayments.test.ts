@@ -8,6 +8,7 @@ import {
   deleteCcFacturadoFinancingLink,
   listCcFacturadoFinancingLinks,
   recordCcFacturadoPayment,
+  replaceChargeWithPlan,
 } from "./ccFacturadoFinancingLinksDb.js";
 import { planPurchaseKey } from "./ccExpenseCategories.js";
 import { listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
@@ -201,6 +202,58 @@ describe("card-to-card facturado payments as transfers", () => {
     deleteCcFacturadoFinancingLink(rec.id);
     expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(movementId)).toBeUndefined();
     expect(transfers()).toHaveLength(0);
+  });
+
+  it("keeps the movement when a charge becomes its cuota plan, even when the statement re-dates it", () => {
+    const c = charge("conv", "20/06/2035", 640_000);
+    const rec = recordCcFacturadoPayment({
+      financedAccountId: paid,
+      financedBillingMonth: "2035-05",
+      plans: [],
+      charges: [{ account_id: paying, flow_id: c.flowId, amount: 640_000, currency: "clp" }],
+    });
+    syncCardToCardPaymentTransfers();
+    const mine = () => transfers().filter((r) => r.amount === 640_000);
+    const movementId = mine()[0]!.id;
+    const flowOfMovement = (id: number): number =>
+      (db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
+    const firstSeen = flowArrival(flowOfMovement(movementId));
+    expect(firstSeen.kind).toBe("stamped");
+
+    // The record follows its purchase from the charge to the plan, on the same link: same payment.
+    // A hand-made plan is named by its id, whatever date a statement later gives its purchase.
+    const planId = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_installment_purchases
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           VALUES (?, 'A', ?, '2035-06-20', 640000, 'clp', 3, 'RECAUDACION PLAN conv', 'manual')`
+        )
+        .run(paying, `${TAG}|conv`).lastInsertRowid
+    );
+    const p = { id: planId, key: `installment:${planId}` };
+    replaceChargeWithPlan({ linkId: rec.id, flowId: c.flowId, accountId: paying, purchaseKey: p.key });
+    const swapped = syncCardToCardPaymentTransfers();
+    expect(swapped.rekeyed).toEqual([{ movement_id: movementId, part_kind: "plan", from_ref: c.flowId, to_ref: p.id }]);
+    expect(swapped.created.length + swapped.updated.length + swapped.deleted.length).toBe(0);
+    expect(mine()).toMatchObject([{ id: movementId, part_kind: "plan", part_ref: p.id }]);
+
+    // A statement re-dates the purchase a day: the payment is the same one, written again with its
+    // arrival and assignments (not a deleted payment and a new one).
+    db.prepare(`UPDATE cc_installment_purchases SET purchase_date = '2035-06-21' WHERE id = ?`).run(p.id);
+    const moved = syncCardToCardPaymentTransfers();
+    expect(moved.deleted).toHaveLength(0);
+    expect(moved.created).toHaveLength(0);
+    expect(moved.updated).toHaveLength(1);
+    const after = moved.updated[0]!.after;
+    expect(after.occurred_on).toBe("2035-06-21");
+    expect(flowArrival(flowOfMovement(after.movement_id))).toEqual(firstSeen);
+    expect(mine()).toMatchObject([{ id: after.movement_id, part_kind: "plan", part_ref: p.id, occurred_on: "2035-06-21" }]);
+
+    // The record and its plan go: the other tests read the card's billing without them.
+    deleteCcFacturadoFinancingLink(rec.id);
+    db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(p.id);
+    syncCardToCardPaymentTransfers();
   });
 
   it("claims the paid card's PAGOs, one per part, so no checking debit pairs with them", () => {

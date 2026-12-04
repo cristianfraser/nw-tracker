@@ -158,6 +158,48 @@ export function recordCcFacturadoPayment(args: {
   return { id: run() };
 }
 
+const delChargeByFlow = db.prepare(`DELETE FROM cc_facturado_payment_charges WHERE financing_link_id = ? AND flow_id = ?`);
+
+/**
+ * A recorded one-shot charge whose purchase became a cuota plan (a line converted to cuotas keeps
+ * its flow): the record follows its purchase in place. The same link row stays — its
+ * `card_to_card_payments` rows and the transfers they name with it — and the charge on that flow
+ * becomes the plan's `finances_facturado` link.
+ */
+export function replaceChargeWithPlan(args: { linkId: number; flowId: number; accountId: number; purchaseKey: string }): void {
+  db.transaction(() => {
+    if (delChargeByFlow.run(args.linkId, args.flowId).changes !== 1) {
+      throw new Error(`facturado payment ${args.linkId} holds no charge on flow ${args.flowId}`);
+    }
+    insLinkPurchase.run(...targetParams(keyTarget(args.purchaseKey, true)), args.linkId, args.accountId);
+  })();
+}
+
+/**
+ * Restates a recorded facturado payment as the matcher now finds it, keeping the link row: its
+ * plans and charges are replaced by the given ones. The payment transfers hang off the link, so a
+ * payment that stays the same one (the sync pairs parts by cards, amount and day) keeps its movement.
+ */
+export function restateCcFacturadoPayment(args: {
+  linkId: number;
+  plans: { account_id: number; purchase_key: string }[];
+  charges: { account_id: number; flow_id: number; amount: number; currency: string }[];
+}): void {
+  if (args.plans.length + args.charges.length === 0) throw new Error("a facturado payment needs at least one purchase");
+  db.transaction(() => {
+    const link = db
+      .prepare(`SELECT financed_account_id FROM cc_facturado_financing_links WHERE id = ?`)
+      .get(args.linkId) as { financed_account_id: number } | undefined;
+    if (!link) throw new Error(`facturado payment ${args.linkId} not found`);
+    const frame = cardBillingCurrency(link.financed_account_id);
+    for (const c of args.charges) requireFrameCurrency(link.financed_account_id, c.currency, `facturado payment ${args.linkId}`, frame);
+    delLinkPurchases.run(args.linkId);
+    delCharges.run(args.linkId);
+    for (const f of args.plans) insLinkPurchase.run(...targetParams(keyTarget(f.purchase_key, true)), args.linkId, f.account_id);
+    for (const c of args.charges) insCharge.run(args.linkId, c.flow_id, c.account_id, c.amount, c.currency);
+  })();
+}
+
 const delLink = db.prepare(`DELETE FROM cc_facturado_financing_links WHERE id = ?`);
 
 /** Remove a link and its financing purchases. */
