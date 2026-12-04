@@ -1,0 +1,2 @@
+# Vendored by `pip install --target ingest/python/.holidays_deps -r ingest/python/holidays-requirements.txt` (Python >= 3.10).
+holidays>=0.110

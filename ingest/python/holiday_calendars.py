@@ -16,6 +16,7 @@ import json
 import sys
 from pathlib import Path
 
+MIN_LIBRARY_VERSION = (0, 110)  # keep equal to holidays-requirements.txt
 ELECTION_DAYS = Path(__file__).resolve().parents[1] / "data" / "chileElectionDays.json"
 
 
@@ -67,7 +68,18 @@ def main() -> int:
     args = ap.parse_args()
     if sys.version_info < (3, 10):
         raise SystemExit("holiday_calendars.py needs Python 3.10 or newer (holidays >= 0.110)")
-    import holidays
+    try:
+        import holidays
+    except ImportError:
+        raise SystemExit(
+            "the `holidays` library is not installed for this Python; install it with "
+            f'`{sys.executable} -m pip install --target ingest/python/.holidays_deps -r ingest/python/holidays-requirements.txt`'
+        )
+    if tuple(int(p) for p in holidays.__version__.split(".")[:2]) < MIN_LIBRARY_VERSION:
+        raise SystemExit(
+            f"holidays {holidays.__version__} is too old (needs >= {MIN_LIBRARY_VERSION[0]}.{MIN_LIBRARY_VERSION[1]}: older releases lack 31 December's bank holiday); "
+            f"upgrade it with `{sys.executable} -m pip install --upgrade --target ingest/python/.holidays_deps -r ingest/python/holidays-requirements.txt`"
+        )
 
     json.dump(build(holidays, args.from_year, args.through_year), sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")
