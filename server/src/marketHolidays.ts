@@ -1,107 +1,69 @@
 /**
- * Exchange holiday calendars (static lists). NYSE for SPY/VEA; Chile for SBIF context; the
- * London Stock Exchange for the `.L` lines. Extend `NYSE_CLOSED_YMD` / `LSE_CLOSED_YMD` and
- * `server/contracts/data/chileHolidays.json` when scheduling future years.
+ * Exchange and bank holiday calendars. Chile and NYSE live in the database (`holiday_calendars` +
+ * `holidays`, migration 417; the ingest kind `calendar.holidays` keeps them current), read through
+ * one in-memory index rebuilt after any write this process made. The London Stock Exchange for the
+ * `.L` lines is still a static list: extend `LSE_CLOSED_YMD` when scheduling future years.
  */
 
-import fs from "node:fs";
-import { CHILE_HOLIDAYS_PATH, type ChileHolidaysFile } from "nw-tracker-contracts";
+import { db } from "./db.js";
+import { dbWriteCount } from "./dbWriteCounter.js";
 
-const NYSE_CLOSED_YMD = new Set([
-  // 2024
-  "2024-01-01",
-  "2024-01-15",
-  "2024-02-19",
-  "2024-03-29",
-  "2024-05-27",
-  "2024-06-19",
-  "2024-07-04",
-  "2024-09-02",
-  "2024-11-28",
-  "2024-12-25",
-  // 2025
-  "2025-01-01",
-  "2025-01-09", // the national day of mourning for President Carter (an extra closure)
-  "2025-01-20",
-  "2025-02-17",
-  "2025-04-18",
-  "2025-05-26",
-  "2025-06-19",
-  "2025-07-04",
-  "2025-09-01",
-  "2025-11-27",
-  "2025-12-25",
-  // 2026
-  "2026-01-01",
-  "2026-01-19",
-  "2026-02-16",
-  "2026-04-03",
-  "2026-05-25",
-  "2026-06-19",
-  "2026-07-03",
-  "2026-09-07",
-  "2026-11-26",
-  "2026-12-25",
-  // 2027
-  "2027-01-01",
-  "2027-01-18",
-  "2027-02-15",
-  "2027-03-26",
-  "2027-05-31",
-  "2027-06-18",
-  "2027-07-05",
-  "2027-09-06",
-  "2027-11-25",
-  "2027-12-24",
-]);
+type CalendarIndex = { coveredThroughYear: number; days: Map<string, { key: string; bankOnly: boolean }> };
+
+let indexWrites = -1;
+let index: Map<string, CalendarIndex> | null = null;
+
+function calendars(): Map<string, CalendarIndex> {
+  const writes = dbWriteCount();
+  if (index != null && writes === indexWrites) return index;
+  const next = new Map<string, CalendarIndex>();
+  for (const c of db.prepare(`SELECT code, covered_through_year FROM holiday_calendars`).all() as { code: string; covered_through_year: number }[]) {
+    next.set(c.code, { coveredThroughYear: c.covered_through_year, days: new Map() });
+  }
+  for (const h of db.prepare(`SELECT calendar, date, key, bank_only FROM holidays`).all() as { calendar: string; date: string; key: string; bank_only: number }[]) {
+    const cal = next.get(h.calendar);
+    if (cal == null) throw new Error(`holidays: day ${h.date} names the unknown calendar ${h.calendar}`);
+    cal.days.set(h.date, { key: h.key, bankOnly: h.bank_only === 1 });
+  }
+  index = next;
+  indexWrites = writes;
+  return next;
+}
+
+function calendar(code: string): CalendarIndex {
+  const cal = calendars().get(code);
+  if (cal == null) throw new Error(`holiday calendar ${code} is not in the database (migration 417 seeds it)`);
+  return cal;
+}
 
 /**
- * Chile public holidays (banks closed; UF may still publish): one list,
- * `server/contracts/data/chileHolidays.json`, with a name key per date for the calendar. 2027–2028
- * from feriados.cl (https://www.feriados.cl/2027.php, https://www.feriados.cl/2028.php, read
- * 2026-12-01; the site cites the Biblioteca del Congreso Nacional — Ley 2.977, 19.668 (Monday
- * moves), 20.299 (Iglesias Evangélicas), 20.983 (17 September), 21.357 (Pueblos Indígenas)). The
- * list covers `covered_through_year`: the calendar's reader (`chileHolidayKey`, and the calendar's
- * window) throws on a later day. The bank-day predicates (`isChileHoliday`, `isChileBusinessDay`)
- * read a later day as a weekday, as they always have: a cuota plan's projected pay-bys and the
- * tests' far-future fixtures reach decades ahead, and refusing them would fail those pages. Years
- * before the list hold no holidays (history only).
+ * Chile public holidays (banks closed; UF may still publish), with the name key per date for the
+ * calendar. The calendar covers up to `covered_through_year`: the calendar reader (`chileHolidayKey`
+ * and the calendar's window) throws on a later day. The bank-day predicates (`isChileHoliday`,
+ * `isChileBusinessDay`) read a later day as a weekday, as they always have: a cuota plan's projected
+ * pay-bys and the tests' far-future fixtures reach decades ahead, and refusing them would fail those
+ * pages. Years before the list hold no holidays (history only). A `bank_only` row (31 December) is a
+ * bank holiday but no public one: only `isChileBankHoliday` sees it.
  */
-function loadChileHolidays(): { byDate: Map<string, string>; coveredThroughYear: number } {
-  const raw = JSON.parse(fs.readFileSync(CHILE_HOLIDAYS_PATH, "utf-8")) as ChileHolidaysFile;
-  if (!Number.isInteger(raw.covered_through_year) || !Array.isArray(raw.holidays)) {
-    throw new Error(`${CHILE_HOLIDAYS_PATH}: covered_through_year and holidays are required`);
-  }
-  const byDate = new Map<string, string>();
-  for (const h of raw.holidays) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date) || !h.key || byDate.has(h.date)) {
-      throw new Error(`${CHILE_HOLIDAYS_PATH}: bad or repeated holiday ${JSON.stringify(h)}`);
-    }
-    if (Number(h.date.slice(0, 4)) > raw.covered_through_year) {
-      throw new Error(`${CHILE_HOLIDAYS_PATH}: ${h.date} is past covered_through_year`);
-    }
-    byDate.set(h.date, h.key);
-  }
-  return { byDate, coveredThroughYear: raw.covered_through_year };
+
+/** The last year the Chile holiday calendar covers. */
+export function chileHolidaysCoveredThroughYear(): number {
+  return calendar("chile").coveredThroughYear;
 }
 
-const CHILE_HOLIDAYS = loadChileHolidays();
-
-/** The last year the Chile holiday list covers. */
-export const CHILE_HOLIDAYS_COVERED_THROUGH_YEAR = CHILE_HOLIDAYS.coveredThroughYear;
-
-function assertChileHolidayYearCovered(ymd: string): void {
-  if (Number(ymd.slice(0, 4)) > CHILE_HOLIDAYS.coveredThroughYear) {
-    throw new Error(
-      `Chile holidays are listed through ${CHILE_HOLIDAYS.coveredThroughYear}; ${ymd} is past the list (extend server/contracts/data/chileHolidays.json)`,
-    );
-  }
-}
-
-/** The name key (`calendar.holidays.<key>`) of a Chile holiday, null on any other day. */
+/** The name key (`calendar.holidays.<key>`) of a Chile public holiday, null on any other day. */
 export function chileHolidayKey(ymd: string): string | null {
-  assertChileHolidayYearCovered(ymd);
-  return CHILE_HOLIDAYS.byDate.get(ymd) ?? null;
+  const cal = calendar("chile");
+  if (Number(ymd.slice(0, 4)) > cal.coveredThroughYear) {
+    throw new Error(`Chile holidays are listed through ${cal.coveredThroughYear}; ${ymd} is past the list (run the calendar.holidays ingest)`);
+  }
+  const day = cal.days.get(ymd);
+  return day != null && !day.bankOnly ? day.key : null;
+}
+
+/** A Chile bank holiday: a public holiday or a bank-only day (31 December). Later years read as none. */
+export function isChileBankHoliday(ymd: string): boolean {
+  return calendar("chile").days.has(ymd);
 }
 
 /**
@@ -180,11 +142,12 @@ export function isWeekendYmd(ymd: string): boolean {
 }
 
 export function isNyseHoliday(ymd: string): boolean {
-  return NYSE_CLOSED_YMD.has(ymd);
+  return calendar("nyse").days.has(ymd);
 }
 
 export function isChileHoliday(ymd: string): boolean {
-  return CHILE_HOLIDAYS.byDate.has(ymd);
+  const day = calendar("chile").days.get(ymd);
+  return day != null && !day.bankOnly;
 }
 
 export function isLseHoliday(ymd: string): boolean {

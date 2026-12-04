@@ -797,6 +797,8 @@
       "evangelical_churches_day": "Evangelical and Protestant Churches Day",
       "all_saints_day": "All Saints' Day",
       "election_day": "Election day",
+      "bank_holiday": "Bank holiday",
+      "market_closed": "Market closed",
       "primary_election_day": "Primary election day",
       "immaculate_conception": "Immaculate Conception",
       "christmas": "Christmas"

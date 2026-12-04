@@ -7,7 +7,7 @@ import { chileCalendarTodayYmd } from "../chileDate.js";
 import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { getAccountColorRgb } from "../chartColorRgb.js";
 import { InputError } from "../inputError.js";
-import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR } from "../marketHolidays.js";
+import { chileHolidaysCoveredThroughYear } from "../marketHolidays.js";
 import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
 import { buildCalendarEvents, cardCloseEvents, laterCuotaEvents, paidEvents, pendingArrivalEvents } from "./calendarEvents.js";
@@ -185,7 +185,7 @@ describe("calendar payload", () => {
     expect(() => calendarRange(addCalendarMonths(MONTH, -1), 6, TODAY)).toThrow(InputError);
     expect(() => calendarRange(MONTH, 13, TODAY)).toThrow(InputError);
     expect(() => calendarRange(MONTH, 0, TODAY)).toThrow(InputError);
-    expect(() => calendarRange(`${CHILE_HOLIDAYS_COVERED_THROUGH_YEAR}-12`, 2, `${CHILE_HOLIDAYS_COVERED_THROUGH_YEAR}-12-01`)).toThrow(
+    expect(() => calendarRange(`${chileHolidaysCoveredThroughYear()}-12`, 2, `${chileHolidaysCoveredThroughYear()}-12-01`)).toThrow(
       InputError
     );
   });

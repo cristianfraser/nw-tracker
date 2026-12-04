@@ -12,7 +12,7 @@ import { cacheKeyCalendar } from "../cacheFamilies.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
-import { CHILE_HOLIDAYS_COVERED_THROUGH_YEAR, isChileBusinessDay } from "../marketHolidays.js";
+import { chileHolidaysCoveredThroughYear, isChileBusinessDay } from "../marketHolidays.js";
 import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarEvents, type CalendarEvent } from "./calendarEvents.js";
@@ -88,8 +88,8 @@ export function calendarRange(fromMonth: string, months: number, today: string):
   }
   if (fromMonth < today.slice(0, 7)) throw new InputError(`the calendar looks forward: from ${fromMonth} is before ${today.slice(0, 7)}`);
   const lastMonth = addCalendarMonths(fromMonth, months - 1);
-  if (Number(lastMonth.slice(0, 4)) > CHILE_HOLIDAYS_COVERED_THROUGH_YEAR) {
-    throw new InputError(`Chile holidays are listed through ${CHILE_HOLIDAYS_COVERED_THROUGH_YEAR}; ${lastMonth} is past them`);
+  if (Number(lastMonth.slice(0, 4)) > chileHolidaysCoveredThroughYear()) {
+    throw new InputError(`Chile holidays are listed through ${chileHolidaysCoveredThroughYear()}; ${lastMonth} is past them`);
   }
   return { from: `${fromMonth}-01`, to: monthEndUtcYmd(lastMonth) };
 }
