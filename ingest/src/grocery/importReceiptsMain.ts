@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-contracts";
 import { resolveRepoRoot } from "../paths.js";
+import { ingestPython } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { ingestGroceryReceiptInbox, listGroceryReceiptInboxFiles } from "./inbox.js";
 import {
@@ -74,7 +75,7 @@ async function main(): Promise<number> {
       `--generic-root=${generic!.dir}`,
     ];
     if (reparse) args.push("--force");
-    const r = spawnSync("python3", args, { stdio: "inherit" });
+    const r = spawnSync(ingestPython(), args, { stdio: "inherit" });
     if ((r.status ?? 1) !== 0) {
       console.error(
         "Receipt parse failed — nothing sent. Fix the parser, correct the OCR text (ocr.corrected.txt), or quarantine the receipt."

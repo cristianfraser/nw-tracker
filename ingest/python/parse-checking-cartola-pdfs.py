@@ -11,9 +11,7 @@ From repo root:
   npm run parse:checking-cartola-pdfs
   npm run import:checking-cartolas -w nw-tracker-ingest
 
-Requires: poppler (`pdftotext`), pymupdf in `ingest/python/.pdf_deps`:
-
-  pip3 install pypdf pymupdf -t ingest/python/.pdf_deps
+Requires: poppler (`pdftotext`) and pymupdf from the uv environment (`ingest/python/.venv`):
 PDFs: `cfraser/cartolas-cuenta-corriente/`
 Output: cfraser/checking-cartolas-from-pdf.json (a record: back it up). A cartola read once keeps
 its stored reading: its PDF is not read again while its bytes are the ones read
@@ -39,9 +37,6 @@ from typing import List, Optional, Tuple
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 CFRASER_DIR = REPO_ROOT / "cfraser"
-PDF_DEPS = SCRIPT_DIR / ".pdf_deps"
-if PDF_DEPS.is_dir():
-    sys.path.insert(0, str(PDF_DEPS))
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_layout import (
@@ -222,7 +217,7 @@ def import_fitz():
         import fitz  # type: ignore
     except ImportError as e:
         raise PdfDependencyError(
-            f"PyMuPDF is required to read cartola PDFs: {e} (pip3 install pymupdf -t ingest/python/.pdf_deps)"
+            f"PyMuPDF is required to read cartola PDFs: {e} (run `uv sync --frozen` in ingest/python)"
         ) from None
     return fitz
 

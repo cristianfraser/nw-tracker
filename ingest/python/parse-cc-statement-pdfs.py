@@ -3,9 +3,7 @@
 """
 Parse Chilean Banco de Chile / Lider credit card statement PDFs into CSV extracts.
 
-Deps (workspace-local, no global pip required):
-  mkdir -p ingest/python/.pdf_deps
-  pip3 install pypdf typing_extensions -t ingest/python/.pdf_deps
+Deps: the uv environment (`cd ingest/python && uv sync --frozen`; `pyproject.toml`, `uv.lock`).
 
 System tools: `poppler` (`pdftotext`), `qpdf` (`brew install poppler qpdf`). A PDF with no text
 layer (an image scan) is not read: it fails the run. Unreadable encrypted PDFs are
@@ -65,9 +63,6 @@ PARSE_CACHE_VERSION_FILES = (
     SCRIPT_DIR / "statement_values.py",
     SCRIPT_DIR / "cc_pdf_qpdf.py",
 )
-PDF_DEPS = SCRIPT_DIR / ".pdf_deps"
-if PDF_DEPS.is_dir():
-    sys.path.insert(0, str(PDF_DEPS))
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 

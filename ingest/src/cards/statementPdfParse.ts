@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { cardStatementKind, type CardStatementPdfIssuer, type FeederParseResult } from "nw-tracker-contracts";
 import { resolveRepoRoot } from "../paths.js";
+import { ingestPython, pythonDir } from "../pythonEnv.js";
 import { canonicalStatementsPayload, readParsedStatementsCsv } from "./parsedStatements.js";
 import { parseReconciliationPath, withheldStatementProblems } from "./parseReconciliation.js";
 
@@ -32,13 +33,11 @@ export async function parseCardStatementPdf(
     const name = path.basename(filename).toLowerCase().endsWith(".pdf") ? path.basename(filename) : `${path.basename(filename)}.pdf`;
     fs.writeFileSync(path.join(dir, name), content);
     const outCsv = path.join(dir, "parsed.csv");
-    const pythonDir = path.join(resolveRepoRoot(), "ingest", "python");
     const { code, output } = await new Promise<{ code: number; output: string }>((resolve) => {
-      const child = spawn("python3", [path.join(pythonDir, "parse-cc-statement-pdfs.py")], {
+      const child = spawn(ingestPython(), [path.join(pythonDir(), "parse-cc-statement-pdfs.py")], {
         cwd: resolveRepoRoot(),
         env: {
           ...process.env,
-          PYTHONPATH: path.join(pythonDir, ".pdf_deps"),
           CFRASER_PDFS_DIR: dir,
           CC_PARSE_OUTPUT_CSV: outCsv,
           CC_PARSE_ISSUER: issuer,

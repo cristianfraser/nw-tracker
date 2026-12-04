@@ -1,0 +1,19 @@
+# The ingest service's Python environment (docs: ingest/README.md «Python»). One environment for every
+# script in this folder: `uv sync --frozen` builds `.venv` from `uv.lock`, and the ingest commands run
+# `.venv/bin/python`. Pins are exact: a parser's reading depends on the library's version, so a bump is
+# a deliberate edit (change it here, `uv lock`, run `npm run test:python -w nw-tracker-ingest`).
+[project]
+name = "nw-tracker-ingest-python"
+version = "0.0.0"
+description = "Python side of the nw-tracker ingest service (PDF parsers, organizer, holiday calendars)"
+requires-python = ">=3.11"
+dependencies = [
+  "pypdf==6.11.0",
+  "pymupdf==1.26.5",
+  "typing_extensions==4.15.0",
+  # Older releases lack Chile's 31 December bank holiday (holiday_calendars.py checks the version too).
+  "holidays>=0.110",
+]
+
+[tool.uv]
+package = false

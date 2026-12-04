@@ -8,7 +8,7 @@ Run as a script on a month spec (`ingest/src/santander/testdata/cartolaMonthBoth
 fixture the xlsx reader's parity test also builds its workbook from), it prints the PDF parser's
 reading of that month as JSON:
 
-  PYTHONPATH=ingest/python/.pdf_deps python3 ingest/python/cartola_pdf_fixture.py <month.json>
+  ingest/python/.venv/bin/python ingest/python/cartola_pdf_fixture.py <month.json>
 """
 from __future__ import annotations
 

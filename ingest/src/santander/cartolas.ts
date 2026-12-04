@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { bankAccountStatementSchema, type BankAccountStatement, type ParsedCartolaPdfEntry } from "nw-tracker-contracts";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
+import { ingestPython, pythonDir } from "../pythonEnv.js";
 import {
   listCheckingCartolaXlsxFiles,
   parseCheckingCartolaFile,
@@ -100,12 +101,10 @@ export type ParserRunner = (script: string, only: readonly string[] | undefined)
 
 /** Run one of the Python cartola parsers; its stderr is echoed, and its last line names a failure. */
 function runPythonParser(script: string, only: readonly string[] | undefined): ParserRun {
-  const pythonDir = path.join(resolveRepoRoot(), "ingest", "python");
-  const args = [path.join(pythonDir, script)];
+  const args = [path.join(pythonDir(), script)];
   if (only?.length) args.push(`--only=${only.join(",")}`);
-  const r = spawnSync("python3", args, {
+  const r = spawnSync(ingestPython(), args, {
     cwd: resolveRepoRoot(),
-    env: { ...process.env, PYTHONPATH: path.join(pythonDir, ".pdf_deps") },
     stdio: ["ignore", "inherit", "pipe"],
     encoding: "utf8",
   });

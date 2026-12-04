@@ -6,8 +6,7 @@
  *   … -- --force                                                   # read now whatever the last read was
  *   … -- --dry-run                                                 # read, then the server applies and rolls back
  *
- * The Python script (`python/holiday_calendars.py`, library vendored in `python/.holidays_deps`,
- * Python >= 3.10: `HOLIDAYS_PYTHON`, default `python3.13`) lists every holiday of 2015 through four
+ * The Python script (`python/holiday_calendars.py`, run by the uv environment's interpreter, `ingestPython()`) lists every holiday of 2015 through four
  * years ahead; each library name becomes its key here and an unknown name fails the step. Once a
  * month the same read carries feriados.cl's national days for this year and the next two, which the
  * server compares with Chile's stored days (a notification, never a change). The last read and the
@@ -26,6 +25,7 @@ import {
 } from "nw-tracker-contracts";
 import { log } from "../log.js";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
+import { ingestPython, pythonDir } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
 import { parseFeriadosClPage } from "./feriadosCl.js";
@@ -59,10 +59,7 @@ type ScriptDay = { date: string; name?: string; key?: string; bank_only: boolean
 type ScriptOutput = { library_version: string; calendars: { calendar: HolidayCalendarCode; from_year: number; through_year: number; days: ScriptDay[] }[] };
 
 async function readLibrary(throughYear: number): Promise<ScriptOutput> {
-  const python = process.env.HOLIDAYS_PYTHON?.trim() || "python3.13";
-  const pythonDir = path.join(resolveRepoRoot(), "ingest", "python");
-  const { stdout } = await run(python, [path.join(pythonDir, "holiday_calendars.py"), `--from-year=${FROM_YEAR}`, `--through-year=${throughYear}`], {
-    env: { ...process.env, PYTHONPATH: path.join(pythonDir, ".holidays_deps") },
+  const { stdout } = await run(ingestPython(), [path.join(pythonDir(), "holiday_calendars.py"), `--from-year=${FROM_YEAR}`, `--through-year=${throughYear}`], {
     maxBuffer: 16 * 1024 * 1024,
   });
   return JSON.parse(stdout) as ScriptOutput;

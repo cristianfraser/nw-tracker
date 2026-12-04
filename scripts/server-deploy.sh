@@ -209,7 +209,23 @@ fi
 needs_ci() { grep -qE '(^|/)package(-lock)?\.json$|^patches/' <<<"$1"; }
 ingest_changed() { grep -qE '^(ingest/|server/contracts/)|(^|/)package(-lock)?\.json$' <<<"$1"; }
 
+# The ingest Python environment (ingest/python/.venv) is built from the committed lockfile with uv.
+# A missing uv is a warning, not a failed deploy: the ingest steps that need Python fail fast with the
+# install command until it is there.
+python_changed() { grep -qE '^ingest/python/(pyproject\.toml|uv\.lock|\.python-version)$' <<<"$1"; }
+sync_python_env() {
+  python_changed "$1" || return 0
+  if ! command -v uv >/dev/null 2>&1; then
+    log "uv is not installed: ingest/python/.venv not synced (install uv, then: cd ingest/python && uv sync --frozen)"
+    return 0
+  fi
+  log "uv sync --frozen (ingest/python)"
+  (cd ingest/python && uv sync --frozen) >>"$LOG" 2>&1 || log "uv sync failed: ingest steps that need Python will fail until it is fixed"
+  return 0
+}
+
 install_deps() {
+  sync_python_env "$1"
   needs_ci "$1" || return 0
   log "npm ci"
   npm ci --no-audit --no-fund >>"$LOG" 2>&1 || { log "npm ci failed"; return 1; }

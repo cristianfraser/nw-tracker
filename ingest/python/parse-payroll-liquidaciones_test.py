@@ -12,7 +12,6 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
-sys.path.insert(0, str(SCRIPT_DIR / ".pdf_deps"))
 
 spec = importlib.util.spec_from_file_location(
     "parse_payroll_liquidaciones",

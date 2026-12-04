@@ -230,8 +230,7 @@ class ReparseTest(unittest.TestCase):
         upload = Path(self._work.name) / "upload"
         upload.mkdir()
         (upload / "scan.pdf").write_bytes(b"%PDF-1.4 no text layer")
-        env = {**os.environ, "CFRASER_PDFS_DIR": str(upload), "CC_PARSE_OUTPUT_CSV": str(upload / "parsed.csv"),
-               "PYTHONPATH": str(SCRIPT.parent / ".pdf_deps")}
+        env = {**os.environ, "CFRASER_PDFS_DIR": str(upload), "CC_PARSE_OUTPUT_CSV": str(upload / "parsed.csv")}
         run = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True)
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
         last = run.stdout.strip().splitlines()[-1]

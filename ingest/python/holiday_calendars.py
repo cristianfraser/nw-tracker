@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Holiday calendars from the maintained `holidays` library (docs/holiday-calendars-plan.md).
 
-  PYTHONPATH=python/.holidays_deps python3.13 python/holiday_calendars.py --from-year=2015 --through-year=2030
+  python/.venv/bin/python python/holiday_calendars.py --from-year=2015 --through-year=2030
 
 Prints one JSON object: the library version and, per calendar (Chile: public + bank days; NYSE),
 every holiday of the window with the library's English name — or, for Chile's election days (which
 the library lacks), the committed list `ingest/data/chileElectionDays.json`'s key. Naming holidays
 for the app (name -> key) is the caller's job and fails on an unknown name. Needs holidays >= 0.110
-(Python >= 3.10): older releases lack 31 December's bank holiday.
+(Python >= 3.11): older releases lack 31 December's bank holiday.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-MIN_LIBRARY_VERSION = (0, 110)  # keep equal to holidays-requirements.txt
+MIN_LIBRARY_VERSION = (0, 110)  # keep equal to the holidays pin in pyproject.toml
 ELECTION_DAYS = Path(__file__).resolve().parents[1] / "data" / "chileElectionDays.json"
 
 
@@ -66,19 +66,19 @@ def main() -> int:
     ap.add_argument("--from-year", type=int, required=True)
     ap.add_argument("--through-year", type=int, required=True)
     args = ap.parse_args()
-    if sys.version_info < (3, 10):
-        raise SystemExit("holiday_calendars.py needs Python 3.10 or newer (holidays >= 0.110)")
+    if sys.version_info < (3, 11):
+        raise SystemExit("holiday_calendars.py needs Python 3.11 or newer (holidays >= 0.110)")
     try:
         import holidays
     except ImportError:
         raise SystemExit(
             "the `holidays` library is not installed for this Python; install it with "
-            f'`{sys.executable} -m pip install --target ingest/python/.holidays_deps -r ingest/python/holidays-requirements.txt`'
+            f'`cd ingest/python && uv sync --frozen`'
         )
     if tuple(int(p) for p in holidays.__version__.split(".")[:2]) < MIN_LIBRARY_VERSION:
         raise SystemExit(
             f"holidays {holidays.__version__} is too old (needs >= {MIN_LIBRARY_VERSION[0]}.{MIN_LIBRARY_VERSION[1]}: older releases lack 31 December's bank holiday); "
-            f"upgrade it with `{sys.executable} -m pip install --upgrade --target ingest/python/.holidays_deps -r ingest/python/holidays-requirements.txt`"
+            f"upgrade it with a newer pin in ingest/python/pyproject.toml and `uv lock && uv sync --frozen`"
         )
 
     json.dump(build(holidays, args.from_year, args.through_year), sys.stdout, ensure_ascii=False)

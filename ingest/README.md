@@ -225,21 +225,20 @@ by `import:racional-movements`. The crawl is incremental: a cursor file
 
 ## Python (card statement PDFs, inbox organizer)
 
-`python/` holds the PDF side: it needs poppler and qpdf (`brew install poppler qpdf`; nothing reads scans)
-and its own vendored packages in `python/.pdf_deps/` (gitignored):
+`python/` holds the PDF side and the holiday calendars. It needs poppler and qpdf (`brew install poppler qpdf`;
+nothing reads scans) and one uv project (`python/pyproject.toml`, `python/uv.lock`, Python 3.13 in
+`python/.python-version`; exact pins for pypdf and pymupdf so parser behavior does not drift, holidays >= 0.110):
 
 ```
-pip3 install --target python/.pdf_deps pypdf typing_extensions pymupdf
+cd ingest/python && uv sync --frozen
 ```
 
-The holiday calendars (`python/holiday_calendars.py`) need Python 3.10+ and their own vendored library:
-
-```
-python3.13 -m pip install --target python/.holidays_deps -r python/holidays-requirements.txt
-```
-
-A missing or too-old library fails the `holiday-calendars` step with this command in its message. The
-deploy does not install it: run it once per machine, and again to upgrade.
+builds `python/.venv/` (gitignored). Every caller runs `python/.venv/bin/python` (`ingestPython()` in
+`src/pythonEnv.ts`, which throws with this command when the environment is missing); there is no
+`PYTHONPATH` and no vendored folder. uv is needed only to install: the server deploy runs
+`uv sync --frozen` when the pyproject or lockfile changes (a missing uv is logged, not a failed deploy).
+To change a dependency, edit the pin in `pyproject.toml`, run `uv lock`, commit both files. The Scrapling
+venv (`python/.scrapling-venv`) stays separate.
 
 The card statement parser takes a statement's issuer from its card group (the filed path's card)
 or, for an upload, from `CC_PARSE_ISSUER` (the account's issuer), never from the PDF's text.

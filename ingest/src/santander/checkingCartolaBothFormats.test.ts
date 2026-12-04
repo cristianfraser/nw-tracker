@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import XLSX from "xlsx";
 import { statementFromParsedCartola } from "./cartolas.js";
 import { parseCheckingCartolaWorkbook, type ParsedCheckingCartola } from "./checkingCartolaXlsx.js";
+import { ingestPython } from "../pythonEnv.js";
 
 /**
  * One synthetic month (`testdata/cartolaMonthBothFormats.json`) read through both cuenta
@@ -20,6 +21,7 @@ type MonthSpec = { file_xlsx: string; desde: string; hasta: string; opening: num
 const here = path.dirname(fileURLToPath(import.meta.url));
 const specFile = path.join(here, "testdata", "cartolaMonthBothFormats.json");
 const pythonDir = path.join(here, "..", "..", "python");
+
 const spec = JSON.parse(fs.readFileSync(specFile, "utf8")) as MonthSpec;
 
 /** A peso cell as the bank prints it («$1.234.567»). */
@@ -48,8 +50,7 @@ function workbookOf(s: MonthSpec): XLSX.WorkBook {
 }
 
 function pdfReading(): ParsedCheckingCartola {
-  const r = spawnSync("python3", [path.join(pythonDir, "cartola_pdf_fixture.py"), specFile], {
-    env: { ...process.env, PYTHONPATH: path.join(pythonDir, ".pdf_deps") },
+  const r = spawnSync(ingestPython(), [path.join(pythonDir, "cartola_pdf_fixture.py"), specFile], {
     encoding: "utf8",
   });
   if (r.status !== 0) throw new Error(`cartola_pdf_fixture.py exited ${r.status}: ${r.stderr}`);

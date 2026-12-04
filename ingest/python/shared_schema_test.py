@@ -22,7 +22,6 @@ os.environ["NW_TRACKER_CC_CARDS"] = str(
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
-sys.path.insert(0, str(SCRIPT_DIR / ".pdf_deps"))
 
 import shared_schema  # noqa: E402
 from shared_schema import SchemaError, load_schema, validate  # noqa: E402

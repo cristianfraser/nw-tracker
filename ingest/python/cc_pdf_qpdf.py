@@ -23,9 +23,6 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-PDF_DEPS = SCRIPT_DIR / ".pdf_deps"
-if PDF_DEPS.is_dir() and str(PDF_DEPS) not in sys.path:
-    sys.path.insert(0, str(PDF_DEPS))
 
 import cc_cards
 from statement_values import parse_dd_mm_yy_to_iso
