@@ -162,7 +162,31 @@ button.cell {
   color: var(--holiday-ink);
 }
 
+/* A past day is dimmed in its own colours, never by opacity on the cell: a band runs on over the gap
+   into the next day, and a dimmed cell would show the overlap. */
 .cellPast {
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+}
+
+.cellPast.cellOff {
+  background: color-mix(in srgb, color-mix(in srgb, var(--surface) 40%, var(--bg)) 45%, var(--bg));
+}
+
+.cellPast.cellHoliday {
+  border-color: color-mix(in srgb, var(--negative) 13%, transparent);
+  background: color-mix(in srgb, color-mix(in srgb, var(--negative) 10%, var(--surface)) 45%, var(--bg));
+}
+
+/* A past day's band is a dimmed colour (a solid one, so the run-on into the next day stays even). */
+.cellPast .band {
+  background: color-mix(in srgb, color-mix(in srgb, var(--accent) 38%, var(--surface)) 55%, var(--bg));
+}
+
+.cellPast .band[data-kind="delivery"] {
+  background: color-mix(in srgb, color-mix(in srgb, var(--muted) 35%, var(--surface)) 55%, var(--bg));
+}
+
+.cellPast > :not(.bands) {
   opacity: 0.45;
 }
 
@@ -180,6 +204,9 @@ button.cell {
 .cellLit {
   outline: 2px solid var(--text);
   outline-offset: 1px;
+}
+
+.cellLit > :not(.bands) {
   opacity: 1;
 }
 

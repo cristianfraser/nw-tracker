@@ -229,6 +229,7 @@
 /* Started before the ruler (or running past it): a square edge, solid (a dashed edge this short reads
    as two breaks); the «‹» says it started earlier. */
 .barStarted {
+  border-left: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
