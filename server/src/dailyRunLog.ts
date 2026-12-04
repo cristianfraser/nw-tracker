@@ -133,7 +133,7 @@ function timedOutTail(failed: readonly DailyRunStep[]): string {
   return killed.length > 0 ? ` Timed out: ${killed.map((s) => s.label).join(", ")}.` : "";
 }
 
-function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
+export function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
   if (steps.length === 0) {
     return ["No step completed — the run ended before its first step finished (killed or crashed)."];
   }

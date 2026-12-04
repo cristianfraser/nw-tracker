@@ -42,6 +42,14 @@ export const JOB_KINDS = {
     dispatch: "executor",
     ingest: "hourly",
   },
+  // One unit of a poll, run alone by hand (docs/ingest-diagnostics-plan.md, part 4): beside no other ingest run.
+  "ingest.unit": {
+    priority: 45,
+    resources: [INGEST_SERVICE_RESOURCE],
+    lease_ms: 5 * 60_000,
+    dispatch: "executor",
+    ingest: "unit",
+  },
   deploy: { priority: 100, resources: [EXCLUSIVE_RESOURCE], lease_ms: 20 * 60_000, dispatch: "claim", ingest: null },
 } as const satisfies Record<string, JobKindDefinition>;
 

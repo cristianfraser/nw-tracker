@@ -14,9 +14,24 @@ import { z } from "zod";
  *   feeder → server  POST /api/ingest/runs/<run_id>/complete     IngestRunCompletion
  */
 
-/** `nightly`: the 22:00 run (bank sessions, every import). `hourly`: the :30 poll (the e-mail fetches and imports). */
-export const INGEST_RUN_KINDS = ["nightly", "hourly"] as const;
+/** `nightly`: the 22:00 run (bank sessions, every import). `hourly`: the :30 poll (the e-mail fetches and imports). The two polls: what the scheduler, the slots and the manual «run now» know. */
+export const INGEST_POLL_KINDS = ["nightly", "hourly"] as const;
+export type IngestPollKind = (typeof INGEST_POLL_KINDS)[number];
+
+/**
+ * What a run row and a run request can be: a poll, or `unit` — one unit of a poll run alone, by
+ * hand (docs/ingest-diagnostics-plan.md, part 4). A unit run names its poll and its unit; it is
+ * never scheduled, and no poll's decision, badge or «previous run» reads it.
+ */
+export const INGEST_RUN_KINDS = [...INGEST_POLL_KINDS, "unit"] as const;
 export type IngestRunKind = (typeof INGEST_RUN_KINDS)[number];
+
+/** The poll a run belongs to: its own kind for a poll, the named poll for a unit run. */
+export function ingestRunPoll(r: { kind: IngestRunKind; poll?: IngestPollKind | null }): IngestPollKind {
+  if (r.kind !== "unit") return r.kind;
+  if (!r.poll) throw new Error("a unit run names its poll");
+  return r.poll;
+}
 
 export const INGEST_RUNS_API_PATH = "/api/ingest/runs";
 
@@ -53,6 +68,9 @@ export const ingestRunRequestSchema = z
      */
     job_id: z.number().int().positive().nullable().default(null),
     kind: z.enum(INGEST_RUN_KINDS),
+    /** A `unit` run only: the poll whose unit it is, and the unit's id (a key of that poll's unit table). */
+    poll: z.enum(INGEST_POLL_KINDS).optional(),
+    unit: z.string().min(1).optional(),
     /** Why the server asked now (the slot, a wake after a missed slot…), for the feeder's log. */
     reason: z.string().min(1),
     /** Hourly only: the balance poll the server wants in this poll, and why. */
@@ -123,13 +141,16 @@ export const ingestRunRequestSchema = z
     manual: z.literal(true).optional(),
   })
   .strict()
-  .refine((r) => r.kind === "hourly" || r.lider_fetch === null, {
+  .refine((r) => r.kind === "unit" ? r.poll !== undefined && r.unit !== undefined : r.poll === undefined && r.unit === undefined, {
+    message: "a unit run names its poll and its unit; a poll run names neither",
+  })
+  .refine((r) => pollOfRequest(r) === "hourly" || r.lider_fetch === null, {
     message: "only an hourly run takes a lider_fetch (the nightly always reads Lider BCI)",
   })
-  .refine((r) => r.kind === "hourly" || r.santander_fetch === null, {
+  .refine((r) => pollOfRequest(r) === "hourly" || r.santander_fetch === null, {
     message: "only an hourly run takes a santander_fetch",
   })
-  .refine((r) => r.kind === "hourly" || (r.santander_skip === undefined && r.lider_skip === undefined), {
+  .refine((r) => pollOfRequest(r) === "hourly" || (r.santander_skip === undefined && r.lider_skip === undefined), {
     message: "only an hourly run takes a santander_skip or a lider_skip",
   })
   .refine((r) => r.santander_fetch === null || r.santander_skip === undefined, {
@@ -138,15 +159,20 @@ export const ingestRunRequestSchema = z
   .refine((r) => r.lider_fetch === null || r.lider_skip === undefined, {
     message: "a lider_fetch and a lider_skip exclude each other",
   })
-  .refine((r) => r.kind === "nightly" || r.afp_uno_fetch === null, {
+  .refine((r) => pollOfRequest(r) === "nightly" || r.afp_uno_fetch === null, {
     message: "only a nightly run takes an afp_uno_fetch",
   })
-  .refine((r) => r.kind === "nightly" || r.afc_fetch === null, {
+  .refine((r) => pollOfRequest(r) === "nightly" || r.afc_fetch === null, {
     message: "only a nightly run takes an afc_fetch",
   })
-  .refine((r) => r.kind === "nightly" || r.payslips === null, {
+  .refine((r) => pollOfRequest(r) === "nightly" || r.payslips === null, {
     message: "only a nightly run takes payslips",
   });
+
+/** The poll a request belongs to (a unit run's named poll; a malformed unit request, checked by the refinement above, reads as its kind). */
+function pollOfRequest(r: { kind: IngestRunKind; poll?: IngestPollKind }): IngestPollKind {
+  return r.kind === "unit" ? (r.poll ?? "hourly") : r.kind;
+}
 
 export type IngestRunRequest = z.infer<typeof ingestRunRequestSchema>;
 

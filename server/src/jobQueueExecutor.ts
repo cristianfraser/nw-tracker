@@ -40,6 +40,7 @@ type ExecutorJobKind = { [K in JobKind]: (typeof JOB_KINDS)[K]["dispatch"] exten
 const JOB_DISPATCHERS: { readonly [K in ExecutorJobKind]: (job: JobRow, now: Date, ctx: JobQueueTickContext) => Promise<unknown> } = {
   "ingest.nightly": dispatchIngestJob,
   "ingest.hourly": dispatchIngestJob,
+  "ingest.unit": dispatchIngestJob,
 };
 
 /** One line per decision, for the log. */
@@ -79,7 +80,8 @@ function writeOffStale(job: JobRow, now: Date): void {
   if (!supersedeJob(job.id, now, error)) return;
   console.log(`job-queue: ${job.kind} job ${job.id} superseded — ${error}`);
   const ingestKind = ingestRunKindOfJob(job.kind);
-  if (ingestKind) markIngestRunSkipped(ingestKind, ingestJobSlot(job), `superseded while queued (${job.reason})`, job.id);
+  // A unit job has no run row until it is dispatched (and is never stale).
+  if (ingestKind && ingestKind !== "unit") markIngestRunSkipped(ingestKind, ingestJobSlot(job), `superseded while queued (${job.reason})`, job.id);
 }
 
 /** One executor step. Returns the decision it acted on. */

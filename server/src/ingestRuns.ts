@@ -1,10 +1,13 @@
 import {
+  DAILY_POLL_UNITS,
+  HOURLY_POLL_UNITS,
   ingestRunPlannedUnitSchema,
   ingestRunProgressSchema,
   ingestRunProgressShapeProblem,
   liderStateSchema,
   santanderStateSchema,
   type IngestRunCompletion,
+  type IngestPollKind,
   type IngestRunKind,
   type IngestRunProgress,
   type IngestRunRequest,
@@ -12,7 +15,15 @@ import {
   type LiderState,
   type SantanderState,
 } from "nw-tracker-contracts";
-import { recordDailyRun, recordHourlyEmailRun, runStepsLoudSucceeded, type DailyRunStep, type PreviousRun } from "./dailyRunLog.js";
+import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import {
+  formatRunStepLines,
+  NIGHTLY_RUN_CONDITION_KEY,
+  recordDailyRun,
+  recordHourlyEmailRun,
+  runStepsLoudSucceeded, type DailyRunStep,
+  type PreviousRun,
+} from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
@@ -26,6 +37,9 @@ export type IngestRunStatus = "requested" | "done" | "failed" | "lost" | "skippe
 export type IngestRunRow = {
   id: number;
   kind: IngestRunKind;
+  /** A `unit` run: the poll and the unit it ran (migration 416); null on a poll run. */
+  poll: IngestPollKind | null;
+  unit: string | null;
   slot_at: string;
   status: IngestRunStatus;
   reason: string;
@@ -74,7 +88,7 @@ function parseInstant(value: string | null | undefined): Date | null {
 }
 
 /** Latest slot a queue job of `kind` was enqueued for (any status: a queued job waits, a cancelled one was meant to skip). */
-export function lastJobSlot(kind: IngestRunKind): Date | null {
+export function lastJobSlot(kind: IngestPollKind): Date | null {
   const row = db
     .prepare(`SELECT MAX(json_extract(payload_json, '$.slot')) AS s FROM jobs WHERE kind = ?`)
     .get(`ingest.${kind}`) as { s: string | null };
@@ -82,7 +96,7 @@ export function lastJobSlot(kind: IngestRunKind): Date | null {
 }
 
 /** Latest slot a row answers: any status for the hourly poll, anything that started for the nightly. */
-export function lastAnsweredSlot(kind: IngestRunKind): Date | null {
+export function lastAnsweredSlot(kind: IngestPollKind): Date | null {
   const row = db
     .prepare(
       kind === "nightly"
@@ -113,13 +127,15 @@ export function markIngestRunRequested(
   santanderFetch: IngestRunRequest["santander_fetch"],
   jobId: number,
   metlifeRead: IngestRunRequest["metlife_read"] = null,
-  liderFetch: IngestRunRequest["lider_fetch"] = null
+  liderFetch: IngestRunRequest["lider_fetch"] = null,
+  /** A `unit` run's poll and unit; null on a poll run. */
+  unit: { poll: IngestPollKind; unit: string } | null = null
 ): number {
   const row = db
     .prepare(
-      `INSERT INTO ingest_runs (kind, slot_at, status, reason, requested_at, santander_request, santander_request_reason, job_id,
+      `INSERT INTO ingest_runs (kind, poll, unit, slot_at, status, reason, requested_at, santander_request, santander_request_reason, job_id,
                                 metlife_request, metlife_request_reason, lider_request, lider_request_reason)
-       VALUES (?, ?, 'requested', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, 'requested', ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (kind, slot_at) DO UPDATE SET status = 'requested', reason = excluded.reason,
          requested_at = excluded.requested_at, error = NULL, santander_request = excluded.santander_request,
          santander_request_reason = excluded.santander_request_reason, job_id = excluded.job_id,
@@ -129,6 +145,8 @@ export function markIngestRunRequested(
     )
     .get(
       kind,
+      unit?.poll ?? null,
+      unit?.unit ?? null,
       slot.toISOString(),
       reason,
       now.toISOString(),
@@ -223,7 +241,7 @@ function asPreviousRun(row: IngestRunRow): PreviousRun {
  * nothing to its end, so they cover no slot); `excludingRunId` leaves out the run being recorded.
  */
 export function latestRecordedIngestRun(
-  kind: IngestRunKind,
+  kind: IngestPollKind,
   opts: { succeededOnly?: boolean; reportedOnly?: boolean; excludingRunId?: number } = {}
 ): PreviousRun | null {
   const rows = db
@@ -247,12 +265,20 @@ export function latestRecordedIngestRun(
  */
 export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: string } = {}): void {
   const steps = ingestRunReportSteps(row);
-  if (row.kind === "nightly") {
-    const lastSuccessAt = latestRecordedIngestRun("nightly", { succeededOnly: true, excludingRunId: row.id })?.at ?? null;
-    recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id });
-  } else {
-    const previous = latestRecordedIngestRun("hourly", { excludingRunId: row.id });
-    recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id });
+  switch (row.kind) {
+    case "nightly": {
+      const lastSuccessAt = latestRecordedIngestRun("nightly", { succeededOnly: true, excludingRunId: row.id })?.at ?? null;
+      recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id });
+      return;
+    }
+    case "hourly": {
+      const previous = latestRecordedIngestRun("hourly", { excludingRunId: row.id });
+      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id });
+      return;
+    }
+    case "unit":
+      recordUnitRunMessage(row, steps);
+      return;
   }
 }
 
@@ -296,7 +322,7 @@ export function markIngestRunNotStarted(id: number, error: string): void {
   db.prepare(`UPDATE ingest_runs SET status = 'not_started', error = ? WHERE id = ?`).run(error, id);
 }
 
-export function markIngestRunSkipped(kind: IngestRunKind, slot: Date, reason: string, jobId: number | null = null): void {
+export function markIngestRunSkipped(kind: IngestPollKind, slot: Date, reason: string, jobId: number | null = null): void {
   db.prepare(
     `INSERT INTO ingest_runs (kind, slot_at, status, reason, job_id) VALUES (?, ?, 'skipped', ?, ?)
      ON CONFLICT (kind, slot_at) DO UPDATE SET status = 'skipped', reason = excluded.reason, job_id = excluded.job_id
@@ -376,7 +402,7 @@ export function listRecentIngestRuns(limit = 50): IngestRunRow[] {
 }
 
 /** The latest recorded runs of `kind` (reported or written off, never a dry run), newest first. */
-export function listRecordedIngestRuns(kind: IngestRunKind, limit: number): IngestRunRow[] {
+export function listRecordedIngestRuns(kind: IngestPollKind, limit: number): IngestRunRow[] {
   return db
     .prepare(
       `SELECT * FROM ingest_runs WHERE kind = ? AND recorded_at IS NOT NULL AND status IN ('done', 'failed')
@@ -385,8 +411,18 @@ export function listRecordedIngestRuns(kind: IngestRunKind, limit: number): Inge
     .all(kind, limit) as IngestRunRow[];
 }
 
+/** The latest recorded unit runs of `poll` (a unit run alone, by hand), newest first. */
+export function listRecordedUnitRuns(poll: IngestPollKind, limit: number): IngestRunRow[] {
+  return db
+    .prepare(
+      `SELECT * FROM ingest_runs WHERE kind = 'unit' AND poll = ? AND recorded_at IS NOT NULL AND status IN ('done', 'failed')
+       ORDER BY recorded_at DESC, id DESC LIMIT ?`
+    )
+    .all(poll, limit) as IngestRunRow[];
+}
+
 /** The latest run of `kind` that was started (requested, finished or written off) — not a skipped slot. */
-export function latestStartedIngestRun(kind: IngestRunKind): IngestRunRow | null {
+export function latestStartedIngestRun(kind: IngestPollKind): IngestRunRow | null {
   return (
     (db
       .prepare(
@@ -395,4 +431,55 @@ export function latestStartedIngestRun(kind: IngestRunKind): IngestRunRow | null
       )
       .get(kind) as IngestRunRow | undefined) ?? null
   );
+}
+
+
+/** The failed, non-quiet step labels of a recorded run (the labels a unit run must pass again to cover it). */
+function loudFailedLabels(row: IngestRunRow): string[] {
+  return [...new Set(ingestRunReportSteps(row).filter((s) => !s.ok && s.failure !== "log").map((s) => s.label))];
+}
+
+/**
+ * Decision 1 of docs/ingest-diagnostics-plan.md: a passing unit run of the nightly resolves the
+ * open «Daily poll failed» only when every step that failed in the latest recorded nightly has
+ * since passed in a unit run (the newest record of that label, in a non-dry unit run of the
+ * nightly recorded after it, is ok). A skipped step is no pass, and a lost nightly's synthetic
+ * label matches nothing, so it waits for the next clean nightly. Fail closed.
+ */
+export function unitRunsCoverLatestNightlyFailure(): boolean {
+  const nightly = db
+    .prepare(`SELECT * FROM ingest_runs WHERE kind = 'nightly' AND recorded_at IS NOT NULL ORDER BY recorded_at DESC, id DESC LIMIT 1`)
+    .get() as IngestRunRow | undefined;
+  if (!nightly) return false;
+  const failed = loudFailedLabels(nightly);
+  if (failed.length === 0) return false;
+  const newest = new Map<string, boolean>();
+  const units = db
+    .prepare(
+      `SELECT * FROM ingest_runs WHERE kind = 'unit' AND poll = 'nightly' AND recorded_at IS NOT NULL AND recorded_at > ?
+         AND (dry_run IS NULL OR dry_run = 0) AND steps_json IS NOT NULL
+       ORDER BY recorded_at DESC, id DESC`
+    )
+    .all(nightly.recorded_at) as IngestRunRow[];
+  for (const u of units) {
+    for (const s of JSON.parse(u.steps_json!) as DailyRunStep[]) if (!newest.has(s.label)) newest.set(s.label, s.ok);
+  }
+  return failed.every((label) => newest.get(label) === true);
+}
+
+/**
+ * A unit run's report is its own message on its job: a keyless notification when it failed, a
+ * log when it passed (a run that ran no step says so). It never raises `ingest:hourly` or
+ * `ingest:nightly`; a passing nightly unit run may resolve the nightly's open failure
+ * (`unitRunsCoverLatestNightlyFailure`). A dry run records nothing.
+ */
+function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[]): void {
+  if (row.dry_run === 1 || !row.poll || !row.unit) return;
+  const table: Record<string, { label: string }> = row.poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+  const label = table[row.unit]?.label ?? row.unit;
+  const poll = row.poll === "nightly" ? "Daily poll" : "Hourly poll";
+  const failed = steps.some((s) => !s.ok);
+  const body = steps.length > 0 ? formatRunStepLines(steps).join("\n") : "No step ran: every step of the unit was left out by its gates.";
+  insertAppMessage(failed ? "notification" : "log", failed ? `Unit failed: ${label} (${poll})` : `Unit ran: ${label} (${poll})`, body, { jobId: row.job_id });
+  if (!failed && row.poll === "nightly" && unitRunsCoverLatestNightlyFailure()) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY);
 }

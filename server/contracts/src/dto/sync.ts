@@ -186,13 +186,18 @@ export interface SyncStatusResponse {
   last_sync_at: string | null;
 }
 
-export type IngestRunKind = "nightly" | "hourly";
+export type IngestPollKind = "nightly" | "hourly";
+/** A poll, or `unit`: one unit of a poll run alone by hand (`poll` and `unit` of the summary name it). */
+export type IngestRunKind = IngestPollKind | "unit";
 
 export type IngestRunStatus = "requested" | "done" | "failed" | "lost" | "skipped" | "not_started";
 
 export interface IngestRunSummary {
   id: number;
   kind: IngestRunKind;
+  /** A `unit` run: the poll it belongs to and the unit it ran; null for a poll run. */
+  poll: IngestPollKind | null;
+  unit: string | null;
   status: IngestRunStatus;
   reason: string;
   requested_at: string | null;
@@ -328,14 +333,14 @@ export interface IngestCatalogUnit {
 
 /** `GET /api/import-sync/ingest-catalog`: both polls' units with their last run and last success. */
 export interface IngestCatalogResponse {
-  polls: { kind: IngestRunKind; units: IngestCatalogUnit[] }[];
+  polls: { kind: IngestPollKind; units: IngestCatalogUnit[] }[];
 }
 
 /** `GET /api/import-sync/ingest-runs`: the run in flight, the latest run of each kind and its next slot. */
 export interface IngestRunsStatusResponse {
   scheduler_enabled: boolean;
   in_flight: IngestRunSummary | null;
-  kinds: { kind: IngestRunKind; latest: IngestRunSummary | null; next_slot_at: string }[];
+  kinds: { kind: IngestPollKind; latest: IngestRunSummary | null; next_slot_at: string }[];
 }
 
 /** Why a queued job waits (server-decided; the page words it). */

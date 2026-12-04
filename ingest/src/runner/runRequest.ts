@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
+  ingestRunPoll,
+  type IngestPollKind,
   type IngestRunCompletion,
   type IngestRunPlannedUnit,
   type IngestRunProgress,
@@ -60,7 +62,7 @@ function groceryInboxCount(): number {
   return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).length;
 }
 
-function openRunLog(kind: IngestRunRequest["kind"]): number {
+function openRunLog(kind: IngestPollKind): number {
   const file = path.join(resolveCfraserDir(), LOG_BY_KIND[kind]);
   if (kind === "hourly" && fs.existsSync(file) && fs.statSync(file).size > HOURLY_LOG_ROTATE_BYTES) {
     fs.renameSync(file, `${file}.1`);
@@ -101,7 +103,11 @@ export async function runRequestedRun(
   // The service reads its gates once at start and hands them in; a run started any other way reads them now.
   const gates = deps.gates ?? readRunGates();
   const dryRun = gates.dryRun;
-  const logFd = openRunLog(request.kind);
+  // A unit run (one unit of a poll, by hand) logs in its poll's file and runs that poll's runner in solo mode.
+  const poll = ingestRunPoll(request);
+  const solo = request.kind === "unit" ? request.unit : undefined;
+  const runName = solo === undefined ? request.kind : `${poll} unit ${solo}`;
+  const logFd = openRunLog(poll);
   const lanes = { parallel: gates.parallelLanes, parallelBankSessions: gates.parallelBankSessions };
   const x =
     deps.makeRunner?.(logFd) ??
@@ -111,12 +117,12 @@ export async function runRequestedRun(
   const units: IngestRunUnit[] = [];
   const shape = () => (units.length > 0 ? { units } : {});
   try {
-    x.note(`${request.kind} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
+    x.note(`${runName} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
     const manual = request.manual === true;
     if (manual) x.note("manual run: preventive guards skipped");
-    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress };
+    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo };
     const result =
-      request.kind === "nightly"
+      poll === "nightly"
         ? {
             ...(await runDailyPoll(x, {
               ...shared,
@@ -143,7 +149,7 @@ export async function runRequestedRun(
             recordLiderFetch: (outcome) => recordLiderFetch(outcome),
           });
     const failed = x.steps.filter((s) => !s.ok).length;
-    x.note(`${request.kind} run ${request.run_id} finished with ${failed} failed step(s)`);
+    x.note(`${runName} run ${request.run_id} finished with ${failed} failed step(s)`);
     if (request.kind === "nightly" && failed > 0 && !dryRun) notifyDailyPollFailure(failed);
     return {
       started_at: startedAt,

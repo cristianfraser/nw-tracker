@@ -1,7 +1,7 @@
 import {
   LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
   SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
-  type IngestRunKind,
+  type IngestPollKind,
   type LiderState,
   type SantanderFetchMode,
   type SantanderState,
@@ -43,7 +43,7 @@ export function hourlySlotAtOrBefore(now: Date): Date {
 }
 
 /** The next slot of each kind strictly after `now` (the nightly ±1 h across a DST change is fine for display). */
-export function nextIngestSlotsAfter(now: Date): Record<IngestRunKind, Date> {
+export function nextIngestSlotsAfter(now: Date): Record<IngestPollKind, Date> {
   return {
     hourly: new Date(hourlySlotAtOrBefore(now).getTime() + HOUR_MS),
     nightly: nightlySlotAtOrBefore(new Date(now.getTime() + 24 * HOUR_MS)),
@@ -63,8 +63,8 @@ export type IngestSchedulerInputs = {
 };
 
 export type IngestSchedulerDecision =
-  | { action: "request"; kind: IngestRunKind; slot: Date; reason: string }
-  | { action: "skip"; kind: IngestRunKind; slot: Date; reason: string }
+  | { action: "request"; kind: IngestPollKind; slot: Date; reason: string }
+  | { action: "skip"; kind: IngestPollKind; slot: Date; reason: string }
   | { action: "idle" };
 
 function minutes(ms: number): number {

@@ -1,4 +1,4 @@
-import { ingestJobSlot, ingestSchedulerEnabled, MANUAL_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
+import { ingestJobSlot, ingestSchedulerEnabled, ingestUnitOfJob, MANUAL_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
 import { markIngestRunSkipped } from "./ingestRuns.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { cancelJob, ingestRunKindOfJob, jobById, listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
@@ -145,7 +145,8 @@ export function cancelQueuedJob(id: number, now: Date): JobActionOutcome {
   if (!job) return { ok: false, status: 404, message: `No job ${id}` };
   if (!cancelJob(id, now)) return { ok: false, status: 409, message: `Job ${id} is ${job.status}; only a queued job can be cancelled` };
   const ingestKind = ingestRunKindOfJob(job.kind);
-  if (ingestKind) markIngestRunSkipped(ingestKind, ingestJobSlot(job), "cancelled by hand", id);
+  // A unit job has no run row until it is dispatched.
+  if (ingestKind && ingestKind !== "unit") markIngestRunSkipped(ingestKind, ingestJobSlot(job), "cancelled by hand", id);
   console.log(`job-queue: ${job.kind} job ${id} cancelled by hand`);
   notifyJobQueue();
   return { ok: true };
@@ -160,7 +161,10 @@ export function retryJob(id: number, now: Date): JobActionOutcome {
     return { ok: false, status: 409, message: `Job ${id} (${job.kind}, ${job.status}) cannot be retried; only a failed or lost ingest run can` };
   }
   if (!ingestSchedulerEnabled()) return { ok: false, status: 409, message: "The ingest scheduler is off on this server instance." };
-  const { job: queued } = enqueueIngestRun(ingestKind, now, `manual: retry of job ${id}`, MANUAL_ENQUEUED_BY, now, true);
+  const { job: queued } =
+    ingestKind === "unit"
+      ? enqueueIngestUnitRun(ingestUnitOfJob(job).poll, ingestUnitOfJob(job).unit, now)
+      : enqueueIngestRun(ingestKind, now, `manual: retry of job ${id}`, MANUAL_ENQUEUED_BY, now, true);
   console.log(`job-queue: ${job.kind} job ${id} retried as job ${queued.id}`);
   return { ok: true };
 }

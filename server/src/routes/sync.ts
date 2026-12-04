@@ -43,16 +43,17 @@ import { parseBody, queryChoice, queryFlag } from "./shared.js";
 import {
   genericUniqueMerchantSchema,
   manualIngestRunSchema,
+  manualIngestUnitRunSchema,
   resolveMessageConditionSchema,
   syncForceStaleSchema,
 } from "nw-tracker-contracts/requests/sync";
 import { lastSyncRunAt } from "../syncRunLog.js";
 import { getGlobalSyncSchedulerSnapshot, notifyGlobalSyncScheduler } from "../globalSyncScheduler.js";
-import type { IngestRunKind } from "nw-tracker-contracts";
-import { inFlightIngestRun, ingestRunById, latestStartedIngestRun, listRecordedIngestRuns, type IngestRunRow } from "../ingestRuns.js";
+import type { IngestPollKind } from "nw-tracker-contracts";
+import { inFlightIngestRun, ingestRunById, latestStartedIngestRun, listRecordedIngestRuns, listRecordedUnitRuns, type IngestRunRow } from "../ingestRuns.js";
 import { buildIngestCatalog, CATALOG_RUN_LOOKBACK } from "../ingestCatalog.js";
 import { buildIngestRunPipeline, ingestRunSummary } from "../ingestRunPipeline.js";
-import { ingestSchedulerEnabled, startManualIngestRun } from "../ingestRunScheduler.js";
+import { ingestSchedulerEnabled, startManualIngestRun, startManualIngestUnitRun } from "../ingestRunScheduler.js";
 import { nextIngestSlotsAfter } from "../ingestRunPolicy.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob, type JobActionOutcome } from "../jobQueueView.js";
 
@@ -64,7 +65,7 @@ function ingestRunsStatusPayload(now: Date) {
   return {
     scheduler_enabled: ingestSchedulerEnabled(),
     in_flight: summaryOrNull(inFlightIngestRun()),
-    kinds: (["hourly", "nightly"] as const satisfies readonly IngestRunKind[]).map((kind) => ({
+    kinds: (["hourly", "nightly"] as const satisfies readonly IngestPollKind[]).map((kind) => ({
       kind,
       latest: summaryOrNull(latestStartedIngestRun(kind)),
       next_slot_at: next[kind].toISOString(),
@@ -119,12 +120,19 @@ app.get("/api/import-sync/ingest-runs", (_req, res) => {
   res.json(ingestRunsStatusPayload(new Date()));
 });
 
+/** A poll's recorded runs and the unit runs of its units, newest first: a unit run by hand is the latest word on its unit. */
+function catalogRuns(poll: IngestPollKind): IngestRunRow[] {
+  return [...listRecordedIngestRuns(poll, CATALOG_RUN_LOOKBACK), ...listRecordedUnitRuns(poll, CATALOG_RUN_LOOKBACK)].sort(
+    (a, b) => (b.recorded_at ?? "").localeCompare(a.recorded_at ?? "") || b.id - a.id
+  );
+}
+
 // What the polls run: every unit with its steps, last run and last success (read-only).
 app.get("/api/import-sync/ingest-catalog", (_req, res) => {
   res.json(
     buildIngestCatalog({
-      nightly: listRecordedIngestRuns("nightly", CATALOG_RUN_LOOKBACK),
-      hourly: listRecordedIngestRuns("hourly", CATALOG_RUN_LOOKBACK),
+      nightly: catalogRuns("nightly"),
+      hourly: catalogRuns("hourly"),
     })
   );
 });
@@ -152,6 +160,18 @@ app.post("/api/import-sync/ingest-runs", writeHandler((req, res) => {
     return;
   }
   res.status(202).json(ingestRunsStatusPayload(new Date()));
+}));
+
+// One unit of a poll, alone, now (docs/ingest-diagnostics-plan.md, part 4): queued like a run, so it
+// holds the ingest service and never runs beside a poll.
+app.post("/api/import-sync/ingest-units", writeHandler((req, res) => {
+  const { poll, unit } = parseBody(manualIngestUnitRunSchema, req);
+  const outcome = startManualIngestUnitRun(poll, unit, new Date());
+  if (outcome.status === "refused") {
+    res.status(409).json({ error: outcome.message, reason: outcome.reason });
+    return;
+  }
+  res.status(202).json({ job_id: outcome.job_id, coalesced: outcome.coalesced });
 }));
 
 // The job queue (docs/job-queue-plan.md): running, waiting (and why), recent; cancel a queued job, retry a failed run.

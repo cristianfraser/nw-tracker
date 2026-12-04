@@ -32,6 +32,8 @@ export function ingestRunSummary(row: IngestRunRow): IngestRunSummary {
   return {
     id: row.id,
     kind: row.kind,
+    poll: row.poll,
+    unit: row.unit,
     status: row.status,
     reason: row.reason,
     requested_at: row.requested_at,

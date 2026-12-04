@@ -12,6 +12,8 @@ function row(steps: DailyRunStep[] | null, units: IngestRunUnit[] | null, status
   return {
     id: 1,
     kind: "nightly",
+    poll: null,
+    unit: null,
     slot_at: "2099-01-01T04:00:00.000Z",
     status,
     reason: "slot",

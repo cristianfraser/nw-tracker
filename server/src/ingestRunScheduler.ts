@@ -1,13 +1,19 @@
 import {
+  DAILY_POLL_UNITS,
+  HOURLY_POLL_UNITS,
   FEEDER_RUNS_PATH,
   feederAlreadyRanSchema,
   feederBusySchema,
   ingestRunRequestSchema,
+  type IngestPollKind,
   type IngestRunKind,
   type IngestRunRequest,
 } from "nw-tracker-contracts";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
+import { InputError } from "./inputError.js";
+import { addMonths } from "./periodReturns.js";
 import { ingestFeederHeaders, resolveIngestServiceUrl } from "./ingestFeeder.js";
 import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
 import {
@@ -143,7 +149,7 @@ type RunRequestExtras = {
 };
 
 /** What a run of `kind` requested now carries besides its kind: the same rules for a slot and a manual run. */
-function runRequestExtras(kind: IngestRunKind, now: Date, { manual }: { manual: boolean }): RunRequestExtras {
+function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual: boolean }): RunRequestExtras {
   // An hourly poll opens the bank to compare its balances with the app (`decideSantanderBalancePoll`)
   // and reads Lider BCI's card site (the nightly always does) unless a latch stands, the site was
   // tried moments ago, or the 22:00 slot is near (`decideLiderPoll`); a left-out read says why.
@@ -195,7 +201,7 @@ export const INGEST_DISPATCH_RETRY_MS = TICK_MS;
  * on a run the user started by hand («Run now», the queue's Retry), `manual: true` — the run skips
  * the preventive bank guards. The marker is structured state; nothing reads the job's reason text.
  */
-export type IngestJobPayload = { slot: string; manual?: true };
+export type IngestJobPayload = { slot: string; manual?: true; poll?: IngestPollKind; unit?: string };
 
 export function ingestJobIsManual(job: JobRow): boolean {
   return jobPayload<IngestJobPayload>(job).manual === true;
@@ -214,13 +220,85 @@ export function ingestJobSlot(job: JobRow): Date {
   return d;
 }
 
+/** The poll and unit a `unit` job runs; throws on a job whose payload does not name them. */
+export function ingestUnitOfJob(job: JobRow): { poll: IngestPollKind; unit: string } {
+  const { poll, unit } = jobPayload<IngestJobPayload>(job);
+  if ((poll !== "nightly" && poll !== "hourly") || typeof unit !== "string" || !unitInPollTable(poll, unit)) {
+    throw new Error(`Unit job ${job.id} names no unit of a poll: ${job.payload_json}`);
+  }
+  return { poll, unit };
+}
+
+function unitInPollTable(poll: IngestPollKind, unit: string): boolean {
+  return Object.hasOwn(poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS, unit);
+}
+
+export const UNIT_RUN_REASON = "run by hand: requested from the Activity page";
+
+/**
+ * Queue one unit of a poll to run alone, by hand: one queued job per (poll, unit), a repeat while
+ * it waits is absorbed by it. Like every ingest job it holds the ingest service, so it never runs
+ * beside a poll.
+ */
+export function enqueueIngestUnitRun(poll: IngestPollKind, unit: string, now: Date): { job: JobRow; coalesced: boolean } {
+  if (!unitInPollTable(poll, unit)) throw new InputError(`No unit ${unit} in the ${poll} poll`);
+  const key = jobKindForIngestRun("unit");
+  const out = enqueueJob(
+    {
+      kind: key,
+      dedupe_key: `${key}:${poll}:${unit}`,
+      payload: { slot: now.toISOString(), manual: true as const, poll, unit } satisfies IngestJobPayload,
+      enqueued_by: MANUAL_ENQUEUED_BY,
+      reason: UNIT_RUN_REASON,
+      not_before: now,
+      stale_after: null,
+    },
+    now
+  );
+  notifyJobQueue();
+  return out;
+}
+
+/**
+ * What a unit run asks the feeder for: the decide functions' manual answer for its poll, kept only
+ * for the unit it feeds, and FORCED where the poll would only run when due (AFP UNO, the AFC, the
+ * payslips, MetLife's portal, the bank and Lider reads): pressing Run on a unit is asking for its
+ * read. A latch still stands, because the runner vetoes a bank read behind a latch itself.
+ */
+function unitRunExtras(poll: IngestPollKind, unit: string, now: Date): RunRequestExtras {
+  const natural = runRequestExtras(poll, now, { manual: true });
+  const none: RunRequestExtras = {
+    santanderFetch: null,
+    afpUnoFetch: null,
+    afcFetch: null,
+    payslips: null,
+    metlifeRead: null,
+    liderFetch: null,
+    santanderSkip: undefined,
+    liderSkip: undefined,
+  };
+  const why = UNIT_RUN_REASON;
+  if (poll === "hourly" && unit === "santander") return { ...none, santanderFetch: natural.santanderFetch ?? { mode: "balance-poll", reason: why } };
+  if (poll === "hourly" && unit === "lider-fetch") return { ...none, liderFetch: natural.liderFetch ?? { reason: why } };
+  if ((poll === "hourly" && unit === "metlife-read") || (poll === "nightly" && unit === "metlife")) {
+    return { ...none, metlifeRead: natural.metlifeRead ?? { mode: "quote", reason: why } };
+  }
+  if (poll === "nightly" && unit === "afp-uno") return { ...none, afpUnoFetch: natural.afpUnoFetch ?? { reason: why } };
+  if (poll === "nightly" && unit === "afc") return { ...none, afcFetch: natural.afcFetch ?? { reason: why, expected_period: null, overdue: false } };
+  if (poll === "nightly" && unit === "payslips") {
+    // Reads the payroll portal for the previous month (the fetcher skips it once that copy is on file).
+    return { ...none, payslips: natural.payslips ?? { fetch: true, reason: why, period: addMonths(chileCalendarTodayYmd().slice(0, 7), -1) } };
+  }
+  return none;
+}
+
 /**
  * Queue an ingest run (one queued job per kind: a slot enqueued while the previous one still
  * waits is absorbed by it). A scheduled hourly goes stale at the next slot; a nightly and a manual
  * run wait however long it takes.
  */
 export function enqueueIngestRun(
-  kind: IngestRunKind,
+  kind: IngestPollKind,
   slot: Date,
   reason: string,
   enqueuedBy: string,
@@ -290,7 +368,7 @@ export function ingestSchedulerTick(now: Date): IngestTickOutcome {
  * (the rules `decideIngestRun` applies at enqueue time, applied again at start: a run started by
  * hand, or one the job waited behind). A manual job always runs.
  */
-function coveredByDailyRun(job: JobRow, kind: IngestRunKind, slot: Date, now: Date): string | null {
+function coveredByDailyRun(job: JobRow, kind: IngestPollKind, slot: Date, now: Date): string | null {
   if (job.enqueued_by !== SCHEDULER_ENQUEUED_BY || ingestJobIsManual(job)) return null;
   const last = lastNightlyRecordedAt();
   if (!last) return null;
@@ -320,8 +398,10 @@ export type IngestDispatchOutcome = "started" | "superseded" | "released" | "not
 export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispatchContext): Promise<IngestDispatchOutcome> {
   const kind = ingestKindOfJob(job);
   const slot = ingestJobSlot(job);
-  const covered = coveredByDailyRun(job, kind, slot, now);
-  if (covered) {
+  // A unit run answers no slot: nothing covers it, and it is never superseded.
+  const unit = kind === "unit" ? ingestUnitOfJob(job) : null;
+  const covered = kind === "unit" ? null : coveredByDailyRun(job, kind, slot, now);
+  if (covered && kind !== "unit") {
     if (supersedeJob(job.id, now, covered)) {
       markIngestRunSkipped(kind, slot, covered, job.id);
       console.log(`ingest-runs: ${kind} job ${job.id} (slot ${slot.toISOString()}) superseded — ${covered}`);
@@ -330,12 +410,13 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
   }
   if (!claimJob(job.id, INGEST_SERVICE_WORKER, now)) return "not_claimed";
   const manual = ingestJobIsManual(job);
-  const extras = runRequestExtras(kind, now, { manual });
-  const runId = markIngestRunRequested(kind, slot, job.reason, now, extras.santanderFetch, job.id, extras.metlifeRead, extras.liderFetch);
+  const extras = unit ? unitRunExtras(unit.poll, unit.unit, now) : runRequestExtras(kind as IngestPollKind, now, { manual });
+  const runId = markIngestRunRequested(kind, slot, job.reason, now, extras.santanderFetch, job.id, extras.metlifeRead, extras.liderFetch, unit);
   const answer = await ctx.request({
     run_id: runId,
     job_id: job.id,
     kind,
+    ...(unit ? { poll: unit.poll, unit: unit.unit } : {}),
     reason: job.reason,
     santander_fetch: extras.santanderFetch,
     afp_uno_fetch: extras.afpUnoFetch,
@@ -391,7 +472,7 @@ export type ManualIngestRunOutcome =
  * server. A slot a manual run overlaps is answered by it: an hourly at 14:40 answers the 14:30
  * slot, and a nightly that just finished makes the 22:00 slot skip (the one-hour repeat window).
  */
-export function startManualIngestRun(kind: IngestRunKind, now: Date, schedulerOn: boolean = ingestSchedulerEnabled()): ManualIngestRunOutcome {
+export function startManualIngestRun(kind: IngestPollKind, now: Date, schedulerOn: boolean = ingestSchedulerEnabled()): ManualIngestRunOutcome {
   if (!schedulerOn) {
     return {
       status: "refused",
@@ -401,6 +482,25 @@ export function startManualIngestRun(kind: IngestRunKind, now: Date, schedulerOn
   }
   const { job, coalesced } = enqueueIngestRun(kind, now, MANUAL_RUN_REASON, MANUAL_ENQUEUED_BY, now, true);
   console.log(`ingest-runs: manual ${kind} run ${coalesced ? `moved up queued job ${job.id}` : `queued as job ${job.id}`}`);
+  return { status: "queued", job_id: job.id, coalesced };
+}
+
+/** Run one unit of a poll alone, now (queued like any run; refused where the scheduler is off, as a poll is). */
+export function startManualIngestUnitRun(
+  poll: IngestPollKind,
+  unit: string,
+  now: Date,
+  schedulerOn: boolean = ingestSchedulerEnabled()
+): ManualIngestRunOutcome {
+  if (!schedulerOn) {
+    return {
+      status: "refused",
+      reason: "scheduler_off",
+      message: "The ingest scheduler is off on this server instance (INGEST_SCHEDULER_ENABLED); only the primary instance can start a run.",
+    };
+  }
+  const { job, coalesced } = enqueueIngestUnitRun(poll, unit, now);
+  console.log(`ingest-runs: manual ${poll} unit ${unit} ${coalesced ? `moved up queued job ${job.id}` : `queued as job ${job.id}`}`);
   return { status: "queued", job_id: job.id, coalesced };
 }
 
