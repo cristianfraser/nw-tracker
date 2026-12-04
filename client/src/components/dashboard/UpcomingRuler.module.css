@@ -135,12 +135,13 @@
 /* A card close: a small outlined card with its stripe, so it is never read as a range bar or a payment's bar. */
 .tickClose {
   --card-ink: var(--muted);
-  width: 10px;
-  height: 7px;
-  margin-left: -5px;
+  /* A card standing on its short edge: the stripe runs down its right side. */
+  width: 7px;
+  height: 10px;
+  margin-left: -3.5px;
   border: 1.5px solid var(--card-ink);
   border-radius: 1.5px;
-  background: linear-gradient(var(--card-ink), var(--card-ink)) 0 0.5px / 100% 1px no-repeat;
+  background: linear-gradient(var(--card-ink), var(--card-ink)) calc(100% - 0.5px) 0 / 1px 100% no-repeat;
 }
 
 .tickDelivery {
