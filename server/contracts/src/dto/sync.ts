@@ -211,9 +211,9 @@ export interface IngestRunSummary {
  * `skipped` = it ran no step and its gates said why (`skipped` on the unit); `idle` = it ran no step
  * and named no skip (nothing to do, or a run from before skip reasons); while the run is in flight,
  * `pending` = it has not started and `running` = it started and has not settled (a unit that
- * settled shows its outcome).
+ * settled shows its outcome). `quiet` = it ran, passed, and every step counted zero («nothing new»).
  */
-export type IngestRunPipelineUnitStatus = "ok" | "failed" | "timed_out" | "blocked" | "skipped" | "idle" | "pending" | "running";
+export type IngestRunPipelineUnitStatus = "ok" | "quiet" | "failed" | "timed_out" | "blocked" | "skipped" | "idle" | "pending" | "running";
 
 /** A step a unit's gate left out, and why (stored English, shown as stored). */
 export interface IngestRunPipelineSkip {
@@ -230,6 +230,10 @@ export interface IngestRunPipelineStep {
   seconds: number | null;
   problems: string[];
   notices: string[];
+  /** What the step staged or wrote, when it counted; null when it reports no count. */
+  found: number | null;
+  /** Why an import found nothing to import («no staged receipts»); null otherwise. */
+  nothing: string | null;
 }
 
 export interface IngestRunPipelineUnit {

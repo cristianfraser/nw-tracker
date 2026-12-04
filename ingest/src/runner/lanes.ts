@@ -226,14 +226,6 @@ export class LanePlan {
         }
         try {
           const outcome = await x.step(label, command);
-          // An import that found nothing staged did nothing: a skip on the unit, not a passed step.
-          const nothing = outcome.ok ? outcome.result.nothing_to_do : undefined;
-          if (nothing && !outcome.record.notices?.length) {
-            const at = x.steps.indexOf(outcome.record);
-            if (at >= 0) x.steps.splice(at, 1);
-            this.unitRunner(records, entry).skip(label, nothing);
-            return outcome;
-          }
           if (unitId !== null) outcome.record.unit = unitId;
           records.push(outcome.record);
           if (now) this.ended.push(outcome.record);

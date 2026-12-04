@@ -33,6 +33,7 @@ type IconStatus = IngestRunPipelineUnitStatus | "notice";
 
 const ICON_PATH: Record<IconStatus, ReactNode> = {
   ok: <path d="M5.2 8.3l1.9 1.9 3.8-4" />,
+  quiet: <path d="M5.2 8.3l1.9 1.9 3.8-4" />,
   failed: <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" />,
   timed_out: <path d="M8 4.8V8l2.1 1.4" />,
   idle: <path d="M4.4 11.6l7.2-7.2" />,
@@ -73,7 +74,7 @@ function StatusIcon({ status }: { status: IconStatus }) {
 }
 
 function stepStatus(s: IngestRunPipelineStep): IngestRunPipelineUnitStatus {
-  if (s.ok) return "ok";
+  if (s.ok) return s.found === 0 && s.notices.length === 0 ? "quiet" : "ok";
   return s.timed_out ? "timed_out" : "failed";
 }
 
@@ -344,6 +345,11 @@ function StepStrip({ steps }: { steps: IngestRunPipelineStep[] }) {
   );
 }
 
+/** Why a quiet job found nothing: its imports' own reasons, as stored. */
+function quietWhy(steps: IngestRunPipelineStep[]): string {
+  return steps.flatMap((s) => (s.nothing ? [`${s.label}: ${s.nothing}`] : [])).join("\n");
+}
+
 function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; selected: boolean; onSelect: (id: string) => void }) {
   const { t } = useTranslation();
   return (
@@ -372,6 +378,10 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
         ) : unit.status === "skipped" ? (
           <span className={styles.jobMuted} title={unit.skipped.map((k) => `${k.label}: ${k.reason}`).join("\n")}>
             {t("importSync.pipeline.status.skipped")}
+          </span>
+        ) : unit.status === "quiet" ? (
+          <span className={styles.pill} title={quietWhy(unit.steps)}>
+            {t("importSync.pipeline.status.quiet")}
           </span>
         ) : unit.notice_count ? (
           <span className={styles.info}>{t("importSync.pipeline.noticesN", { n: formatGroupedDecimal(unit.notice_count, 0) })}</span>
@@ -526,6 +536,7 @@ function Legend({ p }: { p: IngestRunPipelineResponse }) {
       {p.counts.pending > 0 ? item("pending") : null}
       {p.counts.running > 0 ? item("running") : null}
       {item("ok")}
+      {p.counts.quiet > 0 ? item("quiet") : null}
       {item("failed")}
       {item("timed_out")}
       {item("blocked")}
@@ -600,11 +611,17 @@ function StepList({ steps, skipped = [] }: { steps: IngestRunPipelineStep[]; ski
       {steps.map((s, i) => {
         const status = stepStatus(s);
         return (
-          <li key={i} className={cn(styles.step, status !== "ok" && styles.stepBad)}>
+          <li key={i} className={cn(styles.step, status !== "ok" && status !== "quiet" && styles.stepBad)}>
             <div className={styles.stepLine}>
               <StatusIcon status={status} />
               <span className={styles.stepLabel}>{s.label}</span>
-              <span className={cn(styles.stepReason, styles[`text_${status}`])}>{status === "ok" ? "" : t(`importSync.pipeline.status.${status}`)}</span>
+              {status === "quiet" ? (
+                <span className={styles.pill} title={s.nothing ?? undefined}>
+                  {t("importSync.pipeline.status.quiet")}
+                </span>
+              ) : (
+                <span className={cn(styles.stepReason, styles[`text_${status}`])}>{status === "ok" ? "" : t(`importSync.pipeline.status.${status}`)}</span>
+              )}
               <span className={styles.stepDur}>{formatDuration(t, s.seconds)}</span>
             </div>
             {s.problems.length ? <Lines lines={s.problems} kind="problem" /> : null}
@@ -698,6 +715,10 @@ function JobList({
                   <StepStrip steps={u.steps} />
                   {u.status === "running" ? (
                     <span className={styles.jobRunning}>{u.running_step?.label ?? t("importSync.pipeline.status.running")}</span>
+                  ) : u.status === "quiet" ? (
+                    <span className={styles.pill} title={quietWhy(u.steps)}>
+                      {t("importSync.pipeline.status.quiet")}
+                    </span>
                   ) : null}
                   <span className={styles.jobDur}>{unitShowsDuration(u) ? formatDuration(t, u.seconds) : ""}</span>
                   <span className={cn(styles.chev, isOpen && styles.chevOpen)} aria-hidden="true">

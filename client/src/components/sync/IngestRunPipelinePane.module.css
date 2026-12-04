@@ -23,6 +23,10 @@
 .icon_ok {
   color: var(--positive);
 }
+/* Passed and found nothing: the check of an ok step, drawn quieter. */
+.icon_quiet {
+  color: color-mix(in srgb, var(--positive) 55%, var(--muted));
+}
 .icon_failed {
   color: var(--negative);
 }
@@ -449,6 +453,17 @@ button.annRow:hover {
 .jobMuted {
   color: #6b7686;
 }
+/* The «nothing new» pill: a passed job or step that counted zero. */
+.pill {
+  flex: none;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--positive) 35%, var(--muted));
+  color: color-mix(in srgb, var(--positive) 55%, var(--muted));
+  font-size: 0.85em;
+  line-height: 1.5;
+}
 .jobRunning {
   color: var(--accent);
   overflow: hidden;
@@ -472,6 +487,9 @@ button.annRow:hover {
   border-radius: 1px;
   background: var(--positive);
   opacity: 0.55;
+}
+.seg_quiet {
+  background: color-mix(in srgb, var(--positive) 55%, var(--muted));
 }
 .seg_failed {
   background: var(--negative);

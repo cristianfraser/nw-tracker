@@ -1121,6 +1121,7 @@
       },
       "status": {
         "ok": "ok",
+        "quiet": "nothing new",
         "failed": "failed",
         "timed_out": "timed out",
         "blocked": "did not start",

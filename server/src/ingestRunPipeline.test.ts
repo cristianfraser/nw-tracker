@@ -86,7 +86,7 @@ describe("buildIngestRunPipeline", () => {
       ["statements", "blocked"],
       ["quiet", "idle"],
     ]);
-    expect(p.counts).toEqual({ ok: 3, failed: 1, timed_out: 1, blocked: 1, skipped: 0, idle: 1, pending: 0, running: 0 });
+    expect(p.counts).toEqual({ ok: 3, quiet: 0, failed: 1, timed_out: 1, blocked: 1, skipped: 0, idle: 1, pending: 0, running: 0 });
     expect(p.stages).toEqual([
       { stage: "start", unit_ids: ["mail", "session"], bad: 1 },
       { stage: "feeds", unit_ids: ["inbox", "imports"], bad: 1 },
@@ -124,6 +124,23 @@ describe("buildIngestRunPipeline", () => {
     );
     expect(p.annotations.filter((a) => a.kind === "blocked")).toEqual([{ kind: "blocked", unit_id: "checks", step_label: null, lines: [], blocked_units: ["checks", "close"], blocked_by: ["imports"] }]);
     expect(p.units.find((x) => x.id === "close")!.blocked_by).toEqual(["checks"]);
+  });
+
+  it("calls a unit quiet only when every step counted zero: a step with no count, a nonzero count or a notice keeps it ok", () => {
+    const units: IngestRunUnit[] = ["a", "b", "c", "d"].map((id) => ({ id, label: id, stage: "start", after: [], outcome: "ran" }));
+    const steps: DailyRunStep[] = [
+      { label: "a1", ok: true, seconds: 1, unit: "a", found: 0 },
+      { label: "a2", ok: true, seconds: 1, unit: "a", found: 0, nothing: "no staged receipts" },
+      { label: "b1", ok: true, seconds: 1, unit: "b", found: 0 },
+      { label: "b2", ok: true, seconds: 1, unit: "b" },
+      { label: "c1", ok: true, seconds: 1, unit: "c", found: 2 },
+      { label: "d1", ok: true, seconds: 1, unit: "d", found: 0, notices: ["held A.pdf"] },
+    ];
+    const p = buildIngestRunPipeline(row(steps, units, "done"));
+    expect(p.units.map((x) => [x.id, x.status])).toEqual([["a", "quiet"], ["b", "ok"], ["c", "ok"], ["d", "ok"]]);
+    expect(p.counts).toMatchObject({ ok: 3, quiet: 1 });
+    expect(p.units[0]!.steps[1]).toMatchObject({ found: 0, nothing: "no staged receipts" });
+    expect(p.units[1]!.steps[1]).toMatchObject({ found: null, nothing: null });
   });
 
   it("counts a unit that threw as failed and lists the runner's crash line outside the units", () => {
@@ -171,7 +188,7 @@ describe("completeIngestRun stores the run's shape", () => {
     const p = buildIngestRunPipeline(inFlight);
     expect(p.layout).toBe("pipeline");
     expect(p.units.every((x) => x.status === "pending" && x.steps.length === 0 && x.seconds === null)).toBe(true);
-    expect(p.counts).toEqual({ ok: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 0, idle: 0, pending: 4, running: 0 });
+    expect(p.counts).toEqual({ ok: 0, quiet: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 0, idle: 0, pending: 4, running: 0 });
     expect(p.stages.map((s) => [s.stage, s.unit_ids, s.bad])).toEqual([
       ["start", ["mail", "session"], 0],
       ["feeds", ["inbox"], 0],
@@ -226,7 +243,7 @@ describe("completeIngestRun stores the run's shape", () => {
       ["settle", "pending"],
     ]);
     expect(p.units.map((x) => x.running_step)).toEqual([null, null, { label: "file inbox", started_at: "2099-01-01T04:00:05.000Z" }, null, null]);
-    expect(p.counts).toEqual({ ok: 1, failed: 1, timed_out: 0, blocked: 1, skipped: 0, idle: 0, pending: 1, running: 1 });
+    expect(p.counts).toEqual({ ok: 1, quiet: 0, failed: 1, timed_out: 0, blocked: 1, skipped: 0, idle: 0, pending: 1, running: 1 });
     expect(p.annotations).toEqual([
       { kind: "error", unit_id: "session", step_label: "open session", lines: ["login refused"], blocked_units: [], blocked_by: [] },
       { kind: "blocked", unit_id: "imports", step_label: null, lines: [], blocked_units: ["imports"], blocked_by: ["session"] },
@@ -283,7 +300,7 @@ describe("skipped steps", () => {
       ["shipments", "ok"],
       ["quiet", "idle"],
     ]);
-    expect(p.counts).toEqual({ ok: 1, failed: 0, timed_out: 0, blocked: 0, skipped: 1, idle: 1, pending: 0, running: 0 });
+    expect(p.counts).toEqual({ ok: 1, quiet: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 1, idle: 1, pending: 0, running: 0 });
     expect(p.stages.find((st) => st.stage === "start")!.bad).toBe(0);
     const shipments = p.units.find((x) => x.id === "shipments")!;
     expect([shipments.steps.map((st) => st.label), shipments.skipped]).toEqual([

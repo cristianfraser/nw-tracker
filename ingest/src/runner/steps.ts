@@ -102,10 +102,15 @@ export function runStepRecord(
           ...all.slice(0, INGEST_RUN_STEP_NOTICES_MAX - 1).map(line),
           `… and ${all.length - (INGEST_RUN_STEP_NOTICES_MAX - 1)} more notice(s): see the run log`,
         ];
+  // A count only from a step that reported one; an import that found nothing staged counts zero.
+  const counted = result.staged !== undefined || result.inserted !== undefined;
+  const found = counted ? (result.staged ?? 0) + (result.inserted ?? 0) : result.nothing_to_do !== undefined ? 0 : undefined;
   return {
     label,
     ok,
     seconds,
+    ...(ok && found !== undefined ? { found } : {}),
+    ...(ok && result.nothing_to_do !== undefined ? { nothing: line(result.nothing_to_do) } : {}),
     ...(problems.length > 0 ? { problems } : {}),
     ...(notices.length > 0 ? { notices } : {}),
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),

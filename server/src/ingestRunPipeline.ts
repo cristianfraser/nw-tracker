@@ -54,6 +54,8 @@ function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {
     seconds: s.seconds ?? null,
     problems: s.problems ?? [],
     notices: s.notices ?? [],
+    found: s.found ?? null,
+    nothing: s.nothing ?? null,
   };
 }
 
@@ -98,7 +100,8 @@ function unitStatus(unit: LaidUnit, steps: readonly DailyRunStep[]): IngestRunPi
   const failed = steps.filter((s) => !s.ok);
   if (failed.some((s) => !s.timed_out)) return "failed";
   if (failed.length > 0) return "timed_out";
-  if (steps.length > 0) return "ok";
+  // Ran, and every step counted zero (never a step that counted nothing at all, nor one with a notice).
+  if (steps.length > 0) return steps.every((s) => s.found === 0 && !s.notices?.length) ? "quiet" : "ok";
   return (unit.skipped?.length ?? 0) > 0 ? "skipped" : "idle";
 }
 
@@ -130,7 +133,7 @@ function reducedEdges(units: readonly IngestRunPlannedUnit[]): { from: string; t
 const BAD: ReadonlySet<IngestRunPipelineUnitStatus> = new Set(["failed", "timed_out", "blocked"]);
 
 function emptyCounts(): Record<IngestRunPipelineUnitStatus, number> {
-  return { ok: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 0, idle: 0, pending: 0, running: 0 };
+  return { ok: 0, quiet: 0, failed: 0, timed_out: 0, blocked: 0, skipped: 0, idle: 0, pending: 0, running: 0 };
 }
 
 function stagesOf(units: readonly IngestRunPlannedUnit[], status: ReadonlyMap<string, IngestRunPipelineUnitStatus>): IngestRunPipelineResponse["stages"] {

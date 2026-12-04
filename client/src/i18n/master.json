@@ -3389,6 +3389,10 @@
           "en": "ok",
           "es": "ok"
         },
+        "quiet": {
+          "en": "nothing new",
+          "es": "sin novedades"
+        },
         "failed": {
           "en": "failed",
           "es": "falló"

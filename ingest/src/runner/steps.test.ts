@@ -142,3 +142,14 @@ describe("processStepRunner", () => {
     await expect(x.step("x", { script: "nope", args: [], timeoutMs: 1000 })).rejects.toThrow(/unknown ingest script/);
   });
 });
+
+describe("a step's count", () => {
+  it("is staged plus inserted when it reported either, zero for an import with nothing staged, and absent otherwise", () => {
+    expect(runStepRecord("a", true, 1, { staged: 2, inserted: 1 }).found).toBe(3);
+    expect(runStepRecord("b", true, 1, { inserted: 0 }).found).toBe(0);
+    const none = runStepRecord("c", true, 1, { nothing_to_do: "no staged receipts" });
+    expect(none).toMatchObject({ found: 0, nothing: "no staged receipts" });
+    expect(runStepRecord("d", true, 1, { fetch: ["x"] })).not.toHaveProperty("found");
+    expect(runStepRecord("e", false, 1, { inserted: 0 })).not.toHaveProperty("found");
+  });
+});

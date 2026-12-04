@@ -55,6 +55,10 @@ export type DailyRunStep = {
   failure?: "log";
   /** The unit of the run's shape it ran in (`ingest_runs.units_json`); absent before the run shape. */
   unit?: string;
+  /** What the step staged or wrote, when it counted; absent when it reports no count. */
+  found?: number;
+  /** An import that found nothing staged, and why (`found` is 0). */
+  nothing?: string;
 };
 
 /** How many notices the steps carry: any makes the run's message a notification. */

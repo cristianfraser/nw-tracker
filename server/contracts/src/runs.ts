@@ -225,6 +225,13 @@ export const ingestRunStepSchema = z
      * a keyless `log` and starts no outage (`dailyRunLog.ts`).
      */
     failure: z.literal("log").optional(),
+    /**
+     * What the step staged or wrote, when it reported a count (documents staged + rows inserted);
+     * left out by a step that reports none, so «nothing new» is only ever said of a step that counted.
+     */
+    found: z.number().int().nonnegative().optional(),
+    /** An import that found nothing staged to import, and why («no staged receipts»); `found` is 0 then. */
+    nothing: z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX).optional(),
     /** The unit (`run.units[].id`) the step ran in; left out by a feeder before the run shape. */
     unit: z.string().min(1).optional(),
   })

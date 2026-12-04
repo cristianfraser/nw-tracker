@@ -15,8 +15,8 @@ export type StepResult = {
   inserted?: number;
   /**
    * An import that found nothing staged to import, and why («no fetched movement files»). Set on a
-   * passing step only: the runner records it as a step the run left out (skipped, with this reason),
-   * never as a step that passed.
+   * passing step only: the step passed and found nothing (`found` 0, `nothing` the reason), which the
+   * pipeline view shows as «nothing new».
    */
   nothing_to_do?: string;
   /** Listings the bank's product summary asked to read (the balance poll). */
