@@ -50,12 +50,12 @@
   background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 
-/* A holiday: a red band the width of its day, stronger than a weekend's, under today's line. */
+/* A holiday: a band the width of its day, under today's line; its background is the stacked layers of
+   the calendars that close it (inline, `holidayLayers`). */
 .holiday {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: color-mix(in srgb, var(--negative) 28%, transparent);
   z-index: 2;
 }
 

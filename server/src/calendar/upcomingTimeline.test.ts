@@ -5,7 +5,7 @@ import { buildUpcomingTimeline } from "./upcomingTimeline.js";
 
 /** The ruler over two months (docs/santander-promos-calendar-plan.md §4): synthetic months and events, no database. */
 const TODAY = "2096-12-03";
-const NO_HOLIDAYS = (): null => null;
+const NO_HOLIDAYS = (): [] => [];
 type Month = UpcomingPaymentsDto["months"][number];
 
 function item(key: string, due: string, amountInUnit: number, o: Partial<Month["items"][number]> = {}): Month["items"][number] {
@@ -194,10 +194,21 @@ describe("lanes", () => {
 });
 
 describe("the ruler's holidays", () => {
-  it("draws each holiday at its day's centre, a weekend one too", () => {
-    const named: Record<string, string> = { "2096-12-08": "immaculate_conception", "2096-12-25": "christmas", "2097-01-01": "new_year" };
-    const t = buildUpcomingTimeline([DEC, JAN], [], TODAY, (ymd) => named[ymd] ?? null);
-    expect(t.holidays.map((h) => [h.date, h.key])).toEqual(Object.entries(named));
+  it("draws each holiday day at its centre, a weekend one too, with every calendar that closes it in order", () => {
+    const named: Record<string, { calendar: "chile" | "nyse" | "us_bank"; key: string }[]> = {
+      "2096-12-08": [{ calendar: "chile", key: "immaculate_conception" }],
+      "2096-12-25": [
+        { calendar: "chile", key: "christmas" },
+        { calendar: "nyse", key: "christmas" },
+        { calendar: "us_bank", key: "christmas" },
+      ],
+      "2097-01-01": [
+        { calendar: "nyse", key: "new_year" },
+        { calendar: "us_bank", key: "new_year" },
+      ],
+    };
+    const t = buildUpcomingTimeline([DEC, JAN], [], TODAY, (ymd) => named[ymd] ?? []);
+    expect(t.holidays.map((h) => [h.date, h.calendars])).toEqual(Object.entries(named));
     expect(t.holidays[0]!.at).toBeCloseTo(6.5 / t.days, 4);
   });
 });

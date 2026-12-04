@@ -80,14 +80,14 @@ function isLaneEvent(e: CalendarEventDto): boolean {
 }
 
 /**
- * `holidayOf` names a day's holiday (Chile's table, `chileHolidayKey`), null on a working day; the
- * caller passes it so the ruler's tests run in years the table does not list.
+ * `holidaysOf` lists a day's holidays, one per calendar the person shows (`holidaysOn`), empty on an
+ * ordinary day; the caller passes it so the ruler's tests run in years the tables do not list.
  */
 export function buildUpcomingTimeline(
   months: UpcomingPaymentsDto["months"],
   rangeEvents: readonly CalendarEventDto[],
   today: string,
-  holidayOf: (ymd: string) => string | null,
+  holidaysOf: (ymd: string) => UpcomingTimelineDto["holidays"][number]["calendars"],
 ): UpcomingTimelineDto {
   // The ruler rolls daily: yesterday through UPCOMING_TIMELINE_DAYS_AHEAD days past today, whatever
   // months the lists hold (a quiet month must not shift it or stretch it over a gap).
@@ -128,12 +128,13 @@ export function buildUpcomingTimeline(
     }
   }
 
-  // A holiday is a red line at its day's centre, whatever weekday it falls on.
+  // A holiday is a column at its day's centre, whatever weekday it falls on; a day several calendars
+  // close for is one column naming each.
   const holidays: UpcomingTimelineDto["holidays"] = [];
   for (let i = 0; i < days; i += 1) {
     const date = addDaysIso(first, i);
-    const key = holidayOf(date);
-    if (key != null) holidays.push({ date, key, at: atOf(i) });
+    const calendars = holidaysOf(date);
+    if (calendars.length > 0) holidays.push({ date, at: atOf(i), calendars });
   }
 
   // Ticks: what a day holds of one kind. Only rows of the months the ruler covers; a row dated before

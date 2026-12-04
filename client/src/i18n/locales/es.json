@@ -754,7 +754,6 @@
       "salary": "Sueldo",
       "arrival": "Por llegar",
       "delivery": "Entrega",
-      "holiday": "Feriado",
       "document": "Documento",
       "promotion": "Promoción"
     },
@@ -780,7 +779,20 @@
       "unconfirmedHint": "Pasó su fecha sin entrega confirmada",
       "expected": "esperado {{date}}"
     },
+    "holidayKinds": {
+      "chile": "Feriado",
+      "nyse": "Feriado NYSE",
+      "us_bank": "Feriado bancario EE.UU."
+    },
+    "holidayCalendars": {
+      "chile": "Chile",
+      "nyse": "NYSE",
+      "us_bank": "Bancos EE.UU."
+    },
+    "holidayLegend": "Calendarios de feriados",
     "holidays": {
+      "us_columbus_day": "Día de Cristóbal Colón",
+      "us_veterans_day": "Día de los Veteranos",
       "new_year": "Año Nuevo",
       "good_friday": "Viernes Santo",
       "holy_saturday": "Sábado Santo",

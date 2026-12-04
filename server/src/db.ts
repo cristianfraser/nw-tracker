@@ -13,6 +13,7 @@ import { runBudaWalletKinds410 } from "./migrationHooks/budaWalletKinds410.js";
 import { runFlowNotesDeclined411 } from "./migrationHooks/flowNotesDeclined411.js";
 import { runCardPromotions415 } from "./migrationHooks/cardPromotions415.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
+import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -163,6 +164,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "411_flow_notes_declines_auto_category.sql": runFlowNotesDeclined411,
   "415_card_promotions.sql": runCardPromotions415,
   "417_holidays.sql": runHolidays417,
+  "418_person_holiday_calendars.sql": runPersonHolidayCalendars418,
 };
 
 /**

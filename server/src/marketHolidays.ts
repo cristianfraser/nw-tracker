@@ -7,11 +7,13 @@
 
 import { db } from "./db.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
+import { HOLIDAY_DISPLAY_CALENDARS, type HolidayDisplayCalendar } from "nw-tracker-contracts";
 
 type CalendarIndex = { coveredThroughYear: number; days: Map<string, { key: string; bankOnly: boolean }> };
 
 let indexWrites = -1;
 let index: Map<string, CalendarIndex> | null = null;
+let shownIndex: HolidayDisplayCalendar[] = [];
 
 function calendars(): Map<string, CalendarIndex> {
   const writes = dbWriteCount();
@@ -25,6 +27,8 @@ function calendars(): Map<string, CalendarIndex> {
     if (cal == null) throw new Error(`holidays: day ${h.date} names the unknown calendar ${h.calendar}`);
     cal.days.set(h.date, { key: h.key, bankOnly: h.bank_only === 1 });
   }
+  const shown = new Set((db.prepare(`SELECT code FROM person_holiday_calendars`).all() as { code: string }[]).map((r) => r.code));
+  shownIndex = HOLIDAY_DISPLAY_CALENDARS.filter((c) => shown.has(c));
   index = next;
   indexWrites = writes;
   return next;
@@ -139,6 +143,21 @@ function utcWeekday(ymd: string): number {
 export function isWeekendYmd(ymd: string): boolean {
   const w = utcWeekday(ymd);
   return w === 0 || w === 6;
+}
+
+/** The name key of an NYSE closure, null on an open day; throws past the calendar's coverage (the calendar surfaces name days). */
+export function nyseHolidayKey(ymd: string): string | null {
+  const cal = calendar("nyse");
+  if (Number(ymd.slice(0, 4)) > cal.coveredThroughYear) {
+    throw new Error(`NYSE holidays are listed through ${cal.coveredThroughYear}; ${ymd} is past the list (run the calendar.holidays ingest)`);
+  }
+  return cal.days.get(ymd)?.key ?? null;
+}
+
+/** The calendars this person's surfaces show (`person_holiday_calendars`), in the fixed display order. */
+export function personHolidayCalendars(): HolidayDisplayCalendar[] {
+  calendars();
+  return shownIndex;
 }
 
 export function isNyseHoliday(ymd: string): boolean {

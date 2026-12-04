@@ -123,3 +123,12 @@
   --treemap-down: #b91c1c;
   --treemap-label: #f8fafc;
 }
+
+/* Holidays on the calendar surfaces: one background layer per calendar, stacked on a shared day
+   (`holidayStyle.ts`). Chile is a solid red wash; the NYSE thin stripes at 135°; the US banks thicker,
+   sparser stripes at 60°. */
+:root {
+  --holiday-cl: linear-gradient(color-mix(in srgb, var(--negative) 26%, transparent), color-mix(in srgb, var(--negative) 26%, transparent));
+  --holiday-us-nyse: repeating-linear-gradient(135deg, color-mix(in srgb, var(--negative) 55%, transparent) 0 1px, transparent 1px 4px);
+  --holiday-us-bank: repeating-linear-gradient(60deg, color-mix(in srgb, var(--negative) 55%, transparent) 0 2.5px, transparent 2.5px 8px);
+}

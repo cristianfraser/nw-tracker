@@ -154,7 +154,7 @@ button.cell {
 /* A holiday: a faint red cell with a faint red edge. */
 .cellHoliday {
   border-color: color-mix(in srgb, var(--negative) 28%, transparent);
-  background: color-mix(in srgb, var(--negative) 10%, var(--surface));
+  background-color: var(--surface);
 }
 
 /* Its number in the holiday ink. */
@@ -174,7 +174,7 @@ button.cell {
 
 .cellPast.cellHoliday {
   border-color: color-mix(in srgb, var(--negative) 13%, transparent);
-  background: color-mix(in srgb, color-mix(in srgb, var(--negative) 10%, var(--surface)) 45%, var(--bg));
+  background-color: color-mix(in srgb, var(--surface) 45%, var(--bg));
 }
 
 /* A past day's band is a dimmed colour (a solid one, so the run-on into the next day stays even). */
@@ -519,4 +519,30 @@ button.cell {
   .strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* The holiday legend under the month strip: a swatch in each calendar's own layer, then its name. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-ui);
+  color: var(--muted);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legendSwatch {
+  width: 1.1rem;
+  height: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--negative) 28%, transparent);
+  border-radius: 2px;
+  background-color: var(--surface);
 }

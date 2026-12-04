@@ -12,7 +12,7 @@
  */
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import type { Money, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
-import { chileHolidayKey } from "./marketHolidays.js";
+import { holidaysOn } from "./calendar/holidaysOn.js";
 import { db } from "./db.js";
 import { placeColorRgb, recurringPaymentColorRgb } from "./chartColorRgb.js";
 import { placeBillPesosSql, requirePlaceBillPesos } from "./placeBillAmount.js";
@@ -897,7 +897,7 @@ export function buildUpcomingPayments(
     months,
     automatic_recurring: automatic.map(automaticRecurringDto),
     // Payments only here; `withUpcomingIncoming` builds the ruler again with the notes and the ranges.
-    timeline: buildUpcomingTimeline(months, [], todayYmd, chileHolidayKey),
+    timeline: buildUpcomingTimeline(months, [], todayYmd, holidaysOn),
   };
 }
 

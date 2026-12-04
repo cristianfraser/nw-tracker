@@ -15,7 +15,6 @@
  *   amounts already hold their cuotas;
  * - salary: the month in progress from the flows overview's cached income projection (never a
  *   second simulation), later months as the pay day alone from the declared regimes;
- * - holidays: the Chile table (`chileHolidayKey`);
  * - payments made (`paidEvents`, the month in progress): each card's dated payments (the payment
  *   evidence «Próximos pagos» subtracts), each loan's ledger rows, each place's gastos comunes and
  *   contribuciones bill on the day of the purchase that backs it, each declared payment on the day
@@ -49,7 +48,6 @@ import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
 import { groupExpectedPayDay, isClRegime, listClIncomeRegimes, listIncomeRegimes, payslipGroupsForMonth, regimeDisplayName } from "../incomeRegimes.js";
 import { usBiweeklyPayDates } from "../usBankCalendar.js";
-import { chileHolidayKey } from "../marketHolidays.js";
 import { listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
 import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
@@ -369,34 +367,6 @@ export function salaryEvents(today: string, range: CalendarRange): { events: Cal
     }
   }
   return { events, errors };
-}
-
-/** Every Chile holiday in the range (past days included: the calendar shows them). */
-function holidayEvents(today: string, range: CalendarRange): CalendarEvent[] {
-  const out: CalendarEvent[] = [];
-  for (let day = range.from; day <= range.to; day = addDaysIso(day, 1)) {
-    const key = chileHolidayKey(day);
-    if (key == null) continue;
-    out.push({
-      key: `holiday|${day}`,
-      kind: "holiday",
-      date: day,
-      date_kind: "on",
-      date_certainty: "fixed",
-      direction: "none",
-      amount: null,
-      owed_by_currency: null,
-      amount_certainty: null,
-      counts_in_totals: false,
-      status: statusOfDate(day, today),
-      name: key,
-      detail: null,
-      route_path: null,
-      color_rgb: null,
-      source: { type: "holiday_table", ref: day },
-    });
-  }
-  return out;
 }
 
 /**
@@ -886,8 +856,8 @@ export type CalendarEvents = {
 };
 
 /**
- * Every event from `today` through `range.to` (holidays from `range.from`): payments due, card
- * closes, salaries, arrivals and holidays; and, before today, what happened in the month in
+ * Every event from `today` through `range.to`: payments due, card
+ * closes, salaries and arrivals; and, before today, what happened in the month in
  * progress: the payments made, deliveries, closes, salaries and arrivals that landed. A payment due before the range is kept only when overdue.
  */
 export function buildCalendarEvents(today: string, range: CalendarRange): CalendarEvents {
@@ -911,6 +881,5 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
   events.push(...receivedSalaryEvents(today, range));
   const landed = landedArrivalEvents(today, range);
   events.push(...landed.events);
-  events.push(...holidayEvents(today, range));
   return { events, income_projection_errors: salary.errors, landed_without_movement: landed.without_movement };
 }

@@ -53,7 +53,7 @@ describe("calendar payload", () => {
         const counted = d.events.filter((e) => e.counts_in_totals && e.direction === "out");
         expect(d.out_total).toBe(counted.reduce((a, e) => a + (e.amount_in_unit ?? 0), 0));
         for (const e of d.events) expect(e.kind).not.toBe("holiday");
-        if (d.holiday) expect(d.bank_day).toBe(false);
+        if (d.holidays.some((h) => h.calendar === "chile")) expect(d.bank_day).toBe(false);
         out += d.out_total;
       }
       expect(m.out_total).toBe(out);
@@ -168,17 +168,20 @@ describe("calendar payload", () => {
     expect(open).toBeGreaterThan(0);
   });
 
-  it("names Chile's holidays on their days", () => {
+  it("names each calendar's holidays on their days, in the calendar order (the test person shows all three)", () => {
     const calendar = buildCalendarPayloadFor("clp", "2027-09", 1, "2027-09-01");
-    const holidays = calendar.months[0]!.days.filter((d) => d.holiday).map((d) => [d.date, d.holiday!.key]);
+    const holidays = calendar.months[0]!.days.filter((d) => d.holidays.length > 0).map((d) => [d.date, d.holidays.map((h) => `${h.calendar}:${h.key}`)]);
     expect(holidays).toEqual([
-      ["2027-09-17", "national_holidays_extra_day"],
-      ["2027-09-18", "independence_day"],
-      ["2027-09-19", "army_day"],
+      ["2027-09-06", ["nyse:us_labor_day", "us_bank:us_labor_day"]],
+      ["2027-09-17", ["chile:national_holidays_extra_day"]],
+      ["2027-09-18", ["chile:independence_day"]],
+      ["2027-09-19", ["chile:army_day"]],
     ]);
     const friday = calendar.months[0]!.days.find((d) => d.date === "2027-09-17")!;
     expect(friday.weekday).toBe(5);
     expect(friday.bank_day).toBe(false);
+    // A US-only holiday leaves Chile's bank day alone.
+    expect(calendar.months[0]!.days.find((d) => d.date === "2027-09-06")!.bank_day).toBe(true);
   });
 
   it("refuses a window before the current month, too long, or past the holiday list", () => {

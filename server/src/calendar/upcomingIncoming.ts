@@ -16,7 +16,7 @@
  */
 import type { CalendarEventDto, UpcomingIncomingDto, UpcomingNoteDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
-import { chileHolidayKey } from "../marketHolidays.js";
+import { holidaysOn } from "./holidaysOn.js";
 import type { CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { cardCloseEvents, deliveryEvents, pendingArrivalEvents, promotionEvents, salaryEvents, type CalendarEvent } from "./calendarEvents.js";
@@ -52,7 +52,7 @@ export function withUpcomingIncoming(block: UpcomingPaymentsDto, today: string, 
   months.sort((a, b) => a.pay_month.localeCompare(b.pay_month));
   // The ruler's ranges are the calendar's own events: the bank's promotions and the delivery windows.
   const rangeEvents = calendarEventsInUnit([...promotionEvents(today, range), ...deliveries], unit, today);
-  return { ...block, months, timeline: buildUpcomingTimeline(months, rangeEvents, today, chileHolidayKey) };
+  return { ...block, months, timeline: buildUpcomingTimeline(months, rangeEvents, today, holidaysOn) };
 }
 
 /** Events by the tile's month: a late one, or one past its day (a delivery), in the current month. */

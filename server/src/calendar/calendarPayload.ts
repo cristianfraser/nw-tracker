@@ -12,7 +12,8 @@ import { cacheKeyCalendar } from "../cacheFamilies.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
-import { chileHolidaysCoveredThroughYear, isChileBusinessDay } from "../marketHolidays.js";
+import { chileHolidaysCoveredThroughYear, isChileBusinessDay, personHolidayCalendars } from "../marketHolidays.js";
+import { holidaysOn } from "./holidaysOn.js";
 import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarEvents, type CalendarEvent } from "./calendarEvents.js";
@@ -35,7 +36,6 @@ const KIND_ORDER: Record<CalendarEventKind, number> = {
   delivery: 8,
   promotion: 9,
   document: 10,
-  holiday: 11,
 };
 
 export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto): number {
@@ -96,7 +96,7 @@ export function calendarRange(fromMonth: string, months: number, today: string):
 
 /**
  * The calendar for `months` months from `fromMonth`, built for `today`: every day of each month,
- * each with its holiday and its events; an overdue payment or a late arrival on today (and in
+ * each with its holidays and its events; an overdue payment or a late arrival on today (and in
  * `overdue` for a payment); on a past day what happened on it — the payments made, and the
  * deliveries, closes, salaries and arrivals that landed (status `done`, in no total) (an automatic charge is
  * inside its card's bill, so `paid_total` leaves it out).
@@ -106,15 +106,10 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
   const built = buildCalendarEvents(today, range);
   const events = calendarEventsInUnit(built.events, unit, today);
   const byDay = new Map<string, CalendarEventDto[]>();
-  const holidays = new Map<string, string>();
   const overdue: CalendarEventDto[] = [];
   // Events spanning days: each month carries those overlapping it once, clipped (a promotion is only here).
   const ranged: CalendarEventDto[] = events.filter((e) => e.kind === "promotion" || e.date_to > e.date).sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   for (const e of events) {
-    if (e.kind === "holiday") {
-      holidays.set(e.date, e.name);
-      continue;
-    }
     if (e.kind === "promotion") continue;
     const pastDue = e.status === "overdue" || e.status === "late";
     if (e.status === "overdue") overdue.push(e);
@@ -157,12 +152,11 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
         weekOut += out;
         weekIn += inn;
       }
-      const holidayKey = holidays.get(day) ?? null;
       days.push({
         date: day,
         weekday: isoWeekday(day),
         bank_day: isChileBusinessDay(day),
-        holiday: holidayKey == null ? null : { key: holidayKey },
+        holidays: holidaysOn(day),
         out_total: out,
         in_total: inn,
         range_keys: ranges.filter((r) => r.shown_from <= day && day <= r.shown_to).map((r) => r.key),
@@ -183,6 +177,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     unit,
     today,
     months: outMonths,
+    holiday_calendars: personHolidayCalendars(),
     next_seven_days: { out_total: roundToCurrency(weekOut, unit), in_total: roundToCurrency(weekIn, unit) },
     overdue: overdue.sort(compareCalendarEvents),
     income_projection_errors: built.income_projection_errors,

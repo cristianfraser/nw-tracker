@@ -7,6 +7,14 @@
 export const HOLIDAY_CALENDAR_CODES = ["chile", "nyse"] as const;
 export type HolidayCalendarCode = (typeof HOLIDAY_CALENDAR_CODES)[number];
 
+/**
+ * The calendars a person's calendar surfaces can show, in the order they stack and list: the two stored
+ * ones and the US banks' (the Federal Reserve's rules, `usBankCalendar.ts`; no stored rows). `person_holiday_calendars`
+ * (migration 418) names the ones a person sees.
+ */
+export const HOLIDAY_DISPLAY_CALENDARS = ["chile", "nyse", "us_bank"] as const;
+export type HolidayDisplayCalendar = (typeof HOLIDAY_DISPLAY_CALENDARS)[number];
+
 const CHILE_NAMES: Readonly<Record<string, string>> = {
   "New Year's Day": "new_year",
   "Good Friday": "good_friday",
@@ -44,11 +52,14 @@ const NYSE_NAMES: Readonly<Record<string, string>> = {
   "National Day of Mourning for former President Jimmy Carter": "us_carter_mourning",
 };
 
+/** The US banks' extra days (the rest reuse the keys above: new_year, christmas, the us_* days). */
+const US_BANK_ONLY_KEYS = ["us_columbus_day", "us_veterans_day"] as const;
+
 /** Keys with no library name: the days of the committed election list and the seed's placeholder. */
 const OTHER_KEYS = ["election_day", "primary_election_day", "market_closed"] as const;
 
 /** Every key a stored holiday may carry. */
-export const HOLIDAY_KEYS: readonly string[] = [...new Set([...Object.values(CHILE_NAMES), ...Object.values(NYSE_NAMES), ...OTHER_KEYS])].sort();
+export const HOLIDAY_KEYS: readonly string[] = [...new Set([...Object.values(CHILE_NAMES), ...Object.values(NYSE_NAMES), ...US_BANK_ONLY_KEYS, ...OTHER_KEYS])].sort();
 
 /** The key of a library holiday name; an «(observed)» day is the holiday it stands in for. Throws on an unknown name. */
 export function holidayKeyOfLibraryName(calendar: HolidayCalendarCode, name: string): string {

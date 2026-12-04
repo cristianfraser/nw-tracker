@@ -754,7 +754,6 @@
       "salary": "Salary",
       "arrival": "On its way",
       "delivery": "Delivery",
-      "holiday": "Holiday",
       "document": "Document",
       "promotion": "Promotion"
     },
@@ -780,7 +779,20 @@
       "unconfirmedHint": "Past its date with no delivery confirmed",
       "expected": "expected {{date}}"
     },
+    "holidayKinds": {
+      "chile": "Holiday",
+      "nyse": "NYSE holiday",
+      "us_bank": "US bank holiday"
+    },
+    "holidayCalendars": {
+      "chile": "Chile",
+      "nyse": "NYSE",
+      "us_bank": "US banks"
+    },
+    "holidayLegend": "Holiday calendars",
     "holidays": {
+      "us_columbus_day": "Columbus Day",
+      "us_veterans_day": "Veterans Day",
       "new_year": "New Year's Day",
       "good_friday": "Good Friday",
       "holy_saturday": "Holy Saturday",

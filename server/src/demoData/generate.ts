@@ -794,12 +794,36 @@ function applyColors(ids: Map<Acct, number>): void {
 
 /** The demo person's name as a name pattern (`owner_identity`): «TITULAR DEMO - SANTANDER» is its own transfer. */
 export const DEMO_OWNER_NAME_PATTERN = "TITULAR\\s+DEMO";
+/**
+ * The calendars the demo and test persons show: Chile, the NYSE and the US banks. The NYSE closures
+ * come from a committed fixture (`nyseHolidays.json`, the ingest script's reading with each name keyed
+ * by `holidayNames.ts`): a demo and a test database run no ingest, and never read the file at runtime.
+ */
+function seedHolidayCalendars(): void {
+  const fixture = JSON.parse(readFileSync(new URL("./nyseHolidays.json", import.meta.url), "utf8")) as {
+    calendar: "nyse";
+    from_year: number;
+    through_year: number;
+    days: { date: string; key: string }[];
+  };
+  db.prepare(`DELETE FROM holidays WHERE calendar = ?`).run(fixture.calendar);
+  const insert = db.prepare(`INSERT INTO holidays (calendar, date, key, bank_only) VALUES (?, ?, ?, 0)`);
+  for (const d of fixture.days) insert.run(fixture.calendar, d.date, d.key);
+  db.prepare(`UPDATE holiday_calendars SET covered_from_year = ?, covered_through_year = ?, source = 'demo fixture (nyseHolidays.json)' WHERE code = ?`).run(
+    fixture.from_year,
+    fixture.through_year,
+    fixture.calendar
+  );
+  db.prepare(`INSERT OR IGNORE INTO person_holiday_calendars (code) VALUES ('us_bank')`).run();
+}
+
 export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   const person = opts.person;
   const today = opts.today ?? chileCalendarTodayYmd();
   const n = (db.prepare(`SELECT COUNT(*) AS c FROM accounts`).get() as { c: number }).c;
   if (n > 0) throw new Error(`demo: target DB already has ${n} accounts — point NW_TRACKER_TEST_DB at a fresh file`);
 
+  seedHolidayCalendars();
   // The instruments first: the registry decides every holding's calendar and currency.
   declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : [])]);
   const ids = createAccounts(person);

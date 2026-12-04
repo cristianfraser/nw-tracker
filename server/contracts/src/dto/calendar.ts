@@ -1,5 +1,6 @@
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { DisplayUnitCode } from "./core.js";
+import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { Money } from "./flows.js";
 
 /**
@@ -37,8 +38,6 @@ export type CalendarEventKind =
   | "delivery"
   /** A bank's «N cuotas sin interés en todo» promotion: a range, never money (`card_promotions`). */
   | "promotion"
-  /** A Chile bank holiday. */
-  | "holiday"
   | "document";
 
 /**
@@ -98,7 +97,6 @@ export type CalendarEventSourceType =
   | "shipment"
   /** `card_promotions.id`. */
   | "card_promotion"
-  | "holiday_table"
   | "document_coverage"
   /** A payment on file: a card's payment line or header, a loan payment, a place's bill, a declared payment's line. */
   | "payment_made";
@@ -158,10 +156,10 @@ export interface CalendarDayDto {
   date: string;
   /** ISO weekday, Monday first. */
   weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
-  /** A Chile bank day (not a weekend, not a holiday). */
+  /** A Chile bank day (not a weekend, not a Chilean holiday): whatever calendars `holidays` lists. */
   bank_day: boolean;
-  /** The holiday's name key (`calendar.holidays.<key>`); null on any other day. */
-  holiday: { key: string } | null;
+  /** The holidays of the day, one per calendar the person shows (Chile, NYSE, US banks, in that order), each with its name key (`calendar.holidays.<key>`); empty on any other day. */
+  holidays: { calendar: HolidayDisplayCalendar; key: string }[];
   /** Σ `amount_in_unit` of the day's events that count, money out and money in, in the unit. */
   out_total: number;
   in_total: number;
@@ -196,6 +194,8 @@ export interface CalendarDto {
   /** Chile today (YYYY-MM-DD). */
   today: string;
   months: CalendarMonthDto[];
+  /** The holiday calendars the person shows, in the display order (the legend lists them; every day's `holidays` is among them). */
+  holiday_calendars: HolidayDisplayCalendar[];
   /** Today and the six days after it (within the window): Σ of those days' totals, in the unit. */
   next_seven_days: { out_total: number; in_total: number };
   /** Unpaid past their date (also on today's day). */

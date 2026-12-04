@@ -5,6 +5,7 @@ import { formatCurrency } from "../../format";
 import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabel";
 import type { UpcomingTimelineDto, UpcomingTimelineLaneDto } from "../../types";
 import { cn } from "../../cn";
+import { holidayLayers } from "../../holidayStyle";
 import { ArrowDownRightIcon } from "../icons/MoneyDirectionIcons";
 import { PackageIcon } from "../icons/PackageIcon";
 import styles from "./UpcomingRuler.module.css";
@@ -113,7 +114,12 @@ export function UpcomingRuler({
           ))}
         </div>
         {timeline?.holidays.map((h) => (
-          <div key={h.date} className={styles.holiday} style={{ left: pct(h.at - 0.5 / timeline.days), width: pct(1 / timeline.days) }} title={`${h.date} · ${t(`calendar.holidays.${h.key}`)}`} />
+          <div
+            key={h.date}
+            className={styles.holiday}
+            style={{ left: pct(h.at - 0.5 / timeline.days), width: pct(1 / timeline.days), ...holidayLayers(h.calendars.map((c) => c.calendar)) }}
+            title={`${h.date} · ${h.calendars.map((c) => `${t(`calendar.holidays.${c.key}`)} (${t(`calendar.holidayCalendars.${c.calendar}`)})`).join(" · ")}`}
+          />
         ))}
         {timeline?.today_at != null ? (
           <div className={styles.today} style={{ left: pct(timeline.today_at) }} title={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} />

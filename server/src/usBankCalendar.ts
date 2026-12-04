@@ -39,34 +39,44 @@ function observedFixed(year: number, month: number, day: number): string | null 
   return dow === 0 ? addDaysIso(ymd(year, month, day), 1) : ymd(year, month, day);
 }
 
-const byYear = new Map<number, ReadonlySet<string>>();
+const byYear = new Map<number, ReadonlyMap<string, string>>();
+
+/** The Federal Reserve's observed holidays of `year`, each with its name key (`calendar.holidays.<key>`). */
+function usBankHolidayMap(year: number): ReadonlyMap<string, string> {
+  let map = byYear.get(year);
+  if (!map) {
+    const days: [string | null, string][] = [
+      [observedFixed(year, 1, 1), "new_year"],
+      [nthWeekday(year, 1, 1, 3), "us_mlk_day"],
+      [nthWeekday(year, 2, 1, 3), "us_washingtons_birthday"],
+      [nthWeekday(year, 5, 1, -1), "us_memorial_day"],
+      [year >= 2021 ? observedFixed(year, 6, 19) : null, "us_juneteenth"],
+      [observedFixed(year, 7, 4), "us_independence_day"],
+      [nthWeekday(year, 9, 1, 1), "us_labor_day"],
+      [nthWeekday(year, 10, 1, 2), "us_columbus_day"],
+      [observedFixed(year, 11, 11), "us_veterans_day"],
+      [nthWeekday(year, 11, 4, 4), "us_thanksgiving"],
+      [observedFixed(year, 12, 25), "christmas"],
+    ];
+    map = new Map(days.filter((d): d is [string, string] => d[0] != null));
+    byYear.set(year, map);
+  }
+  return map;
+}
 
 /** The Federal Reserve's observed holidays of `year`. */
 export function usBankHolidays(year: number): ReadonlySet<string> {
-  let set = byYear.get(year);
-  if (!set) {
-    const days = [
-      observedFixed(year, 1, 1),
-      nthWeekday(year, 1, 1, 3),
-      nthWeekday(year, 2, 1, 3),
-      nthWeekday(year, 5, 1, -1),
-      year >= 2021 ? observedFixed(year, 6, 19) : null,
-      observedFixed(year, 7, 4),
-      nthWeekday(year, 9, 1, 1),
-      nthWeekday(year, 10, 1, 2),
-      observedFixed(year, 11, 11),
-      nthWeekday(year, 11, 4, 4),
-      observedFixed(year, 12, 25),
-    ];
-    set = new Set(days.filter((d): d is string => d != null));
-    byYear.set(year, set);
-  }
-  return set;
+  return new Set(usBankHolidayMap(year).keys());
+}
+
+/** The name key of a Federal Reserve holiday, null on any other day. */
+export function usBankHolidayKey(day: string): string | null {
+  return usBankHolidayMap(Number(day.slice(0, 4))).get(day) ?? null;
 }
 
 /** A weekday the US banks are open. */
 export function isUsBankBusinessDay(day: string): boolean {
-  return !isWeekendYmd(day) && !usBankHolidays(Number(day.slice(0, 4))).has(day);
+  return !isWeekendYmd(day) && usBankHolidayKey(day) == null;
 }
 
 /** The day a payroll deposit scheduled for `day` lands: `day`, or the bank business day before it. */

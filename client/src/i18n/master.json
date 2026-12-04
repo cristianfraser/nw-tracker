@@ -2131,10 +2131,6 @@
         "en": "Delivery",
         "es": "Entrega"
       },
-      "holiday": {
-        "en": "Holiday",
-        "es": "Feriado"
-      },
       "document": {
         "en": "Document",
         "es": "Documento"
@@ -2208,7 +2204,47 @@
         "es": "esperado {{date}}"
       }
     },
+    "holidayKinds": {
+      "chile": {
+        "en": "Holiday",
+        "es": "Feriado"
+      },
+      "nyse": {
+        "en": "NYSE holiday",
+        "es": "Feriado NYSE"
+      },
+      "us_bank": {
+        "en": "US bank holiday",
+        "es": "Feriado bancario EE.UU."
+      }
+    },
+    "holidayCalendars": {
+      "chile": {
+        "en": "Chile",
+        "es": "Chile"
+      },
+      "nyse": {
+        "en": "NYSE",
+        "es": "NYSE"
+      },
+      "us_bank": {
+        "en": "US banks",
+        "es": "Bancos EE.UU."
+      }
+    },
+    "holidayLegend": {
+      "en": "Holiday calendars",
+      "es": "Calendarios de feriados"
+    },
     "holidays": {
+      "us_columbus_day": {
+        "en": "Columbus Day",
+        "es": "Día de Cristóbal Colón"
+      },
+      "us_veterans_day": {
+        "en": "Veterans Day",
+        "es": "Día de los Veteranos"
+      },
       "new_year": {
         "en": "New Year's Day",
         "es": "Año Nuevo"

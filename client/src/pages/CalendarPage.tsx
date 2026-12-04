@@ -14,6 +14,7 @@ import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatCurrency, formatMoney } from "../format";
 import { formatDayMonthShortLabel, formatWeekdayShort, formatYearMonthLabel } from "../formatDateLabel";
 import { useTranslation } from "../i18n";
+import { holidayLayers } from "../holidayStyle";
 import { calendarEventDetailText } from "../calendarEventText";
 import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeDto } from "../types";
@@ -239,12 +240,12 @@ function DayRow({
         {when ? <span className={styles.when}>{when}</span> : null}
       </div>
       <ul className={styles.events}>
-        {day.holiday ? (
-          <li className={cn(styles.event, styles.holiday)}>
-            <span className={styles.kind}>{t("calendar.kinds.holiday")}</span>
-            <span className={styles.name}>{t(`calendar.holidays.${day.holiday.key}`)}</span>
+        {day.holidays.map((h) => (
+          <li key={h.calendar} className={cn(styles.event, styles.holiday)}>
+            <span className={styles.kind}>{t(`calendar.holidayKinds.${h.calendar}`)}</span>
+            <span className={styles.name}>{t(`calendar.holidays.${h.key}`)}</span>
           </li>
-        ) : null}
+        ))}
         {named.map((n) => (
           <RangeLine key={n.range.key} range={n.range} notes={n.notes} />
         ))}
@@ -292,13 +293,13 @@ function DayCell({
   const className = cn(
     styles.cell,
     !day.bank_day && styles.cellOff,
-    day.holiday != null && styles.cellHoliday,
+    day.holidays.length > 0 && styles.cellHoliday,
     day.date < today && styles.cellPast,
     day.date === today && styles.cellToday,
     bands.length > 0 && styles.cellBanded,
     lit && styles.cellLit
   );
-  const bandStyle = { "--bands": bands.length } as CSSProperties;
+  const bandStyle = { "--bands": bands.length, ...holidayLayers(day.holidays.map((h) => h.calendar)) } as CSSProperties;
   const content = (
     <>
       <span className={styles.number}>{number}</span>
@@ -327,8 +328,11 @@ function DayCell({
       ) : null}
     </>
   );
-  const title = [day.holiday ? `${day.date} · ${t(`calendar.holidays.${day.holiday.key}`)}` : day.date, ...bands.map((b) => b.event.name)].join(" · ");
-  const listed = day.events.length > 0 || day.holiday != null || named > 0;
+  const title = [
+    day.holidays.length > 0 ? `${day.date} · ${day.holidays.map((h) => `${t(`calendar.holidays.${h.key}`)} (${t(`calendar.holidayCalendars.${h.calendar}`)})`).join(" · ")}` : day.date,
+    ...bands.map((b) => b.event.name),
+  ].join(" · ");
+  const listed = day.events.length > 0 || day.holidays.length > 0 || named > 0;
   // A past day's overdue payment is listed on today: a cell with nothing else points there.
   const target = listed ? day.date : overdue.length > 0 ? today : null;
   if (target == null) {
@@ -410,7 +414,7 @@ function MonthRow({
     bandsOf(d)
       .map((range) => ({ range, notes: rangeNotes(t, range, d.date, today) }))
       .filter((n) => n.notes.length > 0);
-  const listed = month.days.filter((d) => d.events.length > 0 || d.holiday != null || namedOf(d).length > 0);
+  const listed = month.days.filter((d) => d.events.length > 0 || d.holidays.length > 0 || namedOf(d).length > 0);
   const headingId = `${monthTileId(month.month)}-heading`;
   return (
     <PageGridTile id={monthTileId(month.month)} className={styles.monthTile} aria-labelledby={headingId}>
@@ -485,7 +489,7 @@ function PendingMonthRow({ month, sentinel }: { month: string; sentinel?: (el: H
 
 /**
  * The calendar (`/calendar`): what is coming up, by date — payments due, card closes, the expected
- * salary, goods on their way, Chile's bank holidays — as the server built it (`GET /api/calendar`).
+ * salary, goods on their way, the person's holidays (Chile, the NYSE, the US banks) — as the server built it (`GET /api/calendar`).
  * One rendering at every width: a row per month, its grid beside its days (under them when narrow).
  * The first three months are asked at once; the rest of the horizon is a second window, asked when
  * its rows are scrolled to (or picked in the month strip) and framed from the dates until then.
@@ -553,6 +557,16 @@ export function CalendarPage() {
             </button>
           ))}
         </nav>
+        {data != null && data.holiday_calendars.length > 0 ? (
+          <ul className={styles.legend} aria-label={t("calendar.holidayLegend")}>
+            {data.holiday_calendars.map((c) => (
+              <li key={c}>
+                <span className={styles.legendSwatch} style={holidayLayers([c])} aria-hidden="true" />
+                {t(`calendar.holidayCalendars.${c}`)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </PageGridTile>
       {error != null ? (
         <PageGridTile id="calendar-error">

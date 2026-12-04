@@ -3,6 +3,7 @@ import type { CalendarEventDto, UpcomingPaymentDetailDto } from "./calendar.js";
 import type { AccountMortgageLedgerResponse } from "./mortgage.js";
 
 import type { DataOrigin, DisplayUnitCode } from "./core.js";
+import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { CcCuotaPurchaseKind, ExpenseLinkLabel, Money, PaymentReceipt, ShownName, ShownNameDetail } from "./flows.js";
 
 export interface CcBillingDetailMonthDto {
@@ -216,8 +217,11 @@ export interface UpcomingTimelineDto {
   months: { month: string; left: number; width: number }[];
   /** The weekend runs to tint. */
   weekends: { left: number; width: number }[];
-  /** Chile's holidays on the ruler: the day, its key (`calendar.holidays.<key>`) and its centre. */
-  holidays: { date: string; key: string; at: number }[];
+  /**
+   * The holidays on the ruler, one entry per day: its centre and, in the calendar order (Chile, NYSE,
+   * US banks), each of the person's calendars closed that day with its name key (`calendar.holidays.<key>`).
+   */
+  holidays: { date: string; at: number; calendars: { calendar: HolidayDisplayCalendar; key: string }[] }[];
   /** Day-of-month marks (the 1st, 8th, 15th and 22nd of each month). */
   axis: { date: string; at: number }[];
   ticks: UpcomingTimelineTickDto[];
