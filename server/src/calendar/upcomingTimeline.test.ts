@@ -40,28 +40,27 @@ const JAN = month("2097-01", { items: [item("card2", "2097-01-05", 500)] });
 describe("the ruler's days", () => {
   const t = buildUpcomingTimeline([DEC, JAN], [], TODAY, NO_HOLIDAYS);
 
-  it("spans the lists' two months with today, month blocks, weekends and an axis", () => {
-    expect([t.first, t.last, t.days, t.today]).toEqual(["2096-12-01", "2097-01-31", 62, TODAY]);
-    expect(t.today_at).toBeCloseTo(2.5 / 62, 3);
+  it("rolls from yesterday to 60 days after today, with month blocks cut to it, weekends and an axis", () => {
+    expect([t.first, t.last, t.days, t.today]).toEqual(["2096-12-02", "2097-02-01", 62, TODAY]);
+    expect(t.today_at).toBeCloseTo(1.5 / 62, 3);
     expect(t.months).toEqual([
-      { month: "2096-12", left: 0, width: 0.5 },
-      { month: "2097-01", left: 0.5, width: 0.5 },
+      { month: "2096-12", left: 0, width: 0.4839 },
+      { month: "2097-01", left: 0.4839, width: 0.5 },
+      { month: "2097-02", left: 0.9839, width: 0.0161 },
     ]);
-    expect(t.axis).toHaveLength(8);
-    expect(t.axis[0]).toMatchObject({ date: "2096-12-01" });
+    expect(t.axis.map((a) => a.date)).toEqual(["2096-12-08", "2096-12-15", "2096-12-22", "2097-01-01", "2097-01-08", "2097-01-15", "2097-01-22", "2097-02-01"]);
     // Saturday and Sunday are one run (never wider than two days).
-    expect(t.weekends[0]).toMatchObject({ left: 0 });
     expect(t.weekends.every((w) => w.width <= 2 / 62 + 1e-4)).toBe(true);
   });
 
-  it("is always this month and the next, whatever months the lists hold", () => {
+  it("is always yesterday through 60 days ahead, whatever months the lists hold", () => {
     const empty = buildUpcomingTimeline([], [], TODAY, NO_HOLIDAYS);
-    expect([empty.first, empty.last]).toEqual(["2096-12-01", "2097-01-31"]);
+    expect([empty.first, empty.last]).toEqual(["2096-12-02", "2097-02-01"]);
     expect(empty.ticks).toEqual([]);
     expect(empty.lane_rows).toBe(0);
     // A quiet month never shifts the ruler or stretches it over a gap: a later month's rows stay off it.
-    const later = buildUpcomingTimeline([month("2097-02")], [], TODAY, NO_HOLIDAYS);
-    expect([later.first, later.last]).toEqual(["2096-12-01", "2097-01-31"]);
+    const later = buildUpcomingTimeline([month("2097-05")], [], TODAY, NO_HOLIDAYS);
+    expect([later.first, later.last]).toEqual(["2096-12-02", "2097-02-01"]);
     expect(later.today_at).not.toBeNull();
     expect(later.ticks).toEqual([]);
   });
@@ -90,7 +89,7 @@ describe("ticks", () => {
     const far = month("2097-05", { items: [item("far", "2097-05-02", 90)] });
     const r = buildUpcomingTimeline([m, month("2097-01"), far], [], TODAY, NO_HOLIDAYS);
     expect(r.ticks).toHaveLength(1);
-    expect(r.ticks[0]).toMatchObject({ date: "2096-12-01", late: true, row_keys: ["old"] });
+    expect(r.ticks[0]).toMatchObject({ date: "2096-12-02", late: true, row_keys: ["old"] });
   });
 });
 
@@ -114,7 +113,7 @@ describe("lanes", () => {
         date_to: "2096-12-31",
       }),
     ]);
-    expect(t.lanes[0]!.width).toBeCloseTo(31 / 62, 3);
+    expect(t.lanes[0]!.width).toBeCloseTo(30 / 62, 3);
   });
 
   it("marks a promotion that starts later as future with the days until it starts, and does not clip it", () => {
@@ -188,6 +187,6 @@ describe("the ruler's holidays", () => {
     const named: Record<string, string> = { "2096-12-08": "immaculate_conception", "2096-12-25": "christmas", "2097-01-01": "new_year" };
     const t = buildUpcomingTimeline([DEC, JAN], [], TODAY, (ymd) => named[ymd] ?? null);
     expect(t.holidays.map((h) => [h.date, h.key])).toEqual(Object.entries(named));
-    expect(t.holidays[0]!.at).toBeCloseTo(7.5 / t.days, 4);
+    expect(t.holidays[0]!.at).toBeCloseTo(6.5 / t.days, 4);
   });
 });

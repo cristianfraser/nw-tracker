@@ -34,8 +34,6 @@
   position: relative;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 0 0 var(--card-radius) var(--card-radius);
 }
 
 .bg {
@@ -49,16 +47,15 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: color-mix(in srgb, var(--muted) 9%, transparent);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 
-/* A holiday: a red line through its day (the calendar's holiday ink), under today's line. */
+/* A holiday: a red band the width of its day, stronger than a weekend's, under today's line. */
 .holiday {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 0;
-  border-left: 1px solid color-mix(in srgb, var(--negative) 70%, transparent);
+  background: color-mix(in srgb, var(--negative) 28%, transparent);
   z-index: 2;
 }
 
@@ -212,7 +209,8 @@
   font-size: 0.68rem;
   color: var(--text);
   text-decoration: none;
-  z-index: 2;
+  /* Above today's line and the holidays: the bar is opaque. */
+  z-index: 4;
 }
 
 .bar {
@@ -225,11 +223,12 @@
   box-sizing: border-box;
   border: 1px solid var(--accent-dim);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
 }
 
+/* Started before the ruler (or running past it): a square edge, solid (a dashed edge this short reads
+   as two breaks); the «‹» says it started earlier. */
 .barStarted {
-  border-left-style: dashed;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
@@ -241,7 +240,6 @@
 }
 
 .barClippedEnd {
-  border-right-style: dashed;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -254,7 +252,7 @@
 
 .item:hover .bar,
 .itemOn .bar {
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 42%, var(--bg));
   border-color: var(--accent);
 }
 

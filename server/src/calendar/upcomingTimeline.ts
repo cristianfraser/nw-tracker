@@ -16,6 +16,8 @@ export const UPCOMING_TIMELINE_MAX_LANES = 3;
 const NAME_IN_BAR_MIN_WIDTH = 0.4;
 /** Room (of the ruler's width) a narrower bar's name needs beside it. */
 const NAME_ROOM = 0.25;
+/** The ruler runs from yesterday to this many days after today. */
+export const UPCOMING_TIMELINE_DAYS_AHEAD = 60;
 /** Day-of-month marks on the axis. */
 const AXIS_DAYS = [1, 8, 15, 22] as const;
 
@@ -86,24 +88,29 @@ export function buildUpcomingTimeline(
   today: string,
   holidayOf: (ymd: string) => string | null,
 ): UpcomingTimelineDto {
-  // The ruler is always this month and the next (the lists' first two months as a rule: the block
-  // lists only months with items, so a quiet month must not shift the ruler or stretch it over a gap).
-  const firstMonth = today.slice(0, 7);
-  const lastMonth = addCalendarMonths(firstMonth, 1);
-  const first = `${firstMonth}-01`;
-  const last = monthEndUtcYmd(lastMonth);
+  // The ruler rolls daily: yesterday through UPCOMING_TIMELINE_DAYS_AHEAD days past today, whatever
+  // months the lists hold (a quiet month must not shift it or stretch it over a gap).
+  const first = addDaysIso(today, -1);
+  const last = addDaysIso(today, UPCOMING_TIMELINE_DAYS_AHEAD);
+  const firstMonth = first.slice(0, 7);
+  const lastMonth = last.slice(0, 7);
   const days = daysBetweenIso(first, last) + 1;
   const index = (ymd: string): number => daysBetweenIso(first, ymd);
   const clampedIndex = (ymd: string): number => Math.min(Math.max(index(ymd), 0), days - 1);
   const atOf = (i: number): number => fraction((i + 0.5) / days);
 
+  // Month blocks are the part of each month inside the window; the axis marks fall inside it too.
   const rulerMonths: UpcomingTimelineDto["months"] = [];
   const axis: UpcomingTimelineDto["axis"] = [];
   for (let m = firstMonth; m <= lastMonth; m = addCalendarMonths(m, 1)) {
-    const start = index(`${m}-01`);
-    const width = daysBetweenIso(`${m}-01`, monthEndUtcYmd(m)) + 1;
-    rulerMonths.push({ month: m, left: fraction(start / days), width: fraction(width / days) });
-    for (const d of AXIS_DAYS) axis.push({ date: `${m}-${String(d).padStart(2, "0")}`, at: atOf(start + d - 1) });
+    const from = `${m}-01` < first ? first : `${m}-01`;
+    const monthEnd = monthEndUtcYmd(m);
+    const to = monthEnd > last ? last : monthEnd;
+    rulerMonths.push({ month: m, left: fraction(index(from) / days), width: fraction((daysBetweenIso(from, to) + 1) / days) });
+    for (const d of AXIS_DAYS) {
+      const date = `${m}-${String(d).padStart(2, "0")}`;
+      if (date >= first && date <= last) axis.push({ date, at: atOf(index(date)) });
+    }
   }
 
   // Saturday and Sunday together are one run.
@@ -134,6 +141,8 @@ export function buildUpcomingTimeline(
     .filter((m) => m.pay_month >= firstMonth && m.pay_month <= lastMonth)
     .flatMap(tickSources)
     .filter((s) => s.date <= last)
+    // A row dated before the ruler is drawn on its first day only while it is late; a past, settled day is not on it.
+    .filter((s) => s.date >= first || s.late)
     .map((s) => ({ ...s, date: s.date < first ? first : s.date }));
   const byTick = new Map<string, TickSource[]>();
   for (const s of sources) {

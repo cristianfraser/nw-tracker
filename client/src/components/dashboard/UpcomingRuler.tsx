@@ -55,6 +55,9 @@ function LaneLink({ lane, className, style, title, onEnter, onLeave, children }:
  * and amount are its accessible label. With no `timeline` yet the empty frame shows (dimmed by the
  * panel). With no ranges there are no lane rows.
  */
+/** A month block narrower than this (of the ruler) cannot hold its name: the name sits at the ruler's right edge. */
+const MONTH_NAME_MIN_WIDTH = 0.12;
+
 export function UpcomingRuler({
   timeline,
   unit,
@@ -90,7 +93,7 @@ export function UpcomingRuler({
     <div className={styles.ruler} role="group" aria-label={t("dashboard.ccUpcoming.timeline.ariaLabel")}>
       <div className={styles.monthRow}>
         {timeline?.months.map((m) => (
-          <span key={m.month} className={styles.monthName} style={{ left: pct(m.left) }}>
+          <span key={m.month} className={styles.monthName} style={m.width < MONTH_NAME_MIN_WIDTH ? { right: 0 } : { left: pct(m.left) }}>
             {formatYearMonthLabel(m.month)}
           </span>
         ))}
@@ -109,7 +112,7 @@ export function UpcomingRuler({
           ))}
         </div>
         {timeline?.holidays.map((h) => (
-          <div key={h.date} className={styles.holiday} style={{ left: pct(h.at) }} title={`${h.date} · ${t(`calendar.holidays.${h.key}`)}`} />
+          <div key={h.date} className={styles.holiday} style={{ left: pct(h.at - 0.5 / timeline.days), width: pct(1 / timeline.days) }} title={`${h.date} · ${t(`calendar.holidays.${h.key}`)}`} />
         ))}
         {timeline?.today_at != null ? (
           <div className={styles.today} style={{ left: pct(timeline.today_at) }} title={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} />

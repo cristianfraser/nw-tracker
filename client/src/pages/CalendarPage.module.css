@@ -199,7 +199,7 @@ button.cell {
   height: 0.6rem;
   overflow: hidden;
   padding-left: 3px;
-  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 38%, var(--surface));
   color: var(--text);
   font-size: 0.5rem;
   line-height: 0.6rem;
@@ -207,7 +207,21 @@ button.cell {
 }
 
 .band[data-kind="delivery"] {
-  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  background: color-mix(in srgb, var(--muted) 35%, var(--surface));
+}
+
+/* A band runs on across the cell's border and the grid's 3px gap into the next day, so a range
+   reads as one continuous bar; the cell lets it out. */
+.cellBanded {
+  overflow: visible;
+}
+
+.band:not([data-first]) {
+  margin-left: -4px;
+}
+
+.band:not([data-last]) {
+  margin-right: -4px;
 }
 
 .band[data-first] {
