@@ -50,6 +50,14 @@ export type RunShape = {
   onDeclared?: (units: IngestRunPlannedUnit[]) => void;
   /** Called with the run's whole state each time it changes: a unit or a step starts or ends, a step is skipped (with a `sink` only). */
   onProgress?: (progress: Omit<IngestRunProgress, "seq">) => void;
+  /**
+   * Solo mode (docs/ingest-diagnostics-plan.md, part 4): run only this unit, by hand. Every other
+   * unit the poll declares is not run — it settles at once with its idle value (what its waiters
+   * read when it did nothing), nothing recorded for it. The run's shape is the one unit, waiting
+   * for nothing; the table check of the waits still applies to every unit, so a table that drifted
+   * from the poll still throws. `finish` throws when the poll has no such unit.
+   */
+  solo?: string;
 };
 
 export type LaneOptions = {
@@ -100,6 +108,7 @@ export class LanePlan {
   private readonly locks = new Map<string, Mutex>();
   private readonly base: number;
   private finished = false;
+  private soloDeclared = false;
   /** Progress: each started unit's state, the steps that ended (in that order), the steps running. */
   private readonly states = new Map<string, IngestRunUnitState>();
   private readonly ended: IngestRunStep[] = [];
@@ -117,10 +126,22 @@ export class LanePlan {
    * Declare a unit: `run` gets a runner whose steps are this unit's. It starts when the units in
    * `after` have settled (lanes on), or when the unit declared before it has (lanes off).
    */
-  unit<T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> {
+  unit<T>(
+    id: string,
+    after: readonly Unit<unknown>[],
+    run: (y: StepRunner) => Promise<T>,
+    // A unit whose value is read by another's gate says what that gate reads when the unit did not run (solo mode).
+    ...idle: undefined extends T ? [idle?: T] : [T] extends [never] ? [idle?: T] : [idle: T]
+  ): Unit<T> {
     if (this.finished) throw new Error(`lanes: unit ${id} declared after finish()`);
+    const solo = this.shape.solo;
+    if (solo !== undefined && id !== solo) {
+      this.declare(id, after, false);
+      return { id, done: Promise.resolve(idle[0] as T) };
+    }
+    if (solo !== undefined) this.soloDeclared = true;
     const records: IngestRunStep[] = [];
-    const entry = this.declare(id, after);
+    const entry = this.declare(id, after, true);
     const waitFor = this.opts.parallel ? after.map((u) => u.done) : this.units.map((u) => u.done);
     const start = Promise.allSettled(waitFor).then((settled) => {
       const failed = settled.find((s) => s.status === "rejected");
@@ -150,6 +171,7 @@ export class LanePlan {
   /** Wait for every unit, put the report's steps in declared order, and throw the first error. */
   async finish(): Promise<void> {
     this.finished = true;
+    if (this.shape.solo !== undefined && !this.soloDeclared) throw new Error(`lanes: the poll has no unit ${this.shape.solo}`);
     const sink = this.shape.sink;
     if (sink) this.shape.onDeclared?.(sink.map(({ id, label, stage, after }) => ({ id, label, stage, after: [...after] })));
     const settled = await Promise.allSettled(this.units.map((u) => u.done));
@@ -166,7 +188,7 @@ export class LanePlan {
   }
 
   /** Checks the unit against the poll's table (always) and records it when the run's shape is kept. */
-  private declare(id: string, after: readonly Unit<unknown>[]): IngestRunUnit | null {
+  private declare(id: string, after: readonly Unit<unknown>[], record: boolean): IngestRunUnit | null {
     const d = this.shape.describe[id];
     if (!d) throw new Error(`lanes: unit ${id} is not in the poll's unit table`);
     const waits = after.map((u) => u.id);
@@ -174,8 +196,9 @@ export class LanePlan {
     if (waits.length !== declared.size || !waits.every((w) => declared.has(w))) {
       throw new Error(`lanes: unit ${id} waits for [${waits.join(", ")}] but the poll's unit table says [${d.after.join(", ")}]`);
     }
-    if (!this.shape.sink) return null;
-    const entry: IngestRunUnit = { id, label: d.label, stage: d.stage, after: waits, outcome: "ran" };
+    if (!record || !this.shape.sink) return null;
+    // A solo run waits for nothing: the units it would wait for were not run.
+    const entry: IngestRunUnit = { id, label: d.label, stage: d.stage, after: this.shape.solo !== undefined ? [] : waits, outcome: "ran" };
     this.shape.sink.push(entry);
     return entry;
   }

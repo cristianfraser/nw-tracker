@@ -68,18 +68,25 @@ export type DailyPollOptions = {
   onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
   /** Gets the run's whole state each time it changes (with `units` only). */
   onProgress?: RunShape["onProgress"];
+  /** Run only this unit (`RunShape.solo`): its waits did not run, and its gates read what an idle unit left. */
+  solo?: string;
 };
 
 export type DailyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null };
 
 export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<DailyPollResult> {
-  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: DAILY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress });
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: DAILY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress, solo: o.solo });
   const manual = o.manual === true;
   /** What a portal step adds on a manual run: no preventive gap. */
   const gap = manualGapArgs(manual);
   const all: Unit<unknown>[] = [];
-  const unit = <T>(id: string, after: readonly Unit<unknown>[], run: (y: StepRunner) => Promise<T>): Unit<T> => {
-    const u = plan.unit(id, after, run);
+  const unit = <T>(
+    id: string,
+    after: readonly Unit<unknown>[],
+    run: (y: StepRunner) => Promise<T>,
+    ...idle: undefined extends T ? [idle?: T] : [T] extends [never] ? [idle?: T] : [idle: T]
+  ): Unit<T> => {
+    const u = plan.unit(id, after, run, ...idle);
     all.push(u);
     return u;
   };
@@ -92,7 +99,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     }
     const fetched = await runAtom(y, A.santanderSession, "full");
     return { mode: "nightly", outcome: fetched.ok ? "ok" : "failed", note: null };
-  });
+  }, null);
 
   // 1b–1e. Documents out of Gmail: Santander's monthly PDFs, Lider boletas, the BCI Lider
   // statement, Fintual's Acciones documents, Apple's receipts and subscription notices, the AFC's
@@ -107,7 +114,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
       if (atom === A.bukPayslipMails) payslipMailsSaved = r.result.staged ?? 0;
     }
     return { afcCartolasSaved, payslipMailsSaved };
-  });
+  }, { afcCartolasSaved: 0, payslipMailsSaved: 0 });
 
   // 2. Inbox pipeline, once nothing writes the inbox any more.
   const inbox = unit("inbox", [santanderSession, mail], async (y) => {
@@ -123,8 +130,8 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
 
   // 3a. Lider BCI's card listing: its own session (with the run, after Santander's unless the bank
   // sessions may overlap), imported after Santander's feeds, as it always was.
-  const liderFetch = unit("lider-fetch", [], (y) => runLiderFetch(y, "nightly", { dryRun: o.dryRun, record: o.recordLiderFetch }));
-  const liderImport = unit("lider-import", [liderFetch, santanderImports], (y) => runLiderImport(y, "nightly", o.dryRun));
+  const liderFetch = unit("lider-fetch", [], (y) => runLiderFetch(y, "nightly", { dryRun: o.dryRun, record: o.recordLiderFetch }), null);
+  const liderImport = unit("lider-import", [liderFetch, santanderImports], (y) => runLiderImport(y, "nightly", o.dryRun), 0);
 
   // 3b. The second payment-mirror pass (a same-day payment's card evidence only lands with the
   // feeds); a Tesorería payment the feed just listed in a due month is the property's contribuciones
@@ -161,7 +168,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
 
   // 3c''. Goods on their way: store and courier mails (new and pending), then the carriers. They
   // read nothing another step brings in, so they start with the run.
-  unit("shipments", [], (y) => runShipments(y, o.dryRun));
+  unit("shipments", [], (y) => runShipments(y, o.dryRun), { mails: 0, readings: 0 });
 
   // 3c'''. Utility bills (ENEL, Metrogas): each becomes its place's bill row once the card or
   // checking charge that paid it is in (imported above; a transfer's notice paired), with the
@@ -204,7 +211,7 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     await runAtom(y, A.fintualWallet, "apply");
     const racionalMail = await runAtom(y, A.racionalEmails, "apply");
     return racionalMail.result.read_brokers?.includes("racional") ?? false;
-  });
+  }, false);
 
   // 5. Racional, only when the broker mail asked for it.
   const racional = unit("racional", [brokerImports], async (y) => {

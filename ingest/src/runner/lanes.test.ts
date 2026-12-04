@@ -354,4 +354,48 @@ describe("the run's shape", () => {
       expect(() => plan.unit("after-bad", [], async () => {})).toThrow("the poll's unit table says [bad]");
     }
   });
+
+  it("runs one unit alone: the others settle idle, the shape is that unit waiting for nothing", async () => {
+    for (const lanes of [ON, OFF]) {
+      const { x } = timedRunner({}, () => 0);
+      const units: IngestRunUnit[] = [];
+      const plan = new LanePlan(x, lanes, { sink: units, describe: BAD_TABLE, solo: "after-bad" });
+      let ranBad = false;
+      const bad = plan.unit("bad", [], async () => void (ranBad = true));
+      const after = plan.unit("after-bad", [bad], async (y) => void (await y.step("b", { script: "b", args: [], timeoutMs: 1 })));
+      await plan.finish();
+      await after.done;
+      expect(ranBad).toBe(false);
+      expect(units.map((u) => [u.id, u.outcome, u.after])).toEqual([["after-bad", "ran", []]]);
+      expect(ingestRunShapeProblem(units, x.steps as never)).toBeNull();
+      expect(x.steps.map((st) => [st.label, st.unit])).toEqual([["b", "after-bad"]]);
+    }
+  });
+
+  it("still checks the table for the units a solo run leaves out, and refuses a unit the poll lacks", async () => {
+    const { x } = timedRunner({}, () => 0);
+    const plan = new LanePlan(x, ON, { sink: [], describe: BAD_TABLE, solo: "after-bad" });
+    expect(() => plan.unit("ghost", [], async () => {})).toThrow("not in the poll's unit table");
+    const bad = plan.unit("bad", [], async () => {});
+    expect(() => plan.unit("after-bad", [], async () => {})).toThrow("the poll's unit table says [bad]");
+    expect(bad.id).toBe("bad");
+    const { x: x2 } = timedRunner({}, () => 0);
+    const missing = new LanePlan(x2, ON, { sink: [], describe: BAD_TABLE, solo: "nope" });
+    missing.unit("bad", [], async () => {});
+    await expect(missing.finish()).rejects.toThrow("the poll has no unit nope");
+  });
+
+  it("solo polls: each unit alone runs only its own steps, whatever the gates read from the units it waits for", async () => {
+    for (const [poll, units, run] of [
+      ["hourly", HOURLY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(HOURLY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runHourlyPoll(x, { ...HOURLY, lanes: ON, units: sink, solo }); return { x, sink }; }],
+      ["daily", DAILY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(DAILY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runDailyPoll(x, { ...DAILY, lanes: ON, units: sink, solo }); return { x, sink }; }],
+    ] as const) {
+      for (const id of Object.keys(units)) {
+        const { x, sink } = await run(id);
+        expect(sink.map((u) => u.id), `${poll} ${id}`).toEqual([id]);
+        expect(sink[0]!.after).toEqual([]);
+        expect(x.steps.every((st) => st.unit === id), `${poll} ${id}`).toBe(true);
+      }
+    }
+  });
 });

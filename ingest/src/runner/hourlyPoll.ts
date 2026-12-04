@@ -59,12 +59,14 @@ export type HourlyPollOptions = {
   onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
   /** Gets the run's whole state each time it changes (with `units` only). */
   onProgress?: RunShape["onProgress"];
+  /** Run only this unit (`RunShape.solo`): its waits did not run, and its gates read what an idle unit left. */
+  solo?: string;
 };
 
 export type HourlyPollResult = { santander: SantanderFetchOutcome | null; lider: LiderFetchOutcome | null; activity: boolean };
 
 export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promise<HourlyPollResult> {
-  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress });
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: HOURLY_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress, solo: o.solo });
 
   const mail = plan.unit("mail", [], async (y) => {
     const saved: number[] = [];
@@ -76,7 +78,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     // fetch:emails has no dry mode; --no-mark leaves the watermark alone (a safe re-read).
     const broker = await runAtom(y, A.brokerFetch, o.dryRun ? "hourlyDry" : "run");
     return { sdSaved, lsSaved, lbSaved, fdSaved, amSaved, beMsgs: broker.result.staged ?? 0 };
-  });
+  }, { sdSaved: 0, lsSaved: 0, lbSaved: 0, fdSaved: 0, amSaved: 0, beMsgs: 0 });
 
   // The one bank session a poll may open — only when the server asked for it.
   const santander = plan.unit("santander", [], async (y) => {
@@ -118,7 +120,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       }
     }
     return { outcome, listings, differs };
-  });
+  }, { outcome: null as SantanderFetchOutcome | null, listings: [] as BankProductSummaryFetchStep[], differs: false });
 
   // Lider BCI's card site, when the server asks: its open-cycle listing, imported at once (the
   // cupo check after the imports judges its capture). The session may start with the run (after
@@ -141,7 +143,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     }
     y.note(`Lider BCI — ${o.liderFetch!.reason}`);
     return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
-  });
+  }, { outcome: null as LiderFetchOutcome | null, read: false });
   const liderImport = plan.unit("lider-import", [liderFetch, santander], async (y) => {
     if (!(await liderFetch.done).read) {
       skipAtom(y, A.liderMovements, "hourly", "no Lider BCI listing was read this hour");
@@ -151,7 +153,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     // A Tesorería payment on the BCI card is its contribuciones cuota the hour it is listed.
     if (inserted > 0) await runAtom(y, A.contribucionesBills, "lider");
     return inserted;
-  });
+  }, 0);
 
   // Imports only when a fetch staged something new this hour (or a photo is waiting); anything
   // the gate misses is retried by the daily poll, whose pipeline runs unconditionally.
@@ -195,7 +197,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       skipAtom(y, A.appleMailImport, "run", "no new mail");
     }
     return { inboxRan };
-  });
+  }, { inboxRan: false });
 
   // Every hour: a transfer to or from the user's checking account is mailed the moment it is made,
   // and its movement is written from the mail until the 22:00 bank feed lists it. The mail steps
@@ -208,7 +210,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     const settledTransfers = await settleStep(y, o.dryRun, A.transferNoticesSettle);
     const settledWires = await settleStep(y, o.dryRun, A.incomingWiresSettle);
     return (sent.result.inserted ?? 0) + (settledTransfers.result.inserted ?? 0) + (settledWires.result.inserted ?? 0);
-  });
+  }, 0);
 
   // Every hour: a utility bill or gastos comunes statement is stored the hour it is mailed (its send
   // follows it to its charge). The stored bills are followed again only when charges may have landed
@@ -227,21 +229,21 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
       skipAtom(y, A.utilityBillsSettle, "hourly", "no bank lines landed this hour");
     }
     return { mails: sent.result.staged ?? 0, filed };
-  });
+  }, { mails: 0, filed: 0 });
 
   // Every hour: MetLife's receipt for a cuota paid online, so its charge is on the card the hour
   // it is paid.
-  const metlife = plan.unit("metlife-receipts", [imports], async (y) => (await runAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run")).result.staged ?? 0);
+  const metlife = plan.unit("metlife-receipts", [imports], async (y) => (await runAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run")).result.staged ?? 0, 0);
 
   // Every hour: store and courier mails about goods on their way (a «despachado … hoy» lands on
   // the calendar the hour it is mailed), then the carriers of the shipments the server lists — the
   // check asks how many are due and the carriers' step is skipped at none. They read nothing
   // another step brings in, so they start with the run.
-  const shipments = plan.unit("shipments", [], (y) => runShipments(y, o.dryRun));
+  const shipments = plan.unit("shipments", [], (y) => runShipments(y, o.dryRun), { mails: 0, readings: 0 });
 
   // When the server asks: MetLife's portal — the cuota quoted this cycle, or the cuota a receipt
   // says was paid — after the receipts, so a cuota paid this hour is read with its receipt in.
-  const metlifeRead = plan.unit("metlife-read", [metlife], (y) => runMetlifeRead(y, o.metlifeRead, o.dryRun, o.manual === true));
+  const metlifeRead = plan.unit("metlife-read", [metlife], (y) => runMetlifeRead(y, o.metlifeRead, o.dryRun, o.manual === true), 0);
 
   // Every hour: the Fintual dollar wallet's cash interest, which no mail announces (one /gql
   // request); a credit is in the ledger within the hour it posts. After the broker mail imports,
@@ -249,7 +251,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const wallet = plan.unit("fintual-wallet", [imports], async (y) => {
     const r = await runAtom(y, A.fintualWallet, o.dryRun ? "dry" : "apply");
     return r.result.inserted ?? 0;
-  });
+  }, 0);
 
   // Every hour: the bank's promotions page (a browser window of its own profile, behind the bank
   // sessions in the browser lock's queue, so it never delays the balance poll). Its failures are
@@ -257,7 +259,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const promos = plan.unit("santander-promos", [], async (y) => {
     const r = await runAtom(y, A.santanderPromos, o.dryRun ? "dry" : "run");
     return r.result.inserted ?? 0;
-  });
+  }, 0);
 
   await plan.finish();
 
