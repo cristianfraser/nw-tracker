@@ -21,6 +21,7 @@ const NYSE_CLOSED_YMD = new Set([
   "2024-12-25",
   // 2025
   "2025-01-01",
+  "2025-01-09", // the national day of mourning for President Carter (an extra closure)
   "2025-01-20",
   "2025-02-17",
   "2025-04-18",
