@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApiCall } from "../capture.js";
-import { cardOwesNothing, cardPairName, everyCardVisited, judgeCardCalls, otherCurrencyTab, statementCallCurrency, unlistedCardsWithDebt } from "./cards.js";
+import { cardOwesNothing, cardPairName, everyCardVisited, judgeCardCalls, unreadPairsWithDebt, otherCurrencyTab, statementCallCurrency, unlistedCardsWithDebt } from "./cards.js";
 import { TEXT } from "./routes.js";
 
 describe("otherCurrencyTab", () => {
@@ -105,9 +105,10 @@ const call = (account: string, currency: string, code: string, at = "2026-12-03T
 const cupos = {
   observedAt: "2026-12-03T20:00:00.000Z",
   rows: [
-    { NUMEROCONTRATO: "AAA", NUMEROPAN: "0000000000000001", MONTOUTILIZADO: "000000000012345600" },
-    { NUMEROCONTRATO: "BBB", NUMEROPAN: "0000000000000002", MONTOUTILIZADO: "000000000000000000" },
-    { NUMEROCONTRATO: "BBB", NUMEROPAN: "0000000000000002", MONTOUTILIZADO: "000000000000000000" },
+    { NUMEROCONTRATO: "AAA", NUMEROPAN: "0000000000000001", CODIGOMONEDA: "CLP", MONTOUTILIZADO: "000000000012345600" },
+    { NUMEROCONTRATO: "AAA", NUMEROPAN: "0000000000000001", CODIGOMONEDA: "USD", MONTOUTILIZADO: "000000000000001799" },
+    { NUMEROCONTRATO: "BBB", NUMEROPAN: "0000000000000002", CODIGOMONEDA: "CLP", MONTOUTILIZADO: "000000000000000000" },
+    { NUMEROCONTRATO: "BBB", NUMEROPAN: "0000000000000002", CODIGOMONEDA: "USD", MONTOUTILIZADO: "000000000000000000" },
   ],
 };
 
@@ -118,10 +119,23 @@ describe("judgeCardCalls", () => {
     expect(judged.newest.size).toBe(2);
   });
 
-  it("names the failed pair when its newest call failed, and only that pair", () => {
-    const judged = judgeCardCalls([call("AAA", "CLP", "00"), call("AAA", "USD", "00"), call("AAA", "USD", "16")]);
+  it("fails a pair only when none of its calls answered ok: a later failed repeat never undoes a good read", () => {
+    const judged = judgeCardCalls([call("AAA", "CLP", "00"), call("AAA", "USD", "16"), call("AAA", "CLP", "16")]);
+    expect(judged.newest.has("AAA|CLP")).toBe(true);
     expect(judged.failed).toMatchObject([{ account: "AAA", currency: "USD" }]);
     expect(judged.failed[0]!.message).toContain("16");
+  });
+});
+
+describe("unreadPairsWithDebt", () => {
+  it("names a pair the summary says owes money that no ok call read (the view drew no currency tab)", () => {
+    const read = new Set(["AAA|CLP"]);
+    expect(unreadPairsWithDebt(read, cupos)).toEqual([{ account: "AAA", currency: "USD" }]);
+  });
+
+  it("is empty once every owing pair was read, and ignores pairs at zero", () => {
+    expect(unreadPairsWithDebt(new Set(["AAA|CLP", "AAA|USD"]), cupos)).toEqual([]);
+    expect(unreadPairsWithDebt(new Set(), null)).toEqual([]);
   });
 });
 

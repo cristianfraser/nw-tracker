@@ -132,39 +132,62 @@ export function cardPairName(cupos: CardCupos | null, account: string | null, cu
 }
 
 export type CardCallsJudged = {
-  /** The newest call per (card, currency): the page repeats a call and the last one is what the view shows. */
+  /** The newest call per (card, currency) that answered ok: what each view shows. */
   newest: Map<string, ApiCall>;
-  /** The pairs whose newest call did not answer ok, with the bank's own words. */
+  /** Pairs with calls but none that answered ok, with the newest failure's words. */
   failed: { account: string | null; currency: string | null; message: string }[];
 };
 
+const pairKey = (account: string | null, currency: string | null): string => `${account ?? "?"}|${(currency ?? "?").toUpperCase()}`;
+
 /**
- * Judge the movements calls per (card, currency), by the newest call of each pair: an earlier
- * failed call that the page itself repeated successfully is no failure (2026-12-03: a first-call
- * `MQRC_Q_FULL` failed the whole step although the repeat answered).
+ * Judge the movements calls per (card, currency): a pair is read when ANY of its calls answered ok
+ * (the newest of those is what it shows). A repeat the page made, or a reread from a reopened view,
+ * can fail intermittently — one failure after a good read never fails the pair, and an earlier
+ * failed call a later one cleared is no failure (2026-12-03: a first-call `MQRC_Q_FULL` failed the
+ * whole step although the repeat answered).
  */
 export function judgeCardCalls(calls: readonly ApiCall[]): CardCallsJudged {
   const newest = new Map<string, ApiCall>();
+  const lastFailure = new Map<string, { account: string | null; currency: string | null; message: string }>();
   for (const call of calls) {
     const { account, currency } = cardCallPair(call);
-    newest.set(`${account ?? "?"}|${currency ?? "?"}`, call);
-  }
-  const failed: CardCallsJudged["failed"] = [];
-  for (const call of newest.values()) {
+    const key = pairKey(account, currency);
     try {
       assertApiOk(call.responseBody, ENDPOINT.cardMovements);
+      newest.set(key, call);
     } catch (err) {
-      failed.push({ ...cardCallPair(call), message: err instanceof Error ? err.message : String(err) });
+      lastFailure.set(key, { account, currency, message: err instanceof Error ? err.message : String(err) });
     }
   }
-  return { newest, failed };
+  return { newest, failed: [...lastFailure].filter(([key]) => !newest.has(key)).map(([, f]) => f) };
+}
+
+/**
+ * The (card, currency) pairs the bank's summary says owe money (`MONTOUTILIZADO` other than zero on
+ * that contract's row for the currency) that no ok call read. The summary's `CODIGOMONEDA` is the
+ * call's `Entrada.Moneda` («CLP» / «USD», checked against a stored capture). A card whose second
+ * currency view drew no tab never reads that side: this is what notices.
+ */
+export function unreadPairsWithDebt(readKeys: ReadonlySet<string>, cupos: CardCupos | null): { account: string; currency: string }[] {
+  if (!cupos) return [];
+  const out: { account: string; currency: string }[] = [];
+  for (const row of cupos.rows) {
+    const account = row.NUMEROCONTRATO ?? "";
+    const currency = (row.CODIGOMONEDA ?? "").trim().toUpperCase();
+    if (!account || !currency || !/[1-9]/.test(row.MONTOUTILIZADO ?? "")) continue;
+    if (!readKeys.has(pairKey(account, currency))) out.push({ account, currency });
+  }
+  return out;
 }
 
 /**
  * Whether the bank says a card owes nothing in every currency it lists (`MONTOUTILIZADO` zero on
  * every row of its contract, at least one row): its second currency tab has nothing to restate, so
- * the step does not click it. The pair is then «not read», never «read and empty» — the server
- * annuls nothing for a currency the listing does not prove (`feedMirrorCurrencies`).
+ * the step does not click it. The bank's own zero is then the evidence for that currency: with a
+ * close on record whose SALDO INICIAL is zero, the server proves it by the cupo identity
+ * (`feedMirrorCurrencies`) and the mirror judges it as an empty listing — never annulling what the
+ * app owes there, since its feed_drop needs the same cupo to agree (`feedDropAgreesWithBankCupo`).
  */
 export function cardOwesNothing(cupos: CardCupos | null, account: string | null): boolean {
   if (!cupos || !account) return false;
@@ -391,21 +414,27 @@ export async function fetchCardMovements(page: Page, recorder: Recorder): Promis
     throw new Error(`card movements: the carousel never listed ${unlisted.join(", ")}, which the bank says owe money`);
   }
 
-  // Judge per (card, currency) by the newest call; a failed pair is read once more by reopening the
-  // view (the page can draw no tabs after a failed call, so a tab click would find nothing).
+  // Judge per (card, currency); a pair that failed, or that owes money and was never read (its view
+  // drew no currency tab), is read once more by reopening the view (the page can draw no tabs after
+  // a failed call, so a tab click would find nothing). A pair already read is never put at risk:
+  // the judgement keeps its newest ok call whatever a reread does.
   let judged = judgeCardCalls(recorder.callsFor(ENDPOINT.cardMovements));
-  for (const bad of judged.failed) {
+  const owingUnread = () => unreadPairsWithDebt(new Set(judged.newest.keys()), collectCardCupos(recorder).cupos);
+  const toReread = new Map<string, { account: string | null; currency: string | null }>();
+  for (const f of judged.failed) toReread.set(pairKey(f.account, f.currency), f);
+  for (const p of owingUnread()) toReread.set(pairKey(p.account, p.currency), p);
+  for (const bad of toReread.values()) {
     const name = cardPairName(collectCardCupos(recorder).cupos, bad.account, bad.currency);
-    log(`${name}: ${bad.message} — reading it again from a reopened view`);
+    log(`${name}: not read${"message" in bad ? ` (${(bad as { message: string }).message})` : ""} — reading it again from a reopened view`);
     await recorder.context.run({ card: name.split(" ")[0]!, currency: bad.currency ?? "?", reread: "yes" }, () => rereadPair(page, recorder, bad.account, bad.currency));
   }
-  if (judged.failed.length > 0) judged = judgeCardCalls(recorder.callsFor(ENDPOINT.cardMovements));
-  if (judged.failed.length > 0) {
-    const cupos = collectCardCupos(recorder).cupos;
-    throw new Error(
-      `card movements: ${judged.failed.map((f) => `${cardPairName(cupos, f.account, f.currency)}: ${f.message}`).join("; ")}`
-    );
-  }
+  if (toReread.size > 0) judged = judgeCardCalls(recorder.callsFor(ENDPOINT.cardMovements));
+  const cuposNow = collectCardCupos(recorder).cupos;
+  const unread = [
+    ...judged.failed.map((f) => `${cardPairName(cuposNow, f.account, f.currency)}: ${f.message}`),
+    ...owingUnread().map((p) => `${cardPairName(cuposNow, p.account, p.currency)}: the bank says it owes money and its movements were never read`),
+  ];
+  if (unread.length > 0) throw new Error(`card movements: ${unread.join("; ")}`);
 
   const collected: CardSlide[] = [...judged.newest.values()].map((call, index) => {
     const entrada = pick(call.requestBody, "Entrada", "INPUT");
