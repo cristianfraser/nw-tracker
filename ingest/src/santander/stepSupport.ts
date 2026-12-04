@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
+import zlib from "node:zlib";
+import type { Recorder } from "../capture.js";
+import { maskTokens } from "../trace.js";
 import { log } from "../log.js";
 
 /** Playwright's wording when the page, context or browser process is gone (crash included). */
@@ -22,7 +25,7 @@ export function browserGoneError(page: Page, err: unknown): boolean {
  * error alone («element is not visible», 2026-10-02 checking movements) says nothing about what
  * the bank showed. Never throws: a diagnostic must not replace the step's own error.
  */
-export async function saveStepDiagnostics(page: Page, stepName: string, reason: string): Promise<void> {
+export async function saveStepDiagnostics(page: Page, stepName: string, reason: string, recorder?: Recorder): Promise<void> {
   try {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const base = path.join(ensureDir(path.join(resolveCfraserDir(), "scraper-diagnostics")), `santander-${stepName}-${stamp}`);
@@ -32,7 +35,12 @@ export async function saveStepDiagnostics(page: Page, stepName: string, reason: 
       .catch((err: unknown) => `(page unreadable: ${errorMessage(err)})`);
     fs.writeFileSync(`${base}.txt`, [`reason: ${reason}`, `url: ${page.url()}`, "", "--- page text ---", pageText, ""].join("\n"));
     await page.screenshot({ path: `${base}.png`, fullPage: true, timeout: 10_000 });
-    log(`  diagnostics: ${base}.png / .txt`);
+    // Every call of the run so far (request and response, redacted as recorded): names the failing
+    // call, which may be one the page made itself.
+    if (recorder) {
+      fs.writeFileSync(`${base}-calls.json.gz`, zlib.gzipSync(maskTokens(JSON.stringify(recorder.calls, null, 1))));
+    }
+    log(`  diagnostics: ${base}.png / .txt${recorder ? " / -calls.json.gz" : ""}`);
   } catch (err) {
     log(`  (step diagnostics failed: ${errorMessage(err)})`);
   }

@@ -6,6 +6,7 @@ import { launchBrowser, firstPage } from "../browser.js";
 import { Recorder, runStampNow } from "../capture.js";
 import { ensureDir, resolveMovementsDir } from "../paths.js";
 import { log } from "../log.js";
+import { withErrorContext } from "../trace.js";
 import { assertRunAllowed } from "../runGuard.js";
 import { assertValidSteps, shouldRunStep } from "../steps.js";
 import { setForceRefetch } from "../documentLedger.js";
@@ -45,10 +46,10 @@ export async function runRacional(opts: RunOptions): Promise<number> {
     await openHome(page, recorder);
 
     // The crawl cursor: read only back to the first row of the last read the server applied.
-    await step(results, "movements", opts.only, "movements", () =>
+    await step(recorder, results, "movements", opts.only, "movements", () =>
       openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null),
     );
-    await step(results, "positions", opts.only, "positions", () => openPositions(page, recorder));
+    await step(recorder, results, "positions", opts.only, "positions", () => openPositions(page, recorder));
   } finally {
     await context.close();
   }
@@ -78,10 +79,12 @@ export async function runRacional(opts: RunOptions): Promise<number> {
     path.join(outDir, `run-summary-${stamp}.json`),
     JSON.stringify({ stamp, bank: "racional", capture: opts.capture, results }, null, 2),
   );
+  recorder.trace?.finish({ ok: results.every((r) => r.ok), stamp, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
   return results.some((r) => !r.ok) ? 1 : 0;
 }
 
 async function step(
+  recorder: Recorder,
   results: StepResult[],
   name: string,
   only: string[],
@@ -89,10 +92,11 @@ async function step(
   run: () => Promise<string>,
 ): Promise<void> {
   if (!shouldRunStep(only, stepName)) return;
+  recorder.currentStep = stepName;
   try {
     results.push({ name, ok: true, detail: await run() });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = withErrorContext(err instanceof Error ? err.message : String(err), err);
     log(`✗ ${name}: ${detail}`);
     results.push({ name, ok: false, detail, stack: err instanceof Error ? err.stack : undefined });
   }

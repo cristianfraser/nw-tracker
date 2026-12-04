@@ -397,7 +397,7 @@ export async function fetchCardMovements(page: Page, recorder: Recorder): Promis
   for (const bad of judged.failed) {
     const name = cardPairName(collectCardCupos(recorder).cupos, bad.account, bad.currency);
     log(`${name}: ${bad.message} — reading it again from a reopened view`);
-    await rereadPair(page, recorder, bad.account, bad.currency);
+    await recorder.context.run({ card: name.split(" ")[0]!, currency: bad.currency ?? "?", reread: "yes" }, () => rereadPair(page, recorder, bad.account, bad.currency));
   }
   if (judged.failed.length > 0) judged = judgeCardCalls(recorder.callsFor(ENDPOINT.cardMovements));
   if (judged.failed.length > 0) {
@@ -609,17 +609,19 @@ async function fetchOtherCurrencyForCurrentCard(page: Page, recorder: Recorder, 
   if (!other) {
     throw new Error(`slide ${slide}: the movements call names currency ${JSON.stringify(currency)} — not CLP or USD`);
   }
-  const tab = await visibleCurrencyTab(page, other.label);
-  if (!tab) {
-    log(`slide ${slide}: no currency tabs — ${currency} only`);
-    return;
-  }
-  const before = recorder.callsFor(ENDPOINT.cardMovements).length;
-  await tab.click();
-  if (!(await waitForNewApiCalls(recorder, ENDPOINT.cardMovements, before, CURRENCY_TAB_WAIT_MS))) {
-    log(`slide ${slide}: ${other.name} tab produced no call (card may have no ${other.currency} side)`);
-  }
-  await recorder.screenshot(page, `card-unbilled-slide-${slide}-${other.currency.toLowerCase()}`);
+  await recorder.context.run({ card: cardPairName(collectCardCupos(recorder).cupos, account, other.currency).split(" ")[0]!, currency: other.currency, slide }, async () => {
+    const tab = await visibleCurrencyTab(page, other.label);
+    if (!tab) {
+      log(`slide ${slide}: no currency tabs — ${currency} only`);
+      return;
+    }
+    const before = recorder.callsFor(ENDPOINT.cardMovements).length;
+    await tab.click();
+    if (!(await waitForNewApiCalls(recorder, ENDPOINT.cardMovements, before, CURRENCY_TAB_WAIT_MS))) {
+      log(`slide ${slide}: ${other.name} tab produced no call (card may have no ${other.currency} side)`);
+    }
+    await recorder.screenshot(page, `card-unbilled-slide-${slide}-${other.currency.toLowerCase()}`);
+  });
 }
 
 /**

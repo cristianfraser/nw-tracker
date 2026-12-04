@@ -18,6 +18,7 @@ import { LOGIN_HOSTS } from "./routes.js";
 import { fetchCardMovements, fetchCardStatements } from "./cards.js";
 import { fetchCheckingMovements } from "./checking.js";
 import { fetchCheckingUsdMovements } from "./checkingUsd.js";
+import { withErrorContext } from "../trace.js";
 import { BROWSER_GONE_PATTERN, errorMessage, saveStepDiagnostics } from "./stepSupport.js";
 import { keepSessionAlive, type SessionKeepAlive } from "./sessionKeepAlive.js";
 import { statementsDueToday } from "./statementSchedule.js";
@@ -189,13 +190,19 @@ export async function runSantander(opts: RunOptions): Promise<number> {
           log(`session is no longer logged in before "${name}" — logging in again`);
           await login(session.page, recorder, config.rut, password);
         }
+        recorder.currentStep = stepName;
         const detail = await run(session.page);
+        await recorder.trace?.writeStepEnd(session.page, stepName, true);
         results.push({ name, ok: true, detail });
         return;
       } catch (err) {
-        const detail = errorMessage(err);
+        // The step context at the throw (card, currency) rides on the message, the diagnostics and the report.
+        const detail = withErrorContext(errorMessage(err), err);
         log(`✗ ${name}: ${detail}`);
-        if (!session.page.isClosed()) await saveStepDiagnostics(session.page, stepName, detail);
+        if (!session.page.isClosed()) {
+          await saveStepDiagnostics(session.page, stepName, detail, recorder);
+          await recorder.trace?.writeStepEnd(session.page, stepName, false);
+        }
         const stack = err instanceof Error ? err.stack : undefined;
         // A mid-run re-login the bank bounced is retried like a dead browser: in a fresh one.
         const bounced = err instanceof LoginBouncedError;
@@ -291,6 +298,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
   if (relaunches > 0) log(`  (browser relaunched ${relaunches}× after a crash)`);
   if (sessionExtensions > 0) log(`  (inactivity prompt answered ${sessionExtensions}×)`);
   const failed = results.filter((r) => !r.ok).length;
+  recorder.trace?.finish({ ok: failed === 0, stamp, relaunches, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
   // Persist the summary next to the captures: a step that failed is otherwise only visible in the
   // terminal scrollback, which is exactly what you no longer have when diagnosing a scheduled run.
   const summaryDir = recorder.captureDir ?? resolveMovementsDir("santander");

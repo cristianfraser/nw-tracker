@@ -5,6 +5,7 @@ import type { Page, Response } from "playwright-core";
 import { ensureDir, resolveCaptureDir } from "./paths.js";
 import type { BankName } from "./config.js";
 import { log } from "./log.js";
+import { pruneTraces, StepContext, TraceWriter, tracesEnabled } from "./trace.js";
 
 /** Santander's private-banking API host (Tibco) — most data calls the SPA makes go here. */
 export const API_HOST_FRAGMENT = "api-dsk.santander.cl";
@@ -50,6 +51,10 @@ export type ApiCall = {
   responseBody: unknown;
   /** When the response arrived (ISO) — the moment a snapshot endpoint's figures describe. */
   receivedAt: string;
+  /** The runner step that was active when the call landed (set by the step runner). */
+  step?: string;
+  /** The step context frames at that moment («card ·0001 › currency USD»). */
+  context?: string;
 };
 
 /**
@@ -65,6 +70,12 @@ export class Recorder {
   private secrets: string[] = [];
 
   private readonly hostFragments: readonly string[] | null;
+  /** What each scraper loop is doing now; read by the step boundary for errors and by the trace. */
+  readonly context = new StepContext();
+  /** The runner step in progress; calls recorded meanwhile carry it. */
+  currentStep: string | null = null;
+  /** Always-on trace of this run (null in tests or with `NW_TRACES=0`). */
+  readonly trace: TraceWriter | null;
 
   /**
    * @param hostFragments restrict recording to these API hosts (Santander's calls go to two).
@@ -79,6 +90,16 @@ export class Recorder {
   ) {
     this.dir = captureEnabled ? ensureDir(path.join(resolveCaptureDir(bank), runStamp)) : null;
     this.hostFragments = hostFragments === undefined ? null : typeof hostFragments === "string" ? [hostFragments] : hostFragments;
+    let trace: TraceWriter | null = null;
+    if (tracesEnabled()) {
+      try {
+        pruneTraces(bank);
+        trace = new TraceWriter(bank, runStamp);
+      } catch (err) {
+        log(`traces off (${err instanceof Error ? err.message.split("\n")[0] : String(err)})`);
+      }
+    }
+    this.trace = trace;
   }
 
   /** Whether a response from `url` is recorded under this recorder's host filter (no filter: every URL). */
@@ -145,8 +166,13 @@ export class Recorder {
     } catch {
       requestBody = response.request().postData() ?? null;
     }
-    const call: ApiCall = this.redact({ endpoint, url, status: response.status(), requestBody, responseBody, receivedAt });
+    const call: ApiCall = this.redact({
+      endpoint, url, status: response.status(), requestBody, responseBody, receivedAt,
+      ...(this.currentStep ? { step: this.currentStep } : {}),
+      ...(this.context.describe() ? { context: this.context.describe() } : {}),
+    });
     this.calls.push(call);
+    this.trace?.writeCall(call, safeFileLabel(endpoint), call.step ?? null, call.context ?? "");
     log(`api ${response.status()} ${safeFileLabel(endpoint)}`);
     if (!this.dir) return;
     this.seq += 1;
