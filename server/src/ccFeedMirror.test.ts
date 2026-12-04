@@ -4,7 +4,7 @@
  * only a row whose paired line arrived after the unlisted line counts for either.
  */
 import { describe, expect, it } from "vitest";
-import { classifyUnlistedLines } from "./ccFeedMirror.js";
+import { classifyUnlistedLines, feedMirrorCurrencies } from "./ccFeedMirror.js";
 import type { CcOpenBucketLine } from "./ccFeedCuotaPurchases.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 
@@ -84,5 +84,22 @@ describe("classifyUnlistedLines", () => {
   it("a row with no paired line is no candidate", () => {
     const [c] = classifyUnlistedLines([planted], [acquirer], order([]));
     expect(c!.kind).toBe("dropped");
+  });
+});
+
+describe("feedMirrorCurrencies: a (card, currency) the feed did not read", () => {
+  const close = { saldo_inicial: { clp: 100_000, usd: 0 } };
+
+  it("is not proved when its slide stated no SALDO INICIAL and the bank reported no cupo for it: nothing is annulled there", () => {
+    const proof = feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord: close, lines: [], bankUsed: { clp: 100_000 } });
+    expect(proof).toEqual({ clp: "saldo_inicial" });
+    expect(proof.usd).toBeUndefined();
+  });
+
+  it("is proved only by the bank's own zero cupo agreeing with the close", () => {
+    const proof = feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord: close, lines: [], bankUsed: { clp: 100_000, usd: 0 } });
+    expect(proof.usd).toBe("cupo_identity");
+    const off = feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord: close, lines: [], bankUsed: { clp: 100_000, usd: 5 } });
+    expect(off.usd).toBeUndefined();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { everyCardVisited, otherCurrencyTab, statementCallCurrency, unlistedCardsWithDebt } from "./cards.js";
+import type { ApiCall } from "../capture.js";
+import { cardOwesNothing, cardPairName, everyCardVisited, judgeCardCalls, otherCurrencyTab, statementCallCurrency, unlistedCardsWithDebt } from "./cards.js";
 import { TEXT } from "./routes.js";
 
 describe("otherCurrencyTab", () => {
@@ -89,5 +90,57 @@ describe("unlistedCardsWithDebt", () => {
 
   it("is empty without the summary — the stuck detection decides then", () => {
     expect(unlistedCardsWithDebt([], null)).toEqual([]);
+  });
+});
+
+const call = (account: string, currency: string, code: string, at = "2026-12-03T20:00:00.000Z"): ApiCall => ({
+  endpoint: "consultaUltimosMovimientos",
+  url: "https://example.invalid/consultaUltimosMovimientos",
+  status: 200,
+  requestBody: { Entrada: { Cuenta: account, Moneda: currency } },
+  responseBody: { METADATA: { STATUS: "0" }, DATA: { Informacion: { Codigo: code, Mensaje: code === "00" ? "" : "MQRC_Q_FULL" }, MatrizMovimientos: [] } },
+  receivedAt: at,
+});
+
+const cupos = {
+  observedAt: "2026-12-03T20:00:00.000Z",
+  rows: [
+    { NUMEROCONTRATO: "AAA", NUMEROPAN: "0000000000000001", MONTOUTILIZADO: "000000000012345600" },
+    { NUMEROCONTRATO: "BBB", NUMEROPAN: "0000000000000002", MONTOUTILIZADO: "000000000000000000" },
+    { NUMEROCONTRATO: "BBB", NUMEROPAN: "0000000000000002", MONTOUTILIZADO: "000000000000000000" },
+  ],
+};
+
+describe("judgeCardCalls", () => {
+  it("judges each (card, currency) by its newest call: a repeat that answered ok clears an earlier failure", () => {
+    const judged = judgeCardCalls([call("AAA", "CLP", "16"), call("AAA", "USD", "00"), call("AAA", "CLP", "00")]);
+    expect(judged.failed).toEqual([]);
+    expect(judged.newest.size).toBe(2);
+  });
+
+  it("names the failed pair when its newest call failed, and only that pair", () => {
+    const judged = judgeCardCalls([call("AAA", "CLP", "00"), call("AAA", "USD", "00"), call("AAA", "USD", "16")]);
+    expect(judged.failed).toMatchObject([{ account: "AAA", currency: "USD" }]);
+    expect(judged.failed[0]!.message).toContain("16");
+  });
+});
+
+describe("cardPairName", () => {
+  it("prints the plastic's last four and the currency, never the contract", () => {
+    expect(cardPairName(cupos, "AAA", "usd")).toBe("·0001 USD");
+    expect(cardPairName(null, "AAA12345", "CLP")).toBe("·2345 CLP");
+  });
+});
+
+describe("cardOwesNothing", () => {
+  it("is true only for a card whose every listed row is zero", () => {
+    expect(cardOwesNothing(cupos, "BBB")).toBe(true);
+    expect(cardOwesNothing(cupos, "AAA")).toBe(false);
+  });
+
+  it("is false without a summary, an unknown card or a missing contract", () => {
+    expect(cardOwesNothing(null, "BBB")).toBe(false);
+    expect(cardOwesNothing(cupos, "ZZZ")).toBe(false);
+    expect(cardOwesNothing(cupos, null)).toBe(false);
   });
 });

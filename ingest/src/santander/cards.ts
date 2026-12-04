@@ -118,6 +118,60 @@ export function unlistedCardsWithDebt(visited: Iterable<string | null>, cupos: C
   return [...unlisted.values()];
 }
 
+/** The card and currency one movements call asked for (`Entrada.Cuenta`, `Entrada.Moneda`). */
+export function cardCallPair(call: ApiCall): { account: string | null; currency: string | null } {
+  const entrada = pick(call.requestBody, "Entrada", "INPUT");
+  return { account: pickString(entrada, "Cuenta"), currency: pickString(entrada, "Moneda") };
+}
+
+/** «·1234 USD»: a card by its plastic's last four (the summary's `NUMEROPAN`) and a currency, never the contract number. */
+export function cardPairName(cupos: CardCupos | null, account: string | null, currency: string | null): string {
+  const row = cupos?.rows.find((r) => r.NUMEROCONTRATO === account);
+  const plastic = (row?.NUMEROPAN ?? "").slice(-4) || (account ?? "????").slice(-4);
+  return `·${plastic} ${(currency ?? "?").toUpperCase()}`;
+}
+
+export type CardCallsJudged = {
+  /** The newest call per (card, currency): the page repeats a call and the last one is what the view shows. */
+  newest: Map<string, ApiCall>;
+  /** The pairs whose newest call did not answer ok, with the bank's own words. */
+  failed: { account: string | null; currency: string | null; message: string }[];
+};
+
+/**
+ * Judge the movements calls per (card, currency), by the newest call of each pair: an earlier
+ * failed call that the page itself repeated successfully is no failure (2026-12-03: a first-call
+ * `MQRC_Q_FULL` failed the whole step although the repeat answered).
+ */
+export function judgeCardCalls(calls: readonly ApiCall[]): CardCallsJudged {
+  const newest = new Map<string, ApiCall>();
+  for (const call of calls) {
+    const { account, currency } = cardCallPair(call);
+    newest.set(`${account ?? "?"}|${currency ?? "?"}`, call);
+  }
+  const failed: CardCallsJudged["failed"] = [];
+  for (const call of newest.values()) {
+    try {
+      assertApiOk(call.responseBody, ENDPOINT.cardMovements);
+    } catch (err) {
+      failed.push({ ...cardCallPair(call), message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return { newest, failed };
+}
+
+/**
+ * Whether the bank says a card owes nothing in every currency it lists (`MONTOUTILIZADO` zero on
+ * every row of its contract, at least one row): its second currency tab has nothing to restate, so
+ * the step does not click it. The pair is then «not read», never «read and empty» — the server
+ * annuls nothing for a currency the listing does not prove (`feedMirrorCurrencies`).
+ */
+export function cardOwesNothing(cupos: CardCupos | null, account: string | null): boolean {
+  if (!cupos || !account) return false;
+  const rows = cupos.rows.filter((r) => r.NUMEROCONTRATO === account);
+  return rows.length > 0 && rows.every((r) => !/[1-9]/.test(r.MONTOUTILIZADO ?? ""));
+}
+
 export type CardSlide = {
   index: number;
   /** From the request body (`Entrada.Moneda`): "CLP" or "USD". */
@@ -337,8 +391,23 @@ export async function fetchCardMovements(page: Page, recorder: Recorder): Promis
     throw new Error(`card movements: the carousel never listed ${unlisted.join(", ")}, which the bank says owe money`);
   }
 
-  const collected: CardSlide[] = recorder.callsFor(ENDPOINT.cardMovements).map((call, index) => {
-    assertApiOk(call.responseBody, ENDPOINT.cardMovements);
+  // Judge per (card, currency) by the newest call; a failed pair is read once more by reopening the
+  // view (the page can draw no tabs after a failed call, so a tab click would find nothing).
+  let judged = judgeCardCalls(recorder.callsFor(ENDPOINT.cardMovements));
+  for (const bad of judged.failed) {
+    const name = cardPairName(collectCardCupos(recorder).cupos, bad.account, bad.currency);
+    log(`${name}: ${bad.message} — reading it again from a reopened view`);
+    await rereadPair(page, recorder, bad.account, bad.currency);
+  }
+  if (judged.failed.length > 0) judged = judgeCardCalls(recorder.callsFor(ENDPOINT.cardMovements));
+  if (judged.failed.length > 0) {
+    const cupos = collectCardCupos(recorder).cupos;
+    throw new Error(
+      `card movements: ${judged.failed.map((f) => `${cardPairName(cupos, f.account, f.currency)}: ${f.message}`).join("; ")}`
+    );
+  }
+
+  const collected: CardSlide[] = [...judged.newest.values()].map((call, index) => {
     const entrada = pick(call.requestBody, "Entrada", "INPUT");
     const data = pick(call.responseBody, "DATA");
     const matrix = pick(data, "MatrizMovimientos");
@@ -352,15 +421,11 @@ export async function fetchCardMovements(page: Page, recorder: Recorder): Promis
     };
   });
 
-  // One entry per (account, currency): alternating the tabs visits each exactly once, so this is a
-  // safety net («collapsed 0» is the expected log) — a duplicate slide would double-count on import.
   const byAccountCurrency = new Map<string, CardSlide>();
   for (const slide of collected) {
     byAccountCurrency.set(`${slide.account ?? "?"}|${slide.currency ?? "?"}`, slide);
   }
   const slides = [...byAccountCurrency.values()].map((slide, index) => ({ ...slide, index }));
-  const dropped = collected.length - slides.length;
-  if (dropped > 0) log(`collapsed ${dropped} duplicate currency re-fetches`);
 
   for (const slide of slides) {
     log(`slide ${slide.index}: ${slide.currency ?? "?"} · ${slide.rows.length} movements`);
@@ -536,6 +601,11 @@ async function fetchOtherCurrencyForCurrentCard(page: Page, recorder: Recorder, 
   const latest = recorder.callsFor(ENDPOINT.cardMovements).at(-1);
   const currency = pickString(pick(latest?.requestBody, "Entrada", "INPUT"), "Moneda");
   const other = otherCurrencyTab(currency);
+  const account = pickString(pick(latest?.requestBody, "Entrada", "INPUT"), "Cuenta");
+  if (cardOwesNothing(collectCardCupos(recorder).cupos, account)) {
+    log(`slide ${slide}: the bank says ${cardPairName(collectCardCupos(recorder).cupos, account, currency)}'s card owes nothing — other currency not read`);
+    return;
+  }
   if (!other) {
     throw new Error(`slide ${slide}: the movements call names currency ${JSON.stringify(currency)} — not CLP or USD`);
   }
@@ -550,6 +620,35 @@ async function fetchOtherCurrencyForCurrentCard(page: Page, recorder: Recorder, 
     log(`slide ${slide}: ${other.name} tab produced no call (card may have no ${other.currency} side)`);
   }
   await recorder.screenshot(page, `card-unbilled-slide-${slide}-${other.currency.toLowerCase()}`);
+}
+
+/**
+ * Read one (card, currency) again from a reopened view: open the unbilled route, swipe to the card,
+ * pick the currency's tab when the view opened on the other one. The new call is the pair's newest;
+ * whether it answered ok is judged by the caller.
+ */
+async function rereadPair(page: Page, recorder: Recorder, account: string | null, currency: string | null): Promise<void> {
+  const baseline = recorder.callsFor(ENDPOINT.cardMovements).length;
+  await openRoute(page, ROUTE.cardUnbilled);
+  if (!(await waitForNewApiCalls(recorder, ENDPOINT.cardMovements, baseline))) {
+    throw new Error(`card movements: no ${ENDPOINT.cardMovements} call after reopening the unbilled view`);
+  }
+  for (let slide = 0; slide < MAX_SLIDES; slide++) {
+    const latest = recorder.callsFor(ENDPOINT.cardMovements).at(-1);
+    if (latest && cardCallPair(latest).account === account) break;
+    const before = recorder.callsFor(ENDPOINT.cardMovements).length;
+    if ((await advanceCarousel(page, recorder, ENDPOINT.cardMovements, before)) !== "moved") break;
+  }
+  const latest = recorder.callsFor(ENDPOINT.cardMovements).at(-1);
+  if (!latest || cardCallPair(latest).account !== account) return;
+  const have = cardCallPair(latest).currency;
+  if (have?.toUpperCase() === currency?.toUpperCase()) return;
+  const tab = currency ? CURRENCY_TABS[currency.toUpperCase() as "CLP" | "USD"] : undefined; // convention-ok: Santander's card page has a Pesos and a Dólares tab only
+  const target = tab ? await visibleCurrencyTab(page, tab.label) : null;
+  if (!target) return;
+  const before = recorder.callsFor(ENDPOINT.cardMovements).length;
+  await target.click();
+  await waitForNewApiCalls(recorder, ENDPOINT.cardMovements, before, CURRENCY_TAB_WAIT_MS);
 }
 
 /** Parse "Pagar hasta: 10/MM/YYYY" into the YYYY-MM facturación it settles (month − 1). */
