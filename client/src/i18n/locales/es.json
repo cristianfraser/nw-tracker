@@ -1096,6 +1096,16 @@
       "todayIs": "hoy: {{kind}}",
       "factPublisher": "Publicación"
     },
+    "catalog": {
+      "title": "Qué ejecutan las consultas",
+      "never": "sin registro",
+      "lastRun": "Última ejecución",
+      "lastOk": "Último éxito",
+      "waitsFor": "Espera a",
+      "noSteps": "Aún sin pasos registrados",
+      "ok": "ok",
+      "failed": "falló"
+    },
     "ingestRunsTitle": "Consultas diarias y horarias",
     "pipeline": {
       "stages": {

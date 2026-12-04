@@ -519,6 +519,15 @@ export function useIngestRunsStatus() {
   });
 }
 
+/** What the polls run: units with their last run and last success. Refreshed with the runs. */
+export function useIngestCatalog() {
+  return useQuery({
+    queryKey: queryKeys.ingestCatalog(),
+    queryFn: () => api.ingestCatalog(),
+    refetchInterval: 60_000,
+  });
+}
+
 /** One run laid out as a pipeline (mounted only while its pane is open). A finished run never changes. */
 export function useIngestRunPipeline(id: number, status: string) {
   const queryKey = queryKeys.ingestRunPipeline(id, status);

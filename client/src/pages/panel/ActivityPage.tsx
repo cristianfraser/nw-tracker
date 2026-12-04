@@ -2,10 +2,12 @@ import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AttentionPanel } from "../../components/messages/AttentionPanel";
 import { MessageList } from "../../components/messages/MessageList";
+import { IngestCatalogPanel } from "../../components/sync/IngestCatalogPanel";
 import { IngestRunsPanel } from "../../components/sync/IngestRunsPanel";
 import { JobQueuePanel } from "../../components/sync/JobQueuePanel";
 import { SyncLogStatusPanel } from "../../components/sync/SyncLogStatusPanel";
 import {
+  useIngestCatalog,
   useIngestRunsStatus,
   useJobQueue,
   useMessagesAttention,
@@ -33,6 +35,7 @@ export function ActivityPage() {
     error: ingestRunsError,
     isPending: ingestRunsPending,
   } = useIngestRunsStatus();
+  const { data: catalog, error: catalogError, isPending: catalogPending } = useIngestCatalog();
   const { data: jobQueue, error: jobQueueError, isPending: jobQueuePending } = useJobQueue();
 
   // A failed background refetch (these poll) keeps the data on screen (`queryLoadError`).
@@ -41,6 +44,7 @@ export function ActivityPage() {
     queryLoadError({ data: other, error: otherError }),
     queryLoadError({ data: syncStatus, error: syncStatusError }),
     queryLoadError({ data: ingestRuns, error: ingestRunsError }),
+    queryLoadError({ data: catalog, error: catalogError }),
     queryLoadError({ data: jobQueue, error: jobQueueError }),
   ];
   const firstError = loadErrors.find((e) => e instanceof Error);
@@ -66,6 +70,11 @@ export function ActivityPage() {
         <IngestRunsPanel status={ingestRuns} loading={ingestRunsPending} />
         <h3>{t("importSync.jobs.title")}</h3>
         <JobQueuePanel queue={jobQueue} loading={jobQueuePending} />
+      </PageGridTile>
+
+      <PageGridTile id="ingest-catalog">
+        <h2 className="flow-section-title">{t("importSync.catalog.title")}</h2>
+        <IngestCatalogPanel catalog={catalog} loading={catalogPending} />
       </PageGridTile>
 
       <PageGridTile id="other-activity">

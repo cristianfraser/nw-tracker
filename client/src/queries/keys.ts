@@ -110,6 +110,7 @@ export const queryKeys = {
   /** One run's pipeline; keyed by its status too, so a run that finishes is fetched again. */
   /** One run's pipeline, per status: held across the run's status change (in flight → finished). */
   ingestRunPipeline: (id: number, status: string) => withEntity(["ingestRunPipeline", id, status] as const, 2),
+  ingestCatalog: () => ["ingestCatalog"] as const,
   jobQueue: () => ["jobQueue"] as const,
   liveQuotesStamp: () => ["liveQuotesStamp"] as const,
   importSyncDocumentCoverage: () => ["importSyncDocumentCoverage"] as const,

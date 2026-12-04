@@ -300,6 +300,37 @@ export interface IngestRunPipelineResponse {
   annotations: IngestRunPipelineAnnotation[];
 }
 
+/** What a unit or step did in one run: when, whether it passed and how long it took. */
+export interface IngestCatalogOccurrence {
+  run_id: number;
+  at: string;
+  ok: boolean;
+  seconds: number | null;
+}
+
+/** One step (atom) of a unit, as the stored runs name it, with its latest run and latest pass. */
+export interface IngestCatalogStep {
+  label: string;
+  last: IngestCatalogOccurrence | null;
+  last_ok: IngestCatalogOccurrence | null;
+}
+
+/** One unit of a poll: the declared table's entry plus what the stored runs say of it. */
+export interface IngestCatalogUnit {
+  id: string;
+  label: string;
+  stage: string;
+  after: string[];
+  last: IngestCatalogOccurrence | null;
+  last_ok: IngestCatalogOccurrence | null;
+  steps: IngestCatalogStep[];
+}
+
+/** `GET /api/import-sync/ingest-catalog`: both polls' units with their last run and last success. */
+export interface IngestCatalogResponse {
+  polls: { kind: IngestRunKind; units: IngestCatalogUnit[] }[];
+}
+
 /** `GET /api/import-sync/ingest-runs`: the run in flight, the latest run of each kind and its next slot. */
 export interface IngestRunsStatusResponse {
   scheduler_enabled: boolean;

@@ -1096,6 +1096,16 @@
       "todayIs": "{{kind}} today",
       "factPublisher": "Publisher"
     },
+    "catalog": {
+      "title": "What the polls run",
+      "never": "never recorded",
+      "lastRun": "Last run",
+      "lastOk": "Last pass",
+      "waitsFor": "Waits for",
+      "noSteps": "No step recorded yet",
+      "ok": "passed",
+      "failed": "failed"
+    },
     "ingestRunsTitle": "Daily and hourly polls",
     "pipeline": {
       "stages": {

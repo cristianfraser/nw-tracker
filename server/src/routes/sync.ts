@@ -49,7 +49,8 @@ import {
 import { lastSyncRunAt } from "../syncRunLog.js";
 import { getGlobalSyncSchedulerSnapshot, notifyGlobalSyncScheduler } from "../globalSyncScheduler.js";
 import type { IngestRunKind } from "nw-tracker-contracts";
-import { inFlightIngestRun, ingestRunById, latestStartedIngestRun, type IngestRunRow } from "../ingestRuns.js";
+import { inFlightIngestRun, ingestRunById, latestStartedIngestRun, listRecordedIngestRuns, type IngestRunRow } from "../ingestRuns.js";
+import { buildIngestCatalog, CATALOG_RUN_LOOKBACK } from "../ingestCatalog.js";
 import { buildIngestRunPipeline, ingestRunSummary } from "../ingestRunPipeline.js";
 import { ingestSchedulerEnabled, startManualIngestRun } from "../ingestRunScheduler.js";
 import { nextIngestSlotsAfter } from "../ingestRunPolicy.js";
@@ -116,6 +117,16 @@ app.post("/api/sync/force-stale", writeHandler((req, res) => {
 
 app.get("/api/import-sync/ingest-runs", (_req, res) => {
   res.json(ingestRunsStatusPayload(new Date()));
+});
+
+// What the polls run: every unit with its steps, last run and last success (read-only).
+app.get("/api/import-sync/ingest-catalog", (_req, res) => {
+  res.json(
+    buildIngestCatalog({
+      nightly: listRecordedIngestRuns("nightly", CATALOG_RUN_LOOKBACK),
+      hourly: listRecordedIngestRuns("hourly", CATALOG_RUN_LOOKBACK),
+    })
+  );
 });
 
 // One run laid out as a pipeline (the Activity page's run view): its units by stage, their steps and status.

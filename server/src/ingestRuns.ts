@@ -375,6 +375,16 @@ export function listRecentIngestRuns(limit = 50): IngestRunRow[] {
   return db.prepare(`SELECT * FROM ingest_runs ORDER BY slot_at DESC, id DESC LIMIT ?`).all(limit) as IngestRunRow[];
 }
 
+/** The latest recorded runs of `kind` (reported or written off, never a dry run), newest first. */
+export function listRecordedIngestRuns(kind: IngestRunKind, limit: number): IngestRunRow[] {
+  return db
+    .prepare(
+      `SELECT * FROM ingest_runs WHERE kind = ? AND recorded_at IS NOT NULL AND status IN ('done', 'failed')
+       ORDER BY recorded_at DESC, id DESC LIMIT ?`
+    )
+    .all(kind, limit) as IngestRunRow[];
+}
+
 /** The latest run of `kind` that was started (requested, finished or written off) — not a skipped slot. */
 export function latestStartedIngestRun(kind: IngestRunKind): IngestRunRow | null {
   return (

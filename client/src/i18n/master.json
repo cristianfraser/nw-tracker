@@ -3307,6 +3307,40 @@
         "es": "Publicación"
       }
     },
+    "catalog": {
+      "title": {
+        "en": "What the polls run",
+        "es": "Qué ejecutan las consultas"
+      },
+      "never": {
+        "en": "never recorded",
+        "es": "sin registro"
+      },
+      "lastRun": {
+        "en": "Last run",
+        "es": "Última ejecución"
+      },
+      "lastOk": {
+        "en": "Last pass",
+        "es": "Último éxito"
+      },
+      "waitsFor": {
+        "en": "Waits for",
+        "es": "Espera a"
+      },
+      "noSteps": {
+        "en": "No step recorded yet",
+        "es": "Aún sin pasos registrados"
+      },
+      "ok": {
+        "en": "passed",
+        "es": "ok"
+      },
+      "failed": {
+        "en": "failed",
+        "es": "falló"
+      }
+    },
     "ingestRunsTitle": {
       "en": "Daily and hourly polls",
       "es": "Consultas diarias y horarias"

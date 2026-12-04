@@ -82,7 +82,7 @@ function unitShowsDuration(unit: IngestRunPipelineUnit): boolean {
   return unit.status !== "blocked" && unit.status !== "skipped" && unit.status !== "pending" && unit.status !== "running";
 }
 
-function formatDuration(t: TFunction, seconds: number | null): string {
+export function formatDuration(t: TFunction, seconds: number | null): string {
   if (seconds == null) return "";
   const total = Math.round(seconds);
   const n = (v: number) => formatGroupedDecimal(v, 0);
