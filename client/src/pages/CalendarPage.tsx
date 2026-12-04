@@ -219,7 +219,7 @@ function DayRow({
   return (
     <li
       id={dayRowId(day.date)}
-      className={cn(styles.day, !day.bank_day && styles.offDay, day.date === today && styles.today, lit && styles.dayLit)}
+      className={cn(styles.day, !day.bank_day && styles.offDay, day.date === today && styles.today, day.date < today && styles.pastDay, lit && styles.dayLit)}
       onMouseEnter={() => onLit(day.date)}
       onMouseLeave={() => onLit(null)}
     >

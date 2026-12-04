@@ -408,9 +408,31 @@ button.cell {
   color: var(--accent);
 }
 
+/* A past day: dimmed, tighter and in a smaller type than the days ahead. */
+.pastDay {
+  padding: 0.15rem 0;
+  font-size: var(--font-size-card-meta);
+  opacity: 0.6;
+}
+
+.pastDay .event {
+  min-height: 0;
+  gap: 0.5rem;
+}
+
+.pastDay .kind,
+.pastDay .weekday,
+.pastDay .when {
+  font-size: var(--font-size-card-meta-sm);
+}
+
 /* The day whose cell is hovered or focused, and the reverse. */
 .dayLit {
   background: var(--surface2);
+}
+
+.pastDay.dayLit {
+  opacity: 1;
 }
 
 /* An event: kind | name and detail | amount; the name wraps, never widens the page. */
