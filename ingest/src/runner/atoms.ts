@@ -297,6 +297,8 @@ export const ATOMS = {
    * (docs/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
    */
   santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, "Santander promotions")),
+  /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
+  holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
   /** Extra argument after the form's: `--unless-read=<period>`. */
   bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
     run: form(DAILY, "fetch Buk payslips"),

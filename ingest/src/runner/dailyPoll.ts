@@ -285,6 +285,12 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     }
   });
 
+  // 5d. The holiday calendars (library read at most once a week, the reference check once a month):
+  // no browser, no dependency; its own failure is badged like any step.
+  unit("holiday-calendars", [], async (y) => {
+    await runAtom(y, A.holidayCalendars, o.dryRun ? "dry" : "run");
+  });
+
   // 6. Closing, once everything else settled: the statement JSON cross-check, and the
   // facturaciones no PDF owns.
   unit("statement-json", [...all], async (y) => {

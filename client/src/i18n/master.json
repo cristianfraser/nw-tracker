@@ -2273,6 +2273,46 @@
         "en": "Election day",
         "es": "Elecciones"
       },
+      "us_mlk_day": {
+        "en": "Martin Luther King Jr. Day",
+        "es": "Día de Martin Luther King Jr."
+      },
+      "us_washingtons_birthday": {
+        "en": "Washington's Birthday",
+        "es": "Cumpleaños de Washington"
+      },
+      "us_memorial_day": {
+        "en": "Memorial Day",
+        "es": "Día de los Caídos"
+      },
+      "us_juneteenth": {
+        "en": "Juneteenth",
+        "es": "Juneteenth"
+      },
+      "us_independence_day": {
+        "en": "Independence Day (US)",
+        "es": "Día de la Independencia (EE. UU.)"
+      },
+      "us_labor_day": {
+        "en": "Labor Day (US)",
+        "es": "Día del Trabajo (EE. UU.)"
+      },
+      "us_thanksgiving": {
+        "en": "Thanksgiving",
+        "es": "Acción de Gracias"
+      },
+      "us_bush_mourning": {
+        "en": "Day of mourning for President Bush",
+        "es": "Duelo nacional por el presidente Bush"
+      },
+      "us_carter_mourning": {
+        "en": "Day of mourning for President Carter",
+        "es": "Duelo nacional por el presidente Carter"
+      },
+      "census_day": {
+        "en": "Census day",
+        "es": "Censo"
+      },
       "bank_holiday": {
         "en": "Bank holiday",
         "es": "Feriado bancario"

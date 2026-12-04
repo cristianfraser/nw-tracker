@@ -232,6 +232,12 @@ and its own vendored packages in `python/.pdf_deps/` (gitignored):
 pip3 install --target python/.pdf_deps pypdf typing_extensions pymupdf
 ```
 
+The holiday calendars (`python/holiday_calendars.py`) need Python 3.10+ and their own vendored library:
+
+```
+python3.13 -m pip install --target python/.holidays_deps "holidays>=0.110"
+```
+
 The card statement parser takes a statement's issuer from its card group (the filed path's card)
 or, for an upload, from `CC_PARSE_ISSUER` (the account's issuer), never from the PDF's text.
 

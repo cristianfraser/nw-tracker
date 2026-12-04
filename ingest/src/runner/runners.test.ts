@@ -84,6 +84,7 @@ describe("runDailyPoll", () => {
       "import:fintual-acciones --apply",
       "import:fintual-wallet --apply",
       "import:racional-emails --apply",
+      "fetch:holiday-calendars",
       "import:santander-statements --apply",
     ]);
     expect(x.steps.map((s) => s.label)).toEqual(
@@ -107,10 +108,11 @@ describe("runDailyPoll", () => {
   it("fetches Racional only when the e-mail check named it, and keeps going after a failure", async () => {
     const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } }, ["fetch:santander"]);
     const result = await runDailyPoll(x, NIGHTLY);
-    expect(calls.slice(-4)).toEqual([
+    expect(calls.slice(-5)).toEqual([
       "import:racional-emails --apply",
       "fetch:racional",
       "import:racional-movements --apply",
+      "fetch:holiday-calendars",
       "import:santander-statements --apply",
     ]);
     expect(result.santander).toEqual({ mode: "nightly", outcome: "failed", note: null });

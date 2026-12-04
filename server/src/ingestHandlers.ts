@@ -41,6 +41,7 @@ import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js"
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
 import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
+import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
 import { applyUtilityBills } from "./utilityBillsApply.js";
 import {
   applyCardUnbilledMovements,
@@ -218,6 +219,7 @@ const HANDLERS: IngestHandlerMap = {
   "purchase.shipments": { apply: ({ payload, envelope }) => applyPurchaseShipments(payload, envelope.source.ref) },
   "shipment.tracking": { apply: ({ payload }) => ({ details: applyShipmentTracking(payload) }) },
   "card.promotions": { apply: ({ payload }) => ({ details: applyCardPromotions(payload) }) },
+  "calendar.holidays": { apply: ({ payload }) => ({ details: applyHolidayCalendars(payload) }) },
   "card.unbilled_movements": {
     apply: ({ payload, envelope }) => ({ details: cardUnbilledDetails(applyCardUnbilledMovements(payload, envelope.source.ref)) }),
   },

@@ -1,6 +1,6 @@
+import { HOLIDAY_KEYS } from "nw-tracker-contracts";
 import { lastChileBankDayOfMonth } from "./checkingCartolaMonthBounds.js";
 import { db } from "./db.js";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   chileHolidaysCoveredThroughYear,
@@ -51,8 +51,7 @@ describe("the holiday tables", () => {
   });
 
   it("name every stored holiday with a key the client has a name for", () => {
-    const { keys } = JSON.parse(readFileSync(new URL("../contracts/data/holidayKeys.json", import.meta.url), "utf-8")) as { keys: string[] };
     const stored = (db.prepare(`SELECT DISTINCT key FROM holidays`).all() as { key: string }[]).map((r) => r.key);
-    expect(stored.filter((k) => !keys.includes(k))).toEqual([]);
+    expect(stored.filter((k) => !HOLIDAY_KEYS.includes(k))).toEqual([]);
   });
 });

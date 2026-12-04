@@ -1,0 +1,10 @@
+{
+  "note": "Chile's election days are feriados (Ley 18.700) and the holidays library lists none. Servel sets them about a year ahead; the only hand-kept holiday data. Merged by python/holiday_calendars.py. Dates up to 2025-12 are those the app already held; 2028-2029 from feriados.cl (2028 runoff unconfirmed, left out).",
+  "days": [
+    { "date": "2025-11-16", "key": "election_day" },
+    { "date": "2025-12-14", "key": "election_day" },
+    { "date": "2028-07-09", "key": "primary_election_day" },
+    { "date": "2028-10-29", "key": "election_day" },
+    { "date": "2029-11-18", "key": "election_day" }
+  ]
+}
