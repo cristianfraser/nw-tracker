@@ -121,8 +121,9 @@
   opacity: 0.85;
 }
 
-/* Money in: a small arrow pointing down and right (the movement rows' direction icon), in the text colour. */
+/* Money in: a small arrow pointing down and right (the movement rows' direction icon), green like money in elsewhere. */
 .tickIncoming {
+  color: var(--positive);
   width: 9px;
   height: 9px;
   margin-left: -4.5px;
