@@ -246,6 +246,18 @@ export type CardUnbilledMovementsApplyDetails = {
       fault: boolean;
     }[];
     /**
+     * Currencies whose dropped purchases were kept (not annulled) because the same session's bank
+     * cupo still counts them: the listing was short. Absent from an older server.
+     */
+    listing_short?: {
+      currency: string;
+      unpaired_lines: number;
+      unpaired_amount: number;
+      bank_used: number;
+      app_owed: number;
+      residual_ref: number;
+    }[];
+    /**
      * Merges a card-line write of this listing refused (they would put two cuota plans on one flow):
      * the lines stay as they were. Absent from an older server.
      */

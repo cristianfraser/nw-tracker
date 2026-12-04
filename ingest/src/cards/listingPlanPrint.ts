@@ -40,6 +40,11 @@ export function listingPlanLines(card: CardDetails): string[] {
     const target = r.kind === "fold_onto_plan" ? `plan ${r.to_plan_id}` : `line ${r.to_line_id}`;
     out.push(`MERGE REFUSED: line ${r.from_line_id} into ${target} would unite cuota plans ${r.plan_ids.join(", ")} — both stay`);
   }
+  for (const s of card.listing_short ?? []) {
+    out.push(
+      `${s.currency.toUpperCase()}: listing short — ${s.unpaired_lines} unpaired line(s) (${s.unpaired_amount}) kept: the bank's cupo (${s.bank_used}) still counts them (app ${s.app_owed})`
+    );
+  }
   for (const c of card.cupo_identity ?? []) {
     const ccy = c.currency.toUpperCase();
     const terms = `facturado ${c.facturado} + cuotas ${c.cuotas_por_facturar} + listed ${c.listed} vs bank ${c.bank_used}`;

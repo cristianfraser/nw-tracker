@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
-import { cupoGapReference, planCupoGap } from "./ccAnnulmentCupoGap.js";
+import { cupoGapReference, feedDropAgreesWithBankCupo, planCupoGap } from "./ccAnnulmentCupoGap.js";
 import {
   annulUnlistedLines,
   bucketLineAnnullableGiven,
@@ -290,6 +290,45 @@ describe("planCupoGap", () => {
     expect([...annulledOwedAtYmd(accountId, "2026-09-10")]).toEqual([["clp", 71_300]]);
     expect(annulledOwedAtYmd(accountId, "2026-09-20").size).toBe(0);
     expect(annulledOwedAtYmd(accountId, "2026-09-22").size).toBe(0);
+  });
+
+  describe("feedDropAgreesWithBankCupo", () => {
+    const lines = (ids: number[]) => listOpenBucketLines(accountId).filter((l) => ids.includes(l.id));
+    const check = (bankUsed: number, ids: number[]) =>
+      feedDropAgreesWithBankCupo(accountId, { currency: "clp", bankUsed, observedAt: OBSERVED, lines: lines(ids) });
+
+    it("does not agree when the bank's cupo still counts the dropped line (a short listing)", () => {
+      august();
+      september();
+      verdict("2026-09-19T12:00:00.000Z", "ok", 0);
+      // The bank still owes everything the app owes: annulling the 71.300 would put the app 71.300 under it.
+      const r = check(APP_OWED, [voided]);
+      expect(r.agrees).toBe(false);
+      expect(r.report).toMatchObject({ unpaired_lines: 1, unpaired_amount: 71_300, bank_used: APP_OWED, app_owed: APP_OWED, residual_ref: 0 });
+    });
+
+    it("agrees when the bank's cupo also dropped the line", () => {
+      august();
+      september();
+      verdict("2026-09-19T12:00:00.000Z", "ok", 0);
+      expect(check(APP_OWED - 71_300, [voided]).agrees).toBe(true);
+    });
+
+    it("mixed: one real drop and one false one agree with neither the whole nor the part", () => {
+      august();
+      september();
+      verdict("2026-09-19T12:00:00.000Z", "ok", 0);
+      // The bank dropped only the 71.300; the listing also lacks the 10.000.
+      expect(check(APP_OWED - 71_300, [voided, tienda]).agrees).toBe(false);
+    });
+
+    it("judges against the residual the check last found equal when the card carries a stable difference", () => {
+      august();
+      september();
+      verdict("2026-09-19T12:00:00.000Z", "ok", 5);
+      // App is 5 above the bank by its own modelling; annulling the 71.300 keeps that 5.
+      expect(check(APP_OWED - 71_300 - 5, [voided]).agrees).toBe(true);
+    });
   });
 });
 

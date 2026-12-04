@@ -38,7 +38,7 @@ import {
 } from "./ccAnnulmentWriters.js";
 import { checkListingCupoIdentityAfterWrite, listingCupoIdentities, listingCupoIdentityTerms, type ListingCupoIdentity } from "./ccListingCupoIdentity.js";
 import type { ListingCountedRow } from "./cards/listingLinePlan.js";
-import { planCupoGap, type CcCupoGapReport } from "./ccAnnulmentCupoGap.js";
+import { feedDropAgreesWithBankCupo, planCupoGap, type CcCupoGapReport, type CcListingShortReport } from "./ccAnnulmentCupoGap.js";
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
 import type { PlantedSamePurchase } from "./ccPlantedCharges.js";
@@ -119,6 +119,11 @@ export type CardListingAccountImportResult = {
   annulled: CcFeedMirrorAnnulled[];
   /** Per currency the cupo gap judged (no proof from the listing itself, a bank cupo in hand). */
   cupo_gap: CcCupoGapReport[];
+  /**
+   * Currencies whose dropped purchases were NOT annulled because the same session's bank cupo still
+   * counts them (a short listing): kept as they are, reported as a notice.
+   */
+  listing_short: CcListingShortReport[];
   /** Annulments undone because the listing shows the purchase again. */
   relisted_annulments: CcRelistedAnnulment[];
   /** Planted payment lines the listing replaced or confirmed (`ccPlantedPayments.ts`). */
@@ -400,12 +405,28 @@ function applyCardListing(
   // Last: everything this listing shows is now on file, so what the buckets hold beyond it is
   // what the bank dropped.
   const annulled: CcFeedMirrorAnnulled[] = [];
+  const listingShort: CcListingShortReport[] = [];
   const refusedPlanMerges: RefusedPlanMerge[] = [...result.refused_plan_merges];
   let mirror: CcFeedMirrorResult | null = null;
   if (windowStartIso && Object.keys(proof).length > 0) {
     const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, listedOnIso: fetchedOnIso, rowLines });
     // The annulment rows are written before their lines go.
-    const dropped = annulUnlistedLines(accountId, mirrorPlan.toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
+    // A currency with the session's bank cupo in hand annuls only what that cupo agrees was dropped.
+    let toAnnul = mirrorPlan.toAnnul;
+    if (bankCupo.status === "present") {
+      const kept = new Set<number>();
+      for (const currency of [...new Set(toAnnul.map((l) => l.currency))].sort()) {
+        const used = bankUsed[currency];
+        if (used == null) continue;
+        const ofCurrency = toAnnul.filter((l) => l.currency === currency);
+        const verdict = feedDropAgreesWithBankCupo(accountId, { currency, bankUsed: used, observedAt: bankCupo.observed_at, lines: ofCurrency });
+        if (verdict.agrees) continue;
+        listingShort.push(verdict.report);
+        for (const l of ofCurrency) kept.add(l.id);
+      }
+      toAnnul = toAnnul.filter((l) => !kept.has(l.id));
+    }
+    const dropped = annulUnlistedLines(accountId, toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
     refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed mirror", {
       deleteLineIds: [...mirrorPlan.plan.deleteLineIds, ...dropped.plan.deleteLineIds],
       fold: mirrorPlan.plan.fold ?? [],
@@ -459,6 +480,7 @@ function applyCardListing(
     mirror,
     annulled,
     cupo_gap: cupoGap,
+    listing_short: listingShort,
     relisted_annulments: relistedAnnulments,
     planted_payments: result.planted_payments,
     plan_prepayments: planPrepayments,

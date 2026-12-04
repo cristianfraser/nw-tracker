@@ -157,3 +157,48 @@ export function planCupoGap(
   }
   return { ...none, report: { ...report, outcome: "restatement_left" } };
 }
+
+// ── a short listing ───────────────────────────────────────────────────────────────────────────────
+
+/** One currency whose `feed_drop` annulments the same session's bank cupo did not support. */
+export type CcListingShortReport = {
+  currency: Currency;
+  /** The unpaired lines that were kept (the bank's cupo still counts them, or the totals do not agree). */
+  unpaired_lines: number;
+  unpaired_amount: number;
+  bank_used: number;
+  app_owed: number;
+  /** The residual the cupo check judged equal earlier (0 when none). */
+  residual_ref: number;
+};
+
+/**
+ * Whether annulling `lines` (the feed mirror's dropped purchases of one currency) leaves the app
+ * where the same session's bank cupo is: the residual (app − bank) with them removed must equal the
+ * residual the check last judged equal (0 without one). SALDO INICIAL proves which close a listing
+ * belongs to, not that every later row is in it: a short listing leaves the bank still counting what
+ * the app would annul, so its residual would move off. Call after the listing's lines are written,
+ * before any annulment.
+ */
+export function feedDropAgreesWithBankCupo(
+  accountId: number,
+  opts: { currency: Currency; bankUsed: number; observedAt: string; lines: readonly CcOpenBucketLine[] }
+): { agrees: boolean; report: CcListingShortReport } {
+  const { currency } = opts;
+  const appOwed = ccOwedTotalIn(ccOwedByCurrency(accountId, chileDayOf(opts.observedAt)), currency);
+  const unpairedAmount = roundToCurrency(opts.lines.reduce((s, l) => s + (l.amount ?? 0), 0), currency) || 0;
+  const ref = cupoGapReference(accountId, currency, opts.observedAt);
+  const residualRef = ref?.residual ?? 0;
+  const after = roundToCurrency(appOwed - unpairedAmount - opts.bankUsed, currency) || 0;
+  return {
+    agrees: coin(after, currency) === coin(residualRef, currency),
+    report: {
+      currency,
+      unpaired_lines: opts.lines.length,
+      unpaired_amount: unpairedAmount,
+      bank_used: opts.bankUsed,
+      app_owed: appOwed,
+      residual_ref: residualRef,
+    },
+  };
+}
