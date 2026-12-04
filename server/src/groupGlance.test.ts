@@ -43,6 +43,8 @@ const TICKER_A = "VTGGA.SN";
 const TICKER_B = "VTGGB.SN";
 const TICKER_C = "VTGGC.SN";
 const TICKER_D = "VTGGD.SN";
+const TICKER_E = "VTGGE.SN";
+const TICKER_F = "VTGGF.SN";
 const created = { accounts: [] as number[], movements: [] as number[], groups: [] as number[] };
 
 function leafGroupId(pattern: string): number {
@@ -101,13 +103,15 @@ function findNode(node: NavTreeNodeDto | null, slug: string): NavTreeNodeDto | n
 
 const today = chileCalendarTodayYmd();
 const day = (n: number) => chileCalendarAddDays(today, -n);
-const ids = { stockA: 0, cajaA: 0, stockB: 0, cajaB: 0, stockC: 0, cajaC: 0, stockD: 0, cajaD: 0 };
+const ids = { stockE: 0, stockF: 0, cajaE: 0, stockA: 0, cajaA: 0, stockB: 0, cajaB: 0, stockC: 0, cajaC: 0, stockD: 0, cajaD: 0 };
 
 beforeAll(() => {
   declareTestInstrument(TICKER_A, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGA" });
   declareTestInstrument(TICKER_B, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGB" });
   declareTestInstrument(TICKER_C, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGC" });
   declareTestInstrument(TICKER_D, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGD" });
+  declareTestInstrument(TICKER_E, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGE" });
+  declareTestInstrument(TICKER_F, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGF" });
   const stockLeaf = leafGroupId("brokerage_acciones__%");
   const cashLeaf = leafGroupId("%broker_clp__clp");
   ids.stockA = account("A", stockLeaf, TICKER_A);
@@ -118,6 +122,9 @@ beforeAll(() => {
   ids.cajaC = account("caja C", cashLeaf, null);
   ids.stockD = account("D", stockLeaf, TICKER_D);
   ids.cajaD = account("caja D", cashLeaf, null);
+  ids.stockE = account("E", stockLeaf, TICKER_E);
+  ids.stockF = account("F", stockLeaf, TICKER_F);
+  ids.cajaE = account("caja E", cashLeaf, null);
 
   const deposit = `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`;
   const trade = `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
@@ -139,6 +146,11 @@ beforeAll(() => {
   movement(trade, ids.stockD, ids.cajaD, 45_000, day(12), "stock_sell", 5);
   movement(deposit, ids.cajaD, -45_000, day(11), "withdrawal");
 
+  // «H»: two stocks in one group, E (10 at 1.000 → 1.100) and F (30 at 2.000 → 2.100), paid from a caja kept in another group.
+  movement(deposit, ids.cajaE, 100_000, day(10), "deposit");
+  movement(trade, ids.cajaE, ids.stockE, 10_000, day(10), "stock_buy", 10);
+  movement(trade, ids.cajaE, ids.stockF, 60_000, day(10), "stock_buy", 30);
+
   const close = db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`);
   close.run(TICKER_A, day(40), 4_000);
   close.run(TICKER_A, day(5), 4_400);
@@ -148,6 +160,10 @@ beforeAll(() => {
   close.run(TICKER_C, day(15), 11_000);
   close.run(TICKER_D, day(25), 10_000);
   close.run(TICKER_D, day(12), 9_000);
+  close.run(TICKER_E, day(10), 1_000);
+  close.run(TICKER_E, day(5), 1_100);
+  close.run(TICKER_F, day(10), 2_000);
+  close.run(TICKER_F, day(5), 2_100);
 
   const acciones = db.prepare(`SELECT id FROM portfolio_groups WHERE slug = 'brokerage_acciones'`).get() as { id: number };
   const g = group(SLUG, "Vitest glance group", 0, acciones.id);
@@ -155,6 +171,9 @@ beforeAll(() => {
   link(group(`${PREFIX}_s2`, "Vitest S2", 0, g), ids.stockB, ids.cajaB);
   link(group(`${PREFIX}_s3`, "Vitest S3", 0, g), ids.stockC, ids.cajaC);
   link(group(`${PREFIX}_s4`, "Vitest S4", 0, g), ids.stockD, ids.cajaD);
+  const h = group(`${PREFIX}_h`, "Vitest H", 0, acciones.id);
+  link(group(`${PREFIX}_h1`, "Vitest H1", 0, h), ids.stockE, ids.stockF);
+  link(group(`${PREFIX}_h2`, "Vitest H2", 0, h), ids.cajaE);
 });
 
 afterAll(() => {
@@ -164,15 +183,17 @@ afterAll(() => {
   }
   for (const id of [...created.groups].reverse()) db.prepare(`DELETE FROM portfolio_groups WHERE id = ?`).run(id);
   for (const id of created.accounts) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
-  db.prepare(`DELETE FROM equity_daily WHERE ticker IN (?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D);
+  db.prepare(`DELETE FROM equity_daily WHERE ticker IN (?, ?, ?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D, TICKER_E, TICKER_F);
   // Creating a stock account files its ticker as a watchlist series (kind 'equity'); remove those rows too.
-  db.prepare(`DELETE FROM market_display_series WHERE kind = 'equity' AND series_key IN (?, ?, ?, ?)`).run(
+  db.prepare(`DELETE FROM market_display_series WHERE kind = 'equity' AND series_key IN (?, ?, ?, ?, ?, ?)`).run(
     TICKER_A,
     TICKER_B,
     TICKER_C,
-    TICKER_D
+    TICKER_D,
+    TICKER_E,
+    TICKER_F
   );
-  db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D);
+  db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?, ?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D, TICKER_E, TICKER_F);
 });
 
 describe("groupGlancePerfOnGrid / groupGlancePerfSparks", () => {
@@ -254,6 +275,32 @@ describe("group_glance on the nav-context payload", () => {
     for (const m of [s1!, s2!, ...liquidated!.members].flatMap((r) => r.members)) {
       expect(m).toMatchObject({ kind: "account", chart_line_account_id: null, members: [] });
     }
+  });
+
+  it("prices one unit: an account at its quote, a group of one kind of unit at the unit-weighted average, no cash, no mix", async () => {
+    // A group of two stocks: (10 × 1.100 + 30 × 2.100) ÷ 40 = 1.850 in pesos, native and in the unit.
+    const h = (await buildDashboardNavContext("clp", `${PREFIX}_h`)).group_glance!;
+    const h1 = h.rows.find((r) => r.slug === `${PREFIX}_h1`)!;
+    expect(h1.unit_price!.in_unit).toEqual({ value: 74_000 / 40, currency: "clp" });
+    expect(h1.unit_price!.native!.value).toBeCloseTo(1_850, 6);
+    expect(h1.unit_price!.native!.currency).toBe("clp");
+    // Its accounts carry their own price; a cash group and its account carry none.
+    const byAccount = new Map(h1.members.map((m) => [m.account_id, m]));
+    expect(byAccount.get(ids.stockE)!.unit_price!.native!.value).toBeCloseTo(1_100, 6);
+    expect(byAccount.get(ids.stockF)!.unit_price!.in_unit.value).toBeCloseTo(2_100, 6);
+    expect(h.rows.find((r) => r.slug === `${PREFIX}_h2`)!.unit_price).toBeNull();
+    // Stock + caja in one group is no average; the stock's own row still has its price.
+    const g = (await buildDashboardNavContext("clp", SLUG)).group_glance!;
+    const s1 = g.rows.find((r) => r.slug === `${PREFIX}_s1`)!;
+    expect(s1.unit_price).toBeNull();
+    expect(s1.members.find((m) => m.account_id === ids.cajaA)!.unit_price).toBeNull();
+    expect(s1.members.find((m) => m.account_id === ids.stockA)!.unit_price!.native!.value).toBeCloseTo(4_400, 6);
+    // In dollars the native quote stays in pesos and the unit figure is the value over the units in dollars.
+    const usd = (await buildDashboardNavContext("usd", `${PREFIX}_h`)).group_glance!;
+    const u1 = usd.rows.find((r) => r.slug === `${PREFIX}_h1`)!;
+    expect(u1.unit_price!.native).toEqual({ value: expect.closeTo(1_850, 6), currency: "clp" });
+    expect(u1.unit_price!.in_unit.currency).toBe("usd");
+    expect(u1.unit_price!.in_unit.value).toBeGreaterThan(0);
   });
 
   it("takes every figure from the card metrics, the total row being the group's own card", async () => {

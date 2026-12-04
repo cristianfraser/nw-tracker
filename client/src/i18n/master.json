@@ -5400,6 +5400,10 @@
         }
       },
       "figure": {
+        "unitPrice": {
+          "en": "price per unit",
+          "es": "precio por unidad"
+        },
         "dayPl": {
           "en": "today's P/L",
           "es": "P/L de hoy"

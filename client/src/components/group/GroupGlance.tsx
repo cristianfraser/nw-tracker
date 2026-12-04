@@ -11,6 +11,7 @@ import type {
   GroupGlanceDto,
   GroupGlancePeriodFigureDto,
   GroupGlanceRowDto,
+  GroupGlanceUnitPriceDto,
   Money,
 } from "../../types";
 import {
@@ -305,6 +306,11 @@ function CashGlanceRow({
   );
 }
 
+/** The unit price's display-unit figure is shown (in «hoy») unless the native one, under the name, says the same. */
+function unitPriceDiffersFromNative(price: GroupGlanceUnitPriceDto): boolean {
+  return !price.native || price.native.currency !== price.in_unit.currency;
+}
+
 /**
  * The «hoy» cell: today's value, and under it the day's P/L and % (a sold-out row: the value only).
  */
@@ -316,6 +322,12 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
   return (
     <span role="cell" className={cn("mono", styles.num, styles.today)}>
       <span className={styles.value}>{formatMoney(row.value)}</span>
+      {row.unit_price && !sold && unitPriceDiffersFromNative(row.unit_price) ? (
+        <span className={styles.unitPrice}>
+          <span className="visually-hidden">{t("groupPage.investmentGlance.figure.unitPrice")} </span>
+          {formatMoney(row.unit_price.in_unit)}
+        </span>
+      ) : null}
       {showChange ? (
         <span className={cn(styles.todayChange, toneClass(pl?.value ?? pct))}>
           <span className={styles.figureAmount}>
@@ -440,16 +452,24 @@ function GlanceRow({
           <span className={styles.caretSpace} />
         )}
         <ColorMarker color={color} className={styles.dot} />
-        {row.kind === "liquidated" ? (
-          // A pointer target only: the caret beside it is the control (name and state).
-          <span className={cn(styles.name, styles.nameToggle)} onClick={caret?.onToggle}>
-            {label}
-          </span>
-        ) : (
-          <Link to={row.route_path} className={styles.name}>
-            {label}
-          </Link>
-        )}
+        <span className={styles.nameStack}>
+          {row.kind === "liquidated" ? (
+            // A pointer target only: the caret beside it is the control (name and state).
+            <span className={cn(styles.name, styles.nameToggle)} onClick={caret?.onToggle}>
+              {label}
+            </span>
+          ) : (
+            <Link to={row.route_path} className={styles.name}>
+              {label}
+            </Link>
+          )}
+          {row.unit_price?.native && !sold ? (
+            <span className={cn("mono", styles.nativePrice)}>
+              <span className="visually-hidden">{t("groupPage.investmentGlance.figure.unitPrice")} </span>
+              {formatMoney(row.unit_price.native)}
+            </span>
+          ) : null}
+        </span>
       </span>
       <TodayCell row={row} sold={sold} />
       <span role="cell" className={styles.sparkCell}>

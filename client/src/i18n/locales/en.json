@@ -1785,6 +1785,7 @@
         "total": "total"
       },
       "figure": {
+        "unitPrice": "price per unit",
         "dayPl": "today's P/L",
         "pl": "P/L",
         "deposits": "contributions"

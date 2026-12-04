@@ -131,6 +131,11 @@ export interface DashboardNavContextResponse {
  * Every money figure is in the display unit, from the card metrics (a group) or the dashboard
  * row (an account), so the table equals the cards and «Detalle».
  */
+export interface GroupGlanceUnitPriceDto {
+  native: Money | null;
+  in_unit: Money;
+}
+
 export interface GroupGlanceRowDto {
   /**
    * "group" = a child nav group (or the page's own group for the total row), "account" = a direct
@@ -207,6 +212,13 @@ export interface GroupGlanceRowDto {
    * `members_perf_zero_y`); no point before it first held something or after it sold out.
    */
   perf_spark: { x: number; y: number }[];
+  /**
+   * The price of one unit of what the row holds (shares, cuotas or coins of one kind), null on a
+   * cash glance, the linked-cards and liquidated rows and any row that holds no units or two kinds.
+   * `in_unit`: the value over the units in the display unit. `native`: the average quote price
+   * weighted by units, in the currency every member quotes in; null when they quote in several.
+   */
+  unit_price: GroupGlanceUnitPriceDto | null;
   /** Where 0 % sits on the scale of this row's members' `perf_spark` (0..1); null without members. */
   members_perf_zero_y: number | null;
   /**

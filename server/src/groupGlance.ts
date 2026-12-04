@@ -38,11 +38,13 @@ import type {
   GroupGlanceDto,
   GroupGlancePeriodFiguresDto,
   GroupGlanceRowDto,
+  GroupGlanceUnitPriceDto,
 } from "nw-tracker-contracts/dto/groups";
 import type { Money } from "nw-tracker-contracts/dto/flows";
 import { accountHistoricalQtyMark } from "./accountMarkClpAtYmd.js";
 import { accountTodayValue } from "./accountTodayValue.js";
-import { accountValueAt } from "./accountValue.js";
+import { accountHoldingQtyAt, accountValueAt } from "./accountValue.js";
+import { holdingPriceAt } from "./holdingPrices.js";
 import { compositionOnLastHeldDay, memberHeldSpans, unionHeldSpans } from "./basketGlance.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { HOME_CURRENCY, currencySmallestCoin } from "./displayUnits.js";
@@ -453,12 +455,50 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       spark,
       perf_spark: [],
       members_perf_zero_y: null,
+      unit_price: null,
       members: sold,
     };
     perfByRow.set(row, perf);
     const soldSet = new Set(sold);
     const rest = list.filter((r) => !soldSet.has(r));
     return [...rest.filter((r) => r.held), row, ...rest.filter((r) => !r.held)];
+  };
+
+  /**
+   * The price of one unit of what a row holds: for the held, counted accounts under it, all of one
+   * kind of unit (shares, cuotas or coins), the value in the display unit over the units
+   * (`in_unit`, so it matches the value beside it) and, when every one quotes in the same currency,
+   * the average quote price weighted by units (`native`). Null for a cash glance, a row holding
+   * nothing, a held account holding no units (cash, a book mark, an option) or two kinds of unit.
+   */
+  const unitPriceOf = (ids: readonly number[]): GroupGlanceUnitPriceDto | null => {
+    if (cash) return null;
+    let kind: string | null = null;
+    let units = 0;
+    let valueInUnit = 0;
+    let nativeValue = 0;
+    let nativeCurrency: string | null | undefined;
+    for (const id of new Set(ids)) {
+      const v = accountValue(id);
+      if (Math.abs(v) <= eps) continue;
+      const q = accountHoldingQtyAt(id, today, inp.now ? { now: inp.now } : undefined);
+      const h = q?.holding;
+      if (q == null || h == null || (h.kind !== "stock" && h.kind !== "coin" && h.kind !== "fund")) return null;
+      if (kind != null && kind !== h.kind) return null;
+      kind = h.kind;
+      if (!(q.qty > 0)) return null;
+      const px = holdingPriceAt(h, today, { now });
+      if (!px) throw new Error(`Group glance ${inp.slug}: account ${id} has no unit price today`);
+      units += q.qty;
+      valueInUnit += v;
+      nativeValue += q.qty * px.price;
+      nativeCurrency = nativeCurrency === undefined || nativeCurrency === px.currency ? px.currency : null;
+    }
+    if (kind == null) return null;
+    return {
+      native: nativeCurrency ? { value: nativeValue / units, currency: nativeCurrency } : null,
+      in_unit: money(valueInUnit / units),
+    };
   };
 
   const accountRow = (id: number, chartLineAccountId: number | null, color: string | null): GroupGlanceRowDto => {
@@ -489,6 +529,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       spark,
       perf_spark: [],
       members_perf_zero_y: null,
+      unit_price: unitPriceOf([id]),
       members: [],
     }, perf), [id], [id]);
   };
@@ -548,6 +589,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       spark,
       perf_spark: [],
       members_perf_zero_y: null,
+      unit_price: unitPriceOf(ownIds),
       members,
     }, perf), ownIds, sparkIds);
   };
@@ -641,6 +683,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       spark: groupGlanceSpark(nodeValueSeriesOnGrid([], grid, unit, { netsLinkedCards: true })),
       perf_spark: [],
       members_perf_zero_y: null,
+      unit_price: null,
       members: [],
     };
     perfByRow.set(cardsRow, grid.map(() => null));
@@ -742,6 +785,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     spark: totalSparks.spark,
     perf_spark: [],
     members_perf_zero_y: null,
+    unit_price: unitPriceOf(memberIds),
     members: [],
   }, totalSparks.perf);
 

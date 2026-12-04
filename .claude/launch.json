@@ -204,6 +204,24 @@
         "VITE_DEMO_MODE=1 NW_TRACKER_API_PROXY_TARGET=http://localhost:3213 npm run dev -w nw-tracker-client -- --port 5213 --strictPort"
       ],
       "port": 5213
+    },
+    {
+      "name": "server-soxx",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "PORT=3733 NW_TRACKER_TEST_DB=nw-tracker.soxx-preview.db BACKGROUND_JOBS_ENABLED=0 npm run dev -w nw-tracker-server"
+      ],
+      "port": 3733
+    },
+    {
+      "name": "client-soxx",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "NW_TRACKER_API_PROXY_TARGET=http://localhost:3733 npm run dev -w nw-tracker-client -- --port 5733 --strictPort"
+      ],
+      "port": 5733
     }
   ]
 }

@@ -231,6 +231,24 @@
   min-width: 0;
 }
 
+.nameStack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+/* The unit price in its own currency, under the name. */
+.nativePrice {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+  font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .caret,
 .caretSpace {
   flex: none;
@@ -414,6 +432,13 @@ a.name:hover {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+}
+
+.unitPrice {
+  line-height: 1.2;
+  font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .todayChange {
