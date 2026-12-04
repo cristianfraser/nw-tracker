@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
 import { loadBankConfig } from "../config.js";
@@ -44,7 +45,11 @@ const URL_STABILITY_PAUSE_MS = 300;
 /** Upper bound on waiting for the URL to stop moving before a step; past it the last read decides. */
 const URL_STABILITY_MAX_MS = 5_000;
 
-type Session = { context: BrowserContext; page: Page; keepAlive: SessionKeepAlive };
+/** A bounced login waits this long before its one retry: the bank's login call times out about 30 s after a bounce, and an instant second submit met the same refusal (2026-12-03: 4 of 15 hourly reads and a nightly bounced twice). */
+const LOGIN_RETRY_WAIT_MS = 45_000;
+
+/** `cleanup` removes a throwaway browser profile once its session is closed. */
+type Session = { context: BrowserContext; page: Page; keepAlive: SessionKeepAlive; cleanup?: () => void };
 
 export type SessionVerdict = "logged_in" | "logged_out" | "moving";
 
@@ -112,9 +117,18 @@ export async function runSantander(opts: RunOptions): Promise<number> {
    * shows the bank's connection-error card instead of the form (2026-09-25). Waiting here costs
    * nothing on a normal night and applies to a relaunch as well.
    */
-  const openSessionOnce = async (): Promise<Session> => {
+  const openSessionOnce = async (throwaway = false): Promise<Session> => {
     await waitForHosts(LOGIN_HOSTS);
-    const context = await launchBrowser({ bank: "santander", headless: false, background: opts.background });
+    // A retry after a bounce runs in a throwaway profile: the saved profile may be what the bank refuses.
+    const profileDir = throwaway ? fs.mkdtempSync(path.join(os.tmpdir(), "nw-santander-retry-")) : null;
+    const cleanup = profileDir ? () => fs.rmSync(profileDir, { recursive: true, force: true }) : undefined;
+    const context = await (profileDir
+      ? launchBrowser({ profileDir, headless: false, background: opts.background })
+      : launchBrowser({ bank: "santander", headless: false, background: opts.background })
+    ).catch((err: unknown) => {
+      cleanup?.();
+      throw err;
+    });
     try {
       const page = await firstPage(context);
       recorder.attach(page);
@@ -126,11 +140,12 @@ export async function runSantander(opts: RunOptions): Promise<number> {
         await recorder.trace?.writeStepEnd(page, "login", false);
         throw err;
       }
-      return { context, page, keepAlive: keepSessionAlive(page) };
+      return { context, page, keepAlive: keepSessionAlive(page), cleanup };
     } catch (err) {
       await context.close().catch((closeErr: unknown) => {
         log(`(browser context close after failed login: ${errorMessage(closeErr).split("\n")[0]})`);
       });
+      cleanup?.();
       throw err;
     }
   };
@@ -140,15 +155,18 @@ export async function runSantander(opts: RunOptions): Promise<number> {
    * login page (no toast, no API call). A retry in the same browser right after a bounce often
    * bounced again (2026-11-22 → 25: 5 of 17 bounces), while the next poll's new Chrome always got
    * through, so the bounced browser is closed first (its session cookies and tab storage go with
-   * it; the saved profile stays). Never more than one retry: a second bounce fails the step.
+   * it; the saved profile stays). The retry waits `LOGIN_RETRY_WAIT_MS` and uses a throwaway
+   * profile, so a refusal tied to the saved profile or to an instant second submit does not repeat.
+   * Never more than one retry: a second bounce fails the step.
    */
   const openSession = async (): Promise<Session> => {
     try {
       return await openSessionOnce();
     } catch (err) {
       if (!(err instanceof LoginBouncedError)) throw err;
-      log(`${errorMessage(err).split("\n")[0]} — logging in once more in a fresh browser`);
-      return await openSessionOnce();
+      log(`${errorMessage(err).split("\n")[0]} — waiting ${LOGIN_RETRY_WAIT_MS / 1000}s, then logging in once more in a fresh browser with a throwaway profile`);
+      await new Promise((resolve) => setTimeout(resolve, LOGIN_RETRY_WAIT_MS));
+      return await openSessionOnce(true);
     }
   };
 
@@ -169,6 +187,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
       // A context whose browser already crashed may refuse to close; there is nothing left to free.
       log(`(browser context close: ${errorMessage(err).split("\n")[0]})`);
     }
+    session.cleanup?.();
   };
 
   let session: Session;
@@ -311,6 +330,10 @@ export async function runSantander(opts: RunOptions): Promise<number> {
   if (relaunches > 0) log(`  (browser relaunched ${relaunches}× after a crash)`);
   if (sessionExtensions > 0) log(`  (inactivity prompt answered ${sessionExtensions}×)`);
   const failed = results.filter((r) => !r.ok).length;
+  // The run's report lists what failed under the step; the log alone is gone by the time anyone looks.
+  if (failed > 0) {
+    reportStepResult({ problems: results.filter((r) => !r.ok).map((r) => `${r.name}: ${r.detail.split("\n")[0]}`) });
+  }
   recorder.trace?.finish({ ok: failed === 0, stamp, relaunches, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
   // Persist the summary next to the captures: a step that failed is otherwise only visible in the
   // terminal scrollback, which is exactly what you no longer have when diagnosing a scheduled run.
