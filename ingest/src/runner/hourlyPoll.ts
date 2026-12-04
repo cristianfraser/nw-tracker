@@ -145,7 +145,8 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
   }, { outcome: null as LiderFetchOutcome | null, read: false });
   const liderImport = plan.unit("lider-import", [liderFetch, santander], async (y) => {
-    if (!(await liderFetch.done).read) {
+    // A solo run acts on whatever the site's last read staged, whether or not this run read it.
+    if (o.solo !== "lider-import" && !(await liderFetch.done).read) {
       skipAtom(y, A.liderMovements, "hourly", "no Lider BCI listing was read this hour");
       return 0;
     }
@@ -165,11 +166,13 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     const m = await mail.done;
     const s = await santander.done;
     const liderRead = (await liderFetch.done).read;
+    // A solo run imports whatever is staged: every «new this hour» gate is open.
+    const solo = o.solo === "imports";
     let inboxRan = false;
     const grocery = o.groceryInboxCount();
     // A balance poll that read the checking account drops its «últimos movimientos» xlsx in the inbox.
     const checkingRead = s.listings.includes("checking-movements");
-    if (m.sdSaved > 0 || m.lsSaved > 0 || m.lbSaved > 0 || grocery > 0 || checkingRead) {
+    if (solo || m.sdSaved > 0 || m.lsSaved > 0 || m.lbSaved > 0 || grocery > 0 || checkingRead) {
       await runAtom(y, A.inbox, "run");
       inboxRan = true;
     } else {
@@ -179,19 +182,19 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     // new Lider capture is judged.
     if (s.differs) await runAtom(y, A.ccBankCupoCheck, "balancePoll");
     else if (liderRead) await runAtom(y, A.ccBankCupoCheck, "lider");
-    if (m.beMsgs > 0) {
+    if (solo || m.beMsgs > 0) {
       await runAtom(y, A.fintualEmails, "apply");
       await runAtom(y, A.racionalEmails, "apply");
     } else {
       skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
       skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
     }
-    if (m.fdSaved > 0) {
+    if (solo || m.fdSaved > 0) {
       await runAtom(y, A.fintualAcciones, "apply");
     } else {
       skipAtom(y, A.fintualAcciones, "apply", "no new document");
     }
-    if (m.amSaved > 0) {
+    if (solo || m.amSaved > 0) {
       await runAtom(y, A.appleMailImport, "run");
     } else {
       skipAtom(y, A.appleMailImport, "run", "no new mail");
@@ -220,7 +223,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   // transfers: a bill paid by transfer is matched against the transfer's notice.
   const bills = plan.unit("utility-bills", [transfers], async (y) => {
     const sent = await runAtom(y, A.utilityBills, o.dryRun ? "dry" : "run");
-    const chargesMayHaveLanded = (await imports.done).inboxRan || (await santander.done).listings.length > 0 || (await liderImport.done) > 0;
+    const chargesMayHaveLanded = o.solo === "utility-bills" || (await imports.done).inboxRan || (await santander.done).listings.length > 0 || (await liderImport.done) > 0;
     let filed = 0;
     if (o.dryRun || chargesMayHaveLanded) {
       const settled = await runAtom(y, A.utilityBillsSettle, o.dryRun ? "hourlyDry" : "hourly");

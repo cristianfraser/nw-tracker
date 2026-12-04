@@ -217,8 +217,8 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   const racional = unit("racional", [brokerImports], async (y) => {
     if (o.dryRun) {
       await runAtom(y, A.racionalMovements, "dry");
-    } else if (await brokerImports.done) {
-      y.note("e-mail reported new Racional activity — fetching");
+    } else if (o.solo === "racional" || (await brokerImports.done)) {
+      y.note(o.solo === "racional" ? "run by hand — fetching" : "e-mail reported new Racional activity — fetching");
       await runAtom(y, A.racionalFetch, "run", ...gap);
       await runAtom(y, A.racionalMovements, "apply");
     } else {

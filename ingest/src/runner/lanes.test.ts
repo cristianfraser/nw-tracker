@@ -388,12 +388,14 @@ describe("the run's shape", () => {
   it("solo polls: each unit alone runs only its own steps, whatever the gates read from the units it waits for", async () => {
     for (const [poll, units, run] of [
       ["hourly", HOURLY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(HOURLY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runHourlyPoll(x, { ...HOURLY, lanes: ON, units: sink, solo }); return { x, sink }; }],
-      ["daily", DAILY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(DAILY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runDailyPoll(x, { ...DAILY, lanes: ON, units: sink, solo }); return { x, sink }; }],
+      ["daily", DAILY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(DAILY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runDailyPoll(x, { ...DAILY, afcFetch: { reason: "by hand" }, lanes: ON, units: sink, solo }); return { x, sink }; }],
     ] as const) {
       for (const id of Object.keys(units)) {
         const { x, sink } = await run(id);
         expect(sink.map((u) => u.id), `${poll} ${id}`).toEqual([id]);
         expect(sink[0]!.after).toEqual([]);
+        // Never a vacuous run: with the server's extras forced and the gates open, the unit does work.
+        expect(x.steps.length, `${poll} ${id} ran no step`).toBeGreaterThan(0);
         expect(x.steps.every((st) => st.unit === id), `${poll} ${id}`).toBe(true);
       }
     }
