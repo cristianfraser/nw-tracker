@@ -35,7 +35,6 @@ import type {
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import type { CcGlance } from "./ccGlance.js";
 import { ccHistorialLinesAtMonthEndsFrame } from "./ccInstallmentDebtDaily.js";
-import { latestBankCupoForAccount, type CcBankCupoStatus } from "./ccBankCupoCheck.js";
 import {
   computeProxyLot,
   CC_PROXY_DEFAULT_TICKERS,
@@ -144,8 +143,6 @@ export type CcInstallmentsResponseBase = {
   billing_config?: CreditCardBillingConfig;
   /** Credit line snapshot for the summary cards — see {@link ccCupoSnapshot}. */
   cupo?: CcCupoSnapshot;
-  /** The bank's own cupo per currency and the nightly check's verdict (`ccBankCupoCheck.ts`). */
-  bank_cupo?: CcBankCupoStatus | null;
   /**
    * Feed-typed cuota purchases still waiting for their count (`pendingCuotaPurchaseLines`): the
    * card page asks for it. Per card only — a merged group ledger does not carry it.
@@ -309,7 +306,6 @@ function buildCreditCardInstallmentsResponse(
       facturaciones: served.rows,
       billing_config: loadCreditCardBillingConfig(accountId),
       cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
-      bank_cupo: latestBankCupoForAccount(accountId),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
       ...(proxy == null ? {} : { proxy_tickers: tickers, facturacion_proxy: proxy.facturacionProxy }),
@@ -356,7 +352,6 @@ function buildCreditCardInstallmentsResponse(
       facturaciones: served.rows,
       billing_config: loadCreditCardBillingConfig(accountId),
       cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
-      bank_cupo: latestBankCupoForAccount(accountId),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
     };

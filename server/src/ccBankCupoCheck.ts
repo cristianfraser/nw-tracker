@@ -1,4 +1,3 @@
-import type { CurrencyCode } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { ccOwedByCurrency, ccOwedTotalIn, owedStreamIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
@@ -274,60 +273,4 @@ export function formatBankCupoReport(
     lines.push(`     app = facturado ${fmtAmount(st.facturado, s.currency)} (${month})${cuotas} + later lines ${fmtAmount(st.open_cycle_lines, s.currency)}`);
   }
   return lines.join("\n");
-}
-
-/** The card page's view of the latest snapshot per currency and its verdict. */
-export type CcBankCupoStatus = {
-  observed_at: string;
-  currencies: {
-    currency: CurrencyCode;
-    cupo_total: number;
-    cupo_utilizado: number;
-    cupo_disponible: number;
-    app_owed: number | null;
-    diff: number | null;
-    /** Null until the check has judged the snapshot. */
-    status: BankCupoCheckStatus | null;
-    reason: string | null;
-  }[];
-};
-
-const selLatestAccountSnapshots = db.prepare(
-  `SELECT s.id, s.currency, c.observed_at, s.cupo_total, s.cupo_utilizado, s.cupo_disponible,
-          k.status, k.app_owed, k.diff, k.detail
-   FROM cc_bank_cupo_snapshots s
-   JOIN cc_bank_cupo_captures c ON c.id = s.capture_id
-   LEFT JOIN cc_bank_cupo_checks k ON k.snapshot_id = s.id
-   WHERE s.account_id = ?
-     AND s.capture_id = (SELECT MAX(capture_id) FROM cc_bank_cupo_snapshots WHERE account_id = ?)
-   ORDER BY s.currency`
-);
-
-export function latestBankCupoForAccount(accountId: number): CcBankCupoStatus | null {
-  const rows = selLatestAccountSnapshots.all(accountId, accountId) as {
-    id: number;
-    currency: CurrencyCode;
-    observed_at: string;
-    cupo_total: number;
-    cupo_utilizado: number;
-    cupo_disponible: number;
-    status: BankCupoCheckStatus | null;
-    app_owed: number | null;
-    diff: number | null;
-    detail: string | null;
-  }[];
-  if (rows.length === 0) return null;
-  return {
-    observed_at: rows[0]!.observed_at,
-    currencies: rows.map((r) => ({
-      currency: r.currency,
-      cupo_total: r.cupo_total,
-      cupo_utilizado: r.cupo_utilizado,
-      cupo_disponible: r.cupo_disponible,
-      app_owed: r.app_owed,
-      diff: r.diff,
-      status: r.status,
-      reason: r.detail ? ((JSON.parse(r.detail) as CheckDetail).reason ?? null) : null,
-    })),
-  };
 }

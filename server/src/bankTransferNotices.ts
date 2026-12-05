@@ -637,6 +637,32 @@ export function applyBankTransferNotices(payload: BankAccountTransferNoticesPayl
 }
 
 /**
+ * Make `movement_transfer_notices` hold exactly `pairs`, writing only the rows that changed: the
+ * settle runs every hour and almost always finds the same pairing, and every written row is a
+ * logged change that drops the cached pages (`cacheFamilies.ts`).
+ */
+function storeTransferNoticePairs(pairs: readonly { movement_id: number; account_id: number; message_id: string }[]): void {
+  const keyOf = (movementId: number, accountId: number) => `${movementId}|${accountId}`;
+  const wanted = new Map(pairs.map((p) => [keyOf(p.movement_id, p.account_id), p]));
+  if (wanted.size !== pairs.length) throw new Error("transfer notices: the pairing paired one movement side twice");
+  const stored = db.prepare(`SELECT movement_id, account_id, message_id FROM movement_transfer_notices`).all() as {
+    movement_id: number;
+    account_id: number;
+    message_id: string;
+  }[];
+  const remove = db.prepare(`DELETE FROM movement_transfer_notices WHERE movement_id = ? AND account_id = ?`);
+  const kept = new Set<string>();
+  // Deletes first: a notice moving to another movement must leave its row before (message, account) is taken again.
+  for (const r of stored) {
+    const key = keyOf(r.movement_id, r.account_id);
+    if (wanted.get(key)?.message_id === r.message_id) kept.add(key);
+    else remove.run(r.movement_id, r.account_id);
+  }
+  const insert = db.prepare(`INSERT INTO movement_transfer_notices (movement_id, account_id, message_id) VALUES (?, ?, ?)`);
+  for (const [key, p] of wanted) if (!kept.has(key)) insert.run(p.movement_id, p.account_id, p.message_id);
+}
+
+/**
  * Works over the stored notices only, whatever a send carried: rebuilds every pairing from all
  * stored notices of every mailer (so a bank row that lands after its mail pairs on the next
  * settle), writes the movements fresh mails describe that no bank feed lists yet (a notice whose
@@ -663,9 +689,7 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);
     // The movements just written are the bank rows those notices describe.
     if (synthesized.length > 0) match = matchAll();
-    db.prepare(`DELETE FROM movement_transfer_notices`).run();
-    const pair = db.prepare(`INSERT INTO movement_transfer_notices (movement_id, account_id, message_id) VALUES (?, ?, ?)`);
-    for (const p of match.pairs) pair.run(p.movement_id, p.account_id, p.message_id);
+    storeTransferNoticePairs(match.pairs);
     // Re-dating keeps every leg's bank day (its posting), so the pairing above holds on every later apply.
     const redates = redatePairedRowsToMailDay(match.pairs, notices, legs, new Set(tracked.values()));
     return {

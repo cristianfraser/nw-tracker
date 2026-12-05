@@ -371,11 +371,15 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * Tables whose writes are not logged: the run, job and message logs, the usage log, the live quotes
  * (a live tick is its own event, `invalidateMarketDataAggregations`), the change log itself and
  * SQLite's own tables, the sync sources' failure streaks (scheduling bookkeeping like the run log),
- * the late documents already notified and the last run of a scheduled job. Every other table carries
- * write triggers; a test fails on a table that is in neither list.
+ * the late documents already notified, the last run of a scheduled job, and the bank check log
+ * (cupo and balance captures, snapshots and verdicts, written every hour; migration 420): read by
+ * the ingest checks only — a cached payload that showed them would go stale, so one must log them
+ * again first. Every other table carries write triggers; a test fails on a table that is in
+ * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
-  "app_messages", "app_notifications", "flow_contribuciones_marks", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
+  "app_messages", "bank_account_balance_checks", "bank_account_balance_snapshots",
+  "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "flow_contribuciones_marks", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
   "jobs", "late_document_notifications", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "usage_endpoint_hourly", "usage_page_views",
 ];
@@ -383,9 +387,9 @@ export const UNLOGGED_TABLES: readonly string[] = [
 /** Tables with write triggers. */
 export const WRITE_LOGGED_TABLES: readonly string[] = [
   "accounts", "app_settings", "art107_instruments", "asset_groups",
-  "bank_account_balance_checks", "bank_account_balance_snapshots", "bank_account_numbers",
+  "bank_account_numbers",
   "bank_transfer_notices", "benchmarks", "broker_read_coverage", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
-  "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "cc_expense_big_groups",
+  "cc_expense_big_groups",
   "cc_expense_categories", "cc_expense_generic_unique_merchants", "cc_expense_line_categories",
   "cc_facturado_financing_links", "cc_feed_billing_closes", "cc_feed_installment_plans",
   "cc_header_payment_legs", "cc_installment_payments", "cc_installment_purchases", "cc_manual_payments",

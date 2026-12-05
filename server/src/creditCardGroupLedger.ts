@@ -579,7 +579,6 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
     glance: _glance,
     facturacion_proxy: _proxy,
     proxy_tickers: _tickers,
-    bank_cupo: _bankCupo,
     meta: _meta,
     ...rest
   } = ledger;

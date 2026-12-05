@@ -16,7 +16,6 @@ import {
   formatBankCupoReport,
   judgeBankCupo,
   judgeLatestBankCupoCapture,
-  latestBankCupoForAccount,
   type BankCupoSnapshot,
 } from "./ccBankCupoCheck.js";
 
@@ -202,13 +201,6 @@ describe("bank cupo check", () => {
       ["clp", "ok", 0, true],
       ["usd", "ok", 0, true],
     ]);
-    expect(latestBankCupoForAccount(accountId)).toMatchObject({
-      observed_at: "2026-10-02T00:59:40.000Z",
-      currencies: [
-        { currency: "clp", cupo_utilizado: BANK_CLP_USED, app_owed: BANK_CLP_USED, diff: 0, status: "ok" },
-        { currency: "usd", cupo_utilizado: 912.34, app_owed: 912.34, diff: 0, status: "ok" },
-      ],
-    });
 
     // A second run on the same capture reports the stored verdicts, fresh no more.
     const again = judgeLatestBankCupoCapture({ issuer: "santander" });

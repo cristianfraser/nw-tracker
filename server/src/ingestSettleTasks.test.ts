@@ -107,6 +107,14 @@ describe("transfer_notices_settle", () => {
     expect(occurredOn(id)).toBe("2026-10-08");
     expect(bankPostedOn(id, account)).toBe("2026-10-09");
     expect(pairedWith(n.message_id)).toEqual([{ movement_id: id }]);
+
+    // The same pairing again writes no row: an hourly settle that finds nothing new drops no cache.
+    const loggedPairWrites = () =>
+      (db.prepare(`SELECT COUNT(*) AS n FROM mark_input_changes WHERE source = 'movement_transfer_notices'`).get() as { n: number }).n;
+    const before = loggedPairWrites();
+    expect(runIngestTask("transfer_notices_settle", RUN).ok).toBe(true);
+    expect(loggedPairWrites()).toBe(before);
+    expect(pairedWith(n.message_id)).toEqual([{ movement_id: id }]);
   });
 
   it("writes a fresh notice's movement from the mail, and fails once no feed listed it by its deadline", () => {

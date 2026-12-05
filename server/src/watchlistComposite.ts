@@ -43,6 +43,7 @@ export type CompositeMeta = {
    * estimate taken at sync time is superseded once the day's dólar observado is published.
    */
   anchor_fx_clp: number;
+  /** The Chile day the sync last wrote the basket (a run that finds it unchanged writes nothing). */
   last_sync_ymd: string;
 };
 

@@ -196,6 +196,16 @@ export async function fetchRiskyNorrisComposition(
   return parseManagedFundPositionsBody(body);
 }
 
+/** Whether two baskets hold the same tickers at the same weights and positions date, in any order. */
+function sameCompositeHoldings(a: readonly CompositeHolding[], b: readonly CompositeHolding[]): boolean {
+  if (a.length !== b.length) return false;
+  const byTicker = new Map(a.map((h) => [h.ticker, h]));
+  return b.every((h) => {
+    const o = byTicker.get(h.ticker);
+    return o != null && o.weight === h.weight && o.synced_at === h.synced_at;
+  });
+}
+
 /** Holdings keyed by the Yahoo ticker used for pricing (weights merged when two Fintual tickers map to one). */
 export function holdingsForPricing(
   positions: FintualEtfPosition[],
@@ -508,19 +518,34 @@ export async function syncRiskyNorrisComposition(
       source: "sync",
       holdings: statedHoldings,
     });
-    stmtUpsertMeta.run(
-      RISKY_NORRIS_PROXY_BUCKET,
-      FINTUAL_RN_MANAGED_FUND_ID,
-      anchor.anchor_ymd,
-      anchor.fund_unit_clp,
-      anchor_apv_fund_unit_clp,
-      anchor_basket_usd,
-      anchor_fx_clp,
-      last_sync_ymd
-    );
-    stmtDeleteHoldings.run(RISKY_NORRIS_PROXY_BUCKET);
-    for (const h of holdings) {
-      stmtInsertHolding.run(RISKY_NORRIS_PROXY_BUCKET, h.ticker, h.weight, h.synced_at);
+    // Only a basket that changed is written: every slot re-anchors, mostly on the same day with
+    // the same positions, and a write re-values every proxy-held account's last 30 days and drops
+    // the caches built on them (`markInputTriggers.ts`).
+    const metaChanged =
+      previous == null ||
+      previous.fintual_managed_fund_id !== FINTUAL_RN_MANAGED_FUND_ID ||
+      previous.composition_date !== anchor.anchor_ymd ||
+      previous.anchor_fund_unit_clp !== anchor.fund_unit_clp ||
+      previous.anchor_apv_fund_unit_clp !== anchor_apv_fund_unit_clp ||
+      previous.anchor_basket_usd !== anchor_basket_usd ||
+      previous.anchor_fx_clp !== anchor_fx_clp;
+    if (metaChanged) {
+      stmtUpsertMeta.run(
+        RISKY_NORRIS_PROXY_BUCKET,
+        FINTUAL_RN_MANAGED_FUND_ID,
+        anchor.anchor_ymd,
+        anchor.fund_unit_clp,
+        anchor_apv_fund_unit_clp,
+        anchor_basket_usd,
+        anchor_fx_clp,
+        last_sync_ymd
+      );
+    }
+    if (metaChanged || !sameCompositeHoldings(previousHoldings, holdings)) {
+      stmtDeleteHoldings.run(RISKY_NORRIS_PROXY_BUCKET);
+      for (const h of holdings) {
+        stmtInsertHolding.run(RISKY_NORRIS_PROXY_BUCKET, h.ticker, h.weight, h.synced_at);
+      }
     }
   })();
 

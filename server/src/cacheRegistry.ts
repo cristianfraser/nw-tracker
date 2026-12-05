@@ -266,11 +266,17 @@ function trimHistoryTier(from: string): void {
   }
 }
 
-function dropWhere(drop: (entry: Entry, family: CacheFamily, key: string) => boolean): void {
+/** Drop the entries `drop` names; returns how many went, per family. */
+function dropWhere(drop: (entry: Entry, family: CacheFamily, key: string) => boolean): Map<CacheFamilyName, number> {
   invalidations += 1;
+  const dropped = new Map<CacheFamilyName, number>();
   for (const [key, entry] of cache) {
-    if (drop(entry, CACHE_FAMILIES[entry.family]!, key)) cache.delete(key);
+    if (drop(entry, CACHE_FAMILIES[entry.family]!, key)) {
+      cache.delete(key);
+      dropped.set(entry.family, (dropped.get(entry.family) ?? 0) + 1);
+    }
   }
+  return dropped;
 }
 
 /** What the change log reported: drop the families that read it, then tell the warmer. */
@@ -301,7 +307,7 @@ function dropForChanges(s: ChangeLogSummary): void {
     reach.set(name, r);
     return r;
   };
-  dropWhere((entry, family) => {
+  const dropped = dropWhere((entry, family) => {
     if (trimHistory && entry.family === "history") return false;
     const r = reachOf(entry.family, family);
     if (r !== "accounts") return r === "all";
@@ -311,7 +317,14 @@ function dropForChanges(s: ChangeLogSummary): void {
   // (the ingest service, a script), which no request of theirs would tell them about. A person's
   // own API write is not announced: their client refetches what it touched (`runAsOwnWrite`).
   noteDataWritten();
-  invalidationListener?.();
+  invalidationListener?.(undefined, {
+    cause: "change_log",
+    writtenTables: [...s.writtenTables].sort(),
+    markTables: s.markSources == null ? null : [...s.markSources].sort(),
+    markAccounts: s.marksAll ? "all" : s.markAccountIds.length,
+    historyTrimmedFrom: trimHistory ? s.markFrom : null,
+    dropped,
+  });
 }
 
 /**
@@ -320,11 +333,26 @@ function dropForChanges(s: ChangeLogSummary): void {
  * at boot) to schedule a debounced background rebuild; `scope` is set for market-data notices
  * (`"live_tail"` = a live-quote poll moved a price).
  */
-let invalidationListener: ((scope?: MarketDataInvalidationScope) => void) | null = null;
+let invalidationListener: AggregationInvalidationListener | null = null;
 
-export function setAggregationInvalidationListener(
-  listener: ((scope?: MarketDataInvalidationScope) => void) | null
-): void {
+/**
+ * What an applied change dropped, for the warmer's log: the tables the log named, how far its
+ * mark rows reached (every account, or how many), the day the history tier was trimmed from
+ * (null: dropped whole or untouched) and the entries dropped per family.
+ */
+export type CacheDropReport = {
+  cause: "change_log" | "market_historical";
+  writtenTables: string[];
+  /** Null when the log missed a stretch (anything may have changed). */
+  markTables: string[] | null;
+  markAccounts: "all" | number;
+  historyTrimmedFrom: string | null;
+  dropped: ReadonlyMap<CacheFamilyName, number>;
+};
+
+export type AggregationInvalidationListener = (scope?: MarketDataInvalidationScope, report?: CacheDropReport) => void;
+
+export function setAggregationInvalidationListener(listener: AggregationInvalidationListener | null): void {
   invalidationListener = listener;
 }
 
@@ -545,11 +573,20 @@ export function invalidateMarketDataAggregations(
     ensureCacheFresh();
     // A history memo with a trim rule was already trimmed from the rows' dates; it goes whole only
     // when it reads state no row holds.
-    dropWhere((entry, family, key) => {
+    const dropped = dropWhere((entry, family, key) => {
       if (entry.family !== "history") return family.historicalMarket;
       const policy = historyTierPolicies.get(key);
       return !policy || policy.readsUndatedState === true;
     });
+    invalidationListener?.(scope, {
+      cause: "market_historical",
+      writtenTables: [],
+      markTables: [],
+      markAccounts: 0,
+      historyTrimmedFrom: null,
+      dropped,
+    });
+    return;
   } else {
     dropWhere((_entry, family) => family.liveTick === "affected");
   }
