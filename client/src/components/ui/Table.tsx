@@ -14,7 +14,6 @@ import {
 import { cn } from "../../cn";
 import i18n from "../../i18n";
 import { Button } from "@crfrsr/ui";
-import { useTableFit } from "./useTableFit";
 
 export type TableSortDirection = "asc" | "desc";
 
@@ -219,12 +218,17 @@ export type TableProps = {
   wrapClassName?: string;
   wrapStyle?: CSSProperties;
   /**
-   * Show the table's mobile rendering whenever its desktop rendering is wider than the space it
-   * is given (`useTableFit`). Defaults to on for `table--parallel-mobile` tables; a table with
-   * its own narrow rendering (the Rentabilidad flip) turns it on explicitly.
+   * A `table--parallel-mobile` table's own breakpoint: below this width of its wrap it shows its
+   * cards (a container query, `tables.css`), whatever the viewport. Set it to the desktop
+   * rendering's narrowest width with realistic data, plus a margin. Never measured at runtime:
+   * measuring switched the table to its desktop columns and back after every render, which made
+   * Firefox flash the page scrollbar.
    */
-  fitToWidth?: boolean;
+  cardsBelow?: TableCardsBreakpoint;
 };
+
+/** A table's cards breakpoint, in rem so it follows the font size. */
+export type TableCardsBreakpoint = `${number}rem`;
 
 /**
  * `table-wrap` + `<table>` with optional row collapse. Expand/collapse control appears only when
@@ -243,10 +247,13 @@ export function Table({
   tableClassName,
   wrapClassName,
   wrapStyle,
-  fitToWidth,
+  cardsBelow,
 }: TableProps) {
-  const fit = fitToWidth ?? (tableClassName?.split(/\s+/).includes("table--parallel-mobile") ?? false);
-  const { wrapRef, tableRef } = useTableFit(fit);
+  // A parallel table without a breakpoint would keep its desktop columns at every width above
+  // 880 and widen the page.
+  if (!cardsBelow && tableClassName?.split(/\s+/).includes("table--parallel-mobile")) {
+    throw new Error("Table: a table--parallel-mobile table needs cardsBelow");
+  }
   const [expanded, setExpanded] = useState(false);
   const [sort, setSort] = useState<TableSortState>(null);
   const resolvedShowMoreLabel = showMoreLabel ?? i18n.t("table.showMore");
@@ -306,10 +313,16 @@ export function Table({
   return (
     <div className={wrapClassName} style={wrapStyle}>
       <div
-        ref={wrapRef}
-        className={cn("table-wrap", hasHiddenRows && !expanded && "table-wrap--collapsed")}
+        className={cn(
+          "table-wrap",
+          cardsBelow && "table-wrap--fit",
+          hasHiddenRows && !expanded && "table-wrap--collapsed"
+        )}
+        // The breakpoint as the wrap's font-size: the container query reads it as `1em`. The
+        // table sets its own font-size, so nothing inside reads this one.
+        style={cardsBelow ? { fontSize: cardsBelow } : undefined}
       >
-        <table ref={tableRef} className={tableClassName} style={tableStyle}>
+        <table className={tableClassName} style={tableStyle}>
           {renderedHeader}
           <tbody>{needsRowFlattening ? bodyRows : children}</tbody>
         </table>

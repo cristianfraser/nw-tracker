@@ -324,6 +324,7 @@ export function CreditCardFacturacionesTable({
           rows={pageRows}
           columns={columns}
           rowKey={(row) => row.billing_month}
+          cardsBelow="77rem"
           tableClassName={styles.tableCompact}
         />
       </PaginatedTable>

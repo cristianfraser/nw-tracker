@@ -544,6 +544,7 @@ export function GroceriesPage() {
           columns={historyColumns}
           card={historyCard}
           rowKey={(r, i) => `${r.purchased_at}-${i}`}
+          cardsBelow="41rem"
           tableClassName="data-table"
         />
         {historyNewestFirst.length > COLLAPSED_HISTORY_ROWS ? (
@@ -718,6 +719,7 @@ export function GroceriesPage() {
               columns={cleaningColumns}
               card={cleaningCard}
               rowKey={groupKey}
+              cardsBelow="44rem"
               tableClassName="data-table"
             />
             {unclassified.length > COLLAPSED_ROWS ? (
@@ -759,6 +761,7 @@ export function GroceriesPage() {
               columns={productColumns}
               card={productCard}
               rowKey={(p) => p.id}
+              cardsBelow="30rem"
               rowProps={(p) => ({ className: p.id === historyProductId ? "row--selected" : undefined })}
               rowExpansion={productHistory}
               emptyLabel={summary ? t("groceries.products.noMatch") : undefined}
@@ -783,6 +786,7 @@ export function GroceriesPage() {
               columns={receiptColumns}
               card={receiptCard}
               rowKey={(r) => r.id}
+              cardsBelow="48rem"
               rowExpansion={receiptItemsList}
               tableClassName="data-table"
             />

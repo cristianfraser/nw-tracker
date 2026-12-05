@@ -37,7 +37,7 @@ function render(): string {
     { key: "month", header: "Month", cell: (r) => r.billing_month, title: true },
     ...facturacionStreamColumns("clp", (key, opts) => i18n.t(key, opts)),
   ];
-  return renderToStaticMarkup(createElement(ColumnTable<CcFacturacionDto>, { rows: [row], columns, rowKey: (r) => r.billing_month }));
+  return renderToStaticMarkup(createElement(ColumnTable<CcFacturacionDto>, { cardsBelow: "40rem", rows: [row], columns, rowKey: (r) => r.billing_month }));
 }
 
 describe("the facturaciones table's stream columns", () => {

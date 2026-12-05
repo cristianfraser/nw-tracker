@@ -94,6 +94,16 @@ function CupoCell({ cupo, currency, withTotal }: { cupo: CcGroupLaneCardDto["cup
 
 const ALIGN_CLASS = { center: undefined, start: styles.alignStart, end: styles.alignEnd } as const;
 
+/**
+ * A label's side before the lane is measured: toward the lane's middle, so it stays inside the
+ * lane whatever its width (a label is far narrower than half a lane). Centred on a day at an end
+ * of the axis — the latest pay-by is the axis's end — it stuck out past the page's edge, and the
+ * measuring layout that followed made Firefox flash the page scrollbar.
+ */
+function unmeasuredAlign(share: number): keyof typeof ALIGN_CLASS {
+  return share > 0.5 ? "end" : "start";
+}
+
 /** A tick label near an end of the axis ends (or, the first, starts) at its day, inside the lane. */
 function tickClass(share: number): string | undefined {
   return share > 0.92 ? styles.tickEnd : undefined;
@@ -127,8 +137,8 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
   const { t, i18n } = useTranslation();
   const color = `rgb(${card.color_rgb})`;
   const laneRef = useRef<HTMLDivElement>(null);
-  // Null until measured: the first render centres every label, and the layout effect places them
-  // before the browser paints.
+  // Null until measured: the first render turns each label toward the lane's middle
+  // (`unmeasuredAlign`), and the layout effect places them before the browser paints.
   const [layout, setLayout] = useState<LaneLayout | null>(null);
   // The events by value: a refetch hands over equal events in a new array, which must not
   // re-measure the lane or re-create its observer.
@@ -187,7 +197,7 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
             data-rank={laneEventRank(e)}
             className={cn(
               styles.event,
-              placed && ALIGN_CLASS[placed.align],
+              ALIGN_CLASS[placed ? placed.align : unmeasuredAlign(e.share)],
               placed?.hidden && styles.labelHidden,
               e.kind === "pay_by" && e.days < 0 && styles.overdue
             )}

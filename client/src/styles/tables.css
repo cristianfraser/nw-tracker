@@ -90,10 +90,14 @@ tr:hover td {
 }
 
 /* Parallel-column responsive tables: desktop cells + mobile card cell. The cards show below the
-   880 viewport line, and at any width where the table's desktop rendering is wider than its
-   wrap (`.table-wrap--cards`, set by `useTableFit` in components/ui/Table.tsx: a table's columns
-   are as wide as its data, so no fixed breakpoint fits every table). The two rule sets below
-   are the same; keep them together. */
+   880 viewport line, and below the table's own breakpoint (`cardsBelow` on `Table` /
+   `ColumnTable`: the desktop columns' narrowest width with realistic data plus a margin, since a
+   table is as wide as its data). The two rule sets below are the same; keep them together.
+
+   The breakpoint is a container query on the wrap, which states it as its font-size and is
+   queried as `1em` (resolved against the container; the table sets its own font-size). It
+   replaced measuring the table after every render (`useTableFit`), which switched it to its
+   desktop columns and back each time and made Firefox flash the page scrollbar. */
 .mobile-only {
   display: none;
 }
@@ -129,33 +133,39 @@ tr:hover td {
   }
 }
 
-.table-wrap--cards .desktop-only {
-  display: none !important;
+.table-wrap--fit {
+  container: table-fit / inline-size;
 }
 
-.table-wrap--cards .mobile-only {
-  display: table-cell !important;
-}
+@container table-fit (max-width: 1em) {
+  .desktop-only {
+    display: none !important;
+  }
 
-.table-wrap--cards th.mobile-only {
-  padding: 0;
-  border: none;
-  font-size: 0;
-  line-height: 0;
-}
+  .mobile-only {
+    display: table-cell !important;
+  }
 
-.table-wrap--cards .table--parallel-mobile tr:hover td.mobile-only {
-  background: var(--surface2);
-}
+  th.mobile-only {
+    padding: 0;
+    border: none;
+    font-size: 0;
+    line-height: 0;
+  }
 
-.table-wrap--cards .table--parallel-mobile {
-  table-layout: fixed;
-  width: 100%;
-}
+  .table--parallel-mobile tr:hover td.mobile-only {
+    background: var(--surface2);
+  }
 
-.table-wrap--cards .table--parallel-mobile td.mobile-only {
-  width: 100%;
-  overflow: hidden;
+  .table--parallel-mobile {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .table--parallel-mobile td.mobile-only {
+    width: 100%;
+    overflow: hidden;
+  }
 }
 
 .table--parallel-mobile .table-mobile-card {

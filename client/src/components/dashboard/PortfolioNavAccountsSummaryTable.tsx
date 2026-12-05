@@ -356,6 +356,7 @@ export function PortfolioNavAccountsSummaryTable({
       rows={rows}
       columns={columns}
       rowKey={(row) => row.key}
+      cardsBelow="48rem"
       rowProps={(row) => ({ className: cn(rowClass(row), row.inactive && styles.rowInactive) })}
       tableClassName="table--accounts-summary"
     />

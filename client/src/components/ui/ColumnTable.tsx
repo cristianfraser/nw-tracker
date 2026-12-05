@@ -1,6 +1,6 @@
 import { Fragment, type HTMLAttributes, type ReactNode, type ThHTMLAttributes } from "react";
 import { cn } from "../../cn";
-import { Table, type TableProps } from "./Table";
+import { Table, type TableCardsBreakpoint, type TableProps } from "./Table";
 import { TableMobileCard, TableMobileCardRow, TableMobileCardSection } from "./TableMobileCard";
 
 /**
@@ -36,7 +36,12 @@ export type TableColumn<R> = {
   sort?: { type: "string" | "number" | "date"; value: (row: R) => string | number | null };
 };
 
-export type ColumnTableProps<R> = Omit<TableProps, "header" | "children"> & {
+export type ColumnTableProps<R> = Omit<TableProps, "header" | "children" | "cardsBelow"> & {
+  /**
+   * Below this width of the table the cards show (`TableProps.cardsBelow`): the desktop
+   * columns' narrowest width with realistic data, plus a margin.
+   */
+  cardsBelow: TableCardsBreakpoint;
   rows: readonly R[];
   columns: readonly TableColumn<R>[];
   rowKey: (row: R, index: number) => string | number;

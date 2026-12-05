@@ -119,6 +119,7 @@ export function CreditCardDetallePorMesTable({
         rows={pageRows}
         columns={columns}
         rowKey={(row) => `${row.billing_month}-${row.as_of_date}`}
+        cardsBelow="31rem"
       />
     </PaginatedTable>
   );

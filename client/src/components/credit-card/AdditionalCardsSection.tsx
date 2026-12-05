@@ -122,6 +122,7 @@ export function AdditionalCardsSection({
           rows={pageRows}
           columns={columns}
           rowKey={(row) => row.period_month}
+          cardsBelow="36rem"
           tableStyle={{ fontSize: "var(--font-size-prose)" }}
         />
       </PaginatedTable>

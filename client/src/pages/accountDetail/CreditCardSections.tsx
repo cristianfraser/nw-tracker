@@ -209,6 +209,7 @@ function CreditCardInstallmentsSection({
               rows={ledger.months}
               columns={monthColumns}
               rowKey={(row) => row.month}
+              cardsBelow="37rem"
               tableClassName={styles.tableCompact}
               emptyLabel={t("account.creditCard.monthCuotasEmpty")}
               loading={loading}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ColumnTable, type TableColumn } from "./ColumnTable";
+import { Table } from "./Table";
 
 type Row = { id: number; name: string; amount: number };
 const columns: TableColumn<Row>[] = [
@@ -13,7 +14,7 @@ const columns: TableColumn<Row>[] = [
 describe("ColumnTable", () => {
   it("draws the desktop row and the mobile card from one column list", () => {
     const html = renderToStaticMarkup(
-      createElement(ColumnTable<Row>, { rows: [{ id: 1, name: "Alpha", amount: 42 }], columns, rowKey: (r) => r.id })
+      createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows: [{ id: 1, name: "Alpha", amount: 42 }], columns, rowKey: (r) => r.id })
     );
     expect(html).toContain('<td class="desktop-only mono">42</td>');
     expect(html).toContain('table-mobile-card__title">Alpha</div>');
@@ -25,6 +26,7 @@ describe("ColumnTable", () => {
   it("draws a table's own card in place of the title + label/value card", () => {
     const html = renderToStaticMarkup(
       createElement(ColumnTable<Row>, {
+        cardsBelow: "40rem",
         rows: [{ id: 1, name: "Alpha", amount: 42 }],
         columns: columns.map(({ title: _title, ...c }) => c),
         rowKey: (r) => r.id,
@@ -41,7 +43,7 @@ describe("ColumnTable", () => {
 
   it("shows the empty label as one row", () => {
     const html = renderToStaticMarkup(
-      createElement(ColumnTable<Row>, { rows: [], columns, rowKey: (r) => r.id, emptyLabel: "Nothing" })
+      createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows: [], columns, rowKey: (r) => r.id, emptyLabel: "Nothing" })
     );
     expect(html).toContain('<td colSpan="4" class="muted">Nothing</td>');
   });
@@ -54,13 +56,13 @@ describe("ColumnTable", () => {
       { key: "c", header: "C", cell: () => "c", card: () => null },
     ];
     const rows = [{ id: 1, name: "Alpha", amount: 1 }];
-    const html = renderToStaticMarkup(createElement(ColumnTable<Row>, { rows, columns: cols, rowKey: (r) => r.id }));
+    const html = renderToStaticMarkup(createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows, columns: cols, rowKey: (r) => r.id }));
     expect(html.match(/table-mobile-card__section/g)).toHaveLength(2);
     expect(html).toContain("card-a");
     expect(html).toContain('<td class="desktop-only">desk-a</td>');
     expect(html).not.toContain('table-mobile-card__label">C</span>');
     const flat = renderToStaticMarkup(
-      createElement(ColumnTable<Row>, { rows, columns: cols, rowKey: (r) => r.id, cardLayout: "flat" })
+      createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows, columns: cols, rowKey: (r) => r.id, cardLayout: "flat" })
     );
     expect(flat).not.toContain("table-mobile-card__section");
   });
@@ -82,7 +84,7 @@ describe("ColumnTable", () => {
       { id: 1, name: "Alpha", amount: 2 },
     ];
     const html = renderToStaticMarkup(
-      createElement(ColumnTable<Row>, { rows, columns: cols, rowKey: (r, i) => `${r.id}-${i}` })
+      createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows, columns: cols, rowKey: (r, i) => `${r.id}-${i}` })
     );
     expect(html).toContain('<th title="hint" class="desktop-only">Amount</th>');
     expect(html).toContain('<td class="desktop-only mono muted">2</td>');
@@ -96,6 +98,7 @@ describe("ColumnTable", () => {
     ];
     const html = renderToStaticMarkup(
       createElement(ColumnTable<Row>, {
+        cardsBelow: "40rem",
         rows,
         columns,
         rowKey: (r) => r.id,
@@ -104,5 +107,20 @@ describe("ColumnTable", () => {
     );
     expect(html.match(/<tr class="desktop-only"><td colSpan="3">detail<\/td><\/tr>/g)).toHaveLength(1);
     expect(html.match(/<div>detail<\/div><\/div><\/td>/g)).toHaveLength(1);
+  });
+
+  it("states its cards breakpoint on the wrap the container query reads", () => {
+    const html = renderToStaticMarkup(
+      createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows: [], columns, rowKey: (r) => r.id })
+    );
+    expect(html).toContain('<div class="table-wrap table-wrap--fit" style="font-size:40rem">');
+  });
+
+  it("refuses a parallel table without a breakpoint", () => {
+    expect(() =>
+      renderToStaticMarkup(
+        createElement(Table, { header: null, children: null, tableClassName: "table--parallel-mobile" })
+      )
+    ).toThrow(/needs cardsBelow/);
   });
 });

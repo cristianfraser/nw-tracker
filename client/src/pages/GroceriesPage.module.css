@@ -106,8 +106,7 @@
 }
 
 /* The chart is as wide as the detail and never sets its width: while the window narrows, the
-   drawn chart still has its previous pixel width, and inside a table that would widen the row
-   and flip the table to its cards (`useTableFit`). */
+   drawn chart still has its previous pixel width, and inside a table that would widen the row. */
 .chart {
   width: 100%;
   height: 220px;
