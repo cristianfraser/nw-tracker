@@ -183,6 +183,10 @@ const stmtUpdateSortOrder = db.prepare(
   `UPDATE market_display_series SET sort_order = ? WHERE id = ?`
 );
 
+const stmtUpdateBuiltinNaming = db.prepare(
+  `UPDATE market_display_series SET label = ?, label_i18n_key = ? WHERE id = ?`
+);
+
 const stmtDeleteById = db.prepare(`DELETE FROM market_display_series WHERE id = ?`);
 
 function equitySlug(ticker: string): string {
@@ -237,8 +241,19 @@ export function syncWatchlistFromApp(): void {
   db.transaction(() => {
     for (const b of BUILTIN_INSTRUMENTS) {
       const existing = db
-        .prepare(`SELECT id FROM market_display_series WHERE slug = ?`)
-        .get(b.slug) as { id: number } | undefined;
+        .prepare(`SELECT id, label, label_i18n_key, source FROM market_display_series WHERE slug = ?`)
+        .get(b.slug) as
+        | { id: number; label: string; label_i18n_key: string | null; source: string }
+        | undefined;
+      // A builtin's name is the code's: a row written before a rename takes the current label
+      // and i18n key. Compared first, since a write statement drops every database-state memo.
+      if (
+        existing != null &&
+        existing.source === "builtin" &&
+        (existing.label !== b.label || existing.label_i18n_key !== b.label_i18n_key)
+      ) {
+        stmtUpdateBuiltinNaming.run(b.label, b.label_i18n_key, existing.id);
+      }
       if (existing == null && (b.hasBackingData?.() ?? true)) {
         stmtInsert.run(
           b.slug,

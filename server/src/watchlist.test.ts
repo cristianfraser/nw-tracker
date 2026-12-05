@@ -102,6 +102,22 @@ describe("syncWatchlistFromApp", () => {
     expect(usd?.source).toBe("builtin");
   });
 
+  it("gives a builtin row written before a rename the current label and i18n key", () => {
+    syncWatchlistFromApp();
+    const readUsd = () =>
+      db.prepare(`SELECT label, label_i18n_key FROM market_display_series WHERE slug = 'usd'`).get() as {
+        label: string;
+        label_i18n_key: string | null;
+      };
+    const current = readUsd();
+    db.prepare(
+      `UPDATE market_display_series SET label = 'stale', label_i18n_key = 'marquee.usdLive' WHERE slug = 'usd'`
+    ).run();
+    syncWatchlistFromApp();
+    expect(readUsd()).toEqual(current);
+    expect(current.label_i18n_key).toBe("marketTicker.usdLive");
+  });
+
   it("inserts the Risky Norris proxy composite row only once its composition is synced", () => {
     // No composite meta/holdings (e.g. the demo DB) → row absent.
     db.prepare(`DELETE FROM market_display_series WHERE slug = 'fintual_risky_norris_proxy'`).run();
