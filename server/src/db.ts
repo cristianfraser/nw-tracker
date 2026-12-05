@@ -11,6 +11,7 @@ import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGrou
 import { runUtilityBillNextPeriod408 } from "./migrationHooks/utilityBillNextPeriod408.js";
 import { runBudaWalletKinds410 } from "./migrationHooks/budaWalletKinds410.js";
 import { runFlowNotesDeclined411 } from "./migrationHooks/flowNotesDeclined411.js";
+import { runStampTaxLineKinds419 } from "./migrationHooks/stampTaxLineKinds419.js";
 import { runCardPromotions415 } from "./migrationHooks/cardPromotions415.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
@@ -165,6 +166,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "415_card_promotions.sql": runCardPromotions415,
   "417_holidays.sql": runHolidays417,
   "418_person_holiday_calendars.sql": runPersonHolidayCalendars418,
+  "419_stamp_tax_lines_financing_charge.sql": runStampTaxLineKinds419,
 };
 
 /**
