@@ -215,6 +215,10 @@ export function DashboardPage() {
   const allocationLoading = contentLoading || (allocationIsDaily && allocationDaily.loading);
   const dailyOverviewBlock = useMemo(() => {
     if (!overviewIsDaily || overviewDailyPending) return null;
+    // The lines (names, colours) are the bundle's: the placeholder's carry no colours, so
+    // daily points drawn with them would show other colours until the bundle lands. Like the
+    // monthly view, the pending frame stays until a real bundle (live or held) is on hand.
+    if (!content) return null;
     if (!overviewDailyData?.points.length || !ts?.overview) return null;
     const lines = ts.overview.lines.filter(
       (l) => DAILY_OVERVIEW_LINE_KEYS.has(String(l.dataKey)) || l.level_currency != null
@@ -238,7 +242,7 @@ export function DashboardPage() {
         ? { referenceMilestoneByDate: ts.overview.referenceMilestoneByDate }
         : {}),
     };
-  }, [overviewIsDaily, overviewDailyPending, overviewDailyData, ts?.overview, ts?.unit]);
+  }, [overviewIsDaily, overviewDailyPending, content, overviewDailyData, ts?.overview, ts?.unit]);
 
   // The P/L + deposits combo arrives built (`inversionesPerf`: the inversiones consolidation's
   // months, deposits joined); the client only cuts it to the Rango and rolls years up.
