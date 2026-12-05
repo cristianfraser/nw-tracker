@@ -22,6 +22,8 @@ export function useCardRevealState(): CardRevealState {
  */
 export function CardRevealScope({ pending, children }: { pending: boolean; children: ReactNode }) {
   const sawPending = useRef(false);
+  // A sticky flag: a replayed render sets it to the same value.
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   if (pending) sawPending.current = true;
   const state: CardRevealState = pending ? "pending" : sawPending.current ? "reveal" : "plain";
   return <CardRevealContext.Provider value={state}>{children}</CardRevealContext.Provider>;

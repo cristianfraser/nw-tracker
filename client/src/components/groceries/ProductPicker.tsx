@@ -70,6 +70,7 @@ export function ProductPicker({
   // one event (so `value` is the same stale prop in both): the ref carries the pick across them.
   const pickRef = useRef<{ id: number; name: string } | null>(null);
   // A reset by the page (after an assign) ends the pick: the same name typed again is just text.
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   if (value.text === "" && value.productId == null) pickRef.current = null;
   const options = useMemo(() => {
     const wanted = foldSearch(value.text);

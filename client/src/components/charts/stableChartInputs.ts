@@ -160,6 +160,9 @@ export function useStableChartInputs<D>(
   const hasValues = seriesHaveValues(rows, seriesKeys);
   const key = `${seriesShapeKey(rows, xKey, seriesKeys, hasValues)}|${animationKey ?? ""}`;
   const now = performance.now();
+  // Render-time on purpose (the animation decision is read in this render); a discarded render
+  // can at worst open the window early or remount one series without its tween.
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   if (shape.current.key !== key) shape.current = { key, until: now + ANIMATION_WINDOW_MS };
   const reducedMotion = prefersReducedMotion();
   const animate = !reducedMotion && now < shape.current.until;
@@ -175,6 +178,7 @@ export function useStableChartInputs<D>(
       }
     }
   }
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   wasAnimate.current = animate;
 
   const seriesSeen = new Map<string, number>();

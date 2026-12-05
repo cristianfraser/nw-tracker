@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input } from "@crfrsr/ui";
 import { ChevronIcon } from "../components/ui/ChevronIcon";
@@ -79,9 +79,6 @@ export function GroceriesPage() {
   const [openReceiptId, setOpenReceiptId] = useState<number | null>(null);
   const [receiptItems, setReceiptItems] = useState<Record<number, GroceryReceiptItemRow[]>>({});
 
-  const historyProductIdRef = useRef(historyProductId);
-  historyProductIdRef.current = historyProductId;
-
   const reload = useCallback(() => {
     api
       .groceriesSummary()
@@ -141,7 +138,7 @@ export function GroceriesPage() {
     setProductDetail(null);
     setShowConfig(false);
     setShowAllHistory(false);
-    if (historyProductIdRef.current === productId) {
+    if (historyProductId === productId) {
       setHistoryProductId(null);
       return;
     }
@@ -161,7 +158,7 @@ export function GroceriesPage() {
       .groceriesBrands()
       .then((b) => setBrands(b.brands))
       .catch(() => setBrands([]));
-  }, []);
+  }, [historyProductId]);
 
   /** After a config/merge change: config, brands, history and the products list all shift. */
   const refreshProductConfig = useCallback(() => {

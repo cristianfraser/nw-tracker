@@ -14,6 +14,8 @@ import { useRef } from "react";
 export function useStructuralValue<T>(value: T): T {
   const prev = useRef<{ value: T } | null>(null);
   const stable = prev.current == null ? value : replaceEqualDeep(prev.current.value, value);
-  prev.current = { value: stable };
+  // Structural sharing: a replayed render stores an equal value.
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+  prev.current = { value: stable }; // eslint-disable-line react-hooks/refs -- structural sharing, see above
   return stable;
 }

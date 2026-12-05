@@ -22,6 +22,19 @@ type Props = {
   pinBottomToCard?: boolean;
 };
 
+/**
+ * A row's key from its label (and its occurrence among equal labels), never its position: the
+ * rows are sorted by value, so a price move can swap two of them, and a positional key would
+ * remount both, losing their number flash.
+ */
+function labelKeys<T extends { label: string }>(nodes: readonly T[]): [T, string][] {
+  const seen = new Map<string, number>();
+  return nodes.map((node) => {
+    const n = seen.get(node.label) ?? 0;
+    seen.set(node.label, n + 1);
+    return [node, `${node.label}#${n}`];
+  });
+}
 function BreakdownAmount({
   node,
   unit,
@@ -121,9 +134,9 @@ function BreakdownNodeRow({
       </div>
       {node.children.length > 0 && !hideOnlyChild ? (
         <ul className={styles.nested}>
-          {node.children.map((child, j) => (
+          {labelKeys(node.children).map(([child, labelKey]) => (
             <BreakdownNodeRow
-              key={`${rowKeyPrefix}-${depth + 1}-${child.label}-${j}`}
+              key={`${rowKeyPrefix}-${depth + 1}-${labelKey}`}
               node={child}
               unit={unit}
               animated={animated}
@@ -162,9 +175,9 @@ function BreakdownList({
     <>
     <span className={cn("card-divider", dividerClassName)} aria-hidden="true" />
     <ul className={cn("card-breakdown-root", styles.root, className)}>
-      {items.map((node, i) => (
+      {labelKeys(items).map(([node, labelKey]) => (
         <BreakdownNodeRow
-          key={`${rowKeyPrefix}-0-${node.label}-${i}`}
+          key={`${rowKeyPrefix}-0-${labelKey}`}
           node={node}
           unit={unit}
           animated={animated}

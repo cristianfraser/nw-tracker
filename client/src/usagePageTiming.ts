@@ -77,6 +77,8 @@ export function useUsagePageTiming(): void {
   const queryClient = useQueryClient();
   const firstView = useRef(true);
 
+  // The cleanup below clears both timers, the cache subscription and the visibility listener.
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup
   useEffect(() => {
     const initial = firstView.current;
     firstView.current = false;

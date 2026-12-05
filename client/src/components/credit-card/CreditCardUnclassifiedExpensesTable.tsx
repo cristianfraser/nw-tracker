@@ -1,5 +1,5 @@
 import { PageGridTile } from "../layout/PageGridTile";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useHeldFlowsExpenseLines } from "../../queries/hooks";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -20,9 +20,14 @@ const UNCLASSIFIED_PAGE_SIZE = 10;
 export function CreditCardUnclassifiedExpensesTable({ includePreTax }: { includePreTax: boolean }) {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
+  // A different list (the pre-tax toggle) starts from its first page, in the same render: an
+  // effect would first ask the new list for the old page.
   const [page, setPage] = useState(1);
-  // A different list (the pre-tax toggle) starts from its first page.
-  useEffect(() => setPage(1), [includePreTax]);
+  const [pagedList, setPagedList] = useState(includePreTax);
+  if (pagedList !== includePreTax) {
+    setPagedList(includePreTax);
+    setPage(1);
+  }
   // Held across a unit or page change (dimmed, in its own unit).
   const query = useHeldFlowsExpenseLines("expenses.uncategorized", 
     displayUnit,

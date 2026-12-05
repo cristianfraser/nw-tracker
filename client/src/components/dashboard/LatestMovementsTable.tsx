@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
@@ -159,14 +159,13 @@ function CardPaymentRow({
  * list grew would never ask again.
  */
 function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey: string, enabled: boolean, onVisible: () => void) {
-  const latest = useRef(onVisible);
-  latest.current = onVisible;
+  const grow = useEffectEvent(onVisible);
   useEffect(() => {
     const rows = listRef.current?.querySelector('[role="list"]')?.children;
     if (!enabled || !rows || rows.length === 0) return;
     const target = rows[Math.max(0, rows.length - ROWS_LEFT_BEFORE_GROWING)]!;
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) latest.current();
+      if (entries.some((e) => e.isIntersecting)) grow();
     });
     observer.observe(target);
     return () => observer.disconnect();

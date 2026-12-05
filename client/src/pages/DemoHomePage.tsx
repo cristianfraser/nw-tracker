@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
 import { ChartEntranceGateContext } from "../components/charts/chartEntrance";
 import { Link, useLocation } from "react-router-dom";
 import { Trans } from "react-i18next";
@@ -86,6 +86,8 @@ type OrientationPermission = { requestPermission?: () => Promise<"granted" | "de
  * asks only from a tap: the first tap on the page asks once; declined, the preview just floats.
  */
 function useDeviceTilt(frameRef: RefObject<HTMLDivElement | null>, active: boolean): void {
+  // The cleanup below removes both listeners and stops a late permission answer from adding one.
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup
   useEffect(() => {
     const frame = frameRef.current;
     if (!active || !frame || prefersReducedMotion() || typeof window.DeviceOrientationEvent === "undefined") return;
@@ -97,7 +99,12 @@ function useDeviceTilt(frameRef: RefObject<HTMLDivElement | null>, active: boole
       frame.style.setProperty("--about-gyro-x", `${clamp((rest.beta - e.beta) * DEVICE_TILT_GAIN).toFixed(2)}deg`);
       frame.style.setProperty("--about-gyro-y", `${clamp((e.gamma - rest.gamma) * DEVICE_TILT_GAIN).toFixed(2)}deg`);
     };
-    const listen = () => window.addEventListener("deviceorientation", onTilt);
+    // The permission answer can come after cleanup (the page moved on while the prompt was open):
+    // then nothing may listen.
+    let cancelled = false;
+    const listen = () => {
+      if (!cancelled) window.addEventListener("deviceorientation", onTilt);
+    };
     const permission = window.DeviceOrientationEvent as unknown as OrientationPermission;
     const ask = () => {
       void permission
@@ -113,6 +120,7 @@ function useDeviceTilt(frameRef: RefObject<HTMLDivElement | null>, active: boole
     if (needsAsking) window.addEventListener("pointerup", ask, { once: true });
     else listen();
     return () => {
+      cancelled = true;
       window.removeEventListener("pointerup", ask);
       window.removeEventListener("deviceorientation", onTilt);
       frame.style.removeProperty("--about-gyro-x");
@@ -143,6 +151,8 @@ function layoutTop(el: HTMLElement): number {
  */
 function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>): number | null {
   const [height, setHeight] = useState<number | null>(null);
+  // The cleanup below disconnects both observers.
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
@@ -237,15 +247,15 @@ export function DemoHomePage() {
   // animation, styles/motion.css); revealed on a direct /dashboard load it only fades: there the
   // frame is the page, and a `translate` would briefly offset its fixed-position children.
   const [revealRises, setRevealRises] = useState(false);
-  const aboutRef = useRef(about);
-  aboutRef.current = about;
+  // Read when the preview is shown, not a reason to show it again.
+  const revealRisesNow = useEffectEvent(() => about);
   useEffect(() => {
     if (!stripReady || previewShown) return;
     // Two frames (the strip's resize re-measures the height before paint), or a short timer when
     // frames do not run (a background tab), whichever comes first.
     let second = 0;
     const show = () => {
-      setRevealRises(aboutRef.current);
+      setRevealRises(revealRisesNow());
       setPreviewShown(true);
     };
     const first = requestAnimationFrame(() => {
