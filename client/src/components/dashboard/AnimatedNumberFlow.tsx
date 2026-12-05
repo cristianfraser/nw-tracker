@@ -86,6 +86,8 @@ export function AnimatedNumberFlow({
   // that brings a new value decides from it whether the digits roll.
   const [seen, setSeen] = useState<SeenValue | null>(null);
   // Whether the last commit was a settled render (no `.is-loading` around it).
+  // `settled` is read during render (it decides whether a change flashes), so it stays state.
+  // react-doctor-disable-next-line react-doctor/rerender-state-only-in-handlers
   const [settled, setSettled] = useState(false);
 
   const flow = value == null ? null : mapDisplayValue(value);

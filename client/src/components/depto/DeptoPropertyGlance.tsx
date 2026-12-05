@@ -108,6 +108,8 @@ export function PendingGroups({ lines }: { lines: readonly number[] }) {
   return (
     <>
       {lines.map((n, i) => (
+        // A skeleton with fixed positional groups.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <div key={i} className={styles.grp}>
           {Array.from({ length: n }, (_, k) => (
             <div key={k}>{BLANK}</div>

@@ -15,7 +15,7 @@ function matches(query: string): boolean {
  * auto-animate's keyframe plugin. Phone width and reduced motion are read when the animation runs.
  */
 export function useRowArrivalAnimation(enabled: boolean) {
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   useEffect(() => {
     const el = listRef.current;
     if (!enabled || !el) return;

@@ -23,6 +23,8 @@ export function SimulatedPayslipView({ payslip, expectedOn }: { payslip: Simulat
       ) : null}
       <ul className={styles.lines} aria-label={t("incomeRegime.earnings")}>
         {haberes.map((l, i) => (
+          // Display-only payslip lines: labels can repeat and the list is never reordered.
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key
           <li key={`h${i}`}>
             <span>{l.label}</span>
             <span className="mono">{formatIncomeRegimePesos(l.amount)}</span>
@@ -35,6 +37,8 @@ export function SimulatedPayslipView({ payslip, expectedOn }: { payslip: Simulat
       </ul>
       <ul className={styles.lines} aria-label={t("incomeRegime.deductions")}>
         {descuentos.map((l, i) => (
+          // Display-only payslip lines: labels can repeat and the list is never reordered.
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key
           <li key={`d${i}`}>
             <span>{l.label}</span>
             <span className="mono">{formatIncomeRegimePesos(-l.amount)}</span>

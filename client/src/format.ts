@@ -120,6 +120,8 @@ export function currencyFormatInfo(code: string): CurrencyFormatInfo {
   let minorDigits: number;
   try {
     minorDigits =
+      // Built from this one currency code, only to read its minor digits: nothing shared to hoist.
+      // react-doctor-disable-next-line react-doctor/js-hoist-intl
       new Intl.NumberFormat("en", { style: "currency", currency: iso }).resolvedOptions().maximumFractionDigits ?? 2;
   } catch {
     throw new Error(`unknown currency ${code}`);

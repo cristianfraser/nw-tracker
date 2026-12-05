@@ -1777,6 +1777,7 @@
       "expand": "Show the members of {{name}}",
       "collapse": "Hide the members of {{name}}",
       "col": {
+        "name": "name",
         "value": "value",
         "today": "today",
         "share": "weight",
@@ -2914,6 +2915,7 @@
       "none": "No products yet — classify names above."
     },
     "history": {
+      "priceMode": "Price",
       "priceEffective": "Effective price",
       "priceList": "List price",
       "filterBranch": "Branch",
@@ -2958,6 +2960,7 @@
       }
     },
     "config": {
+      "contentUnit": "Content unit",
       "title": "Product configuration",
       "baseUnit": "Base unit",
       "baseUnitHint": "Default: the product is one of itself. Pick g/kg, mL/L or m to compare prices per unit across package sizes; each barcode then needs its content set below.",

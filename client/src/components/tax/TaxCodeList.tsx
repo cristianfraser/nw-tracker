@@ -74,7 +74,6 @@ export function TaxCodeList({
       {cell(n)}
     </span>
   );
-  let group: string | null = null;
   return (
     <>
       <div className="chart-panel-title-row">
@@ -125,9 +124,8 @@ export function TaxCodeList({
               {labels.difference}
             </span>
           </div>
-          {shown.map((r) => {
-            const heading = r.group !== group ? groupLabel(r.group) : null;
-            group = r.group;
+          {shown.map((r, i) => {
+            const heading = i === 0 || shown[i - 1]!.group !== r.group ? groupLabel(r.group) : null;
             // A repeated value is quiet beside the filed one it repeats.
             const repeat = r.sourcesAgree && r.filed != null ? styles.quiet : undefined;
             const approx = r.estimated ? "≈ " : "";
@@ -139,9 +137,7 @@ export function TaxCodeList({
             return (
               <Fragment key={r.key}>
                 {heading != null ? (
-                  <div className={styles.group} role="heading" aria-level={3}>
-                    {heading}
-                  </div>
+                  <h3 className={styles.group}>{heading}</h3>
                 ) : null}
                 <div
                  

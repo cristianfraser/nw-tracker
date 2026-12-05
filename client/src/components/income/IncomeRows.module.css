@@ -29,6 +29,12 @@
   cursor: pointer;
 }
 
+/* A row that is a button reads as the row it is: full width, text from the start. */
+button.opens {
+  width: 100%;
+  text-align: start;
+}
+
 .opens:hover,
 .open {
   background: color-mix(in srgb, var(--surface2) 55%, transparent);

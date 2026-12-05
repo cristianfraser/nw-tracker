@@ -37,7 +37,7 @@ export function FlowsPlAccountRows({
     cumulative: number,
     total = false
   ) => (
-    <div key={key} role="listitem" className={styles.row}>
+    <li key={key} className={styles.row}>
       <span className={cn(styles.plName, total && styles.strong)}>{name}</span>
       <span className={styles.plMeta}>
         <span className={styles.num}>
@@ -57,19 +57,19 @@ export function FlowsPlAccountRows({
         <span className="visually-hidden">{cumulativeLabel} </span>
         {formatFlowMoney(cumulative, displayUnit)}
       </span>
-    </div>
+    </li>
   );
   return (
     <div className={loadableClass(loading, styles.frame)}>
-      <div className={cn(styles.list, styles.pl)} role="list">
-        <div className={cn(styles.row, styles.head)} aria-hidden="true">
+      <ul className={cn(styles.list, styles.pl)} role="list">
+        <li className={cn(styles.row, styles.head)} aria-hidden="true">
           <span className={styles.plName}>{t("flows.pl.colAccount")}</span>
           <span className={styles.plMeta}>
             <span className={cn(styles.num, styles.plMetaHead)}>{monthLabel}</span>
             <span className={cn(styles.num, styles.plMetaHead)}>{ytdLabel}</span>
           </span>
           <span className={cn(styles.num, styles.plCum)}>{cumulativeLabel}</span>
-        </div>
+        </li>
         {block.accounts.map((a) =>
           row(
             a.account_id,
@@ -87,7 +87,7 @@ export function FlowsPlAccountRows({
           block.total_cumulative,
           true
         )}
-      </div>
+      </ul>
     </div>
   );
 }

@@ -56,15 +56,13 @@ export function OpenRows({
 }) {
   return (
     <div className={loadableClass(loading, styles.frame, leadInline && styles.leadInline)} aria-busy={loading || undefined}>
-      <div className={styles.list} role="list">
+      <ul className={styles.list} role="list">
         {empty != null ? (
-          <div className={cn(styles.empty, "muted")} role="listitem">
-            {empty}
-          </div>
+          <li className={cn(styles.empty, "muted")}>{empty}</li>
         ) : (
           children
         )}
-      </div>
+      </ul>
     </div>
   );
 }
@@ -154,7 +152,7 @@ export function OpenRow({
     </>
   );
   return (
-    <div id={anchorId} className={cn(styles.row, isOpen && styles.open)} role="listitem" style={cellColumns}>
+    <li id={anchorId} className={cn(styles.row, isOpen && styles.open)} style={cellColumns}>
       <div className={styles.line}>
         {openable ? (
           <button
@@ -178,6 +176,6 @@ export function OpenRow({
           {children}
         </div>
       ) : null}
-    </div>
+    </li>
   );
 }

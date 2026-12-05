@@ -237,6 +237,8 @@
 
 .group {
   grid-column: 1 / -1;
+  margin: 0;
+  font-weight: inherit;
   padding: 0.7rem 0.15rem 0.2rem 0.65rem;
   font-size: var(--font-size-card-meta);
   color: var(--muted);

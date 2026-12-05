@@ -61,6 +61,8 @@ function Cell({ className, lines }: { className?: string; lines: readonly (React
   return (
     <span className={cn("mono", styles.r, className)}>
       <span className={styles.line}>{first}</span>
+      {/* The muted sub-lines are positional display text: the list is never reordered. */}
+      {/* react-doctor-disable-next-line react-doctor/no-array-index-as-key */}
       {rest.map((l, i) => (l == null ? null : <span key={i} className={styles.sub}>{l}</span>))}
     </span>
   );

@@ -5374,6 +5374,7 @@
         "es": "Ocultar los miembros de {{name}}"
       },
       "col": {
+        "name": { "en": "name", "es": "nombre" },
         "value": {
           "en": "value",
           "es": "valor"
@@ -8978,6 +8979,7 @@
       }
     },
     "history": {
+      "priceMode": { "en": "Price", "es": "Precio" },
       "priceEffective": {
         "en": "Effective price",
         "es": "Precio efectivo"
@@ -9130,6 +9132,7 @@
       }
     },
     "config": {
+      "contentUnit": { "en": "Content unit", "es": "Unidad del contenido" },
       "title": {
         "en": "Product configuration",
         "es": "Configuración del producto"

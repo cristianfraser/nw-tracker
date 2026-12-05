@@ -533,9 +533,10 @@ export function LineChartPanel({
   // Faint reference lines (USD milestones) never stretch the axis: they are context, drawn only
   // where they fall inside the data's range.
   const yScale = useMemo(() => {
+    const yScaleKeySet = new Set(yScaleDataKeys);
     const scaleSeries =
       yScaleDataKeys?.length && yScaleDataKeys.length > 0
-        ? visibleSeries.filter((s) => yScaleDataKeys.includes(s.dataKey))
+        ? visibleSeries.filter((s) => yScaleKeySet.has(s.dataKey))
         : visibleSeries.filter((s) => !s.isFaintReference);
     const { min, max } = minMaxForKeys(chartData, scaleSeries.map((s) => s.dataKey));
     // App-wide rule: a value axis starts at 0 (non-negative series) or spans it (mixed-sign);

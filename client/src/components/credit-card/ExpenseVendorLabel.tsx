@@ -49,6 +49,8 @@ export function Joined({ parts }: { parts: readonly string[] }) {
   return (
     <>
       {parts.map((part, i) => (
+        // Display-only parts: duplicates are possible and the list is never reordered.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <span key={i}>
           {i > 0 ? <Sep /> : null}
           {part}
@@ -62,6 +64,8 @@ function InfoBlock({ lines }: { lines: readonly string[] }) {
   return (
     <div className={styles.infoBlock}>
       {lines.map((text, i) => (
+        // Display-only lines: duplicates are possible and the list is never reordered.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <div key={i} className={i === 0 ? undefined : "muted"}>
           {text}
         </div>

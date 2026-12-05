@@ -546,6 +546,7 @@
 
 .refundCandidate {
   display: grid;
+  width: 100%;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.6rem;

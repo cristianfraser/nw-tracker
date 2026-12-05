@@ -346,6 +346,8 @@ export function PdfPreview({ url }: { url: string }) {
           {ready && scroller && scale != null
             ? ready.pages.map((size, i) => (
                 <PdfPage
+                  // The page index is the page identity.
+                  // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                   key={i}
                   pdfjs={ready.pdfjs}
                   doc={ready.doc}

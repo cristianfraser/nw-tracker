@@ -78,7 +78,8 @@ export function useUsagePageTiming(): void {
   const firstView = useRef(true);
 
   // The cleanup below clears both timers, the cache subscription and the visibility listener.
-  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup
+  // The effect posts a telemetry beacon at settle time; it reads no data into the page.
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup, react-doctor/no-fetch-in-effect
   useEffect(() => {
     const initial = firstView.current;
     firstView.current = false;

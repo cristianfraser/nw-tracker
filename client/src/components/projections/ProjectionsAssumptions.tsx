@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
@@ -126,14 +126,15 @@ export function ProjectionsAssumptions({
   // A group a rejected value opened stays open once the value is fixed: closing it would take
   // the field away mid-typing.
   const errorGroups = groups.filter((g) => g.fields.some((f) => fieldError(f) != null)).map((g) => g.id).join(",");
-  useEffect(() => {
-    if (errorGroups === "") return;
-    setOpened((prev) => {
-      const next = { ...prev };
+  const [seenErrorGroups, setSeenErrorGroups] = useState("");
+  if (seenErrorGroups !== errorGroups) {
+    setSeenErrorGroups(errorGroups);
+    if (errorGroups !== "") {
+      const next = { ...opened };
       for (const id of errorGroups.split(",")) next[id] = true;
-      return next;
-    });
-  }, [errorGroups]);
+      setOpened(next);
+    }
+  }
 
   return (
     <PageGridTile id="assumptions" className={cn("page-grid", styles.tile)}>

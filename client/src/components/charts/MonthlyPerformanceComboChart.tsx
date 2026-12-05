@@ -144,11 +144,16 @@ function pairedSeriesRank(
 ): Map<string, number> | null {
   if (!lines.some((l) => l.pairsWithBar != null)) return null;
   const order: string[] = [];
+  const placed = new Set<string>();
+  const place = (key: string) => {
+    order.push(key);
+    placed.add(key);
+  };
   for (const b of bars) {
-    order.push(b.dataKey);
-    for (const l of lines) if (l.pairsWithBar === b.dataKey) order.push(l.dataKey);
+    place(b.dataKey);
+    for (const l of lines) if (l.pairsWithBar === b.dataKey) place(l.dataKey);
   }
-  for (const l of lines) if (!order.includes(l.dataKey)) order.push(l.dataKey);
+  for (const l of lines) if (!placed.has(l.dataKey)) place(l.dataKey);
   return new Map(order.map((k, i) => [k, i]));
 }
 

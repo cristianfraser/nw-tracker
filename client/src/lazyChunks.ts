@@ -39,7 +39,11 @@ export function createLazyChunkRegistry(): LazyChunkRegistry {
       schedule(async () => {
         // A failed import stops the pass and surfaces as an unhandled rejection; the chunk is
         // imported again by the navigation that needs it (`lazyChunk` forgets a failed import).
-        for (const load of [...first, ...rest]) await load();
+        for (const load of [...first, ...rest]) {
+          // Sequential on purpose: one chunk at a time keeps the idle pass from competing with the page's own requests.
+          // react-doctor-disable-next-line react-doctor/async-await-in-loop
+          await load();
+        }
       });
     },
   };

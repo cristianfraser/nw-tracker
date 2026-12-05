@@ -51,13 +51,13 @@ export function PerfDetailRows({ rows, flowSlots }: { rows: readonly PerfDetailR
 
   return (
     <div className={flowSlots >= 3 ? styles.frameWide : styles.frameNarrow}>
-      <div
+      <ul
         role="list"
         className={styles.list}
         style={{ "--perf-flow-slots": flowSlots, "--perf-total-slots": totalSlots } as CSSProperties}
       >
         {rows.map((row) => (
-          <div key={row.key} role="listitem" className={cn(styles.row, row.dim && styles.dim)}>
+          <li key={row.key} className={cn(styles.row, row.dim && styles.dim)}>
             <span className={styles.head}>
               <span className={cn("mono", styles.period)}>{row.period}</span>
               <span className={cn("mono", styles.closing)}>
@@ -72,6 +72,8 @@ export function PerfDetailRows({ rows, flowSlots }: { rows: readonly PerfDetailR
             </span>
             <span className={styles.flows}>
               {row.flows.map((flow, i) => (
+                // An empty slot is a fixed positional placeholder (it has no key of its own).
+                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <span key={flow?.key ?? `empty-${i}`} className={cn("mono", styles.flow)} title={flow?.title}>
                   {flow ? (
                     <>
@@ -124,9 +126,9 @@ export function PerfDetailRows({ rows, flowSlots }: { rows: readonly PerfDetailR
                 </span>
               ))}
             </span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

@@ -74,8 +74,11 @@ const patchByDay = (patch: LinesPatch) => (old: WithDayLines): WithDayLines => (
  * the Expenses page's lists by day. Returns the snapshot to restore on a failed write.
  */
 async function patchLineLists(queryClient: QueryClient, patch: LinesPatch): Promise<QueriesSnapshot> {
-  const flat = await patchQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch));
-  const byDay = await patchQueries<WithDayLines>(queryClient, [SPENT_LINE_QUERIES], patchByDay(patch));
+  // The two query sets are disjoint key prefixes, so their cancel-and-patch steps are independent.
+  const [flat, byDay] = await Promise.all([
+    patchQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch)),
+    patchQueries<WithDayLines>(queryClient, [SPENT_LINE_QUERIES], patchByDay(patch)),
+  ]);
   return [...flat, ...byDay];
 }
 
@@ -771,6 +774,8 @@ export function useDeleteIncomeRegimeMutation() {
 
 /** The live preview: a form's regime as the current month's simulated payslip; nothing is stored. */
 export function useSimulateIncomeRegimeMutation() {
+  // The simulation is a server-side preview that stores nothing, so there is no cached data to invalidate.
+  // react-doctor-disable-next-line react-doctor/query-mutation-missing-invalidation
   return useMutation({ mutationFn: (body: IncomeRegimeSimulateBody) => api.simulateIncomeRegime(body) });
 }
 

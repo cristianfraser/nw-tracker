@@ -1,5 +1,5 @@
 import { PageGridTile } from "../layout/PageGridTile";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import type { FlowCcExpenseLineRow } from "../../types";
 import { useHeldFlowsExpenseLines } from "../../queries/hooks";
@@ -56,12 +56,9 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
     return chunks;
   }, [depositMatched]);
 
-  useEffect(() => {
-    setCurrentPageIndex((prev) => {
-      if (paged.length === 0) return 0;
-      return Math.min(Math.max(prev, 0), paged.length - 1);
-    });
-  }, [paged.length]);
+  // The page index is clamped into range when the list shrinks (adjusted during render).
+  const clampedPageIndex = paged.length === 0 ? 0 : Math.min(Math.max(currentPageIndex, 0), paged.length - 1);
+  if (clampedPageIndex !== currentPageIndex) setCurrentPageIndex(clampedPageIndex);
 
   const currentLines = paged[currentPageIndex] ?? [];
 
@@ -94,6 +91,8 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
               style={{ marginLeft: "0.5rem" }}
             >
               {paged.map((_rows, idx) => (
+                // Pages are positional: the index is their identity.
+                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <option key={idx} value={idx}>
                   {`${t("table.paginationPageAria")} ${idx + 1}`}
                 </option>

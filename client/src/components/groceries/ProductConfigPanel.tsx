@@ -117,12 +117,14 @@ function AliasConfigRow({
   const contentInput = (
       <span style={{ display: "inline-flex", gap: "0.25rem", alignItems: "center" }}>
         <Input
+          aria-label={t("groceries.config.colContent")}
           value={contentValue}
           onChange={(e) => setContentValue(e.target.value)}
           disabled={busy}
           style={{ width: "5.5rem" }}
         />
         <select
+          aria-label={t("groceries.config.contentUnit")}
           value={contentUnit}
           onChange={(e) => setContentUnit(e.target.value as GroceryBaseUnit)}
           disabled={busy}

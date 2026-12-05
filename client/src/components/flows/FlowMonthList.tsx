@@ -78,13 +78,13 @@ export function FlowMonthList<M extends FlowMonth<unknown>>({
                 <span>{formatYearMonthLabel(m.month)}</span>
                 <span className="mono">{monthTotal(m)}</span>
               </MonthHeading>
-              <div role="list" className={styles.monthRows}>
+              <ul role="list" className={styles.monthRows}>
                 {m.rows.map((r, idx) => (
-                  <div key={rowKey(r, idx)} role="listitem" className={styles.row}>
+                  <li key={rowKey(r, idx)} className={styles.row}>
                     {renderRow(r)}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
           ))}
         </div>

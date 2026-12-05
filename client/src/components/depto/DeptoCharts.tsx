@@ -526,6 +526,8 @@ export function BalanceChart({
         const yFrom = y(pts[i - 1]!.balance_loan);
         const yTo = y(p.balance_loan);
         return (
+          // A same-day prepago and cuota share the date, so the position disambiguates; the series is fixed per render.
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key
           <g key={`${p.date}-${i}`}>
             <line x1={px} x2={px} y1={yFrom} y2={yTo} style={{ stroke: TONE_FILL.amb }} strokeWidth={2.4} />
             <text x={px + 5} y={(yFrom + yTo) / 2 + 3} style={{ fill: TONE_FILL.amb }}>

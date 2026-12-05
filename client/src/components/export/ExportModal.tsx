@@ -60,7 +60,7 @@ export function ExportToolbarButton({
   const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState<RangePreset>("all");
   const [custom, setCustom] = useState({ from: "", to: "" });
-  const [sections, setSections] = useState<Set<Section>>(new Set(SECTIONS));
+  const [sections, setSections] = useState<Set<Section>>(() => new Set(SECTIONS));
   const [unit, setUnit] = useState<string>("clp");
   const { data: currencies } = useCurrencies();
   // The core currencies the server loads (pesos and dollars until it answers), pesos first.

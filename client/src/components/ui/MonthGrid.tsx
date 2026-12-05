@@ -59,6 +59,8 @@ export function MonthGrid({
           const folded = lead + n - 1 + 7 >= WEEK_ROWS * 7 && n + 7 <= total ? n + 7 : null;
           if (folded == null) return renderDay(ymd(n), n, null);
           return (
+            // The key is the day of the month, not a list index.
+            // react-doctor-disable-next-line react-doctor/no-array-index-as-key
             <span key={n} className={styles.split}>
               {renderDay(ymd(n), n, "top")}
               {renderDay(ymd(folded), folded, "bottom")}

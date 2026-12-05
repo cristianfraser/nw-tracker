@@ -59,6 +59,9 @@ function readOpenChoices(): OpenChoices {
 
 function writeOpenChoices(choices: OpenChoices) {
   try {
+    // Called from state updaters: the write is idempotent (the same object serialized again), so a
+    // double-invoked updater stores the same value; moving it to an effect would also write on mount.
+    // react-doctor-disable-next-line react-doctor/no-side-effect-in-state-updater-function
     localStorage.setItem(OPEN_STORAGE_KEY, JSON.stringify(choices));
   } catch {
     // Storage unavailable (private mode): the choice lasts this page view.
@@ -428,7 +431,7 @@ export function AppSidebar() {
                     />
                   ))}
                 </ul>
-                <div className={styles.separator} role="separator" />
+                <hr className={styles.separator} />
                 <ul className={styles.list}>
                   {projectionsNode ? (
                     <SidebarNavItem
@@ -492,7 +495,7 @@ export function AppSidebar() {
                     />
                   ) : null}
                 </ul>
-                <div className={styles.separator} role="separator" />
+                <hr className={styles.separator} />
                 <ul className={styles.list}>
                   {ratesSectionLinks.map((node) => (
                     <SidebarNavItem
@@ -513,7 +516,7 @@ export function AppSidebar() {
           </div>
           <div className={styles.navSpacer} aria-hidden="true" />
           <div className={styles.navFooter}>
-            <div className={styles.separator} role="separator" />
+            <hr className={styles.separator} />
             <ul className={styles.list}>
               <SidebarNavItem
                 node={panelNode}

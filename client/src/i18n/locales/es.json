@@ -1777,6 +1777,7 @@
       "expand": "Mostrar los miembros de {{name}}",
       "collapse": "Ocultar los miembros de {{name}}",
       "col": {
+        "name": "nombre",
         "value": "valor",
         "today": "hoy",
         "share": "peso",
@@ -2914,6 +2915,7 @@
       "none": "Aún no hay productos — clasifica nombres arriba."
     },
     "history": {
+      "priceMode": "Precio",
       "priceEffective": "Precio efectivo",
       "priceList": "Precio de lista",
       "filterBranch": "Sucursal",
@@ -2958,6 +2960,7 @@
       }
     },
     "config": {
+      "contentUnit": "Unidad del contenido",
       "title": "Configuración del producto",
       "baseUnit": "Unidad base",
       "baseUnitHint": "Por defecto el producto es una unidad de sí mismo. Elige g/kg, mL/L o m para comparar precios por unidad entre formatos; cada código necesita su contenido abajo.",

@@ -79,8 +79,11 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
     if (!place || keys.length === 0) return;
     setBusy(true);
     try {
+      const purchaseByKey = new Map(purchases.map((p) => [p.purchase_key, p]));
       for (const key of keys) {
-        const purchase = purchases.find((p) => p.purchase_key === key);
+        const purchase = purchaseByKey.get(key);
+        // Sequential on purpose: each assignment is a write whose order (bill ids) follows the selection.
+        // react-doctor-disable-next-line react-doctor/async-await-in-loop
         await assignMutation.mutateAsync({
           purchase_key: key,
           account_slug: place.slug,
@@ -184,6 +187,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
               <td>
                 <input
                   type="checkbox"
+                  aria-label={p.merchant ?? "—"}
                   checked={selected.has(p.purchase_key)}
                   onChange={() => toggle(p.purchase_key)}
                 />

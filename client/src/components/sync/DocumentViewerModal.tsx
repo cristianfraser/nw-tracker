@@ -90,6 +90,8 @@ function SheetPreview({ sheetHref }: { sheetHref: string }) {
           <span className="surface-controls__set" role="group" aria-label={t("importSync.viewer.sheetsLabel")}>
             {sheets.map((s, i) => (
               <button
+                // The sheet index is its identity (the viewer asks the server for a sheet by index).
+                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 key={`${i}-${s.name}`}
                 type="button"
                 className={i === shown ? "is-on" : undefined}

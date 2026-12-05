@@ -87,6 +87,8 @@ function NavSummaryCard({
   );
 }
 
+const NO_LINKED_CARD_NAV_CHILDREN: NavTreeNodeDto[] = [];
+
 /**
  * Portfolio strip: compact parent (plus a summary card per spread hub), optional detailed group
  * children, and — on leaf buckets — one accounts summary table for the account leaves.
@@ -96,7 +98,7 @@ export function PortfolioNavEntityCardsStrip({
   parentNavNode,
   unit,
   animated = true,
-  linkedCardNavChildren = [],
+  linkedCardNavChildren = NO_LINKED_CARD_NAV_CHILDREN,
 }: PortfolioNavEntityCardsStripProps) {
   const summaryHubs = useMemo(() => portfolioStripSummaryHubs(parentNavNode), [parentNavNode]);
   // Beside other summary cards the parent's is titled too (repeating the page title), so the

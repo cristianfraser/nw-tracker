@@ -1,0 +1,10 @@
+{
+  "noScore": true,
+  "supplyChain": { "enabled": false },
+  "rules": {
+    "react-doctor/no-high-complexity-react-function": "off",
+    "react-doctor/no-giant-component": "off",
+    "react-doctor/only-export-components": "off",
+    "react-doctor/prefer-dynamic-import": "off"
+  }
+}

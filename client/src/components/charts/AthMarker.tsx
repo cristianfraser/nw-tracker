@@ -272,6 +272,8 @@ function AthMarkerShape({
   // A new shape each time the chart mounts (a fresh page load or visit), held for the mount's
   // lifetime so hover re-renders keep it still. The peak's own hash is mixed in so two charts
   // mounted in the same tick still differ.
+  // A visual seed for the sketch pen, not a security value.
+  // react-doctor-disable-next-line react-doctor/insecure-crypto-risk
   const [mountSalt] = useState(() => Math.floor(Math.random() * 2147483646) + 1);
   const seed = ((seedFor(xKey) ^ mountSalt) >>> 0) % 2147483647 || 1;
   const style = useChartStyle();

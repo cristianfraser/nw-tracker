@@ -13,7 +13,8 @@
     "test": "node ../scripts/run-parallel.mjs \"typecheck=npm run typecheck\" \"vitest=npm run test:vitest\"",
     "test:vitest": "vitest run",
     "test:related": "vitest related --run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "doctor": "npx -y react-doctor@0.9.23 . --yes --no-telemetry --no-supply-chain --blocking warning"
   },
   "dependencies": {
     "@crfrsr/core": "^1.0.0",

@@ -118,6 +118,8 @@ export function MortgagePaymentForm({
   const [amortExtClp, setAmortExtClp] = useState("");
   const [creditoRestanteUf, setCreditoRestanteUf] = useState("");
   const [useAmortExtOverride, setUseAmortExtOverride] = useState(false);
+  // The cuota field is an editable form seed from the schema; later schema updates must not overwrite typed input.
+  // react-doctor-disable-next-line react-doctor/no-derived-useState
   const [cuota, setCuota] = useState(schema.next_cuota);
   const [preview, setPreview] = useState<MortgagePaymentPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);

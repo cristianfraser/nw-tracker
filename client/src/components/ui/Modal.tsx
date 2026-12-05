@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "../../cn";
 import styles from "./Modal.module.css";
 import { Button } from "@crfrsr/ui";
@@ -41,6 +41,7 @@ export function Modal({
   closeAriaLabel = "Close",
   titleNav,
 }: ModalProps) {
+  const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const prevBtnRef = useRef<HTMLButtonElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
@@ -80,14 +81,17 @@ export function Modal({
   }, [titleNav]);
 
   const heading = (
-    <h2 id="modal-title" className={styles.title} aria-live={titleNav ? "polite" : undefined}>
+    <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
       {title}
     </h2>
   );
 
   return (
+    // The backdrop click is a pointer convenience: Escape and the close button close the dialog by keyboard.
+    // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();

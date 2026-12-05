@@ -31,6 +31,9 @@ export function AccountCashMovementsForm({ accountId, currency }: Props) {
         throw new Error(t("accountDetail.cashMovements.rowIncomplete"));
       }
       for (const body of bodies) {
+        // Sequential on purpose: movements are created in the order entered (arrival order and server
+        // checks that read the earlier rows), and a failure stops the rest so the error names a row.
+        // react-doctor-disable-next-line react-doctor/async-await-in-loop
         await api.createAccountMovement(accountId, body);
       }
       return bodies.length;

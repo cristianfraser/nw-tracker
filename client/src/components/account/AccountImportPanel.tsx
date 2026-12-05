@@ -229,6 +229,8 @@ function ImportResultView({ data }: { data: Record<string, unknown> }) {
           ) : (
             <ul>
               {insertedFlows.map((flow, i) => (
+                // Static result list: rows have no identity (twins are legal) and never reorder.
+                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <FlowLine key={i} flow={flow} showStatement={showStatement} />
               ))}
             </ul>
@@ -243,6 +245,8 @@ function ImportResultView({ data }: { data: Record<string, unknown> }) {
           ) : (
             <ul>
               {skippedFlows.map((flow, i) => (
+                // Static result list: rows have no identity (twins are legal) and never reorder.
+                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <FlowLine key={i} flow={flow} reason={flow.reason} showStatement={showStatement} />
               ))}
             </ul>
@@ -288,8 +292,8 @@ export function AccountImportPanel({
   return (
     <section>
       <div className={styles.body}>
-        {slots.map((slot, idx) => (
-          <div key={idx} className={styles.slot}>
+        {slots.map((slot) => (
+          <div key={slot.label} className={styles.slot}>
             <h4 className={styles.slotTitle}>{slot.label}</h4>
             {slot.hint && <p className="muted">{slot.hint}</p>}
             {slot.kind === "textarea" && (
@@ -313,6 +317,7 @@ export function AccountImportPanel({
                 <input
                   key={inputKey}
                   type="file"
+                  aria-label={slot.label}
                   accept={slot.accept}
                   onChange={(e) => {
                     const f = e.target.files?.[0];

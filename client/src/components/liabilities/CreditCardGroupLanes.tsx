@@ -305,6 +305,8 @@ export function CreditCardGroupLanes({
   if (n === 0 && !loading) return <p className="muted">{t("groupPage.creditCardLanes.noCards")}</p>;
   return (
     <div className={styles.frame}>
+      {/* A CSS-grid of subgrid rows with a drawn lane column: a real <table> would fight the layout. */}
+      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div className={styles.lanes} role="table" aria-busy={loading || undefined}>
         <div className={cn(styles.row, styles.head)} role="row">
           <span className={styles.name} role="columnheader">

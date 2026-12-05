@@ -83,7 +83,10 @@ export function useChartEntrance(
   useEffect(() => {
     if (!entranceShouldStart(phase, hasValues, gateOpen)) return;
     // One render: the bars remounted as the entrance starts already read when it started.
+    // The entrance is a one-way state machine (pending -> running -> done) driven by its inputs, so the effect is the
+    // transition, not a state reset.
     setStartedAt(performance.now());
+    // react-doctor-disable-next-line react-doctor/no-adjust-state-on-prop-change
     setPhase("running");
   }, [phase, hasValues, gateOpen]);
   useEffect(() => {

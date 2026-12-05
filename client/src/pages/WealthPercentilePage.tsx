@@ -101,10 +101,10 @@ export function WealthPercentilePage() {
   };
 
   // The countries switched on, in the server's order (today's percentile, highest first).
-  const countries = useMemo(
-    () => (data?.benchmark_order ?? BENCHMARK_COUNTRIES).filter((c) => enabledBenchmarks.includes(c)),
-    [data, enabledBenchmarks]
-  );
+  const countries = useMemo(() => {
+    const enabled = new Set(enabledBenchmarks);
+    return (data?.benchmark_order ?? BENCHMARK_COUNTRIES).filter((c) => enabled.has(c));
+  }, [data, enabledBenchmarks]);
 
   // Series plotted in both chart modes (percentile in linear mode, top-% in log mode).
   const chartSeriesKeys = useMemo(() => ["total", "financial", ...countries.map((c) => c.toLowerCase())], [countries]);

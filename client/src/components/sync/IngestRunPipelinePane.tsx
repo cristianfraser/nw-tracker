@@ -94,8 +94,8 @@ export function formatDuration(t: TFunction, seconds: number | null): string {
 
 /** The job the pane opens on: the first that failed, else the first that did not start, else none. */
 function defaultSelection(p: IngestRunPipelineResponse): string | null {
-  const firstOf = (kinds: IngestRunPipelineAnnotation["kind"][]) => p.annotations.find((a) => a.unit_id != null && kinds.includes(a.kind))?.unit_id ?? null;
-  return firstOf(["error", "timed_out"]) ?? firstOf(["blocked"]);
+  const firstOf = (kinds: ReadonlySet<IngestRunPipelineAnnotation["kind"]>) => p.annotations.find((a) => a.unit_id != null && kinds.has(a.kind))?.unit_id ?? null;
+  return firstOf(new Set(["error", "timed_out"])) ?? firstOf(new Set(["blocked"]));
 }
 
 function allSteps(p: IngestRunPipelineResponse): IngestRunPipelineStep[] {
@@ -311,6 +311,8 @@ function Annotations({
     const current = unit != null && (unit.id === selected || (selected != null && a.blocked_units.includes(selected)));
     return unit ? (
       <button
+        // Display-only list of one run (the pane remounts per run); entries can repeat, so none is a unique natural key.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         key={i}
         type="button"
         className={cn(styles.annRow, current && styles.annRowSel)}
@@ -320,6 +322,8 @@ function Annotations({
         {content}
       </button>
     ) : (
+      // Display-only list of one run (the pane remounts per run); entries can repeat, so none is a unique natural key.
+      // react-doctor-disable-next-line react-doctor/no-array-index-as-key
       <div key={i} className={styles.annRow}>
         {content}
       </div>
@@ -611,6 +615,8 @@ function StepList({ steps, skipped = [] }: { steps: IngestRunPipelineStep[]; ski
       {steps.map((s, i) => {
         const status = stepStatus(s);
         return (
+          // Display-only list of one run (the pane remounts per run); entries can repeat, so none is a unique natural key.
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key
           <li key={i} className={cn(styles.step, status !== "ok" && status !== "quiet" && styles.stepBad)}>
             <div className={styles.stepLine}>
               <StatusIcon status={status} />
@@ -630,6 +636,8 @@ function StepList({ steps, skipped = [] }: { steps: IngestRunPipelineStep[]; ski
         );
       })}
       {skipped.map((k, i) => (
+        // Display-only list of one run (the pane remounts per run); entries can repeat, so none is a unique natural key.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <li key={`skip${i}`} className={cn(styles.step, styles.stepSkipped)}>
           <div className={styles.stepLine}>
             <StatusIcon status="skipped" />
@@ -656,6 +664,8 @@ function Lines({ lines, kind }: { lines: string[]; kind: "problem" | "notice" })
   return (
     <ul className={cn(styles.lines, kind === "notice" && styles.linesNotice)}>
       {shown.map((line, i) => (
+        // Display-only list of one run (the pane remounts per run); entries can repeat, so none is a unique natural key.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <li key={i}>{line}</li>
       ))}
       {lines.length > LINES_SHOWN ? (

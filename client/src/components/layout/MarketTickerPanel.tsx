@@ -45,6 +45,8 @@ function MarqueeTrack({ items }: { items: ReturnType<typeof useMarketTickerMarqu
   return (
     <>
       {items.map((item, i) => (
+        // The index only breaks ties between equal kind and label; the marquee list is never reordered.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <Fragment key={`${item.kind}-${item.label}-${i}`}>
           <MarqueeItemContent
             label={item.label}

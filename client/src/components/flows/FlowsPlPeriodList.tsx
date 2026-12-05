@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { flowPeriodLabel, formatFlowMoney } from "../../flowsDisplay";
 import { rollupFlowsPlChartPointsByYear } from "../../flowsPlAggregate";
@@ -13,13 +13,6 @@ import styles from "./FlowPeriodRows.module.css";
 import { ZeroBar, zeroBarExtent, zeroBarSides } from "./ZeroBar";
 
 const PAGE_SIZE = 12;
-
-function onKeyActivate(e: KeyboardEvent, run: () => void) {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    run();
-  }
-}
 
 /** A period's P/L by bucket around zero: gains to the right, losses to the left. */
 function barSides(row: FlowsPlChartPoint) {
@@ -115,14 +108,12 @@ export function FlowsPlPeriodList({
         open && grain === "year" ? (months ?? []).filter((m) => m.as_of_date.startsWith(key)).reverse() : [];
       return (
         <Fragment key={key}>
-          <div
+          <button
+            type="button"
             className={cn(rows.row, rows.opens, open && rows.open)}
-            role="button"
-            tabIndex={0}
             aria-expanded={open}
             aria-label={rowLabel}
             onClick={() => toggle(key)}
-            onKeyDown={(e: KeyboardEvent) => onKeyActivate(e, () => toggle(key))}
           >
             <span className={rows.mPeriod}>{period}</span>
             <ZeroBar
@@ -149,7 +140,7 @@ export function FlowsPlPeriodList({
               {money(row.cumulative_total)}
             </span>
             <ChevronIcon className={rows.chevron} />
-          </div>
+          </button>
           {open ? (
             <div className={rows.sub}>
               {sums(row, grain)}

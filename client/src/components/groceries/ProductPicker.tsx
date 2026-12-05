@@ -74,6 +74,8 @@ export function ProductPicker({
   if (value.text === "" && value.productId == null) pickRef.current = null;
   const options = useMemo(() => {
     const wanted = foldSearch(value.text);
+    // A substring search over a folded name (String.includes), not a membership test in a collection.
+    // react-doctor-disable-next-line react-doctor/js-set-map-lookups
     const matches = wanted === "" ? products : products.filter((p) => foldSearch(p.name).includes(wanted));
     return matches.slice(0, MAX_OPTIONS);
   }, [products, value.text]);

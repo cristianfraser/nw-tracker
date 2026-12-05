@@ -171,6 +171,7 @@ export function ChartTooltipDock({
 
   // No dep array: content changes (focus dim, unit toggle) can change the dock size, so re-measure
   // every render; the epsilon guard stops the loop once the applied fit matches the measurement.
+  // react-doctor-disable-next-line react-doctor/exhaustive-deps
   useLayoutEffect(() => {
     const el = dockRef.current;
     if (!el) return;

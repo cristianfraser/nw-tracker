@@ -142,7 +142,12 @@ function ExpenseLineCategoryPicker({
   const [specific, setSpecific] = useState(
     () => line.category_specific === true || (link?.specific_default ?? false)
   );
-  const ruleLink = link && specific && !line.category_unique ? { kind: link.kind, key: link.key } : null;
+  const linkKind = link?.kind;
+  const linkKey = link?.key;
+  const ruleLink = useMemo(
+    () => (linkKind != null && linkKey != null && specific && !line.category_unique ? { kind: linkKind, key: linkKey } : null),
+    [linkKind, linkKey, specific, line.category_unique]
+  );
 
   const persistCategory = useCallback(
     (nextSlug: string | null) => {
@@ -248,6 +253,12 @@ const LinesUnitContext = createContext<string | null>(null);
 export function ExpenseLinesUnitScope({ unit, children }: { unit: string; children: ReactNode }) {
   return <LinesUnitContext.Provider value={unit}>{children}</LinesUnitContext.Provider>;
 }
+
+/**
+ * True inside an arrival wrapper, which is the list's `<li>`: the row is then a `<div>`; drawn
+ * directly in the list it is the `<li>` itself.
+ */
+const RowWrappedContext = createContext(false);
 
 /** The unit an expense row formats its `converted` figure in; a row drawn outside one fails. */
 function useLinesUnit(): string {
@@ -798,24 +809,24 @@ function RefundLinkControl({ line }: { line: FlowCcExpenseLineRow }) {
             candidates.data ? (
               // The candidates' own unit (held across a switch), not the lines table's.
               <ExpenseLinesUnitScope unit={candidates.data.unit}>
-                <div role="list" aria-label={t("expenses.creditCard.lineRow.refund.pickAria")} className={styles.refundCandidates}>
+                <ul role="list" aria-label={t("expenses.creditCard.lineRow.refund.pickAria")} className={styles.refundCandidates}>
                   {candidates.data.candidates.map((c) => (
-                    <button
-                      key={c.line_id}
-                      type="button"
-                      role="listitem"
-                      className={cn(styles.refundCandidate, c.merchant_match && styles.refundCandidateMatch)}
-                      disabled={busy}
-                      onClick={() => linkTo(c.line_id)}
-                    >
-                      <span className="mono muted">{c.purchase_date}</span>
-                      <span className={styles.refundCandidateName}>{shownNameText(c.name)}</span>
-                      <span className="mono">
-                        <MoneyAmount money={c} />
-                      </span>
-                    </button>
+                    <li key={c.line_id}>
+                      <button
+                        type="button"
+                        className={cn(styles.refundCandidate, c.merchant_match && styles.refundCandidateMatch)}
+                        disabled={busy}
+                        onClick={() => linkTo(c.line_id)}
+                      >
+                        <span className="mono muted">{c.purchase_date}</span>
+                        <span className={styles.refundCandidateName}>{shownNameText(c.name)}</span>
+                        <span className="mono">
+                          <MoneyAmount money={c} />
+                        </span>
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </ExpenseLinesUnitScope>
             ) : null
           )}
@@ -940,9 +951,9 @@ function ExpenseLineRow({
       : []),
   ];
 
+  const RowTag = useContext(RowWrappedContext) ? "div" : "li";
   return (
-    <div
-      role="listitem"
+    <RowTag
       className={cn(
         styles.row,
         hideOrigin && (hideDate ? styles.rowBare : styles.rowNoOrigin),
@@ -1129,7 +1140,7 @@ function ExpenseLineRow({
           </p>
         </div>
       ) : null}
-    </div>
+    </RowTag>
   );
 }
 
@@ -1211,8 +1222,9 @@ export function ExpenseListStaticRow({
   moreAriaLabel?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const RowTag = useContext(RowWrappedContext) ? "div" : "li";
   return (
-    <div role="listitem" className={cn(styles.row, flow && styles.rowWithDirection)}>
+    <RowTag className={cn(styles.row, flow && styles.rowWithDirection)}>
       <div className={styles.origin}>
         <span className={styles.originIcon}>{origin}</span>
       </div>
@@ -1233,7 +1245,7 @@ export function ExpenseListStaticRow({
         ) : null}
       </div>
       {panel != null && expanded ? <div className={styles.panel}>{panel}</div> : null}
-    </div>
+    </RowTag>
   );
 }
 
@@ -1266,6 +1278,9 @@ function arrivalKeyOf(item: ExpenseListItem): string {
   return item.arrivalKey ?? (item.kind === "custom" ? item.key : expenseLineRowKey(item.line));
 }
 
+const NO_LINES: readonly FlowCcExpenseLineRow[] = [];
+const NO_BIG_GROUPS: readonly CcExpenseBigGroupDto[] = [];
+
 /**
  * Expense lines as a responsive list: one row per line — origin icon, date and the category pill
  * (+ the big group's once set) on top, the merchant (+ note, ⓘ linked details) and the amount
@@ -1275,13 +1290,13 @@ function arrivalKeyOf(item: ExpenseListItem): string {
  * width; narrow containers stack the pills under the merchant.
  */
 export function CreditCardExpenseLinesTable({
-  lines = [],
+  lines = NO_LINES,
   items,
   categories,
   emptyLabel,
   showCategoryControls = true,
   showBigGroupControls = false,
-  bigGroups = [],
+  bigGroups = NO_BIG_GROUPS,
   collapsedVisibleRows,
   showMoreLabel,
   showLessLabel,
@@ -1434,19 +1449,18 @@ export function CreditCardExpenseLinesTable({
           </span>
         </div>
         )}
-        <div role="list" ref={listRef}>
+        <ul role="list" ref={listRef}>
           {(items ?? visible.map((line): ExpenseListItem => ({ kind: "expense", line }))).map((item) => {
             const rowKey = item.kind === "custom" ? item.key : expenseLineRowKey(item.line);
             const wrap = (node: ReactNode) =>
               animateArrivals && items != null ? (
-                <div
+                <li
                   key={rowKey}
-                  role="none"
                   className={styles.arrivalRow}
                   {...(arrivedKeys.has(arrivalKeyOf(item)) ? { [ROW_ARRIVED_ATTR]: "" } : {})}
                 >
-                  {node}
-                </div>
+                  <RowWrappedContext value>{node}</RowWrappedContext>
+                </li>
               ) : (
                 <Fragment key={rowKey}>{node}</Fragment>
               );
@@ -1471,7 +1485,7 @@ export function CreditCardExpenseLinesTable({
               />
             );
           })}
-        </div>
+        </ul>
       </div>
       <ExpenseLinePiecesDialog line={piecesLine} categories={categories} onClose={() => setPiecesLine(null)} />
       {hidden > 0 ? (

@@ -91,23 +91,21 @@ export function FlowRows({
   const { t } = useTranslation();
   return (
     <div className={bothAccounts ? styles.frameWide : unitsColumn ? styles.frameUnits : styles.frameNarrow}>
-      <div role="list" className={cn(styles.list, unitsColumn && styles.listUnits)}>
-        <div className={styles.header} aria-hidden="true">
+      <ul role="list" className={cn(styles.list, unitsColumn && styles.listUnits)}>
+        <li className={styles.header} aria-hidden="true">
           <span>{t("accountDetail.flowDateColumn")}</span>
           <span>{t("accountDetail.flowTypeColumn")}</span>
           <span>{accountsLabel}</span>
           <span className={styles.headerAmount}>{t("accountDetail.flowAmountColumn")}</span>
           {unitsColumn ? <span className={styles.headerAmount}>{unitsLabel ?? t("accountDetail.flowUnitsColumn")}</span> : null}
           <span>{t("accountDetail.flowNoteColumn")}</span>
-        </div>
+        </li>
         {rows.length === 0 && emptyMessage ? (
-          <div role="listitem" className={cn("muted", styles.empty)}>
-            {emptyMessage}
-          </div>
+          <li className={cn("muted", styles.empty)}>{emptyMessage}</li>
         ) : null}
         {rows.length === 0
           ? Array.from({ length: placeholderRows }, (_, i) => (
-              <div key={`placeholder-${i}`} role="listitem" aria-hidden="true" className={styles.row}>
+              <li key={`placeholder-${i}`} aria-hidden="true" className={styles.row}>
                 <span className={cn("mono", styles.date)}>{"\u00a0"}</span>
                 <span className={styles.type}>
                   <Pill size="small" uppercase={false} label={"\u00a0"} backgroundColor="transparent" textColor="transparent" />
@@ -116,11 +114,11 @@ export function FlowRows({
                 <span className={cn("mono", styles.amount)}>{"\u00a0"}</span>
                 {unitsColumn ? <span className={cn("mono", styles.unitsCell)}>{"\u00a0"}</span> : null}
                 <span className={styles.note}>{"\u00a0"}</span>
-              </div>
+              </li>
             ))
           : null}
         {rows.map((row) => (
-          <div key={row.key} role="listitem" className={styles.row}>
+          <li key={row.key} className={styles.row}>
             <span className={cn("mono", styles.date)}>{row.date}</span>
             <span className={styles.type}>
               <Pill
@@ -150,9 +148,9 @@ export function FlowRows({
             <span className={cn("muted", styles.note)} title={row.noteTitle ?? row.note ?? undefined}>
               {row.note}
             </span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

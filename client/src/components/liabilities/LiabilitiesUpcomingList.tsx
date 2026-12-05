@@ -41,6 +41,8 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
             <b className={`${styles.total} mono`}>{money(m.total)}</b>
             <span className={styles.parts}>
               {m.parts.map((p, i) => (
+                // The index only breaks ties between equal kind and account; the parts are never reordered.
+                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <span key={`${p.kind}-${p.account_id}-${i}`} className={styles.part}>
                   <i className={styles.swatch} style={{ background: `rgb(${p.color_rgb})` }} aria-hidden />
                   {p.name}{" "}

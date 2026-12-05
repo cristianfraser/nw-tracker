@@ -98,6 +98,8 @@ function buildItemsFromSeriesConfig(
   labels: MarqueeLabels
 ): TickerMarqueeItem[] {
   const items: TickerMarqueeItem[] = [];
+  const fxPairsByPair = new Map((payload.fx_pairs ?? []).map((p) => [p.pair, p]));
+  const equitiesByTicker = new Map(payload.equities.map((e) => [e.ticker, e]));
   for (const row of series) {
     if (row.kind === "uf" && payload.uf != null && Number.isFinite(payload.uf.value)) {
       items.push({
@@ -120,7 +122,7 @@ function buildItemsFromSeriesConfig(
     }
     if (row.kind === "fx_pair") {
       // The rate itself (EUR/USD: dollars per euro) whatever the display unit.
-      const pair = payload.fx_pairs?.find((p) => p.pair === row.series_key);
+      const pair = row.series_key == null ? undefined : fxPairsByPair.get(row.series_key);
       if (pair != null && Number.isFinite(pair.rate)) {
         items.push({
           kind: "fx_pair",
@@ -167,7 +169,7 @@ function buildItemsFromSeriesConfig(
       continue;
     }
     if (row.kind === "equity" && row.series_key) {
-      const eq = payload.equities.find((e) => e.ticker === row.series_key);
+      const eq = equitiesByTicker.get(row.series_key);
       if (eq != null && Number.isFinite(eq.value)) {
         items.push({
           kind: "equity",

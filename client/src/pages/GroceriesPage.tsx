@@ -469,6 +469,7 @@ export function GroceriesPage() {
             <span className="muted">{t("groceries.history.mixedPackages", { unit: baseUnitLabel })}</span>
           ) : (
             <select
+              aria-label={t("groceries.history.priceMode")}
               value={effectivePriceMode}
               onChange={(e) => setPriceMode(e.target.value as "effective" | "list" | "normalized")}
             >
@@ -671,7 +672,11 @@ export function GroceriesPage() {
   const products = summary?.products ?? [];
   const wantedProduct = foldSearch(productQuery);
   const productsShown =
-    wantedProduct === "" ? products : products.filter((p) => foldSearch(p.name).includes(wantedProduct));
+    wantedProduct === ""
+      ? products
+      : // String.includes on the folded name, not an array lookup.
+        // react-doctor-disable-next-line react-doctor/js-set-map-lookups
+        products.filter((p) => foldSearch(p.name).includes(wantedProduct));
 
   const target = productPickTarget(products, pick);
   const assignSelected = () => {

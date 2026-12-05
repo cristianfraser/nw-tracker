@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal } from "../ui/Modal";
 import { useTranslation } from "../../i18n";
 import { useRealEstatePropertyAccounts } from "../../queries/hooks";
@@ -28,7 +28,8 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
   const { t } = useTranslation();
   const [label, setLabel] = useState("");
   const [slug, setSlug] = useState("");
-  const [slugTouched, setSlugTouched] = useState(false);
+  // Whether the slug was typed by hand (then a label change leaves it alone); read only in handlers.
+  const slugTouchedRef = useRef(false);
   const [activeFrom, setActiveFrom] = useState("");
   const [activeTo, setActiveTo] = useState("");
   const [propertyAccountId, setPropertyAccountId] = useState<string>("");
@@ -41,7 +42,7 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
 
   const handleLabelChange = (value: string) => {
     setLabel(value);
-    if (!slugTouched) setSlug(slugFromLabel(value));
+    if (!slugTouchedRef.current) setSlug(slugFromLabel(value));
   };
 
   const handleCreate = async () => {
@@ -63,7 +64,7 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
     });
     setLabel("");
     setSlug("");
-    setSlugTouched(false);
+    slugTouchedRef.current = false;
     setActiveFrom("");
     setActiveTo("");
     setPropertyAccountId("");
@@ -88,7 +89,7 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
             type="text"
             value={slug}
             onChange={(e) => {
-              setSlugTouched(true);
+              slugTouchedRef.current = true;
               setSlug(e.target.value);
             }}
           />

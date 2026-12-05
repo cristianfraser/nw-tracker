@@ -18,6 +18,9 @@ import {
 } from "../queries/hooks";
 import type { NavTreeNodeDto, SidebarNavResponse } from "../types";
 
+/** One shared empty list, so the tree memo is not rebuilt every render while no accounts are loaded. */
+const NO_ACCOUNTS: NonNullable<ReturnType<typeof useAccountsByPortfolioGroup>["data"]> = [];
+
 /** A strip's figures, the unit they are in, and whether they are the nav context's (else the
  * live nav snapshot's). */
 type StripCards = {
@@ -76,7 +79,7 @@ export function usePortfolioPageData(opts: {
   const navCtx = useHeldDashboardNavContext("group.navContext", displayUnit, navNode?.slug ?? null, navCtxEnabled);
   const liveNavCtx = navCtx.live;
 
-  const accounts = content ? content.accounts : (shapeAccounts ?? shell?.accounts ?? []);
+  const accounts = content ? content.accounts : (shapeAccounts ?? shell?.accounts ?? NO_ACCOUNTS);
   const accountsTreeRoot = useMemo(
     () => (navNode ? enrichNavTreeWithAllAccounts(navNode, accounts) : null),
     [navNode, accounts]

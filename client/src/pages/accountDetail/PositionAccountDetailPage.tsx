@@ -173,6 +173,8 @@ export function PositionAccountDetailPage({
             }
           >
             {depositInflows.state_contribution_events.map((e, idx) => (
+              // The index only breaks ties between events of one day; the list is never reordered.
+              // react-doctor-disable-next-line react-doctor/no-array-index-as-key
               <tr key={`state-${e.occurred_on}-${idx}`}>
                 <td>{e.occurred_on}</td>
                 <td className="mono">{formatMoney({ value: e.amt, currency: depositInflows.unit })}</td>

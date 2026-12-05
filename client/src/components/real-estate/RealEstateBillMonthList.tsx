@@ -90,7 +90,7 @@ export function RealEstateBillMonthList({
                 <span>{formatYearMonthLabel(m.bill_month)}</span>
                 <span className="mono">{formatMoney({ value: m.total, currency: block.currency })}</span>
               </h5>
-              <div role="list" className={styles.monthRows}>
+              <ul role="list" className={styles.monthRows}>
                 {m.slots.map((slot) => (
                   <RealEstateBillRow
                     key={slot.expense_entry_id ?? `${slot.kind}|${slot.spent_on}`}
@@ -98,7 +98,7 @@ export function RealEstateBillMonthList({
                     onLink={onLink}
                   />
                 ))}
-              </div>
+              </ul>
             </section>
           ))}
         </div>
@@ -221,7 +221,7 @@ function RealEstateBillRow({
   }
 
   return (
-    <div role="listitem" className={styles.row}>
+    <li className={styles.row}>
       <span className={styles.kind}>{expenseKindLabel(slot.kind)}</span>
       <span className={cn(styles.linked, slot.link && styles.linkedLinked)}>
         {linkedPurchaseLabel(slot, t)}
@@ -380,6 +380,6 @@ function RealEstateBillRow({
           ) : null}
         </div>
       ) : null}
-    </div>
+    </li>
   );
 }

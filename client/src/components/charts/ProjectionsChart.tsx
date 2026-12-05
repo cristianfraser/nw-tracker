@@ -63,6 +63,7 @@ export function ProjectionsChart({
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
   const namedLines = lines.filter((l) => l.milestone == null);
+  const strategyLineKeySet = new Set(strategyLineKeys);
   const milestoneLines = lines.flatMap((l) => (l.milestone ? [{ dataKey: l.dataKey, level: l.milestone }] : []));
   const lineName = (dataKey: string): string =>
     dataKey === "proj_nw_nominal"
@@ -132,7 +133,7 @@ export function ProjectionsChart({
       </div>
       <ul className={cn("line-chart-legend", legendStyles.legend, styles.legend)}>
         {namedLines
-          .filter((l) => !strategyLineKeys.includes(l.dataKey))
+          .filter((l) => !strategyLineKeySet.has(l.dataKey))
           .map((l) => (
             <LegendItem
               key={l.dataKey}

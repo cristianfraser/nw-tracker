@@ -85,6 +85,9 @@ export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
         throw new Error(t("accountDetail.unitsFlow.invalid"));
       }
       for (const body of bodies) {
+        // Sequential on purpose: movements are created in the order entered (arrival order and server
+        // checks that read the earlier rows), and a failure stops the rest so the error names a row.
+        // react-doctor-disable-next-line react-doctor/async-await-in-loop
         await api.createAccountMovement(accountId, body);
       }
       return bodies.length;
@@ -168,8 +171,9 @@ export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
               />
             </div>
             <div style={{ ...brokerageMovementFieldRowStyle(), gridColumn: "1 / -1" }}>
-              <label style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.bookLedger.noteLabel")}</label>
+              <label htmlFor={`units-flow-note-${row.id}`} style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.bookLedger.noteLabel")}</label>
               <Input
+                id={`units-flow-note-${row.id}`}
                 type="text"
                 value={row.note}
                 onChange={(e) => patchRow(row.id, { note: e.target.value })}

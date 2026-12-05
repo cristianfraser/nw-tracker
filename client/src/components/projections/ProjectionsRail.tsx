@@ -120,6 +120,8 @@ export function ProjectionsRail({ glance: g, unit }: { glance: ProjectionsGlance
       <GlanceGroup>
         <dl className={styles.pot}>
           {potRows.map(([label, value], i) => (
+            // A fixed positional set of rows; labels are display text.
+            // react-doctor-disable-next-line react-doctor/no-array-index-as-key
             <div key={i} className={styles.potRow}>
               <dt>{label}</dt>
               <dd className="mono">{value}</dd>
@@ -135,6 +137,8 @@ export function ProjectionsRail({ glance: g, unit }: { glance: ProjectionsGlance
         <ul className={styles.strategies}>
           {(g?.strategies ?? PENDING_STRATEGIES).map((s, i) => (
             <li
+              // The strategies skeleton has no kind; its rows are positional.
+              // react-doctor-disable-next-line react-doctor/no-array-index-as-key
               key={s?.kind ?? i}
               className={styles.strategy}
               aria-label={

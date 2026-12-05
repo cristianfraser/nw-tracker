@@ -79,6 +79,8 @@ function YearThresholds({
   return (
     <div className={styles.opened} id={id}>
       <h3 className={styles.openedTitle}>{t("wealthPercentile.years.thresholds.title", { year: row.year })}</h3>
+      {/* A CSS-grid of subgrid rows: a real <table> would fight the layout. */}
+      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div className={styles.thresholds} role="table">
         <div className={cn(styles.thresholdRow, styles.thresholdHead)} role="row">
           <span role="columnheader">{t("wealthPercentile.years.thresholds.distribution")}</span>
@@ -226,6 +228,8 @@ export function WealthYearList({
           ];
           return (
             <Fragment key={row.year}>
+              {/* The row is a subgrid of the list holding block-level cells; a <button> is not a dependable subgrid container across engines. Keyboard: tabIndex + Enter/Space below. */}
+              {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
               <div
                 className={cn(styles.yearRow, styles.opens, open && styles.open)}
                 role="button"

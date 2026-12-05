@@ -18,6 +18,8 @@ import { loadableClass } from "../ui/Loadable";
 import type { ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
 
 const Y_TICKS = [0, 0.25, 0.5, 0.75, 1];
+/** One shared empty list, so a missing block does not hand the memos a fresh array every render. */
+const EMPTY_SERIES: ProportionalSeriesBlockDto["series"] = [];
 
 /**
  * Proportional composition chart:
@@ -51,7 +53,7 @@ export function ProportionalAreaChart({
   /** No legend under the plot (the investment pages: the table's dots name the colours). */
   hideLegend?: boolean;
 }) {
-  const allSeries = block?.series ?? [];
+  const allSeries = block?.series ?? EMPTY_SERIES;
 
   const rows = useMemo(() => {
     if (!block) return [];

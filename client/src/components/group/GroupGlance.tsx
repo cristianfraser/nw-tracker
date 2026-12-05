@@ -455,6 +455,8 @@ function GlanceRow({
         <span className={styles.nameStack}>
           {row.kind === "liquidated" ? (
             // A pointer target only: the caret beside it is the control (name and state).
+            // react-doctor-disable-next-line react-doctor/click-events-have-key-events
+            // react-doctor-disable-next-line react-doctor/no-static-element-interactions
             <span className={cn(styles.name, styles.nameToggle)} onClick={caret?.onToggle}>
               {label}
             </span>
@@ -771,13 +773,17 @@ export function GroupGlanceTable({
   if (cash) {
     return (
       <div className={loadableClass(loading, styles.frame)}>
+        {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
+        {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
         <div
           role="table"
           className={cn(styles.table, styles.tableCash)}
           aria-label={t("groupPage.cashGlance.tableLabel", { name: title })}
         >
           <div role="row" className={cn(styles.row, styles.headRow)}>
-            <span role="columnheader" className={styles.nameCell} />
+            <span role="columnheader" className={styles.nameCell}>
+              <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
+            </span>
             <span role="columnheader" className={cn(styles.sparkCell, styles.num)}>
               {t("groupPage.cashGlance.col.spark")}
             </span>
@@ -837,9 +843,13 @@ export function GroupGlanceTable({
   }
   return (
     <div className={loadableClass(loading, styles.frame)}>
+      {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
+      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div role="table" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
         <div role="row" className={cn(styles.row, styles.headRow)}>
-          <span role="columnheader" className={styles.nameCell} />
+          <span role="columnheader" className={styles.nameCell}>
+            <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
+          </span>
           <span role="columnheader" className={cn(styles.num, styles.today)}>
             {t("groupPage.investmentGlance.col.today")}
           </span>

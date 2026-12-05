@@ -57,6 +57,8 @@ function parseHexTriplet(stroke: string): [number, number, number] | null {
 }
 type CoverageRow = Record<string, string | number | null>;
 const OWED_KEY = "coverage|owed";
+/** One shared empty list, so a missing block does not hand the memos a fresh array every render. */
+const EMPTY_SERIES: ProportionalSeriesBlockDto["series"] = [];
 
 /** Rango, then the grain: months cut at the range start, a year its last row, gaps as null rows. */
 function coverageRowsOnGrain(rows: CoverageRow[], xAxisGranularity: "day" | "month" | "year", timeRange: TimeRange | undefined) {
@@ -240,7 +242,7 @@ function CoveragePercentView({
   timeRange,
   loading,
 }: CoverageChartProps & { block: ProportionalSeriesBlockDto | null | undefined }) {
-  const series = block?.series ?? [];
+  const series = block?.series ?? EMPTY_SERIES;
 
   const rows = useMemo(() => {
     if (!block) return [];

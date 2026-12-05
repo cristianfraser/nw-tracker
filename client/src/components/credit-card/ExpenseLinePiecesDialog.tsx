@@ -12,7 +12,12 @@ import type { CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
 import { Modal } from "../ui/Modal";
 import { queryLoadError } from "../../queries/pageShapeReady";
 
+// Row keys come from a counter, never from the position, so removing a middle row keeps the others' inputs.
+let nextPieceRowKey = 0;
+
 type PieceRow = {
+  /** Stable React key: the stored seq is absent on a new row. */
+  key: number;
   /** Kept so a saved piece keeps its big group and note. */
   seq?: number;
   /** '' = the line's own day. */
@@ -56,6 +61,9 @@ export function ExpenseLinePiecesDialog({
   const openKey = open ? `${source}:${lineId}` : null;
 
   useEffect(() => {
+    // Intended state machine: every open (also the same line again) clears the editor and the
+    // save state, and stamps the open time; save.reset() is a mutation call, not derivable state.
+    // react-doctor-disable-next-line react-doctor/no-adjust-state-on-prop-change
     setRows(null);
     save.reset();
     setOpenedAt(openKey == null ? 0 : Date.now());
@@ -66,6 +74,7 @@ export function ExpenseLinePiecesDialog({
     if (!open || !query.data || rows != null || openedAt === 0 || query.dataUpdatedAt < openedAt) return;
     setRows(
       query.data.pieces.map((p) => ({
+        key: nextPieceRowKey++,
         seq: p.seq,
         spentOn: p.spent_on ?? "",
         amountText: formatNumberInput(p.amount),
@@ -135,7 +144,7 @@ export function ExpenseLinePiecesDialog({
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={r.seq ?? `new-${i}`}>
+                <tr key={r.key}>
                   <td>
                     <Input
                       type="date"
@@ -154,7 +163,7 @@ export function ExpenseLinePiecesDialog({
                     />
                   </td>
                   <td>
-                    <select value={r.categorySlug} onChange={(e) => update(i, { categorySlug: e.target.value })}>
+                    <select aria-label={t("expenses.creditCard.pieces.colCategory")} value={r.categorySlug} onChange={(e) => update(i, { categorySlug: e.target.value })}>
                       {pickable.map((c) => (
                         <option key={c.slug} value={c.slug}>
                           {ccExpenseCategoryPathLabel(c)}
@@ -174,18 +183,17 @@ export function ExpenseLinePiecesDialog({
           <div>
             <Button
               variant="secondary"
-              onClick={() =>
-                setRows((prev) => [
-                  ...(prev ?? []),
-                  {
-                    spentOn: "",
-                    amountText: remainder > 0 ? formatNumberInput(remainder) : "",
-                    categorySlug: pickable.some((c) => c.slug === data.category_slug)
-                      ? data.category_slug
-                      : (pickable[0]?.slug ?? ""),
-                  },
-                ])
-              }
+              onClick={() => {
+                const added: PieceRow = {
+                  key: nextPieceRowKey++,
+                  spentOn: "",
+                  amountText: remainder > 0 ? formatNumberInput(remainder) : "",
+                  categorySlug: pickable.some((c) => c.slug === data.category_slug)
+                    ? data.category_slug
+                    : (pickable[0]?.slug ?? ""),
+                };
+                setRows((prev) => [...(prev ?? []), added]);
+              }}
             >
               {t("expenses.creditCard.pieces.add")}
             </Button>

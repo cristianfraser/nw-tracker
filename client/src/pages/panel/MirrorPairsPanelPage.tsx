@@ -88,6 +88,9 @@ function NoteText({ text }: { text: string | null }) {
   const [open, setOpen] = useState(false);
   if (!text) return <span className={cn(styles.note, styles.noteNone)}>—</span>;
   return (
+    // The full text is always in the DOM for assistive tech; the click only unfolds the visual cut.
+    // react-doctor-disable-next-line react-doctor/click-events-have-key-events
+    // react-doctor-disable-next-line react-doctor/no-static-element-interactions
     <span
       className={cn(styles.note, open && styles.noteOpen)}
       title={open ? undefined : text}
@@ -154,7 +157,7 @@ type PairRowItem = {
 
 function PairRow({ item }: { item: PairRowItem }) {
   return (
-    <div role="listitem" className={styles.row}>
+    <li className={styles.row}>
         {item.check != null ? <span className={styles.check}>{item.check}</span> : null}
         <span className={cn("mono", styles.dates)}>
           {item.from}
@@ -170,7 +173,7 @@ function PairRow({ item }: { item: PairRowItem }) {
         </span>
         {item.actions != null ? <span className={styles.actions}>{item.actions}</span> : null}
         {item.alternatives}
-      </div>
+      </li>
   );
 }
 
@@ -194,14 +197,14 @@ function RouteBlock<P>({
         <AccountLink id={route.to.account_id} name={route.to.account_name} />
         <span className={styles.routeCount}>· {route.count}</span>
       </div>
-      <div
+      <ul
         role="list"
         className={cn(styles.list, check != null && styles.listCheck, actions && styles.listActions)}
       >
         {rows.map((r) => (
           <PairRow key={r.key} item={r} />
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

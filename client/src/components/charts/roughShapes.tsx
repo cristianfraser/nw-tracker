@@ -1524,6 +1524,8 @@ export function LegendSquiggle({
 }) {
   const pen = roughPenFor(useChartStyle());
   // A different squiggle for every instance, drawn once per mount (hover re-renders keep it).
+  // A visual seed for the sketch pen, not a security value.
+  // react-doctor-disable-next-line react-doctor/insecure-crypto-risk
   const [mountSalt] = useState(() => Math.floor(Math.random() * 2147483646) + 1);
   const seed = ((colorSeed(color) ^ mountSalt) >>> 0) % 2147483647 || 1;
   const runs = useMemo(() => {
@@ -1567,6 +1569,8 @@ export function RoughSwatchBox({ color, hatchSlot }: { color: string; hatchSlot?
   const pen = roughPenFor(useChartStyle());
   const grainId = roughGrainFilterId(useId());
   // A different box for every instance, drawn once per mount.
+  // A visual seed for the sketch pen, not a security value.
+  // react-doctor-disable-next-line react-doctor/insecure-crypto-risk
   const [seed] = useState(() => Math.floor(Math.random() * 2147483646) + 1);
   if (!pen) return null;
   const grain = pen.grain === "filter" ? grainId : undefined;
@@ -1612,6 +1616,8 @@ export function RoughSwatchTriangleDown({ color }: { color: string }) {
   const grainId = roughGrainFilterId(reactId);
   const clipId = `nw-triclip-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   // A different triangle for every instance, drawn once per mount.
+  // A visual seed for the sketch pen, not a security value.
+  // react-doctor-disable-next-line react-doctor/insecure-crypto-risk
   const [seed] = useState(() => Math.floor(Math.random() * 2147483646) + 1);
   const sketch = useMemo(() => {
     if (!pen) return null;

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { flowPeriodLabel, formatFlowMoney } from "../../flowsDisplay";
 import { rollupFlowsOverviewRowsByYear } from "../../flowsOverviewRows";
@@ -81,13 +81,6 @@ function headlineProjected(row: FlowsOverviewTotals, series: FlowsOverviewSeries
   if (series === "expenses") return row.projected_expenses !== 0;
   if (series === "deposits") return row.projected_deposits !== 0;
   return false;
-}
-
-function onKeyActivate(e: KeyboardEvent, run: () => void) {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    run();
-  }
 }
 
 /** A series' mark beside its amount: income the chart's line, the rest the bar's colours. */
@@ -220,14 +213,12 @@ export function FlowsOverviewPeriodList({
         open && grain === "year" ? (months ?? []).filter((m) => m.period_month.startsWith(key)).reverse() : [];
       return (
         <Fragment key={key}>
-          <div
+          <button
+            type="button"
             className={cn(rows.row, rows.opens, open && rows.open)}
-            role="button"
-            tabIndex={0}
             aria-expanded={open}
             aria-label={rowLabel}
             onClick={() => toggle(key)}
-            onKeyDown={(e: KeyboardEvent) => onKeyActivate(e, () => toggle(key))}
           >
             <span className={rows.mPeriod}>{period}</span>
             <OverviewBar row={row} scale={scale} className={rows.mBar} />
@@ -256,7 +247,7 @@ export function FlowsOverviewPeriodList({
             {/* The income rows' line-count slot: these rows have none. */}
             <span className={rows.mCount} />
             <ChevronIcon className={rows.chevron} />
-          </div>
+          </button>
           {open ? (
             <div className={rows.sub}>
               {grain === "month" ? expectedLines(row.period_month) : null}

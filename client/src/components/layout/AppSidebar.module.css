@@ -189,6 +189,7 @@
 }
 
 .separator {
+  border: 0;
   height: 1px;
   margin: 0.5rem 0.6rem;
   background: var(--border);

@@ -238,11 +238,15 @@ export function useReloadOnNewClientBuild(): void {
   const location = useLocation();
   const current = `${location.pathname}${location.search}`;
   const previous = useRef(current);
+  // The navigation reload probes /api/health before reloading a stale tab; it is not a data fetch.
+  // react-doctor-disable-next-line react-doctor/no-fetch-in-effect
   useEffect(() => {
     if (previous.current === current) return;
     previous.current = current;
     reloadStaleTabOnNavigation();
   }, [current]);
+  // Visibility handler of the health-probed reload: the probe is the point, not data fetching.
+  // react-doctor-disable-next-line react-doctor/no-fetch-in-effect
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") reloadStaleTabWhenHidden();

@@ -76,13 +76,19 @@ export function IncomeRegimeDialog({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const requestSeq = useRef(0);
 
+  // The dialog re-seeds on every open and whenever the edited regime changes (adjusted during render).
+  const [seed, setSeed] = useState({ open: false, regime });
+  if (seed.open !== open || seed.regime !== regime) {
+    setSeed({ open, regime });
+    if (open) {
+      setSubmitted(false);
+      setPreview(null);
+      setPreviewError(null);
+      setForm(regime ? regimeToForm(regime) : prefill ? regimeToForm(prefill) : emptyRegimeForm());
+    }
+  }
   useEffect(() => {
-    if (!open) return;
-    save.reset();
-    setSubmitted(false);
-    setPreview(null);
-    setPreviewError(null);
-    setForm(regime ? regimeToForm(regime) : prefill ? regimeToForm(prefill) : emptyRegimeForm());
+    if (open) save.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, regime]);
 
@@ -320,7 +326,7 @@ export function IncomeRegimeDialog({
 
             <h4>{t("incomeRegime.extraLines")}</h4>
             {form.lines.map((l, i) => (
-              <div key={i} className={styles.lineRow}>
+              <div key={l.id} className={styles.lineRow}>
                 <Field label={t("incomeRegime.lineSide")}>
                   <select
                     value={l.side}

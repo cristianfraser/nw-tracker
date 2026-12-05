@@ -119,6 +119,8 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
   const key = targets ? JSON.stringify(targets) : "";
   useEffect(() => {
     if (!key) return;
+    // `key` is this hook's own JSON.stringify of `targets` (a dependency string), never external input.
+    // react-doctor-disable-next-line react-doctor/no-unsafe-json-parse
     const wanted = (JSON.parse(key) as TourTarget[]).map((t) =>
       typeof t === "string" ? { selector: t, fit: undefined } : t
     );
@@ -225,6 +227,8 @@ function DemoTourPopover() {
 
   return (
     <div className={styles.dock}>
+      {/* A non-modal floating card: <dialog open> brings modal-style UA defaults (border, margin, top-layer expectations) it must not have. */}
+      {/* react-doctor-disable-next-line react-doctor/prefer-html-dialog */}
       <section className={cn(styles.popover, "reveal-in")} role="dialog" aria-modal="false" aria-labelledby={titleId}>
         <div className={styles.header}>
           <strong id={titleId} className={styles.title}>

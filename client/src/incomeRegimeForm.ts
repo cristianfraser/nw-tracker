@@ -38,6 +38,8 @@ export const REGIME_LINE_KINDS = {
 export type RegimeLineSide = keyof typeof REGIME_LINE_KINDS;
 
 export interface RegimeFormLine {
+  /** Client-only row identity (the list key); never part of the request body. */
+  id: number;
   side: RegimeLineSide;
   kind: string;
   taxable: boolean;
@@ -147,8 +149,10 @@ export function withJurisdiction(form: RegimeForm, jurisdiction: RegimeJurisdict
   };
 }
 
+let nextRegimeLineId = 0;
+
 export function newRegimeLine(side: RegimeLineSide): RegimeFormLine {
-  return { side, kind: REGIME_LINE_KINDS[side][0], taxable: side === "haber", label: "", amountText: "", currency: HOME_CURRENCY };
+  return { id: nextRegimeLineId++, side, kind: REGIME_LINE_KINDS[side][0], taxable: side === "haber", label: "", amountText: "", currency: HOME_CURRENCY };
 }
 
 /** A line's kind after its side changed: the current one when the side takes it, else the side's first. */
@@ -198,6 +202,7 @@ export function regimeToForm(r: IncomeRegimeDraftDto | IncomeRegimePrefillDto): 
     healthPlanCurrency: r.health_plan_currency ?? DEFAULT_HEALTH_PLAN_CURRENCY,
     currency: r.currency,
     lines: r.lines.map((l) => ({
+      id: nextRegimeLineId++,
       side: l.side,
       kind: l.kind,
       taxable: l.taxable ?? false,

@@ -76,7 +76,8 @@ export function UpcomingRuler({
   onHover: (hover: RulerHover) => void;
 }) {
   const { t } = useTranslation();
-  const on = (keys: readonly string[]): boolean => hover != null && keys.some((k) => hover.keys.includes(k));
+  const hoverKeys = hover == null ? null : new Set(hover.keys);
+  const on = (keys: readonly string[]): boolean => hoverKeys != null && keys.some((k) => hoverKeys.has(k));
   const laneHint = (lane: UpcomingTimelineLaneDto): string =>
     [
       t(`calendar.range.short.${lane.kind}`),

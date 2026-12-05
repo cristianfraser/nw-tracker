@@ -10,13 +10,17 @@ import { RealEstateDfl2Fields, dfl2BodyFromDraft, dfl2DraftFromPlace, type Dfl2D
 export function RealEstatePlaceDfl2Modal({ place, onClose }: { place: RealEstatePlaceDto | null; onClose: () => void }) {
   const { t } = useTranslation();
   const mutation = useSetRealEstatePlaceDfl2Mutation();
-  const [draft, setDraft] = useState<Dfl2Draft | null>(null);
+  const [draft, setDraft] = useState<Dfl2Draft | null>(place ? dfl2DraftFromPlace(place) : null);
   const [inputError, setInputError] = useState<string | null>(null);
-  useEffect(() => {
+  // Only a new place resets the form (adjusted during render).
+  const [seenSlug, setSeenSlug] = useState(place?.slug);
+  if (seenSlug !== place?.slug) {
+    setSeenSlug(place?.slug);
     setDraft(place ? dfl2DraftFromPlace(place) : null);
     setInputError(null);
+  }
+  useEffect(() => {
     mutation.reset();
-    // Only a new place resets the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.slug]);
 

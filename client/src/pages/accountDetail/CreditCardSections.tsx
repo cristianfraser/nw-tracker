@@ -56,6 +56,8 @@ function CreditCardInstallmentsSection({
   ) => (
     <ul className={listClassName}>
       {breakdown.map((b, i) => (
+        // The index only breaks ties between equal purchase and installment; the breakdown is never reordered.
+        // react-doctor-disable-next-line react-doctor/no-array-index-as-key
         <li key={`${b.purchase_id}-${b.installment_index}-${i}`} className="mono muted">
           <Trans
             i18nKey="account.creditCard.monthCuotasBreakdownLine"

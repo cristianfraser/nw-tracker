@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../../api";
 import { formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { formatCartolaPesos } from "../../formatNative";
@@ -22,22 +22,17 @@ export function CheckingLedgerAnchorForm({
 }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [amount, setAmount] = useState("");
-  const [occurredOn, setOccurredOn] = useState("");
+  const seed = ledgerAnchor ?? cartolaDerivedAnchor;
+  const [amount, setAmount] = useState(seed ? formatNumberInput(seed.amount_clp) : "");
+  const [occurredOn, setOccurredOn] = useState(seed ? seed.occurred_on : "");
   const [status, setStatus] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (ledgerAnchor) {
-      setAmount(formatNumberInput(ledgerAnchor.amount_clp));
-      setOccurredOn(ledgerAnchor.occurred_on);
-    } else if (cartolaDerivedAnchor) {
-      setAmount(formatNumberInput(cartolaDerivedAnchor.amount_clp));
-      setOccurredOn(cartolaDerivedAnchor.occurred_on);
-    } else {
-      setAmount("");
-      setOccurredOn("");
-    }
-  }, [ledgerAnchor, cartolaDerivedAnchor]);
+  // The fields follow a new anchor from the server (adjusted during render, not in an effect).
+  const [seenAnchors, setSeenAnchors] = useState({ ledgerAnchor, cartolaDerivedAnchor });
+  if (seenAnchors.ledgerAnchor !== ledgerAnchor || seenAnchors.cartolaDerivedAnchor !== cartolaDerivedAnchor) {
+    setSeenAnchors({ ledgerAnchor, cartolaDerivedAnchor });
+    setAmount(seed ? formatNumberInput(seed.amount_clp) : "");
+    setOccurredOn(seed ? seed.occurred_on : "");
+  }
 
   const invalidate = async () => {
     // The anchor moves every balance of the statement too (`resources.accountFlows` covers it).

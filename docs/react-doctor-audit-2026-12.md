@@ -130,3 +130,21 @@ Re-scan: **0 errors**, 308 warnings (was 11 / 311).
 - Of the 11 errors: 3 removed by code (`useEffectEvent` ×2, `GroceriesPage`), 8 suppressed
   per line with a reason (5 render caches, 3 `effect-needs-cleanup` false positives).
 - Not done: the micro-perf, a11y and size/Fast-Refresh warnings, and a `doctor.config`.
+
+## Warnings pass (2026-12-05)
+
+Re-scan: **0 errors, 0 warnings** (`npm run doctor -w nw-tracker-client`, which fails on any
+warning). `client/doctor.config.json` turns off the size metrics, `only-export-components` and
+`prefer-dynamic-import` (see «Noise» above); every other rule is on.
+- Row lists are `<ul role="list">` / `<li>` (flows, perf detail, flows month / P/L account rows,
+  real-estate bills, open rows, mirror pairs, expense lines and the refund-candidate picker);
+  the flows overview and P/L period rows are real `<button>`s.
+- Effect resets moved into render (checking anchor form, deposit-matched page clamp, income
+  regime dialog, projections assumptions, DFL-2 modal); index keys replaced by stable ids
+  where a row can move (pieces dialog, income regime lines, import slots).
+- Labels through i18n; `Modal` names its dialog with `useId()`; micro-perf fixes (Set/Map
+  lookups, hoisted formatters, `Promise.all` for the two independent patches).
+- What is left is suppressed per line with its reason (sequential writes on purpose,
+  `Math.random` pen seeds, fixed-set index keys, deliberate render caches).
+- A review of the diff found one layout regression (refund candidates no longer filled the
+  list once wrapped in `<li>`), fixed with `width: 100%`, plus three minor labels.

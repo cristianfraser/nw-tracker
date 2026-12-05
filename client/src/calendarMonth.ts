@@ -1,13 +1,15 @@
 /** Keep in sync with server/src/calendarMonth.ts */
 
+const CHILE_TODAY_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Santiago",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 /** Chile calendar today as YYYY-MM-DD (matches server `chileCalendarTodayYmd`). */
 export function chileTodayYmd(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Santiago",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  return CHILE_TODAY_FORMAT.format(new Date());
 }
 
 export function monthEndUtcYmd(monthKey: string): string {
