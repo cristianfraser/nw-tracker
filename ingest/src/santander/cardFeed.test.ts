@@ -156,6 +156,30 @@ describe("cuota purchases", () => {
   });
 });
 
+describe("the stamp-tax row", () => {
+  it("is the tax, not the store's purchase: the statement's wording as merchant, the store in the raw text, the count still derived", () => {
+    const payload = santanderCardFeedPayload(
+      file([
+        {
+          account: "800099990022",
+          currency: "CLP",
+          rows: [
+            row({ Fecha: "03/12/2026", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS PLAZA LYON", Importe: "1.235.509" }),
+            row({ Fecha: "03/12/2026", Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: "EXPRESS PLAZA LYON", Importe: "3.262" }),
+          ],
+        },
+      ])
+    );
+    const [purchase, tax] = payload.cards[0]!.lines;
+    expect(tax!.merchant).toBe("IMPTO. DECRETO LEY 3475");
+    expect(tax!.raw_text).toContain("EXPRESS PLAZA LYON");
+    expect(tax!.cuota_purchase).toBeUndefined();
+    expect(purchase!.merchant).toBe("EXPRESS PLAZA LYON");
+    expect(purchase!.cuota_purchase).toMatchObject({ stamp_tax_clp: 3_262, cuota_count: 3, count_source: "stamp_tax" });
+    expect(cardUnbilledMovementsKind.payload.safeParse(payload).success).toBe(true);
+  });
+});
+
 describe("plan prepayments and credit notes", () => {
   it("decodes «PREPAGO EN CUOTAS» as a flagged peso debit with no cuota purchase, and the nota de crédito as a flagged credit", () => {
     const prepago = santanderMovementRowToLine(

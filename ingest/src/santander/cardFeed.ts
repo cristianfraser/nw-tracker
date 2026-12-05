@@ -125,6 +125,11 @@ function isCuotaBillingReference(merchant: string): boolean {
   return /^CUOT:\s*\d+\s*(?:OPER:\s*\d+)?$/i.test(merchant.trim());
 }
 
+/** The stamp-tax row that accompanies a «cuota comercio» purchase (decree-law 3475). */
+function isStampTaxFeedRow(row: SantanderMovementRow): boolean {
+  return String(row.Descripcion ?? "").trim().toUpperCase() === STAMP_TAX_FEED_TYPE;
+}
+
 /** One API row as a canonical listing line. */
 export function santanderMovementRowToLine(
   row: SantanderMovementRow,
@@ -148,9 +153,14 @@ export function santanderMovementRowToLine(
   }
   const creditNote = isCreditNoteFeedDescription(row.Descripcion);
   if (creditNote && sign !== -1) throw new Error(`Santander credit note "${merchant}" must be a credit (H)`);
+  // The stamp tax of a «cuota comercio» purchase comes listed under the purchase's merchant, but the
+  // statement prints it as «IMPTO. DECRETO LEY 3475»: the line is the tax, never the store's purchase,
+  // so it takes the statement's wording (the kind rules read it as a financing charge, and the
+  // statement's line is the same line). The store stays in the raw text; `pairStampTaxes` pairs by it.
+  const stampTax = isStampTaxFeedRow(row);
   return {
     date,
-    merchant,
+    merchant: stampTax ? STAMP_TAX_FEED_TYPE : merchant,
     currency,
     amount: sign * magnitude,
     ...(planPrepayment ? { plan_prepayment: true as const } : {}),
@@ -177,14 +187,16 @@ export function santanderMovementRowToLine(
  * rounding hides the term) leaves the count unknown — never a guess.
  */
 function pairStampTaxes(rows: { row: SantanderMovementRow; line: CardListingLine }[]): void {
-  const key = (line: CardListingLine) => `${line.date}|${line.merchant.trim().toUpperCase()}`;
+  // The purchase's merchant, which the tax row's own line no longer carries.
+  const key = (row: SantanderMovementRow, line: CardListingLine) =>
+    `${line.date}|${requireString(row.Comercio ?? row.Descripcion, "Comercio").trim().toUpperCase()}`;
   const taxes = new Map<string, number[]>();
   const purchases = new Map<string, CardListingLine[]>();
   for (const { row, line } of rows) {
-    if (String(row.Descripcion ?? "").trim().toUpperCase() === STAMP_TAX_FEED_TYPE) {
-      taxes.set(key(line), [...(taxes.get(key(line)) ?? []), Math.abs(line.amount)]);
+    if (isStampTaxFeedRow(row)) {
+      taxes.set(key(row, line), [...(taxes.get(key(row, line)) ?? []), Math.abs(line.amount)]);
     } else if (line.cuota_purchase?.first_cuota_bills === "next_cycle") {
-      purchases.set(key(line), [...(purchases.get(key(line)) ?? []), line]);
+      purchases.set(key(row, line), [...(purchases.get(key(row, line)) ?? []), line]);
     }
   }
   for (const [k, lines] of purchases) {

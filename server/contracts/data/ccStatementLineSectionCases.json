@@ -14,6 +14,7 @@
   { "currency": "clp", "layout": "wide", "merchant": "TIENDA DEMO", "amount": 4000, "section": "operaciones", "note": "a stored statement's layout" },
   { "currency": "clp", "layout": "wide_master_simple", "merchant": "INTERESES ROTATIVOS", "amount": 1500, "section": "cargos_abonos" },
   { "currency": "clp", "layout": "wide_master_simple", "merchant": "IMPTO. DECRETO LEY 3475", "amount": 80, "section": "cargos_abonos" },
+  { "currency": "clp", "layout": "wide_master_simple", "merchant": "IMPUESTO DL 3475 C. CONTADO", "amount": 500, "section": "cargos_abonos", "note": "BCI's stamp-tax wording (singular IMPUESTO) in a layout placed by the merchant rules" },
   { "currency": "clp", "layout": "wide_master_simple", "merchant": "NOTA DE CREDITO", "amount": -9990, "section": "cargos_abonos" },
   { "currency": "clp", "layout": "wide_master_simple", "merchant": "TRASPASO DE DEUDA INTERNACIONAL", "amount": 72000, "section": "cargos_abonos", "traspaso_deuda": true },
   { "currency": "clp", "layout": "wide_master_simple", "merchant": "PREPAGO EN CUOTAS", "amount": 45000, "section": "cargos_abonos", "note": "a prepaid cuota plan prints in section 3, outside TOTAL OPERACIONES; no financing cost" },
