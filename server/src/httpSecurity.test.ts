@@ -7,6 +7,7 @@ import {
   caseSensitiveRouter,
   crossSiteWriteGuardMiddleware,
   demoReadOnlyMiddleware,
+  frameGuardMiddleware,
   hostAllowlistMiddleware,
   useCaseSensitiveRouting,
 } from "./httpSecurity.js";
@@ -174,6 +175,7 @@ describe("case-sensitive routing behind the guards (real Express)", () => {
     const config = parseServerConfig(demo ? { DEMO_MODE: "1" } : {});
     const app = express();
     useCaseSensitiveRouting(app);
+    app.use(frameGuardMiddleware());
     app.use(crossSiteWriteGuardMiddleware(config));
     if (demo) app.use(demoReadOnlyMiddleware());
     app.post("/api/x", (_req, res) => void res.json({ wrote: true }));
@@ -207,5 +209,30 @@ describe("case-sensitive routing behind the guards (real Express)", () => {
       expect((await fetch(`${base}/API/x`, { method: "POST" })).status).toBe(404);
       expect((await fetch(`${base}/api/x`, { method: "POST" })).status).toBe(403);
     });
+  });
+});
+
+describe("frameGuardMiddleware", () => {
+  it("forbids other sites to frame any response, refusals included", async () => {
+    const app = express();
+    app.use(frameGuardMiddleware());
+    app.use(crossSiteWriteGuardMiddleware(parseServerConfig({})));
+    app.get("/", (_req, res) => void res.send("ok"));
+    app.post("/api/x", (_req, res) => void res.json({}));
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      for (const r of [
+        await fetch(`${base}/`),
+        await fetch(`${base}/api/x`, { method: "POST", headers: { origin: "https://evil.example" } }),
+      ]) {
+        expect(r.headers.get("content-security-policy")).toBe("frame-ancestors 'self'");
+        expect(r.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

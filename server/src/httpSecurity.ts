@@ -36,6 +36,24 @@ export function caseSensitiveRouter(): Router {
   return express.Router({ caseSensitive: true });
 }
 
+// --- Frame guard ---------------------------------------------------------------------
+//
+// Nothing frames the app but itself (the document preview frames the server's own file route), so
+// no other site may put a page of it in a frame and draw over its buttons (clickjacking).
+
+/**
+ * Sets `Content-Security-Policy: frame-ancestors 'self'` and its older form `X-Frame-Options:
+ * SAMEORIGIN` on every response, in both modes. Mounted first; a route that sets its own CSP later
+ * (the documents route) replaces it with one that keeps the same frame rule.
+ */
+export function frameGuardMiddleware(): RequestHandler {
+  return (_req, res, next) => {
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    next();
+  };
+}
+
 /** Bind host (`HOST`, `config.ts`). The default, 127.0.0.1, keeps the unauthenticated local API off the LAN. */
 export function resolveBindHost(): string {
   return serverConfig().bindHost;

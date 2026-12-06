@@ -11,6 +11,7 @@ import { loadRootDotenv } from "./rootDotenv.js";
 import {
   crossSiteWriteGuardMiddleware,
   demoReadOnlyMiddleware,
+  frameGuardMiddleware,
   hostAllowlistMiddleware,
   resolveBindHost,
   resolveCorsOrigins,
@@ -90,6 +91,8 @@ process.on("unhandledRejection", (reason) => {
   );
 });
 
+// No other site may frame a page of the app (httpSecurity.ts), in both modes.
+app.use(frameGuardMiddleware());
 // Other websites stay out of the personal API (off in the demo): a rebound Host is refused, then
 // a write from another site's page (httpSecurity.ts).
 app.use(hostAllowlistMiddleware(config));
