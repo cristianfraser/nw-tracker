@@ -43,6 +43,15 @@ function changeLogMaxId(): number {
   return (db.prepare(`SELECT COALESCE(MAX(id), 0) AS m FROM mark_input_changes`).get() as { m: number }).m;
 }
 
+/**
+ * A savepoint was rolled back inside the transaction: its memos may hold rows the rollback took
+ * back, and the change log's maximum id can come back to a value recorded inside it.
+ */
+export function forgetTransactionMemos(): void {
+  txMemos.clear();
+  txMemoEpoch = -1;
+}
+
 /** The transaction's own memo map for `name`, dropped with the transaction or on a logged write. */
 function transactionMemoMap(name: string): Map<unknown, unknown> {
   const epoch = dbTransactionEpoch();

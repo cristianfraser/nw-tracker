@@ -1,5 +1,6 @@
-import { withChangeLogMuted } from "./cacheRegistry.js";
+import { noteSavepointRolledBack, withChangeLogMuted } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { forgetTransactionMemos } from "./dbStateMemo.js";
 
 /**
  * Run `rederive` — a read path that rewrites derived rows (clear and re-insert) — so that it writes
@@ -8,9 +9,17 @@ import { db } from "./db.js";
  * taken before it. Every write is a signal in the change log (`markInputTriggers.ts`): a re-derivation
  * that rewrote the same rows on every read dropped every cache that reads them, on every read.
  * The cache registry does not apply the log inside it (`withChangeLogMuted`): what is read there is
- * what the database holds after it either way.
+ * what the database holds after it either way. A re-derivation that reads back what it wrote (it
+ * builds from its own rows mid-way) passes `readsOwnWrites`: the log is applied inside it as usual,
+ * and a rollback tells the registry, which forgets what was built and applied inside the savepoint
+ * (`noteSavepointRolledBack`).
  */
-export function withoutChurn<T>(tables: readonly string[], ignoredColumns: readonly string[], rederive: () => T): T {
+export function withoutChurn<T>(
+  tables: readonly string[],
+  ignoredColumns: readonly string[],
+  rederive: () => T,
+  opts: { readsOwnWrites?: boolean } = {}
+): T {
   const snapshot = (): string =>
     tables
       .map((table) => {
@@ -23,17 +32,24 @@ export function withoutChurn<T>(tables: readonly string[], ignoredColumns: reado
       })
       .join("\n");
   const before = snapshot();
-  return withChangeLogMuted(() => {
+  const run = (): T => {
     db.exec("SAVEPOINT without_churn");
     let released = false;
     try {
       const value = rederive();
-      if (snapshot() === before) db.exec("ROLLBACK TO without_churn");
+      if (snapshot() === before) {
+        db.exec("ROLLBACK TO without_churn");
+        if (opts.readsOwnWrites) {
+          noteSavepointRolledBack();
+          forgetTransactionMemos();
+        }
+      }
       db.exec("RELEASE without_churn");
       released = true;
       return value;
     } finally {
       if (!released) db.exec("RELEASE without_churn");
     }
-  });
+  };
+  return opts.readsOwnWrites ? run() : withChangeLogMuted(run);
 }

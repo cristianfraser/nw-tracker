@@ -78,11 +78,13 @@ ON CONFLICT(source_pdf) DO UPDATE SET
   w4_filing_status = excluded.w4_filing_status,
   imported_at = datetime('now'),
   movement_id = CASE
-    WHEN payroll_work_earnings.link_source = 'manual' THEN payroll_work_earnings.movement_id
+    WHEN payroll_work_earnings.link_source = 'manual' AND payroll_work_earnings.movement_id IS NOT NULL
+      THEN payroll_work_earnings.movement_id
     ELSE excluded.movement_id
   END,
   link_source = CASE
-    WHEN payroll_work_earnings.link_source = 'manual' THEN payroll_work_earnings.link_source
+    WHEN payroll_work_earnings.link_source = 'manual' AND payroll_work_earnings.movement_id IS NOT NULL
+      THEN payroll_work_earnings.link_source
     ELSE excluded.link_source
   END
 `;
@@ -319,6 +321,8 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
       const beforeMovement = (before?.movement_id as number | null | undefined) ?? null;
       // The pairing is decided first, so the row is written once, final.
       let movementId: number | null = null;
+      // A hand-made pairing holds its deposit; one marked by hand with no deposit is paired
+      // automatically (the upsert keeps only a hand-made pairing that names a movement).
       let linkSource: "auto" | "manual" | null = beforeManual ? "manual" : null;
       if (beforeManual && beforeMovement != null) {
         movementId = beforeMovement;

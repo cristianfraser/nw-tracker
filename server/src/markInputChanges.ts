@@ -197,6 +197,25 @@ function applyChangeLogInner(today: string, inTransaction: boolean): ChangeLogSu
 }
 
 /**
+ * A savepoint inside the transaction was rolled back after its rows were applied
+ * (`noteSavepointRolledBack` in `cacheRegistry.ts`). Its trims are replayed now and stay recorded
+ * for the transaction's end.
+ */
+export function rewindAfterSavepointRollback(): void {
+  if (txAppliedThrough == null) return;
+  const maxId = (maxIdStmt.get() as { id: number }).id;
+  // The rolled-back rows' ids are handed out again (the sequence rolls back with them): a row
+  // logged later in the transaction must not read as already applied.
+  if (txAppliedThrough > maxId) txAppliedThrough = maxId;
+  const t = txTrims;
+  if (!t) return;
+  // What was rebuilt inside the savepoint read rows it took back.
+  if (t.all != null) trimAllMarkSeries(t.all);
+  if (t.rate != null) trimRateDependentMarkSeries(t.rate);
+  for (const [id, from] of t.byAccount) trimAccountMarkSeries(id, from);
+}
+
+/**
  * The transaction the rows were applied in is over: replay its trims, since a series rebuilt inside
  * it may hold rows a rollback took back. A commit's rows are then applied again (they are past
  * `lastAppliedId`), which drops what they reach as for any write.

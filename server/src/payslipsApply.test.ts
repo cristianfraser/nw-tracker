@@ -3,6 +3,10 @@ import { rolledBack } from "./ingestReceiver.js";
 import { employmentPayslipsKind, type ClPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
+import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
+import { dailyListingFacts } from "./movementListingFacts.js";
+import { partialMovementNote } from "./checkingPartialMovementsImport.js";
+import { deleteMovements, insertBankPesoMovement } from "./movementWrites.js";
 
 const DOC = "vitest-payslips/2099-01.pdf";
 
@@ -156,6 +160,35 @@ describe("employment.payslips apply", () => {
     expect(apply(payslip())).toMatchObject({ linked: 1 });
     expect(writeRows("payroll_work_earnings")).toBe(before);
     expect(stored()).toMatchObject({ movement_id: movementId, link_source: "manual" });
+  });
+
+  it("a payslip marked by hand with no deposit takes the deposit that pays it, and keeps it", () => {
+    const doc = "vitest-payslips/2020-03-manual-empty.pdf";
+    const net = payslip().net_pay;
+    const listing = { occurred_on: "2020-03-31", amount_clp: net, description: "VITEST EMPLEADOR SPA REMUNERACION", document_no: "" };
+    const creditId = insertBankPesoMovement({
+      accountId: accountIdsUnderCheckingAccounts()[0]!,
+      amount: net,
+      occurredOn: listing.occurred_on,
+      note: partialMovementNote(listing),
+      flowKind: null,
+      listed: dailyListingFacts(listing),
+    });
+    const p = payslip({ document: doc, period_month: "2020-03", pay_period_label: "Marzo 2020" });
+    try {
+      apply(p);
+      db.prepare(`UPDATE payroll_work_earnings SET movement_id = NULL, link_source = 'manual' WHERE source_pdf = ?`).run(doc);
+      expect(apply(p)).toMatchObject({ linked: 1, links: [{ document: doc, movement_id: creditId }] });
+      const row = () => db.prepare(`SELECT movement_id, link_source FROM payroll_work_earnings WHERE source_pdf = ?`).get(doc);
+      expect(row()).toEqual({ movement_id: creditId, link_source: "auto" });
+      const before = writeRows("payroll_work_earnings");
+      apply(p);
+      expect(writeRows("payroll_work_earnings")).toBe(before);
+      expect(row()).toEqual({ movement_id: creditId, link_source: "auto" });
+    } finally {
+      db.prepare(`DELETE FROM payroll_work_earnings WHERE source_pdf = ?`).run(doc);
+      deleteMovements([creditId]);
+    }
   });
 
   it("the payload refuses a document sent twice", () => {

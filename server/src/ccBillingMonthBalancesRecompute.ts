@@ -13,6 +13,7 @@ import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { withoutChurn } from "./rederivation.js";
 
 type BalanceWrite = {
   account_id: number;
@@ -65,58 +66,13 @@ const updateBalanceFromDetalle = db.prepare(`
  * any line lands in it), hence the order: rows first, then the detalle built from them.
  */
 export function recomputeCcBillingMonthBalances(accountId: number): number {
-  const before = storedMetricRows(accountId);
-  let n = 0;
-  try {
-    // A savepoint inside any outer transaction: the rebuild deletes and writes the card's rows, and
-    // each of those statements logs a change (`mark_input_changes`) that drops caches. When the
-    // rebuilt rows are the ones on file, in the same order (the reader orders by id), rolling the
-    // savepoint back takes the writes and their change-log rows with it.
-    db.transaction(() => {
-      n = rebuildCcBillingMonthBalances(accountId);
-      if (sameMetricRows(before, storedMetricRows(accountId))) throw new SnapshotUnchanged();
-    })();
-  } catch (e) {
-    if (!(e instanceof SnapshotUnchanged)) throw e;
-  }
-  return n;
-}
-
-/** Thrown inside the rebuild's savepoint when it wrote exactly what was on file, to roll it back. */
-class SnapshotUnchanged extends Error {}
-
-type StoredMetricRow = {
-  billing_month: string;
-  as_of_date: string;
-  as_of_kind: string;
-  metric: string;
-  currency: string;
-  amount: number;
-};
-
-/** The card's snapshot rows in the order the readers see them (id), without the ids. */
-function storedMetricRows(accountId: number): StoredMetricRow[] {
-  return db
-    .prepare(
-      `SELECT billing_month, as_of_date, as_of_kind, metric, currency, amount
-       FROM cc_billing_month_metrics WHERE account_id = ? ORDER BY id`
-    )
-    .all(accountId) as StoredMetricRow[];
-}
-
-function sameMetricRows(a: readonly StoredMetricRow[], b: readonly StoredMetricRow[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (r, i) =>
-        r.billing_month === b[i]!.billing_month &&
-        r.as_of_date === b[i]!.as_of_date &&
-        r.as_of_kind === b[i]!.as_of_kind &&
-        r.metric === b[i]!.metric &&
-        r.currency === b[i]!.currency &&
-        r.amount === b[i]!.amount
-    )
-  );
+  // The rebuild deletes and writes the card's rows, and each statement logs a change
+  // (`mark_input_changes`) that drops caches: a rebuild that comes out as the rows on file is
+  // rolled back with its change-log rows. It reads its own rows back mid-way (the detalle is built
+  // from them), so the log is applied inside it (`readsOwnWrites`).
+  return withoutChurn(["cc_billing_month_metrics"], ["id"], () => rebuildCcBillingMonthBalances(accountId), {
+    readsOwnWrites: true,
+  });
 }
 
 function rebuildCcBillingMonthBalances(accountId: number): number {

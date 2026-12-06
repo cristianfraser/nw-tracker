@@ -337,4 +337,31 @@ describe("cache registry", () => {
       db.prepare(`DELETE FROM cc_expense_categories WHERE slug = 'vitest-churn'`).run();
     }
   });
+
+  it("a re-derivation that reads its own writes, rolled back inside a transaction, leaves later writes seen", () => {
+    let builds = 0;
+    const read = () => getAggregationCached("flows.overview|vitest-savepoint", () => ++builds);
+    db.prepare(`INSERT INTO cc_expense_categories (slug, label) VALUES ('vitest-churn', 'Vitest')`).run();
+    try {
+      db.transaction(() => {
+        withoutChurn(
+          ["cc_expense_categories"],
+          [],
+          () => {
+            db.prepare(`DELETE FROM cc_expense_categories WHERE slug = 'vitest-churn'`).run();
+            db.prepare(`INSERT INTO cc_expense_categories (slug, label) VALUES ('vitest-churn', 'Vitest')`).run();
+            // Applies the savepoint's change rows, which the rollback then takes back.
+            read();
+          },
+          { readsOwnWrites: true }
+        );
+        const built = read();
+        // This write's change row reuses an id the rolled-back rows had: it must still drop the entry.
+        db.prepare(`INSERT INTO cc_expense_categories (slug, label) VALUES ('vitest-churn-after', 'Vitest')`).run();
+        expect(read()).toBe(built + 1);
+      })();
+    } finally {
+      db.prepare(`DELETE FROM cc_expense_categories WHERE slug IN ('vitest-churn', 'vitest-churn-after')`).run();
+    }
+  });
 });

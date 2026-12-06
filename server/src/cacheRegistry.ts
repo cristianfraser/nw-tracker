@@ -22,7 +22,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
 import { db, dbInTransaction } from "./db.js";
 import { noteDataWritten, noteLiveQuotesChanged } from "./liveQuotesStamp.js";
-import { applyChangeLog, endTransactionChanges, type ChangeLogSummary } from "./markInputChanges.js";
+import { applyChangeLog, endTransactionChanges, rewindAfterSavepointRollback, type ChangeLogSummary } from "./markInputChanges.js";
 import { clearMarkSeries } from "./markSeriesStore.js";
 
 /**
@@ -156,6 +156,20 @@ export function withChangeLogMuted<T>(fn: () => T): T {
   } finally {
     mutedSavepoints -= 1;
   }
+}
+
+/**
+ * A savepoint whose writes were read inside it (not muted) was just rolled back, its transaction
+ * still open. What was built inside it may hold rows the rollback took back, and the change-log rows
+ * it applied are gone, their ids handed out again: drop what was built in the transaction, replay
+ * its trims and read the log again from the rows that remain (`rewindAfterSavepointRollback`).
+ */
+export function noteSavepointRolledBack(): void {
+  if (!dbInTransaction()) throw new Error("cache: a savepoint rollback noted outside a transaction");
+  rewindAfterSavepointRollback();
+  dropWhere((entry) => entry.builtInTransaction);
+  appliedAtWriteCount = -1;
+  checkedAtWriteCount = -1;
 }
 
 function lookupInTransaction(): boolean {
