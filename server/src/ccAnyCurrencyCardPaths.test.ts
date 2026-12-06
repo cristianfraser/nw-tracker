@@ -53,6 +53,17 @@ const FIXTURES: Fixture[] = [
   { label: "a dollar-primary card", issuer: "lonestar", cardGroup: "A", currency: "usd", rateA: 910, rateB: 940, rateTable: "fx_daily", rateColumn: "clp_per_usd", year: 2038 },
 ];
 
+/** The change log's newest id: what a write logs from here on is `id > floor`. */
+function changeLogFloor(): number {
+  return (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`).get() as { id: number }).id;
+}
+
+function changeLogRows(floor: number, source: string): number {
+  return (
+    db.prepare(`SELECT COUNT(*) AS n FROM mark_input_changes WHERE id > ? AND source = ?`).get(floor, source) as { n: number }
+  ).n;
+}
+
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 for (const fx of FIXTURES) {
@@ -211,6 +222,45 @@ for (const fx of FIXTURES) {
       const rows = listCcBillingMonthBalances(cardId);
       expect(rows.find((r) => r.billing_month === monthA)!.facturado_by_currency[fx.currency]).toBe(200);
       expect(rows.find((r) => r.billing_month === monthB)!.facturado_by_currency[fx.currency]).toBe(80);
+    });
+
+    it("rebuilds the billing snapshot without logging a change when nothing moved, and logs a real change", () => {
+      recomputeCcBillingMonthBalances(cardId);
+      const before = listCcBillingMonthBalances(cardId);
+      const floor = changeLogFloor();
+      recomputeCcBillingMonthBalances(cardId);
+      expect(changeLogRows(floor, "cc_billing_month_metrics")).toBe(0);
+      expect(listCcBillingMonthBalances(cardId)).toEqual(before);
+
+      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado = ? WHERE account_id = ? AND monto_facturado = ?`);
+      try {
+        stmt.run(81, cardId, 80);
+        clearAggregationCache();
+        const floorChanged = changeLogFloor();
+        recomputeCcBillingMonthBalances(cardId);
+        expect(changeLogRows(floorChanged, "cc_billing_month_metrics")).toBeGreaterThan(0);
+        expect(listCcBillingMonthBalances(cardId).find((r) => r.billing_month === monthB)!.facturado_by_currency[fx.currency]).toBe(81);
+      } finally {
+        stmt.run(80, cardId, 81);
+        clearAggregationCache();
+        recomputeCcBillingMonthBalances(cardId);
+      }
+    });
+
+    it("a repeat sighting of a feed close writes nothing, a currency it adds is still stored", () => {
+      recordFeedBillingClose(cardId, { close_iso: days.feedClose, saldo_inicial: { [fx.currency]: 55 }, source_file: "first.json" });
+      const floor = changeLogFloor();
+      const repeat = recordFeedBillingClose(cardId, { close_iso: days.feedClose, saldo_inicial: { [fx.currency]: 55 }, source_file: "second.json" });
+      expect(repeat.status).toBe("seen");
+      expect(changeLogRows(floor, "cc_feed_billing_closes")).toBe(0);
+      expect(changeLogRows(floor, "cc_feed_billing_close_amounts")).toBe(0);
+      // A currency a previous fetch missed is filled in, which is a real write.
+      const other = fx.currency === "usd" ? "clp" : "usd";
+      const filled = recordFeedBillingClose(cardId, { close_iso: days.feedClose, saldo_inicial: { [fx.currency]: 55, [other]: 7 }, source_file: "third.json" });
+      expect(filled.close.saldo_inicial[other]).toBe(7);
+      expect(changeLogRows(floor, "cc_feed_billing_close_amounts")).toBeGreaterThan(0);
+      db.prepare(`DELETE FROM cc_feed_billing_closes WHERE account_id = ?`).run(cardId);
+      clearAggregationCache();
     });
 
     it("cross-checks a feed-observed close against the statement in the statement's currency", () => {

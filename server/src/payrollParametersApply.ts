@@ -28,25 +28,31 @@ export function applyPayrollParameters(payload: PayrollParametersPayload): Payro
        minimum_wage = COALESCE(excluded.minimum_wage, payroll_parameters.minimum_wage),
        document = excluded.document, updated_at = datetime('now')`
   );
-  const deleteRates = db.prepare(`DELETE FROM payroll_afp_rates WHERE period_month = ?`);
+  const deleteRate = db.prepare(`DELETE FROM payroll_afp_rates WHERE period_month = ? AND afp = ?`);
   const insertRate = db.prepare(`INSERT INTO payroll_afp_rates (period_month, afp, worker_rate) VALUES (?, ?, ?)`);
+  const updateRate = db.prepare(`UPDATE payroll_afp_rates SET worker_rate = ? WHERE period_month = ? AND afp = ?`);
+  // Only what differs from the stored month is written: every write is a change-log row that drops caches.
   db.transaction(() => {
     for (const m of payload.months) {
-      const stored = select.get(m.period_month) as Record<string, number> | undefined;
+      const stored = select.get(m.period_month) as Record<string, unknown> | undefined;
       if (!stored) details.added.push(m.period_month);
       else {
         for (const f of FIELDS) if (stored[f] !== m[f]) details.changed.push(`${m.period_month}: ${f} ${stored[f]} → ${m[f]}`);
         if (m.minimum_wage != null && stored.minimum_wage !== m.minimum_wage) {
           details.changed.push(`${m.period_month}: minimum_wage ${stored.minimum_wage ?? "—"} → ${m.minimum_wage}`);
         }
-        const oldRates = Object.fromEntries((selectRates.all(m.period_month) as { afp: string; worker_rate: number }[]).map((r) => [r.afp, r.worker_rate]));
-        for (const [afp, rate] of Object.entries(m.afp_worker_rates)) {
-          if (oldRates[afp] !== rate) details.changed.push(`${m.period_month}: ${afp} ${oldRates[afp] ?? "—"} → ${rate}`);
-        }
       }
-      upsert.run({ ...m, minimum_wage: m.minimum_wage ?? null });
-      deleteRates.run(m.period_month);
-      for (const [afp, rate] of Object.entries(m.afp_worker_rates)) insertRate.run(m.period_month, afp, rate);
+      const minimumWage = m.minimum_wage ?? (stored?.minimum_wage as number | null | undefined) ?? null;
+      const monthChanged =
+        !stored || FIELDS.some((f) => stored[f] !== m[f]) || stored.minimum_wage !== minimumWage || stored.document !== m.document;
+      if (monthChanged) upsert.run({ ...m, minimum_wage: m.minimum_wage ?? null });
+      const oldRates = Object.fromEntries((selectRates.all(m.period_month) as { afp: string; worker_rate: number }[]).map((r) => [r.afp, r.worker_rate]));
+      for (const [afp, rate] of Object.entries(m.afp_worker_rates)) {
+        if (stored && oldRates[afp] !== rate) details.changed.push(`${m.period_month}: ${afp} ${oldRates[afp] ?? "—"} → ${rate}`);
+        if (!(afp in oldRates)) insertRate.run(m.period_month, afp, rate);
+        else if (oldRates[afp] !== rate) updateRate.run(rate, m.period_month, afp);
+      }
+      for (const afp of Object.keys(oldRates)) if (!(afp in m.afp_worker_rates)) deleteRate.run(m.period_month, afp);
     }
   })();
   return details;

@@ -99,6 +99,30 @@ describe("ccTraspasoDeudaLinks", () => {
     expect(ccTraspasoLinkedFrameByOtherStreamLineId(id, "usd", "clp", () => null)).toEqual(new Map([[usdLineId, 167_192]]));
   });
 
+  it("keeps the links on file when the same pairs are found again, and rewrites one that changed", () => {
+    const id = masterId();
+    if (id == null) return;
+    const { clpLineId, usdLineId } = addPair(id, "20/08/2026", "2026-08-09");
+    relinkCcTraspasoDeudaLinksForAccount(id);
+    const linkRow = () =>
+      db.prepare(`SELECT id, to_line_id, from_line_id, to_amount FROM cc_traspaso_deuda_links WHERE account_id = ?`).all(id);
+    const onFile = linkRow();
+    expect(onFile).toHaveLength(1);
+
+    const floor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`).get() as { id: number }).id;
+    const logged = () =>
+      (db.prepare(`SELECT COUNT(*) AS n FROM mark_input_changes WHERE id > ? AND source = 'cc_traspaso_deuda_links'`).get(floor) as { n: number }).n;
+    expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 1 });
+    expect(logged()).toBe(0);
+    expect(linkRow()).toEqual(onFile);
+
+    // The bank's conversion moved (within the rate tolerance): the stale link is replaced.
+    db.prepare(`UPDATE cc_statement_lines SET amount = 170000 WHERE id = ?`).run(clpLineId);
+    expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 1 });
+    expect(logged()).toBeGreaterThan(0);
+    expect(linkRow()).toEqual([expect.objectContaining({ from_line_id: usdLineId, to_line_id: clpLineId, to_amount: 170_000 })]);
+  });
+
   it("nets a linked pair to exactly zero in the post-close walk", () => {
     const id = masterId();
     if (id == null) return;

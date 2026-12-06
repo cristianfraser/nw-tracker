@@ -1268,14 +1268,18 @@ async function runFintualRnComposition(
     });
   }
 
-  changes.push({
-    group: "fintual",
-    label: "Risky Norris proxy composition",
-    oldValue: previous_holdings_count == null ? "—" : `${previous_holdings_count} holdings`,
-    newValue: `${result.holdings_count} holdings`,
-    oldDate: previous_positions_date,
-    newDate: result.positions_date,
-  });
+  // A slot that re-read the same basket wrote nothing: no change, so no market notice drops the
+  // caches (the notice fires when the run's changes are not empty).
+  if (result.basket_written) {
+    changes.push({
+      group: "fintual",
+      label: "Risky Norris proxy composition",
+      oldValue: previous_holdings_count == null ? "—" : `${previous_holdings_count} holdings`,
+      newValue: `${result.holdings_count} holdings`,
+      oldDate: previous_positions_date,
+      newDate: result.positions_date,
+    });
+  }
   console.log(
     `sync: Risky Norris composition — ${result.holdings_count} ETF(s) as of ${result.positions_date}, anchored ${result.composition_date} (${result.tickers.join(", ")})`
   );

@@ -414,6 +414,11 @@ export type SyncRiskyNorrisCompositionResult = {
    * rewritten, the history keeps the first statement, and the caller reports it.
    */
   history: RecordCompositePositionsResult;
+  /**
+   * Whether the run wrote the basket: the latest-basket tables (anchor or holdings changed) or a
+   * new positions date in the history. A slot that re-reads the same basket writes nothing.
+   */
+  basket_written: boolean;
   /** Fintual's tickers that entered and left against the latest recorded basket before this positions date. */
   ticker_changes: {
     previous_positions_date: string | null;
@@ -510,6 +515,7 @@ export async function syncRiskyNorrisComposition(
 
   const previousPositions = latestCompositePositionsBefore(RISKY_NORRIS_PROXY_BUCKET, positionsDate);
   let history: RecordCompositePositionsResult = { status: "unchanged" };
+  let latestWritten = false;
   db.transaction(() => {
     history = recordCompositePositions({
       bucket_slug: RISKY_NORRIS_PROXY_BUCKET,
@@ -530,6 +536,7 @@ export async function syncRiskyNorrisComposition(
       previous.anchor_basket_usd !== anchor_basket_usd ||
       previous.anchor_fx_clp !== anchor_fx_clp;
     if (metaChanged) {
+      latestWritten = true;
       stmtUpsertMeta.run(
         RISKY_NORRIS_PROXY_BUCKET,
         FINTUAL_RN_MANAGED_FUND_ID,
@@ -542,6 +549,7 @@ export async function syncRiskyNorrisComposition(
       );
     }
     if (metaChanged || !sameCompositeHoldings(previousHoldings, holdings)) {
+      latestWritten = true;
       stmtDeleteHoldings.run(RISKY_NORRIS_PROXY_BUCKET);
       for (const h of holdings) {
         stmtInsertHolding.run(RISKY_NORRIS_PROXY_BUCKET, h.ticker, h.weight, h.synced_at);
@@ -574,6 +582,8 @@ export async function syncRiskyNorrisComposition(
     self_check,
     self_check_error,
     history,
+    // `history` is assigned inside the transaction callback, which TypeScript does not see.
+    basket_written: latestWritten || (history as RecordCompositePositionsResult).status === "inserted",
     ticker_changes: {
       previous_positions_date: previousPositions?.positions_date ?? null,
       previous_holdings_count: previousPositions?.holdings.length ?? null,

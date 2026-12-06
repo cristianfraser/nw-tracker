@@ -123,3 +123,34 @@ describe("a card that bills in euros", () => {
     expect([...cost.keys()]).toEqual([MOVE]);
   });
 });
+
+describe("writing a card's per-currency anchor", () => {
+  const DATE = addDaysIso(ANCHOR, -100);
+  const floor = () => (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`).get() as { id: number }).id;
+  const logged = (from: number) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM mark_input_changes WHERE id > ? AND source = 'cc_owed_anchors'`).get(from) as { n: number }).n;
+  const rows = () =>
+    db.prepare(`SELECT currency, amount FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ? ORDER BY currency`).all(ccId, DATE);
+
+  afterAll(() => {
+    db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`).run(ccId, DATE);
+  });
+
+  it("logs nothing when the anchor on file already states it, and logs a real change", () => {
+    writeCcOwedAnchor(ccId!, DATE, { eur: 100, usd: 5 });
+    expect(rows()).toEqual([{ currency: "eur", amount: 100 }, { currency: "usd", amount: 5 }]);
+
+    const same = floor();
+    writeCcOwedAnchor(ccId!, DATE, { eur: 100, usd: 5 });
+    expect(logged(same)).toBe(0);
+
+    const changed = floor();
+    writeCcOwedAnchor(ccId!, DATE, { eur: 100, usd: 6 });
+    expect(logged(changed)).toBeGreaterThan(0);
+    expect(rows()).toEqual([{ currency: "eur", amount: 100 }, { currency: "usd", amount: 6 }]);
+
+    // A side no longer owed goes; the frame's row stays even at zero.
+    writeCcOwedAnchor(ccId!, DATE, { eur: 0 });
+    expect(rows()).toEqual([{ currency: "eur", amount: 0 }]);
+  });
+});

@@ -54,6 +54,10 @@ function stored() {
   return db.prepare(`SELECT * FROM payroll_work_earnings WHERE source_pdf = ?`).get(DOC) as Record<string, unknown> | undefined;
 }
 
+function writeRows(table: string): number {
+  return (db.prepare(`SELECT COUNT(*) AS n FROM mark_input_changes WHERE source = ?`).get(table) as { n: number }).n;
+}
+
 describe("employment.payslips apply", () => {
   afterEach(() => {
     db.prepare(`DELETE FROM payroll_work_earnings WHERE source_pdf LIKE 'vitest-payslips/%'`).run();
@@ -121,6 +125,37 @@ describe("employment.payslips apply", () => {
     expect(() => apply(payslip({ pay_period_label: "Otro", lines: unknown }))).toThrow(/no cl kind for the descuento «Cuota sindical»/);
     expect(stored()).toMatchObject({ pay_period_label: "Enero 2099" });
     expect(lines()).toEqual(LINES);
+  });
+
+  it("an unchanged re-import adds no change-log rows; a changed amount, line or pairing does", () => {
+    const tables = ["payroll_work_earnings", "payslip_lines"];
+    apply(payslip());
+    let before = tables.map(writeRows);
+    apply(payslip());
+    expect(tables.map(writeRows)).toEqual(before);
+    // One line's amount and the printed total change: the row and the lines are written.
+    const changed = LINES.map((l) => (l.position === 7 ? { ...l, amount: 82 } : l));
+    apply(payslip({ deductions: { ...payslip().deductions, other: 82, total: 196_082 }, net_pay: 893_918, lines: changed }));
+    const after = tables.map(writeRows);
+    expect(after[0]).toBeGreaterThan(before[0]!);
+    expect(after[1]).toBeGreaterThan(before[1]!);
+    expect(lines()).toEqual(changed);
+    // Only one line differs and nothing else: the row stays, the lines are written.
+    before = after;
+    const relabelled = changed.map((l) => (l.position === 7 ? { ...l, label: "Anticipo Aguinaldo" } : l));
+    apply(payslip({ deductions: { ...payslip().deductions, other: 82, total: 196_082 }, net_pay: 893_918, lines: relabelled }));
+    expect(writeRows("payroll_work_earnings")).toBe(before[0]);
+    expect(writeRows("payslip_lines")).toBeGreaterThan(before[1]!);
+  });
+
+  it("an unchanged re-import of a paired payslip keeps the pairing and writes nothing", () => {
+    apply(payslip());
+    const movementId = (db.prepare(`SELECT id FROM movements ORDER BY id LIMIT 1`).get() as { id: number }).id;
+    db.prepare(`UPDATE payroll_work_earnings SET movement_id = ?, link_source = 'manual' WHERE source_pdf = ?`).run(movementId, DOC);
+    const before = writeRows("payroll_work_earnings");
+    expect(apply(payslip())).toMatchObject({ linked: 1 });
+    expect(writeRows("payroll_work_earnings")).toBe(before);
+    expect(stored()).toMatchObject({ movement_id: movementId, link_source: "manual" });
   });
 
   it("the payload refuses a document sent twice", () => {

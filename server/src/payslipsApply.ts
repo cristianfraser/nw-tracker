@@ -12,8 +12,10 @@
  * keeps a hand-made pairing (`link_source = 'manual'`) and the earning type set with it. Pairing
  * (`findPayrollAutoLinkMovement`) runs over the whole set in the order sent, so a deposit already
  * taken — by hand, or by an earlier payslip of the set — is never taken twice. A payslip no
- * deposit pays (or several could) is reported; it stays stored unpaired. Its printed lines
- * (`payslip_lines`) are replaced as a whole on every import.
+ * deposit pays (or several could) is reported; it stays stored unpaired. A payslip's final row
+ * (printed fields and pairing) and its printed lines (`payslip_lines`, replaced as a whole) are
+ * compared with what is stored and written only when they differ: a re-import of an unchanged
+ * set writes nothing (every write is a change-log row that drops caches).
  */
 import type { ClPayslip, EmploymentPayslipsApplyDetails, EmploymentPayslipsPayload, Payslip, UsPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -37,7 +39,7 @@ INSERT INTO payroll_work_earnings (
   @desc_afp_clp, @desc_health_clp, @desc_tax_clp, @desc_cesantia_clp, @desc_apv_clp, @desc_other_clp,
   @total_descuentos_clp, @liquido, @liquido_currency,
   @uf_mes, @utm_mes, @tope_previsional_uf, @tope_cesantia_uf,
-  @source_pdf, @parse_version, NULL, NULL, @pension_fund,
+  @source_pdf, @parse_version, @movement_id, @link_source, @pension_fund,
   @jurisdiction, @pay_period, @pay_date, @w4_filing_status
 )
 ON CONFLICT(source_pdf) DO UPDATE SET
@@ -118,6 +120,8 @@ type PayslipDbRow = {
   source_pdf: string;
   parse_version: string;
   pension_fund: string | null;
+  movement_id: number | null;
+  link_source: "auto" | "manual" | null;
 };
 
 /** A Chilean payslip as the table's columns (the `liquido` column holds the net pay). */
@@ -155,6 +159,8 @@ function clPayslipRow(p: ClPayslip, parserVersion: string): PayslipDbRow {
     source_pdf: p.document,
     parse_version: parserVersion,
     pension_fund: p.pension_fund ?? null,
+    movement_id: null,
+    link_source: null,
   };
 }
 
@@ -193,6 +199,8 @@ function usPayslipRow(p: UsPayslip, parserVersion: string): PayslipDbRow {
     source_pdf: p.document,
     parse_version: parserVersion,
     pension_fund: null,
+    movement_id: null,
+    link_source: null,
   };
 }
 
@@ -240,6 +248,9 @@ const COMPARED = [
   "w4_filing_status",
 ] as const;
 
+/** Columns whose stored value decides whether the final row is written (the compared fields plus the kept or paired ones). */
+const WRITE_COMPARED = [...COMPARED, "earning_type", "parse_version", "movement_id", "link_source"] as const;
+
 type StoredLine = ImportedLine & { kind: string | null };
 
 function lineKey(l: StoredLine): string {
@@ -260,7 +271,6 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
   const kinds = new Map(
     payload.payslips.map((p) => [p.document, importedLines(p).map((l) => payslipLineKind(l.side, l.label, p.jurisdiction))])
   );
-  const setLink = db.prepare(`UPDATE payroll_work_earnings SET movement_id = ?, link_source = 'auto' WHERE source_pdf = ?`);
 
   // What a re-import changes, field by field (a dry run prints it; the writes follow).
   const changes: string[] = [];
@@ -304,32 +314,49 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
 
   db.transaction(() => {
     for (const p of payload.payslips) {
-      upsert.run(payslipRow(p, payload.parser_version));
-      const stored = selectStored.get(p.document) as
-        | { id: number; movement_id: number | null; link_source: string | null }
-        | undefined;
-      if (!stored) throw new Error(`payslips: ${p.document} not stored after the upsert`);
-      deleteLines.run(stored.id);
-      const lineKinds = kinds.get(p.document)!;
-      importedLines(p).forEach((l, i) => insertLine.run(stored.id, l.position, l.side, l.section, l.label, l.amount, lineKinds[i]));
-      if (stored?.link_source === "manual" && stored.movement_id != null) {
-        taken.add(stored.movement_id);
+      const before = selectStored.get(p.document) as Record<string, unknown> | undefined;
+      const beforeManual = before?.link_source === "manual";
+      const beforeMovement = (before?.movement_id as number | null | undefined) ?? null;
+      // The pairing is decided first, so the row is written once, final.
+      let movementId: number | null = null;
+      let linkSource: "auto" | "manual" | null = beforeManual ? "manual" : null;
+      if (beforeManual && beforeMovement != null) {
+        movementId = beforeMovement;
+        taken.add(beforeMovement);
         details.linked += 1;
-        continue;
-      }
-      const link =
-        p.jurisdiction === "us"
-          ? findUsPayrollAutoLinkMovement(p.net_pay, p.pay_date, candidates, taken)
-          : findPayrollAutoLinkMovement(p.net_pay, p.period_month, p.employer.name, candidates, taken);
-      if (link.kind === "linked") {
-        setLink.run(link.movement_id, p.document);
-        taken.add(link.movement_id);
-        details.linked += 1;
-        details.links.push({ document: p.document, movement_id: link.movement_id });
-      } else if (link.kind === "ambiguous") {
-        details.ambiguous.push({ document: p.document, movement_ids: link.movement_ids });
       } else {
-        details.unmatched.push({ document: p.document, net_pay: p.net_pay, period_month: p.period_month });
+        const link =
+          p.jurisdiction === "us"
+            ? findUsPayrollAutoLinkMovement(p.net_pay, p.pay_date, candidates, taken)
+            : findPayrollAutoLinkMovement(p.net_pay, p.period_month, p.employer.name, candidates, taken);
+        if (link.kind === "linked") {
+          movementId = link.movement_id;
+          linkSource = "auto";
+          taken.add(link.movement_id);
+          details.linked += 1;
+          details.links.push({ document: p.document, movement_id: link.movement_id });
+        } else if (link.kind === "ambiguous") {
+          details.ambiguous.push({ document: p.document, movement_ids: link.movement_ids });
+        } else {
+          details.unmatched.push({ document: p.document, net_pay: p.net_pay, period_month: p.period_month });
+        }
+      }
+      const next: PayslipDbRow = {
+        ...payslipRow(p, payload.parser_version),
+        movement_id: movementId,
+        link_source: linkSource,
+      };
+      // A hand-set earning type stays with the hand-made pairing.
+      if (beforeManual) next.earning_type = before!.earning_type as PayslipDbRow["earning_type"];
+      if (!before || WRITE_COMPARED.some((f) => before[f] !== (next[f] ?? null))) upsert.run(next);
+      const id = (before?.id ?? (selectStored.get(p.document) as { id: number } | undefined)?.id) as number | undefined;
+      if (id === undefined) throw new Error(`payslips: ${p.document} not stored after the upsert`);
+      const lineKinds = kinds.get(p.document)!;
+      const nextLines = importedLines(p);
+      const storedLines = before ? (selectLines.all(id) as StoredLine[]).map(lineKey).join("\n") : "";
+      if (!before || storedLines !== nextLines.map((l, i) => lineKey({ ...l, kind: lineKinds[i]! })).join("\n")) {
+        deleteLines.run(id);
+        nextLines.forEach((l, i) => insertLine.run(id, l.position, l.side, l.section, l.label, l.amount, lineKinds[i]));
       }
     }
   })();

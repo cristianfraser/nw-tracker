@@ -58,7 +58,12 @@ const listTraspasoLegCandidates = db.prepare(
    ORDER BY s.statement_date, s.currency, l.id`
 );
 
-const delLinksForAccount = db.prepare(`DELETE FROM cc_traspaso_deuda_links WHERE account_id = ?`);
+const delLinkById = db.prepare(`DELETE FROM cc_traspaso_deuda_links WHERE id = ?`);
+
+const listLinkRowsForAccount = db.prepare(
+  `SELECT id, from_line_id, from_currency, from_amount, to_line_id, to_currency, to_amount
+   FROM cc_traspaso_deuda_links WHERE account_id = ?`
+);
 
 const insLink = db.prepare(
   `INSERT INTO cc_traspaso_deuda_links (account_id, to_line_id, to_currency, to_amount, from_line_id, from_currency, from_amount)
@@ -144,17 +149,49 @@ export function computeCcTraspasoDeudaPairsForAccount(accountId: number): CcTras
   return pairs;
 }
 
-/** Full rebuild for the account (links are derived state); safe inside an outer transaction. */
+/**
+ * Rebuild the account's links (derived state); safe inside an outer transaction. A link already on
+ * file with the pair's figures stays untouched, so a re-import that finds the same pairs writes
+ * nothing (the table is a mark table: every written row drops the history from its date).
+ */
 export function relinkCcTraspasoDeudaLinksForAccount(accountId: number): { links: number } {
   const pairs = computeCcTraspasoDeudaPairsForAccount(accountId);
   db.transaction(() => {
-    delLinksForAccount.run(accountId);
+    const onFile = listLinkRowsForAccount.all(accountId) as StoredLinkRow[];
+    const kept = new Set<number>();
+    const stale: number[] = [];
+    for (const r of onFile) {
+      const pair = pairs.find((p) => p.from_line_id === r.from_line_id);
+      if (pair && sameLink(r, pair) && !kept.has(r.from_line_id)) kept.add(r.from_line_id);
+      else stale.push(r.id);
+    }
+    for (const id of stale) delLinkById.run(id);
     for (const p of pairs) {
+      if (kept.has(p.from_line_id)) continue;
       insLink.run(accountId, p.to_line_id, p.to_currency, p.to_amount, p.from_line_id, p.from_currency, p.from_amount);
     }
   })();
-  // The memoized post-close line stream bakes the linked frame values in.
   return { links: pairs.length };
+}
+
+type StoredLinkRow = {
+  id: number;
+  from_line_id: number;
+  from_currency: string;
+  from_amount: number;
+  to_line_id: number;
+  to_currency: string;
+  to_amount: number;
+};
+
+function sameLink(r: StoredLinkRow, p: CcTraspasoDeudaPair): boolean {
+  return (
+    r.to_line_id === p.to_line_id &&
+    r.to_currency === p.to_currency &&
+    r.to_amount === p.to_amount &&
+    r.from_currency === p.from_currency &&
+    r.from_amount === p.from_amount
+  );
 }
 
 /**

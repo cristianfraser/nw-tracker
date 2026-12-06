@@ -36,9 +36,13 @@ const insertCloseAmount = db.prepare(
 );
 
 /** The observation's SALDO INICIAL per currency, on the close; a currency already on file keeps its figure. */
-function insertMissingCloseAmounts(closeId: number, obs: CcFeedCloseObservation): void {
+function insertMissingCloseAmounts(
+  closeId: number,
+  obs: CcFeedCloseObservation,
+  onFile: Readonly<Record<string, number>> = {}
+): void {
   for (const [currency, amount] of Object.entries(obs.saldo_inicial)) {
-    if (amount != null) insertCloseAmount.run(closeId, currency, amount);
+    if (amount != null && onFile[currency] == null) insertCloseAmount.run(closeId, currency, amount);
   }
 }
 
@@ -55,7 +59,7 @@ function billedTolerance(currency: string): number {
 
 /**
  * Store one SALDO INICIAL observation. The feed repeats the same row every day of the cycle, so
- * a repeat only refreshes `last_seen_at`. A repeat that disagrees — the same facturación with a
+ * a repeat writes nothing (`last_seen_at` stays the first sighting's). A repeat that disagrees — the same facturación with a
  * different close date or a different billed total — is a contradiction in the bank's own data
  * (or a parse bug) and throws: a provisional close must never silently change under the ledger.
  */
@@ -86,12 +90,10 @@ export function recordFeedBillingClose(
           `. A billed total does not change after the close — check the feed before importing.`
       );
     }
-    // A currency a previous fetch missed is filled in; one this fetch missed keeps its figure.
-    db.prepare(
-      `UPDATE cc_feed_billing_closes SET last_seen_at = datetime('now'), source_file = ?
-       WHERE account_id = ? AND billing_month = ?`
-    ).run(obs.source_file, accountId, billingMonth);
-    insertMissingCloseAmounts(existing.id, obs);
+    // A repeat does not touch the close row: `last_seen_at` / `source_file` are read by nothing, and
+    // the table is write-logged (a changed column drops every valuation cache). Only a currency a
+    // previous fetch missed is filled in; one this fetch missed keeps its figure.
+    insertMissingCloseAmounts(existing.id, obs, existing.saldo_inicial);
     return { status: "seen", close: feedBillingCloseForMonth(accountId, billingMonth)! };
   }
   const closeId = Number(

@@ -25,20 +25,43 @@ function hasBillingLedger(accountId: number): boolean {
 }
 
 const deleteNativeAnchor = db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`);
+const selectNativeAnchorsOnDate = db.prepare(
+  `SELECT currency, amount FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`
+);
+const deleteNativeAnchorCurrency = db.prepare(
+  `DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ? AND currency = ?`
+);
+const updateNativeAnchor = db.prepare(
+  `UPDATE cc_owed_anchors SET amount = ? WHERE account_id = ? AND as_of_date = ? AND currency = ?`
+);
 const insertNativeAnchor = db.prepare(
   `INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, ?, ?, ?)`
 );
 
 /**
- * Replace a card's per-currency anchor on a date: a row in its billing frame currency
+ * Set a card's per-currency anchor on a date: a row in its billing frame currency
  * (`cardBillingCurrency`) always, even at zero, then a row per other currency it owes something in.
+ * The rows on file are compared first: a row already stating its amount is left alone, so a write
+ * that changes nothing logs nothing (`cc_owed_anchors` is a mark table: every touched row drops
+ * the history from its date).
  */
 export function writeCcOwedAnchor(accountId: number, asOfDate: string, owed: Readonly<CcOwedNative>): void {
   const frame = cardBillingCurrency(accountId);
-  deleteNativeAnchor.run(accountId, asOfDate);
-  insertNativeAnchor.run(accountId, asOfDate, frame, ccOwedIn(owed, frame));
+  const wanted = new Map<string, number>([[frame, ccOwedIn(owed, frame)]]);
   for (const [c, v] of Object.entries(owed)) {
-    if (c !== frame && v !== 0) insertNativeAnchor.run(accountId, asOfDate, c, v);
+    if (c !== frame && v !== 0) wanted.set(c, v);
+  }
+  const onFile = new Map(
+    (selectNativeAnchorsOnDate.all(accountId, asOfDate) as { currency: string; amount: number }[]).map((r) => [r.currency, r.amount])
+  );
+  for (const currency of onFile.keys()) {
+    if (!wanted.has(currency)) deleteNativeAnchorCurrency.run(accountId, asOfDate, currency);
+  }
+  for (const [currency, amount] of wanted) {
+    const stored = onFile.get(currency);
+    if (stored === amount) continue;
+    if (stored === undefined) insertNativeAnchor.run(accountId, asOfDate, currency, amount);
+    else updateNativeAnchor.run(amount, accountId, asOfDate, currency);
   }
 }
 
