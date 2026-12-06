@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { ingestAccessRefusal, type IngestErrorBody } from "nw-tracker-contracts";
+import { ingestAccessRefusal, requestWasForwarded, type IngestErrorBody } from "nw-tracker-contracts";
 import { deploymentProfile, liveEnvFlag, liveEnvText } from "./config.js";
 
 export { isLoopbackAddress } from "nw-tracker-contracts";
@@ -39,9 +39,10 @@ export function ingestAuthMiddleware(
       refuse(403, { error: "ingest_disabled", message: "The demo does not accept data." });
       return;
     }
-    // The socket's own address, never req.ip: a proxy header must not pass as local.
+    // The socket's own address, never req.ip; a request a proxy forwarded is not local either.
     const refusal = ingestAccessRefusal({
       remoteAddress: req.socket.remoteAddress,
+      forwarded: requestWasForwarded(req.headers),
       authorization: req.headers.authorization,
       token: config.token,
       allowRemote: config.allowRemote,

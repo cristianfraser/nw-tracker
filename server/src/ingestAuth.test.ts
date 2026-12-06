@@ -6,7 +6,8 @@ describe("ingestAuthMiddleware", () => {
   function run(
     config: Parameters<typeof ingestAuthMiddleware>[0],
     remoteAddress: string,
-    authorization?: string
+    authorization?: string,
+    extraHeaders: Record<string, string> = {}
   ) {
     let nexted = false;
     let statusCode: number | null = null;
@@ -17,7 +18,7 @@ describe("ingestAuthMiddleware", () => {
         return { json: (payload: unknown) => void (body = payload) };
       },
     };
-    const req = { socket: { remoteAddress }, headers: authorization ? { authorization } : {} };
+    const req = { socket: { remoteAddress }, headers: { ...(authorization ? { authorization } : {}), ...extraHeaders } };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ingestAuthMiddleware(config)(req as any, res as any, () => void (nexted = true));
     return { nexted, statusCode, body };
@@ -39,6 +40,21 @@ describe("ingestAuthMiddleware", () => {
     expect(run(withToken, "10.0.0.5", "Bearer abc").nexted).toBe(true);
     expect(run(withToken, "10.0.0.5", "Bearer abd").statusCode).toBe(401);
     expect(run(withToken, "127.0.0.1").statusCode).toBe(401);
+  });
+
+  it("refuses a request a same-machine proxy forwarded, even with the token", () => {
+    // Caddy / `tailscale serve` connect from 127.0.0.1 and name the client in a forwarding header.
+    for (const header of ["x-forwarded-for", "forwarded", "x-real-ip"]) {
+      const r = run(local, "127.0.0.1", undefined, { [header]: "100.64.0.7" });
+      expect(r.statusCode, header).toBe(403);
+      expect(r.body).toMatchObject({ error: "ingest_forbidden" });
+    }
+    const withToken = { token: "abc", allowRemote: false, demoMode: false };
+    expect(run(withToken, "127.0.0.1", "Bearer abc", { "x-forwarded-for": "100.64.0.7" }).statusCode).toBe(403);
+    expect(run(withToken, "127.0.0.1", "Bearer abc").nexted).toBe(true);
+    // A feeder allowed remotely may come through a proxy, with its token.
+    const remote = { token: "abc", allowRemote: true, demoMode: false };
+    expect(run(remote, "127.0.0.1", "Bearer abc", { "x-forwarded-for": "100.64.0.7" }).nexted).toBe(true);
   });
 
   it("refuses everything in demo mode", () => {

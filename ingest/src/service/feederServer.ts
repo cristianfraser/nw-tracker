@@ -1,6 +1,7 @@
 import http from "node:http";
 import {
   ingestAccessRefusal,
+  requestWasForwarded,
   FEEDER_PARSE_FORMATS,
   FEEDER_PARSE_PATH,
   FEEDER_RUNS_PATH,
@@ -123,6 +124,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
     void (async () => {
       const refusal = ingestAccessRefusal({
         remoteAddress: req.socket.remoteAddress,
+          forwarded: requestWasForwarded(req.headers),
         authorization: req.headers.authorization,
         token: deps.token ?? null,
         allowRemote: false,
