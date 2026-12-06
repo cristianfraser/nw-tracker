@@ -59,11 +59,12 @@ describe("formatLogServerLine", () => {
 });
 
 describe("redactUrlForLog", () => {
-  it("redacts BCentral credentials in query string", () => {
+  it("redacts BCentral credentials in query string, the user's e-mail too", () => {
     const out = redactUrlForLog(
       "https://si3.bcentral.cl/SieteRestWS/SieteRestWS.ashx?user=a@b.com&pass=secret&function=GetSeries"
     );
-    expect(out).toMatch(/user=a(%40|@)b\.com/);
+    expect(out).toContain("user=***");
+    expect(out).not.toMatch(/a(%40|@)b\.com/);
     expect(out).toContain("pass=***");
     expect(out).not.toContain("secret");
   });

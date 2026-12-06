@@ -129,7 +129,7 @@ installServerConsoleTimestamps();
 export function redactUrlForLog(url: string): string {
   try {
     const u = new URL(url);
-    for (const key of ["pass", "password", "token", "api_key", "apikey"]) {
+    for (const key of ["user", "pass", "password", "token", "api_key", "apikey"]) {
       if (u.searchParams.has(key)) u.searchParams.set(key, "***");
     }
     return u.toString();
