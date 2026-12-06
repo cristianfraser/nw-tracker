@@ -1,7 +1,15 @@
-import type { RequestHandler } from "express";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import express, { type RequestHandler } from "express";
 import { describe, expect, it } from "vitest";
 import { parseServerConfig } from "./config.js";
-import { crossSiteWriteGuardMiddleware, demoReadOnlyMiddleware, hostAllowlistMiddleware } from "./httpSecurity.js";
+import {
+  caseSensitiveRouter,
+  crossSiteWriteGuardMiddleware,
+  demoReadOnlyMiddleware,
+  hostAllowlistMiddleware,
+  useCaseSensitiveRouting,
+} from "./httpSecurity.js";
 import { USAGE_PAGE_VIEW_PATH } from "./usagePagePath.js";
 
 /** Runs one middleware on an Express-shaped double: method, path, headers and status().json(). */
@@ -157,5 +165,47 @@ describe("demoReadOnlyMiddleware", () => {
     expect(run("POST", USAGE_PAGE_VIEW_PATH).nexted).toBe(true);
     expect(run("POST", "/login").nexted).toBe(true);
     expect(run("POST", "/apifoo").nexted).toBe(true);
+  });
+});
+
+describe("case-sensitive routing behind the guards (real Express)", () => {
+  /** An app as index.ts builds it: the setting first, the guards, an /api route and a cased router mount. */
+  async function withApp(demo: boolean, fn: (base: string) => Promise<void>) {
+    const config = parseServerConfig(demo ? { DEMO_MODE: "1" } : {});
+    const app = express();
+    useCaseSensitiveRouting(app);
+    app.use(crossSiteWriteGuardMiddleware(config));
+    if (demo) app.use(demoReadOnlyMiddleware());
+    app.post("/api/x", (_req, res) => void res.json({ wrote: true }));
+    const router = caseSensitiveRouter();
+    router.post("/claim", (_req, res) => void res.json({ claimed: true }));
+    app.use("/api/jobs", router);
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+  const evil = { origin: "https://evil.example" };
+
+  it("a cased /API path matches no route, so no guard can be stepped around", async () => {
+    await withApp(false, async (base) => {
+      expect((await fetch(`${base}/API/x`, { method: "POST", headers: evil })).status).toBe(404);
+      expect((await fetch(`${base}/Api/x`, { method: "POST", headers: evil })).status).toBe(404);
+      expect((await fetch(`${base}/api/x`, { method: "POST", headers: evil })).status).toBe(403);
+      expect((await fetch(`${base}/API/jobs/claim`, { method: "POST" })).status).toBe(404);
+      expect((await fetch(`${base}/api/jobs/CLAIM`, { method: "POST" })).status).toBe(404);
+      expect((await fetch(`${base}/api/jobs/claim`, { method: "POST" })).status).toBe(200);
+    });
+  });
+
+  it("the demo's read-only guard cannot be stepped around by case", async () => {
+    await withApp(true, async (base) => {
+      expect((await fetch(`${base}/API/x`, { method: "POST" })).status).toBe(404);
+      expect((await fetch(`${base}/api/x`, { method: "POST" })).status).toBe(403);
+    });
   });
 });

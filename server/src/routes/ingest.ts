@@ -19,6 +19,7 @@ import {
   type IngestTaskName,
   type IngestKindDefinition,
 } from "nw-tracker-contracts";
+import { caseSensitiveRouter } from "../httpSecurity.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
@@ -75,7 +76,7 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     if (!findIngestKind(kinds, name)) throw new Error(`Ingest handler ${name} has no contract kind`);
   }
 
-  const router = express.Router();
+  const router = caseSensitiveRouter();
   router.use(ingestAuthMiddleware(options.auth));
 
   router.get("/kinds", (_req, res) => {

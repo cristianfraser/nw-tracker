@@ -14,6 +14,7 @@ import {
   hostAllowlistMiddleware,
   resolveBindHost,
   resolveCorsOrigins,
+  useCaseSensitiveRouting,
 } from "./httpSecurity.js";
 import { bootstrapDemoModeIfEnabled } from "./demoMode.js";
 import { describeServerConfig, initServerConfig } from "./config.js";
@@ -75,6 +76,8 @@ await bootstrapDemoModeIfEnabled();
 syncCardToCardPaymentTransfersAtBoot();
 
 const app = express();
+// Before any middleware: the guards read the path as written, so routes must match it as written.
+useCaseSensitiveRouting(app);
 const PORT = config.port;
 const HOST = resolveBindHost();
 

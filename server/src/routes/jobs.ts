@@ -5,6 +5,7 @@ import {
   jobEnqueueRequestSchema,
   type IngestErrorBody,
 } from "nw-tracker-contracts";
+import { caseSensitiveRouter } from "../httpSecurity.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { claimNextJob, completeClaimedJob, enqueueDeploy } from "../jobClaims.js";
 import { heartbeatJob, jobById } from "../jobQueue.js";
@@ -16,7 +17,7 @@ import { InputError } from "../inputError.js";
  * demo): the workers are the ingest service and the deploy agent, on this machine.
  */
 export function registerJobRoutes(app: express.Express, options: { auth?: IngestAuthConfig } = {}): void {
-  const router = express.Router();
+  const router = caseSensitiveRouter();
   router.use(ingestAuthMiddleware(options.auth));
   const refuse = (res: express.Response, status: number, body: IngestErrorBody) => void res.status(status).json(body);
 

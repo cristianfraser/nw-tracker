@@ -8,6 +8,7 @@ import { demoVisitorForRequest } from "./demoAnalytics.js";
 import { demoMarketAwake } from "./demoMarketActivity.js";
 import { demoModeEnabled } from "./demoModeFlag.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
+import { requestContext } from "./requestContext.js";
 
 /**
  * The hosted demo is writable in a narrow way (docs/history/demo-about-plan.md §4, 2026-11-07): every
@@ -90,8 +91,8 @@ export function takeDemoWrite(visitor: string, day: string): boolean {
  */
 export function demoWriteQuotaMiddleware(): RequestHandler {
   return (req, res, next) => {
-    const isApi = req.path === "/api" || req.path.startsWith("/api/");
-    if (!isApi || req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
+    // A person's API write; reads, the beacon, health and the machine routes pass.
+    if (requestContext(req).kind !== "api-write") {
       next();
       return;
     }

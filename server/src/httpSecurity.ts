@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import express, { type Express, type RequestHandler, type Router } from "express";
 import { hostHeaderHostname, serverConfig, type ServerConfig } from "./config.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
 import { isApiPath, isReadMethod, requestContext } from "./requestContext.js";
@@ -13,6 +13,28 @@ import { isApiPath, isReadMethod, requestContext } from "./requestContext.js";
  * bounced off the gate instead of using it, so the demo is public and the guard below is what
  * keeps its shared synthetic DB intact (with the per-visitor quota and the reset, demoWritable.ts).
  */
+
+// --- Case-sensitive routing -----------------------------------------------------------
+//
+// Every guard below decides from the path (`isApiPath`, `requestKind`: `/api`, `/api/ingest`,
+// `/api/jobs`, the demo's allowlist) and compares it as written. Express matches routes and mount
+// paths without case by default, so `/API/accounts/...` reached the `/api` handlers while every
+// guard read it as «not the API»: the demo's read-only guard and quota, and the personal
+// instance's cross-site write guard, let it through. Routes now match as written, so the path a
+// guard reads is the path that runs.
+
+/**
+ * Makes the app's routes and `app.use` mount paths match case-sensitively. Must run before the
+ * app's first `use` / route: Express builds its router, with this setting, on first use.
+ */
+export function useCaseSensitiveRouting(app: Express): void {
+  app.set("case sensitive routing", true);
+}
+
+/** A router whose routes match case-sensitively (the app's setting does not reach routers). */
+export function caseSensitiveRouter(): Router {
+  return express.Router({ caseSensitive: true });
+}
 
 /** Bind host (`HOST`, `config.ts`). The default, 127.0.0.1, keeps the unauthenticated local API off the LAN. */
 export function resolveBindHost(): string {
