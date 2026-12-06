@@ -20,7 +20,8 @@ export const cardPromotionsKind = defineIngestKind({
       issuer: z.literal("santander"),
       /** When the reader asked, ISO UTC. */
       read_at: z.iso.datetime(),
-      source_url: z.url(),
+      /** The bank's page; https only (a `javascript:` or `data:` URL must never reach a link). */
+      source_url: z.url({ protocol: /^https$/ }),
       promo: z
         .object({
           /** The heading as printed, e.g. «3 CUOTAS SIN INTERÉS EN TODO». */
