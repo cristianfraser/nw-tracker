@@ -16,9 +16,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { loadBankConfig } from "../config.js";
 import { resolveCfraserDir } from "../paths.js";
+import { decryptPdf } from "../pdfDecrypt.js";
 import { singlePdfDocument, type MailSource } from "./mailFetcher.js";
 import { normalizeMailSubject } from "./mime.js";
 
@@ -36,15 +36,10 @@ export function afcCartolaPassword(rut: string): string {
   return digits;
 }
 
-/** Decrypt a cartola in place; throws when the password does not open it. */
+/** Decrypt a cartola in place; throws when the password does not open it (password on stdin). */
 export function decryptAfcCartola(file: string, password: string): void {
   const tmp = `${file}.decrypted.tmp`;
-  try {
-    execFileSync("qpdf", ["--decrypt", `--password=${password}`, file, tmp], { stdio: ["ignore", "pipe", "pipe"] });
-  } catch (err) {
-    fs.rmSync(tmp, { force: true });
-    throw new Error(`qpdf could not decrypt ${path.basename(file)}: ${err instanceof Error ? err.message.split("\n").pop() : String(err)}`);
-  }
+  decryptPdf(file, tmp, password);
   fs.renameSync(tmp, file);
 }
 
