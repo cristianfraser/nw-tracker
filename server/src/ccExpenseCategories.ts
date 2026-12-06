@@ -490,7 +490,12 @@ export function registerUniquePurchaseMode(
   categoryId: number | null,
   uniquePurchaseModeKeys: Set<string>
 ): void {
-  putFlowCategory(accountId, purchaseKey, categoryId, "replace");
+  // Runs while the expense lines build (a read): write only a change, since any write statement
+  // drops every database-state memo.
+  const stored = getFlowCategory(accountId, purchaseKey);
+  if (stored == null || stored.category_id !== categoryId) {
+    putFlowCategory(accountId, purchaseKey, categoryId, "replace");
+  }
   uniquePurchaseModeKeys.add(uniquePurchaseMapKey(accountId, purchaseKey));
 }
 

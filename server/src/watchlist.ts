@@ -288,17 +288,20 @@ export function syncWatchlistFromApp(): void {
       );
     }
 
-    if (accountTickers.length === 0) {
+    // Delete only what went stale: this runs on read paths (the EOD caught-up checks), and a
+    // write statement — even one that removes nothing — drops every database-state memo.
+    const held = new Set(accountTickers.map((t) => t.toUpperCase()));
+    const staleIds = (
+      db
+        .prepare(`SELECT id, series_key FROM market_display_series WHERE source = 'account' AND kind = 'equity'`)
+        .all() as { id: number; series_key: string }[]
+    )
+      .filter((r) => !held.has(r.series_key.toUpperCase()))
+      .map((r) => r.id);
+    if (staleIds.length > 0) {
       db.prepare(
-        `DELETE FROM market_display_series WHERE source = 'account' AND kind = 'equity'`
-      ).run();
-    } else {
-      const placeholders = accountTickers.map(() => "upper(?)").join(", ");
-      db.prepare(
-        `DELETE FROM market_display_series
-         WHERE source = 'account' AND kind = 'equity'
-           AND upper(series_key) NOT IN (${placeholders})`
-      ).run(...accountTickers);
+        `DELETE FROM market_display_series WHERE id IN (${staleIds.map(() => "?").join(", ")})`
+      ).run(...staleIds);
     }
   })();
 }

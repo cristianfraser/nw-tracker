@@ -1,7 +1,7 @@
 import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";
-import { warmSlicer, whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
+import { warmSlicer, whenNoApiRequestsInFlight, type WarmSlicer } from "./apiRequestsInFlight.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { ScheduledJob, nextAlignedMs } from "./schedulerKernel.js";
@@ -16,6 +16,8 @@ import { groupDailyPctPoints } from "./dailyPctSeries.js";
 import { warmVisitedPages, type VisitedWarmPlan } from "./visitedPagesWarm.js";
 import { warmedDisplayUnits } from "./displayUnits.js";
 import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
+import { supersededOneShotLineIds } from "./cards/purchases.js";
+import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 
 /** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
 const HOME_OVERVIEW_DEFAULT_DAYS = 1096;
@@ -52,6 +54,12 @@ const HOME_OVERVIEW_DEFAULT_DAYS = 1096;
 
 const BOOT_DELAY_MS = 2_000;
 const INVALIDATION_DEBOUNCE_MS = 30_000;
+/**
+ * A change that kept the history tier (a metadata write: a category, a link, a label) drops only
+ * page responses, which rebuild in seconds on the history they keep: warm them sooner. A burst of
+ * such writes still coalesces (each restarts the wait).
+ */
+const LIGHT_DROP_DEBOUNCE_MS = 10_000;
 const CHANGE_LOG_POLL_MS = 60_000;
 /** Warm at 00:05 Chile — clear of midnight and of the 23:55 crypto-EOD sync window. */
 const MIDNIGHT_WARM_MINUTE = 5;
@@ -62,6 +70,9 @@ let rewarmQueued = false;
 /** Delay for the queued rewarm: the shortest asked for while the warm ran. */
 let rewarmQueuedDelayMs = INVALIDATION_DEBOUNCE_MS;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+/** The pending warm's wait and reason (meaningful while `debounceTimer` is set). */
+let pendingDelayMs = 0;
+let pendingReason = "";
 
 /** The V8 heap in use, in MB — the figure to read when a small instance dies of «heap out of memory». */
 function heapMb(): number {
@@ -79,30 +90,102 @@ export type DashboardCacheWarmTimings = {
   visitedMs: number;
   rentabilidadScopes: number;
   rentabilidadMs: number;
-  /** Each step's synchronous build time (ms) — how long it held the event loop in one go. */
-  stepSyncMs: Map<string, number>;
+  /** Per step label: its longest single hold of the event loop and the sum of its holds (ms). */
+  stepSyncMs: Map<string, WarmStepHolds>;
+  /** Per step label: the longest stall the watchdog saw while it ran (ms; only stalls ≥ 50 ms). */
+  stepStallMs: Map<string, number>;
   /** The event loop's delay over the whole warm: what a request arriving mid-warm waited at worst. */
   loopDelayMaxMs: number;
   loopDelayP99Ms: number;
 };
 
+export type WarmStepHolds = { maxMs: number; totalMs: number };
+
+const WATCHDOG_TICK_MS = 20;
+/** A late tick shorter than this is ordinary scheduling noise, not a hold worth naming. */
+const WATCHDOG_MIN_STALL_MS = 50;
+
 /**
- * The warm's per-step record: the synchronous part of each step's build (a slicer step's
- * stretches are bounded by `WARM_SLICE_MS` and not counted), summed per label.
+ * The warm's per-step record: every synchronous stretch a step held the event loop (a piece's
+ * build; a sliced step's run between two yields), per label — the longest is what a request
+ * arriving mid-warm waits behind.
  */
-class WarmSteps {
-  readonly syncMs = new Map<string, number>();
+export class WarmSteps {
+  readonly syncMs = new Map<string, WarmStepHolds>();
+  /** The step started last: what a stall the watchdog sees is charged to (its async tail included). */
+  current = "start";
+  /** Per step label, the longest stall the watchdog saw while it was the current step (ms). */
+  readonly stallMs = new Map<string, number>();
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  /**
+   * Every `WATCHDOG_TICK_MS` a timer checks how late it fired: a late tick is a stretch the loop
+   * was held, charged to the current step — the holds no piece times (an async step's work after
+   * its first await, a sliced piece that overran, a garbage collection).
+   */
+  startWatchdog(): void {
+    let expected = performance.now() + WATCHDOG_TICK_MS;
+    this.watchdog = setInterval(() => {
+      const now = performance.now();
+      const late = now - expected;
+      expected = now + WATCHDOG_TICK_MS;
+      if (late >= WATCHDOG_MIN_STALL_MS) this.stallMs.set(this.current, Math.max(this.stallMs.get(this.current) ?? 0, late));
+    }, WATCHDOG_TICK_MS);
+    this.watchdog.unref?.();
+  }
+  stopWatchdog(): void {
+    if (this.watchdog != null) clearInterval(this.watchdog);
+    this.watchdog = null;
+  }
   note(label: string, ms: number): void {
-    this.syncMs.set(label, (this.syncMs.get(label) ?? 0) + ms);
+    const h = this.syncMs.get(label);
+    if (h) {
+      h.maxMs = Math.max(h.maxMs, ms);
+      h.totalMs += ms;
+    } else this.syncMs.set(label, { maxMs: ms, totalMs: ms });
+  }
+  /**
+   * A slicer whose stretches are noted under `label`: each run between two yields (a stretch
+   * meant to stay under the slicer's budget; one piece longer than it is the warm's freeze).
+   */
+  slicer(label: string): WarmSlicer {
+    this.current = label;
+    const inner = warmSlicer();
+    let since = performance.now();
+    const sliced = async () => {
+      if (!inner.due()) return;
+      this.note(label, performance.now() - since);
+      await inner();
+      since = performance.now();
+    };
+    return Object.assign(sliced, { due: inner.due });
+  }
+  /** Once no API request is in flight, `fn`, its synchronous part noted under `label`. */
+  async piece<T>(label: string, fn: () => T): Promise<Awaited<T>> {
+    await whenNoApiRequestsInFlight();
+    this.current = label;
+    const t = performance.now();
+    const result = fn();
+    this.note(label, performance.now() - t);
+    return await result;
   }
 }
 
-/** The `top` steps that held the loop longest, «label ms» each. */
-function describeLongestSteps(syncMs: ReadonlyMap<string, number>, top: number): string {
-  return [...syncMs]
+/** The `top` steps by the longest stall the watchdog charged them, «label ms» each («none»). */
+function describeLongestStalls(stallMs: ReadonlyMap<string, number>, top: number): string {
+  if (stallMs.size === 0) return "none";
+  return [...stallMs]
     .sort((a, b) => b[1] - a[1])
     .slice(0, top)
     .map(([label, ms]) => `${label} ${ms.toFixed(0)}`)
+    .join(", ");
+}
+
+/** The `top` steps by their longest single hold, «label max/total ms» each. */
+function describeLongestSteps(syncMs: ReadonlyMap<string, WarmStepHolds>, top: number): string {
+  return [...syncMs]
+    .sort((a, b) => b[1].maxMs - a[1].maxMs)
+    .slice(0, top)
+    .map(([label, h]) => `${label} ${h.maxMs.toFixed(0)}/${h.totalMs.toFixed(0)}`)
     .join(", ");
 }
 
@@ -134,39 +217,59 @@ export async function runDashboardCacheWarmSteps(
   const loopDelay = monitorEventLoopDelay({ resolution: 10 });
   loopDelay.enable();
   const steps = new WarmSteps();
-  const piece = <T>(label: string, fn: () => T) => warmPiece(label, fn, steps);
+  steps.startWatchdog();
+  try {
+    return await warmStepsInOrder(steps, opts, loopDelay);
+  } finally {
+    loopDelay.disable();
+    steps.stopWatchdog();
+  }
+}
+
+async function warmStepsInOrder(
+  steps: WarmSteps,
+  opts: { visitedPlan?: VisitedWarmPlan },
+  loopDelay: ReturnType<typeof monitorEventLoopDelay>
+): Promise<DashboardCacheWarmTimings> {
+  const piece = <T>(label: string, fn: () => T) => steps.piece(label, fn);
   await whenNoApiRequestsInFlight();
   const t0 = performance.now();
   const units = warmedDisplayUnits();
   // The sidebar first: every page's frame waits on it, and it reads no price, so a tick never
   // drops it — only a data change does, and then it must not wait behind the bundles.
   await piece("sidebar", () => cachedSidebarNavPayload());
+  // The expense lines in pieces, before anything that reads them whole: the home bundle's
+  // «Próximos pagos», the property page's bills, the flows section below.
+  await warmFlowsExpenseLines(steps.slicer("flows_lines"));
+  // Each card's superseded one-shot lines, one card per piece: the card pages, the card ledger and
+  // «Próximos pagos» all read them, and a cold scan is the largest part of a card's build.
+  for (const cardId of listCreditCardMasterAccountIds()) {
+    await piece("card_superseded_lines", () => supersededOneShotLineIds(cardId));
+  }
   for (const unit of units) {
     // The bundle's inputs first, each its own entry, so its build finds them cached: the account
     // rows step by step, the groups' daily returns the nav cards compound their period % from,
     // and the net worth's all-time high.
     await whenNoApiRequestsInFlight();
-    await warmDashboardAccountRows(unit, warmSlicer());
+    await warmDashboardAccountRows(unit, steps.slicer(`account_rows:${unit}`));
     for (const slug of rentabilidadGroupSlugs()) await piece(`group_pct:${unit}`, () => groupDailyPctPoints(slug, unit));
     await whenNoApiRequestsInFlight();
-    await warmNetWorthAllTimeHigh(unit, warmSlicer());
+    await warmNetWorthAllTimeHigh(unit, steps.slicer(`ath:${unit}`));
     await piece(`bundle:${unit}`, () => buildDashboardPageBundle(unit));
   }
   // The net-worth chart's default view (Diario, Rango 3y = 1096 days): a first visit's chart
   // waits on it, and its first build takes seconds.
   for (const unit of units) await piece(`overview_daily:${unit}`, () => getDashboardOverviewDaily(unit, HOME_OVERVIEW_DEFAULT_DAYS));
   const tBundles = performance.now();
-  // The home dashboard's flows section (Por cuota, month rows): its inputs first, the expense
-  // lines in pieces.
-  await warmFlowsExpenseLines(warmSlicer());
+  // The home dashboard's flows section (Por cuota, month rows), on the lines warmed above.
   await piece("flows_income", () => cachedFlowsIncome());
   for (const unit of units) await piece(`flows_overview:${unit}`, () => buildFlowsOverviewPayload(unit, "split", null));
   // The pages actually opened, most visited first (usage log).
   const tVisited = performance.now();
-  const visitedPages = await warmVisitedPages(opts.visitedPlan);
+  const visitedPages = await warmVisitedPages(opts.visitedPlan, steps);
   const tRentabilidad = performance.now();
+  steps.current = "rentabilidad_daily";
   const rentabilidadScopes = await warmRentabilidadDailySeries();
-  loopDelay.disable();
   return {
     dashboardMs: tBundles - t0,
     visitedPages,
@@ -174,21 +277,10 @@ export async function runDashboardCacheWarmSteps(
     rentabilidadScopes,
     rentabilidadMs: performance.now() - tRentabilidad,
     stepSyncMs: steps.syncMs,
+    stepStallMs: steps.stallMs,
     loopDelayMaxMs: loopDelay.max / 1e6,
     loopDelayP99Ms: loopDelay.percentile(99) / 1e6,
   };
-}
-
-/**
- * One piece of the warm: once no API request is in flight (after one macrotask at least), `fn`,
- * its synchronous part timed under `label`.
- */
-async function warmPiece<T>(label: string, fn: () => T, steps: WarmSteps): Promise<Awaited<T>> {
-  await whenNoApiRequestsInFlight();
-  const t = performance.now();
-  const result = fn();
-  steps.note(label, performance.now() - t);
-  return await result;
 }
 
 async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Promise<void> {
@@ -206,7 +298,8 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
         `${r.rentabilidadScopes} Rentabilidad daily series in ${r.rentabilidadMs.toFixed(0)}ms; ` +
         `heap ${heapMb()} MB used of ${heapLimitMb()} MB; ` +
         `loop delay max ${r.loopDelayMaxMs.toFixed(0)}ms p99 ${r.loopDelayP99Ms.toFixed(0)}ms; ` +
-        `longest steps (sync ms): ${describeLongestSteps(r.stepSyncMs, 5)}`
+        `longest holds (max/total ms): ${describeLongestSteps(r.stepSyncMs, 8)}; ` +
+        `longest stalls: ${describeLongestStalls(r.stepStallMs, 5)}`
     );
   } catch (e) {
     console.error(`cache-warm: failed (${reason}) — ${e instanceof Error ? e.message : e}`);
@@ -223,7 +316,16 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
 
 /** Debounced: repeated invalidations (e.g. a merge import) coalesce into one rebuild. */
 function scheduleWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): void {
-  if (debounceTimer != null) clearTimeout(debounceTimer);
+  if (debounceTimer != null) {
+    clearTimeout(debounceTimer);
+    // A pending wait for a heavier change is never shortened by a lighter one after it.
+    if (pendingDelayMs > delayMs) {
+      delayMs = pendingDelayMs;
+      reason = pendingReason;
+    }
+  }
+  pendingDelayMs = delayMs;
+  pendingReason = reason;
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
     void runWarm(reason, delayMs);
@@ -274,7 +376,8 @@ export function startDashboardCacheWarmer(): void {
     if (report) console.log(describeCacheDrop(report));
     // A live price change is rebuilt on demand (see the header).
     if (scope === "live_tail") return;
-    scheduleWarm("invalidation");
+    const light = report != null && report.cause === "change_log" && !report.dropped.has("history");
+    scheduleWarm(light ? "invalidation (history kept)" : "invalidation", light ? LIGHT_DROP_DEBOUNCE_MS : INVALIDATION_DEBOUNCE_MS);
   });
   midnightJob.start();
   changeLogJob.start();

@@ -197,43 +197,49 @@ export function visitedWarmPlanFromUsageLog(now = new Date()): VisitedWarmPlan {
   };
 }
 
+/** Runs one payload of the warm once no request is in flight; `label` names it for the warm's timings. */
+export type VisitedWarmPiece = { piece<T>(label: string, fn: () => T): Promise<Awaited<T>> };
+
+const untimedPiece: VisitedWarmPiece = {
+  async piece<T>(_label: string, fn: () => T): Promise<Awaited<T>> {
+    await whenNoApiRequestsInFlight();
+    return await fn();
+  },
+};
+
 /** Build the plan's payloads, each once no request is in flight; returns how many pages it warmed. */
-export async function warmVisitedPages(plan: VisitedWarmPlan = visitedWarmPlanFromUsageLog()): Promise<number> {
-  const yieldToRequests = () => whenNoApiRequestsInFlight();
+export async function warmVisitedPages(
+  plan: VisitedWarmPlan = visitedWarmPlanFromUsageLog(),
+  run: VisitedWarmPiece = untimedPiece
+): Promise<number> {
   let pages = 0;
   if (plan.groups.length > 0 || plan.accounts.length > 0) {
-    await yieldToRequests();
-    cachedSidebarNavPayload();
+    await run.piece("sidebar", () => cachedSidebarNavPayload());
   }
   for (const { root, unit } of plan.navContexts) {
-    await yieldToRequests();
-    await buildDashboardNavContext(unit, root);
+    await run.piece(`visited:nav_context:${root}:${unit}`, () => buildDashboardNavContext(unit, root));
   }
   for (const g of plan.groups) {
     for (const unit of g.units) {
-      await yieldToRequests();
-      groupValuationTsResponse(g.slug, unit);
-      await yieldToRequests();
-      groupConsolidatedTablesResponse(g.slug, unit);
-      await yieldToRequests();
-      groupMonthlyPlSeriesResponse(g.slug, unit);
+      await run.piece(`visited:valuation:${g.slug}:${unit}`, () => groupValuationTsResponse(g.slug, unit));
+      await run.piece(`visited:tables:${g.slug}:${unit}`, () => groupConsolidatedTablesResponse(g.slug, unit));
+      await run.piece(`visited:monthly_pl:${g.slug}:${unit}`, () => groupMonthlyPlSeriesResponse(g.slug, unit));
     }
     if (resolveCcMasterAccountIds(g.slug).length > 0) {
       for (const unit of g.units) {
-        await yieldToRequests();
-        creditCardGroupLedgerResponse(g.slug, unit);
+        await run.piece(`visited:cc_ledger:${g.slug}:${unit}`, () => creditCardGroupLedgerResponse(g.slug, unit));
       }
     }
     for (const v of g.daily) {
-      await yieldToRequests();
-      groupDailySeriesResponse(g.slug, v.unit, v.days, v.perfLevels);
+      await run.piece(`visited:daily:${g.slug}:${v.unit}:${v.days}`, () =>
+        groupDailySeriesResponse(g.slug, v.unit, v.days, v.perfLevels)
+      );
     }
     pages += 1;
   }
   for (const a of plan.accounts) {
     for (const unit of a.units) {
-      await yieldToRequests();
-      await cachedAccountDetailBundle(a.id, unit, a.granularity);
+      await run.piece(`visited:account:${a.id}:${unit}`, () => cachedAccountDetailBundle(a.id, unit, a.granularity));
     }
     pages += 1;
   }

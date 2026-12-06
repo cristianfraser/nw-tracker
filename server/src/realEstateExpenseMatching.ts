@@ -4,7 +4,7 @@ import { countsTowardGastosMes } from "./flowsExpensesGastos.js";
 import { db } from "./db.js";
 import { placeBillPesosSql, requirePlaceBillPesos } from "./placeBillAmount.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
-import { buildFlowsExpenseLines } from "./flowsExpenses.js";
+import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { lineValueIn } from "./lineMoney.js";
 import {
   merchantMatchesExpectation,
@@ -77,9 +77,13 @@ export function isGastosLineEligibleForRealEstateLink(line: FlowCcExpenseLineRow
   return countsTowardGastosMes(line, GASTOS_INSTALLMENT_MODE);
 }
 
-/** The expense lines a bill can be linked to: the lines alone, never the whole Expenses payload. */
+/**
+ * The expense lines a bill can be linked to: the lines alone, never the whole Expenses payload.
+ * The Expenses page's cached lines (`cachedFlowsExpenseLines`): the property page reads them in
+ * every unit, and a build is the whole expense history (shared, so callers never change a line).
+ */
 export function loadGastosLinesForRealEstateMatching(): FlowCcExpenseLineRow[] {
-  return buildFlowsExpenseLines().filter(isGastosLineEligibleForRealEstateLink);
+  return cachedFlowsExpenseLines().filter(isGastosLineEligibleForRealEstateLink);
 }
 
 export function loadExistingLinks(): Map<number, RealEstateLinkRow> {

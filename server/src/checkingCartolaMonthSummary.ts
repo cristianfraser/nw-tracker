@@ -10,6 +10,7 @@ import {
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { db } from "./db.js";
+import { dbStateMemo } from "./dbStateMemo.js";
 import {
   expandYearMonthsInclusive,
   isCartolaDesdeBoundaryPhantomMonth,
@@ -102,7 +103,16 @@ export function getCheckingCartolaImportedMonths(accountId: number): string[] | 
   return importByMonth ? [...importByMonth.keys()].sort(ymCompare) : null;
 }
 
+/**
+ * The month table: stored state only (cartola imports, movements, postings, the anchor), so it is
+ * memoized until the database changes (two ledger reads per calendar month of history; the
+ * checking page and its warm both ask for it).
+ */
 export function getCheckingCartolaMonths(accountId: number): CheckingCartolaMonthsResponse | null {
+  return dbStateMemo("checking.cartola_months", accountId, () => buildCheckingCartolaMonths(accountId));
+}
+
+function buildCheckingCartolaMonths(accountId: number): CheckingCartolaMonthsResponse | null {
   const importByMonth = loadCartolaImportsByMonth(accountId);
   if (!importByMonth) return null;
 
