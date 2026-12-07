@@ -18,7 +18,7 @@ import { priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js"
 import { publishLiveInputChange } from "./cacheRegistry.js";
 import { recordYahooSplits } from "./equitySplitsSync.js";
 import { listEquitySplits, splitLikeMoveError } from "./equitySplits.js";
-import { offHoursLiveInputKey, type OffHoursSession } from "./offHoursPrices.js";
+import { noteUnannouncedOffHoursWrites, offHoursLiveInputKey, offHoursPricesEnabled, type OffHoursSession } from "./offHoursPrices.js";
 import {
   getLatestLiveEquityQuoteRow,
   getLatestOffHoursEquityQuoteRow,
@@ -513,7 +513,14 @@ export function writeStreamOffHoursQuotes(quotes: readonly StreamOffHoursQuote[]
     }
   }
   if (changedTickers.length > 0) {
-    publishLiveInputChange(fetchedAt, { tickers: changedTickers.map(offHoursLiveInputKey), fx: [] });
+    // With the setting off nothing a response shows read these rows, so a move would only drop
+    // entries of unknown inputs and refetch input-less queries: the trades are kept for a switch
+    // and the slow lane's other-mode copy (`runSlowLane`), and announced to nobody.
+    if (offHoursPricesEnabled()) {
+      publishLiveInputChange(fetchedAt, { tickers: changedTickers.map(offHoursLiveInputKey), fx: [] });
+    } else {
+      noteUnannouncedOffHoursWrites(changedTickers.length);
+    }
   }
   return { changedTickers };
 }

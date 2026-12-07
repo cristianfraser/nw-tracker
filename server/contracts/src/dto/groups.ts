@@ -17,6 +17,7 @@ import type {
   ValuationTimeseriesResponse,
   ValueSeriesType,
 } from "./dashboard.js";
+import type { OffHoursPriceFlags } from "./market.js";
 
 /** `GET /api/groups/:slug/performance-monthly` — derived, not stored. */
 export interface GroupMonthlyPerformanceBarAccount {
@@ -136,7 +137,7 @@ export interface GroupGlanceUnitPriceDto {
   in_unit: Money;
 }
 
-export interface GroupGlanceRowDto {
+export interface GroupGlanceRowDto extends OffHoursPriceFlags {
   /**
    * "group" = a child nav group (or the page's own group for the total row), "account" = a direct
    * account, "linked_cards" = what the linked credit cards owe, as the negative amount a cash

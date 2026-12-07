@@ -25,6 +25,7 @@ import { formatSignedMoney, formatSignedPct, pctOf } from "../account/positionGl
 import { loadableClass } from "../ui/Loadable";
 import { openByDefault, rowKey } from "./groupGlanceRows";
 import styles from "./GroupGlance.module.css";
+import { OffHoursMark, offHoursPriceOf } from "../offHours/OffHoursMark";
 
 const BLANK = "\u00a0";
 
@@ -319,9 +320,13 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
   const pl = row.period_figures?.day.pl ?? null;
   const pct = row.day_pct;
   const showChange = !sold && (pl != null || pct != null);
+  const offHours = sold ? null : offHoursPriceOf(row);
   return (
     <span role="cell" className={cn("mono", styles.num, styles.today)}>
-      <span className={styles.value}>{formatMoney(row.value)}</span>
+      <span className={styles.value}>
+        {offHours ? <OffHoursMark price={offHours} size={11} /> : null}
+        <span className={offHours ? styles.offHours : undefined}>{formatMoney(row.value)}</span>
+      </span>
       {row.unit_price && !sold && unitPriceDiffersFromNative(row.unit_price) ? (
         <span className={styles.unitPrice}>
           <span className="visually-hidden">{t("groupPage.investmentGlance.figure.unitPrice")} </span>

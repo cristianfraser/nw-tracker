@@ -6,7 +6,9 @@ import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting } from "./offHoursPrices.js";
+import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
+import { liveQuotesStamp } from "./liveQuotesStamp.js";
+import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting, unannouncedOffHoursWriteCount } from "./offHoursPrices.js";
 import { nextNyseSessionEdgeMs, runOffHoursSessionEdge } from "./offHoursSessionEdges.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -148,6 +150,28 @@ describe("the off-hours cache variant", () => {
     setSetting(true, ny(18, 1));
     expect(JSON.stringify(buildDashboardAccountRow(accountId, "clp"))).toBe(slow);
     expect(slow).toBe(rowCold());
+  });
+
+  it("with the setting off, a stored off-hours trade drops nothing and moves no stamp", async () => {
+    at(ny(17, 0));
+    clearAggregationCache();
+    const bundle = await buildDashboardPageBundle("clp");
+    const row = JSON.stringify(buildDashboardAccountRow(accountId, "clp"));
+    const stamp = liveQuotesStamp();
+    const before = unannouncedOffHoursWriteCount();
+    at(ny(17, 31));
+    const { changedTickers } = writeStreamOffHoursQuotes(
+      [{ symbol: ticker, price: lastClose() * 1.07, timeMs: ny(17, 30).getTime(), previousClose: null, session: "post", sessionYmd: day }],
+      ny(17, 31)
+    );
+    expect(changedTickers).toEqual([ticker]);
+    expect(liveQuotesStamp()).toBe(stamp);
+    expect(unannouncedOffHoursWriteCount()).toBe(before + 1);
+    // The bundle stays cached (the very object): nothing was dropped; the row reads as before.
+    expect(await buildDashboardPageBundle("clp")).toBe(bundle);
+    expect(JSON.stringify(buildDashboardAccountRow(accountId, "clp"))).toBe(row);
+    // The trade is on file for a switch.
+    expect(runInOffHoursMode(true, () => buildDashboardAccountRow(accountId, "clp"))?.price_session).toBe("post");
   });
 
   it("a build reads the variant its key was looked up under, across the close and a switch", () => {

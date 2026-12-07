@@ -65,6 +65,7 @@ import { priorPeriodEndYmd } from "./periodAnchorDates.js";
 import type { DailyPctPoint } from "./dailyPctSeries.js";
 import { sampleIndices } from "./positionGlance.js";
 import type { CurrencyCode } from "./rates.js";
+import type { OffHoursPriceFlags } from "nw-tracker-contracts/dto/market";
 
 /** At most this many points per row sparkline. */
 export const GROUP_GLANCE_SPARK_MAX_POINTS = 60;
@@ -78,7 +79,7 @@ export const GROUP_GLANCE_LIQUIDATED_MIN_ROWS = 2;
 const sparkCoord = (v: number) => Math.round(v * 1000) / 1000;
 
 /** What the payload already holds for an account: its dashboard row (in the payload's unit). */
-export type GroupGlanceAccountRow = {
+export type GroupGlanceAccountRow = OffHoursPriceFlags & {
   account_id: number;
   name: string;
   current_value: number | null;
@@ -471,6 +472,18 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
    * the average quote price weighted by units (`native`). Null for a cash glance, a row holding
    * nothing, a held account holding no units (cash, a book mark, an option) or two kinds of unit.
    */
+  /** The latest off-hours trade among `ids`' rows (the nav card's rule), as the row's flags; none for an official price. */
+  const offHoursOf = (ids: readonly number[]): OffHoursPriceFlags => {
+    let latest: OffHoursPriceFlags = {};
+    for (const id of new Set(ids)) {
+      const r = requireRow(id);
+      if (r.price_session == null) continue;
+      if (latest.price_session == null || (r.price_traded_at ?? "") > (latest.price_traded_at ?? "")) {
+        latest = { price_session: r.price_session, price_traded_at: r.price_traded_at };
+      }
+    }
+    return latest;
+  };
   const unitPriceOf = (ids: readonly number[]): GroupGlanceUnitPriceDto | null => {
     if (cash) return null;
     let kind: string | null = null;
@@ -530,6 +543,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       perf_spark: [],
       members_perf_zero_y: null,
       unit_price: unitPriceOf([id]),
+      ...offHoursOf([id]),
       members: [],
     }, perf), [id], [id]);
   };
@@ -590,6 +604,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       perf_spark: [],
       members_perf_zero_y: null,
       unit_price: unitPriceOf(ownIds),
+      ...offHoursOf(ownIds),
       members,
     }, perf), ownIds, sparkIds);
   };
@@ -786,6 +801,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     perf_spark: [],
     members_perf_zero_y: null,
     unit_price: unitPriceOf(memberIds),
+      ...offHoursOf(memberIds),
     members: [],
   }, totalSparks.perf);
 

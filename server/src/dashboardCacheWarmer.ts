@@ -1,6 +1,6 @@
 import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
-import { ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";
+import { dropKeyVariant, ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";
 import { warmSlicer, whenNoApiRequestsInFlight, type WarmSlicer } from "./apiRequestsInFlight.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { serverConfig } from "./config.js";
@@ -20,7 +20,7 @@ import { supersededOneShotLineIds } from "./cards/purchases.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { deploymentProfile } from "./config.js";
 import { isNyseRegularSessionOpen } from "./nyseSession.js";
-import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } from "./offHoursPrices.js";
+import { OFF_HOURS_KEY_SUFFIX, outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting, unannouncedOffHoursWriteCount } from "./offHoursPrices.js";
 import { setOffHoursSessionEdgeListener } from "./offHoursSessionEdges.js";
 
 /** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
@@ -351,6 +351,9 @@ function scheduleWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): void 
  * and a switch then rebuilds cold (shown dimmed by the held payload). Skipped while the regular
  * session is open (both modes share their keys then) and while a warm runs.
  */
+/** The unannounced off-hours write count the slow lane last rebuilt the ON copy for. */
+let slowLaneSeenOffHoursWrites = -1;
+
 async function runSlowLane(): Promise<void> {
   if (warming || isNyseRegularSessionOpen()) return;
   warming = true;
@@ -358,6 +361,11 @@ async function runSlowLane(): Promise<void> {
   const steps = new WarmSteps();
   try {
     const other = !storedOffHoursPricesSetting();
+    // With the setting off, off-hours trades are written unannounced: the ON copy rebuilds when
+    // one arrived since the last run, so a switch reads trades at most one interval old.
+    const seen = unannouncedOffHoursWriteCount();
+    if (other && seen !== slowLaneSeenOffHoursWrites) dropKeyVariant(OFF_HOURS_KEY_SUFFIX);
+    slowLaneSeenOffHoursWrites = seen;
     await runInOffHoursMode(other, async () => {
       for (const unit of warmedDisplayUnits()) {
         await whenNoApiRequestsInFlight();

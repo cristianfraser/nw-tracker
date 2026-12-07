@@ -73,6 +73,18 @@ export function offHoursTradesStored(): boolean {
   return !deploymentProfile().demo;
 }
 
+/** Off-hours price changes written while the setting was off (announced to nobody): the slow lane's cue. */
+let unannouncedOffHoursWrites = 0;
+
+export function noteUnannouncedOffHoursWrites(n: number): void {
+  unannouncedOffHoursWrites += n;
+}
+
+/** How many off-hours price changes were written unannounced (the setting off) since boot. */
+export function unannouncedOffHoursWriteCount(): number {
+  return unannouncedOffHoursWrites;
+}
+
 /** Store the setting. The caller publishes the switch (`publishLiveInputChange(at, { mode: true })`). */
 export function setOffHoursPricesSetting(enabled: boolean, at: Date = new Date()): void {
   db.prepare(`UPDATE display_settings SET off_hours_prices = ?, updated_at = ? WHERE id = 1`).run(enabled ? 1 : 0, at.toISOString());
