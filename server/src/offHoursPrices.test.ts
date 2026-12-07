@@ -11,7 +11,13 @@ import {
 import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
 import { liveQuoteMovesSince, resetLiveQuotesStampForTest } from "./liveQuotesStamp.js";
 import { nextNyseSessionYmd } from "./marketHolidays.js";
-import { nyseOffHoursSessionAt, offHoursLiveInputKey } from "./offHoursPrices.js";
+import {
+  forgetOffHoursPricesSettingForTest,
+  nyseOffHoursSessionAt,
+  offHoursLiveInputKey,
+  setOffHoursPricesSetting,
+  unannouncedOffHoursWriteCount,
+} from "./offHoursPrices.js";
 
 const T = "VTOFFH";
 
@@ -112,7 +118,28 @@ describe("off-hours rows stay apart from the regular readers", () => {
 });
 
 describe("writeStreamOffHoursQuotes", () => {
+  afterEach(() => {
+    db.prepare(`UPDATE display_settings SET off_hours_prices = 0, updated_at = NULL WHERE id = 1`).run();
+    forgetOffHoursPricesSettingForTest();
+  });
+
+  it("with the setting off, writes the row and announces nothing", () => {
+    setOffHoursPricesSetting(false);
+    const since = new Date(Date.now() - 1_000).toISOString();
+    resetLiveQuotesStampForTest(since);
+    const tradeMs = Date.parse("2026-12-07T02:48:00Z");
+    const before = unannouncedOffHoursWriteCount();
+    const result = writeStreamOffHoursQuotes([
+      { symbol: T, price: 726.5, timeMs: tradeMs, previousClose: 728.08, session: "overnight", sessionYmd: "2026-12-07" },
+    ]);
+    expect(result.changedTickers).toEqual([T]);
+    expect(getLatestOffHoursEquityQuoteRow(T)?.value).toBe(726.5);
+    expect(liveQuoteMovesSince(since)?.tickers ?? []).toEqual([]);
+    expect(unannouncedOffHoursWriteCount()).toBe(before + 1);
+  });
+
   it("writes its own row and announces the off-hours input, never the ticker", () => {
+    setOffHoursPricesSetting(true);
     const since = new Date(Date.now() - 1_000).toISOString();
     resetLiveQuotesStampForTest(since);
     const tradeMs = Date.parse("2026-12-07T02:48:00Z");
