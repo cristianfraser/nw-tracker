@@ -8,7 +8,7 @@ import { db } from "./db.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
 import { liveQuotesStamp } from "./liveQuotesStamp.js";
-import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting, unannouncedOffHoursWriteCount } from "./offHoursPrices.js";
+import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting } from "./offHoursPrices.js";
 import { nextNyseSessionEdgeMs, runOffHoursSessionEdge } from "./offHoursSessionEdges.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -152,13 +152,17 @@ describe("the off-hours cache variant", () => {
     expect(slow).toBe(rowCold());
   });
 
-  it("with the setting off, a stored off-hours trade drops nothing and moves no stamp", async () => {
+  it("with the setting off, a stored off-hours trade keeps the bare entries, moves no stamp and drops the setting-on copy that read it", async () => {
     at(ny(17, 0));
     clearAggregationCache();
     const bundle = await buildDashboardPageBundle("clp");
     const row = JSON.stringify(buildDashboardAccountRow(accountId, "clp"));
+    seedOffHours(lastClose() * 1.02, "post", ny(16, 30));
+    at(ny(17, 1));
+    // The warmer's slow lane: the setting-on copy, on the trade on file.
+    const onBefore = runInOffHoursMode(true, () => buildDashboardAccountRow(accountId, "clp"));
+    expect(onBefore?.price_traded_at).toBe(ny(16, 30).toISOString());
     const stamp = liveQuotesStamp();
-    const before = unannouncedOffHoursWriteCount();
     at(ny(17, 31));
     const { changedTickers } = writeStreamOffHoursQuotes(
       [{ symbol: ticker, price: lastClose() * 1.07, timeMs: ny(17, 30).getTime(), previousClose: null, session: "post", sessionYmd: day }],
@@ -166,12 +170,30 @@ describe("the off-hours cache variant", () => {
     );
     expect(changedTickers).toEqual([ticker]);
     expect(liveQuotesStamp()).toBe(stamp);
-    expect(unannouncedOffHoursWriteCount()).toBe(before + 1);
-    // The bundle stays cached (the very object): nothing was dropped; the row reads as before.
+    // The bundle stays cached (the very object): nothing in use was dropped; the row reads as before.
     expect(await buildDashboardPageBundle("clp")).toBe(bundle);
     expect(JSON.stringify(buildDashboardAccountRow(accountId, "clp"))).toBe(row);
-    // The trade is on file for a switch.
-    expect(runInOffHoursMode(true, () => buildDashboardAccountRow(accountId, "clp"))?.price_session).toBe("post");
+    // The setting-on copy read the older trade: it is rebuilt on the new one.
+    expect(runInOffHoursMode(true, () => buildDashboardAccountRow(accountId, "clp"))?.price_traded_at).toBe(ny(17, 30).toISOString());
+  });
+
+  it("a switch after trades written while off serves figures built on one set of prices (2026-12-07)", async () => {
+    at(ny(17, 0));
+    seedOffHours(lastClose() * 1.02, "post", ny(16, 30));
+    // The slow lane builds the setting-on rows and bundle on the first trade.
+    await runInOffHoursMode(true, () => buildDashboardPageBundle("clp"));
+    // More trades arrive while the setting is off.
+    at(ny(17, 10));
+    writeStreamOffHoursQuotes(
+      [{ symbol: ticker, price: lastClose() * 1.09, timeMs: ny(17, 9).getTime(), previousClose: null, session: "post", sessionYmd: day }],
+      ny(17, 10)
+    );
+    setSetting(true, ny(17, 11));
+    at(ny(17, 12));
+    const warm = JSON.stringify(buildDashboardAccountRow(accountId, "clp"));
+    expect(JSON.parse(warm).price_traded_at).toBe(ny(17, 9).toISOString());
+    expect(warm).toBe(rowCold());
+    await expect(buildDashboardPageBundle("clp")).resolves.toBeDefined();
   });
 
   it("a build reads the variant its key was looked up under, across the close and a switch", () => {

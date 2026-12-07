@@ -626,16 +626,32 @@ export function invalidateMarketDataAggregations(
  * a moved price or whose inputs are unknown, and the live-tier memos that read one. Everything
  * else stays; what is dropped rebuilds on top of the history tier.
  */
-function dropLiveTickAffected(moves: LiveQuoteMoves): void {
+function dropLiveTickAffected(moves: LiveQuoteMoves, keySuffix?: string): void {
   const memo = new Map<CacheDepNode, boolean>();
-  for (const map of liveTier.maps.values()) {
+  for (const [name, map] of liveTier.maps) {
+    if (keySuffix !== undefined && !name.endsWith(keySuffix)) continue;
     for (const [k, entry] of [...map]) {
       if (cacheDepNodeAffected(entry.node, moves, memo)) map.delete(k);
     }
   }
   dropWhere(
-    (entry, family) => family.liveTick === "affected" && (!entry.node || cacheDepNodeAffected(entry.node, moves, memo))
+    (entry, family, key) =>
+      family.liveTick === "affected" &&
+      (keySuffix === undefined || key.endsWith(keySuffix)) &&
+      (!entry.node || cacheDepNodeAffected(entry.node, moves, memo))
   );
+}
+
+/**
+ * A live input moved that only the `suffix` key variant reads (an off-hours trade written while the
+ * off-hours setting is off): drop, among that variant's entries, what read it, as a tick would,
+ * and announce nothing — the entries in use (the bare keys) never read it, so they stay and no
+ * tab refetches. Keeps the unselected variant's copy (the warmer's slow lane builds it) coherent,
+ * so a switch reads figures built on one set of prices.
+ */
+export function dropKeyVariantAffected(suffix: string, moves: LiveQuoteMoves): void {
+  if (suffix === "") throw new Error("dropKeyVariantAffected: empty suffix");
+  dropLiveTickAffected(moves, suffix);
 }
 
 /** What moved, as the client's stamp and the live-tick drop both need it. */

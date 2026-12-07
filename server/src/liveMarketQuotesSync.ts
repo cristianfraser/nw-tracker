@@ -15,10 +15,10 @@ import { fxDayDueYmd } from "./forexDay.js";
 import { printEntersInterbankWindow } from "./fxObservadoFrame.js";
 import { syncYahooFxUsdFromYahoo, yahooFxUsdSyncDue } from "./fxYahooEodSync.js";
 import { priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
-import { publishLiveInputChange } from "./cacheRegistry.js";
+import { dropKeyVariantAffected, publishLiveInputChange } from "./cacheRegistry.js";
 import { recordYahooSplits } from "./equitySplitsSync.js";
 import { listEquitySplits, splitLikeMoveError } from "./equitySplits.js";
-import { noteUnannouncedOffHoursWrites, offHoursLiveInputKey, offHoursPricesEnabled, type OffHoursSession } from "./offHoursPrices.js";
+import { OFF_HOURS_KEY_SUFFIX, offHoursLiveInputKey, offHoursPricesEnabled, type OffHoursSession } from "./offHoursPrices.js";
 import {
   getLatestLiveEquityQuoteRow,
   getLatestOffHoursEquityQuoteRow,
@@ -513,13 +513,15 @@ export function writeStreamOffHoursQuotes(quotes: readonly StreamOffHoursQuote[]
     }
   }
   if (changedTickers.length > 0) {
-    // With the setting off nothing a response shows read these rows, so a move would only drop
-    // entries of unknown inputs and refetch input-less queries: the trades are kept for a switch
-    // and the slow lane's other-mode copy (`runSlowLane`), and announced to nobody.
+    const keys = changedTickers.map(offHoursLiveInputKey);
+    // With the setting off nothing a response shows read these rows, so a published move would
+    // only drop entries of unknown inputs and refetch input-less queries: the trades are announced
+    // to nobody, and only the setting-on copy the warmer's slow lane keeps drops what read them
+    // (else a switch serves rows priced on older trades beside a headline on the newest).
     if (offHoursPricesEnabled()) {
-      publishLiveInputChange(fetchedAt, { tickers: changedTickers.map(offHoursLiveInputKey), fx: [] });
+      publishLiveInputChange(fetchedAt, { tickers: keys, fx: [] });
     } else {
-      noteUnannouncedOffHoursWrites(changedTickers.length);
+      dropKeyVariantAffected(OFF_HOURS_KEY_SUFFIX, { tickers: new Set(keys), fx: new Set(), syncDimming: false, mode: false });
     }
   }
   return { changedTickers };
