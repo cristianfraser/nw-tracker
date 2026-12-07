@@ -30,6 +30,7 @@ import { liveQuotesFlushGapMs, liveQuotesStreamEnabled, liveQuotesStreamUrl } fr
 import { writeStreamOffHoursQuotes, writeStreamQuotes, type StreamOffHoursQuote } from "./liveMarketQuotesSync.js";
 import { nyseOffHoursSessionAt, offHoursPricesEnabled, type OffHoursSession } from "./offHoursPrices.js";
 import { nextUnitDueAtMs, pickNextFlush, type StreamPrice, type WrittenPrice } from "./liveQuotesFlushPolicy.js";
+import { requireMarketSymbol } from "./marketSymbols.js";
 import { listWatchlistEquitySeriesKeys } from "./watchlist.js";
 import { listCompositeConstituentTickers, RISKY_NORRIS_PROXY_BUCKET } from "./watchlistComposite.js";
 import { decodeYahooStreamFrame, type YahooPricingTick } from "./yahooPricingData.js";
@@ -105,6 +106,10 @@ export function offHoursStreamTick(
   if (!enabled) return null;
   if (tick.marketHours !== "pre" && tick.marketHours !== "post" && tick.marketHours !== "overnight") return null;
   if (liveFxPairForYahooSymbol(tick.symbol) != null || equityMarketKind(tick.symbol) !== "nyse") return null;
+  // Stocks and funds only: an index on the New York calendar (`^GSPC`, `DX-Y.NYB`) has no
+  // off-hours session of the exchange's.
+  const type = requireMarketSymbol(tick.symbol).instrument_type;
+  if (type !== "EQUITY" && type !== "ETF") return null;
   if (tick.timeMs > now.getTime() + OFF_HOURS_CLOCK_SKEW_MS) return null;
   const window = nyseOffHoursSessionAt(new Date(tick.timeMs));
   if (window == null || window.session !== tick.marketHours) return null;
@@ -195,7 +200,9 @@ function onFrame(text: string): void {
   }
   if (!streamTickInSession(tick, now)) {
     const offHours = offHoursStreamTick(tick, now, offHoursPricesEnabled());
-    if (offHours != null) {
+    // A replayed older print (a reconnect's subscribe snapshot) never replaces a newer trade.
+    const newest = Math.max(offHoursPending.get(tick.symbol)?.timeMs ?? 0, offHoursWritten.get(tick.symbol)?.quote.timeMs ?? 0);
+    if (offHours != null && tick.timeMs >= newest) {
       offHoursPending.set(tick.symbol, {
         symbol: tick.symbol,
         price: tick.price,

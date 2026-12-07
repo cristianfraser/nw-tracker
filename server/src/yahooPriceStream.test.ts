@@ -83,6 +83,10 @@ describe("offHoursStreamTick", () => {
     expect(offHoursStreamTick(tick("CLP=X", "2026-12-07T02:48:00Z", "overnight"), SUNDAY_NIGHT, true)).toBeNull();
   });
 
+  it("drops an index registered on the New York calendar", () => {
+    expect(offHoursStreamTick(tick("DX-Y.NYB", "2026-12-07T02:48:00Z", "overnight"), SUNDAY_NIGHT, true)).toBeNull();
+  });
+
   it("drops a tick stamped in the future", () => {
     expect(offHoursStreamTick(tick("SPY", "2026-12-07T02:55:00Z", "overnight"), SUNDAY_NIGHT, true)).toBeNull();
   });
