@@ -21,6 +21,8 @@ describe("valuationSeriesMonthlyPerformance live patch vs cache", () => {
       native_value: value,
       native_currency: "clp" as const,
       side: "asset" as const,
+      price_session: null,
+      price_traded_at: null,
     });
 
     const real = todayValue.accountTodayValue;

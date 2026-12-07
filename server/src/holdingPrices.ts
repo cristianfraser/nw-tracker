@@ -19,10 +19,13 @@ import {
   equityCloseEod,
   equityDisplaySessionYmd,
   equityHeldSessionQuote,
+  equityOffHoursTodayQuote,
   equitySessionYmdForTicker,
   getLiveEquityQuoteFromDb,
   shouldUseLiveEquityQuote,
 } from "./equityQuote.js";
+import { nyseWallClock } from "./nyseSession.js";
+import type { OffHoursSession } from "./offHoursPrices.js";
 import { equityAsTradedClose } from "./equitySplits.js";
 import { assertFundSeriesClp, fundUnitRowOnOrBeforeForDisplay } from "./fundUnitDaily.js";
 import type { Holding } from "./holdings.js";
@@ -41,6 +44,9 @@ export type HoldingPrice = {
   as_of: string;
   /** Set when the price is the Risky Norris basket's estimate of a fund's cuota, not a published one. */
   source?: "proxy";
+  /** Set when today's price is an off-hours trade (`equityOffHoursTodayQuote`), with its time. */
+  session?: OffHoursSession;
+  traded_at?: string;
 };
 
 export type InstrumentHolding = Exclude<Holding, { kind: "currency" } | { kind: "card" }>;
@@ -131,8 +137,24 @@ function pastPriceUncached(h: InstrumentHolding, ymd: string, now: Date = new Da
   return validPrice(close) ? { price: close, currency: h.quote, as_of: ymd } : null;
 }
 
-/** A stock's price today: live in session, the held print after the close, else the bars. */
-function stockTodayPrice(ticker: string, quote: CurrencyCode, now: Date): HoldingPrice | null {
+/**
+ * A stock's price today: the off-hours trade when the setting picks it (`equityOffHoursTodayQuote`,
+ * dated the New York day it traded), live in session, the held print after the close, else the
+ * bars. `offHours: false` reads the official rule only (an option's intrinsic value).
+ */
+function stockTodayPrice(ticker: string, quote: CurrencyCode, now: Date, offHours = true): HoldingPrice | null {
+  if (offHours) {
+    const oh = equityOffHoursTodayQuote(ticker, now);
+    if (oh && validPrice(oh.price)) {
+      return {
+        price: oh.price,
+        currency: quote,
+        as_of: nyseWallClock(new Date(oh.traded_at)).ymd,
+        session: oh.session,
+        traded_at: oh.traded_at,
+      };
+    }
+  }
   const session = equitySessionYmdForTicker(ticker, now);
   if (shouldUseLiveEquityQuote(ticker, session, now)) {
     const live = getLiveEquityQuoteFromDb(ticker);
@@ -192,9 +214,9 @@ export function holdingPriceAt(
   if (ymd === today) {
     if (h.kind === "stock") return stockTodayPrice(h.ticker, h.quote, now);
     if (h.kind === "coin") return coinTodayPrice(h.priceTicker, now);
-    // Today's intrinsic value reads the underlying's today price (live in session, the held print
-    // after the close, else its newest bar) — the same choice the underlying's own account makes.
-    if (h.kind === "option") return optionPriceAt(h, ymd, () => stockTodayPrice(h.underlying, h.quote, now)?.price ?? null);
+    // Today's intrinsic value reads the underlying's official today price (live in session, the
+    // held print after the close, else its newest bar): options trade in the regular session only.
+    if (h.kind === "option") return optionPriceAt(h, ymd, () => stockTodayPrice(h.underlying, h.quote, now, false)?.price ?? null);
     return fundPriceAt(h.seriesKey, ymd, true, now);
   }
   if (ymd > today || opts?.now !== undefined) return pastPriceUncached(h, ymd, now);

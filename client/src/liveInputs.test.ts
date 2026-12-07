@@ -14,6 +14,7 @@ const moves = (over: Partial<LiveQuoteMoves>): LiveQuoteMoves => ({
   fx: [],
   dimming: false,
   data: false,
+  mode: false,
   ...over,
 });
 
@@ -23,6 +24,18 @@ describe("parseLiveInputs", () => {
     expect(inputs?.fx).toEqual(new Set(["USD_CLP"]));
     expect(inputs?.dimming).toBe(true);
     expect([...(inputs?.tickers ?? [])]).toEqual(["BTC-USD", "SPY"]);
+  });
+});
+
+describe("off-hours inputs", () => {
+  it("refetches what read the setting when it switches, and an off-hours price on its own token", () => {
+    const stock = attachLiveInputs({ rows: [] }, parseLiveInputs("$mode,SPY,SPY@OH"));
+    const sidebar = attachLiveInputs({ rows: [] }, parseLiveInputs("none"));
+    expect(queryReadsMovedPrice(stock, moves({ mode: true }))).toBe(true);
+    expect(queryReadsMovedPrice(sidebar, moves({ mode: true }))).toBe(false);
+    expect(queryReadsMovedPrice(stock, moves({ tickers: ["SPY@OH"] }))).toBe(true);
+    const regularOnly = attachLiveInputs({ rows: [] }, parseLiveInputs("SPY"));
+    expect(queryReadsMovedPrice(regularOnly, moves({ tickers: ["SPY@OH"] }))).toBe(false);
   });
 });
 

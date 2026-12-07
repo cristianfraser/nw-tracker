@@ -1,6 +1,6 @@
 import { db } from "./db.js";
-import { chileWallClockAt } from "./chileDate.js";
-import { isChileBusinessDay, priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
+import { chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
+import { isChileBusinessDay, isNyseTradingDay, priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
 import {
   isAfterLondonRegularClose,
   isLondonRegularSessionOpen,
@@ -12,10 +12,16 @@ import {
   isNyseRegularSessionOpen,
   nyseDisplaySessionYmd,
   nyseSessionYmd,
+  nyseWallClock,
   utcTodayYmd,
 } from "./nyseSession.js";
-import { noteLiveTickerRead } from "./cacheDependencies.js";
-import { getLatestLiveEquityQuoteRow, type LiveMarketQuoteRow } from "./liveMarketQuotesDb.js";
+import { noteLiveTickerRead, noteOffHoursModeRead } from "./cacheDependencies.js";
+import {
+  getLatestLiveEquityQuoteRow,
+  getLatestOffHoursEquityQuoteRow,
+  type LiveMarketQuoteRow,
+} from "./liveMarketQuotesDb.js";
+import { offHoursVariantActive, type OffHoursSession } from "./offHoursPrices.js";
 import { liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
 import { quoteCurrencyLabel, requireMarketSymbol, type MarketQuoteCurrency } from "./marketSymbols.js";
 
@@ -60,6 +66,10 @@ export type ResolvedEquityQuote = {
   source: EquityQuoteSource;
   previous_close: number | null;
   delta_pct: number | null;
+  /** Set when the price is an off-hours trade (`equityOffHoursTodayQuote`); absent otherwise. */
+  session?: OffHoursSession;
+  /** The off-hours trade's time (ISO), with `session`. */
+  traded_at?: string;
 };
 
 const stmtEodClose = db.prepare(
@@ -303,6 +313,58 @@ export function equityHeldSessionQuote(ticker: string, now = new Date()): Resolv
   return liveRowToQuote(ticker, row);
 }
 
+/** The instant of the latest official NYSE close at or before `now` (16:00 New York of the last session that has closed). */
+function latestNyseCloseInstantMs(now: Date): number {
+  const ny = nyseWallClock(now);
+  const closed = isNyseTradingDay(ny.ymd) && ny.hour * 60 + ny.minute >= 16 * 60;
+  const day = closed ? ny.ymd : priorNyseSessionYmd(ny.ymd);
+  if (day == null) throw new Error(`no NYSE session found before ${ny.ymd}`);
+  return dateAtTimeZoneWallClock(day, 16, 0, "America/New_York").getTime();
+}
+
+/**
+ * Today's off-hours price of a NYSE stock (docs/off-hours-prices-plan.md Phase 3), or null when
+ * the official rule applies: the setting is off, the regular session is open
+ * (`offHoursVariantActive`), the ticker is not a NYSE one, or no off-hours trade was made after
+ * the latest official close. The latest such trade is held through the pause and the weekend,
+ * flagged with its session. `previous_close` is the official close of the session before the
+ * trade's (`session_ymd`; overnight counts toward the next trading day), from its bar, else that
+ * session's last regular print (its bar not synced yet), else null.
+ *
+ * The gate reports what it would read whatever it decides: the setting (`$mode`) for every NYSE
+ * ticker, and the off-hours trade (`<TICKER>@OH`) while the off-hours variant is active.
+ */
+export function equityOffHoursTodayQuote(
+  ticker: string,
+  now = new Date()
+): (ResolvedEquityQuote & { session: OffHoursSession; traded_at: string }) | null {
+  if (equityMarketKind(ticker) !== "nyse") return null;
+  noteOffHoursModeRead();
+  if (!offHoursVariantActive(now)) return null;
+  const row = getLatestOffHoursEquityQuoteRow(ticker);
+  if (!row) return null;
+  const tradedMs = Date.parse(row.traded_at);
+  if (!Number.isFinite(tradedMs)) throw new Error(`off-hours quote of ${ticker}: unreadable traded_at ${row.traded_at}`);
+  if (tradedMs <= latestNyseCloseInstantMs(now)) return null;
+  const currency = requireStoredQuoteCurrency(ticker, row.currency);
+  const priorYmd = priorNyseSessionYmd(row.session_ymd);
+  let previous: number | null = priorYmd != null ? eodCloseOnDate(ticker, priorYmd) : null;
+  if (previous == null && priorYmd != null) {
+    const regular = getLatestLiveEquityQuoteRow(ticker, Number.POSITIVE_INFINITY);
+    if (regular && regular.session_ymd === priorYmd) previous = regular.value;
+  }
+  return {
+    price: row.value,
+    currency,
+    trade_date: row.session_ymd,
+    source: "live",
+    previous_close: previous,
+    delta_pct: percentChange(row.value, previous),
+    session: row.price_session,
+    traded_at: row.traded_at,
+  };
+}
+
 /** Whether `asOfYmd` is the active session and we should prefer stored live quotes over DB EOD. */
 export function shouldUseLiveEquityQuote(ticker: string, asOfYmd: string, now = new Date()): boolean {
   // The gate reports the ticker whatever it decides: a cached figure that read the stored close
@@ -371,15 +433,21 @@ export function equityDisplaySessionYmd(ticker: string, now = new Date()): strin
 /**
  * Quote-currency price for MTM / marquee: stored live quote during session when requested
  * (after the close, the session's held print until its bar lands — `equityHeldSessionQuote`);
- * otherwise last EOD.
+ * otherwise last EOD. With `offHours`, today's off-hours trade first (`equityOffHoursTodayQuote`).
  */
 export function resolveEquityQuote(
   ticker: string,
   asOfYmd: string,
-  opts?: { preferLive?: boolean; now?: Date }
+  opts?: { preferLive?: boolean; now?: Date; offHours?: boolean }
 ): ResolvedEquityQuote | null {
   const now = opts?.now ?? new Date();
   const preferLive = opts?.preferLive ?? false;
+  // A reader that shows today's price as a holding does (the watchlist, the benchmark row) takes
+  // the off-hours trade when the setting picks it; the Risky Norris proxy stays on official closes.
+  if (preferLive && opts?.offHours && asOfYmd >= equitySessionYmdForTicker(ticker, now)) {
+    const offHours = equityOffHoursTodayQuote(ticker, now);
+    if (offHours) return offHours;
+  }
   const useLive = preferLive && shouldUseLiveEquityQuote(ticker, asOfYmd, now);
 
   if (useLive) {

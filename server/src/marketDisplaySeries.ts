@@ -2,6 +2,7 @@ import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import type { MarketDisplaySeriesRow } from "./marketDisplaySeriesTypes.js";
+import type { OffHoursPriceFlags } from "nw-tracker-contracts/dto/market";
 import { syncWatchlistFromApp } from "./watchlist.js";
 import { RISKY_NORRIS_PROXY_BUCKET } from "./watchlistComposite.js";
 import {
@@ -35,7 +36,7 @@ export type MarketTickerValue = {
   /** Currency `value` is expressed in — the payload's `unit`. */
   currency: string;
   delta_pct: number | null;
-};
+} & OffHoursPriceFlags;
 
 export type MarketTickerEquityRow = {
   ticker: string;
@@ -44,7 +45,7 @@ export type MarketTickerEquityRow = {
   /** Currency `value` is expressed in — the payload's `unit` (a `.SN` ticker is converted too; an index is `none`). */
   currency: string;
   delta_pct: number | null;
-};
+} & OffHoursPriceFlags;
 
 /** A rate pair's chip: quote units per one base unit (EUR/USD: dollars per euro). */
 export type MarketTickerFxPair = {
@@ -85,6 +86,12 @@ export type MarketTickerPayload = {
   marquee_series: MarketDisplaySeriesRow[];
 };
 
+function offHoursFlags(stats: WatchlistRowStats): OffHoursPriceFlags {
+  return stats.price_session != null
+    ? { price_session: stats.price_session, price_traded_at: stats.price_traded_at }
+    : {};
+}
+
 function tickerValue(stats: WatchlistRowStats): MarketTickerValue | null {
   if (stats.value == null || stats.as_of_date == null) return null;
   return {
@@ -92,6 +99,7 @@ function tickerValue(stats: WatchlistRowStats): MarketTickerValue | null {
     value: stats.value,
     currency: stats.value_currency,
     delta_pct: stats.changes?.day_pct ?? null,
+    ...offHoursFlags(stats),
   };
 }
 
@@ -179,6 +187,7 @@ export function getMarketTickerPayloadFromDb(
       value: stats.value,
       currency: stats.value_currency,
       delta_pct: stats.changes?.day_pct ?? null,
+      ...offHoursFlags(stats),
     });
   }
 

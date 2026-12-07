@@ -60,6 +60,8 @@ function cardMetricsEntryFixture(partial?: {
       members: partial?.value?.members ?? partial?.value?.child ?? zero,
       fx_missing: false,
       sync_stale: false,
+      off_hours: false,
+      off_hours_session: null,
     },
     child: cardMetricsVariantFixture(partial?.child),
     parent: cardMetricsVariantFixture(partial?.parent),

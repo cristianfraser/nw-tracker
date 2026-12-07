@@ -5,7 +5,7 @@ describe("X-Live-Inputs", () => {
   it("round-trips what the server writes", () => {
     const header = formatLiveInputs({ tickers: ["VEA", "BTC-USD"], fx: ["USD_CLP"], dimming: true });
     expect(header).toBe("$dimming,$fx,BTC-USD,VEA");
-    expect(parseLiveInputs(header)).toEqual({ tickers: new Set(["BTC-USD", "VEA"]), fx: new Set(["USD_CLP"]), dimming: true });
+    expect(parseLiveInputs(header)).toEqual({ tickers: new Set(["BTC-USD", "VEA"]), fx: new Set(["USD_CLP"]), dimming: true, mode: false });
   });
 
   it("names every live rate by its pair, the dollar first", () => {
@@ -15,9 +15,15 @@ describe("X-Live-Inputs", () => {
     expect(formatLiveInputs({ tickers: [], fx: ["EUR_USD"], dimming: false })).toBe("$fx:EUR_USD");
   });
 
+  it("names the off-hours mode as its own token", () => {
+    const header = formatLiveInputs({ tickers: ["SPY"], fx: [], dimming: false, mode: true });
+    expect(header).toBe("$mode,SPY");
+    expect(parseLiveInputs(header)?.mode).toBe(true);
+  });
+
   it("reads none as no input and no header as unknown", () => {
     expect(formatLiveInputs({ tickers: [], fx: [], dimming: false })).toBe("none");
-    expect(parseLiveInputs("none")).toEqual({ tickers: new Set(), fx: new Set(), dimming: false });
+    expect(parseLiveInputs("none")).toEqual({ tickers: new Set(), fx: new Set(), dimming: false, mode: false });
     expect(parseLiveInputs(null)).toBeNull();
   });
 });

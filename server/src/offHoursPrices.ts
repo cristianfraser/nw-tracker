@@ -16,25 +16,77 @@
  * starts the next calendar day (Sunday night into Monday, Thursday night into Friday); one into
  * a later day (Friday night, the night before a holiday) is not a session.
  */
-import { noteLiveTickerRead } from "./cacheDependencies.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { noteLiveTickerRead, setCacheKeyVariantProvider } from "./cacheDependencies.js";
 import { deploymentProfile } from "./config.js";
+import { db } from "./db.js";
 import { isNyseTradingDay, nextNyseSessionYmd } from "./marketHolidays.js";
-import { nyseWallClock } from "./nyseSession.js";
+import { isNyseRegularSessionOpen, nyseWallClock } from "./nyseSession.js";
 
-export type OffHoursSession = "pre" | "post" | "overnight";
+import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
+
+export type { OffHoursSession };
 /** What a `live_market_quotes` row was traded in. */
 export type PriceSession = "regular" | OffHoursSession;
 
 export const OFF_HOURS_SESSIONS: readonly OffHoursSession[] = ["pre", "post", "overnight"];
 
+/** The stored setting, read once: only {@link setOffHoursPricesSetting} writes it, in this process. */
+let storedSetting: boolean | null = null;
+
+/** A build for the other mode (the warmer's slow lane): the setting it reads instead of the stored one. */
+const modeOverride = new AsyncLocalStorage<boolean>();
+
+/** The stored setting (`display_settings`, migration 422), whatever the deployment. */
+export function storedOffHoursPricesSetting(): boolean {
+  if (storedSetting == null) {
+    const row = db.prepare(`SELECT off_hours_prices FROM display_settings WHERE id = 1`).get() as
+      | { off_hours_prices: number }
+      | undefined;
+    if (!row) throw new Error("display_settings: the settings row is missing (migration 422 seeds it)");
+    storedSetting = row.off_hours_prices === 1;
+  }
+  return storedSetting;
+}
+
 /**
- * Whether today's NYSE prices read the latest off-hours trade. Phase 2 stores it in the unlogged
- * `display_settings` table; until then it is off. The demo is always off.
+ * Whether today's NYSE prices read the latest off-hours trade: the person's setting
+ * (`display_settings`), or the mode a slow-lane build runs in. Always off on the demo.
  */
 export function offHoursPricesEnabled(): boolean {
   if (deploymentProfile().demo) return false;
-  return false;
+  return modeOverride.getStore() ?? storedOffHoursPricesSetting();
 }
+
+/** Store the setting. The caller publishes the switch (`publishLiveInputChange(at, { mode: true })`). */
+export function setOffHoursPricesSetting(enabled: boolean, at: Date = new Date()): void {
+  db.prepare(`UPDATE display_settings SET off_hours_prices = ?, updated_at = ? WHERE id = 1`).run(enabled ? 1 : 0, at.toISOString());
+  storedSetting = enabled;
+}
+
+/** Tests only: forget the memoized setting (a test that writes the row restores it after). */
+export function forgetOffHoursPricesSettingForTest(): void {
+  storedSetting = null;
+}
+
+/** Run `fn` (and its async continuations) as if the setting were `enabled`: the warmer's slow lane builds the mode not selected. */
+export function runInOffHoursMode<T>(enabled: boolean, fn: () => T): T {
+  return modeOverride.run(enabled, fn);
+}
+
+/**
+ * Whether a NYSE stock's today price reads the off-hours trade now: the setting is on and the
+ * regular session (`isNyseRegularSessionOpen`, 09:30–16:05 New York) is closed. While the
+ * session is open both modes read the live regular price, so they share every cache entry.
+ */
+export function offHoursVariantActive(now: Date = new Date()): boolean {
+  return offHoursPricesEnabled() && !isNyseRegularSessionOpen(now);
+}
+
+/** The cache key suffix of the off-hours variant (`cacheKeyVariantSuffix`, cacheDependencies.ts). */
+export const OFF_HOURS_KEY_SUFFIX = "|oh:1";
+
+setCacheKeyVariantProvider(() => (offHoursVariantActive() ? OFF_HOURS_KEY_SUFFIX : ""));
 
 function addDaysYmd(ymd: string, days: number): string {
   const [y, m, d] = ymd.split("-").map(Number);

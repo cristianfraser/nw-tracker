@@ -16,6 +16,7 @@
  */
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { DashboardAccountStats } from "./brokerageAcciones.js";
+import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
 import {
   chartBucketGroupChildren as portfolioStripGroupChildren,
   isNavBucketNode,
@@ -61,6 +62,10 @@ export type NavCardValueDto = {
   fx_missing: boolean;
   /** Every subtree row reads a stale sync source. */
   sync_stale: boolean;
+  /** Some subtree row is priced by an off-hours trade (the off-hours setting). */
+  off_hours: boolean;
+  /** The session of the subtree's most recent off-hours trade; null when `off_hours` is false. */
+  off_hours_session: OffHoursSession | null;
 };
 
 export type NavCardMetricsDto = {
@@ -119,7 +124,7 @@ export type CardMetricsAccountRow = Pick<
   | "prior_year_close"
   | "clp_basis"
 > &
-  Partial<Pick<DashboardAccountStats, "fx_missing" | "sync_stale">>;
+  Partial<Pick<DashboardAccountStats, "fx_missing" | "sync_stale" | "price_session" | "price_traded_at">>;
 
 /** A net-worth bucket slug (`nwBucketSlugs()`). */
 type DashboardNwBucketSlug = string;
@@ -566,7 +571,18 @@ function nodeValue(node: NavTreeNodeDto, input: NavCardMetricsBuildInput): NavCa
     members,
     fx_missing: subtreeRows.some((r) => r.fx_missing === true),
     sync_stale: subtreeRows.length > 0 && subtreeRows.every((r) => r.sync_stale === true),
+    ...offHoursOf(subtreeRows),
   };
+}
+
+/** Whether any row is priced off-hours, and the session of the most recent such trade. */
+function offHoursOf(rows: readonly CardMetricsAccountRow[]): Pick<NavCardValueDto, "off_hours" | "off_hours_session"> {
+  let latest: { session: NonNullable<CardMetricsAccountRow["price_session"]>; at: string } | null = null;
+  for (const r of rows) {
+    if (r.price_session == null || r.price_traded_at == null) continue;
+    if (latest == null || r.price_traded_at > latest.at) latest = { session: r.price_session, at: r.price_traded_at };
+  }
+  return { off_hours: latest != null, off_hours_session: latest?.session ?? null };
 }
 
 /* ----------------------------------- builder -------------------------------------- */

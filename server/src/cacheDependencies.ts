@@ -25,6 +25,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * depends on everything its cached parts read. Nodes are linked, not copied: a part still being
  * built (a promise in flight) adds its reads later and the parent sees them.
  *
+ * The off-hours setting (docs/off-hours-prices-plan.md) is an input too: a NYSE stock's today
+ * price reads it (`noteOffHoursModeRead`, the `$mode` token), and while it would pick the
+ * off-hours price (the regular session closed) the cache keys carry a variant suffix
+ * (`cacheKeyVariantSuffix`), so the two modes are two entries and a switch drops nothing.
+ *
  * A leaf module: the quote readers import it without pulling the cache in.
  */
 export type CacheDepNode = {
@@ -32,16 +37,24 @@ export type CacheDepNode = {
   /** Pair keys of the live rates read (`USD_CLP`, `EUR_USD`). */
   fx: Set<string>;
   syncDimming: boolean;
+  /** Read the off-hours setting (a NYSE stock's today price). */
+  mode: boolean;
   children: Set<CacheDepNode>;
 };
 
 /** What a live-quote poll moved: tickers as stored (upper case) and the pair keys of the rates that moved. */
-export type LiveQuoteMoves = { tickers: ReadonlySet<string>; fx: ReadonlySet<string>; syncDimming?: boolean };
+export type LiveQuoteMoves = {
+  tickers: ReadonlySet<string>;
+  fx: ReadonlySet<string>;
+  syncDimming?: boolean;
+  /** The off-hours setting switched. */
+  mode?: boolean;
+};
 
 const storage = new AsyncLocalStorage<CacheDepNode>();
 
 export function newCacheDepNode(): CacheDepNode {
-  return { tickers: new Set(), fx: new Set(), syncDimming: false, children: new Set() };
+  return { tickers: new Set(), fx: new Set(), syncDimming: false, mode: false, children: new Set() };
 }
 
 /** Run `fn` with `node` collecting the live inputs it reads (async continuations included). */
@@ -68,6 +81,28 @@ export function noteLiveFxRead(pairKey: string): void {
 export function noteSyncDimmingRead(): void {
   const node = storage.getStore();
   if (node) node.syncDimming = true;
+}
+
+/** The build read the off-hours setting (`offHoursPricesEnabled`, through a NYSE stock's today price). */
+export function noteOffHoursModeRead(): void {
+  const node = storage.getStore();
+  if (node) node.mode = true;
+}
+
+let keyVariantProvider: () => string = () => "";
+
+/**
+ * Who decides the cache key variant (`offHoursPrices.ts` registers itself at load): a suffix
+ * appended to the key of every entry a live tick can reach, empty when every mode reads the same
+ * figures. A setting switch then reads other keys instead of dropping entries.
+ */
+export function setCacheKeyVariantProvider(provider: () => string): void {
+  keyVariantProvider = provider;
+}
+
+/** The suffix for keys looked up now (`""`, or `|oh:1` while off-hours prices are selected and the NYSE session is closed). */
+export function cacheKeyVariantSuffix(): string {
+  return keyVariantProvider();
 }
 
 /** Whether `node` (or anything linked under it) read an input `moves` changed. */
@@ -112,6 +147,7 @@ export function cacheDepNodeAffected(
 function directlyAffected(node: CacheDepNode, moves: LiveQuoteMoves): boolean {
   for (const p of node.fx) if (moves.fx.has(p)) return true;
   if (moves.syncDimming && node.syncDimming) return true;
+  if (moves.mode && node.mode) return true;
   for (const t of node.tickers) if (moves.tickers.has(t)) return true;
   return false;
 }
@@ -120,6 +156,7 @@ const EVERY_LIVE_INPUT: LiveQuoteMoves = {
   tickers: { has: () => true } as unknown as ReadonlySet<string>,
   fx: { has: () => true } as unknown as ReadonlySet<string>,
   syncDimming: true,
+  mode: true,
 };
 
 /** Whether `node` (or anything linked under it) read any live input at all. */
@@ -127,14 +164,14 @@ export function cacheDepNodeReadsLiveInput(node: CacheDepNode): boolean {
   return cacheDepNodeAffected(node, EVERY_LIVE_INPUT, new Map());
 }
 
-export type CacheDepLiveInputs = { tickers: Set<string>; fx: Set<string>; syncDimming: boolean };
+export type CacheDepLiveInputs = { tickers: Set<string>; fx: Set<string>; syncDimming: boolean; mode: boolean };
 
 /**
  * Every live input `node` (or anything linked under it) read — what an HTTP response depended on
  * (`liveInputsHeader.ts`), so the client refetches it only when one of them moves.
  */
 export function cacheDepNodeLiveInputs(node: CacheDepNode): CacheDepLiveInputs {
-  const out: CacheDepLiveInputs = { tickers: new Set(), fx: new Set(), syncDimming: false };
+  const out: CacheDepLiveInputs = { tickers: new Set(), fx: new Set(), syncDimming: false, mode: false };
   const seen = new Set<CacheDepNode>();
   const stack = [node];
   while (stack.length > 0) {
@@ -144,6 +181,7 @@ export function cacheDepNodeLiveInputs(node: CacheDepNode): CacheDepLiveInputs {
     for (const t of n.tickers) out.tickers.add(t);
     for (const p of n.fx) out.fx.add(p);
     if (n.syncDimming) out.syncDimming = true;
+    if (n.mode) out.mode = true;
     for (const c of n.children) if (!seen.has(c)) stack.push(c);
   }
   return out;

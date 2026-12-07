@@ -1,4 +1,5 @@
 import { isHomeCurrency } from "./displayUnits.js";
+import type { OffHoursSession } from "./offHoursPrices.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { holdingPriceAt, instrumentNativeValue } from "./holdingPrices.js";
 import {
@@ -42,6 +43,8 @@ import {
  *   stored row's day of a book mark, Chile today for a ledger balance).
  * - `priced_on`: the day its price was observed (`as_of_date` of a market mark, Chile today for
  *   everything else). Information only: no conversion reads it.
+ * - `price_session` / `price_traded_at`: a NYSE stock priced at today's off-hours trade (the
+ *   setting, docs/off-hours-prices-plan.md): its session and trade time; null otherwise.
  */
 export type AccountTodayValue = {
   value_clp: number;
@@ -50,9 +53,18 @@ export type AccountTodayValue = {
   native_value: number;
   native_currency: CurrencyCode;
   side: ValueSide;
+  price_session: OffHoursSession | null;
+  price_traded_at: string | null;
 };
 
-type RawTodayValue = { value: number; currency: CurrencyCode; as_of_date: string; market: boolean };
+type RawTodayValue = {
+  value: number;
+  currency: CurrencyCode;
+  as_of_date: string;
+  market: boolean;
+  price_session?: OffHoursSession;
+  price_traded_at?: string;
+};
 
 const clpRaw = (v: { value_clp: number; as_of_date: string }, market: boolean): RawTodayValue => ({
   value: v.value_clp,
@@ -117,7 +129,16 @@ function rawTodayValue(p: AccountProfile, today: string, now: Date | undefined):
       return clpRaw(clpCashBalanceLive(accountId), false);
     case "stock": {
       const eq = equityTodayNativeValue(accountId, now);
-      if (eq != null) return { value: eq.value, currency: eq.currency, as_of_date: eq.as_of_date, market: true };
+      if (eq != null) {
+        return {
+          value: eq.value,
+          currency: eq.currency,
+          as_of_date: eq.as_of_date,
+          market: true,
+          price_session: eq.price_session,
+          price_traded_at: eq.price_traded_at,
+        };
+      }
       // Sold out after holding shares: 0, as every historical mark of the account reads.
       if (equityChartZeroClpAtYmd(accountId, today)) {
         return { value: 0, currency: "clp", as_of_date: today, market: true };
@@ -227,6 +248,8 @@ function accountTodayValueFor(
       native_value: raw.value,
       native_currency: raw.currency,
       side,
+      price_session: raw.price_session ?? null,
+      price_traded_at: raw.price_traded_at ?? null,
     };
   };
 

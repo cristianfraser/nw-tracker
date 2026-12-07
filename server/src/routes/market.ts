@@ -18,13 +18,16 @@ import {
 } from "../watchlist.js";
 import { parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
-import { ensureCacheFresh } from "../cacheRegistry.js";
+import { ensureCacheFresh, publishLiveInputChange } from "../cacheRegistry.js";
 import {
   fxBidAskUpsertSchema,
   fxUpsertSchema,
   watchlistAddSchema,
   watchlistRowPatchSchema,
 } from "nw-tracker-contracts/requests/market";
+import { offHoursPricesSettingSchema } from "nw-tracker-contracts/requests/settings";
+import { offHoursPricesEnabled, setOffHoursPricesSetting } from "../offHoursPrices.js";
+import { deploymentProfile } from "../config.js";
 import { requestDisplayUnit } from "../displayUnits.js";
 
 /**
@@ -102,6 +105,27 @@ app.get("/api/live-quotes/stamp", (req, res) => {
     client_build: servedClientBuildId(),
   });
 });
+
+// The off-hours prices setting (docs/off-hours-prices-plan.md): whether NYSE stocks read their
+// latest pre-market, post-market or overnight trade while the regular session is closed.
+// `available` is false on the demo, which always reads the official close (and refuses the PUT).
+app.get("/api/settings/off-hours-prices", (_req, res) => {
+  res.json({ enabled: offHoursPricesEnabled(), available: !deploymentProfile().demo });
+});
+
+// A switch drops nothing: the cache keys carry the mode (`cacheKeyVariantSuffix`), and the
+// published `mode` move refetches what read it in every tab.
+app.put("/api/settings/off-hours-prices", writeHandler((req, res) => {
+  if (deploymentProfile().demo) {
+    res.status(403).json({ error: "demo_read_only" });
+    return;
+  }
+  const { enabled } = parseBody(offHoursPricesSettingSchema, req);
+  const now = new Date();
+  setOffHoursPricesSetting(enabled, now);
+  publishLiveInputChange(now.toISOString(), { mode: true });
+  res.json({ enabled: offHoursPricesEnabled(), available: !deploymentProfile().demo });
+}));
 
 // `?unit=<core currency>` returns values and changes in that unit (the app's display unit); default CLP.
 app.get("/api/market-ticker", (req, res) => {

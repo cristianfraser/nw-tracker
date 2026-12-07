@@ -27,6 +27,8 @@ export type LiveQuoteMoveSet = {
   dimming: boolean;
   /** The database took a logged write (`cacheRegistry.ts` applied the change log). */
   data: boolean;
+  /** The off-hours setting switched (`PUT /api/settings/off-hours-prices`). */
+  mode: boolean;
 };
 
 export type LiveQuoteMove = {
@@ -35,6 +37,7 @@ export type LiveQuoteMove = {
   dimming?: boolean;
   all?: boolean;
   data?: boolean;
+  mode?: boolean;
 };
 
 type LogEntry = { at: string; move: LiveQuoteMove };
@@ -72,11 +75,11 @@ export function liveQuotesStamp(): string | null {
 /** What moved after `since` (a stamp the client saw), or null when nothing did. */
 export function liveQuoteMovesSince(since: string | null | undefined): LiveQuoteMoveSet | null {
   if (since == null || since === "" || since < knownSince) {
-    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true };
+    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true, mode: true };
   }
   const tickers = new Set<string>();
   const fx = new Set<string>();
-  const set: LiveQuoteMoveSet = { all: false, tickers: [], fx: [], dimming: false, data: false };
+  const set: LiveQuoteMoveSet = { all: false, tickers: [], fx: [], dimming: false, data: false, mode: false };
   let any = false;
   for (const { at, move } of log) {
     if (at <= since) continue;
@@ -85,6 +88,7 @@ export function liveQuoteMovesSince(since: string | null | undefined): LiveQuote
     for (const p of move.fx ?? []) fx.add(p);
     if (move.dimming) set.dimming = true;
     if (move.data) set.data = true;
+    if (move.mode) set.mode = true;
     for (const t of move.tickers ?? []) tickers.add(t.toUpperCase());
   }
   if (!any) return null;

@@ -33,6 +33,7 @@ describe("liveQuotesStamp", () => {
       fx: ["USD_CLP", "EUR_USD"],
       dimming: true,
       data: false,
+      mode: false,
     });
     expect(liveQuoteMovesSince("2026-11-04T13:30:15.000Z")).toBeNull();
   });
@@ -58,7 +59,7 @@ describe("liveQuotesStamp", () => {
   it("passes on a data write beside the prices that moved", () => {
     noteLiveQuotesChanged("2026-11-04T13:30:00.000Z", { tickers: ["SPY"] });
     noteLiveQuotesChanged("2026-11-04T13:30:05.000Z", { data: true });
-    expect(liveQuoteMovesSince(BOOT)).toEqual({ all: false, tickers: ["SPY"], fx: [], dimming: false, data: true });
+    expect(liveQuoteMovesSince(BOOT)).toEqual({ all: false, tickers: ["SPY"], fx: [], dimming: false, data: true, mode: false });
     expect(liveQuoteMovesSince("2026-11-04T13:30:00.000Z")?.data).toBe(true);
     expect(liveQuotesStamp()).toBe("2026-11-04T13:30:05.000Z");
   });

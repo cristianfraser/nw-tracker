@@ -1,3 +1,4 @@
+import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
 /**
  * The pesos the structural rules read whatever the display unit — which accounts were liquidated,
  * which value-map tiles are hidden and their order, whether a unit could not convert a row — so
@@ -72,6 +73,10 @@ export interface DashboardAccountStats {
   } | null;
   /** True when any linked global sync source is currently stale. */
   sync_stale: boolean;
+  /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */
+  price_session?: OffHoursSession;
+  /** The off-hours trade's time (ISO), with `price_session`. */
+  price_traded_at?: string;
   /** Flow-adjusted period returns in the unit (ratios, compounded daily). */
   pct_day?: number | null;
   pct_month?: number | null;

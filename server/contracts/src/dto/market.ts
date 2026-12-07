@@ -1,5 +1,15 @@
 import type { FxCoverage, DisplayUnitCode } from "./core.js";
 
+/** The US session an off-hours trade was made in (the off-hours prices setting). */
+export type OffHoursSession = "pre" | "post" | "overnight";
+
+/** Set on a figure priced by an off-hours trade; both absent on an official price. */
+export interface OffHoursPriceFlags {
+  price_session?: OffHoursSession;
+  /** The off-hours trade's time (ISO), with `price_session`. */
+  price_traded_at?: string;
+}
+
 /**
  * `GET /api/market-series?unit=` — sparse observations per field (no cross-series forward-fill).
  * The rate fields are facts in their own quote; `equity` / `fund_unit` are in the response's
@@ -130,7 +140,7 @@ export interface WatchlistChanges {
   y10_pct: number | null;
 }
 
-export interface WatchlistCompositeHoldingRow {
+export interface WatchlistCompositeHoldingRow extends OffHoursPriceFlags {
   ticker: string;
   weight: number;
   value: number | null;
@@ -140,7 +150,7 @@ export interface WatchlistCompositeHoldingRow {
   changes: WatchlistChanges | null;
 }
 
-export interface WatchlistRow extends MarketDisplaySeriesRow {
+export interface WatchlistRow extends MarketDisplaySeriesRow, OffHoursPriceFlags {
   value: number | null;
   /**
    * Currency `value` is expressed in — the requested display unit, except the fx rate row
@@ -171,7 +181,7 @@ export interface WatchlistResponse {
 }
 
 /** One marquee chip: the series' latest value in the payload's `unit` and its day change. */
-export interface MarketTickerValue {
+export interface MarketTickerValue extends OffHoursPriceFlags {
   day: string;
   value: number;
   currency: DisplayUnitCode | "none";
@@ -205,6 +215,8 @@ export interface MarketTickerResponse {
     /** Currency `value` is expressed in — the payload's `unit`; `none` for an index (points). */
     currency: DisplayUnitCode | "none";
     delta_pct: number | null;
+    price_session?: OffHoursSession;
+    price_traded_at?: string;
   }[];
   marquee_series?: MarketDisplaySeriesRow[];
 }

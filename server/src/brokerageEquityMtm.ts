@@ -1,4 +1,5 @@
 import { historyTierMemo } from "./cacheRegistry.js";
+import type { OffHoursSession } from "./offHoursPrices.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { monthEndsBetweenInclusive } from "./calendarMonth.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS, brokerageShareUnitsThroughDate } from "./brokerageFlowMovement.js";
@@ -139,14 +140,20 @@ function computeEquityMtmClpUncached(
 
 /**
  * Today's value of an equity position in its quote currency: the shares held today × today's
- * price (`holdingPriceAt`: live in session, the held print after the close, the display
- * session's bar, the newest bar). A position emptied after holding shares is 0, read from the
+ * price (`holdingPriceAt`: the off-hours trade when the setting picks it, flagged with its session,
+ * live in session, the held print after the close, the display session's bar, the newest bar). A position emptied after holding shares is 0, read from the
  * shares alone — no quote is read, so a sold-out position records no live dependency.
  */
 export function equityTodayNativeValue(
   accountId: number,
   now: Date = new Date()
-): { value: number; currency: CurrencyCode; as_of_date: string } | null {
+): {
+  value: number;
+  currency: CurrencyCode;
+  as_of_date: string;
+  price_session?: OffHoursSession;
+  price_traded_at?: string;
+} | null {
   if (!accountUsesEquityMtm(accountId)) return null;
   const ticker = requireEquityTicker(accountId);
   const quote = equityQuoteCurrency(ticker);
@@ -159,7 +166,10 @@ export function equityTodayNativeValue(
   const px = holdingPriceAt({ kind: "stock", ticker, quote }, today, { now });
   if (!px) return null;
   const value = units * px.price;
-  return Number.isFinite(value) ? { value, currency: px.currency, as_of_date: px.as_of } : null;
+  if (!Number.isFinite(value)) return null;
+  return px.session
+    ? { value, currency: px.currency, as_of_date: px.as_of, price_session: px.session, price_traded_at: px.traded_at }
+    : { value, currency: px.currency, as_of_date: px.as_of };
 }
 
 /** 0 on the display session for a position emptied after holding shares, else no mark. */

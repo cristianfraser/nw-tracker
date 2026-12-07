@@ -3,6 +3,7 @@ import { noteAggregationCacheLookup } from "./requestCacheStats.js";
 import {
   cacheDepNodeAffected,
   cacheDepNodeLiveInputs,
+  cacheKeyVariantSuffix,
   cacheDepNodeReadsLiveInput,
   linkCacheDepNode,
   newCacheDepNode,
@@ -385,9 +386,12 @@ export function clearAggregationCache(): void {
  * rejects evicts its own entry, so the next lookup retries instead of replaying the error. A
  * build that throws caches nothing.
  */
-export function getAggregationCached<T>(key: string, build: () => T): T {
-  const [name, family] = familyOfKey(key);
+export function getAggregationCached<T>(baseKey: string, build: () => T): T {
+  const [name, family] = familyOfKey(baseKey);
   if (family.bypassInTransaction && lookupInTransaction()) return build();
+  // An entry a live tick can reach may read a NYSE today price, which the off-hours setting
+  // changes while the regular session is closed: each mode its own entry (`cacheKeyVariantSuffix`).
+  const key = family.liveTick === "affected" ? baseKey + cacheKeyVariantSuffix() : baseKey;
   ensureCacheFresh();
   const hit = cache.get(key);
   if (hit) {
@@ -435,11 +439,13 @@ export const WARM_IN_PIECES_ATTEMPTS = 3;
  * Returns whether `key` is cached afterwards by this call or an earlier one.
  */
 export async function warmAggregationInPieces<T>(
-  key: string,
+  baseKey: string,
   build: () => Promise<T>,
   refresh?: () => void
 ): Promise<boolean> {
-  const [name, family] = familyOfKey(key);
+  const [name, family] = familyOfKey(baseKey);
+  // The variant is the one at the start: a build that spans a session boundary stores under it.
+  const key = family.liveTick === "affected" ? baseKey + cacheKeyVariantSuffix() : baseKey;
   if (dbInTransaction()) throw new Error(`cache: ${key} warmed in pieces inside a transaction`);
   refresh?.();
   ensureCacheFresh();
@@ -510,9 +516,10 @@ let liveTier: { minute: number; maps: Map<string, Map<unknown, LiveTierEntry>> }
  * `build()` memoized in the live tier under (`name`, `key`). The entry keeps the live inputs its
  * build read and passes them on to whatever is built around a later hit, like a cache entry.
  */
-export function liveTierCached<K, V>(name: string, key: K, build: () => V): V {
+export function liveTierCached<K, V>(baseName: string, key: K, build: () => V): V {
   if (dbInTransaction()) return build();
   ensureCacheFresh();
+  const name = baseName + cacheKeyVariantSuffix();
   const minute = Math.floor(Date.now() / 60_000);
   if (liveTier.minute !== minute) liveTier = { minute, maps: new Map() };
   let map = liveTier.maps.get(name);
@@ -628,7 +635,8 @@ function dropLiveTickAffected(moves: LiveQuoteMoves): void {
 export type LiveInputChange =
   | { all: true }
   | { tickers: readonly string[]; fx: readonly string[] }
-  | { dimming: true };
+  | { dimming: true }
+  | { mode: true };
 
 /**
  * A live input moved at `at` (ISO): publish it for the client's stamp (`liveQuotesStamp.ts`) and
@@ -638,6 +646,11 @@ export function publishLiveInputChange(at: string, change: LiveInputChange): voi
   if ("all" in change) {
     noteLiveQuotesChanged(at, { all: true });
     invalidateMarketDataAggregations("live_tail");
+  } else if ("mode" in change) {
+    // The off-hours setting switched: the cache keys move with it (`cacheKeyVariantSuffix`), so
+    // nothing is dropped; tabs refetch what read it (`$mode`).
+    noteLiveQuotesChanged(at, { mode: true });
+    liveTier.maps.clear();
   } else if ("dimming" in change) {
     noteLiveQuotesChanged(at, { dimming: true });
     invalidateMarketDataAggregations("live_tail", { tickers: new Set(), fx: new Set(), syncDimming: true });
@@ -646,6 +659,22 @@ export function publishLiveInputChange(at: string, change: LiveInputChange): voi
     noteLiveQuotesChanged(at, { tickers, fx: change.fx });
     invalidateMarketDataAggregations("live_tail", { tickers: new Set(tickers), fx: new Set(change.fx) });
   }
+}
+
+/**
+ * Entries whose key ends in `suffix` (a cache key variant no longer looked up: the off-hours
+ * variant once the NYSE regular session opens) are dropped; returns how many.
+ */
+export function dropKeyVariant(suffix: string): number {
+  if (suffix === "") throw new Error("dropKeyVariant: empty suffix");
+  let n = 0;
+  for (const key of [...cache.keys()]) {
+    if (key.endsWith(suffix)) {
+      cache.delete(key);
+      n += 1;
+    }
+  }
+  return n;
 }
 
 /** @internal Test hook: whether `key` is cached (after applying what the log reports). */

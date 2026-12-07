@@ -1,6 +1,7 @@
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { AccountPositionSnapshot, FxConversionWarning, DisplayUnitCode } from "./core.js";
 import type { CcFacturadoBarSegments } from "./creditCard.js";
+import type { OffHoursSession } from "./market.js";
 
 /**
  * One dashboard account row. Every money field is in the payload's `unit` (the request's display
@@ -45,6 +46,10 @@ export interface DashboardAccountRow {
   exclude_from_group_totals?: number;
   /** True when any linked global sync source is currently stale. */
   sync_stale?: boolean;
+  /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */
+  price_session?: OffHoursSession;
+  /** The off-hours trade's time (ISO), with `price_session`. */
+  price_traded_at?: string;
   /** Flow-adjusted period returns in the unit (server-computed ratios, compounded daily). */
   pct_day?: number | null;
   pct_month?: number | null;
@@ -126,6 +131,10 @@ export interface NavCardValueDto {
   members: number | null;
   fx_missing: boolean;
   sync_stale: boolean;
+  /** Some subtree row is priced by an off-hours trade (the off-hours setting). */
+  off_hours: boolean;
+  /** The session of the subtree's most recent off-hours trade; null when `off_hours` is false. */
+  off_hours_session: OffHoursSession | null;
 }
 
 /**

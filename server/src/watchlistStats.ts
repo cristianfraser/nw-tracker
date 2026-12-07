@@ -6,6 +6,8 @@ import {
 import { displayDayPct, equityTickerDayCalendar, type TickerDayCalendar } from "./tickerDayDisplay.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import type { OffHoursSession } from "./offHoursPrices.js";
+import { nyseWallClock } from "./nyseSession.js";
 import {
   equityCloseEod,
   equityMarketKind,
@@ -71,6 +73,10 @@ export type WatchlistRowStats = {
   value_currency: string;
   as_of_date: string | null;
   changes: WatchlistChanges | null;
+  /** Set when `value` is an off-hours trade (the off-hours setting, a NYSE stock); absent otherwise. */
+  price_session?: OffHoursSession;
+  /** The off-hours trade's time (ISO), with `price_session`. */
+  price_traded_at?: string;
 };
 
 /** A series value and the calendar day whose fx converts it. */
@@ -87,6 +93,8 @@ type NativeRowStats = {
   /** Calendar for the closed-day hard 0 (`displayDayPct`); null = the real change always. */
   day_calendar: TickerDayCalendar | null;
   anchors: Record<WatchlistAnchorKey, DatedValue>;
+  /** An off-hours trade: its session and time. Its day change is always the real one. */
+  off_hours?: { session: OffHoursSession; traded_at: string };
 };
 
 function percentChange(live: number, prior: number | null | undefined): number | null {
@@ -176,13 +184,21 @@ function toDisplayUnit(
   const realDayPct = percentChange(value, convert(native.day_prior));
   const pctVs = (key: WatchlistAnchorKey): number | null => percentChange(value, convert(native.anchors[key]));
 
+  // An off-hours trade moves on a day the instrument's calendar calls closed (a weekend's
+  // overnight session, a pre-market before a holiday's next session): its change is the real one.
+  const dayPct =
+    native.day_calendar != null && native.off_hours == null
+      ? displayDayPct(native.day_calendar, today, realDayPct)
+      : realDayPct;
   return {
     value,
     value_currency: valueCurrency,
     as_of_date: native.as_of_date,
+    ...(native.off_hours != null
+      ? { price_session: native.off_hours.session, price_traded_at: native.off_hours.traded_at }
+      : {}),
     changes: {
-      day_pct:
-        native.day_calendar != null ? displayDayPct(native.day_calendar, today, realDayPct) : realDayPct,
+      day_pct: dayPct,
       week_pct: pctVs("week"),
       mtd_pct: pctVs("mtd"),
       mom_pct: pctVs("mom"),
@@ -215,10 +231,16 @@ function weekAnchorYmd(kind: EquityMarketKind, asOf: string): string | null {
 
 function nativeForEquity(row: MarketDisplaySeriesRow, today: string, now: Date): NativeRowStats | null {
   const ticker = row.series_key!.trim().toUpperCase();
-  const q = resolveEquityQuote(ticker, equitySessionYmdForTicker(ticker, now), { preferLive: true, now });
+  const q = resolveEquityQuote(ticker, equitySessionYmdForTicker(ticker, now), {
+    preferLive: true,
+    now,
+    offHours: true,
+  });
   if (q == null || !Number.isFinite(q.price) || q.price <= 0) return null;
 
-  const asOf = q.trade_date;
+  // An off-hours trade is dated the New York day it was made (an overnight trade's session is the
+  // next trading day, which may not have started on the Chile calendar).
+  const asOf = q.session != null && q.traded_at != null ? nyseWallClock(new Date(q.traded_at)).ymd : q.trade_date;
   const weekYmd = weekAnchorYmd(equityMarketKind(ticker), asOf);
   return {
     quote_currency: marketQuoteCurrency(ticker),
@@ -227,6 +249,7 @@ function nativeForEquity(row: MarketDisplaySeriesRow, today: string, now: Date):
     day_prior: { value: q.previous_close, ymd: chileCalendarAddDays(asOf, -1) },
     day_calendar: equityTickerDayCalendar(ticker),
     anchors: datedAnchors(watchlistAnchorYmds(today, asOf, weekYmd), (ymd) => equityCloseEod(ticker, ymd)),
+    ...(q.session != null && q.traded_at != null ? { off_hours: { session: q.session, traded_at: q.traded_at } } : {}),
   };
 }
 

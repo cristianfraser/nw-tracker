@@ -33,6 +33,8 @@ export function navCardMetricsFixture(
         members,
         fx_missing: s.fx_missing ?? false,
         sync_stale: s.sync_stale ?? false,
+        off_hours: false,
+        off_hours_session: null,
       };
     }
     out[slug] = { ...base, ...extra[slug] };

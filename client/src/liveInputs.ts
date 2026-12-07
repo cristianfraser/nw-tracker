@@ -51,5 +51,6 @@ export function queryReadsMovedPrice(data: unknown, moves: LiveQuoteMoves): bool
   if (inputs == null) return true;
   if (moves.fx.some((pair) => inputs.fx.has(pair))) return true;
   if (moves.dimming && inputs.dimming) return true;
+  if (moves.mode && inputs.mode) return true;
   return moves.tickers.some((t) => inputs.tickers.has(t.toUpperCase()));
 }

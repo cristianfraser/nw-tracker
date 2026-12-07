@@ -555,6 +555,9 @@ function buildDashboardAccountRowFor(
     position,
     // Placeholder: the listing sets it (see buildDashboardAccountRowsInner).
     sync_stale: false,
+    ...(v?.price_session != null && v.price_traded_at != null
+      ? { price_session: v.price_session, price_traded_at: v.price_traded_at }
+      : {}),
     // What the row is (Rentabilidad, a property's loan): the client picks these (F12).
     has_period_returns: isInvestmentPerformanceAccount(a.id),
     loan_account_id: isPropertyKind(kindSlug) ? loanAccountIdOfProperty(a.id) : null,

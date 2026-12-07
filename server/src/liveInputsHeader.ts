@@ -32,6 +32,11 @@ export function liveInputsMiddleware(): RequestHandler {
   };
 }
 
-export function formatLiveInputs(inputs: { tickers: Iterable<string>; fx: Iterable<string>; syncDimming: boolean }): string {
-  return formatLiveInputsHeader({ tickers: inputs.tickers, fx: inputs.fx, dimming: inputs.syncDimming });
+export function formatLiveInputs(inputs: {
+  tickers: Iterable<string>;
+  fx: Iterable<string>;
+  syncDimming: boolean;
+  mode?: boolean;
+}): string {
+  return formatLiveInputsHeader({ tickers: inputs.tickers, fx: inputs.fx, dimming: inputs.syncDimming, mode: inputs.mode });
 }

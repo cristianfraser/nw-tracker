@@ -23,7 +23,10 @@ import {
   equitySessionYmdForTicker,
   getLiveEquityQuoteFromDb,
   shouldUseLiveEquityQuote,
+  equityOffHoursTodayQuote,
 } from "./equityQuote.js";
+import { nyseWallClock } from "./nyseSession.js";
+import type { OffHoursSession } from "./offHoursPrices.js";
 import { fundSeriesKeyForAccount } from "./accountFundSeriesKey.js";
 import { optionContractsThroughDate } from "./optionPosition.js";
 import { holdingPriceAt } from "./holdingPrices.js";
@@ -62,6 +65,9 @@ export type AccountPositionMeta = {
   mark_value_clp?: number | null;
   mark_as_of?: string | null;
   mark_unit_price_clp?: number | null;
+  /** Set when a stock's mark is today's off-hours trade (docs/off-hours-prices-plan.md), with the trade time. */
+  price_session?: OffHoursSession;
+  price_traded_at?: string;
 };
 
 function fintualCertPositionMeta(
@@ -162,7 +168,19 @@ export function equityBrokeragePositionMeta(
   let close: number | null = null;
   let markDate = asOfYmd;
 
-  if (useLive) {
+  // Today's off-hours trade when the setting picks it (`equityOffHoursTodayQuote`), dated the New
+  // York day it traded and flagged with its session.
+  if (asOfYmd === today) {
+    const oh = equityOffHoursTodayQuote(ticker, now);
+    if (oh) {
+      close = oh.price;
+      markDate = nyseWallClock(new Date(oh.traded_at)).ymd;
+      out.price_session = oh.session;
+      out.price_traded_at = oh.traded_at;
+    }
+  }
+
+  if (close == null && useLive) {
     const live = getLiveEquityQuoteFromDb(ticker);
     if (live) {
       close = live.price;
