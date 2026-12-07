@@ -11,22 +11,31 @@
  * | 1     | id (symbol)   | string                                                     |
  * | 2     | price         | float32                                                    |
  * | 3     | time          | sint64, epoch ms (zigzag)                                  |
- * | 7     | marketHours   | enum, plain varint: 0 pre, 1 regular, 2 post, 3 extended   |
+ * | 7     | marketHours   | enum, plain varint: 0 pre, 1 regular, 2 post, 3 extended,  |
+ * |       |               | 4 overnight (first seen 2026-12-06, the first overnight)   |
  * | 12    | change        | float32, vs the previous close                             |
  * | 27    | priceHint     | sint64 (zigzag), decimals the price is quoted in           |
  *
  * The enums (6 quote type, 7 market hours) are plain varints — read as zigzag they come out
  * negative. The price is a float32 (SPY 767.49 arrives as 767.48999…), so it is rounded to its
  * `priceHint`; the stream sends no previous close for equities, so it is `price − change`.
+ *
+ * Field 7 alone does not say when a price traded: an absent field reads as 0 (`pre`, the protobuf
+ * default), and a subscribe snapshot replays an old print with its old code (AAPL replayed
+ * Friday's 16:00 close as `regular` on Sunday night). Readers check the tick's own time against
+ * the session clock. A code the table does not list is `unknown`, with its number in
+ * `marketHoursCode`: the stream drops it and reports the code once.
  */
 
-export type YahooMarketHours = "pre" | "regular" | "post" | "extended";
+export type YahooMarketHours = "pre" | "regular" | "post" | "extended" | "overnight" | "unknown";
 
 export type YahooPricingTick = {
   symbol: string;
   price: number;
   timeMs: number;
   marketHours: YahooMarketHours;
+  /** Field 7 as sent; null when the frame left it out (read as 0, `pre`). */
+  marketHoursCode: number | null;
   /** `price − change`, rounded like the price; null when the frame carries no change. */
   previousClose: number | null;
 };
@@ -36,6 +45,7 @@ const MARKET_HOURS: Record<number, YahooMarketHours> = {
   1: "regular",
   2: "post",
   3: "extended",
+  4: "overnight",
 };
 
 const WIRE_VARINT = 0;
@@ -130,7 +140,8 @@ export function decodeYahooPricingData(buf: Buffer): YahooPricingTick {
     symbol: f.id.toUpperCase(),
     price,
     timeMs: Number(f.time),
-    marketHours: MARKET_HOURS[f.marketHours ?? 0] ?? "extended",
+    marketHours: MARKET_HOURS[f.marketHours ?? 0] ?? "unknown",
+    marketHoursCode: f.marketHours ?? null,
     previousClose: previousClose != null && previousClose > 0 ? previousClose : null,
   };
 }

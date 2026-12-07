@@ -48,6 +48,7 @@ export const VITEST_INSTRUMENTS: Readonly<Record<string, Partial<InstrumentFacts
   "DX-Y.NYB": { quote_currency: null, market_kind: "nyse", instrument_type: "INDEX", display_symbol: "DX-Y" },
   // US-listed dollar lines (synthetic suites' tickers and a few real ones the suites hold).
   VITEST: {},
+  VTOFFH: {},
   SPY_TEST_DELTA: {},
   VTSPLITX: {},
   VTSPLITM: {},

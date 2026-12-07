@@ -59,6 +59,7 @@ describe("decodeYahooPricingData", () => {
       price: 767.49,
       timeMs: Number(T),
       marketHours: "regular",
+      marketHoursCode: 1,
       previousClose: 754.35,
     });
   });
@@ -75,6 +76,7 @@ describe("decodeYahooPricingData", () => {
     const tick = decodeYahooPricingData(Buffer.from([...str(1, "vea"), ...f32(2, 70.73), ...sint(3, T)]));
     expect(tick.symbol).toBe("VEA");
     expect(tick.marketHours).toBe("pre");
+    expect(tick.marketHoursCode).toBeNull();
     expect(tick.previousClose).toBeNull();
   });
 
@@ -83,6 +85,22 @@ describe("decodeYahooPricingData", () => {
       Buffer.from([...str(1, "SPY"), ...f32(2, 767), ...sint(3, T), ...enumField(7, 2), ...sint(27, 2n)])
     );
     expect(tick.marketHours).toBe("post");
+  });
+
+  it("reads code 4 as overnight (the first overnight session, 2026-12-06)", () => {
+    const tick = decodeYahooPricingData(
+      Buffer.from([...str(1, "SPY"), ...f32(2, 726.78), ...sint(3, T), ...enumField(7, 4), ...sint(27, 2n)])
+    );
+    expect(tick.marketHours).toBe("overnight");
+    expect(tick.marketHoursCode).toBe(4);
+  });
+
+  it("names a code it does not know unknown, keeping the code", () => {
+    const tick = decodeYahooPricingData(
+      Buffer.from([...str(1, "SPY"), ...f32(2, 726.78), ...sint(3, T), ...enumField(7, 9), ...sint(27, 2n)])
+    );
+    expect(tick.marketHours).toBe("unknown");
+    expect(tick.marketHoursCode).toBe(9);
   });
 
   it("skips unknown fields of every wire type", () => {

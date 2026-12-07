@@ -223,6 +223,18 @@ export function priorNyseSessionYmd(ymd: string, maxSteps = 14): string | null {
   return null;
 }
 
+/** Next NYSE session date strictly after `ymd` (the trade date an overnight session counts toward). */
+export function nextNyseSessionYmd(ymd: string, maxSteps = 14): string | null {
+  let cur = ymd;
+  for (let i = 0; i < maxSteps; i++) {
+    const [y, m, d] = cur.split("-").map(Number);
+    const dt = new Date(Date.UTC(y!, m! - 1, d! + 1));
+    cur = dt.toISOString().slice(0, 10);
+    if (isNyseTradingDay(cur)) return cur;
+  }
+  return null;
+}
+
 /** NYSE session `sessions` trading days strictly before `fromYmd` (e.g. 5 ≈ one week). */
 export function nyseSessionsBack(fromYmd: string, sessions: number): string | null {
   let cur = fromYmd;

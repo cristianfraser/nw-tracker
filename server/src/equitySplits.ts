@@ -255,7 +255,7 @@ function rescalePricesBefore(split: EquitySplit): RecordEquitySplitResult["resca
     (db
       .prepare(
         `SELECT value AS close FROM live_market_quotes WHERE UPPER(symbol) = UPPER(?) AND kind = 'equity'
-           AND session_ymd >= ? ORDER BY fetched_at DESC LIMIT 1`
+           AND price_session = 'regular' AND session_ymd >= ? ORDER BY fetched_at DESC LIMIT 1`
       )
       .get(t, split.ex_date) as { close: number } | undefined)?.close ??
     null;

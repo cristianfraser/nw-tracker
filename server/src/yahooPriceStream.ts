@@ -9,21 +9,26 @@
  * for 30–60 s (random, so holdings drift apart), so each flash is a real move at its own moment. Writes go through `writeStreamQuotes`,
  * the poll's own rows, stamp and scoped invalidation.
  *
- * Only regular-session prices inside the app's own gates are kept (NYSE / Santiago session,
- * crypto always, an exchange rate while its fx day is open); pre- and post-market prints are dropped,
- * so the post-close held print and the fx day end keep their poll-based rules. A symbol with a
+ * Only regular-session prices inside the app's own gates are kept as live prices (NYSE / Santiago
+ * session, crypto always, an exchange rate while its fx day is open), so the post-close held print
+ * and the fx day end keep their poll-based rules. With the off-hours setting on, a NYSE stock's
+ * pre-market, post-market and overnight trades are kept apart (`offHoursStreamTick`): their own
+ * pending and written state, their own rows (`writeStreamOffHoursQuotes`), and they never cover a
+ * symbol, so the poll keeps re-reading the official close. With it off they are dropped. A symbol with a
  * kept tick in the last {@link STREAM_COVER_MS} is "covered": the poll does not fetch it
  * (`liveStreamCoverage`), and its row is re-stamped so readers never see it stale. Anything
  * uncovered — a disconnected stream, a quiet symbol, a closed market — is the poll's.
  *
  * The browser never talks to Yahoo. The hosted demo connects only while a visitor is browsing.
  */
+import { insertAppMessage } from "./appMessages.js";
 import { demoMarketAwake, onDemoMarketWake } from "./demoMarketActivity.js";
 import { equityMarketKind, isEquityRegularSessionOpen } from "./equityQuote.js";
 import { yahooBarYmdFromUnix } from "./equityYahooEod.js";
 import { liveFxPairForYahooSymbol, liveFxPairs, shouldUseLivePairQuote } from "./fxLive.js";
 import { liveQuotesFlushGapMs, liveQuotesStreamEnabled, liveQuotesStreamUrl } from "./liveMarketQuotesConfig.js";
-import { writeStreamQuotes } from "./liveMarketQuotesSync.js";
+import { writeStreamOffHoursQuotes, writeStreamQuotes, type StreamOffHoursQuote } from "./liveMarketQuotesSync.js";
+import { nyseOffHoursSessionAt, offHoursPricesEnabled, type OffHoursSession } from "./offHoursPrices.js";
 import { nextUnitDueAtMs, pickNextFlush, type StreamPrice, type WrittenPrice } from "./liveQuotesFlushPolicy.js";
 import { listWatchlistEquitySeriesKeys } from "./watchlist.js";
 import { listCompositeConstituentTickers, RISKY_NORRIS_PROXY_BUCKET } from "./watchlistComposite.js";
@@ -56,6 +61,16 @@ const lastKeptAtMs = new Map<string, number>();
 const written = new Map<string, WrittenPrice>();
 const unitDueAtMs = new Map<string, number>();
 let lastChangeWriteAtMs: number | null = null;
+/** Off-hours trades (setting on): kept apart from the regular state above, one unit per symbol. */
+const offHoursPending = new Map<string, StreamOffHoursQuote>();
+const offHoursWritten = new Map<string, WrittenPrice>();
+const offHoursUnitDueAtMs = new Map<string, number>();
+const NO_UNITS = new Map<string, string>();
+const NOTHING_COVERED = new Set<string>();
+/** Field 7 codes not in the decoder's table, reported once per process. */
+const reportedUnknownCodes = new Set<number>();
+/** An off-hours tick stamped this far past the clock is not a trade yet. */
+const OFF_HOURS_CLOCK_SKEW_MS = 60_000;
 
 /**
  * Whether a streamed tick is a live price the app reads now: a regular-session print of the
@@ -74,6 +89,44 @@ export function streamTickInSession(tick: YahooPricingTick, now: Date): boolean 
     yahooBarYmdFromUnix(tick.symbol, Math.floor(tick.timeMs / 1000)) ===
     yahooBarYmdFromUnix(tick.symbol, Math.floor(now.getTime() / 1000))
   );
+}
+
+/**
+ * The off-hours session of a streamed NYSE trade, or null. Field 7 alone is not trusted (an
+ * absent field reads as `pre`, a subscribe snapshot replays an old print with its old code): the
+ * code must name the session the tick's own time falls in (`nyseOffHoursSessionAt`). The setting
+ * is passed in, read by the caller at call time.
+ */
+export function offHoursStreamTick(
+  tick: YahooPricingTick,
+  now: Date,
+  enabled: boolean
+): { session: OffHoursSession; sessionYmd: string } | null {
+  if (!enabled) return null;
+  if (tick.marketHours !== "pre" && tick.marketHours !== "post" && tick.marketHours !== "overnight") return null;
+  if (liveFxPairForYahooSymbol(tick.symbol) != null || equityMarketKind(tick.symbol) !== "nyse") return null;
+  if (tick.timeMs > now.getTime() + OFF_HOURS_CLOCK_SKEW_MS) return null;
+  const window = nyseOffHoursSessionAt(new Date(tick.timeMs));
+  if (window == null || window.session !== tick.marketHours) return null;
+  return window;
+}
+
+/** One keyless notification per unknown field 7 code per process; the tick is dropped. */
+function reportUnknownMarketHoursCode(tick: YahooPricingTick): void {
+  const code = tick.marketHoursCode;
+  if (code == null || reportedUnknownCodes.has(code)) return;
+  reportedUnknownCodes.add(code);
+  console.warn(`live-quotes:stream — unknown market-hours code ${code} (${tick.symbol}); ticks dropped`);
+  try {
+    insertAppMessage(
+      "notification",
+      `Price stream: unknown market-hours code ${code}`,
+      `Yahoo's price stream sent ${tick.symbol} with market-hours code ${code}, which the decoder does not know (yahooPricingData.ts). Its ticks are dropped until the code is added.`,
+      { jobId: null }
+    );
+  } catch (e) {
+    console.error(`live-quotes:stream — could not record the unknown code: ${e instanceof Error ? e.message : e}`);
+  }
 }
 
 /**
@@ -116,6 +169,9 @@ function refreshSymbols(): void {
     pending.delete(s);
     lastKeptAtMs.delete(s);
     written.delete(s);
+    offHoursPending.delete(s);
+    offHoursWritten.delete(s);
+    offHoursUnitDueAtMs.delete(s);
   }
   subscribed = desired;
   if (ws != null && connected) {
@@ -133,7 +189,24 @@ function onFrame(text: string): void {
   const tick = decodeYahooStreamFrame(text);
   if (tick == null || !subscribed.has(tick.symbol)) return;
   const now = new Date(lastFrameAtMs);
-  if (!streamTickInSession(tick, now)) return;
+  if (tick.marketHours === "unknown") {
+    reportUnknownMarketHoursCode(tick);
+    return;
+  }
+  if (!streamTickInSession(tick, now)) {
+    const offHours = offHoursStreamTick(tick, now, offHoursPricesEnabled());
+    if (offHours != null) {
+      offHoursPending.set(tick.symbol, {
+        symbol: tick.symbol,
+        price: tick.price,
+        timeMs: tick.timeMs,
+        previousClose: tick.previousClose,
+        session: offHours.session,
+        sessionYmd: offHours.sessionYmd,
+      });
+    }
+    return;
+  }
   pending.set(tick.symbol, {
     symbol: tick.symbol,
     price: tick.price,
@@ -203,17 +276,62 @@ function disconnect(reason: string): void {
   ws.close();
 }
 
-/** Whether a subscribed symbol trades now, i.e. silence means a dead socket. */
-function subscribedMarketOpen(now: Date): boolean {
+/**
+ * Whether a subscribed symbol trades now, i.e. silence means a dead socket. With the off-hours
+ * setting on, a NYSE symbol trades in the pre, post and overnight windows too, so a socket that
+ * dies overnight reconnects.
+ */
+function subscribedMarketOpen(now: Date, offHours: boolean): boolean {
+  const offHoursWindow = offHours && nyseOffHoursSessionAt(now) != null;
   for (const symbol of subscribed) {
     const pair = liveFxPairForYahooSymbol(symbol);
     if (pair != null) {
       if (shouldUseLivePairQuote(pair.key, now)) return true;
       continue;
     }
-    if (isEquityRegularSessionOpen(equityMarketKind(symbol), now)) return true;
+    const kind = equityMarketKind(symbol);
+    if (isEquityRegularSessionOpen(kind, now)) return true;
+    if (offHoursWindow && kind === "nyse") return true;
   }
   return false;
+}
+
+/**
+ * Writes the off-hours trades that moved, under the same rule as the regular prices (a unit at
+ * most every 30–60 s) and the same flush gap, which the two share. No re-stamps: an off-hours
+ * row is read by its trade time, not its age.
+ */
+function flushOffHours(nowMs: number, enabled: boolean): void {
+  if (!enabled) {
+    offHoursPending.clear();
+    return;
+  }
+  const plan = pickNextFlush({
+    nowMs,
+    pending: offHoursPending,
+    written: offHoursWritten,
+    unitOf: NO_UNITS,
+    unitDueAtMs: offHoursUnitDueAtMs,
+    lastChangeWriteAtMs,
+    covered: NOTHING_COVERED,
+    minFlushGapMs: liveQuotesFlushGapMs(),
+    restampAfterMs: RESTAMP_AFTER_MS,
+  });
+  if (plan.changes.length === 0) return;
+  const quotes = plan.changes.map((c) => offHoursPending.get(c.symbol)!);
+  try {
+    const result = writeStreamOffHoursQuotes(quotes, new Date(nowMs));
+    for (const quote of quotes) offHoursWritten.set(quote.symbol, { quote, atMs: nowMs });
+    for (const unit of plan.units) {
+      offHoursUnitDueAtMs.set(unit, nextUnitDueAtMs(nowMs, UNIT_MIN_INTERVAL_MS, UNIT_INTERVAL_SPREAD_MS, Math.random()));
+    }
+    lastChangeWriteAtMs = nowMs;
+    if (result.changedTickers.length > 0) {
+      console.log(`live-quotes:stream — wrote off-hours ${result.changedTickers.join(", ")}`);
+    }
+  } catch (e) {
+    console.error(`live-quotes:stream — off-hours write failed: ${e instanceof Error ? e.message : e}`);
+  }
 }
 
 function flushCheck(): void {
@@ -222,7 +340,8 @@ function flushCheck(): void {
     disconnect("the demo is asleep");
     return;
   }
-  if (connected && nowMs - lastFrameAtMs > SILENCE_RECONNECT_MS && subscribedMarketOpen(new Date(nowMs))) {
+  const offHours = offHoursPricesEnabled();
+  if (connected && nowMs - lastFrameAtMs > SILENCE_RECONNECT_MS && subscribedMarketOpen(new Date(nowMs), offHours)) {
     disconnect(`no frame for ${Math.round((nowMs - lastFrameAtMs) / 1000)}s`);
     return;
   }
@@ -238,7 +357,10 @@ function flushCheck(): void {
     minFlushGapMs: liveQuotesFlushGapMs(),
     restampAfterMs: RESTAMP_AFTER_MS,
   });
-  if (plan.changes.length === 0 && plan.restamps.length === 0) return;
+  if (plan.changes.length === 0 && plan.restamps.length === 0) {
+    flushOffHours(nowMs, offHours);
+    return;
+  }
   try {
     const result = writeStreamQuotes([...plan.changes, ...plan.restamps], new Date(nowMs));
     for (const quote of [...plan.changes, ...plan.restamps]) written.set(quote.symbol, { quote, atMs: nowMs });
@@ -253,6 +375,7 @@ function flushCheck(): void {
   } catch (e) {
     console.error(`live-quotes:stream — write failed: ${e instanceof Error ? e.message : e}`);
   }
+  flushOffHours(nowMs, offHours);
 }
 
 /** Opens the stream beside the live-quotes scheduler (which stays on as the backstop). */

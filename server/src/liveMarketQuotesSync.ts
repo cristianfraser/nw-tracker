@@ -18,8 +18,10 @@ import { priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js"
 import { publishLiveInputChange } from "./cacheRegistry.js";
 import { recordYahooSplits } from "./equitySplitsSync.js";
 import { listEquitySplits, splitLikeMoveError } from "./equitySplits.js";
+import { offHoursLiveInputKey, type OffHoursSession } from "./offHoursPrices.js";
 import {
   getLatestLiveEquityQuoteRow,
+  getLatestOffHoursEquityQuoteRow,
   getLatestLiveFxQuoteRow,
   getLatestLivePairQuoteRow,
   insertLiveMarketQuote,
@@ -107,6 +109,8 @@ type LiveEquityObservation = {
   /** The source's previous close, or null to read it from the stored closes. */
   previous_close: number | null;
   session_ymd: string;
+  /** When the price traded (ISO UTC). */
+  traded_at: string;
 };
 
 const stmtEodPriorRow = db.prepare(
@@ -121,11 +125,7 @@ const stmtEodPriorRow = db.prepare(
  */
 function writeEquityLiveQuote(ticker: string, live: LiveEquityObservation, fetchedAt: string): boolean {
   const kind = equityMarketKind(ticker);
-  const ref = stmtEodPriorRow.get(ticker, live.session_ymd) as { trade_date: string; close: number } | undefined;
-  if (ref) {
-    const err = splitLikeMoveError(ticker, live.session_ymd, live.price, { ymd: ref.trade_date, close: ref.close });
-    if (err) throw new Error(err);
-  }
+  assertNoUnrecordedSplit(ticker, live.session_ymd, live.price);
   // On a split's ex-date the source's previous close may still be pre-split: read the stored one.
   const yahooPrior = listEquitySplits(ticker).some((s) => s.ex_date === live.session_ymd) ? null : live.previous_close;
   const prior =
@@ -143,9 +143,20 @@ function writeEquityLiveQuote(ticker: string, live: LiveEquityObservation, fetch
     session_ymd: live.session_ymd,
     previous_value: prior,
     fetched_at: fetchedAt,
+    price_session: "regular",
+    traded_at: live.traded_at,
   });
   clearMarketSymbolFetchError(ticker, "live");
   return changed;
+}
+
+/** A price that moves like a split nobody recorded (see {@link writeEquityLiveQuote}) throws. */
+function assertNoUnrecordedSplit(ticker: string, sessionYmd: string, price: number): void {
+  const ref = stmtEodPriorRow.get(ticker, sessionYmd) as { trade_date: string; close: number } | undefined;
+  if (ref) {
+    const err = splitLikeMoveError(ticker, sessionYmd, price, { ymd: ref.trade_date, close: ref.close });
+    if (err) throw new Error(err);
+  }
 }
 
 type FetchedEquityLiveQuote =
@@ -447,6 +458,7 @@ export function writeStreamQuotes(
           price: q.price,
           previous_close: q.previousClose,
           session_ymd: yahooBarYmdFromUnix(q.symbol, Math.floor(q.timeMs / 1000)),
+          traded_at: new Date(q.timeMs).toISOString(),
         },
         fetchedAt
       );
@@ -460,6 +472,50 @@ export function writeStreamQuotes(
     publishLiveQuoteChanges(fetchedAt, changedTickers, [...fxChanged], false);
   }
   return { changedTickers, fxChanged: [...fxChanged] };
+}
+
+/** One off-hours trade from the stream: a NYSE stock in its pre, post or overnight window. */
+export type StreamOffHoursQuote = StreamQuote & {
+  session: OffHoursSession;
+  /** The trade date it counts toward: its own day pre / post, the next trading day overnight. */
+  sessionYmd: string;
+};
+
+/**
+ * Writes off-hours trades as their own rows (`price_session`, `traded_at`), apart from the
+ * regular session's: no regular reader sees them. A moved price is announced as the ticker's
+ * off-hours input (`SPY@OH`), never the ticker, so only figures built by the setting-on price
+ * rule are dropped. The previous close is left to the readers (the stored official close): the
+ * stream's change is measured against a close the off-hours sessions do not agree on.
+ */
+export function writeStreamOffHoursQuotes(quotes: readonly StreamOffHoursQuote[], now = new Date()): { changedTickers: string[] } {
+  const fetchedAt = now.toISOString();
+  const changedTickers: string[] = [];
+  for (const q of quotes) {
+    try {
+      if (equityMarketKind(q.symbol) !== "nyse") throw new Error(`off-hours price for ${q.symbol}, not a NYSE ticker`);
+      assertNoUnrecordedSplit(q.symbol, q.sessionYmd, q.price);
+      const prev = getLatestOffHoursEquityQuoteRow(q.symbol);
+      insertLiveMarketQuote({
+        symbol: q.symbol.toUpperCase(),
+        kind: "equity",
+        value: q.price,
+        currency: marketQuoteCurrency(q.symbol),
+        session_ymd: q.sessionYmd,
+        previous_value: null,
+        fetched_at: fetchedAt,
+        price_session: q.session,
+        traded_at: new Date(q.timeMs).toISOString(),
+      });
+      if (prev == null || prev.value !== q.price) changedTickers.push(q.symbol);
+    } catch (e) {
+      recordMarketSymbolFetchError(q.symbol, "live", e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (changedTickers.length > 0) {
+    publishLiveInputChange(fetchedAt, { tickers: changedTickers.map(offHoursLiveInputKey), fx: [] });
+  }
+  return { changedTickers };
 }
 
 export type LiveMarketQuotesSyncOptions = {

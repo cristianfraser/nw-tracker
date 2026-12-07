@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { streamTickInSession } from "./yahooPriceStream.js";
+import { offHoursStreamTick, streamTickInSession } from "./yahooPriceStream.js";
 import type { YahooPricingTick } from "./yahooPricingData.js";
 
 const tick = (symbol: string, at: string, marketHours: YahooPricingTick["marketHours"] = "regular"): YahooPricingTick => ({
@@ -7,6 +7,7 @@ const tick = (symbol: string, at: string, marketHours: YahooPricingTick["marketH
   price: 100,
   timeMs: Date.parse(at),
   marketHours,
+  marketHoursCode: { pre: 0, regular: 1, post: 2, extended: 3, overnight: 4, unknown: 9 }[marketHours],
   previousClose: null,
 });
 
@@ -41,5 +42,48 @@ describe("streamTickInSession", () => {
   it("keeps the dollar only while its fx day is open", () => {
     expect(streamTickInSession(tick("CLP=X", "2026-06-01T15:59:00Z"), NYSE_OPEN)).toBe(true);
     expect(streamTickInSession(tick("CLP=X", "2026-06-06T15:59:00Z"), SATURDAY)).toBe(false);
+  });
+});
+
+// 2026-12-06 is a Sunday (EST, UTC−5): the overnight session into Monday opens at 21:00 New York.
+const SUNDAY_NIGHT = new Date("2026-12-07T02:47:00Z"); // Sun 21:47 New York
+
+describe("offHoursStreamTick", () => {
+  it("keeps an overnight NYSE trade, dated the next trading day", () => {
+    expect(offHoursStreamTick(tick("SPY", "2026-12-07T02:48:00Z", "overnight"), SUNDAY_NIGHT, true)).toEqual({
+      session: "overnight",
+      sessionYmd: "2026-12-07",
+    });
+  });
+
+  it("keeps nothing with the setting off", () => {
+    expect(offHoursStreamTick(tick("SPY", "2026-12-07T02:48:00Z", "overnight"), SUNDAY_NIGHT, false)).toBeNull();
+  });
+
+  it("drops a replayed regular print (AAPL replayed Friday's close as regular on Sunday night)", () => {
+    const replay = tick("SPY", "2026-12-04T21:00:01Z", "regular");
+    expect(streamTickInSession(replay, SUNDAY_NIGHT)).toBe(false);
+    expect(offHoursStreamTick(replay, SUNDAY_NIGHT, true)).toBeNull();
+  });
+
+  it("drops a tick whose code does not name the session its time falls in", () => {
+    // 17:00 New York is post-market: an absent field 7 reads as pre.
+    const at = new Date("2026-12-07T22:05:00Z");
+    expect(offHoursStreamTick(tick("SPY", "2026-12-07T22:00:00Z", "pre"), at, true)).toBeNull();
+    expect(offHoursStreamTick(tick("SPY", "2026-12-07T22:00:00Z", "post"), at, true)).toEqual({
+      session: "post",
+      sessionYmd: "2026-12-07",
+    });
+  });
+
+  it("drops overnight ticks on Friday night, crypto and the dollar", () => {
+    const fridayNight = new Date("2026-12-12T03:00:00Z"); // Fri 22:00 New York
+    expect(offHoursStreamTick(tick("SPY", "2026-12-12T02:59:00Z", "overnight"), fridayNight, true)).toBeNull();
+    expect(offHoursStreamTick(tick("BTC-USD", "2026-12-07T02:48:00Z", "overnight"), SUNDAY_NIGHT, true)).toBeNull();
+    expect(offHoursStreamTick(tick("CLP=X", "2026-12-07T02:48:00Z", "overnight"), SUNDAY_NIGHT, true)).toBeNull();
+  });
+
+  it("drops a tick stamped in the future", () => {
+    expect(offHoursStreamTick(tick("SPY", "2026-12-07T02:55:00Z", "overnight"), SUNDAY_NIGHT, true)).toBeNull();
   });
 });

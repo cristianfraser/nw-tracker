@@ -47,6 +47,7 @@ describe("enrichNyseEodSeriesFromMeta", () => {
       closes: [600],
     };
     const enriched = enrichNyseEodSeriesFromMeta(
+      "SPY",
       series,
       {
         regularMarketPrice: 605.25,
@@ -62,6 +63,7 @@ describe("enrichNyseEodSeriesFromMeta", () => {
   it("does not use meta when session date does not match due session", () => {
     const series = { dates: ["2026-06-16"], closes: [600] };
     const enriched = enrichNyseEodSeriesFromMeta(
+      "SPY",
       series,
       {
         regularMarketPrice: 605.25,
@@ -76,6 +78,7 @@ describe("enrichNyseEodSeriesFromMeta", () => {
   it("does not duplicate when daily series already includes due session", () => {
     const series = { dates: ["2026-06-17"], closes: [605.25] };
     const enriched = enrichNyseEodSeriesFromMeta(
+      "SPY",
       series,
       {
         regularMarketPrice: 605.25,
