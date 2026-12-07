@@ -11,6 +11,7 @@ import { sortNavTreeLeavesFirst, type SidebarNavMarker, type SidebarNavNode } fr
  * `sidebarNavLabelKeys.test.ts` checks it against the server's sources and master.json.
  */
 export const SERVER_NAV_LABEL_I18N_KEYS = [
+  "brokerage.groups.acciones",
   "dashboard.buckets.cash_eqs",
   "dashboard.buckets.cash_savings",
   "dashboard.buckets.real_estate",

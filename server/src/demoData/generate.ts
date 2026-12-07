@@ -759,6 +759,21 @@ const GROUP_COLORS: ReadonlyArray<[string, string]> = [
   ["retirement_apv", "38,181,126"],
 ];
 
+/**
+ * Nav groups whose seeded label is the author's Spanish name: on the demo they read through i18n,
+ * so «Acciones» shows as «Stocks» in English (the demo DB only; the seed keeps its label).
+ */
+const DEMO_TRANSLATED_GROUP_LABELS: { slug: string; label_i18n_key: string }[] = [
+  { slug: "brokerage_acciones", label_i18n_key: "brokerage.groups.acciones" },
+];
+
+function translateDemoGroupLabels(): void {
+  const set = db.prepare(`UPDATE portfolio_groups SET label_i18n_key = ? WHERE slug = ?`);
+  for (const { slug, label_i18n_key } of DEMO_TRANSLATED_GROUP_LABELS) {
+    if (set.run(label_i18n_key, slug).changes !== 1) throw new Error(`demo: no portfolio group ${slug} to translate`);
+  }
+}
+
 function applyColors(ids: Map<Acct, number>): void {
   const g = db.prepare(`UPDATE portfolio_groups SET color_rgb = ? WHERE slug = ?`);
   for (const [slug, rgb] of GROUP_COLORS) g.run(rgb, slug);
@@ -916,6 +931,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   declareDemoIncomeRegime(person, today);
   writeDemoCardPromotion(today);
   seedNavTree();
+  translateDemoGroupLabels();
   applyColors(ids);
 
   const report = assertDemoInvariants(ledger, ids, market, today, { payslips: payslipResult });
