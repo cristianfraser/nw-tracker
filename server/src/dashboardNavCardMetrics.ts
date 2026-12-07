@@ -66,6 +66,8 @@ export type NavCardValueDto = {
   off_hours: boolean;
   /** The session of the subtree's most recent off-hours trade; null when `off_hours` is false. */
   off_hours_session: OffHoursSession | null;
+  /** That trade's time (ISO); null when `off_hours` is false. */
+  off_hours_traded_at: string | null;
 };
 
 export type NavCardMetricsDto = {
@@ -576,13 +578,13 @@ function nodeValue(node: NavTreeNodeDto, input: NavCardMetricsBuildInput): NavCa
 }
 
 /** Whether any row is priced off-hours, and the session of the most recent such trade. */
-function offHoursOf(rows: readonly CardMetricsAccountRow[]): Pick<NavCardValueDto, "off_hours" | "off_hours_session"> {
+function offHoursOf(rows: readonly CardMetricsAccountRow[]): Pick<NavCardValueDto, "off_hours" | "off_hours_session" | "off_hours_traded_at"> {
   let latest: { session: NonNullable<CardMetricsAccountRow["price_session"]>; at: string } | null = null;
   for (const r of rows) {
     if (r.price_session == null || r.price_traded_at == null) continue;
     if (latest == null || r.price_traded_at > latest.at) latest = { session: r.price_session, at: r.price_traded_at };
   }
-  return { off_hours: latest != null, off_hours_session: latest?.session ?? null };
+  return { off_hours: latest != null, off_hours_session: latest?.session ?? null, off_hours_traded_at: latest?.at ?? null };
 }
 
 /* ----------------------------------- builder -------------------------------------- */

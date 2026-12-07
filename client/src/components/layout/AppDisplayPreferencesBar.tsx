@@ -1,7 +1,8 @@
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { cn } from "../../cn";
-import { useCurrencies } from "../../queries/hooks";
+import { useCurrencies, useOffHoursPricesSetting, useSetOffHoursPrices } from "../../queries/hooks";
+import { MoonIcon } from "../icons/MoonIcon";
 import styles from "./AppDisplayPreferencesBar.module.css";
 
 /** The picker's options until `/api/currencies` answers (the current unit always listed). */
@@ -29,6 +30,9 @@ export function AppDisplayPreferencesBar() {
     .sort((a, b) => unitRank(a) - unitRank(b) || a.localeCompare(b));
   const codes = loaded && loaded.length > 0 ? loaded : [...FALLBACK_UNITS];
   const options = codes.includes(displayUnit) ? codes : [...codes, displayUnit];
+  const offHours = useOffHoursPricesSetting();
+  const setOffHours = useSetOffHoursPrices();
+  const offHoursOn = setOffHours.isPending ? setOffHours.variables === true : offHours.data?.enabled === true;
 
   return (
     <div className={styles.host} data-app-display-prefs-host>
@@ -53,6 +57,19 @@ export function AppDisplayPreferencesBar() {
                 ))}
               </select>
             </label>
+            {offHours.data?.available ? (
+              <button
+                type="button"
+                className={cn(styles.offHours, offHoursOn && styles.offHoursOn)}
+                aria-pressed={offHoursOn}
+                aria-label={t("app.displayPreferences.offHoursPrices")}
+                title={t("app.displayPreferences.offHoursPricesHint")}
+                disabled={setOffHours.isPending}
+                onClick={() => setOffHours.mutate(!offHoursOn)}
+              >
+                <MoonIcon size={14} />
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

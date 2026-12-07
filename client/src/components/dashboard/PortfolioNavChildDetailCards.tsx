@@ -12,6 +12,7 @@ import { compareDashboardCardMainDesc } from "../../dashboardCardBreakdown";
 import type { DashboardResponse, NavTreeNodeDto } from "../../types";
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
 import type { DisplayUnit } from "../../queries/keys";
+import { offHoursPriceOfNavValue } from "../offHours/OffHoursMark";
 
 export type PortfolioNavChildDetailCardsProps = {
   dash: Pick<
@@ -74,6 +75,7 @@ export function PortfolioNavChildDetailCards({
             unit={unit}
             fxMissing={fxMissing}
             syncStale={syncStale}
+            offHours={offHoursPriceOfNavValue(entry.value)}
             animated={animated}
             className={cashClass}
             valueDelta={

@@ -32,6 +32,7 @@ import {
   fundSeriesLabel,
 } from "./positionGlanceLayout";
 import styles from "./PositionGlance.module.css";
+import { OffHoursMark, offHoursPriceOf } from "../offHours/OffHoursMark";
 
 const BLANK = " ";
 
@@ -216,6 +217,7 @@ export function PositionGlanceTitle({
           <span className={styles.subQuote}>
             {glance && pricing ? (
               <>
+                {offHoursPriceOf(pricing.quote) ? <OffHoursMark price={offHoursPriceOf(pricing.quote)!} /> : null}
                 <PricePill price={pricing.quote.price} priceVsCost={pricing.price_vs_cost} /> {sessionLabel(glance)}
               </>
             ) : (

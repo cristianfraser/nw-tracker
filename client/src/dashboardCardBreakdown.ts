@@ -10,6 +10,7 @@ import type { SurfacePeriod } from "./surfaceDisplayPrefs";
 import type { DashboardAccountRow } from "./types";
 import type { DisplayUnit } from "./queries/keys";
 import { currencyHasAdaptiveCardDecimals } from "./format";
+import { offHoursPriceOf, type OffHoursPrice } from "./components/offHours/OffHoursMark";
 
 /** One period of a card's metrics, in the payload's unit (the server's `NavCardPeriodMetricsDto`). */
 export type CardGroupMetrics = {
@@ -37,6 +38,8 @@ export type CardBreakdownLine = {
   account_ids?: number[];
   /** True when every contributing account has a stale sync source. */
   sync_stale?: boolean;
+  /** Some contributing account is priced by an off-hours trade: the latest one's session. */
+  off_hours?: OffHoursPrice | null;
 };
 
 /** Nested breakdown tree for dashboard detail cards (`ul` > `li` > `ul` > `li`). */
@@ -46,6 +49,7 @@ export type CardBreakdownNode = {
   to?: string;
   account_ids?: number[];
   sync_stale?: boolean;
+  off_hours?: OffHoursPrice | null;
   children: CardBreakdownNode[];
 };
 
@@ -65,20 +69,35 @@ export function syncStaleForAccountIds(
 
 export function accountLineMeta(
   row: DashboardAccountRow
-): Pick<CardBreakdownLine, "account_ids" | "sync_stale"> {
+): Pick<CardBreakdownLine, "account_ids" | "sync_stale" | "off_hours"> {
   return {
     account_ids: [row.account_id],
     sync_stale: row.sync_stale === true,
+    off_hours: offHoursPriceOf(row),
   };
+}
+
+/** The most recent off-hours trade among `accountIds`' rows (the nav card's rule), or null. */
+export function offHoursForAccountIds(
+  accountIds: readonly number[],
+  rowsById: Map<number, DashboardAccountRow>
+): OffHoursPrice | null {
+  let latest: OffHoursPrice | null = null;
+  for (const id of accountIds) {
+    const p = offHoursPriceOf(rowsById.get(id));
+    if (p != null && (latest == null || (p.tradedAt ?? "") > (latest.tradedAt ?? ""))) latest = p;
+  }
+  return latest;
 }
 
 export function groupLineMeta(
   accountIds: number[],
   rowsById: Map<number, DashboardAccountRow>
-): Pick<CardBreakdownLine, "account_ids" | "sync_stale"> {
+): Pick<CardBreakdownLine, "account_ids" | "sync_stale" | "off_hours"> {
   return {
     account_ids: accountIds,
     sync_stale: syncStaleForAccountIds(accountIds, rowsById),
+    off_hours: offHoursForAccountIds(accountIds, rowsById),
   };
 }
 
@@ -94,6 +113,7 @@ export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdow
       to: line.to,
       account_ids: line.account_ids,
       sync_stale: line.sync_stale,
+      off_hours: line.off_hours,
       children: [],
     };
     if (line.depth === 0) {

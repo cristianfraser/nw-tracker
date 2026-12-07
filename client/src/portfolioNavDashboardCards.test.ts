@@ -62,6 +62,7 @@ function cardMetricsEntryFixture(partial?: {
       sync_stale: false,
       off_hours: false,
       off_hours_session: null,
+      off_hours_traded_at: null,
     },
     child: cardMetricsVariantFixture(partial?.child),
     parent: cardMetricsVariantFixture(partial?.parent),

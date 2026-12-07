@@ -140,7 +140,7 @@ export function zeroNavCardMetrics(): NavCardMetricsDto {
   });
   const noPct = () => ({ value: null });
   return {
-    value: { child: 0, parent: 0, members: 0, fx_missing: false, sync_stale: false, off_hours: false, off_hours_session: null },
+    value: { child: 0, parent: 0, members: 0, fx_missing: false, sync_stale: false, off_hours: false, off_hours_session: null, off_hours_traded_at: null },
     child: variant(),
     parent: variant(),
     row_pct: { day: noPct(), month: noPct(), year: noPct(), total: noPct() },

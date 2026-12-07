@@ -4,6 +4,7 @@ import { cn } from "../../cn";
 import type { DisplayUnit } from "../../queries/keys";
 import { DashboardCardTitleRow } from "./DashboardCardTitleRow";
 import { DashboardCardValue } from "./DashboardCardValue";
+import type { OffHoursPrice } from "../offHours/OffHoursMark";
 
 export type DetailedGroupCardProps = {
   title: string;
@@ -28,6 +29,8 @@ export type DetailedGroupCardProps = {
   fxMissing?: boolean;
   /** Lower opacity when all contributing accounts have stale sync sources. */
   syncStale?: boolean;
+  /** Priced by an off-hours trade (some account under it): the session icon, dimmed a little. */
+  offHours?: OffHoursPrice | null;
 };
 
 /**
@@ -47,6 +50,7 @@ export function DetailedGroupCard({
   outerClassName = "card card--detail card--detail-stretch",
   fxMissing = false,
   syncStale = false,
+  offHours = null,
 }: DetailedGroupCardProps) {
   return (
     <div className={cn(outerClassName, className)}>
@@ -59,6 +63,7 @@ export function DetailedGroupCard({
           animated={animated}
           fxMissing={fxMissing}
           syncStale={syncStale}
+          offHours={offHours}
         />
         {valueDelta}
       </CardFigures>

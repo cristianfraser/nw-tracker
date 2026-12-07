@@ -5,6 +5,7 @@ import type { DisplayUnit } from "../../queries/keys";
 import { useTranslation } from "../../i18n";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { cn } from "../../cn";
+import { OffHoursMark, type OffHoursPrice } from "../offHours/OffHoursMark";
 import styles from "./DashboardCardValue.module.css";
 
 export type DashboardCardValueVariant = "main" | "breakdown";
@@ -96,6 +97,10 @@ type Props = {
   fxMissing?: boolean;
   /** Lower opacity when linked sync source(s) are stale. */
   syncStale?: boolean;
+  /** Priced by an off-hours trade: the session icon before the number, dimmed a little (the sync dim wins). */
+  offHours?: OffHoursPrice | null;
+  /** False when something around the value already dims it (a stale breakdown row): the icon only. */
+  dimOffHours?: boolean;
   /**
    * Fixed decimals for card sub-balance lists in a currency with minor units — parent passes the
    * max adaptive need across siblings so the column aligns. Omit → adaptive (main balances).
@@ -112,6 +117,8 @@ export function DashboardCardValue({
   variant = "main",
   fxMissing = false,
   syncStale = false,
+  offHours = null,
+  dimOffHours = true,
   fractionDigits,
   flashOnChange,
 }: Props) {
@@ -127,14 +134,15 @@ export function DashboardCardValue({
     injectAlignStyles(hostRef.current, variant);
   }, [variant]);
 
+  const dimClass = syncStale ? ` ${styles.syncStale}` : offHours != null && dimOffHours ? ` ${styles.offHoursDim}` : "";
   const wrapClass = isMain
-    ? `${styles.wrap} ${styles.wrapMain} dashboard-card-value dashboard-card-value--main${syncStale ? ` ${styles.syncStale}` : ""}`
-    : `${styles.wrap} ${styles.wrapBreakdown} dashboard-card-value dashboard-card-value--breakdown${syncStale ? ` ${styles.syncStale}` : ""}`;
+    ? `${styles.wrap} ${styles.wrapMain} dashboard-card-value dashboard-card-value--main${dimClass}`
+    : `${styles.wrap} ${styles.wrapBreakdown} dashboard-card-value dashboard-card-value--breakdown${dimClass}`;
   const valueClass = isMain
     ? `${styles.value} ${styles.valueMain} mono`
     : `${styles.value} ${styles.valueBreakdown} mono`;
 
-  return (
+  const flow = (
     <AnimatedNumberFlow
       ref={(el) => {
         hostRef.current = el;
@@ -162,6 +170,13 @@ export function DashboardCardValue({
         )
       }
     />
+  );
+  if (offHours == null) return flow;
+  return (
+    <span className={isMain ? styles.offHoursMain : styles.offHoursBreakdown}>
+      <OffHoursMark price={offHours} size={isMain ? 14 : 12} />
+      {flow}
+    </span>
   );
 }
 

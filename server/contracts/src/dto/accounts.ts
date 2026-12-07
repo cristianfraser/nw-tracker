@@ -5,6 +5,7 @@ import type { AccountDepositInflowsResponse, AccountMortgageLedgerResponse, Dept
 import type { PeriodReturnsPayload } from "./performance.js";
 import type { ExpenseLinkLabel, Money, ShownName, ShownNameDetail, TransferCounterparty } from "./flows.js";
 
+import type { OffHoursPriceFlags } from "./market.js";
 import type { BookLedgerEditSchema, MovementCreateSchema } from "./ledgerSchemas.js";
 
 /** `GET /api/accounts/:id/valuation-timeseries` */
@@ -356,7 +357,7 @@ export interface PositionGlancePricingDto {
     price: Money;
     /** The day the price belongs to (ISO date): the session, the valor cuota's day, today for the proxy. */
     price_as_of: string;
-  };
+  } & OffHoursPriceFlags;
   /** The unit price history, one block per range of `PositionGlanceSparkRange`, in that order. */
   sparklines: PositionGlanceSparklineDto[];
   /**

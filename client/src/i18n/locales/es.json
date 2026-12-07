@@ -12,7 +12,17 @@
         "marker": "A mano: plumón",
         "watercolor": "A mano: acuarela",
         "crayon": "A mano: crayón"
-      }
+      },
+      "offHoursPrices": "Precios fuera de horario",
+      "offHoursPricesHint": "Acciones de EE. UU. valoradas a su última transacción de pre-apertura, post-cierre o nocturna mientras el mercado está cerrado"
+    },
+    "offHours": {
+      "sessions": {
+        "pre": "Pre-apertura",
+        "post": "Post-cierre",
+        "overnight": "Nocturno"
+      },
+      "tooltip": "{{session}} · {{time}} NY"
     },
     "errorBoundary": {
       "title": "Algo salió mal",

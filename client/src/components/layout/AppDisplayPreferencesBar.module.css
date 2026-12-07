@@ -67,6 +67,33 @@
   font: inherit;
 }
 
+/* The off-hours prices switch: a moon, lit while on. */
+.offHours {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.offHours:hover {
+  color: var(--text);
+}
+
+.offHours:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.offHoursOn {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 @media (min-width: 880px) {
   .dock {
     left: auto;

@@ -6,6 +6,7 @@ import { DashboardCardTitleRow } from "./DashboardCardTitleRow";
 import { cn } from "../../cn";
 import type { DisplayUnit } from "../../queries/keys";
 import styles from "./CompactEntityCard.module.css";
+import type { OffHoursPrice } from "../offHours/OffHoursMark";
 
 export type CompactEntityCardProps = {
   /** Omit to skip the title row (e.g. the hero card, whose name repeats the page title). */
@@ -21,6 +22,8 @@ export type CompactEntityCardProps = {
   fxMissing?: boolean;
   /** Lower opacity when linked sync source(s) are stale. */
   syncStale?: boolean;
+  /** Priced by an off-hours trade (some account under it): the session icon, dimmed a little. */
+  offHours?: OffHoursPrice | null;
   subtitle?: ReactNode;
   /** Day Δ rendered right-aligned on the balance row (e.g. `CardValueDayPl`). */
   valueDelta?: ReactNode;
@@ -49,6 +52,7 @@ export function CompactEntityCard({
   breakdown,
   fxMissing = false,
   syncStale = false,
+  offHours = null,
 }: CompactEntityCardProps) {
   return (
     <div
@@ -66,6 +70,7 @@ export function CompactEntityCard({
           variant={valueVariant}
           fxMissing={fxMissing}
           syncStale={syncStale}
+          offHours={offHours}
         />
         {valueDelta}
       </CardFigures>

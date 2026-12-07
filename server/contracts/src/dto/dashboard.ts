@@ -135,6 +135,8 @@ export interface NavCardValueDto {
   off_hours: boolean;
   /** The session of the subtree's most recent off-hours trade; null when `off_hours` is false. */
   off_hours_session: OffHoursSession | null;
+  /** That trade's time (ISO); null when `off_hours` is false. */
+  off_hours_traded_at: string | null;
 }
 
 /**

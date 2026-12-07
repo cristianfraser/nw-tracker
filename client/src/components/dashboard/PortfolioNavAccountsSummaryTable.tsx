@@ -24,6 +24,7 @@ import type {
 } from "../../types";
 import { cardDeltaFractionDigits, DepositedMetricFlow } from "./DashboardCardGroupMetrics";
 import { DashboardCardValue } from "./DashboardCardValue";
+import { offHoursPriceOf, offHoursPriceOfNavValue, type OffHoursPrice } from "../offHours/OffHoursMark";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
 import { ColumnTable, type TableColumn } from "../ui/ColumnTable";
 import styles from "./PortfolioNavAccountsSummaryTable.module.css";
@@ -60,6 +61,7 @@ type AccountTableRow = {
   pctOnDeposits: () => number | null;
   fxMissing: boolean;
   syncStale: boolean;
+  offHours: OffHoursPrice | null;
   inactive: boolean;
 };
 
@@ -126,6 +128,7 @@ export function PortfolioNavAccountsSummaryTable({
         pctOnDeposits: serverPctOnDeposits(entry.row_pct),
         fxMissing: entry.value.fx_missing,
         syncStale: entry.value.sync_stale,
+        offHours: offHoursPriceOfNavValue(entry.value),
       };
     }
     const accountId = child.account_id;
@@ -139,6 +142,7 @@ export function PortfolioNavAccountsSummaryTable({
       pctOnDeposits: () => finiteOrNull(row?.pct_total_on_deposits),
       fxMissing: row?.fx_missing === true,
       syncStale: row?.sync_stale === true,
+      offHours: offHoursPriceOf(row),
     };
   };
 
@@ -165,6 +169,7 @@ export function PortfolioNavAccountsSummaryTable({
         pctOnDeposits: serverPctOnDeposits(metrics.parent_pct),
         fxMissing: metrics.value.fx_missing,
         syncStale: metrics.value.sync_stale,
+        offHours: offHoursPriceOfNavValue(metrics.value),
         inactive: false,
       });
     }
@@ -185,6 +190,7 @@ export function PortfolioNavAccountsSummaryTable({
         pctOnDeposits: serverPctOnDeposits(liquidated.row_pct),
         fxMissing: liquidated.value.fx_missing,
         syncStale: false,
+        offHours: null,
         inactive: true,
       });
       if (liquidatedOpen) {
@@ -255,6 +261,7 @@ export function PortfolioNavAccountsSummaryTable({
       variant={variant === "desktop" ? "main" : "breakdown"}
       fxMissing={row.fxMissing}
       syncStale={row.syncStale}
+      offHours={row.offHours}
     />
   );
   /** Aportes with an inflow/outflow arrow (→ net in, 0 included; ← net out). */

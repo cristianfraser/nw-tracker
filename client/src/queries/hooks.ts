@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { api } from "../api";
+import { queryReadsMovedPrice } from "../liveInputs";
 import {
   fetchAccountsByPortfolioGroup,
   fetchDashboardBundle,
@@ -320,6 +321,28 @@ export function useAccountsAll() {
  * The loaded currencies (`GET /api/currencies`): the display-unit picker's options and every
  * money format's symbol and minor digits (recorded in `format.ts` as they arrive).
  */
+/** The off-hours prices switch (server state: every tab and device reads the same). */
+export function useOffHoursPricesSetting() {
+  return useQuery({
+    queryKey: queryKeys.offHoursPricesSetting(),
+    queryFn: () => api.offHoursPricesSetting(),
+    staleTime: 60_000,
+  });
+}
+
+/** Stores the switch, then refetches every query that read the mode (`$mode`); other tabs follow the stamp. */
+export function useSetOffHoursPrices() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => api.putOffHoursPricesSetting({ enabled }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.offHoursPricesSetting(), data);
+      const moves = { all: false, tickers: [], fx: [], dimming: false, data: false, mode: true };
+      void queryClient.invalidateQueries({ predicate: (q) => queryReadsMovedPrice(q.state.data, moves) });
+    },
+  });
+}
+
 export function useCurrencies() {
   return useQuery({
     queryKey: queryKeys.currencies(),

@@ -20,6 +20,7 @@ import {
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
 import type { DashboardResponse, NavTreeNodeDto } from "../../types";
 import type { DisplayUnit } from "../../queries/keys";
+import { offHoursPriceOfNavValue } from "../offHours/OffHoursMark";
 
 type StripDash = Pick<
   DashboardResponse,
@@ -68,6 +69,7 @@ function NavSummaryCard({
       value={value}
       unit={unit}
       animated={animated}
+      offHours={offHoursPriceOfNavValue(requireNavCardMetrics(dash, node).value)}
       valueVariant="main"
       valueDelta={
         <CardValueDayPl

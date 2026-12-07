@@ -10,6 +10,7 @@ import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
+import type { OffHoursPricesSetting } from "nw-tracker-contracts/requests/settings";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   IncomeRegimeSimulateResponse,
@@ -192,6 +193,9 @@ function expensesSpentQuery(p: import("./types").ExpensesSpentParams): URLSearch
   return q;
 }
 
+/** `GET|PUT /api/settings/off-hours-prices`: the switch, and whether this deployment offers it (not the demo). */
+export type OffHoursPricesSettingResponse = { enabled: boolean; available: boolean };
+
 export const api = {
   sidebarNav: () => j<import("./types").SidebarNavResponse>("/api/meta/sidebar-nav"),
   panelNetWorthTree: () =>
@@ -239,6 +243,9 @@ export const api = {
       body: JSON.stringify({ color_rgb }),
     }),
   currencies: () => j<import("./types").CurrenciesResponse>("/api/currencies"),
+  offHoursPricesSetting: () => j<OffHoursPricesSettingResponse>("/api/settings/off-hours-prices"),
+  putOffHoursPricesSetting: (body: OffHoursPricesSetting) =>
+    j<OffHoursPricesSettingResponse>("/api/settings/off-hours-prices", { method: "PUT", body: JSON.stringify(body) }),
   dashboardNavSnapshot: (unit: DisplayUnit) => {
     const q = new URLSearchParams();
     if (!isHomeCurrency(unit)) q.set("unit", unit);

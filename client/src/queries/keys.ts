@@ -85,6 +85,7 @@ export const queryKeys = {
   accountsByPortfolioGroup: (portfolioGroup: string, unit: DisplayUnit) =>
     withEntity(["accounts", "portfolioGroup", portfolioGroup, unit] as const, 3),
   currencies: () => ["currencies"] as const,
+  offHoursPricesSetting: () => ["offHoursPricesSetting"] as const,
   /** Prefix keys (no unit) invalidate every unit's copy at once. */
   marketTickerAll: () => ["marketTicker"] as const,
   marketTicker: (unit: DisplayUnit) => withEntity(["marketTicker", unit] as const, 1),

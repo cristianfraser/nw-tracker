@@ -12,7 +12,17 @@
         "marker": "Hand-drawn: marker",
         "watercolor": "Hand-drawn: watercolor",
         "crayon": "Hand-drawn: crayon"
-      }
+      },
+      "offHoursPrices": "Off-hours prices",
+      "offHoursPricesHint": "US stocks priced at their latest pre-market, post-market or overnight trade while the market is closed"
+    },
+    "offHours": {
+      "sessions": {
+        "pre": "Pre-market",
+        "post": "Post-market",
+        "overnight": "Overnight"
+      },
+      "tooltip": "{{session}} · {{time}} NY"
     },
     "errorBoundary": {
       "title": "Something went wrong",

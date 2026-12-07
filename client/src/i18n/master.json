@@ -24,6 +24,25 @@
         "marker": { "en": "Hand-drawn: marker", "es": "A mano: plumón" },
         "watercolor": { "en": "Hand-drawn: watercolor", "es": "A mano: acuarela" },
         "crayon": { "en": "Hand-drawn: crayon", "es": "A mano: crayón" }
+      },
+      "offHoursPrices": {
+        "en": "Off-hours prices",
+        "es": "Precios fuera de horario"
+      },
+      "offHoursPricesHint": {
+        "en": "US stocks priced at their latest pre-market, post-market or overnight trade while the market is closed",
+        "es": "Acciones de EE. UU. valoradas a su última transacción de pre-apertura, post-cierre o nocturna mientras el mercado está cerrado"
+      }
+    },
+    "offHours": {
+      "sessions": {
+        "pre": { "en": "Pre-market", "es": "Pre-apertura" },
+        "post": { "en": "Post-market", "es": "Post-cierre" },
+        "overnight": { "en": "Overnight", "es": "Nocturno" }
+      },
+      "tooltip": {
+        "en": "{{session}} · {{time}} NY",
+        "es": "{{session}} · {{time}} NY"
       }
     },
     "errorBoundary": {

@@ -81,6 +81,7 @@ import { loadProxyBasketBreakdown } from "./proxyBasketBreakdown.js";
 import { convertCurrency, flowEventInUnit, type CurrencyCode } from "./rates.js";
 import { isRiskyNorrisProxyMtmSeries, proxyBucketSlugForSeriesKey } from "./riskyNorrisProxyMtm.js";
 import { realizeTaxLots, TAX_LOT_UNITS_EPS, type TaxLotEvent, type TaxLotSlice } from "./taxLots.js";
+import type { OffHoursPriceFlags } from "nw-tracker-contracts/dto/market";
 
 /** A sparkline's point budget. */
 export const POSITION_GLANCE_SPARK_MAX_POINTS = 150;
@@ -127,6 +128,8 @@ export type PositionGlanceInputs = {
   /** Today's price and the day it belongs to. */
   price: number;
   priceAsOf: string;
+  /** The price is an off-hours trade (the dashboard row's flags), else absent. */
+  priceFlags?: OffHoursPriceFlags;
   /** The Chile calendar day today (the sparklines' axes end here). */
   today: string;
   /** The first day the account held units (the highest price counts from here). */
@@ -417,7 +420,7 @@ export function positionGlanceFromInputs(inp: PositionGlanceInputs): PositionGla
     unit: u,
     value: money(inp.value, u),
     pricing: {
-      quote: { price: money(inp.price, q), price_as_of: inp.priceAsOf },
+      quote: { price: money(inp.price, q), price_as_of: inp.priceAsOf, ...inp.priceFlags },
       sparklines,
       track,
       price_vs_cost: priceVsCost,
@@ -654,14 +657,14 @@ export type PositionGlanceBundleFigures = {
   } | null;
   /** The account's value today in `unit` and the day it belongs to (the summary's `latest_valuation`). */
   today: { value: number | null; as_of: string | null };
-  row: {
+  row: (OffHoursPriceFlags & {
     delta_day?: number | null;
     delta_month?: number | null;
     delta_year?: number | null;
     pct_day?: number | null;
     pct_month?: number | null;
     pct_year?: number | null;
-  } | null;
+  }) | null;
 };
 
 /**
@@ -830,6 +833,10 @@ export function buildPositionGlanceForAccount(
     quoteCurrency: quote,
     price: px.price,
     priceAsOf: px.as_of,
+    priceFlags:
+      figures.row.price_session != null
+        ? { price_session: figures.row.price_session, price_traded_at: figures.row.price_traded_at }
+        : undefined,
     today,
     firstHeld: heldSpans[0]!.from,
     heldSpans,

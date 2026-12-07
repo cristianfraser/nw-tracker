@@ -135,3 +135,28 @@ export function formatDateTimeLabel(d: Date): string {
   const p2 = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
+
+function newYorkParts(d: Date): { ymd: string; hm: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return { ymd: `${get("year")}-${get("month")}-${get("day")}`, hm: `${get("hour")}:${get("minute")}` };
+}
+
+/**
+ * An off-hours trade's time on New York's clock: `HH:MM` on New York's today, `YYYY-MM-DD HH:MM`
+ * for a trade held from an earlier day (the pause, the weekend). Language-independent.
+ */
+export function formatNewYorkTradeTime(tradedAtIso: string, now: Date = new Date()): string {
+  const at = new Date(tradedAtIso);
+  if (Number.isNaN(at.getTime())) throw new Error(`formatNewYorkTradeTime: not a time: ${tradedAtIso}`);
+  const trade = newYorkParts(at);
+  return trade.ymd === newYorkParts(now).ymd ? trade.hm : `${trade.ymd} ${trade.hm}`;
+}

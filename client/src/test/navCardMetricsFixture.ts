@@ -35,6 +35,7 @@ export function navCardMetricsFixture(
         sync_stale: s.sync_stale ?? false,
         off_hours: false,
         off_hours_session: null,
+        off_hours_traded_at: null,
       };
     }
     out[slug] = { ...base, ...extra[slug] };

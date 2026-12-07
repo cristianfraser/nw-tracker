@@ -1,0 +1,9 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-inline-end: 0.3em;
+  color: var(--muted);
+  opacity: 1;
+}
+
