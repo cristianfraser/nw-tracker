@@ -4,6 +4,7 @@ import {
   cacheDepNodeAffected,
   cacheDepNodeLiveInputs,
   cacheKeyVariantSuffix,
+  runInCacheKeyVariant,
   cacheDepNodeReadsLiveInput,
   linkCacheDepNode,
   newCacheDepNode,
@@ -391,7 +392,8 @@ export function getAggregationCached<T>(baseKey: string, build: () => T): T {
   if (family.bypassInTransaction && lookupInTransaction()) return build();
   // An entry a live tick can reach may read a NYSE today price, which the off-hours setting
   // changes while the regular session is closed: each mode its own entry (`cacheKeyVariantSuffix`).
-  const key = family.liveTick === "affected" ? baseKey + cacheKeyVariantSuffix() : baseKey;
+  const suffix = family.liveTick === "affected" ? cacheKeyVariantSuffix() : null;
+  const key = suffix == null ? baseKey : baseKey + suffix;
   ensureCacheFresh();
   const hit = cache.get(key);
   if (hit) {
@@ -401,7 +403,9 @@ export function getAggregationCached<T>(baseKey: string, build: () => T): T {
   }
   noteAggregationCacheLookup(false);
   const node = family.untracked ? null : newCacheDepNode();
-  let value: unknown = node ? runInCacheDepNode(node, build) : build();
+  // The build reads the variant its key names (`runInCacheKeyVariant`), even across a session edge.
+  const pinned = suffix == null ? build : () => runInCacheKeyVariant(suffix, build);
+  let value: unknown = node ? runInCacheDepNode(node, pinned) : pinned();
   if (value instanceof Promise) {
     const promise = family.response ? value.then(markJsonResponseCacheable) : value;
     promise.then(undefined, () => {
@@ -444,15 +448,17 @@ export async function warmAggregationInPieces<T>(
   refresh?: () => void
 ): Promise<boolean> {
   const [name, family] = familyOfKey(baseKey);
-  // The variant is the one at the start: a build that spans a session boundary stores under it.
-  const key = family.liveTick === "affected" ? baseKey + cacheKeyVariantSuffix() : baseKey;
+  // The variant is the one at the start, and the build is pinned to it (`runInCacheKeyVariant`).
+  const suffix = family.liveTick === "affected" ? cacheKeyVariantSuffix() : null;
+  const key = suffix == null ? baseKey : baseKey + suffix;
   if (dbInTransaction()) throw new Error(`cache: ${key} warmed in pieces inside a transaction`);
   refresh?.();
   ensureCacheFresh();
   if (cache.has(key)) return true;
   const before = invalidations;
   const node = family.untracked ? null : newCacheDepNode();
-  const value = node ? await runInCacheDepNode(node, build) : await build();
+  const pinned = suffix == null ? build : () => runInCacheKeyVariant(suffix, build);
+  const value = node ? await runInCacheDepNode(node, pinned) : await pinned();
   if (value instanceof Promise) throw new Error(`cache: ${key} warmed in pieces must build a plain value`);
   refresh?.();
   ensureCacheFresh();
@@ -519,7 +525,8 @@ let liveTier: { minute: number; maps: Map<string, Map<unknown, LiveTierEntry>> }
 export function liveTierCached<K, V>(baseName: string, key: K, build: () => V): V {
   if (dbInTransaction()) return build();
   ensureCacheFresh();
-  const name = baseName + cacheKeyVariantSuffix();
+  const suffix = cacheKeyVariantSuffix();
+  const name = baseName + suffix;
   const minute = Math.floor(Date.now() / 60_000);
   if (liveTier.minute !== minute) liveTier = { minute, maps: new Map() };
   let map = liveTier.maps.get(name);
@@ -533,7 +540,7 @@ export function liveTierCached<K, V>(baseName: string, key: K, build: () => V): 
     return hit.value as V;
   }
   const node = newCacheDepNode();
-  const value = runInCacheDepNode(node, build);
+  const value = runInCacheDepNode(node, () => runInCacheKeyVariant(suffix, build));
   map.set(key, { value, node });
   linkCacheDepNode(node);
   return value;

@@ -4,6 +4,7 @@ import { currencyFormatInfo, formatGroupedDecimal, formatGroupedDecimalTrimmed }
 import { useTranslation } from "../i18n";
 import { useHeldMarketTicker } from "../queries/hooks";
 import type { MarketDisplaySeriesRow, MarketTickerResponse } from "../types";
+import { offHoursPriceOf, type OffHoursPrice } from "../components/offHours/OffHoursMark";
 
 export type TickerMarqueeItem =
   | { kind: "uf"; label: string; value: string }
@@ -48,6 +49,8 @@ export type TickerMarqueeItem =
       value: string;
       delta: number | null;
       fractionDigits: number;
+      /** Priced by an off-hours trade: its session and time. */
+      offHours: OffHoursPrice | null;
     };
 
 function tickerLabel(ticker: string): string {
@@ -177,6 +180,7 @@ function buildItemsFromSeriesConfig(
           value: formatMarqueeValue(eq.value, eq.currency),
           delta: eq.delta_pct,
           fractionDigits: 2,
+          offHours: offHoursPriceOf(eq),
         });
       }
     }

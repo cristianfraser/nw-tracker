@@ -5,6 +5,7 @@ import { AppMarquee } from "./AppMarquee";
 import { DeltaMetricFlow } from "../dashboard/DeltaMetricFlow";
 import { cn } from "../../cn";
 import { loadableClass } from "../ui/Loadable";
+import { OffHoursMark, type OffHoursPrice } from "../offHours/OffHoursMark";
 import styles from "./MarketTickerPanel.module.css";
 
 function MarqueeSegmentSeparator() {
@@ -17,7 +18,9 @@ function MarqueeItemContent({
   delta,
   deltaFractionDigits,
   showDelta,
+  offHours,
 }: {
+  offHours?: OffHoursPrice | null;
   label: string;
   value: string;
   delta?: number | null;
@@ -27,7 +30,8 @@ function MarqueeItemContent({
   return (
     <span className={styles.item}>
       <span className={styles.label}>{label}</span>
-      <span className={cn(styles.value, "mono")}>{value}</span>
+      {offHours ? <OffHoursMark price={offHours} size={11} /> : null}
+      <span className={cn(styles.value, "mono", offHours && styles.offHours)}>{value}</span>
       {showDelta ? (
         <DeltaMetricFlow
           delta={delta ?? null}
@@ -53,6 +57,7 @@ function MarqueeTrack({ items }: { items: ReturnType<typeof useMarketTickerMarqu
             value={item.value}
             delta={"delta" in item ? item.delta : undefined}
             deltaFractionDigits={"fractionDigits" in item ? item.fractionDigits : 0}
+            offHours={item.kind === "equity" ? item.offHours : null}
             showDelta={
               item.kind === "usd_live" ||
               item.kind === "fx_pair" ||

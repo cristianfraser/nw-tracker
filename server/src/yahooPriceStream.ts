@@ -28,7 +28,7 @@ import { yahooBarYmdFromUnix } from "./equityYahooEod.js";
 import { liveFxPairForYahooSymbol, liveFxPairs, shouldUseLivePairQuote } from "./fxLive.js";
 import { liveQuotesFlushGapMs, liveQuotesStreamEnabled, liveQuotesStreamUrl } from "./liveMarketQuotesConfig.js";
 import { writeStreamOffHoursQuotes, writeStreamQuotes, type StreamOffHoursQuote } from "./liveMarketQuotesSync.js";
-import { nyseOffHoursSessionAt, offHoursPricesEnabled, type OffHoursSession } from "./offHoursPrices.js";
+import { nyseOffHoursSessionAt, offHoursTradesStored, type OffHoursSession } from "./offHoursPrices.js";
 import { nextUnitDueAtMs, pickNextFlush, type StreamPrice, type WrittenPrice } from "./liveQuotesFlushPolicy.js";
 import { requireMarketSymbol } from "./marketSymbols.js";
 import { listWatchlistEquitySeriesKeys } from "./watchlist.js";
@@ -199,7 +199,7 @@ function onFrame(text: string): void {
     return;
   }
   if (!streamTickInSession(tick, now)) {
-    const offHours = offHoursStreamTick(tick, now, offHoursPricesEnabled());
+    const offHours = offHoursStreamTick(tick, now, offHoursTradesStored());
     // A replayed older print (a reconnect's subscribe snapshot) never replaces a newer trade.
     const newest = Math.max(offHoursPending.get(tick.symbol)?.timeMs ?? 0, offHoursWritten.get(tick.symbol)?.quote.timeMs ?? 0);
     if (offHours != null && tick.timeMs >= newest) {
@@ -347,7 +347,7 @@ function flushCheck(): void {
     disconnect("the demo is asleep");
     return;
   }
-  const offHours = offHoursPricesEnabled();
+  const offHours = offHoursTradesStored();
   if (connected && nowMs - lastFrameAtMs > SILENCE_RECONNECT_MS && subscribedMarketOpen(new Date(nowMs), offHours)) {
     disconnect(`no frame for ${Math.round((nowMs - lastFrameAtMs) / 1000)}s`);
     return;

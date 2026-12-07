@@ -7,6 +7,7 @@ import { Table } from "../components/ui/Table";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatPct } from "../format";
 import { formatMarketValue, HeatCells, HeatHeadCells } from "../components/watchlist/heatGrid";
+import { OffHoursMark, offHoursPriceOf } from "../components/offHours/OffHoursMark";
 import { useTranslation } from "../i18n";
 import {
   useAddWatchlistTicker,
@@ -122,7 +123,7 @@ function watchlistTr({
   actions,
   showActionsColumn,
 }: {
-  row: Pick<WatchlistRow, "value" | "value_currency" | "changes"> & {
+  row: Pick<WatchlistRow, "value" | "value_currency" | "changes" | "price_session" | "price_traded_at"> & {
     fetch_error?: WatchlistRow["fetch_error"];
     kind?: WatchlistRow["kind"];
   };
@@ -154,7 +155,10 @@ function watchlistTr({
           {row.fetch_error ? <FetchErrorNote error={row.fetch_error} /> : null}
         </span>
       </td>
-      <td className="watchlist-table__price mono">{formatMarketValue(row)}</td>
+      <td className="watchlist-table__price mono">
+        {offHoursPriceOf(row) ? <OffHoursMark price={offHoursPriceOf(row)!} size={11} /> : null}
+        <span className={offHoursPriceOf(row) ? "watchlist-table__price-off-hours" : undefined}>{formatMarketValue(row)}</span>
+      </td>
       <HeatCells changes={changes} />
       {showActionsColumn ? <td className="watchlist-table__actions">{actions ?? null}</td> : null}
     </tr>

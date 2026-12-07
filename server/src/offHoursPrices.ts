@@ -17,7 +17,7 @@
  * a later day (Friday night, the night before a holiday) is not a session.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { noteLiveTickerRead, setCacheKeyVariantProvider } from "./cacheDependencies.js";
+import { noteLiveTickerRead, setCacheKeyVariantPinner, setCacheKeyVariantProvider } from "./cacheDependencies.js";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
 import { isNyseTradingDay, nextNyseSessionYmd } from "./marketHolidays.js";
@@ -36,6 +36,12 @@ let storedSetting: boolean | null = null;
 
 /** A build for the other mode (the warmer's slow lane): the setting it reads instead of the stored one. */
 const modeOverride = new AsyncLocalStorage<boolean>();
+
+/**
+ * A cache build pinned to the variant its key was looked up under (`runInCacheKeyVariant`): the
+ * build reads that mode whatever the clock or the setting say meanwhile.
+ */
+const variantPin = new AsyncLocalStorage<boolean>();
 
 /** The stored setting (`display_settings`, migration 422), whatever the deployment. */
 export function storedOffHoursPricesSetting(): boolean {
@@ -56,6 +62,15 @@ export function storedOffHoursPricesSetting(): boolean {
 export function offHoursPricesEnabled(): boolean {
   if (deploymentProfile().demo) return false;
   return modeOverride.getStore() ?? storedOffHoursPricesSetting();
+}
+
+/**
+ * Whether the stream stores off-hours trades: everywhere but the demo, whatever the setting, so
+ * switching it on (and the warmer's slow lane building that mode) finds the latest trades already
+ * on file. Only the readers follow the setting ({@link offHoursVariantActive}).
+ */
+export function offHoursTradesStored(): boolean {
+  return !deploymentProfile().demo;
 }
 
 /** Store the setting. The caller publishes the switch (`publishLiveInputChange(at, { mode: true })`). */
@@ -79,7 +94,7 @@ export function runInOffHoursMode<T>(enabled: boolean, fn: () => T): T {
  * one (a warm scheduled by a drop it caused) must not inherit the other mode.
  */
 export function outsideOffHoursMode<T>(fn: () => T): T {
-  return modeOverride.exit(fn);
+  return modeOverride.exit(() => variantPin.exit(fn));
 }
 
 /**
@@ -88,6 +103,8 @@ export function outsideOffHoursMode<T>(fn: () => T): T {
  * session is open both modes read the live regular price, so they share every cache entry.
  */
 export function offHoursVariantActive(now: Date = new Date()): boolean {
+  const pinned = variantPin.getStore();
+  if (pinned !== undefined) return pinned;
   return offHoursPricesEnabled() && !isNyseRegularSessionOpen(now);
 }
 
@@ -95,6 +112,7 @@ export function offHoursVariantActive(now: Date = new Date()): boolean {
 export const OFF_HOURS_KEY_SUFFIX = "|oh:1";
 
 setCacheKeyVariantProvider(() => (offHoursVariantActive() ? OFF_HOURS_KEY_SUFFIX : ""));
+setCacheKeyVariantPinner((suffix, fn) => variantPin.run(suffix === OFF_HOURS_KEY_SUFFIX, fn));
 
 function addDaysYmd(ymd: string, days: number): string {
   const [y, m, d] = ymd.split("-").map(Number);

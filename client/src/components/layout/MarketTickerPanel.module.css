@@ -55,3 +55,8 @@
   background: var(--border);
   vertical-align: middle;
 }
+
+/* A price from an off-hours trade (the session icon beside it). */
+.offHours {
+  opacity: 0.72;
+}

@@ -100,6 +100,22 @@ export function setCacheKeyVariantProvider(provider: () => string): void {
   keyVariantProvider = provider;
 }
 
+let keyVariantPinner: <T>(suffix: string, fn: () => T) => T = (_suffix, fn) => fn();
+
+/**
+ * Who pins a build to the variant its key was looked up under (`offHoursPrices.ts` registers
+ * itself at load), so a build that crosses a session edge or a setting switch reads the mode its
+ * key names, never the one in force when a price is read.
+ */
+export function setCacheKeyVariantPinner(pinner: <T>(suffix: string, fn: () => T) => T): void {
+  keyVariantPinner = pinner;
+}
+
+/** Run `fn` (a cache build) pinned to the variant `suffix` names. */
+export function runInCacheKeyVariant<T>(suffix: string, fn: () => T): T {
+  return keyVariantPinner(suffix, fn);
+}
+
 /** The suffix for keys looked up now (`""`, or `|oh:1` while off-hours prices are selected and the NYSE session is closed). */
 export function cacheKeyVariantSuffix(): string {
   return keyVariantProvider();

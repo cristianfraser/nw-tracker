@@ -301,3 +301,8 @@ h2.flow-section-title {
   max-width: 42rem;
   line-height: 1.5;
 }
+
+/* A watchlist price from an off-hours trade: dimmed a little, beside its session icon. */
+.watchlist-table__price-off-hours {
+  opacity: 0.72;
+}

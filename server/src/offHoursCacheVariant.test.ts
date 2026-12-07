@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountHoldingQtyAt } from "./accountValue.js";
-import { clearAggregationCache, publishLiveInputChange } from "./cacheRegistry.js";
+import { clearAggregationCache, getAggregationCached, publishLiveInputChange } from "./cacheRegistry.js";
 import { dateAtTimeZoneWallClock } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, runInOffHoursMode, setOffHoursPricesSetting } from "./offHoursPrices.js";
+import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting } from "./offHoursPrices.js";
 import { nextNyseSessionEdgeMs, runOffHoursSessionEdge } from "./offHoursSessionEdges.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -148,6 +148,26 @@ describe("the off-hours cache variant", () => {
     setSetting(true, ny(18, 1));
     expect(JSON.stringify(buildDashboardAccountRow(accountId, "clp"))).toBe(slow);
     expect(slow).toBe(rowCold());
+  });
+
+  it("a build reads the variant its key was looked up under, across the close and a switch", () => {
+    setSetting(true, ny(16, 4));
+    at(ny(16, 4));
+    clearAggregationCache();
+    // Looked up in session (bare key); the clock passes the close mid-build.
+    const inSession = getAggregationCached("daily.series|oh-pin-test|a", () => {
+      at(ny(16, 6));
+      return offHoursVariantActive();
+    });
+    expect(inSession).toBe(false);
+    // Looked up after the close (the `|oh:1` key); the setting switches off mid-build.
+    const closed = getAggregationCached("daily.series|oh-pin-test|b", () => {
+      setOffHoursPricesSetting(false, ny(16, 7));
+      return offHoursVariantActive();
+    });
+    expect(closed).toBe(true);
+    expect(offHoursVariantActive()).toBe(false);
+    clearAggregationCache();
   });
 });
 
