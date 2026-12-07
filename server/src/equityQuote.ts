@@ -341,6 +341,9 @@ export function equityOffHoursTodayQuote(
   if (equityMarketKind(ticker) !== "nyse") return null;
   noteOffHoursModeRead();
   if (!offHoursVariantActive(now)) return null;
+  // The regular price too, whatever this returns: an entry built on an off-hours trade must go
+  // when the session's first regular tick moves the price (the edge job drops it at 09:30 too).
+  noteLiveTickerRead(ticker);
   const row = getLatestOffHoursEquityQuoteRow(ticker);
   if (!row) return null;
   const tradedMs = Date.parse(row.traded_at);

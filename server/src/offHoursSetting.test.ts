@@ -15,6 +15,7 @@ import {
 } from "./offHoursPrices.js";
 import { registerMarketRoutes } from "./routes/market.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
+import { watchlistStatsForRow } from "./watchlistStats.js";
 
 /**
  * The off-hours prices setting (docs/off-hours-prices-plan.md Phases 2–3): the stored switch, its
@@ -145,6 +146,32 @@ describe("equityOffHoursTodayQuote", () => {
     seedOffHours(98, "overnight", "2026-12-07", "2026-12-07T02:30:00.000Z");
     setOffHoursPricesSetting(true);
     expect(equityOffHoursTodayQuote(T, new Date("2026-12-07T03:00:00Z"))?.previous_close).toBe(101);
+  });
+});
+
+describe("watchlist stats of an off-hours trade", () => {
+  it("dates Sunday night's overnight trade on its New York day and shows its real change", () => {
+    seedClose("2026-11-27", 95);
+    seedClose("2026-12-03", 99);
+    seedClose("2026-12-04", 100);
+    seedOffHours(98, "overnight", "2026-12-07", "2026-12-07T02:30:00.000Z"); // Sun 21:30 New York
+    setOffHoursPricesSetting(true);
+    const row = {
+      id: 0,
+      slug: "vitest_off_hours",
+      label: T,
+      label_i18n_key: null,
+      sort_order: 0,
+      kind: "equity" as const,
+      series_key: T,
+      show_in_marquee: 0,
+      show_in_rates: 0,
+      rates_chart_title: null,
+      source: "builtin" as const,
+    };
+    const stats = watchlistStatsForRow(row, new Date("2026-12-07T02:35:00Z"), "usd");
+    expect(stats).toMatchObject({ value: 98, as_of_date: "2026-12-06", price_session: "overnight" });
+    expect(stats.changes?.day_pct).toBeCloseTo(-2, 6);
   });
 });
 

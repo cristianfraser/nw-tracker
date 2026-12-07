@@ -75,6 +75,14 @@ export function runInOffHoursMode<T>(enabled: boolean, fn: () => T): T {
 }
 
 /**
+ * Run `fn` in the stored mode, outside any slow-lane build: a timer or job started from inside
+ * one (a warm scheduled by a drop it caused) must not inherit the other mode.
+ */
+export function outsideOffHoursMode<T>(fn: () => T): T {
+  return modeOverride.exit(fn);
+}
+
+/**
  * Whether a NYSE stock's today price reads the off-hours trade now: the setting is on and the
  * regular session (`isNyseRegularSessionOpen`, 09:30–16:05 New York) is closed. While the
  * session is open both modes read the live regular price, so they share every cache entry.

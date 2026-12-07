@@ -674,6 +674,9 @@ export function dropKeyVariant(suffix: string): number {
       n += 1;
     }
   }
+  for (const name of [...liveTier.maps.keys()]) {
+    if (name.endsWith(suffix)) liveTier.maps.delete(name);
+  }
   return n;
 }
 

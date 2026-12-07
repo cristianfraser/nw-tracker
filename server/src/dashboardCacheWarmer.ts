@@ -18,6 +18,10 @@ import { warmedDisplayUnits } from "./displayUnits.js";
 import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { supersededOneShotLineIds } from "./cards/purchases.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
+import { deploymentProfile } from "./config.js";
+import { isNyseRegularSessionOpen } from "./nyseSession.js";
+import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } from "./offHoursPrices.js";
+import { setOffHoursSessionEdgeListener } from "./offHoursSessionEdges.js";
 
 /** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
 const HOME_OVERVIEW_DEFAULT_DAYS = 1096;
@@ -61,6 +65,12 @@ const INVALIDATION_DEBOUNCE_MS = 30_000;
  */
 const LIGHT_DROP_DEBOUNCE_MS = 10_000;
 const CHANGE_LOG_POLL_MS = 60_000;
+/**
+ * The slow lane's cadence (docs/off-hours-prices-plan.md Phase 4): outside the NYSE regular
+ * session the mode not selected (off-hours prices on or off) is kept built this often, so a
+ * switch finds its figures cached.
+ */
+const SLOW_LANE_INTERVAL_MS = 15 * 60_000;
 /** Warm at 00:05 Chile — clear of midnight and of the 23:55 crypto-EOD sync window. */
 const MIDNIGHT_WARM_MINUTE = 5;
 
@@ -326,12 +336,62 @@ function scheduleWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): void 
   }
   pendingDelayMs = delayMs;
   pendingReason = reason;
+  // A drop the slow lane caused schedules this from inside its mode: the warm runs in the stored one.
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    void runWarm(reason, delayMs);
+    void outsideOffHoursMode(() => runWarm(reason, delayMs));
   }, delayMs);
   debounceTimer.unref?.();
 }
+
+/**
+ * The slow lane: the account rows and the home bundle of every warmed unit in the mode not
+ * selected, built as a request in that mode would build them (`runInOffHoursMode`), so their
+ * cache keys are that mode's. Their entries keep their live inputs, so a tick still drops them
+ * and a switch then rebuilds cold (shown dimmed by the held payload). Skipped while the regular
+ * session is open (both modes share their keys then) and while a warm runs.
+ */
+async function runSlowLane(): Promise<void> {
+  if (warming || isNyseRegularSessionOpen()) return;
+  warming = true;
+  const t0 = performance.now();
+  const steps = new WarmSteps();
+  try {
+    const other = !storedOffHoursPricesSetting();
+    await runInOffHoursMode(other, async () => {
+      for (const unit of warmedDisplayUnits()) {
+        await whenNoApiRequestsInFlight();
+        await warmDashboardAccountRows(unit, steps.slicer(`slow_account_rows:${unit}`));
+        await steps.piece(`slow_bundle:${unit}`, () => buildDashboardPageBundle(unit));
+      }
+    });
+    console.log(
+      `cache-warm: slow lane (off-hours prices ${other ? "on" : "off"}) in ${(performance.now() - t0).toFixed(0)}ms; ` +
+        `longest holds (max/total ms): ${describeLongestSteps(steps.syncMs, 4)}`
+    );
+  } catch (e) {
+    console.error(`cache-warm: slow lane failed — ${e instanceof Error ? e.message : e}`);
+  } finally {
+    warming = false;
+    if (rewarmQueued) {
+      rewarmQueued = false;
+      const delay = rewarmQueuedDelayMs;
+      rewarmQueuedDelayMs = INVALIDATION_DEBOUNCE_MS;
+      scheduleWarm("rewarm-after-queued-invalidation", delay);
+    }
+  }
+}
+
+const slowLaneJob = new ScheduledJob({
+  name: "cache-warm:slow-lane",
+  // Not on the demo: the setting is always off there, and its heap is tight.
+  enabled: () => serverConfig().cacheWarm && !deploymentProfile().demo,
+  next: (nowMs) => nextAlignedMs(nowMs, SLOW_LANE_INTERVAL_MS),
+  run: async () => {
+    await outsideOffHoursMode(() => runSlowLane());
+    return "ok";
+  },
+});
 
 /** The next 00:05 Chile, at least a minute ahead. */
 function nextMidnightWarmAtMs(nowMs: number): number {
@@ -381,6 +441,9 @@ export function startDashboardCacheWarmer(): void {
   });
   midnightJob.start();
   changeLogJob.start();
+  slowLaneJob.start();
+  // At a session edge with off-hours prices on, the selected variant's keys change: rebuild them.
+  setOffHoursSessionEdgeListener(() => scheduleWarm("off-hours session edge", BOOT_DELAY_MS));
 
   scheduleWarm("boot", BOOT_DELAY_MS);
 }
