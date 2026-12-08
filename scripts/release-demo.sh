@@ -7,9 +7,14 @@
 #   npm run release:demo -- <sha>              # release an earlier commit of main
 #   npm run release:demo -- --yes              # no confirmation prompt
 #   npm run release:demo -- --rollback <sha>   # move demo BACK to an earlier commit of main
+#   npm run release:demo -- --without-home-server   # skip the home-server check (the machine is down for good)
 #
 # Refuses a commit that is not on origin/main (demo never carries commits main lacks), a release
-# that is not a fast-forward of demo (unless --rollback), and a dirty working tree.
+# that is not a fast-forward of demo (unless --rollback), a dirty working tree, and a commit the
+# home server does not run: the home server deploys a commit only after its tests passed
+# (scripts/server-deploy.sh), so the demo only gets what was tested and came up healthy at home.
+# RELEASE_DEMO_HOME_URL (the environment, or the root .env) is the home server's address as this
+# machine reaches it; there is no default, since a dev server on this machine would answer for it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,11 +25,13 @@ PUSH_REMOTE="${RELEASE_DEMO_PUSH_REMOTE:-origin}"
 
 YES=0
 ROLLBACK=0
+HOME_CHECK=1
 TARGET=""
 while (($#)); do
   case "$1" in
     --yes) YES=1 ;;
     --rollback) ROLLBACK=1 ;;
+    --without-home-server) HOME_CHECK=0 ;;
     -*) echo "Unknown option: $1" >&2; exit 2 ;;
     *) [[ -z "$TARGET" ]] || { echo "Only one commit may be given." >&2; exit 2; }; TARGET="$1" ;;
   esac
@@ -52,6 +59,35 @@ fi
 if [[ "$sha" == "$demo" ]]; then
   echo "demo is already at $short; nothing to release."
   exit 0
+fi
+
+# Only a commit the home server runs (that one, or one before it) is released.
+if ((HOME_CHECK)); then
+  home_url="${RELEASE_DEMO_HOME_URL:-}"
+  if [[ -z "$home_url" && -f .env ]]; then home_url="$(sed -n 's/^RELEASE_DEMO_HOME_URL=//p' .env | tail -1)"; fi
+  if [[ -z "$home_url" ]]; then
+    echo "RELEASE_DEMO_HOME_URL is not set (the environment or the root .env): the home server's address, e.g. https://<its name>." >&2
+    echo "The demo only gets commits the home server runs; --without-home-server skips the check." >&2
+    exit 1
+  fi
+  home_url="${home_url%/}"
+  if ! health="$(curl -fsS -m 20 "$home_url/api/health")"; then
+    echo "The home server did not answer $home_url/api/health, so what it runs is unknown; not releasing $short." >&2
+    exit 1
+  fi
+  home_reported="$(/usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["version"]["sha"])' <<<"$health")"
+  if ! home_sha="$(git rev-parse --verify --quiet "$home_reported^{commit}")"; then
+    echo "The home server runs $home_reported, a commit this checkout does not have; not releasing $short." >&2
+    exit 1
+  fi
+  if ! git merge-base --is-ancestor "$sha" "$home_sha"; then
+    echo "The home server runs $(git rev-parse --short=8 "$home_sha"); $short is not that commit or one before it." >&2
+    echo "It deploys a commit of main once its tests pass (a few minutes); a commit whose tests failed is never deployed (the app's Activity page, cfraser/deploy.log)." >&2
+    exit 1
+  fi
+  echo "Home server: runs $(git rev-parse --short=8 "$home_sha"), which has $short."
+else
+  echo "Home-server check skipped (--without-home-server): $short may not have been tested."
 fi
 
 if ((ROLLBACK)); then

@@ -1,10 +1,15 @@
 #!/bin/bash
 # Deploy the primary server from GitHub `main` (the home server pulls; nothing pushes to it).
 #
-#   scripts/server-deploy.sh            # what com.user.nw-tracker-deploy runs every few minutes
-#   scripts/server-deploy.sh --check    # say what it would do, change nothing
+#   scripts/server-deploy.sh               # what com.user.nw-tracker-deploy runs every few minutes
+#   scripts/server-deploy.sh --check       # say what it would do, change nothing
+#   scripts/server-deploy.sh --retest      # forget the commit's test result and test it again (a flaky failure)
+#   scripts/server-deploy.sh --skip-tests  # deploy the commit without testing it (an urgent fix; this commit only)
 #
-# Each run: fetch origin/main; when it moved, enqueue a deploy job in the server's job queue
+# Each run: fetch origin/main; when it moved, run the test gate for the new commit in a second
+# worktree (scripts/deploy-gate.sh → scripts/gate.sh: typechecks, conventions, lint, every test
+# suite), which touches nothing the server runs from and holds no job. A commit that fails is never
+# deployed: it raises a notification and waits for the next push. Once it passed, enqueue a deploy job in the server's job queue
 # (docs/job-queue-plan.md) and claim it — the queue grants it only when nothing else runs (the
 # `server-restart` resource: an ingest run in flight finishes first, and nothing new starts while
 # the deploy waits or runs). Once granted: snapshot the database, fast-forward, `npm ci` only when
@@ -12,8 +17,9 @@
 # is not touched), register the instruments the registry lacks (the script also applies pending
 # migrations), repoint the client/dist symlink at the new build and restart the server right after
 # (and the ingest service when its code changed), wait for /api/health to report the new commit, and complete the job. A deploy
-# whose server does not come back healthy is rolled back to the previous commit. Pushes made while
-# a deploy waits are deployed together: the queued job moves to the newest commit. Outcomes go to
+# whose server does not come back healthy is rolled back to the previous commit. Only a tested
+# commit is deployed: a push made while a tested commit waits for its deploy is tested by the run
+# after that deploy. Outcomes go to
 # cfraser/deploy.log, to the job, and to the app's messages (a failure as a notification).
 set -euo pipefail
 
@@ -31,8 +37,23 @@ API="http://127.0.0.1:${PORT:-3001}"
 DOMAIN="gui/$(id -u)"
 SERVER_AGENT=com.user.nw-tracker-server
 INGEST_AGENT=com.user.nw-tracker-ingest
+# The newest test-gate result, one line: `<sha> passed|failed|setup-failed <epoch seconds>`. Its own
+# file: $STATE is overwritten by every log_once.
+GATE_RESULT="$REPO/cfraser/.deploy-gate-result"
+# A gate that could not run (npm ci, the worktree) says nothing about the commit: tried again after this long.
+GATE_SETUP_RETRY_S=1800
 CHECK=0
-[[ "${1:-}" == "--check" ]] && CHECK=1
+SKIP_TESTS=0
+RETEST=0
+while (($#)); do
+  case "$1" in
+    --check) CHECK=1 ;;
+    --skip-tests) SKIP_TESTS=1 ;;
+    --retest) RETEST=1 ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 log() { printf '[%s] %s\n' "$(TZ=America/Santiago date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a "$LOG"; }
 
@@ -121,7 +142,11 @@ job_complete() { # ok(true|false) error-or-empty
 if ! mkdir "$LOCK" 2>/dev/null; then
   holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
   if [[ -n "$holder" ]]; then
-    kill -0 "$holder" 2>/dev/null && exit 0
+    if kill -0 "$holder" 2>/dev/null; then
+      # The agent's own runs leave quietly; a run by hand is told why nothing happened.
+      (( CHECK || SKIP_TESTS || RETEST )) && echo "Another deploy run (pid $holder) is in progress, maybe testing a commit; try again when it ends (cfraser/deploy.log)." >&2
+      exit 0
+    fi
   elif [[ -z "$(find "$LOCK" -maxdepth 0 -mmin +60)" ]]; then
     exit 0
   fi
@@ -154,6 +179,19 @@ git fetch --quiet origin main
 old="$(git rev-parse HEAD)"
 new="$(git rev-parse origin/main)"
 [[ "$old" == "$new" ]] && exit 0
+
+gate_sha="" gate_status="" gate_at=""
+if [[ -f "$GATE_RESULT" ]]; then read -r gate_sha gate_status gate_at <"$GATE_RESULT" || true; fi
+# A commit that passed the gate and still waits for its deploy (the queue was busy) goes first,
+# even when main moved since: the newer commit is tested by the run after this deploy. Testing
+# the newer one now would leave the queued deploy holding back ingest runs for the whole test run.
+# Not a commit whose deploy failed: it is never retried, and the newer commit may be its fix.
+if [[ "$gate_status" == "passed" && "$gate_sha" != "$old" && "$gate_sha" != "$new" ]] \
+  && [[ "$(cat "$STATE" 2>/dev/null || true)" != "$gate_sha:failed" ]] \
+  && git cat-file -e "$gate_sha^{commit}" 2>/dev/null \
+  && git merge-base --is-ancestor "$old" "$gate_sha" && git merge-base --is-ancestor "$gate_sha" "$new"; then
+  new="$gate_sha"
+fi
 short="$(git rev-parse --short=8 "$new")"
 # A commit that failed and was rolled back is not retried; the next push is.
 [[ "$(cat "$STATE" 2>/dev/null || true)" == "$new:failed" ]] && exit 0
@@ -169,9 +207,66 @@ fi
 
 changed="$(git diff --name-only "$old" "$new")"
 commits="$(git log --format='%h %s' "$old..$new")"
+
+# The test gate. Its result for this commit: passed, failed, setup-failed (could not run) or none yet.
+gate=""
+[[ "$gate_sha" == "$new" ]] && gate="$gate_status"
 if (( CHECK )); then
-  echo "Would enqueue a deploy of $(git rev-parse --short=8 "$old") → $short:"; echo "$commits"
+  case "$gate" in
+    passed) echo "Would enqueue a deploy of $(git rev-parse --short=8 "$old") → $short (its tests passed):" ;;
+    failed) echo "Would not deploy $(git rev-parse --short=8 "$old") → $short: its tests failed (--retest tests it again, --skip-tests deploys it untested):" ;;
+    *) echo "Would test $short, then enqueue a deploy of $(git rev-parse --short=8 "$old") → $short if it passes:" ;;
+  esac
+  echo "$commits"
   exit 0
+fi
+if (( SKIP_TESTS )); then
+  gate="passed"
+  echo "$new passed $(date +%s)" >"$GATE_RESULT"
+  log "Tests skipped by hand for $short (--skip-tests)"
+  message log "Deploy $short: tests skipped" "$(printf 'scripts/server-deploy.sh --skip-tests: %s is deployed without its tests.\n%s' "$short" "$commits")"
+elif (( RETEST )); then
+  gate=""
+fi
+# A commit whose tests failed is not tested again; the next push is.
+[[ "$gate" == "failed" ]] && exit 0
+if [[ "$gate" == "setup-failed" && "$gate_at" =~ ^[0-9]+$ ]] && (( $(date +%s) - gate_at < GATE_SETUP_RETRY_S )); then exit 0; fi
+if [[ "$gate" != "passed" ]]; then
+  # The test run takes every core for minutes: not under a running ingest or deploy job. (The
+  # queue has no listing route for a worker; this script already reads the database for messages.)
+  # Only with the server up: with it down nothing runs, and a `running` row is a leftover.
+  running_jobs=0
+  if server_listening; then running_jobs="$(sqlite3 -readonly "$DB" "SELECT COUNT(*) FROM jobs WHERE status = 'running';" 2>/dev/null || true)"; fi
+  if [[ "$running_jobs" =~ ^[0-9]+$ ]] && (( running_jobs > 0 )); then
+    log_once "$new:gate-waiting" "Waiting to test $short: a job is running."
+    exit 0
+  fi
+  log "Testing $short (scripts/deploy-gate.sh; output in cfraser/deploy-gate.log)"
+  gate_rc=0
+  gate_out="$("$REPO/scripts/deploy-gate.sh" "$new")" || gate_rc=$?
+  if (( gate_rc == 0 )); then
+    echo "$new passed $(date +%s)" >"$GATE_RESULT"
+    log "Tests of $short: $gate_out"
+  elif (( gate_rc == 1 )); then
+    echo "$new failed $(date +%s)" >"$GATE_RESULT"
+    log "Not deploying $short: its tests $gate_out"
+    failed_log="$REPO/cfraser/deploy-gate-failed-$short.log"
+    seed="$(grep -ioE 'seed[^0-9]{0,12}[0-9]+' "$failed_log" 2>/dev/null | tail -1 || true)"
+    # Vitest's own list of failed tests (colour codes stripped), else the end of the log.
+    failures="$(sed $'s/\x1b\\[[0-9;]*m//g' "$failed_log" 2>/dev/null | grep -E '^ *FAIL ' | sort -u | head -20 || true)"
+    [[ -n "$failures" ]] || failures="$(sed $'s/\x1b\\[[0-9;]*m//g' "$failed_log" 2>/dev/null | tail -n 30 || true)"
+    message notification "Tests failed: $short (not deployed)" "$(printf 'The tests of %s %s.%s\nThe server stays on %s until a later commit passes. On the server, `scripts/server-deploy.sh --retest` tests this commit again (a flaky failure) and `--skip-tests` deploys it untested.\n%s\n\n%s' \
+      "$short" "$gate_out" "${seed:+ Vitest $seed.}" "$(git rev-parse --short=8 "$old")" "$commits" "$failures")"
+    exit 1
+  else
+    echo "$new setup-failed $(date +%s)" >"$GATE_RESULT"
+    # One notification per commit; the retries after it only log.
+    if [[ "$(cat "$STATE" 2>/dev/null || true)" != "$new:gate-setup" ]]; then
+      message notification "Tests could not run: $short (not deployed)" "$(printf 'The test gate for %s %s. Nothing is known about the commit; the gate is tried again every %s minutes.' "$short" "$gate_out" "$((GATE_SETUP_RETRY_S / 60))")"
+    fi
+    log_once "$new:gate-setup" "Not deploying $short yet: its tests $gate_out"
+    exit 1
+  fi
 fi
 
 # Never restart under an ingest run: the job queue grants the deploy when nothing else runs.
@@ -382,7 +477,8 @@ release_demo_after_deploy() {
     return 0
   fi
   local out
-  if out="$(RELEASE_DEMO_PUSH_REMOTE="$RELEASE_DEMO_PUSH_REMOTE" scripts/release-demo.sh --yes "$new" 2>&1)"; then
+  # The release refuses a commit the home server does not run: here that is this server.
+  if out="$(RELEASE_DEMO_PUSH_REMOTE="$RELEASE_DEMO_PUSH_REMOTE" RELEASE_DEMO_HOME_URL="$API" scripts/release-demo.sh --yes "$new" 2>&1)"; then
     printf '%s\n' "$out" | sed 's/^/    /' >>"$LOG"
     log "Released $short to the demo"
     message log "Demo release $short" "$(printf 'Released %s to the demo branch; Render builds it.\n%s' "$short" "$out")"

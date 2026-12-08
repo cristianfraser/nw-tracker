@@ -1,0 +1,352 @@
+# Verification layers plan (2026-12-08)
+
+Status: plan only, nothing built. Base: `main` at `7f13ddc51`. It follows a read-only audit of
+the repo against seven layers (codebase shape, static analysis, testing, formal methods,
+runtime, feedback loop, agent judgment), then a review of that audit against the code.
+
+The order is by leverage: a check that nothing runs enforces nothing, so the feedback loop
+comes first; then the checks that cost almost nothing; then types; then tests of the tests.
+Each wave ends with a review and a pause. Items marked **spike** end in a go / no-go, not in a
+commitment.
+
+## Review of the audit: what it got wrong
+
+| Audit said | What the code says |
+|---|---|
+| A healthy deploy auto-releases to the demo | Only with `NW_DEPLOY_RELEASE_DEMO=1` in the agent's environment; off by default (`scripts/server-deploy.sh`, `release_demo_after_deploy`). |
+| The unused-code audit was done by hand | It was knip strict through `npx` plus an AST remover (2026-09-05), ending at 0 dead exports. The gap is that no knip config is committed and nothing runs it. |
+| 443 `convention-ok` lines are a cheap escape hatch | Most are the reasoned native-currency annotations AGENTS.md asks for. The regex checker runs in 1 s and stays; no wholesale move to ESLint. |
+| 893 casts, 693 non-null assertions | Those counts included `import { a as B }`. Recounted below. The largest class by far is SQLite rows typed by assertion. |
+| No snapshot tests is a gap | Not a gap: the shared case files are the golden tests, and snapshots guard no stated behaviour. Not doing. |
+| Bank captures could become replay fixtures | The captures are untracked personal data and the repo is public. Only synthetic or scrubbed fixtures can be committed. |
+| Client ESLint is a working gate | Missed finding: **nothing runs `eslint`** (not the pre-push hook, not `npm run test`, not the deploy). Its error-level rules (the recharts boundary, unused variables) are enforced by nobody. Today it reports 0 errors, 132 warnings. |
+| Dead legacy code lingers | The one-off cleanup (−31k lines) and its follow-ups are on `main`. What is left is tracked in `docs/untangle-plan.md` F19 and `docs/any-currency-plan.md` «Remaining work»; this plan does not repeat them. |
+
+Confirmed as stated: no CI; the pre-push hook typechecks and runs `check:conventions` and no
+test; the deploy agent runs no test and gates on `/api/health` only; no property-based,
+mutation, fuzz or browser tests; no branded types; no lint on `server/` or `ingest/`.
+
+## Measured (2026-12-08, production code, tests excluded)
+
+| | server | client | ingest | contracts |
+|---|---|---|---|---|
+| `x as NamedType` casts | 507 | 139 | 151 | 2 |
+| `.get()` / `.all()` results cast to a row type (inline `as { … }` types included, so not a subset of the row above) | 1 134 | 1 | 0 | 0 |
+| Non-null `!` | ~1 430 | ~327 | ~501 | 9 |
+| `as unknown as` | 16 | 18 | 7 | 0 |
+| `any` | 8 | 1 | 0 | 0 |
+| `JSON.parse(` | 47 | 13 | 53 | 3 |
+| Errors if `noUncheckedIndexedAccess` is turned on | 85 | 89 | on | on |
+| Errors if `exactOptionalPropertyTypes` is turned on | 153 | not run | — | — |
+
+- Server with `noImplicitReturns` + `noFallthroughCasesInSwitch` + `noImplicitOverride`: 1 error.
+- `catch` blocks that return `null` / `false` / `[]` / `0`: about 30, unclassified.
+- Suite time (`docs/history/test-speed-plan.md`): server `npm run test` 90 s on the laptop,
+  403 s on the home server at 4 forks.
+- Day, month and currency types are plain aliases today (`CurrencyCode = string` in
+  `rates.ts` and the contracts; `Ymd = string` only in the demo data).
+
+## Environments and the machine (discussed 2026-12-08)
+
+The code runs in four environments, and a test passing in one says less about the others:
+
+| Environment | System | Runs |
+|---|---|---|
+| Laptop | macOS, Apple silicon | Development, the suites by hand |
+| Home server | macOS Sequoia, Intel (13-inch 2019 MacBook Pro, quad-core i5, 8 GB) | The real server, ingest, the deploy agent |
+| Hosted demo | Linux on Render | The server on synthetic data, no ingest |
+| CI | Linux, if added | The suites |
+
+What differs between macOS and Linux for this code: the `better-sqlite3` build, the poppler and
+qpdf versions (`pdftotext` output; parsers only, which the demo never runs), filename case
+(an import with the wrong case works on macOS and fails on Linux), timezone and locale
+defaults. Node, npm packages and the Python packages are already pinned.
+
+**The home server will be replaced; the hardware decides when.** Besides failing some day, this
+model stays on Sequoia as far as is known (the next macOS drops it), so its updates end, and
+after them current Chrome, which the Santander fetch needs. Replacements:
+
+| Replacement | Work | Notes |
+|---|---|---|
+| Another Mac | Smallest: everything stays | Buys time; the same kind of dependency. Apple silicon needs the Python environments rebuilt. |
+| A Linux box at home | Medium: the server is easy, ingest needs its macOS ties ported (below) | The banks keep seeing the home address; the data stays on the private network, so no login is needed. Runs on any cheap PC; with the server in an image a rebuild is quick. It does not remove sudden failure: that is W7.1–W7.2. |
+| Cloud | Largest: the Linux work plus a login in front of real data | The banks would see a datacentre address; whether Santander accepts that is unknown. See the pending VPS migration notes. |
+
+The server and client are already portable (the demo is the proof); they need a persistent
+disk, a new backup target and, off the private network, authentication. Ingest is the part
+tied to the Mac:
+
+- the Santander fetch needs a real Chrome window (on Linux: a virtual display; untested);
+- credentials are in the macOS Keychain;
+- LaunchAgents schedule it;
+- receipts arrive by AirDrop (to be replaced by uploads in the app, already the direction);
+- Racional's passkey and liveness check are bound to the device;
+- the Lider browser profile and the iCloud Drive backup folder.
+
+Server and ingest talk over HTTP with a token, so they need not move together; the ingest
+routes refuse a proxied request as remote today, so a split across machines needs that access
+rule redesigned on purpose.
+
+**One environment everywhere is reachable only with Linux at home.** One Dockerfile (Node,
+poppler and qpdf pinned) can serve Render and CI now. The Mac cannot join it as it is: Docker
+on macOS is a Linux virtual machine, ingest cannot live in it, and the live database must not
+sit on a folder shared into it (slow, and file locking across that boundary is unreliable).
+With a Linux home box the same image runs in all three places and a container reads the
+database folder directly.
+
+**How to get Linux now: a virtual machine on the Mac, not a direct install.** Installing Linux
+on the live machine means wiping production and porting all of ingest at once, with no way
+back; this model also has Apple's T2 chip, which needs a patched kernel for keyboard, Wi-Fi
+and disk. An x86 virtual machine (UTM, or VMware Fusion) runs at near-native speed on the same
+architecture as Render and costs nothing. **8 GB is the limit:** the live server, Chrome and a
+virtual machine do not all fit comfortably, so the machine is a staging tool (about 3 GB,
+started when needed), not a second production. If the test gate ends up in it, measure with 2
+forks and keep it out of the ingest runs' hours. A used small PC with 16 GB is the next step
+when the virtual machine has proved the Santander login.
+
+## Decisions needed before wave 1
+
+**D1. Where the test gate runs.** Sessions push straight to `main` and a push is a deploy, so a
+pull-request gate does not fit. **Decided 2026-12-08: B, the home server runs it natively**
+(built in wave 1; A can still be added on top). Options:
+
+| | How | Cost |
+|---|---|---|
+| A. GitHub Actions | Every suite on each push to `main`, in the Docker image; on green it fast-forwards a `verified` branch; the deploy agent follows `origin/verified` instead of `origin/main` (pure git, the read-only deploy key is enough, same pattern as `demo`). | No money (public repo, standard runners). A deploy waits for CI (minutes) and depends on GitHub; an urgent fix with CI down needs a documented override. The suites must first pass on Linux (W1.1). Logs are public. A workflow with write access to one branch. Proves the demo's environment, not the Mac's (parsers run on another poppler). |
+| B. Home server, native | The deploy agent checks the new commit out into a second worktree (the live checkout untouched), runs `npm ci` there when a package file changed, then every suite; a pass enqueues the deploy, a failure raises a notification and that commit is never deployed. | ~7 min of 4 cores per deploy on the machine that serves the app and runs ingest (lower priority, wait while an ingest run is in flight; pushes during a run collapse to the newest). A red `main` blocks deploys. No porting, no outside dependency, nothing public. Proves production's environment, parsers included; the demo's Linux build stays unproven until Render builds it, as today. |
+| C. Home server, in the Linux virtual machine | As B, with the suites run inside the image in the virtual machine. | Proves the demo's environment with no GitHub dependency, but needs W1.1 and fits badly in 8 GB. Natural once the home box is Linux, where B and C become the same thing. |
+| D. Pre-push hook | The hook runs the suites. | 90 s+ per push against a 30 s budget, multiplied by parallel sessions; nothing stops a `--no-verify`. Not considered further. |
+
+A and B can be combined: CI gates everything and the home server also runs the Python parser
+tests before deploying, since only those depend on its own tools.
+
+**The demo follows the same gate.** Today `release:demo` releases the tip of `origin/main` and
+only checks the commit is on `main`, so an untested commit can reach the demo.
+
+- Under A: it releases from `verified`. That means «passed the tests», not «ran healthy at
+  home»; `verified` only ever moves forward (a late run for an older commit must not move it
+  back).
+- Under B or C: the release script asks the home server which commit it runs (`/api/health`
+  reports it) and refuses a commit that is not that one or an ancestor of it. No new branch,
+  no write credential; releasing stays manual; the opt-in release after a healthy deploy
+  satisfies it by construction. The script must reach the home server from where it runs.
+
+**D2. A lint rule for `req.body` casts.** Wave 2 of the 2026-11-26 review left 0 of them and
+`parseBody` is the rule for every new route. A rule here guards a live convention, but it is
+close to «a guard against removed code coming back», which is not wanted. Default: no rule.
+
+**D3. How far the stricter index checking goes.** `noUncheckedIndexedAccess` on server (85) and
+client (89) is in W2. `exactOptionalPropertyTypes` (153 on server) is left out unless asked.
+
+**D4. Whether the spikes of W4 (mutation, browser smoke, parser fuzz) are wanted at all.**
+
+## Wave 1 — the feedback loop (layer 6)
+
+Steps 1 and 2 depend on D1: under B there is no Linux run and no workflow, and step 2 is the
+second worktree and the test run in `scripts/server-deploy.sh` plus the release check above.
+
+**Status (2026-12-08, D1 = B): built, not yet committed.** Step 1 does not apply. Step 2:
+`scripts/gate.sh` (the list, `npm run gate`), `scripts/deploy-gate.sh` (one commit, in the
+second worktree), the gate in `scripts/server-deploy.sh` (`--retest`, `--skip-tests`), the
+home-server check in `scripts/release-demo.sh` (`RELEASE_DEMO_HOME_URL`,
+`--without-home-server`). Step 3: the client lint is a gate step; not in the pre-push hook.
+Rehearsed in a throwaway clone with a stand-in gate command (red, red again, retest, job
+running, green, a passed commit waiting while main moves; the four release refusals). Still to
+see: the whole gate passing on the home server in a clean worktree, with its time, and then
+the «red commit does not deploy, green one does» pair on the real agent. The commit that adds
+the gate is itself deployed by the old script, untested; the gate applies from the push after.
+
+1. **Prove the suites run on Linux** (A or C)**.** In the image (W7.3): Node 24.18.0, `npm ci`, generate the test
+   database (`generate-demo-data.ts --test`: confirm it needs no network), the four Vitest
+   suites, `test:python` (needs poppler and qpdf; nine test files shell out), `uv sync
+   --frozen`. Things to check: `better-sqlite3` builds; the per-fork clone falls back to a
+   plain copy off APFS (`COPYFILE_FICLONE`), so measure it; tests that depend on the machine's
+   timezone; `pdftotext` output differing by poppler version. Fix what fails as test bugs.
+   Done when: one clean run, with its time.
+2. **The gate** (per D1): typecheck ×4, `check:conventions`, client `eslint` (errors
+   only), server / client / ingest / contracts Vitest, Python tests. Random file order stays.
+   Done when: a red commit does not deploy and a green one does, both seen once.
+3. **Run what already exists.** Client `npm run lint` joins the gate. Add it to the pre-push
+   hook only if the measured time fits the 30 s budget.
+4. **Docs:** AGENTS.md «Server runtime modes» (what the agent follows, the override), the
+   pre-push paragraph, and the home-server memory note.
+
+## Wave 2 — static checks that are nearly free (layer 2)
+
+1. **Server compiler flags:** `noImplicitReturns`, `noFallthroughCasesInSwitch`,
+   `noImplicitOverride` (1 error), then `noUncheckedIndexedAccess` on server and client (174
+   errors). Fix each by narrowing or by a throw naming the missing element, never by adding
+   `!`. Done when: all four workspaces share the same strict set.
+2. **knip, committed.** A config per workspace, run in CI (not pre-push). Start from the
+   2026-09-05 configuration and its two known blind spots: modules imported only by tests are
+   never reported, and `import("./types").X` inline type imports are false positives. Done
+   when: it reports zero and a new unused export fails CI.
+3. **ESLint for `server/` and `ingest/`,** small and type-aware: `no-floating-promises`,
+   `no-misused-promises`, `switch-exhaustiveness-check`, `no-unused-vars`. Floating promises
+   are the one class the fail-fast rules cannot catch at runtime without killing the process.
+   Measure the run first; it goes to CI, and to pre-push only if it fits.
+4. **The four `react-hooks` rules now at «warn»** (132 warnings): for each rule, fix and
+   promote to error, or turn it off with the reason. The findings are already read in
+   `docs/react-doctor-audit-2026-12.md`; this item only settles the lint level.
+5. **Prose rules a tool can decide,** added to `check-conventions.mjs` (it stays regex, 1 s):
+   `type="number"` inputs; a `tsc` call in a package script that bypasses `scripts/tsc.mjs`.
+   Each added rule removes its sentence from AGENTS.md (see W6).
+
+## Wave 3 — types and shape (layer 1)
+
+1. **SQL row shapes (spike, the largest type hole).** 1 134 statements cast their result to a
+   row type the compiler cannot check. Spike: a script that finds static SQL literals with
+   their cast type, prepares each against a database built from the schema baseline, and
+   compares `stmt.columns()` with the type's keys (missing column, extra key). Whether
+   nullability can be checked too (it probably needs each column's `table_info`) is part of
+   the spike. Go if it covers most statements without annotations; dynamic SQL is listed, not
+   checked. If it goes: a CI check, and fix what it
+   finds. No-go fallback: row types generated per table from the baseline.
+2. **Branded day and month (spike).** `Ymd` and `YearMonth` as brands in the contracts'
+   formats, produced only by the zod day/month schemas and the day-arithmetic helpers. Pilot
+   in one area (`rates.ts` / `valueConvert.ts` and their callers). Go if the pilot needs few
+   casts at its edges; then spread area by area. `CurrencyCode` stays a string: a currency
+   is a `currencies` row by design, and its check is `requireCardCurrency` and the foreign
+   keys.
+3. **`JSON.parse` sites** (116): each one either parses through a zod schema or is listed
+   with the reason it reads trusted data it wrote itself.
+4. **The ~30 swallowing `catch` blocks:** classify each against GUIDELINES (validation
+   message, optional feature, infrastructure retry, typed not-found) and fix the ones that
+   are business-logic fallbacks.
+5. **A codemod harness.** `ts-morph` as a dev dependency and one documented entry point for
+   repo-wide edits; the first uses are W2.1's index fixes and W3.2's spread. The scratch AST
+   remover of 2026-09-05 is the model.
+
+## Wave 4 — tests of behaviour and of the tests (layer 3)
+
+1. **Property-based tests with `fast-check`,** where a rule holds for every input:
+   - contracts formats: day arithmetic inverses, `dd/mm/yy` ↔ ISO, accent folding idempotent,
+     RUT check digit;
+   - client `parseNumberInput` / `formatNumberInput` round trip under both separators, and
+     the one ambiguous case decided by the setting;
+   - `rates.ts` / `valueConvert.ts`: a direct pair and the path through USD or CLP agree; a
+     round trip loses at most the spread; the debt side mirrors the asset side;
+   - `dbSnapshotRetention.ts`: never drops the newest, one per day then one per month;
+   - ingest decoders: any JSON either decodes or throws the decoder's named error, never a
+     `TypeError`.
+2. **Model-based test of the job queue and the deploy claim** (`fast-check` commands against
+   a small model): enqueue, claim, heartbeat, lease lapse, stale after 15 min, complete,
+   lost. This is the stand-in for layer 4.
+3. **Payload diff as the standard refactor check.** `dump-api-payloads.mjs` /
+   `diff-api-payloads.mjs` on the synthetic database, base against head, documented in
+   AGENTS.md as the proof for a «no behaviour change» commit. On demand, not in CI.
+4. **Mutation testing (spike, on demand, never a gate).** Stryker with the Vitest runner on
+   `movementAmounts.ts`, `rates.ts`, `valueConvert.ts`, `cardValueInUnit.ts` and the depto
+   ledger ordering. Output: the surviving mutants, each turned into a test or judged
+   equivalent. Go on to other modules only if the first run finds real holes.
+5. **Browser smoke (spike).** One Playwright run against the synthetic database and a built
+   client: every nav route, both languages, each core unit; fails on a console error, an
+   error boundary, a failed request or hardcoded-locale text. The client has 110 test files
+   for 468 sources, so this is its cheapest wide check. In CI if it stays under a few minutes.
+6. **Parser fuzz (spike).** Python parsers over synthetic statement text with mutated lines:
+   the result is a named parse error or a statement whose sums reconcile; never a hang or a
+   silently short statement.
+
+Not doing: snapshot tests (see the review); more contract tests (the case files shared with
+Python, `dtoContractParity` and the JSON schemas already cover it).
+
+## Wave 5 — runtime (layer 5)
+
+1. **Synthetic replay fixtures for the scrapers.** A local scrubber that turns a capture into
+   a fixture with the same shape and invented values, reviewed by hand before commit (public
+   repo). Start with the sources that broke most recently (Santander login and listing, Lider
+   listing).
+2. **One clock seam (check first).** List the modules that read the system clock directly. If
+   they are few, route them through one function so schedulers and Chile-day rules can be
+   tested at a chosen instant. This is as far as deterministic simulation goes here.
+
+Already in place and left as is: fail-fast throws and boot checks, snapshots that prove
+themselves, condition-keyed notifications, the nightly `check:*` server tasks, the usage and
+performance log, env flags, health-gated deploy with rollback.
+
+Not doing: canary releases (one user, one server; snapshot + health gate + rollback is the
+equivalent); distributed tracing.
+
+## Layer 4 — formal methods: not doing
+
+No TLA+, Lean / Coq or SMT. The one concurrent protocol (job queue and deploy claim) gets the
+model-based test of W4.2; design by contract is the fail-fast rule already in force.
+
+## Wave 6 — shrink the prose (layer 7)
+
+After each wave, every rule in AGENTS.md, GUIDELINES.md and `.claude/rules/` that a tool now
+decides is cut to one line naming the tool. Judgment keeps only what no tool can decide.
+No evals: there is no model in the product to evaluate.
+
+## Wave 7 — a replaceable machine
+
+Independent of the other waves; items 1–2 can go first, since sudden failure is the nearer
+risk than aging out.
+
+1. **Check what leaves the machine today** (verify, nothing assumed): the database (snapshots
+   are on the server's own disk; the copy in iCloud Drive keeps 3 days), the untracked
+   `cfraser/` tree (documents, stored parser readings, config files), the Keychain items and
+   `.env`. Done when: each has a named copy off the machine and a date.
+2. **Restore rehearsal.** Rebuild the server on another machine from the backups alone and
+   write down what was missing. Done when: it serves the latest snapshot and the list of gaps
+   is closed.
+3. **A Docker image for the server and client** (Node, poppler, qpdf pinned), used by Render
+   and by whatever gate D1 picks; runnable on the laptop to reproduce a failure.
+4. **The Santander login from Linux.** In a virtual machine on the home network, Chrome under
+   a display, a supervised login. This settles the largest unknown before any purchase.
+5. **Port ingest's macOS ties one at a time,** the ones that are improvements anyway first:
+   receipt uploads in the app in place of AirDrop; secrets read from a store that is not only
+   the Keychain; schedules that are not only LaunchAgents; then each fetcher, moved when it
+   works on Linux while the Mac keeps running the rest.
+6. **The Linux home box** (a purchase, the owner's call): the server in the image with its
+   database on the box's own disk, ingest beside it. From then on production, CI and the demo
+   share one environment, and a later move to the cloud is moving a container plus a login.
+
+## Coverage: every item of the list
+
+| Item | Verdict |
+|---|---|
+| 1. Types, illegal states, refinement types | W2.1, W3.1, W3.2, W3.3 |
+| 1. Refactoring, deep modules, boundaries | In place and tracked elsewhere: `docs/untangle-plan.md`, `check-deps.mjs` |
+| 1. Codemods on the syntax tree | W3.5 |
+| 1. Deleting dead code and legacy APIs | One-off cleanup merged; untangle F19; kept at zero by W2.2 |
+| 2. Type checking | In place (TypeScript 7 strict); tightened in W2.1 |
+| 2. Custom lint rules | W2.3, W2.4, W2.5; client rules start running in W1.3 |
+| 2. Formatters | Not doing (no Prettier, by choice) |
+| 2. Import-boundary and dependency rules | In place (`check-deps.mjs`, the recharts rule once W1.3 runs it) |
+| 2. Dead code and unused exports | W2.2 |
+| 3. Integration tests | In place (the bulk of the suites) |
+| 3. End-to-end tests | W4.5 (spike) |
+| 3. Snapshot and golden tests | Golden case files in place; snapshots not doing |
+| 3. Property-based testing, fuzzing | W4.1, W4.6 (spike) |
+| 3. Model-based, differential, contract tests | W4.2, W4.3; contract tests in place |
+| 3. Mutation testing | W4.4 (spike) |
+| 4. TLA+, proof assistants, SMT | Not doing; W4.2 stands in |
+| 4. Design by contract | In place (fail-fast throws, boot checks) |
+| 5. Runtime verification, assertions, invariants | In place |
+| 5. Deterministic simulation, record and replay | W5.1, W5.2 |
+| 5. Observability, feature flags | In place |
+| 5. Canary releases | Not doing |
+| 6. CI gates | W1 |
+| 6. Hermetic and reproducible builds | In place (`.nvmrc`, lockfile + `npm ci`, `uv sync --frozen`); one image in W7.3, one environment in W7.6 |
+| 6. Sandboxed environments | In place (a database clone per fork, `BACKGROUND_JOBS_ENABLED=0` dev servers); CI adds a clean machine |
+| 6. Fast test loops | In place (`test:related`, 90 s full run, 6 s pre-push) |
+| 6. Evals | Not doing |
+| 7. Rules, skills, prompts, review | W6 |
+
+## Where each check runs
+
+| Check | Pre-push (30 s) | CI | On demand |
+|---|---|---|---|
+| Typecheck ×4, `check:conventions` | yes | yes | |
+| ESLint client / server / ingest | if it fits | yes | |
+| Vitest ×4, Python tests | | yes | `npm run test` |
+| knip, SQL row shapes | | yes | |
+| Browser smoke | | if short | yes |
+| Payload diff, mutation, fuzz | | | yes |
+
+## House rules this plan keeps
+
+No Prettier. No check whose only job is to stop removed code from coming back. Tests use the
+synthetic test database and their own fixtures. No personal data in committed fixtures or
+workflow files. Subagents on Sonnet unless a step needs more. Pause after each wave.
