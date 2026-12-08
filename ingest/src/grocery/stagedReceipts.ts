@@ -122,7 +122,36 @@ export function stampIsCurrent(staged: StagedReceipt): boolean {
   return s != null && s.import_version === IMPORT_STAMP_VERSION && s.parsed_sha256 === staged.parsed_sha256;
 }
 
-/** Anything still to do: a staged document with no parse yet, or a parse without a current stamp. */
+/**
+ * Why the parser could not read a staged receipt (`parse-grocery-receipts.py` writes it beside the
+ * document and removes it once the receipt parses). Deleting it is a retry.
+ */
+export const PARSE_ERROR_FILE = "parse-error.json";
+
+export type ParseErrorRecord = { parser_version: number; text_source: string | null; text_sha256: string | null; error: string };
+
+export function readParseError(dir: string): ParseErrorRecord | null {
+  const file = path.join(dir, PARSE_ERROR_FILE);
+  if (!fs.existsSync(file)) return null;
+  return JSON.parse(fs.readFileSync(file, "utf8")) as ParseErrorRecord;
+}
+
+/**
+ * A recorded parse failure still describes the receipt: nothing to do until a person corrects the
+ * text (an `ocr.corrected.txt` written after the failure) or asks for a retry (the record deleted).
+ * A parser version bump is read again by `--reparse`, which the parser change runs.
+ */
+function parseFailureStands(dir: string): boolean {
+  const errorFile = path.join(dir, PARSE_ERROR_FILE);
+  if (!fs.existsSync(errorFile)) return false;
+  const corrected = path.join(dir, "ocr.corrected.txt");
+  return !fs.existsSync(corrected) || fs.statSync(corrected).mtimeMs <= fs.statSync(errorFile).mtimeMs;
+}
+
+/**
+ * Anything still to do: a staged document with no parse yet (unless its parse failure stands), or
+ * a parse without a current stamp.
+ */
 export function hasPendingGroceryReceipts(roots = defaultStagingRoots()): boolean {
   return roots.some((root) => {
     if (!fs.existsSync(root.dir)) return false;
@@ -130,7 +159,7 @@ export function hasPendingGroceryReceipts(roots = defaultStagingRoots()): boolea
       const dir = path.join(root.dir, name);
       if (!stagedDocumentPresent(root, dir)) return false;
       const parsedFile = path.join(dir, "parsed.json");
-      if (!fs.existsSync(parsedFile)) return true;
+      if (!fs.existsSync(parsedFile)) return !parseFailureStands(dir);
       const stamp = readStamp(dir);
       return !(stamp && stamp.import_version === IMPORT_STAMP_VERSION && stamp.parsed_sha256 === sha256(fs.readFileSync(parsedFile)));
     });

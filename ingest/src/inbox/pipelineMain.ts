@@ -281,9 +281,11 @@ async function main(): Promise<void> {
     const receiptArgs = ["run", "import:grocery-receipts", "-w", "nw-tracker-ingest"];
     if (dryRun) receiptArgs.push("--", "--dry-run");
     const code = runStep(`Import grocery receipts${dryRun ? " (dry run)" : ""}`, "npm", receiptArgs);
-    // A receipt that will not parse fails the step so the nightly names it, but it is not a
-    // reason to hold back the steps below — the pipeline still exits non-zero at the end. (A
-    // new store is not a failure: the receipt is flagged and pairs with the card's own line.)
+    // A receipt that will not parse fails only itself (a notice the first run it fails; the app's
+    // receipt photos list shows it). A step that fails anyway (the machine cannot read receipts, a
+    // refused send) is not a reason to hold back the steps below — the pipeline still exits
+    // non-zero at the end. (A new store is not a failure: the receipt is flagged and pairs with the
+    // card's own line.)
     deferredFailureCode = deferStepFailure(deferredFailureCode, code);
   }
 

@@ -8,7 +8,11 @@ from dataclasses import dataclass, field
 
 
 class ReceiptParseError(Exception):
-    pass
+    """This receipt cannot be read (its text, its totals, its chain): recorded beside it, the run goes on."""
+
+
+class ReceiptToolError(Exception):
+    """The machine cannot read any receipt (the OCR helper does not build): the run stops."""
 
 
 def clp(raw: str) -> int:

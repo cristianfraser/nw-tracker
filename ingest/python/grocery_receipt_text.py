@@ -29,7 +29,7 @@ import statistics
 import subprocess
 from pathlib import Path
 
-from grocery_receipt_model import ReceiptParseError
+from grocery_receipt_model import ReceiptParseError, ReceiptToolError
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 OCR_SOURCE = SCRIPT_DIR / "grocery_receipt_ocr.swift"
@@ -87,13 +87,13 @@ def ocr_binary() -> Path:
         return OCR_BIN
     swiftc = shutil.which("swiftc")
     if not swiftc:
-        raise ReceiptParseError(
+        raise ReceiptToolError(
             "swiftc not found — receipt-photo OCR needs the Xcode command-line tools (xcode-select --install)"
         )
     OCR_BIN_DIR.mkdir(exist_ok=True)
     r = subprocess.run([swiftc, "-O", "-o", str(OCR_BIN), str(OCR_SOURCE)], capture_output=True, text=True)
     if r.returncode != 0:
-        raise ReceiptParseError(f"swiftc failed to build {OCR_SOURCE.name}:\n{r.stderr.strip()}")
+        raise ReceiptToolError(f"swiftc failed to build {OCR_SOURCE.name}:\n{r.stderr.strip()}")
     sha_file.write_text(src_sha + "\n")
     return OCR_BIN
 

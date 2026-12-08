@@ -10,17 +10,24 @@
  *   npm run import:grocery-receipts -w nw-tracker-ingest -- --full       # ignore import stamps: send the whole corpus
  *   npm run import:grocery-receipts -w nw-tracker-ingest -- --reparse    # parser --force (after a parser change)
  *
- * The Python parser is fail-fast (a receipt that does not balance aborts with the delta and
- * removes its stale parse); an unsupported file in the inbox aborts before anything moves. The
- * first receipt the server refuses (or a server that is down) stops the run; what was sent before
- * it is stamped. Nothing pending: the command stops at once.
+ * The Python parser is fail-fast per receipt: a receipt it cannot read (one that does not balance,
+ * a photo of something else) gets `parse-error.json` beside it and fails only itself — every other
+ * receipt is sent, and each receipt failing for the first time is a notice of the step (the app's
+ * receipt photos list shows them all until they are retried or removed). A machine that cannot
+ * read receipts at all, or a staged dir that is no document, fails the step and sends nothing. An
+ * unsupported file in the inbox aborts before anything moves. The first receipt the server refuses
+ * (or a server that is down) stops the run; what was sent before it is stamped. Nothing pending:
+ * the command stops at once.
  */
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-contracts";
 import { resolveRepoRoot } from "../paths.js";
 import { ingestPython } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
+import { reportStepResult } from "../stepResult.js";
 import { ingestGroceryReceiptInbox, listGroceryReceiptInboxFiles } from "./inbox.js";
 import {
   clearDisplacedStamps,
@@ -53,6 +60,15 @@ function describe(d: StoreReceiptApplyDetails, dir: string, document: string): s
   return lines;
 }
 
+type ParseFailure = { root: "lider_email" | "generic"; dir: string; error: string };
+type ParseReport = { new_failures: ParseFailure[]; known_failures: ParseFailure[] };
+
+/** A receipt the parser could not read, said once (the run it first fails in). */
+function parseFailureNotice(f: ParseFailure): string {
+  const what = f.root === "lider_email" ? "Lider e-mail boleta" : "Receipt";
+  return `${what} ${f.dir} could not be read: ${f.error}`;
+}
+
 async function main(): Promise<number> {
   const roots = defaultStagingRoots();
   if (!full && !reparse && listGroceryReceiptInboxFiles().length === 0 && !hasPendingGroceryReceipts(roots)) {
@@ -75,12 +91,21 @@ async function main(): Promise<number> {
       `--generic-root=${generic!.dir}`,
     ];
     if (reparse) args.push("--force");
-    const r = spawnSync(ingestPython(), args, { stdio: "inherit" });
-    if ((r.status ?? 1) !== 0) {
-      console.error(
-        "Receipt parse failed — nothing sent. Fix the parser, correct the OCR text (ocr.corrected.txt), or quarantine the receipt."
-      );
-      return r.status ?? 1;
+    const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), "grocery-parse-"));
+    const reportFile = path.join(reportDir, "report.json");
+    args.push(`--report=${reportFile}`);
+    try {
+      const r = spawnSync(ingestPython(), args, { stdio: "inherit" });
+      if ((r.status ?? 1) !== 0) {
+        console.error("Receipt parse could not run — nothing sent (see the parser's message above).");
+        return r.status ?? 1;
+      }
+      const report = JSON.parse(fs.readFileSync(reportFile, "utf8")) as ParseReport;
+      if (report.new_failures.length > 0) {
+        reportStepResult({ notices: report.new_failures.map(parseFailureNotice) });
+      }
+    } finally {
+      fs.rmSync(reportDir, { recursive: true, force: true });
     }
   }
 

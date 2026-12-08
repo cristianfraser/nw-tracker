@@ -6,6 +6,8 @@ import { storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-cont
 import {
   clearDisplacedStamps,
   hasPendingGroceryReceipts,
+  PARSE_ERROR_FILE,
+  readParseError,
   listStagedReceipts,
   stampIsCurrent,
   storeReceiptPayload,
@@ -138,6 +140,26 @@ describe("staged grocery receipts", () => {
     fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(d, "Boleta.pdf"), "");
     expect(hasPendingGroceryReceipts([email])).toBe(true);
+  });
+
+  it("a receipt whose parse failure stands waits until its text is corrected or it is retried", () => {
+    const photos = root("generic");
+    const d = path.join(photos.dir, "vitest-unreadable");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ source: "photo", source_key: "sha-x", original_file: "receipt.jpg" }));
+    expect(hasPendingGroceryReceipts([photos])).toBe(true);
+    const errorFile = path.join(d, PARSE_ERROR_FILE);
+    fs.writeFileSync(errorFile, JSON.stringify({ parser_version: 4, text_source: "ocr", text_sha256: "x", error: "no issuer RUT" }));
+    expect(readParseError(d)?.error).toBe("no issuer RUT");
+    expect(hasPendingGroceryReceipts([photos])).toBe(false);
+    const corrected = path.join(d, "ocr.corrected.txt");
+    fs.writeFileSync(corrected, "text");
+    fs.utimesSync(corrected, new Date(), new Date(Date.now() + 60_000));
+    expect(hasPendingGroceryReceipts([photos])).toBe(true);
+    fs.rmSync(corrected);
+    expect(hasPendingGroceryReceipts([photos])).toBe(false);
+    fs.rmSync(errorFile);
+    expect(hasPendingGroceryReceipts([photos])).toBe(true);
   });
 
   it("a receipt taken over by a higher-ranked document clears the displaced document's stamp", () => {
