@@ -25,7 +25,7 @@ import { formatSignedMoney, formatSignedPct, pctOf } from "../account/positionGl
 import { loadableClass } from "../ui/Loadable";
 import { openByDefault, rowKey } from "./groupGlanceRows";
 import styles from "./GroupGlance.module.css";
-import { OffHoursMark, offHoursPriceOf } from "../offHours/OffHoursMark";
+import { OffHoursMarked, offHoursPriceOf } from "../offHours/OffHoursMark";
 
 const BLANK = "\u00a0";
 
@@ -324,8 +324,9 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
   return (
     <span role="cell" className={cn("mono", styles.num, styles.today)}>
       <span className={styles.value}>
-        {offHours ? <OffHoursMark price={offHours} size={11} /> : null}
-        <span className={offHours ? styles.offHours : undefined}>{formatMoney(row.value)}</span>
+        <OffHoursMarked price={offHours} placement="gutter" size={11}>
+          <span>{formatMoney(row.value)}</span>
+        </OffHoursMarked>
       </span>
       {row.unit_price && !sold && unitPriceDiffersFromNative(row.unit_price) ? (
         <span className={styles.unitPrice}>

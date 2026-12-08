@@ -5,7 +5,7 @@ import type { DisplayUnit } from "../../queries/keys";
 import { useTranslation } from "../../i18n";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { cn } from "../../cn";
-import { OffHoursMark, type OffHoursPrice } from "../offHours/OffHoursMark";
+import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
 import styles from "./DashboardCardValue.module.css";
 
 export type DashboardCardValueVariant = "main" | "breakdown";
@@ -97,10 +97,8 @@ type Props = {
   fxMissing?: boolean;
   /** Lower opacity when linked sync source(s) are stale. */
   syncStale?: boolean;
-  /** Priced by an off-hours trade: the session icon before the number, dimmed a little (the sync dim wins). */
+  /** Priced by an off-hours trade: the session icon beside the number (the number is not dimmed). */
   offHours?: OffHoursPrice | null;
-  /** False when something around the value already dims it (a stale breakdown row): the icon only. */
-  dimOffHours?: boolean;
   /**
    * Fixed decimals for card sub-balance lists in a currency with minor units — parent passes the
    * max adaptive need across siblings so the column aligns. Omit → adaptive (main balances).
@@ -118,7 +116,6 @@ export function DashboardCardValue({
   fxMissing = false,
   syncStale = false,
   offHours = null,
-  dimOffHours = true,
   fractionDigits,
   flashOnChange,
 }: Props) {
@@ -134,7 +131,7 @@ export function DashboardCardValue({
     injectAlignStyles(hostRef.current, variant);
   }, [variant]);
 
-  const dimClass = syncStale ? ` ${styles.syncStale}` : offHours != null && dimOffHours ? ` ${styles.offHoursDim}` : "";
+  const dimClass = syncStale ? ` ${styles.syncStale}` : "";
   const wrapClass = isMain
     ? `${styles.wrap} ${styles.wrapMain} dashboard-card-value dashboard-card-value--main${dimClass}`
     : `${styles.wrap} ${styles.wrapBreakdown} dashboard-card-value dashboard-card-value--breakdown${dimClass}`;
@@ -172,10 +169,20 @@ export function DashboardCardValue({
     />
   );
   if (offHours == null) return flow;
+  // The icon is drawn beside the number, never in its line: a headline value gets it raised
+  // after the number, a right-aligned breakdown line in the space to the number's left.
+  if (isMain) {
+    return (
+      <OffHoursMarked price={offHours} placement="sup" size={10}>
+        {flow}
+      </OffHoursMarked>
+    );
+  }
   return (
-    <span className={isMain ? styles.offHoursMain : styles.offHoursBreakdown}>
-      <OffHoursMark price={offHours} size={isMain ? 14 : 12} />
-      {flow}
+    <span className={styles.offHoursBreakdown}>
+      <OffHoursMarked price={offHours} placement="gutter" size={12}>
+        {flow}
+      </OffHoursMarked>
     </span>
   );
 }

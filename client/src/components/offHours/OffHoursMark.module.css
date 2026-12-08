@@ -1,9 +1,36 @@
-.mark {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  margin-inline-end: 0.3em;
-  color: var(--muted);
-  opacity: 1;
+/* The figure the icon is drawn beside: the icon is positioned against its box. */
+.anchor {
+  position: relative;
+  display: inline-block;
 }
 
+/* The session icon takes no room in the layout: it is drawn over the space beside the figure. */
+.mark {
+  position: absolute;
+  display: inline-flex;
+  line-height: 0;
+  color: var(--off-hours);
+}
+
+/* Raised after the figure, like a superscript. */
+.sup {
+  left: 100%;
+  top: 0;
+  margin-inline-start: 0.12em;
+  transform: translateY(-30%);
+}
+
+/* A word of the sentence: in the flow, after the figure, on the text's middle. */
+.inline {
+  position: static;
+  vertical-align: middle;
+  margin-inline-start: 0.3em;
+}
+
+/* Before the figure, in the space to its left, centred on it. */
+.gutter {
+  right: 100%;
+  top: 50%;
+  margin-inline-end: 0.3em;
+  transform: translateY(-50%);
+}

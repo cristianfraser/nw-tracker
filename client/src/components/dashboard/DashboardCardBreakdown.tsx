@@ -57,7 +57,6 @@ function BreakdownAmount({
         variant="breakdown"
         fractionDigits={usdFractionDigits}
         offHours={node.off_hours}
-        dimOffHours={node.sync_stale !== true}
         flashOnChange
       />
     </span>

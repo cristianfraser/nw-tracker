@@ -5,7 +5,7 @@ import { AppMarquee } from "./AppMarquee";
 import { DeltaMetricFlow } from "../dashboard/DeltaMetricFlow";
 import { cn } from "../../cn";
 import { loadableClass } from "../ui/Loadable";
-import { OffHoursMark, type OffHoursPrice } from "../offHours/OffHoursMark";
+import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
 import styles from "./MarketTickerPanel.module.css";
 
 function MarqueeSegmentSeparator() {
@@ -30,8 +30,9 @@ function MarqueeItemContent({
   return (
     <span className={styles.item}>
       <span className={styles.label}>{label}</span>
-      {offHours ? <OffHoursMark price={offHours} size={11} /> : null}
-      <span className={cn(styles.value, "mono", offHours && styles.offHours)}>{value}</span>
+      <OffHoursMarked price={offHours ?? null} placement="sup" size={8} markClassName={styles.offHoursMark}>
+        <span className={cn(styles.value, "mono")}>{value}</span>
+      </OffHoursMarked>
       {showDelta ? (
         <DeltaMetricFlow
           delta={delta ?? null}

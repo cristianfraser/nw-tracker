@@ -157,6 +157,12 @@ h2.flow-section-title {
   padding-right: 0.75rem;
 }
 
+/* Room for an off-hours session icon left of the price, on every row whether it has one or not,
+   so the column is the same width either way and the icon never runs under the pinned symbol. */
+.watchlist-table td.watchlist-table__price {
+  padding-left: 1.1rem;
+}
+
 .watchlist-table th.watchlist-heat__head {
   text-align: center;
   font-family: var(--font-mono);
@@ -300,9 +306,4 @@ h2.flow-section-title {
 .privacy-page p {
   max-width: 42rem;
   line-height: 1.5;
-}
-
-/* A watchlist price from an off-hours trade: dimmed a little, beside its session icon. */
-.watchlist-table__price-off-hours {
-  opacity: 0.72;
 }

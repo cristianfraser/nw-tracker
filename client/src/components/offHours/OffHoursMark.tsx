@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import type { OffHoursSession } from "../../types";
+import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { formatNewYorkTradeTime } from "../../formatDateLabel";
 import { MoonIcon } from "../icons/MoonIcon";
@@ -21,15 +23,79 @@ export function offHoursPriceOfNavValue(v: { off_hours: boolean; off_hours_sessi
 
 const ICONS = { pre: SunriseIcon, post: MoonriseIcon, overnight: MoonIcon } as const;
 
-/** The session's icon (sunrise, moonrise, moon) with a tooltip naming the session and the trade's New York time. */
-export function OffHoursMark({ price, size = 12 }: { price: OffHoursPrice; size?: number }) {
+/** The words for an off-hours price: its session and the trade's New York time («Post-market · 18:41 NY»). */
+export function useOffHoursLabel(): (price: OffHoursPrice) => string {
   const { t } = useTranslation();
-  const session = t(`app.offHours.sessions.${price.session}`);
-  const label = price.tradedAt != null ? t("app.offHours.tooltip", { session, time: formatNewYorkTradeTime(price.tradedAt) }) : session;
+  return (price) => {
+    const session = t(`app.offHours.sessions.${price.session}`);
+    return price.tradedAt != null ? t("app.offHours.tooltip", { session, time: formatNewYorkTradeTime(price.tradedAt) }) : session;
+  };
+}
+
+/**
+ * Where the session icon sits. Beside a figure that lines up with others (a card, a column) it
+ * takes no room: it is drawn over the space next to the figure, so the figure sits where it would
+ * without it. In running text it is a word of the sentence.
+ * - `sup`: a small icon raised after the figure, like a superscript (headline values);
+ * - `gutter`: the icon before the figure, in the space to its left (right-aligned columns);
+ * - `inline`: the icon in the text's flow, after the figure (a sentence).
+ */
+export type OffHoursPlacement = "sup" | "gutter" | "inline";
+
+/** The session's icon (sunrise, moonrise, moon) with a tooltip naming the session and the trade's New York time. */
+function OffHoursIcon({
+  price,
+  size,
+  placement,
+  className,
+}: {
+  price: OffHoursPrice;
+  size: number;
+  placement: OffHoursPlacement;
+  className?: string;
+}) {
+  const label = useOffHoursLabel()(price);
   const Icon = ICONS[price.session];
   return (
-    <span className={styles.mark} title={label} role="img" aria-label={label}>
+    <span className={cn(styles.mark, styles[placement], className)} title={label} role="img" aria-label={label}>
       <Icon size={size} />
+    </span>
+  );
+}
+
+/**
+ * A figure with its off-hours session icon drawn beside it (no icon, and no wrapper, for an
+ * official price). The figure keeps its own box: the icon is positioned over the space next to it.
+ */
+export function OffHoursMarked({
+  price,
+  placement,
+  size = placement === "sup" ? 9 : 12,
+  className,
+  markClassName,
+  children,
+}: {
+  price: OffHoursPrice | null;
+  placement: OffHoursPlacement;
+  size?: number;
+  className?: string;
+  /** Moves the icon where the figure's surroundings need it (the ticker raises it above its line). */
+  markClassName?: string;
+  children: ReactNode;
+}) {
+  if (price == null) return <>{children}</>;
+  if (placement === "inline") {
+    return (
+      <>
+        {children}
+        <OffHoursIcon price={price} size={size} placement={placement} className={markClassName} />
+      </>
+    );
+  }
+  return (
+    <span className={cn(styles.anchor, className)}>
+      {children}
+      <OffHoursIcon price={price} size={size} placement={placement} className={markClassName} />
     </span>
   );
 }

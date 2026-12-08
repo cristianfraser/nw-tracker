@@ -69,6 +69,8 @@
   --estimate: #f59e0b;
   /** The APV state bonus inside a fund's value (the unit-position page's composition bar). */
   --state-bonus: #a78bfa;
+  /* The off-hours session icon (sunrise, moonrise, moon): moonlight, apart from the figure's text. */
+  --off-hours: #a5b4fc;
   --chart-panel-min-height: 420px;
   --chart-panel-height: clamp(390px, 54vh, 600px);
   /** Alternating x-axis band behind grouped bars — same visual weight as the dashed grid. */

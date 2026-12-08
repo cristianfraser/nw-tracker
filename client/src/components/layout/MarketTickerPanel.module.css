@@ -56,7 +56,7 @@
   vertical-align: middle;
 }
 
-/* A price from an off-hours trade (the session icon beside it). */
-.offHours {
-  opacity: 0.72;
+/* The session icon sits above the price's line, clear of the day change that follows it. */
+.offHoursMark {
+  transform: translateY(-100%);
 }

@@ -38,24 +38,14 @@
   opacity: 0.38;
 }
 
-/* Priced by an off-hours trade: lighter than the sync dim, which wins when both apply. */
-.offHoursDim {
-  opacity: 0.72;
-}
-
-.offHoursMain {
-  display: inline-flex;
-  align-items: center;
-}
-
+/* A breakdown line with a session icon: the line stays right-aligned, the icon left of the number. */
 .offHoursBreakdown {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
+  display: block;
   width: 100%;
+  text-align: right;
 }
 
-.offHoursBreakdown > .wrapBreakdown {
+.offHoursBreakdown .wrapBreakdown {
   display: inline-block;
   width: auto;
 }

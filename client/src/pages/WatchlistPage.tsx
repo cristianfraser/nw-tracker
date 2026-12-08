@@ -7,7 +7,7 @@ import { Table } from "../components/ui/Table";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { formatPct } from "../format";
 import { formatMarketValue, HeatCells, HeatHeadCells } from "../components/watchlist/heatGrid";
-import { OffHoursMark, offHoursPriceOf } from "../components/offHours/OffHoursMark";
+import { OffHoursMarked, offHoursPriceOf } from "../components/offHours/OffHoursMark";
 import { useTranslation } from "../i18n";
 import {
   useAddWatchlistTicker,
@@ -156,8 +156,9 @@ function watchlistTr({
         </span>
       </td>
       <td className="watchlist-table__price mono">
-        {offHoursPriceOf(row) ? <OffHoursMark price={offHoursPriceOf(row)!} size={11} /> : null}
-        <span className={offHoursPriceOf(row) ? "watchlist-table__price-off-hours" : undefined}>{formatMarketValue(row)}</span>
+        <OffHoursMarked price={offHoursPriceOf(row)} placement="gutter" size={11}>
+          <span>{formatMarketValue(row)}</span>
+        </OffHoursMarked>
       </td>
       <HeatCells changes={changes} />
       {showActionsColumn ? <td className="watchlist-table__actions">{actions ?? null}</td> : null}

@@ -649,8 +649,3 @@ a.name:hover {
     width: 0.6rem;
   }
 }
-
-/* A value priced by an off-hours trade: dimmed a little, beside its session icon. */
-.offHours {
-  opacity: 0.72;
-}

@@ -32,7 +32,7 @@ import {
   fundSeriesLabel,
 } from "./positionGlanceLayout";
 import styles from "./PositionGlance.module.css";
-import { OffHoursMark, offHoursPriceOf } from "../offHours/OffHoursMark";
+import { OffHoursMarked, offHoursPriceOf, useOffHoursLabel, type OffHoursPrice } from "../offHours/OffHoursMark";
 
 const BLANK = " ";
 
@@ -153,7 +153,11 @@ export function PricePill({
  */
 function useSessionLabel(): (glance: PositionGlanceDto) => string {
   const { t } = useTranslation();
+  const offHoursLabel = useOffHoursLabel();
   return (glance) => {
+    // A price from an off-hours trade names its session and time, not the exchange's close.
+    const offHours = glance.pricing ? offHoursPriceOf(glance.pricing.quote) : null;
+    if (offHours) return offHoursLabel(offHours);
     const quote = glance.instrument;
     if (quote.kind !== "market" && quote.kind !== "fund") {
       throw new Error(`position_glance: a ${quote.kind} instrument has no priced session`);
@@ -204,6 +208,7 @@ export function PositionGlanceTitle({
       value={glance?.value ?? null}
       valueMissing={glance != null && glance.value == null}
       day={glance?.periods.day ?? null}
+      offHours={pricing ? offHoursPriceOf(pricing.quote) : null}
       loading={loading}
     >
       {hasPricing ? (
@@ -217,8 +222,10 @@ export function PositionGlanceTitle({
           <span className={styles.subQuote}>
             {glance && pricing ? (
               <>
-                {offHoursPriceOf(pricing.quote) ? <OffHoursMark price={offHoursPriceOf(pricing.quote)!} /> : null}
-                <PricePill price={pricing.quote.price} priceVsCost={pricing.price_vs_cost} /> {sessionLabel(glance)}
+                <OffHoursMarked price={offHoursPriceOf(pricing.quote)} placement="inline" size={12}>
+                  <PricePill price={pricing.quote.price} priceVsCost={pricing.price_vs_cost} />
+                </OffHoursMarked>{" "}
+                {sessionLabel(glance)}
               </>
             ) : (
               <PendingPricePill />
@@ -257,6 +264,7 @@ export function GlanceTitleLine({
   secondaryLoading = false,
   day,
   dayLabel,
+  offHours = null,
   loading = false,
   children,
 }: {
@@ -273,6 +281,8 @@ export function GlanceTitleLine({
   day: PositionGlancePeriodDto | null;
   /** What the day figure is, for its tooltip (default: the day's P/L). */
   dayLabel?: string;
+  /** Today's value priced by an off-hours trade: the session icon raised after it. */
+  offHours?: OffHoursPrice | null;
   /** Held or pending figures dim (the name does not). */
   loading?: boolean;
   children?: ReactNode;
@@ -283,7 +293,9 @@ export function GlanceTitleLine({
       <div className={styles.titleLine}>
         <h1 className={styles.ticker}>{title || BLANK}</h1>
         <span className={loadableClass(loading, styles.titleFigures)}>
-          <span className={cn("mono", styles.titleValue)}>{value ? formatMoney(value, valueFormat) : valueMissing ? "—" : BLANK}</span>
+          <OffHoursMarked price={value ? offHours : null} placement="sup" size={10}>
+            <span className={cn("mono", styles.titleValue)}>{value ? formatMoney(value, valueFormat) : valueMissing ? "—" : BLANK}</span>
+          </OffHoursMarked>
           {secondary ? (
             <span className={loadableClass(secondaryLoading, cn("mono", styles.titleSecondary))}>{formatMoney(secondary)}</span>
           ) : null}
