@@ -13,6 +13,7 @@ import { runBudaWalletKinds410 } from "./migrationHooks/budaWalletKinds410.js";
 import { runFlowNotesDeclined411 } from "./migrationHooks/flowNotesDeclined411.js";
 import { runStampTaxLineKinds419 } from "./migrationHooks/stampTaxLineKinds419.js";
 import { runCardPromotions415 } from "./migrationHooks/cardPromotions415.js";
+import { runPurchaseStoresCarriers423 } from "./migrationHooks/purchaseStoresCarriers423.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -167,6 +168,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "417_holidays.sql": runHolidays417,
   "418_person_holiday_calendars.sql": runPersonHolidayCalendars418,
   "419_stamp_tax_lines_financing_charge.sql": runStampTaxLineKinds419,
+  "423_purchase_stores_carriers.sql": runPurchaseStoresCarriers423,
 };
 
 /**
@@ -178,7 +180,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
  * throws (rolling the migration back) when a row points at nothing (`assertNoForeignKeyViolations`).
  * Empty since the 2026-12 squash.
  */
-const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>([]);
+const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>(["423_purchase_stores_carriers.sql"]);
 
 type ForeignKeyViolation = { table: string; rowid: number | null; parent: string; fkid: number };
 

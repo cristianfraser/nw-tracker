@@ -1,6 +1,8 @@
 /**
- * Goods bought online on their way (docs/deliveries-plan.md, migration 405): orders, their
+ * Goods bought online on their way (docs/deliveries-plan.md, migrations 405 and 423): orders, their
  * shipments, and every delivery date anyone stated (`shipment_date_readings`, never overwritten).
+ * Stores and carriers are rows (`purchase_stores`, `shipment_carriers`), which name them; an order's
+ * day is null until a mail states it.
  * Never money — nothing here reaches a flow, balance or valuation; the calendar lists the open ones
  * (`listOpenShipments`, its one reader).
  *
@@ -23,7 +25,6 @@
  * until a later reading arrives.
  */
 import {
-  CARRIER_SLUGS,
   addDaysIso,
   foldAccents,
   type CarrierSlug,
@@ -39,17 +40,6 @@ import { chileCalendarTodayYmd, chileWallTimeToInstant } from "./chileDate.js";
 import { db } from "./db.js";
 import { IngestConflict } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
-
-/** How the calendar names a store (brand names, the same in every language). */
-export const STORE_NAMES: Readonly<Record<PurchaseStore, string>> = {
-  micoca_cola: "miCoca-Cola",
-  apple_store: "Apple Store",
-};
-
-/** The carriers the app reads (`ingest/src/carriers/`), named for the «Which carrier?» notification. */
-export const CARRIER_NAMES: Readonly<Record<CarrierSlug, string>> = {
-  dhl_supply_chain_cl: "DHL Supply Chain Chile",
-};
 
 export type ShipmentState = "expected" | "in_transit" | "delivered" | "cancelled";
 type ReadingSource = "store_mail" | "courier_mail" | "carrier" | "hand";
@@ -170,13 +160,16 @@ function syncCarrierQuestion(id: number): void {
     return;
   }
   if (s.carrier_asked_at != null) return;
-  const order = db.prepare(`SELECT store FROM purchase_orders WHERE id = ?`).get(s.order_id) as { store: PurchaseStore };
+  const store = db
+    .prepare(`SELECT st.name FROM purchase_orders o JOIN purchase_stores st ON st.slug = o.store WHERE o.id = ?`)
+    .get(s.order_id) as { name: string };
+  const carriers = db.prepare(`SELECT slug, name FROM shipment_carriers ORDER BY slug`).all() as { slug: CarrierSlug; name: string }[];
   const printed = s.carrier_printed ? ` The mail names «${s.carrier_printed}».` : "";
   insertAppMessage(
     "notification",
     SHIPMENT_CARRIER_TITLE,
-    `${STORE_NAMES[order.store]} · ${s.label}: a tracking number with no carrier the app reads.${printed} ` +
-      `Carriers the app reads: ${CARRIER_SLUGS.map((c) => `${CARRIER_NAMES[c]} (${c})`).join(", ")}. ` +
+    `${store.name} · ${s.label}: a tracking number with no carrier the app reads.${printed} ` +
+      `Carriers the app reads: ${carriers.map((c) => `${c.name} (${c.slug})`).join(", ")}. ` +
       `Set it with POST /api/shipments/${id}/tracking, set the date yourself (POST /api/shipments/${id}/date), ` +
       `or stop tracking it (tracking_enabled: false).`,
     { conditionKey: shipmentCarrierConditionKey(id) }
@@ -186,7 +179,53 @@ function syncCarrierQuestion(id: number): void {
 
 // ─── Mails ───────────────────────────────────────────────────────────────────
 
-type OrderRow = { id: number; order_ref: string; ordered_on: string };
+type OrderRow = { id: number; order_ref: string; ordered_on: string | null };
+
+/**
+ * The shipment a mail names among its order's: by «Envío» ref; else by tracking number (one
+ * shipment holds it); else by label — the one shipment with that label, or the order's only
+ * shipment — leaving out shipments holding another tracking number, which are other packages.
+ * Undefined when the mail names a shipment not on file; throws when it could be several, or when
+ * a numbered shipment carries another tracking number than the one on file.
+ */
+function shipmentNamedBy(
+  ps: PurchaseShipmentsPayload["shipments"][number],
+  existing: ShipmentRow[],
+  order: { id: number; key: string }
+): ShipmentRow | undefined {
+  const conflict = (message: string, at: string, fields: string[]): never => {
+    throw new IngestConflict(message, [{ at, fields, message }]);
+  };
+  if (ps.shipment_ref != null) {
+    const s = existing.find((x) => x.shipment_ref === ps.shipment_ref);
+    if (s && ps.tracking_ref != null && s.tracking_ref != null && s.tracking_ref !== ps.tracking_ref) {
+      conflict(
+        `order ${order.key}: shipment ${ps.shipment_ref} holds tracking number ${s.tracking_ref}; the mail states ${ps.tracking_ref}`,
+        `shipments:${s.id}`,
+        ["tracking_ref"]
+      );
+    }
+    return s;
+  }
+  if (ps.tracking_ref != null) {
+    const byNumber = existing.filter((x) => x.tracking_ref === ps.tracking_ref);
+    if (byNumber.length > 1) {
+      conflict(`order ${order.key}: ${byNumber.length} shipments hold tracking number ${ps.tracking_ref}`, `shipments:${order.id}|${ps.tracking_ref}`, ["tracking_ref"]);
+    }
+    if (byNumber.length === 1) return byNumber[0];
+  }
+  // A shipment holding another number is another package: never this one.
+  const candidates = ps.tracking_ref == null ? existing : existing.filter((x) => x.tracking_ref == null);
+  const key = ps.label == null ? null : shipmentLabelKey(ps.label);
+  const byLabel = key == null ? [] : candidates.filter((x) => shipmentLabelKey(x.label) === key);
+  const s = byLabel.length === 1 ? byLabel[0] : byLabel.length === 0 && existing.length === 1 && candidates.length === 1 ? candidates[0] : undefined;
+  if (!s && existing.length > 0) {
+    const named = [ps.label != null ? `«${ps.label}»` : null, ps.tracking_ref != null ? `tracking number ${ps.tracking_ref}` : null].filter(Boolean).join(" with ");
+    const onFile = existing.map((x) => `«${x.label}»${x.tracking_ref != null ? ` (${x.tracking_ref})` : ""}`).join(", ");
+    conflict(`order ${order.key}: no single shipment is ${named} (on file: ${onFile})`, `shipments:${order.id}|${ps.label ?? ps.tracking_ref}`, ["label", "tracking_ref"]);
+  }
+  return s;
+}
 
 /** One mail about an order's shipments (`purchase.shipments`). Runs inside the receiver's transaction. */
 export function applyPurchaseShipments(
@@ -210,29 +249,26 @@ export function applyPurchaseShipments(
         .prepare(`INSERT INTO purchase_orders (store, order_ref, order_key, ordered_on, source_ref) VALUES (?, ?, ?, ?, ?)`)
         .run(p.store, p.order_ref, p.order_key, p.ordered_on, messageId).lastInsertRowid
     );
-    order = { id, order_ref: p.order_ref!, ordered_on: p.ordered_on! };
-  } else if (p.source === "store_mail" && (order.order_ref !== p.order_ref || order.ordered_on !== p.ordered_on)) {
-    const fields = [...(order.order_ref !== p.order_ref ? ["order_ref"] : []), ...(order.ordered_on !== p.ordered_on ? ["ordered_on"] : [])];
-    const message = `order ${p.order_key} of ${p.store} is on file as ${order.order_ref} placed ${order.ordered_on}; the mail says ${p.order_ref} placed ${p.ordered_on}`;
-    throw new IngestConflict(message, [{ at: `purchase_orders:${p.store}|${p.order_key}`, fields, message }]);
+    order = { id, order_ref: p.order_ref!, ordered_on: p.ordered_on };
+  } else if (p.source === "store_mail") {
+    const refDiffers = order.order_ref !== p.order_ref;
+    const dayDiffers = p.ordered_on != null && order.ordered_on != null && order.ordered_on !== p.ordered_on;
+    if (refDiffers || dayDiffers) {
+      const fields = [...(refDiffers ? ["order_ref"] : []), ...(dayDiffers ? ["ordered_on"] : [])];
+      const message = `order ${p.order_key} of ${p.store} is on file as ${order.order_ref} placed ${order.ordered_on}; the mail says ${p.order_ref} placed ${p.ordered_on}`;
+      throw new IngestConflict(message, [{ at: `purchase_orders:${p.store}|${p.order_key}`, fields, message }]);
+    }
+    if (order.ordered_on == null && p.ordered_on != null) {
+      db.prepare(`UPDATE purchase_orders SET ordered_on = ? WHERE id = ?`).run(p.ordered_on, order.id);
+      order.ordered_on = p.ordered_on;
+    }
   }
 
   const out: PurchaseShipmentsApplyDetails["shipments"] = [];
-  const notes: string[] = [];
   for (const ps of p.shipments) {
     const existing = shipmentsOfOrder(order.id);
-    let s: ShipmentRow | undefined;
+    let s = shipmentNamedBy(ps, existing, { id: order.id, key: p.order_key });
     let created = false;
-    if (ps.shipment_ref != null) s = existing.find((x) => x.shipment_ref === ps.shipment_ref);
-    else {
-      const key = ps.label == null ? null : shipmentLabelKey(ps.label);
-      const byLabel = key == null ? [] : existing.filter((x) => shipmentLabelKey(x.label) === key);
-      s = byLabel.length === 1 ? byLabel[0] : byLabel.length === 0 && existing.length === 1 ? existing[0] : undefined;
-      if (!s && existing.length > 0) {
-        const message = `order ${p.order_key}: no single shipment holds «${ps.label}» (on file: ${existing.map((x) => `«${x.label}»`).join(", ")})`;
-        throw new IngestConflict(message, [{ at: `shipments:${order.id}|${ps.label}`, fields: ["label"], message }]);
-      }
-    }
     if (!s) {
       if (p.source === "courier_mail") {
         return {
@@ -249,17 +285,13 @@ export function applyPurchaseShipments(
       s = loadShipment(id)!;
       created = true;
     }
-    if (ps.tracking_ref != null) {
-      if (s.tracking_ref == null) {
-        db.prepare(`UPDATE shipments SET tracking_ref = ?, carrier = ?, carrier_printed = ? WHERE id = ?`).run(
-          ps.tracking_ref,
-          ps.carrier,
-          ps.carrier_printed,
-          s.id
-        );
-      } else if (s.tracking_ref !== ps.tracking_ref) {
-        notes.push(`shipment ${s.id} keeps tracking number on file (the mail states another)`);
-      }
+    if (ps.tracking_ref != null && s.tracking_ref == null) {
+      db.prepare(`UPDATE shipments SET tracking_ref = ?, carrier = ?, carrier_printed = ? WHERE id = ?`).run(
+        ps.tracking_ref,
+        ps.carrier,
+        ps.carrier_printed,
+        s.id
+      );
     }
     const reading =
       ps.date != null &&
@@ -274,7 +306,7 @@ export function applyPurchaseShipments(
     details: {
       order_id: order.id,
       shipments: out,
-      detail: [`${p.store} order ${p.order_key}: ${out.length} shipment(s)${p.status ? `, ${p.status}` : ""}`, ...notes].join("; "),
+      detail: `${p.store} order ${p.order_key}: ${out.length} shipment(s)${p.status ? `, ${p.status}` : ""}`,
     },
     retry: false,
   };
@@ -422,10 +454,11 @@ export type OpenShipment = {
 export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
     .prepare(
-      `SELECT s.id, s.label, s.state, o.store FROM shipments s JOIN purchase_orders o ON o.id = s.order_id
-       WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
+      `SELECT s.id, s.label, s.state, o.store, st.name AS store_name
+         FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
+        WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
     )
-    .all() as { id: number; label: string; state: ShipmentState; store: PurchaseStore }[];
+    .all() as { id: number; label: string; state: ShipmentState; store: PurchaseStore; store_name: string }[];
   const readingsOf = db.prepare(
     `SELECT source, read_at, date_from, date_to, precision FROM shipment_date_readings
      WHERE shipment_id = ? ORDER BY read_at DESC, id DESC`
@@ -440,7 +473,7 @@ export function listOpenShipments(today: string): OpenShipment[] {
     out.push({
       id: r.id,
       store: r.store,
-      store_name: STORE_NAMES[r.store],
+      store_name: r.store_name,
       label: r.label,
       date_from: shown.date_from,
       date_to: shown.date_to,
@@ -472,10 +505,10 @@ export type DeliveredShipment = {
 export function listDeliveredShipments(from: string, to: string): DeliveredShipment[] {
   const rows = db
     .prepare(
-      `SELECT s.id, s.label, s.delivered_on, s.closed_by, o.store,
+      `SELECT s.id, s.label, s.delivered_on, s.closed_by, o.store, st.name AS store_name,
               (SELECT r.date_from FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_from,
               (SELECT r.date_to FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_to
-         FROM shipments s JOIN purchase_orders o ON o.id = s.order_id
+         FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state = 'delivered' AND s.delivered_on BETWEEN ? AND ?
         ORDER BY s.delivered_on, s.id`
     )
@@ -485,13 +518,14 @@ export function listDeliveredShipments(from: string, to: string): DeliveredShipm
     delivered_on: string;
     closed_by: DeliveredShipment["closed_by"];
     store: PurchaseStore;
+    store_name: string;
     shown_from: string | null;
     shown_to: string | null;
   }[];
   return rows.map((r) => ({
     id: r.id,
     store: r.store,
-    store_name: STORE_NAMES[r.store],
+    store_name: r.store_name,
     label: r.label,
     delivered_on: r.delivered_on,
     closed_by: r.closed_by,

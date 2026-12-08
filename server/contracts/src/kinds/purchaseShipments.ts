@@ -36,11 +36,15 @@ export type DeliveryDate = z.infer<typeof deliveryDateSchema>;
  * `order_key` joins mails of one order across senders: the order number as the store prints it
  * with every character but letters and digits removed (DispatchTrack prints miCoca-Cola's
  * «<n>-01» as «<n>01»). A store mail creates the order; a courier mail only speaks of an order
- * already on file (the server answers `retry` until the store's mail is in).
+ * already on file (the server answers `retry` until the store's mail is in). A store mail always
+ * states its order number, and the day the order was placed only when it prints it: a day stated
+ * is held to the one on file, an unstated one changes nothing.
  *
  * Each shipment is named by `shipment_ref` («Envío N») or, when the mail does not number its
- * shipments (Apple's shipping mail lists its items), by `label`: the order's one shipment with
- * that label, or the order's only shipment. `status` applies to every shipment listed.
+ * shipments, by its `tracking_ref` (the order's shipment holding that number), else by `label`
+ * (Apple's shipping mail lists its items): the order's one shipment with that label, or the
+ * order's only shipment — never one holding another tracking number (another package).
+ * `status` applies to every shipment listed.
  */
 export const purchaseShipmentsKind = defineIngestKind({
   kind: "purchase.shipments",
@@ -55,7 +59,7 @@ export const purchaseShipmentsKind = defineIngestKind({
       /** As the store prints it; null on a courier mail (it prints its own form). */
       order_ref: text.nullable(),
       order_key: z.string().regex(/^[A-Za-z0-9]+$/, "order_key holds letters and digits only"),
-      /** The day the order was placed (Chile); null on a courier mail. */
+      /** The day the order was placed (Chile), when the mail prints it; null on a courier mail. */
       ordered_on: day.nullable(),
       /** When the mail was sent, Chile wall clock `YYYY-MM-DD HH:MM`. */
       sent_at_chile: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
@@ -80,9 +84,8 @@ export const purchaseShipmentsKind = defineIngestKind({
       status: z.enum(["shipped", "delivered", "cancelled"]).nullable(),
     })
     .strict()
-    .refine((p) => p.source === "courier_mail" || (p.order_ref != null && p.ordered_on != null), {
-      message: "a store mail states its order number and the day it was placed",
-    }),
+    .refine((p) => p.source === "courier_mail" || p.order_ref != null, { message: "a store mail states its order number" })
+    .refine((p) => p.source === "store_mail" || p.ordered_on == null, { message: "a courier mail does not state the order's day" }),
 });
 
 export type PurchaseShipmentsPayload = z.infer<typeof purchaseShipmentsKind.payload>;

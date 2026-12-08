@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
-import { readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
+import { CARRIER_SLUGS, PURCHASE_STORES, readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
@@ -84,6 +84,14 @@ afterAll(() => {
   db.prepare(`DELETE FROM ingest_documents WHERE source_ref LIKE ?`).run(`${PREFIX}%`);
 });
 
+describe("stores and carriers are rows", () => {
+  it("holds the contract's stores and carriers to the tables' rows", () => {
+    const slugs = (table: string) => (db.prepare(`SELECT slug FROM ${table} ORDER BY slug`).all() as { slug: string }[]).map((r) => r.slug);
+    expect(slugs("purchase_stores")).toEqual([...PURCHASE_STORES].sort());
+    expect(slugs("shipment_carriers")).toEqual([...CARRIER_SLUGS].sort());
+  });
+});
+
 describe("delivery dates on the server (data/deliveryDateCases.json)", () => {
   type Case = { name: string; mail_day: string; stated: StatedDeliveryDate; expect?: ReadDeliveryDate; throws?: string };
   for (const c of readCaseFile<Case[]>("deliveryDateCases.json")) {
@@ -132,6 +140,58 @@ describe("purchase.shipments: store and courier mails", () => {
     send(storeMail(key));
     const other = send(storeMail(key, { ordered_on: "2096-03-01" }));
     expect(other.status).toBe("conflict");
+  });
+
+  it("takes a store mail that does not print the order's day as the order on file", () => {
+    const key = orderKey();
+    send(storeMail(key));
+    const shipping = send(storeMail(key, { ordered_on: null, sent_at_chile: "2096-03-03 09:00", status: "shipped" }));
+    expect(shipping.status).toBe("applied");
+    expect(db.prepare(`SELECT ordered_on FROM purchase_orders WHERE order_key = ?`).get(key)).toEqual({ ordered_on: "2096-03-02" });
+    expect(stateOf(shipmentIdOf(key)).state).toBe("in_transit");
+  });
+
+  it("creates the order from a shipping mail that prints no order day, and takes the day from a later mail", () => {
+    const key = orderKey();
+    expect(send(storeMail(key, { ordered_on: null, status: "shipped" })).status).toBe("applied");
+    expect(db.prepare(`SELECT ordered_on FROM purchase_orders WHERE order_key = ?`).get(key)).toEqual({ ordered_on: null });
+    expect(send(storeMail(key, { sent_at_chile: "2096-03-03 10:00" })).status).toBe("applied");
+    expect(db.prepare(`SELECT ordered_on FROM purchase_orders WHERE order_key = ?`).get(key)).toEqual({ ordered_on: "2096-03-02" });
+    expect(send(storeMail(key, { ordered_on: "2096-03-01", sent_at_chile: "2096-03-04 10:00" })).status).toBe("conflict");
+  });
+
+  it("finds a package by its tracking number and never folds another package into it", () => {
+    const key = orderKey();
+    const mail = (o: { label: string; tracking: string; at: string; status: PurchaseShipmentsPayload["status"] }): PurchaseShipmentsPayload => ({
+      store: "apple_store",
+      source: "store_mail",
+      order_ref: key,
+      order_key: key,
+      ordered_on: null,
+      sent_at_chile: o.at,
+      shipments: [{ shipment_ref: null, label: o.label, date: null, carrier: "dhl_supply_chain_cl", carrier_printed: null, tracking_ref: o.tracking }],
+      status: o.status,
+    });
+    send(storeMail(key, { store: "apple_store", order_ref: key, shipments: [{ shipment_ref: "1", label: "Vitest speaker", date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    const id = shipmentIdOf(key);
+    expect(send(mail({ label: "Vitest speaker", tracking: "VTPKG00001", at: "2096-03-03 10:00", status: "shipped" })).status).toBe("applied");
+
+    // The same package under other words: found by its number.
+    expect(send(mail({ label: "Vitest speaker, grey", tracking: "VTPKG00001", at: "2096-03-05 10:00", status: "delivered" })).status).toBe("applied");
+    expect(stateOf(id).state).toBe("delivered");
+
+    // Another number for the order's only shipment is another package: refused, not folded in.
+    const other = send(mail({ label: "Vitest speaker", tracking: "VTPKG00002", at: "2096-03-06 10:00", status: "shipped" }));
+    expect(other.status).toBe("conflict");
+    expect(db.prepare(`SELECT tracking_ref FROM shipments WHERE id = ?`).get(id)).toEqual({ tracking_ref: "VTPKG00001" });
+  });
+
+  it("refuses a numbered shipment's mail stating another tracking number", () => {
+    const key = orderKey();
+    const withNumber = (tracking: string) => [{ shipment_ref: "1", label: "Vitest crate · 2 items", date: null, carrier: null, carrier_printed: "VITEST FREIGHT SA", tracking_ref: tracking }];
+    send(storeMail(key, { shipments: withNumber("VTNUM00001") }));
+    expect(send(storeMail(key, { sent_at_chile: "2096-03-03 10:00", shipments: withNumber("VTNUM00001") })).status).toBe("applied");
+    expect(send(storeMail(key, { sent_at_chile: "2096-03-04 10:00", shipments: withNumber("VTNUM00002") })).status).toBe("conflict");
   });
 
   it("reads Apple's split order: a shipment per «Envío», the shipping mail's carrier and number by label", () => {

@@ -70,8 +70,8 @@ export const EXPENSE_METADATA_TABLES: ReadonlySet<string> = new Set([
   "merchant_document_sources", "merchant_receipt_items", "merchant_receipts", "merchant_subscription_notices",
   "movement_mirror_pair_rejections", "movement_transfer_notices", "outside_parties",
   "payment_processor_receipts", "payment_receipt_charges", "payroll_afp_rates", "payroll_parameters",
-  "payslip_advances", "payslip_lines", "pending_arrivals", "pension_account_reads", "purchase_orders", "recurring_payment_patterns", "recurring_payments", "sii_f22_filed",
-  "shipment_date_readings", "shipments", "sii_informed_dj", "sii_issued_fee_receipts", "transfer_counterparty_accounts", "unemployment_fund_reads", "utility_bills",
+  "payslip_advances", "payslip_lines", "pending_arrivals", "pension_account_reads", "purchase_orders", "purchase_stores", "recurring_payment_patterns", "recurring_payments", "sii_f22_filed",
+  "shipment_carriers", "shipment_date_readings", "shipments", "sii_informed_dj", "sii_issued_fee_receipts", "transfer_counterparty_accounts", "unemployment_fund_reads", "utility_bills",
   "utility_service_accounts", "vendor_catalog",
 ]);
 
