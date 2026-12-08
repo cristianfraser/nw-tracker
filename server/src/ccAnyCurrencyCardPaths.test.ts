@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { clearAggregationCache } from "./cacheRegistry.js";
+import { aggregationCacheHasForTest, clearAggregationCache } from "./cacheRegistry.js";
+import { cacheKeyCcBillingDetail } from "./cacheFamilies.js";
+import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { listCcBillingMonthBalances, normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillingCloses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
@@ -245,6 +247,24 @@ for (const fx of FIXTURES) {
         clearAggregationCache();
         recomputeCcBillingMonthBalances(cardId);
       }
+    });
+
+    it("an unchanged billing snapshot keeps the caches built before it, inside a card write's transaction too", () => {
+      recomputeCcBillingMonthBalances(cardId);
+      const key = cacheKeyCcBillingDetail(cardId);
+      const built = billingDetailCacheForAccount(cardId);
+      const before = listCcBillingMonthBalances(cardId);
+      db.transaction(() => recomputeCcBillingMonthBalances(cardId))();
+      expect(aggregationCacheHasForTest(key)).toBe(true);
+      expect(billingDetailCacheForAccount(cardId)).toBe(built);
+      expect(listCcBillingMonthBalances(cardId)).toEqual(before);
+
+      // A snapshot that changes still drops what read it.
+      db.prepare(`DELETE FROM cc_billing_month_metrics WHERE account_id = ? AND billing_month = ?`).run(cardId, monthB);
+      billingDetailCacheForAccount(cardId);
+      db.transaction(() => recomputeCcBillingMonthBalances(cardId))();
+      expect(aggregationCacheHasForTest(key)).toBe(false);
+      expect(listCcBillingMonthBalances(cardId)).toEqual(before);
     });
 
     it("a repeat sighting of a feed close writes nothing, a currency it adds is still stored", () => {
