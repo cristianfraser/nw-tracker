@@ -42,13 +42,21 @@ function firstLine(err: unknown): string {
  * Close whatever sits over the homepage header before the login button is clicked: the fraud-warning
  * banner and any marketing modal (see `SELECTOR.closeModal`). Each dismissal is logged, so a run
  * that met a new overlay says so instead of just being slower.
+ *
+ * Modals go first: a modal's overlay covers the whole page, banner included, so a click on the
+ * banner's close control while one is open waits out its timeout (2026-12-07, «Santander.cl está
+ * evolucionando para ti», every login from 10:30 Chile on).
  */
 async function dismissOverlays(page: Page): Promise<void> {
+  await dismissModals(page);
   const notice = page.locator(SELECTOR.closeNotice).first();
   if ((await notice.count()) > 0 && (await notice.isVisible())) {
     await notice.click();
     log("dismissed the fraud-warning banner");
   }
+}
+
+async function dismissModals(page: Page): Promise<void> {
   for (let i = 0; i < MAX_OVERLAY_DISMISSALS; i++) {
     const close = page.locator(SELECTOR.closeModal).first();
     if ((await close.count()) === 0 || !(await close.isVisible())) return;
