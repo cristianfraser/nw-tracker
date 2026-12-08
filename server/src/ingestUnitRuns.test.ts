@@ -8,7 +8,10 @@ import { catalogRuns } from "./ingestCatalog.js";
 import { completeIngestRun, ingestRunById, unitRunsCoverLatestNightlyFailure } from "./ingestRuns.js";
 import { jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
-import { clearJobs } from "./test/jobQueueTestUtils.js";
+import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
+
+// This file empties the queue and the run table around every test.
+setPersonJobHistoryAside();
 
 const AT = new Date("2099-06-10T18:40:00Z");
 

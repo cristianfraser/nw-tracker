@@ -6,7 +6,10 @@ import { completeIngestRun, markIngestRunRequested } from "./ingestRuns.js";
 import { SCHEDULER_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
 import { claimJob, jobById, markJobLost } from "./jobQueue.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
-import { clearJobs } from "./test/jobQueueTestUtils.js";
+import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
+
+// This file empties the queue and the run table around every test.
+setPersonJobHistoryAside();
 
 const T0 = new Date("2099-06-11T02:00:00.000Z");
 const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);

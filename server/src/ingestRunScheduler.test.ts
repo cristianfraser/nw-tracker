@@ -26,7 +26,10 @@ import { claimJob, heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js
 import { jobQueueTick } from "./jobQueueExecutor.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerJobRoutes } from "./routes/jobs.js";
-import { clearJobs } from "./test/jobQueueTestUtils.js";
+import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
+
+// This file empties the queue and the run table around every test.
+setPersonJobHistoryAside();
 
 /**
  * Far-future clock: every daily run the test DB already holds is long before these slots, so

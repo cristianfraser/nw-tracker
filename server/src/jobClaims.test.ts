@@ -11,7 +11,10 @@ import { DEPLOY_STALE_AFTER_MS, claimNextJob, completeClaimedJob, enqueueDeploy 
 import { heartbeatJob, jobById, jobPayload } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
 import { registerJobRoutes } from "./routes/jobs.js";
-import { clearJobs } from "./test/jobQueueTestUtils.js";
+import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
+
+// This file empties the queue and the run table around every test.
+setPersonJobHistoryAside();
 
 const T0 = new Date("2099-06-11T05:00:00.000Z");
 const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);

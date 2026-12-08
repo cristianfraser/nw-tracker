@@ -47,6 +47,7 @@ const RAW_TABLE_READERS: Record<string, string> = {
   // Not runtime.
   "markInputTriggers.ts": "trigger DDL names the tables",
   "schemaBaseline.ts": "generated schema baseline: the triggers' DDL names the tables",
+  "migrationHooks/stampTaxLineKinds419.ts": "migration 419 hook: stored stamp-tax lines take their kind, once",
   "demoData/invariants.ts": "demo build check",
   "test/vitestDbSeed.ts": "test seed",
   "test/flowFixtures.ts": "test fixture lines",
