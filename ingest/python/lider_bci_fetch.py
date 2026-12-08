@@ -62,6 +62,12 @@ CAPTURES = CFRASER / "lider-captures"
 ORIGIN = "https://www.liderbciserviciosfinancieros.cl"
 LOGIN_URL = f"{ORIGIN}/login"
 MOVEMENTS_URL = f"{ORIGIN}/private-home/my-card/movements"
+DASHBOARD_URL = f"{ORIGIN}/private-home/dashboard"
+# The balances (`consultasaldos`) are asked by the dashboard only, never by the movements page
+# (capture 2026-11-13: answer 017, among the dashboard's widgets). Leaving the dashboard before
+# the answer arrives loses it: the listing then proves nothing (no cupo identity). Seconds the
+# dashboard is given for it, after the 4 s the promotional modal needs.
+BALANCES_WAIT_SECONDS = 20
 
 SEL_RUT = 'input[placeholder="Rut" i]'
 SEL_PASS = 'input[formcontrolname="pass"]'
@@ -293,6 +299,8 @@ def main() -> None:
             page.wait_for_timeout(4000)
             page.keyboard.press("Escape")  # promotional modal on the dashboard
             shot(page, "dashboard")
+            if feed:
+                wait_for_balances(page, "dashboard")
 
         page.goto(MOVEMENTS_URL, wait_until="domcontentloaded")
         if not feed:
@@ -310,6 +318,15 @@ def main() -> None:
                 return hit
             page.wait_for_timeout(500)
         return pred()
+
+    def wait_for_balances(page: Any, where: str) -> None:
+        """Stay on the dashboard until it answers `consultasaldos` (bounded); records how long it took."""
+        started = datetime.now(timezone.utc)
+        got = wait_for(page, lambda: latest.get(EP_BALANCES), BALANCES_WAIT_SECONDS)
+        waited = round((datetime.now(timezone.utc) - started).total_seconds(), 1)
+        result.setdefault("balances_waits", []).append({"where": where, "answered": bool(got), "seconds": waited})
+        if not got:
+            log(f"no {EP_BALANCES} answer on the {where} within {BALANCES_WAIT_SECONDS} s")
 
     def read_feed(page: Any) -> None:
         national = wait_for(page, lambda: latest.get(EP_NATIONAL), 30)
@@ -352,6 +369,14 @@ def main() -> None:
             shot(page, "international-missing", always=True)
             (out_dir / "international-page.txt").write_text(page.inner_text("body"))
         balances = latest.get(EP_BALANCES) or wait_for(page, lambda: latest.get(EP_BALANCES), 5)
+        if not balances:
+            # Only the dashboard asks for them: open it once more in the same session (never a
+            # second login, so the clave is presented once). Also reached when the session was
+            # still valid and the dashboard was never shown.
+            log(f"{EP_BALANCES} missing — opening the dashboard once more")
+            page.goto(DASHBOARD_URL, wait_until="domcontentloaded")
+            wait_for_balances(page, "dashboard revisit")
+            balances = latest.get(EP_BALANCES)
         if balances:
             staged["balances"] = balances
         else:
