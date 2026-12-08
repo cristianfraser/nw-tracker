@@ -10,14 +10,15 @@
   display: inline-flex;
   line-height: 0;
   color: var(--off-hours);
+  opacity: 0.6;
 }
 
-/* Raised after the figure, like a superscript. */
+/* Raised after the figure, like a superscript: at the top of the figure's own box, never above
+   it (a card's title pill sits right over its value). */
 .sup {
   left: 100%;
   top: 0;
   margin-inline-start: 0.12em;
-  transform: translateY(-30%);
 }
 
 /* A word of the sentence: in the flow, after the figure, on the text's middle. */
