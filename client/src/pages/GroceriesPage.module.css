@@ -196,3 +196,72 @@
 .detail select:not(td select) {
   max-width: 100%;
 }
+
+/* Receipt photos: a small thumbnail beside each uploaded document. */
+.photoUpload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  align-items: baseline;
+  margin-bottom: 0.5rem;
+}
+
+.uploadList {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.thumbLink {
+  display: inline-block;
+  line-height: 0;
+}
+
+.thumb {
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--hairline);
+}
+
+.photoWhen {
+  white-space: nowrap;
+}
+
+.photoError {
+  color: var(--negative);
+  overflow-wrap: anywhere;
+}
+
+.photoFailed {
+  color: var(--negative);
+}
+
+.photoActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+/* The phone row: thumbnail left, name and state, then what it became and the actions. */
+.photoRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: start;
+  padding: 0.25rem 0;
+}
+
+.photoBody {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.photoHead {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

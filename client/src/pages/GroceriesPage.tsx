@@ -7,6 +7,8 @@ import { PageGridTile } from "../components/layout/PageGridTile";
 import { GroceryPriceChart } from "../components/charts/GroceryPriceChart";
 import { buildNiceYAxis, minMaxForKeys } from "../components/charts/chartLayout";
 import { ProductConfigPanel } from "../components/groceries/ProductConfigPanel";
+import { ReceiptPhotosTile } from "../components/groceries/ReceiptPhotosTile";
+import { DEMO_EDITS_LIMITED } from "../demoEdits";
 import {
   EMPTY_PRODUCT_PICK,
   ProductPicker,
@@ -699,6 +701,9 @@ export function GroceriesPage() {
   return (
     <div className="page-grid">
       <h2 className="flow-section-title">{t("groceries.title")}</h2>
+
+      {/* ── Receipt photos: upload, follow, read again or remove (no ingest service on the demo) ── */}
+      {DEMO_EDITS_LIMITED ? null : <ReceiptPhotosTile onImported={reload} />}
 
       {/* ── Cleaning workbench ─────────────────────────────────────────────── */}
       <PageGridTile id="cleaning">

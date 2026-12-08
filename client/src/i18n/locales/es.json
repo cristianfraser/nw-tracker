@@ -2899,6 +2899,36 @@
   },
   "groceries": {
     "title": "Supermercado",
+    "photos": {
+      "title": "Fotos de boletas",
+      "add": "Agregar fotos",
+      "hint": "Una foto o PDF por boleta; se importa de inmediato. La fecha es la impresa en ella.",
+      "uploading": "Subiendo {{name}}…",
+      "uploadFailed": "{{name}} no se subió",
+      "retryUpload": "Reintentar subida",
+      "retryUploads": "Reintentar las {{count}} subidas fallidas",
+      "discardUpload": "Descartar",
+      "duplicate": "Ya estaban subidas: {{names}}",
+      "importing": "Importando…",
+      "importQueued": "Importación en cola…",
+      "importNotStarted": "Subida; la importación corre en la próxima consulta horaria.",
+      "failedCount": "{{count}} sin leer",
+      "state": {
+        "waiting": "Pendiente",
+        "failed": "No se pudo leer",
+        "imported": "Importada",
+        "duplicate": "Ya registrada"
+      },
+      "retry": "Leer de nuevo",
+      "remove": "Quitar",
+      "none": "No hay fotos de boletas subidas recientemente.",
+      "colPhoto": "Foto",
+      "colFile": "Archivo",
+      "colState": "Estado",
+      "colReceipt": "Boleta",
+      "thumbAlt": "Foto de boleta {{name}}",
+      "stagedOn": "subida {{at}}"
+    },
     "showAll": "Ver todo ({{count}})",
     "countAndLast": "{{count}}× · última {{date}}",
     "cleaning": {

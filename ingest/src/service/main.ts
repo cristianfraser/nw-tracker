@@ -16,6 +16,13 @@ import { createRunStateReporter } from "./runStateReporter.js";
 import { readSantanderState, runRequestedRun } from "../runner/runRequest.js";
 import { readLiderState } from "../runner/liderState.js";
 import { PARSE_FORMATS } from "../parse/formats.js";
+import {
+  groceryReceiptThumbnail,
+  listGroceryStagedReceipts,
+  removeGroceryReceipt,
+  retryGroceryReceipt,
+  stageGroceryReceiptUpload,
+} from "../grocery/uploads.js";
 import { readRunGates, RUN_GATE_VARS } from "../runner/runGates.js";
 import { parsePort } from "../numberArgs.js";
 
@@ -47,6 +54,13 @@ const { server } = createFeederServer({
   log,
   token: envValue("INGEST_TOKEN") ?? null,
   parse: PARSE_FORMATS,
+  groceryReceipts: {
+    upload: (u) => stageGroceryReceiptUpload(u),
+    list: () => listGroceryStagedReceipts(),
+    thumbnail: (dir) => groceryReceiptThumbnail(dir),
+    retry: (dir) => retryGroceryReceipt(dir),
+    remove: (dir) => removeGroceryReceipt(dir),
+  },
 });
 
 server.listen(port, "127.0.0.1", () => {

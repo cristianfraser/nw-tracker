@@ -24,8 +24,43 @@ import {
   groceryProductMergeSchema,
   groceryProductPatchSchema,
 } from "nw-tracker-contracts/requests/groceries";
-import { writeHandler } from "../inputError.js";
+import {
+  groceryReceiptPhotoThumbnail,
+  IngestServiceUnavailable,
+  listGroceryReceiptPhotos,
+  removeGroceryReceiptPhoto,
+  retryGroceryReceiptPhoto,
+  uploadGroceryReceiptPhoto,
+} from "../groceryReceiptUploads.js";
+import { InputError, writeHandler } from "../inputError.js";
+import { uploadSingle } from "../uploadMiddleware.js";
 import { parseBody } from "./shared.js";
+
+/** The ingest service down is a 503 the page words; everything else goes on. */
+function answeringUnavailable(
+  fn: (req: express.Request, res: express.Response) => Promise<void>
+): (req: express.Request, res: express.Response) => Promise<void> {
+  return async (req, res) => {
+    try {
+      await fn(req, res);
+    } catch (err) {
+      if (err instanceof IngestServiceUnavailable && !res.headersSent) {
+        res.status(503).json({ error: err.message, reason: "ingest_unavailable" });
+        return;
+      }
+      throw err;
+    }
+  };
+}
+
+/** The browser's last-modified instant for the file, sent as a multipart field (ISO), or none. */
+function lastModifiedField(raw: unknown): string | null {
+  if (raw == null || raw === "") return null;
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(raw) || !Number.isFinite(Date.parse(raw))) {
+    throw new InputError("last_modified must be an ISO instant");
+  }
+  return new Date(raw).toISOString();
+}
 
 function idParam(raw: unknown): number | null {
   const id = Number(raw);
@@ -145,4 +180,34 @@ export function registerGroceriesRoutes(app: express.Express): void {
       throw e;
     }
   }));
+
+  // Receipt photos (the ingest service keeps the documents; groceryReceiptUploads.ts).
+  app.get("/api/groceries/receipt-photos", writeHandler(answeringUnavailable(async (_req, res) => {
+    res.json(await listGroceryReceiptPhotos(new Date()));
+  })));
+
+  app.post(
+    "/api/groceries/receipt-photos",
+    uploadSingle("file") as unknown as express.RequestHandler,
+    writeHandler(answeringUnavailable(async (req, res) => {
+      const f = req.file;
+      if (!f) throw new InputError("file is required");
+      const body = req.body as Record<string, unknown> | undefined;
+      res.json(await uploadGroceryReceiptPhoto(f, lastModifiedField(body?.last_modified), new Date()));
+    }))
+  );
+
+  app.get("/api/groceries/receipt-photos/:dir/thumbnail", writeHandler(answeringUnavailable(async (req, res) => {
+    const bytes = await groceryReceiptPhotoThumbnail(String(req.params.dir));
+    res.type("image/jpeg").set("Cache-Control", "private, max-age=86400").send(bytes);
+  })));
+
+  app.post("/api/groceries/receipt-photos/:dir/retry", writeHandler(answeringUnavailable(async (req, res) => {
+    res.json({ import: await retryGroceryReceiptPhoto(String(req.params.dir), new Date()) });
+  })));
+
+  app.delete("/api/groceries/receipt-photos/:dir", writeHandler(answeringUnavailable(async (req, res) => {
+    await removeGroceryReceiptPhoto(String(req.params.dir));
+    res.json({ ok: true });
+  })));
 }

@@ -2899,6 +2899,36 @@
   },
   "groceries": {
     "title": "Groceries",
+    "photos": {
+      "title": "Receipt photos",
+      "add": "Add photos",
+      "hint": "A photo or PDF per receipt; it is imported right away. The date is the one printed on it.",
+      "uploading": "Uploading {{name}}…",
+      "uploadFailed": "{{name}} was not uploaded",
+      "retryUpload": "Retry upload",
+      "retryUploads": "Retry the {{count}} failed uploads",
+      "discardUpload": "Discard",
+      "duplicate": "Already uploaded: {{names}}",
+      "importing": "Importing…",
+      "importQueued": "Import queued…",
+      "importNotStarted": "Uploaded; the import runs at the next hourly poll.",
+      "failedCount": "{{count}} not read",
+      "state": {
+        "waiting": "Waiting",
+        "failed": "Not read",
+        "imported": "Imported",
+        "duplicate": "Already on file"
+      },
+      "retry": "Read again",
+      "remove": "Remove",
+      "none": "No receipt photos uploaded recently.",
+      "colPhoto": "Photo",
+      "colFile": "File",
+      "colState": "State",
+      "colReceipt": "Receipt",
+      "thumbAlt": "Receipt photo {{name}}",
+      "stagedOn": "uploaded {{at}}"
+    },
     "showAll": "Show all {{count}}",
     "countAndLast": "{{count}}× · last {{date}}",
     "cleaning": {

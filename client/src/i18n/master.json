@@ -8894,6 +8894,36 @@
       "en": "Groceries",
       "es": "Supermercado"
     },
+    "photos": {
+      "title": { "en": "Receipt photos", "es": "Fotos de boletas" },
+      "add": { "en": "Add photos", "es": "Agregar fotos" },
+      "hint": { "en": "A photo or PDF per receipt; it is imported right away. The date is the one printed on it.", "es": "Una foto o PDF por boleta; se importa de inmediato. La fecha es la impresa en ella." },
+      "uploading": { "en": "Uploading {{name}}…", "es": "Subiendo {{name}}…" },
+      "uploadFailed": { "en": "{{name}} was not uploaded", "es": "{{name}} no se subió" },
+      "retryUpload": { "en": "Retry upload", "es": "Reintentar subida" },
+      "retryUploads": { "en": "Retry the {{count}} failed uploads", "es": "Reintentar las {{count}} subidas fallidas" },
+      "discardUpload": { "en": "Discard", "es": "Descartar" },
+      "duplicate": { "en": "Already uploaded: {{names}}", "es": "Ya estaban subidas: {{names}}" },
+      "importing": { "en": "Importing…", "es": "Importando…" },
+      "importQueued": { "en": "Import queued…", "es": "Importación en cola…" },
+      "importNotStarted": { "en": "Uploaded; the import runs at the next hourly poll.", "es": "Subida; la importación corre en la próxima consulta horaria." },
+      "failedCount": { "en": "{{count}} not read", "es": "{{count}} sin leer" },
+      "state": {
+        "waiting": { "en": "Waiting", "es": "Pendiente" },
+        "failed": { "en": "Not read", "es": "No se pudo leer" },
+        "imported": { "en": "Imported", "es": "Importada" },
+        "duplicate": { "en": "Already on file", "es": "Ya registrada" }
+      },
+      "retry": { "en": "Read again", "es": "Leer de nuevo" },
+      "remove": { "en": "Remove", "es": "Quitar" },
+      "none": { "en": "No receipt photos uploaded recently.", "es": "No hay fotos de boletas subidas recientemente." },
+      "colPhoto": { "en": "Photo", "es": "Foto" },
+      "colFile": { "en": "File", "es": "Archivo" },
+      "colState": { "en": "State", "es": "Estado" },
+      "colReceipt": { "en": "Receipt", "es": "Boleta" },
+      "thumbAlt": { "en": "Receipt photo {{name}}", "es": "Foto de boleta {{name}}" },
+      "stagedOn": { "en": "uploaded {{at}}", "es": "subida {{at}}" }
+    },
     "showAll": {
       "en": "Show all {{count}}",
       "es": "Ver todo ({{count}})"

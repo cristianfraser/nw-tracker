@@ -4,6 +4,7 @@ import {
   CLIENT_OUTDATED_ERROR,
   isHomeCurrency,
 } from "nw-tracker-contracts/dto/apiConstants";
+import { applyWorstCase, breakUiMode } from "./breakUiWorstCase";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
@@ -182,6 +183,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
       )
     );
   }
+  if (breakUiMode() === "worst") parsed = applyWorstCase(parsed);
   return attachLiveInputs(parsed, parseLiveInputs(res.headers.get(LIVE_INPUTS_HEADER)));
 }
 
@@ -1109,5 +1111,24 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** Receipt photos the ingest service holds (server `groceryReceiptUploads.ts`). */
+  groceriesReceiptPhotos: () =>
+    j<import("nw-tracker-contracts").GroceryReceiptPhotosPayload>("/api/groceries/receipt-photos"),
+  groceriesUploadReceiptPhoto: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    // When the phone took it: orders the staged documents (never a purchase day).
+    if (file.lastModified > 0) form.append("last_modified", new Date(file.lastModified).toISOString());
+    return jForm<import("nw-tracker-contracts").GroceryReceiptPhotoUploadResult>("/api/groceries/receipt-photos", form);
+  },
+  groceriesRetryReceiptPhoto: (dir: string) =>
+    j<{ import: import("nw-tracker-contracts").GroceryReceiptImportStart }>(
+      `/api/groceries/receipt-photos/${encodeURIComponent(dir)}/retry`,
+      { method: "POST" }
+    ),
+  groceriesRemoveReceiptPhoto: (dir: string) =>
+    j<{ ok: boolean }>(`/api/groceries/receipt-photos/${encodeURIComponent(dir)}`, { method: "DELETE" }),
+  groceriesReceiptPhotoThumbnailHref: (dir: string) =>
+    apiHref(`/api/groceries/receipt-photos/${encodeURIComponent(dir)}/thumbnail`),
 };
 

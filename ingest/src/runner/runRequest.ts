@@ -12,6 +12,7 @@ import {
   type IngestRunUnit,
   type SantanderState,
 } from "nw-tracker-contracts";
+import { hasPendingGroceryReceipts } from "../grocery/stagedReceipts.js";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
 import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
@@ -57,10 +58,17 @@ export function santanderVeto(state: SantanderState, now: Date = new Date(), man
   return null;
 }
 
+/**
+ * Receipts waiting for the grocery import: photos in the inbox, plus one for staged receipts with
+ * something still to do (a photo uploaded in the app is staged directly, and its import may not
+ * have run yet).
+ */
 function groceryInboxCount(): number {
   const dir = path.join(resolveCfraserDir(), "grocery-receipts", "inbox");
-  if (!fs.existsSync(dir)) return 0;
-  return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).length;
+  const inbox = fs.existsSync(dir)
+    ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).length
+    : 0;
+  return inbox + (hasPendingGroceryReceipts() ? 1 : 0);
 }
 
 function openRunLog(kind: IngestPollKind): number {

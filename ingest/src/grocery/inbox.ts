@@ -43,7 +43,8 @@ export function listGroceryReceiptInboxFiles(inboxDir = groceryReceiptsInboxDir(
     .sort();
 }
 
-function sourceForFile(name: string): GenericStagedSource | null {
+/** The receipt source a file's extension names, or null when it is no receipt document. */
+export function sourceForFile(name: string): GenericStagedSource | null {
   const ext = path.extname(name).toLowerCase();
   if (RECEIPT_IMAGE_SUFFIXES.has(ext)) return "photo";
   if (RECEIPT_PDF_SUFFIXES.has(ext)) return "pdf";
@@ -76,8 +77,47 @@ function localYmd(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** A staged dir's name: the file's date (ordering only), its source and the first 12 hex of its sha256. */
+export function stagedReceiptDirName(date: Date, source: GenericStagedSource, sha: string): string {
+  return `${localYmd(date)}-${source}-${sha.slice(0, 12)}`;
+}
+
+/**
+ * File one receipt document as `<stagedDir>/<dirName>/`: meta.json, then the document as
+ * `receipt.<ext>` (`place` writes it there: the inbox renames its file, an upload writes its bytes).
+ */
+export function stageReceiptDocument(
+  d: {
+    stagedDir: string;
+    dirName: string;
+    source: GenericStagedSource;
+    sha: string;
+    originalName: string;
+    ingestedAt: string;
+    photoTakenOn: string | null;
+  },
+  place: (dest: string) => void
+): void {
+  const dir = path.join(d.stagedDir, d.dirName);
+  if (fs.existsSync(dir)) {
+    throw new Error(`grocery receipt staging: staged dir ${dir} already exists without a meta.json — inspect it by hand`);
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  const originalFile = `receipt${path.extname(d.originalName).toLowerCase()}`;
+  const meta: GenericStagedMeta = {
+    source: d.source,
+    source_key: d.sha,
+    original_file: originalFile,
+    original_name: d.originalName,
+    ingested_at: d.ingestedAt,
+    ...(d.photoTakenOn ? { photo_taken_on: d.photoTakenOn } : {}),
+  };
+  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1) + "\n");
+  place(path.join(dir, originalFile));
+}
+
 /** sha256 → staged dir name, over every generic-root dir that has a meta.json. */
-function stagedSourceKeys(stagedDir: string): Map<string, string> {
+export function stagedSourceKeys(stagedDir: string): Map<string, string> {
   const out = new Map<string, string>();
   if (!fs.existsSync(stagedDir)) return out;
   for (const name of fs.readdirSync(stagedDir)) {
@@ -132,27 +172,14 @@ export function ingestGroceryReceiptInbox(opts?: {
       results.push({ file: name, status: "duplicate", of: existing, parked });
       continue;
     }
-    const dirName = `${localYmd(fs.statSync(file).mtime)}-${source}-${sha.slice(0, 12)}`;
-    const dir = path.join(stagedDir, dirName);
-    const originalFile = `receipt${path.extname(name).toLowerCase()}`;
+    const photoTakenOn = source === "photo" ? photoTakenOnFromName(name) : null;
+    const dirName = stagedReceiptDirName(fs.statSync(file).mtime, source, sha);
     if (!opts?.dryRun) {
-      if (fs.existsSync(dir)) {
-        throw new Error(`grocery receipt inbox: staged dir ${dir} already exists without a meta.json — inspect it by hand`);
-      }
-      fs.mkdirSync(dir, { recursive: true });
-      const photoTakenOn = source === "photo" ? photoTakenOnFromName(name) : null;
-      const meta: GenericStagedMeta = {
-        source,
-        source_key: sha,
-        original_file: originalFile,
-        original_name: name,
-        ingested_at: ingestedAt,
-        ...(photoTakenOn ? { photo_taken_on: photoTakenOn } : {}),
-      };
       // meta first, then the document: a crash in between leaves a dir the parser reports
       // ("original_file absent on disk"), never a document without provenance.
-      fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1) + "\n");
-      fs.renameSync(file, path.join(dir, originalFile));
+      stageReceiptDocument({ stagedDir, dirName, source, sha, originalName: name, ingestedAt, photoTakenOn }, (dest) =>
+        fs.renameSync(file, dest)
+      );
     }
     known.set(sha, dirName);
     results.push({ file: name, status: "staged", source, dir: dirName });

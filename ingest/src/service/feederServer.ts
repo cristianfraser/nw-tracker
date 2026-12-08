@@ -5,12 +5,17 @@ import {
   FEEDER_PARSE_FORMATS,
   FEEDER_PARSE_PATH,
   FEEDER_RUNS_PATH,
+  GROCERY_RECEIPTS_FEEDER_PATH,
   JOB_HEARTBEAT_INTERVAL_MS,
   feederParseRequestSchema,
+  groceryReceiptUploadRequestSchema,
   ingestRunRequestSchema,
   type CardStatementPdfIssuer,
   type FeederParseFormat,
   type FeederParseResult,
+  type GroceryReceiptRefusal,
+  type GroceryReceiptUploadAnswer,
+  type GroceryStagedReceipt,
   type IngestRunCompletion,
   type IngestRunRequest,
   type LiderState,
@@ -46,7 +51,79 @@ export type FeederDeps = {
   token?: string | null;
   /** Upload formats (`POST /parse/<format>`); `NotThisFormatError` from one is a 422 `not_this_format`. */
   parse?: Partial<Record<FeederParseFormat, FeederParser>>;
+  /** Receipt documents uploaded in the app (`/grocery-receipts`); absent = 404. */
+  groceryReceipts?: GroceryReceiptsDeps;
 };
+
+/**
+ * The grocery receipt documents' side (`grocery/uploads.ts`). A thrown error with `status` and
+ * `code` (`GroceryReceiptRefused`) is answered with that status; anything else is a 500.
+ */
+export type GroceryReceiptsDeps = {
+  upload: (u: { filename: string; lastModified: Date | null; content: Buffer }) => GroceryReceiptUploadAnswer;
+  list: () => GroceryStagedReceipt[];
+  thumbnail: (dir: string) => Buffer;
+  retry: (dir: string) => void;
+  remove: (dir: string) => void;
+};
+
+function refusalOf(err: unknown): { status: number; body: GroceryReceiptRefusal } | null {
+  if (!(err instanceof Error)) return null;
+  const e = err as Error & { status?: unknown; code?: unknown };
+  if (typeof e.status !== "number" || typeof e.code !== "string") return null;
+  return { status: e.status, body: { error: e.code as GroceryReceiptRefusal["error"], message: e.message } };
+}
+
+/** Answer one `/grocery-receipts` request; false when the path is not one of them. */
+async function handleGroceryReceipts(
+  deps: GroceryReceiptsDeps | undefined,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  if (pathname !== GROCERY_RECEIPTS_FEEDER_PATH && !pathname.startsWith(`${GROCERY_RECEIPTS_FEEDER_PATH}/`)) return false;
+  if (!deps) {
+    send(res, 404, { error: "not found" });
+    return true;
+  }
+  const rest = pathname.slice(GROCERY_RECEIPTS_FEEDER_PATH.length).split("/").filter(Boolean).map(decodeURIComponent);
+  try {
+    if (rest.length === 0 && req.method === "GET") {
+      send(res, 200, { receipts: deps.list() });
+    } else if (rest.length === 0 && req.method === "POST") {
+      let body: ReturnType<typeof groceryReceiptUploadRequestSchema.parse>;
+      try {
+        body = groceryReceiptUploadRequestSchema.parse(await readJson(req, 40 * 1024 * 1024));
+      } catch (err) {
+        send(res, 400, { error: "invalid upload", message: err instanceof Error ? err.message : String(err) });
+        return true;
+      }
+      const answer = deps.upload({
+        filename: body.filename,
+        lastModified: body.last_modified ? new Date(body.last_modified) : null,
+        content: Buffer.from(body.content_base64, "base64"),
+      });
+      send(res, 200, answer);
+    } else if (rest.length === 2 && rest[1] === "thumbnail" && req.method === "GET") {
+      const bytes = deps.thumbnail(rest[0]!);
+      res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(bytes.length) });
+      res.end(bytes);
+    } else if (rest.length === 2 && rest[1] === "retry" && req.method === "POST") {
+      deps.retry(rest[0]!);
+      send(res, 200, { ok: true });
+    } else if (rest.length === 2 && rest[1] === "remove" && req.method === "POST") {
+      deps.remove(rest[0]!);
+      send(res, 200, { ok: true });
+    } else {
+      send(res, 404, { error: "not found" });
+    }
+  } catch (err) {
+    const refusal = refusalOf(err);
+    if (refusal) send(res, refusal.status, refusal.body);
+    else send(res, 500, { error: err instanceof Error ? err.message : String(err) });
+  }
+  return true;
+}
 
 type Running = { run_id: number | null; kind: string; started_at: string };
 
@@ -132,6 +209,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (refusal) return send(res, refusal.status, { error: refusal.reason === "remote" ? "local connections only" : "token" });
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, running: current });
+      if (await handleGroceryReceipts(deps.groceryReceipts, req, res, url.pathname)) return;
       if (req.method === "POST" && url.pathname.startsWith(`${FEEDER_PARSE_PATH}/`)) {
         const format = decodeURIComponent(url.pathname.slice(FEEDER_PARSE_PATH.length + 1));
         const parser = (FEEDER_PARSE_FORMATS as readonly string[]).includes(format)
