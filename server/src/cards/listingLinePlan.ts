@@ -15,6 +15,9 @@
  * **Pairing passes**, in this order; each claims on both sides (a row ends on one line, a line takes
  * one row):
  *
+ *  0. a repeat inside the listing, and a row the listing shows twice (`listed_twice` on the input: a
+ *     second row of one purchase under another name, which the bank's cupo counts once;
+ *     `listedTwiceCandidates`), write nothing;
  *  1. exact key (the row's one-shot key, `#dupN` by occurrence) over every line of the card — a
  *     statement line holding it makes the row a `statement_line` skip; every exact-key holder is
  *     claimed before any fuzzy pass runs; 1b. an annulment undone by hand: its own row is the
@@ -168,6 +171,12 @@ export type ListingLinePlanInput = {
    * `posted`, else null. Null: no entry can say so.
    */
   recurring_pending: ((pending: ListingRecurringFacts, posted: ListingRecurringFacts) => string | null) | null;
+  /**
+   * Rows the listing shows twice: a second row of one purchase under another name, which the bank's
+   * own cupo counts once (`listedTwiceCandidates`, decided by `insertLines` against the listing's cupo
+   * identity). Each is a `listed_twice` skip before any pass runs. Unset: none.
+   */
+  listed_twice?: ReadonlySet<string>;
 };
 
 // ── output ───────────────────────────────────────────────────────────────────────────────────────
@@ -182,7 +191,9 @@ export type ListingSkipReason =
   /** A writer that never restates: a line on file already stands for the row. */
   | "held_by_line"
   /** The pending listing of an automatic charge whose posted row this listing also shows: one line stands for both. */
-  | "recurring_pending";
+  | "recurring_pending"
+  /** A second row of one purchase under another name, which the bank's cupo counts once (`listed_twice` on the input). */
+  | "listed_twice";
 
 export type ListingRowOutcome =
   | {
@@ -375,8 +386,9 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
   const sameMoney = (r: ListingPlanRow, l: { currency: string; amount: number }) =>
     r.currency === l.currency && sameCoin(r.amount, l.amount, r.currency);
 
-  // 0. A repeat inside the listing writes nothing.
+  // 0. A repeat inside the listing writes nothing; nor does a row the listing shows twice.
   for (const r of input.rows) if (r.repeat) skip(r, "repeat", null);
+  for (const r of input.rows) if (free(r) && input.listed_twice?.has(r.key)) skip(r, "listed_twice", null);
 
   // 1. Exact key, over the whole listing first: every holder is spoken for before a fuzzy pass.
   const holderOf = new Map<string, ListingPlanFileLine>();
@@ -638,6 +650,51 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
   };
   assertListingLinePlanInvariant(input, plan);
   return plan;
+}
+
+// ── a purchase the listing shows twice ─────────────────────────────────────────────────────────────
+
+/** A row that may be a second listing of a purchase another row of the listing already stands on. */
+export type ListedTwiceCandidate = { row_key: string; currency: string; twin_row_key: string; twin_line_id: number };
+
+/**
+ * The rows the plan inserts that may be the bank listing one purchase twice (the Lider site, mid
+ * settlement, shows the acquirer's name and the store's side by side; its cupo counts the purchase
+ * once): a charge the plan inserts, in no ambiguity, beside exactly one other charge row of the
+ * listing of the same day, currency and amount under a name that does not match it, which stands on
+ * a line on file (restated, or held as a planted charge) that is no plan's — that twin standing beside
+ * no other candidate. Pure. Only candidates: `insertLines` skips one only when the bank's cupo counts
+ * the purchase once (the identity holds without the row, and not with it).
+ */
+export function listedTwiceCandidates(input: ListingLinePlanInput, plan: ListingLinePlan): ListedTwiceCandidate[] {
+  const outcomeOf = new Map(plan.rows.map((o) => [o.row_key, o]));
+  const lineById = new Map(input.lines.map((l) => [l.id, l]));
+  const ambiguousRows = new Set(plan.ambiguous.flatMap((a) => a.row_keys));
+  const lineOfRow = (key: string): ListingPlanFileLine | null => {
+    const o = outcomeOf.get(key);
+    const id =
+      o?.kind === "restate" ? o.line_id : o?.kind === "skip" && (o.reason === "planted_charge" || o.reason === "held_by_line") ? o.line_id : null;
+    const l = id == null ? undefined : lineById.get(id);
+    return l != null && l.source === "listing" && !l.under_plan && !l.installment ? l : null;
+  };
+  const isCharge = (r: ListingPlanRow) => r.role === "charge" && r.amount > 0 && !r.repeat;
+  const found: ListedTwiceCandidate[] = [];
+  for (const r of input.rows) {
+    const o = outcomeOf.get(r.key);
+    if (o?.kind !== "insert" || o.annulment_id != null || ambiguousRows.has(r.key) || !isCharge(r)) continue;
+    const twins = input.rows.flatMap((t) => {
+      if (t === r || !isCharge(t) || t.date !== r.date || t.currency !== r.currency || !sameCoin(t.amount, r.amount, r.currency)) return [];
+      if (listingMerchantsMatch(t.merchant, r.merchant, true)) return [];
+      const l = lineOfRow(t.key);
+      return l ? [{ t, l }] : [];
+    });
+    if (twins.length !== 1) continue;
+    found.push({ row_key: r.key, currency: r.currency, twin_row_key: twins[0]!.t.key, twin_line_id: twins[0]!.l.id });
+  }
+  // A twin beside two candidates stands for neither.
+  const perTwin = new Map<string, number>();
+  for (const c of found) perTwin.set(c.twin_row_key, (perTwin.get(c.twin_row_key) ?? 0) + 1);
+  return found.filter((c) => perTwin.get(c.twin_row_key) === 1);
 }
 
 // ── what the app counts ─────────────────────────────────────────────────────────────────────────

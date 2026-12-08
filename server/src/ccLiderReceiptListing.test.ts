@@ -130,6 +130,38 @@ describe("the Lider receipt incident through the BCI listing", () => {
     });
   }
 
+  describe("the site listing one purchase under two names", () => {
+    // The first listing shows the purchase under the acquirer's name; the app writes it.
+    const firstListing = () => {
+      const first = bciListing([listingLine("2026-09-19", ACQUIRER, RECEIPT)], AUG + RECEIPT, "2026-09-19T12:00:00.000Z");
+      expect(first.inserted).toBe(1);
+      return linesOf(RECEIPT);
+    };
+    const bothNames = [listingLine("2026-09-19", ACQUIRER, RECEIPT), listingLine("2026-09-19", BRANCH, RECEIPT)];
+
+    it("the bank's cupo counting it once: the second name is a listed-twice skip and the listing proves itself", () => {
+      const before = firstListing();
+      const second = bciListing(bothNames, AUG + RECEIPT, "2026-09-20T12:00:00.000Z");
+      expect(second.inserted).toBe(0);
+      expect(second.listing_plan?.skipped).toEqual(expect.arrayContaining([expect.objectContaining({ reason: "listed_twice", line_id: null })]));
+      expect(second.cupo_identity).toEqual([expect.objectContaining({ currency: "clp", holds: true, diff_after: 0, fault: false })]);
+      expect(linesOf(RECEIPT)).toEqual(before);
+      expect(listAnnulledPurchases(cardId)).toEqual([]);
+      // Listed the same way again, nothing changes.
+      expect(bciListing(bothNames, AUG + RECEIPT, "2026-09-20T13:00:00.000Z").inserted).toBe(0);
+      expect(linesOf(RECEIPT)).toEqual(before);
+    });
+
+    it("the bank's cupo counting both: a second purchase, written", () => {
+      firstListing();
+      const second = bciListing(bothNames, AUG + 2 * RECEIPT, "2026-09-20T12:00:00.000Z");
+      expect(second.inserted).toBe(1);
+      expect(second.listing_plan?.skipped ?? []).not.toEqual(expect.arrayContaining([expect.objectContaining({ reason: "listed_twice" })]));
+      expect(second.cupo_identity).toEqual([expect.objectContaining({ currency: "clp", holds: true, fault: false })]);
+      expect(linesOf(RECEIPT).map((l) => l.merchant).sort()).toEqual([ACQUIRER, BRANCH].sort());
+    });
+  });
+
   it("a receipt over the bank's line already on file writes nothing and keeps the bank's wording", () => {
     bciListing([listingLine("2026-09-19", BRANCH, RECEIPT)], AUG + RECEIPT, "2026-09-19T12:00:00.000Z");
     const [bank] = linesOf(RECEIPT);

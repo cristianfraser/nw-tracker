@@ -44,7 +44,7 @@ import {
   type CcListingParseResult,
   type CcListingStatementsOpts,
 } from "../ccWebPasteParse.js";
-import { listingRowsCountedOnOpenCycle, planListingLines, type ListingCountedRow, type ListingRowOutcome } from "./listingLinePlan.js";
+import { listedTwiceCandidates, listingRowsCountedOnOpenCycle, planListingLines, type ListingCountedRow, type ListingRowOutcome } from "./listingLinePlan.js";
 import { loadListingLinePlanInput } from "./listingLinePlanLoad.js";
 import { listingLinePlanReport, planOnLineFlow, plantedSamePurchasesOfPlan, type ListingLinePlanReport } from "./listingLinePlanApply.js";
 import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge } from "../ccWebPasteInstallmentNudge.js";
@@ -252,11 +252,35 @@ export function insertLines(
     // plan holds), so planning again with the currencies it proves changes no counted row.
     const prove = opts?.listing?.prove;
     if (prove) {
-      const counted = listingRowsCountedOnOpenCycle(input, listingPlan.plan);
-      const proved = prove(counted);
-      const all = new Set([...input.proved_currencies, ...proved]);
-      if (all.size > input.proved_currencies.size) {
-        const provedInput = { ...input, proved_currencies: all };
+      let counted = listingRowsCountedOnOpenCycle(input, listingPlan.plan);
+      let proved = prove(counted);
+      // A purchase the listing shows twice (two names, one day, one amount; one row already on a
+      // line): where the bank's cupo counts it once — the identity fails with the row and holds
+      // without it — the second row is a `listed_twice` skip, and the currency is proved.
+      const twice = new Set<string>();
+      const candidates = listedTwiceCandidates(input, listingPlan.plan).filter((c) => !proved.has(c.currency) && !input.proved_currencies.has(c.currency));
+      for (const currency of [...new Set(candidates.map((c) => c.currency))].sort()) {
+        const ofCurrency = candidates.filter((c) => c.currency === currency);
+        if (ofCurrency.length !== 1) continue;
+        const without = counted.filter((r) => r.row_key !== ofCurrency[0]!.row_key);
+        if (prove(without).has(currency)) twice.add(ofCurrency[0]!.row_key);
+      }
+      if (twice.size > 0) {
+        const twiceInput = { ...input, listed_twice: twice };
+        listingPlan = { input: twiceInput, plan: planListingLines(twiceInput) };
+        const expected = counted.filter((r) => !twice.has(r.row_key));
+        counted = listingRowsCountedOnOpenCycle(twiceInput, listingPlan.plan);
+        const keys = (rows: readonly ListingCountedRow[]) => rows.map((r) => r.row_key).sort().join("\n");
+        if (keys(counted) !== keys(expected)) {
+          throw new Error(`listing line plan (account ${accountId}): skipping a row listed twice changed which other rows the app counts — a planner bug, nothing written`);
+        }
+      }
+      // The proof's last reading is the one the caller keeps: the final counted rows.
+      if (candidates.length > 0) proved = prove(counted);
+      const base = listingPlan.input;
+      const all = new Set([...base.proved_currencies, ...proved]);
+      if (all.size > base.proved_currencies.size) {
+        const provedInput = { ...base, proved_currencies: all };
         listingPlan = { input: provedInput, plan: planListingLines(provedInput) };
         const keys = (rows: readonly ListingCountedRow[]) => rows.map((r) => r.row_key).sort().join("\n");
         if (keys(listingRowsCountedOnOpenCycle(provedInput, listingPlan.plan)) !== keys(counted)) {

@@ -151,6 +151,7 @@ const SKIP_REASON_OF_PLANNED: Record<Extract<ListingRowOutcome, { kind: "skip" }
   paste_cut_of_fuller: "paste_cut_of_fuller",
   held_by_line: "duplicate",
   recurring_pending: "duplicate",
+  listed_twice: "duplicate",
 };
 
 const findStmtId = db.prepare(
@@ -373,7 +374,7 @@ export function importCcStatementsMerge(
       const outcome = planned.get(rowKey);
       if (!outcome) throw new Error(`listing import: no planned outcome for row «${rowKey}»`);
       if (outcome.kind === "skip") {
-        if (outcome.reason === "repeat" || outcome.reason === "statement_line" || outcome.reason === "held_by_line" || outcome.reason === "recurring_pending") {
+        if (outcome.reason === "repeat" || outcome.reason === "statement_line" || outcome.reason === "held_by_line" || outcome.reason === "recurring_pending" || outcome.reason === "listed_twice") {
           linesSkippedDuplicate += 1;
         }
         if (outcome.reason === "plan_on_file") linesSkippedInstallmentOverlap += 1;
