@@ -15,8 +15,14 @@ import { resolveCfraserDir } from "./paths.js";
  * step with a message naming the rejection and the fix, so the nightly notification keeps firing
  * until someone acts. It clears itself once the Keychain item is modified after the rejection (the
  * only fix that can help), on a successful login, or for one run with `--force`.
+ *
+ * A confirmation step after the clave (a push, an SMS or e-mail code) latches too: an unattended
+ * run cannot answer it, and logging in hourly into it would send the user a confirmation request
+ * every time. A new clave does not answer it, so the Keychain item never clears that latch: a run
+ * with `--force` started by hand (the user at the machine to confirm) does, once it logs in.
  */
-type LatchRecord = { at: string; message: string };
+type LatchKind = "credentials" | "challenge";
+type LatchRecord = { at: string; message: string; kind: LatchKind };
 
 export type LoginLatchSpec = {
   /** File under `cfraser/`, e.g. `.santander-login-rejected.json`. */
@@ -32,6 +38,8 @@ export type LoginLatch = {
   /** Whether a rejection is on file (the runner's veto reads it without the Keychain). */
   isLatched(): boolean;
   recordCredentialsRejected(message: string): void;
+  /** The site asked to confirm the login after the clave (see above). */
+  recordChallenge(message: string): void;
   clear(reason: string): void;
   /** Throw before any browser opens when the last login was a credentials rejection (see above). */
   assertNotLatched(keychainService: string, account: string, force: boolean, readModifiedAt?: (service: string, account: string) => Date | null): void;
@@ -47,7 +55,12 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
     if (typeof parsed.at !== "string" || Number.isNaN(Date.parse(parsed.at))) {
       throw new Error(`${f} is not a login latch (expected {"at": ISO date, "message": string}); delete it if stale.`);
     }
-    return { at: parsed.at, message: String(parsed.message ?? "") };
+    const kind: LatchKind = parsed.kind === "challenge" ? "challenge" : "credentials";
+    return { at: parsed.at, message: String(parsed.message ?? ""), kind };
+  }
+
+  function write(latch: LatchRecord): void {
+    fs.writeFileSync(file(), `${JSON.stringify(latch, null, 2)}\n`);
   }
 
   function clear(reason: string): void {
@@ -61,14 +74,28 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
     path: file,
     isLatched: () => fs.existsSync(file()),
     recordCredentialsRejected(message) {
-      const latch: LatchRecord = { at: new Date().toISOString(), message };
-      fs.writeFileSync(file(), `${JSON.stringify(latch, null, 2)}\n`);
+      write({ at: new Date().toISOString(), message, kind: "credentials" });
       log(`${spec.site} rejected the credentials — logins are latched off until the Keychain item is updated (${file()})`);
+    },
+    recordChallenge(message) {
+      write({ at: new Date().toISOString(), message, kind: "challenge" });
+      log(`${spec.site} asked to confirm the login — logins are latched off until a run with --force logs in (${file()})`);
     },
     clear,
     assertNotLatched(keychainService, account, force, readModifiedAt = readKeychainItemModifiedAt) {
       const latch = read();
       if (!latch) return;
+      if (latch.kind === "challenge") {
+        if (force) {
+          log(`--force: logging in despite the confirmation step of ${latch.at}`);
+          return;
+        }
+        throw new Error(
+          `Not logging in: ${spec.site} asked to confirm the login on ${latch.at} («${latch.message}»), which an ` +
+            `unattended run cannot answer, and each new login would ask again. Run the fetch by hand with ` +
+            `\`--force\` while at hand to confirm it; the latch clears once that login succeeds.`,
+        );
+      }
       const modified = readModifiedAt(keychainService, account);
       if (modified && modified.getTime() > Date.parse(latch.at)) {
         clear(`the Keychain item was updated at ${modified.toISOString()}, after the rejection of ${latch.at}`);

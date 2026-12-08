@@ -153,7 +153,7 @@ describe("a left-out bank read says why", () => {
       skip: "the site was tried 10 min ago (gap 35 min)",
     });
     expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: { ...fresh, login_latched: true } })).toEqual({
-      skip: "the login is latched off after a credentials rejection",
+      skip: "the login is latched off after a credentials rejection or a confirmation step",
     });
   });
 });

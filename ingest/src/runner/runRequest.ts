@@ -42,11 +42,12 @@ export function readSantanderState(): SantanderState {
 }
 
 /**
- * Why a requested bank fetch must not run now, or null. A rejected clave always vetoes; the
+ * Why a requested bank fetch must not run now, or null. A latched login (a rejected clave, a
+ * confirmation step) always vetoes; the
  * 35-minute gap is preventive and a manual run skips it.
  */
 export function santanderVeto(state: SantanderState, now: Date = new Date(), manual: boolean = false): string | null {
-  if (state.login_latched) return "login latched off after a credentials rejection";
+  if (state.login_latched) return "login latched off after a credentials rejection or a confirmation step";
   if (!manual && state.last_attempt_at) {
     const minutes = (now.getTime() - Date.parse(state.last_attempt_at)) / 60_000;
     if (minutes < SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES) {

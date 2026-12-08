@@ -153,14 +153,14 @@ export type SantanderBalancePollInputs = {
 
 /**
  * Whether an hourly poll opens the bank for a balance poll: every hour, except when the login is
- * latched off after a credentials rejection, when the bank was tried moments ago (the nightly's
+ * latched off (a credentials rejection or a confirmation step), when the bank was tried moments ago (the nightly's
  * own fetch, a manual run) or when the 22:00 slot is near. The poll compares every product's
  * stated balance with the app and reads only the movements of the ones that disagree — a movement
  * made anywhere (by the user or not) shows within the hour. A manual run skips the gap and the
  * 22:00 clearance and keeps the latch.
  */
 export function decideSantanderBalancePoll(i: SantanderBalancePollInputs): PollDecision<{ mode: SantanderFetchMode; reason: string }> {
-  if (i.state?.login_latched) return { skip: "the login is latched off after a credentials rejection" };
+  if (i.state?.login_latched) return { skip: "the login is latched off after a credentials rejection or a confirmation step" };
   if (!i.manual) {
     const gap = recentAttemptSkip(i.now, i.state?.last_attempt_at ?? null, SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES, "the bank");
     if (gap) return gap;

@@ -6,7 +6,7 @@ import type { Recorder } from "../capture.js";
 import { countApiCalls } from "../wait.js";
 import { log, logStep } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
-import { clearLoginLatch, recordCredentialsRejected } from "./loginLatch.js";
+import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from "./loginLatch.js";
 
 /** How long the first click on the login button may wait before overlays are swept again. */
 const OPEN_PANEL_FIRST_TRY_MS = 10_000;
@@ -358,6 +358,7 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
     const challenge = page.getByText(TEXT.identityChallenge).first();
     if (await challenge.isVisible().catch(() => false)) {
       const words = ((await challenge.innerText({ timeout: 2_000 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+      recordLoginChallenge(words);
       await fail(
         `asks for a confirmation: ${words}`,
         `The bank asks to confirm the login («${words}») after the clave — an unattended run cannot answer it`,

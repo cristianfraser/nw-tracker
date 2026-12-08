@@ -48,6 +48,24 @@ describe("loginLatch", () => {
     expect(latch.isLatched()).toBe(true);
   });
 
+  it("after a confirmation step, refuses until a --force run, whatever the Keychain item", () => {
+    latch.recordChallenge("Confirma que eres tú");
+    expect(latch.isLatched()).toBe(true);
+    const after = () => new Date(Date.now() + 60_000);
+    expect(() => latch.assertNotLatched("svc", "acct", false, after)).toThrow(/Example asked to confirm the login .*«Confirma que eres tú».*--force/);
+    expect(latch.isLatched()).toBe(true);
+    latch.assertNotLatched("svc", "acct", true, after);
+    expect(latch.isLatched()).toBe(true);
+    latch.clear("logged in");
+    expect(latch.isLatched()).toBe(false);
+  });
+
+  it("reads a latch written before the kind existed as a credentials rejection", () => {
+    fs.writeFileSync(latch.path(), JSON.stringify({ at: new Date(Date.now() - 120_000).toISOString(), message: "x" }));
+    latch.assertNotLatched("svc", "acct", false, () => new Date());
+    expect(latch.isLatched()).toBe(false);
+  });
+
   it("refuses a file that is not a latch", () => {
     fs.writeFileSync(latch.path(), "{}");
     expect(() => latch.assertNotLatched("svc", "acct", false, () => null)).toThrow(/is not a login latch/);

@@ -420,15 +420,15 @@ describe("runHourlyPoll", () => {
     const result = await runHourlyPoll(x, {
       ...HOURLY,
       santanderFetch: { mode: "balance-poll", reason: "hourly" },
-      santanderVeto: () => "login latched off after a credentials rejection",
+      santanderVeto: () => "login latched off after a credentials rejection or a confirmation step",
     });
     expect(result.santander).toEqual({
       mode: "balance-poll",
       outcome: "vetoed",
-      note: "login latched off after a credentials rejection",
+      note: "login latched off after a credentials rejection or a confirmation step",
     });
     expect(calls).not.toContain("fetch:santander --balance-poll");
-    expect(notes).toContain("=== Santander balance poll (skipped — declined — login latched off after a credentials rejection)");
+    expect(notes).toContain("=== Santander balance poll (skipped — declined — login latched off after a credentials rejection or a confirmation step)");
   });
 });
 
