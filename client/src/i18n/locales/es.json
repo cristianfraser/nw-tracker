@@ -788,6 +788,7 @@
       "unconfirmed": "sin confirmar",
       "unconfirmedHint": "Pasó su fecha sin entrega confirmada",
       "expected": "esperado {{date}}",
+      "noDate": "sin fecha aún",
       "actions": "Cerrar el envío de {{name}}",
       "closeHint": "Lo cierra para siempre: sale del calendario.",
       "markDelivered": "Llegó hoy",

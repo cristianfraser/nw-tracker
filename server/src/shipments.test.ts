@@ -301,14 +301,21 @@ describe("shipment.tracking: the carrier readers", () => {
     read("2096-06-03T16:00:00Z", { status: "unknown", eta: { from: "2096-06-07", to: "2096-06-07" } });
     expect(stateOf(id)).toMatchObject({ state: "in_transit" });
     expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({ date_from: "2096-06-07" });
-    read("2096-06-09T15:00:00Z", { status: "delivered", eta: null, delivered_on: "2096-06-09" });
+    // Two days past its date with no news: read daily, never dropped (a month and more later too).
+    // (the latest date is 06-07: unconfirmed from 06-10, in transit or not)
+    expect(due("2096-06-10T15:00:00Z", "2096-06-10")).toBe(true);
+    read("2096-06-10T15:00:00Z", { status: "in_transit", eta: null });
+    expect(due("2096-06-10T16:30:00Z", "2096-06-10")).toBe(false);
+    expect(due("2096-06-11T14:30:00Z", "2096-06-11")).toBe(true);
+    expect(due("2096-08-20T17:00:00Z", "2096-08-20")).toBe(true);
+    read("2096-08-20T17:00:00Z", { status: "delivered", eta: null, delivered_on: "2096-06-09" });
     expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-06-09", closed_by: "carrier" });
-    expect(due("2096-06-10T15:00:00Z", "2096-06-10")).toBe(false);
+    expect(due("2096-08-21T17:00:00Z", "2096-08-21")).toBe(false);
   });
 });
 
 describe("open shipments on the calendar", () => {
-  it("mutes a shipment two days past its date, drops it seven days later, and a hand date wins", () => {
+  it("mutes a shipment two days past its date, keeps it listed until it is closed, and a hand date wins", () => {
     const key = orderKey();
     // Mailed before now, so the hand date set below (read now) is the later reading.
     send(storeMail(key, { ordered_on: "2026-01-01", sent_at_chile: "2026-01-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest box", date: { from: "2096-07-03", to: "2096-07-03", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null }] }));
@@ -317,7 +324,8 @@ describe("open shipments on the calendar", () => {
     expect(status("2096-07-05")).toBe("expected");
     expect(status("2096-07-06")).toBe("unconfirmed");
     expect(status("2096-07-12")).toBe("unconfirmed");
-    expect(status("2096-07-13")).toBeNull();
+    // Nothing hides it on its own: months later it is still listed.
+    expect(status("2096-11-30")).toBe("unconfirmed");
 
     const range = { from: "2096-07-01", to: "2096-12-31" };
     const [event] = deliveryEvents("2096-07-06", range).filter((e) => e.key === `delivery|${id}`);
@@ -330,7 +338,7 @@ describe("open shipments on the calendar", () => {
       status: "late",
       date_certainty: "expected",
       range_to: "2096-07-03",
-      detail: { kind: "delivery", label: "Vitest box", status: "unconfirmed", previous_date: null },
+      detail: { kind: "delivery", label: "Vitest box", status: "unconfirmed", previous_date: null, dated: true },
     });
 
     setShipmentDateByHand(id, "2096-07-08");
@@ -339,6 +347,27 @@ describe("open shipments on the calendar", () => {
     expect(moved?.date_certainty).toBe("fixed");
     // A new date after today ends the delay: the late delivery is upcoming again, on its new day.
     expect(moved).toMatchObject({ date: "2096-07-08", status: "upcoming" });
+  });
+
+  it("lists a shipment nobody dated on today, estimated, until a date arrives", () => {
+    const key = orderKey();
+    send(storeMail(key, { ordered_on: "2026-01-01", sent_at_chile: "2026-01-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest undated", date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    const id = shipmentIdOf(key);
+    expect(listOpenShipments("2096-08-10").find((s) => s.id === id)).toMatchObject({ date_from: null, date_to: null, source: null, status: "expected" });
+    const range = { from: "2096-08-01", to: "2096-08-31" };
+    const [event] = deliveryEvents("2096-08-10", range).filter((e) => e.key === `delivery|${id}`);
+    expect(event).toMatchObject({
+      date: "2096-08-10",
+      range_to: "2096-08-10",
+      date_kind: "on",
+      date_certainty: "estimated",
+      status: "today",
+      detail: { kind: "delivery", label: "Vitest undated", previous_date: null, status: "expected", dated: false },
+    });
+    // A day stated later dates it.
+    setShipmentDateByHand(id, "2096-08-14");
+    const [dated] = deliveryEvents("2096-08-10", range).filter((e) => e.key === `delivery|${id}`);
+    expect(dated).toMatchObject({ date: "2096-08-14", detail: { dated: true } });
   });
 
   it("places a late delivery on today on the calendar, and on its own day, first, in the home tile", () => {

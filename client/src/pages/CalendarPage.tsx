@@ -166,7 +166,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const pastDue = event.status === "overdue" || event.status === "late";
   // What happened reads like a payment made: muted, with the kind's word.
   const happened = event.status === "paid" || event.status === "done";
-  // A delivery past its date with no delivered signal reads muted (it leaves the calendar a week later).
+  // A delivery past its date with no delivered signal reads muted (listed until it is closed).
   const unconfirmed = event.detail?.kind === "delivery" && event.detail.status === "unconfirmed";
   const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date, event.date_to) : null;
   const dateHint = event.date_certainty === "estimated" ? `≈ ${event.date}` : event.date;

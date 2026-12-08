@@ -788,6 +788,7 @@
       "unconfirmed": "not confirmed",
       "unconfirmedHint": "Past its date with no delivery confirmed",
       "expected": "expected {{date}}",
+      "noDate": "no date yet",
       "actions": "Close the delivery from {{name}}",
       "closeHint": "Closes it for good: it leaves the calendar.",
       "markDelivered": "Arrived today",

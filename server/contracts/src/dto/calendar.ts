@@ -72,14 +72,16 @@ export type CalendarEventDetail =
   /**
    * A shipment: what is in it, the day before its date last moved (`previous_date`, «was …»), and
    * where it stands —
-   * `unconfirmed` two days past its last day with no delivered signal (muted; gone seven days later),
+   * `unconfirmed` two days past its last day with no delivered signal (muted, listed until closed),
    * `delivered` on the day it arrived (`previous_date`: the day it was last expected, when another).
+   * `dated` false: nobody stated a day yet, so the event stands on today.
    */
   | {
       kind: "delivery";
       label: string;
       previous_date: string | null;
       status: "expected" | "in_transit" | "unconfirmed" | "delivered";
+      dated: boolean;
     }
   /** A promotion: the bank (named by the client's i18n) and the number of cuotas; the event's name is the title as the page printed it. */
   | { kind: "promotion"; issuer: "santander"; installments: number };

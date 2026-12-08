@@ -3,16 +3,16 @@
  * shipments, and every delivery date anyone stated (`shipment_date_readings`, never overwritten).
  * Stores and carriers are rows (`purchase_stores`, `shipment_carriers`), which name them; an order's
  * day is null until a mail states it.
- * Never money — nothing here reaches a flow, balance or valuation; the calendar lists the open ones
- * (`listOpenShipments`, its one reader).
+ * Never money — nothing here reaches a flow, balance or valuation; the calendar lists every open one
+ * until it is closed, dated or not (`listOpenShipments`, its one reader): nothing hides it on its own.
  *
  * - **Store and courier mails** (`purchase.shipments`, `applyPurchaseShipments`): a store mail
  *   creates its order and shipments; a courier mail speaks of an order already on file (`retry`
  *   until the store's mail is in). A stated date is a reading; «shipped» moves a shipment in
  *   transit, «delivered» / «cancelled» close it (a closed shipment never reopens).
  * - **Carrier reads** (`shipment.tracking`, `applyShipmentTracking`): the shipments a reader should
- *   read come from `shipmentsToTrack` (hourly while in transit or due within two days, else daily;
- *   none 30 days past its latest date); an estimated arrival that differs from the carrier's own
+ *   read come from `shipmentsToTrack` (hourly while in transit or due within two days, daily once
+ *   two days past its latest date or when not due soon, for as long as it stays open); an estimated arrival that differs from the carrier's own
  *   previous one is a reading (so a date set by hand stands until the carrier changes its date), a
  *   delivered status closes it, a status the reader does not map changes no state.
  * - **By hand** (`routes/shipments.ts`): a date (a `hand` reading), delivered, cancelled, carrier
@@ -62,12 +62,12 @@ type ShipmentRow = {
 
 type ReadingRow = { source: ReadingSource; read_at: string; date_from: string; date_to: string; precision: Precision };
 
-/** Shipments open on the calendar until two days past their date, then `unconfirmed` (muted) for seven more. */
+/** An open shipment two days past its date reads `unconfirmed` (muted) until it is closed. */
 const UNCONFIRMED_AFTER_DAYS = 2;
-const GONE_AFTER_DAYS = UNCONFIRMED_AFTER_DAYS + 7;
-/** Carrier tracking stops this many days past the latest reading's last day. */
-const TRACKING_STOPS_AFTER_DAYS = 30;
-/** Read at most hourly (a little under, for the :30 slot's drift) while in transit or due soon, else daily. */
+/**
+ * Read at most hourly (a little under, for the :30 slot's drift) while in transit or due soon, daily
+ * once it is unconfirmed or not due soon; never stopped while it is open.
+ */
 const HOURLY_MS = 55 * 60 * 1000;
 const DAILY_MS = 23 * 60 * 60 * 1000;
 const DUE_SOON_DAYS = 2;
@@ -326,9 +326,9 @@ export function shipmentsToTrack(now: Date = new Date(), today: string = chileCa
   const out: ShipmentsToTrackResult["shipments"] = [];
   for (const s of rows) {
     const latest = latestReading(s.id);
-    if (latest && addDaysIso(latest.date_to, TRACKING_STOPS_AFTER_DAYS) < today) continue;
+    const unconfirmed = latest != null && addDaysIso(latest.date_to, UNCONFIRMED_AFTER_DAYS) < today;
     const soon = s.state === "in_transit" || latest == null || latest.date_from <= addDaysIso(today, DUE_SOON_DAYS);
-    const every = soon ? HOURLY_MS : DAILY_MS;
+    const every = soon && !unconfirmed ? HOURLY_MS : DAILY_MS;
     if (s.tracked_at != null && now.getTime() - Date.parse(s.tracked_at) < every) continue;
     out.push({ shipment_id: s.id, carrier: s.carrier!, tracking_ref: s.tracking_ref! });
   }
@@ -436,20 +436,20 @@ export type OpenShipment = {
   store: PurchaseStore;
   store_name: string;
   label: string;
-  /** The shown reading: its days, how precise, and who stated it. */
-  date_from: string;
-  date_to: string;
-  precision: Precision;
-  source: ReadingSource;
+  /** The shown reading: its days, how precise, and who stated it; null while nobody stated a date. */
+  date_from: string | null;
+  date_to: string | null;
+  precision: Precision | null;
+  source: ReadingSource | null;
   /** The first day of the latest earlier reading with another first day (the date moved), else null. */
   previous_date: string | null;
   status: "expected" | "in_transit" | "unconfirmed";
 };
 
 /**
- * Shipments not delivered nor cancelled that have a date, as the calendar shows them on `today`:
- * `unconfirmed` two days past the shown reading's last day, left out seven days after that. A
- * shipment with no date is not listed.
+ * Every shipment not delivered nor cancelled, as the calendar shows it on `today`: `unconfirmed` two
+ * days past the shown reading's last day; a shipment with no date yet has null days. Listed until
+ * it is closed (a mail, the carrier or by hand), however long that takes.
  */
 export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
@@ -467,23 +467,24 @@ export function listOpenShipments(today: string): OpenShipment[] {
   for (const r of rows) {
     const readings = readingsOf.all(r.id) as ReadingRow[];
     const shown = readings[0];
-    if (!shown) continue;
-    if (addDaysIso(shown.date_to, GONE_AFTER_DAYS) < today) continue;
-    const previous = readings.find((x) => x.date_from !== shown.date_from);
+    const previous = shown ? readings.find((x) => x.date_from !== shown.date_from) : undefined;
     out.push({
       id: r.id,
       store: r.store,
       store_name: r.store_name,
       label: r.label,
-      date_from: shown.date_from,
-      date_to: shown.date_to,
-      precision: shown.precision,
-      source: shown.source,
+      date_from: shown?.date_from ?? null,
+      date_to: shown?.date_to ?? null,
+      precision: shown?.precision ?? null,
+      source: shown?.source ?? null,
       previous_date: previous?.date_from ?? null,
-      status: addDaysIso(shown.date_to, UNCONFIRMED_AFTER_DAYS) < today ? "unconfirmed" : r.state === "in_transit" ? "in_transit" : "expected",
+      status:
+        shown && addDaysIso(shown.date_to, UNCONFIRMED_AFTER_DAYS) < today ? "unconfirmed" : r.state === "in_transit" ? "in_transit" : "expected",
     });
   }
-  return out.sort((a, b) => a.date_from.localeCompare(b.date_from) || a.id - b.id);
+  // Dated by their first day; one with no date yet stands on today.
+  const day = (s: OpenShipment) => s.date_from ?? today;
+  return out.sort((a, b) => day(a).localeCompare(day(b)) || a.id - b.id);
 }
 
 export type DeliveredShipment = {

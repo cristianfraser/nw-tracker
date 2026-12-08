@@ -161,8 +161,8 @@ CREATE TABLE shipment_date_readings (
   lists shipments `expected` / `in_transit` with a carrier, a number and tracking on (a task,
   `GET`-shaped, `server/src/ingestTasks.ts` style); ingest reads each, at most once an hour per
   shipment, and sends the reads. A read that changes the date or the status becomes a reading; a
-  read equal to the latest adds nothing. Stops on delivered or cancelled, and 30 days after the
-  latest reading's date (`unconfirmed`). One failing carrier fails its shipments' reads and the
+  read equal to the latest adds nothing. Stops on delivered or cancelled only; once `unconfirmed` (two
+  days past the latest reading's date) it is read daily for as long as it stays open. One failing carrier fails its shipments' reads and the
   step reports it; the other shipments still update.
 - **What leaves the app:** only the tracking number, to that carrier's own endpoint (or, later, to
   an aggregator the user turned on). Tracking is per shipment (`tracking_enabled`); a store whose
@@ -174,7 +174,8 @@ CREATE TABLE shipment_date_readings (
   carrier status, or by hand). `cancelled` from a store mail or by hand.
 - **No delivered signal** (Apple without a carrier read, MercadoLibre without «Llegó»): two days
   past the shown date the shipment reads `unconfirmed` on the calendar (muted, «not confirmed»), no
-  notification; it leaves the calendar seven days later or when closed by hand. Deliveries never
+  notification; it stays on the calendar until it is closed (a mail, the carrier, or by hand from the
+  event's ⋯: «Arrived today» / «Won't come»). A shipment nobody dated yet stands on today. Deliveries never
   raise «late» notifications: they are not money.
 
 ### 2.5 On the calendar
@@ -209,8 +210,8 @@ carrier reader — the case that started this plan.
 
 1. **Polling cadence:** hourly while `in_transit` or due within two days, otherwise once a day.
    Alternative: hourly always (a few shipments, negligible load).
-2. **Unconfirmed shipments:** muted on the calendar two days past their date, gone after seven.
-   Alternative: keep them until closed by hand.
+2. **Unconfirmed shipments:** decided 2026-12-08: muted two days past their date and kept until
+   closed (by hand from the calendar or «Próximos pagos»); never hidden automatically.
 3. **Aggregator:** none until a carrier without a reader shows up in practice.
 4. **History of closed shipments:** keep the rows (they explain a card line later: «delivered 1 Dec»);
    show nothing past ones on the calendar. (Changing, owner 2026-12-02: a delivered shipment stays

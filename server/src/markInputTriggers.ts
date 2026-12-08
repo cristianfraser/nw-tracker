@@ -447,8 +447,17 @@ const INSERT_ASSIGNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * Columns a table's update trigger leaves out: bookkeeping no cached payload reads, written on a
+ * schedule (the shipment tracker stamps `tracked_at` on every carrier read, hourly), so that write
+ * drops no cache and makes no open tab refetch (migration 424).
+ */
+const UNLOGGED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  shipments: ["tracked_at", "carrier_asked_at"],
+};
+
+/**
  * A table's write triggers: one row naming the table on every insert, delete and update that
- * changes a column (an upsert writing the same values logs nothing). On a table with mark triggers
+ * changes a column (an upsert writing the same values logs nothing; {@link UNLOGGED_COLUMNS} left out). On a table with mark triggers
  * only the updates those leave out (no watched column changed) — the mark rows already name the
  * table for the rest. A column the row's insert triggers fill ({@link INSERT_ASSIGNED_COLUMNS})
  * counts once it holds a value. `columns`: the table's columns when the migration ran.
@@ -457,8 +466,9 @@ export function writeLogTriggerSql(table: string, columns: readonly string[], ma
   const insert = `INSERT INTO mark_input_changes (source, account_id, raw_date, kind) VALUES ('${table}', NULL, NULL, 'write');`;
   const watched = new Set(markWatch ?? []);
   const assigned = new Set(INSERT_ASSIGNED_COLUMNS[table] ?? []);
+  const unlogged = new Set(UNLOGGED_COLUMNS[table] ?? []);
   const changed = columns
-    .filter((c) => !watched.has(c))
+    .filter((c) => !watched.has(c) && !unlogged.has(c))
     .map((c) => (assigned.has(c) ? `(OLD."${c}" IS NOT NULL AND OLD."${c}" IS NOT NEW."${c}")` : `OLD."${c}" IS NOT NEW."${c}"`))
     .join(" OR ");
   const unchanged = [...watched].map((c) => `OLD.${c} IS NEW.${c}`);

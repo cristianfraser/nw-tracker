@@ -424,37 +424,52 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
  * one reader: kind `delivery`, direction `none`, never in the totals. Dated by the shown reading's
  * first day (a range is `by` its last day, in the detail); `expected` when a store or carrier stated
  * the day, `estimated` for a weekday or a range, `fixed` for a date the person set. A shipment past
- * its date stays on today (the payload places it) until it is gone; the detail says «was <day>»
+ * its date stays on today (the payload places it) until it is closed; the detail says «was <day>»
  * when the date moved and `unconfirmed` two days past it; past its last day its status is `late`.
+ * A shipment nobody dated yet stands on today, `estimated`, with `dated` false in the detail.
  * Named by the store, the label as detail.
  */
 export function deliveryEvents(today: string, range: CalendarRange): CalendarEvent[] {
   return listOpenShipments(today)
-    .filter((s) => s.date_from <= range.to)
+    .filter((s) => (s.date_from ?? today) <= range.to)
     .map((s) => deliveryEvent(s, today));
 }
 
 export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
-  const certainty: CalendarCertainty = s.source === "hand" ? "fixed" : s.precision === "day" ? "expected" : "estimated";
-  return {
+  const base = {
     key: `delivery|${s.id}`,
     kind: "delivery",
-    date: s.date_from,
-    date_kind: s.precision === "range" ? "by" : "on",
-    date_certainty: certainty,
     direction: "none",
     amount: null,
     owed_by_currency: null,
     amount_certainty: null,
     counts_in_totals: false,
-    // Past its last informed day with nothing closing it: late (a range is due through its last day).
-    status: s.date_to < today ? "late" : statusOfDate(s.date_from < today ? today : s.date_from, today),
     name: s.store_name,
-    detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: s.status },
-    range_to: s.date_to,
     route_path: null,
     color_rgb: null,
     source: { type: "shipment", ref: String(s.id) },
+  } as const;
+  if (s.date_from == null || s.date_to == null) {
+    return {
+      ...base,
+      date: today,
+      date_kind: "on",
+      date_certainty: "estimated",
+      status: statusOfDate(today, today),
+      detail: { kind: "delivery", label: s.label, previous_date: null, status: s.status, dated: false },
+      range_to: today,
+    };
+  }
+  const certainty: CalendarCertainty = s.source === "hand" ? "fixed" : s.precision === "day" ? "expected" : "estimated";
+  return {
+    ...base,
+    date: s.date_from,
+    date_kind: s.precision === "range" ? "by" : "on",
+    date_certainty: certainty,
+    // Past its last informed day with nothing closing it: late (a range is due through its last day).
+    status: s.date_to < today ? "late" : statusOfDate(s.date_from < today ? today : s.date_from, today),
+    detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: s.status, dated: true },
+    range_to: s.date_to,
   };
 }
 
@@ -703,7 +718,7 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
       amount: null,
       amount_certainty: null,
       name: s.store_name,
-      detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: "delivered" },
+      detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: "delivered", dated: true },
       route_path: null,
       color_rgb: null,
       source: { type: "shipment", ref: String(s.id) },

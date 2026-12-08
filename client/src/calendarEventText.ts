@@ -29,6 +29,8 @@ export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetai
       // What is in it, then a range's last day, the day it moved from (delivered: the day it was expected) and where it stands.
       return [
         detail.label,
+        // Nobody stated a day yet: it stands on today until one does.
+        !detail.dated ? t("calendar.delivery.noDate") : null,
         dateTo !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(dateTo) }) : null,
         detail.previous_date
           ? t(detail.status === "delivered" ? "calendar.delivery.expected" : "calendar.delivery.was", {
