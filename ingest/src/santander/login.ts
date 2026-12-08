@@ -31,6 +31,8 @@ const OPEN_PANEL_VISIBLE_TIMEOUT_MS = 30_000;
  * It arrives 6–7 s after the form is submitted (run 268; the 02:57 capture of 2026-10-10 alike).
  */
 const LANDING_WAIT_MS = 20_000;
+/** How long a two-step login page button has to take a click (it is disabled until its field is filled). */
+const IDENTITY_BUTTON_TIMEOUT_MS = 10_000;
 /** Pause between polls for the landing page's call. */
 const LANDING_POLL_MS = 250;
 
@@ -77,6 +79,15 @@ function normalizeRut(value: string): string {
 
 export function isLoggedIn(page: Page): boolean {
   return isPrivateAppUrl(page.url());
+}
+
+/** The bank's two-step login page (`/stc/login` on the private-app host, first served 2026-12-08). */
+export function isIdentityLoginUrl(url: string): boolean {
+  try {
+    return new URL(url).pathname.startsWith("/stc/login");
+  } catch {
+    return false;
+  }
 }
 
 /** A private-app route, i.e. a logged-in session (pure twin of `isLoggedIn`). */
@@ -228,6 +239,137 @@ function excerpt(text: string): string {
   return collapsed.length > LOGIN_FAILURE_EXCERPT_CHARS ? `${collapsed.slice(0, LOGIN_FAILURE_EXCERPT_CHARS)}…` : collapsed;
 }
 
+/** Fails the login with the bank's words when its rejection toast is showing (latching a wrong clave). */
+async function throwIfLoginRejected(page: Page, frame: FrameLocator): Promise<void> {
+  const rejection = await loginRejectionText(page, frame);
+  if (!rejection) return;
+  const { base } = await saveLoginDiagnostics(page, frame, `rejected: ${rejection}`);
+  if (TEXT.loginCredentialsRejected.test(rejection)) recordCredentialsRejected(rejection);
+  throw new Error(`The bank rejected the login: «${rejection}» — evidence in ${base}.{png,txt}`);
+}
+
+/**
+ * The page's visible inputs and buttons, one line each: tag, id, name, type and a button's text —
+ * never an input's value, so the clave cannot reach the diagnostics file. For a page whose markup the
+ * scraper does not know yet (the two-step login's later steps), this is what the next fix is written from.
+ */
+async function pageControls(page: Page): Promise<string[]> {
+  return page
+    .evaluate(() =>
+      Array.from(document.querySelectorAll("input, button, [role=button]"))
+        .filter((el) => (el as HTMLElement).offsetParent !== null)
+        .map((el) => {
+          const input = el instanceof HTMLInputElement ? el : null;
+          const text = input ? "" : (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+          return [
+            el.tagName.toLowerCase(),
+            el.id ? `#${el.id}` : "",
+            el.getAttribute("name") ? `name=${el.getAttribute("name")}` : "",
+            input ? `type=${input.type}` : "",
+            el.getAttribute("data-testid") ? `testid=${el.getAttribute("data-testid")}` : "",
+            el.getAttribute("aria-label") ? `aria=«${el.getAttribute("aria-label")}»` : "",
+            text ? `«${text}»` : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+        }),
+    )
+    .catch((err: unknown) => [`(controls unreadable: ${firstLine(err)})`]);
+}
+
+/**
+ * Log in on the bank's two-step page (`isIdentityLoginUrl`): the RUT under «Continuar», then the
+ * clave under «Ingresar», then the private app. The page is top-level, so every locator is the page's;
+ * `frame` is only handed to the diagnostics (it reads «unreadable» there). A remembered user skips
+ * step one (the page opens on the clave). A confirmation step after the clave (push, SMS or e-mail
+ * code) fails the login naming it: nothing unattended can answer one.
+ */
+async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string, password: string): Promise<void> {
+  logStep("logging in (two-step login page)");
+  const rutInput = page.locator(SELECTOR.identityRut);
+  const passInputs = page.locator(`${SELECTOR.identityPass}:visible`);
+  const submitButtons = page.getByRole("button", { name: TEXT.identitySubmit });
+  // Every exit leaves the screenshot, the page text and the visible controls (never a value).
+  const fail = async (reason: string, message: string): Promise<never> => {
+    const { base, frameText } = await saveLoginDiagnostics(page, frame, `two-step login: ${reason}`, [
+      "--- visible controls ---",
+      ...(await pageControls(page)),
+    ]);
+    throw new Error(`${message} (on ${page.url()}). It shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`);
+  };
+
+  if ((await passInputs.count().catch(() => 0)) === 0) {
+    await rutInput.click();
+    await rutInput.clear();
+    await rutInput.fill(rut);
+    await rutInput.blur();
+    const landed = await rutInput.inputValue();
+    if (normalizeRut(landed) !== normalizeRut(rut)) {
+      await fail("RUT field mismatch", `The two-step login's RUT field holds "${landed}" after typing — expected "${rut}"`);
+    }
+    await page
+      .getByRole("button", { name: TEXT.identityContinue })
+      .click({ timeout: IDENTITY_BUTTON_TIMEOUT_MS })
+      .catch((err: unknown) => fail(`«Continuar» not clickable: ${firstLine(err)}`, `The two-step login's «Continuar» could not be clicked (${firstLine(err)})`));
+  }
+
+  const stepDeadline = Date.now() + LOGIN_FORM_TIMEOUT_MS;
+  while ((await passInputs.count().catch(() => 0)) === 0) {
+    await throwIfLoginRejected(page, frame);
+    if (Date.now() >= stepDeadline) {
+      await fail("no clave field after «Continuar»", `The two-step login page showed no clave field ${LOGIN_FORM_TIMEOUT_MS / 1000}s after «Continuar»`);
+    }
+    await page.waitForTimeout(LOGIN_FORM_POLL_MS);
+  }
+
+  // The clave step has not been seen by this scraper before 2026-12-08: the clave is typed only into
+  // a screen of the expected shape — one password field, one «Ingresar» — and anything else (the
+  // positional-clave variant the bank's copy also carries, «Introduzca las posiciones …») stops here
+  // with the clave untyped and the controls on file. The controls are logged once either way.
+  const controls = await pageControls(page);
+  log(`two-step login, clave step controls: ${controls.join(" | ")}`);
+  const passCount = await passInputs.count();
+  const submitCount = await submitButtons.count();
+  if (passCount !== 1 || submitCount !== 1) {
+    await fail(
+      `unexpected clave step (${passCount} password fields, ${submitCount} «Ingresar» buttons)`,
+      `The two-step login's clave step has ${passCount} password fields and ${submitCount} «Ingresar» buttons — expected one of each; the clave was not typed`,
+    );
+  }
+
+  const passInput = passInputs.first();
+  await passInput.click();
+  await passInput.clear();
+  await passInput.fill(password);
+  // Never compare or log the secret itself; length is enough to catch a merged autofill.
+  const passLength = (await passInput.inputValue()).length;
+  if (passLength !== password.length) {
+    await fail("clave length mismatch", `The two-step login's clave field holds ${passLength} characters, expected ${password.length}`);
+  }
+  await passInput.blur();
+  await submitButtons
+    .first()
+    .click({ timeout: IDENTITY_BUTTON_TIMEOUT_MS })
+    .catch((err: unknown) => fail(`«Ingresar» not clickable: ${firstLine(err)}`, `The two-step login's «Ingresar» could not be clicked (${firstLine(err)})`));
+
+  const deadline = Date.now() + LOGIN_REDIRECT_TIMEOUT_MS;
+  while (!isLoggedIn(page)) {
+    await throwIfLoginRejected(page, frame);
+    const challenge = page.getByText(TEXT.identityChallenge).first();
+    if (await challenge.isVisible().catch(() => false)) {
+      const words = ((await challenge.innerText({ timeout: 2_000 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+      await fail(
+        `asks for a confirmation: ${words}`,
+        `The bank asks to confirm the login («${words}») after the clave — an unattended run cannot answer it`,
+      );
+    }
+    if (Date.now() >= deadline) {
+      await fail("no private route after «Ingresar»", `No private-app route ${LOGIN_REDIRECT_TIMEOUT_MS / 1000}s after «Ingresar» on the two-step login page`);
+    }
+    await page.waitForTimeout(LOGIN_REDIRECT_POLL_MS);
+  }
+}
+
 /**
  * A successful login redirects the whole window from the public site to the private app. When the
  * bank rejects the login it shows a toast over the form instead (`TEXT.loginRejected`) and the window
@@ -239,12 +381,7 @@ function excerpt(text: string): string {
 async function waitForLoginRedirect(page: Page, frame: FrameLocator): Promise<void> {
   const deadline = Date.now() + LOGIN_REDIRECT_TIMEOUT_MS;
   while (!redirectedToPrivateApp(page)) {
-    const rejection = await loginRejectionText(page, frame);
-    if (rejection) {
-      const { base } = await saveLoginDiagnostics(page, frame, `rejected: ${rejection}`);
-      if (TEXT.loginCredentialsRejected.test(rejection)) recordCredentialsRejected(rejection);
-      throw new Error(`The bank rejected the login: «${rejection}» — evidence in ${base}.{png,txt}`);
-    }
+    await throwIfLoginRejected(page, frame);
     if (Date.now() >= deadline) {
       const { base, frameText } = await saveLoginDiagnostics(page, frame, "no redirect after the login form was submitted");
       throw new Error(
@@ -337,6 +474,22 @@ export async function login(page: Page, recorder: Recorder, rut: string, passwor
     if (await rutInput.isVisible().catch(() => false)) {
       formReady = true;
       break;
+    }
+    // Since 2026-12-08 the button can lead to the bank's two-step page instead of the panel's iframe.
+    if (
+      isIdentityLoginUrl(page.url()) &&
+      (await page
+        .locator(SELECTOR.identityRut)
+        .or(page.locator(SELECTOR.identityPass))
+        .first()
+        .isVisible()
+        .catch(() => false))
+    ) {
+      await loginOnIdentityPage(page, frame, rut, password);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      logStep("logged in");
+      clearLoginLatch("the bank accepted the login");
+      return;
     }
     const connectionError = await loginPanelConnectionErrorText(page);
     if (connectionError) {

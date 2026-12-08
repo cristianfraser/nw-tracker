@@ -54,6 +54,15 @@ export const SELECTOR = {
   loginRut: "#rut",
   loginPass: "#pass",
   loginSubmit: 'button[type="submit"]',
+  /**
+   * The bank's two-step login page (`/stc/login`, first served 2026-12-08 in place of the panel's
+   * iframe, rolled out gradually): a top-level React page, no iframe, no <form>. Step one asks for the
+   * RUT (`#user`, labelled «Ingresa tu RUT») under a «Continuar» button; step two («Ingresa tu Clave
+   * Digital») asks for the clave under «Ingresar». Strings from the bank's own LOGIN_WEB translation
+   * file (`mb_mc_login_username_*`, `mb_mc_login_password_*`).
+   */
+  identityRut: "#user",
+  identityPass: 'input[type="password"]',
   swiperNext: ".swiper-button-next",
   swiperActiveSlide: ".swiper-slide-active",
   swiperDisabled: "swiper-button-disabled",
@@ -91,9 +100,22 @@ export const TEXT = {
    * y Clave Digital…» (2026-09-14, wrong credentials). The toast lives in the top-level page next to
    * the `#login-frame` iframe, not inside it. The window never leaves the public site either way.
    */
-  loginRejected: /ocurri[oó] un error al ingresar|alguno de los datos ingresados es incorrecto/i,
-  /** The wording that means the stored clave is wrong — the one that latches further logins off. */
-  loginCredentialsRejected: /alguno de los datos ingresados es incorrecto/i,
+  loginRejected: /ocurri[oó] un error al ingresar|alguno de los datos (ingresados )?es incorrecto/i,
+  /**
+   * The wording that means the stored clave is wrong — the one that latches further logins off. The
+   * two-step page says «Alguno de los datos es incorrecto, revisa tu RUT y Clave Digital…».
+   */
+  loginCredentialsRejected: /alguno de los datos (ingresados )?es incorrecto/i,
+  /** The two-step page's step-one button («Continuar»). Full phrase: «Continuar con la verificación» is its loading label. */
+  identityContinue: /^\s*continuar\s*$/i,
+  /** The two-step page's step-two button («Ingresar»), not «Ingresar con Biometrics» and the like. */
+  identitySubmit: /^\s*ingresar\s*$/i,
+  /**
+   * A confirmation the two-step page can ask for after the clave (a push to the bank's app, an SMS or
+   * e-mail code: «Por favor, confirma que eres tú», «Notificación lista para pulsar!», «Introduzca su
+   * código»). Nothing unattended can answer it, so the login fails naming it.
+   */
+  identityChallenge: /confirma que eres t[uú]|notificaci[oó]n (lista para pulsar|enviada)|introduzca su c[oó]digo|c[oó]digo de verificaci[oó]n/i,
   /**
    * The card the login panel renders in place of the `#login-frame` iframe when the frame's document
    * (served by the private-app host) fails to load: «No fue posible ingresar a tu banco en línea.

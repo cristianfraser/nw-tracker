@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isPrivateAppUrl, landingPageReady } from "./login.js";
+import { isIdentityLoginUrl, isPrivateAppUrl, landingPageReady } from "./login.js";
+import { TEXT } from "./routes.js";
 
 describe("isPrivateAppUrl", () => {
   it("is a private-app hash route", () => {
@@ -28,5 +29,35 @@ describe("landingPageReady", () => {
 
   it("is not ready off the private app even with the call on record", () => {
     expect(landingPageReady({ loggedIn: false, productSummaryCalls: 1, baselineCount: 0 })).toBe(false);
+  });
+});
+
+describe("isIdentityLoginUrl", () => {
+  it("is the bank's two-step login page, whatever it redirects to", () => {
+    expect(isIdentityLoginUrl("https://mibanco.santander.cl/stc/login?redirect=%2FUI.Web.HB%2FPrivate_new%2Fframe%2F%23%2Ffalse")).toBe(true);
+  });
+
+  it("is neither the homepage, the panel's frame nor a private route", () => {
+    expect(isIdentityLoginUrl("https://banco.santander.cl/personas")).toBe(false);
+    expect(isIdentityLoginUrl("https://mibanco.santander.cl/UI.Web.HB/Private_new/frame/#/public/login-frame/ing/0010")).toBe(false);
+    expect(isIdentityLoginUrl("https://mibanco.santander.cl/UI.Web.HB/Private_new/frame/#/private/Saldos_TC/main/bill")).toBe(false);
+  });
+});
+
+describe("login rejection wordings", () => {
+  it("latches a wrong clave in both the panel's and the two-step page's words", () => {
+    for (const text of [
+      "Alguno de los datos ingresados es incorrecto. Por favor, revisa tu RUT y Clave Digital",
+      "Alguno de los datos es incorrecto, revisa tu RUT y Clave Digital e inténtalo nuevamente.",
+    ]) {
+      expect(TEXT.loginRejected.test(text)).toBe(true);
+      expect(TEXT.loginCredentialsRejected.test(text)).toBe(true);
+    }
+  });
+
+  it("does not latch the bank's own failure", () => {
+    const text = "Ocurrió un error al ingresar a tu banco en línea";
+    expect(TEXT.loginRejected.test(text)).toBe(true);
+    expect(TEXT.loginCredentialsRejected.test(text)).toBe(false);
   });
 });
