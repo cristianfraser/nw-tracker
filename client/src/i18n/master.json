@@ -2221,7 +2221,12 @@
       "expected": {
         "en": "expected {{date}}",
         "es": "esperado {{date}}"
-      }
+      },
+      "actions": { "en": "Close the delivery from {{name}}", "es": "Cerrar el envío de {{name}}" },
+      "closeHint": { "en": "Closes it for good: it leaves the calendar.", "es": "Lo cierra para siempre: sale del calendario." },
+      "markDelivered": { "en": "Arrived today", "es": "Llegó hoy" },
+      "cancel": { "en": "Won't come", "es": "No llegará" },
+      "closing": { "en": "Saving…", "es": "Guardando…" }
     },
     "holidayKinds": {
       "chile": {

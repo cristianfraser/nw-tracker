@@ -826,6 +826,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  /** A shipment closed by hand (`routes/shipments.ts`): it arrived today (Chile) or it will not come. */
+  markShipmentDelivered: (id: number) =>
+    j<{ id: number; state: string }>(`/api/shipments/${id}/delivered`, { method: "POST", body: JSON.stringify({}) }),
+  cancelShipment: (id: number) => j<{ id: number; state: string }>(`/api/shipments/${id}/cancel`, { method: "POST", body: JSON.stringify({}) }),
   incomeRegimes: () => j<IncomeRegimesResponse>("/api/income/regimes"),
   simulateIncomeRegime: (body: IncomeRegimeSimulateBody) =>
     j<IncomeRegimeSimulateResponse>("/api/income/regimes/simulate", { method: "POST", body: JSON.stringify(body) }),

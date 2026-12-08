@@ -1,0 +1,55 @@
+/* The delivery's ⋯ (the expense row's ⋯ look), in the row's amount column. */
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+/* The home tile's lines are one text line tall: the button keeps to it. */
+.compact {
+  width: 1.25rem;
+  height: 1.1rem;
+  border-radius: 4px;
+}
+
+.more:hover,
+.open {
+  color: var(--text);
+  background: var(--surface2);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.panel {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 16rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--negative);
+}

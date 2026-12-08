@@ -16,6 +16,7 @@ import { formatDayMonthShortLabel, formatWeekdayShort, formatYearMonthLabel } fr
 import { useTranslation } from "../i18n";
 import { holidayLayers } from "../holidayStyle";
 import { calendarEventDetailText } from "../calendarEventText";
+import { DeliveryActions } from "../components/deliveries/DeliveryActions";
 import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeDto } from "../types";
 import styles from "./CalendarPage.module.css";
@@ -199,7 +200,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
         ) : null}
       </span>
       <span className={styles.amount}>
-        <EventAmount event={event} unit={unit} />
+        {event.kind === "delivery" ? <DeliveryActions event={event} /> : <EventAmount event={event} unit={unit} />}
       </span>
     </li>
   );

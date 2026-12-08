@@ -197,6 +197,7 @@ export const queryKeys = {
     withEntity(["flowsExpenses", "overview", unit, installmentMode, days ?? null] as const, 2),
   /** The calendar page; one entity: held across a unit change. */
   calendar: (unit: DisplayUnit, from: string | null, months: number) => withEntity(["calendar", unit, from, months] as const, 1),
+  calendarAll: () => ["calendar"] as const,
   creditCardConfig: (accountId: string) => ["creditCardConfig", accountId] as const,
   ccFacturadoFinancingLinks: () => ["ccFacturadoFinancingLinks"] as const,
   portfolioGroup: (group: string, unit: DisplayUnit) =>

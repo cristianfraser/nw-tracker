@@ -812,3 +812,15 @@ export function useUnlinkCardRefundMutation() {
     },
   });
 }
+
+/** Closes a delivery by hand: «delivered» (today) or «cancelled». A closed shipment never reopens. */
+export function useCloseShipmentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { id: number; action: "delivered" | "cancel" }) =>
+      vars.action === "delivered" ? api.markShipmentDelivered(vars.id) : api.cancelShipment(vars.id),
+    onSettled: () => {
+      void invalidateResources(queryClient, resources.shipments());
+    },
+  });
+}

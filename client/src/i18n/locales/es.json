@@ -787,7 +787,12 @@
       "inTransit": "en camino",
       "unconfirmed": "sin confirmar",
       "unconfirmedHint": "Pasó su fecha sin entrega confirmada",
-      "expected": "esperado {{date}}"
+      "expected": "esperado {{date}}",
+      "actions": "Cerrar el envío de {{name}}",
+      "closeHint": "Lo cierra para siempre: sale del calendario.",
+      "markDelivered": "Llegó hoy",
+      "cancel": "No llegará",
+      "closing": "Guardando…"
     },
     "holidayKinds": {
       "chile": "Feriado",

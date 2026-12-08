@@ -787,7 +787,12 @@
       "inTransit": "on its way",
       "unconfirmed": "not confirmed",
       "unconfirmedHint": "Past its date with no delivery confirmed",
-      "expected": "expected {{date}}"
+      "expected": "expected {{date}}",
+      "actions": "Close the delivery from {{name}}",
+      "closeHint": "Closes it for good: it leaves the calendar.",
+      "markDelivered": "Arrived today",
+      "cancel": "Won't come",
+      "closing": "Saving…"
     },
     "holidayKinds": {
       "chile": "Holiday",

@@ -16,6 +16,7 @@ import type {
 } from "../../types";
 import { calendarEventDetailText } from "../../calendarEventText";
 import { PackageIcon } from "../icons/PackageIcon";
+import { DeliveryActions } from "../deliveries/DeliveryActions";
 import { cn } from "../../cn";
 import { PageGridTile } from "../layout/PageGridTile";
 import { HeadingLink } from "../ui/HeadingLink";
@@ -319,6 +320,7 @@ function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; mont
         <DueSoonDot dueSoon={item.status} event />
       ) : null}
       <dd className={styles.amount}>
+        {item.kind === "delivery" ? <DeliveryActions event={item} compact /> : null}
         {item.amount != null ? (
           <span
             className={`mono muted ${styles.estimate}`}
