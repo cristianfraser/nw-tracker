@@ -300,16 +300,21 @@ branch: passed, 95 s on the laptop (the new step adds about 3 s).
    scratch file, not kept). Fixed: the live-quotes scheduler's `next()` (its catch hid a
    failing read from the scheduler's own report and retry), the root `.env` stat (an unreadable
    file read as none), the groceries page's three failed reads shown as empty and its ignored
-   brands refresh, the entity colour picker's fallback to the old colour. **Left for a
-   decision:** `ccStatementMetadata.ts` (a statement with no period whose PDF path does not
-   resolve is dropped from the missing-period list), `ingest/src/keychain.ts` (any `security`
-   failure reads as «no item»), `fintualApiLib.ts` (a corrupt session file reads as no session:
-   it logs in again), `globalSyncState.ts` / `sbifApiGate.ts` (a corrupt state file is moved
-   aside and the state starts empty, logged only), `expenseDepositLinks.ts` (an ambiguous
-   deposit is skipped silently), `GroceriesPage.tsx` (any failure of the detail request reads
-   as «merged away»), four empty mutation catches on the client whose `onError` only rolls
-   back (no message to the user), `santander/cards.ts` (a failed card slide is logged and the
-   loop goes on).
+   brands refresh, the entity colour picker's fallback to the old colour. **Second pass, on the
+   user's call (2026-12-09):** a failed bulk category or big-group write, and a failed «new big
+   group», now show their error beside the control (the mutations only rolled back); the
+   groceries page closes a product's detail only on 404 (`ApiStatusError` in the client's
+   `api.ts`; a missing product answers 404, it was a 500) and shows any other failure;
+   `readKeychainItemModifiedAt` returns null only when `security` exits 44 (no such item) and
+   throws otherwise (not exercised on the home server yet: its first nightly is the test); a
+   card whose other-currency statement the Santander step could not read is a notice in the run
+   report; a corrupt global-sync state file or Banco Central gate file still starts empty but
+   raises a notification; `listCcStatementsMissingPeriodTo` filters by statement kind instead of
+   by a swallowed throw (traced: its one caller runs `assertAllCcStatementPdfsResolvable` right
+   after, so no PDF row was ever hidden; on the live data only open buckets lack a period).
+   **Left as they are:** `fintualApiLib.ts` (a corrupt session file means logging in again: a
+   login cache) and `expenseDepositLinks.ts` (a typed, narrow catch: the matcher declines to
+   guess between same-day same-amount deposits).
 5. **Codemod entry point: built.** `ts-morph` (root dev dependency) and `npm run codemod --
    <workspace> <transform> [--write]` (`scripts/codemod.ts`, transforms in `scripts/codemods/`,
    dry run by default). No transform is kept: the row-shape check is ts-morph's first user.

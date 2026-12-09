@@ -26,6 +26,7 @@ export function ExpenseBigGroupPicker({
   const put = usePutCcExpensePurchaseBigGroupMutation();
   const create = useCreateCcExpenseBigGroupMutation();
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const pending =
     (put.isPending && put.variables?.purchase_key === purchaseKey) || create.isPending || creating;
@@ -37,14 +38,15 @@ export function ExpenseBigGroupPicker({
 
   const onCreate = async () => {
     setCreating(true);
+    setCreateError(null);
     try {
       const label = window.prompt(t("expenses.creditCard.bigGroups.createPrompt"));
       const trimmed = label?.trim();
       if (!trimmed) return;
       const group = await create.mutateAsync(trimmed);
       persist(group.slug);
-    } catch {
-      /* mutation onError */
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : String(e));
     } finally {
       setCreating(false);
     }
@@ -67,9 +69,16 @@ export function ExpenseBigGroupPicker({
       footer={
         // The demo opens assigning a big group, not naming a new one (free text).
         DEMO_EDITS_LIMITED ? undefined : (
-          <Button variant="ghost" size="sm" onClick={() => void onCreate()}>
-            {t("expenses.creditCard.bigGroups.createOption")}
-          </Button>
+          <>
+            <Button variant="ghost" size="sm" onClick={() => void onCreate()}>
+              {t("expenses.creditCard.bigGroups.createOption")}
+            </Button>
+            {createError ? (
+              <span className="error" role="alert">
+                {createError}
+              </span>
+            ) : null}
+          </>
         )
       }
     />

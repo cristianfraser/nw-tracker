@@ -16,6 +16,7 @@ import {
   sbifApiBackoffRemainingMs,
 } from "./sbifApiGate.js";
 import { fetchBcentralJson } from "./bcentralApi.js";
+import { db } from "./db.js";
 
 const BASE_MS = 60_000;
 const MAX_MS = 5 * BASE_MS;
@@ -116,15 +117,26 @@ describe("sbifApiGate: spacing", () => {
 });
 
 describe("sbifApiGate: the state file", () => {
-  it("a corrupt file is set aside and the gate starts open", () => {
+  it("a corrupt file is set aside, the gate starts open and a notification says so", () => {
     fs.writeFileSync(gateFile(), "{ not json");
     vi.spyOn(console, "error").mockImplementation(() => {});
+    const notified = () =>
+      db.prepare(`SELECT id, body FROM app_messages WHERE kind = 'notification' AND title = 'Banco Central gate file was corrupt'`).all() as {
+        id: number;
+        body: string;
+      }[];
+    const before = new Set(notified().map((m) => m.id));
 
     expect(isSbifApiInBackoff(T0)).toBe(false);
 
     const files = fs.readdirSync(dir);
-    expect(files.some((f) => f.startsWith(".bcentral-api-gate.json.corrupt-"))).toBe(true);
+    const aside = files.find((f) => f.startsWith(".bcentral-api-gate.json.corrupt-"));
+    expect(aside).toBeDefined();
     expect(files).not.toContain(".bcentral-api-gate.json");
+    const added = notified().filter((m) => !before.has(m.id));
+    expect(added).toHaveLength(1);
+    expect(added[0]?.body).toContain(aside);
+    for (const m of added) db.prepare(`DELETE FROM app_messages WHERE id = ?`).run(m.id);
   });
 
   it("reads the legacy file when only it exists", () => {

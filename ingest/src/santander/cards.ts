@@ -8,6 +8,7 @@ import { assertApiOk, innerResultCode, isSaldoInicialRow, pick, pickString } fro
 import { matchesApiCall, waitForNewApiCalls, type ApiCallMatcher } from "../wait.js";
 import { ensureDir } from "../paths.js";
 import { log, logStep } from "../log.js";
+import { reportStepResult } from "../stepResult.js";
 
 /** Upper bound on swiper clicks — a stop condition in case the carousel loops instead of ending. */
 const MAX_SLIDES = 8;
@@ -557,8 +558,11 @@ export async function fetchCardStatements(
       }
     } catch (err) {
       // One card must not cost us the others: a dormant card's endpoints can time out
-      // bank-side, which must not stop the step before the active card is reached.
-      log(`${label}: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+      // bank-side, which must not stop the step before the active card is reached. The run
+      // report says so: that card's other-currency statement was not read this run.
+      const message = err instanceof Error ? (err.message.split("\n")[0] ?? err.message) : String(err);
+      log(`${label}: ${message}`);
+      reportStepResult({ notices: [`card statements, ${label}: the other currency's statement was not read (${message})`] });
     }
     await recorder.screenshot(page, `card-billed-slide-${slide + 1}`);
 

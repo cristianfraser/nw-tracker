@@ -1,5 +1,5 @@
 import { db } from "./db.js";
-import { requireCcStatementPdfPath } from "./importSyncDocumentFilePath.js";
+import { isCorpusPdfSourceKind } from "./ccStatementSourceKind.js";
 
 export type CcStatementMissingPeriodRow = {
   account_id: number;
@@ -7,30 +7,23 @@ export type CcStatementMissingPeriodRow = {
   source_pdf: string;
 };
 
+/**
+ * Statements of the PDF corpus with no billing period. Whether each PDF is where its row says is
+ * the next check's (`assertAllCcStatementPdfsResolvable`), not this list's.
+ */
 export function listCcStatementsMissingPeriodTo(): CcStatementMissingPeriodRow[] {
   const rows = db
     .prepare(
-      `SELECT DISTINCT s.account_id, a.name AS account_name, s.source_pdf,
-              s.currency, s.layout, s.card_last4
+      `SELECT DISTINCT s.account_id, a.name AS account_name, s.source_pdf, s.source_kind
        FROM cc_statements s
        JOIN accounts a ON a.id = s.account_id
-       WHERE s.source_kind != 'listing_open'
-         AND TRIM(COALESCE(s.period_to, '')) = ''
+       WHERE TRIM(COALESCE(s.period_to, '')) = ''
        ORDER BY s.source_pdf`
     )
-    .all() as (CcStatementMissingPeriodRow & {
-    currency: string;
-    layout: string | null;
-    card_last4: string | null;
-  })[];
-  return rows.filter((r) => {
-    try {
-      requireCcStatementPdfPath(r.source_pdf, r);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+    .all() as (CcStatementMissingPeriodRow & { source_kind: string })[];
+  return rows
+    .filter((r) => isCorpusPdfSourceKind(r.source_kind))
+    .map((r) => ({ account_id: r.account_id, account_name: r.account_name, source_pdf: r.source_pdf }));
 }
 
 /** Fail before document-coverage UI when imported PDFs lack billing-period metadata. */

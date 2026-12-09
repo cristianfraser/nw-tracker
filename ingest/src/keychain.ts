@@ -28,9 +28,12 @@ export function readKeychainSecret(service: string, account: string): string {
   return secret;
 }
 
+/** The exit status of `security find-generic-password` when the item does not exist. */
+const SECURITY_ITEM_NOT_FOUND = 44;
+
 /**
  * When the Keychain item was last modified — read from its attributes, without `-w`, so the secret
- * itself never leaves the Keychain here. Null when the item is missing or the date cannot be read.
+ * itself never leaves the Keychain here. Null when the item is missing or its date cannot be read; any other failure of `security` throws.
  * `security` prints it as `"mdat"<timedate>=0x… "20260805030915Z\000"`.
  */
 export function readKeychainItemModifiedAt(service: string, account: string): Date | null {
@@ -40,8 +43,13 @@ export function readKeychainItemModifiedAt(service: string, account: string): Da
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-  } catch {
-    return null;
+  } catch (err) {
+    // `security` exits 44 (errSecItemNotFound) when there is no such item; anything else (a locked
+    // Keychain, no GUI session) is not «missing» and must not read as it.
+    if (typeof err === "object" && err !== null && "status" in err && err.status === SECURITY_ITEM_NOT_FOUND) return null;
+    throw new Error(
+      `Keychain item "${service}"/"${account}" could not be read: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`,
+    );
   }
   const m = /"mdat"<timedate>=\S+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/.exec(out);
   if (!m) return null;

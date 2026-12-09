@@ -112,6 +112,15 @@ function clientOutdatedServedVersion(status: number, body: string): number | nul
   return typeof api_version === "number" ? api_version : null;
 }
 
+/** A request the server refused: its message, and the HTTP status for a caller that acts on one. */
+export class ApiStatusError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /**
  * The one request path: fetch, then one error rule for every route — the demo's read-only answer
  * as a sentence, an HTML page as a "server unreachable" sentence, a JSON `{ error }` as its message.
@@ -143,7 +152,7 @@ async function request(path: string, init: RequestInit): Promise<{ res: Response
     const readOnly = demoReadOnlyMessage(res.status, trimmed);
     if (readOnly) throw new Error(readOnly);
     if (isProbablyHtml(text)) throw new Error(apiTroubleMessage("common.apiBadResponse", `HTTP ${res.status}`));
-    throw new Error(trimmed ? apiErrorMessage(trimmed) : res.statusText);
+    throw new ApiStatusError(trimmed ? apiErrorMessage(trimmed) : res.statusText, res.status);
   }
   return { res, text };
 }

@@ -76,14 +76,15 @@ export function registerGroceriesRoutes(app: express.Express): void {
     });
   });
 
-  app.get("/api/groceries/products/:id", (req, res) => {
+  // A product merged into another is gone: 404, which the page reads as «close its detail».
+  app.get("/api/groceries/products/:id", writeHandler((req, res) => {
     const id = idParam(req.params.id);
     if (id == null) {
       res.status(400).json({ error: "invalid product id" });
       return;
     }
     res.json(groceryProductDetail(id));
-  });
+  }));
 
   app.patch("/api/groceries/products/:id", writeHandler((req, res) => {
     const id = idParam(req.params.id);

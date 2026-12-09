@@ -12,6 +12,7 @@
 import { db } from "./db.js";
 import type { GroceryBaseUnit } from "nw-tracker-contracts/requests/groceries";
 import type { GroceryCardLineStatus } from "./groceryBranchLearning.js";
+import { InputError } from "./inputError.js";
 
 export type UnclassifiedGroup = {
   store_chain: string;
@@ -554,7 +555,7 @@ export function groceryProductDetail(productId: number): GroceryProductDetail {
   const product = db
     .prepare(`SELECT id, name, base_unit FROM grocery_products WHERE id = ?`)
     .get(productId) as { id: number; name: string; base_unit: GroceryBaseUnit } | undefined;
-  if (!product) throw new Error(`no product ${productId}`);
+  if (!product) throw new InputError(`no product ${productId}`, 404);
   const aliases = db
     .prepare(
       `SELECT a.id, a.store_chain, a.barcode, a.description, a.brand_id, b.name AS brand_name, a.content,

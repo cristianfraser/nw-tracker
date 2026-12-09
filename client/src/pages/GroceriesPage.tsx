@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input } from "@crfrsr/ui";
 import { ChevronIcon } from "../components/ui/ChevronIcon";
-import { api } from "../api";
+import { api, ApiStatusError } from "../api";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { GroceryPriceChart } from "../components/charts/GroceryPriceChart";
 import { buildNiceYAxis, minMaxForKeys } from "../components/charts/chartLayout";
@@ -172,12 +172,13 @@ export function GroceriesPage() {
       .groceriesProductDetail(historyProductId)
       .then((d) => {
         setProductDetail(d);
-        api.groceriesProductHistory(historyProductId).then((h) => {
+        return api.groceriesProductHistory(historyProductId).then((h) => {
           setHistoryRows(h.rows);
           setMixedPackages(h.heterogeneous_packages);
         });
       })
-      .catch(() => {
+      .catch((e: unknown) => {
+        if (!(e instanceof ApiStatusError && e.status === 404)) return showError(e);
         // Merged away: the product no longer exists — close the detail view.
         setHistoryProductId(null);
         setProductDetail(null);

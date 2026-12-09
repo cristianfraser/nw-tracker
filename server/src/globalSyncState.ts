@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { insertAppMessage } from "./appMessages.js";
 import { syncFilesDir } from "./syncFilesDir.js";
 
 export type GlobalSyncStateFile = {
@@ -136,6 +137,12 @@ export function loadGlobalSyncState(): GlobalSyncStateFile {
     console.error(
       `[global-sync] corrupt state file ${p} — moved aside to ${aside}; starting with empty state`,
       parseError ?? "not a JSON object"
+    );
+    insertAppMessage(
+      "notification",
+      "Sync state file was corrupt",
+      `The global sync's state file could not be read and was moved aside as ${path.basename(aside)}. ` +
+        `The state starts empty: every source syncs again as never synced.`
     );
     return {};
   }

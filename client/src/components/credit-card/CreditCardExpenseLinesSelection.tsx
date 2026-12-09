@@ -144,6 +144,8 @@ export function CreditCardExpenseLinesBulkFooter({
     return out;
   }, [selectedLines]);
 
+  const [error, setError] = useState<string | null>(null);
+  const showError = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   const busy = assign.isPending || putBigGroup.isPending || createBigGroup.isPending;
 
   if (!selection || selection.selectedKeys.size === 0) {
@@ -152,6 +154,7 @@ export function CreditCardExpenseLinesBulkFooter({
 
   const applyCategory = async (slug: string) => {
     if (!slug || busy) return;
+    setError(null);
     try {
       await Promise.all(
         selectedLines.map((line) => {
@@ -175,13 +178,15 @@ export function CreditCardExpenseLinesBulkFooter({
         )
       );
       selection.clearSelection();
-    } catch {
-      /* optimistic rollback via mutation onError */
+    } catch (e) {
+      // The mutations' onError rolled the rows back; say why.
+      showError(e);
     }
   };
 
   const applyBigGroup = async (groupSlug: string | null) => {
     if (busy || uniquePurchases.length === 0) return;
+    setError(null);
     try {
       await Promise.all(
         uniquePurchases.map((p) =>
@@ -192,8 +197,9 @@ export function CreditCardExpenseLinesBulkFooter({
         )
       );
       selection.clearSelection();
-    } catch {
-      /* optimistic rollback via mutation onError */
+    } catch (e) {
+      // The mutations' onError rolled the rows back; say why.
+      showError(e);
     }
   };
 
@@ -206,8 +212,8 @@ export function CreditCardExpenseLinesBulkFooter({
       try {
         const group = await createBigGroup.mutateAsync(trimmed);
         await applyBigGroup(group.slug);
-      } catch {
-        /* mutation onError */
+      } catch (e) {
+        showError(e);
       }
       return;
     }
@@ -219,6 +225,11 @@ export function CreditCardExpenseLinesBulkFooter({
       <span className={styles.count}>
         {t("expenses.creditCard.bulkSelectedCount", { count: selectedLines.length })}
       </span>
+      {error ? (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      ) : null}
       <div className={styles.actions}>
         <Button variant="secondary"
           disabled={busy}

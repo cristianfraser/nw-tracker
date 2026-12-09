@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { insertAppMessage } from "./appMessages.js";
 import { serverConfig } from "./config.js";
 import { syncFilesDir } from "./syncFilesDir.js";
 
@@ -44,6 +45,12 @@ function loadGate(): SbifApiGateFile {
     console.error(
       `[bcentral-gate] corrupt gate file ${p} — moved aside to ${aside}; starting with no backoff`,
       parseError ?? "not a JSON object"
+    );
+    insertAppMessage(
+      "notification",
+      "Banco Central gate file was corrupt",
+      `The Banco Central API gate file could not be read and was moved aside as ${path.basename(aside)}. ` +
+        `The backoff it held is lost: the gate starts open.`
     );
     return {};
   }
