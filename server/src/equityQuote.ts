@@ -326,7 +326,7 @@ function latestNyseCloseInstantMs(now: Date): number {
  * Today's off-hours price of a NYSE stock (docs/off-hours-prices-plan.md Phase 3), or null when
  * the official rule applies: the setting is off, the regular session is open
  * (`offHoursVariantActive`), the ticker is not a NYSE one, or no off-hours trade was made after
- * the latest official close. The latest such trade is held through the pause and the weekend,
+ * the latest official close. The latest such trade is held through the weekend and a holiday,
  * flagged with its session. `previous_close` is the official close of the session before the
  * trade's (`session_ymd`; overnight counts toward the next trading day), from its bar, else that
  * session's last regular print (its bar not synced yet), else null.

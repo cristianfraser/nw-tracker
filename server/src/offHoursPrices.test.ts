@@ -34,13 +34,17 @@ describe("nyseOffHoursSessionAt (EST, New York = UTC−5)", () => {
     expect(nyseOffHoursSessionAt(at("2026-12-07T09:30:00Z"))).toEqual({ session: "pre", sessionYmd: "2026-12-07" }); // 04:30
     expect(nyseOffHoursSessionAt(at("2026-12-07T15:00:00Z"))).toBeNull(); // 10:00, regular
     expect(nyseOffHoursSessionAt(at("2026-12-07T21:00:00Z"))).toEqual({ session: "post", sessionYmd: "2026-12-07" }); // 16:00
-    expect(nyseOffHoursSessionAt(at("2026-12-08T01:30:00Z"))).toBeNull(); // 20:30, the pause
-    expect(nyseOffHoursSessionAt(at("2026-12-08T02:00:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-12-08" }); // 21:00
+    expect(nyseOffHoursSessionAt(at("2026-12-08T00:59:00Z"))).toEqual({ session: "post", sessionYmd: "2026-12-07" }); // 19:59
+    expect(nyseOffHoursSessionAt(at("2026-12-08T01:00:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-12-08" }); // 20:00
+    expect(nyseOffHoursSessionAt(at("2026-12-08T01:30:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-12-08" }); // 20:30
     expect(nyseOffHoursSessionAt(at("2026-12-08T08:59:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-12-08" }); // 03:59
   });
 
   it("opens Sunday night into Monday, never Friday night or Saturday", () => {
     expect(nyseOffHoursSessionAt(at("2026-12-07T02:47:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-12-07" }); // Sun 21:47
+    expect(nyseOffHoursSessionAt(at("2026-12-07T01:00:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-12-07" }); // Sun 20:00
+    expect(nyseOffHoursSessionAt(at("2026-12-07T00:59:00Z"))).toBeNull(); // Sun 19:59
+    expect(nyseOffHoursSessionAt(at("2026-12-12T01:00:00Z"))).toBeNull(); // Fri 20:00
     expect(nyseOffHoursSessionAt(at("2026-12-12T03:00:00Z"))).toBeNull(); // Fri 22:00
     expect(nyseOffHoursSessionAt(at("2026-12-12T17:00:00Z"))).toBeNull(); // Sat 12:00
     expect(nyseOffHoursSessionAt(at("2026-12-06T02:00:00Z"))).toBeNull(); // Sat 21:00
