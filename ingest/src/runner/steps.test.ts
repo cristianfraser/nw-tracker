@@ -15,6 +15,14 @@ function alive(pid: number): boolean {
   }
 }
 
+/** Whether the process is gone within 5 s: a killed process takes a while to go on a busy machine. */
+async function gone(pid: number): Promise<boolean> {
+  for (let waited = 0; waited < 5000 && alive(pid); waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return !alive(pid);
+}
+
 describe("stepCommandLine", () => {
   it("appends quoted arguments to the script's own command string", () => {
     expect(stepCommandLine({ s: "tsx src/a.ts" }, { script: "s", args: ["--days=2", "it's here"] })).toBe(`tsx src/a.ts '--days=2' 'it'\\''s here'`);
@@ -86,9 +94,7 @@ describe("processStepRunner", () => {
     const r = await x.step("hang", { script: "hang", args: [], timeoutMs: 700 });
     expect(r).toMatchObject({ ok: false, code: STEP_TIMEOUT_EXIT_CODE, timedOut: true });
     expect(x.steps[0]).toMatchObject({ label: "hang", ok: false, timed_out: true, problems: ["timed out after 1 s"] });
-    const pid = Number(fs.readFileSync(pidFile, "utf8"));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(alive(pid)).toBe(false);
+    expect(await gone(Number(fs.readFileSync(pidFile, "utf8")))).toBe(true);
   }, 15_000);
 
   it("sends SIGKILL to a group that ignores SIGTERM", async () => {
@@ -112,8 +118,7 @@ describe("processStepRunner", () => {
     const r = await x.step("leaves", { script: "leaves", args: [], timeoutMs: 5000 });
     expect(r).toMatchObject({ ok: true, code: 0, timedOut: false });
     expect(Date.now() - started).toBeLessThan(3000);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(alive(Number(fs.readFileSync(pidFile, "utf8")))).toBe(false);
+    expect(await gone(Number(fs.readFileSync(pidFile, "utf8")))).toBe(true);
   }, 15_000);
 
   it("runs steps at the same time with a result file each, and writes each step's output as one block", async () => {
