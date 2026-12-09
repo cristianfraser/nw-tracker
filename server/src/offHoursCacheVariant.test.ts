@@ -19,6 +19,12 @@ import { snapshotTables } from "./test/snapshotTables.js";
  */
 const restoreTables = snapshotTables(["live_market_quotes", "mark_input_changes"]);
 
+/**
+ * For the tests that build the whole dashboard bundle from an empty cache, up to three times: the
+ * home server's gate runs them about ten times slower than a laptop, past Vitest's 5 s.
+ */
+const BUNDLE_BUILD_TIMEOUT_MS = 60_000;
+
 /** A NYSE stock account of the test person holding shares on the latest day with a stored bar. */
 let ticker = "";
 let accountId = 0;
@@ -123,7 +129,7 @@ describe("the off-hours cache variant", () => {
     setSetting(false, ny(18, 3));
     expect(JSON.stringify(buildDashboardAccountRow(accountId, "clp"))).toBe(offRow);
     expect(bundleFigures(await buildDashboardPageBundle("clp"))).toBe(offBundle);
-  });
+  }, BUNDLE_BUILD_TIMEOUT_MS);
 
   it("an entry built on a pre-market trade is not the one read after the close", () => {
     setOffHoursPricesSetting(true, ny(7, 59));
@@ -175,7 +181,7 @@ describe("the off-hours cache variant", () => {
     expect(JSON.stringify(buildDashboardAccountRow(accountId, "clp"))).toBe(row);
     // The setting-on copy read the older trade: it is rebuilt on the new one.
     expect(runInOffHoursMode(true, () => buildDashboardAccountRow(accountId, "clp"))?.price_traded_at).toBe(ny(17, 30).toISOString());
-  });
+  }, BUNDLE_BUILD_TIMEOUT_MS);
 
   it("a switch after trades written while off serves figures built on one set of prices (2026-12-07)", async () => {
     at(ny(17, 0));
@@ -194,7 +200,7 @@ describe("the off-hours cache variant", () => {
     expect(JSON.parse(warm).price_traded_at).toBe(ny(17, 9).toISOString());
     expect(warm).toBe(rowCold());
     await expect(buildDashboardPageBundle("clp")).resolves.toBeDefined();
-  });
+  }, BUNDLE_BUILD_TIMEOUT_MS);
 
   it("a build reads the variant its key was looked up under, across the close and a switch", () => {
     setSetting(true, ny(16, 4));
