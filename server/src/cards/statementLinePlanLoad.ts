@@ -315,7 +315,7 @@ function readFactsAfterHeaders(
       });
       // Where the bucket repair moves a line (`repairMisplacedOpenWebPasteBuckets`).
       const meta = creditCardMasterMetaForAccount(accountId);
-      const repairOpenBm = targetBillingMonthForManualImports(accountId, meta.cardLast4);
+      const repairOpenBm = targetBillingMonthForManualImports(accountId);
       const bucketRepairMoves: CardStatementLinePlanInput["bucket_repair_moves"] = [];
       const newBucketIds = new Map<string, number>();
       for (const st of after) {

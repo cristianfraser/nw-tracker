@@ -34,12 +34,10 @@ import {
   type CartolaLedgerFrame,
   type CheckingLedgerAnchorAt,
 } from "./checkingCartolaLedgerGuard.js";
-import { assertCartolaMonthWrote, countExistingCartolaMovementsForMonth, recordCartolaMonthImport } from "./checkingCartolaMonthRecord.js";
+import { countExistingCartolaMovementsForMonth } from "./checkingCartolaMonthRecord.js";
 import { cartolaCashAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
 import { describeRestatementCarry, restatementCarryIsEmpty, restatementIdentityHook, type RestatementCarry } from "./checkingRestatementHook.js";
-
-export { assertCartolaMonthWrote, recordCartolaMonthImport };
 
 export function checkingAccountId(): number {
   return cartolaCashAccountId("cuenta_corriente");

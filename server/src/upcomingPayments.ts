@@ -38,7 +38,7 @@ import { utilityBillMonth } from "./utilityBillsApply.js";
 import { linePesos, loadGastosLinesForRealEstateMatching } from "./realEstateExpenseMatching.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "./realEstateExpenseMerchants.js";
 import { listRecurringPayments } from "./recurringPaymentsStore.js";
-import { projectedUfClp, ufProjector, type UfLookup } from "./ufProjection.js";
+import { projectedUfClp, ufProjector } from "./ufProjection.js";
 import {
   automaticRecurringMatchForLine,
   dayInMonth,
@@ -53,8 +53,7 @@ import {
 import { addCalendarMonths, addDaysIso, normalizeCheckDigitId } from "nw-tracker-contracts";
 
 export { automaticRecurringMatchForLine, dayInMonth, listRecurringPayments, matchRecurringPayments, projectedUfClp };
-export type { UfLookup };
-export type { RecurringEntry, RecurringLine, RecurringOccurrence } from "./recurringPaymentMatch.js";
+export type { RecurringEntry, RecurringLine } from "./recurringPaymentMatch.js";
 
 /** Months the block covers, the current one included («Show more» shows them all). */
 export const UPCOMING_PAYMENTS_HORIZON_MONTHS = 6;

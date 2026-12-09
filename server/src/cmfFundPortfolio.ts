@@ -8,6 +8,7 @@
  * Everything else travels as text. A row that does not fit the header throws: the file is the
  * regulator's and a shape change must be looked at, not skipped.
  */
+import { requireAt } from "./requireAt.js";
 
 export type CmfForeignHolding = {
   fund_run: number;
@@ -42,38 +43,39 @@ export function parseCmfForeignPortfolio(text: string, fundRun?: number): CmfFor
     throw new Error(`CMF cartera: header has ${header.split(";").length} columns, expected ${COLUMN_COUNT}`);
   }
   const out: CmfForeignHolding[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
+  for (const [i, line] of lines.entries()) {
+    if (i === 0) continue;
     if (!line.trim()) continue;
     const cells = line.split(";");
+    const cell = (col: number): string => requireAt(cells, col, `CMF cartera line ${i + 1} column`);
     if (cells.length !== COLUMN_COUNT) {
       throw new Error(`CMF cartera line ${i + 1}: ${cells.length} columns, expected ${COLUMN_COUNT}`);
     }
-    const run = Number(cells[0]);
-    if (!Number.isInteger(run)) throw new Error(`CMF cartera line ${i + 1}: RUN «${cells[0]}» is not a number`);
+    const run = Number(cell(0));
+    if (!Number.isInteger(run)) throw new Error(`CMF cartera line ${i + 1}: RUN «${cell(0)}» is not a number`);
     if (fundRun != null && run !== fundRun) continue;
-    const nemo = cells[COL_NEMO].trim();
+    const nemo = cell(COL_NEMO).trim();
     if (!nemo) throw new Error(`CMF cartera line ${i + 1}: empty nemotécnico`);
     const parts = nemo.split(/\s+/);
-    const ticker = parts[0].toUpperCase();
+    const ticker = requireAt(parts, 0, `CMF cartera line ${i + 1} nemotécnico`).toUpperCase();
     const market = parts.length > 1 ? parts.slice(1).join(" ").toUpperCase() : null;
-    const pctText = cells[COLUMN_COUNT - 1].trim();
+    const pctText = cell(COLUMN_COUNT - 1).trim();
     const pct = Number(pctText);
     if (!Number.isFinite(pct) || pct < 0) {
       throw new Error(`CMF cartera line ${i + 1}: share of assets «${pctText}» is not a number`);
     }
-    const qtyText = cells[COL_QUANTITY].trim();
+    const qtyText = cell(COL_QUANTITY).trim();
     const quantity = qtyText === "" || qtyText === "NA" ? null : Number(qtyText);
     if (quantity != null && !Number.isFinite(quantity)) {
       throw new Error(`CMF cartera line ${i + 1}: quantity «${qtyText}» is not a number`);
     }
     out.push({
       fund_run: run,
-      fund_name: cells[1].trim(),
+      fund_name: cell(1).trim(),
       ticker,
       market,
-      issuer: cells[COL_ISSUER].trim(),
-      instrument_type: cells[COL_TYPE].trim(),
+      issuer: cell(COL_ISSUER).trim(),
+      instrument_type: cell(COL_TYPE).trim(),
       quantity,
       share_of_assets: pct / 100,
     });

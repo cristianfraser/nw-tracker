@@ -29,8 +29,6 @@ export type { OffHoursSession };
 /** What a `live_market_quotes` row was traded in. */
 export type PriceSession = "regular" | OffHoursSession;
 
-export const OFF_HOURS_SESSIONS: readonly OffHoursSession[] = ["pre", "post", "overnight"];
-
 /** The stored setting, read once: only {@link setOffHoursPricesSetting} writes it, in this process. */
 let storedSetting: boolean | null = null;
 

@@ -42,12 +42,11 @@ import {
   foreignCashTaxDisposals,
   type ForeignCashOpenLot,
   type ForeignFxDisposal,
-  type ForeignFxDisposalTag,
   type ForeignFxPosture,
   type ForeignPurchaseCost,
 } from "../foreignCashTaxLotEvents.js";
 
-export type { ForeignFxDisposal, ForeignFxDisposalTag };
+export type { ForeignFxDisposal };
 
 export type ForeignFxRoute = "idpc_1901" | "igc_1032";
 

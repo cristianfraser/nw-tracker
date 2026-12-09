@@ -12,7 +12,6 @@ export type PortfolioGroupItemRow = {
 export type PortfolioGroupIndex = {
   items: PortfolioGroupItemRow[];
   byGroupId: Map<number, PortfolioGroupItemRow[]>;
-  groupById: Map<number, PortfolioGroupRow>;
   groupBySlug: Map<string, PortfolioGroupRow>;
   /** Leaf `asset_groups.slug` by account id (accounts without an asset group are absent). */
   assetGroupSlugByAccountId: Map<number, string>;
@@ -49,7 +48,6 @@ export function buildPortfolioGroupIndex(): PortfolioGroupIndex {
     )
     .all() as PortfolioGroupRow[];
 
-  const groupById = new Map(groups.map((g) => [g.id, g]));
   const groupBySlug = new Map(groups.map((g) => [g.slug, g]));
 
   const accountSlugs = db
@@ -60,7 +58,7 @@ export function buildPortfolioGroupIndex(): PortfolioGroupIndex {
     .all() as { id: number; slug: string }[];
   const assetGroupSlugByAccountId = new Map(accountSlugs.map((r) => [r.id, r.slug]));
 
-  return { items, byGroupId, groupById, groupBySlug, assetGroupSlugByAccountId };
+  return { items, byGroupId, groupBySlug, assetGroupSlugByAccountId };
 }
 
 /** Run `fn` with a single shared portfolio tree index for the current async context. */
@@ -89,20 +87,8 @@ const groupBySlugStmt = db.prepare(
    FROM portfolio_groups WHERE slug = ?`
 );
 
-const groupByIdStmt = db.prepare(
-  `SELECT id, slug, label, parent_id, group_kind, asset_group_slug, kind_slug,
-          dashboard_bucket_slug, exclude_from_parent_total, api_group, api_subgroup
-   FROM portfolio_groups WHERE id = ?`
-);
-
 export function portfolioGroupBySlug(slug: string): PortfolioGroupRow | null {
   const idx = getPortfolioGroupIndex();
   if (idx) return idx.groupBySlug.get(slug) ?? null;
   return (groupBySlugStmt.get(slug) as PortfolioGroupRow | undefined) ?? null;
-}
-
-export function portfolioGroupById(id: number): PortfolioGroupRow | null {
-  const idx = getPortfolioGroupIndex();
-  if (idx) return idx.groupById.get(id) ?? null;
-  return (groupByIdStmt.get(id) as PortfolioGroupRow | undefined) ?? null;
 }

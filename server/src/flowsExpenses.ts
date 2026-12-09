@@ -110,11 +110,6 @@ import {
 } from "./ccExpensePeriodMonth.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
-export type {
-  CcExpenseLineRole,
-  CcExpenseGastosScope,
-  CcInstallmentGastosMode,
-} from "./ccExpensePeriodMonth.js";
 import { buildCheckingGastosLinesForAccounts, foreignCheckingLineMoney } from "./flowsCheckingGastos.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 

@@ -52,7 +52,7 @@ import type { SimulatedUsPayStub } from "./usSimulatedPayStub.js";
 
 // The simulated payslip's types live beside the simulation (one module the store and the projection
 // both read without a cycle); they are part of this module's interface.
-export type { SimulatedPayslip, SimulatedPayslipLine } from "./simulatedPayslip.js";
+export type { SimulatedPayslip } from "./simulatedPayslip.js";
 
 /**
  * A credit whose text names the employer (or reads as a payroll credit) clears a regime's net pay

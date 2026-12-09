@@ -24,8 +24,7 @@ import { buildNavValueMap, type NavValueMapNodeDto, type NavValueMapProxyInput }
 import type { ProxyBasketBreakdown } from "../proxyBasketBreakdownTypes.js";
 
 type Leg = number | null | undefined;
-const UNITS = ["clp", "usd"] as const;
-type Unit = (typeof UNITS)[number];
+type Unit = "clp" | "usd";
 
 /** A card metrics row with both units, the shape the tests write. */
 export type DualRow = {

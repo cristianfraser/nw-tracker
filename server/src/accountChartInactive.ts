@@ -25,9 +25,7 @@ import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 
 export {
-  CHART_TRAILING_ZERO_MONTHS_KEPT,
   chartInactiveFromMonthlyClosingAsc,
-  accountInactiveByValuationTail,
 } from "./accountValuationTailInactive.js";
 
 /**

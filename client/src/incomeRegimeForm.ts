@@ -23,7 +23,7 @@ export function payslipSegmentsNote(
 
 /** A regime is the group's last when it is the contract in force at pay day (the last segment's regime). */
 export function isLastSegmentRegime(segments: readonly { regime_id: number | null }[], regimeId: number): boolean {
-  return segments.length === 0 || segments[segments.length - 1].regime_id === regimeId;
+  return segments.length === 0 || segments.at(-1)?.regime_id === regimeId;
 }
 
 /** A new health plan is priced in UF, as an Isapre contract states it. */

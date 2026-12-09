@@ -680,11 +680,12 @@ function pendingRowsOf(
 }
 
 /** The pending rows grouped as the loaded table groups them: one rowgroup per page row and its members. */
-function pendingRowGroups<R extends { depth: number }>(rows: readonly R[]): R[][] {
-  const groups: R[][] = [];
+function pendingRowGroups<R extends { depth: number }>(rows: readonly R[]): [R, ...R[]][] {
+  const groups: [R, ...R[]][] = [];
   for (const r of rows) {
-    if (r.depth === 0 || groups.length === 0) groups.push([r]);
-    else groups[groups.length - 1].push(r);
+    const current = groups.at(-1);
+    if (r.depth === 0 || current === undefined) groups.push([r]);
+    else current.push(r);
   }
   return groups;
 }

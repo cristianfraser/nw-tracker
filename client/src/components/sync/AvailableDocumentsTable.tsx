@@ -27,7 +27,7 @@ type OpenDocument = (target: DocumentViewerTarget) => void;
 /** Every state with a mark: before the column's first document and after a retired card's last there is none. */
 type ShownState = Exclude<ImportSyncDocumentCellState, "before_first" | "after_last">;
 
-const MARK_CLASS: Record<ShownState, string> = {
+const MARK_CLASS: Record<ShownState, string | undefined> = {
   imported: styles.markImported,
   imported_no_file: styles.markNoFile,
   no_movements: styles.markNoMovements,

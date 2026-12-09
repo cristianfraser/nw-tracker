@@ -73,12 +73,9 @@ import {
 } from "./accountValuationTimeseries.js";
 export {
   DEPTO_HIPOTECA_CHART_ACCOUNT_ID,
-  DEPTO_HIPOTECA_CHART_I18N_KEY,
   DEPTO_HIPOTECA_CHART_LINE_NAME,
   DEPTO_VALOR_CHART_ACCOUNT_ID,
-  DEPTO_VALOR_CHART_I18N_KEY,
   DEPTO_VALOR_CHART_LINE_NAME,
-  type TimeseriesGranularity,
   getAccountValuationTimeseries,
   propertyPagoAcumuladoInUnitByDate,
 } from "./accountValuationTimeseries.js";
@@ -235,12 +232,9 @@ function appendGroupTabTotals(block: GroupTabValuationBlock): GroupTabValuationB
   return { accounts, points, ...(block.lines?.length ? { lines: block.lines } : {}) };
 }
 
-import {
-  liabilitiesBreakdownClpAsOf,
-  liabilitiesBreakdownClpByDates,
-} from "./liabilitiesValuation.js";
+import { liabilitiesBreakdownClpAsOf } from "./liabilitiesValuation.js";
 
-export { liabilitiesBreakdownClpAsOf, liabilitiesBreakdownClpByDates };
+export { liabilitiesBreakdownClpAsOf };
 
 function capChartDatesThroughChileToday(datesAsc: string[]): string[] {
   const today = chileCalendarTodayYmd();
@@ -289,7 +283,7 @@ function addCalendarMonthsChart(ym: string, delta: number): string {
 }
 
 function lastDayOfMonthYmdChart(ym: string): string {
-  const [ys, ms] = ym.split("-").map(Number);
+  const [ys, ms] = yearMonthNumbers(ym, "lastDayOfMonthYmdChart");
   const d = new Date(Date.UTC(ys, ms, 0));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
@@ -952,6 +946,7 @@ export type { GroupTabAccountRow };
 import { listAccountsForBucketIds, listAccountsForBucketSlug } from "./assetGroupTree.js";
 
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
+import { yearMonthNumbers } from "./requireAt.js";
 export { listLiabilitiesTabAccountRows };
 
 function toGroupTabAccountRows(rows: ReturnType<typeof listAccountsForBucketIds>): GroupTabAccountRow[] {
@@ -1024,8 +1019,6 @@ function listAccountsForGroupTabInner(groupSlug: string, tabSubgroup?: string): 
   }
   return toGroupTabAccountRows(listAccountsForBucketSlug(groupSlug));
 }
-
-export { seriesAccountIdForGroupTab } from "./groupTabAccounts.js";
 
 function addNullable(
   a: string | number | null | undefined,
@@ -1149,8 +1142,7 @@ type GroupedChartPayload = {
  */
 function buildGroupedChartPayload(
   groupSlug: string,
-  preClipBase: GroupTabValuationBlock,
-  unit: TsUnit
+  preClipBase: GroupTabValuationBlock
 ): GroupedChartPayload {
   const navNode = getNavChartGroupNodeBySlug(groupSlug);
   const chartPlan = navNode ? pageChartPlan(navNode) : null;
@@ -1296,7 +1288,7 @@ function getGroupValuationTimeseriesInnerUncached(
   // Server-side "Agrupado" blocks built from the pre-clip consolidated block (grouped totals
   // must equal the raw view); each grouped block is display-clipped inside the helper.
   const grouped = opts?.groupedBlocks
-    ? buildGroupedChartPayload(groupSlug, accounts_in_group, unit)
+    ? buildGroupedChartPayload(groupSlug, accounts_in_group)
     : {};
 
   return {

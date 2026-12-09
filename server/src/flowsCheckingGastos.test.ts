@@ -1,3 +1,4 @@
+import { requireAt } from "./requireAt.js";
 import { FLOW_CATEGORY_ROWS_SQL } from "./test/flowFixtures.js";
 import { rowTextOfFixtureNote, stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
@@ -741,7 +742,7 @@ describe("flowsCheckingGastos", () => {
     );
     expect(splitNov22.internalClp).toBe(3_000_000);
     expect(splitNov22.internalMatchedDeposits).toHaveLength(1);
-    expect(splitNov22.internalMatchedDeposits[0].deposit.occurred_on).toBe("2024-11-22");
+    expect(requireAt(splitNov22.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2024-11-22");
 
     const splitNov19 = splitCheckingWithdrawalAgainstDeposits(
       {
@@ -754,7 +755,7 @@ describe("flowsCheckingGastos", () => {
     );
     expect(splitNov19.internalClp).toBe(3_000_000);
     expect(splitNov19.internalMatchedDeposits).toHaveLength(1);
-    expect(splitNov19.internalMatchedDeposits[0].deposit.occurred_on).toBe("2024-11-19");
+    expect(requireAt(splitNov19.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2024-11-19");
   });
 
   it("shows both Jul 2019 cuenta vista $700k outflows when not exactly paired (Jul 2019)", () => {

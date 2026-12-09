@@ -18,8 +18,9 @@ import type { TsUnit } from "./rates.js";
 export type PeriodReturnKey = "d1" | "w1" | "mtd" | "ytd" | "y1" | "y3" | "y5" | "total";
 
 // The return rules live in the P/L kernel; re-exported for the readers that still import them here.
-export { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, zeroCloseEps } from "./perfKernel.js";
+export { endChargedFlow, flowAdjustedPct, groupStartFrameFlow } from "./perfKernel.js";
 import { compound } from "./perfKernel.js";
+import { yearMonthNumbers } from "./requireAt.js";
 
 export const PERIOD_RETURN_ORDER: readonly PeriodReturnKey[] = [
   "mtd",
@@ -79,8 +80,8 @@ export function addMonths(monthKey: string, delta: number): string {
 
 /** Inclusive calendar-month span between two month keys (a <= b). */
 export function monthSpanInclusive(a: string, b: string): number {
-  const [ay, am] = a.split("-").map(Number);
-  const [by, bm] = b.split("-").map(Number);
+  const [ay, am] = yearMonthNumbers(a, "monthSpanInclusive");
+  const [by, bm] = yearMonthNumbers(b, "monthSpanInclusive");
   return (by - ay) * 12 + (bm - am) + 1;
 }
 

@@ -203,10 +203,12 @@ export function art107GainsForYear(
   for (const a of listArt107Accounts()) {
     const quote = equityQuoteCurrency(a.ticker);
     if (quote !== "clp") throw new Error(`Art. 107: ${a.ticker} quotes in ${quote}, expected pesos`);
-    const [{ currency, disposals }] = equityAccountDisposalFacts(window, {
+    const facts = equityAccountDisposalFacts(window, {
       method: lotMethod,
       accounts: [{ accountId: a.id, accountName: a.name, ticker: a.ticker }],
-    });
+    })[0];
+    if (!facts) throw new Error(`Art. 107: no disposal facts for account ${a.id} (${a.ticker})`);
+    const { currency, disposals } = facts;
     if (currency != null && currency !== "clp") { // convention-ok: art. 107 covers Chilean instruments, paid in pesos
       throw new Error(`Art. 107: account ${a.id} (${a.ticker}) trades in ${currency}, expected pesos`);
     }

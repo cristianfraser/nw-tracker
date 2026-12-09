@@ -5,7 +5,7 @@ import styles from "./OpenRows.module.css";
 
 export type StatusTone = "ok" | "active" | "bad" | "muted";
 
-const TONE_CLASS: Record<StatusTone, string> = {
+const TONE_CLASS: Record<StatusTone, string | undefined> = {
   ok: styles.toneOk,
   active: styles.toneActive,
   bad: styles.toneBad,

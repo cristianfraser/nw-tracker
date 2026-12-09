@@ -1,3 +1,4 @@
+import { requireAt } from "../requireAt.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
@@ -86,7 +87,9 @@ describe("flow_first_seen", () => {
 
   it("stamps a new line's flow with the time and the write order", () => {
     importStatementDocumentsReplacing(accountId, parsedStatements([record("t1", "VITEST FS T ONE", 1000), record("t2", "VITEST FS T TWO", 2000)]));
-    const [one, two] = lines(accountId).map((l) => stamp(l.flow_id)!);
+    const stamps = lines(accountId).map((l) => stamp(l.flow_id)!);
+    const one = requireAt(stamps, 0, "first stamped line");
+    const two = requireAt(stamps, 1, "second stamped line");
     expect(one.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     // A statement (not a listing) is stamped in printed order.
     expect(two.seq).toBeGreaterThan(one.seq!);

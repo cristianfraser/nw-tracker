@@ -10,13 +10,12 @@ import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
 import { creditCardMasterMetaForAccount } from "./ccWebPasteParse.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 import {
-  OPEN_WEB_PASTE_SOURCE_PREFIX,
   openWebPasteSourcePdf,
   parseOpenWebPasteBillingMonth,
   parseOpenWebPasteBucket,
 } from "./cards/openWebPasteSource.js";
 
-export { OPEN_WEB_PASTE_SOURCE_PREFIX, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth, parseOpenWebPasteBucket };
+export { openWebPasteSourcePdf, parseOpenWebPasteBillingMonth, parseOpenWebPasteBucket };
 
 function linePurchaseIso(transaction_date: string | null, posting_date: string | null): string | null {
   return (
@@ -147,7 +146,7 @@ export type CcOpenWebPasteRepairResult = {
  */
 export function repairMisplacedOpenWebPasteBuckets(accountId: number): CcOpenWebPasteRepairResult {
   const meta = creditCardMasterMetaForAccount(accountId);
-  const openBm = targetBillingMonthForManualImports(accountId, meta.cardLast4);
+  const openBm = targetBillingMonthForManualImports(accountId);
 
   let linesMoved = 0;
   /** Target bucket per month and currency, created only when a line moves into it. */

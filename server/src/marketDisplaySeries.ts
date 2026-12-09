@@ -12,7 +12,7 @@ import {
   type WatchlistRowStats,
 } from "./watchlistStats.js";
 
-export type { MarketDisplaySeriesRow, WatchlistSource } from "./marketDisplaySeriesTypes.js";
+export type { MarketDisplaySeriesRow } from "./marketDisplaySeriesTypes.js";
 
 const stmtAll = db.prepare(
   `SELECT id, slug, label, label_i18n_key, sort_order, kind, series_key,

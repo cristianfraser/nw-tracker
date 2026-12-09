@@ -64,8 +64,9 @@ export function yAxisWidthForLabels(labels: readonly string[]): number {
 
 /** Decimals of a percent tick label, from the tick step (fractions: 0.05 = 5%). */
 function percentTickFractionDigits(ticks: readonly number[]): 0 | 1 | 2 {
-  if (ticks.length < 2) return 1;
-  const stepPct = Math.abs(ticks[1] - ticks[0]) * 100;
+  const [first, second] = ticks;
+  if (first === undefined || second === undefined) return 1;
+  const stepPct = Math.abs(second - first) * 100;
   if (stepPct >= 1) return 0;
   return stepPct >= 0.1 ? 1 : 2;
 }

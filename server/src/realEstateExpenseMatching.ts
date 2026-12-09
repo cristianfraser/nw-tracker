@@ -136,6 +136,7 @@ export function purchaseMonthOffsetFromBill(
 ): number | null {
   const [by, bm] = billMonth.split("-").map(Number);
   const [py, pm] = purchaseMonth.split("-").map(Number);
+  if (by === undefined || bm === undefined || py === undefined || pm === undefined) return null;
   if (!Number.isFinite(by) || !Number.isFinite(bm) || !Number.isFinite(py) || !Number.isFinite(pm)) {
     return null;
   }

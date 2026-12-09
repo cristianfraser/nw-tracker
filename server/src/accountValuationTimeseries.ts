@@ -474,8 +474,7 @@ function propertyDeptoClpSeriesBySnapshotDate(
   let lastPagoAcum: number | null = null;
   let lastRestanteClp: number | null = null;
   for (const d of dateStrsAsc) {
-    while (j < sorted.length && sorted[j].occurred_on <= d) {
-      const row = sorted[j];
+    for (let row = sorted[j]; row !== undefined && row.occurred_on <= d; row = sorted[j]) {
       const vn = row.valor_neto_clp;
       if (vn != null && Number.isFinite(vn)) lastValor = vn;
       const pa = row.pago_acumulado_clp;

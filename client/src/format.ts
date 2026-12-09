@@ -651,6 +651,7 @@ function plainDecimalString(n: number): string {
   const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
   if (!m) return s;
   const [, sign, int, frac = "", exp] = m;
+  if (int === undefined || exp === undefined) throw new Error(`plainDecimalString: unreadable number ${s}`);
   const digits = `${int}${frac}`;
   const point = int.length + Number(exp);
   if (point <= 0) return `${sign}0.${"0".repeat(-point)}${digits}`;

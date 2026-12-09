@@ -166,7 +166,7 @@ export function CcInstallmentHistoryChart({
     : openBillingMonth ?? currentYm;
   // Either marker hides when its x is the LAST plotted point — a line hugging the right edge
   // conveys nothing; it only informs when future (projected) buckets extend the axis past it.
-  const lastX = displayRows.length > 0 ? displayRows[displayRows.length - 1].month : null;
+  const lastX = displayRows.at(-1)?.month ?? null;
   const showCurrentMonthLine =
     !isDailyMode && refMonth !== lastX && displayRows.some((r) => r.month === refMonth);
   // Daily view: mark today, where the real owed walk ends and the plan projection begins.

@@ -67,5 +67,6 @@ export function isPendingAuthorizationOf(pending: string, settled: string): bool
   const m = SETTLED_TERMINAL_CODE_RE.exec(s);
   if (!m) return false;
   const core = m[1];
+  if (core === undefined) throw new Error(`ccTruncatedMerchantDedupe: settled name «${s}» matched without a core group`);
   return core === p || core.startsWith(`${p} `);
 }

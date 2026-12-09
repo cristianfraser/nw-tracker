@@ -153,10 +153,10 @@ describe("targetBillingMonthForManualImports", () => {
     // Five days after the May close: the calendar month is still May, the open facturación is June.
     vi.setSystemTime(new Date("2026-05-25T15:00:00Z"));
     expect(lastPdfBillingMonthForAccount(id)).toBe("2026-05");
-    expect(targetBillingMonthForManualImports(id, "4242")).toBe("2026-06");
+    expect(targetBillingMonthForManualImports(id)).toBe("2026-06");
     // Months later with no newer close: the current calendar month.
     vi.setSystemTime(new Date("2026-08-10T15:00:00Z"));
-    expect(targetBillingMonthForManualImports(id, "4242")).toBe("2026-08");
+    expect(targetBillingMonthForManualImports(id)).toBe("2026-08");
   });
 
   it("maps manual ledger purchases to open month regardless of purchase date", () => {

@@ -10,7 +10,7 @@ import {
 } from "./navTreeModel.js";
 import { portfolioGroupBySlug } from "./portfolioGroupIndex.js";
 
-export { portfolioGroupById, portfolioGroupBySlug, type PortfolioGroupRow } from "./portfolioGroupIndex.js";
+export { portfolioGroupBySlug } from "./portfolioGroupIndex.js";
 
 /** A portfolio group tab's slug. */
 export function isResolvablePortfolioGroupSlug(slug: string): boolean {

@@ -46,6 +46,7 @@ function yearFromYmd(d: string): number | null {
 
 function lastDayOfMonthYmd(ym: string): string {
   const [ys, ms] = ym.split("-").map(Number);
+  if (ys === undefined || ms === undefined) throw new Error(`lastDayOfMonthYmd: not a year-month: ${ym}`);
   const d = new Date(Date.UTC(ys, ms, 0));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }

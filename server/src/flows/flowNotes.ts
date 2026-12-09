@@ -39,15 +39,6 @@ export function setFlowNote(accountId: number, purchaseKey: string, notes: strin
     .run(...targetParams(at), accountId, notes);
 }
 
-/** Replaces the text of an existing note (nothing when there is none). */
-export function updateFlowNote(accountId: number, purchaseKey: string, notes: string, dbHandle: Database = db): void {
-  const at = keyTarget(purchaseKey, false, dbHandle);
-  if (!at) return;
-  dbHandle
-    .prepare(`UPDATE flow_notes SET notes = ?, updated_at = datetime('now') WHERE ${TARGET_WHERE} AND account_id = ?`)
-    .run(notes, ...targetParams(at), accountId);
-}
-
 /** Deletes the note of the purchase a key names under `accountId` (a declined-category flag stays, with empty text). */
 export function deleteFlowNote(accountId: number, purchaseKey: string, dbHandle: Database = db): void {
   const at = keyTarget(purchaseKey, false, dbHandle);

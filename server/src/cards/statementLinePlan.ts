@@ -26,7 +26,7 @@
  *     written;
  *  3. the one-shot lines a plan (on file or the document's) supersedes go;
  *  4. each closed facturación settles its bucket (`planBucketSettlement`): a bucket line the
- *     statement bills (the same purchase, or under another shape: `statementRestatesBucketLine`; a
+ *     statement bills (the same purchase, or under another shape: `statementLineRestatingBucketLine`; a
  *     credit by its signed amount, one to one) is its line's row, a cuota-tagged line goes to the one
  *     plan the documents bring of its principal near its day; the annulments settle;
  *  5. what a replaced statement gave up pairs with its document lines (`planCcLineMoves`: the same

@@ -7,8 +7,6 @@
  */
 import { waitForMailedCode } from "../email/codeMail.js";
 
-export { CODE_MAIL_SLACK_MS, REUSED_CODE_ACCEPT_AFTER_MS, decodeTransfer, textPartOf, type CodeMail } from "../email/codeMail.js";
-
 export const CLAVE_UNICA_CODE_SENDER = "no-reply@digital.gob.cl";
 export const CLAVE_UNICA_CODE_SUBJECT = /c[oó]digo de validaci[oó]n/i;
 /** The code is printed right after this phrase (Gmail's text rendering puts «## » before it). */

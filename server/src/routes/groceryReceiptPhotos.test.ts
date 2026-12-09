@@ -1,3 +1,4 @@
+import { requireAt } from "../requireAt.js";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
@@ -123,14 +124,14 @@ describe("receipt photos", () => {
       "2026-12-06-photo-bbbbbbbbbbbb",
       "2026-12-05-photo-cccccccccccc",
     ]);
-    expect(payload.photos[2].receipt).toEqual({
+    expect(requireAt(payload.photos, 2, "photo 2").receipt).toEqual({
       id: receiptId,
       purchased_at: "2026-12-01 10:00:00",
       store_chain: "lider",
       branch: "Express Lyon",
       total_clp: 12345,
     });
-    expect(payload.photos[0].receipt).toBeNull();
+    expect(requireAt(payload.photos, 0, "photo 0").receipt).toBeNull();
     expect(payload.import).toEqual({ state: "idle", job_id: null });
   });
 
@@ -141,8 +142,9 @@ describe("receipt photos", () => {
     expect(first.json.status).toBe("staged");
     const start = first.json.import as { status: string; job_id: number };
     expect(start.status).toBe("queued");
-    expect(seen[0].method).toBe("POST");
-    expect(JSON.parse(seen[0].body)).toEqual({
+    const sentRequest = requireAt(seen, 0, "seen request");
+    expect(sentRequest.method).toBe("POST");
+    expect(JSON.parse(sentRequest.body)).toEqual({
       filename: "IMG_0002.HEIC",
       last_modified: "2026-12-08T12:00:00.000Z",
       content_base64: Buffer.from("receipt bytes").toString("base64"),

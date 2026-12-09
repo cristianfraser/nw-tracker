@@ -33,7 +33,6 @@ import {
   RISKY_NORRIS_PROXY_BUCKET,
 } from "./watchlistComposite.js";
 
-export type { WatchlistSource } from "./marketDisplaySeriesTypes.js";
 export type { WatchlistCompositeHoldingRow } from "./watchlistCompositeHoldings.js";
 export type { WatchlistDisplayUnit } from "./watchlistStats.js";
 

@@ -57,6 +57,7 @@ import { pesoScaledCardThreshold } from "./cards/planScale.js";
 import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
 export { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
 import { sameCoin } from "./matching/money.js";
+import { yearMonthNumbers } from "./requireAt.js";
 
 type PurchaseRow = LedgerPlan;
 
@@ -65,7 +66,7 @@ export type PaymentRow = LedgerPlanCuota;
 export function ccLedgerMonthEndIso(ym: string): string {
   const p = parseYearMonth(ym);
   if (!p) return `${ym}-28`;
-  const [ys, ms] = p.split("-").map(Number);
+  const [ys, ms] = yearMonthNumbers(p, "ccLedgerMonthEndIso");
   const last = new Date(Date.UTC(ys, ms, 0));
   const dd = String(last.getUTCDate()).padStart(2, "0");
   return `${ys}-${String(ms).padStart(2, "0")}-${dd}`;

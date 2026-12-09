@@ -128,7 +128,9 @@ export function WealthPercentilePage() {
   const logChartPoints = useMemo(
     () =>
       chartPoints.map((p) => {
-        const out: Record<string, string | number | null> = { year: p.year };
+        const { year } = p;
+        if (year === undefined) throw new Error("WealthPercentilePage: a chart point has no year");
+        const out: Record<string, string | number | null> = { year };
         for (const k of chartSeriesKeys) {
           const v = p[k];
           out[k] = typeof v === "number" ? topPercentOf(v) : null;

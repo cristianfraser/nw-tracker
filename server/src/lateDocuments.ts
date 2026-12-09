@@ -21,7 +21,7 @@ import type { ImportSyncDocumentAccount, ImportSyncDocumentKind } from "./import
  * a fetch that found nothing, a parser that skipped it), the hole itself is what gets reported.
  */
 
-export { CARTOLA_LATE_DAY, CARD_STATEMENT_LATE_DAY, documentLateOn } from "./documentLateDays.js";
+export { documentLateOn } from "./documentLateDays.js";
 /** Only months that went late this recently notify: old holes in the history stay quiet. */
 export const LATE_DOCUMENT_RECENT_DAYS = 60;
 

@@ -10,7 +10,6 @@
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";
 import {
-  accountHasRole,
   storedRolesOfAccount,
   CARTOLA_CHECKING_KIND_SLUGS,
   type StoredAccountRole,
@@ -420,6 +419,3 @@ export function accountProfileOptional(accountId: number): AccountProfile | null
 export function accountIsDebt(accountId: number): boolean {
   return accountProfileOptional(accountId)?.side === "debt";
 }
-
-/** True when the account holds `role` (re-exported so profile readers need one import). */
-export { accountHasRole };

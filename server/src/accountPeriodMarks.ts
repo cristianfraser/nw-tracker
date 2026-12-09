@@ -3,11 +3,6 @@ import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 
-export type MonthEndCloseForAccountOpts = {
-  import_key?: string | null;
-  name?: string | null;
-};
-
 export {
   priorCalendarMonthKey,
   priorCalendarMonthKeyFromToday,
@@ -58,8 +53,7 @@ export function monthEndCloseClpForAccount(
   accountId: number,
   bucketSlug: string,
   monthlyRows: readonly AccountMonthlyPerformanceRow[],
-  monthKey: string,
-  opts?: MonthEndCloseForAccountOpts
+  monthKey: string
 ): number | null {
   return (
     monthEndMarkClpForAccount(accountId, monthKey) ??

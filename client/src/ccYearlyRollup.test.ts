@@ -249,6 +249,7 @@ describe("rollupCcHistorialChartYearly", () => {
       historialRow({ month: "2024-11" }),
     ];
     const [year] = rollupCcHistorialChartYearly(rows);
+    if (year === undefined) throw new Error("expected one yearly row");
     expect(year.cupo_en_cuotas).toBe(90_000);
     expect(year.balance_total).toBe(95_000);
   });

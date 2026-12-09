@@ -117,10 +117,16 @@ export function desaturateStroke(baseStroke: string, factor = 0.6): string {
   return `hsl(${hue.toFixed(1)}, ${(scaled * 100).toFixed(1)}%, ${(l * 100).toFixed(1)}%)`;
 }
 
+function paletteAt(palette: readonly string[], index: number): string {
+  const color = palette[index];
+  if (color === undefined) throw new Error(`chartColors: no color at index ${index} of a ${palette.length}-color palette`);
+  return color;
+}
+
 const RETIREMENT = ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#4ade80", "#86efac"];
 const BROKERAGE = ["#1e3a8a", "#1e40af", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe"];
 /** Same blue as dashboard “Brokerage (consolidado)” / allocation brokerage slice (`BROKERAGE[3]`). */
-const FINTUAL_RN_BROKER_STROKE = BROKERAGE[3];
+const FINTUAL_RN_BROKER_STROKE = paletteAt(BROKERAGE, 3);
 const CRYPTO = ["#c9a227", "#a16207", "#ca8a04", "#eab308", "#facc15", "#fde047", "#fef08a"];
 const CASH = ["#4c1d95", "#5b21b6", "#6d28d9", "#7c3aed", "#8b5cf6", "#a78bfa", "#c4b5fd"];
 const REAL_ESTATE = ["#831843", "#9d174d", "#be185d", "#db2777", "#ec4899", "#f472b6", "#fbcfe8"];
@@ -195,16 +201,16 @@ export function shadesForGroupSlug(slug: string): string[] {
  * (same bucket = same color family as primary-chart greens/blues/yellows).
  */
 const BUCKET_STROKE: Record<string, string> = {
-  real_estate: REAL_ESTATE[4],
-  retirement: RETIREMENT[4],
-  brokerage: BROKERAGE[3],
+  real_estate: paletteAt(REAL_ESTATE, 4),
+  retirement: paletteAt(RETIREMENT, 4),
+  brokerage: paletteAt(BROKERAGE, 3),
   inversiones: "#94a3b8",
-  cash_eqs: CASH[4],
-  cash_savings: CASH[4],
-  crypto: CRYPTO[3],
-  liabilities: LIABILITIES[4],
+  cash_eqs: paletteAt(CASH, 4),
+  cash_savings: paletteAt(CASH, 4),
+  crypto: paletteAt(CRYPTO, 3),
+  liabilities: paletteAt(LIABILITIES, 4),
   /** Overview line keys (not always same string as allocation slug). */
-  cash: CASH[4],
+  cash: paletteAt(CASH, 4),
   total_nw: "#e2e8f0",
   /** Dashboard overview derived lines (see `getDashboardValuationTimeseries`). */
   invested: "#f59e0b",
@@ -339,19 +345,19 @@ export function resolveLineSeriesColors(
       if (s.dataKey === GROUP_TAB_VAL_TOTAL || s.dataKey === GROUP_TAB_DEP_TOTAL) {
         return { ...s, stroke: GROUP_TAB_TOTAL_LINE_STROKE };
       }
-      const base = byDataKey.get(s.dataKey) ?? DEFAULT_LINE_COLORS[s.colorIndex % DEFAULT_LINE_COLORS.length];
+      const base = byDataKey.get(s.dataKey) ?? paletteAt(DEFAULT_LINE_COLORS, s.colorIndex % DEFAULT_LINE_COLORS.length);
       return { ...s, stroke: s.isDeposit ? lightenStrokeForAccumulated(base) : base };
     });
   }
 
   return series.map((s, i) => ({
     ...s,
-    stroke: DEFAULT_LINE_COLORS[i % DEFAULT_LINE_COLORS.length],
+    stroke: paletteAt(DEFAULT_LINE_COLORS, i % DEFAULT_LINE_COLORS.length),
   }));
 }
 
 /** BTC line on brokerage crypto tab. */
-const CRYPTO_TAB_BTC_MUSTARD = CRYPTO[0];
+const CRYPTO_TAB_BTC_MUSTARD = paletteAt(CRYPTO, 0);
 const CRYPTO_TAB_ETH_GREY_BLUE = "#4f7fb8";
 
 function normAccountLabel(name: string): string {
@@ -512,7 +518,7 @@ export function groupTabPieSliceFill(
   accountId: number | undefined,
   opts?: { allocationBucketSlug?: AssetGroupSlug | "crypto" }
 ): string {
-  if (accountId == null) return DEFAULT_LINE_COLORS[0];
+  if (accountId == null) return paletteAt(DEFAULT_LINE_COLORS, 0);
   const hit = maps.byAccountId.get(accountId);
   if (hit) return hit;
   return allocationBucketColor(opts?.allocationBucketSlug ?? groupSlug);

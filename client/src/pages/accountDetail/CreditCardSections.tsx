@@ -52,7 +52,7 @@ function CreditCardInstallmentsSection({
 
   const renderMonthCuotasBreakdown = (
     breakdown: readonly CcInstallmentMonthBreakdown[],
-    listClassName: string
+    listClassName: string | undefined
   ) => (
     <ul className={listClassName}>
       {breakdown.map((b, i) => (

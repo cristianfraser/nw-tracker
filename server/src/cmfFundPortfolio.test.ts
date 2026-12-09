@@ -1,3 +1,4 @@
+import { requireAt } from "./requireAt.js";
 import { describe, expect, it } from "vitest";
 import { cmfBasketForFund, cmfPeriodEndIso, parseCmfForeignPortfolio } from "./cmfFundPortfolio.js";
 
@@ -26,13 +27,13 @@ describe("parseCmfForeignPortfolio", () => {
       expect.closeTo(0.07419, 10),
       expect.closeTo(0.00581, 10),
     ]);
-    expect(fund[0].fund_name).toBe("FIXTUREFUND");
+    expect(requireAt(fund, 0, "fund").fund_name).toBe("FIXTUREFUND");
   });
 
   it("throws on a foreign header or a short row", () => {
     expect(() => parseCmfForeignPortfolio("Fondo;Algo\n1;2")).toThrow(/unexpected header/);
     expect(() => parseCmfForeignPortfolio([HEADER, "1234;X;FTEC US;Fidelity"].join("\n"))).toThrow(/4 columns/);
-    expect(() => parseCmfForeignPortfolio([HEADER, ROWS[0].replace(/17\.638$/, "abc")].join("\n"))).toThrow(
+    expect(() => parseCmfForeignPortfolio([HEADER, requireAt(ROWS, 0, "ROWS").replace(/17\.638$/, "abc")].join("\n"))).toThrow(
       /share of assets/
     );
   });
@@ -43,8 +44,8 @@ describe("cmfBasketForFund", () => {
     const basket = cmfBasketForFund(parseCmfForeignPortfolio(FILE), 1234);
     expect(basket.etf_weight_sum).toBeCloseTo(0.25638, 10);
     expect(basket.holdings.map((h) => h.ticker)).toEqual(["FTEC", "SPXS"]);
-    expect(basket.holdings[0].weight).toBeCloseTo(0.17638 / 0.25638, 10);
-    expect(basket.holdings[1].weight).toBeCloseTo(0.08 / 0.25638, 10);
+    expect(requireAt(basket.holdings, 0, "first holding").weight).toBeCloseTo(0.17638 / 0.25638, 10);
+    expect(requireAt(basket.holdings, 1, "second holding").weight).toBeCloseTo(0.08 / 0.25638, 10);
     expect(basket.holdings.reduce((a, h) => a + h.weight, 0)).toBeCloseTo(1, 10);
     expect(() => cmfBasketForFund(parseCmfForeignPortfolio(FILE), 9999)).toThrow(/no foreign holdings/);
   });

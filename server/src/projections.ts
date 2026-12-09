@@ -503,9 +503,14 @@ export function buildProjectionsPayload(unit: TsUnit, params: ProjectionParams) 
   }
   const decorate = (row: Record<string, string | number | null>) => ({ ...row, ...milestoneCols });
 
-  const histRows = historical.map((p) =>
-    decorate({ as_of_date: p.as_of_date, total_nw: p.total_nw, invested: p.invested ?? null })
-  );
+  const histRows = historical.map((p) => {
+    const asOfDate = p.as_of_date;
+    const totalNw = p.total_nw;
+    if (asOfDate === undefined || totalNw === undefined) {
+      throw new Error("projections: a historical net-worth point lacks as_of_date or total_nw");
+    }
+    return decorate({ as_of_date: asOfDate, total_nw: totalNw, invested: p.invested ?? null });
+  });
   const points = [...histRows, ...engine.points.map(decorate)];
 
   const lines: ProjectionsChartLine[] = [

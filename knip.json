@@ -1,0 +1,68 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.{mjs,ts}"
+      ],
+      "project": [
+        "scripts/**/*.{mjs,ts}"
+      ]
+    },
+    "server": {
+      "entry": [
+        "scripts/**/*.ts",
+        "src/**/*.test.ts",
+        "src/vitest.*.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "scripts/**/*.ts"
+      ]
+    },
+    "server/contracts": {
+      "entry": [
+        "src/**/*.test.ts",
+        "scripts/**/*.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "scripts/**/*.ts"
+      ]
+    },
+    "client": {
+      "entry": [
+        "src/**/*.test.{ts,tsx}",
+        "scripts/**/*.mjs"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
+    },
+    "ingest": {
+      "entry": [
+        "src/**/main.ts",
+        "src/**/*Main.ts",
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  },
+  "ignoreBinaries": [
+    "pdftotext",
+    "qpdf",
+    "sips",
+    "caffeinate"
+  ],
+  "ignoreDependencies": [
+    "tsx",
+    "typescript-7",
+    "playwright-core"
+  ],
+  "rules": {
+    "duplicates": "off"
+  }
+}

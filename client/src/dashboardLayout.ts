@@ -35,7 +35,6 @@ export type DashboardTileId =
 
 export type TileRect = { x: number; y: number; w: number; h: number };
 export type TileLayout = { l: TileRect; s: TileRect; m: TileRect };
-export type LayoutTier = keyof TileLayout;
 
 /** react-grid-layout `Responsive` props, should the bento step ever mount it. */
 export const GRID = {
@@ -116,7 +115,7 @@ const SMALL_PAIRS: readonly (readonly [DashboardTileId, DashboardTileId])[] = [[
  * them together), so the column never stands beside an empty half; Rentabilidad is left out
  * when the server sends no returns, and the stack is then allocation alone.
  */
-export const ALLOCATION_STACK: readonly DashboardTileId[] = ["allocation", "returns"];
+export const ALLOCATION_STACK: readonly [DashboardTileId, DashboardTileId] = ["allocation", "returns"];
 const ALLOCATION_STACK_BESIDE: DashboardTileId = "detail";
 
 const halves = (rects: Record<DashboardTileId, TileRect>, cols: number) => {

@@ -144,7 +144,7 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
       ringFrame = requestAnimationFrame(placeRings);
     };
     const find = () => {
-      for (const { selector, fit } of wanted) {
+      for (const [i, { selector, fit }] of wanted.entries()) {
         if (found.has(selector)) continue;
         const el = document.querySelector(selector);
         if (!visible(el)) continue;
@@ -161,7 +161,7 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
           if (getComputedStyle(el).position === "static") el.classList.add(TARGET_POSITIONED_CLASS);
         }
         // The first target is what the step is about; the page scrolls to it.
-        if (selector === wanted[0].selector) el.scrollIntoView({ block: "center", behavior: "smooth" });
+        if (i === 0) el.scrollIntoView({ block: "center", behavior: "smooth" });
         found.set(selector, el);
       }
       if (found.size < wanted.length && performance.now() - started < TARGET_WAIT_MS) {
@@ -190,6 +190,7 @@ function DemoTourPopover() {
   const [open, setOpen] = useState(readShouldOpen);
   const [index, setIndex] = useState(0);
   const step = STEPS[index];
+  if (step === undefined) throw new Error(`DemoTour: no step at index ${index}`);
 
   useEffect(() => {
     const onStart = () => {
@@ -205,6 +206,7 @@ function DemoTourPopover() {
   const goTo = useCallback(
     (next: number) => {
       const s = STEPS[next];
+      if (s === undefined) throw new Error(`DemoTour: no step at index ${next}`);
       setIndex(next);
       // Seeing the end is the same as dismissing: the welcome does not open again on reload.
       if (next === STEPS.length - 1) writeClosed();

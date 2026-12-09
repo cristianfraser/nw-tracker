@@ -395,8 +395,7 @@ export function consolidateGroupMonthlyPerf(
         acct.bucket_slug,
         acct.monthly,
         priorMk,
-        unit,
-        { import_key: acct.import_key ?? null, name: acct.name }
+        unit
       );
       if (priorClose == null) {
         priorClose = monthEndCloseFromPerfRows(acct.monthly, priorMk);

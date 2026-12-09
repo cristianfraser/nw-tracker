@@ -138,16 +138,3 @@ export function liabilitiesBreakdownClpAsOf(
   const ctx = liabilityValuationContext(asOfYmd);
   return liabilityBreakdownForDate(accounts, asOfYmd, ctx);
 }
-
-/** Batch pasivos breakdown: one mortgage sheet load + UF map for all snapshot dates. */
-export function liabilitiesBreakdownClpByDates(
-  datesAsc: readonly string[]
-): Map<string, { mortgage_clp: number; credit_card_clp: number }> {
-  const out = new Map<string, { mortgage_clp: number; credit_card_clp: number }>();
-  if (!datesAsc.length) return out;
-
-  const accounts = liabilityAccountsForValuation();
-  const ctx = { meta: accountCategoryMetaById(), loans: loanLedgerViews(datesAsc) };
-  for (const d of datesAsc) out.set(d, liabilityBreakdownForDate(accounts, d, ctx));
-  return out;
-}

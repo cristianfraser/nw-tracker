@@ -43,9 +43,6 @@ import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 
 export { BILLS_CC_EXPENSE_SLUG, REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG };
 
-/** Max days between CC purchase_on and depto sheet occurred_on for mortgage cuota match. */
-export const MORTGAGE_CC_PURCHASE_DAY_GAP = MATCH_WINDOWS.mortgage_cuota_stored_link.daysAfter;
-
 
 export type ExpenseDepositLinkRow = {
   account_id: number;
@@ -375,8 +372,7 @@ function resolveAmortizationForDepositMovement(
 }
 
 function resolveAmortizationForSegment(
-  segment: ParsedDepositMatchSegment,
-  paymentClp: number
+  segment: ParsedDepositMatchSegment
 ): {
   amortization_clp: number;
   depto_cuota: string | null;
@@ -555,7 +551,7 @@ export function tryAutoLinkExpenseDepositLine(line: {
     realEstateSegment = seg;
   }
   if (realEstateSegment != null) {
-    const resolved = resolveAmortizationForSegment(realEstateSegment, paymentClp);
+    const resolved = resolveAmortizationForSegment(realEstateSegment);
     if (resolved != null) {
       const carrying = carryingClpForExpenseDepositLink({
         payment_clp: paymentClp,
@@ -622,14 +618,6 @@ function assignBillsCategoryToMortgageLinkedLines(): void {
   ).run({ prefix: EXPENSE_KEY_PREFIXES.line_pr, slug: BILLS_CC_EXPENSE_SLUG });
 }
 
-/**
- * A manually-marked `deposits` outflow is an assertion that a matching deposit exists — the user
- * categorized it because it funds *something*, even though the auto-matcher (exact amount within
- * 3 days + description gate) couldn't pair it. The assertion pass re-searches with the same exact
- * rounded-amount tolerance but a wider date window, restricted ONLY to those asserted lines.
- */
-export const MANUAL_DEPOSIT_ASSERTION_MAX_DAY_GAP = MATCH_WINDOWS.manual_deposit_assertion.daysAfter;
-
 export type ManualDepositAssertion = {
   /** Checking account the outflow lives on. */
   account_id: number;
@@ -673,7 +661,7 @@ function listDepositMovementIdsAt(
 /**
  * Classify every manually-asserted `deposits` checking outflow against the matcher's own deposit
  * candidate pool. Exactly one eligible deposit movement (same rounded amount, within
- * {@link MANUAL_DEPOSIT_ASSERTION_MAX_DAY_GAP} days, not linked elsewhere) → that movement is the
+ * `MATCH_WINDOWS.manual_deposit_assertion.daysAfter` days, not linked elsewhere) → that movement is the
  * link target. Zero or several candidates → no guess; the row is surfaced as asserted-unmatched.
  * Deterministic given the DB state: lines are processed oldest-first so re-runs (sync vs.
  * reconciliation read) resolve identically.

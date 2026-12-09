@@ -21,6 +21,7 @@ import {
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import type { MovementTransferRow } from "./movementTransfer.js";
 import { cartolaClosingDay } from "./checkingCartolaMonthBounds.js";
+import { yearMonthNumbers } from "./requireAt.js";
 
 /**
  * Running CLP balance for DISPLAY at `asOfYmd`: movements on or before that date, or every
@@ -162,7 +163,7 @@ export function isCheckingLedgerAnchorNote(note: string | null | undefined): boo
 }
 
 function priorMonthYm(periodMonth: string): string {
-  const [py, pm] = periodMonth.split("-").map(Number);
+  const [py, pm] = yearMonthNumbers(periodMonth, "priorMonthYm");
   if (pm === 1) return `${py - 1}-12`;
   return `${py}-${String(pm - 1).padStart(2, "0")}`;
 }

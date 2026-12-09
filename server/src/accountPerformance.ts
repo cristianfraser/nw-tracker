@@ -22,7 +22,6 @@ import {
 import { ccFinancingCostBetweenInUnit } from "./ccFinancingCostDaily.js";
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
 import { db } from "./db.js";
-export { loadBookValuationsAsc } from "./bookValuations.js";
 import { storedPairRatesOnOrBefore } from "./rates.js";
 import { accountValueAt, accountValueInUnitFromClp as accountValueClpToUnitAt } from "./accountValue.js";
 import { clpToUnitAt } from "./valueConvert.js";
@@ -42,7 +41,6 @@ import {
   monthEndMarkClpForAccount,
   priorCalendarMonthKey,
   priorCalendarMonthKeyFromToday,
-  type MonthEndCloseForAccountOpts,
 } from "./accountPeriodMarks.js";
 export type { AccountMonthlyPerformanceRow } from "./accountPerformanceTypes.js";
 import type { AccountMonthlyPerformanceRow } from "./accountPerformanceTypes.js";
@@ -114,8 +112,7 @@ export function monthEndCloseForAccountInUnit(
   bucketSlug: string,
   monthlyRows: readonly AccountMonthlyPerformanceRow[],
   monthKey: string,
-  unit: TsUnit,
-  opts?: MonthEndCloseForAccountOpts
+  unit: TsUnit
 ): number | null {
   const markClp = monthEndMarkClpForAccount(accountId, monthKey);
   if (markClp == null) return monthEndCloseFromPerfRows(monthlyRows, monthKey);
@@ -163,8 +160,7 @@ function calendarReanchorStep(
             opts.bucketSlug,
             before,
             priorMk,
-            opts.unit,
-            { import_key: opts.import_key, name: opts.name }
+            opts.unit
           )
         : null;
     const closeFromMark = monthEndCloseForAccountInUnit(
@@ -172,8 +168,7 @@ function calendarReanchorStep(
       opts.bucketSlug,
       before,
       mk,
-      opts.unit,
-      { import_key: opts.import_key, name: opts.name }
+      opts.unit
     );
     const close = closeFromMark ?? row.closing_value;
     let netFlow = row.net_capital_flow;
@@ -257,8 +252,7 @@ export type LivePerfClose = { value_clp: number; as_of_date: string };
 
 /** The current month's live close: the account's one today value (`accountTodayValue`). */
 export function livePerfCloseForCurrentMonth(
-  accountId: number,
-  categorySlug: string
+  accountId: number
 ): LivePerfClose | null {
   const live = accountTodayValue(accountId);
   if (live?.value_clp != null && Number.isFinite(live.value_clp)) return live;
@@ -284,24 +278,19 @@ export function patchOrInsertLiveCurrentMonthPerfRows(
   const priorMk = priorCalendarMonthKeyFromToday(today);
   const meta = accountMetaForLivePerfClose(accountId);
   const bucketKind = accountBucketKindSlug(categorySlug || meta?.bucket_slug || "");
-  const markOpts: MonthEndCloseForAccountOpts = {
-    import_key: meta?.import_key ?? null,
-    name: meta?.name ?? null,
-  };
   const priorClose = monthEndCloseForAccountInUnit(
     accountId,
     categorySlug || meta?.bucket_slug || "",
     sortedAsc,
     priorMk,
-    unit,
-    markOpts
+    unit
   );
   if (priorClose == null || !Number.isFinite(priorClose)) return sortedAsc;
 
   const idx = sortedAsc.findIndex((r) => monthKeyFromYmd(r.as_of_date) === curMk);
   const row = idx >= 0 ? sortedAsc[idx]! : null;
 
-  const resolved = resolveLive?.() ?? livePerfCloseForCurrentMonth(accountId, categorySlug);
+  const resolved = resolveLive?.() ?? livePerfCloseForCurrentMonth(accountId);
   const liveClose: LivePerfClose | null =
     typeof resolved === "number"
       ? { value_clp: resolved, as_of_date: today }

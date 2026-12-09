@@ -11,8 +11,6 @@
 import type { BrokerMovement } from "nw-tracker-contracts";
 import { fintualGql, fintualSessionCookie } from "./gql.js";
 
-export { FINTUAL_GQL_URL } from "./gql.js";
-
 const OPERATION = "NwTrackerWalletCashInterests";
 const QUERY =
   `query ${OPERATION}($limit: Int!, $offset: Int!) {` +

@@ -194,7 +194,7 @@ export function listingStatements(
   skipped_cuota_billing: CcImportFlowItem[];
   skipped_saldo_inicial: CcImportFlowItem[];
 } {
-  const openBillingMonth = targetBillingMonthForManualImports(accountId, cardLast4);
+  const openBillingMonth = targetBillingMonthForManualImports(accountId);
   const statementsOnFile = listCcStatementsForAccount(accountId);
   /**
    * One open-period bucket per billing month and line currency (append on re-import via

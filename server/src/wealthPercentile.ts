@@ -40,8 +40,6 @@ import {
   minWealthDistributionYear,
   wealthDistributionRecordFor,
   type LognormalParams,
-  type WealthCountry,
-  type WealthMode,
 } from "./wealthDistributions.js";
 
 /** Max staleness of the fx row behind an as-of date (year-end lookbacks span holidays). */
@@ -309,4 +307,3 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
   };
 }
 
-export type { WealthCountry, WealthMode };

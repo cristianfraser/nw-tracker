@@ -101,7 +101,7 @@ function measureEdges(board: HTMLElement, labelLines: (label: string) => number)
 /** «Show descriptions» is on: every part prints its description inline. */
 const ShowDescriptionsContext = createContext(false);
 
-const TONE_CLASS: Record<Tone, string> = {
+const TONE_CLASS: Record<Tone, string | undefined> = {
   personal: styles.tonePersonal,
   market: styles.toneMarket,
   server: styles.toneServer,

@@ -51,7 +51,8 @@ function toMapNode(dto: NavValueMapNodeDto, unit: Unit, depth = 0): MapNode | nu
 
 /**
  * Keys the server puts on value-map nodes (`navValueMap.ts`), listed so the i18n dead-key check
- * sees them: «Otros», a proxied fund's non-ETF sleeve.
+ * sees them: «Otros», a proxied fund's non-ETF sleeve. Nothing imports it: the check reads the text.
+ * @public
  */
 export const SERVER_VALUE_MAP_LABEL_KEYS = ["valueMap.otherSleeve"] as const;
 

@@ -31,6 +31,12 @@
  *
  * 8–13. Currency hardcoding — see the block above the currency rules below (hard fails).
  *
+ * 14. No `type="number"` inputs in client/src: the browser parses those by its own locale. A
+ *     number field is a text input read through `parseNumberInput` (format.ts). A chart axis's
+ *     `type="number"` is not an input and is not flagged.
+ * 15. No package script calls `tsc` except through `scripts/tsc.mjs`: both TypeScript packages
+ *     ship a `tsc` bin, and only the wrapper picks TypeScript 7.
+ *
  * Escape hatch: append `// convention-ok: <reason>` to a line to exempt it.
  * Run: `npm run check:conventions` (root) — part of `npm run typecheck`.
  */
@@ -88,6 +94,10 @@ for (const file of walk(CLIENT_SRC)) {
 
     if (file !== FORMAT_DATE_LABEL_TS && MONTH_TABLE_ENTRY.test(line)) {
       problems.push(`${loc}: month-name table outside formatDateLabel.ts — use its helpers so the label follows the UI language`);
+    }
+
+    if (/(?<![-\w])type=\{?["']number["']\}?/.test(line) && !/<[XYZ]Axis\b/.test(line)) {
+      problems.push(`${loc}: type="number" input — the browser parses it by its own locale; use a text input read through parseNumberInput (format.ts)`);
     }
 
     if (VIEW_DIRS.some((d) => file.startsWith(d + path.sep)) && /\bis(Re)?[Ff]etching\b/.test(line)) {
@@ -330,6 +340,16 @@ if (fs.existsSync(MIGRATIONS_DIR)) {
     for (const hit of sql.matchAll(re)) {
       const line = sql.slice(0, hit.index + hit[0].length).split("\n").length;
       problems.push(`${rel}:${line}: migration-currency-check — a currency column must reference currencies(code), not CHECK (… IN ('clp' …))`);
+    }
+  }
+}
+
+// Rule 15: a package script that calls `tsc` directly (not through scripts/tsc.mjs).
+for (const rel of ["package.json", "client/package.json", "server/package.json", "ingest/package.json", "server/contracts/package.json"]) {
+  const scripts = JSON.parse(fs.readFileSync(path.join(process.cwd(), rel), "utf8")).scripts ?? {};
+  for (const [name, command] of Object.entries(scripts)) {
+    if (/(^|[\s;&|(/])tsc(\s|$)/.test(String(command).replaceAll("scripts/tsc.mjs", ""))) {
+      problems.push(`${rel}: script "${name}" calls tsc directly — use node <root>/scripts/tsc.mjs (TypeScript 7)`);
     }
   }
 }

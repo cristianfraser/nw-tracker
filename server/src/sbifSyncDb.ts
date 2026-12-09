@@ -154,7 +154,7 @@ export function maxUtmMonthParts(): { y: number; m: number } | null {
   const r = db.prepare(`SELECT MAX(date) AS d FROM utm_daily`).get() as { d: string | null };
   if (!r?.d) return null;
   const [y, mo] = r.d.split("-").map((x) => parseInt(x, 10));
-  if (!Number.isFinite(y) || !Number.isFinite(mo)) return null;
+  if (y === undefined || mo === undefined || !Number.isFinite(y) || !Number.isFinite(mo)) return null;
   return { y, m: mo };
 }
 
@@ -162,6 +162,6 @@ export function maxIpcMonthParts(): { y: number; m: number } | null {
   const r = db.prepare(`SELECT MAX(date) AS d FROM ipc_daily`).get() as { d: string | null };
   if (!r?.d) return null;
   const [y, mo] = r.d.split("-").map((x) => parseInt(x, 10));
-  if (!Number.isFinite(y) || !Number.isFinite(mo)) return null;
+  if (y === undefined || mo === undefined || !Number.isFinite(y) || !Number.isFinite(mo)) return null;
   return { y, m: mo };
 }

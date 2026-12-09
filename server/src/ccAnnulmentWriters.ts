@@ -243,14 +243,6 @@ export type StatementChargeLike = {
  * settled for another figure), or the same amount under another name. Such a line is deleted, not
  * annulled — it was never voided.
  */
-export function statementRestatesBucketLine(
-  bucket: { id: number; merchant: string | null; currency: string; amount: number | null; iso: string },
-  statementLines: readonly StatementChargeLike[]
-): boolean {
-  return statementLineRestatingBucketLine(bucket, statementLines) != null;
-}
-
-/** The first statement line that restates the bucket line ({@link statementRestatesBucketLine}), if any. */
 export function statementLineRestatingBucketLine<S extends StatementChargeLike>(
   bucket: { id: number; merchant: string | null; currency: string; amount: number | null; iso: string },
   statementLines: readonly S[]

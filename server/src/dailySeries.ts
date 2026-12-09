@@ -29,6 +29,7 @@ import { portfolioStartYmd } from "./portfolioStart.js";
 import { trailingZeroRunClipStartIndex } from "./timeseriesTailClip.js";
 import { dbInTransaction } from "./db.js";
 import { convertFlow, type CurrencyCode, type TsUnit } from "./rates.js";
+import { addAt } from "./requireAt.js";
 
 /**
  * Daily bucket series on the **calendar-day** grid: one point per Chile calendar day ending
@@ -206,7 +207,7 @@ function gridFlows(
       arr = new Array<number>(sessions.length - 1).fill(0);
       byAccount.set(accountId, arr);
     }
-    arr[row] += amt;
+    addAt(arr, row, amt, "dailySeries: per-account flow window");
   };
   const last = sessions[sessions.length - 1]!;
 
@@ -230,7 +231,7 @@ function gridFlows(
       const row = windowIndexOf(sessions, e.occurred_on);
       if (row < 0) continue;
       const amt = flowEventInUnit(e, flowUnit);
-      flows[row] += amt;
+      addAt(flows, row, amt, "dailySeries: flow window");
       addFor(id, row, amt);
     }
   }
@@ -245,7 +246,7 @@ function gridFlows(
       const row = windowIndexOf(sessions, e.occurred_on);
       if (row < 0) continue;
       const amt = e.amount;
-      liabilityFlows[row] += amt;
+      addAt(liabilityFlows, row, amt, "dailySeries: liability flow window");
       addFor(loanId, row, amt);
     }
   }
@@ -521,9 +522,9 @@ export function getBucketDailySeries(
     for (let i = 1; i < grid.length; i++) {
       const amt = unit === "uf" ? convertFlow(derived[i - 1]!, "clp", "uf", grid[i]!) : derived[i - 1]!; // convention-ok: the UF is an index of pesos: a UF frame is the peso frame converted per day
       if (amt === 0) continue;
-      liabilityFlows[i - 1] += amt;
+      addAt(liabilityFlows, i - 1, amt, "dailySeries: card liability flow window");
       const arr = flowsByAccount.get(accountId) ?? new Array<number>(grid.length - 1).fill(0);
-      arr[i - 1] += amt;
+      addAt(arr, i - 1, amt, "dailySeries: card account flow window");
       flowsByAccount.set(accountId, arr);
     }
   }

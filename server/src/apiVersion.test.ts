@@ -18,7 +18,6 @@ function run(method: string, path: string, sentVersion: string | undefined) {
       return { json: (payload: unknown) => void (body = payload) };
     },
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   apiVersionMiddleware(7)(req as any, res as any, () => void (nexted = true));
   return { nexted, statusCode, body };
 }

@@ -24,7 +24,6 @@ function runGuard(guard: RequestHandler, method: string, path: string, headers: 
       return { json: (payload: unknown) => void (body = payload) };
     },
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   guard({ method, path, headers } as any, res as any, () => void (nexted = true));
   return { nexted, statusCode, body };
 }
@@ -136,7 +135,6 @@ describe("demoReadOnlyMiddleware", () => {
         return { json: (payload: unknown) => void (body = payload) };
       },
     };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     guard({ method, path } as any, res as any, () => void (nexted = true));
     return { nexted, statusCode, body };
   }

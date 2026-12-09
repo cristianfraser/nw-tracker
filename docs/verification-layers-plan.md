@@ -1,6 +1,6 @@
 # Verification layers plan (2026-12-08)
 
-Status: plan only, nothing built. Base: `main` at `7f13ddc51`. It follows a read-only audit of
+Status: wave 1 live, wave 2 built on a branch (see each wave). Base: `main` at `7f13ddc51`. It follows a read-only audit of
 the repo against seven layers (codebase shape, static analysis, testing, formal methods,
 runtime, feedback loop, agent judgment), then a review of that audit against the code.
 
@@ -145,16 +145,19 @@ client (89) is in W2. `exactOptionalPropertyTypes` (153 on server) is left out u
 Steps 1 and 2 depend on D1: under B there is no Linux run and no workflow, and step 2 is the
 second worktree and the test run in `scripts/server-deploy.sh` plus the release check above.
 
-**Status (2026-12-08, D1 = B): built, not yet committed.** Step 1 does not apply. Step 2:
-`scripts/gate.sh` (the list, `npm run gate`), `scripts/deploy-gate.sh` (one commit, in the
+**Status (2026-12-08, D1 = B): live on the home server since 07617192.** Step 1 does not apply.
+Step 2: `scripts/gate.sh` (the list, `npm run gate`), `scripts/deploy-gate.sh` (one commit, in the
 second worktree), the gate in `scripts/server-deploy.sh` (`--retest`, `--skip-tests`), the
 home-server check in `scripts/release-demo.sh` (`RELEASE_DEMO_HOME_URL`,
 `--without-home-server`). Step 3: the client lint is a gate step; not in the pre-push hook.
 Rehearsed in a throwaway clone with a stand-in gate command (red, red again, retest, job
-running, green, a passed commit waiting while main moves; the four release refusals). Still to
-see: the whole gate passing on the home server in a clean worktree, with its time, and then
-the «red commit does not deploy, green one does» pair on the real agent. The commit that adds
-the gate is itself deployed by the old script, untested; the gate applies from the push after.
+running, green, a passed commit waiting while main moves; the four release refusals). Measured
+on the home server by hand (`scripts/deploy-gate.sh` on 07617192, clean worktree): passed in
+417 s (typecheck 27, client lint 53, contracts 8, ingest 36, Python 21, client 33, server
+238), 537 s with the first `npm ci`. The first trial found one test that failed only under
+that machine's load (a fixed 100 ms wait for a killed process, `ingest/src/runner/steps.test.ts`),
+fixed. Still to see: the «red commit does not deploy, green one does» pair on the real agent;
+the first push after 07617192 is the gate's first run there.
 
 1. **Prove the suites run on Linux** (A or C)**.** In the image (W7.3): Node 24.18.0, `npm ci`, generate the test
    database (`generate-demo-data.ts --test`: confirm it needs no network), the four Vitest
@@ -172,6 +175,34 @@ the gate is itself deployed by the old script, untested; the gate applies from t
    pre-push paragraph, and the home-server memory note.
 
 ## Wave 2 — static checks that are nearly free (layer 2)
+
+**Status (2026-12-08): built on branch `claude/verification-w2`, the gate passes there (99 s on
+the laptop); not merged.**
+
+- Item 1 done: the four workspaces share `strict`, `noUncheckedIndexedAccess`,
+  `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noUnusedLocals`
+  (measured: server 90 errors, client 96, ingest 1). Fixed by narrowing or a naming throw
+  (server `requireAt.ts`, client `paletteAt`); CSS-module class maps are typed
+  `string | undefined` where they only feed `className`. Added while here: the client's
+  `typecheck` also runs the build config (`tsconfig.build.json` has no Node types; the deploy
+  of 9dc05713 failed on exactly that and the plain typecheck could not see it).
+- Item 2 done: `knip.json` at the root (one config, a block per workspace), `npm run knip`, a
+  gate step (4 s). It started at 1 unused file, 52 exports, 22 exported types, 2 unused
+  dependencies (`zod` in ingest, `@tanstack/eslint-plugin-query` in the client); now zero.
+  Four names stay exported with `@public` and the reason. knip 6 no longer reports the inline
+  `import("./types").X` false positives; modules only tests import are still never reported.
+- Item 3 done: `eslint.config.js` in `server/` and `ingest/` with the four rules, both gate
+  steps (laptop: ingest 4 s, server 17 s). Findings were 12 unused parameters or locals, 7
+  unused `eslint-disable` comments and one non-exhaustive switch (a switch with a `default`
+  counts as exhaustive); **no floating or misused promise anywhere**.
+- Item 4 settled without code changes: the four `react-hooks` rules stay at «warn». The count
+  is 41, not 132 (set-state-in-effect 14, refs 20, preserve-manual-memoization 6, purity 1; the
+  other 86 warnings are `react-refresh/only-export-components`). Each fix changes when a
+  component renders or measures and needs a look in the browser; a rule moves to error when
+  its count reaches zero.
+- Item 5 done: `type="number"` inputs (chart axes exempt) and a package script calling `tsc`
+  outside `scripts/tsc.mjs`, both with zero hits; the `type="number"` sentence left AGENTS.md.
+- Cost on the home server: the three new steps add an estimated 1,5 min to the measured 7.
 
 1. **Server compiler flags:** `noImplicitReturns`, `noFallthroughCasesInSwitch`,
    `noImplicitOverride` (1 error), then `noUncheckedIndexedAccess` on server and client (174

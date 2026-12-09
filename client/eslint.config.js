@@ -20,8 +20,11 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
-      // react-hooks 7 flags pre-existing patterns across the app; keep them visible as warnings
-      // until fixed so `npm run lint` gates only on hard rules (e.g. the chart-layer boundary).
+      // react-hooks 7 flags existing patterns (2026-12-08: set-state-in-effect 14, refs 20,
+      // preserve-manual-memoization 6, purity 1; read in docs/react-doctor-audit-2026-12.md). Each
+      // fix changes when a component renders or measures, so it needs a look in the browser: they
+      // stay warnings, and the gate (`npm run lint -- --quiet`) fails on errors only. A rule moves
+      // to error when its count reaches zero.
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/purity': 'warn',
       'react-hooks/refs': 'warn',

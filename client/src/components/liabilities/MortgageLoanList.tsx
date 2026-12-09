@@ -76,7 +76,7 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
 }
 
 /** A figure cell of a framed row: its value line and its sub line, both blank. */
-function BlankFigure({ className }: { className: string }) {
+function BlankFigure({ className }: { className: string | undefined }) {
   return (
     <span className={cn("mono", styles.r, className)}>
       {BLANK}

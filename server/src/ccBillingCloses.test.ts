@@ -633,7 +633,7 @@ describe("credit-card close evidence", () => {
   it("keeps the hand paste in the open month whatever the lines' dates", () => {
     // Faked today is 26/09, past the announced 24/09 close: the open month is October, and a
     // paste files every line there — a line dated inside September's cycle included.
-    const openMonth = targetBillingMonthForManualImports(accountId, LAST4);
+    const openMonth = targetBillingMonthForManualImports(accountId);
     expect(openMonth).toBe("2026-10");
     const result = importCcListingLines(accountId, {
       lines: [webLine("2026-09-03", "PASTE SEPT VITEST", -10_000), webLine("2026-09-25", "PASTE OCT VITEST", -2_400)],

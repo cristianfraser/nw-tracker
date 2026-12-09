@@ -77,7 +77,6 @@ describe("demo write quota", () => {
       },
     };
     const req = { method, path: p, headers: { "user-agent": userAgent, "cf-connecting-ip": "203.0.113.9" }, ip: "" };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     guard(req as any, res as any, () => void (nexted = true));
     return { nexted, statusCode, body };
   }

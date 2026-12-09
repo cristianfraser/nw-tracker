@@ -14,7 +14,6 @@ import {
  */
 export {
   expandYearMonthsInclusive,
-  isLastCalendarDayOfMonth,
   monthEndUtcYmd,
   monthEndsBetweenInclusive,
   monthKeyFromYmd,

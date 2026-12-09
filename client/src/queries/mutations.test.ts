@@ -42,6 +42,16 @@ function sampleData(): FlowsExpenseLinesResponse {
   };
 }
 
+function sampleLine() {
+  return lineAt(sampleData(), 0);
+}
+
+function lineAt(data: FlowsExpenseLinesResponse | null | undefined, index: number) {
+  const line = data?.lines[index];
+  if (line === undefined) throw new Error(`expected an expense line at index ${index}`);
+  return line;
+}
+
 describe("applyCcExpenseLineCategoryPatch", () => {
   it("updates category and unique on the matching line", () => {
     const next = applyCcExpenseLineCategoryPatch(sampleData(), {
@@ -50,8 +60,8 @@ describe("applyCcExpenseLineCategoryPatch", () => {
       unique: true,
       category_slug: "food",
     });
-    expect(next?.lines[0].category_slug).toBe("food");
-    expect(next?.lines[0].category_unique).toBe(true);
+    expect(lineAt(next, 0).category_slug).toBe("food");
+    expect(lineAt(next, 0).category_unique).toBe(true);
   });
 
   it("clears category to unclassified", () => {
@@ -61,7 +71,7 @@ describe("applyCcExpenseLineCategoryPatch", () => {
       unique: false,
       clear_category: true,
     });
-    expect(next?.lines[0].category_slug).toBe("unclassified");
+    expect(lineAt(next, 0).category_slug).toBe("unclassified");
   });
 
   it("patches by category_statement_line_id anchor (installment total row)", () => {
@@ -69,7 +79,7 @@ describe("applyCcExpenseLineCategoryPatch", () => {
       ...sampleData(),
       lines: [
         {
-          ...sampleData().lines[0],
+          ...sampleLine(),
           statement_line_id: -29,
           line_role: "installment_purchase_total",
           category_statement_line_id: 501,
@@ -77,7 +87,7 @@ describe("applyCcExpenseLineCategoryPatch", () => {
           purchase_key: "installment-h:32:2025-01-01:12:TEST",
         },
         {
-          ...sampleData().lines[0],
+          ...sampleLine(),
           statement_line_id: 501,
           line_role: "installment_cuota",
           category_unique: false,
@@ -97,9 +107,9 @@ describe("applyCcExpenseLineCategoryPatch", () => {
     const data: FlowsExpenseLinesResponse = {
       ...sampleData(),
       lines: [
-        { ...sampleData().lines[0], source: "cc", statement_line_id: 999, category_unique: false },
+        { ...sampleLine(), source: "cc", statement_line_id: 999, category_unique: false },
         {
-          ...sampleData().lines[0],
+          ...sampleLine(),
           source: "checking",
           statement_line_id: 999,
           name: { kind: "text", text: "Cargo Mercado Capitales" },
@@ -121,9 +131,9 @@ describe("applyCcExpenseLineCategoryPatch", () => {
     const data: FlowsExpenseLinesResponse = {
       ...sampleData(),
       lines: [
-        { ...sampleData().lines[0], statement_line_id: 10, purchase_key: "pk-a", category_unique: false },
-        { ...sampleData().lines[0], statement_line_id: 11, purchase_key: "pk-a", category_unique: false },
-        { ...sampleData().lines[0], statement_line_id: 12, purchase_key: "pk-b", category_unique: false },
+        { ...sampleLine(), statement_line_id: 10, purchase_key: "pk-a", category_unique: false },
+        { ...sampleLine(), statement_line_id: 11, purchase_key: "pk-a", category_unique: false },
+        { ...sampleLine(), statement_line_id: 12, purchase_key: "pk-b", category_unique: false },
       ],
     };
     const next = applyCcExpenseLineCategoryPatchFromServer(data, {
@@ -132,9 +142,9 @@ describe("applyCcExpenseLineCategoryPatch", () => {
       category_slug: "fun",
       unique: true,
     });
-    expect(next?.lines[0].category_unique).toBe(true);
-    expect(next?.lines[0].category_slug).toBe("fun");
-    expect(next?.lines[1].category_unique).toBe(true);
-    expect(next?.lines[2].category_unique).toBe(false);
+    expect(lineAt(next, 0).category_unique).toBe(true);
+    expect(lineAt(next, 0).category_slug).toBe("fun");
+    expect(lineAt(next, 1).category_unique).toBe(true);
+    expect(lineAt(next, 2).category_unique).toBe(false);
   });
 });

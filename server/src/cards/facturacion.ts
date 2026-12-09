@@ -610,10 +610,7 @@ export function billingMonthContainingPurchase(
  * facturación the bank closed (statement or feed-observed), or the current calendar billing
  * month when already past that.
  */
-export function targetBillingMonthForManualImports(
-  accountId: number,
-  cardLast4: string
-): string {
+export function targetBillingMonthForManualImports(accountId: number): string {
   const todayIso = chileCalendarTodayYmd();
   const currentBm =
     billingMonthForStatementDate(todayIso) ??
@@ -662,7 +659,7 @@ export function cardLast4ForCreditCardAccount(accountId: number): string | null 
 export function billingMonthForManualLedgerPurchase(accountId: number): string | null {
   const cardLast4 = cardLast4ForCreditCardAccount(accountId);
   if (!cardLast4) return null;
-  return targetBillingMonthForManualImports(accountId, cardLast4);
+  return targetBillingMonthForManualImports(accountId);
 }
 
 /**

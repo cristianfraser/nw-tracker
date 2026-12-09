@@ -51,11 +51,6 @@ export function latestAfpUnoFundUnitRowOnOrBeforeForDisplay(
   return r ? { day: r.day, unit_value: r.unit_value } : null;
 }
 
-
-export function latestFundUnitClpOnOrBefore(seriesKey: string, asOfYmd: string): number | null {
-  return latestFundUnitRowOnOrBefore(seriesKey, asOfYmd)?.unit_value ?? null;
-}
-
 /**
  * Spot valuation at an explicit valor cuota (the display series' value shown on the day).
  */

@@ -36,12 +36,12 @@ vi.mock("./fxLive.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./fxLive.js")>();
   return {
     ...actual,
-    fetchYahooLiveUsdClpPerUsd: vi.fn(async (now?: Date) => ({
+    fetchYahooLiveUsdClpPerUsd: vi.fn(async () => ({
       clp_per_usd: 950,
       session_ymd: "2026-05-19",
       previous_clp_per_usd: 945,
     })),
-    fetchYahooLivePairRate: vi.fn(async (_pair: unknown, now?: Date) => ({
+    fetchYahooLivePairRate: vi.fn(async () => ({
       rate: 1.1,
       session_ymd: "2026-05-19",
       previous_rate: 1.09,

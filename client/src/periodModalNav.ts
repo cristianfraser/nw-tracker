@@ -17,8 +17,8 @@ export function adjacentPeriodRows<T>(
   const idx = sorted.findIndex((r) => keyOf(r) === selectedKey);
   if (idx < 0) return { older: null, newer: null };
   return {
-    older: idx + 1 < sorted.length ? sorted[idx + 1] : null,
-    newer: idx > 0 ? sorted[idx - 1] : null,
+    older: sorted[idx + 1] ?? null,
+    newer: idx > 0 ? sorted[idx - 1] ?? null : null,
   };
 }
 

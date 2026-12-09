@@ -144,8 +144,6 @@ import { DJ1922_ART107_DIFFERENCE } from "./sources.js";
 import type { F22Codes, F22Draft, F22DraftBase, F22DraftOptions } from "./types.js";
 import { f22NonresidentPartOf, f22Year } from "./year.js";
 
-export { FOREIGN_FX_DEFAULT_PURCHASE_COST, FOREIGN_FX_DEFAULT_POSTURE, FOREIGN_FX_DEFAULT_ROUTE } from "./year.js";
-
 const zeroToNull = (n: number): number | null => (n === 0 ? null : n);
 
 /**

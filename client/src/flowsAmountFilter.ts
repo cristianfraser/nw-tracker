@@ -11,7 +11,8 @@ const CURRENCY_PREFIX = /^(?:US\$|\$) ?(?=[\d.,])/;
 function tableAmountNumber(text: string): string | null {
   const parenthesized = /^\((.*)\)$/.exec(text);
   const negative = parenthesized != null || text.startsWith("-");
-  const body = parenthesized ? parenthesized[1] : negative ? text.slice(1) : text;
+  const inner = parenthesized?.[1];
+  const body = inner !== undefined ? inner : negative ? text.slice(1) : text;
   const prefix = CURRENCY_PREFIX.exec(body);
   return prefix ? `${negative ? "-" : ""}${body.slice(prefix[0].length)}` : null;
 }

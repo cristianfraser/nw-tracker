@@ -6,14 +6,13 @@ import { buildDashboardPagePayload } from "./dashboardPagePayload.js";
 import { withPortfolioGroupIndex } from "./portfolioGroupTree.js";
 import { getDashboardValuationTimeseries, type TsUnit } from "./valuationTimeseries.js";
 import { attachNetWorthAth } from "./netWorthAllTimeHigh.js";
-import { buildFxCoverageWithConversionWarnings, type FxCoverage } from "./fxCoverage.js";
+import { buildFxCoverageWithConversionWarnings } from "./fxCoverage.js";
 import { clearFxConversionWarnings } from "./fxConversionWarnings.js";
 import { timeHeavy, timeHeavyAsync, HeavyWork } from "./heavyWork.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
 import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 
-export type { FxCoverage };
 
 
 export type DashboardPageBundle = Awaited<ReturnType<typeof buildDashboardPageBundleInner>>;

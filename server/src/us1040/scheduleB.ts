@@ -17,7 +17,7 @@
  * return).
  */
 
-/** The qualified-dividend holding-period test is not applied (no ex-dividend dates on file). */
+/** The qualified-dividend holding-period test is not applied (no ex-dividend dates on file). Stated as a named reading; nothing imports it. @public */
 export const SCHEDULE_B_HOLDING_PERIOD_TESTED = false;
 
 export type ScheduleBInterestItem = { payer: string; date: string; movementId: number; usd: number };

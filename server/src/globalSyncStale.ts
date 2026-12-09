@@ -84,7 +84,6 @@ import { GLOBAL_SYNC_SOURCES, isGlobalSyncSource, type GlobalSyncSource } from "
 import { rnCompositionCurrentSlotKey } from "./rnCompositionSlots.js";
 
 export {
-  GLOBAL_SYNC_SOURCES,
   isGlobalSyncSource,
   type GlobalSyncSource,
 } from "./syncSourceIds.js";

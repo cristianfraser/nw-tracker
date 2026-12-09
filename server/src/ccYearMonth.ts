@@ -3,4 +3,4 @@
  * importers other untangle streams own (payrollWorkEarningsLinking, one server/script). New code
  * imports from `nw-tracker-contracts`.
  */
-export { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
+export { addCalendarMonths } from "nw-tracker-contracts";

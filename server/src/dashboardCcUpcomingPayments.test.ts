@@ -1,3 +1,4 @@
+import { requireAt } from "./requireAt.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
@@ -115,7 +116,7 @@ describe("upcoming card payments", () => {
       live
     );
     expect(rows.map((r) => r.billing_month)).toEqual(["2026-11"]);
-    expect(rows[0].amount).toBe(400_000 + 57_500);
+    expect(requireAt(rows, 0, "upcoming payment row").amount).toBe(400_000 + 57_500);
   });
 
   it("carries an overpayment into the open facturación, same currency", () => {

@@ -24,7 +24,7 @@ import {
   type HolidayCalendarsPayload,
 } from "nw-tracker-contracts";
 import { log } from "../log.js";
-import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
+import { resolveCfraserDir } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";

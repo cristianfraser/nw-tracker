@@ -723,7 +723,6 @@ function pendingNativeByMonth(pendingByMonth: ReadonlyMap<string, ReadonlyMap<st
 }
 
 export type { CcStatementSlotByCurrency } from "./ccBillingStatementSlots.js";
-export { statementSlotsByBillingMonth } from "./ccBillingStatementSlots.js";
 
 /**
  * What a slot's statements billed, per stream: one entry per statement of the slot (the card's

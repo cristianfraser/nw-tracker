@@ -226,9 +226,8 @@ export function importFintualCertificado(
     const matchFlowFor = (accountId: number, ymd: string, signedClp: number): number | null => {
       let best: number | null = null;
       let bestDist = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < flows.length; i++) {
+      for (const [i, f] of flows.entries()) {
         if (usedFlow.has(i)) continue;
-        const f = flows[i];
         if (f.accountId !== accountId || f.signedClp !== signedClp) continue;
         const d = dayDistance(f.ymd, ymd);
         if (d > CERT_MATCH_WINDOW_DAYS) continue;
@@ -267,9 +266,8 @@ export function importFintualCertificado(
     }
 
     const dbOnly: FintualCertImportResult["dbOnly"] = [];
-    for (let i = 0; i < flows.length; i++) {
+    for (const [i, f] of flows.entries()) {
       if (usedFlow.has(i)) continue;
-      const f = flows[i];
       dbOnly.push({
         importNote: noteByAccount.get(f.accountId) ?? String(f.accountId),
         ymd: f.ymd,

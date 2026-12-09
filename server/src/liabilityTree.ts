@@ -265,6 +265,4 @@ export function getLiabilitiesNavChildren(options: LiabilityTreeOptions = {}): N
 export {
   creditCardLiabilityLinkRowsForCashCard,
   linkedCreditCardClpForCashCardAsOf,
-  linkedCreditCardClpForCashCardByDates,
-  type CreditCardCashLinkRow,
 } from "./linkedCreditCards.js";

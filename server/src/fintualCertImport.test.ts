@@ -1,3 +1,4 @@
+import { requireAt } from "./requireAt.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { rolledBack } from "./ingestReceiver.js";
 import type { FundTransaction } from "nw-tracker-contracts";
@@ -76,14 +77,14 @@ describe("importFintualCertificado", () => {
       .prepare("SELECT flow_kind, note FROM movements WHERE account_id = ?")
       .all(certAccountId("import:fintual|cert|key=reserva2")!) as { flow_kind: string | null; note: string }[];
     expect(reservaRows).toHaveLength(1);
-    expect(reservaRows[0].flow_kind).toBeNull();
-    expect(reservaRows[0].note).not.toContain("flow_kind=");
+    expect(requireAt(reservaRows, 0, "reserva row").flow_kind).toBeNull();
+    expect(requireAt(reservaRows, 0, "reserva row").note).not.toContain("flow_kind=");
 
     const apvRows = db
       .prepare("SELECT flow_kind FROM movements WHERE account_id = ?")
       .all(certAccountId("import:fintual|cert|key=apv_a")!) as { flow_kind: string | null }[];
     expect(apvRows).toHaveLength(1);
-    expect(apvRows[0].flow_kind).toBe("state_bonus");
+    expect(requireAt(apvRows, 0, "apv row").flow_kind).toBe("state_bonus");
   });
 
   it("is idempotent and non-destructive: re-apply matches existing, adds nothing, deletes nothing", () => {
@@ -104,7 +105,7 @@ describe("importFintualCertificado", () => {
     const rows = db.prepare("SELECT id FROM movements WHERE account_id = ?").all(reservaId) as { id: number }[];
     // Same single row, same id — nothing deleted or re-inserted.
     expect(rows).toHaveLength(1);
-    expect(rows[0].id).toBe(firstId);
+    expect(requireAt(rows, 0, "row").id).toBe(firstId);
   });
 
   it("matches mirror-merge/manual transfer legs (outflow-day skew) so covered flows are not re-added", () => {

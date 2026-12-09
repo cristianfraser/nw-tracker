@@ -1,3 +1,4 @@
+import { yearMonthNumbers } from "./requireAt.js";
 import { describe, expect, it } from "vitest";
 import {
   computePeriodReturns,
@@ -12,14 +13,14 @@ import {
 
 /** Month-end row for `YYYY-MM`. */
 function row(monthKey: string, pct: number | null, nominal: number | null): PeriodReturnInputRow {
-  const [y, m] = monthKey.split("-").map(Number);
+  const [y, m] = yearMonthNumbers(monthKey, "periodReturns.test row");
   const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   return { as_of_date: lastDay, pct_month: pct, nominal_pl: nominal };
 }
 
 /** Consecutive month-end rows starting at `startKey` (asc), one per pct value. */
 function series(startKey: string, pcts: (number | null)[]): PeriodReturnInputRow[] {
-  let [y, m] = startKey.split("-").map(Number);
+  let [y, m] = yearMonthNumbers(startKey, "periodReturns.test series");
   return pcts.map((p) => {
     const mk = `${y}-${String(m).padStart(2, "0")}`;
     m += 1;

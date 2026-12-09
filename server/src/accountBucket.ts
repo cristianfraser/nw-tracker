@@ -38,6 +38,3 @@ export function accountIsMonthPrecisionDated(accountId: number): boolean {
   const kind = accountKindSlugForAccountId(accountId);
   return kind != null && MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(kind);
 }
-
-/** Top-level NW bucket for an account (portfolio group, then asset placement). */
-export { dashboardBucketSlugForAccountId } from "./portfolioGroupTree.js";

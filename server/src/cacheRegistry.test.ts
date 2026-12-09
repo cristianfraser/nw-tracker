@@ -12,6 +12,7 @@ import {
   cacheKeyGroupClosingByDate,
   cacheKeyGroupConsolidatedMonthly,
   familyReadsTable,
+  type CacheFamily,
   type CacheFamilyName,
 } from "./cacheFamilies.js";
 import {
@@ -68,17 +69,29 @@ const SAMPLE_KEYS: Record<CacheFamilyName, string> = {
 
 const FAMILY_NAMES = Object.keys(CACHE_FAMILIES) as CacheFamilyName[];
 
+function sampleKey(name: CacheFamilyName): string {
+  const key = SAMPLE_KEYS[name];
+  if (key === undefined) throw new Error(`cacheRegistry.test: no sample key for family ${name}`);
+  return key;
+}
+
+function familyOf(name: CacheFamilyName): CacheFamily {
+  const family = CACHE_FAMILIES[name];
+  if (family === undefined) throw new Error(`cacheRegistry.test: no family ${name}`);
+  return family;
+}
+
 function seedEveryFamily(): void {
-  for (const name of FAMILY_NAMES) getAggregationCached(SAMPLE_KEYS[name], () => ({ family: name }));
+  for (const name of FAMILY_NAMES) getAggregationCached(sampleKey(name), () => ({ family: name }));
 }
 
 /** The families whose sample entry is gone. */
 function droppedFamilies(): CacheFamilyName[] {
-  return FAMILY_NAMES.filter((name) => !aggregationCacheHasForTest(SAMPLE_KEYS[name])).sort();
+  return FAMILY_NAMES.filter((name) => !aggregationCacheHasForTest(sampleKey(name))).sort();
 }
 
-const VALUATION = FAMILY_NAMES.filter((n) => CACHE_FAMILIES[n].reads === "valuation");
-const ANY = FAMILY_NAMES.filter((n) => CACHE_FAMILIES[n].reads === "any");
+const VALUATION = FAMILY_NAMES.filter((n) => familyOf(n).reads === "valuation");
+const ANY = FAMILY_NAMES.filter((n) => familyOf(n).reads === "any");
 
 function tableNames(): string[] {
   return (
@@ -104,7 +117,7 @@ describe("cache registry", () => {
   });
 
   it("every key belongs to a family, the longest prefix winning", () => {
-    for (const name of FAMILY_NAMES) expect(cacheFamilyOfKeyForTest(SAMPLE_KEYS[name])).toBe(name);
+    for (const name of FAMILY_NAMES) expect(cacheFamilyOfKeyForTest(sampleKey(name))).toBe(name);
     expect(() => getAggregationCached("nobody|x", () => 1)).toThrow(/no registered family/);
   });
 
@@ -127,8 +140,8 @@ describe("cache registry", () => {
   it("a mark write naming an account drops every global family and only that account's scoped entries", () => {
     seedEveryFamily();
     const other = (k: string) => k.replace("|1", "|2");
-    for (const name of FAMILY_NAMES.filter((n) => CACHE_FAMILIES[n].accountScoped)) {
-      getAggregationCached(other(SAMPLE_KEYS[name]), () => ({ other: true }));
+    for (const name of FAMILY_NAMES.filter((n) => familyOf(n).accountScoped)) {
+      getAggregationCached(other(sampleKey(name)), () => ({ other: true }));
     }
     const account = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`).get() as { id: number };
     expect(account.id).toBe(1);
@@ -136,8 +149,8 @@ describe("cache registry", () => {
     try {
       // Bug 5 (docs/untangle-plan.md): the monthly families drop on a mark change too.
       expect(droppedFamilies()).toEqual([...FAMILY_NAMES].sort());
-      for (const name of FAMILY_NAMES.filter((n) => CACHE_FAMILIES[n].accountScoped)) {
-        expect(aggregationCacheHasForTest(other(SAMPLE_KEYS[name])), name).toBe(true);
+      for (const name of FAMILY_NAMES.filter((n) => familyOf(n).accountScoped)) {
+        expect(aggregationCacheHasForTest(other(sampleKey(name))), name).toBe(true);
       }
     } finally {
       db.prepare(`DELETE FROM valuations WHERE account_id = 1 AND as_of_date = '1999-01-31'`).run();
@@ -155,7 +168,7 @@ describe("cache registry", () => {
   });
 
   it("a market row drops a family that declares its market reads only when it reads that table", () => {
-    const readers = (table: string) => FAMILY_NAMES.filter((n) => familyReadsTable(CACHE_FAMILIES[n], table)).sort();
+    const readers = (table: string) => FAMILY_NAMES.filter((n) => familyReadsTable(familyOf(n), table)).sort();
     expect(readers("equity_daily")).not.toContain("flows_inputs");
     expect(readers("fx_daily")).toContain("flows_inputs");
     const held = (
@@ -165,7 +178,7 @@ describe("cache registry", () => {
     // A close of a held ticker: a mark row naming its holders.
     db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '1900-01-02', 1, 'usd')`).run(held);
     try {
-      const global = (names: CacheFamilyName[]) => names.filter((n) => !CACHE_FAMILIES[n].accountScoped);
+      const global = (names: CacheFamilyName[]) => names.filter((n) => !familyOf(n).accountScoped);
       expect(global(droppedFamilies())).toEqual(global(FAMILY_NAMES.filter((n) => n !== "flows_inputs")).sort());
       seedEveryFamily();
       db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES ('1900-01-02', 1)`).run();
@@ -243,7 +256,7 @@ describe("cache registry", () => {
       setAggregationInvalidationListener(null);
     }
     expect(notified).toBe(1);
-    expect(droppedFamilies()).toEqual(FAMILY_NAMES.filter((n) => CACHE_FAMILIES[n].historicalMarket).sort());
+    expect(droppedFamilies()).toEqual(FAMILY_NAMES.filter((n) => familyOf(n).historicalMarket).sort());
     // The card billing detail stays (cards do not read market quotes).
     expect(aggregationCacheHasForTest(cacheKeyCcBillingDetail(1))).toBe(true);
   });
@@ -251,7 +264,7 @@ describe("cache registry", () => {
   it("an unscoped live tick drops the live-affected families and keeps the history tier", () => {
     seedEveryFamily();
     invalidateMarketDataAggregations("live_tail");
-    expect(droppedFamilies()).toEqual(FAMILY_NAMES.filter((n) => CACHE_FAMILIES[n].liveTick === "affected").sort());
+    expect(droppedFamilies()).toEqual(FAMILY_NAMES.filter((n) => familyOf(n).liveTick === "affected").sort());
     expect(aggregationCacheHasForTest("hist.vitest")).toBe(true);
   });
 

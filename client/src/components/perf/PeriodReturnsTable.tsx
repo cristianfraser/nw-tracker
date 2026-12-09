@@ -150,7 +150,7 @@ function GapBars({
   const scale = Math.min(neg > 0 ? z / neg : Infinity, pos > 0 ? (1 - z) / pos : Infinity);
   const split = z > 0;
   const zero = z * 100;
-  const bar = (v: number | null, className: string) => {
+  const bar = (v: number | null, className: string | undefined) => {
     let fill: CSSProperties | null = null;
     if (v != null && v !== 0 && Number.isFinite(scale)) {
       const w = Math.abs(v) * scale * 100;

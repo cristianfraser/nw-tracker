@@ -1,3 +1,4 @@
+import { requireAt } from "./requireAt.js";
 import { fixtureMovement } from "./test/flowFixtures.js";
 import { describe, expect, it } from "vitest";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
@@ -74,7 +75,7 @@ describe("ccExpensePurchaseNotes", () => {
       origin_card_last4: null,
       primary_card_last4: null,
     };
-    const [enriched] = enrichFlowLinesWithPurchaseNotes([draft], notes);
+    const enriched = requireAt(enrichFlowLinesWithPurchaseNotes([draft], notes), 0, "enriched line");
     expect(enriched.purchase_key).toBe(purchaseKey);
     expect(enriched.purchase_notes).toBe("test note");
   });

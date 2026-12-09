@@ -25,11 +25,6 @@ export const FLOW_PART_KINDS = {
 
 export type FlowPartKind = keyof typeof FLOW_PART_KINDS;
 
-/** SQL list of the kinds, for a CHECK constraint. */
-export const FLOW_PART_KINDS_SQL = Object.keys(FLOW_PART_KINDS)
-  .map((k) => `'${k}'`)
-  .join(", ");
-
 /**
  * The kinds a loan payment's flow carries. Principal and extra principal are internal (into the
  * property); interest and the insurances are spending; the prepayment charge is a cost.

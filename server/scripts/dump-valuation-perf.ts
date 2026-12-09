@@ -28,7 +28,7 @@ class PinnedDate extends RealDate {
     if (a.length === 0) super(RealDate.now() + offset);
     else super(...(a as [string]));
   }
-  static now(): number {
+  static override now(): number {
     return RealDate.now() + offset;
   }
 }

@@ -32,7 +32,6 @@ import { jobById } from "../jobQueue.js";
 
 export interface IngestRoutesOptions {
   kinds?: readonly IngestKindDefinition[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   handlers?: Readonly<Record<string, IngestHandler<any>>>;
   auth?: IngestAuthConfig;
 }
@@ -66,7 +65,6 @@ function requestJobId(req: express.Request, res: express.Response): number | nul
 
 export function registerIngestRoutes(app: express.Express, options: IngestRoutesOptions = {}): void {
   const kinds = options.kinds ?? INGEST_KINDS;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handlers: Readonly<Record<string, IngestHandler<any>>> = options.handlers ?? INGEST_HANDLERS;
   assertUniqueIngestKinds(kinds);
   for (const k of kinds) {

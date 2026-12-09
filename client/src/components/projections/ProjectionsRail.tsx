@@ -12,7 +12,7 @@ const BLANK = "\u00a0";
 
 type Composition = NonNullable<ProjectionsGlance["composition"]>;
 
-const SEGMENT_CLASS: Record<Composition["segments"][number]["kind"], string> = {
+const SEGMENT_CLASS: Record<Composition["segments"][number]["kind"], string | undefined> = {
   today: glance.seg_deposited,
   contributions: styles.segContributions,
   growth: glance.seg_price,

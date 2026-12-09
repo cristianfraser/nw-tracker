@@ -15,7 +15,6 @@ export {
   foreignCashCurrencyOf,
   isForeignCashAccount,
   isForeignCashAccountIn,
-  isForeignCashKindSlug,
 } from "./cashCurrency.js";
 
 /** The account's foreign currency; throws when it is not a foreign cash ledger. */

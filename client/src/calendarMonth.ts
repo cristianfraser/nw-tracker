@@ -22,10 +22,6 @@ export function monthEndUtcYmd(monthKey: string): string {
   return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
 }
 
-export function ymCompare(a: string, b: string): number {
-  return a.localeCompare(b);
-}
-
 export function addCalendarMonths(ym: string, delta: number): string {
   const m = /^(\d{4})-(\d{2})$/.exec(ym.trim());
   if (!m) return ym;

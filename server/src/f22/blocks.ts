@@ -12,7 +12,7 @@ import { foreignShareGainsForYear, type ForeignShareYearResult } from "./foreign
 import { rentalsForYear, type F22Rentals } from "./rentals.js";
 import { payrollTaxYear, type PayrollTaxYear } from "./salary.js";
 import { loadFiled } from "./sources.js";
-import { optionMovementFacts, type OptionMovementFacts } from "../taxFacts/options.js";
+import { optionMovementFacts } from "../taxFacts/options.js";
 import type { F22DividendLine } from "./types.js";
 import type { ForeignPurchaseCost, ForeignFxPosture } from "../foreignCashTaxLotEvents.js";
 import { foreignFxTaxGainsForYear, type ForeignFxDisposalLoader, type ForeignFxRoute, type ForeignFxYearTaxResult } from "./foreignFx.js";
@@ -90,4 +90,3 @@ export function assertNoOptionsInResidentWindow(incomeYear: number, window: Date
   }
 }
 
-export type { OptionMovementFacts };

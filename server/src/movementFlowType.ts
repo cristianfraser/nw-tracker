@@ -145,6 +145,27 @@ export function movementFlowTypeLabel(flowType: MovementFlowType, currencies: Mo
       }
       return `Compra ${currencyCode(currencies.counter_currency)} / Venta ${own}`;
     }
+    case "other":
+    case "stock_buy":
+    case "stock_sell":
+    case "dividend_payout":
+    case "stock_split":
+    case "option_sell_open":
+    case "option_sell_close":
+    case "option_buy_open":
+    case "option_buy_close":
+    case "option_expire":
+    case "option_assign":
+    case "savings_earnings":
+    case "cash_fee":
+    case "state_bonus":
+    case "state_bonus_transfer_in":
+    case "pago_cuota_hipotecario":
+    case "prepago_parcial_hipotecario":
+    case "pago_tarjeta":
+    case "carga_tarjeta":
+    case "afp_fund_switch":
+      break;
   }
   if (isBrokerageFlowKind(flowType)) {
     return BROKERAGE_FLOW_KIND_LABELS[flowType as Exclude<typeof flowType, CurrencyNamedFlowKind>];

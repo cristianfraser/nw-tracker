@@ -107,7 +107,7 @@ function f22Facts(t: TFunction, data: TaxReturnResponse) {
  */
 function lossOffsetHint(t: TFunction, data: TaxReturnResponse, kind: "pool" | "foreign"): ReactNode {
   const o = kind === "pool" ? data.loss_offset : data.foreign_share_offset;
-  const k = (key: string) => `taxReturn.lossOffset.${kind === "foreign" ? `foreign${key[0].toUpperCase()}${key.slice(1)}` : key}`;
+  const k = (key: string) => `taxReturn.lossOffset.${kind === "foreign" ? `foreign${key.charAt(0).toUpperCase()}${key.slice(1)}` : key}`;
   const year = data.income_year;
   const tax = o.tax_effect_clp != null && o.tax_effect_clp > 0 ? formatF22Pesos(o.tax_effect_clp) : null;
   let text: string | null = null;

@@ -19,7 +19,6 @@ describe("ingestAuthMiddleware", () => {
       },
     };
     const req = { socket: { remoteAddress }, headers: { ...(authorization ? { authorization } : {}), ...extraHeaders } };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ingestAuthMiddleware(config)(req as any, res as any, () => void (nexted = true));
     return { nexted, statusCode, body };
   }

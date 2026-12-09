@@ -8,6 +8,9 @@ function monthEndSeries(fromYm: string, toYm: string): string[] {
   const out: string[] = [];
   let [y, m] = fromYm.split("-").map(Number);
   const [y1, m1] = toYm.split("-").map(Number);
+  if (y === undefined || m === undefined || y1 === undefined || m1 === undefined) {
+    throw new Error(`monthEndSeries: not year-months: ${fromYm}, ${toYm}`);
+  }
   for (let guard = 0; guard < 500; guard++) {
     const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
     out.push(`${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`);

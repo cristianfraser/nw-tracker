@@ -27,7 +27,9 @@ const SAMPLE_RUNS: [number, number][][] = [
     [77, 5],
   ],
 ];
-const SAMPLE_POINTS = SAMPLE_RUNS[0].map(([x, y]) => `${x},${y}`).join(" ");
+const [SAMPLE_RUN] = SAMPLE_RUNS;
+if (SAMPLE_RUN === undefined) throw new Error("SettingsPage: the chart style sample has no run");
+const SAMPLE_POINTS = SAMPLE_RUN.map(([x, y]) => `${x},${y}`).join(" ");
 const SAMPLE_COLOR = "#3d9cf9";
 
 /** A chart style drawn as itself: the app's line in the plain style, the style's own pen otherwise. */

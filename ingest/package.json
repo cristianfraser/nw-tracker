@@ -67,19 +67,21 @@
     "server-task": "tsx src/serverTaskMain.ts",
     "mail:pending": "tsx src/email/mailPendingMain.ts",
     "cc:manual-payment": "tsx src/ccManualPaymentMain.ts",
-    "import:cfraser-inbox": "tsx src/inbox/pipelineMain.ts"
+    "import:cfraser-inbox": "tsx src/inbox/pipelineMain.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "imapflow": "1.6.5",
     "nw-tracker-contracts": "0.1.0",
     "playwright-core": "1.64.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "4.4.3"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "eslint": "^10.6.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.62.1",
     "vitest": "^3.0.5"
   }
 }

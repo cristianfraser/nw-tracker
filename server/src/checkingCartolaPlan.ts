@@ -130,7 +130,7 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
   // row lists): its payslip and its tax settlements move to that row (`repointMovementReferences`),
   // so they do not hold it. A replaced month's cartola row has no such row: they hold it.
   const holders = (rowId: number, referencesMove: boolean): string[] =>
-    [...(input.rows.find((r) => r.id === rowId)?.named_by ?? [])].filter((t) => !referencesMove);
+    [...(input.rows.find((r) => r.id === rowId)?.named_by ?? [])].filter(() => !referencesMove);
   const consumedLegs = new Set<number>();
   const legs = input.transfer_legs.map((l) => ({ ...l }));
   const consumedMail = new Set<number>();

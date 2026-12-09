@@ -105,7 +105,7 @@ export type BucketSettlementPlan = {
   keptPrepaymentLines: number[];
   /**
    * In-cycle bucket lines deleted because a statement line carries them under another shape
-   * (`statementRestatesBucketLine`): the first such line, in `matchable` order.
+   * (`statementLineRestatingBucketLine`): the first such line, in `matchable` order.
    */
   restatedBy: { fromLineId: number; toLineId: number }[];
   /** The statement lines no bucket line took, as the annulment matchers read them. */

@@ -10,6 +10,7 @@ import { isWeekendYmd } from "./marketHolidays.js";
 import { nyseWallClock, nyseYmdFromUnix } from "./nyseSession.js";
 import { isNyseTradingDay } from "./marketHolidays.js";
 import { londonYmdFromUnix } from "./londonSession.js";
+import { yearMonthNumbers } from "./requireAt.js";
 
 export type EodCloseSeries = { dates: string[]; closes: number[] };
 
@@ -169,8 +170,8 @@ function nyseBarStampError(symbol: string, sec: number): string | null {
 
 /** Unix `period1` / `period2` for Yahoo chart (seconds), padded around [firstMk, lastMk]. */
 export function yahooChartPeriodSeconds(firstMk: string, lastMk: string): { period1: number; period2: number } {
-  const [y1, m1] = firstMk.split("-").map(Number);
-  const [y2, m2] = lastMk.split("-").map(Number);
+  const [y1, m1] = yearMonthNumbers(firstMk, "yahooChartPeriodSeconds");
+  const [y2, m2] = yearMonthNumbers(lastMk, "yahooChartPeriodSeconds");
   const p1 = Math.floor((Date.UTC(y1, m1 - 1, 1) - 14 * 864e5) / 1000);
   const lastEndUtc = Date.UTC(y2, m2, 0);
   const p2 = Math.floor((lastEndUtc + 5 * 864e5) / 1000);

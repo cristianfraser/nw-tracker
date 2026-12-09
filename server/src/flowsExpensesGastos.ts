@@ -29,15 +29,11 @@ import type {
 } from "./expenseLineTypes.js";
 import {
   countsTowardGastosMes,
-  expenseLineSignedValue,
   isGastosRefundLine,
-  type GastosMesLine,
-  type SignedExpenseLine,
 } from "./gastosMesCounting.js";
 
 export { splittableMortgageLinkOf };
-export { countsTowardGastosMes, expenseLineSignedValue, isGastosRefundLine };
-export type { GastosMesLine, SignedExpenseLine };
+export { countsTowardGastosMes, isGastosRefundLine };
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 import { lineValueIn } from "./lineMoney.js";

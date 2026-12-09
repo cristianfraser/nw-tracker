@@ -8,7 +8,7 @@
     "dev:host": "vite --host",
     "build": "node ../scripts/tsc.mjs -p tsconfig.build.json && vite build",
     "preview": "vite preview",
-    "typecheck": "node ../scripts/tsc.mjs --noEmit",
+    "typecheck": "node ../scripts/tsc.mjs --noEmit && node ../scripts/tsc.mjs -p tsconfig.build.json",
     "i18n:generate": "node scripts/i18n-generate.mjs",
     "test": "node ../scripts/run-parallel.mjs \"typecheck=npm run typecheck\" \"vitest=npm run test:vitest\"",
     "test:vitest": "vitest run",
@@ -37,7 +37,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@tanstack/eslint-plugin-query": "^5.100.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.3.4",

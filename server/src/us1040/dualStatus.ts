@@ -26,7 +26,7 @@
  */
 import type { YearResidency } from "../taxResidency.js";
 
-/** The 1040 line the nonresident statement's tax is added to (reading not quoted in the sources read; alternative: Schedule 2). */
+/** The 1040 line the nonresident statement's tax is added to (reading not quoted in the sources read; alternative: Schedule 2). Stated as a named reading; nothing imports it. @public */
 export const DUAL_STATUS_STATEMENT_TAX_LINE = "16";
 
 export type UsResidencyKind = "full" | "dual_status" | "nonresident" | "undeclared";

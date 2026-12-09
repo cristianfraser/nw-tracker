@@ -1,3 +1,4 @@
+import { requireAt } from "./requireAt.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
@@ -92,9 +93,10 @@ describe("convertStatementLineToInstallmentPurchase", () => {
       )
       .all(accountId) as { id: number; total_amount: number }[];
     expect(purchases).toHaveLength(1);
-    expect(purchases[0].total_amount).toBe(1_267_034);
+    const purchase = requireAt(purchases, 0, "converted plan");
+    expect(purchase.total_amount).toBe(1_267_034);
     // The plan knows its line by the line on its flow.
-    expect(sourceLinesOfPlans(accountId).get(purchases[0].id)).toBe(lineA);
+    expect(sourceLinesOfPlans(accountId).get(purchase.id)).toBe(lineA);
 
     // The expense is the plan's: the converted line lists as its plan's «Total» row, not a one-shot.
     const lines = buildCcExpenseLines([accountId]);

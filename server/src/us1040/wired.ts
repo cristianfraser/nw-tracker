@@ -199,7 +199,9 @@ export function optionRowsForWindow(window: DateWindow, taxYear: number): { lots
  * How an accrued foreign tax becomes dollars: the average rate of the year it relates to (Pub. 514
  * «Exception», §986(a)(1): paid within 24 months of the year's end, the currency not inflationary —
  * the F22's April payment always is). The alternative, `payment_day_spot`, is the rule when either
- * condition fails (or under the paid method); not built.
+ * condition fails (or under the paid method); not built. Stated as a named reading; nothing
+ * imports it.
+ * @public
  */
 export const FTC_ACCRUED_TAX_TRANSLATION = "yearly_average_fx_daily" as const;
 
