@@ -37,6 +37,7 @@ import {
   riskyNorrisProxyCuotaForMtm,
   shouldUseRiskyNorrisProxyMtm,
 } from "./riskyNorrisProxyMtm.js";
+import { rnOffHoursLegPrice, rnTodayOffHours } from "./rnProxyOffHours.js";
 
 export type HoldingPrice = {
   price: number;
@@ -95,14 +96,25 @@ function fundPriceAt(seriesKey: string, ymd: string, isToday: boolean, now: Date
     isRiskyNorrisProxyMtmSeries(seriesKey) &&
     !future &&
     (isToday ? shouldUseRiskyNorrisProxyMtm(seriesKey, now) : riskyNorrisProxyAppliesOnYmd(seriesKey, ymd));
+  // Today, outside the session with the off-hours setting on: the basket's off-hours trades
+  // move the held proxy or the official cuota, by the rule the position meta uses.
+  const offHours = isToday && isRiskyNorrisProxyMtmSeries(seriesKey) ? rnTodayOffHours(now, proxyApplies) : null;
+  const flags = offHours != null ? { session: offHours.legs.session, traded_at: offHours.legs.traded_at } : {};
   if (proxyApplies) {
     // The basket proxy is built in pesos (the observado frame): only for a peso series.
     assertFundSeriesClp(seriesKey, "holdingPrices (Risky Norris proxy)");
-    const px = riskyNorrisProxyCuotaForMtm(seriesKey, now, isToday ? undefined : ymd);
-    return validPrice(px) ? { price: px, currency: "clp", as_of: ymd, source: "proxy" } : null;
+    const px = riskyNorrisProxyCuotaForMtm(
+      seriesKey,
+      now,
+      isToday ? undefined : ymd,
+      offHours?.kind === "proxy" ? rnOffHoursLegPrice(offHours.legs) : undefined
+    );
+    return validPrice(px) ? { price: px, currency: "clp", as_of: ymd, source: "proxy", ...flags } : null;
   }
   const fu = fundUnitRowOnOrBeforeForDisplay(seriesKey, ymd);
-  return fu && validPrice(fu.unit_value) ? { price: fu.unit_value, currency: fu.currency, as_of: fu.day } : null;
+  if (!fu || !validPrice(fu.unit_value)) return null;
+  const price = offHours?.kind === "official" ? fu.unit_value * offHours.ratio : fu.unit_value;
+  return { price, currency: fu.currency, as_of: fu.day, ...flags };
 }
 
 type OptionHolding = Extract<InstrumentHolding, { kind: "option" }>;

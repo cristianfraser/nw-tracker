@@ -43,8 +43,10 @@ import {
  *   stored row's day of a book mark, Chile today for a ledger balance).
  * - `priced_on`: the day its price was observed (`as_of_date` of a market mark, Chile today for
  *   everything else). Information only: no conversion reads it.
- * - `price_session` / `price_traded_at`: a NYSE stock priced at today's off-hours trade (the
- *   setting, docs/off-hours-prices-plan.md): its session and trade time; null otherwise.
+ * - `price_session` / `price_traded_at`: a NYSE stock priced at today's off-hours trade, or a
+ *   Risky Norris / APV fund overlaid by its basket's off-hours trades (the setting,
+ *   docs/off-hours-prices-plan.md, docs/off-hours-proxy-plan.md): the latest trade's session and
+ *   time; null otherwise.
  */
 export type AccountTodayValue = {
   value_clp: number;
@@ -117,7 +119,9 @@ function rawTodayValue(p: AccountProfile, today: string, now: Date | undefined):
     }
     case "fintual_goal": {
       const live = liveFintualCertDisplayValueClp(accountId, today, now);
-      return live ? clpRaw(live, true) : storedTodayTail(p, today);
+      return live
+        ? { ...clpRaw(live, true), price_session: live.price_session, price_traded_at: live.price_traded_at }
+        : storedTodayTail(p, today);
     }
     case "checking_ledger":
       return clpRaw(checkingMovementBalanceLive(accountId), false);
@@ -277,7 +281,15 @@ function accountTodayValueFor(
       positionMeta !== undefined ? positionMeta : getAccountPositionMeta(accountId, { asOfYmd: today, now });
     const mark = positionMarkFromMeta(accountId, meta);
     if (mark) {
-      return done({ value: mark.value_clp, currency: "clp", as_of_date: mark.as_of_date ?? today, market: true });
+      return done({
+        value: mark.value_clp,
+        currency: "clp",
+        as_of_date: mark.as_of_date ?? today,
+        market: true,
+        // A Risky Norris / APV cuota moved by the basket's off-hours trades (`rnProxyOffHours.ts`).
+        price_session: meta?.price_session,
+        price_traded_at: meta?.price_traded_at,
+      });
     }
   }
 

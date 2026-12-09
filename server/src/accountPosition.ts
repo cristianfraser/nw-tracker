@@ -47,6 +47,7 @@ import {
   riskyNorrisProxyCuotaForMtm,
   shouldUseRiskyNorrisProxyMtm,
 } from "./riskyNorrisProxyMtm.js";
+import { rnOffHoursLegPrice, rnTodayOffHours } from "./rnProxyOffHours.js";
 
 export type UnitsKind = "shares" | "coin" | "contracts";
 
@@ -110,15 +111,33 @@ function fintualCertPositionMeta(
     !goalsCuotaUnreconciled &&
     isRiskyNorrisProxyMtmSeries(seriesKey) &&
     (asOfYmd === today ? shouldUseRiskyNorrisProxyMtm(seriesKey, now) : riskyNorrisProxyAppliesOnYmd(seriesKey, asOfYmd));
+  // Today, outside the session with the off-hours setting on: the basket's off-hours trades
+  // move the held proxy or the official cuota (`rnProxyOffHours.ts`). Never on the goals NAV,
+  // which holds cash in transit that does not move with the basket.
+  const offHours =
+    asOfYmd === today && !goalsCuotaUnreconciled && isRiskyNorrisProxyMtmSeries(seriesKey)
+      ? rnTodayOffHours(now, proxyApplies)
+      : null;
   if (proxyApplies) {
-    px = riskyNorrisProxyCuotaForMtm(seriesKey, now, asOfYmd === today ? undefined : asOfYmd);
+    px = riskyNorrisProxyCuotaForMtm(
+      seriesKey,
+      now,
+      asOfYmd === today ? undefined : asOfYmd,
+      offHours?.kind === "proxy" ? rnOffHoursLegPrice(offHours.legs) : undefined
+    );
     pxDay = asOfYmd;
+  } else if (offHours?.kind === "official" && px != null) {
+    px *= offHours.ratio;
   }
   const out: AccountPositionMeta = {
     ticker: displayTicker,
     units_kind: "shares",
     units: cuotas != null && cuotas > 1e-9 ? cuotas : null,
   };
+  if (offHours != null && px != null) {
+    out.price_session = offHours.legs.session;
+    out.price_traded_at = offHours.legs.traded_at;
+  }
   // Fully withdrawn (or never funded): value = Σ cuotas × valor cuota = 0. Emit an explicit 0 mark
   // so live value / net worth don't fall back to the last stored (stale) valuation snapshot.
   if (cuotas == null || cuotas <= 1e-9) {
@@ -402,14 +421,14 @@ export function liveFintualCertDisplayValueClp(
   accountId: number,
   asOfYmd: string,
   now?: Date
-): { value_clp: number; as_of_date: string } | null {
+): { value_clp: number; as_of_date: string; price_session?: OffHoursSession; price_traded_at?: string } | null {
   const profile = accountProfile(accountId);
   const asOf = requireIsoDay(asOfYmd, "liveFintualCertDisplayValueClp");
   const meta = fintualCertPositionMeta(accountId, profile.importKey ?? "", profile.name.trim() || "Fintual", asOf, now ?? new Date());
   const clp = meta?.mark_value_clp;
   const date = meta?.mark_as_of;
   if (clp != null && Number.isFinite(clp) && date) {
-    return { value_clp: clp, as_of_date: date };
+    return { value_clp: clp, as_of_date: date, price_session: meta?.price_session, price_traded_at: meta?.price_traded_at };
   }
   return null;
 }

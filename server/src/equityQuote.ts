@@ -446,7 +446,7 @@ export function resolveEquityQuote(
   const now = opts?.now ?? new Date();
   const preferLive = opts?.preferLive ?? false;
   // A reader that shows today's price as a holding does (the watchlist, the benchmark row) takes
-  // the off-hours trade when the setting picks it; the Risky Norris proxy stays on official closes.
+  // the off-hours trade when the setting picks it; the Risky Norris proxy reads official closes (its off-hours overlay is `rnProxyOffHours.ts`).
   if (preferLive && opts?.offHours && asOfYmd >= equitySessionYmdForTicker(ticker, now)) {
     const offHours = equityOffHoursTodayQuote(ticker, now);
     if (offHours) return offHours;
@@ -480,6 +480,11 @@ export function resolveEquityQuote(
 /** Synchronous EOD-only close in the ticker's quote currency (historical month-ends). */
 export function equityCloseEod(ticker: string, asOfYmd: string): number | null {
   return eodQuote(ticker, asOfYmd)?.price ?? null;
+}
+
+/** The official close dated exactly `tradeDate` (no earlier bar), or null. */
+export function equityCloseOnDate(ticker: string, tradeDate: string): number | null {
+  return eodCloseOnDate(ticker, tradeDate);
 }
 
 /** No-op: live quotes are persisted in `live_market_quotes` (cleared on EOD sync is unnecessary). */

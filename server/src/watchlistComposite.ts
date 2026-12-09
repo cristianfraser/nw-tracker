@@ -144,11 +144,18 @@ export function basketUsdForHoldings(
  * retroactive close adjustment moves both legs of each ratio together. Throws when any
  * price is missing; per-day gaps are nulled by callers via tryProxyClp.
  */
+/**
+ * A leg's price on the valuation day that replaces the usual read when it answers a number
+ * (the off-hours overlay, `rnProxyOffHours.ts`); null keeps the usual read. Anchor legs never
+ * use it.
+ */
+export type BasketLegPrice = (ticker: string) => number | null;
+
 export function basketReturnForHoldings(
   holdings: CompositeHolding[],
   anchorYmd: string,
   ymd: string,
-  opts: { preferLive?: boolean; now?: Date } = {}
+  opts: { preferLive?: boolean; now?: Date; legPrice?: BasketLegPrice } = {}
 ): number {
   if (!holdings.length) {
     throw new Error(`composite basket ${ymd}: no holdings`);
@@ -162,7 +169,7 @@ export function basketReturnForHoldings(
     if (anchorPx == null) {
       throw new Error(`composite basket ${anchorYmd}: missing anchor price for ${h.ticker}`);
     }
-    const px = priceUsdForTickerOnYmd(h.ticker, ymd, { preferLive, now });
+    const px = opts.legPrice?.(h.ticker) ?? priceUsdForTickerOnYmd(h.ticker, ymd, { preferLive, now });
     if (px == null) {
       throw new NoPriceForDayError(ymd, `composite basket ${ymd}: missing price for ${h.ticker}`);
     }
@@ -185,7 +192,7 @@ export function proxyClpFromMeta(
   meta: CompositeMeta,
   holdings: CompositeHolding[],
   ymd: string,
-  opts: { preferLive?: boolean; now?: Date } = {}
+  opts: { preferLive?: boolean; now?: Date; legPrice?: BasketLegPrice } = {}
 ): number {
   if (!Number.isFinite(meta.anchor_fund_unit_clp) || meta.anchor_fund_unit_clp <= 0) {
     throw new Error(`composite proxy ${ymd}: invalid anchor metadata`);
@@ -206,7 +213,7 @@ function tryProxyClp(
   meta: CompositeMeta,
   holdings: CompositeHolding[],
   ymd: string,
-  opts: { preferLive: boolean; now: Date }
+  opts: { preferLive: boolean; now: Date; legPrice?: BasketLegPrice }
 ): number | null {
   try {
     return proxyClpFromMeta(meta, holdings, ymd, opts);
@@ -236,7 +243,9 @@ export function compositeValuesAtYmds<K extends string>(
 
 export function compositeLiveStats(
   bucketSlug: string,
-  now = new Date()
+  now = new Date(),
+  /** The off-hours legs of the held day (`rnProxyOffHours.ts`), when the overlay applies. */
+  legPrice?: BasketLegPrice
 ): {
   value: number | null;
   as_of_date: string | null;
@@ -256,7 +265,7 @@ export function compositeLiveStats(
   if (sessionYmd == null) {
     throw new Error(`composite ${bucketSlug}: no proxy valuation day within two weeks of ${now.toISOString()}`);
   }
-  const live = tryProxyClp(meta, holdings, sessionYmd, { preferLive: true, now });
+  const live = tryProxyClp(meta, holdings, sessionYmd, { preferLive: true, now, legPrice });
   if (live == null) {
     return { value: null, as_of_date: null, day_pct: null };
   }
