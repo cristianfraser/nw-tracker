@@ -25,6 +25,9 @@ let master = 0;
 const today = chileCalendarTodayYmd();
 const posted = chileCalendarAddDays(today, -2);
 const pending = chileCalendarAddDays(today, -5);
+// Each test charges its own amount, 20 pesos apart (inside the entry's 0,5 % tolerance): amounts a day's
+// UF step apart collide on the days that step rounds to the offset, and the planner then pairs a row
+// with another test's line.
 
 beforeAll(() => {
   const id = resolveMasterAccountIdForImportCardLast4("4321");
@@ -107,7 +110,7 @@ describe("replaceRecurringPendingLines", () => {
   it("both rows listed together are one purchase: the pending line restated as the posted row, the pending row skipped", () => {
     const posted3 = chileCalendarAddDays(today, -3);
     const pending3 = chileCalendarAddDays(today, -7);
-    const pesos = Math.round(0.5 * ufProjector().ufOn(posted3)) + 1;
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted3)) + 20;
     feed(pending3, "VITEST CONVENIO", pesos);
     const [pendingLine] = lineIdsNamed("VITEST CONVENIO", pesos);
     const r = feedRows([row(pending3, "VITEST CONVENIO", pesos), row(posted3, "VITEST SEGURO", pesos)]);
@@ -120,7 +123,7 @@ describe("replaceRecurringPendingLines", () => {
   it("both on file as lines of their own: the pending line folds into the posted one", () => {
     const posted4 = chileCalendarAddDays(today, -1);
     const pending4 = chileCalendarAddDays(today, -4);
-    const pesos = Math.round(0.5 * ufProjector().ufOn(posted4)) + 2;
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted4)) + 40;
     // A paste wrote both before either was settled (the planner's rule did not run between them).
     importCcListingLines(master, { lines: [row(pending4, "VITEST CONVENIO", pesos)], errors: [] }, "cc_web_paste");
     db.prepare(`DELETE FROM recurring_payment_patterns WHERE pattern = 'VITEST SEGURO'`).run();
@@ -139,7 +142,7 @@ describe("replaceRecurringPendingLines", () => {
   it("both on file in a currency the listing proves complete: the pending line folds, the applied plan holds", () => {
     const posted5 = chileCalendarAddDays(today, -2);
     const pending5 = chileCalendarAddDays(today, -6);
-    const pesos = Math.round(0.5 * ufProjector().ufOn(posted5)) + 5;
+    const pesos = Math.round(0.5 * ufProjector().ufOn(posted5)) + 60;
     importCcListingLines(master, { lines: [row(pending5, "VITEST CONVENIO", pesos)], errors: [] }, "cc_web_paste");
     db.prepare(`DELETE FROM recurring_payment_patterns WHERE pattern = 'VITEST SEGURO'`).run();
     importCcListingLines(master, { lines: [row(posted5, "VITEST SEGURO", pesos)], errors: [] }, "cc_web_paste");
