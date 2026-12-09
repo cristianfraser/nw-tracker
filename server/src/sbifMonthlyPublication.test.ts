@@ -8,6 +8,7 @@ import {
   sbifMonthlyPublicationEndYmd,
   sbifMonthlyPublicationTargetMonth,
 } from "./sbifMonthlyPublication.js";
+import { sbifUfPublisherLag, staleDimmingSources, type SyncSourceStatusRow } from "./globalSyncStale.js";
 
 function cl(ymd: string): ChileWallClock {
   const [ys, ms, ds] = ymd.split("-");
@@ -95,5 +96,32 @@ describe("isSbifUfStale / isSbifUtmStale", () => {
 
   it("honours forceSbif", () => {
     expect(isSbifUfStale(cl("2026-06-01"), { forceSbif: true, maxUfDate: "2026-07-31" })).toBe(true);
+  });
+});
+
+describe("sbifUfPublisherLag", () => {
+  const cl: ChileWallClock = { ymd: "2026-12-09", year: 2026, month: 12, day: 9, hour: 1, minute: 30, monthKey: "2026-12" };
+  const nowMs = Date.parse("2026-12-09T04:30:00Z");
+  const checked = "2026-12-09T04:20:00.000Z";
+
+  it("is the publisher's lag while today's UF is on file and the poll is recent, so it never dims", () => {
+    const lag = sbifUfPublisherLag(cl, { sbifUfLastCheckedAt: checked }, "2026-12-09", nowMs);
+    expect(lag).toEqual({ expected_ymd: "2027-01-09", published_ymd: "2026-12-09", last_checked_at: checked });
+    const row: SyncSourceStatusRow = {
+      source: "sbif_uf",
+      status: "stale",
+      stale: true,
+      publisher_lag: lag,
+      next_sync: null,
+      next_sync_imminent: true,
+      today_day_kind: "open",
+    };
+    expect(staleDimmingSources([row], cl)).toEqual([]);
+  });
+
+  it("is ours when today's UF is missing or the poll is old", () => {
+    expect(sbifUfPublisherLag(cl, { sbifUfLastCheckedAt: checked }, "2026-12-08", nowMs)).toBeNull();
+    expect(sbifUfPublisherLag(cl, { sbifUfLastCheckedAt: "2026-12-09T03:00:00.000Z" }, "2026-12-09", nowMs)).toBeNull();
+    expect(sbifUfPublisherLag(cl, {}, "2026-12-09", nowMs)).toBeNull();
   });
 });

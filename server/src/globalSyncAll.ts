@@ -1054,7 +1054,7 @@ async function runSbifUf(
 
   const afterBcentral = maxUfDate();
   if (!isSbifUfCoverageComplete(afterBcentral, cl)) {
-    const siiRows = await fetchSiiUfAfterDate(last, fetchEnd);
+    const siiRows = await fetchSiiUfAfterDate(last, fetchEnd, cl.year);
     const siiN = upsertUfRows(
       siiRows.map((r) => ({ date: r.date, clpPerUf: r.clpPerUf })),
       syncDryRun
@@ -1083,6 +1083,7 @@ async function runSbifUf(
   }
   if (!syncDryRun) {
     state.sbifUfLastSyncYmd = cl.ymd;
+    state.sbifUfLastCheckedAt = new Date().toISOString();
     if (isSbifUfCoverageComplete(maxAfter, cl)) {
       state.sbifUfMonth = cl.monthKey;
     }

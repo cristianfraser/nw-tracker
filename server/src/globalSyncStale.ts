@@ -74,7 +74,7 @@ import {
   maxUfDate,
   maxUtmMonthParts,
 } from "./sbifSyncDb.js";
-import { isSbifUfStale, isSbifUtmStale } from "./sbifMonthlyPublication.js";
+import { isSbifUfStale, isSbifUtmStale, sbifUfDay9PublicationHorizonYmd } from "./sbifMonthlyPublication.js";
 import {
   EVENING_PUBLISH_HOUR_CHILE,
   expectedPublishedDay,
@@ -277,6 +277,21 @@ export function stocksNysePublisherLag(state: GlobalSyncStateFile, nowMs: number
   const due = equityEodNyseDueSessionYmd(now);
   if (!equityNyseEodCaughtUp(due) || !stocksNyseCloseUnsettled(state, now)) return null;
   return recentPollLag(due, state.equityEodNySettledSessionYmd ?? null, state.equityEodNyLastCheckedAt, nowMs);
+}
+
+/**
+ * A stale `sbif_uf` row as the publisher's lag, or null when we are behind: on the 9th the month's
+ * UF (through the 9th of next month) is not out yet, but today's UF is on file and the last run is
+ * recent. Nothing on screen is missing, so this lag never dims (`overdueHourChile: null`).
+ */
+export function sbifUfPublisherLag(
+  cl: ChileWallClock,
+  state: GlobalSyncStateFile,
+  maxUf: string | null,
+  nowMs: number
+): SyncPublisherLag | null {
+  if (maxUf == null || maxUf < cl.ymd) return null;
+  return recentPollLag(sbifUfDay9PublicationHorizonYmd(cl), maxUf, state.sbifUfLastCheckedAt, nowMs);
 }
 
 /**
@@ -562,6 +577,10 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     label: "BCentral UF",
     configured: bcentral,
     stale: (c) => monthlyPublished(c) && isSbifUfStale(c.cl, { forceSbif: c.forceSbif, maxUfDate: maxUfDate() }),
+    publisherLag: {
+      overdueHourChile: null,
+      classify: (c) => (c.forceSbif ? null : sbifUfPublisherLag(c.cl, c.state, maxUfDate(), c.nowMs)),
+    },
     keepsForcedWhileStale: false,
     dayKind: (cl) => chileDayKind(cl.ymd),
     nextSync: (c) => sbifMonthlyNextSync(c.cl),

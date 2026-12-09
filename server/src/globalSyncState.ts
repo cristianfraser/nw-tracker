@@ -26,6 +26,8 @@ export type GlobalSyncStateFile = {
   sbifUfMonth?: string;
   /** Chile day we last ran UF forward-publication sync (day ≥ 9). */
   sbifUfLastSyncYmd?: string;
+  /** ISO time of the last UF run that asked BCentral and the SII (see `sbifUfPublisherLag`). */
+  sbifUfLastCheckedAt?: string;
   sbifUtmMonth?: string;
   sbifIpcMonth?: string;
   /** ISO timestamp of last failed BCentral dólar observado fetch (cleared on success). */

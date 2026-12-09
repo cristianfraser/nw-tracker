@@ -46,10 +46,15 @@ export function parseSiiUfYearHtml(html: string, year: number): Map<string, numb
   return out;
 }
 
-/** One year's SII table (`uf{year}.htm`) → YYYY-MM-DD → CLP per UF. */
-async function fetchSiiUfYear(year: number): Promise<Map<string, number>> {
+/**
+ * One year's SII table (`uf{year}.htm`) → YYYY-MM-DD → CLP per UF. The page of a year after the
+ * current Chile year exists only once its first values are published (December 9th): until then
+ * it is a 404, which means nothing published yet (an empty year). Any other failure throws.
+ */
+async function fetchSiiUfYear(year: number, currentYear: number): Promise<Map<string, number>> {
   const url = `${SII_UF_BASE}/uf${year}.htm`;
   const res = await fetchOutboundText({ label: `sii_uf:${year}`, url, userAgent: SII_USER_AGENT, decode: "latin1" });
+  if (res.status === 404 && year > currentYear) return new Map();
   if (!res.ok) throw new Error(`SII UF ${year}: HTTP ${res.status} ${url}`);
   return parseSiiUfYearHtml(res.text, year);
 }
@@ -57,7 +62,8 @@ async function fetchSiiUfYear(year: number): Promise<Map<string, number>> {
 /** SII rows with `date` strictly after `lastYmd` and on/before `endYmd`. */
 export async function fetchSiiUfAfterDate(
   lastYmd: string,
-  endYmd: string
+  endYmd: string,
+  currentYear: number
 ): Promise<{ date: string; clpPerUf: number }[]> {
   const y0 = Number(lastYmd.slice(0, 4));
   const y1 = Number(endYmd.slice(0, 4));
@@ -66,7 +72,7 @@ export async function fetchSiiUfAfterDate(
   }
   const merged = new Map<string, number>();
   for (let y = y0; y <= y1; y++) {
-    const yearMap = await fetchSiiUfYear(y);
+    const yearMap = await fetchSiiUfYear(y, currentYear);
     for (const [d, v] of yearMap) merged.set(d, v);
   }
   const out: { date: string; clpPerUf: number }[] = [];
