@@ -85,6 +85,9 @@ describe("planSnapshotRetention properties", () => {
         const { today, result } = plan(i);
         const cutoff = ymdOf(Date.parse(today) - (i.dailyDays - 1) * DAY_MS);
         const newest = new Map<string, string>();
+        // The newest snapshot of the folder always stays, even when monthly is off and it is before the window.
+        const last = [...i.stamped].sort().at(-1);
+        if (last !== undefined) newest.set("newest", last);
         for (const name of i.stamped) {
           const day = dayOfName(name);
           if (day < cutoff && !i.monthly) continue;
@@ -92,21 +95,18 @@ describe("planSnapshotRetention properties", () => {
           const cur = newest.get(group);
           if (cur === undefined || name > cur) newest.set(group, name);
         }
-        expect(result.keep).toEqual([...newest.values()].sort());
+        expect(result.keep).toEqual([...new Set(newest.values())].sort());
       })
     );
   });
 
-  it("never drops the newest snapshot while the window reaches it or monthly snapshots are kept", () => {
+  it("never drops the newest snapshot, whatever the options", () => {
     fc.assert(
       fc.property(inputs, (i) => {
         if (i.stamped.length === 0) return;
-        const { today, result } = plan(i);
-        const cutoff = ymdOf(Date.parse(today) - (i.dailyDays - 1) * DAY_MS);
+        const { result } = plan(i);
         const newest = [...i.stamped].sort().at(-1);
         if (newest === undefined) throw new Error("unreachable: non-empty list");
-        // Documented: with monthly off, a folder whose newest file is older than the window keeps nothing.
-        fc.pre(i.monthly || dayOfName(newest) >= cutoff);
         expect(result.keep).toContain(newest);
       })
     );
@@ -117,9 +117,12 @@ describe("planSnapshotRetention properties", () => {
       fc.property(inputs, (i) => {
         const { today, result } = plan(i);
         const cutoff = ymdOf(Date.parse(today) - (i.dailyDays - 1) * DAY_MS);
+        const newest = [...i.stamped].sort().at(-1);
+        // Without monthly snapshots the newest file is the one kept outside the window.
+        const outside = result.keep.filter((n) => dayOfName(n) < cutoff && (i.monthly || n !== newest));
         const groups = result.keep.map((n) => (dayOfName(n) >= cutoff ? dayOfName(n) : dayOfName(n).slice(0, 7)));
-        expect(new Set(groups).size).toBe(groups.length);
-        if (!i.monthly) expect(result.keep.every((n) => dayOfName(n) >= cutoff)).toBe(true);
+        if (i.monthly) expect(new Set(groups).size).toBe(groups.length);
+        else expect(outside).toEqual([]);
       })
     );
   });

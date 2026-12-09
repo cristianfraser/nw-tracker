@@ -3,7 +3,7 @@ import tseslint from "typescript-eslint";
 // Small and type-aware (docs/verification-layers-plan.md W2.3): the classes the compiler and the
 // fail-fast rules cannot catch. A floating promise's rejection has no handler: it kills the process.
 export default tseslint.config(
-  { ignores: ["dist", "data", "node_modules", "contracts", "**/*.js", "**/*.mjs"] },
+  { ignores: ["dist", "data", "node_modules", ".stryker-tmp", "contracts", "**/*.js", "**/*.mjs"] },
   {
     files: ["src/**/*.ts", "scripts/**/*.ts"],
     languageOptions: {

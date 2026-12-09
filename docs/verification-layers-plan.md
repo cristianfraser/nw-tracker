@@ -349,7 +349,8 @@ branch: passed, 95 s on the laptop (the new step adds about 3 s).
    the result is a named parse error or a statement whose sums reconcile; never a hang or a
    silently short statement.
 
-**Status (2026-12-09): built on branch `claude/verification-w4`, not merged.** Only the
+**Status (2026-12-09): built on branch `claude/verification-w4`, not merged; the findings below
+were then fixed on the same branch, except the ones marked open.** Only the
 property tests, the queue model and the tests the mutation run asked for are in the gate (they
 are ordinary Vitest files); the other four tools run on demand. Gate on the branch: passed, 96–111 s
 on the laptop (95 s before; the wave adds about 15 s, mostly the ingest and server property
@@ -363,23 +364,25 @@ one run in sixteen on eight forks) the registry check failed. Older than this wa
    in each workspace's Vitest setup, so a run is repeatable; `NW_FC_SEED=<int>|random` and
    `NW_FC_RUNS` override it (an invalid value throws). 200 runs per property (server 100).
    Contracts 50 properties, client 23, server (rates, valueConvert, snapshot retention), ingest
-   13 decoder files. **Found, not fixed (each property states today's behaviour; the user
-   decides):**
-   - contracts: `parseDdMmYyToIso` accepts impossible days (31/02) and cuts a four-digit year
-     below 1990 to two digits (15/03/1985 → 2019-03-15); `isIsoDate` refuses years 0000–0099;
-     `hasAtMostCents` is false for a large amount with one decimal (an absolute tolerance);
-     `parseOptionalChileanInteger("-0,5")` is −0; `decodeHtmlEntities("&#99999999;")` throws a
-     RangeError;
-   - ingest decoders that die with a `TypeError` on a null row or a field that is no list,
-     instead of their named error: `santander/cardFeed`, `lider/cardFeed`,
-     `santander/statementJson`, `racional/movements` (which also returns wrong values without
-     throwing: a NaN sale, `sale_day: false`, `occurred_on: 0`); `decodeSeroval` drops a node
-     with no `s`; `fintual/positions` prints 1e21 shares as «1e+21»; `walletInterest` rounds a
-     sub-half-cent credit to 0 and takes «12» as a date; `dhl` throws a RangeError on an extreme
-     date and accepts the offset +99:99. Holding under random JSON: `payload.ts`, both checking
-     decoders, the dollar feed, `racional/appData`, fintual mail, metlife, dhl's shape;
-   - client and server: no counterexample. Noted: with `monthly: false` a folder whose newest
-     snapshot is older than the daily window keeps nothing.
+   13 decoder files. **Found and fixed (each property now states the corrected rule):**
+   - contracts: `parseDdMmYyToIso` refuses a day its month does not have (31/02; the Python twin
+     too); `hasAtMostCents` holds for large amounts (a tolerance relative to the amount);
+     `parseOptionalChileanInteger` never answers −0; `decodeHtmlEntities` leaves a numeric
+     reference past the Unicode range as printed. Not defects, stated as the rule: a four-digit
+     year outside 1990–2038 is a token pypdf glued to the date and reads as its first two
+     digits (pinned by the shared case file); `isIsoDate` refuses years 0000–0099;
+   - ingest decoders: a null row, a field that is no list or a file that is no object throws
+     the decoder's named error (`santander/cardFeed`, `lider/cardFeed`,
+     `santander/statementJson`, `racional/movements`); a Racional row with a day that is no
+     ISO day, or a liquidation or fill with a figure that is no finite number, throws (random
+     seeds found the fill case); `decodeSeroval` throws on a string or number node with no
+     value; `fintual/positions` refuses a share count with no plain decimal form;
+     `walletInterest` refuses a credit that rounds to 0 cents and a `createdAt` that is no ISO
+     instant; `dhl` refuses an offset past 23:59 and an instant out of range. Left as is: a
+     Santander statement body whose `Matriz` is no list reads as no lines (an empty answer
+     cannot be told from it without a real capture);
+   - server: snapshot retention always keeps the newest snapshot, also with `monthly: false`
+     and every snapshot older than the daily window. Client: no counterexample.
 2. **Queue model: built, and it found a bug, fixed.** `server/src/jobQueue.model.test.ts`
    (commands against a model; every queue function takes `now`). `heartbeatJob` revived a job
    whose lease had lapsed, so a deploy could be claimed beside a run the queue had already
@@ -400,9 +403,10 @@ one run in sixteen on eight forks) the registry check failed. Older than this wa
    ordering 55 %, `rates.ts` 75 %. Nearly every survivor was a missing test, none a production
    bug; 37 tests in four files took them to 97 %, 86 %, 81 %, 93 % and 84 % (the `rates.ts`
    second pass covered only the line ranges with survivors). Left alive: memo and cache
-   mutants (equivalent), guards the schema's CHECKs make unreachable, and four real ones
-   that need a card with an owed walk (`cardValueInUnit.ts` 36, 43) or a live quote dated
-   today (`rates.ts` 501, 530: a flow of today must use the stored rate). Cost: about 25 min
+   mutants (equivalent) and guards the schema's CHECKs make unreachable. The four real ones
+   left by the first pass now have tests: a card with an owed walk (`cardValueInUnit.ts` 36,
+   43) and a live quote dated today (`rates.ts` 501, 530: a flow of today uses the stored
+   rate). Cost: about 25 min
    for `rates.ts` alone, 40 min for the five. Next candidates: `movementTransfer.ts`,
    `ccLineFrameAmount.ts`, `cardStreams`.
 5. **Browser smoke: built, not in the gate.** `npm run browser-smoke`
@@ -411,17 +415,21 @@ one run in sixteen on eight forks) the registry check failed. Older than this wa
    loads, 125 s on the laptop, no real failure. Known: the groceries page's receipt-photos
    read answers 503 without the ingest service. The hardcoded-locale check is a warning only
    (data labels make it noisy). Estimated 8–10 min on the home server, so it stays on demand.
-6. **Parser fuzz: built, and it would be red in the gate today.**
+6. **Parser fuzz: built; still red on two open questions.**
    `ingest/python/parser_fuzz.py` (standard library, seven parsers; seeds 1–3 × 3 000: no
-   hang, no unrelated exception but one). **Found, not fixed:** a card statement with a printed
-   total and no rows is accepted (`zero_rows`: an international statement that lost its title
-   goes to the national parser; a BCI one that lost its section headers); the Santander
-   national `incomplete_parse` hatch (operaciones over 100.000 and under 20 rows) skips the
-   checks; a negative or missing printed total turns the checks off; a dollar statement is
-   named from the card line in its text, so a damaged one is filed as excluded, unchecked; a
-   BCI PAGO row outside section 3 is dropped; payroll `parse_uf_amount` raises a bare
-   `ValueError`. These are the parser's own acceptance rules; the server's import gate is a
-   second check the fuzzer does not run.
+   hang). **Found and fixed:** a card statement read with no rows under a printed total is
+   withheld (the reconcile takes the family from the parser that read it); the Santander
+   national `incomplete_parse` exemption is gone, so a short reading is checked like any
+   other; a negative TOTAL OPERACIONES is checked, as the import checks it; a BCI PAGO credit
+   in the operaciones section, a section-3 PAGO that is no credit and a PAGO with no readable
+   amount fail their statement by name; payroll `parse_uf_amount` raises a named error. A
+   statement printing no total, and a dollar statement whose compras print below zero, stay
+   unchecked on purpose (the import's `no_header_totals` and its compras rule; the fuzzer's
+   oracle knows both). **Open (they need a real statement to decide):** a dollar statement is
+   named from the card line in its text, so one that lost its title is read by the national
+   parser or filed as excluded, unchecked (63–79 cases per seed); a BCI PAGO line printed
+   outside both sections is never read (5–6 per seed). Cartolas, groceries, payroll and the
+   Santander national statement: no finding on the three seeds.
 
 Not doing: snapshot tests (see the review); more contract tests (the case files shared with
 Python, `dtoContractParity` and the JSON schemas already cover it).

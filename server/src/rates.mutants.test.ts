@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { clearFxConversionWarnings, takeFxConversionWarnings } from "./fxConversionWarnings.js";
 import {
   conversionPairs,
@@ -23,7 +25,7 @@ import {
 } from "./rates.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
-const restoreTables = snapshotTables(["fx_daily", "fx_daily_bid_ask", "uf_daily", "eur_daily", "fx_rates"]);
+const restoreTables = snapshotTables(["fx_daily", "fx_daily_bid_ask", "uf_daily", "eur_daily", "fx_rates", "live_market_quotes"]);
 afterAll(() => restoreTables());
 
 // Past days read stored rows: 2000-01-04 has every pair (USD/CLP mid 1000, bid 990, ask 1010, UF 40000,
@@ -239,5 +241,48 @@ describe("reference amounts", () => {
     expect(referenceAmountAtMid(Number.NaN, "usd", "clp", P)).toBe(0);
     expect(referenceAmountAtMid(Number.POSITIVE_INFINITY, "usd", "clp", P)).toBe(0);
     clearFxConversionWarnings();
+  });
+});
+
+describe("a flow or a reference amount of today reads the stored rate, never the live one", () => {
+  // A weekday after every stored rate, at 15:00 in Santiago: the fx day is open and EUR/USD has no row
+  // dated today, so the stored rate is the newest row and the live row (1.2) is a different number.
+  const lastStored = (db.prepare(`SELECT MAX(date) AS d FROM fx_rates WHERE base = 'eur' AND quote = 'usd'`).get() as { d: string }).d;
+  const instant = new Date(`${lastStored}T18:00:00Z`);
+  do instant.setUTCDate(instant.getUTCDate() + 1);
+  while (instant.getUTCDay() === 0 || instant.getUTCDay() === 6);
+  const today = instant.toISOString().slice(0, 10);
+  const storedMid = (db.prepare(`SELECT mid FROM fx_rates WHERE base = 'eur' AND quote = 'usd' ORDER BY date DESC LIMIT 1`).get() as { mid: number }).mid;
+
+  beforeEach(() => {
+    db.prepare(`DELETE FROM live_market_quotes WHERE kind = 'fx'`).run();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(instant);
+    insertLiveMarketQuote({
+      symbol: "EUR_USD",
+      kind: "fx",
+      value: 1.2,
+      currency: null,
+      session_ymd: today,
+      previous_value: null,
+      fetched_at: new Date().toISOString(),
+    });
+    clearAggregationCache();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    clearAggregationCache();
+  });
+
+  it("a value of today converts at the live rate while a flow of today converts at the stored one", () => {
+    expect(storedMid).not.toBe(1.2);
+    expect(convertCurrency(100, "eur", "usd", today, { side: "mid" })).toBeCloseTo(120, 9);
+    expect(convertFlow(100, "eur", "usd", today)).toBeCloseTo(100 * storedMid, 9);
+    expect(convertFlowOrNull(100, "eur", "usd", today)).toBeCloseTo(100 * storedMid, 9);
+  });
+
+  it("a reference amount of today is sized at the stored mid, not the live one", () => {
+    expect(referenceAmountAtMid(100, "eur", "usd", today)).toBe(roundReferenceAmount(100 * storedMid));
   });
 });

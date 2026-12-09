@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { writeCcOwedAnchor } from "./ccCreditCardValuations.js";
 import { cardFrameOwedIn, cardNativeValueInUnit, cardValueInUnit } from "./cardValueInUnit.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
 import { clpToUnitAt, convertValue, pastValueRateLookup } from "./valueConvert.js";
 
-const restoreTables = snapshotTables(["fx_daily", "fx_daily_bid_ask"]);
+const restoreTables = snapshotTables(["fx_daily", "fx_daily_bid_ask", "eur_daily"]);
 afterAll(() => restoreTables());
 
 // A past day with a stored mid 1000, bid (sell) 990, ask (buy) 1010; 1990 has no rates at all.
@@ -73,5 +75,50 @@ describe("card value in a unit", () => {
     expect(cardFrameOwedIn(-1010, "clp", "usd", P)).toBeCloseTo(-1, 9);
     expect(cardFrameOwedIn(-990, "clp", "usd", P, "debt")).toBeCloseTo(-1, 9);
     expect(cardFrameOwedIn(990, "clp", "usd", NONE)).toBeNull();
+  });
+});
+
+describe("card value in a unit, with an owed walk on file", () => {
+  // A card billing in euros whose walk holds two sub-balances: 200 euros and 5000 pesos on P
+  // (EUR/CLP 1100, no spread: 225000 pesos); on NONE the same quantities but no EUR/CLP rate exists.
+  let accountId = 0;
+
+  beforeAll(() => {
+    db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, 1100)`).run(P);
+    const leaf = db
+      .prepare(`SELECT id FROM asset_groups WHERE slug LIKE '%__credit_card' OR slug LIKE 'credit_cards__%' LIMIT 1`)
+      .get() as { id: number } | undefined;
+    if (!leaf) throw new Error("no credit-card asset group in the test database");
+    accountId = Number(
+      db
+        .prepare(
+          `INSERT INTO accounts (asset_group_id, name, notes, import_key)
+           VALUES (?, 'Vitest · card walk in a unit', 'vitest-card-walk-unit', 'credit_card_master|euronova|vitest-walk-unit')`
+        )
+        .run(leaf.id).lastInsertRowid
+    );
+    db.prepare(
+      `INSERT INTO credit_card_account_config (account_id, card_last4, billing_cycle_start_day, billing_cycle_end_day, issuer)
+       VALUES (?, '4402', 16, 15, 'euronova')`
+    ).run(accountId);
+    for (const day of [P, NONE]) writeCcOwedAnchor(accountId, day, { eur: 200, clp: 5000 });
+    clearAggregationCache();
+  });
+
+  afterAll(() => {
+    db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(accountId);
+    db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+  });
+
+  it("a peso value in pesos is the value handed in; any other currency handed in is replaced by the walk", () => {
+    expect(cardNativeValueInUnit(accountId, { value: 777, currency: "clp" }, P, "clp")).toBe(777);
+    expect(cardNativeValueInUnit(accountId, { value: 777, currency: "usd" }, P, "clp")).toBeCloseTo(225_000, 6);
+    expect(cardNativeValueInUnit(accountId, { value: 777, currency: "clp" }, P, "eur")).toBeCloseTo(200 + 5000 / 1100, 6);
+  });
+
+  it("converts every sub-balance of the walk on its own and is null when one has no rate", () => {
+    expect(cardValueInUnit(accountId, 0, P, "eur")).toBeCloseTo(200 + 5000 / 1100, 6);
+    expect(cardValueInUnit(accountId, 0, NONE, "eur")).toBeNull();
   });
 });

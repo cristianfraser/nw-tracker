@@ -4,7 +4,8 @@
  * agent's `before-deploy-<sha>`, a hand-made `db:snapshot`). Within a day or a month the newest stays.
  * A file whose name does not open with the snapshot stamp (`YYYYMMDD-HHMMSS-`) is not a snapshot and
  * is left alone. With `monthly: false` (a second folder that should hold only the last few days,
- * `DB_BACKUP_DIR_MONTHLY=0`) nothing before the daily window is kept. Pure: the callers list and
+ * `DB_BACKUP_DIR_MONTHLY=0`) nothing before the daily window is kept, except the newest snapshot of the
+ * folder: retention never drops it, whatever the options. Pure: the callers list and
  * delete.
  */
 export type SnapshotRetentionPlan = { keep: string[]; prune: string[] };
@@ -36,6 +37,8 @@ export function planSnapshotRetention(
     if (current == null || name > current) newestByGroup.set(group, name);
   }
   const keepSet = new Set(newestByGroup.values());
+  const newest = stamped.reduce<string | null>((a, n) => (a == null || n > a ? n : a), null);
+  if (newest != null) keepSet.add(newest);
   return {
     keep: stamped.filter((n) => keepSet.has(n)).sort(),
     prune: stamped.filter((n) => !keepSet.has(n)).sort(),
