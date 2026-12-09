@@ -29,7 +29,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { APIRequestContext, Page } from "playwright-core";
+import type { APIRequestContext, Page, Response } from "playwright-core";
 import {
   pensionAccountBalanceKind,
   pensionAccountCertificatesKind,
@@ -54,6 +54,11 @@ const START_URL = "https://www.uno.cl/";
 const PORTAL_API = "https://portal.uno.cl/api";
 const LOGIN_RESPONSE = /\/api\/autenticar(?:\?|$)/;
 const HOME_WAIT_MS = 90_000;
+/**
+ * The sign-in answer, from «Enter»: 24–43 s on the nights it came (the site's invisible captcha),
+ * so a minute is too tight.
+ */
+const LOGIN_ANSWER_TIMEOUT_MS = 90_000;
 const CERTIFICATE_PERIODS = 12;
 
 const apply = process.argv.includes("--apply");
@@ -165,13 +170,24 @@ async function signInAndReadHome(page: Page, rut: string, clave: string): Promis
       log("AFP UNO: reloading for a second sign-in attempt");
       await page.goto(START_URL, { waitUntil: "domcontentloaded" });
     }
-    const answer = page.waitForResponse((r) => LOGIN_RESPONSE.test(r.url()), { timeout: 60_000 });
-    // Settled by whoever awaits it below; a sign-in that throws first must not leave it unhandled.
-    answer.catch(() => undefined);
-    if (!(await tryLogin(page, rut, clave))) {
+    // The clock starts at «Enter», not before the form is filled (the two together passed a minute).
+    const submitted: { page?: Page; answer?: Promise<Response> } = {};
+    const filled = await tryLogin(page, rut, clave, (p) => {
+      submitted.page = p;
+      submitted.answer = p.waitForResponse((r) => LOGIN_RESPONSE.test(r.url()), { timeout: LOGIN_ANSWER_TIMEOUT_MS });
+      // Settled by the await below; a sign-in that throws first must not leave it unhandled.
+      submitted.answer.catch(() => undefined);
+    });
+    const { page: formPage, answer } = submitted;
+    if (!filled || !formPage || !answer) {
       throw new Error(`AFP UNO: sign-in form not found on www.uno.cl (${await saveDiagnostics(page, "afp-uno-login")})`);
     }
-    const response = await answer;
+    const response = await answer.catch(async (err: unknown) => {
+      throw new Error(
+        `AFP UNO: no sign-in answer ${LOGIN_ANSWER_TIMEOUT_MS / 1000} s after «Enter» (${err instanceof Error ? err.message.split("\n")[0] : String(err)}; ` +
+          `${await saveDiagnostics(formPage, "afp-uno-login")})`,
+      );
+    });
     const body = (await response.json().catch(() => null)) as { codigo?: string; mensaje?: string } | null;
     if (body?.codigo === "0") break;
     const why = body?.mensaje ?? `HTTP ${response.status()}`;

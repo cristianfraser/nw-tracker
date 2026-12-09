@@ -19,8 +19,10 @@ async function findPasswordField(page: Page): Promise<Frame | null> {
 /**
  * Best effort: open the sign-in form from the homepage and fill RUT + clave. Returns false (and the
  * user signs in by hand) when no form is found — a capture must never guess its way through a page.
+ * `beforeSubmit` runs with the form's page right before «Enter», so a caller waiting for the sign-in
+ * answer starts its clock there: filling the form alone has taken up to 59 s.
  */
-export async function tryLogin(page: Page, rut: string, clave: string): Promise<boolean> {
+export async function tryLogin(page: Page, rut: string, clave: string, beforeSubmit?: (page: Page) => void): Promise<boolean> {
   // The homepage renders its header after load: wait for the form or the link that opens it.
   const link = page.getByRole("link", { name: LOGIN_LINK }).or(page.getByRole("button", { name: LOGIN_LINK })).first();
   let frame = await findPasswordField(page);
@@ -61,6 +63,7 @@ export async function tryLogin(page: Page, rut: string, clave: string): Promise<
     await field.pressSequentially(value, { delay: 40 });
   }
   log("RUT and clave filled — submitting");
+  beforeSubmit?.(page);
   await password.press("Enter");
   return true;
 }
