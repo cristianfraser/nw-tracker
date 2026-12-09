@@ -3266,6 +3266,10 @@
         "en": "Latest cuota {{published}} · expected {{expected}} · checked {{checked}}",
         "es": "Última cuota {{published}} · esperada {{expected}} · revisado {{checked}}"
       },
+      "publisherLagDetailClose": {
+        "en": "Latest settled close {{published}} · expected {{expected}} · checked {{checked}}",
+        "es": "Último cierre definitivo {{published}} · esperado {{expected}} · revisado {{checked}}"
+      },
       "forceStale": {
         "en": "Mark stale",
         "es": "Marcar desactualizado"
