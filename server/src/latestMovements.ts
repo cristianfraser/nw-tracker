@@ -205,7 +205,24 @@ function manualIncomeName(m: { id: number; source: string | null; note: string |
   return name;
 }
 
+/** A listed row in its final place, with what put it there (`latestMovementOrderLog.ts` records these). */
+export type LatestKeyedRow = {
+  row: LatestMovementRow;
+  key: LatestRowOrderKey;
+  /** The last tie-break (a row's id order). */
+  tie: number;
+  /** The row's write stamp (epoch ms); null for a row with none. */
+  stampAtMs: number | null;
+};
+
 export function latestMovementRows(
+  ...args: Parameters<typeof latestMovementRowsKeyed>
+): LatestMovementRow[] {
+  return latestMovementRowsKeyed(...args).map((r) => r.row);
+}
+
+/** {@link latestMovementRows} with each row's order key, in the same order. */
+export function latestMovementRowsKeyed(
   lines: readonly FlowCcExpenseLineRow[],
   income: FlowsOverviewIncome,
   knownCategories: ReadonlySet<string>,
@@ -221,7 +238,7 @@ export function latestMovementRows(
   incomeNames?: IncomeCreditNames,
   /** The rows' arrival and moments (`latestMovementOrder.ts`); none = by day, then id. */
   sources?: LatestRowSources
-): LatestMovementRow[] {
+): LatestKeyedRow[] {
   type Ranked = { row: LatestMovementRow; ref: LatestRowRef; tie: number };
   const ranked: Ranked[] = [];
   const evidence = cardPaymentEvidence(cardPayments, lines, (l) => isPaymentLine(l as never));
@@ -268,7 +285,7 @@ export function latestMovementRows(
   // put in order by moment; rows with no write stamp follow, by day.
   const stamps = sources ? sources.stamps(ranked.map((r) => r.ref)) : ranked.map(() => null);
   const stamped: (Ranked & { stamp: LatestWriteStamp; batch: ArrivalBatch })[] = [];
-  const unstamped: (Ranked & { key: LatestRowOrderKey })[] = [];
+  const unstamped: (Ranked & { key: LatestRowOrderKey; stamp?: undefined })[] = [];
   ranked.forEach((r, i) => {
     const stamp = stamps[i];
     if (stamp && sources) stamped.push({ ...r, stamp, batch: arrivalBatchOf(stamp.atMs, sources.runs) });
@@ -296,11 +313,16 @@ export function latestMovementRows(
   // A row is the same row for as long as its flow lives (a re-import, a cartola replacing the daily
   // row, a payment conversion keep it).
   const flows = sources ? sources.flows(shownRows.map((r) => r.ref)) : [];
-  const rows = shownRows.map((r, i): LatestMovementRow => {
+  const rows = shownRows.map((r, i): LatestKeyedRow => {
     const flowId = flows[i];
-    return flowId == null ? r.row : { ...r.row, arrival_key: `flow:${flowId}` };
+    return {
+      row: flowId == null ? r.row : { ...r.row, arrival_key: `flow:${flowId}` },
+      key: r.key,
+      tie: r.tie,
+      stampAtMs: r.stamp?.atMs ?? null,
+    };
   });
-  for (const r of rows) {
+  for (const { row: r } of rows) {
     if (r.kind === "expense" && !knownCategories.has(r.line.category_slug)) {
       throw new Error(
         `latest movements: line ${r.line.source}:${r.line.statement_line_id} has unknown category ${r.line.category_slug}`
@@ -334,13 +356,14 @@ export function latestMovementsWindow<T>(ranked: readonly T[], limit: number): {
   return { rows: ranked.slice(0, limit), has_more: limit < LATEST_MOVEMENTS_MAX_LIMIT && ranked.length > limit };
 }
 
-export function buildLatestMovements(limit: number, unit: string = "clp"): LatestMovementsResponse {
+/** The inputs of the list, gathered once for the response and the order log. */
+function keyedLatestRows(limit: number, unit: string): { keyed: LatestKeyedRow[]; categories: ReturnType<typeof listCcExpenseCategories> } {
   const categories = listCcExpenseCategories();
-  const ranked = latestMovementRows(
+  const keyed = latestMovementRowsKeyed(
     cachedFlowsExpenseLines(),
     cachedFlowsIncome(),
     new Set(categories.map((c) => c.slug)),
-    limit + 1,
+    limit,
     chileCalendarTodayYmd(),
     new Set(listForeignCheckingAccountIds()),
     loadCardPaymentTransfers(),
@@ -348,10 +371,33 @@ export function buildLatestMovements(limit: number, unit: string = "clp"): Lates
     checkingCreditNames(),
     latestRowSources()
   );
+  return { keyed, categories };
+}
+
+/** The response for `limit` rows and the keyed rows it was built from (the served order). */
+export function buildLatestMovementsWithOrder(
+  limit: number,
+  unit: string = "clp"
+): { response: LatestMovementsResponse; keyed: LatestKeyedRow[] } {
+  const { keyed, categories } = keyedLatestRows(limit + 1, unit);
+  const window = latestMovementsWindow(keyed, limit);
   return {
-    schema_version: DTO_SCHEMA_VERSIONS.latest_movements,
-    ...latestMovementsWindow(ranked, limit),
-    categories,
-    big_groups: listCcExpenseBigGroups(),
+    response: {
+      schema_version: DTO_SCHEMA_VERSIONS.latest_movements,
+      rows: window.rows.map((r) => r.row),
+      has_more: window.has_more,
+      categories,
+      big_groups: listCcExpenseBigGroups(),
+    },
+    keyed: window.rows,
   };
+}
+
+export function buildLatestMovements(limit: number, unit: string = "clp"): LatestMovementsResponse {
+  return buildLatestMovementsWithOrder(limit, unit).response;
+}
+
+/** The order of the newest `limit` rows (what the order log records), without the response. */
+export function buildLatestMovementsOrder(limit: number): LatestKeyedRow[] {
+  return keyedLatestRows(limit, "clp").keyed;
 }

@@ -67,6 +67,8 @@ export type ServerConfig = {
   usageLog: boolean;
   /** The daily «Document not received» check (`lateDocuments.ts`); never on the demo. */
   lateDocumentCheck: boolean;
+  /** The «Últimos movimientos» order log (`latestMovementOrderLog.ts`); never on the demo. */
+  latestMovementsOrderLog: boolean;
   /**
    * `SHIPMENT_TRACKING_17TRACK_ENABLED` (default off, never on the demo): a shipment's tracking
    * number with no carrier of its own is read through 17TRACK (reader `track17`), which then knows
@@ -104,6 +106,7 @@ export const BACKGROUND_JOB_FLAGS = [
   "JOB_QUEUE_EXECUTOR_ENABLED",
   "DEMO_MARKET_PUBLISH_ENABLED",
   "LATE_DOCUMENT_CHECK_ENABLED",
+  "LATEST_MOVEMENTS_ORDER_LOG_ENABLED",
 ] as const;
 
 /**
@@ -249,6 +252,7 @@ export function parseServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     usageLog: flag("USAGE_LOG_ENABLED", true),
     // Never on the demo, whatever the flag says: its documents are generated, nobody awaits them.
     lateDocumentCheck: !demo && flag("LATE_DOCUMENT_CHECK_ENABLED", true),
+    latestMovementsOrderLog: !demo && flag("LATEST_MOVEMENTS_ORDER_LOG_ENABLED", true),
     // Sends tracking numbers to a third party: only when turned on, never on the demo.
     shipmentTracking17Track: !demo && flag("SHIPMENT_TRACKING_17TRACK_ENABLED", false),
     ingestScheduler,
@@ -355,7 +359,7 @@ export function describeServerConfig(c: ServerConfig): string {
   return (
     `config: ${c.profile.demo ? "demo" : "personal"} profile; background jobs ${on(c.backgroundJobs)}; ` +
     `global sync ${on(c.globalSync.enabled)}, live quotes ${on(c.liveQuotes.enabled)}, backup ${on(c.dbBackup.enabled)}, ` +
-    `cache warm ${on(c.cacheWarm)}, usage log ${on(c.usageLog)}, late documents ${on(c.lateDocumentCheck)}, 17TRACK ${on(c.shipmentTracking17Track)}, ingest scheduler ${on(c.ingestScheduler)}, ` +
+    `cache warm ${on(c.cacheWarm)}, usage log ${on(c.usageLog)}, late documents ${on(c.lateDocumentCheck)}, movements order log ${on(c.latestMovementsOrderLog)}, 17TRACK ${on(c.shipmentTracking17Track)}, ingest scheduler ${on(c.ingestScheduler)}, ` +
     `job executor ${on(c.jobQueueExecutor)}`
   );
 }

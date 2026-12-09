@@ -8,6 +8,8 @@ import { ScheduledJob, nextAlignedMs } from "./schedulerKernel.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { warmDashboardAccountRows } from "./dashboardAccounts.js";
 import { buildFlowsOverviewPayload, cachedFlowsIncome } from "./flowsOverview.js";
+import { buildLatestMovementsOrder } from "./latestMovements.js";
+import { LATEST_MOVEMENTS_ORDER_LOG_LIMIT, recordLatestMovementOrder } from "./latestMovementOrderLog.js";
 import { warmFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { warmNetWorthAllTimeHigh } from "./netWorthAllTimeHigh.js";
 import { getDashboardOverviewDaily } from "./dashboardOverviewDaily.js";
@@ -273,6 +275,8 @@ async function warmStepsInOrder(
   const tBundles = performance.now();
   // The home dashboard's flows section (Por cuota, month rows), on the lines warmed above.
   await piece("flows_income", () => cachedFlowsIncome());
+  // The order the home «Últimos movimientos» is served in, recorded for the order log.
+  await piece("latest_movements_order", () => recordLatestMovementOrder("warm", buildLatestMovementsOrder(LATEST_MOVEMENTS_ORDER_LOG_LIMIT)));
   for (const unit of units) await piece(`flows_overview:${unit}`, () => buildFlowsOverviewPayload(unit, "split", null));
   // The pages actually opened, most visited first (usage log).
   const tVisited = performance.now();

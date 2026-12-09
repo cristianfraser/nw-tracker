@@ -86,6 +86,8 @@ export default defineConfig({
       // Synthetic card registry — tests must never read the personal cfraser/cc-cards.json
       // (ccCardRegistry is read at module eval by ccConsolidatedCards, so set it here).
       NW_TRACKER_CC_CARDS: path.join(configDir, "src", "test", "ccCardsFixture.json"),
+      // The «Últimos movimientos» order log writes on every served list; only its own test turns it on.
+      LATEST_MOVEMENTS_ORDER_LOG_ENABLED: "0",
     },
     globalSetup: ["src/vitest.globalSetup.ts"],
     /** `vitest.workerDb.ts` picks the fork's DB and must run before anything imports `db.ts`. */
