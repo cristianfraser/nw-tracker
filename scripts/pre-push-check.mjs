@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Pre-push check, run by .githooks/pre-push. Reads git's pre-push stdin
 // (`<local ref> <local sha> <remote ref> <remote sha>` per line), computes the files the push
-// adds, typechecks the affected workspaces in parallel plus `npm run check:conventions`, and
-// fails when the whole run exceeds the budget (naming the slow steps).
+// adds, typechecks the affected workspaces in parallel plus `npm run check:conventions` and
+// `npm run knip` (unused files, exports and dependencies), and fails when the whole run exceeds
+// the budget (naming the slow steps).
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -88,15 +89,17 @@ if (toMain.length > 0) {
 
 const files = changedFiles(pushLines);
 const workspaces = affectedWorkspaces(files);
-// Same command as each workspace's `typecheck` script (TypeScript 7 through scripts/tsc.mjs).
+// Each workspace's own `typecheck` script (the client's checks its build config too).
 const steps = [
   ...[...workspaces].map((w) => ({
     name: `typecheck ${w}`,
-    cmd: process.execPath,
-    args: [path.join(ROOT, "scripts/tsc.mjs"), "--noEmit"],
+    cmd: "npm",
+    args: ["run", "--silent", "typecheck"],
     cwd: path.join(ROOT, w),
   })),
   { name: "check:conventions", cmd: "npm", args: ["run", "--silent", "check:conventions"], cwd: ROOT },
+  // One graph over every workspace: an export a push stops using can live in another workspace.
+  { name: "knip", cmd: "npm", args: ["run", "--silent", "knip"], cwd: ROOT },
 ];
 
 const started = Date.now();

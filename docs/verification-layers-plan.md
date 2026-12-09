@@ -187,7 +187,7 @@ the laptop); not merged.**
   `typecheck` also runs the build config (`tsconfig.build.json` has no Node types; the deploy
   of 9dc05713 failed on exactly that and the plain typecheck could not see it).
 - Item 2 done: `knip.json` at the root (one config, a block per workspace), `npm run knip`, a
-  gate step (4 s). It started at 1 unused file, 52 exports, 22 exported types, 2 unused
+  gate step and a pre-push step (4 s). It started at 1 unused file, 52 exports, 22 exported types, 2 unused
   dependencies (`zod` in ingest, `@tanstack/eslint-plugin-query` in the client); now zero.
   Four names stay exported with `@public` and the reason. knip 6 no longer reports the inline
   `import("./types").X` false positives; modules only tests import are still never reported.
