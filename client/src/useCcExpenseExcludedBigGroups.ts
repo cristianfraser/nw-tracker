@@ -8,6 +8,7 @@ function readStoredExcluded(): Set<string> | null {
   if (!raw) return null;
   let parsed: unknown;
   try {
+    // json-ok: checked to be an array and filtered to strings below
     parsed = JSON.parse(raw);
   } catch {
     return null;

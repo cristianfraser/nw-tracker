@@ -135,6 +135,7 @@ function pendingFile(stream: string, id: string): string {
 export function readMailCursor(stream: string): MailCursor | null {
   const file = cursorFile(stream);
   if (!fs.existsSync(file)) return null;
+  // json-ok: this module wrote the file (writeMailCursor below); every field is checked below, else it throws
   const c = JSON.parse(fs.readFileSync(file, "utf8")) as MailCursor;
   if (
     typeof c.uid_validity !== "string" ||
@@ -162,6 +163,7 @@ export function listPendingMails(stream: string): PendingMail[] {
   for (const name of fs.readdirSync(dir)) {
     if (!name.endsWith(".json")) continue;
     const file = path.join(dir, name);
+    // json-ok: pending files are written by stagePending below; the id is checked against the file name
     const p = JSON.parse(fs.readFileSync(file, "utf8")) as PendingMail;
     if (file !== pendingFile(stream, p.id)) throw new Error(`${file} holds ${p.id}`);
     out.push(p);
@@ -175,6 +177,7 @@ function stagePending(stream: string, mails: readonly ArchivedMail[], now: Date)
   ensureDir(pendingDir(stream));
   for (const mail of mails) {
     const file = pendingFile(stream, mail.message_id);
+    // json-ok: pending files are written by this function below
     const staged_at = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as PendingMail).staged_at : now.toISOString();
     writeFileAtomic(file, `${JSON.stringify({ id: mail.message_id, staged_at, mail } satisfies PendingMail)}\n`);
   }

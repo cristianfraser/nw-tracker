@@ -129,6 +129,7 @@ async function streamSource(session: MailSession, source: Source): Promise<{ pro
 
 /** A window read (or a staged archive): decode, send, report. Returns the number of failures. */
 async function windowSource(source: Source, file: string): Promise<number> {
+  // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
   const mails = JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[];
   const notices = new Map<string, TransferNotice>();
   let failed = 0;

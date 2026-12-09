@@ -46,6 +46,7 @@ export type StepResult = {
 export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = process.env): void {
   const file = env[STEP_RESULT_ENV];
   if (!file) return;
+  // json-ok: the step's own result file, written below by this function
   const current = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8") || "{}") as StepResult) : {};
   const { notices: earlier = [], problems: earlierProblems = [], ...rest } = current;
   const { notices: added = [], problems: addedProblems = [], ...fields } = result;
@@ -66,5 +67,6 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
 export function readStepResult(file: string): StepResult {
   if (!fs.existsSync(file)) return {};
   const raw = fs.readFileSync(file, "utf8").trim();
+  // json-ok: the step's result file, written by reportStepResult in the step's process
   return raw ? (JSON.parse(raw) as StepResult) : {};
 }

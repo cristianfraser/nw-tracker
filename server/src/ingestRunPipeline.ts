@@ -9,6 +9,7 @@ import {
   type IngestRunUnitSkip,
   type IngestRunUnitState,
 } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import type {
   IngestRunPipelineAnnotation,
   IngestRunPipelineEdge,
@@ -150,10 +151,10 @@ function stagesOf(units: readonly IngestRunPlannedUnit[], status: ReadonlyMap<st
  * as a finished run's; the steps that ended under their units, read like a report's.
  */
 function inFlightPipeline(run: IngestRunPipelineResponse["run"], row: IngestRunRow, plannedJson: string): IngestRunPipelineResponse {
-  const planned = storedPlannedUnitsSchema.parse(JSON.parse(plannedJson));
+  const planned = parseJsonWith(storedPlannedUnitsSchema, plannedJson, `ingest run ${row.id} planned units`);
   const problem = ingestRunShapeProblem(planned, null);
   if (problem) throw new Error(`ingest run ${row.id}: stored planned shape does not hold: ${problem}`);
-  const progress = row.progress_json == null ? null : ingestRunProgressSchema.parse(JSON.parse(row.progress_json));
+  const progress = row.progress_json == null ? null : parseJsonWith(ingestRunProgressSchema, row.progress_json, `ingest run ${row.id} progress`);
   if (progress) {
     const misfit = ingestRunProgressShapeProblem(progress, planned);
     if (misfit) throw new Error(`ingest run ${row.id}: stored progress does not fit its shape: ${misfit}`);
@@ -176,7 +177,7 @@ export function buildIngestRunPipeline(row: IngestRunRow): IngestRunPipelineResp
     return { run, layout: "steps", counts: emptyCounts(), stages: [], units: [], edges: [], steps: flat, annotations: stepAnnotations(steps, null) };
   }
 
-  const declared = storedUnitsSchema.parse(JSON.parse(row.units_json));
+  const declared = parseJsonWith(storedUnitsSchema, row.units_json, `ingest run ${row.id} units`);
   const problem = ingestRunShapeProblem(declared, steps);
   if (problem) throw new Error(`ingest run ${row.id}: stored shape does not hold: ${problem}`);
   const units: LaidUnit[] = declared.map(({ outcome, ...u }) => ({ ...u, state: outcome }));

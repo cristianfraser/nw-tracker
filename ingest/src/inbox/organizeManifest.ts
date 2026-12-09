@@ -26,6 +26,7 @@ export function loadCfraserOrganizeManifest(
   manifestPath = resolveCfraserOrganizeManifestPath()
 ): CfraserOrganizeManifest {
   if (!fs.existsSync(manifestPath)) return emptyCfraserOrganizeManifest();
+  // json-ok: written by our own organize-cfraser-statement-pdfs.py
   const raw = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as Partial<Record<keyof CfraserOrganizeManifest, string[]>>;
   return {
     cuenta_vista_pdfs: [...(raw.cuenta_vista_pdfs ?? [])],

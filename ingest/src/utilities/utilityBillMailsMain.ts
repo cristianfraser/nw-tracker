@@ -148,6 +148,7 @@ async function windowMails(session: MailSession): Promise<{ mails: TaggedMail[];
   if (archives) {
     const files = archives.split(",");
     return {
+      // json-ok: an earlier archiveMails file named by --archive
       mails: files.flatMap((f) => (JSON.parse(fs.readFileSync(f, "utf8")) as ArchivedMail[]).map((mail) => ({ provider: providerForFile(f), mail }))),
       ref: files.map((f) => f.split("/").pop()).join(","),
     };
@@ -164,6 +165,7 @@ async function windowMails(session: MailSession): Promise<{ mails: TaggedMail[];
   const mails: TaggedMail[] = [];
   for (const p of PROVIDERS) {
     const { file } = await archiveMails({ session, ...archiveSpec(p), fromYmd, toYmd, fileName: `${p.slug}-${fromYmd}_${toYmd}.json` });
+    // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     mails.push(...(JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]).map((mail) => ({ provider: p, mail })));
   }
   return { mails, ref: `${fromYmd}_${toYmd}` };

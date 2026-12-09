@@ -17,6 +17,7 @@ type RulesFile = {
 export const OWNER_PLACEHOLDER = "{owner}";
 
 function loadRules(): RulesFile {
+  // json-ok: a committed file; the four required keys and every union's names are checked below
   const raw = JSON.parse(fs.readFileSync(BANK_DESCRIPTION_RULES_PATH, "utf-8")) as Partial<RulesFile>;
   const { patterns, unions, dap_abono, splittable_deposit_kinds } = raw;
   if (!patterns || !unions || !dap_abono || !Array.isArray(splittable_deposit_kinds)) {

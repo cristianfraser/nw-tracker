@@ -17,12 +17,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  ParsedGroceryReceiptContract,
-  StoreReceiptApplyDetails,
-  StoreReceiptDocumentKind,
-  StoreReceiptPayload,
+import {
+  parsedGroceryReceiptSchema,
+  type ParsedGroceryReceiptContract,
+  type StoreReceiptApplyDetails,
+  type StoreReceiptDocumentKind,
+  type StoreReceiptPayload,
 } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { resolveCfraserDir } from "../paths.js";
 
 export const GROCERY_CHAIN_LIDER = "lider";
@@ -102,6 +104,7 @@ function readStamp(dir: string): ImportStamp | null {
   const file = path.join(dir, "imported.json");
   if (!fs.existsSync(file)) return null;
   try {
+    // json-ok: this module wrote the stamp (imported.json, below); an unreadable one is no stamp
     return JSON.parse(fs.readFileSync(file, "utf8")) as ImportStamp;
   } catch {
     return null; // an unreadable stamp is no stamp: the receipt is simply sent again
@@ -133,6 +136,7 @@ export type ParseErrorRecord = { parser_version: number; text_source: string | n
 export function readParseError(dir: string): ParseErrorRecord | null {
   const file = path.join(dir, PARSE_ERROR_FILE);
   if (!fs.existsSync(file)) return null;
+  // json-ok: written by our own parse-grocery-receipts.py
   return JSON.parse(fs.readFileSync(file, "utf8")) as ParseErrorRecord;
 }
 
@@ -177,7 +181,8 @@ export function listStagedReceipts(roots = defaultStagingRoots()): StagedReceipt
       const parsedFile = path.join(dir, "parsed.json");
       if (!fs.existsSync(metaFile) || !fs.existsSync(parsedFile)) continue;
       const parsedBytes = fs.readFileSync(parsedFile);
-      const parsed = JSON.parse(parsedBytes.toString("utf8")) as ParsedReceipt;
+      const parsed: ParsedReceipt = parseJsonWith(parsedGroceryReceiptSchema, parsedBytes.toString("utf8"), parsedFile);
+      // json-ok: meta.json is staged by this repo's fetchers; the keys read are checked below, else it throws
       const meta = JSON.parse(fs.readFileSync(metaFile, "utf8")) as Record<string, unknown>;
       const common = { root: root.kind, dir: name, path: dir, parsed, parsed_sha256: sha256(parsedBytes), stamp: readStamp(dir) };
       if (root.kind === "lider_email") {

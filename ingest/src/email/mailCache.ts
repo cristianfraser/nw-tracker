@@ -61,6 +61,7 @@ export class MailCache {
   read<T extends CachedMail>(id: string, wantsAttachments: boolean, wantsLinks = false): T | null {
     const file = this.fileFor(id);
     if (!fs.existsSync(file)) return null;
+    // json-ok: this cache wrote the entry (write above); id and format are checked below
     const entry = JSON.parse(fs.readFileSync(file, "utf8")) as { id: string; format?: number; mail: T };
     if (entry.id !== id) throw new Error(`${file} holds ${entry.id}, not ${id}`);
     if (entry.format !== MAIL_CACHE_FORMAT) return null;

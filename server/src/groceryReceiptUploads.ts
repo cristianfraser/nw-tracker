@@ -54,6 +54,7 @@ async function feederJson(res: Response, what: string): Promise<unknown> {
   const text = await res.text();
   let json: unknown = null;
   try {
+    // json-ok: not JSON reads as null; every caller parses the answer with its zod schema or ignores it
     json = JSON.parse(text);
   } catch {
     json = null;

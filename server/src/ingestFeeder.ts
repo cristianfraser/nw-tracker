@@ -63,6 +63,7 @@ export async function requestFeederParse(
   const text = await res.text();
   let json: unknown = null;
   try {
+    // json-ok: not JSON reads as null, which both zod schemas below refuse; the ok body is parsed by feederParseResultSchema
     json = JSON.parse(text);
   } catch {
     json = null;

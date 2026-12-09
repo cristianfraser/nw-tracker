@@ -244,6 +244,7 @@ export async function loginFintualApi(email: string, password: string): Promise<
   const text = await res.text();
   let body: unknown;
   try {
+    // json-ok: extractAccessTokenFromLoginJson reads data.attributes.token and throws when it is missing; not JSON stays text and is refused there
     body = JSON.parse(text) as unknown;
   } catch {
     body = text;
@@ -260,6 +261,7 @@ function readFintualSession(): FintualSession | null {
   const p = fintualSessionPath();
   if (!fs.existsSync(p)) return null;
   try {
+    // json-ok: every field read is typeof-checked below
     const raw = JSON.parse(fs.readFileSync(p, "utf8")) as unknown;
     if (!raw || typeof raw !== "object") return null;
     const o = raw as Record<string, unknown>;
@@ -398,6 +400,7 @@ export async function fetchFintualGoalsRaw(email: string, token: string): Promis
 export function loadGoalIdOverrides(): Record<string, string> {
   const p = fintualGoalMapPath();
   if (!fs.existsSync(p)) return {};
+  // json-ok: loadGoalIdOverrides checks the object and every byGoalId value below, else it throws
   const j = JSON.parse(fs.readFileSync(p, "utf8")) as unknown;
   if (!j || typeof j !== "object") throw new Error(`fintual goal map is not a JSON object: ${p}`);
   const by = (j as { byGoalId?: unknown }).byGoalId;

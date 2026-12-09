@@ -23,6 +23,7 @@ export function resolveRacionalCrawlCursorPath(): string {
 export function readRacionalCrawlCursor(file = resolveRacionalCrawlCursorPath()): RacionalCrawlCursor | null {
   if (!fs.existsSync(file)) return null;
   try {
+    // json-ok: this module wrote the file (advanceRacionalCrawlCursor below)
     return JSON.parse(fs.readFileSync(file, "utf8")) as RacionalCrawlCursor;
   } catch (err) {
     throw new Error(`${file} is not valid JSON — fix or delete it (${err instanceof Error ? err.message : String(err)})`);

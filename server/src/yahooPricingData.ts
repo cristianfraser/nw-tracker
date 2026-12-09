@@ -151,6 +151,7 @@ export function decodeYahooPricingData(buf: Buffer): YahooPricingTick {
  * stream's own messages); throws on a pricing frame the app cannot read.
  */
 export function decodeYahooStreamFrame(text: string): YahooPricingTick | null {
+  // json-ok: message and type are checked below, and the pricing decoder throws on a frame it cannot read
   const parsed = JSON.parse(text) as { type?: unknown; message?: unknown };
   if (typeof parsed.message !== "string") return null;
   if (parsed.type != null && parsed.type !== "pricing") return null;

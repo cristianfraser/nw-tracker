@@ -41,6 +41,7 @@ export function migrateLegacyProjectionOverrides(legacy: Record<string, unknown>
 
 function parseObject(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
+  // json-ok: values are kept only when a finite number or a string; the legacy shape is migrated below
   const parsed = JSON.parse(raw) as unknown;
   return typeof parsed === "object" && parsed != null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
 }

@@ -213,6 +213,7 @@ export function listGroceryReceipts(): GroceryReceiptRow[] {
     .all() as (Omit<GroceryReceiptRow, "payments"> & { payments_json: string })[];
   return rows.map(({ payments_json, ...row }) => ({
     ...row,
+    // json-ok: payments_json is storeReceiptApply's JSON.stringify of the parsed receipt's payments
     payments: JSON.parse(payments_json) as GroceryReceiptRow["payments"],
   }));
 }

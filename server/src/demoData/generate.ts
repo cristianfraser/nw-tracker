@@ -815,6 +815,7 @@ export const DEMO_OWNER_NAME_PATTERN = "TITULAR\\s+DEMO";
  * by `holidayNames.ts`): a demo and a test database run no ingest, and never read the file at runtime.
  */
 function seedHolidayCalendars(): void {
+  // json-ok: a committed fixture read at demo-build time
   const fixture = JSON.parse(readFileSync(new URL("./nyseHolidays.json", import.meta.url), "utf8")) as {
     calendar: "nyse";
     from_year: number;

@@ -47,6 +47,7 @@ function readOpenChoices(): OpenChoices {
     localStorage.removeItem(LEGACY_COLLAPSE_STORAGE_KEY);
     const raw = localStorage.getItem(OPEN_STORAGE_KEY);
     if (!raw) return {};
+    // json-ok: only boolean entries of an object are kept below
     const parsed = JSON.parse(raw) as unknown;
     if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: OpenChoices = {};

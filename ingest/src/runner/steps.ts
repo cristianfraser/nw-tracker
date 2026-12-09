@@ -126,6 +126,7 @@ function formatTimeout(ms: number): string {
 
 /** `ingest/package.json`'s scripts: the command line each step runs. */
 export function readIngestScripts(cwd: string): Record<string, string> {
+  // json-ok: ingest/package.json, a committed file
   const parsed = JSON.parse(fs.readFileSync(path.join(cwd, "package.json"), "utf8")) as { scripts?: Record<string, string> };
   return parsed.scripts ?? {};
 }

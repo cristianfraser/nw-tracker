@@ -31,6 +31,7 @@ function loadGate(): SbifApiGateFile {
   let raw: unknown;
   let parseError: unknown = null;
   try {
+    // json-ok: this module wrote the file (saveGate); a non-object file is moved aside
     raw = JSON.parse(text) as unknown;
   } catch (e) {
     parseError = e;

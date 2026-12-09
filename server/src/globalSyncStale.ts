@@ -367,6 +367,7 @@ export function readFintualLastCheckedAt(file: string = fintualGoalsSnapshotPath
   const text = fs.readFileSync(file, "utf8");
   let parsed: unknown;
   try {
+    // json-ok: only fetchedAt is read, and it is checked below, else it throws
     parsed = JSON.parse(text);
   } catch (e) {
     throw new Error(`Fintual goals snapshot ${file} is not JSON (${e instanceof Error ? e.message : String(e)})`);

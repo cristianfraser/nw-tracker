@@ -41,6 +41,7 @@ export function cartolaPendingPath(): string {
 function readState(file: string): PendingState {
   if (!fs.existsSync(file)) return {};
   const raw = fs.readFileSync(file, "utf8").trim();
+  // json-ok: this module wrote the file (writePendingCartolas below)
   return raw ? (JSON.parse(raw) as PendingState) : {};
 }
 

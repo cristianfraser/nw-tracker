@@ -20,6 +20,7 @@ function parseOpenChoices(raw: string | null): OpenChoices {
   if (raw == null) return {};
   let parsed: unknown;
   try {
+    // json-ok: only boolean entries of an object are kept below
     parsed = JSON.parse(raw);
   } catch {
     return {};

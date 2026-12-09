@@ -113,6 +113,7 @@ export async function requestFeederRun(request: IngestRunRequest, env?: NodeJS.P
     if (res.status === 409) {
       let parsed: unknown = null;
       try {
+        // json-ok: not JSON reads as null; the body only feeds the zod safeParse calls below
         parsed = JSON.parse(text);
       } catch {
         parsed = null;

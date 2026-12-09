@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { CC_STATEMENT_LINE_RULES_PATH } from "../ccStatementLineRules.js";
 import type { CardLineKind } from "../flowKinds.js";
+import { parseJsonWith } from "../formats/json.js";
 import { normalizeMerchantText } from "../formats/merchant.js";
 import { ccStatementLineRulesSchema, type CcStatementLineRules } from "../schemas/ccStatementLineRules.js";
 
@@ -15,13 +16,7 @@ import { ccStatementLineRulesSchema, type CcStatementLineRules } from "../schema
  * key throws.
  */
 function loadRules(): CcStatementLineRules {
-  const parsed = ccStatementLineRulesSchema.safeParse(JSON.parse(fs.readFileSync(CC_STATEMENT_LINE_RULES_PATH, "utf-8")));
-  if (!parsed.success) {
-    throw new Error(
-      `${CC_STATEMENT_LINE_RULES_PATH}: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`
-    );
-  }
-  return parsed.data;
+  return parseJsonWith(ccStatementLineRulesSchema, fs.readFileSync(CC_STATEMENT_LINE_RULES_PATH, "utf-8"), CC_STATEMENT_LINE_RULES_PATH);
 }
 
 const RULES = loadRules();

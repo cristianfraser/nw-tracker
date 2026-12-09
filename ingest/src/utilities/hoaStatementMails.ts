@@ -147,6 +147,7 @@ export type HoaSender = { from: string; provider: string };
 export function loadHoaSenders(): HoaSender[] {
   const file = path.join(resolveCfraserDir(), "hoa-mail.json");
   if (!fs.existsSync(file)) return [];
+  // json-ok: senders, from and provider are checked below, else it throws
   const raw = JSON.parse(fs.readFileSync(file, "utf8")) as { senders?: unknown };
   if (!Array.isArray(raw.senders)) throw new Error(`${file}: expected { "senders": [...] }`);
   return raw.senders.map((s, i) => {

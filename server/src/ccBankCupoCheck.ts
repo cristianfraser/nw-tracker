@@ -172,6 +172,7 @@ export function judgeLatestBankCupoCapture(opts: {
       | { status: BankCupoCheckStatus; app_owed: number | null; diff: number | null; tolerance: number | null; detail: string }
       | undefined;
     if (stored && !opts.recheck) {
+      // json-ok: detail is this module's own CheckDetail, stored below
       const detail = JSON.parse(stored.detail) as CheckDetail;
       verdicts.push({
         snapshot,

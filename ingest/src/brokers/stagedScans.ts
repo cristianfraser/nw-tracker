@@ -12,6 +12,7 @@ export function readStagedBrokerEmails(dir = resolveBrokerEmailDir()): { files: 
   const files = fs.existsSync(dir)
     ? fs.readdirSync(dir).filter((n) => /^scan-.*\.json$/.test(n)).sort().map((n) => path.join(dir, n))
     : [];
+  // json-ok: scan files are written by fetch:emails (email/fetch.ts)
   const inputs = files.flatMap((f) => JSON.parse(fs.readFileSync(f, "utf8")) as BrokerEmailInput[]);
   return { files, scan: scanBrokerEmails(inputs) };
 }

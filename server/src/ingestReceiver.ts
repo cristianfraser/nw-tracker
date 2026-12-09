@@ -139,6 +139,7 @@ export function receiveIngestDocument<P>(
         if (stored?.payload_sha256 === sha) {
           return answer("duplicate", {
             message: `${ref} was applied ${stored.applied_at}`,
+            // json-ok: details_json is this receiver's own JSON.stringify of the apply result (insert below)
             ...(stored.details_json ? { details: JSON.parse(stored.details_json) as Record<string, unknown> } : {}),
           });
         }

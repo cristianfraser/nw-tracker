@@ -112,6 +112,7 @@ type FeedCloseDbRow = Omit<CcFeedBillingClose, "saldo_inicial" | "saldo_inicial_
 /** A feed close row as read with {@link FEED_CLOSE_COLUMNS_SQL}. */
 export function feedCloseFromDbRow(r: FeedCloseDbRow): CcFeedBillingClose {
   const { saldo_inicial_json, ...rest } = r;
+  // json-ok: SQLite's json_group_object over cc_feed_billing_close_amounts (currency to amount)
   const saldo_inicial = saldo_inicial_json ? (JSON.parse(saldo_inicial_json) as Record<string, number>) : {};
   return {
     ...rest,

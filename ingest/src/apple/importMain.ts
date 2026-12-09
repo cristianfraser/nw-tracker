@@ -34,6 +34,7 @@ async function main(): Promise<number> {
   const unresolved = new Map<string, MerchantPurchaseDocumentApplyDetails["unresolved"][number]>();
   const docs: { file: string; staged: StagedAppleMail; payload: MerchantPurchaseDocumentPayload }[] = [];
   for (const file of files) {
+    // json-ok: staged by this repo's own mail fetcher; the payload built from it is zod-parsed below
     const staged = JSON.parse(fs.readFileSync(file, "utf8")) as StagedAppleMail;
     try {
       docs.push({ file, staged, payload: merchantPurchaseDocumentKind.payload.parse(appleMailPayload(staged)) });

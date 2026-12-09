@@ -189,6 +189,7 @@ export async function fetchRiskyNorrisComposition(
   }
   let body: unknown;
   try {
+    // json-ok: parseManagedFundPositionsBody checks the body and throws on any unexpected key or field
     body = JSON.parse(text) as unknown;
   } catch {
     throw new Error("Fintual managed fund positions: response is not JSON");

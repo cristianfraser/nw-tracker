@@ -214,6 +214,7 @@ function parseOpenChoices(raw: string | null): Record<string, boolean> {
   if (raw == null) return {};
   let parsed: unknown;
   try {
+    // json-ok: only boolean entries of an object are kept below
     parsed = JSON.parse(raw);
   } catch {
     return {};

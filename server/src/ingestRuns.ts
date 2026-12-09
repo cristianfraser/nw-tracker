@@ -15,6 +15,7 @@ import {
   type LiderState,
   type SantanderState,
 } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import {
   formatRunStepLines,
@@ -192,7 +193,7 @@ export function latestSantanderState(): SantanderState | null {
        WHERE santander_state_json IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1`
     )
     .get() as { j: string } | undefined;
-  return row ? santanderStateSchema.parse(JSON.parse(row.j)) : null;
+  return row ? parseJsonWith(santanderStateSchema, row.j, "stored Santander state") : null;
 }
 
 /** The feeder's Lider BCI facts from the latest run that reported them. */
@@ -203,7 +204,7 @@ export function latestLiderState(): LiderState | null {
        WHERE lider_state_json IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1`
     )
     .get() as { j: string } | undefined;
-  return row ? liderStateSchema.parse(JSON.parse(row.j)) : null;
+  return row ? parseJsonWith(liderStateSchema, row.j, "stored Lider state") : null;
 }
 
 /**
@@ -214,6 +215,7 @@ export function latestLiderState(): LiderState | null {
  */
 export function ingestRunReportSteps(row: IngestRunRow): DailyRunStep[] {
   if (row.steps_json != null) {
+    // json-ok: steps_json is the run report's steps, stored by completeIngestRun below
     const steps = JSON.parse(row.steps_json) as DailyRunStep[];
     if (row.status === "failed" && steps.every((s) => s.ok)) {
       return [...steps, { label: `runner exited ${row.exit_code} with no failed step`, ok: false, seconds: null }];
@@ -309,10 +311,10 @@ export function recordIngestRunProgress(id: number, progress: IngestRunProgress)
       .get(id) as Pick<IngestRunRow, "status" | "planned_units_json" | "progress_json"> | undefined;
     if (!row || (row.status !== "requested" && row.status !== "not_started")) return "not_waiting";
     if (row.planned_units_json == null) return "shape_missing";
-    const planned = ingestRunPlannedUnitSchema.array().parse(JSON.parse(row.planned_units_json));
+    const planned = parseJsonWith(ingestRunPlannedUnitSchema.array(), row.planned_units_json, `ingest run ${id} planned units`);
     const misfit = ingestRunProgressShapeProblem(progress, planned);
     if (misfit) return { misfit };
-    if (row.progress_json != null && ingestRunProgressSchema.parse(JSON.parse(row.progress_json)).seq >= progress.seq) return "stale";
+    if (row.progress_json != null && parseJsonWith(ingestRunProgressSchema, row.progress_json, `ingest run ${id} progress`).seq >= progress.seq) return "stale";
     db.prepare(`UPDATE ingest_runs SET progress_json = ? WHERE id = ?`).run(JSON.stringify(progress), id);
     return "recorded";
   })();
@@ -462,6 +464,7 @@ export function unitRunsCoverLatestNightlyFailure(): boolean {
     )
     .all(nightly.recorded_at) as IngestRunRow[];
   for (const u of units) {
+    // json-ok: steps_json is the run report's steps, stored by completeIngestRun
     for (const s of JSON.parse(u.steps_json!) as DailyRunStep[]) if (!newest.has(s.label)) newest.set(s.label, s.ok);
   }
   return failed.every((label) => newest.get(label) === true);

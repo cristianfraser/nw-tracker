@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ccCardRegistrySchema, type CcCardRegistry } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { liveEnvText } from "./config.js";
 
 export type { CcCardRegistry };
@@ -30,11 +31,6 @@ let cached: CcCardRegistry | null = null;
 export function ccCardRegistry(): CcCardRegistry {
   if (cached) return cached;
   const file = registryFilePath();
-  const data: unknown = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf-8")) : {};
-  const parsed = ccCardRegistrySchema.safeParse(data);
-  if (!parsed.success) {
-    throw new Error(`${file}: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`);
-  }
-  cached = parsed.data;
+  cached = parseJsonWith(ccCardRegistrySchema, fs.existsSync(file) ? fs.readFileSync(file, "utf-8") : "{}", file);
   return cached;
 }

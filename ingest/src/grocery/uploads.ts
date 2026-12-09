@@ -79,6 +79,7 @@ export function stageGroceryReceiptUpload(
 }
 
 function readJson<T>(file: string): T | null {
+  // json-ok: staged files this repo wrote: inbox.ts's meta.json, stagedReceipts.ts's stamp, the parser's parse-error.json
   return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as T) : null;
 }
 

@@ -77,6 +77,7 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
  */
 export function apiErrorMessage(body: string): string {
   try {
+    // json-ok: every field read is typeof-checked below; not JSON is the answer (the body is the message)
     const parsed: unknown = JSON.parse(body);
     if (parsed != null && typeof parsed === "object") {
       const coded = codedErrorMessage(parsed as Record<string, unknown>);
@@ -100,6 +101,7 @@ function clientOutdatedServedVersion(status: number, body: string): number | nul
   if (status !== 409) return undefined;
   let parsed: unknown;
   try {
+    // json-ok: not JSON is the answer (undefined); error and api_version are checked below
     parsed = JSON.parse(body);
   } catch {
     return undefined;
@@ -150,6 +152,7 @@ async function jForm<T>(path: string, form: FormData, method = "POST"): Promise<
   const { text } = await request(path, { method, body: form });
   const trimmed = text.trim();
   if (trimmed === "") return undefined as T;
+  // json-ok: our own server's body, typed by the shared DTOs (a breaking change bumps API_VERSION)
   return JSON.parse(trimmed) as T;
 }
 
@@ -173,6 +176,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
 
   let parsed: T;
   try {
+    // json-ok: our own server's body, typed by the shared DTOs (a breaking change bumps API_VERSION)
     parsed = JSON.parse(text) as T;
   } catch {
     throw new Error(

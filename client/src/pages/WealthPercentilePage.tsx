@@ -33,6 +33,7 @@ function loadEnabledBenchmarks(): WealthBenchmarkCountry[] {
   try {
     const raw = localStorage.getItem(ENABLED_BENCHMARKS_STORAGE_KEY);
     if (!raw) return [...DEFAULT_ENABLED_BENCHMARKS];
+    // json-ok: checked to be an array and filtered to the known countries below
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [...DEFAULT_ENABLED_BENCHMARKS];
     return BENCHMARK_COUNTRIES.filter((c) => (parsed as string[]).includes(c));

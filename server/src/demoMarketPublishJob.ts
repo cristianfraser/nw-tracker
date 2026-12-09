@@ -52,6 +52,7 @@ export function demoMarketPublishToken(env?: NodeJS.ProcessEnv): string | null {
 
 export function readDemoMarketPublishState(file: string = STATE_FILE): DemoMarketPublishState {
   if (!fs.existsSync(file)) return { last_success_at: null, last_complete_through: null, last_attempt_at: null, last_error: null };
+  // json-ok: this job wrote the state file (writeState below)
   return JSON.parse(fs.readFileSync(file, "utf8")) as DemoMarketPublishState;
 }
 

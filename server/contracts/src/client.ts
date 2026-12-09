@@ -174,6 +174,7 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     const text = await res.text();
     let json: unknown = null;
     try {
+      // json-ok: not JSON reads as null; an error body goes through ingestErrorSchema.safeParse below, an ok body is the caller's to check
       json = JSON.parse(text);
     } catch {
       json = null;

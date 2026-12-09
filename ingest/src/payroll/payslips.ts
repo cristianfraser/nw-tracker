@@ -4,7 +4,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { ClPayslip, EmploymentPayslipsPayload, ParsedPayrollRowContract } from "nw-tracker-contracts";
+import { parsedPayrollIndexSchema, type ClPayslip, type EmploymentPayslipsPayload, type ParsedPayrollRowContract } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { resolveCfraserDir } from "../paths.js";
 
 /** One payslip as the parser writes it (the shape the Python parser's output is validated against). */
@@ -19,7 +20,7 @@ export function payrollParseIndexPath(): string {
 /** Reads the parser's index; throws when it is missing, recorded failures, or holds no payslip. */
 export function readPayrollParseIndex(file = payrollParseIndexPath()): { parser_version: string; rows: ParsedPayrollRow[] } {
   if (!fs.existsSync(file)) throw new Error(`missing ${file} — run npm run parse:payroll-liquidaciones first`);
-  const raw = JSON.parse(fs.readFileSync(file, "utf8")) as PayrollParseIndex;
+  const raw: PayrollParseIndex = parseJsonWith(parsedPayrollIndexSchema, fs.readFileSync(file, "utf8"), `payroll parse index ${file}`);
   const failures = Array.isArray(raw.failures) ? raw.failures.length : (raw.failures ?? 0);
   if (failures > 0) throw new Error(`${file} records ${failures} failure(s) — fix them and re-run parse:payroll-liquidaciones`);
   if (!raw.rows?.length) throw new Error(`no parsed payslips in ${file}`);

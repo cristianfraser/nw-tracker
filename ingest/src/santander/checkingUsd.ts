@@ -62,6 +62,7 @@ export function transactionsRequestAccount(url: string, body: unknown): Transact
   let parsed: unknown = body;
   if (typeof body === "string") {
     try {
+      // json-ok: not JSON is the answer (returns null); fields are read through the pick* helpers
       parsed = JSON.parse(body) as unknown;
     } catch {
       return null;

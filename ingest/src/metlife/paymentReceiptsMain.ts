@@ -94,6 +94,7 @@ async function windowMain(session: MailSession, cardLast4: string, days: number)
   const from = new Date(`${toYmd}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - days);
   const { file } = await archiveMails({ session, ...ARCHIVE, fromYmd: from.toISOString().slice(0, 10), toYmd, fileName: "receipts-window.json" });
+  // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
   const mails = JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[];
 
   let failed = 0;

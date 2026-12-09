@@ -11,6 +11,7 @@ export function readJsonStateFile(file: string): Record<string, unknown> | null 
   const text = fs.readFileSync(file, "utf8");
   let parsed: unknown;
   try {
+    // json-ok: checked to be a JSON object below; each caller reads its own fields
     parsed = JSON.parse(text);
   } catch (err) {
     throw new Error(`${file} is not valid JSON — fix or delete it (${err instanceof Error ? err.message : String(err)})`);

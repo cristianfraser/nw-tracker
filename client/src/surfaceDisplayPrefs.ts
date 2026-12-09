@@ -77,6 +77,7 @@ export function parseStoredSurfacePrefs(raw: string | null): StoredSurfacePrefs 
   if (!raw) return {};
   let obj: unknown;
   try {
+    // json-ok: every stored key is validated below, anything wrong is dropped
     obj = JSON.parse(raw);
   } catch {
     return {};

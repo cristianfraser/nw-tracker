@@ -123,6 +123,7 @@ export function stagedSourceKeys(stagedDir: string): Map<string, string> {
   for (const name of fs.readdirSync(stagedDir)) {
     const metaFile = path.join(stagedDir, name, "meta.json");
     if (!fs.existsSync(metaFile)) continue;
+    // json-ok: meta.json is written by this module (above)
     const meta = JSON.parse(fs.readFileSync(metaFile, "utf8")) as Partial<GenericStagedMeta>;
     if (meta.source_key) out.set(meta.source_key, name);
   }

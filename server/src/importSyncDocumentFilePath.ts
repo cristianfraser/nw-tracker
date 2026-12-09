@@ -19,7 +19,8 @@ import {
 import { normalizeCcImportCardLast4 } from "./ccConsolidatedCards.js";
 import { db } from "./db.js";
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
-import { parseDdMmYyToIso } from "nw-tracker-contracts";
+import { parseDdMmYyToIso, parsedCartolaPdfFileSchema } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 
 
 export type CartolaParsedPdfJsonEntry = {
@@ -74,18 +75,12 @@ export function loadCartolaParsedPdfJsonEntries(
 ): CartolaParsedPdfJsonEntry[] {
   const jsonPath = resolveCartolaParsedPdfJsonPath(kind);
   if (!fs.existsSync(jsonPath)) return [];
-  let raw: unknown;
-  try {
-    raw = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-  } catch (e) {
-    // Corrupt parse output must not read as "no coverage" — fail so the matrix shows the problem.
-    throw new Error(
-      `corrupt parsed-cartola JSON at ${jsonPath} (re-run the cartola parse): ${
-        e instanceof Error ? e.message : String(e)
-      }`
-    );
-  }
-  return (raw as { cartolas?: CartolaParsedPdfJsonEntry[] }).cartolas ?? [];
+  // Corrupt parse output must not read as "no coverage" — fail so the matrix shows the problem.
+  return parseJsonWith(
+    parsedCartolaPdfFileSchema,
+    fs.readFileSync(jsonPath, "utf8"),
+    `parsed-cartola JSON at ${jsonPath} (re-run the cartola parse)`
+  ).cartolas;
 }
 
 /** Build month → PDF path map from parsed cartola JSON entries (testable without disk JSON). */

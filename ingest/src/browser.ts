@@ -101,6 +101,7 @@ function disablePasswordManager(profileDir: string): void {
   let prefs: Record<string, unknown> = {};
   if (fs.existsSync(prefsFile)) {
     try {
+      // json-ok: Chrome's own Preferences file: two keys are set and it is written back, a corrupt one is replaced
       prefs = JSON.parse(fs.readFileSync(prefsFile, "utf8")) as Record<string, unknown>;
     } catch {
       // A corrupt profile pref file is Chrome's to rebuild — start from an empty object.

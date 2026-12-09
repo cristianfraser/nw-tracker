@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { bankAccountStatementSchema, type BankAccountStatement, type ParsedCartolaPdfEntry } from "nw-tracker-contracts";
+import { bankAccountStatementSchema, bankStatementSkippedRowSchema, parsedCartolaPdfFileSchema, type BankAccountStatement, type ParsedCartolaPdfEntry } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
 import {
   listCheckingCartolaXlsxFiles,
   parseCheckingCartolaFile,
-  type CartolaSkippedRow,
   type ParsedCheckingCartola,
 } from "./checkingCartolaXlsx.js";
 
@@ -29,10 +29,9 @@ export type StatementsRead = {
 
 /**
  * One PDF cartola as the Python parsers write it. `parse_status` `skipped`: the parser left the PDF
- * out on purpose (a cartola of another account). The contract leaves a skipped row's keys open;
- * the parsers write the xlsx reader's `CartolaSkippedRow`.
+ * out on purpose (a cartola of another account). The contract leaves a skipped row's keys open.
  */
-type CartolaPdfEntry = ParsedCartolaPdfEntry & { skipped?: CartolaSkippedRow[] };
+type CartolaPdfEntry = ParsedCartolaPdfEntry;
 
 export function statementFromParsedCartola(c: ParsedCheckingCartola): BankAccountStatement {
   return {
@@ -66,7 +65,7 @@ function statementFromPdfEntry(e: CartolaPdfEntry): BankAccountStatement {
     saldo_final_clp: e.saldo_final_clp,
     month_saldo_final_clp: e.month_saldo_final_clp ?? undefined,
     movements: e.movements,
-    skipped: e.skipped ?? [],
+    skipped: (e.skipped ?? []).map((row) => bankStatementSkippedRowSchema.parse(row)),
     notes: [],
   });
 }
@@ -116,7 +115,7 @@ function runPythonParser(script: string, only: readonly string[] | undefined): P
 }
 
 function readPdfJson(file: string): CartolaPdfEntry[] {
-  return (JSON.parse(fs.readFileSync(file, "utf8")) as { cartolas: CartolaPdfEntry[] }).cartolas;
+  return parseJsonWith(parsedCartolaPdfFileSchema, fs.readFileSync(file, "utf8"), `parsed cartola file ${file}`).cartolas;
 }
 
 function collectPdfEntries(entries: readonly CartolaPdfEntry[], only: readonly string[] | undefined, out: StatementsRead): void {

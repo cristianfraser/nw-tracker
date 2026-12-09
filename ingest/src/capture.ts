@@ -128,6 +128,7 @@ export class Recorder {
         text = text.split(JSON.stringify(form).slice(1, -1)).join("«redacted»");
       }
     }
+    // json-ok: deep clone of the value this method just stringified
     return JSON.parse(text) as T;
   }
 
@@ -162,6 +163,7 @@ export class Recorder {
     }
     try {
       const raw = response.request().postData();
+      // json-ok: recorded as observed for the capture file; not JSON keeps the raw text
       requestBody = raw ? (JSON.parse(raw) as unknown) : null;
     } catch {
       requestBody = response.request().postData() ?? null;

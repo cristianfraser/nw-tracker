@@ -94,6 +94,7 @@ export function parseDemoMarketPublishOutcome(output: string): DemoMarketPublish
     .find((l) => l.includes(DEMO_MARKET_PUBLISH_RESULT_PREFIX));
   if (line == null) throw new Error("demo market publish: the script printed no result line");
   const json = line.slice(line.indexOf(DEMO_MARKET_PUBLISH_RESULT_PREFIX) + DEMO_MARKET_PUBLISH_RESULT_PREFIX.length);
+  // json-ok: complete_through and uploaded are checked below, else it throws
   const j = JSON.parse(json) as Partial<DemoMarketPublishOutcome>;
   if (typeof j.complete_through !== "string" || !YMD.test(j.complete_through) || typeof j.uploaded !== "boolean") {
     throw new Error(`demo market publish: unreadable result line «${line}»`);
@@ -193,6 +194,7 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
 export function decodeDemoMarketArtifact(bytes: Uint8Array, tables: readonly string[] = DEMO_MARKET_TABLES): DemoMarketArtifact {
   let parsed: unknown;
   try {
+    // json-ok: the shape is checked field by field below, else it throws
     parsed = JSON.parse(gunzipSync(bytes).toString("utf8"));
   } catch (e) {
     throw new Error(`demo market artifact: not a gzipped JSON file — ${e instanceof Error ? e.message : e}`, { cause: e });

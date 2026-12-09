@@ -85,6 +85,7 @@ async function recordResponse(response: Response, into: Map<MetlifeApiName, Metl
   const posted = response.request().postData();
   if (posted) {
     try {
+      // json-ok: recorded as observed; not JSON keeps the raw text
       requestBody = JSON.parse(posted) as unknown;
     } catch {
       requestBody = posted;

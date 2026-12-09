@@ -121,7 +121,7 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
     if (!key) return;
     // `key` is this hook's own JSON.stringify of `targets` (a dependency string), never external input.
     // react-doctor-disable-next-line react-doctor/no-unsafe-json-parse
-    const wanted = (JSON.parse(key) as TourTarget[]).map((t) =>
+    const wanted = (JSON.parse(key) as TourTarget[]).map((t) => // json-ok: key is this hook's own JSON.stringify of targets
       typeof t === "string" ? { selector: t, fit: undefined } : t
     );
     const found = new Map<string, Element>();

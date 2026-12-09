@@ -40,6 +40,7 @@ function runnerStateFile(cfraserDir: string): string {
 function readRunnerState(cfraserDir: string): RunnerState {
   const file = runnerStateFile(cfraserDir);
   if (!fs.existsSync(file)) return { last_attempt_at: null, last_success_at: null };
+  // json-ok: this module wrote the file (writeFileAtomic below)
   const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<RunnerState>;
   return { last_attempt_at: parsed.last_attempt_at ?? null, last_success_at: parsed.last_success_at ?? null };
 }

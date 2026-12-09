@@ -73,6 +73,7 @@ export async function fetchUnoFundAHistory(
     body: JSON.stringify({ fechaInicio: fromDay, fechaFin: toDay }),
   });
   if (!res.ok) throw new Error(`uno_api: HTTP ${res.status}`);
+  // json-ok: parseUnoValorCuotaHistorico checks the body and throws on a missing field
   const rows = parseUnoValorCuotaHistorico(JSON.parse(res.text) as unknown);
   const bad = rows.find((r) => r.day < fromDay || r.day > toDay);
   if (bad) throw new Error(`uno_api: ${fromDay}..${toDay} answer carries a row dated ${bad.day}`);

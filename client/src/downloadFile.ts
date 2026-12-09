@@ -7,6 +7,7 @@ export async function downloadFile(path: string): Promise<void> {
     const text = await res.text();
     let message = text || res.statusText;
     try {
+      // json-ok: best-effort error message: not JSON keeps the raw text
       const parsed = JSON.parse(text) as { error?: string };
       if (parsed.error) message = parsed.error;
     } catch {

@@ -86,6 +86,7 @@ function fail(what: string, r: { status: number; text: string }): never {
 }
 
 function parseRelease(text: string): Release {
+  // json-ok: id and every asset's id and name are checked below, else it throws
   const j = JSON.parse(text) as { id?: unknown; assets?: unknown };
   if (typeof j.id !== "number" || !Array.isArray(j.assets)) throw new Error("demo market release: unexpected release payload");
   return {
@@ -145,6 +146,7 @@ async function replaceAsset(
     { method: "POST", body: bytes, contentType, timeoutMs: UPLOAD_TIMEOUT_MS, fetchImpl }
   );
   if (!up.ok) fail(`uploading ${next}`, up);
+  // json-ok: id is checked below, else it throws
   const uploaded = JSON.parse(up.text) as { id?: unknown };
   if (typeof uploaded.id !== "number") throw new Error("demo market release: unexpected upload payload");
   for (const old of release.assets.filter((a) => a.name === name)) await deleteAsset(token, repo, old, fetchImpl);

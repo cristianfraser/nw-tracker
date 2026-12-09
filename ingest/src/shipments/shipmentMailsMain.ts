@@ -156,6 +156,7 @@ async function windowMain(session: MailSession, days: number): Promise<number> {
   const decoded: Decoded[] = [];
   for (const source of SHIPMENT_MAIL_SOURCES) {
     const { file } = await archiveMails({ session, ...archiveSpec(source), fromYmd, toYmd, fileName: `${source.slug}-window.json` });
+    // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     for (const mail of JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]) {
       try {
         const p = source.decode(mail);

@@ -122,6 +122,7 @@ export function loadGlobalSyncState(): GlobalSyncStateFile {
   let raw: unknown;
   let parseError: unknown = null;
   try {
+    // json-ok: this module wrote the file (saveGlobalSyncState); migrateLoadedState upgrades older shapes, a non-object file is moved aside
     raw = JSON.parse(text) as unknown;
   } catch (e) {
     parseError = e;

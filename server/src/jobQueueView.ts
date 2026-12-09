@@ -105,6 +105,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       status: j.status,
       reason: j.reason,
       enqueued_by: j.enqueued_by,
+      // json-ok: resources_json is written by jobQueue.ts, which checks it on every read of the job
       resources: JSON.parse(j.resources_json) as string[],
       worker: j.worker,
       created_at: j.created_at,

@@ -140,6 +140,7 @@ async function readJson(req: http.IncomingMessage, maxBytes = 64 * 1024): Promis
     if (size > maxBytes) throw new Error("request body too large");
     chunks.push(chunk as Buffer);
   }
+  // json-ok: every caller parses the body with its zod schema
   return JSON.parse(Buffer.concat(chunks).toString("utf8") || "null");
 }
 

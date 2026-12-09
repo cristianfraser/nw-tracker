@@ -46,6 +46,7 @@ const stateFile = (): string => path.join(resolveCfraserDir(), ".holiday-calenda
 
 function readState(): State {
   if (!fs.existsSync(stateFile())) return { last_read_at: null, last_check_month: null };
+  // json-ok: this module wrote the file (below)
   const raw = JSON.parse(fs.readFileSync(stateFile(), "utf-8")) as Partial<State>;
   return { last_read_at: raw.last_read_at ?? null, last_check_month: raw.last_check_month ?? null };
 }
@@ -62,6 +63,7 @@ async function readLibrary(throughYear: number): Promise<ScriptOutput> {
   const { stdout } = await run(ingestPython(), [path.join(pythonDir(), "holiday_calendars.py"), `--from-year=${FROM_YEAR}`, `--through-year=${throughYear}`], {
     maxBuffer: 16 * 1024 * 1024,
   });
+  // json-ok: stdout of our own holiday_calendars.py
   return JSON.parse(stdout) as ScriptOutput;
 }
 

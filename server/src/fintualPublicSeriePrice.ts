@@ -105,6 +105,7 @@ export async function fetchFintualPublicSeriePrices(
   }
   let body: unknown;
   try {
+    // json-ok: parseFintualPublicSeriePrices checks the body and throws on a bad row
     body = JSON.parse(text) as unknown;
   } catch {
     throw new Error(`Fintual public serie ${serieId}: non-JSON body ${text.slice(0, 200)}`);

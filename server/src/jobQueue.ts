@@ -106,6 +106,7 @@ export type EnqueueJob = {
 };
 
 function resources(row: JobRow): string[] {
+  // json-ok: an array of strings is checked below, else it throws
   const parsed: unknown = JSON.parse(row.resources_json);
   if (!Array.isArray(parsed) || !parsed.every((r) => typeof r === "string")) {
     throw new Error(`Job ${row.id} has unreadable resources: ${row.resources_json}`);
@@ -114,6 +115,7 @@ function resources(row: JobRow): string[] {
 }
 
 export function jobPayload<T = unknown>(row: JobRow): T {
+  // json-ok: payload_json is this module's own JSON.stringify of the enqueued payload
   return JSON.parse(row.payload_json) as T;
 }
 

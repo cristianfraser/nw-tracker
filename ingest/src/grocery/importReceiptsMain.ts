@@ -100,6 +100,7 @@ async function main(): Promise<number> {
         console.error("Receipt parse could not run — nothing sent (see the parser's message above).");
         return r.status ?? 1;
       }
+      // json-ok: written by our own parse-grocery-receipts.py (--report)
       const report = JSON.parse(fs.readFileSync(reportFile, "utf8")) as ParseReport;
       if (report.new_failures.length > 0) {
         reportStepResult({ notices: report.new_failures.map(parseFailureNotice) });

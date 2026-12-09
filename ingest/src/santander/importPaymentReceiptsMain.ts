@@ -34,6 +34,7 @@ async function main(): Promise<number> {
   }
   // Decoded before anything is sent: a receipt that does not parse fails the step.
   const docs = files.map((file) => {
+    // json-ok: staged by this repo's own fetcher; the payload built from it is zod-parsed below
     const staged = JSON.parse(fs.readFileSync(file, "utf8")) as StagedPaymentReceipt;
     return { file, staged, payload: cardPaymentReceiptKind.payload.parse(santanderPaymentReceiptPayload(staged)) };
   });

@@ -207,6 +207,7 @@ export function readUsdCapture(dir: string): UsdCapture {
   if (!fs.existsSync(requestFile) || !fs.existsSync(responseFile)) {
     throw new Error(`${dir}: not a USD capture (request.json / response.json missing)`);
   }
+  // json-ok: only url and body are read, and url is checked below, else it throws
   const request = JSON.parse(fs.readFileSync(requestFile, "utf8")) as unknown;
   if (!isRecord(request) || typeof request.url !== "string") throw new Error(`${dir}/request.json: no url`);
   const body = request.body == null ? null : String(request.body);
@@ -214,6 +215,7 @@ export function readUsdCapture(dir: string): UsdCapture {
   let fetchedAt: string | null = null;
   const metaFile = path.join(dir, "meta.json");
   if (fs.existsSync(metaFile)) {
+    // json-ok: only fetchedAt is read, and it is checked below
     const meta = JSON.parse(fs.readFileSync(metaFile, "utf8")) as unknown;
     if (isRecord(meta) && typeof meta.fetchedAt === "string") fetchedAt = meta.fetchedAt;
   }

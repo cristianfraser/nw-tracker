@@ -59,6 +59,7 @@ export function buildIngestCatalog(rowsByKind: Record<"nightly" | "hourly", read
       const byId = new Map(out.map((u) => [u.id, u]));
       for (const row of rowsByKind[kind]) {
         if (row.steps_json == null) continue;
+        // json-ok: steps_json is the run report's steps, stored by completeIngestRun (ingestRuns.ts)
         const steps = JSON.parse(row.steps_json) as DailyRunStep[];
         const perUnit = new Map<string, DailyRunStep[]>();
         for (const s of steps) {

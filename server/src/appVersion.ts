@@ -28,12 +28,14 @@ export function getAppVersion(): AppVersionInfo {
 
   const versionJson = path.join(root, "version.json");
   if (fs.existsSync(versionJson)) {
+    // json-ok: version.json is written by scripts/version-info.mjs at build time
     cached = JSON.parse(fs.readFileSync(versionJson, "utf8")) as AppVersionInfo;
     return cached;
   }
 
   const script = path.join(root, "scripts", "version-info.mjs");
   const out = execFileSync("node", [script], { cwd: root, encoding: "utf8" });
+  // json-ok: stdout of our own scripts/version-info.mjs
   cached = JSON.parse(out) as AppVersionInfo;
   return cached;
 }

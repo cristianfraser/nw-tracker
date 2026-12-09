@@ -37,6 +37,12 @@
  * 15. No package script calls `tsc` except through `scripts/tsc.mjs`: both TypeScript packages
  *     ship a `tsc` bin, and only the wrapper picks TypeScript 7.
  *
+ * 16. A raw `JSON.parse(` in server/src, client/src, ingest/src or server/contracts/src (tests,
+ *     `test/` folders and the helper's own file excepted) carries `// json-ok: <reason>` on its
+ *     line or the line above, saying why no schema is needed there. A read that can be checked goes
+ *     through `parseJsonWith(schema, text, what)` (server/contracts/src/formats/json.ts) instead.
+ *     `JSON_PARSE_PENDING` lists the external-input reads still waiting for a schema.
+ *
  * Escape hatch: append `// convention-ok: <reason>` to a line to exempt it.
  * Run: `npm run check:conventions` (root) — part of `npm run typecheck`.
  */
@@ -341,6 +347,64 @@ if (fs.existsSync(MIGRATIONS_DIR)) {
       const line = sql.slice(0, hit.index + hit[0].length).split("\n").length;
       problems.push(`${rel}:${line}: migration-currency-check — a currency column must reference currencies(code), not CHECK (… IN ('clp' …))`);
     }
+  }
+}
+
+/**
+ * Rule 16: every raw `JSON.parse(` either goes through `parseJsonWith` (contracts, `formats/json.ts`)
+ * or says why it needs no schema (`// json-ok: <reason>` on its line or the line above).
+ */
+const JSON_PARSE_ROOTS = ["server/src", "client/src", "ingest/src", "server/contracts/src"].map((d) => path.join(process.cwd(), d));
+const JSON_PARSE_HELPER = path.join(process.cwd(), "server", "contracts", "src", "formats", "json.ts");
+/**
+ * External inputs (a third party's answer, a user-edited config, a bank or broker capture) read
+ * with a cast and no schema yet. Each schema must be verified against real captures before it
+ * replaces the cast, so the file stays listed, with the number of such sites in it, until then.
+ * The rule fails when a listed file has more unannotated sites than its count (a new unchecked
+ * read) and when it has fewer (the list must shrink when a site is fixed).
+ */
+const JSON_PARSE_PENDING = new Map([
+  ["server/src/bcentralApi.ts", 1],
+  ["server/src/cards/documentAccount.ts", 1],
+  ["server/src/equityBolsaSantiagoEod.ts", 1],
+  ["server/src/equityYahooEod.ts", 1],
+  ["server/src/fintualApiLib.ts", 2],
+  ["server/src/priceProviders/yahoo.ts", 1],
+  ["ingest/src/config.ts", 1],
+  ["ingest/src/email/emailConfig.ts", 1],
+  ["ingest/src/fintual/gql.ts", 1],
+  ["ingest/src/lider/importCardMovementsMain.ts", 1],
+  ["ingest/src/metlife/read.ts", 1],
+  ["ingest/src/racional/stagedReads.ts", 1],
+  ["ingest/src/santander/checkingUsdFeed.ts", 1],
+  ["ingest/src/santander/importCardMovementsMain.ts", 2],
+  ["ingest/src/santander/statementJson.ts", 1],
+]);
+const jsonParsePendingSeen = new Map();
+for (const root of JSON_PARSE_ROOTS) {
+  if (!fs.existsSync(root)) continue;
+  for (const file of walk(root)) {
+    if (file === JSON_PARSE_HELPER) continue;
+    const rel = path.relative(process.cwd(), file).split(path.sep).join("/");
+    if (/(^|\/)(test|tests)\//.test(rel)) continue;
+    const rawLines = fs.readFileSync(file, "utf8").split("\n");
+    stripComments(rawLines.join("\n")).split("\n").forEach((line, i) => {
+      if (!/\bJSON\.parse\(/.test(line)) return;
+      if (/\/\/ json-ok: \S/.test(rawLines[i] ?? "") || /\/\/ json-ok: \S/.test(rawLines[i - 1] ?? "")) return;
+      if (JSON_PARSE_PENDING.has(rel)) {
+        jsonParsePendingSeen.set(rel, [...(jsonParsePendingSeen.get(rel) ?? []), i + 1]);
+        return;
+      }
+      problems.push(`${rel}:${i + 1}: json-parse — read it through parseJsonWith(schema, text, what) (nw-tracker-contracts), or say why no schema is needed: // json-ok: <reason>\n    ${line.trim().slice(0, 100)}`);
+    });
+  }
+}
+for (const [rel, allowed] of JSON_PARSE_PENDING) {
+  const seen = jsonParsePendingSeen.get(rel) ?? [];
+  if (seen.length > allowed) {
+    problems.push(`${rel}:${seen.join(",")}: json-parse — ${seen.length} unannotated JSON.parse site(s), JSON_PARSE_PENDING allows ${allowed}: use parseJsonWith or add // json-ok: <reason>`);
+  } else if (seen.length < allowed) {
+    problems.push(`${rel}: json-parse — JSON_PARSE_PENDING lists ${allowed} unannotated site(s) but ${seen.length} remain: lower or delete the entry in scripts/check-conventions.mjs`);
   }
 }
 

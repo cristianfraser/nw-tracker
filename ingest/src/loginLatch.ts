@@ -51,6 +51,7 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
   function read(): LatchRecord | null {
     const f = file();
     if (!fs.existsSync(f)) return null;
+    // json-ok: at is checked below and throws; kind and message are read with defaults
     const parsed = JSON.parse(fs.readFileSync(f, "utf8")) as Partial<LatchRecord>;
     if (typeof parsed.at !== "string" || Number.isNaN(Date.parse(parsed.at))) {
       throw new Error(`${f} is not a login latch (expected {"at": ISO date, "message": string}); delete it if stale.`);

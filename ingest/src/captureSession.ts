@@ -111,6 +111,7 @@ export class SupervisedCaptureSession {
     if (hash === state.lastTextHash) return;
     state.lastTextHash = hash;
     const base = this.next(`${reason}-${safeLabel(page.url())}`);
+    // json-ok: text is this method's own JSON.stringify(frames), redacted, embedded in the capture file
     fs.writeFileSync(`${base}.json`, `${JSON.stringify({ at: new Date().toISOString(), reason, frames: JSON.parse(text) }, null, 2)}\n`);
     try {
       await page.screenshot({ path: `${base}.png`, fullPage: true });

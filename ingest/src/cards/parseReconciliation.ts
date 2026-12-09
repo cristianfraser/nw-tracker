@@ -31,6 +31,7 @@ export function withheldStatementProblems(file: string): string[] {
   const out: string[] = [];
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
     if (!line.trim()) continue;
+    // json-ok: written by our own parse-cc-statement-pdfs.py (write_reconciliation_jsonl)
     const entry = JSON.parse(line) as ReconcileEntry;
     if (!entry.withheld) continue;
     if (entry.error) {

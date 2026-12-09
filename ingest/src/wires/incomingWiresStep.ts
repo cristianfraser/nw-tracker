@@ -131,6 +131,7 @@ export async function runIncomingWires(session: MailSession, fromYmd: string, to
   const notices: IncomingWireNotice[] = [];
   for (const source of SOURCES) {
     const { file } = await archiveMails({ session, ...archiveSpec(source), fromYmd, toYmd, fileName: `window-wires-${fromYmd}_${toYmd}.json` });
+    // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     const mails = JSON.parse(fs.readFileSync(file, "utf8")) as WireMail[];
     for (const mail of mails) {
       try {
