@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { purchaseShipmentsKind, readCaseFile, readDeliveryDate, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
-import { decodeAppleStoreShipment, decodeDispatchTrackShipment, decodeMiCocaColaShipment } from "./shipmentMails.js";
+import {
+  decodeAppleStoreShipment,
+  decodeDispatchTrackShipment,
+  decodeEmeraldEdenShipment,
+  decodeMiCocaColaShipment,
+  decodeSandbagEdenShipment,
+} from "./shipmentMails.js";
 
 /** Synthetic mails in the archived text's shape (HTML stripped, whitespace collapsed); no real order or person. */
 const mail = (subject: string, text: string, sent = "2096-11-29 17:45"): ArchivedMail => ({
@@ -157,5 +163,77 @@ describe("Apple Store Chile", () => {
     expect(
       decodeAppleStoreShipment(mail(processing.subject, "Número de pedido: W0000000002 Pedido hecho el: 29 de noviembre de 2096 Artículos que se enviarán por email Gift Card $23.000"))
     ).toBeNull();
+  });
+});
+
+describe("EDEN's mails (Sandbag shop, Emerald Fulfillment)", () => {
+  const confirmed = (day = "09/02/2096") =>
+    mail(
+      "Order EDUS0001 confirmed",
+      `Confirmation for order EDUS0001 Â Â Order Confirmation Thanks for your order. Weâll let you know once your item(s) have dispatched. ` +
+        `Order EDUS0001 ${day} Â Â Shipping Address Persona Calle Uno 1 Chile Â Â Item Subtotal Synthetic Record LP Quantity: 1 Price: $35.00 ` +
+        `Subtotal: $35.00 SYNTH TOTE Quantity: 1 Price: $0.00 Subtotal: $0.00 Subtotal Shipping Subtotal: $35.00 USD Shipping: $47.99 USD Total $82.99 USD`,
+      "2096-09-02 13:30"
+    );
+  const shipped = (fulfilled = "1 / 1") =>
+    mail(
+      "A shipment from order EDUS0001 is on the way",
+      `Shipping confirmation for order EDUS0001 Dear Persona, All of the items from order EDUS0001 have now been shipped: Item Subtotal ` +
+        `Synthetic Record LP Quantity Ordered: 1 Fulfilled Items: 1 / 1 Price: $35.00 Subtotal: $35.00 SYNTH TOTE Quantity Ordered: 1 ` +
+        `Fulfilled Items: ${fulfilled} Price: $0.00 Subtotal: $0.00 They are being shipped via Synthetic Logistics to the following address: ` +
+        `Persona Calle Uno 1 Chile The tracking number for these items is SYNTH0000002US. Click here to see the status of your shipment`,
+      "2096-12-08 16:12"
+    );
+
+  it("reads Sandbag's confirmation: the order, its month/day order day and the items", () => {
+    expect(valid(decodeSandbagEdenShipment(confirmed()))).toEqual({
+      store: "eden",
+      source: "store_mail",
+      order_ref: "EDUS0001",
+      order_key: "EDUS0001",
+      ordered_on: "2096-09-02",
+      sent_at_chile: "2096-09-02 13:30",
+      shipments: [{ shipment_ref: null, label: "Synthetic Record LP · SYNTH TOTE", date: null, carrier: null, carrier_printed: null, tracking_ref: null }],
+      status: null,
+    });
+    // Read as day/month it would be another day than the mail's: refused, never guessed.
+    expect(() => decodeSandbagEdenShipment(confirmed("02/09/2096"))).toThrow(/month\/day/);
+  });
+
+  it("reads Sandbag's shipping mail: the fulfilled items, the printed carrier and the number", () => {
+    expect(valid(decodeSandbagEdenShipment(shipped()))).toMatchObject({
+      store: "eden",
+      order_key: "EDUS0001",
+      ordered_on: null,
+      status: "shipped",
+      shipments: [
+        { shipment_ref: null, label: "Synthetic Record LP · SYNTH TOTE", carrier: null, carrier_printed: "Synthetic Logistics", tracking_ref: "SYNTH0000002US" },
+      ],
+    });
+    expect(decodeSandbagEdenShipment(shipped("0 / 1"))?.shipments[0]?.label).toBe("Synthetic Record LP");
+    expect(decodeSandbagEdenShipment(mail("Your EDEN newsletter", "News"))).toBeNull();
+  });
+
+  it("reads Emerald's on-the-way and delivered mails, dropping the last item's variant", () => {
+    const body = (headline: string) =>
+      `${headline} Order EDEN0002 ${headline} View your order or Visit our store DHL Express tracking number: 9990000001 Items in this shipment ` +
+      `Synthetic Crystal LP × 1 Synthetic Pullover Hoodie × 1 L If you have any questions, reply to this email`;
+    const onTheWay = mail("A shipment from order EDEN0002 is on the way", body("Some items in your order are on the way"), "2095-10-06 20:27");
+    expect(valid(decodeEmeraldEdenShipment(onTheWay))).toEqual({
+      store: "eden",
+      source: "store_mail",
+      order_ref: "EDEN0002",
+      order_key: "EDEN0002",
+      ordered_on: null,
+      sent_at_chile: "2095-10-06 20:27",
+      shipments: [
+        { shipment_ref: null, label: "Synthetic Crystal LP · Synthetic Pullover Hoodie", date: null, carrier: null, carrier_printed: "DHL Express", tracking_ref: "9990000001" },
+      ],
+      status: "shipped",
+    });
+    const delivered = mail("A shipment from order EDEN0002 has been delivered", body("The last items in your order have been delivered"), "2095-10-09 11:05");
+    expect(valid(decodeEmeraldEdenShipment(delivered))).toMatchObject({ status: "delivered", shipments: [{ tracking_ref: "9990000001" }] });
+    expect(() => decodeEmeraldEdenShipment(mail(onTheWay.subject, onTheWay.text.replace("Order EDEN0002", "Order EDEN0003")))).toThrow(/another order/);
+    expect(decodeEmeraldEdenShipment(mail("An update on your Pre-Order.", "Pre-order news"))).toBeNull();
   });
 });

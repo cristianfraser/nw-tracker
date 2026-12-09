@@ -15,6 +15,13 @@
  *   lists «Envío N … Entrega: <weekday> <d> <Mon> por <method> <items>» per shipment (no year: the
  *   next such date on or after the mail's day); «Tu pedido está en camino» names the items shipped,
  *   «Transportista <name>» and «Número de referencia <n>».
+ * - **EDEN** (store `eden`, two senders): Sandbag's shop mails (`orders@sandbaguk.com`) — «Order <n>
+ *   confirmed» prints the order day as mm/dd/yyyy and the items, no delivery day; «A shipment from
+ *   order <n> is on the way» lists each item with «Fulfilled Items: a / b», «shipped via <carrier>» and
+ *   «The tracking number for these items is <n>.» Emerald Fulfillment's Shopify mails
+ *   (`eden@emeraldfulfillment.com`) — «A shipment from order <n> is on the way» / «… has been
+ *   delivered» print «<carrier> tracking number: <n>» and «Items in this shipment … × q». No mail
+ *   states a delivery day.
  */
 import {
   calendarDateIso,
@@ -251,6 +258,107 @@ export function decodeAppleStoreShipment(mail: ArchivedMail): PurchaseShipmentsP
   return null;
 }
 
+// ─── EDEN (Sandbag shop, Emerald Fulfillment) ────────────────────────────────
+
+const EDEN_CONFIRMED_SUBJECT = /^Order ([A-Z]{2,}\d+) confirmed$/i;
+const EDEN_SHIPMENT_SUBJECT = /^A shipment from order ([A-Z]{2,}\d+) (is on the way|has been delivered)$/i;
+
+/** The days between two ISO days. */
+function daysApart(a: string, b: string): number {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+}
+
+/**
+ * Sandbag's item rows: «<name> Quantity[ Ordered]: q[ Fulfilled Items: a / b] Price: $x Subtotal: $y»,
+ * after «Item Subtotal». A shipping mail keeps the items with something fulfilled.
+ */
+function sandbagItems(mail: ArchivedMail, shipped: boolean): string[] {
+  const start = mail.text.indexOf("Item Subtotal ");
+  if (start < 0) fail(mail, "no item list");
+  const rows = [
+    ...mail.text
+      .slice(start + "Item Subtotal ".length)
+      .matchAll(/(.+?) Quantity(?: Ordered)?: (\d+)(?: Fulfilled Items: (\d+) \/ (\d+))? Price: \S+ Subtotal: \S+ ?/g),
+  ];
+  if (rows.length === 0) fail(mail, "no items");
+  if (shipped && rows.some((r) => r[3] == null)) fail(mail, "an item without «Fulfilled Items»");
+  return rows.filter((r) => !shipped || Number(r[3]) > 0).map((r) => r[1]!.trim());
+}
+
+function edenPayload(
+  mail: ArchivedMail,
+  ref: string,
+  orderedOn: string | null,
+  items: string[],
+  carrierPrinted: string | null,
+  trackingRef: string | null,
+  status: PurchaseShipmentsPayload["status"]
+): PurchaseShipmentsPayload {
+  if (items.length === 0) fail(mail, "no items in this shipment");
+  return {
+    store: "eden",
+    source: "store_mail",
+    order_ref: ref,
+    order_key: orderKeyOf(ref),
+    ordered_on: orderedOn,
+    sent_at_chile: mail.sent_at_chile,
+    shipments: [
+      {
+        shipment_ref: null,
+        label: items.join(" · ").slice(0, 200),
+        date: null,
+        carrier: null,
+        carrier_printed: carrierPrinted?.slice(0, 120) ?? null,
+        tracking_ref: trackingRef,
+      },
+    ],
+    status,
+  };
+}
+
+/** Sandbag's shop mails for EDEN: the order's confirmation and its shipping mail. */
+export function decodeSandbagEdenShipment(mail: ArchivedMail): PurchaseShipmentsPayload | null {
+  const subject = subjectOf(mail);
+  const confirmed = EDEN_CONFIRMED_SUBJECT.exec(subject);
+  if (confirmed) {
+    const ref = confirmed[1]!;
+    // «Order <n> 09/02/2026» is month/day: held to the mail's own day, which tells it from day/month.
+    const m = need(mail, new RegExp(String.raw`Order ${ref} (\d{2})/(\d{2})/(\d{4})`), "order day");
+    const orderedOn = calendarDateIso(Number(m[3]), Number(m[1]), Number(m[2]));
+    if (!orderedOn || daysApart(orderedOn, mailDay(mail)) > 1) fail(mail, `order day «${m[1]}/${m[2]}/${m[3]}» is not the mail's day as month/day`);
+    return edenPayload(mail, ref, orderedOn, sandbagItems(mail, false), null, null, null);
+  }
+  const shipment = EDEN_SHIPMENT_SUBJECT.exec(subject);
+  if (shipment) {
+    if (!/^is on the way$/i.test(shipment[2]!)) fail(mail, "Sandbag's delivered mail is not known yet");
+    const ref = shipment[1]!;
+    if (!new RegExp(String.raw`\bitems from order ${ref} have now been shipped`).test(mail.text)) fail(mail, `the body does not say order ${ref} shipped`);
+    const carrier = need(mail, /shipped via (.+?) to the following address/, "carrier")[1]!.trim();
+    const tracking = need(mail, /The tracking number for these items is ([A-Za-z0-9-]{4,40})\./, "tracking number")[1]!;
+    return edenPayload(mail, ref, null, sandbagItems(mail, true), carrier, tracking, "shipped");
+  }
+  return null;
+}
+
+/** Emerald Fulfillment's Shopify mails for EDEN: a shipment on its way, a shipment delivered. */
+export function decodeEmeraldEdenShipment(mail: ArchivedMail): PurchaseShipmentsPayload | null {
+  const shipment = EDEN_SHIPMENT_SUBJECT.exec(subjectOf(mail));
+  if (!shipment) return null;
+  const ref = shipment[1]!;
+  if (need(mail, /\bOrder ([A-Z]{2,}\d+)\b/, "order number")[1] !== ref) fail(mail, `the body names another order than ${ref}`);
+  // «DHL Express tracking number: <n>»: the carrier is the capitalised words right before it.
+  const tracking = mail.text.match(/((?:\p{Lu}[\p{L}&.-]* ){0,3}\p{Lu}[\p{L}&.-]*) tracking number: ([A-Za-z0-9-]{4,40})\b/u);
+  if (!tracking && /tracking number:/i.test(mail.text)) fail(mail, "a tracking number whose carrier does not read");
+  const list = need(mail, /Items in this shipment (.+?) If you have any questions\b/, "items in this shipment")[1]!;
+  // «<name> × q» per item. What the last quantity leaves is the last item's variant (a size) and
+  // is dropped; an earlier item's variant cannot be told from the next name and stays in it.
+  const parts = list.split(/ × \d+(?: |$)/);
+  if (parts.length < 2) fail(mail, `no «× quantity» in «${list.slice(0, 80)}»`);
+  const items = parts.slice(0, -1).map((x) => x.trim());
+  const delivered = /delivered$/i.test(shipment[2]!);
+  return edenPayload(mail, ref, null, items, tracking?.[1]!.trim() ?? null, tracking?.[2] ?? null, delivered ? "delivered" : "shipped");
+}
+
 export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
   { slug: "micoca_cola", from: "contacto@micoca-cola.cl", wantSubject: (s) => MICOCA_ORDER_SUBJECT.test(s.replace(/\s+/g, " ")), decode: decodeMiCocaColaShipment },
   {
@@ -264,5 +372,17 @@ export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
     from: "order_acknowledgment@orders.apple.com",
     wantSubject: (s) => APPLE_PROCESSING_SUBJECT.test(s) || APPLE_SHIPPED_SUBJECT.test(s),
     decode: decodeAppleStoreShipment,
+  },
+  {
+    slug: "eden_sandbag",
+    from: "orders@sandbaguk.com",
+    wantSubject: (s) => EDEN_CONFIRMED_SUBJECT.test(s.replace(/\s+/g, " ").trim()) || EDEN_SHIPMENT_SUBJECT.test(s.replace(/\s+/g, " ").trim()),
+    decode: decodeSandbagEdenShipment,
+  },
+  {
+    slug: "eden_emerald",
+    from: "eden@emeraldfulfillment.com",
+    wantSubject: (s) => EDEN_SHIPMENT_SUBJECT.test(s.replace(/\s+/g, " ").trim()),
+    decode: decodeEmeraldEdenShipment,
   },
 ];

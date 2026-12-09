@@ -42,6 +42,7 @@ Read from the mailbox (Aug–Dec 2026) and the staged mail archive (`cfraser/pay
 | Amazon | «Arriving <Month> <d>» per item: one order may show several days | shipment mails | in the shipment mails' status |
 | MercadoLibre | «Llega el lunes» (a weekday) or «Llega entre el 16 y 20 de octubre» (a range) | — | «Llegó tu compra» |
 | AliExpress | one checkout becomes several orders, each «order shipped» apart | «Paquete <n>» mails: «en tu país», «en aduanas», «en camino» (a package may not map 1:1 to an order) | «Paquete <n> entregado» |
+| EDEN (two senders) | Sandbag's shop (`orders@sandbaguk.com`): «Order <n> confirmed», the order day as mm/dd/yyyy and the items, **no delivery date** | Sandbag «A shipment from order <n> is on the way»: «Fulfilled Items: a / b» per item, «shipped via <carrier>», the tracking number; Emerald Fulfillment's Shopify mails (`eden@emeraldfulfillment.com`): «<carrier> tracking number: <n>», «Items in this shipment … × q» | Emerald «A shipment from order <n> has been delivered» (Sandbag's not seen yet) |
 
 DispatchTrack's order number is miCoca-Cola's with the dash removed («<n>-01» → «<n>01»), so the
 two sources join without guessing.
@@ -200,6 +201,7 @@ CREATE TABLE shipment_date_readings (
 | **D3** | MercadoLibre: weekday and range readings, «Llegó tu compra». |
 | **D4** | Amazon: per-item «Arriving» days as shipments, shipment mails' status. |
 | **D5** | AliExpress: orders from one checkout, «Paquete» status mails; packages mapped to orders where the mail says so. |
+| **D2b** | EDEN, both senders (built 2026-12-08, store `eden`, migration 425): undated until a carrier or a person dates it; the printed carriers (Renewal Logistics, DHL Express) have no reader, so a number raises «Which carrier is this?». |
 | **D6** | Aggregator fallback (17TRACK) for numbers no reader covers, behind an explicit setting. |
 
 Recommended first slice: **D1 + D2**. miCoca-Cola is the cheapest (the date is in a mail the app
