@@ -1,4 +1,5 @@
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { rnBasketOffHoursLegs, rnOffHoursLegPrice } from "./rnProxyOffHours.js";
 import {
   latestAfpUnoFundUnitRowOnOrBeforeForDisplay,
   latestFundUnitRowOnOrBefore,
@@ -359,7 +360,9 @@ function nativeForComposite(row: MarketDisplaySeriesRow, today: string, now: Dat
   const meta = loadCompositeMeta(bucket);
   const holdings = loadCompositeHoldings(bucket);
   if (meta == null || holdings.length === 0) return null;
-  const live = compositeLiveStats(bucket, now);
+  // The Risky Norris basket's off-hours trades, by the rule its accounts use (`rnProxyOffHours.ts`).
+  const offHours = bucket === RISKY_NORRIS_PROXY_BUCKET ? rnBasketOffHoursLegs(now) : null;
+  const live = compositeLiveStats(bucket, now, offHours != null ? rnOffHoursLegPrice(offHours) : undefined);
   if (live.value == null || live.as_of_date == null) return null;
 
   const asOf = live.as_of_date;
@@ -376,6 +379,7 @@ function nativeForComposite(row: MarketDisplaySeriesRow, today: string, now: Dat
     day_prior: { value: dayPrior, ymd: chileCalendarAddDays(asOf, -1) },
     day_calendar: "nyse",
     anchors,
+    ...(offHours != null ? { off_hours: { session: offHours.session, traded_at: offHours.traded_at } } : {}),
   };
 }
 

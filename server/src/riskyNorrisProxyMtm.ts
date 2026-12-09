@@ -21,6 +21,7 @@ import {
   loadCompositeHoldings,
   loadCompositeMeta,
   proxyClpFromMeta,
+  type BasketLegPrice,
   RISKY_NORRIS_PROXY_BUCKET,
   APV_PROXY_NEGLIGIBLE_REL_DIFF,
 } from "./watchlistComposite.js";
@@ -201,7 +202,13 @@ export function shouldUseRiskyNorrisProxyMtm(seriesKey: string, now = new Date()
  * calendar day itself, so every day of a held block values identically and the
  * day P/L inside the block is 0 by construction.
  */
-export function riskyNorrisProxyCuotaForMtm(seriesKey: string, now = new Date(), asOfYmd?: string): number {
+export function riskyNorrisProxyCuotaForMtm(
+  seriesKey: string,
+  now = new Date(),
+  asOfYmd?: string,
+  /** Today only, outside the session: the basket's off-hours legs (`rnProxyOffHours.ts`). */
+  legPrice?: BasketLegPrice
+): number {
   if (!isRiskyNorrisProxyMtmSeries(seriesKey)) {
     throw new Error(`riskyNorrisProxyCuotaForMtm: unsupported series ${seriesKey}`);
   }
@@ -214,6 +221,9 @@ export function riskyNorrisProxyCuotaForMtm(seriesKey: string, now = new Date(),
   const today = chileCalendarTodayYmd();
   const isToday = asOfYmd == null || asOfYmd === today;
   const preferLive = isToday && isNyseRegularSessionOpen(now);
+  if (legPrice != null && (!isToday || preferLive)) {
+    throw new Error("riskyNorrisProxyCuotaForMtm: off-hours legs apply only to today outside the session");
+  }
   // On an fx-only day the valuation day is the holiday itself: the basket's EOD reads resolve on
   // or before it (the last session's closes) and the fx leg is that day's observado frame.
   const valuationYmd = preferLive
@@ -221,7 +231,7 @@ export function riskyNorrisProxyCuotaForMtm(seriesKey: string, now = new Date(),
     : isToday
       ? (heldProxyValuationDayYmd(now) ?? today)
       : (proxyValuationDayOnOrBefore(asOfYmd) ?? asOfYmd);
-  const proxyRn = proxyClpFromMeta(meta, holdings, valuationYmd, { preferLive, now });
+  const proxyRn = proxyClpFromMeta(meta, holdings, valuationYmd, { preferLive, now, legPrice });
 
   if (!isRiskyNorrisApvMtmSeries(seriesKey)) {
     return proxyRn;
