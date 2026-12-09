@@ -375,14 +375,15 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * (cupo and balance captures, snapshots and verdicts, written every hour; migration 420): read by
  * the ingest checks only — a cached payload that showed them would go stale, so one must log them
  * again first. Also the display settings (migration 422): a switch picks another cache variant
- * (`cacheKeyVariantSuffix`, cacheDependencies.ts) and drops nothing. Every other table carries write triggers; a test fails on a table that is in
+ * (`cacheKeyVariantSuffix`, cacheDependencies.ts) and drops nothing. And the printed carrier names
+ * mapped to 17TRACK carriers (migration 427), read only by the shipments-to-track task. Every other table carries write triggers; a test fails on a table that is in
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
   "app_messages", "bank_account_balance_checks", "bank_account_balance_snapshots",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
   "jobs", "late_document_notifications", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
-  "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "usage_endpoint_hourly", "usage_page_views",
+  "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "usage_endpoint_hourly", "usage_page_views",
 ];
 
 /** Tables with write triggers. */

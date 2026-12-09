@@ -129,6 +129,11 @@ export const shipmentsToTrackResultSchema = z
           /** The reader to ask: the shipment's carrier, or `track17` for a number with none. */
           carrier: z.enum(TRACKING_READERS),
           tracking_ref: z.string().min(1),
+          /**
+           * For `track17`: the 17TRACK carrier code the mail's printed carrier name maps to
+           * (`track17_printed_carriers`), passed when registering; null leaves it to 17TRACK's detection.
+           */
+          track17_carrier: z.number().int().positive().nullable(),
         })
         .strict()
     ),

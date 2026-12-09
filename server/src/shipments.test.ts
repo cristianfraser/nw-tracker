@@ -357,12 +357,24 @@ describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
     process.env[FLAG] = "1";
     const quiet = mailedWithNumber("VTAGGR0003");
     expect(openCarrierQuestions(quiet)).toBe(0);
-    expect(listed(quiet)).toEqual({ shipment_id: quiet, carrier: "track17", tracking_ref: "VTAGGR0003" });
+    expect(listed(quiet)).toEqual({ shipment_id: quiet, carrier: "track17", tracking_ref: "VTAGGR0003", track17_carrier: null });
     expect(listed(asked)).toMatchObject({ carrier: "track17" });
     track17Read(asked, "VTAGGR0002");
     expect(openCarrierQuestions(asked)).toBe(0);
     expect(db.prepare(`SELECT carrier, state FROM shipments WHERE id = ?`).get(asked)).toEqual({ carrier: null, state: "in_transit" });
     expect(listOpenShipments("2096-09-02").find((s) => s.id === asked)).toMatchObject({ date_from: "2096-09-09", date_to: "2096-09-10", source: "carrier" });
+  });
+
+  it("lists the 17TRACK carrier the mail's printed carrier name maps to", () => {
+    process.env[FLAG] = "1";
+    db.prepare(`INSERT INTO track17_printed_carriers (printed_key, track17_carrier, track17_name) VALUES ('vitest logistics', 999001, 'Vitest Post')`).run();
+    try {
+      // The mail prints «VITEST LOGISTICS»: case and spacing aside, the mapped name.
+      const id = mailedWithNumber("VTAGGR0006");
+      expect(listed(id)).toEqual({ shipment_id: id, carrier: "track17", tracking_ref: "VTAGGR0006", track17_carrier: 999001 });
+    } finally {
+      db.prepare(`DELETE FROM track17_printed_carriers WHERE printed_key = 'vitest logistics'`).run();
+    }
   });
 
   it("asks the person when 17TRACK cannot tell the carrier, and waits for the cadence to read again", () => {

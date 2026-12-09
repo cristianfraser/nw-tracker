@@ -19,7 +19,9 @@
  *   and number, tracking off.
  * - **17TRACK** (`SHIPMENT_TRACKING_17TRACK_ENABLED`): a tracking number with no carrier of its own
  *   is listed for the reader `track17` (`trackingReaderOf`), which asks 17TRACK; the shipment's
- *   carrier stays null (17TRACK reads it, it is not its carrier).
+ *   carrier stays null (17TRACK reads it, it is not its carrier). When the mail's printed carrier
+ *   name has a 17TRACK carrier code on file (`track17_printed_carriers`, `track17CarrierOf`), the
+ *   listing carries it and the reader registers the number under it instead of 17TRACK's guess.
  * - **Which carrier?** A shipment with a tracking number and no reader (no carrier, 17TRACK off, or
  *   17TRACK could not tell the carrier) raises one notification (key `shipment-carrier:<id>`),
  *   resolved once a carrier is set, tracking is turned off, the shipment closes or 17TRACK reads it.
@@ -29,6 +31,7 @@
  */
 import {
   addDaysIso,
+  collapseSpaces,
   foldAccents,
   type CarrierSlug,
   type TrackingReader,
@@ -152,6 +155,20 @@ function close(id: number, state: "delivered" | "cancelled", by: "mail" | "carri
   ).run(state, state === "delivered" ? deliveredOn : null, by, id);
 }
 
+/** A printed carrier name as `track17_printed_carriers` keys it: accents folded, spaces collapsed, lowercase. */
+export function printedCarrierKey(printed: string): string {
+  return collapseSpaces(foldAccents(printed)).toLowerCase();
+}
+
+/** The 17TRACK carrier code the shipment's printed carrier name maps to, if any. */
+function track17CarrierOf(s: ShipmentRow): number | null {
+  if (s.carrier_printed == null) return null;
+  const row = db
+    .prepare(`SELECT track17_carrier FROM track17_printed_carriers WHERE printed_key = ?`)
+    .get(printedCarrierKey(s.carrier_printed)) as { track17_carrier: number } | undefined;
+  return row?.track17_carrier ?? null;
+}
+
 /** What reads a shipment's number: its carrier's reader, else 17TRACK while it is turned on. */
 function trackingReaderOf(s: ShipmentRow): TrackingReader | null {
   if (s.carrier != null) return s.carrier;
@@ -179,7 +196,11 @@ function syncCarrierQuestion(id: number, opts: { unidentified?: boolean } = {}):
     .get(s.order_id) as { name: string };
   const carriers = db.prepare(`SELECT slug, name FROM shipment_carriers ORDER BY slug`).all() as { slug: CarrierSlug; name: string }[];
   const printed =
-    (s.carrier_printed ? ` The mail names «${s.carrier_printed}».` : "") + (opts.unidentified ? " 17TRACK could not tell the carrier either." : "");
+    (s.carrier_printed ? ` The mail names «${s.carrier_printed}».` : "") + (opts.unidentified
+      ? " 17TRACK could not tell the carrier either" +
+        (s.carrier_printed ? ` (a migration mapping «${printedCarrierKey(s.carrier_printed)}» to its 17TRACK carrier code in track17_printed_carriers lets it read the number)` : "") +
+        "."
+      : "");
   insertAppMessage(
     "notification",
     SHIPMENT_CARRIER_TITLE,
@@ -345,7 +366,8 @@ export function shipmentsToTrack(now: Date = new Date(), today: string = chileCa
     const soon = s.state === "in_transit" || latest == null || latest.date_from <= addDaysIso(today, DUE_SOON_DAYS);
     const every = soon && !unconfirmed ? HOURLY_MS : DAILY_MS;
     if (s.tracked_at != null && now.getTime() - Date.parse(s.tracked_at) < every) continue;
-    out.push({ shipment_id: s.id, carrier: trackingReaderOf(s)!, tracking_ref: s.tracking_ref! });
+    const reader = trackingReaderOf(s)!;
+    out.push({ shipment_id: s.id, carrier: reader, tracking_ref: s.tracking_ref!, track17_carrier: reader === "track17" ? track17CarrierOf(s) : null });
   }
   return { shipments: out };
 }

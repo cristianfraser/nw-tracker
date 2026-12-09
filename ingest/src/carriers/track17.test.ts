@@ -41,7 +41,7 @@ describe("17TRACK reader", () => {
     const { fn, calls } = fakeFetch({
       gettrackinfo: [envelope([trackInfo({ status: "InTransit", sub_status: "InTransit_CustomsProcessing", estimate: { source: "Official", from: "2096-12-15T00:00:00-03:00", to: "2096-12-16T23:59:00-03:00" } })])],
     });
-    const read = await readTrack17(NUMBER, fn, "synthetic-key");
+    const read = await readTrack17(NUMBER, { fetchFn: fn, key: "synthetic-key" });
     expect(read).toMatchObject({ status: "in_transit", status_code: "InTransit_CustomsProcessing", eta: { from: "2096-12-15", to: "2096-12-16" }, delivered_on: null });
     expect(calls).toEqual([{ endpoint: "gettrackinfo", body: [{ number: NUMBER }], token: "synthetic-key" }]);
   });
@@ -51,7 +51,7 @@ describe("17TRACK reader", () => {
       gettrackinfo: [envelope([], [rejection(-18019902)]), envelope([trackInfo({ status: "NotFound" })])],
       register: [envelope([{ number: NUMBER, carrier: 100001, origin: 1 }])],
     });
-    const read = await readTrack17(NUMBER, fn, "k");
+    const read = await readTrack17(NUMBER, { fetchFn: fn, key: "k" });
     expect(calls.map((c) => c.endpoint)).toEqual(["gettrackinfo", "register", "gettrackinfo"]);
     expect(calls[1]!.body).toEqual([{ number: NUMBER }]);
     // Registered, nothing from the carrier yet: still expected, no date.
@@ -59,15 +59,30 @@ describe("17TRACK reader", () => {
     expect(read.notice).toBeUndefined();
   });
 
+  it("registers under the carrier the server maps the printed name to, and reads without it", async () => {
+    const { fn, calls } = fakeFetch({
+      gettrackinfo: [envelope([], [rejection(-18019902)]), envelope([trackInfo({ status: "InfoReceived" })])],
+      register: [envelope([{ number: NUMBER, carrier: 100002, origin: 1 }])],
+    });
+    await readTrack17(NUMBER, { carrier: 100002, fetchFn: fn, key: "k" });
+    expect(calls.map((c) => c.body)).toEqual([[{ number: NUMBER }], [{ number: NUMBER, carrier: 100002 }], [{ number: NUMBER }]]);
+
+    // A mapped carrier 17TRACK still cannot place is a wrong mapping, not a question for the person.
+    const wrong = fakeFetch({ gettrackinfo: [envelope([], [rejection(-18019902)])], register: [envelope([], [rejection(-18019903)])] });
+    const err = await readTrack17(NUMBER, { carrier: 100002, fetchFn: wrong.fn, key: "k" }).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(CarrierUnidentifiedError);
+    expect(String(err)).toMatch(/-18019903/);
+  });
+
   it("says so when 17TRACK guessed the carrier, and throws a carrier question when it cannot tell", async () => {
     const guessed = fakeFetch({
       gettrackinfo: [envelope([], [rejection(-18019902)]), envelope([trackInfo({ status: "InfoReceived" })])],
       register: [envelope([{ number: NUMBER, carrier: 100001, origin: 3 }])],
     });
-    expect((await readTrack17(NUMBER, guessed.fn, "k")).notice).toMatch(/guessed the carrier/);
+    expect((await readTrack17(NUMBER, { fetchFn: guessed.fn, key: "k" })).notice).toMatch(/guessed the carrier/);
 
     const unknown = fakeFetch({ gettrackinfo: [envelope([], [rejection(-18019902)])], register: [envelope([], [rejection(-18019903)])] });
-    await expect(readTrack17(NUMBER, unknown.fn, "k")).rejects.toBeInstanceOf(CarrierUnidentifiedError);
+    await expect(readTrack17(NUMBER, { fetchFn: unknown.fn, key: "k" })).rejects.toBeInstanceOf(CarrierUnidentifiedError);
   });
 
   it("reads the delivered day from the carrier's event, never today", () => {
@@ -93,8 +108,8 @@ describe("17TRACK reader", () => {
 
   it("throws on an answer it does not know or an error code", async () => {
     const bad = fakeFetch({ gettrackinfo: [{ code: 0, data: { items: [] } }] });
-    await expect(readTrack17(NUMBER, bad.fn, "k")).rejects.toThrow(/accepted \/ rejected/);
+    await expect(readTrack17(NUMBER, { fetchFn: bad.fn, key: "k" })).rejects.toThrow(/accepted \/ rejected/);
     const refused = fakeFetch({ gettrackinfo: [envelope([], [rejection(-18019910)])] });
-    await expect(readTrack17(NUMBER, refused.fn, "k")).rejects.toThrow(/-18019910/);
+    await expect(readTrack17(NUMBER, { fetchFn: refused.fn, key: "k" })).rejects.toThrow(/-18019910/);
   });
 });

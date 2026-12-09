@@ -8,7 +8,10 @@ export type CarrierRead = Pick<ShipmentTrackingRead, "read_at" | "status" | "sta
   notice?: string;
 };
 
-export type CarrierReader = (trackingRef: string, fetchFn?: typeof fetch) => Promise<CarrierRead>;
+/** What the server lists beside a number: for 17TRACK, the carrier code to register it under (null: 17TRACK detects). */
+export type CarrierHint = { track17_carrier: number | null };
+
+export type CarrierReader = (trackingRef: string, hint: CarrierHint) => Promise<CarrierRead>;
 
 /** A reader that could not tell which carrier a number is: the server asks the person. */
 export class CarrierUnidentifiedError extends Error {}

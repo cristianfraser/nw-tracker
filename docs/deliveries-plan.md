@@ -181,6 +181,15 @@ CREATE TABLE shipment_date_readings (
   `carrier_unknown`, which raises «Which carrier is this?» (a successful read resolves it). Key:
   Keychain service `nw-tracker-17track`, account `api` (the account's Security Key). The quota's
   terms page could not be read on 2026-12-08 (HTTP 403).
+- **A printed carrier name can name 17TRACK's carrier (2026-12-09, migration 427).** 17TRACK's
+  detection does not place a fresh label of a small forwarder: EDEN's «shipped via Renewal Logistics»
+  number (an Asendia USA / ePost Global label, «GPSISP…US») was refused as -18019903 the day after
+  it shipped, while Asendia's own tracker, Parcels and 17TRACK with the carrier chosen (Asendia USA,
+  100016) all read it. `track17_printed_carriers` maps a printed carrier name (`printedCarrierKey`:
+  accents folded, spaces collapsed, lowercase) to a 17TRACK carrier code; `shipments_to_track` lists
+  it as `track17_carrier`, and the reader registers the number under it (reads stay by number
+  alone). A mapped carrier 17TRACK still cannot place fails the step (the mapping is wrong), never
+  a carrier question. A new mapping is a migration row.
 - **What leaves the app:** only the tracking number, to that carrier's own endpoint (or, later, to
   an aggregator the user turned on). Tracking is per shipment (`tracking_enabled`); a store whose
   mails carry no number is never tracked.

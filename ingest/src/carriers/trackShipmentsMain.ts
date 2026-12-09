@@ -30,7 +30,7 @@ async function main(): Promise<number> {
   const notices: string[] = [];
   for (const s of shipments) {
     try {
-      const { notice, ...read } = await CARRIER_READERS[s.carrier](s.tracking_ref);
+      const { notice, ...read } = await CARRIER_READERS[s.carrier](s.tracking_ref, { track17_carrier: s.track17_carrier });
       payload.reads.push({ shipment_id: s.shipment_id, carrier: s.carrier, tracking_ref: s.tracking_ref, ...read });
       if (notice) notices.push(`${notice} (shipment ${s.shipment_id})`);
       // A status code the reader does not map yet: its date still counts, its state is not guessed.

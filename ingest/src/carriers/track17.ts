@@ -6,8 +6,10 @@
  * 17TRACK only answers for numbers registered with it, and registering spends its quota (one per
  * number; a new account gets 200 once). So a read asks `gettrackinfo` first and registers only a
  * number 17TRACK says is not registered — with nothing but the number (no e-mail, order, tag or
- * remark): the carrier is left to 17TRACK's detection, and a guess (`origin` 3) is a notice. A
- * number 17TRACK cannot place throws `CarrierUnidentifiedError`. Once registered, 17TRACK follows
+ * remark) and, when the server maps the mail's printed carrier name to one, 17TRACK's carrier code
+ * (`track17_printed_carriers`); without it the carrier is left to 17TRACK's detection, and a guess
+ * (`origin` 3) is a notice. A number 17TRACK cannot place throws `CarrierUnidentifiedError`. The
+ * carrier goes only with the registration: `gettrackinfo` reads a registered number by itself. Once registered, 17TRACK follows
  * the number itself and `gettrackinfo` reads cost nothing.
  *
  * The key is the account's «Security Key» in the Keychain (service `nw-tracker-17track`, account
@@ -155,16 +157,23 @@ function entryFor(trackingRef: string, endpoint: string, a: Answer): { entry?: R
 }
 
 /** Reads one number from 17TRACK, registering it first when 17TRACK does not know it. */
-export async function readTrack17(trackingRef: string, fetchFn: typeof fetch = fetch, key: string = apiKey()): Promise<CarrierRead> {
+export async function readTrack17(
+  trackingRef: string,
+  opts: { carrier?: number | null; fetchFn?: typeof fetch; key?: string } = {}
+): Promise<CarrierRead> {
+  const fetchFn = opts.fetchFn ?? fetch;
+  const key = opts.key ?? apiKey();
   const readAt = new Date().toISOString();
   const ask = async () => entryFor(trackingRef, "gettrackinfo", await call(trackingRef, "gettrackinfo", [{ number: trackingRef }], key, fetchFn));
   let got = await ask();
   let notice: string | undefined;
   if (got.rejection) {
     if (got.rejection.code !== NOT_REGISTERED) fail(trackingRef, `gettrackinfo: ${got.rejection.code} ${got.rejection.message}`);
-    const reg = entryFor(trackingRef, "register", await call(trackingRef, "register", [{ number: trackingRef }], key, fetchFn));
+    const reg = entryFor(trackingRef, "register", await call(trackingRef, "register", [{ number: trackingRef, ...(opts.carrier != null ? { carrier: opts.carrier } : {}) }], key, fetchFn));
     if (reg.rejection) {
-      if (reg.rejection.code === CARRIER_NOT_DETECTED) throw new CarrierUnidentifiedError(`track17 ${trackingRef}: 17TRACK cannot tell the carrier of this number`);
+      if (reg.rejection.code === CARRIER_NOT_DETECTED && opts.carrier == null) {
+        throw new CarrierUnidentifiedError(`track17 ${trackingRef}: 17TRACK cannot tell the carrier of this number`);
+      }
       if (reg.rejection.code !== ALREADY_REGISTERED) fail(trackingRef, `register: ${reg.rejection.code} ${reg.rejection.message}`);
     } else if (reg.entry?.origin === 3) {
       notice = `track17: 17TRACK guessed the carrier of ${trackingRef} (carrier ${String(reg.entry.carrier)}); set it by hand if the reads look wrong`;
