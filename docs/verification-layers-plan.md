@@ -494,6 +494,22 @@ After each wave, every rule in AGENTS.md, GUIDELINES.md and `.claude/rules/` tha
 decides is cut to one line naming the tool. Judgment keeps only what no tool can decide.
 No evals: there is no model in the product to evaluate.
 
+**Status (2026-12-09): done.** The rules a tool decides were all in AGENTS.md; GUIDELINES.md
+names no tool by design, and the topic files under `.claude/rules/` mention a check twice, each
+already one sentence. AGENTS.md went from 74 277 to 71 984 bytes.
+
+| Was | Tool that decides it | Now |
+|---|---|---|
+| «Enforced by `check:conventions`»: the list of every pattern flagged (W2.5's `type="number"` sentence among them) | `scripts/check-conventions.mjs` (its header; each failure names the replacement) | one bullet: the script, what it covers by name, the two escape hatches |
+| «Dependency guard»: how the import graph is built, what it prints | `scripts/check-deps.mjs` | one bullet: the boundary, cycles only shrink, `--write-baseline` |
+| «Typechecker»: why `tsc` is never called directly (W2.5), the six strict flags | `check-conventions.mjs` (package scripts), the four `tsconfig.json` | the wrapper, and the judgment rule for an indexed read |
+| «Lint and unused code»: each ESLint rule and its reason, what knip reports, how the SQL row check prepares statements | `eslint.config.js` ×2, `knip.config.ts`, `server/scripts/check-sql-row-shapes.ts` | the commands, and what to do about a hit |
+
+Kept, since no tool decides them: which formatter or helper to use (now its own bullet,
+«Currency in code»), the shared formats, the escape hatches and their reasons, the pre-push
+budget and the `--no-verify` rule, the on-demand checks. The convention patterns are text
+matches, so the number-formatting, i18n and ticker rules keep their prose where they are stated.
+
 ## Wave 7 — a replaceable machine
 
 Independent of the other waves; items 1–2 can go first, since sudden failure is the nearer
