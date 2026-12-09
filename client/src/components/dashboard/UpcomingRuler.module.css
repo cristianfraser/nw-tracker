@@ -200,36 +200,47 @@
   outline-offset: 3px;
 }
 
-/* A row due today or tomorrow: the list's breathing dot, above its tick. */
-.tickSoon::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -6px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: rulerBreathe 2s ease-in-out infinite;
+/* A row due today or tomorrow: the mark itself breathes a glow in the accent (a drop shadow follows
+   its shape: the bar, the ring, the diamond, the parcel's square), never a dot beside it. A lit mark
+   keeps its page-colour halo under the glow. Still under reduced motion: a steady glow. */
+.tickSoon {
+  animation: rulerGlow 2s ease-in-out infinite;
 }
 
-@keyframes rulerBreathe {
+.tickSoon.tickOn {
+  animation-name: rulerGlowOn;
+}
+
+@keyframes rulerGlow {
   0%,
   100% {
-    opacity: 0.35;
-    transform: scale(0.8);
+    filter: drop-shadow(0 0 0.5px var(--accent));
   }
 
   50% {
-    opacity: 1;
-    transform: scale(1.1);
+    filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 4px var(--accent));
+  }
+}
+
+@keyframes rulerGlowOn {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 0.5px var(--accent));
+  }
+
+  50% {
+    filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 4px var(--accent));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tickSoon::before {
+  .tickSoon {
     animation: none;
+    filter: drop-shadow(0 0 2px var(--accent));
+  }
+
+  .tickSoon.tickOn {
+    filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 2px var(--accent));
   }
 }
 
