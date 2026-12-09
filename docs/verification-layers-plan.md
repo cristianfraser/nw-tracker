@@ -1,6 +1,6 @@
 # Verification layers plan (2026-12-08)
 
-Status: wave 1 live, wave 2 built on a branch (see each wave). Base: `main` at `7f13ddc51`. It follows a read-only audit of
+Status: waves 1 and 2 live on the home server (deployed 2026-12-09); wave 3 built on branch `claude/verification-w3` (see each wave). Base: `main` at `7f13ddc51`. It follows a read-only audit of
 the repo against seven layers (codebase shape, static analysis, testing, formal methods,
 runtime, feedback loop, agent judgment), then a review of that audit against the code.
 
@@ -250,6 +250,69 @@ the first push after 07617192 is the gate's first run there.
 5. **A codemod harness.** `ts-morph` as a dev dependency and one documented entry point for
    repo-wide edits; the first uses are W2.1's index fixes and W3.2's spread. The scratch AST
    remover of 2026-09-05 is the model.
+
+**Status (2026-12-09): built on branch `claude/verification-w3`, not merged.** Gate on the
+branch: passed, 95 s on the laptop (the new step adds about 3 s).
+
+1. **SQL row shapes: go, built.** `server/scripts/check-sql-row-shapes.ts`
+   (`npm run check:sql-rows -w nw-tracker-server`, a gate step after knip; 3 s on the laptop). It
+   reads the server with ts-morph, finds every `prepare(sql).get|all|iterate(…) as T` in
+   `server/src` (1 340 statements), resolves the SQL when it is known at compile time (literals,
+   templates of constants, `IN (${…})` lists, optional fragments taken with the fragment in),
+   prepares it against a database built anew from the baseline plus migrations, and fails on a
+   key of `T` the statement does not select. Coverage: 1 177 checked (88 %); 64 dynamic (built
+   from a function call or a runtime table name), 81 not cast (mostly existence checks), 16 cast
+   to a keyless type (`Record<string, unknown>`), 2 plucked, 3 on another database (marked
+   `// sql-rows-ok: <reason>`). Found and fixed: 10 statements that cast a narrow select to the
+   whole movement row (30 keys never selected; none read today, by luck). The delta functions of
+   `movementTransfer.ts` now take the columns they read (`MovementClpDeltaRow`,
+   `MovementNativeDeltaRow`, `MovementUnitsDeltaRow`), so the compiler holds the reader and the
+   script holds the statement. **Nullability: not enforced.** `stmt.columns()` names the origin
+   table and column of a plain column, so `table_info` can say whether it may be NULL, but a
+   `WHERE x IS NOT NULL`, an inner join or a text primary key makes most of the 226 candidates
+   false (`--report` lists them, with the 153 selected columns no type names). Not built: the
+   remaining 64 dynamic statements and the per-table generated row types (the no-go fallback,
+   not needed).
+2. **Branded day and month: no-go as scoped.** The pilot (branch
+   `worktree-agent-af41f6b7bde92263a`, commit `53efd098`, WIP, server typecheck red) branded the
+   contracts' helpers and schemas cheaply, but `Ymd` parameters on `rates.ts` /
+   `valueConvert.ts` gave 412 server errors in 176 files (166 of them test literals) and 34 in
+   ingest, and fixing three files raised the count. It caught no wrong value in the server. One
+   finding in the contracts: `parseDdMmYyToIso` accepts an impossible day (31/02), not fixed
+   here (the Python parsers share its case file). If it is tried again: brand the producers (the
+   schemas, `chileDate`, the day arithmetic, the stored-rate row types), keep consumers'
+   parameters `string` until their callers are branded, give tests a `d("2025-01-02")` helper
+   first, and go one leaf area at a time.
+3. **`JSON.parse`: 120 sites, rule enforced.** `parseJsonWith(schema, text, what)` in the
+   contracts' formats (13 sites use it); every other raw `JSON.parse` in the four `src` trees
+   carries `// json-ok: <reason>` (91 sites) or is one of the 17 external-input reads listed in
+   `JSON_PARSE_PENDING` (`scripts/check-conventions.mjs`, rule 16; the list may only shrink). Four
+   readers of parser output now go through the contracts' schemas that only the Python tests
+   used (payroll index, both cartola files in ingest and in the server, staged grocery
+   receipts); each schema was first run over the stored files on the laptop and on the home
+   server (1 + 2 + 114 files, 121 skipped rows: no failure). **Open:** the 17 pending sites
+   (Santander statement JSON and card feed, Lider feed, MetLife, Racional, Yahoo, Bolsa, Banco
+   Central, Fintual, three config files): each needs a schema written from real captures and
+   run over them before it is wired.
+4. **Swallowing `catch` blocks: 440 catch sites read, 5 fixed, the rest classified.** Typed
+   result 151, best effort 185, validation 29, infrastructure 26, typed not-found 7, HTTP
+   answer 22; business fallback 6, too wide 5, undecided 9 (the list with reasons was a
+   scratch file, not kept). Fixed: the live-quotes scheduler's `next()` (its catch hid a
+   failing read from the scheduler's own report and retry), the root `.env` stat (an unreadable
+   file read as none), the groceries page's three failed reads shown as empty and its ignored
+   brands refresh, the entity colour picker's fallback to the old colour. **Left for a
+   decision:** `ccStatementMetadata.ts` (a statement with no period whose PDF path does not
+   resolve is dropped from the missing-period list), `ingest/src/keychain.ts` (any `security`
+   failure reads as «no item»), `fintualApiLib.ts` (a corrupt session file reads as no session:
+   it logs in again), `globalSyncState.ts` / `sbifApiGate.ts` (a corrupt state file is moved
+   aside and the state starts empty, logged only), `expenseDepositLinks.ts` (an ambiguous
+   deposit is skipped silently), `GroceriesPage.tsx` (any failure of the detail request reads
+   as «merged away»), four empty mutation catches on the client whose `onError` only rolls
+   back (no message to the user), `santander/cards.ts` (a failed card slide is logged and the
+   loop goes on).
+5. **Codemod entry point: built.** `ts-morph` (root dev dependency) and `npm run codemod --
+   <workspace> <transform> [--write]` (`scripts/codemod.ts`, transforms in `scripts/codemods/`,
+   dry run by default). No transform is kept: the row-shape check is ts-morph's first user.
 
 ## Wave 4 — tests of behaviour and of the tests (layer 3)
 
