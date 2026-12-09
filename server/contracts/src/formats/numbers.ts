@@ -74,12 +74,13 @@ export function toCents(amount: number): number {
 }
 
 /**
- * Whether `amount` carries at most two decimals. Binary floating point is allowed for with a
- * tolerance relative to the size of the amount in cents (the product's rounding error grows with
- * it), and still tells a third decimal apart for amounts up to 1e12.
+ * Whether `amount` carries at most two decimals. Binary floating point is allowed for: the noise of
+ * a sum or difference of cent amounts (a ten-thousandth of a cent), and for a large amount a tolerance
+ * relative to its size in cents (the product's rounding error grows with it). A third decimal is
+ * still told apart for amounts up to 1e12.
  */
 export function hasAtMostCents(amount: number): boolean {
   if (!Number.isFinite(amount)) return false;
   const inCents = amount * 100;
-  return Math.abs(Math.round(inCents) - inCents) <= 4 * Number.EPSILON * Math.max(Math.abs(inCents), 1);
+  return Math.abs(Math.round(inCents) - inCents) <= Math.max(1e-4, 4 * Number.EPSILON * Math.abs(inCents));
 }

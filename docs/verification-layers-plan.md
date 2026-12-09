@@ -366,7 +366,8 @@ one run in sixteen on eight forks) the registry check failed. Older than this wa
    Contracts 50 properties, client 23, server (rates, valueConvert, snapshot retention), ingest
    13 decoder files. **Found and fixed (each property now states the corrected rule):**
    - contracts: `parseDdMmYyToIso` refuses a day its month does not have (31/02; the Python twin
-     too); `hasAtMostCents` holds for large amounts (a tolerance relative to the amount);
+     too); `hasAtMostCents` holds for large amounts and for sums and differences of cent amounts (an
+     absolute tolerance, or one relative to the amount when that is larger);
      `parseOptionalChileanInteger` never answers −0; `decodeHtmlEntities` leaves a numeric
      reference past the Unicode range as printed. Not defects, stated as the rule: a four-digit
      year outside 1990–2038 is a token pypdf glued to the date and reads as its first two
@@ -380,7 +381,9 @@ one run in sixteen on eight forks) the registry check failed. Older than this wa
      `walletInterest` refuses a credit that rounds to 0 cents and a `createdAt` that is no ISO
      instant; `dhl` refuses an offset past 23:59 and an instant out of range. Left as is: a
      Santander statement body whose `Matriz` is no list reads as no lines (an empty answer
-     cannot be told from it without a real capture);
+     cannot be told from it without a real capture), and the code-to-kind tables are plain
+     objects, so a code named like an inherited key («constructor») resolves instead of
+     being refused;
    - server: snapshot retention always keeps the newest snapshot, also with `monthly: false`
      and every snapshot older than the daily window. Client: no counterexample.
 2. **Queue model: built, and it found a bug, fixed.** `server/src/jobQueue.model.test.ts`

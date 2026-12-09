@@ -590,6 +590,17 @@ describe("number styles", () => {
     );
   });
 
+  it("a sum or a difference of two cent amounts is within the cents", () => {
+    const cents = fc.integer({ min: -100_000_000_00, max: 100_000_000_00 }).map((c) => c / 100);
+    fc.assert(
+      fc.property(cents, cents, (a, b) => {
+        expect(hasAtMostCents(a + b)).toBe(true);
+        expect(hasAtMostCents(a - b)).toBe(true);
+      })
+    );
+    expect(hasAtMostCents(100.1 - 99.95)).toBe(true);
+  });
+
   it("a third decimal is never within the cents", () => {
     fc.assert(
       fc.property(fc.integer({ min: -100_000_000_000_000, max: 100_000_000_000_000 }), fc.integer({ min: 1, max: 9 }), (c, thousandth) => {
