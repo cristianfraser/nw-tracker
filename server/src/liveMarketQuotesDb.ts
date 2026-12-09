@@ -86,7 +86,7 @@ export function insertLiveMarketQuote(insert: LiveMarketQuoteInsert): void {
 
 /**
  * Drops rows older than the retention, except each symbol's latest off-hours trade: the weekend
- * (Friday 20:00 → Sunday 21:00, 49 h, longer around a holiday) is longer than the retention, and
+ * (Friday 20:00 → Sunday 20:00, 48 h, longer around a holiday) is longer than the retention, and
  * the reader holds the last off-hours trade through it (its trade time decides, not its age).
  */
 export function pruneLiveMarketQuotes(retentionHours = liveQuotesRetentionHours()): number {

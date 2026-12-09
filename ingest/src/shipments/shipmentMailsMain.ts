@@ -22,17 +22,22 @@
  * shipments a carrier should read now (`shipments_to_track`, a read) and reports how many as
  * `shipments_due`, so the run leaves «Track shipments» out when none is due. A failed ask is a
  * problem of the step and reports no count (the run then reads the carriers anyway).
+ *
+ * It also reads the stream `shipment-mails/unread` (`unreadShipmentMails.ts`): new mails with
+ * shipping words in the subject from senders no source reads, each reported once as a notice of
+ * the step (one per sender), never sent and never kept pending.
  */
 import fs from "node:fs";
 import { purchaseShipmentsKind, type PurchaseShipmentsApplyDetails, type PurchaseShipmentsPayload } from "nw-tracker-contracts";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
-import { assertDistinctStreams, readMailStream, type MailStreamRead } from "../email/mailCursor.js";
+import { assertDistinctStreams, readMailStream, releasePendingMails, type MailStreamRead } from "../email/mailCursor.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { groupDecoded, sendPendingMails, type StreamMail } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
 import { SHIPMENT_MAIL_SOURCES } from "./shipmentMails.js";
+import { unreadShipmentMailNotices, unreadShipmentMailQuery } from "./unreadShipmentMails.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -40,6 +45,8 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 
 /** The default window: a stream's bootstrap and `--days`' default. */
 const DEFAULT_DAYS = 45;
+/** The unread-senders stream's first read: a month of shipping mail. */
+const UNREAD_BOOTSTRAP_DAYS = 30;
 
 type Source = (typeof SHIPMENT_MAIL_SOURCES)[number];
 type Decoded = { mail: ArchivedMail; payload: PurchaseShipmentsPayload };
@@ -56,10 +63,24 @@ const describe = (p: PurchaseShipmentsPayload) =>
     .map((s) => `${s.shipment_ref ?? s.label}${s.date ? ` ${s.date.from}${s.date.to !== s.date.from ? `–${s.date.to}` : ""}` : ""}${s.tracking_ref ? ` · ${s.carrier ?? "carrier?"}` : ""}`)
     .join("; ");
 
+/** Senders no source reads, from the new mails of the stream `shipment-mails/unread` (released at once). */
+async function unreadSenderNotices(session: MailSession): Promise<string[]> {
+  const senders = SHIPMENT_MAIL_SOURCES.map((x) => x.from);
+  const stream = "shipment-mails/unread";
+  const read = await readMailStream(
+    session,
+    { gmraw: unreadShipmentMailQuery(senders), label: "unread shipment mails", wantSubject: () => true, dir: "shipment-mails", stream, bootstrapDays: UNREAD_BOOTSTRAP_DAYS },
+    { dryRun }
+  );
+  const notices = unreadShipmentMailNotices(read.pending.map((p) => p.mail), senders);
+  if (!dryRun) releasePendingMails(stream, read.pending.map((p) => p.id));
+  return notices;
+}
+
 /** The default run: every sender's stream, its pending mails sent one by one, oldest first. */
 async function streamMain(session: MailSession): Promise<number> {
   const reads: { label: string; read: MailStreamRead }[] = [];
-  assertDistinctStreams(SHIPMENT_MAIL_SOURCES.map((x) => `shipment-mails/${x.slug}`));
+  assertDistinctStreams([...SHIPMENT_MAIL_SOURCES.map((x) => `shipment-mails/${x.slug}`), "shipment-mails/unread"]);
   const mails: StreamMail<Source>[] = [];
   for (const source of SHIPMENT_MAIL_SOURCES) {
     const spec = { ...archiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays: DEFAULT_DAYS };
@@ -68,6 +89,14 @@ async function streamMain(session: MailSession): Promise<number> {
     mails.push(...read.pending.map((pending) => ({ source, stream: spec.stream, label: spec.label, pending })));
   }
   mails.sort((a, b) => a.pending.mail.sent_at_chile.localeCompare(b.pending.mail.sent_at_chile));
+  // Its own search: a failure is a problem of the step, and the shipment mails still go.
+  let notices: string[] = [];
+  let unreadFailure: string | null = null;
+  try {
+    notices = await unreadSenderNotices(session);
+  } catch (err) {
+    unreadFailure = `unread shipment mails: ${err instanceof Error ? err.message : String(err)}`;
+  }
   const client = dryRun ? null : ingestClient();
   const sent = await sendPendingMails({
     reads,
@@ -89,7 +118,7 @@ async function streamMain(session: MailSession): Promise<number> {
     const detail = (a.result.details as PurchaseShipmentsApplyDetails | undefined)?.detail ?? "";
     log(`  ${describe(a.items[0]!.item.payload)} — ${a.result.status}${a.result.retry ? " (waiting)" : ""}: ${detail}`);
   }
-  const problems = [...sent.problems];
+  const problems = [...sent.problems, ...(unreadFailure ? [unreadFailure] : [])];
   // After the mails: a mail applied above may have made a shipment trackable.
   let due: number | null = null;
   try {
@@ -99,8 +128,10 @@ async function streamMain(session: MailSession): Promise<number> {
     problems.push(`shipments to track: ${describeIngestFailure(err)}`);
   }
   for (const p of problems) log(p);
+  for (const n of notices) log(n);
   reportStepResult({
     staged: fresh,
+    ...(notices.length > 0 ? { notices: notices.slice(0, 20) } : {}),
     ...(due != null ? { shipments_due: due } : {}),
     ...(problems.length > 0 ? { problems: problems.slice(0, 20) } : {}),
   });

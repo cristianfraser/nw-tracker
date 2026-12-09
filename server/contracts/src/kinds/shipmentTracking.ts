@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineIngestKind } from "../defineKind.js";
-import { CARRIER_SLUGS } from "./purchaseShipments.js";
+import { TRACKING_READERS } from "./purchaseShipments.js";
 
 const day = z.iso.date();
 
@@ -21,7 +21,7 @@ export const shipmentTrackingKind = defineIngestKind({
         z
           .object({
             shipment_id: z.number().int().positive(),
-            carrier: z.enum(CARRIER_SLUGS),
+            carrier: z.enum(TRACKING_READERS),
             tracking_ref: z.string().regex(/^[A-Za-z0-9-]{4,40}$/),
             /** When the reader asked, ISO UTC. */
             read_at: z.iso.datetime(),
@@ -47,8 +47,13 @@ export const shipmentTrackingKind = defineIngestKind({
         z
           .object({
             shipment_id: z.number().int().positive(),
-            carrier: z.enum(CARRIER_SLUGS),
+            carrier: z.enum(TRACKING_READERS),
             error: z.string().trim().min(1).max(500),
+            /**
+             * The reader could not tell which carrier the number is (17TRACK's auto-detection
+             * found none): the server asks the person, and reads it again a day later.
+             */
+            carrier_unknown: z.boolean().optional(),
           })
           .strict()
       ),

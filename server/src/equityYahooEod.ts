@@ -157,7 +157,7 @@ function nyseRegularMarketTimeError(symbol: string, meta: YahooChartMeta | undef
 
 /**
  * A NYSE stock's daily bar must be stamped inside its own trading day (Yahoo stamps 09:30 New
- * York). A bar stamped at an overnight session's start (21:00 the evening before) would be dated
+ * York). A bar stamped at an overnight session's start (20:00 the evening before) would be dated
  * the day before the session it closes — on a Monday, a Sunday the weekday filter drops — and
  * shift the history by a day: refused.
  */

@@ -45,7 +45,7 @@ describe("streamTickInSession", () => {
   });
 });
 
-// 2026-12-06 is a Sunday (EST, UTC−5): the overnight session into Monday opens at 21:00 New York.
+// 2026-12-06 is a Sunday (EST, UTC−5): the overnight session into Monday opens at 20:00 New York.
 const SUNDAY_NIGHT = new Date("2026-12-07T02:47:00Z"); // Sun 21:47 New York
 
 describe("offHoursStreamTick", () => {

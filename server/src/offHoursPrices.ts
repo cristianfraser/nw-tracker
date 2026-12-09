@@ -9,10 +9,10 @@
  * | 04:00–09:30 | pre-market (the trading day's own date)              |
  * | 09:30–16:00 | regular                                              |
  * | 16:00–20:00 | post-market (the trading day's own date)             |
- * | 20:00–21:00 | pause                                                |
- * | 21:00–04:00 | overnight, counts toward the NEXT trading day        |
+ * | 20:00–04:00 | overnight, counts toward the NEXT trading day        |
  *
- * Friday 20:00 → Sunday 21:00 is closed. An overnight session runs only into a trading day that
+ * Yahoo's stream marks 20:00–04:00 as one overnight session (field 7 = 4), with no pause between
+ * post-market and overnight (Phase 0, 2026-12-08). Friday 20:00 → Sunday 20:00 is closed. An overnight session runs only into a trading day that
  * starts the next calendar day (Sunday night into Monday, Thursday night into Friday); one into
  * a later day (Friday night, the night before a holiday) is not a session.
  */
@@ -119,13 +119,13 @@ function addDaysYmd(ymd: string, days: number): string {
 
 /**
  * The NYSE off-hours session an instant falls in, with the trade date it counts toward, or null
- * (the regular session, the pause, the weekend, a holiday). Pre- and post-market belong to their
+ * (the regular session, the weekend, a holiday). Pre- and post-market belong to their
  * own trading day; overnight to the next one.
  */
 export function nyseOffHoursSessionAt(at: Date): { session: OffHoursSession; sessionYmd: string } | null {
   const ny = nyseWallClock(at);
   const minutes = ny.hour * 60 + ny.minute;
-  if (minutes >= 21 * 60) {
+  if (minutes >= 20 * 60) {
     const next = nextNyseSessionYmd(ny.ymd);
     return next != null && next === addDaysYmd(ny.ymd, 1) ? { session: "overnight", sessionYmd: next } : null;
   }
@@ -133,8 +133,7 @@ export function nyseOffHoursSessionAt(at: Date): { session: OffHoursSession; ses
   if (minutes < 4 * 60) return { session: "overnight", sessionYmd: ny.ymd };
   if (minutes < 9 * 60 + 30) return { session: "pre", sessionYmd: ny.ymd };
   if (minutes < 16 * 60) return null;
-  if (minutes < 20 * 60) return { session: "post", sessionYmd: ny.ymd };
-  return null;
+  return { session: "post", sessionYmd: ny.ymd };
 }
 
 /**
