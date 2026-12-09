@@ -218,6 +218,7 @@ CREATE TABLE shipment_date_readings (
 | **D4** | Amazon: per-item «Arriving» days as shipments, shipment mails' status. |
 | **D5** | AliExpress: orders from one checkout, «Paquete» status mails; packages mapped to orders where the mail says so. |
 | **D2b** | EDEN, both senders (built 2026-12-08, store `eden`, migration 425): undated until a carrier or a person dates it; the printed carriers (Renewal Logistics, DHL Express) have no reader, so a number raises «Which carrier is this?». |
+| **Detection** | Built 2026-12-08: the «Shipment check» step reports, as notices, new shipping-subject mails from senders no source reads (stream `shipment-mails/unread`, one notice per sender, each mail once). No ignore table: add one only if a sender keeps reporting noise. |
 | **D6** | Aggregator fallback (17TRACK) for numbers no reader covers, behind an explicit setting. Built 2026-12-08 (reader `track17`, below); not yet run against the live API. |
 
 Recommended first slice: **D1 + D2**. miCoca-Cola is the cheapest (the date is in a mail the app
