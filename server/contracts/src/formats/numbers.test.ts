@@ -48,6 +48,7 @@ describe("integer variants", () => {
     expect(parseOptionalChileanInteger("1178")).toBe(1178);
     expect(parseOptionalChileanInteger("-392,00")).toBe(-392);
     expect(parseOptionalChileanInteger("10,71")).toBe(10);
+    expect(Object.is(parseOptionalChileanInteger("-0,5"), 0)).toBe(true);
     expect(() => parseOptionalChileanInteger("x")).toThrow(/Unparseable Chilean-format/);
   });
 

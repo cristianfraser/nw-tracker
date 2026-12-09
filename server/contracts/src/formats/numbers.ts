@@ -60,12 +60,12 @@ export function parseChileanInteger(raw: string): number {
  * An optional integer cell in the Chilean style — the parsed-statement CSV prints CLP amounts and
  * cuota numbers as plain integers and a USD statement's header totals as «-392,00»: empty → null,
  * anything else {@link parseChileanNumber} truncated toward zero (so text that is not a number
- * throws).
+ * throws); a fraction below one reads as 0, never -0.
  */
 export function parseOptionalChileanInteger(raw: string): number | null {
   const text = String(raw ?? "").trim();
   if (!text) return null;
-  return Math.trunc(parseChileanNumber(text));
+  return Math.trunc(parseChileanNumber(text)) + 0;
 }
 
 /** An amount in whole cents (rounded): what two amounts are compared by. */
@@ -73,7 +73,13 @@ export function toCents(amount: number): number {
   return Math.round(amount * 100);
 }
 
-/** Whether `amount` carries at most two decimals (binary floating point allowed for). */
+/**
+ * Whether `amount` carries at most two decimals. Binary floating point is allowed for with a
+ * tolerance relative to the size of the amount in cents (the product's rounding error grows with
+ * it), and still tells a third decimal apart for amounts up to 1e12.
+ */
 export function hasAtMostCents(amount: number): boolean {
-  return Number.isFinite(amount) && Math.abs(Math.round(amount * 100) - amount * 100) < 1e-6;
+  if (!Number.isFinite(amount)) return false;
+  const inCents = amount * 100;
+  return Math.abs(Math.round(inCents) - inCents) <= 4 * Number.EPSILON * Math.max(Math.abs(inCents), 1);
 }

@@ -105,9 +105,10 @@ function normalizeTxDateDdMm(raw: string): string {
 }
 
 /**
- * `dd/mm/yyyy` or `dd/mm/yy` (or an ISO date, as is) → `YYYY-MM-DD`; null when it is neither.
- * A four-digit year past 2038 is a parser token jammed onto the date and reads as its first two
- * digits. Python's `parse_dd_mm_yy_to_iso` and this assert `server/contracts/data/ddMmYyToIsoCases.json`.
+ * `dd/mm/yyyy` or `dd/mm/yy` (or an ISO date, as is) → `YYYY-MM-DD`; null when it is neither or
+ * the day does not exist (31/02). A four-digit year outside 1990–2038 is a parser token jammed onto
+ * the date and reads as its first two digits (a statement never prints such a year). Python's
+ * `parse_dd_mm_yy_to_iso` and this assert `server/contracts/data/ddMmYyToIsoCases.json`.
  */
 export function parseDdMmYyToIso(raw: string): string | null {
   const key = String(raw ?? "");
@@ -135,9 +136,7 @@ function parseDdMmYyToIsoUncached(raw: string): string | null {
   const mo = Number(m[2]);
   let y = Number(m[3]);
   if (y < 100) y += y >= 70 ? 1900 : 2000;
-  if (!Number.isFinite(d) || !Number.isFinite(mo) || !Number.isFinite(y)) return null;
-  if (d < 1 || d > 31 || mo < 1 || mo > 12) return null;
-  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return calendarDateIso(y, mo, d);
 }
 
 /** `YYYY-MM-DD` → `dd/mm/yyyy`; throws on anything else. */

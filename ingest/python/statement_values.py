@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Optional
 
@@ -40,7 +41,7 @@ def repair_jammed_year(raw: object) -> str:
 def parse_dd_mm_yy_to_iso(raw: object) -> Optional[str]:
     """`DD/MM/YY` or `DD/MM/YYYY` (one- or two-digit day and month) → `YYYY-MM-DD`; None when the
     text is not such a date. Two-digit years pivot at 70 (`69` → 2069, `70` → 1970); an ISO date
-    passes through. Day and month are range-checked, not calendar-checked."""
+    passes through. A day the month does not have (31/02) is refused."""
     t = repair_jammed_year(raw)
     if RE_ISO_DATE.fullmatch(t):
         return t
@@ -50,7 +51,14 @@ def parse_dd_mm_yy_to_iso(raw: object) -> Optional[str]:
     d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
     if y < 100:
         y += 1900 if y >= 70 else 2000
-    return iso_date_from_parts(d, mo, y)
+    iso = iso_date_from_parts(d, mo, y)
+    if iso is None:
+        return None
+    try:
+        date(y, mo, d)
+    except ValueError:
+        return None
+    return iso
 
 
 def iso_date_from_parts(day: int, month: int, year: int) -> Optional[str]:

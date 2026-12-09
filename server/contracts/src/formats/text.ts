@@ -24,12 +24,15 @@ const NAMED_ENTITIES: Record<string, string> = {
   apos: "'",
 };
 
-/** HTML character references (`&nbsp;`, `&amp;`, `&#241;`, `&#xF1;`) → their characters; unknown names stay. */
+/**
+ * HTML character references (`&nbsp;`, `&amp;`, `&#241;`, `&#xF1;`) → their characters; unknown
+ * names and numbers outside the Unicode range stay as printed.
+ */
 export function decodeHtmlEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref: string) => {
     if (ref[0] === "#") {
       const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
     }
     return NAMED_ENTITIES[ref.toLowerCase()] ?? whole;
   });

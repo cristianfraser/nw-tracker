@@ -42,7 +42,7 @@ import {
 } from "./numbers.js";
 import { collapseSpaces, decodeHtmlEntities, foldAccents, foldUpper } from "./text.js";
 
-/** A real calendar day, years 1000–9999 (years 0000–0099 are refused by `isIsoDate`, see the findings). */
+/** A real calendar day, years 1000–9999 (the statements, receipts and ledgers carry days from 2015 on; `isIsoDate` refuses years 0000–0099 on purpose). */
 const isoDay = fc
   .date({ min: new Date("1000-01-01T00:00:00Z"), max: new Date("9999-12-31T00:00:00Z"), noInvalidDate: true })
   .map((d) => d.toISOString().slice(0, 10));
@@ -187,9 +187,10 @@ describe("dd/mm/yyyy ↔ ISO", () => {
     );
   });
 
-  it("a four-digit year past 2038 is a token jammed on the date: it reads as its first two digits", () => {
+  it("a four-digit year outside 1990–2038 is a token jammed on the date: it reads as its first two digits", () => {
+    const jammedYear = fc.oneof(fc.integer({ min: 1000, max: 1989 }), fc.integer({ min: 2039, max: 9999 }));
     fc.assert(
-      fc.property(statementDay, fc.integer({ min: 2039, max: 9999 }), (d, jammed) => {
+      fc.property(statementDay, jammedYear, (d, jammed) => {
         const read = parseDdMmYyToIso(`${d.slice(8, 10)}/${d.slice(5, 7)}/${jammed}`);
         const twoDigits = parseDdMmYyToIso(`${d.slice(8, 10)}/${d.slice(5, 7)}/${String(jammed).slice(0, 2)}`);
         expect(read).toBe(twoDigits);
@@ -197,11 +198,21 @@ describe("dd/mm/yyyy ↔ ISO", () => {
     );
   });
 
-  it("whatever it accepts is shaped YYYY-MM-DD", () => {
+  it("a day the month does not have is refused, a real one is read", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1990, max: 2038 }), fc.integer({ min: 1, max: 12 }), fc.integer({ min: 1, max: 40 }), (y, m, d) => {
+        const printed = `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+        const lastDay = Number(monthEndUtcYmd(`${y}-${String(m).padStart(2, "0")}`).slice(8, 10));
+        expect(parseDdMmYyToIso(printed) !== null).toBe(d <= lastDay);
+      })
+    );
+  });
+
+  it("whatever it accepts is shaped YYYY-MM-DD and is a real day", () => {
     fc.assert(
       fc.property(fc.stringMatching(/^[0-9/ -]{0,14}$/), (raw) => {
         const iso = parseDdMmYyToIso(raw);
-        if (iso !== null) expect(/^\d{4}-\d{2}-\d{2}$/.test(iso)).toBe(true);
+        if (iso !== null) expect(isIsoDate(iso)).toBe(true);
       })
     );
   });
@@ -268,7 +279,7 @@ describe("year-month arithmetic", () => {
   it("ymCompare is antisymmetric and agrees with string order", () => {
     fc.assert(
       fc.property(yearMonth, yearMonth, (a, b) => {
-        expect(ymCompare(a, b)).toBe(-ymCompare(b, a));
+        expect(ymCompare(a, b) + ymCompare(b, a)).toBe(0);
         expect(ymCompare(a, b) < 0).toBe(a < b);
       })
     );
@@ -410,12 +421,20 @@ describe("text normalizers are idempotent", () => {
   });
 
   it("decodeHtmlEntities reads decimal and hexadecimal references of the same code point alike (valid code points)", () => {
-    // Finding: a reference past U+10FFFF («&#99999999;») makes String.fromCodePoint throw a RangeError.
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 0x10ffff }), fc.boolean(), (cp, upperX) => {
         const hex = `&#${upperX ? "X" : "x"}${cp.toString(16)};`;
         expect(decodeHtmlEntities(`&#${cp};`)).toBe(String.fromCodePoint(cp));
         expect(decodeHtmlEntities(hex)).toBe(String.fromCodePoint(cp));
+      })
+    );
+  });
+
+  it("a numeric reference past U+10FFFF stays as printed", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0x110000, max: 999_999_999_999 }), fc.boolean(), (cp, hex) => {
+        const ref = hex ? `&#x${cp.toString(16)};` : `&#${cp};`;
+        expect(decodeHtmlEntities(`a${ref}b`)).toBe(`a${ref}b`);
       })
     );
   });
@@ -536,15 +555,14 @@ describe("number styles", () => {
     );
   });
 
-  it("a decimal part makes parseChileanInteger throw, and parseOptionalChileanInteger truncates toward zero", () => {
+  it("a decimal part makes parseChileanInteger throw, and parseOptionalChileanInteger truncates toward zero, never to -0", () => {
     fc.assert(
       fc.property(cents, (c) => {
         const [chilean] = printed(c, true);
         const whole = Math.trunc(c / 100);
         if (c % 100 === 0) expect(parseChileanInteger(chilean)).toBe(whole);
         else expect(() => parseChileanInteger(chilean)).toThrow();
-        // Finding: «-0,50» reads as -0 (Math.trunc of a negative fraction); `+ 0` compares it as 0.
-        expect((parseOptionalChileanInteger(chilean) ?? Number.NaN) + 0).toBe(whole + 0);
+        expect(Object.is(parseOptionalChileanInteger(chilean), whole + 0)).toBe(true);
       })
     );
   });
@@ -563,14 +581,25 @@ describe("number styles", () => {
     );
   });
 
-  it("an amount in cents is within the cents and compares by its cents", () => {
-    // Finding: hasAtMostCents uses an absolute 1e-6 tolerance on amount * 100, which float error
-    // outgrows from about 1e8 pesos with decimals («-157174852.8» fails), so the range stops at 1e7.
+  it("an amount in cents is within the cents and compares by its cents, at any size up to 1e12", () => {
     fc.assert(
-      fc.property(fc.integer({ min: -1_000_000_000, max: 1_000_000_000 }), (c) => {
+      fc.property(fc.integer({ min: -100_000_000_000_000, max: 100_000_000_000_000 }), (c) => {
         expect(hasAtMostCents(c / 100)).toBe(true);
         expect(toCents(c / 100)).toBe(c);
       })
     );
+  });
+
+  it("a third decimal is never within the cents", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -100_000_000_000_000, max: 100_000_000_000_000 }), fc.integer({ min: 1, max: 9 }), (c, thousandth) => {
+        const mills = c * 10 + (c < 0 ? -thousandth : thousandth);
+        expect(hasAtMostCents(mills / 1000)).toBe(false);
+      })
+    );
+  });
+
+  it("hasAtMostCents refuses what is not a finite number", () => {
+    for (const x of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) expect(hasAtMostCents(x)).toBe(false);
   });
 });
