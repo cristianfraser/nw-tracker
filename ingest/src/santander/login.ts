@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { FrameLocator, Page } from "playwright-core";
-import { ENDPOINT, HOME_URL, SELECTOR, TEXT } from "./routes.js";
+import { ENDPOINT, HOME_URL, SELECTOR, STC_LOGIN_URL, TEXT } from "./routes.js";
 import type { Recorder } from "../capture.js";
 import { countApiCalls } from "../wait.js";
 import { log, logStep } from "../log.js";
@@ -31,6 +31,8 @@ const OPEN_PANEL_VISIBLE_TIMEOUT_MS = 30_000;
  * It arrives 6–7 s after the form is submitted (run 268; the 02:57 capture of 2026-10-10 alike).
  */
 const LANDING_WAIT_MS = 20_000;
+/** How long the directly opened two-step login page has to show its fields before the homepage is tried. */
+const DIRECT_LOGIN_TIMEOUT_MS = 20_000;
 /** How long a two-step login page button has to take a click (it is disabled until its field is filled). */
 const IDENTITY_BUTTON_TIMEOUT_MS = 10_000;
 /** Pause between polls for the landing page's call. */
@@ -409,14 +411,15 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
 }
 
 /**
- * Log in with RUT + Clave Digital.
+ * Log in with RUT + Clave Digital: on the two-step login page opened directly, else (that page not
+ * served) through the public homepage's login button (`loginViaHomepage`).
  *
  * The persistent profile means a still-valid session skips this entirely. The password comes from
  * the Keychain and is only ever handed to `fill()` — it is never logged, stored, or echoed.
  *
  * No `networkidle` anywhere in here (since 2026-10-10): the public homepage and the private app
  * both keep analytics traffic flowing, so each settle only ever ran to its timeout — 8 s on the
- * homepage and 20 s after the redirect, every night. The homepage is ready when its login button
+ * homepage and 20 s after the redirect, every night. The login page is ready when its fields show, the homepage when its login button
  * is visible; the private app when the landing page has asked for the product summary
  * (`waitForLandingPage`, recorded through `recorder`).
  *
@@ -424,14 +427,70 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
  * owns the browser (a retry in the browser that bounced often bounces again).
  */
 export async function login(page: Page, recorder: Recorder, rut: string, password: string): Promise<void> {
-  // Before the homepage: a re-login mid-run already has the first landing's call on record.
+  // Before any page: a re-login mid-run already has the first landing's call on record.
   const productSummaryBaseline = countApiCalls(recorder.calls, ENDPOINT.productSummary);
+  const frame = page.frameLocator(SELECTOR.loginFrame);
+  if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
+  await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
+}
+
+/**
+ * Open the two-step login page directly (`STC_LOGIN_URL`) and log in there. False — nothing typed —
+ * when the page does not show its fields (or a still-valid session's private route) within
+ * `DIRECT_LOGIN_TIMEOUT_MS`, or cannot be loaded: the caller then goes through the homepage. Once
+ * the RUT is typed every failure throws, so a rejected clave or a confirmation prompt is never
+ * submitted twice.
+ */
+async function loginDirect(
+  page: Page,
+  frame: FrameLocator,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  productSummaryBaseline: number,
+): Promise<boolean> {
+  try {
+    await page.goto(STC_LOGIN_URL, { waitUntil: "domcontentloaded" });
+  } catch (err) {
+    log(`two-step login page did not load (${firstLine(err)}) — going through the homepage`);
+    return false;
+  }
+  await assertNotBotBlocked(page);
+  const fields = page.locator(SELECTOR.identityRut).or(page.locator(SELECTOR.identityPass)).first();
+  const deadline = Date.now() + DIRECT_LOGIN_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (isLoggedIn(page)) {
+      logStep("session still valid — skipping login");
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      return true;
+    }
+    if (isIdentityLoginUrl(page.url()) && (await fields.isVisible().catch(() => false))) {
+      await loginOnIdentityPage(page, frame, rut, password);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      logStep("logged in");
+      clearLoginLatch("the bank accepted the login");
+      return true;
+    }
+    await page.waitForTimeout(LOGIN_FORM_POLL_MS);
+  }
+  log(`two-step login page showed no login fields within ${DIRECT_LOGIN_TIMEOUT_MS / 1000}s (on ${page.url()}) — going through the homepage`);
+  return false;
+}
+
+/** The homepage path: its login button opens either the panel's iframe or the two-step page. */
+async function loginViaHomepage(
+  page: Page,
+  frame: FrameLocator,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  productSummaryBaseline: number,
+): Promise<void> {
   await page.goto(HOME_URL, { waitUntil: "domcontentloaded" });
   await assertNotBotBlocked(page);
 
   logStep("opening login panel");
   const openPanel = page.locator(SELECTOR.openLoginPanel).first();
-  const frame = page.frameLocator(SELECTOR.loginFrame);
   // The button, not the network, says the homepage is usable. An overlay on top of it is still
   // "visible" to Playwright; the sweep below and the blocked-click retry deal with those.
   try {

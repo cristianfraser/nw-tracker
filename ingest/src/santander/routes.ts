@@ -1,8 +1,15 @@
 /**
- * Public site. Login must start here: the login frame is designed to be EMBEDDED, and loading it
- * top-level makes the auth call fail with 403 (the origin the token endpoint sees is wrong).
+ * Public site, the login's fallback start (`STC_LOGIN_URL` goes first). The old panel's login frame
+ * is designed to be EMBEDDED, and loading it top-level makes the auth call fail with 403 (the origin
+ * the token endpoint sees is wrong), so the panel login always starts here.
  */
 export const HOME_URL = "https://banco.santander.cl";
+
+/**
+ * The bank's two-step login page, opened directly (it is a top-level page, no iframe). The redirect
+ * is the one the homepage's login button sends, so a login lands where the homepage path's does.
+ */
+export const STC_LOGIN_URL = "https://mibanco.santander.cl/stc/login?redirect=%2FUI.Web.HB%2FPrivate_new%2Fframe%2F%23%2Ffalse";
 
 /** Angular home-banking SPA the login redirects to. Everything below the base is hash routing. */
 export const APP_BASE = "https://mibanco.santander.cl/UI.Web.HB/Private_new/frame/";
