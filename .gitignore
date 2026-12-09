@@ -1,5 +1,6 @@
 # No trailing slash: a symlinked node_modules (worktrees) is a file to git.
 node_modules
+server/.stryker-tmp/
 dist/
 build/
 *.log

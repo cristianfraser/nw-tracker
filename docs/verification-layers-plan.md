@@ -351,12 +351,13 @@ branch: passed, 95 s on the laptop (the new step adds about 3 s).
 
 **Status (2026-12-09): built on branch `claude/verification-w4`, not merged.** Only the
 property tests, the queue model and the tests the mutation run asked for are in the gate (they
-are ordinary Vitest files); the other four tools run on demand. Gate on the branch: passed, 111 s
+are ordinary Vitest files); the other four tools run on demand. Gate on the branch: passed, 96–111 s
 on the laptop (95 s before; the wave adds about 15 s, mostly the ingest and server property
-files). One earlier gate run failed on `marketSymbols.test.ts` (it saw the tickers
-`basketGlance.test.ts` creates and removes); the same file order passed when run again, so it
-is an order- or fork-dependent leak between those two files, older than this wave and not
-traced.
+files). One gate run failed on `marketSymbols.test.ts`: `basketGlance.test.ts` left its two
+tickers in `market_display_series`, so whenever both files ran in that order in one fork (about
+one run in sixteen on eight forks) the registry check failed. Older than this wave; fixed here
+(the basket test removes those rows), and the pair passes in that order with
+`NW_TRACKER_TEST_FORKS=1`.
 
 1. **Property tests: built.** `fast-check` in the four workspaces, one fixed seed (20261209) set
    in each workspace's Vitest setup, so a run is repeatable; `NW_FC_SEED=<int>|random` and

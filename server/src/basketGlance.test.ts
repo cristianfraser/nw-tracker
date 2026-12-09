@@ -137,6 +137,8 @@ afterAll(() => {
   db.prepare(`DELETE FROM portfolio_groups WHERE id = ?`).run(created.groupId);
   for (const id of created.accounts) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
   db.prepare(`DELETE FROM equity_daily WHERE ticker IN (?, ?)`).run(TICKER_A, TICKER_B);
+  // Valuing the basket lists its tickers among the market series.
+  db.prepare(`DELETE FROM market_display_series WHERE kind = 'equity' AND series_key IN (?, ?)`).run(TICKER_A, TICKER_B);
   db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?)`).run(TICKER_A, TICKER_B);
 });
 
