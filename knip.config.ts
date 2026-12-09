@@ -64,7 +64,8 @@ const config: KnipConfig = {
     "pdftotext",
     "qpdf",
     "sips",
-    "caffeinate"
+    "caffeinate",
+    "sqlite3"
   ],
   "ignoreDependencies": [
     "tsx",
