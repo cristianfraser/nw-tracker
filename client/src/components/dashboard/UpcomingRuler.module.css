@@ -262,6 +262,8 @@
   position: absolute;
   top: 3px;
   bottom: 3px;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -281,6 +283,7 @@
 
 .barStarted::before {
   content: "‹";
+  flex-shrink: 0;
   padding: 0 0.2rem 0 0.15rem;
   color: var(--accent);
 }
@@ -307,49 +310,15 @@
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
-.barName,
-.endText {
+/* The name stays in its bar, cut with an ellipsis; the pills' text rule (`tintedTextOnRgb`): the bar's
+   own hue, lightness moved — light on this dark fill. */
+.barName {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The pills' text rule (`tintedTextOnRgb`): the bar's own hue, lightness moved — light on this dark fill. */
-.barName {
   padding: 0 0.3rem;
   color: oklch(from var(--accent) 0.93 calc(c * 0.6) h);
-}
-
-.endText {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  color: var(--muted);
-}
-
-.endText > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.endTextAfter {
-  right: 0;
-  padding-left: 0.35rem;
-}
-
-.endTextBefore {
-  left: 0;
-  justify-content: flex-end;
-  padding-right: 0.35rem;
-}
-
-.item:hover .endText,
-.itemOn .endText {
-  color: var(--text);
 }
 
 .parcel {

@@ -12,10 +12,6 @@ import { addCalendarMonths, addDaysIso, daysBetweenIso, isoWeekdayOf, monthEndUt
 
 /** Lanes drawn; the rest is a count that links to the calendar. */
 export const UPCOMING_TIMELINE_MAX_LANES = 3;
-/** A bar at least this wide (of the ruler) carries the range's name itself. */
-const NAME_IN_BAR_MIN_WIDTH = 0.4;
-/** Room (of the ruler's width) a narrower bar's name needs beside it. */
-const NAME_ROOM = 0.25;
 /** The ruler runs from yesterday to this many days after today. */
 export const UPCOMING_TIMELINE_DAYS_AHEAD = 60;
 /** Day-of-month marks on the axis. */
@@ -195,14 +191,8 @@ export function buildUpcomingTimeline(
     const end = clampedIndex(e.date_to);
     const left = start / days;
     const width = (end - start + 1) / days;
-    const roomAfter = 1 - (left + width);
-    const nameAt: UpcomingTimelineLaneDto["name_at"] =
-      width >= NAME_IN_BAR_MIN_WIDTH ? "bar" : roomAfter >= NAME_ROOM ? "after" : left >= NAME_ROOM ? "before" : "bar";
-    // The span the bar and its name take, for packing lanes into rows.
-    const span = {
-      from: nameAt === "before" ? left - NAME_ROOM : left,
-      to: nameAt === "after" ? left + width + NAME_ROOM : left + width,
-    };
+    // The bar alone packs lanes into rows: its name stays inside it, clipped.
+    const span = { from: left, to: left + width };
     let row = rowEnds.findIndex((taken) => taken.every((t) => span.to <= t.from || span.from >= t.to));
     if (row < 0) {
       rowEnds.push([]);
@@ -224,7 +214,6 @@ export function buildUpcomingTimeline(
       row,
       days_left: daysBetweenIso(today, e.date_to),
       starts_in_days: started ? null : daysBetweenIso(today, e.date),
-      name_at: nameAt,
       route_path: e.route_path,
       external: e.route_path != null && /^https?:\/\//.test(e.route_path),
     };

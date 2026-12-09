@@ -189,11 +189,6 @@ export interface UpcomingTimelineLaneDto {
   days_left: number;
   /** Days from today to the first day for a `future` range; null when it is ongoing. */
   starts_in_days: number | null;
-  /**
-   * Where the name sits: in the bar (wide enough, or no room either side), after it, or before it
-   * (no room after).
-   */
-  name_at: "bar" | "after" | "before";
   /** A promotion's bank page (opens in a new tab), a delivery's route; null when there is none. */
   route_path: string | null;
   /** `route_path` is an address outside the app. */

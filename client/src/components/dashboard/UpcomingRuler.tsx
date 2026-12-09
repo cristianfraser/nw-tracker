@@ -51,7 +51,7 @@ function LaneLink({ lane, className, style, title, onEnter, onLeave, children }:
  * The ruler above «Calendario»'s month lists (docs/santander-promos-calendar-plan.md §4): the two
  * months as one row of days. Every dated row is a tick (a payment's height is its day's share of the
  * busiest day, money in a ring, a card close a diamond, a delivery a square), every range a bar in
- * its own lane with its end beside it. The server computed each position, height, lane row and
+ * its own lane with its name inside it (cut with an ellipsis; the bar's title gives it whole). The server computed each position, height, lane row and
  * clip (`upcoming_payments.timeline`); this only draws. Hovering a tick or a bar marks the list rows
  * it stands for, and a row marks its tick (`hover`, kept by the panel); a tick's date, kind, rows
  * and amount are its accessible label. With no `timeline` yet the empty frame shows (dimmed by the
@@ -168,13 +168,6 @@ export function UpcomingRuler({
             {timeline.lanes.map((lane) => {
               const keys = lane.kind === "delivery" ? [lane.key] : [];
               const enter = () => onHover({ keys });
-              // The anchor spans from where the bar starts to the ruler's edge (name after), from the
-              // edge to where the bar ends (name before) or just the bar (name in it), so the name
-              // clips at the room it has.
-              const end = lane.left + lane.width;
-              const [from, span] = lane.name_at === "after" ? [lane.left, 1 - lane.left] : lane.name_at === "before" ? [0, end] : [lane.left, lane.width];
-              const barWidth = lane.width / span;
-              const barSide = lane.name_at === "before" ? { right: 0 } : { left: 0 };
               const name = lane.kind === "delivery" ? (
                 <>
                   <PackageIcon size={11} className={styles.parcel} aria-label={t("calendar.kinds.delivery")} />
@@ -188,25 +181,17 @@ export function UpcomingRuler({
                   key={lane.key}
                   lane={lane}
                   className={cn(styles.item, on([lane.key]) && styles.itemOn)}
-                  style={{ top: `${lane.row * 1.15}rem`, left: pct(from), width: pct(span) }}
+                  style={{ top: `${lane.row * 1.15}rem`, left: pct(lane.left), width: pct(lane.width) }}
                   title={laneHint(lane)}
                   onEnter={enter}
                   onLeave={() => onHover(null)}
                 >
                   <span
                     className={cn(styles.bar, lane.clipped_start && styles.barStarted, lane.clipped_end && styles.barClippedEnd, lane.state === "future" && styles.barFuture)}
-                    style={{ ...barSide, width: pct(barWidth) }}
                   >
-                    {lane.name_at === "bar" ? <span className={styles.barName}>{name}</span> : null}
+                    {/* The name stays in the bar, clipped; the lane's title carries it whole. */}
+                    <span className={styles.barName}>{name}</span>
                   </span>
-                  {lane.name_at !== "bar" ? (
-                    <span
-                      className={cn(styles.endText, lane.name_at === "after" ? styles.endTextAfter : styles.endTextBefore)}
-                      style={lane.name_at === "after" ? { left: pct(barWidth) } : { right: pct(barWidth) }}
-                    >
-                      <span>{name}</span>
-                    </span>
-                  ) : null}
                 </LaneLink>
               );
             })}

@@ -37,8 +37,9 @@ export const DTO_SCHEMA_VERSIONS = {
    * v15: the ruler's `holidays`; a lane's `name_at` replaces `name_in_bar` / `end_label`.
    * v16: a ruler holiday is a day with `calendars` (Chile, NYSE, US banks), not one `key`.
    * v17: `undated`, the open deliveries nobody dated yet (no longer on today in the current month).
+   * v18: a lane's name always sits in its bar, clipped (no `name_at`).
    */
-  upcoming_payments: 17,
+  upcoming_payments: 18,
   /**
    * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`

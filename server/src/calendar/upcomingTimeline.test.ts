@@ -118,7 +118,6 @@ describe("lanes", () => {
         clipped_end: false,
         days_left: 28,
         starts_in_days: null,
-        name_at: "bar",
         row: 0,
         external: true,
         date_to: "2096-12-31",
@@ -129,7 +128,7 @@ describe("lanes", () => {
 
   it("marks a promotion that starts later as future with the days until it starts, and does not clip it", () => {
     const t = buildUpcomingTimeline([DEC, JAN], [range("p2", "promotion", "2096-12-12", "2096-12-14")], TODAY, NO_HOLIDAYS);
-    expect(t.lanes[0]).toMatchObject({ state: "future", starts_in_days: 9, days_left: 11, clipped_start: false, name_at: "after" });
+    expect(t.lanes[0]).toMatchObject({ state: "future", starts_in_days: 9, days_left: 11, clipped_start: false });
   });
 
   it("packs lanes that do not meet on one row and sends the rest to a second", () => {
@@ -180,8 +179,6 @@ describe("lanes", () => {
     expect(t.lanes.map((l) => l.key)).toEqual(["long"]);
     expect(t.lanes[0]).toMatchObject({ clipped_end: true });
     expect(t.lanes[0]!.left + t.lanes[0]!.width).toBeCloseTo(1, 3);
-    // A narrow bar with no room after it: the name goes before it.
-    expect(t.lanes[0]!.name_at).toBe("before");
   });
 
   it("keeps the ticks and draws no lane rows when no range is on the ruler", () => {
