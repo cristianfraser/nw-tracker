@@ -49,6 +49,9 @@ export function decodeSeroval(node: unknown): unknown {
       }
       case 0:
       case 1:
+        if (typeof n.s !== "string" && typeof n.s !== "number") {
+          throw new Error(`racional: ${n.t === 1 ? "string" : "number"} node without a value in a server answer`);
+        }
         return n.s;
       case 2:
         if (n.s === 2) return true;

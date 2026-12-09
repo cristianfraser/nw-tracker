@@ -19,6 +19,11 @@ describe("decodeFintualPositions", () => {
     expect(decodeFintualPositions(VALID).map((p) => p.symbol)).toEqual(["TSTA", "TSTB"]);
   });
 
+  it("refuses a share count that cannot be written as a plain decimal", () => {
+    const tooBig = { stocksPositionsV2: { positions: [{ shares: 1e21, asset: { symbol: "TSTA", name: "Test Stock A" } }] } };
+    expect(() => decodeFintualPositions(tooBig)).toThrow(/plain decimal/);
+  });
+
   it("decodes or throws its own error for any JSON, and for a valid answer with corruptions", () => {
     fc.assert(
       fc.property(fc.oneof(fc.jsonValue(), mutated(VALID)), (data) =>
@@ -29,9 +34,8 @@ describe("decodeFintualPositions", () => {
               expect(p.symbol).toBe(p.symbol.trim().toUpperCase());
               expect(p.symbol).not.toBe("");
               expect(p.name).not.toBe("");
-              // Known gap: a share count from 1e21 up prints in exponent form («1e+21»; toFixed does
-              // too), a string the contract refuses. No real position is that large.
-              if (!/e/i.test(p.shares)) expect(p.shares).toMatch(/^\d+(\.\d+)?$/);
+              // A count that cannot be written as a plain decimal (1e21 and up) throws instead.
+              expect(p.shares).toMatch(/^\d+(\.\d+)?$/);
             }
           }
         )

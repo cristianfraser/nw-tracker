@@ -79,17 +79,6 @@ function holdsUndefined(value: unknown, seen = new Set<unknown>()): boolean {
   return Object.values(value).some((v) => holdsUndefined(v, seen));
 }
 
-// Known gap (finding, production code untouched): a string or number node with no `s` field
-// (`{t: 1}`) decodes to `undefined` instead of throwing, so the key it sits under is silently
-// dropped from the object (`{t: 10, p: {k: ["a"], v: [{t: 1}]}}` decodes to `{}`). The no-undefined
-// assertion below applies to nodes whose value nodes all carry `s`.
-function valueNodesCarryS(node: unknown): boolean {
-  if (typeof node !== "object" || node === null) return true;
-  const n = node as { t?: unknown; s?: unknown };
-  if ((n.t === 0 || n.t === 1) && typeof n.s !== "string" && typeof n.s !== "number") return false;
-  return Object.values(node).every(valueNodesCarryS);
-}
-
 /** A node with a shared object and a back-reference to it (the shape seroval uses for repeated objects). */
 const WITH_BACK_REFERENCE = {
   t: 10,
@@ -111,13 +100,16 @@ describe("Racional app data decoders", () => {
     expect(racionalWithdrawalLiquidation(LIQUIDATION, LIQUIDATION.movementId)?.positions).toHaveLength(1);
   });
 
+  it("decodeSeroval throws its own error for a string or number node with no value", () => {
+    expect(() => decodeSeroval({ t: 10, p: { k: ["a"], v: [{ t: 1 }] } })).toThrow(/without a value/);
+    expect(() => decodeSeroval({ t: 0 })).toThrow(/without a value/);
+  });
+
   it("decodeSeroval decodes into plain JSON (no undefined) or throws its own error, for any JSON and for a valid node with corruptions", () => {
     fc.assert(fc.property(fc.oneof(fc.jsonValue(), mutated(ANSWER), mutated(WITH_BACK_REFERENCE)), (node) =>
         decodesOrThrowsOwnError(
           () => decodeSeroval(node),
-          (decoded) => {
-            if (valueNodesCarryS(node)) expect(holdsUndefined(decoded)).toBe(false);
-          }
+          (decoded) => expect(holdsUndefined(decoded)).toBe(false)
         )
       )
     );

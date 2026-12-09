@@ -139,6 +139,13 @@ function blankToNull(value: string | null | undefined): string | null {
   return String(value ?? "").trim() || null;
 }
 
+/** A statement row is a JSON object before any field is read from it. */
+function requireRowObject(row: unknown, which: string): void {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) {
+    throw new Error(`Santander ${which} statement row is not an object: ${JSON.stringify(row)}`);
+  }
+}
+
 /**
  * One national (CLP) row as a canonical line.
  *
@@ -147,6 +154,7 @@ function blankToNull(value: string | null | undefined): string | null {
  * cuota 1 of 3, matching JSON `MontoCuota` 0000100474 / `MontoTxs` 0000033491).
  */
 export function nationalRowToLine(row: SantanderNationalRow): CardStatementLine {
+  requireRowObject(row, "national");
   const code = String(row.CodTxs ?? "").trim();
   const merchant = String(row.NombreComercio ?? "").trim();
   if (!KNOWN_NATIONAL_COD_TXS.has(code)) {
@@ -203,6 +211,7 @@ export function nationalRowToLine(row: SantanderNationalRow): CardStatementLine 
  * charged — dollars, or the pesos of a merchant billing in Chile; the feed does not say which.
  */
 export function internationalRowToLine(row: SantanderInternationalRow): CardStatementLine {
+  requireRowObject(row, "international");
   const merchant = String(row.NombreComercio ?? "").trim();
   const code = String(row.CodTxs ?? "").trim();
   const kind = INTERNATIONAL_KIND_BY_CODE[code];

@@ -19,6 +19,9 @@ const PAGE = 50;
 /** Far beyond any account's history (one credit a month); reaching it means paging is broken. */
 const MAX_PAGES = 20;
 
+/** A full ISO instant with its offset: the shape the `broker.movements` contract takes for `occurred_at`. */
+const RE_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
+
 /** Decode one page of `stocksWalletCashInterests` into canonical interest movements. */
 export function decodeFintualCashInterests(data: unknown): BrokerMovement[] {
   const rows = (data as { stocksWalletCashInterests?: unknown } | null)?.stocksWalletCashInterests;
@@ -29,17 +32,21 @@ export function decodeFintualCashInterests(data: unknown): BrokerMovement[] {
     if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       throw new Error(`Fintual cash interest ${id}: date ${JSON.stringify(date)}`);
     }
-    if (typeof createdAt !== "string" || Number.isNaN(Date.parse(createdAt))) {
-      throw new Error(`Fintual cash interest ${id}: createdAt ${JSON.stringify(createdAt)}`);
+    if (typeof createdAt !== "string" || !RE_ISO_INSTANT.test(createdAt) || Number.isNaN(Date.parse(createdAt))) {
+      throw new Error(`Fintual cash interest ${id}: createdAt ${JSON.stringify(createdAt)} is not an ISO instant`);
     }
     if (typeof amount !== "number" || !(amount > 0)) throw new Error(`Fintual cash interest ${id}: amount ${JSON.stringify(amount)}`);
+    const cents = Math.round(amount * 100) / 100;
+    if (!(cents > 0) || !Number.isFinite(cents)) {
+      throw new Error(`Fintual cash interest ${id}: amount ${JSON.stringify(amount)} is not a positive amount of cents`);
+    }
     return {
       movement_id: `fintual-cash-interest:${id}`,
       kind: "interest",
       ticker: null,
       occurred_on: date,
       occurred_at: createdAt,
-      amount: Math.round(amount * 100) / 100,
+      amount: cents,
       currency: "usd",
       units: null,
       price: null,

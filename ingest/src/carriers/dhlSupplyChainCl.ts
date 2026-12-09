@@ -53,9 +53,13 @@ function fail(trackingRef: string, what: string): never {
 function localDay(trackingRef: string, instant: unknown, offset: unknown, what: string): string {
   if (typeof instant !== "string" || Number.isNaN(Date.parse(instant))) fail(trackingRef, `${what} is not an instant: ${JSON.stringify(instant)}`);
   const m = typeof offset === "string" ? /^([+-])(\d{2}):(\d{2})$/.exec(offset) : null;
-  if (!m) fail(trackingRef, `${what} has no «±HH:MM» offset: ${JSON.stringify(offset)}`);
+  if (!m || Number(m[2]) > 23 || Number(m[3]) > 59) fail(trackingRef, `${what} has no «±HH:MM» offset: ${JSON.stringify(offset)}`);
   const minutes = (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
-  return new Date(Date.parse(instant) + minutes * 60_000).toISOString().slice(0, 10);
+  const shifted = new Date(Date.parse(instant) + minutes * 60_000);
+  // Past the Date range (or past year 9999) there is no four-digit calendar day.
+  const day = Number.isNaN(shifted.getTime()) ? "" : shifted.toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) fail(trackingRef, `${what} is out of range: ${JSON.stringify(instant)} with offset ${offset}`);
+  return day;
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);

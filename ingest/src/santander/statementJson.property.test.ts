@@ -62,14 +62,6 @@ const INTERNATIONAL_BODY = {
   requestBody: { INPUT: { Cuenta: "0099001122", NumExtracto: "123" } },
 };
 
-// Known gaps (findings, production code untouched), skipped by the regexes below:
-//  - A row of a statement that is `null` (a Matriz or MATRIZDATOS holding null, or a row passed
-//    alone) dies with `TypeError: Cannot read properties of null (reading 'CodTxs')` (national) or
-//    `(reading 'NombreComercio')` (international). parseSantanderStatementBody re-wraps every
-//    error as a plain `Error`, so the class is lost but the engine's message survives
-//    («<file>: Cannot read properties of null …»); that is what the regex matches.
-const ROW_GAPS = [/Cannot read properties of (null|undefined) \(reading '(CodTxs|NombreComercio)'\)/];
-
 const asNational = (doc: unknown): SantanderNationalRow => doc as SantanderNationalRow;
 const asInternational = (doc: unknown): SantanderInternationalRow => doc as SantanderInternationalRow;
 const asBody = (doc: unknown): Record<string, unknown> => doc as Record<string, unknown>;
@@ -93,7 +85,7 @@ describe("Santander statement JSON decoders", () => {
   it("parseSantanderStatementBody decodes, answers null, or throws its own error", () => {
     fc.assert(
       fc.property(fc.oneof(fc.dictionary(fc.string({ maxLength: 8 }), fc.jsonValue()), mutated(NATIONAL_BODY), mutated(INTERNATIONAL_BODY)), (body) =>
-        decodesOrThrowsOwnError(() => parseSantanderStatementBody("synthetic.json", asBody(body)), assertStatement, ROW_GAPS)
+        decodesOrThrowsOwnError(() => parseSantanderStatementBody("synthetic.json", asBody(body)), assertStatement)
       )
     );
   });
@@ -101,8 +93,8 @@ describe("Santander statement JSON decoders", () => {
   it("nationalRowToLine and internationalRowToLine decode or throw their own error", () => {
     fc.assert(
       fc.property(fc.oneof(fc.jsonValue(), mutated(NATIONAL_ROW)), fc.oneof(fc.jsonValue(), mutated(INTERNATIONAL_ROW)), (national, international) => {
-        decodesOrThrowsOwnError(() => nationalRowToLine(asNational(national)), (line) => expect(Number.isFinite(line.amount)).toBe(true), ROW_GAPS);
-        decodesOrThrowsOwnError(() => internationalRowToLine(asInternational(international)), (line) => expect(Number.isFinite(line.amount)).toBe(true), ROW_GAPS);
+        decodesOrThrowsOwnError(() => nationalRowToLine(asNational(national)), (line) => expect(Number.isFinite(line.amount)).toBe(true));
+        decodesOrThrowsOwnError(() => internationalRowToLine(asInternational(international)), (line) => expect(Number.isFinite(line.amount)).toBe(true));
       })
     );
   });

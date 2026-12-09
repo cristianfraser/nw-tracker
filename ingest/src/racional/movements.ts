@@ -240,6 +240,7 @@ export function parseRacionalDetail(detail: string | null | undefined): Racional
  * a route id, which never matched — every crawl walked the whole rendered window as «new».
  */
 export function racionalListRowKey(row: RacionalScrapedRow): string {
+  requireStagedRow(row);
   if ((row.occurred_on ?? row.day) == null) {
     throw new Error(`Racional row "${row.title}" (${row.amount}) has no list identity — neither occurred_on nor day`);
   }
@@ -256,6 +257,50 @@ export function racionalListRowKey(row: RacionalScrapedRow): string {
  */
 export function normalizeRacionalListRowKey(key: string): string {
   return String(key ?? "").replace(/^([^|]*)\|pending-/i, "$1|");
+}
+
+const RE_ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A staged row is a JSON object before any field is read from it. */
+function requireStagedRow(row: unknown): void {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) {
+    throw new Error(`Racional staged row is not an object: ${JSON.stringify(row)}`);
+  }
+}
+
+/** A staged liquidation as the crawl writes it: finite pesos, a share count and a real sale day, or it throws. */
+function requireLiquidation(liquidation: unknown, title: string): RacionalLiquidationDetail {
+  const bad = (what: string): never => {
+    throw new Error(`Racional liquidation "${title}": ${what} — ${JSON.stringify(liquidation)}`);
+  };
+  if (typeof liquidation !== "object" || liquidation === null || Array.isArray(liquidation)) return bad("not an object");
+  const { positions, caja_amount: caja, sale_day: saleDay } = liquidation as Record<string, unknown>;
+  if (!Array.isArray(positions)) return bad("positions is not a list");
+  if (typeof caja !== "number" || !Number.isFinite(caja)) return bad("caja_amount is not a finite number");
+  if (saleDay != null && !(typeof saleDay === "string" && RE_ISO_DAY.test(saleDay))) return bad("sale_day is not a YYYY-MM-DD day");
+  for (const p of positions) {
+    if (typeof p !== "object" || p === null) return bad("a position is not an object");
+    const { ticker, price, amount, units } = p as Record<string, unknown>;
+    if (typeof ticker !== "string" || !ticker) return bad("a position has no ticker");
+    if (typeof price !== "number" || !Number.isFinite(price)) return bad(`${ticker} price is not a finite number`);
+    if (typeof amount !== "number" || !Number.isFinite(amount)) return bad(`${ticker} amount is not a finite number`);
+    if (typeof units !== "string" || !units.trim() || !Number.isFinite(Number(units))) return bad(`${ticker} units is not a decimal string`);
+  }
+  return liquidation as RacionalLiquidationDetail;
+}
+
+/** A staged trade fill as the crawl writes it: a share count string, and prices that are finite numbers or absent. */
+function requireFill(fill: unknown, title: string): RacionalDetailFields {
+  const bad = (what: string): never => {
+    throw new Error(`Racional row "${title}": fill ${what} — ${JSON.stringify(fill)}`);
+  };
+  if (typeof fill !== "object" || Array.isArray(fill) || fill === null) return bad("is not an object");
+  const { units, price, commission } = fill as Record<string, unknown>;
+  if (units != null && typeof units !== "string") bad("units is not a string");
+  for (const [name, v] of [["price", price], ["commission", commission]] as const) {
+    if (v != null && !(typeof v === "number" && Number.isFinite(v))) bad(`${name} is not a finite number`);
+  }
+  return fill as RacionalDetailFields;
 }
 
 /** Whether the crawl read the row's detail: text (before the rebuild) or the app's detail answer. */
@@ -312,10 +357,12 @@ function incompleteReason(
  * amounts stays the cash withdrawal it always was.
  */
 export function racionalRowToMovements(row: RacionalScrapedRow): RacionalMovement[] {
+  requireStagedRow(row);
   const single = decodeRacionalRow(row);
   if (single.kind !== "withdrawal") return [single];
-  const liquidation = row.liquidation !== undefined ? row.liquidation : parseRacionalLiquidationDetail(row.detail);
-  if (!liquidation) return [single];
+  const staged = row.liquidation !== undefined ? row.liquidation : parseRacionalLiquidationDetail(row.detail);
+  if (staged === null) return [single];
+  const liquidation = requireLiquidation(staged, row.title);
   if (single.currency !== "clp") { // convention-ok: Racional's managed portfolios are peso portfolios
     throw new Error(`Racional liquidation "${row.title}" (${row.amount}) is listed in ${single.currency} — only CLP portfolios are mapped`);
   }
@@ -427,7 +474,13 @@ export function parseRacionalLiquidationDetail(detail: string | null | undefined
 function decodeRacionalRow(row: RacionalScrapedRow): RacionalMovement {
   const dividend = row.dividend ?? null;
   const movementId = String(row.movement_id ?? dividend?.id ?? "").trim();
-  const listDate = String(row.occurred_on ?? "").trim();
+  if (row.occurred_on != null && typeof row.occurred_on !== "string") {
+    throw new Error(`Racional row "${row.title}": occurred_on ${JSON.stringify(row.occurred_on)} is not a YYYY-MM-DD day`);
+  }
+  const listDate = (row.occurred_on ?? "").trim();
+  if (listDate && !RE_ISO_DAY.test(listDate)) {
+    throw new Error(`Racional row "${row.title}": occurred_on "${listDate}" is not a YYYY-MM-DD day`);
+  }
   if (!movementId && !listDate) {
     throw new Error(`Racional row "${row.title}" has neither a date nor a movement id`);
   }
@@ -455,7 +508,7 @@ function decodeRacionalRow(row: RacionalScrapedRow): RacionalMovement {
   const occurredAt = createdAt || (movementId ? racionalMovementTimestamp(movementId) : `${listDate}T00:00:00.000Z`);
   // The day is the one the app prints (Chile), not the instant's UTC date.
   const occurredOn = createdAt ? listDate : occurredAt.slice(0, 10);
-  const detail = row.fill ?? parseRacionalDetail(row.detail);
+  const detail = row.fill != null ? requireFill(row.fill, row.title) : parseRacionalDetail(row.detail);
   const ticker =
     racionalMovementTicker(row.title) ??
     detail.detail_ticker ??

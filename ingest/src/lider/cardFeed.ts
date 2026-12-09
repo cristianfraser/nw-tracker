@@ -103,6 +103,13 @@ export function liderMovementRowToLine(raw: unknown, expected: "clp" | "usd"): C
   };
 }
 
+/** The staged file is parsed JSON: an object before any field is read from it. */
+function requireFileObject(file: unknown): void {
+  if (typeof file !== "object" || file === null || Array.isArray(file)) {
+    throw new Error(`Lider BCI feed is not an object: ${JSON.stringify(file)}`);
+  }
+}
+
 function listRows(list: unknown, which: string): unknown[] {
   const rows = (list as { movimiento?: unknown } | null)?.movimiento;
   if (!Array.isArray(rows)) throw new Error(`Lider BCI ${which} list has no movimiento array`);
@@ -119,6 +126,7 @@ function requireLast4(raw: unknown): string {
 export function liderIssuerBalances(
   file: LiderCardFeedFile
 ): NonNullable<CardUnbilledMovementsPayload["issuer_balances"]> {
+  requireFileObject(file);
   const b = file.balances;
   if (!b) return { status: "unavailable", reason: file.balances_error ?? "consultasaldos was not captured" };
   const last4 = requireLast4(file.card_last4);
@@ -154,6 +162,7 @@ export function liderIssuerBalances(
 
 /** The whole staged file → one `card.unbilled_movements` payload with one card. */
 export function liderCardFeedPayload(file: LiderCardFeedFile): CardUnbilledMovementsPayload {
+  requireFileObject(file);
   if (Number.isNaN(Date.parse(file.observed_at))) {
     throw new Error(`Lider BCI feed observed_at ${JSON.stringify(file.observed_at)} is not a timestamp`);
   }

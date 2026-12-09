@@ -6,12 +6,8 @@ import { parseDhlSupplyChainClAnswer } from "./dhlSupplyChainCl.js";
 // Allowed errors: a plain `Error` naming «dhl_supply_chain_cl <ref>: …». The answer is the
 // carrier's public JSON, so it is fed values of any shape.
 //
-// Known gaps (findings, production code untouched; fc.jsonValue() never reaches them, so the
-// property below holds, but a hand probe shows them):
-//  - An instant at the edge of the Date range plus its offset (`estimated_time_of_arrival:
-//    "+275760-09-13T00:00:00.000Z"`, tz «+05:00») dies with `RangeError: Invalid time value` in
-//    localDay (`toISOString` of an out-of-range date), not with the decoder's own error.
-//  - The offset is only matched as «±HH:MM», so «+99:99» is accepted and moves the day by 100 hours.
+// An instant that leaves the Date range (or year 9999) once its offset is applied, and an offset
+// that is no real «±HH:MM», throw the reader's own error.
 
 const IN_TRANSIT = {
   orders: [
@@ -32,6 +28,31 @@ describe("parseDhlSupplyChainClAnswer", () => {
   it("decodes the valid synthetic answers (the property's starting point)", () => {
     expect(parseDhlSupplyChainClAnswer("SYNTH", IN_TRANSIT).status).toBe("in_transit");
     expect(parseDhlSupplyChainClAnswer("SYNTH", DELIVERED).delivered_on).toBe("2096-11-30");
+  });
+
+  it("refuses an offset that is no real ±HH:MM and an instant out of range", () => {
+    const withOffset = (tz: string, eta = "2096-12-03T03:00:00.000Z") => ({
+      orders: [{ ...IN_TRANSIT.orders[0], estimated_time_of_arrival: eta, estimated_time_of_arrival_tz: tz }],
+    });
+    expect(() => parseDhlSupplyChainClAnswer("SYNTH", withOffset("+99:99"))).toThrow(/offset/);
+    expect(() => parseDhlSupplyChainClAnswer("SYNTH", withOffset("+05:00", "+275760-09-13T00:00:00.000Z"))).toThrow(/out of range/);
+    expect(() => parseDhlSupplyChainClAnswer("SYNTH", withOffset("-03:00", "-000001-01-01T00:00:00.000Z"))).toThrow(/out of range/);
+  });
+
+  it("answers a Chile-style day or throws its own error for any instant and offset", () => {
+    const offset = fc.oneof(fc.constantFrom("-03:00", "+05:30", "+99:99", "-24:00", "+00:60", ""), fc.string({ maxLength: 8 }));
+    const instant = fc.oneof(
+      fc.integer({ min: -8.64e15, max: 8.64e15 }).map((ms) => new Date(ms).toISOString()),
+      fc.constantFrom("2096-12-03T03:00:00.000Z", "12", "")
+    );
+    fc.assert(
+      fc.property(instant, offset, (eta, tz) =>
+        decodesOrThrowsOwnError(
+          () => parseDhlSupplyChainClAnswer("SYNTH", { orders: [{ ...IN_TRANSIT.orders[0], estimated_time_of_arrival: eta, estimated_time_of_arrival_tz: tz }] }),
+          (read) => expect(read.eta?.from).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        )
+      )
+    );
   });
 
   it("decodes or throws its own error for any JSON, and for a valid answer with corruptions", () => {

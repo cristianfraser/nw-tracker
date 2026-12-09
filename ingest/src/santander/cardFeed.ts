@@ -60,6 +60,20 @@ export type SantanderMovementsFile = {
 
 const ISSUER = "santander";
 
+/** A JSON object (never null or an array) the decoder is about to read fields from. */
+function requireObject(value: unknown, what: string): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`Santander ${what} is not an object: ${JSON.stringify(value)}`);
+  }
+  return value as Record<string, unknown>;
+}
+
+/** A JSON list the decoder is about to iterate. */
+function requireList(value: unknown, what: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`Santander ${what} is not a list: ${JSON.stringify(value)}`);
+  return value;
+}
+
 function requireString(value: unknown, field: string): string {
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) throw new Error(`Santander movement row is missing ${field}`);
@@ -114,6 +128,7 @@ function debtSign(row: SantanderMovementRow): 1 | -1 {
 /** `TipoBen`: whose plastic made the movement. Null on a pending authorization; anything else throws. */
 function santanderHolder(tipoBen: string | null): CardListingLine["holder"] {
   if (tipoBen == null) return undefined;
+  if (typeof tipoBen !== "string") throw new Error(`Unexpected Santander TipoBen ${JSON.stringify(tipoBen)} (want Titular or Adicional)`);
   const t = tipoBen.trim().toLowerCase();
   if (t === "titular") return "titular";
   if (t === "adicional") return "additional";
@@ -135,6 +150,7 @@ export function santanderMovementRowToLine(
   row: SantanderMovementRow,
   currency: "clp" | "usd" // convention-ok: Santander's card feed has a peso and a dollar slide only
 ): CardListingLine {
+  requireObject(row, "movement row");
   const date = santanderMovementDateToIso(requireString(row.Fecha, "Fecha"));
   // `Comercio` is the merchant (what the site prints under "Detalle"); `Descripcion` is the
   // transaction type ("COMPRA NORMAL", "NOTA DE CREDITO"), kept only in the raw text.
@@ -225,11 +241,12 @@ function applySaldoInicial(
   currency: "clp" | "usd", // convention-ok: Santander's card feed has a peso and a dollar slide only
   rows: readonly unknown[]
 ): CardClose | null {
+  requireList(rows, `${account} ${currency} slide's SALDO INICIAL`);
   if (rows.length === 0) return prev;
   if (rows.length > 1) {
     throw new Error(`Santander ${account} ${currency} slide carries ${rows.length} SALDO INICIAL rows — expected one`);
   }
-  const row = rows[0] as SantanderMovementRow;
+  const row = requireObject(rows[0], "SALDO INICIAL row") as SantanderMovementRow;
   const date = santanderMovementDateToIso(requireString(row.Fecha, "Fecha"));
   // A zero balance is a real close: nothing billed in that currency.
   const magnitude = santanderImporteMagnitude(requireString(row.Importe, "Importe"), currency) ?? 0;
@@ -262,6 +279,7 @@ function bankCupoCents(raw: unknown, field: string, where: string): number {
 export function santanderIssuerBalances(
   file: SantanderMovementsFile
 ): CardUnbilledMovementsPayload["issuer_balances"] {
+  requireObject(file, "movements file");
   if (!("cupos" in file) || file.cupos === undefined) return undefined;
   if (file.cupos === null) {
     const reason = String(file.cuposError ?? "").trim();
@@ -272,7 +290,7 @@ export function santanderIssuerBalances(
   if (Number.isNaN(Date.parse(observedAt))) {
     throw new Error(`Santander cupo capture has an unparseable observedAt "${observedAt}"`);
   }
-  const rows = (file.cupos.rows ?? []).map((raw) => {
+  const rows = requireList(file.cupos.rows ?? [], "cupos.rows").map((raw) => {
     const r = (raw ?? {}) as Record<string, unknown>;
     const number = String(r.NUMEROCONTRATO ?? "").trim();
     const pan = String(r.NUMEROPAN ?? "").trim();
@@ -313,12 +331,14 @@ export function santanderCardFeedPayload(file: SantanderMovementsFile): CardUnbi
     string,
     { rows: { row: SantanderMovementRow; line: CardListingLine }[]; close: CardClose | null }
   >();
-  for (const slide of file.slides ?? []) {
+  requireObject(file, "movements file");
+  for (const rawSlide of requireList(file.slides ?? [], "slides")) {
+    const slide = requireObject(rawSlide, "slide") as SantanderMovementSlide;
     const account = String(slide.account ?? "").trim();
     if (!account) throw new Error("Santander movements slide has no account");
     const currency = santanderSlideCurrency(slide.currency);
     const card = cards.get(account) ?? { rows: [], close: null };
-    for (const raw of slide.rows ?? []) {
+    for (const raw of requireList(slide.rows ?? [], `${account} slide rows`)) {
       const row = raw as SantanderMovementRow;
       card.rows.push({ row, line: santanderMovementRowToLine(row, currency) });
     }
@@ -356,6 +376,7 @@ const DEPOSIT_PRODUCTS: Readonly<Record<string, "checking" | "demand_deposit">> 
 export function santanderAccountBalances(
   file: SantanderMovementsFile
 ): { payload: BankAccountBalancesPayload | null; reason: string | null } {
+  requireObject(file, "movements file");
   if (!("accounts" in file) || file.accounts === undefined) {
     return { payload: null, reason: "file predates deposit-account balances" };
   }
@@ -368,7 +389,7 @@ export function santanderAccountBalances(
   if (Number.isNaN(Date.parse(observedAt))) {
     throw new Error(`Santander balances capture has an unparseable observedAt "${observedAt}"`);
   }
-  const accounts = (file.accounts.rows ?? []).map((raw) => {
+  const accounts = requireList(file.accounts.rows ?? [], "accounts.rows").map((raw) => {
     const r = (raw ?? {}) as Record<string, unknown>;
     const number = String(r.NUMEROCONTRATO ?? "").trim();
     const group = String(r.AGRUPACIONCOMERCIAL ?? "").trim();

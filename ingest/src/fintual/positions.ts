@@ -17,8 +17,10 @@ type Position = BrokerPositionsPayload["positions"][number];
 function sharesString(shares: number, symbol: string): string {
   if (!Number.isFinite(shares) || shares < 0) throw new Error(`Fintual position ${symbol}: shares ${shares}`);
   const s = String(shares);
-  if (/e/i.test(s)) return shares.toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
-  return s;
+  const plain = /e/i.test(s) ? shares.toFixed(9).replace(/0+$/, "").replace(/\.$/, "") : s;
+  // A count too large for a plain decimal prints in exponent form, one too small rounds to fewer digits: both throw.
+  if (/e/i.test(plain) || Number(plain) !== shares) throw new Error(`Fintual position ${symbol}: shares ${shares} cannot be written as a plain decimal`);
+  return plain;
 }
 
 export function decodeFintualPositions(data: unknown): Position[] {

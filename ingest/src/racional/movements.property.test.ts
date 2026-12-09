@@ -42,37 +42,19 @@ function stagedRows(): RacionalScrapedRow[] {
   ];
 }
 const ROWS = stagedRows();
-// Known gaps (findings, production code untouched):
-//  - decodeRacionalRow takes the list day verbatim (`String(row.occurred_on)`) into the movement's
-//    `occurred_on`: a row with `occurred_on: 0` or «abc» (and a `created_at`) is booked on a «day»
-//    that is no date, which only the server's contract would refuse later. The well-formed-day
-//    assertion below therefore applies to rows whose `occurred_on` is a real ISO day.
-//  - A staged row that is `null` (a crawl file holding a null in its list) dies with `TypeError:
-//    Cannot read properties of null (reading 'dividend')` in racionalRowToMovements and `(reading
-//    'occurred_on')` in racionalListRowKey; decodeStagedRacionalRead only checks that the file
-//    is a list. The properties start from rows that are objects.
-//  - A withdrawal row whose `liquidation` is not a liquidation (a number, `{}`, a string, `positions: null`; a `null` inside `positions` dies reading `ticker`) dies
-//    with `TypeError: Cannot read properties of undefined (reading 'map')` (`liquidation.positions`; with `positions: 0`, `liquidation.positions.map is not a function`).
-//    Skipped by LIQUIDATION_GAP.
-const LIQUIDATION_GAP = [/Cannot read properties of (undefined|null) \(reading '(map|ticker)'\)/, /liquidation\.positions\.map is not a function/];
-//  - A `liquidation` whose positions are not position objects (`positions: [0]`) books a sell with a
-//    NaN amount, and a `sale_day` of `false` books a sell on the day `false`: the staged liquidation is trusted as the crawl wrote it. The assertions below
-//    skip rows whose liquidation is not sound.
-const liquidationIsSound = (row: unknown): boolean => {
-  const liquidation = (row as { liquidation?: unknown } | null)?.liquidation;
-  if (liquidation === undefined || liquidation === null) return true;
-  if (typeof liquidation !== "object") return false;
-  const { positions, caja_amount: caja, sale_day: saleDay } = liquidation as { positions?: unknown; caja_amount?: unknown; sale_day?: unknown };
-  if (typeof caja !== "number" || !Array.isArray(positions)) return false;
-  if (saleDay !== null && !(typeof saleDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(saleDay))) return false;
-  return positions.every((p: unknown) => {
-    const position = p as { ticker?: unknown; price?: unknown; amount?: unknown; units?: unknown } | null;
-    return typeof position?.ticker === "string" && typeof position.price === "number" && typeof position.amount === "number" && typeof position.units === "string";
-  });
-};
-const hasRealDay = (row: unknown): boolean =>
-  typeof row === "object" && row !== null && typeof (row as { occurred_on?: unknown }).occurred_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test((row as { occurred_on: string }).occurred_on);
-const rowObjects = fc.oneof(fc.dictionary(fc.string({ maxLength: 10 }), fc.jsonValue()), fc.oneof(...ROWS.map((row) => mutated(row))));
+// The rule: a staged row (or a liquidation inside it) either decodes into well-formed movements or
+// throws «Racional …». Never a NaN amount, never a day that is no YYYY-MM-DD string.
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const stagedValues = fc.oneof(fc.jsonValue(), fc.constantFrom(null, false, 0, NaN));
+const rowObjects = fc.oneof(
+  stagedValues,
+  fc.dictionary(fc.string({ maxLength: 10 }), fc.jsonValue()),
+  fc.oneof(...ROWS.map((row) => mutated(row)))
+);
+/** The withdrawal row of the fixtures with its liquidation replaced by any value. */
+const liquidationRows = fc.oneof(stagedValues, mutated(ROWS[2]?.liquidation)).map((liquidation) => ({ ...ROWS[2], liquidation }));
+/** Rows whose list day is any value: a day string or not. */
+const dayRows = fc.oneof(stagedValues, fc.constantFrom("2030-01-05", "abc", "05/01", "")).map((occurred_on) => ({ ...ROWS[1], occurred_on }));
 const asRow = (doc: unknown): RacionalScrapedRow => doc as RacionalScrapedRow;
 
 describe("Racional staged rows", () => {
@@ -82,18 +64,18 @@ describe("Racional staged rows", () => {
 
   it("racionalRowToMovements decodes or throws its own error, and every movement it books is well-formed", () => {
     fc.assert(
-      fc.property(rowObjects, (row) =>
+      fc.property(fc.oneof(rowObjects, liquidationRows, dayRows), (row) =>
         decodesOrThrowsOwnError(
           () => racionalRowToMovements(asRow(row)),
           (movements) => {
-            if (!liquidationIsSound(row)) return;
             for (const m of movements) {
-              if (hasRealDay(row)) expect(m.occurred_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+              expect(typeof m.occurred_on).toBe("string");
+              expect(m.occurred_on).toMatch(ISO_DAY);
               expect(Number.isFinite(m.amount)).toBe(true);
+              expect(m.price == null || Number.isFinite(m.price)).toBe(true);
               expect(m.movement_id).not.toBe("");
             }
-          },
-          LIQUIDATION_GAP
+          }
         )
       )
     );

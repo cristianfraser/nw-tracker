@@ -31,9 +31,8 @@ const VALID_FILE = {
 };
 const VALID_ROW = { descripcion: "VITEST STORE, SANTIAGO", fecha: "11/11/2026", monto: 12345, tipo: "CLP", cuota: "" };
 
-// Known gap: a staged file that is `null` (or any non-object) dies with a TypeError reading
-// `observed_at` (counterexample `null`): the read in importCardMovementsMain hands the parsed JSON
-// over unchecked (JSON_PARSE_PENDING). The file-level properties below start from JSON objects.
+// The staged file is parsed JSON handed over unchecked (JSON_PARSE_PENDING), so the file-level
+// properties start from any JSON value: a non-object file throws the decoder's own error.
 const asFile = (doc: unknown): LiderCardFeedFile => doc as LiderCardFeedFile;
 // Known gap: `observed_at` is only checked with `Date.parse`, which accepts «00» or «12»; the
 // decoder passes it on and the contract's ISO datetime refuses the payload (server 400, loud but
@@ -63,7 +62,7 @@ describe("Lider BCI card feed decoders", () => {
 
   it("liderCardFeedPayload decodes into a contract-valid payload or throws its own error", () => {
     fc.assert(
-      fc.property(fc.oneof(anyJsonObject, mutated(VALID_FILE)), (doc) =>
+      fc.property(fc.oneof(fc.jsonValue(), anyJsonObject, mutated(VALID_FILE)), (doc) =>
         decodesOrThrowsOwnError(() => liderCardFeedPayload(asFile(doc)), parsesAsPayload)
       )
     );
@@ -71,7 +70,7 @@ describe("Lider BCI card feed decoders", () => {
 
   it("liderIssuerBalances answers observed rows with finite figures or throws its own error", () => {
     fc.assert(
-      fc.property(fc.oneof(anyJsonObject, mutated(VALID_FILE)), (doc) =>
+      fc.property(fc.oneof(fc.jsonValue(), anyJsonObject, mutated(VALID_FILE)), (doc) =>
         decodesOrThrowsOwnError(() => liderIssuerBalances(asFile(doc)), (balances) => {
           if (balances?.status !== "observed") return;
           for (const r of balances.rows) expect([r.limit, r.used, r.available].every(Number.isFinite)).toBe(true);
