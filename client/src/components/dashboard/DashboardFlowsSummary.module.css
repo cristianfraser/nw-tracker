@@ -173,16 +173,20 @@
 
 /* A payment whose last day is today or tomorrow: a breathing dot in the spacer between its date
    and its amount — full blue on the day, a darker, fainter one the day before. */
+/* On the row's text line, not the row's middle: a delivery row is taller (its ⋯ button), and a
+   centred dot sat below the date. The cell takes the line's baseline; the dot sits on the digits. */
 .dueSoonCell {
   grid-column: 3;
-  align-self: center;
-  display: flex;
-  justify-content: center;
+  align-self: baseline;
+  text-align: center;
 }
 
 .dueSoonDot {
   --due-soon-dot: color-mix(in oklch, var(--due-soon-blue) 72%, black);
   --due-soon-peak: 0.7;
+  display: inline-block;
+  /* Its centre on the digits' middle (about 0.36em above the baseline), not the x-height's. */
+  vertical-align: calc(0.36em - 0.2rem);
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;

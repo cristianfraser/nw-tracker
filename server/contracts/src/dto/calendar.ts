@@ -74,7 +74,8 @@ export type CalendarEventDetail =
    * where it stands —
    * `unconfirmed` two days past its last day with no delivered signal (muted, listed until closed),
    * `delivered` on the day it arrived (`previous_date`: the day it was last expected, when another).
-   * `dated` false: nobody stated a day yet, so the event stands on today.
+   * `dated` false: nobody stated a day yet — the event is listed in the payload's `undated`, on no
+   * day (its `date` is the day it was listed, today).
    */
   | {
       kind: "delivery";
@@ -202,6 +203,8 @@ export interface CalendarDto {
   next_seven_days: { out_total: number; in_total: number };
   /** Unpaid past their date (also on today's day). */
   overdue: CalendarEventDto[];
+  /** Open deliveries nobody dated yet: on no day, listed apart above the months (never money). */
+  undated: CalendarEventDto[];
   /** Salaries of the month in progress the server could not simulate (> 0: point to the income page). */
   income_projection_errors: number;
   /**

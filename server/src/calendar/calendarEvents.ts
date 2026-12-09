@@ -426,13 +426,19 @@ export function pendingArrivalEvent(a: PendingArrivalDto, today: string): Calend
  * the day, `estimated` for a weekday or a range, `fixed` for a date the person set. A shipment past
  * its date stays on today (the payload places it) until it is closed; the detail says «was <day>»
  * when the date moved and `unconfirmed` two days past it; past its last day its status is `late`.
- * A shipment nobody dated yet stands on today, `estimated`, with `dated` false in the detail.
+ * A shipment nobody dated yet is `estimated` with `dated` false in the detail, dated today only
+ * because an event has a day: the payloads list it apart (`undated`), on no day.
  * Named by the store, the label as detail.
  */
 export function deliveryEvents(today: string, range: CalendarRange): CalendarEvent[] {
   return listOpenShipments(today)
     .filter((s) => (s.date_from ?? today) <= range.to)
     .map((s) => deliveryEvent(s, today));
+}
+
+/** A delivery nobody dated yet (`dated` false): listed apart, never on a day. */
+export function isUndatedDelivery(e: { detail?: CalendarEventDto["detail"] | null }): boolean {
+  return e.detail?.kind === "delivery" && !e.detail.dated;
 }
 
 export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {

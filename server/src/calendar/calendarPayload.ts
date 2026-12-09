@@ -16,7 +16,7 @@ import { chileHolidaysCoveredThroughYear, isChileBusinessDay, personHolidayCalen
 import { holidaysOn } from "./holidaysOn.js";
 import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
-import { buildCalendarEvents, type CalendarEvent } from "./calendarEvents.js";
+import { buildCalendarEvents, isUndatedDelivery, type CalendarEvent } from "./calendarEvents.js";
 
 /** The default window: the «Próximos pagos» horizon. */
 export const CALENDAR_DEFAULT_MONTHS = UPCOMING_PAYMENTS_HORIZON_MONTHS;
@@ -104,7 +104,10 @@ export function calendarRange(fromMonth: string, months: number, today: string):
 export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, months: number, today: string): CalendarDto {
   const range = calendarRange(fromMonth, months, today);
   const built = buildCalendarEvents(today, range);
-  const events = calendarEventsInUnit(built.events, unit, today);
+  const all = calendarEventsInUnit(built.events, unit, today);
+  // A delivery nobody dated yet is on no day: listed apart.
+  const undated = all.filter(isUndatedDelivery).sort(compareCalendarEvents);
+  const events = all.filter((e) => !isUndatedDelivery(e));
   const byDay = new Map<string, CalendarEventDto[]>();
   const overdue: CalendarEventDto[] = [];
   // Events spanning days: each month carries those overlapping it once, clipped (a promotion is only here).
@@ -180,6 +183,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     holiday_calendars: personHolidayCalendars(),
     next_seven_days: { out_total: roundToCurrency(weekOut, unit), in_total: roundToCurrency(weekIn, unit) },
     overdue: overdue.sort(compareCalendarEvents),
+    undated,
     income_projection_errors: built.income_projection_errors,
     landed_without_movement: built.landed_without_movement,
   };

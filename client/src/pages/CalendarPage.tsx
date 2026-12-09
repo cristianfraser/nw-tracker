@@ -463,6 +463,26 @@ function MonthRow({
   );
 }
 
+/**
+ * The open deliveries nobody gave a day yet, above the months: on no day and in no total, listed
+ * until they arrive or are closed (the server's `undated`).
+ */
+function UndatedTile({ events, unit }: { events: readonly CalendarEventDto[]; unit: string }) {
+  const { t } = useTranslation();
+  return (
+    <PageGridTile id="calendar-undated" aria-labelledby="calendar-undated-heading">
+      <h2 id="calendar-undated-heading" className={styles.monthHeading} title={t("calendar.undatedHint")}>
+        <span>{t("calendar.undated")}</span>
+      </h2>
+      <ul className={cn(styles.events, styles.days)}>
+        {events.map((e) => (
+          <EventLine key={e.key} event={e} unit={unit} />
+        ))}
+      </ul>
+    </PageGridTile>
+  );
+}
+
 /** A month not asked yet: its name and its grid from the dates alone, dimmed, in the loaded row's place. */
 function PendingMonthRow({ month, sentinel }: { month: string; sentinel?: (el: HTMLElement | null) => void }) {
   return (
@@ -575,7 +595,8 @@ export function CalendarPage() {
         </PageGridTile>
       ) : (
         <Loadable loading={loading || data == null} className={cn("page-grid", styles.months)}>
-          {data != null && data.months.every((m) => m.ranges.length === 0 && m.days.every((d) => d.events.length === 0)) ? (
+          {data != null && data.undated.length > 0 ? <UndatedTile events={data.undated} unit={unit} /> : null}
+          {data != null && data.undated.length === 0 && data.months.every((m) => m.ranges.length === 0 && m.days.every((d) => d.events.length === 0)) ? (
             <PageGridTile id="calendar-empty">
               <p className="muted">{t("calendar.empty")}</p>
             </PageGridTile>

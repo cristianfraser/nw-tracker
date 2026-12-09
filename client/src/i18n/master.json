@@ -1602,6 +1602,10 @@
   },
   "dashboard": {
     "ccUpcoming": {
+      "undated": {
+        "en": "No date yet",
+        "es": "Sin fecha"
+      },
       "timeline": {
         "ariaLabel": {
           "en": "The next two months on a ruler: payments, money coming in, closes, deliveries and ranges",
@@ -1995,6 +1999,14 @@
     }
   },
   "calendar": {
+    "undated": {
+      "en": "No date yet",
+      "es": "Sin fecha"
+    },
+    "undatedHint": {
+      "en": "Open deliveries nobody has given a day yet: listed until they arrive or are closed.",
+      "es": "Envíos abiertos sin día informado: se listan hasta que lleguen o se cierren."
+    },
     "arrivalFrom": {
       "en": "from {{label}}",
       "es": "desde {{label}}"
@@ -2222,7 +2234,6 @@
         "en": "expected {{date}}",
         "es": "esperado {{date}}"
       },
-      "noDate": { "en": "no date yet", "es": "sin fecha aún" },
       "actions": { "en": "Close the delivery from {{name}}", "es": "Cerrar el envío de {{name}}" },
       "closeHint": { "en": "Closes it for good: it leaves the calendar.", "es": "Lo cierra para siempre: sale del calendario." },
       "markDelivered": { "en": "Arrived today", "es": "Llegó hoy" },

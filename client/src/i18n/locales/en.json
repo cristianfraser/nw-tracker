@@ -591,6 +591,7 @@
   },
   "dashboard": {
     "ccUpcoming": {
+      "undated": "No date yet",
       "timeline": {
         "ariaLabel": "The next two months on a ruler: payments, money coming in, closes, deliveries and ranges",
         "today": "Today {{date}}",
@@ -723,6 +724,8 @@
     }
   },
   "calendar": {
+    "undated": "No date yet",
+    "undatedHint": "Open deliveries nobody has given a day yet: listed until they arrive or are closed.",
     "arrivalFrom": "from {{label}}",
     "title": "Calendar",
     "toPay": "To pay",
@@ -788,7 +791,6 @@
       "unconfirmed": "not confirmed",
       "unconfirmedHint": "Past its date with no delivery confirmed",
       "expected": "expected {{date}}",
-      "noDate": "no date yet",
       "actions": "Close the delivery from {{name}}",
       "closeHint": "Closes it for good: it leaves the calendar.",
       "markDelivered": "Arrived today",

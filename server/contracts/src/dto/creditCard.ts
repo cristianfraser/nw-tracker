@@ -257,6 +257,11 @@ export type UpcomingPaymentsDto = {
      */
     order: { kind: "payment" | "incoming" | "note"; key: string }[];
   }[];
+  /**
+   * Open deliveries nobody dated yet (a shipping mail with no day): listed apart, above the months,
+   * in no month, on no day and not on the ruler; never money.
+   */
+  undated: UpcomingNoteDto[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];
   /** The ruler above the month lists: the lists' two months as ticks, and the ranges as lanes. */

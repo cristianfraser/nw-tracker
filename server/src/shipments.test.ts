@@ -418,7 +418,7 @@ describe("open shipments on the calendar", () => {
     expect(moved).toMatchObject({ date: "2096-07-08", status: "upcoming" });
   });
 
-  it("lists a shipment nobody dated on today, estimated, until a date arrives", () => {
+  it("lists a shipment nobody dated apart, on no day and in no month, until a date arrives", () => {
     const key = orderKey();
     send(storeMail(key, { ordered_on: "2026-01-01", sent_at_chile: "2026-01-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest undated", date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
     const id = shipmentIdOf(key);
@@ -433,6 +433,18 @@ describe("open shipments on the calendar", () => {
       status: "today",
       detail: { kind: "delivery", label: "Vitest undated", previous_date: null, status: "expected", dated: false },
     });
+    // The calendar and the home tile list it under «No date yet», never on today or on the ruler
+    // (a day the holiday list covers: the payloads read the day's holidays).
+    const key0 = `delivery|${id}`;
+    const payload = buildCalendarPayloadFor("clp", "2029-08", 1, "2029-08-10");
+    expect(payload.undated.map((e) => e.key)).toContain(key0);
+    expect(payload.months[0]!.days.some((d) => d.events.some((e) => e.key === key0))).toBe(false);
+    expect(payload.months[0]!.ranges.some((r) => r.key === key0)).toBe(false);
+    const empty = { schema_version: 0, unit: "clp", months: [], undated: [] } as unknown as UpcomingPaymentsDto;
+    const block = withUpcomingIncoming(empty, "2029-08-10", "clp");
+    expect(block.undated.find((n) => n.key === key0)).toMatchObject({ kind: "delivery", amount: null });
+    expect(block.months.some((m) => m.notes.some((n) => n.key === key0))).toBe(false);
+    expect(block.timeline.ticks.some((tick) => JSON.stringify(tick).includes(key0))).toBe(false);
     // A day stated later dates it.
     setShipmentDateByHand(id, "2096-08-14");
     const [dated] = deliveryEvents("2096-08-10", range).filter((e) => e.key === `delivery|${id}`);

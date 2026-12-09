@@ -192,7 +192,7 @@ CREATE TABLE shipment_date_readings (
 - **No delivered signal** (Apple without a carrier read, MercadoLibre without «Llegó»): two days
   past the shown date the shipment reads `unconfirmed` on the calendar (muted, «not confirmed»), no
   notification; it stays on the calendar until it is closed (a mail, the carrier, or by hand from the
-  event's ⋯: «Arrived today» / «Won't come»). A shipment nobody dated yet stands on today. Deliveries never
+  event's ⋯: «Arrived today» / «Won't come»). A shipment nobody dated yet is listed apart, under «No date yet» above the months (the payloads' `undated`; 2026-12-08), on no day and in no total. Deliveries never
   raise «late» notifications: they are not money.
 
 ### 2.5 On the calendar

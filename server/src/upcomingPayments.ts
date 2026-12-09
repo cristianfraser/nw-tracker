@@ -894,6 +894,8 @@ export function buildUpcomingPayments(
     schema_version: DTO_SCHEMA_VERSIONS.upcoming_payments,
     unit,
     months,
+    // Deliveries are `withUpcomingIncoming`'s, which lists the undated ones.
+    undated: [],
     automatic_recurring: automatic.map(automaticRecurringDto),
     // Payments only here; `withUpcomingIncoming` builds the ruler again with the notes and the ranges.
     timeline: buildUpcomingTimeline(months, [], todayYmd, holidaysOn),

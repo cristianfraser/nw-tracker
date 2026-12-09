@@ -271,7 +271,7 @@ function requireAmountInUnit(item: UpcomingNoteDto): number {
  * far (a later close: the cuotas already scheduled in it), muted and never in the month's total; goods on their way, with a parcel. The name links like
  * a payment's; the detail is on hover.
  */
-function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; month: string; unit: string; rowHover: RowHover }) {
+function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; month: string | null; unit: string; rowHover: RowHover }) {
   const { t } = useTranslation();
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date, item.date_to) : null;
@@ -299,7 +299,7 @@ function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; mont
         )}
       </dt>
       <dd className={styles.due}>
-        {item.status === "late" && item.date.slice(0, 7) !== month ? (
+        {month == null ? null : item.status === "late" && item.date.slice(0, 7) !== month ? (
           // Late since an earlier month than the one it is listed under: its full date, so «el 28» never reads as this month's.
           <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
             {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
@@ -316,7 +316,7 @@ function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; mont
           </span>
         )}
       </dd>
-      {item.status === "today" || item.status === "tomorrow" || (item.status === "late" && item.kind === "delivery") ? (
+      {month != null && (item.status === "today" || item.status === "tomorrow" || (item.status === "late" && item.kind === "delivery")) ? (
         <DueSoonDot dueSoon={item.status} event />
       ) : null}
       <dd className={styles.amount}>
@@ -421,22 +421,33 @@ function UpcomingTile({
     handlers: { onMouseEnter: () => setHover({ keys: [key] }), onMouseLeave: () => setHover(null) },
   });
   return (
-    <PageGridTile id="cc-upcoming" className={cn(styles.upcomingTile, data != null && allMonths.length === 0 && styles.upcomingTileEmpty)}>
+    <PageGridTile id="cc-upcoming" className={cn(styles.upcomingTile, data != null && allMonths.length === 0 && data.undated.length === 0 && styles.upcomingTileEmpty)}>
       <h2>
         <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
       </h2>
       <div className={loadableClass(loading || data == null, styles.upcomingRuler)}>
         <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={setHover} />
       </div>
-      {data != null && allMonths.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
-      <UpcomingMonthCards listRef={listRef} months={shownMonths} unit={unit} loading={loading || data == null} hoverOf={hoverOf} />
+      {data != null && allMonths.length === 0 && data.undated.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
+      <UpcomingMonthCards
+        listRef={listRef}
+        undated={data?.undated ?? []}
+        months={shownMonths}
+        unit={unit}
+        loading={loading || data == null}
+        hoverOf={hoverOf}
+      />
     </PageGridTile>
   );
 }
 
-/** A card per pay month: its name and total, its payments below with the date and amount on the right. */
+/**
+ * A card per pay month: its name and total, its payments below with the date and amount on the right;
+ * above them the deliveries nobody dated yet («No date yet»: no day, no total, listed until closed).
+ */
 function UpcomingMonthCards({
   listRef,
+  undated,
   months,
   unit,
   loading,
@@ -444,14 +455,29 @@ function UpcomingMonthCards({
 }: {
   /** The list box, scrolled by `UpcomingTile` to a row its ruler lights. */
   listRef: RefObject<HTMLDivElement | null>;
+  /** The server's `undated`: open deliveries with no day yet. */
+  undated: readonly UpcomingNoteDto[];
   months: readonly UpcomingPaymentsDto["months"][number][];
   unit: string;
   loading: boolean;
   /** What a row takes to light up with its tick (`UpcomingTile`'s shared hover). */
   hoverOf: (key: string) => RowHover;
 }) {
+  const { t } = useTranslation();
   return (
     <div ref={listRef} className={loadableClass(loading, "cards cards--list", styles.upcoming)}>
+      {undated.length > 0 ? (
+        <div className={`card ${styles.period}`}>
+          <div className={styles.monthHeading}>
+            <span>{t("dashboard.ccUpcoming.undated")}</span>
+          </div>
+          <dl className={styles.lines}>
+            {undated.map((item) => (
+              <NoteLine key={item.key} item={item} month={null} unit={unit} rowHover={hoverOf(item.key)} />
+            ))}
+          </dl>
+        </div>
+      ) : null}
       {months.map((month) => (
         <div key={month.pay_month} className={`card ${styles.period}`}>
           <div className={styles.monthHeading}>

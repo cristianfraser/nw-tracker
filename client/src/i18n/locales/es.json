@@ -591,6 +591,7 @@
   },
   "dashboard": {
     "ccUpcoming": {
+      "undated": "Sin fecha",
       "timeline": {
         "ariaLabel": "Los próximos dos meses en una regla: pagos, ingresos, cierres, envíos y rangos",
         "today": "Hoy {{date}}",
@@ -723,6 +724,8 @@
     }
   },
   "calendar": {
+    "undated": "Sin fecha",
+    "undatedHint": "Envíos abiertos sin día informado: se listan hasta que lleguen o se cierren.",
     "arrivalFrom": "desde {{label}}",
     "title": "Calendario",
     "toPay": "Por pagar",
@@ -788,7 +791,6 @@
       "unconfirmed": "sin confirmar",
       "unconfirmedHint": "Pasó su fecha sin entrega confirmada",
       "expected": "esperado {{date}}",
-      "noDate": "sin fecha aún",
       "actions": "Cerrar el envío de {{name}}",
       "closeHint": "Lo cierra para siempre: sale del calendario.",
       "markDelivered": "Llegó hoy",
