@@ -81,6 +81,7 @@ export function GroceriesPage() {
   const [openReceiptId, setOpenReceiptId] = useState<number | null>(null);
   const [receiptItems, setReceiptItems] = useState<Record<number, GroceryReceiptItemRow[]>>({});
 
+  const showError = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
   const reload = useCallback(() => {
     api
       .groceriesSummary()
@@ -88,8 +89,8 @@ export function GroceriesPage() {
         setSummary(s);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  }, []);
+      .catch(showError);
+  }, [showError]);
   useEffect(() => reload(), [reload]);
 
   const toggleSelected = (key: string) => {
@@ -154,18 +155,18 @@ export function GroceriesPage() {
         setHistoryRows(h.rows);
         setMixedPackages(h.heterogeneous_packages);
       })
-      .catch(() => setHistoryRows([]));
-    api.groceriesProductDetail(productId).then(setProductDetail).catch(() => setProductDetail(null));
+      .catch(showError);
+    api.groceriesProductDetail(productId).then(setProductDetail).catch(showError);
     api
       .groceriesBrands()
       .then((b) => setBrands(b.brands))
-      .catch(() => setBrands([]));
-  }, [historyProductId]);
+      .catch(showError);
+  }, [historyProductId, showError]);
 
   /** After a config/merge change: config, brands, history and the products list all shift. */
   const refreshProductConfig = useCallback(() => {
     reload();
-    api.groceriesBrands().then((b) => setBrands(b.brands)).catch(() => undefined);
+    api.groceriesBrands().then((b) => setBrands(b.brands)).catch(showError);
     if (historyProductId == null) return;
     api
       .groceriesProductDetail(historyProductId)
@@ -182,7 +183,7 @@ export function GroceriesPage() {
         setProductDetail(null);
         setHistoryRows(null);
       });
-  }, [historyProductId, reload]);
+  }, [historyProductId, reload, showError]);
 
   const toggleReceipt = useCallback(
     (receiptId: number) => {

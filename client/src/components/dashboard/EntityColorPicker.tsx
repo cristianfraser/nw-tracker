@@ -60,11 +60,7 @@ export function EntityColorPicker({
   const clearMutation = useMutation({
     mutationFn: (target: EntityColorTarget) => clearEntityColor(target),
     onSuccess: (result) => {
-      try {
-        setValue(parseColor(result.color));
-      } catch {
-        setValue(parseEntityColorRgb(colorRgb));
-      }
+      setValue(parseColor(result.color));
       invalidateColorQueries(queryClient);
     },
   });

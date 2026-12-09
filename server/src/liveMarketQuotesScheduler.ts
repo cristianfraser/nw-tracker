@@ -59,15 +59,10 @@ const pollJob = new ScheduledJob({
   logSkips: true,
   next: atStartThen((nowMs) => {
     const intervalMs = liveQuotesIntervalMs();
-    try {
-      // With the stream up, the poll is only the backstop: no faster cadence in session.
-      const sessionStep = liveStreamConnected() ? intervalMs : liveQuotesSessionIntervalMs();
-      return nextLiveQuotesTickAtMs(nowMs, intervalMs, sessionStep, pricedSessionOpenPredicate());
-    } catch (e) {
-      // The watchlist read failing must not stop the poll: one interval later, the base cadence.
-      console.error(`live-quotes:scheduler — next tick error: ${e instanceof Error ? e.message : e}`);
-      return nowMs + intervalMs;
-    }
+    // With the stream up, the poll is only the backstop: no faster cadence in session. A throw here
+    // (the watchlist read) is the scheduler's to report and ask again (`NEXT_ERROR_RETRY_MS`).
+    const sessionStep = liveStreamConnected() ? intervalMs : liveQuotesSessionIntervalMs();
+    return nextLiveQuotesTickAtMs(nowMs, intervalMs, sessionStep, pricedSessionOpenPredicate());
   }),
   run: async () => {
     loadRootDotenv();

@@ -25,12 +25,9 @@ export function loadRootDotenv(): void {
   if (nowMs - checkedAtMs < RECHECK_MS && nowMs >= checkedAtMs) return;
   checkedAtMs = nowMs;
   const p = path.join(repoRootFromSrc(), ".env");
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(p);
-  } catch {
-    return;
-  }
+  // No `.env` is a valid setup; one that is there and cannot be read throws.
+  if (!fs.existsSync(p)) return;
+  const stat = fs.statSync(p);
   const stamp = `${stat.ino}|${stat.mtimeMs}|${stat.size}`;
   if (stamp === loadedFromStamp) return;
   loadedFromStamp = stamp;
