@@ -1,0 +1,51 @@
+{
+  "request": {
+    "url": "https://bank.example/current-accounts/transactions",
+    "route": "apigee",
+    "status": 200,
+    "receivedAt": "2030-04-09T08:18:40.651Z",
+    "body": "{\"accountId\":\"2674944142140372\",\"currency\":\"USD\",\"commercialGroup\":\"\",\"openingDate\":\"2030-02-27\",\"closingDate\":\"2030-04-09\"}"
+  },
+  "response": {
+    "additionalInfo": [
+      {
+        "key": "code-ms",
+        "value": "00"
+      },
+      {
+        "key": "message-ms",
+        "value": ""
+      }
+    ],
+    "movements": [
+      {
+        "accountingDate": "2030-04-09",
+        "transactionDate": "2030-04-08",
+        "operationTime": "1809",
+        "newBalance": "1124038",
+        "codeOperationMovement": "4217",
+        "movementAmount": "00000000397812-",
+        "observation": " ",
+        "expandedCode": "Giro en Efectivo por Caja",
+        "movementNumber": "122680477",
+        "chargePaymentFlag": "D"
+      },
+      {
+        "accountingDate": "2030-04-05",
+        "transactionDate": "2030-04-04",
+        "operationTime": "0902",
+        "newBalance": "000000001521850",
+        "codeOperationMovement": "2859",
+        "movementAmount": "000000000454644",
+        "observation": "REC OR DE PAGO 169191314365",
+        "expandedCode": "Rec Or de Pago",
+        "movementNumber": "122680475",
+        "chargePaymentFlag": "H"
+      }
+    ]
+  },
+  "meta": {
+    "fetchedAt": "2030-04-09T09:30:31.211Z"
+  },
+  "configured_account_number": "2674944142140372"
+}

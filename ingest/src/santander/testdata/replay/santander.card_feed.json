@@ -1,0 +1,239 @@
+{
+  "fetchedAt": "2030-03-31T09:41:22.014Z",
+  "slides": [
+    {
+      "index": 0,
+      "currency": "CLP",
+      "account": "674944142140",
+      "rows": [],
+      "saldoInicial": []
+    },
+    {
+      "index": 1,
+      "currency": "USD",
+      "account": "674944142140",
+      "rows": [],
+      "saldoInicial": []
+    },
+    {
+      "index": 2,
+      "currency": "USD",
+      "account": "210457226571",
+      "rows": [
+        {
+          "Fecha": "28/03/2030",
+          "Descripcion": "COMPRA INTERNACIONAL",
+          "Comercio": "ZZFAKE FLURBEXA",
+          "Importe": "681,31",
+          "DescripcionRubro": null,
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": null,
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "20/03/2030",
+          "Descripcion": "PAGO",
+          "Comercio": null,
+          "Importe": "653,50",
+          "DescripcionRubro": null,
+          "Ciudad": null,
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "H"
+        },
+        {
+          "Fecha": "19/03/2030",
+          "Descripcion": "COMPRA INTERNACIONAL",
+          "Comercio": "ZZFAKE MIRZOTANDO",
+          "Importe": "779,20",
+          "DescripcionRubro": null,
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "31/03/2030",
+          "Descripcion": "COMPRA INTERNACIONAL",
+          "Comercio": "ZZFAKE MIRZOTANDO",
+          "Importe": "857,37",
+          "DescripcionRubro": "ZZFILLER VONTRIQ",
+          "Ciudad": "ZZFILLER VONTRIQ",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        }
+      ],
+      "saldoInicial": [
+        {
+          "Fecha": "16/03/2030",
+          "Descripcion": "SALDO INICIAL",
+          "Comercio": null,
+          "Importe": "35,51",
+          "DescripcionRubro": null,
+          "Ciudad": null,
+          "TipoBen": null,
+          "IndicadorDebeHaber": "D"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "currency": "CLP",
+      "account": "210457226571",
+      "rows": [
+        {
+          "Fecha": "23/03/2030",
+          "Descripcion": "COMPRA NORMAL",
+          "Comercio": "ZZFAKE TRAVINQO",
+          "Importe": "67.336",
+          "DescripcionRubro": null,
+          "Ciudad": "ZZFILLER VONTRIQ",
+          "TipoBen": null,
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "26/03/2030",
+          "Descripcion": "COMPRA NACIONAL POR INTERNET",
+          "Comercio": "ZZFAKE BLORPTEX",
+          "Importe": "47.921",
+          "DescripcionRubro": "ZZFILLER BLORPEX",
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "19/03/2030",
+          "Descripcion": "COMPRA NACIONAL POR INTERNET",
+          "Comercio": "ZZFAKE PLEVRIK",
+          "Importe": "341.842",
+          "DescripcionRubro": "ZZFILLER QWERTAX",
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "17/03/2030",
+          "Descripcion": "COMPRAS P.A.T.",
+          "Comercio": "ZZFAKE MIRZOTANDO",
+          "Importe": "220.075",
+          "DescripcionRubro": "ZZFILLER QWERTAX",
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "30/03/2030",
+          "Descripcion": "IMPTO. DECRETO LEY 3475",
+          "Comercio": "ZZFAKE FLURBEXA",
+          "Importe": "775",
+          "DescripcionRubro": "ZZFILLER BLORPEX",
+          "Ciudad": "ZZFILLER BLORPEX",
+          "TipoBen": null,
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "17/03/2030",
+          "Descripcion": "COMPRA NORMAL",
+          "Comercio": "ZZFAKE PLEVRIK",
+          "Importe": "348.134",
+          "DescripcionRubro": "ZZFILLER QWERTAX",
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "26/03/2030",
+          "Descripcion": "PAGO",
+          "Comercio": null,
+          "Importe": "346.299",
+          "DescripcionRubro": "ZZFILLER QWERTAX",
+          "Ciudad": null,
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "H"
+        },
+        {
+          "Fecha": "23/03/2030",
+          "Descripcion": "COMPRA NORMAL",
+          "Comercio": "ZZFAKE FLURBEXA 0145",
+          "Importe": "115.631",
+          "DescripcionRubro": "ZZFILLER VONTRIQ",
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": "Titular",
+          "IndicadorDebeHaber": "D"
+        },
+        {
+          "Fecha": "30/03/2030",
+          "Descripcion": "CUOTA COMERCIO",
+          "Comercio": "ZZFAKE FLURBEXA",
+          "Importe": "293.570",
+          "DescripcionRubro": null,
+          "Ciudad": "ZZFILLER QWERTAX",
+          "TipoBen": null,
+          "IndicadorDebeHaber": "D"
+        }
+      ],
+      "saldoInicial": [
+        {
+          "Fecha": "16/03/2030",
+          "Descripcion": "SALDO INICIAL",
+          "Comercio": null,
+          "Importe": "64.783",
+          "DescripcionRubro": null,
+          "Ciudad": null,
+          "TipoBen": null,
+          "IndicadorDebeHaber": "D"
+        }
+      ]
+    }
+  ],
+  "cupos": {
+    "observedAt": "2030-03-31T20:23:57.507Z",
+    "rows": [
+      {
+        "NUMEROCONTRATO": "674944142140",
+        "NUMEROPAN": "2183854632577026",
+        "CODIGOMONEDA": "CLP",
+        "CUPO": "000000000946831369",
+        "MONTOUTILIZADO": "000000000251024422",
+        "MONTODISPONIBLE": "000000000695806947",
+        "GLOSAESTADO": "ZZFILLER BLORPEX"
+      },
+      {
+        "NUMEROCONTRATO": "674944142140",
+        "NUMEROPAN": "8633609556108172",
+        "CODIGOMONEDA": "USD",
+        "CUPO": "000000000056021952",
+        "MONTOUTILIZADO": "000000000049515850",
+        "MONTODISPONIBLE": "000000000006506102",
+        "GLOSAESTADO": "ZZFILLER VONTRIQ"
+      }
+    ]
+  },
+  "accounts": {
+    "observedAt": "2030-03-31T16:25:06.761Z",
+    "rows": [
+      {
+        "NUMEROCONTRATO": "537209908136",
+        "AGRUPACIONCOMERCIAL": "CCC",
+        "CODIGOMONEDA": "CLP",
+        "MONTODISPONIBLE": "000000000026203062",
+        "GLOSACORTA": "ZZFILLER BLORPEX",
+        "GLOSAESTADO": "ZZFILLER VONTRIQ"
+      },
+      {
+        "NUMEROCONTRATO": "129650162166",
+        "AGRUPACIONCOMERCIAL": "CCC",
+        "CODIGOMONEDA": "USD",
+        "MONTODISPONIBLE": "000000000000960724",
+        "GLOSACORTA": "ZZFILLER QWERTAX",
+        "GLOSAESTADO": "ZZFILLER QWERTAX"
+      },
+      {
+        "NUMEROCONTRATO": "466766908908",
+        "AGRUPACIONCOMERCIAL": "CCM",
+        "CODIGOMONEDA": "CLP",
+        "MONTODISPONIBLE": "000000000027057624",
+        "GLOSACORTA": "ZZFILLER BLORPEX",
+        "GLOSAESTADO": "ZZFILLER BLORPEX"
+      }
+    ]
+  }
+}

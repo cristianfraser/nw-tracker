@@ -1,0 +1,34 @@
+{
+  "observed_at": "2030-05-20T10:39:32-03:00",
+  "card_last4": "9267",
+  "national": {
+    "movimiento": [
+      {
+        "descripcion": "ZZFAKE VOXILAR SPA",
+        "fecha": "27/04/2030",
+        "monto": 121720,
+        "tipo": "CLP",
+        "cuota": ""
+      },
+      {
+        "descripcion": "ZZFAKE FLURBEXA",
+        "fecha": "27/04/2030",
+        "monto": -230366,
+        "tipo": "CLP",
+        "cuota": ""
+      }
+    ]
+  },
+  "international": {
+    "movimiento": []
+  },
+  "international_endpoint": "movfacturardolar",
+  "balances": {
+    "cupoautdolar": "13.248,10",
+    "cupoautpesos": "95320",
+    "cupodispdolar": "4.984,20",
+    "cupodisppesos": "64666",
+    "cupoutildolar": "8.263,9",
+    "cupoutilpesos": "30654"
+  }
+}
