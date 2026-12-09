@@ -269,15 +269,14 @@ function stocksNyseCloseUnsettled(state: GlobalSyncStateFile, now: Date): boolea
 /**
  * A stale `stocks_nyse` row as Yahoo's lag, or null when we are behind: the due session's close is
  * on file (the chart meta price), only Yahoo's daily bar has not settled it yet, and the last run
- * is recent. The held value is on screen, so this lag never dims (`overdueHourChile: null`).
+ * is recent. The held value is on screen, so this lag never dims (`overdueHourChile: null`) — also
+ * before any session was ever settled (`published_ymd` null): having the close is what counts.
  */
 export function stocksNysePublisherLag(state: GlobalSyncStateFile, nowMs: number): SyncPublisherLag | null {
   const now = new Date(nowMs);
   const due = equityEodNyseDueSessionYmd(now);
   if (!equityNyseEodCaughtUp(due) || !stocksNyseCloseUnsettled(state, now)) return null;
-  const settled = state.equityEodNySettledSessionYmd;
-  if (!settled) return null;
-  return recentPollLag(due, settled, state.equityEodNyLastCheckedAt, nowMs);
+  return recentPollLag(due, state.equityEodNySettledSessionYmd ?? null, state.equityEodNyLastCheckedAt, nowMs);
 }
 
 /**

@@ -99,11 +99,18 @@ export function SyncLogStatusPanel({
           const next = formatNextSyncLabel(row, t);
           const dayKind = formatDayKindLabel(row.today_day_kind, t);
           const lag = row.publisher_lag
-            ? t(row.source === "stocks_nyse" ? "importSync.sync.publisherLagDetailClose" : "importSync.sync.publisherLagDetail", {
-                published: row.publisher_lag.published_ymd,
-                expected: row.publisher_lag.expected_ymd,
-                checked: formatWhen(row.publisher_lag.last_checked_at),
-              })
+            ? t(
+                row.source !== "stocks_nyse"
+                  ? "importSync.sync.publisherLagDetail"
+                  : row.publisher_lag.published_ymd == null
+                    ? "importSync.sync.publisherLagDetailCloseNone"
+                    : "importSync.sync.publisherLagDetailClose",
+                {
+                  published: row.publisher_lag.published_ymd,
+                  expected: row.publisher_lag.expected_ymd,
+                  checked: formatWhen(row.publisher_lag.last_checked_at),
+                }
+              )
             : null;
           const firstParts = [
             row.next_sync_imminent || row.next_sync ? t("importSync.sync.nextLine", { when: next }) : null,

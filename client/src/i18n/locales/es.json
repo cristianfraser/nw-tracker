@@ -1095,6 +1095,7 @@
       "statusWaitingPublisher": "Esperando publicación",
       "publisherLagDetail": "Última cuota {{published}} · esperada {{expected}} · revisado {{checked}}",
       "publisherLagDetailClose": "Último cierre definitivo {{published}} · esperado {{expected}} · revisado {{checked}}",
+      "publisherLagDetailCloseNone": "Aún sin cierre definitivo · esperado {{expected}} · revisado {{checked}}",
       "forceStale": "Marcar desactualizado",
       "forceStalePending": "Marcando…",
       "colNextSync": "Próximo sync",

@@ -1095,6 +1095,7 @@
       "statusWaitingPublisher": "Waiting for publisher",
       "publisherLagDetail": "Latest cuota {{published}} · expected {{expected}} · checked {{checked}}",
       "publisherLagDetailClose": "Latest settled close {{published}} · expected {{expected}} · checked {{checked}}",
+      "publisherLagDetailCloseNone": "No settled close yet · expected {{expected}} · checked {{checked}}",
       "forceStale": "Mark stale",
       "forceStalePending": "Marking…",
       "colNextSync": "Next sync",

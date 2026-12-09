@@ -73,8 +73,8 @@ export function nextPublishDue(
 export type SyncPublisherLag = {
   /** The first publish day the source is waiting for. */
   expected_ymd: string;
-  /** The publisher's latest day as of the last poll. */
-  published_ymd: string;
+  /** The publisher's latest day as of the last poll; null when it has confirmed none yet. */
+  published_ymd: string | null;
   /** When the last poll ran (ISO). */
   last_checked_at: string;
 };
@@ -112,7 +112,7 @@ export function publisherLagFromPoll(i: {
 /** The lag verdict once the days say so: only while the last poll is recent. */
 export function recentPollLag(
   expectedYmd: string,
-  publishedYmd: string,
+  publishedYmd: string | null,
   lastCheckedAt: string | null | undefined,
   nowMs: number
 ): SyncPublisherLag | null {

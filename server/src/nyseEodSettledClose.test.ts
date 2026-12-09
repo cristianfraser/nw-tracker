@@ -11,7 +11,12 @@ import {
   syncEquityEodFromYahoo,
   type EquityEodSyncResult,
 } from "./equityEodSync.js";
-import { isStocksNyseStale, staleDimmingSources, type SyncSourceStatusRow } from "./globalSyncStale.js";
+import {
+  isStocksNyseStale,
+  staleDimmingSources,
+  stocksNysePublisherLag,
+  type SyncSourceStatusRow,
+} from "./globalSyncStale.js";
 import type { ChileWallClock } from "./chileDate.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import { listWatchlistNyseTickersForEodSync } from "./watchlist.js";
@@ -146,6 +151,31 @@ describe("the settled marker and the stale rule", () => {
       today_day_kind: "open",
     };
     expect(staleDimmingSources([row], cl)).toEqual([]);
+    // No session settled yet (the first night): the close is on file, so it does not dim either.
+    const firstNight = { ...row, publisher_lag: { ...row.publisher_lag!, published_ymd: null } };
+    expect(staleDimmingSources([firstNight], cl)).toEqual([]);
     expect(staleDimmingSources([{ ...row, publisher_lag: null }], cl)).toEqual(["stocks_nyse"]);
+  });
+
+  it("reads Yahoo's lag on the first night, before any session was settled, once the closes are on file", () => {
+    // 23:00 New York Monday: the evening's closes are stored (meta prices), the bar has none yet.
+    const now = new Date("2026-12-07T23:00:00-05:00");
+    const checked = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
+    const added: string[] = [];
+    const insert = db.prepare(
+      `INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '2026-12-07', 100, 'usd')
+       ON CONFLICT DO NOTHING`
+    );
+    try {
+      for (const t of listWatchlistNyseTickersForEodSync()) if (insert.run(t).changes > 0) added.push(t);
+      expect(stocksNysePublisherLag({ equityEodNyLastCheckedAt: checked }, now.getTime())).toEqual({
+        expected_ymd: "2026-12-07",
+        published_ymd: null,
+        last_checked_at: checked,
+      });
+    } finally {
+      const del = db.prepare(`DELETE FROM equity_daily WHERE ticker = ? AND trade_date = '2026-12-07'`);
+      for (const t of added) del.run(t);
+    }
   });
 });

@@ -3270,6 +3270,10 @@
         "en": "Latest settled close {{published}} · expected {{expected}} · checked {{checked}}",
         "es": "Último cierre definitivo {{published}} · esperado {{expected}} · revisado {{checked}}"
       },
+      "publisherLagDetailCloseNone": {
+        "en": "No settled close yet · expected {{expected}} · checked {{checked}}",
+        "es": "Aún sin cierre definitivo · esperado {{expected}} · revisado {{checked}}"
+      },
       "forceStale": {
         "en": "Mark stale",
         "es": "Marcar desactualizado"

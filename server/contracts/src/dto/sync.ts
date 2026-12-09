@@ -33,7 +33,8 @@ export interface SyncSourceWallTime {
 /** A stale source that holds everything its publisher has: the publisher is the one behind. */
 export interface SyncPublisherLag {
   expected_ymd: string;
-  published_ymd: string;
+  /** Null: the publisher has confirmed no day yet (the NYSE close before its first settled bar). */
+  published_ymd: string | null;
   last_checked_at: string;
 }
 
