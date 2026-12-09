@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { currencyCodeSchema } from "./formats/index.js";
-import { CARRIER_SLUGS } from "./kinds/purchaseShipments.js";
+import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
 
 /**
  * Server tasks a feeder run asks for: work on the server's own data that belongs in a
@@ -126,7 +126,8 @@ export const shipmentsToTrackResultSchema = z
       z
         .object({
           shipment_id: z.number().int().positive(),
-          carrier: z.enum(CARRIER_SLUGS),
+          /** The reader to ask: the shipment's carrier, or `track17` for a number with none. */
+          carrier: z.enum(TRACKING_READERS),
           tracking_ref: z.string().min(1),
         })
         .strict()

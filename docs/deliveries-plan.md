@@ -165,6 +165,22 @@ CREATE TABLE shipment_date_readings (
   read equal to the latest adds nothing. Stops on delivered or cancelled only; once `unconfirmed` (two
   days past the latest reading's date) it is read daily for as long as it stays open. One failing carrier fails its shipments' reads and the
   step reports it; the other shipments still update.
+- **17TRACK (built 2026-12-08, `ingest/src/carriers/track17.ts`).** With
+  `SHIPMENT_TRACKING_17TRACK_ENABLED=1` in the server's environment (default off, never on the demo)
+  `shipments_to_track` lists a number with no carrier of its own for the reader `track17`
+  (`TRACKING_READERS` in the contracts; the shipment's carrier stays null) and no carrier question
+  is raised for it. The reader asks `gettrackinfo` and registers the number (just the number; 17TRACK
+  detects the carrier) only when 17TRACK says it is not registered, because a registration spends
+  quota: since 2026-01-07 a new account gets 200 numbers once (no monthly allowance); reads are
+  free, and 17TRACK keeps following a registered number by itself (every 6–12 h; it stops 15 days
+  after delivery or 30 without news). Status: NotFound / InfoReceived → expected; InTransit,
+  AvailableForPickup, OutForDelivery, DeliveryFailure → in transit; Delivered → delivered on its
+  event's day; Exception, Expired → exception. Only an estimated arrival whose `source` is
+  «Official» (the carrier's) is a reading; 17TRACK's own modelled estimate is not. A guessed carrier
+  (`origin` 3) is a notice; a number 17TRACK cannot place (-18019903) is sent as a failure with
+  `carrier_unknown`, which raises «Which carrier is this?» (a successful read resolves it). Key:
+  Keychain service `nw-tracker-17track`, account `api` (the account's Security Key). The quota's
+  terms page could not be read on 2026-12-08 (HTTP 403).
 - **What leaves the app:** only the tracking number, to that carrier's own endpoint (or, later, to
   an aggregator the user turned on). Tracking is per shipment (`tracking_enabled`); a store whose
   mails carry no number is never tracked.
@@ -202,7 +218,7 @@ CREATE TABLE shipment_date_readings (
 | **D4** | Amazon: per-item «Arriving» days as shipments, shipment mails' status. |
 | **D5** | AliExpress: orders from one checkout, «Paquete» status mails; packages mapped to orders where the mail says so. |
 | **D2b** | EDEN, both senders (built 2026-12-08, store `eden`, migration 425): undated until a carrier or a person dates it; the printed carriers (Renewal Logistics, DHL Express) have no reader, so a number raises «Which carrier is this?». |
-| **D6** | Aggregator fallback (17TRACK) for numbers no reader covers, behind an explicit setting. |
+| **D6** | Aggregator fallback (17TRACK) for numbers no reader covers, behind an explicit setting. Built 2026-12-08 (reader `track17`, below); not yet run against the live API. |
 
 Recommended first slice: **D1 + D2**. miCoca-Cola is the cheapest (the date is in a mail the app
 already decodes, and the courier mails close it); Apple exercises splits, a changing date and the

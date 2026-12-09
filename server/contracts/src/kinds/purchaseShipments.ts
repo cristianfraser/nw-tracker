@@ -17,6 +17,14 @@ export type PurchaseStore = (typeof PURCHASE_STORES)[number];
  */
 export const CARRIER_SLUGS = ["dhl_supply_chain_cl"] as const;
 export type CarrierSlug = (typeof CARRIER_SLUGS)[number];
+/**
+ * What reads a shipment's tracking number: its carrier's own reader, or `track17` — the 17TRACK
+ * service, which reads a number with no carrier of its own (it detects the carrier itself). The
+ * server lists `track17` only while `SHIPMENT_TRACKING_17TRACK_ENABLED` is on; it is never a
+ * shipment's carrier.
+ */
+export const TRACKING_READERS = [...CARRIER_SLUGS, "track17"] as const;
+export type TrackingReader = (typeof TRACKING_READERS)[number];
 
 /** A delivery date as read (`readDeliveryDate`, `formats/deliveryDates.ts`): a day, a range, or a weekday's day. */
 export const deliveryDateSchema = z

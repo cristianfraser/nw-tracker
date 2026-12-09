@@ -17,9 +17,12 @@
  *   delivered status closes it, a status the reader does not map changes no state.
  * - **By hand** (`routes/shipments.ts`): a date (a `hand` reading), delivered, cancelled, carrier
  *   and number, tracking off.
- * - **Which carrier?** A shipment with a tracking number and no carrier the app reads raises one
- *   notification (key `shipment-carrier:<id>`), resolved once a carrier is set, tracking is turned
- *   off or the shipment closes.
+ * - **17TRACK** (`SHIPMENT_TRACKING_17TRACK_ENABLED`): a tracking number with no carrier of its own
+ *   is listed for the reader `track17` (`trackingReaderOf`), which asks 17TRACK; the shipment's
+ *   carrier stays null (17TRACK reads it, it is not its carrier).
+ * - **Which carrier?** A shipment with a tracking number and no reader (no carrier, 17TRACK off, or
+ *   17TRACK could not tell the carrier) raises one notification (key `shipment-carrier:<id>`),
+ *   resolved once a carrier is set, tracking is turned off, the shipment closes or 17TRACK reads it.
  *
  * The shown date is the latest reading by `read_at`, whatever its source; a hand reading wins
  * until a later reading arrives.
@@ -28,6 +31,7 @@ import {
   addDaysIso,
   foldAccents,
   type CarrierSlug,
+  type TrackingReader,
   type PurchaseShipmentsApplyDetails,
   type PurchaseShipmentsPayload,
   type PurchaseStore,
@@ -40,6 +44,7 @@ import { chileCalendarTodayYmd, chileWallTimeToInstant } from "./chileDate.js";
 import { db } from "./db.js";
 import { IngestConflict } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
+import { serverConfig } from "./config.js";
 
 export type ShipmentState = "expected" | "in_transit" | "delivered" | "cancelled";
 type ReadingSource = "store_mail" | "courier_mail" | "carrier" | "hand";
@@ -147,11 +152,19 @@ function close(id: number, state: "delivered" | "cancelled", by: "mail" | "carri
   ).run(state, state === "delivered" ? deliveredOn : null, by, id);
 }
 
+/** What reads a shipment's number: its carrier's reader, else 17TRACK while it is turned on. */
+function trackingReaderOf(s: ShipmentRow): TrackingReader | null {
+  if (s.carrier != null) return s.carrier;
+  return serverConfig().shipmentTracking17Track ? "track17" : null;
+}
+
 /**
- * Asks once which carrier a number belongs to (open, a number, no carrier, tracking on), and
- * resolves the question once none of that holds.
+ * Asks once which carrier a number belongs to (open, a number, no carrier, tracking on) when
+ * nothing reads it — 17TRACK off, or 17TRACK could not tell the carrier (`unidentified`) — and
+ * resolves the question once none of that holds. While 17TRACK reads the number an open question
+ * stays as it is until a read of 17TRACK's resolves it.
  */
-function syncCarrierQuestion(id: number): void {
+function syncCarrierQuestion(id: number, opts: { unidentified?: boolean } = {}): void {
   const s = loadShipment(id);
   if (!s) return;
   const asks = isOpen(s) && s.tracking_ref != null && s.carrier == null && s.tracking_enabled === 1;
@@ -159,12 +172,14 @@ function syncCarrierQuestion(id: number): void {
     resolveAppMessages(shipmentCarrierConditionKey(id));
     return;
   }
+  if (trackingReaderOf(s) != null && !opts.unidentified) return;
   if (s.carrier_asked_at != null) return;
   const store = db
     .prepare(`SELECT st.name FROM purchase_orders o JOIN purchase_stores st ON st.slug = o.store WHERE o.id = ?`)
     .get(s.order_id) as { name: string };
   const carriers = db.prepare(`SELECT slug, name FROM shipment_carriers ORDER BY slug`).all() as { slug: CarrierSlug; name: string }[];
-  const printed = s.carrier_printed ? ` The mail names «${s.carrier_printed}».` : "";
+  const printed =
+    (s.carrier_printed ? ` The mail names «${s.carrier_printed}».` : "") + (opts.unidentified ? " 17TRACK could not tell the carrier either." : "");
   insertAppMessage(
     "notification",
     SHIPMENT_CARRIER_TITLE,
@@ -319,10 +334,10 @@ export function shipmentsToTrack(now: Date = new Date(), today: string = chileCa
   const rows = db
     .prepare(
       `SELECT * FROM shipments
-       WHERE state IN ('expected', 'in_transit') AND carrier IS NOT NULL AND tracking_ref IS NOT NULL AND tracking_enabled = 1
+       WHERE state IN ('expected', 'in_transit') AND (carrier IS NOT NULL OR ?) AND tracking_ref IS NOT NULL AND tracking_enabled = 1
        ORDER BY id`
     )
-    .all() as ShipmentRow[];
+    .all(serverConfig().shipmentTracking17Track ? 1 : 0) as ShipmentRow[];
   const out: ShipmentsToTrackResult["shipments"] = [];
   for (const s of rows) {
     const latest = latestReading(s.id);
@@ -330,7 +345,7 @@ export function shipmentsToTrack(now: Date = new Date(), today: string = chileCa
     const soon = s.state === "in_transit" || latest == null || latest.date_from <= addDaysIso(today, DUE_SOON_DAYS);
     const every = soon && !unconfirmed ? HOURLY_MS : DAILY_MS;
     if (s.tracked_at != null && now.getTime() - Date.parse(s.tracked_at) < every) continue;
-    out.push({ shipment_id: s.id, carrier: s.carrier!, tracking_ref: s.tracking_ref! });
+    out.push({ shipment_id: s.id, carrier: trackingReaderOf(s)!, tracking_ref: s.tracking_ref! });
   }
   return { shipments: out };
 }
@@ -341,7 +356,7 @@ export function applyShipmentTracking(p: ShipmentTrackingPayload): ShipmentTrack
   for (const r of p.reads) {
     const s = loadShipment(r.shipment_id);
     if (!s) throw new Error(`shipment.tracking: no shipment ${r.shipment_id}`);
-    if (s.carrier !== r.carrier || s.tracking_ref !== r.tracking_ref) {
+    if (trackingReaderOf(s) !== r.carrier || s.tracking_ref !== r.tracking_ref) {
       const message = `shipment ${s.id} is tracked under another carrier or number now (the read was for ${r.carrier})`;
       throw new IngestConflict(message, [{ at: `shipments:${s.id}`, fields: ["carrier", "tracking_ref"], message }]);
     }
@@ -366,8 +381,21 @@ export function applyShipmentTracking(p: ShipmentTrackingPayload): ShipmentTrack
     }
     if (r.status === "in_transit") setInTransit(s.id);
     if (r.status === "delivered") close(s.id, "delivered", "carrier", r.delivered_on);
+    if (r.carrier === "track17") {
+      // 17TRACK read the number: any question about its carrier is answered.
+      resolveAppMessages(shipmentCarrierConditionKey(s.id));
+      db.prepare(`UPDATE shipments SET carrier_asked_at = NULL WHERE id = ?`).run(s.id);
+    }
     syncCarrierQuestion(s.id);
     applied.push({ shipment_id: s.id, reading, state: loadShipment(s.id)!.state });
+  }
+  for (const f of p.failures) {
+    if (!f.carrier_unknown) continue;
+    const s = loadShipment(f.shipment_id);
+    if (!s) throw new Error(`shipment.tracking: no shipment ${f.shipment_id}`);
+    // Read again at its cadence, not at once; meanwhile the person is asked.
+    db.prepare(`UPDATE shipments SET tracked_at = ? WHERE id = ?`).run(new Date().toISOString(), s.id);
+    syncCarrierQuestion(s.id, { unidentified: true });
   }
   return { applied, failures: p.failures.length };
 }

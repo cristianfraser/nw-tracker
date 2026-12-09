@@ -314,6 +314,75 @@ describe("shipment.tracking: the carrier readers", () => {
   });
 });
 
+describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
+  const FLAG = "SHIPMENT_TRACKING_17TRACK_ENABLED";
+  let before: string | undefined;
+  beforeAll(() => {
+    before = process.env[FLAG];
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env[FLAG];
+    else process.env[FLAG] = before;
+  });
+
+  function mailedWithNumber(tracking: string): number {
+    const key = orderKey();
+    send(storeMail(key, { store: "apple_store", order_ref: key, shipments: [{ shipment_ref: "1", label: "Vitest record", date: null, carrier: null, carrier_printed: "VITEST LOGISTICS", tracking_ref: tracking }] }));
+    return shipmentIdOf(key);
+  }
+  const listed = (id: number) => shipmentsToTrack(new Date("2096-09-02T12:00:00Z"), "2096-09-02").shipments.find((s) => s.shipment_id === id);
+  const track17Read = (id: number, tracking: string, o: { failure?: boolean } = {}) =>
+    receiveIngest(
+      "shipment.tracking",
+      o.failure
+        ? { reads: [], failures: [{ shipment_id: id, carrier: "track17", error: "17TRACK cannot tell the carrier", carrier_unknown: true }] }
+        : {
+            reads: [{ shipment_id: id, carrier: "track17", tracking_ref: tracking, read_at: "2096-09-02T12:00:00Z", status: "in_transit", status_code: "InTransit_Other", eta: { from: "2096-09-09", to: "2096-09-10" }, delivered_on: null }],
+            failures: [],
+          },
+      { source: { channel: "api", ref: mid("track17") } }
+    );
+
+  it("is off unless turned on: the number is asked about and not listed", () => {
+    delete process.env[FLAG];
+    const id = mailedWithNumber("VTAGGR0001");
+    expect(openCarrierQuestions(id)).toBe(1);
+    expect(listed(id)).toBeUndefined();
+  });
+
+  it("lists the number for track17 while on, asks nothing, and a read answers an open question", () => {
+    delete process.env[FLAG];
+    const asked = mailedWithNumber("VTAGGR0002");
+    expect(openCarrierQuestions(asked)).toBe(1);
+    process.env[FLAG] = "1";
+    const quiet = mailedWithNumber("VTAGGR0003");
+    expect(openCarrierQuestions(quiet)).toBe(0);
+    expect(listed(quiet)).toEqual({ shipment_id: quiet, carrier: "track17", tracking_ref: "VTAGGR0003" });
+    expect(listed(asked)).toMatchObject({ carrier: "track17" });
+    track17Read(asked, "VTAGGR0002");
+    expect(openCarrierQuestions(asked)).toBe(0);
+    expect(db.prepare(`SELECT carrier, state FROM shipments WHERE id = ?`).get(asked)).toEqual({ carrier: null, state: "in_transit" });
+    expect(listOpenShipments("2096-09-02").find((s) => s.id === asked)).toMatchObject({ date_from: "2096-09-09", date_to: "2096-09-10", source: "carrier" });
+  });
+
+  it("asks the person when 17TRACK cannot tell the carrier, and waits for the cadence to read again", () => {
+    process.env[FLAG] = "1";
+    const id = mailedWithNumber("VTAGGR0004");
+    track17Read(id, "VTAGGR0004", { failure: true });
+    expect(openCarrierQuestions(id)).toBe(1);
+    expect((db.prepare(`SELECT body FROM app_messages WHERE condition_key = ?`).get(shipmentCarrierConditionKey(id)) as { body: string }).body).toMatch(/17TRACK could not tell/);
+    expect(shipmentsToTrack().shipments.some((s) => s.shipment_id === id)).toBe(false);
+  });
+
+  it("refuses a read for a shipment its carrier's reader now reads", async () => {
+    process.env[FLAG] = "1";
+    const id = mailedWithNumber("VTAGGR0005");
+    const { setShipmentTrackingByHand } = await import("./shipments.js");
+    setShipmentTrackingByHand(id, { carrier: "dhl_supply_chain_cl", tracking_ref: "VTAGGR0005", tracking_enabled: true });
+    expect(track17Read(id, "VTAGGR0005").status).toBe("conflict");
+  });
+});
+
 describe("open shipments on the calendar", () => {
   it("mutes a shipment two days past its date, keeps it listed until it is closed, and a hand date wins", () => {
     const key = orderKey();
