@@ -1,6 +1,6 @@
 # Verification layers plan (2026-12-08)
 
-Status: waves 1 and 2 live on the home server (deployed 2026-12-09); wave 3 built on branch `claude/verification-w3` (see each wave). Base: `main` at `7f13ddc51`. It follows a read-only audit of
+Status: waves 1 to 3 live on the home server (wave 3 deployed 2026-12-09 at `adf999123`); wave 4 built on branch `claude/verification-w4` (see each wave). Base: `main` at `7f13ddc51`. It follows a read-only audit of
 the repo against seven layers (codebase shape, static analysis, testing, formal methods,
 runtime, feedback loop, agent judgment), then a review of that audit against the code.
 
@@ -349,6 +349,79 @@ branch: passed, 95 s on the laptop (the new step adds about 3 s).
    the result is a named parse error or a statement whose sums reconcile; never a hang or a
    silently short statement.
 
+**Status (2026-12-09): built on branch `claude/verification-w4`, not merged.** Only the
+property tests, the queue model and the tests the mutation run asked for are in the gate (they
+are ordinary Vitest files); the other four tools run on demand. Gate on the branch: passed, 111 s
+on the laptop (95 s before; the wave adds about 15 s, mostly the ingest and server property
+files). One earlier gate run failed on `marketSymbols.test.ts` (it saw the tickers
+`basketGlance.test.ts` creates and removes); the same file order passed when run again, so it
+is an order- or fork-dependent leak between those two files, older than this wave and not
+traced.
+
+1. **Property tests: built.** `fast-check` in the four workspaces, one fixed seed (20261209) set
+   in each workspace's Vitest setup, so a run is repeatable; `NW_FC_SEED=<int>|random` and
+   `NW_FC_RUNS` override it (an invalid value throws). 200 runs per property (server 100).
+   Contracts 50 properties, client 23, server (rates, valueConvert, snapshot retention), ingest
+   13 decoder files. **Found, not fixed (each property states today's behaviour; the user
+   decides):**
+   - contracts: `parseDdMmYyToIso` accepts impossible days (31/02) and cuts a four-digit year
+     below 1990 to two digits (15/03/1985 → 2019-03-15); `isIsoDate` refuses years 0000–0099;
+     `hasAtMostCents` is false for a large amount with one decimal (an absolute tolerance);
+     `parseOptionalChileanInteger("-0,5")` is −0; `decodeHtmlEntities("&#99999999;")` throws a
+     RangeError;
+   - ingest decoders that die with a `TypeError` on a null row or a field that is no list,
+     instead of their named error: `santander/cardFeed`, `lider/cardFeed`,
+     `santander/statementJson`, `racional/movements` (which also returns wrong values without
+     throwing: a NaN sale, `sale_day: false`, `occurred_on: 0`); `decodeSeroval` drops a node
+     with no `s`; `fintual/positions` prints 1e21 shares as «1e+21»; `walletInterest` rounds a
+     sub-half-cent credit to 0 and takes «12» as a date; `dhl` throws a RangeError on an extreme
+     date and accepts the offset +99:99. Holding under random JSON: `payload.ts`, both checking
+     decoders, the dollar feed, `racional/appData`, fintual mail, metlife, dhl's shape;
+   - client and server: no counterexample. Noted: with `monthly: false` a folder whose newest
+     snapshot is older than the daily window keeps nothing.
+2. **Queue model: built, and it found a bug, fixed.** `server/src/jobQueue.model.test.ts`
+   (commands against a model; every queue function takes `now`). `heartbeatJob` revived a job
+   whose lease had lapsed, so a deploy could be claimed beside a run the queue had already
+   given up on; a heartbeat past the lease now answers false (409 «past its lease (lost)»).
+   One scheduler test heartbeated a nightly once after 30 minutes and relied on the revival; it
+   now heartbeats every minute, as the service does (lease 5 minutes).
+   Noted: the draining branch of `pickNextJobs` is redundant today; «lost is final» is false by
+   design (a late report is accepted).
+3. **Payload diff: built.** `npm run payload-diff -- [<base ref>]` (`scripts/payload-diff.sh`):
+   the base ref in a temporary worktree and this checkout, each serving its own copy of the
+   test database at the same time, every GET payload compared. Exit 0 identical, 1 differ, 2
+   could not run. It refuses a base whose `package-lock.json` differs. Proof run (HEAD against
+   itself): 953 payloads, 0 differ.
+4. **Mutation testing: go, on demand.** Stryker 10 with the Vitest runner, not a saved
+   dependency (`server/stryker.config.mjs` has the commands; `server/vitest.stryker.config.ts`
+   runs only the test files that import a target). First pass: `movementAmounts.ts` 40 %
+   (it had no test file), `valueConvert.ts` 79 %, `cardValueInUnit.ts` 56 %, the depto ledger
+   ordering 55 %, `rates.ts` 75 %. Nearly every survivor was a missing test, none a production
+   bug; 37 tests in four files took them to 97 %, 86 %, 81 %, 93 % and 84 % (the `rates.ts`
+   second pass covered only the line ranges with survivors). Left alive: memo and cache
+   mutants (equivalent), guards the schema's CHECKs make unreachable, and four real ones
+   that need a card with an owed walk (`cardValueInUnit.ts` 36, 43) or a live quote dated
+   today (`rates.ts` 501, 530: a flow of today must use the stored rate). Cost: about 25 min
+   for `rates.ts` alone, 40 min for the five. Next candidates: `movementTransfer.ts`,
+   `ccLineFrameAmount.ts`, `cardStreams`.
+5. **Browser smoke: built, not in the gate.** `npm run browser-smoke`
+   (`scripts/browser-smoke.mjs`, `playwright-core` with the system Chrome, no browser
+   download): routes discovered from the nav tree, accounts and panel pages; 53 routes, 141
+   loads, 125 s on the laptop, no real failure. Known: the groceries page's receipt-photos
+   read answers 503 without the ingest service. The hardcoded-locale check is a warning only
+   (data labels make it noisy). Estimated 8–10 min on the home server, so it stays on demand.
+6. **Parser fuzz: built, and it would be red in the gate today.**
+   `ingest/python/parser_fuzz.py` (standard library, seven parsers; seeds 1–3 × 3 000: no
+   hang, no unrelated exception but one). **Found, not fixed:** a card statement with a printed
+   total and no rows is accepted (`zero_rows`: an international statement that lost its title
+   goes to the national parser; a BCI one that lost its section headers); the Santander
+   national `incomplete_parse` hatch (operaciones over 100.000 and under 20 rows) skips the
+   checks; a negative or missing printed total turns the checks off; a dollar statement is
+   named from the card line in its text, so a damaged one is filed as excluded, unchecked; a
+   BCI PAGO row outside section 3 is dropped; payroll `parse_uf_amount` raises a bare
+   `ValueError`. These are the parser's own acceptance rules; the server's import gate is a
+   second check the fuzzer does not run.
+
 Not doing: snapshot tests (see the review); more contract tests (the case files shared with
 Python, `dtoContractParity` and the JSON schemas already cover it).
 
@@ -444,7 +517,8 @@ risk than aging out.
 | ESLint client / server / ingest | if it fits | yes | |
 | Vitest ×4, Python tests | | yes | `npm run test` |
 | knip, SQL row shapes | | yes | |
-| Browser smoke | | if short | yes |
+| Property tests, queue model | | yes (Vitest) | |
+| Browser smoke | | no (8–10 min there) | yes |
 | Payload diff, mutation, fuzz | | | yes |
 
 ## House rules this plan keeps

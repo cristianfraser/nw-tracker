@@ -159,9 +159,10 @@ describe("scheduler + executor", () => {
     const feeder = fakeFeeder({ status: "accepted" });
     const nightly = await step("2099-06-11T02:00:10Z", feeder);
     const h1 = await step("2099-06-11T02:00:40Z", feeder);
-    // The nightly keeps heartbeating for over an hour.
-    heartbeatJob(nightly.job_id!, new Date("2099-06-11T02:30:00Z"));
-    heartbeatJob(nightly.job_id!, new Date("2099-06-11T02:34:00Z"));
+    // The nightly keeps heartbeating, every minute, past the next slot.
+    for (let minute = 1; minute <= 34; minute += 1) {
+      expect(heartbeatJob(nightly.job_id!, new Date(`2099-06-11T02:${String(minute).padStart(2, "0")}:00Z`))).toBe(true);
+    }
     const h2 = await step("2099-06-11T02:30:05Z", feeder);
     expect(h2.job_id).toBe(h1.job_id);
     expect(listJobsByStatus("queued")).toHaveLength(1);
