@@ -109,15 +109,20 @@ def parse_clp_amount(raw: str) -> Optional[int]:
     return parse_clp_amount_printed(s)
 
 
+# A printed UF: «40.000,50» (thousands dots, decimal comma), «40000,50» or «40000.50».
+RE_UF_COMMA_DECIMAL = re.compile(r"\d+,\d+|\d{1,3}(?:\.\d{3})+,\d+")
+RE_UF_DOT_DECIMAL = re.compile(r"\d+(?:\.\d+)?")
+
+
 def parse_uf_amount(raw: str) -> Optional[float]:
     s = str(raw or "").strip().replace(" ", "")
     if not s:
         return None
-    if "," in s and "." not in s:
+    if RE_UF_COMMA_DECIMAL.fullmatch(s):
         return float(s.replace(".", "").replace(",", "."))
-    if "." in s and "," in s:
-        return float(s.replace(".", "").replace(",", "."))
-    return float(s.replace(",", "."))
+    if RE_UF_DOT_DECIMAL.fullmatch(s):
+        return float(s)
+    raise ValueError(f"payslip UF: not an amount: {raw!r}")
 
 
 def period_month_from_path(path: Path) -> str:

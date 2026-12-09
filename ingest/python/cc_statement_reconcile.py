@@ -50,6 +50,10 @@ INTERNATIONAL = "international"
 ISSUER_SANTANDER = "santander"
 ISSUER_BCI = "bci"
 
+# The document family of the text each card parser reads (`choose_parser` in
+# parse-cc-statement-pdfs.py): the family of the rows it emits.
+_PARSER_FAMILY = {"international_usd": INTERNATIONAL, "compact": NATIONAL}
+
 # The rule set of `ccStatementLineRules.json` each family classifies its one-shot lines by: the file
 # keys its two sets by the printed currency of the issuers' two documents (its own keys).
 _LINE_RULE_SET = {NATIONAL: "clp", INTERNATIONAL: "usd"}
@@ -945,7 +949,12 @@ def reconcile_statement(
     *,
     issuer: str,
     layout_text: str = "",
+    parser: str = "",
 ) -> ReconcileResult:
+    """`parser` is the card parser that read the text (`choose_parser`), whose family a statement
+    with no rows is read by: with rows, their parser layouts name the family. A statement with no
+    rows is held to its printed totals like any other, so one printing operaciones, compras or a
+    billed total its lines are missing from is refused."""
     currency = str(meta.get("currency") or "clp").lower()
     bci = issuer == ISSUER_BCI
 
@@ -958,26 +967,14 @@ def reconcile_statement(
             row_count=len(rows),
         )
 
-    if not rows:
-        return ReconcileResult(
-            source_pdf=source_pdf,
-            currency=currency,
-            ok=True,
-            skip_reason="zero_rows",
-            row_count=0,
-        )
     # The rule set is the document's family, read from its rows' parser layouts — never its currency.
-    family = rows_layout_family(rows)
+    if rows:
+        family = rows_layout_family(rows)
+    elif parser in _PARSER_FAMILY:
+        family = _PARSER_FAMILY[parser]
+    else:
+        raise ValueError(f"{source_pdf}: a statement with no rows read by parser {parser!r}: no document family")
     active_rows = _iter_reconcile_rows(rows, family)
-
-    if not active_rows:
-        return ReconcileResult(
-            source_pdf=source_pdf,
-            currency=currency,
-            ok=True,
-            skip_reason="zero_rows",
-            row_count=0,
-        )
 
     # Re-downloaded statement PDFs: cross-statement dedupe assigns every purchase row
     # to the older canonical PDF, leaving only section-3 lines here. The canonical PDF
@@ -1006,26 +1003,8 @@ def reconcile_statement(
 
     parsed = sum_parsed_sections(rows, parse_clp, parse_usd, family)
 
-    # Legacy Santander PDFs can extract partially (pypdf drops sections) — those skip
-    # as incomplete_parse. BCI/Líder text is complete pdftotext output, so a low row
-    # count or a big operaciones gap there means DROPPED ROWS: never skip, always check
-    # (a 2-row loss on the Oct 2025 0101 statement sailed through these hatches).
-    if (
-        op_pdf is not None
-        and op_pdf > 100_000
-        and len(active_rows) < 20
-        and not bci
-    ):
-        return ReconcileResult(
-            source_pdf=source_pdf,
-            currency=currency,
-            ok=True,
-            skip_reason="incomplete_parse",
-            row_count=len(active_rows),
-            pdf_totals=pdf_totals,
-            parsed_sums=parsed,
-        )
-
+    # Every statement is checked whatever its row count, as the import's gate checks it: a
+    # partial extraction is what the checks exist to refuse.
     checks: List[ReconcileCheck] = []
     issue_codes: List[str] = []
 
@@ -1068,7 +1047,7 @@ def reconcile_statement(
     international = family == INTERNATIONAL
     santander_national = national and not bci
     ocr_flat = "\n" not in full.strip() and len(full) > 400
-    if bci and op_pdf is None:
+    if bci and op_pdf is None and active_rows:
         # BCI subtotal lines missing from the extracted text — cannot anchor the
         # operaciones sum, so fail loud instead of passing with zero checks.
         add_check("operaciones", None, parsed.get("parsed_operaciones"), required=True)
@@ -1086,7 +1065,7 @@ def reconcile_statement(
     # «PAGOS.FLOW.CL …» (2020-12 → 2023-09, `operaciones_shortfall`) and read seven lines of a
     # 2026-10 statement twice (`operaciones_excess`). An OCR'd scan (flat text, no line breaks) is
     # exempt — its known gaps are OCR's. Same rule as the import's `operaciones_lines`.
-    if national and op_pdf is not None and float(op_pdf) >= 0 and not ocr_flat:
+    if national and op_pdf is not None and not ocr_flat:
         parsed_op = float(parsed.get("parsed_operaciones") or 0) + float(
             parsed.get("parsed_operaciones_credits") or 0
         )
@@ -1280,9 +1259,18 @@ def reconcile_statement(
             issue_codes.append("monto_facturado")
 
     if not checks:
-        ok = True
-    else:
-        ok = all(c.ok for c in checks)
+        # Nothing printed to hold the lines to (the import's `no_header_totals`: imported and
+        # listed unverified); a statement with no rows and no printed total is an empty one.
+        return ReconcileResult(
+            source_pdf=source_pdf,
+            currency=currency,
+            ok=True,
+            skip_reason="no_header_totals" if active_rows else "zero_rows",
+            parsed_sums=parsed,
+            pdf_totals=pdf_totals,
+            row_count=len(active_rows),
+        )
+    ok = all(c.ok for c in checks)
 
     return ReconcileResult(
         source_pdf=source_pdf,
@@ -1321,12 +1309,16 @@ def reconcile_statement_or_withhold(
     *,
     issuer: str,
     layout_text: str = "",
+    parser: str = "",
 ) -> ReconcileResult:
     """`reconcile_statement` for one statement of a corpus run: a reconcile that raises on it (a row
     with no parser layout, an amount it cannot read) withholds that statement, the error as its
     problem, instead of ending the run for every other statement."""
     try:
-        return reconcile_statement(source_pdf, meta, rows, full, parse_clp, parse_usd, issuer=issuer, layout_text=layout_text)
+        return reconcile_statement(
+            source_pdf, meta, rows, full, parse_clp, parse_usd,
+            issuer=issuer, layout_text=layout_text, parser=parser,
+        )
     except Exception as e:  # noqa: BLE001 — the statement is withheld and the error reported, never swallowed
         return ReconcileResult(
             source_pdf=source_pdf,

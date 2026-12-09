@@ -57,6 +57,34 @@ class StatementIssuerTest(unittest.TestCase):
         self.assertEqual(mod.choose_parser(Path("/nonexistent.pdf"), reconcile.ISSUER_SANTANDER, page), "international_usd")
 
 
+class BciPagoRowTest(unittest.TestCase):
+    """A BCI PAGO row is a section-3 credit; any other place or sign is named (synthetic)."""
+
+    HEAD = ["2. PERIODO ACTUAL", "1. Total Operaciones  $ 10.000", "SANTIAGO CL 05/12/2036 TIENDA UNO (T) $ 10.000", "$ 10.000"]
+    SECTION3 = "3. Cargos / Comisiones, Impuestos / Abonos"
+    TAIL = ["Monto Total Facturado  $ 10.000"]
+
+    def _parse(self, lines):
+        return mod.parse_bci_lider_document("\n".join(lines))
+
+    def test_a_section_3_payment_is_a_negative_line(self) -> None:
+        rows = self._parse([*self.HEAD, self.SECTION3, "30/11/2036 PAGO $ -95.000", "$ -95.000", *self.TAIL])
+        pago = [r for r in rows if r["merchant"] == "PAGO"]
+        self.assertEqual([(r["layout"], r["amount_clp"]) for r in pago], [("bci_lider_cargos", -95000)])
+
+    def test_a_payment_whose_section_header_was_not_read_stops_the_parse(self) -> None:
+        with self.assertRaisesRegex(ValueError, "PAGO credit outside section 3"):
+            self._parse([*self.HEAD, "30/11/2036 PAGO $ -95.000", "$ -95.000", *self.TAIL])
+
+    def test_a_section_3_payment_that_is_no_credit_stops_the_parse(self) -> None:
+        with self.assertRaisesRegex(ValueError, "section-3 PAGO row that is no credit"):
+            self._parse([*self.HEAD, self.SECTION3, "30/11/2036 PAGO $ 95.000", *self.TAIL])
+
+    def test_a_payment_whose_amount_does_not_read_stops_the_parse(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no printed amount"):
+            self._parse([*self.HEAD, self.SECTION3, "30/11/2036 PAGO $ -95.00", *self.TAIL])
+
+
 class VerticalChunkRowTest(unittest.TestCase):
     """pdftotext's raw rendering: a chunk is a statement line only when it holds one printed
     line's two amounts and no page counter; any other chunk's row never survives the merge."""

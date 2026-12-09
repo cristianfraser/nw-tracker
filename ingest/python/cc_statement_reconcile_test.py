@@ -390,6 +390,78 @@ class Section4CuotasTest(unittest.TestCase):
         self.assertEqual(check.delta, 30000.0)
 
 
+class EveryStatementIsHeldToItsTotalsTest(unittest.TestCase):
+    """No row count, sign or empty reading turns the checks off (synthetic)."""
+
+    SOURCE = "2036-12-22 estado de cuenta tarjeta 4141.pdf"
+    USD_SOURCE = "2036-12-22 estado de cuenta tarjeta usd 4141.pdf"
+
+    def _reconcile(self, rows, full, *, issuer=mod.ISSUER_SANTANDER, source=None, parser="compact"):
+        return mod.reconcile_statement(
+            source or self.SOURCE, {"currency": "clp"}, rows, full, parse_clp, parse_usd,
+            issuer=issuer, layout_text=full, parser=parser,
+        )
+
+    def test_a_statement_with_no_rows_and_printed_operaciones_is_refused(self) -> None:
+        full = "1. TOTAL OPERACIONES                                       $ 150.000\nMONTO TOTAL FACTURADO A PAGAR                              $ 150.000"
+        result = self._reconcile([], full)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.skip_reason, "")
+        self.assertIn("operaciones_shortfall", result.issue_codes)
+
+    def test_a_bci_statement_with_no_rows_and_a_billed_total_is_refused(self) -> None:
+        result = self._reconcile([], BCI_RENDERING, issuer=mod.ISSUER_BCI, source="2036-08-26 eecc 4343.pdf")
+        self.assertFalse(result.ok)
+        self.assertIn("operaciones_shortfall", result.issue_codes)
+
+    def test_a_dollar_statement_with_no_rows_and_printed_compras_is_refused(self) -> None:
+        full = "TOTAL DE COMPRAS Y CARGOS US$ 120,50"
+        result = self._reconcile([], full, source=self.USD_SOURCE, parser="international_usd")
+        self.assertFalse(result.ok)
+        self.assertIn("operaciones", result.issue_codes)
+
+    def test_a_statement_with_no_rows_and_nothing_printed_is_empty(self) -> None:
+        result = self._reconcile([], "MONTO TOTAL FACTURADO A PAGAR                              $ 0")
+        self.assertTrue(result.ok)
+        self.assertEqual(result.skip_reason, "zero_rows")
+
+    def test_a_statement_with_no_rows_needs_its_parser(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no document family"):
+            self._reconcile([], "1. TOTAL OPERACIONES $ 150.000", parser="")
+
+    def test_a_short_reading_of_a_large_total_is_checked_whatever_its_row_count(self) -> None:
+        full = "1. TOTAL OPERACIONES                                       $ 250.000\nSANTIAGO        02/12/2036 TIENDA UNO                      $ 150.000"
+        result = self._reconcile([_row("TIENDA UNO", "150000", "wide_master_simple", key="a")], full)
+        self.assertFalse(result.ok)
+        self.assertIn("operaciones_shortfall", result.issue_codes)
+
+    def test_a_negative_total_operaciones_is_checked(self) -> None:
+        full = "1. TOTAL OPERACIONES                                       $ -5.000"
+        rows = [_row("TIENDA UNO", "10000", "wide_master_simple", key="a"), _row("DEVOLUCION TIENDA", "-15000", "wide_master_simple", key="b")]
+        self.assertTrue(self._reconcile(rows, full).ok)
+        self.assertFalse(self._reconcile(rows[1:], full).ok)
+
+    def test_negative_dollar_compras_are_passed_over_as_the_import_does(self) -> None:
+        full = "TOTAL DE COMPRAS Y CARGOS US$ -10,00\n1. TOTAL OPERACIONES 40,00"
+        totals = mod.extract_pdf_section_totals(full, mod.INTERNATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER)
+        self.assertLess(totals["pdf_compras_cargos"], 0)
+        rows = [_row("TIENDA DEMO", "15,00", "international_usd", currency="usd", key="a")]
+        result = self._reconcile(rows, full, source=self.USD_SOURCE)
+        self.assertEqual([c for c in result.checks if c.code == "operaciones"], [])
+
+    def test_a_statement_printing_no_total_is_the_imports_no_header_totals(self) -> None:
+        result = self._reconcile([_row("TIENDA UNO", "10000", "wide_master_simple", key="a")], "SANTIAGO 02/12/2036 TIENDA UNO $ 10.000")
+        self.assertTrue(result.ok)
+        self.assertEqual(result.skip_reason, "no_header_totals")
+        self.assertEqual(result.checks, [])
+
+    def test_a_dollar_statement_printing_no_total_is_the_imports_no_header_totals(self) -> None:
+        rows = [_row("TIENDA DEMO", "15,00", "international_usd", currency="usd", key="a")]
+        result = self._reconcile(rows, "10/06/36 TIENDA DEMO CIUDAD DEMO US 15,00", source=self.USD_SOURCE)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.skip_reason, "no_header_totals")
+
+
 class WithholdStatementsTest(unittest.TestCase):
     def test_a_withheld_statement_leaves_the_csv_and_the_manifest_the_others_stay(self) -> None:
         rows = [{"source_pdf": "a.pdf", "row_id": "1"}, {"source_pdf": "b.pdf", "row_id": "2"}, {"source_pdf": "c.pdf", "row_id": "3"}]

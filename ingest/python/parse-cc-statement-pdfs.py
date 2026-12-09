@@ -1433,9 +1433,11 @@ def _bci_row_from_charge_line(line: str, section: str) -> Optional[Dict[str, Any
         return None
     fecha, desc, amt_raw = m.group(1), m.group(2).strip(), m.group(3)
     amt = parse_clp_amount(amt_raw)
+    merchant = re.sub(r"\s+", " ", desc).strip()
+    if re.match(r"^PAGO\b", merchant, re.I) and amt is None:
+        raise ValueError(f"BCI statement: a PAGO row whose amount is no printed amount: {line.strip()!r}")
     if amt is None:
         return None
-    merchant = re.sub(r"\s+", " ", desc).strip()
     if not merchant:
         return None
     if re.match(r"^PAGO\b", merchant, re.I):
@@ -1443,8 +1445,15 @@ def _bci_row_from_charge_line(line: str, section: str) -> Optional[Dict[str, Any
         # only dated payment evidence BCI prints (the header abono is undated, and a month
         # can carry several payment legs, e.g. two Plaza Lyon batches). The daily owed walk
         # needs them as real negative lines; without them it climbs uncorrected until the
-        # next month-end anchor. Operaciones-section matches stay dropped (defensive).
-        if section != "cargos" or amt >= 0:
+        # next month-end anchor. A payment enters no printed identity, so a PAGO row the parser
+        # cannot place is a named failure, never dropped: a credit outside section 3 (its header
+        # was not read) or a section-3 PAGO that is no credit. A positive «PAGO …» charge in the
+        # operaciones stays out of the rows, and the operaciones check names the gap.
+        if section != "cargos" and amt < 0:
+            raise ValueError(f"BCI statement: a PAGO credit outside section 3: {line.strip()!r}")
+        if section == "cargos" and amt >= 0:
+            raise ValueError(f"BCI statement: a section-3 PAGO row that is no credit: {line.strip()!r}")
+        if section != "cargos":
             return None
     layout = (
         "bci_lider_cargos"
@@ -3456,6 +3465,9 @@ def acceptable_zero_row_pdf(
         rec = reconcile_by_source.get(source_pdf or "")
         if rec and rec.ok and rec.skip_reason in _ACCEPTABLE_ZERO_ROW_SKIP:
             return True
+        if rec and rec.withheld:
+            # Refused by its printed totals: withheld and reported, failing only itself.
+            return True
     return is_zero_activity_statement_meta(ctx.get("meta") or {})
 
 
@@ -3722,6 +3734,7 @@ def main() -> int:
                 parse_usd_amount,
                 issuer=issuer,
                 layout_text=layout_text,
+                parser=str(ctx.get("parser") or ""),
             )
             reconcile_results.append(result)
             if result.skip_reason == "reconcile_error":
@@ -3730,7 +3743,7 @@ def main() -> int:
             elif (
                 reconcile_statement_required(pdf_name, issuer)
                 and result.skip_reason
-                not in ("zero_rows", "incomplete_parse", "duplicate_statement")
+                not in ("zero_rows", "duplicate_statement")
                 and not result.ok
             ):
                 reconcile_fail_count += 1

@@ -55,6 +55,11 @@ class BukLayoutTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "líquido"):
             mod.parse_buk(BUK_TEXT.replace("$ 1.793.000", "$ 1.793.001"), "2030-09")
 
+    def test_a_uf_that_is_no_amount_fails_naming_it(self) -> None:
+        for bad in ("1.2.3", "1.2,3", "4,0,5"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "payslip UF: not an amount"):
+                mod.parse_buk(BUK_TEXT.replace("UF: $ 40.000,50", f"UF: $ {bad}"), "2030-09")
+
 
 def lines_of(text: str, fmt: str, parsed: dict) -> list:
     return [(l["side"], l["section"], l["label"], l["amount"]) for l in mod.extract_payslip_lines(text, fmt, parsed)]

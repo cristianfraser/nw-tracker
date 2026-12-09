@@ -238,6 +238,55 @@ class ReparseTest(unittest.TestCase):
         self.assertIn("scan.pdf", last)
 
 
+class WithheldStatementRunTest(unittest.TestCase):
+    """A corpus run holds every new reading to its printed totals: a reading with no rows or too few
+    is withheld, left out of the manifest, and the run goes on (synthetic)."""
+
+    TEXT = "2. PERIODO ACTUAL\n1. TOTAL OPERACIONES $ 250.000\nSANTIAGO 05/01/2031 TIENDA UNO $ 150.000"
+    META = {"statement_date": "20/01/2031", "card_last4": "4141", "period_from": "21/12/2030", "period_to": "20/01/2031"}
+    LINE = {"merchant": "TIENDA UNO", "amount_clp": 150000, "fecha": "05/01/2031", "layout": "wide_master_simple",
+            "description_raw": "SANTIAGO 05/01/2031 TIENDA UNO $ 150.000"}
+
+    def setUp(self) -> None:
+        self._work = tempfile.TemporaryDirectory()
+        self.root = Path(self._work.name)
+        self.pdfs = self.root / "statements"
+        (self.pdfs / "4141" / "clp").mkdir(parents=True)
+        self.empty = self.pdfs / "4141" / "clp" / "2031-01-20 estado de cuenta tarjeta 4141.pdf"
+        self.short = self.pdfs / "4141" / "clp" / "2031-02-20 estado de cuenta tarjeta 4141.pdf"
+        for pdf in (self.empty, self.short):
+            pdf.write_bytes(os.urandom(32))
+        self.saved = {k: getattr(mod, k) for k in ("parse_one_pdf", "is_readable_cc_statement_text", "peek_pdf_text", "CFRASER_DIR")}
+
+    def tearDown(self) -> None:
+        for k, v in self.saved.items():
+            setattr(mod, k, v)
+        for name in ("accepted.json", "parse-manifest.json"):
+            (CACHE_DIR / name).unlink(missing_ok=True)
+        self._work.cleanup()
+
+    def _fake_parse(self, card_group: str, pdf: Path, *, cc_root: Any = None) -> Any:
+        meta = {**self.META, "statement_date": "20/02/2031", "period_to": "20/02/2031"} if pdf == self.short else self.META
+        parsed = [self.LINE] if pdf == self.short else []
+        source = f"{pdf.stem} read.pdf"
+        rows = mod.rows_from_parse_payload(effective_group="A", source_pdf=source, meta=meta, parsed=parsed)
+        return rows, {"parser": "compact", "pdf_path": str(pdf), "source_pdf": source, "meta": meta, "parsed": parsed,
+                      "full": self.TEXT, "layout": self.TEXT, "issuer": mod.ISSUER_SANTANDER}
+
+    def test_no_rows_or_a_short_reading_under_a_printed_total_is_withheld(self) -> None:
+        mod.parse_one_pdf = self._fake_parse
+        mod.is_readable_cc_statement_text = lambda _t: True
+        mod.peek_pdf_text = lambda _p: self.TEXT
+        mod.CFRASER_DIR = self.root
+        with mock.patch.dict(os.environ, {"CFRASER_PDFS_DIR": str(self.pdfs)}), mock.patch.object(sys, "argv", ["parse"]):
+            self.assertEqual(mod.main(), 0)
+        results = [json.loads(l) for l in (self.root / "cc-statements-parse-reconciliation.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(sorted((r["source_pdf"], r["withheld"]) for r in results), [
+            (f"{self.empty.stem} read.pdf", True), (f"{self.short.stem} read.pdf", True),
+        ])
+        self.assertEqual(json.loads((CACHE_DIR / "parse-manifest.json").read_text(encoding="utf-8"))["entries"], [])
+
+
 class BootstrapTest(unittest.TestCase):
     def test_bootstrap_accepts_each_entry_at_its_own_version_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

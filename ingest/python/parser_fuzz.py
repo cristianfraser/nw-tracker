@@ -10,6 +10,9 @@ parser the way the pipeline does. The outcome must be one of:
               which `main()` of the card parser runs AFTERWARDS, not the parser itself) fails
   reconciles  accepted and every check the statement's own printed totals allow passed
   empty_ok    nothing left to read (no data line survived the mutation) and nothing returned
+  no_total    (credit cards) the text prints no total the import's gate holds lines to (its
+              `no_header_totals`: imported and listed unverified), by this file's own reading of
+              the mutated text; a short reading of such a text cannot be told and is counted here
 
 Anything else is WRONG: an unrelated exception (IndexError, int('') …), a hang, a statement accepted
 with fewer rows than the text has data lines (`short`), or one accepted with no check that compared
@@ -72,7 +75,7 @@ def _on_alarm(_signum, _frame) -> None:
 
 @dataclass
 class Outcome:
-    status: str  # named | rejected | reconciles | empty_ok | WRONG
+    status: str  # named | rejected | reconciles | empty_ok | no_total | WRONG
     kind: str = ""  # WRONG: unrelated:<Exc> | hang | short:<status> | unverified:<reason>
     key: Tuple[str, ...] = ()
     where: str = ""  # innermost ingest/python frame: file:line
@@ -323,6 +326,8 @@ class Spec:
     expected_rows: Callable[[Dict[str, List[str]]], int]
     header_re: "re.Pattern[str]"
     totals_re: "re.Pattern[str]"
+    # Card statements: True when the mutated text prints no total the gate holds the lines to.
+    prints_no_total: Optional[Callable[[Dict[str, List[str]]], bool]] = None
 
 
 def execute(spec: Spec, texts: Dict[str, List[str]], timeout: float) -> Outcome:
@@ -345,6 +350,12 @@ def execute(spec: Spec, texts: Dict[str, List[str]], timeout: float) -> Outcome:
     out = Outcome(result.status if not result.status.startswith("unverified") else "WRONG", detail=result.detail, rows=result.rows, expected=expected)
     if result.status in ("named", "rejected"):
         return out
+    if result.status in ("unverified:no_header_totals", "unverified:zero_rows") and not (
+        result.status == "unverified:zero_rows" and expected == 0
+    ):
+        if spec.prints_no_total is not None and spec.prints_no_total(texts):
+            out.status = "no_total"
+            return out
     if result.status == "reconciles" and result.rows >= expected:
         return out
     if result.status.startswith(("reconciles", "unverified")) and result.rows < expected:
@@ -421,7 +432,7 @@ def run_cc(card_group: str, source_pdf: str, full: str, layout: str) -> Result:
         r["is_duplicate_across_statements"] = "false"
     res = rec.reconcile_statement(
         ctx["source_pdf"], ctx["meta"], rows, ctx["full"], cc.parse_clp_amount, cc.parse_usd_amount,
-        issuer=ctx["issuer"], layout_text=ctx["layout"],
+        issuer=ctx["issuer"], layout_text=ctx["layout"], parser=ctx["parser"],
     )
     if res.skip_reason:
         return Result(f"unverified:{res.skip_reason}", len(rows), res.mismatch_summary())
@@ -493,9 +504,18 @@ RE_SN_CUOTA = re.compile(r"^\s*\d{2}/\d{2}/\d{4}\s+\S.*\d+ CUOTAS .*\$\s*[\d.]+\
 
 
 def expected_santander_national(t: Dict[str, List[str]]) -> int:
-    # Purchase and section-3 lines the text still prints; the first 21 of them keep the
-    # `incomplete_parse` hatch (fewer than 20 rows) closed in the unmutated statement.
+    # Purchase and section-3 lines the text still prints.
     return sum(1 for l in t["text"] if RE_SN_DATA.match(l) or RE_SN_CUOTA.match(l)) - sum(1 for l in t["text"] if "MONTO CANCELADO" in l)
+
+
+RE_SN_PRINTED_TOTAL = re.compile(
+    r"TOTAL OPERACIONES.*\$\s*-?\d|MONTO TOTAL FACTURADO.*\$\s*[1-9]|COMPRAS EN CUOTAS EN EL PERIODO.*\$\s*-?\d"
+)
+
+
+def santander_national_prints_no_total(t: Dict[str, List[str]]) -> bool:
+    """No TOTAL OPERACIONES (any sign), positive MONTO TOTAL FACTURADO or section-4 total."""
+    return not any(RE_SN_PRINTED_TOTAL.search(l) for l in t["text"])
 
 
 # --- BCI / Lider (one pdftotext rendering) -----------------------------------------------------
@@ -543,6 +563,14 @@ def run_bci(t: Dict[str, str]) -> Result:
 RE_BCI_DATA = re.compile(r"^\s*[A-Z]+ CL \d{2}/\d{2}/\d{4} \S.*\$\s*-?[\d.]+\s*$|^\s*\d{2}/\d{2}/\d{4} PAGO\s.*\$\s*-[\d.]+\s*$")
 
 
+RE_BCI_PRINTED_TOTAL = re.compile(r"Total Operaciones.*\$\s*-?\d|Monto Total Facturado.*\$\s*[1-9]", re.I)
+
+
+def bci_prints_no_total(t: Dict[str, List[str]]) -> bool:
+    """No operaciones header with an amount and no positive Monto Total Facturado."""
+    return not any(RE_BCI_PRINTED_TOTAL.search(l) for l in t["text"])
+
+
 def expected_bci(t: Dict[str, List[str]]) -> int:
     return sum(1 for l in t["text"] if RE_BCI_DATA.match(l))
 
@@ -580,6 +608,35 @@ def run_santander_international(t: Dict[str, str]) -> Result:
 
 RE_INTL_LAYOUT_DATA = re.compile(r"^\s+\d{2}/\d{2}/\d{2}\s+\S.*\s\d+,\d{2}\s+\d+,\d{2}\s*$")
 RE_INTL_VERTICAL_DATE = re.compile(r"^\d{2}/\d{2}/\d{2}$")
+
+
+def _intl_total_operaciones(lines: List[str]) -> Optional[str]:
+    """The rendering's last «1. TOTAL OPERACIONES» figure, inline or on the next line."""
+    found = None
+    for i, l in enumerate(lines):
+        if "TOTAL OPERACIONES" not in l:
+            continue
+        m = re.search(r"TOTAL OPERACIONES\s+(-?\d+,\d{2})\s*$", l)
+        if m:
+            found = m.group(1)
+        elif i + 1 < len(lines) and re.match(r"^\s*-?\d+,\d{2}\s*$", lines[i + 1]):
+            found = lines[i + 1].strip()
+    return found
+
+
+def santander_international_prints_no_total(t: Dict[str, List[str]]) -> bool:
+    """Compras printed below zero (the import's compras check needs compras > 0), or no compras in
+    either rendering and the TOTAL OPERACIONES read (the layout rendering's, which follows the
+    vertical one in the text the totals are read from) absent or below zero: the import's checks
+    hold the lines to neither."""
+    for lines in t.values():
+        if any(re.search(r"TOTAL DE COMPRAS Y CARGOS US\$\s*\d", l) for l in lines):
+            return False
+    for lines in t.values():
+        if any(re.search(r"TOTAL DE COMPRAS Y CARGOS US\$\s*-\s*\d", l) for l in lines):
+            return True
+    op = _intl_total_operaciones(t["layout"]) or _intl_total_operaciones(t["vertical"])
+    return op is None or op.startswith("-")
 
 
 def expected_santander_international(t: Dict[str, List[str]]) -> int:
@@ -828,18 +885,21 @@ SPECS: Dict[str, Spec] = {
     "cc_santander_national": Spec(
         "cc_santander_national", "parse_one_pdf (parse_clp_document: compact + wide, payment filter, origin totals)",
         "cc_statement_reconcile.reconcile_statement — run by main() after parse_one_pdf, NOT by the parser",
-        gen_santander_national, run_santander_national, expected_santander_national, SN_HEADER, SN_TOTALS),
+        gen_santander_national, run_santander_national, expected_santander_national, SN_HEADER, SN_TOTALS,
+        santander_national_prints_no_total),
     "cc_santander_international": Spec(
         "cc_santander_international", "parse_one_pdf (parse_international_usd_document + extract_meta_international)",
         "cc_statement_reconcile.reconcile_statement — run by main() afterwards, NOT by the parser",
         gen_santander_international, run_santander_international, expected_santander_international,
-        re.compile(r"1\. TOTAL OPERACIONES|PERIODO FACTURADO|ESTADO DE CUENTA"), re.compile(r"TOTAL DE COMPRAS|MONTO US\$|TOTAL OPERACIONES")),
+        re.compile(r"1\. TOTAL OPERACIONES|PERIODO FACTURADO|ESTADO DE CUENTA"), re.compile(r"TOTAL DE COMPRAS|MONTO US\$|TOTAL OPERACIONES"),
+        santander_international_prints_no_total),
     "cc_bci": Spec(
         "cc_bci", "parse_one_pdf (parse_bci_lider_document)",
         "cc_statement_reconcile.reconcile_statement (BCI: operaciones subtotal hard anchor) — run by main() afterwards",
         gen_bci, run_bci, expected_bci,
         re.compile(r"PERIODO ACTUAL|Total Operaciones|Cargos / Comisiones|LIDER|OTROS COMERCIOS|PERIODO FACTURADO"),
-        re.compile(r"Monto Total Facturado|^\s*\$\s*-?[\d.]+\s*$|Total Operaciones")),
+        re.compile(r"Monto Total Facturado|^\s*\$\s*-?[\d.]+\s*$|Total Operaciones"),
+        bci_prints_no_total),
     "checking_cartola": Spec(
         "checking_cartola", "parse_cartola_text (+ checking_table_rows on the word grid)",
         "finalize_checking_cartola -> reconcile_cartola_movements — run by the parser itself",
@@ -911,7 +971,7 @@ def fuzz_parser(spec: Spec, seed: int, iterations: int, timeout: float) -> Tuple
     out = execute(spec, base, timeout)
     if out.status != "reconciles" or out.rows == 0 or out.rows < out.expected:
         raise SystemExit(f"baseline of {spec.name} is not a clean reconcile: {out}")
-    counts = {"named": 0, "rejected": 0, "reconciles": 0, "empty_ok": 0, "WRONG": 0}
+    counts = {"named": 0, "rejected": 0, "reconciles": 0, "empty_ok": 0, "no_total": 0, "WRONG": 0}
     wrong: Dict[Tuple[str, ...], Dict[str, Any]] = {}
     rng = random.Random(f"{seed}:{spec.name}")
     for _ in range(iterations):
