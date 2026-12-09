@@ -8,7 +8,7 @@ const day = z.iso.date();
  * The stores whose mails the app reads for deliveries (docs/deliveries-plan.md §1.2). A slug, never
  * a printed name; the server names it for the calendar.
  */
-export const PURCHASE_STORES = ["micoca_cola", "apple_store", "eden"] as const;
+export const PURCHASE_STORES = ["micoca_cola", "apple_store", "eden", "mercadolibre"] as const;
 export type PurchaseStore = (typeof PURCHASE_STORES)[number];
 
 /**

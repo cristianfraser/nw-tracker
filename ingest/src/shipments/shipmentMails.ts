@@ -22,8 +22,15 @@
  *   (`eden@emeraldfulfillment.com`) — «A shipment from order <n> is on the way» / «… has been
  *   delivered» print «<carrier> tracking number: <n>» and «Items in this shipment … × q». No mail
  *   states a delivery day.
+ * - **Mercado Libre** (`mercadolibre.cl` / `.com`, three senders): «Compraste <product>» (the order,
+ *   sent when it is placed), «Tu compra está en camino», «Ya puedes retirar tu compra en <point>» and
+ *   «Recibiste / Llegó tu compra, ¡que la disfrutes!». The mails print no order number: the purchase
+ *   id is only in their links (`my_purchases/<id>`, `purchaseId=<id>`), and it is the order. One
+ *   shipment per purchase: a purchase from several sellers comes as several packages, each with its
+ *   own delivered mail, but the order mail names none of them, so the first delivered mail closes it.
  */
 import {
+  addDaysIso,
   calendarDateIso,
   monthFromSpanishName,
   readDeliveryDate,
@@ -41,6 +48,8 @@ export type ShipmentMailSource = {
   from: string;
   wantSubject: (subject: string) => boolean;
   decode: (mail: ArchivedMail) => PurchaseShipmentsPayload | null;
+  /** Links the decoder reads (`ArchivedMail.links`), when the body's text does not say what it needs. */
+  link?: (href: string) => boolean;
 };
 
 function fail(mail: ArchivedMail, what: string): never {
@@ -359,6 +368,102 @@ export function decodeEmeraldEdenShipment(mail: ArchivedMail): PurchaseShipments
   return edenPayload(mail, ref, null, items, tracking?.[1]!.trim() ?? null, tracking?.[2] ?? null, delivered ? "delivered" : "shipped");
 }
 
+// ─── Mercado Libre ───────────────────────────────────────────────────────────
+
+const ML_ORDER_SUBJECT = /^Compraste (?:\d+ unidades de )?(.+)$/i;
+const ML_SHIPPED_SUBJECT = /^Tu compra est[aá] en camino\b/i;
+const ML_PICKUP_SUBJECT = /^Ya puedes retirar tu compra\b/i;
+const ML_DELIVERED_SUBJECT = /^(?:Recibiste|Lleg[oó]) tu compra, ¡que la disfrutes!/i;
+/** The links that name the purchase. */
+const ML_PURCHASE_LINK = /\/my_purchases\/(\d{10,})(?:[/?#]|$)|[?&]purchaseId=(\d{10,})(?:&|$)/;
+
+/** The one purchase the mail's links name. */
+function mercadoLibrePurchase(mail: ArchivedMail): string {
+  if (!mail.links) fail(mail, "archived without its links");
+  const ids = new Set(mail.links.map((l) => ML_PURCHASE_LINK.exec(l)).flatMap((m) => (m ? [m[1] ?? m[2]!] : [])));
+  if (ids.size !== 1) fail(mail, ids.size === 0 ? "no purchase id in its links" : `several purchase ids in its links: ${[...ids].join(", ")}`);
+  return [...ids][0]!;
+}
+
+/** A Spanish «26 de junio» with the weekday printed before it. */
+function mlYearless(mail: ArchivedMail, weekday: string | null, day: string, month: string): YearlessDate {
+  const m = monthFromSpanishName(month);
+  const w = weekday == null ? null : weekdayFromSpanishName(weekday);
+  if (m == null || (weekday != null && w == null)) fail(mail, `delivery day «${weekday ?? ""} ${day} de ${month}» does not read`);
+  return { day: Number(day), month: m, weekday: w };
+}
+
+/**
+ * The day the mail says the purchase arrives: «Llega hoy», «Llega mañana», «Llega el lunes», «Llega
+ * entre el 27 y 28 de febrero», «Tu compra llega a <point> el viernes 26 de junio»; null when it says
+ * it will tell later («Te avisaremos cuando…»). The preheader repeats the phrase: two different
+ * phrasings throw. Mojibake (an accent read as «�») is tolerated where an accent can stand.
+ */
+function mercadoLibreArrival(mail: ArchivedMail): DeliveryDate | null {
+  const day = mailDay(mail);
+  const t = mail.text;
+  const read = new Map<string, DeliveryDate>();
+  for (const m of t.matchAll(/\bLlega (hoy|ma.ana)\b/gi)) read.set(m[0].toLowerCase(), oneDay(/hoy/i.test(m[1]!) ? day : addDaysIso(day, 1)));
+  for (const m of t.matchAll(/\bLlega el (\p{L}+)\b(?! \d)/giu)) {
+    const w = weekdayFromSpanishName(m[1]!);
+    if (w == null) fail(mail, `«${m[0]}» does not read`);
+    read.set(m[0].toLowerCase(), readDeliveryDate({ kind: "weekday", weekday: w }, day));
+  }
+  for (const m of t.matchAll(/\bLlega entre el (\d{1,2}) y (?:el )?(\d{1,2}) de (\p{L}+)/giu)) {
+    read.set(m[0].toLowerCase(), readDeliveryDate({ kind: "range", from: mlYearless(mail, null, m[1]!, m[3]!), to: mlYearless(mail, null, m[2]!, m[3]!) }, day));
+  }
+  for (const m of t.matchAll(/\bTu compra llega a .{1,120}? el (\p{L}+) (\d{1,2}) de (\p{L}+)/giu)) {
+    read.set(`a ${m[1]} ${m[2]} ${m[3]}`.toLowerCase(), readDeliveryDate({ kind: "yearless", date: mlYearless(mail, m[1]!, m[2]!, m[3]!) }, day));
+  }
+  const dates = [...new Map([...read.values()].map((d) => [`${d.from}|${d.to}|${d.precision}`, d])).values()];
+  if (dates.length > 1) fail(mail, `several arrival days: ${[...read.keys()].join(" / ")}`);
+  if (dates.length === 1) return dates[0]!;
+  if (/Te avisaremos (?:cuando|en cuanto)/i.test(t)) return null;
+  fail(mail, "no arrival day and no «Te avisaremos»");
+}
+
+/** What the mail says is in the package, for humans (the titles come cut, «…»). */
+function mercadoLibreLabel(mail: ArchivedMail, subject: string): string {
+  const order = ML_ORDER_SUBJECT.exec(subject);
+  const t = mail.text;
+  const printed =
+    order?.[1] ??
+    /(?:¡En camino!|\bEn camino) (.+?) (?:Llega\b|Tu compra llega\b)/.exec(t)?.[1] ??
+    /\bLleg. (.+?) Retira tu compra\b/.exec(t)?.[1] ??
+    /\bRecibiste (.+?)\. Entregamos\b/.exec(t)?.[1] ??
+    /\bYa tienes tus? (.+?) Lleg. tu compra\b/.exec(t)?.[1];
+  if (!printed) fail(mail, "no product named");
+  return printed.trim().slice(0, 200);
+}
+
+/**
+ * Mercado Libre's order and shipping mails (store `mercadolibre`). The order mail is sent when the
+ * purchase is placed, so its day is the order's. «…palabra clave» (a code for the courier) and any
+ * other subject are null.
+ */
+export function decodeMercadoLibreShipment(mail: ArchivedMail): PurchaseShipmentsPayload | null {
+  const subject = subjectOf(mail);
+  const order = ML_ORDER_SUBJECT.test(subject);
+  const shipped = ML_SHIPPED_SUBJECT.test(subject);
+  const pickup = ML_PICKUP_SUBJECT.test(subject);
+  const delivered = ML_DELIVERED_SUBJECT.test(subject);
+  if (!order && !shipped && !pickup && !delivered) return null;
+  const purchase = mercadoLibrePurchase(mail);
+  // At the pickup point: waiting there from today. Delivered: the mail's «Entregamos el 6 de
+  // noviembre» is not read as a date (a mail after midnight would land it a year ahead).
+  const date = order || shipped ? mercadoLibreArrival(mail) : pickup ? oneDay(mailDay(mail)) : null;
+  return {
+    store: "mercadolibre",
+    source: "store_mail",
+    order_ref: purchase,
+    order_key: purchase,
+    ordered_on: order ? mailDay(mail) : null,
+    sent_at_chile: mail.sent_at_chile,
+    shipments: [{ shipment_ref: "1", label: mercadoLibreLabel(mail, subject), date, carrier: null, carrier_printed: null, tracking_ref: null }],
+    status: delivered ? "delivered" : order ? null : "shipped",
+  };
+}
+
 export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
   { slug: "micoca_cola", from: "contacto@micoca-cola.cl", wantSubject: (s) => MICOCA_ORDER_SUBJECT.test(s.replace(/\s+/g, " ")), decode: decodeMiCocaColaShipment },
   {
@@ -384,5 +489,12 @@ export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
     from: "eden@emeraldfulfillment.com",
     wantSubject: (s) => EDEN_SHIPMENT_SUBJECT.test(s.replace(/\s+/g, " ").trim()),
     decode: decodeEmeraldEdenShipment,
+  },
+  {
+    slug: "mercadolibre",
+    from: "mercadolibre",
+    wantSubject: (s) => [ML_ORDER_SUBJECT, ML_SHIPPED_SUBJECT, ML_PICKUP_SUBJECT, ML_DELIVERED_SUBJECT].some((re) => re.test(s.replace(/\s+/g, " ").trim())),
+    decode: decodeMercadoLibreShipment,
+    link: (href) => ML_PURCHASE_LINK.test(href),
   },
 ];

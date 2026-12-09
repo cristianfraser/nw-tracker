@@ -5,6 +5,7 @@ import {
   decodeAppleStoreShipment,
   decodeDispatchTrackShipment,
   decodeEmeraldEdenShipment,
+  decodeMercadoLibreShipment,
   decodeMiCocaColaShipment,
   decodeSandbagEdenShipment,
 } from "./shipmentMails.js";
@@ -235,5 +236,68 @@ describe("EDEN's mails (Sandbag shop, Emerald Fulfillment)", () => {
     expect(valid(decodeEmeraldEdenShipment(delivered))).toMatchObject({ status: "delivered", shipments: [{ tracking_ref: "9990000001" }] });
     expect(() => decodeEmeraldEdenShipment(mail(onTheWay.subject, onTheWay.text.replace("Order EDEN0002", "Order EDEN0003")))).toThrow(/another order/);
     expect(decodeEmeraldEdenShipment(mail("An update on your Pre-Order.", "Pre-order news"))).toBeNull();
+  });
+});
+
+describe("Mercado Libre's order and shipping mails", () => {
+  const PURCHASE = "9990000000000001";
+  /** A mail with its kept links (the purchase id lives only there). */
+  const ml = (subject: string, text: string, sent: string, links = [`https://myaccount.mercadolibre.cl/my_purchases/${PURCHASE}/status`]): ArchivedMail => ({
+    ...mail(subject, text, sent),
+    links,
+  });
+  const only = (p: ReturnType<typeof decodeMercadoLibreShipment>) => valid(p).shipments[0]!;
+
+  it("an order mail is the order, placed on the mail's day, with the weekday it arrives", () => {
+    // 2096-10-25 is a Thursday: «el lunes» is the 29th.
+    const p = valid(
+      decodeMercadoLibreShipment(
+        ml("Compraste Lámpara Sintética De Escritorio", "Compraste Lámpara Sintética De Escritorio Llega el lunes Persona Compraste Lámpara Sintética De Escritorio Llega el lunes Resumen de tu compra", "2096-10-25 17:28")
+      )
+    );
+    expect(p).toMatchObject({ store: "mercadolibre", source: "store_mail", order_ref: PURCHASE, order_key: PURCHASE, ordered_on: "2096-10-25", status: null });
+    expect(p.shipments).toEqual([
+      { shipment_ref: "1", label: "Lámpara Sintética De Escritorio", date: { from: "2096-10-29", to: "2096-10-29", precision: "weekday" }, carrier: null, carrier_printed: null, tracking_ref: null },
+    ]);
+  });
+
+  it("«hoy» and «mañana» are days; «Te avisaremos» is no date yet; «N unidades de» is not the product", () => {
+    expect(only(decodeMercadoLibreShipment(ml("Compraste Cosa Uno", "Compraste Cosa Uno Llega mañana Resumen", "2096-10-25 15:03"))).date).toEqual({ from: "2096-10-26", to: "2096-10-26", precision: "day" });
+    expect(only(decodeMercadoLibreShipment(ml("Compraste Cosa Uno", "Compraste Cosa Uno Llega hoy Resumen", "2096-10-25 08:03"))).date).toEqual({ from: "2096-10-25", to: "2096-10-25", precision: "day" });
+    const later = only(decodeMercadoLibreShipment(ml("Compraste 4 unidades de Cosa Dos", "Compraste 2 productos Te avisaremos cuando estén en camino Resumen", "2096-10-25 08:03")));
+    expect(later).toMatchObject({ label: "Cosa Dos", date: null });
+  });
+
+  it("«en camino» is shipped: a range in one month, or a pickup point's printed day", () => {
+    const range = valid(decodeMercadoLibreShipment(ml("Tu compra está en camino", "Llega entre el 27 y 28 de febrero Persona En camino Kit Sintético Llega entre el 27 y 28 de febrero El día de la entrega te avisaremos", "2096-02-25 10:00")));
+    expect(range.status).toBe("shipped");
+    expect(range.ordered_on).toBeNull();
+    expect(range.shipments[0]).toMatchObject({ label: "Kit Sintético", date: { from: "2096-02-27", to: "2096-02-28", precision: "range" } });
+    const pickup = only(
+      decodeMercadoLibreShipment(ml("Tu compra está en camino", "Llega hoy Persona En camino Consola Sintética... Tu compra llega a Punto Uno Av. Dos el martes 26 de junio Te avisaremos en cuanto llegue", "2096-06-26 02:57"))
+    );
+    expect(pickup.date).toEqual({ from: "2096-06-26", to: "2096-06-26", precision: "day" });
+  });
+
+  it("«Ya puedes retirar» waits at the point from today; a delivered mail closes it, its printed day left aside", () => {
+    const ready = valid(decodeMercadoLibreShipment(ml("Ya puedes retirar tu compra en Punto Uno", "Consola Sintética Persona Llegó Consola Sintética Retira tu compra en Punto Uno hasta el martes 3 de julio", "2096-06-26 05:38")));
+    expect(ready).toMatchObject({ status: "shipped", shipments: [{ label: "Consola Sintética", date: { from: "2096-06-26", to: "2096-06-26", precision: "day" } }] });
+    const delivered = valid(
+      decodeMercadoLibreShipment(
+        ml("Llegó tu compra, ¡que la disfrutes!", "Cosa Uno Entregado Llegó tu compra, ¡que la disfrutes! Recibiste Cosa Uno. Entregamos el 26 de octubre a las 19:46 hs.", "2096-10-26 19:47", [
+          `https://www.mercadolibre.cl/x?packId=9990000000000003&orderId=9990000000000004&purchaseId=${PURCHASE}`,
+        ])
+      )
+    );
+    expect(delivered).toMatchObject({ order_key: PURCHASE, status: "delivered", shipments: [{ shipment_ref: "1", label: "Cosa Uno", date: null }] });
+  });
+
+  it("throws without one purchase id, or on two arrival days; other subjects are null", () => {
+    expect(() => decodeMercadoLibreShipment(ml("Compraste Cosa", "Compraste Cosa Llega hoy", "2096-10-25 08:00", []))).toThrow("no purchase id");
+    expect(() =>
+      decodeMercadoLibreShipment(ml("Compraste Cosa", "Compraste Cosa Llega hoy", "2096-10-25 08:00", ["https://x/my_purchases/9990000000000001/status", "https://x/my_purchases/9990000000000002/status"]))
+    ).toThrow("several purchase ids");
+    expect(() => decodeMercadoLibreShipment(ml("Compraste Cosa", "Llega hoy Compraste Cosa Llega mañana", "2096-10-25 08:00"))).toThrow("several arrival days");
+    expect(decodeMercadoLibreShipment(ml("Tienes que recibir tu compra con palabra clave", "Dale la palabra clave al transportista", "2096-10-25 08:00"))).toBeNull();
   });
 });

@@ -184,3 +184,17 @@ export function decodedBodyText(source: Buffer): string {
   return mimeBodyToText(entityText(source.toString("latin1")), 8000).replace(/\s+/g, " ").trim();
 }
 
+
+/**
+ * The links of a mail's body (`href` values of its HTML part, else of its text, quoted or not),
+ * quoted-printable and `&amp;` decoded, in order, each once.
+ */
+export function decodedBodyLinks(source: Buffer): string[] {
+  let body = entityText(source.toString("latin1"));
+  if (/=[0-9A-F]{2}/i.test(body) || /=\r?\n/.test(body)) {
+    body = body.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  }
+  // Quoted or not (some templates print «href=https://…»).
+  const links = [...body.matchAll(/href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi)].map((m) => (m[1] ?? m[2] ?? m[3]!).replace(/&amp;/g, "&").trim());
+  return [...new Set(links)];
+}

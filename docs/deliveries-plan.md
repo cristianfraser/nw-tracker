@@ -214,7 +214,7 @@ CREATE TABLE shipment_date_readings (
 | --- | --- |
 | **D1** | Tables + `purchase.shipments` kind + miCoca-Cola (confirmation's «Fecha de entrega», DispatchTrack «hoy» and «entregamos»). The calendar event kind and page rendering. By-hand date / delivered / cancel. |
 | **D2** | Apple: «Envío N … Entrega» per shipment, the shipping mail's carrier and number; the DHL Supply Chain Chile reader and the hourly `track:shipments` step. |
-| **D3** | MercadoLibre: weekday and range readings, «Llegó tu compra». |
+| **D3** | MercadoLibre: weekday and range readings, «Llegó tu compra». Built 2026-12-08 (store `mercadolibre`, migration 426): «Compraste», «en camino», «Ya puedes retirar», «Recibiste / Llegó tu compra»; the purchase id is only in the mails' links (the archive keeps the links a source asks for, `ArchiveSpec.link`); one shipment per purchase, closed by its first delivered mail (a purchase from several sellers is several packages the order mail does not name). The pickup point's «código de seguimiento» is not sent as a tracking number. |
 | **D4** | Amazon: per-item «Arriving» days as shipments, shipment mails' status. |
 | **D5** | AliExpress: orders from one checkout, «Paquete» status mails; packages mapped to orders where the mail says so. |
 | **D2b** | EDEN, both senders (built 2026-12-08, store `eden`, migration 425): undated until a carrier or a person dates it; the printed carriers (Renewal Logistics, DHL Express) have no reader, so a number raises «Which carrier is this?». |

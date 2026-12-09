@@ -21,7 +21,7 @@ import path from "node:path";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 
 /** The part of an archived mail the cache looks at (the rest is stored as is; `mailFetcher.ts` types it). */
-type CachedMail = { attachments?: { filename: string; file: string; text: string }[] };
+type CachedMail = { attachments?: { filename: string; file: string; text: string }[]; links?: string[] };
 
 export const MAIL_CACHE_KEEP_DAYS = 120;
 
@@ -54,8 +54,11 @@ export class MailCache {
     return path.join(this.dir, `${createHash("sha1").update(id).digest("hex")}.json`);
   }
 
-  /** The cached mail, marked as seen now; null when there is none (or its attachment file is gone). */
-  read<T extends CachedMail>(id: string, wantsAttachments: boolean): T | null {
+  /**
+   * The cached mail, marked as seen now; null when there is none, its attachment file is gone, or the
+   * read wants the mail's links and the entry was stored without them.
+   */
+  read<T extends CachedMail>(id: string, wantsAttachments: boolean, wantsLinks = false): T | null {
     const file = this.fileFor(id);
     if (!fs.existsSync(file)) return null;
     const entry = JSON.parse(fs.readFileSync(file, "utf8")) as { id: string; format?: number; mail: T };
@@ -63,6 +66,7 @@ export class MailCache {
     if (entry.format !== MAIL_CACHE_FORMAT) return null;
     const mail = entry.mail;
     if (wantsAttachments && !mail.attachments) return null;
+    if (wantsLinks && !mail.links) return null;
     if (mail.attachments?.some((a) => !fs.existsSync(a.file))) return null;
     const now = new Date();
     fs.utimesSync(file, now, now);

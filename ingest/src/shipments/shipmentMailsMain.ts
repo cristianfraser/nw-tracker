@@ -55,7 +55,13 @@ function chileToday(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
 }
 
-const archiveSpec = (source: Source) => ({ from: source.from, label: `${source.slug} shipment mails`, wantSubject: source.wantSubject, dir: "shipment-mails" });
+const archiveSpec = (source: Source) => ({
+  from: source.from,
+  label: `${source.slug} shipment mails`,
+  wantSubject: source.wantSubject,
+  dir: "shipment-mails",
+  ...(source.link ? { link: source.link } : {}),
+});
 
 const describe = (p: PurchaseShipmentsPayload) =>
   `${p.sent_at_chile} ${p.store} ${p.order_key}${p.status ? ` ${p.status}` : ""}: ` +

@@ -24,6 +24,7 @@ import { log, logStep } from "../log.js";
 import { MailCache } from "./mailCache.js";
 import { withImapSession, type MailSession } from "./imapSession.js";
 import {
+  decodedBodyLinks,
   decodedBodyText,
   htmlBodyPartFromStructure,
   mailDocumentLedgerKey,
@@ -315,6 +316,8 @@ export type ArchivedMail = {
   text: string;
   /** PDF attachments the archive was asked for: the saved file and its `pdftotext -layout` text. */
   attachments?: { filename: string; file: string; text: string }[];
+  /** The body's links the archive was asked for (`ArchiveSpec.link`), in order, each once. */
+  links?: string[];
 };
 
 const chileClock = new Intl.DateTimeFormat("sv-SE", {
@@ -344,6 +347,11 @@ export type ArchiveSpec = {
    * `pdftotext -layout` text staged with the mail.
    */
   pdfAttachment?: (filename: string) => boolean;
+  /**
+   * Links to keep, by URL: the body's text drops them, and some senders print what joins their
+   * mails (an order's id) only in a link.
+   */
+  link?: (href: string) => boolean;
 };
 
 /** The IMAP search an archive spec names (exactly one of `from` / `gmraw`). */
@@ -386,7 +394,7 @@ export async function archiveUids(
   for await (const msg of client.fetch([...uids], { envelope: true, uid: true }, { uid: true })) {
     if (!spec.wantSubject(String(msg.envelope?.subject ?? "").trim())) continue;
     const id = MailCache.entryId(msg.envelope?.messageId, uidValidity, msg.uid);
-    const cached = cache.read<ArchivedMail>(id, wantsAttachments);
+    const cached = cache.read<ArchivedMail>(id, wantsAttachments, spec.link != null);
     if (cached) built.set(msg.uid, cached);
     else toDownload.push({ uid: msg.uid, id });
   }
@@ -408,6 +416,7 @@ export async function archiveUids(
       ...(msg.envelope?.from?.[0]?.name ? { from_name: String(msg.envelope.from[0].name) } : {}),
       subject,
       text: decodedBodyText(msg.source),
+      ...(spec.link ? { links: decodedBodyLinks(msg.source).filter(spec.link) } : {}),
     };
     built.set(msg.uid, mail);
     // A mail whose attachments are not read now has none in its entry, which reads as missing
