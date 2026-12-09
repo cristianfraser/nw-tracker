@@ -71,7 +71,11 @@ export type NodeClass =
   | { readonly k: "enumNumber"; readonly values: readonly number[] }
   | { readonly k: "bool" }
   | { readonly k: "date"; readonly formats: readonly DateFormat[] }
-  | { readonly k: "amount"; readonly families: readonly AmountFamily[] }
+  /**
+   * A fresh amount in the leaf's family, never zero — unless `keepZero` (a decoder tells a zero
+   * apart there: a zero close, a purchase that is no installment), where a zero stays zero.
+   */
+  | { readonly k: "amount"; readonly families: readonly AmountFamily[]; readonly keepZero?: true }
   /** Digit-shaped: every digit drawn, «#», «-» and spaces kept. `identity`: equal sources → equal outputs. */
   | { readonly k: "digits"; readonly identity?: string }
   /** A Chilean RUT: a fresh body with its valid check digit, in the source's punctuation. */
@@ -200,29 +204,45 @@ export type AmountShape =
   | { family: "plainInt"; negative: boolean; zero: boolean }
   | { family: "jsonInt"; negative: boolean; zero: boolean };
 
-/** The family (never the magnitude) of an amount leaf; aborts when no allowed family matches. */
-export function amountShapeOf(value: unknown, families: readonly AmountFamily[], path: string): AmountShape {
+/** A capture group the pattern guarantees once it matched. */
+function group(m: RegExpExecArray, i: number, path: string): string {
+  const g = m[i];
+  if (g === undefined) throw new Error(`${path}: amount pattern lost group ${i}`);
+  return g;
+}
+
+/**
+ * The family (never the magnitude) of an amount leaf; aborts when no allowed family matches.
+ * `zero` is read only with `keepZero`: elsewhere whether a real figure was zero is a value too.
+ */
+export function amountShapeOf(value: unknown, families: readonly AmountFamily[], path: string, keepZero = false): AmountShape {
   for (const family of families) {
     if (family === "jsonInt") {
-      if (typeof value === "number" && Number.isInteger(value)) return { family, negative: value < 0, zero: value === 0 };
+      if (typeof value === "number" && Number.isInteger(value)) return { family, negative: value < 0, zero: keepZero && value === 0 };
       continue;
     }
     if (typeof value !== "string") continue;
     const text = value.trim();
     if (family === "dotInt") {
       const m = /^(-?)(\d{1,3}(?:\.\d{3})*)$/.exec(text);
-      if (m) return { family, negative: m[1] === "-", zero: /^[0.]+$/.test(m[2] ?? "") };
+      if (m) return { family, negative: m[1] === "-", zero: keepZero && /^[0.]+$/.test(group(m, 2, path)) };
     } else if (family === "decComma") {
       const m = /^(-?)(\d{1,3}(?:\.\d{3})*|\d+),(\d+)$/.exec(text);
-      if (m) return { family, negative: m[1] === "-", zero: /^[0.,]+$/.test(`${m[2] ?? ""}${m[3] ?? ""}`), decimals: (m[3] ?? "").length };
+      if (m) {
+        const decimals = group(m, 3, path);
+        return { family, negative: m[1] === "-", zero: keepZero && /^[0.]+$/.test(`${group(m, 2, path)}${decimals}`), decimals: decimals.length };
+      }
     } else if (family === "padded") {
       const m = /^(\d+)([+-]?)$/.exec(text);
-      const sign = m?.[2];
-      const digits = m?.[1] ?? "";
-      if (m && (sign === "" || sign === "+" || sign === "-")) return { family, zero: /^0+$/.test(digits), width: digits.startsWith("0") ? digits.length : 0, sign };
+      if (m) {
+        const digits = group(m, 1, path);
+        const sign = group(m, 2, path);
+        if (sign !== "" && sign !== "+" && sign !== "-") throw new Error(`${path}: padded sign lost`);
+        return { family, zero: keepZero && /^0+$/.test(digits), width: digits.startsWith("0") ? digits.length : 0, sign };
+      }
     } else {
       const m = /^(-?)(\d+)$/.exec(text);
-      if (m) return { family, negative: m[1] === "-", zero: /^0+$/.test(m[2] ?? "") };
+      if (m) return { family, negative: m[1] === "-", zero: keepZero && /^0+$/.test(group(m, 2, path)) };
     }
   }
   throw new ScrubAbortError(path, `not an amount in ${families.join(" / ")}`);
@@ -341,7 +361,7 @@ function signature(table: Table, value: unknown, path: string, where: string): s
     case "bool":
       return JSON.stringify(value);
     case "amount": {
-      const s = amountShapeOf(value, cls.families, where);
+      const s = amountShapeOf(value, cls.families, where, cls.keepZero === true);
       return JSON.stringify({ ...s, ...(s.family === "padded" ? { width: 0 } : {}) });
     }
     case "merchant":
@@ -401,7 +421,7 @@ function drawLeaf(ctx: ScrubContext, cls: NodeClass, value: unknown, where: stri
       return renderDate(rng, drawDay(rng), dateFormatOf(text, cls.formats, where));
     }
     case "amount":
-      return drawAmount(rng, amountShapeOf(value, cls.families, where));
+      return drawAmount(rng, amountShapeOf(value, cls.families, where, cls.keepZero === true));
     case "digits": {
       const text = requireString(value, where, "digits");
       if (!text.trim()) return text;

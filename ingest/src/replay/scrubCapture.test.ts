@@ -298,6 +298,23 @@ describe("scrubCapture: each kind decodes with its real decoder", () => {
     expect(payload.movements[0]?.wire_reference).toMatch(/^\d{12}$/);
     expect(Object.keys(obj(obj(fixture).meta))).toEqual(["fetchedAt"]);
   });
+
+  it("santander.usd_checking: the bank's no-data answer (BGE0071, no movements) stays an empty listing", () => {
+    const capture = fakeUsdCapture();
+    capture.response = { additionalInfo: [{ key: "code-ms", value: "BGE0071" }, { key: "message-ms", value: "NO EXISTEN DATOS" }] };
+    expect(decodeUsd(scrubCapture("santander.usd_checking", capture, seededRng(1))).movements).toEqual([]);
+  });
+
+  it("keeps a zero only where a decoder tells it apart", () => {
+    const feed = fakeSantanderFeed();
+    const slide = obj(arr(feed.slides)[1]);
+    slide.saldoInicial = [{ ...FEED_SALDO, Importe: "0,00" }];
+    slide.rows = [{ ...FEED_ROW, Descripcion: "COMPRA INTERNACIONAL", Comercio: "VITEST.COM/BILL", Importe: "0,00" }];
+    const fixture = obj(scrubCapture("santander.card_feed", feed, seededRng(1)));
+    const out = obj(arr(fixture.slides)[1]);
+    expect(obj(arr(out.saldoInicial)[0]).Importe).toBe("0,00");
+    expect(obj(arr(out.rows)[0]).Importe).not.toMatch(/^[0,.]+$/);
+  });
 });
 
 describe("scrubCapture: fail closed, never print a value", () => {

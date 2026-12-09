@@ -66,8 +66,8 @@ function readSource(kind: ScrubKind, input: string): unknown {
       let national = input;
       if (isDir(input)) {
         const names = fs.readdirSync(input).filter((n) => /-extracto-\d+-estadoCuentaNacional\.json$/.test(n));
-        const closes = new Map(names.map((n) => [n, nationalClose(path.join(input, n))]));
-        const best = names.sort((a, b) => (closes.get(a) ?? "").localeCompare(closes.get(b) ?? ""))[names.length - 1];
+        const dated = names.map((n) => ({ n, close: nationalClose(path.join(input, n)) }));
+        const best = dated.sort((a, b) => a.close.localeCompare(b.close))[dated.length - 1]?.n;
         if (best === undefined) throw new Error("no national statement file in the --in folder");
         national = path.join(input, best);
       }

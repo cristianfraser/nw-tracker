@@ -113,6 +113,8 @@ const SANTANDER_CARD_FEED_TABLE: Table = {
   ...rowTable("$.slides[].rows[]", SANTANDER_FEED_ROW),
   "$.slides[].saldoInicial": ROWS,
   ...rowTable("$.slides[].saldoInicial[]", SANTANDER_FEED_ROW),
+  // A zero SALDO INICIAL is a real close with nothing billed in that currency.
+  "$.slides[].saldoInicial[].Importe": { k: "amount", families: ["dotInt", "decComma"], keepZero: true },
   "$.slides[].droppedSaldoInicial": { k: "int", max: 1 },
   "$.cupos": OBJECT,
   "$.cupos.observedAt": TIMESTAMP,
@@ -264,7 +266,8 @@ const NATIONAL_ROW: Record<string, NodeClass> = {
   TotalCuotas: { k: "counter" },
   TasaCompraCuotas: PADDED,
   TipoCuota: { k: "enum", values: ["00"] },
-  MontoCuota: PADDED,
+  /** The installment total, zero on a row that is no installment. */
+  MontoCuota: { k: "amount", families: ["padded"], keepZero: true },
   Microfilm: DIGITS,
   Glosa1: TEXT,
   Glosa2: TEXT,
