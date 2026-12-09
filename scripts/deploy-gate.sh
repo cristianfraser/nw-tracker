@@ -38,7 +38,9 @@ if [[ ! -e "$GATE/.git" ]]; then
   git worktree add --detach "$GATE" "$sha" >>"$LOG" 2>&1 || setup_failed "the worktree $GATE could not be created"
 else
   # The worktree is the gate's own: whatever a run left modified in tracked files is discarded.
-  { git -C "$GATE" reset --hard --quiet && git -C "$GATE" checkout --quiet --detach "$sha"; } >>"$LOG" 2>&1 \
+  # Untracked files go too (ignored ones stay: node_modules, .venv): a file a run or a person left
+  # there would block the checkout of a commit that adds a file at the same path.
+  { git -C "$GATE" reset --hard --quiet && git -C "$GATE" clean -fd --quiet && git -C "$GATE" checkout --quiet --detach "$sha"; } >>"$LOG" 2>&1 \
     || setup_failed "the worktree $GATE could not be moved to $short"
 fi
 
