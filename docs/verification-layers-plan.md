@@ -471,7 +471,7 @@ Python, `dtoContractParity` and the JSON schemas already cover it).
   laptop's copies, which end 2026-11-13.
 - **5.2 not built.** About 394 direct clock reads in 155 files (server 257, ingest 135; another
   105 `datetime('now')` in SQL), so not «few». A seam exists in practice: «today in Chile» is
-  `chileCalendarTodayYmd` (188 callers), about 110 rule functions take `now` as a parameter, the
+  `chileCalendarTodayYmd` (188 callers), about 110 call sites are `now` parameters with a default, the
   job queue and the schedulers' ticks take the instant as an argument, and
   `schedulerKernel.test.ts` runs the kernel at a chosen instant with fake timers (55 test files do).
   Optional, small: the five copies of `chileToday()` in ingest's mail commands could be one.

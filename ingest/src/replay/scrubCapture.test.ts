@@ -157,11 +157,11 @@ function fakeStatement(): { national: unknown; international: unknown } {
             },
             Matriz: [
               NATIONAL_ROW,
-              { ...NATIONAL_ROW, NombreComercio: "VITEST INTERNET SHOP", CodTxs: "005", MontoTxs: "0000005990" },
+              { ...NATIONAL_ROW, NombreComercio: "VITEST INTERNET SHOP", CodTxs: "005", MontoTxs: "0000007312" },
               { ...NATIONAL_ROW, NombreComercio: "VITEST CUOTAS", CodTxs: "205", NumeroCuotas: "01", TotalCuotas: "03", MontoTxs: "0000033491", MontoCuota: "0000100474" },
               { ...NATIONAL_ROW, NombreComercio: "MONTO CANCELADO", CodTxs: "067", MontoTxs: "0000098765" },
               { ...NATIONAL_ROW, NombreComercio: "VITEST NOTA", CodTxs: "510", MontoTxs: "0000002140" },
-              { ...NATIONAL_ROW, NombreComercio: "IMPTO. DECRETO LEY 3475", CodTxs: "203", MontoTxs: "0000000079" },
+              { ...NATIONAL_ROW, NombreComercio: "IMPTO. DECRETO LEY 3475", CodTxs: "203", MontoTxs: "0000000061" },
             ],
           },
         },
