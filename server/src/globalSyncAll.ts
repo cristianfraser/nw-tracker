@@ -161,6 +161,7 @@ import {
   EQUITY_CRYPTO_TICKERS,
   equityEodCryptoStateYmd,
   equityEodNyseStateYmd,
+  equityNyseEodSettledSessionYmd,
   cryptoEodChangeLogDates,
   cryptoEodDueUtcYmd,
   syncCryptoEodFromCoinGecko,
@@ -954,11 +955,14 @@ async function runStocksNyse(
   }
   const stockTickers = listWatchlistNyseTickersForEodSync();
   const eodBefore = snapshotEodBefore(stockTickers);
-  const results = await syncStocksNyseFromYahoo({ dryRun: syncDryRun, force: FORCE, now });
+  const results = await syncStocksNyseFromYahoo({ dryRun: syncDryRun, now });
   applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_nyse", "NYSE stocks", { notes });
   if (!syncDryRun) {
     const nyseYmd = equityEodNyseStateYmd(now);
     if (nyseYmd) state.equityEodLastNySessionYmd = nyseYmd;
+    const settled = equityNyseEodSettledSessionYmd(results, now);
+    if (settled != null && (state.equityEodNySettledSessionYmd ?? "") < settled) state.equityEodNySettledSessionYmd = settled;
+    state.equityEodNyLastCheckedAt = now.toISOString();
   }
 }
 
@@ -974,7 +978,7 @@ async function runStocksSantiago(
   }
   const tickers = listWatchlistSantiagoTickersForEodSync();
   const eodBefore = snapshotEodBefore(tickers);
-  const results = await syncStocksSantiagoFromYahoo({ dryRun: syncDryRun, force: FORCE, now });
+  const results = await syncStocksSantiagoFromYahoo({ dryRun: syncDryRun, now });
   applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_santiago", "Santiago stocks", {
     notes,
   });
@@ -992,7 +996,7 @@ async function runStocksLondon(
   }
   const tickers = listWatchlistLondonTickersForEodSync();
   const eodBefore = snapshotEodBefore(tickers);
-  const results = await syncStocksLondonFromYahoo({ dryRun: syncDryRun, force: FORCE, now });
+  const results = await syncStocksLondonFromYahoo({ dryRun: syncDryRun, now });
   applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_london", "London stocks", { notes });
 }
 

@@ -18,11 +18,13 @@ import {
   type GlobalSyncStateFile,
 } from "./globalSyncState.js";
 import { loadRootDotenv } from "./rootDotenv.js";
+import { listWatchlistNyseTickersForEodSync } from "./watchlist.js";
 import { AFC_CIC_PUBLISHER, afcCicAccountIds, isAfcCicStale, latestAfcCicRow } from "./afcCicSeries.js";
 import {
   cryptoEodDueUtcYmd,
   equityCryptoEodCaughtUp,
   equityEodLondonSyncDue,
+  equityEodNyseDueSessionYmd,
   equityEodNyseSyncDue,
   equityEodSantiagoSyncDue,
   equityLondonEodCaughtUp,
@@ -240,16 +242,42 @@ export function isFintualSyncStale(cl: ChileWallClock, state: GlobalSyncStateFil
   return false;
 }
 
-/** NYSE session EOD missing from `equity_daily` (after 16:05 ET on trading days). */
+/**
+ * NYSE session EOD missing from `equity_daily` (after 16:05 ET on trading days), or stored but not
+ * settled: the last closed session's close is settled only once a run read it from Yahoo's own
+ * daily bar (`equityEodNySettledSessionYmd`). Right after the bell that bar has no close and the
+ * row holds the chart meta price, which can be a print from before the closing auction; the
+ * source stays stale — carrying over past midnight New York — and re-asks until the bar fills.
+ */
 export function isStocksNyseStale(
-  _state: GlobalSyncStateFile,
+  state: GlobalSyncStateFile,
   opts?: { force?: boolean; now?: Date }
 ): boolean {
   if (opts?.force) return true;
   const now = opts?.now ?? new Date();
   const nyseDue = equityEodNyseSyncDue(now);
   if (nyseDue != null && !equityNyseEodCaughtUp(nyseDue)) return true;
-  return false;
+  return stocksNyseCloseUnsettled(state, now);
+}
+
+/** The last closed NYSE session's closes are stored but not yet Yahoo's settled bar closes. */
+function stocksNyseCloseUnsettled(state: GlobalSyncStateFile, now: Date): boolean {
+  if (listWatchlistNyseTickersForEodSync().length === 0) return false;
+  return (state.equityEodNySettledSessionYmd ?? "") < equityEodNyseDueSessionYmd(now);
+}
+
+/**
+ * A stale `stocks_nyse` row as Yahoo's lag, or null when we are behind: the due session's close is
+ * on file (the chart meta price), only Yahoo's daily bar has not settled it yet, and the last run
+ * is recent. The held value is on screen, so this lag never dims (`overdueHourChile: null`).
+ */
+export function stocksNysePublisherLag(state: GlobalSyncStateFile, nowMs: number): SyncPublisherLag | null {
+  const now = new Date(nowMs);
+  const due = equityEodNyseDueSessionYmd(now);
+  if (!equityNyseEodCaughtUp(due) || !stocksNyseCloseUnsettled(state, now)) return null;
+  const settled = state.equityEodNySettledSessionYmd;
+  if (!settled) return null;
+  return recentPollLag(due, settled, state.equityEodNyLastCheckedAt, nowMs);
 }
 
 /**
@@ -427,8 +455,11 @@ export type SyncSourceDefinition = {
   /** Configured on this instance (an account on the series, credentials); the deployment profile is applied apart. */
   configured: (ctx: SyncSourceContext) => boolean;
   stale: (ctx: SyncSourceContext) => boolean;
-  /** A stale source waiting on its publisher (`publisherSchedule.ts`), and the Chile hour from which that lag dims. */
-  publisherLag?: { overdueHourChile: number; classify: (ctx: SyncSourceContext) => SyncPublisherLag | null };
+  /**
+   * A stale source waiting on its publisher (`publisherSchedule.ts`), and the Chile hour from which
+   * that lag dims; null: never (the value on screen is the publisher's own, only not final).
+   */
+  publisherLag?: { overdueHourChile: number | null; classify: (ctx: SyncSourceContext) => SyncPublisherLag | null };
   /**
    * A run asked for by hand (`userForcedStale`) stays asked for while the source is still stale
    * after a successful step — the NYSE close not published yet — instead of being cleared.
@@ -555,6 +586,10 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     label: "NYSE stocks",
     configured: always,
     stale: (c) => isStocksNyseStale(c.state, { force: c.force }),
+    publisherLag: {
+      overdueHourChile: null,
+      classify: (c) => (c.force ? null : stocksNysePublisherLag(c.state, c.nowMs)),
+    },
     keepsForcedWhileStale: true,
     dayKind: nyseDayKindAt,
     nextSync: (c) => stocksNyseNextSync(c.cl),
@@ -724,6 +759,7 @@ export function staleDimmingSources(rows: SyncSourceStatusRow[], cl: ChileWallCl
       if (r.publisher_lag == null) return true;
       const lag = SYNC_SOURCES[r.source].publisherLag;
       if (!lag) throw new Error(`sync: ${r.source} carries a publisher lag but declares no publish hour`);
+      if (lag.overdueHourChile == null) return false;
       return r.publisher_lag.expected_ymd < cl.ymd || cl.hour >= lag.overdueHourChile;
     })
     .map((r) => r.source);

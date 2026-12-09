@@ -97,7 +97,7 @@ app.post("/api/accounts", writeHandler(async (req, res) => {
       await registerPanelAccountInstrument(body);
       const result = createPanelAccount(body);
       if (result.ticker) {
-        await syncEquityEodFromYahoo([result.ticker], { force: true });
+        await syncEquityEodFromYahoo([result.ticker]);
       }
       res.status(201).json(result);
     } catch (e) {

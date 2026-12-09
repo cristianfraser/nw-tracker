@@ -12,6 +12,7 @@ import {
   cryptoEodChangeLogDates,
   cryptoEodDueUtcYmd,
   describeEquityNyseEodSyncNote,
+  equityEodNyseDueSessionYmd,
   equityEodNyseSyncDue,
   equityEodSantiagoSyncDue,
   isCryptoEodSyncWindow,
@@ -41,6 +42,22 @@ describe("equityEodNyseSyncDue", () => {
   it("is null before 16:05 ET on trading days", () => {
     const tueMorningNy = new Date("2026-05-26T10:00:00-04:00");
     expect(equityEodNyseSyncDue(tueMorningNy)).toBeNull();
+  });
+});
+
+describe("equityEodNyseDueSessionYmd", () => {
+  it("is today's session from 16:05 New York", () => {
+    expect(equityEodNyseDueSessionYmd(new Date("2026-12-07T16:05:00-05:00"))).toBe("2026-12-07");
+  });
+
+  it("carries over the evening's session past midnight New York and through the next session", () => {
+    expect(equityEodNyseDueSessionYmd(new Date("2026-12-08T00:30:00-05:00"))).toBe("2026-12-07");
+    expect(equityEodNyseDueSessionYmd(new Date("2026-12-08T12:00:00-05:00"))).toBe("2026-12-07");
+  });
+
+  it("is the last session on a weekend and a US holiday", () => {
+    expect(equityEodNyseDueSessionYmd(new Date("2026-12-06T12:00:00-05:00"))).toBe("2026-12-04");
+    expect(equityEodNyseDueSessionYmd(new Date("2026-05-25T22:00:00-04:00"))).toBe("2026-05-22");
   });
 });
 
@@ -176,6 +193,6 @@ describe("describeEquityNyseEodSyncNote", () => {
         dueSessionYmd: "2026-06-17",
         usedMetaClose: true,
       })
-    ).toBe("VEA: chart meta close for 2026-06-17");
+    ).toBe("VEA: 2026-06-17 close not settled yet (Yahoo's daily bar has no close; stored the chart meta price)");
   });
 });

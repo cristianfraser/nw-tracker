@@ -74,6 +74,8 @@ export type YahooNyseEodFetch = {
   yahooLatestDate: string | null;
   dueSessionYmd: string;
   usedMetaClose: boolean;
+  /** Yahoo's daily bar for the due session carries its own close: the settled close (see `dueSessionSettled`). */
+  dueSessionBarClosed: boolean;
   stillMissingDueSession: boolean;
 };
 
@@ -374,7 +376,10 @@ export async function fetchYahooDailyClosesWithMeta(
   return { series: parseYahooDailyCloseSeries(symbol, result).series, meta: result.meta };
 }
 
-/** NYSE EOD sync: one chart fetch, meta fallback when the due session bar has no daily close yet. */
+/**
+ * NYSE EOD sync: one chart fetch, meta fallback when the due session bar has no daily close yet.
+ * The meta price stands in until the bar fills; it is not the settled close (`dueSessionBarClosed`).
+ */
 export async function fetchYahooNyseEodForSync(
   symbol: string,
   opts: { dueSessionYmd: string; days?: number; now?: Date }
@@ -401,6 +406,7 @@ export async function fetchYahooNyseEodForSync(
     yahooLatestDate,
     dueSessionYmd: opts.dueSessionYmd,
     usedMetaClose: enriched.usedMetaClose,
+    dueSessionBarClosed: parsed.series.dates.includes(opts.dueSessionYmd),
     stillMissingDueSession,
   };
 }

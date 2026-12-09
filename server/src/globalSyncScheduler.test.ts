@@ -50,6 +50,7 @@ vi.mock("./equityEodSync.js", async (importOriginal) => {
   return {
     ...actual,
     equityEodNyseSyncDue: vi.fn(() => null as string | null),
+    equityNyseEodCaughtUp: vi.fn(() => false),
   };
 });
 
@@ -60,7 +61,7 @@ import {
   startGlobalSyncScheduler,
   stopGlobalSyncScheduler,
 } from "./globalSyncScheduler.js";
-import { equityEodNyseSyncDue } from "./equityEodSync.js";
+import { equityEodNyseSyncDue, equityNyseEodCaughtUp } from "./equityEodSync.js";
 
 describe("globalSyncScheduler", () => {
   beforeEach(() => {
@@ -71,6 +72,7 @@ describe("globalSyncScheduler", () => {
     runGlobalSyncAll.mockClear();
     runGlobalSyncAll.mockResolvedValue(0);
     vi.mocked(equityEodNyseSyncDue).mockReturnValue(null);
+    vi.mocked(equityNyseEodCaughtUp).mockReturnValue(false);
     process.env.GLOBAL_SYNC_ENABLED = "1";
     process.env.GLOBAL_SYNC_INTERVAL_MS = "60000";
     process.env.GLOBAL_SYNC_NYSE_STALE_INTERVAL_MS = "120000";
@@ -164,6 +166,14 @@ describe("globalSyncScheduler", () => {
     expect(pollIntervalMsForStaleSources(["crypto_eod"])).toBe(900_000);
     vi.mocked(equityEodNyseSyncDue).mockReturnValue("2026-06-17");
     expect(pollIntervalMsForStaleSources(["stocks_nyse", "crypto_eod"])).toBe(180_000);
+  });
+
+  it("re-asks an unsettled NYSE close at the base interval once the evening's row is on file", () => {
+    process.env.GLOBAL_SYNC_INTERVAL_MS = "900000";
+    process.env.GLOBAL_SYNC_NYSE_STALE_INTERVAL_MS = "180000";
+    vi.mocked(equityEodNyseSyncDue).mockReturnValue("2026-06-17");
+    vi.mocked(equityNyseEodCaughtUp).mockReturnValue(true);
+    expect(pollIntervalMsForStaleSources(["stocks_nyse"])).toBe(900_000);
   });
 
   it("polls on NYSE stale interval while still stale", async () => {

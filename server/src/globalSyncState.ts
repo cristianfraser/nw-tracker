@@ -33,6 +33,13 @@ export type GlobalSyncStateFile = {
   sbifEurLastErrorAt?: string;
   /** Last NYSE session date we synced EOD for SPY/VEA. */
   equityEodLastNySessionYmd?: string;
+  /**
+   * Latest NYSE session whose stored closes are Yahoo's settled daily-bar closes, not the chart
+   * meta price that stands in right after the bell (`equityNyseEodSettledSessionYmd`).
+   */
+  equityEodNySettledSessionYmd?: string;
+  /** ISO time of the last `stocks_nyse` run that asked Yahoo (see `stocksNysePublisherLag`). */
+  equityEodNyLastCheckedAt?: string;
   /** ISO time of the last successful AFC CIC fetch from the SP (see `afcCicPublisherLag`). */
   afcCicLastCheckedAt?: string;
   /** Latest day the SP's CSV printed at that fetch. */

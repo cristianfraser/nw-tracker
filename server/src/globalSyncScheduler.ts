@@ -25,7 +25,7 @@ import { serverConfig } from "./config.js";
 import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { notifyGlobalSyncScheduler, registerGlobalSyncSchedulerNotifier } from "./globalSyncSchedulerSignal.js";
 import { allSyncSourceStatuses, staleSyncSources, type GlobalSyncSource } from "./globalSyncStale.js";
-import { equityEodLondonSyncDue, equityEodNyseSyncDue, equityEodSantiagoSyncDue } from "./equityEodSync.js";
+import { equityEodLondonSyncDue, equityEodNyseSyncDue, equityEodSantiagoSyncDue, equityNyseEodCaughtUp } from "./equityEodSync.js";
 import { londonWallClock } from "./londonSession.js";
 import { loadGlobalSyncState } from "./globalSyncState.js";
 import { loadRootDotenv } from "./rootDotenv.js";
@@ -52,7 +52,10 @@ export type GlobalSyncSchedulerSnapshot = {
 export function pollIntervalMsForStaleSources(stale: readonly GlobalSyncSource[]): number {
   const { intervalMs, nyseStaleIntervalMs } = serverConfig().globalSync;
   const now = new Date();
-  if (stale.includes("stocks_nyse") && equityEodNyseSyncDue(now) != null) return nyseStaleIntervalMs;
+  // NYSE: fast until the evening's close is on file; an unsettled close (the chart meta price,
+  // waiting for Yahoo's daily bar) re-asks at the base interval, overnight included.
+  const nyseDue = equityEodNyseSyncDue(now);
+  if (stale.includes("stocks_nyse") && nyseDue != null && !equityNyseEodCaughtUp(nyseDue)) return nyseStaleIntervalMs;
   // Santiago: fast only on the evening of the close. Its due carries over to the last closed
   // session, so an unlisted Chilean holiday would otherwise hit Yahoo every 3 minutes all day.
   if (stale.includes("stocks_santiago") && equityEodSantiagoSyncDue(now) === chileWallClockAt(now).ymd) {

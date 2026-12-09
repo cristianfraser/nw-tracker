@@ -24,7 +24,14 @@ import {
 } from "./equityYahooEod.js";
 import { recordYahooSplits } from "./equitySplitsSync.js";
 import { checkYahooSeriesCurrency } from "./priceProviders/yahoo.js";
-import { isChileBusinessDay, isLondonTradingDay, isNyseTradingDay, priorChileBusinessDayYmd, priorLondonSessionYmd } from "./marketHolidays.js";
+import {
+  isChileBusinessDay,
+  isLondonTradingDay,
+  isNyseTradingDay,
+  priorChileBusinessDayYmd,
+  priorLondonSessionYmd,
+  priorNyseSessionYmd,
+} from "./marketHolidays.js";
 import { londonWallClock, type LondonWallClock } from "./londonSession.js";
 import { isAfterNyseRegularClose, nyseSessionYmd, nyseWallClock, utcTodayYmd } from "./nyseSession.js";
 import { clearEquityLiveQuoteCache } from "./equityQuote.js";
@@ -92,6 +99,22 @@ export function equityEodNyseSyncDue(now: Date = new Date()): string | null {
   if (!isNyseTradingDay(ny.ymd)) return null;
   if (!isAfterNyseRegularClose(now)) return null;
   return nyseSessionYmd(now);
+}
+
+/**
+ * The NYSE session whose close a `stocks_nyse` run reads: today's from 16:05 New York, otherwise
+ * the last closed session (carry-over — before the close, overnight, a weekend or a holiday). A
+ * session's close is not settled when the row first lands (`equityNyseEodSettledSessionYmd`), so a
+ * run after midnight New York still asks about the evening's session.
+ */
+export function equityEodNyseDueSessionYmd(now: Date = new Date()): string {
+  const due = equityEodNyseSyncDue(now);
+  if (due != null) return due;
+  const ny = nyseWallClock(now);
+  if (!isNyseTradingDay(ny.ymd)) return nyseSessionYmd(now);
+  const prior = priorNyseSessionYmd(ny.ymd);
+  if (prior == null) throw new Error(`No NYSE session before ${ny.ymd}`);
+  return prior;
 }
 
 /**
@@ -214,8 +237,15 @@ export type EquityEodSyncResult = {
   dueSessionYmd?: string | null;
   /** NYSE: latest trade date in DB after upsert. */
   dbLatestDate?: string | null;
-  /** NYSE: today's close came from chart meta, not a finalized daily bar. */
+  /** NYSE: the due session's row came from chart meta (the bar has no close yet). */
   usedMetaClose?: boolean;
+  /**
+   * NYSE: Yahoo's daily bar for the due session carries its own close, so the stored row is the
+   * settled close. Until then the row holds Yahoo's chart meta price, which right after the bell
+   * can be a print from before the closing auction (SPY 721.19 vs the official 721.14 on
+   * 2026-12-07, revised at ~16:35 New York; the bar filled overnight).
+   */
+  dueSessionSettled?: boolean;
   /** NYSE: due session still missing from DB after upsert. */
   stillMissingDueSession?: boolean;
   /** NYSE / London: a fetched dividend disagreed with the stored one (`equity_dividends` is write-once). */
@@ -227,7 +257,7 @@ export function describeEquityNyseEodSyncNote(r: EquityEodSyncResult): string | 
   if (r.skipped) return `${r.ticker}: skip (${r.skipped})`;
   if (r.dividendError) return `${r.ticker}: dividends (${r.dividendError})`;
   if (r.usedMetaClose && r.dueSessionYmd) {
-    return `${r.ticker}: chart meta close for ${r.dueSessionYmd}`;
+    return `${r.ticker}: ${r.dueSessionYmd} close not settled yet (Yahoo's daily bar has no close; stored the chart meta price)`;
   }
   if (r.stillMissingDueSession && r.dueSessionYmd) {
     const yahoo = r.yahooLatestDate ?? "—";
@@ -244,7 +274,9 @@ export function capCryptoEodSeriesToCompletedUtcDay(series: EodCloseSeries, now:
 
 /**
  * Upsert recent Yahoo daily closes into `equity_daily` for the given tickers.
- * NYSE tickers: only after 16:05 ET on NYSE trading days (unless `force`).
+ * NYSE tickers: bars through the session `equityEodNyseDueSessionYmd` names (today's from 16:05
+ * New York, else the last closed one); the due session's row comes from the chart meta while its
+ * bar has no close, and the result says whether the bar's own close was there (`dueSessionSettled`).
  * Santiago tickers: bars through the due Chile session (`equityEodSantiagoSyncDue`) — Yahoo's
  * daily series carries the in-progress bar during the session, so a forced run before the close
  * must not store it as that day's close.
@@ -253,35 +285,23 @@ export function capCryptoEodSeriesToCompletedUtcDay(series: EodCloseSeries, now:
  */
 export async function syncEquityEodFromYahoo(
   tickers: readonly string[],
-  opts?: { dryRun?: boolean; now?: Date; force?: boolean }
+  opts?: { dryRun?: boolean; now?: Date }
 ): Promise<EquityEodSyncResult[]> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
-  const force = opts?.force ?? false;
   const out: EquityEodSyncResult[] = [];
 
   for (const ticker of tickers) {
     const kind = equityMarketKind(ticker);
     if (kind === "nyse") {
-      const ny = nyseWallClock(now);
-      if (!isNyseTradingDay(ny.ymd)) {
-        out.push({ ticker, rows: 0, skipped: "nyse_holiday_or_weekend" });
-        continue;
-      }
-      if (!force && !isAfterNyseRegularClose(now)) {
-        out.push({ ticker, rows: 0, skipped: "before_nyse_close" });
-        continue;
-      }
-      const dueSessionYmd = equityEodNyseSyncDue(now);
-      if (dueSessionYmd == null) {
-        out.push({ ticker, rows: 0, skipped: "nyse_session_not_due" });
-        continue;
-      }
+      const dueSessionYmd = equityEodNyseDueSessionYmd(now);
       try {
         const fetch = await fetchYahooNyseEodForSync(ticker, { dueSessionYmd, now, days: 21 });
         // A split first: the bars below are post-split, and the stored ones must be too.
         if (!dryRun) recordYahooSplits(ticker, fetch.splits, now);
-        const rows = dryRun ? fetch.series.dates.length : upsertEquityDailySeries(ticker, fetch.series);
+        // Before the close (a carry-over run) Yahoo's series ends on today's in-progress bar.
+        const series = capEodSeriesToMaxTradeDate(fetch.series, dueSessionYmd);
+        const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
         let dividendError: string | undefined;
         if (!dryRun) {
           try {
@@ -295,9 +315,10 @@ export async function syncEquityEodFromYahoo(
           ticker,
           rows,
           ...(dividendError ? { dividendError } : {}),
-          yahooLatestDate: fetch.yahooLatestDate,
-          dueSessionYmd: fetch.dueSessionYmd,
+          yahooLatestDate: series.dates[series.dates.length - 1] ?? null,
+          dueSessionYmd,
           usedMetaClose: fetch.usedMetaClose,
+          dueSessionSettled: fetch.dueSessionBarClosed,
           dbLatestDate,
           stillMissingDueSession: dbLatestDate == null || dbLatestDate < dueSessionYmd,
         });
@@ -308,6 +329,7 @@ export async function syncEquityEodFromYahoo(
           rows: 0,
           skipped: msg.slice(0, 120),
           dueSessionYmd,
+          dueSessionSettled: false,
           dbLatestDate: latestEquityEodTradeDate(ticker),
         });
       }
@@ -407,21 +429,21 @@ export async function syncEquityEodFromYahoo(
 
 /** `stocks_nyse` source: NYSE-listed account tickers only (`.SN` has its own source below). */
 export function syncStocksNyseFromYahoo(
-  opts?: { dryRun?: boolean; now?: Date; force?: boolean }
+  opts?: { dryRun?: boolean; now?: Date }
 ): Promise<EquityEodSyncResult[]> {
   return syncEquityEodFromYahoo(listWatchlistNyseTickersForEodSync(), opts);
 }
 
 /** `stocks_santiago` source: Bolsa de Santiago tickers on the Chile calendar (`equityEodSantiagoSyncDue`). */
 export function syncStocksSantiagoFromYahoo(
-  opts?: { dryRun?: boolean; now?: Date; force?: boolean }
+  opts?: { dryRun?: boolean; now?: Date }
 ): Promise<EquityEodSyncResult[]> {
   return syncEquityEodFromYahoo(listWatchlistSantiagoTickersForEodSync(), opts);
 }
 
 /** `stocks_london` source: London Stock Exchange tickers on the LSE calendar (`equityEodLondonSyncDue`). */
 export function syncStocksLondonFromYahoo(
-  opts?: { dryRun?: boolean; now?: Date; force?: boolean }
+  opts?: { dryRun?: boolean; now?: Date }
 ): Promise<EquityEodSyncResult[]> {
   return syncEquityEodFromYahoo(listWatchlistLondonTickersForEodSync(), opts);
 }
@@ -456,6 +478,21 @@ export function equityEodNyseStateYmd(now = new Date()): string | null {
   if (due != null) return equityNyseEodCaughtUp(due) ? due : null;
   const last = nyseSessionYmd(now);
   return equityNyseEodCaughtUp(last) ? last : null;
+}
+
+/**
+ * Persisted NYSE settled marker: the session every NYSE ticker's result read from Yahoo's own
+ * daily bar (not the chart meta), or null when any is not settled. No NYSE ticker: the due
+ * session.
+ */
+export function equityNyseEodSettledSessionYmd(results: readonly EquityEodSyncResult[], now = new Date()): string | null {
+  const due = equityEodNyseDueSessionYmd(now);
+  const nyse = results.filter((r) => equityMarketKind(r.ticker) === "nyse");
+  if (listWatchlistNyseTickersForEodSync().some((t) => !nyse.some((r) => r.ticker === t))) return null;
+  for (const r of nyse) {
+    if (r.dueSessionYmd !== due || r.dueSessionSettled !== true || r.stillMissingDueSession !== false) return null;
+  }
+  return due;
 }
 
 /** Persisted crypto UTC-day marker: only when BTC/ETH data are caught up through last completed UTC day. */
