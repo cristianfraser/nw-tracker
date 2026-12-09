@@ -75,7 +75,7 @@ import { marketSymbol, requireMarketSymbol } from "./marketSymbols.js";
 import {
   ledgerUnitsDeltaForAccountMovement,
   unitsDeltaForAccountMovement,
-  type MovementTransferRow,
+  type MovementUnitsDeltaRow,
 } from "./movementTransfer.js";
 import { loadProxyBasketBreakdown } from "./proxyBasketBreakdown.js";
 import { convertCurrency, flowEventInUnit, type CurrencyCode } from "./rates.js";
@@ -491,7 +491,7 @@ const stmtShareUnitRows = db.prepare(
 );
 
 function shareUnitDeltas(accountId: number): UnitDelta[] {
-  const rows = stmtShareUnitRows.all(accountId, accountId, accountId, ...BROKERAGE_SHARE_UNITS_FLOW_KINDS) as MovementTransferRow[];
+  const rows = stmtShareUnitRows.all(accountId, accountId, accountId, ...BROKERAGE_SHARE_UNITS_FLOW_KINDS) as (MovementUnitsDeltaRow & { occurred_on: string })[];
   return rows.map((r) => ({ day: r.occurred_on.slice(0, 10), delta: unitsDeltaForAccountMovement(r, accountId) }));
 }
 

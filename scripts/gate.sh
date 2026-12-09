@@ -20,6 +20,7 @@ STEPS=(
   "ingest lint|npm run -s lint -w nw-tracker-ingest"
   "server lint|npm run -s lint -w nw-tracker-server"
   "unused code (knip)|npm run -s knip"
+  "sql row shapes|npm run -s check:sql-rows -w nw-tracker-server"
   "contracts tests|npm run -s test -w nw-tracker-contracts"
   "ingest tests|npm run -s test -w nw-tracker-ingest"
   "python parser tests|npm run -s test:python -w nw-tracker-ingest"

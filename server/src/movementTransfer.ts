@@ -11,6 +11,7 @@ import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
   movementClpLegOrZero,
   movementLeg,
+  type MovementAmountFields,
   type MovementCurrency,
 } from "./movementAmounts.js";
 import {
@@ -41,6 +42,20 @@ export type MovementTransferRow = {
   counter_units_delta?: number | null;
   flow_kind: string | null;
 };
+
+/**
+ * What each delta below reads of a movement row. A statement that selects only these columns casts
+ * its rows to the matching type, so the compiler holds the reader to the columns selected
+ * (`scripts/check-sql-row-shapes.ts` holds the cast to the statement).
+ */
+type MovementLegsRow = Pick<MovementTransferRow, "account_id" | "from_account_id" | "to_account_id">;
+/** The peso delta's columns: the legs, the amounts and the kind. */
+export type MovementClpDeltaRow = MovementLegsRow & MovementAmountFields & Pick<MovementTransferRow, "flow_kind">;
+/** A currency ledger's columns: the peso delta's plus the units (a row that moves units moves no cash on that leg). */
+export type MovementNativeDeltaRow = MovementClpDeltaRow & Pick<MovementTransferRow, "units_delta">;
+/** The units delta's columns: the legs, both unit counts and the kind. */
+export type MovementUnitsDeltaRow = MovementLegsRow & Pick<MovementTransferRow, "units_delta" | "counter_units_delta" | "flow_kind">;
+type LedgerKeyRow = Pick<MovementTransferRow, "id" | "occurred_on" | "account_id" | "from_account_id">;
 
 /**
  * Units credited to a transfer's to-leg: its own count when the row carries one
@@ -107,7 +122,7 @@ function absAmount(n: number | null | undefined): number {
 
 /** Signed CLP impact of one movement row on `accountId` (transfer + legacy). */
 export function signedClpDeltaForAccountMovement(
-  row: MovementTransferRow,
+  row: MovementClpDeltaRow,
   accountId: number
 ): number {
   const clpLeg = movementClpLegOrZero(row);
@@ -131,7 +146,7 @@ export function signedClpDeltaForAccountMovement(
  * currency is stored positive; its kind gives the direction.
  */
 export function signedNativeDeltaForAccountMovement(
-  row: MovementTransferRow,
+  row: MovementNativeDeltaRow,
   accountId: number,
   currency: string
 ): number {
@@ -187,7 +202,7 @@ export function signedNativeDeltaForAccountMovement(
  * An option account's contracts are therefore SIGNED: a short position sums negative.
  */
 export function unitsDeltaForAccountMovement(
-  row: MovementTransferRow,
+  row: MovementUnitsDeltaRow,
   accountId: number
 ): number {
   const valid = (u: number | null | undefined): u is number =>
@@ -233,13 +248,13 @@ export function transferLegUnitsThroughDate(
     (
       handle
         .prepare(
-          `SELECT id, occurred_on, from_account_id, to_account_id, units_delta, counter_units_delta, flow_kind
+          `SELECT id, occurred_on, account_id, from_account_id, to_account_id, units_delta, counter_units_delta, flow_kind
            FROM movements
            WHERE account_id IS NULL
              AND units_delta IS NOT NULL
              AND (from_account_id = ? OR to_account_id = ?)`
         )
-        .all(accountId, accountId) as MovementTransferRow[]
+        .all(accountId, accountId) as (MovementUnitsDeltaRow & LedgerKeyRow)[]
     ).map((r) => ({ id: r.id!, occurred_on: r.occurred_on, delta: transferLegUnitsDelta(r, accountId) }))
   );
   if (!Number.isFinite(total)) throw new Error(`account ${accountId}: transfer-leg units sum to a non-finite total through ${asOfYmd}`);
@@ -252,18 +267,18 @@ export function transferLegUnitsThroughDate(
  * `cryptoCoinCumulativeThroughDate`): a single-leg row on the account adds its `units_delta` as
  * stored, a transfer leg what {@link transferLegUnitsThroughDate} counts for it (equity legs 0).
  */
-export function ledgerUnitsDeltaForAccountMovement(row: MovementTransferRow, accountId: number): number {
+export function ledgerUnitsDeltaForAccountMovement(row: MovementUnitsDeltaRow & Pick<MovementTransferRow, "id">, accountId: number): number {
   if (isMovementTransferRow(row)) return transferLegUnitsDelta(row, accountId);
   if (row.account_id !== accountId || row.units_delta == null) return 0;
   if (!Number.isFinite(row.units_delta)) throw new Error(`movement ${row.id ?? "?"} carries non-finite units (${row.units_delta})`);
   return row.units_delta;
 }
 
-function ledgerDeltaKey(r: MovementTransferRow) {
+function ledgerDeltaKey(r: LedgerKeyRow) {
   return { id: r.id!, occurred_on: r.occurred_on, account_id: r.account_id, from_account_id: r.from_account_id };
 }
 
-function transferLegUnitsDelta(r: MovementTransferRow, accountId: number): number {
+function transferLegUnitsDelta(r: MovementUnitsDeltaRow, accountId: number): number {
   if (r.flow_kind != null && EQUITY_TRANSFER_FLOW_KINDS.has(r.flow_kind)) return 0;
   if (r.to_account_id === accountId) return absAmount(transferToLegUnits(r));
   if (r.from_account_id === accountId) return -absAmount(transferFromLegUnits(r));
@@ -369,7 +384,7 @@ export function sumClpThroughDate(accountId: number, asOfYmd: string, dbHandle: 
              FROM movements
              WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
           )
-          .all(accountId, accountId, accountId) as MovementTransferRow[]
+          .all(accountId, accountId, accountId) as (MovementClpDeltaRow & LedgerKeyRow)[]
       ).map((r) => ({ ...ledgerDeltaKey(r), delta: signedClpDeltaForAccountMovement(r, accountId) }))
     )
   );
@@ -449,7 +464,7 @@ export function sumUnitsThroughDate(
            WHERE (account_id = ? OR from_account_id = ? OR to_account_id = ?)
              AND flow_kind IN (${ph})`
         )
-        .all(accountId, accountId, accountId, ...flowKinds) as MovementTransferRow[]
+        .all(accountId, accountId, accountId, ...flowKinds) as (MovementUnitsDeltaRow & LedgerKeyRow)[]
     ).map((r) => ({ ...ledgerDeltaKey(r), delta: unitsDeltaForAccountMovement(r, accountId) }))
   );
 }

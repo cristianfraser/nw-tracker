@@ -135,6 +135,7 @@ export function resetDemoDatabaseToPristine(
     database.pragma("foreign_keys = OFF");
     try {
       const tables = (
+        // sql-rows-ok: the attached pristine copy
         database
           .prepare(
             `SELECT name FROM pristine.sqlite_master
@@ -151,6 +152,7 @@ export function resetDemoDatabaseToPristine(
         ).map((r) => r.name)
       );
       const hasSequence =
+        // sql-rows-ok: the attached pristine copy
         (database.prepare(`SELECT COUNT(*) AS c FROM pristine.sqlite_master WHERE name = 'sqlite_sequence'`).get() as {
           c: number;
         }).c > 0;

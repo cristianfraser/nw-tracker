@@ -15,7 +15,7 @@ import { db } from "./db.js";
 import {
   isMovementTransferRow,
   unitsDeltaForAccountMovement,
-  type MovementTransferRow,
+  type MovementUnitsDeltaRow,
 } from "./movementTransfer.js";
 
 export type EquityBrokerHolding = {
@@ -43,7 +43,7 @@ const stmtShareRows = db.prepare(
 
 const stmtAccountName = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
 
-function cashCounterpartId(row: MovementTransferRow, accountId: number): number | null {
+function cashCounterpartId(row: MovementUnitsDeltaRow, accountId: number): number | null {
   if (!isMovementTransferRow(row)) return null;
   const other = row.from_account_id === accountId ? row.to_account_id : row.from_account_id;
   if (other == null || other === accountId) {
@@ -68,7 +68,7 @@ export function equityBrokerHoldings(
     accountId,
     asOfYmd,
     ...BROKERAGE_SHARE_UNITS_FLOW_KINDS
-  ) as (MovementTransferRow & { id: number; occurred_on: string })[];
+  ) as (MovementUnitsDeltaRow & { id: number; occurred_on: string })[];
   // A split scales what each broker held before it, so the rows are replayed in date order.
   rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
 

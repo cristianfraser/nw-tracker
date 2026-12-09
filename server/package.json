@@ -39,7 +39,8 @@
     "test:related": "NW_TRACKER_TEST_DB=nw-tracker.test.db vitest related --run",
     "profile:dashboard": "tsx scripts/profile-dashboard.ts",
     "db:verify-backup": "tsx scripts/verify-db-backup.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "check:sql-rows": "NW_TRACKER_TEST_DB=nw-tracker.sql-rows.db tsx scripts/check-sql-row-shapes.ts"
   },
   "dependencies": {
     "@types/multer": "^2.1.0",

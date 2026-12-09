@@ -61,7 +61,7 @@ export function applyPayrollParameters(payload: PayrollParametersPayload): Payro
 /** Every stored month's parameters, by month. */
 export function loadPayrollParameters(): Map<string, PayrollParametersRow> {
   const out = new Map<string, PayrollParametersRow>();
-  for (const r of db.prepare(`SELECT * FROM payroll_parameters`).all() as (PayrollParametersRow & { document: string })[]) {
+  for (const r of db.prepare(`SELECT * FROM payroll_parameters`).all() as (Omit<PayrollParametersRow, "afp_worker_rates"> & { document: string })[]) {
     out.set(r.period_month, { ...r, afp_worker_rates: {} });
   }
   for (const r of db.prepare(`SELECT period_month, afp, worker_rate FROM payroll_afp_rates`).all() as {

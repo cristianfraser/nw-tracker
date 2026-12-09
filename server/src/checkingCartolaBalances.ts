@@ -19,7 +19,7 @@ import {
   sumClpThroughDisplayDate,
 } from "./movementTransfer.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
-import type { MovementTransferRow } from "./movementTransfer.js";
+import type { MovementClpDeltaRow, MovementTransferRow } from "./movementTransfer.js";
 import { cartolaClosingDay } from "./checkingCartolaMonthBounds.js";
 import { yearMonthNumbers } from "./requireAt.js";
 
@@ -89,7 +89,7 @@ export function sumClpThroughBankPostedDate(
        WHERE (m.account_id = ? OR m.from_account_id = ? OR m.to_account_id = ?)
          AND ${BANK_POSTED_ON_SQL} <= ?`
     )
-    .all(accountId, accountId, accountId, accountId, asOfYmd) as MovementTransferRow[];
+    .all(accountId, accountId, accountId, accountId, asOfYmd) as MovementClpDeltaRow[];
   let total = 0;
   for (const r of rows) total += signedClpDeltaForAccountMovement(r, accountId);
   return Math.round(total);

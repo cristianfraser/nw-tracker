@@ -85,6 +85,7 @@ function visitorSalt(): string {
   const fromEnv = liveEnvText("DEMO_ANALYTICS_SALT");
   if (fromEnv) return fromEnv;
   const db = demoAnalyticsDb();
+  // sql-rows-ok: the demo's analytics file, not the main database
   const row = db.prepare(`SELECT value FROM demo_analytics_meta WHERE key = 'visitor_salt'`).get() as
     | { value: string }
     | undefined;

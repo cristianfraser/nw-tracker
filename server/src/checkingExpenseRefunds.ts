@@ -17,8 +17,8 @@ import { db } from "./db.js";
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
 import { foreignCheckingAmountIn } from "./checkingCartolaLoaders.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
-import { movementClpLegOrZero, requireMovementClp, type MovementAmountFields } from "./movementAmounts.js";
-import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
+import { movementClpLegOrZero, requireMovementClp } from "./movementAmounts.js";
+import { signedNativeDeltaForAccountMovement, type MovementNativeDeltaRow } from "./movementTransfer.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 
 export type CheckingExpenseRefund = {
@@ -36,12 +36,11 @@ export type CheckingExpenseRefund = {
   category_slug: string;
 };
 
-type RefundMovementRow = MovementTransferRow &
-  MovementAmountFields & { movement_id: number; account_id: number | null; received_on: string; note: string | null; category_slug: string };
+type RefundMovementRow = MovementNativeDeltaRow & { movement_id: number; received_on: string; note: string | null; category_slug: string };
 
 /** A foreign checking credit in its account's currency (signed), else null (not on a foreign checking account). */
 function foreignCredit(
-  row: MovementTransferRow & { account_id: number | null },
+  row: MovementNativeDeltaRow,
   foreignAccountIds: ReadonlySet<number>
 ): { currency: string; amount: number } | null {
   if (row.account_id == null || !foreignAccountIds.has(row.account_id)) return null;
@@ -121,7 +120,7 @@ function assertCheckingCredit(movementId: number): void {
       `SELECT account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, units_delta, flow_kind
        FROM movements WHERE id = ?`
     )
-    .get(movementId) as (MovementTransferRow & MovementAmountFields & { account_id: number | null }) | undefined;
+    .get(movementId) as MovementNativeDeltaRow | undefined;
   if (!row) throw Object.assign(new Error(`movement ${movementId} not found`), { status: 404 });
   const foreign = foreignCredit(row, new Set(listForeignCheckingAccountIds()));
   if (foreign != null) {

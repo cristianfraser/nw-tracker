@@ -12,6 +12,7 @@
   ],
   "devDependencies": {
     "knip": "^6.52.0",
+    "ts-morph": "^28.0.0",
     "patch-package": "^8.0.1",
     "tsx": "^4.19.2",
     "typescript-7": "npm:typescript@7.0.2"
@@ -66,6 +67,7 @@
     "fetch:lider-statements": "npm run fetch:lider-statements -w nw-tracker-ingest --",
     "gate": "scripts/gate.sh",
     "knip": "knip --no-progress --no-config-hints",
+    "codemod": "tsx scripts/codemod.ts",
     "check:pre-push": "node scripts/pre-push-check.mjs < /dev/null",
     "prepare": "node scripts/install-git-hooks.mjs",
     "postinstall": "patch-package"
