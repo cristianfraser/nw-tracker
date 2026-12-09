@@ -67,6 +67,7 @@
     "server-task": "tsx src/serverTaskMain.ts",
     "mail:pending": "tsx src/email/mailPendingMain.ts",
     "cc:manual-payment": "tsx src/ccManualPaymentMain.ts",
+    "scrub:capture": "tsx src/replay/scrubCaptureMain.ts",
     "import:cfraser-inbox": "tsx src/inbox/pipelineMain.ts",
     "lint": "eslint ."
   },
