@@ -2,6 +2,7 @@
  * Runs once per Vitest worker before test files (after `db` is initialized).
  * `NW_TRACKER_TEST_DB` must be set before any import of `db` (see `vitest.config.ts` + `npm run test`).
  */
+import fc from "fast-check";
 import { afterAll, beforeAll, beforeEach, expect, vi } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -11,6 +12,43 @@ import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 
 ensureVitestCreditCardFixtures();
 ensureVitestInstrumentFixtures();
+
+/**
+ * One deterministic fast-check configuration for every property test: the suite is a deploy gate,
+ * so a run must never fail by chance. A fixed seed replays the same cases every run.
+ *   NW_FC_SEED=<integer>   another fixed seed; `random` draws a fresh one (printed, to replay it)
+ *   NW_FC_RUNS=<integer>   cases per property (default 100)
+ */
+const FC_DEFAULT_SEED = 20261209;
+const FC_DEFAULT_RUNS = 100;
+
+function fcIntegerEnv(name: string, text: string): number {
+  if (!/^-?\d+$/.test(text)) throw new Error(`${name} must be an integer, got «${text}»`);
+  const n = Number(text);
+  if (!Number.isSafeInteger(n)) throw new Error(`${name} is out of range: «${text}»`);
+  return n;
+}
+
+function fcConfiguredSeed(): number {
+  const text = process.env.NW_FC_SEED;
+  if (text === undefined || text === "") return FC_DEFAULT_SEED;
+  if (text === "random") {
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    console.info(`[fast-check] NW_FC_SEED=random drew seed ${seed} (replay with NW_FC_SEED=${seed})`);
+    return seed;
+  }
+  return fcIntegerEnv("NW_FC_SEED", text);
+}
+
+function fcConfiguredRuns(): number {
+  const text = process.env.NW_FC_RUNS;
+  if (text === undefined || text === "") return FC_DEFAULT_RUNS;
+  const runs = fcIntegerEnv("NW_FC_RUNS", text);
+  if (runs < 1) throw new Error(`NW_FC_RUNS must be at least 1, got «${text}»`);
+  return runs;
+}
+
+fc.configureGlobal({ seed: fcConfiguredSeed(), numRuns: fcConfiguredRuns() });
 
 /**
  * The card-line funnel registers its frame when it loads, so a test that writes card lines through
