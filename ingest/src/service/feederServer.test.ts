@@ -1,5 +1,5 @@
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IngestRunCompletion, IngestRunKind } from "nw-tracker-contracts";
 import { createFeederServer, reportWithRetry, type FeederDeps } from "./feederServer.js";
 
@@ -109,8 +109,7 @@ describe("feeder server", () => {
     const beats: number[] = [];
     const s = await start({ heartbeat: async (jobId) => void beats.push(jobId), heartbeatMs: 10 });
     expect((await s.post({ run_id: 11, job_id: 42, kind: "nightly", reason: "x", santander_fetch: null })).status).toBe(202);
-    await new Promise((r) => setTimeout(r, 60));
-    expect(beats.length).toBeGreaterThanOrEqual(2);
+    await vi.waitFor(() => expect(beats.length).toBeGreaterThanOrEqual(2), { timeout: 5000, interval: 5 });
     expect(new Set(beats)).toEqual(new Set([42]));
     s.finish(DONE);
     await s.feeder.idle();
@@ -136,9 +135,8 @@ describe("feeder server", () => {
     s.finish(DONE);
     await s.feeder.idle();
     expect((await s.post({ run_id: 13, job_id: 5, kind: "hourly", reason: "x", santander_fetch: null })).status).toBe(202);
-    await new Promise((r) => setTimeout(r, 40));
+    await vi.waitFor(() => expect(logs.some((l) => /heartbeat for job 5 failed/.test(l))).toBe(true), { timeout: 5000, interval: 5 });
     expect(calls).toBeGreaterThan(0);
-    expect(logs.some((l) => /heartbeat for job 5 failed/.test(l))).toBe(true);
     s.finish(DONE);
     await s.feeder.idle();
     expect(s.reports.map((r) => r.runId)).toEqual([12, 13]);
