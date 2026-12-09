@@ -5,7 +5,7 @@ import type {
   GroceryReceiptImportStart,
   GroceryReceiptPhoto,
   GroceryReceiptPhotosPayload,
-} from "nw-tracker-contracts";
+} from "nw-tracker-contracts/groceryReceiptUploads";
 import { api } from "../../api";
 import { cn } from "../../cn";
 import { formatReceiptPesos } from "../../formatNative";

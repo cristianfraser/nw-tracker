@@ -28,6 +28,10 @@
     "./liveInputs": {
       "types": "./src/liveInputs.ts",
       "default": "./src/liveInputs.ts"
+    },
+    "./groceryReceiptUploads": {
+      "types": "./src/groceryReceiptUploads.ts",
+      "default": "./src/groceryReceiptUploads.ts"
     }
   },
   "scripts": {
