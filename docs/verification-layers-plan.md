@@ -185,7 +185,7 @@ the first push after 07617192 is the gate's first run there.
   `string | undefined` where they only feed `className`. Added while here: the client's
   `typecheck` also runs the build config (`tsconfig.build.json` has no Node types; the deploy
   of 9dc05713 failed on exactly that and the plain typecheck could not see it).
-- Item 2 done: `knip.json` at the root (one config, a block per workspace), `npm run knip`, a
+- Item 2 done: `knip.config.ts` at the root (one config, a block per workspace), `npm run knip`, a
   gate step and a pre-push step (4 s). It started at 1 unused file, 52 exports, 22 exported types, 2 unused
   dependencies (`zod` in ingest, `@tanstack/eslint-plugin-query` in the client); now zero.
   Four names stay exported with `@public` and the reason. knip 6 no longer reports the inline

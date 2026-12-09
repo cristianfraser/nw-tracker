@@ -1,5 +1,14 @@
-{
-  "$schema": "https://unpkg.com/knip@6/schema.json",
+// knip: unused files, exports, exported types and dependencies in every workspace
+// (`npm run knip`; a gate step and a pre-push step).
+import { spawnSync } from "node:child_process";
+import type { KnipConfig } from "knip";
+
+// Files git does not track are nobody's push: a scratch file in a shared checkout must not fail
+// someone else's pre-push. The gate runs in a clean checkout, where this list is empty.
+const untracked = spawnSync("git", ["ls-files", "--others", "--exclude-standard"], { encoding: "utf8" });
+if (untracked.status !== 0) throw new Error(`knip config: git ls-files failed: ${untracked.stderr}`);
+
+const config: KnipConfig = {
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
@@ -65,4 +74,8 @@
   "rules": {
     "duplicates": "off"
   }
-}
+};
+
+config.ignore = untracked.stdout.split("\n").filter((f) => /\.(ts|tsx|mjs|js)$/.test(f));
+
+export default config;
