@@ -447,6 +447,35 @@ Python, `dtoContractParity` and the JSON schemas already cover it).
    they are few, route them through one function so schedulers and Chile-day rules can be
    tested at a chosen instant. This is as far as deterministic simulation goes here.
 
+**Status (2026-12-09).**
+
+- **5.1 built.** `npm run scrub:capture -w nw-tracker-ingest -- --kind=<kind> --in=<capture>
+  --out=<fixture> [--seed=N]` (`ingest/src/replay/`): four kinds — `santander.card_feed` (the staged
+  feed file, with its cupo and balance rows), `lider.card_feed`, `santander.statement_json`
+  (national + international twin), `santander.usd_checking`. It reads a capture's shape and invents
+  every value: each key path has a class in a table per kind (enum on an explicit list, date,
+  amount format, digits, merchant, filler, dropped), an unknown key or an off-list enum aborts
+  naming the path, rows are cut to one per variant, what the decoders check is rebuilt (closes,
+  signs, the dollar balance chain, account numbers agreeing), and a leak check refuses an output
+  that repeats a source value or a run of four or more of its digits or letters. Its own tests run
+  in the gate on hand-written fakes. A replay test feeds a fixture to the real decoder and asserts
+  the payload parses under its contract and the identities hold; no stored expected payloads.
+- **What a replay cannot catch.** The recent breakages were in the browser, not the decoders: the
+  Santander sign-in answer's timing and its two-step page, the Lider blank page shell and
+  Turnstile. The captures hold screenshots and page text only, so none of those is replayable. A
+  fixture catches decoder drift: a new code or key, a sign or amount format, a null header.
+  Follow-up, not built: save the page's HTML on a failed login, so a selector change can be
+  replayed.
+- **Not covered:** Lider dollar rows (the one capture lists none), the Tibco fallback of the
+  dollar account, statement records in `--capture` format. The fixtures were made from the
+  laptop's copies, which end 2026-11-13.
+- **5.2 not built.** About 394 direct clock reads in 155 files (server 257, ingest 135; another
+  105 `datetime('now')` in SQL), so not «few». A seam exists in practice: «today in Chile» is
+  `chileCalendarTodayYmd` (188 callers), about 110 rule functions take `now` as a parameter, the
+  job queue and the schedulers' ticks take the instant as an argument, and
+  `schedulerKernel.test.ts` runs the kernel at a chosen instant with fake timers (55 test files do).
+  Optional, small: the five copies of `chileToday()` in ingest's mail commands could be one.
+
 Already in place and left as is: fail-fast throws and boot checks, snapshots that prove
 themselves, condition-keyed notifications, the nightly `check:*` server tasks, the usage and
 performance log, env flags, health-gated deploy with rollback.
