@@ -47,7 +47,10 @@ export function registerJobRoutes(app: express.Express, options: { auth?: Ingest
     const id = jobParam(req);
     const job = id ? jobById(id) : null;
     if (!id || !job) return refuse(res, 404, { error: "unknown_job", message: `No job ${String(req.params.id)}` });
-    if (!heartbeatJob(id, new Date())) return refuse(res, 409, { error: "job_not_running", message: `Job ${id} is ${job.status}` });
+    if (!heartbeatJob(id, new Date())) {
+      const state = job.status === "running" ? "past its lease (lost)" : job.status;
+      return refuse(res, 409, { error: "job_not_running", message: `Job ${id} is ${state}` });
+    }
     res.json({ ok: true });
   });
 

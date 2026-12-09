@@ -1,6 +1,6 @@
 import type { IngestRunKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { EXCLUSIVE_RESOURCE, coalesceQueued, type JobStatus, type QueuedJob, type RunningJob } from "./jobQueuePolicy.js";
+import { EXCLUSIVE_RESOURCE, coalesceQueued, leaseExpiresAt, type JobStatus, type QueuedJob, type RunningJob } from "./jobQueuePolicy.js";
 
 /**
  * The `jobs` table (migration 246, docs/job-queue-plan.md): enqueue (coalescing by dedupe key),
@@ -214,8 +214,17 @@ export function claimJob(id: number, worker: string, now: Date): boolean {
   );
 }
 
-/** A running job's worker is alive. False when the job is not running (finished, written off as lost). */
+/**
+ * A running job's worker is alive. False when the job is not running (finished, written off as
+ * lost) or its lease has already run out: the policy counts that job as lost from that instant
+ * (another job, a deploy included, may have started since), so a late heartbeat must not bring
+ * it back. Its report is still taken (`completeJob`).
+ */
 export function heartbeatJob(id: number, now: Date): boolean {
+  const job = jobById(id);
+  if (!job || job.status !== "running") return false;
+  const [running] = runningForPolicy([job]);
+  if (!running || leaseExpiresAt(running) <= now.getTime()) return false;
   return db.prepare(`UPDATE jobs SET heartbeat_at = ? WHERE id = ? AND status = 'running'`).run(now.toISOString(), id).changes === 1;
 }
 

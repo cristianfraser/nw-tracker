@@ -340,14 +340,7 @@ class ClaimDeploy implements Cmd {
 class Heartbeat implements Cmd {
   constructor(readonly index: number) {}
   check(m: Readonly<Model>): boolean {
-    if (m.jobs.length === 0) return false;
-    const j = m.jobs[this.index % m.jobs.length];
-    // GAP (reported): `heartbeatJob` accepts a heartbeat for a job whose lease has lapsed but that
-    // the executor has not written off yet (it is still `running` in the table), and the lease
-    // comes back to life. `pickNextJobs` already treats that job as lost, so a deploy claimed in
-    // between (`claimNextJob` writes nothing off) ends up running beside a revived ingest run.
-    // The documented rule (a job silent past its lease is lost) is checked only on leases that hold.
-    return !(j && j.status === "running" && j.lastBeat != null && lapsed(j, m.now));
+    return m.jobs.length > 0;
   }
   async run(m: Model): Promise<void> {
     const j = pick(m, this.index);
