@@ -176,8 +176,7 @@ the first push after 07617192 is the gate's first run there.
 
 ## Wave 2 — static checks that are nearly free (layer 2)
 
-**Status (2026-12-08): built on branch `claude/verification-w2`, the gate passes there (99 s on
-the laptop); not merged.**
+**Status (2026-12-08): done, merged to `main`.** The gate takes about 110 s on the laptop.
 
 - Item 1 done: the four workspaces share `strict`, `noUncheckedIndexedAccess`,
   `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noUnusedLocals`
@@ -202,7 +201,11 @@ the laptop); not merged.**
   its count reaches zero.
 - Item 5 done: `type="number"` inputs (chart axes exempt) and a package script calling `tsc`
   outside `scripts/tsc.mjs`, both with zero hits; the `type="number"` sentence left AGENTS.md.
-- Cost on the home server: the three new steps add an estimated 1,5 min to the measured 7.
+- Measured on the home server (the branch merged with `main`, a worktree of its own, fresh
+  `npm ci`): passed in 561 s; ingest lint 19, server lint 101, knip 13, server tests 250.
+- knip also runs in the pre-push hook (3,8 s for the whole hook on the laptop).
+- Seen on the real agent the same night: dff8e07d tested in 364 s, passed and deployed. The
+  red half of the pair is still unseen there.
 
 1. **Server compiler flags:** `noImplicitReturns`, `noFallthroughCasesInSwitch`,
    `noImplicitOverride` (1 error), then `noUncheckedIndexedAccess` on server and client (174
