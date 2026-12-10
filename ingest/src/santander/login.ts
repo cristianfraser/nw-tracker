@@ -37,6 +37,12 @@ const DIRECT_LOGIN_TIMEOUT_MS = 20_000;
 const IDENTITY_BUTTON_TIMEOUT_MS = 10_000;
 /** Pause between polls for the landing page's call. */
 const LANDING_POLL_MS = 250;
+/**
+ * How long the window may sit on the private app's own login page after the two-step page's
+ * «Ingresar» before the login is read as bounced. Successful logins reach a private route in 5–7 s;
+ * the bounces of 2026-12-09/10 stayed there for good.
+ */
+const IDENTITY_BOUNCE_SETTLE_MS = 15_000;
 
 function firstLine(err: unknown): string {
   return (err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "";
@@ -98,6 +104,15 @@ export function isPrivateAppUrl(url: string): boolean {
 }
 
 /**
+ * The private app's own login page (`…/Private_new/frame/#/public/login`), where the bank sends a
+ * login it turns away without a toast — the panel's iframe form, never the two-step page.
+ */
+export function isPrivateAppLoginUrl(url: string): boolean {
+  // Not the panel iframe's own `#/public/login-frame/…` document.
+  return /#\/public\/login(?:[?/]|$)/.test(url);
+}
+
+/**
  * Whether the landing page has done what the steps need of it: the window is on a private route
  * AND the product summary (`cruceProductosOnline`) has been requested since `baselineCount` — the
  * cupo and deposit-balance readers take that call's latest instance, and it is the one call every
@@ -120,6 +135,7 @@ async function waitForLandingPage(
   frame: FrameLocator,
   recorder: Recorder,
   baselineCount: number,
+  route: LoginRoute,
 ): Promise<void> {
   const callsBefore = recorder.calls.length;
   const deadline = Date.now() + LANDING_WAIT_MS;
@@ -144,17 +160,48 @@ async function waitForLandingPage(
       "--- API calls since the redirect ---",
       ...(calls.length > 0 ? calls : ["(none)"]),
     ]);
-    throw new LoginBouncedError(`Landed on ${page.url()} after submitting — expected a /private/ route. Evidence in ${base}.{png,txt}`);
+    throw new LoginBouncedError(route, `Landed on ${page.url()} after submitting — expected a /private/ route. Evidence in ${base}.{png,txt}`);
   }
   log(`(landing page made no ${ENDPOINT.productSummary} call within ${LANDING_WAIT_MS / 1000}s — continuing, the session is on a private route)`);
 }
 
 /**
- * The private app sent a submitted login back to its own login page (see `waitForLandingPage`).
- * The caller retries it once in a fresh browser (`runSantander`'s `openSession`).
+ * Which way a login went: the two-step page (`loginOnIdentityPage`), the homepage panel's iframe,
+ * or a still-valid session of the saved profile (nothing typed).
+ */
+export type LoginRoute = "two_step" | "panel" | "saved_session";
+
+/**
+ * The private app sent a login back to its own login page (see `waitForLandingPage`,
+ * `loginOnIdentityPage`). The caller retries it once in a fresh browser (`runSantander`'s
+ * `openSession`), through the homepage when the two-step page is what bounced (`retryLoginVia`).
  */
 export class LoginBouncedError extends Error {
   override name = "LoginBouncedError";
+  constructor(
+    readonly route: LoginRoute,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * The route the one retry after a bounce takes: the homepage when the two-step page bounced (on
+ * 2026-12-09/10 it bounced every login while the homepage's panel still got in), else the usual
+ * order — a bounce of the panel or of the saved session was cured by a fresh browser alone
+ * (2026-11-22 → 25).
+ */
+export function retryLoginVia(bounce: LoginBouncedError): LoginVia {
+  return bounce.route === "two_step" ? "homepage" : "direct";
+}
+
+/** `login`'s first route: the two-step page then the homepage («direct»), or the homepage first. */
+export type LoginVia = "direct" | "homepage";
+
+/** The homepage showed no login button: nothing was typed, so another route may still be tried. */
+class HomepageLoginUnavailableError extends Error {
+  override name = "HomepageLoginUnavailableError";
 }
 
 function redirectedToPrivateApp(page: Page): boolean {
@@ -355,8 +402,26 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
     .catch((err: unknown) => fail(`«Ingresar» not clickable: ${firstLine(err)}`, `The two-step login's «Ingresar» could not be clicked (${firstLine(err)})`));
 
   const deadline = Date.now() + LOGIN_REDIRECT_TIMEOUT_MS;
+  let onAppLoginSince: number | null = null;
   while (!isLoggedIn(page)) {
     await throwIfLoginRejected(page, frame);
+    // The bank sent the submitted login to the private app's own login page (2026-12-09 → 10, every
+    // poll): a bounce, retried by the caller in a fresh browser through the homepage (`runSantander`).
+    if (isPrivateAppLoginUrl(page.url())) {
+      onAppLoginSince ??= Date.now();
+      if (Date.now() - onAppLoginSince >= IDENTITY_BOUNCE_SETTLE_MS) {
+        const { base } = await saveLoginDiagnostics(page, frame, "two-step login: bounced to the private app's login page", [
+          "--- visible controls ---",
+          ...(await pageControls(page)),
+        ]);
+        throw new LoginBouncedError(
+          "two_step",
+          `Landed on ${page.url()} ${IDENTITY_BOUNCE_SETTLE_MS / 1000}s after «Ingresar» on the two-step login page — expected a /private/ route. Evidence in ${base}.{png,txt}`,
+        );
+      }
+    } else {
+      onAppLoginSince = null;
+    }
     const challenge = page.getByText(TEXT.identityChallenge).first();
     if (await challenge.isVisible().catch(() => false)) {
       const words = ((await challenge.innerText({ timeout: 2_000 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
@@ -424,14 +489,35 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
  * (`waitForLandingPage`, recorded through `recorder`).
  *
  * One attempt: a bounce throws `LoginBouncedError`, and the retry belongs to the caller, which
- * owns the browser (a retry in the browser that bounced often bounces again).
+ * owns the browser (a retry in the browser that bounced often bounces again). The retry passes
+ * `via: "homepage"`: on 2026-12-09 the two-step page bounced every login while the homepage's panel
+ * still got in.
  */
-export async function login(page: Page, recorder: Recorder, rut: string, password: string): Promise<void> {
+export async function login(
+  page: Page,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  opts: { via?: LoginVia } = {},
+): Promise<void> {
   // Before any page: a re-login mid-run already has the first landing's call on record.
   const productSummaryBaseline = countApiCalls(recorder.calls, ENDPOINT.productSummary);
   const frame = page.frameLocator(SELECTOR.loginFrame);
-  if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
-  await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
+  if (opts.via !== "homepage") {
+    if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
+    await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
+    return;
+  }
+  try {
+    await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
+  } catch (err) {
+    // Homepage first, but a homepage with no login button (2026-12-08/09) typed nothing: the
+    // two-step page is still tried rather than giving up the retry.
+    if (!(err instanceof HomepageLoginUnavailableError)) throw err;
+    log(`${firstLine(err)} — trying the two-step login page instead`);
+    if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
+    throw err;
+  }
 }
 
 /**
@@ -461,12 +547,12 @@ async function loginDirect(
   while (Date.now() < deadline) {
     if (isLoggedIn(page)) {
       logStep("session still valid — skipping login");
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session");
       return true;
     }
     if (isIdentityLoginUrl(page.url()) && (await fields.isVisible().catch(() => false))) {
       await loginOnIdentityPage(page, frame, rut, password);
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
       return true;
@@ -497,7 +583,7 @@ async function loginViaHomepage(
     await openPanel.waitFor({ state: "visible", timeout: OPEN_PANEL_VISIBLE_TIMEOUT_MS });
   } catch (err) {
     const { base } = await saveLoginDiagnostics(page, frame, `login button never became visible: ${firstLine(err)}`);
-    throw new Error(
+    throw new HomepageLoginUnavailableError(
       `The homepage's login button was not visible ${OPEN_PANEL_VISIBLE_TIMEOUT_MS / 1000}s after it loaded ` +
         `(still on ${page.url()}) — evidence in ${base}.{png,txt}`,
     );
@@ -528,7 +614,7 @@ async function loginViaHomepage(
     if (isLoggedIn(page)) {
       logStep("session still valid — skipping login");
       // The landing page loads the same way; its product-summary call is what the steps read.
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session");
       return;
     }
     if (await rutInput.isVisible().catch(() => false)) {
@@ -546,7 +632,7 @@ async function loginViaHomepage(
         .catch(() => false))
     ) {
       await loginOnIdentityPage(page, frame, rut, password);
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
       return;
@@ -626,7 +712,7 @@ async function loginViaHomepage(
   await frame.locator(SELECTOR.loginSubmit).click();
 
   await waitForLoginRedirect(page, frame);
-  await waitForLandingPage(page, frame, recorder, productSummaryBaseline);
+  await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "panel");
   logStep("logged in");
   clearLoginLatch("the bank accepted the login");
 }

@@ -13,7 +13,7 @@ import { assertRunAllowed } from "../runGuard.js";
 import { setForceRefetch } from "../documentLedger.js";
 import { assertValidSteps, shouldRunStep } from "../steps.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
-import { isPrivateAppUrl, login, LoginBouncedError } from "./login.js";
+import { isPrivateAppUrl, login, LoginBouncedError, retryLoginVia, type LoginVia } from "./login.js";
 import { assertLoginNotLatched } from "./loginLatch.js";
 import { LOGIN_HOSTS } from "./routes.js";
 import { fetchCardMovements, fetchCardStatements } from "./cards.js";
@@ -117,7 +117,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
    * shows the bank's connection-error card instead of the form (2026-09-25). Waiting here costs
    * nothing on a normal night and applies to a relaunch as well.
    */
-  const openSessionOnce = async (throwaway = false): Promise<Session> => {
+  const openSessionOnce = async (throwaway = false, via: LoginVia = "direct"): Promise<Session> => {
     await waitForHosts(LOGIN_HOSTS);
     // A retry after a bounce runs in a throwaway profile: the saved profile may be what the bank refuses.
     const profileDir = throwaway ? fs.mkdtempSync(path.join(os.tmpdir(), "nw-santander-retry-")) : null;
@@ -134,7 +134,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
       recorder.attach(page);
       recorder.currentStep = "login";
       try {
-        await login(page, recorder, config.rut, password);
+        await login(page, recorder, config.rut, password, { via });
       } catch (err) {
         // The login is no step: its failure (a bounce back to the login page included) leaves its frames here.
         await recorder.trace?.writeStepEnd(page, "login", false);
@@ -157,17 +157,27 @@ export async function runSantander(opts: RunOptions): Promise<number> {
    * through, so the bounced browser is closed first (its session cookies and tab storage go with
    * it; the saved profile stays). The retry waits `LOGIN_RETRY_WAIT_MS` and uses a throwaway
    * profile, so a refusal tied to the saved profile or to an instant second submit does not repeat.
-   * Never more than one retry: a second bounce fails the step.
+   * Never more than one retry: a second bounce fails the step. The retry goes through the homepage
+   * when the two-step page bounced (`retryLoginVia`). A mid-run re-login that bounced hands its
+   * bounce in as `bounced`: that was the first attempt, so only the retry runs (two submissions of
+   * the clave per bounce, never three).
    */
-  const openSession = async (): Promise<Session> => {
-    try {
-      return await openSessionOnce();
-    } catch (err) {
-      if (!(err instanceof LoginBouncedError)) throw err;
-      log(`${errorMessage(err).split("\n")[0]} — waiting ${LOGIN_RETRY_WAIT_MS / 1000}s, then logging in once more in a fresh browser with a throwaway profile`);
-      await new Promise((resolve) => setTimeout(resolve, LOGIN_RETRY_WAIT_MS));
-      return await openSessionOnce(true);
+  const openSession = async (bounced?: LoginBouncedError): Promise<Session> => {
+    let bounce = bounced;
+    if (!bounce) {
+      try {
+        return await openSessionOnce();
+      } catch (err) {
+        if (!(err instanceof LoginBouncedError)) throw err;
+        bounce = err;
+      }
     }
+    const via = retryLoginVia(bounce);
+    log(
+      `${errorMessage(bounce).split("\n")[0]} — waiting ${LOGIN_RETRY_WAIT_MS / 1000}s, then logging in once more in a fresh browser with a throwaway profile${via === "homepage" ? ", through the homepage" : ""}`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, LOGIN_RETRY_WAIT_MS));
+    return await openSessionOnce(true, via);
   };
 
   const closeSession = async (session: Session): Promise<void> => {
@@ -249,7 +259,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
         sessionExtensions += session.keepAlive.extensions;
         await closeSession(session);
         try {
-          session = await openSession();
+          session = await openSession(bounced ? err : undefined);
         } catch (relaunchErr) {
           sessionDead = true;
           results.push({
