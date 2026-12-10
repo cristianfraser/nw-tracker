@@ -225,6 +225,22 @@ class JumboTemplateTest(unittest.TestCase):
         p = parse_receipt_text(JUMBO_TEXT.replace("7800000000016", "?"))
         self.assertIsNone(p.items[0].barcode)
 
+    def test_weighed_code_failing_its_check_digit_imports_without_barcode_only_when_it_prints_the_amount(self) -> None:
+        # 2400000020004 is valid; ending in 0 it fails, but digits 8–12 still print the line's 2.000.
+        p = parse_receipt_text(JUMBO_TEXT.replace("2400000001232", "2400000020000"))
+        self.assertEqual((p.items[1].barcode, p.items[1].total_clp), (None, 2000))
+        with self.assertRaisesRegex(ReceiptParseError, "EAN-13"):
+            parse_receipt_text(JUMBO_TEXT.replace("2400000001232", "2400000030000"))
+
+    def test_lowercase_quantity_lines(self) -> None:
+        text = JUMBO_TEXT.replace("2 X $1.290", "2 x $1.290").replace("0,500 KG X", "0,500 KG x")
+        drink, cheese = parse_receipt_text(text).items
+        self.assertEqual((drink.qty, drink.unit_price_clp, cheese.qty, cheese.qty_unit), ("2", 1290, "0.500", "kg"))
+
+    def test_cencopay_is_a_payment(self) -> None:
+        text = JUMBO_TEXT.replace("EFECTIVO  5.000", "CENCOPAY $  3.980").replace("VUELTO $  1.020", "VUELTO $  0")
+        self.assertEqual(parse_receipt_text(text).payments, [{"method": "cencopay", "amount_clp": 3980}])
+
 
 class DirectivesTest(unittest.TestCase):
     CROPPED = JUMBO_TEXT.replace("04/01/37 17:04", "")

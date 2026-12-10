@@ -9,13 +9,13 @@ One template across the corpus (2018 → 2026), reached as photos of the paper b
     AV. KENNEDY 9001, LAS CONDES-SANTIAGO      ← the issuer's head office (newer boletas)
     AV. A. BELLO 2447 LOCAL 1000               ← the store
     PROVIDENCIA - SANTIAGO                     ← comuna - city
-    2 X $3.590                                 ← quantity line: belongs to the next item
+    2 X $3.590                                 ← quantity line: belongs to the next item (some print «2 x»)
     7801610220023 PAK  7.180
     JUMBO OFERTAS  -349                        ← a discount: belongs to the item above
     0,378 KG X $14.890                         ← a weighed item's weight and per-kg price
     2496814056285 BISTEC POSTA PALET 5.628
     SUB TOTAL $ 65.805 · NETO · TOTAL IVA · DESCUENTOS $ 1.388 · TOTAL $ 64.417
-    T. CREDITO $ 64.417 · VUELTO $ 0
+    T. CREDITO $ 64.417 · VUELTO $ 0           ← or CENCOPAY (Cencosud's wallet, charged to a card)
     … PUNTOS CENCOSUD block, and on newer boletas the card slip with `26/09/26 17:02`.
 
 Older photos are often cropped: no RUT line (the chain comes from the printed issuer name), no
@@ -26,7 +26,10 @@ DESCUENTOS (0 when none is printed), SUB TOTAL − DESCUENTOS the printed TOTAL,
 legs net of VUELTO the same total; every quantity line must multiply out to the amount of the
 item it binds to (a weighed one to within a peso of rounding). OCR tolerance is deliberately
 narrow, and every item code must pass its EAN-13 check digit (a misread digit changes which
-product a line is): `.` and `,` are both thousands separators, but spaces never join digits — «BOLSA 1  990»
+product a line is) — except an in-store weighed code (`2…`) that prints its own amount in digits
+8–12 (`2495230010540` = $1.054) and fails its check digit as printed: when those digits equal the
+line's amount the item imports without a barcode (the item digits cannot be verified), else it
+raises like any other code. `.` and `,` are both thousands separators, but spaces never join digits — «BOLSA 1  990»
 is a description ending in 1 and an amount of 990 — so a thousands separator the OCR lost is
 fixed in `ocr.corrected.txt`, never guessed. A correction writes `?` for an item code the photo
 lost (a thumb over the column): the item imports without a barcode rather than a guessed one. Digit-less lines in the item section (a promo
@@ -48,15 +51,15 @@ RE_HEAD_OFFICE = re.compile(r"KENNEDY\s+9001")
 RE_CITY = re.compile(r"^\s*([A-ZÑÁÉÍÓÚ][A-ZÑÁÉÍÓÚ .]*?)\s+-\s+([A-ZÑÁÉÍÓÚ][A-ZÑÁÉÍÓÚ .]*?)\s*$")
 RE_HEADER_NOISE = re.compile(r"^\s*(RUT\b|SII\b|BOLETA\b|\*)")
 # Quantity lines, possibly followed on the same OCR row by the neighbouring row's text.
-RE_QTY_UNITS = re.compile(rf"^\s*(\d+)\s*X\s*\$\s*({AMT})(?=\s|$)\s*(.*)$")
-RE_QTY_KG = re.compile(rf"^\s*(\d+),(\d{{3}})\s*KG\s*X\s*\$\s*({AMT})(?=\s|$)\s*(.*)$")
+RE_QTY_UNITS = re.compile(rf"^\s*(\d+)\s*[Xx]\s*\$\s*({AMT})(?=\s|$)\s*(.*)$")
+RE_QTY_KG = re.compile(rf"^\s*(\d+),(\d{{3}})\s*KG\s*[Xx]\s*\$\s*({AMT})(?=\s|$)\s*(.*)$")
 # `?` in place of the code: a correction file marks a code the photo lost (never OCR output).
 RE_ITEM = re.compile(rf"^\s*(\d{{8,14}}|\?)\s+(.+?)\s+\$?\s*({AMT})\s*$")
 RE_DISCOUNT = re.compile(rf"^\s*([A-ZÑ][^\d$]*?)\s+-\s*\$?\s*({AMT})\s*$")
 RE_SUBTOTAL = re.compile(rf"^\s*SUB\s*TOTAL\s*\$?\s*({AMT})\s*$")
 RE_DESCUENTOS = re.compile(rf"^\s*DESCUENTOS\s*\$?\s*({AMT})\s*$")
 RE_TOTAL = re.compile(rf"^\s*TOTAL\s*\$?\s*({AMT})\s*$")
-RE_PAYMENT = re.compile(rf"^\s*(T\.\s*CREDITO|T\.\s*DEBITO|EFECTIVO|GIFT\s*CARD)\s*\$?\s*({AMT})\s*$")
+RE_PAYMENT = re.compile(rf"^\s*(T\.\s*CREDITO|T\.\s*DEBITO|EFECTIVO|GIFT\s*CARD|CENCOPAY)\s*\$?\s*({AMT})\s*$")
 RE_VUELTO = re.compile(rf"^\s*VUELTO\s*\$?\s*({AMT})\s*$")
 RE_IGNORED_TOTAL_LINE = re.compile(r"^\s*(NETO|TOTAL\s+IVA)\b")
 # The PUNTOS CENCOSUD banner (always opened by asterisks, however the OCR reads its words) or the
@@ -66,7 +69,7 @@ RE_TOTALS_END = re.compile(r"^\s*\*|PUNTOS\s*CENCOSUD|USTED PODRIA|^\s*NOMBRE\s*
 RE_DATETIME = re.compile(r"\b(\d{2})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?\b")
 RE_HAS_DIGIT = re.compile(r"\d")
 
-PAYMENT_METHODS = {"TCREDITO": "t_credito", "TDEBITO": "t_debito", "EFECTIVO": "efectivo", "GIFTCARD": "gift_card"}
+PAYMENT_METHODS = {"TCREDITO": "t_credito", "TDEBITO": "t_debito", "EFECTIVO": "efectivo", "GIFTCARD": "gift_card", "CENCOPAY": "cencopay"}
 
 
 def _amt(raw: str) -> int:
@@ -80,6 +83,11 @@ def ean13_ok(code: str) -> bool:
         return False
     d = [int(c) for c in code]
     return (10 - sum(d[i] * (3 if i % 2 else 1) for i in range(12)) % 10) % 10 == d[12]
+
+
+def weighed_code_prints_amount(code: str, amount: int) -> bool:
+    """An in-store weighed code (`2…`, 13 digits) whose price digits (8–12) are the line's amount."""
+    return len(code) == 13 and code.isdigit() and code[0] == "2" and int(code[7:12]) == amount
 
 
 def _kg_total(weight: Decimal, per_kg: int) -> int:
@@ -173,10 +181,14 @@ def parse_jumbo_text(text: str) -> Parsed:
         m = RE_ITEM.match(rest)
         if m:
             code = None if m.group(1) == "?" else m.group(1)
+            amount = _amt(m.group(3))
             if code is not None and not ean13_ok(code):
-                # A digit the OCR misread or lost: the product identity is wrong, never import it.
-                raise ReceiptParseError(f"jumbo: item code {m.group(1)} fails the EAN-13 check digit: {rest!r}")
-            take_item(code, re.sub(r"\s+", " ", m.group(2).strip()), _amt(m.group(3)))
+                if not weighed_code_prints_amount(code, amount):
+                    # A digit the OCR misread or lost: the product identity is wrong, never import it.
+                    raise ReceiptParseError(f"jumbo: item code {m.group(1)} fails the EAN-13 check digit: {rest!r}")
+                # Printed so by the store: its amount checks out, its item digits cannot be checked.
+                code = None
+            take_item(code, re.sub(r"\s+", " ", m.group(2).strip()), amount)
             continue
         m = RE_DISCOUNT.match(rest)
         if m:

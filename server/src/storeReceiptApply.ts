@@ -224,7 +224,9 @@ type ChainMatchRule = {
 };
 
 const CHAIN_MATCH_RULES: Readonly<Record<string, ChainMatchRule>> = {
-  jumbo: { payment_methods: ["t_credito"], merchant: /\b(JUMBO|CENCOSUD)\b/i },
+  // CENCOPAY is Cencosud's wallet: charged to a card as «CENCOPAY-SUPERMERCADOS» («CENCOPAY EASY» is
+  // another chain's).
+  jumbo: { payment_methods: ["t_credito", "cencopay"], merchant: /\b(JUMBO|CENCOSUD|CENCOPAY-SUPERMERCADOS)\b/i },
 };
 
 /** A photo is taken on or up to this many days after the purchase it shows. */

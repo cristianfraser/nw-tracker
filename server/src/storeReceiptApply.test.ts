@@ -459,6 +459,14 @@ describe("receipts matched to an existing card line (Jumbo)", () => {
     expect(facts.date_source).toBe("printed");
   });
 
+  it("a CENCOPAY receipt pairs with the wallet's supermarket line, never another chain's", () => {
+    const cencopay = jumbo("vitest-j6", { payments: [{ method: "cencopay", amount: PAID }] });
+    cardLine("04/01/2037", "CENCOPAY EASY");
+    expect(resolveReceiptFacts(cencopay).card_line).toEqual({ status: "no_card_line" });
+    cardLine("04/01/2037", "CENCOPAY-SUPERMERCADOS");
+    expect(resolveReceiptFacts(cencopay).card_line).toMatchObject({ status: "matched", account_id: accountId, line_date: "2037-01-04" });
+  });
+
   it("an undated photo takes its card line's date from the week up to the photo", () => {
     cardLine("02/01/2037", "CENCOSUD JUMBO");
     const facts = resolveReceiptFacts(jumbo("vitest-j2", { purchasedAt: null, photoTakenOn: "2037-01-05" }));
