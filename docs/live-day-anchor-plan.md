@@ -111,6 +111,11 @@ close, so a card and its chip agree.
 
 ## Other consolidations found
 
+**Standing rule for this work (user, 2026-12-11):** any logic found computed in more than one
+place while doing it — anchor-related or not — is consolidated into one function, each in its
+own commit ahead of the behaviour change it would otherwise complicate, and added to this list.
+The ones found so far:
+
 - `periodAnchorDates.ts`: `priorCalendarMonthKeyFromToday` and `priorCalendarMonthKey` are the same
   function → one.
 - The `{day, month, year}` anchor record is built in four places (`dashboardAccounts.ts` ctx,
