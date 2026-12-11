@@ -178,10 +178,15 @@ export function computeBenchmarkComparison(input: {
   const accounts = input.accounts.filter(includeShortHorizonAccount);
   const eventsById = loadMergedDisplayDepositInflowEvents(accounts.map((a) => a.account_id));
   const flows: ShadowFlow[] = [];
+  // 1D: each member's flows after its own live day anchor, as its start value is that anchor's.
+  const dayFlows: ShadowFlow[] = [];
   for (const a of accounts) {
+    const anchor = liveDayAnchorYmd(a.account_id, now);
     for (const e of eventsById.get(a.account_id) ?? []) {
       if (e.amt === 0) continue;
-      flows.push({ ymd: e.occurred_on, amount: flowEventInUnit(e, unit) });
+      const flow = { ymd: e.occurred_on, amount: flowEventInUnit(e, unit) };
+      flows.push(flow);
+      if (e.occurred_on > anchor) dayFlows.push(flow);
     }
   }
 
@@ -220,12 +225,13 @@ export function computeBenchmarkComparison(input: {
     }
     if (vStart == null || !Number.isFinite(vStart)) return { ...empty, window_start_date: startYmd };
 
+    const windowFlows = cell.period === "d1" ? dayFlows : flows;
     let flowSum = 0;
-    for (const f of flows) if (f.ymd > startYmd && f.ymd <= todayYmd) flowSum += f.amount;
+    for (const f of windowFlows) if (f.ymd > startYmd && f.ymd <= todayYmd) flowSum += f.amount;
     const irrFor = (pl: number | null) =>
-      pl == null ? null : windowIrr(vStart, startYmd, todayYmd, flows, vStart + flowSum + pl);
+      pl == null ? null : windowIrr(vStart, startYmd, todayYmd, windowFlows, vStart + flowSum + pl);
     const realIrr = irrFor(cell.nominal_pl);
-    const s = shadowOverWindow(vStart, startYmd, todayYmd, flows, level);
+    const s = shadowOverWindow(vStart, startYmd, todayYmd, windowFlows, level);
     if (s == null) {
       return {
         ...empty,

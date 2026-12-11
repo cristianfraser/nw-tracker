@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { accountHoldingQtyAt, accountValueAt } from "./accountValue.js";
+import { accountHoldingQtyAt, accountValueAt, accountValueInUnitFromClp } from "./accountValue.js";
+import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import { clearAggregationCache, publishLiveInputChange } from "./cacheRegistry.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
@@ -7,9 +8,10 @@ import { db } from "./db.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { liveDayAnchorYmd, liveDayConversionYmd } from "./liveDayAnchor.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import { nextNyseSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
+import { isChileBusinessDay, nextNyseSessionYmd, priorChileBusinessDayYmd, priorNyseSessionYmd } from "./marketHolidays.js";
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, setOffHoursPricesSetting } from "./offHoursPrices.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import type { TsUnit } from "./rates.js";
 
 /**
@@ -146,4 +148,99 @@ describe("the live day of a NYSE account", () => {
     }
     expect(shares).toBeGreaterThan(0);
   });
+
+  it("before the opens, every account's today value reads the same in every unit whichever path converts it", () => {
+    // 08:00 Chile: before the Bolsa's open and New York's.
+    vi.setSystemTime(dateAtTimeZoneWallClock(sessionN, 8, 0, "America/Santiago"));
+    const today = sessionN;
+    const ids = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[]).map((r) => r.id);
+    let checked = 0;
+    for (const id of ids) {
+      const v = accountTodayValue(id);
+      if (v == null || v.value_clp === 0) continue;
+      for (const unit of UNITS) {
+        const native = todayValueInUnit(id, v, unit);
+        const fromPesos = accountValueInUnitFromClp(id, v.value_clp, today, unit);
+        if (native == null || fromPesos == null) {
+          expect(fromPesos, `${id} ${unit}`).toBe(native);
+          continue;
+        }
+        expect(fromPesos, `${id} ${unit}`).toBeCloseTo(native, 2);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
 });
+
+/** A synthetic Bolsa de Santiago stock: pesos-native, so its other units convert from its pesos. */
+describe("the live day of a Santiago account", () => {
+  const TICKER = "VITESTANCHOR.SN";
+  const SHARES = 100;
+  let id = 0;
+  let sessionD = "";
+  let todayN = "";
+
+  beforeAll(() => {
+    declareTestInstrument(TICKER, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VITESTANCHOR" });
+    const rate = (ymd: string) =>
+      (db.prepare(`SELECT clp_per_usd AS r FROM fx_daily WHERE date = ?`).get(ymd) as { r: number } | undefined)?.r;
+    const days = db.prepare(`SELECT date FROM fx_daily ORDER BY date DESC LIMIT 60`).all() as { date: string }[];
+    for (const { date } of days.slice(5)) {
+      const prior = priorChileBusinessDayYmd(date);
+      if (!isChileBusinessDay(date) || prior == null) continue;
+      const a = rate(prior);
+      const b = rate(date);
+      if (a == null || b == null || a === b) continue;
+      sessionD = prior;
+      todayN = date;
+      break;
+    }
+    if (todayN === "") throw new Error("no two Chile business days with a moving dollar on file");
+    const leaf = db.prepare(`SELECT id FROM asset_groups WHERE slug LIKE 'brokerage_acciones__%' LIMIT 1`).get() as { id: number };
+    id = Number(
+      db
+        .prepare(
+          `INSERT INTO accounts (asset_group_id, name, notes, import_key, equity_ticker)
+           VALUES (?, 'Vitest · live day Santiago', 'vitest-live-day-santiago', 'vitest-live-day-santiago', ?)`
+        )
+        .run(leaf.id, TICKER).lastInsertRowid
+    );
+    const buyYmd = chileCalendarAddDays(sessionD, -20);
+    db.prepare(
+      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+       VALUES (?, 100000, 'clp', ?, 'vitest-live-day-santiago-buy', 'stock_buy', ?)`
+    ).run(id, buyYmd, SHARES);
+    const bar = db.prepare(`INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`);
+    bar.run(TICKER, buyYmd, 1000);
+    bar.run(TICKER, chileCalendarAddDays(sessionD, -1), 1000);
+    bar.run(TICKER, sessionD, 1030);
+    clearAggregationCache();
+  });
+
+  afterAll(() => {
+    db.prepare(`DELETE FROM equity_daily WHERE ticker = ?`).run(TICKER);
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
+    db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(TICKER);
+    clearAggregationCache();
+  });
+
+  it("before the Bolsa opens: the last session's change, at its rate, the same through every conversion path", () => {
+    vi.setSystemTime(dateAtTimeZoneWallClock(todayN, 8, 0, "America/Santiago"));
+    expect(liveDayConversionYmd(id)).toBe(sessionD);
+    expect(liveDayAnchorYmd(id)).toBe(chileCalendarAddDays(sessionD, -1));
+    const v = accountTodayValue(id)!;
+    expect(v.value_clp).toBeCloseTo(SHARES * 1030, 6);
+    for (const unit of UNITS) {
+      const native = todayValueInUnit(id, v, unit)!;
+      expect(accountValueInUnitFromClp(id, v.value_clp, todayN, unit), unit).toBeCloseTo(native, 6);
+      expect(native, unit).toBeCloseTo(accountValueAt(id, sessionD, unit)!.value, 6);
+      const before = chileCalendarAddDays(sessionD, -1);
+      const pl = accountValueAt(id, sessionD, unit)!.value - accountValueAt(id, before, unit)!.value;
+      // «Día» = today's value − the anchor's close: the last session's P/L.
+      expect(native - accountValueAt(id, liveDayAnchorYmd(id), unit)!.value, unit).toBeCloseTo(pl, 6);
+    }
+  });
+});
+
