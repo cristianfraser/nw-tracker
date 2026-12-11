@@ -68,6 +68,12 @@ export class MarqueeConveyor {
   private recycleTimer: number | null = null;
   private rampFrame: number | null = null;
   private readonly resizeObserver: ResizeObserver;
+  /**
+   * Watches each copy's cells: content can re-render without the marquee itself (the track
+   * re-grouping its items when the window is resized), and a new cell has no animation until the
+   * conveyor gives it one — it would stand still, or sit far right of the strip, off screen.
+   */
+  private readonly cellObserver: MutationObserver;
   private destroyed = false;
   /** A copy was asked for and has not been rendered yet. */
   private awaitingCopy = false;
@@ -80,6 +86,7 @@ export class MarqueeConveyor {
     this.clock = this.startClock(0, 1, false);
     this.resizeObserver = new ResizeObserver((entries) => this.onResize(entries));
     this.resizeObserver.observe(root);
+    this.cellObserver = new MutationObserver(() => this.onCellsChanged());
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     // Slots measured before the fonts arrived are locked to the fallback font's widths.
     void document.fonts.ready.then(() => {
@@ -97,6 +104,7 @@ export class MarqueeConveyor {
       if (els.get(id) !== el) {
         this.resizeObserver.unobserve(el);
         this.els.delete(id);
+        this.observeCells();
       }
     }
     this.placed = this.placed.filter((copy) => this.els.has(copy.id));
@@ -109,6 +117,7 @@ export class MarqueeConveyor {
       this.place(copy);
       this.placed.push(copy);
       this.resizeObserver.observe(el);
+      this.cellObserver.observe(el, { childList: true });
     }
     // A slot that mounted since (an item added, a figure's wrapper changed) is locked as it is.
     for (const copy of this.placed) lockSlots(copy.el, true);
@@ -173,6 +182,7 @@ export class MarqueeConveyor {
     if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
     if (this.rampFrame != null) cancelAnimationFrame(this.rampFrame);
     this.resizeObserver.disconnect();
+    this.cellObserver.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     this.clock.cancel();
     for (const animation of this.cellAnimations.values()) animation.cancel();
@@ -378,6 +388,22 @@ export class MarqueeConveyor {
     // Timers were throttled while hidden: catch up before the strip is seen.
     this.recycle();
   };
+
+  /** A MutationObserver cannot unobserve one target: it is reset to the copies still on the track. */
+  private observeCells(): void {
+    this.cellObserver.disconnect();
+    for (const el of this.els.values()) this.cellObserver.observe(el, { childList: true });
+  }
+
+  /** Cells were added or removed inside a copy (a re-render of the content alone): as after a sync. */
+  private onCellsChanged(): void {
+    if (this.destroyed) return;
+    for (const copy of this.placed) lockSlots(copy.el, true);
+    this.animateCells();
+    this.refreshWaitingCopies();
+    this.cover();
+    this.scheduleRecycle();
+  }
 
   private onResize(entries: ResizeObserverEntry[]): void {
     if (this.destroyed) return;
