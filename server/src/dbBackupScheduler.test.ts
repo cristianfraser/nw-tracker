@@ -33,7 +33,10 @@ function corruptDatabase(dir: string): string {
   const d = new Database(file);
   d.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, body TEXT)");
   const ins = d.prepare("INSERT INTO t (body) VALUES (?)");
-  for (let i = 0; i < 2000; i++) ins.run(`row-${i}-${"x".repeat(40)}`);
+  // One transaction: 2000 commits of their own each wait for the disk, seconds on a busy machine.
+  d.transaction(() => {
+    for (let i = 0; i < 2000; i++) ins.run(`row-${i}-${"x".repeat(40)}`);
+  })();
   d.close();
   const fd = fs.openSync(file, "r+");
   const pageSize = 4096;
