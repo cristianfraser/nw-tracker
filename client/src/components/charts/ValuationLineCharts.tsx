@@ -758,6 +758,11 @@ export function LineChartPanel({
                     strokeOpacity={strokeOpacity}
                     dot={false}
                     strokeWidth={strokeWidth}
+                    // On a dense daily grid today's move fits in a fraction of a pixel, so the
+                    // curve ends almost vertical and a butt cap, square to that end, leaves a
+                    // wedge of background at the last point. A round cap covers it. Dashed
+                    // overlays keep butt caps, so their dashes keep their length.
+                    strokeLinecap={isRefOverlay ? undefined : "round"}
                     style={{ pointerEvents: "none" }}
                     connectNulls
                     legendType={isDep ? "none" : "plainline"}
