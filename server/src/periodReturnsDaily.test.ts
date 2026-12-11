@@ -35,10 +35,10 @@ describe("withDailyChainedReturns", () => {
     { as_of_date: "2026-03-11", pct: 5 }, // after today: ignored
   ];
 
-  it("chains the daily returns over every window, 1D/1W included, keeping the pesos", () => {
+  it("chains the daily returns over every window from 1W on, keeping the pesos; the live 1D keeps its own %", () => {
     const out = withDailyChainedReturns(payload, points, "2026-03-10")!;
     const [d1, w1, mtd, total] = out.periods;
-    expect(d1!.pct).toBeCloseTo(0.05);
+    expect(d1!.pct).toBe(0.5);
     expect(d1!.nominal_pl).toBe(123);
     expect(w1!.pct).toBeCloseTo(1.2 * 1.05 - 1);
     expect(mtd!.pct).toBeCloseTo(1.2 * 1.05 - 1);

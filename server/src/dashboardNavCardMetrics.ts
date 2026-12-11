@@ -36,7 +36,15 @@ export type CardPeriodMetricsDto = {
   delta_total: number | null;
   deposits_period: number | null;
   delta_period: number | null;
+  /** Day only: what off-hours trades add on top of the regular session; absent when none. */
+  off_hours_delta?: number;
 };
+
+/** Σ of the defined off-hours deltas, as an optional field (absent when none is defined). */
+function offHoursDeltaField(values: readonly (number | undefined)[]): { off_hours_delta?: number } {
+  const defined = values.filter((v): v is number => v !== undefined);
+  return defined.length === 0 ? {} : { off_hours_delta: defined.reduce((a, b) => a + b, 0) };
+}
 
 export type NavCardMetricsVariantDto = {
   day: CardPeriodMetricsDto;
@@ -126,7 +134,7 @@ export type CardMetricsAccountRow = Pick<
   | "prior_year_close"
   | "clp_basis"
 > &
-  Partial<Pick<DashboardAccountStats, "fx_missing" | "sync_stale" | "price_session" | "price_traded_at">>;
+  Partial<Pick<DashboardAccountStats, "fx_missing" | "sync_stale" | "price_session" | "price_traded_at" | "off_hours_delta">>;
 
 /** A net-worth bucket slug (`nwBucketSlugs()`). */
 type DashboardNwBucketSlug = string;
@@ -216,6 +224,7 @@ export function cardMetricsFromRows(
       rows.map((r) => periodDelta(r, period)),
       null
     ),
+    ...(period === "day" ? offHoursDeltaField(rows.map((r) => r.off_hours_delta)) : {}),
   };
 }
 
@@ -240,6 +249,7 @@ export function sumCardMetrics(parts: readonly CardPeriodMetricsDto[], unit: TsU
       parts.map((m) => m.delta_period),
       null
     ),
+    ...offHoursDeltaField(parts.map((m) => m.off_hours_delta)),
   };
 }
 
@@ -263,7 +273,7 @@ function bucketCardMetrics(
 
 /* ------------------------------------ row % ------------------------------------- */
 
-type PctLegs = {
+export type PctLegs = {
   delta: number | null | undefined;
   prior: number | null | undefined;
   flow: number | null | undefined;
@@ -271,7 +281,7 @@ type PctLegs = {
 };
 
 /** Group flow-adjusted % over member legs (the account rule, zero closes carried per member). */
-function groupPctFromLegs(legs: readonly PctLegs[], withPrior: boolean, unit: TsUnit): number | null {
+export function groupPctFromLegs(legs: readonly PctLegs[], withPrior: boolean, unit: TsUnit): number | null {
   if (legs.length === 0) return null;
   let nominal = 0;
   let prior = 0;
@@ -311,7 +321,13 @@ export function rowPctForRows(rows: readonly CardMetricsAccountRow[], unit: TsUn
   });
   return {
     day: cell(
-      rows.map((r) => ({ delta: r.delta_day, prior: r.prior_day_close, flow: r.deposits_day, close: r.current_value })),
+      // The live day closes at the regular session's value (off-hours trades are their own figure).
+      rows.map((r) => ({
+        delta: r.delta_day,
+        prior: r.prior_day_close,
+        flow: r.deposits_day,
+        close: r.current_value == null ? null : r.current_value - (r.off_hours_delta ?? 0),
+      })),
       true
     ),
     month: cell(
@@ -618,7 +634,7 @@ export type ChainedGroupScope =
 /** `undefined`: the scope keeps its one-step cell (liabilities only). */
 export type ChainedGroupPct = (
   scope: ChainedGroupScope,
-  period: CardMetricsPeriod | "total",
+  period: "month" | "year" | "total",
   unit: TsUnit
 ) => number | null | undefined;
 
@@ -636,7 +652,8 @@ export function withChainedGroupPct(
 ): NavCardMetricsDto["row_pct"] {
   if (!chained) return pct;
   const out = { ...pct };
-  for (const period of ["day", "month", "year", "total"] as const) {
+  // The live day keeps its one-step % from the legs (`liveDayAnchor.ts`): it is no chain period.
+  for (const period of ["month", "year", "total"] as const) {
     const cell: NavCardPctDto = { ...pct[period] };
     const v = chained(scope, period, unit);
     if (v !== undefined) {

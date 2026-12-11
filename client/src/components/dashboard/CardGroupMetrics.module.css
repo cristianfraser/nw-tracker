@@ -28,6 +28,20 @@
   font-weight: 400;
 }
 
+/* What off-hours trades add, beside the regular session's «Día»: quieter, in parentheses. */
+.offHoursDelta {
+  margin-left: 0.35em;
+  opacity: 0.6;
+}
+
+.offHoursDelta::before {
+  content: "(";
+}
+
+.offHoursDelta::after {
+  content: ")";
+}
+
 .deposited {
   position: relative;
   display: inline-flex;

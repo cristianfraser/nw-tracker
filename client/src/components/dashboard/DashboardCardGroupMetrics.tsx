@@ -55,6 +55,10 @@ export function CardValueDayPl({
 }: Props) {
   const { t } = useTranslation();
   const label = t("dashboard.cardBreakdown.periodDeltaDay");
+  const fractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
+  // «Día» is the regular session's change; what off-hours trades add is its own figure beside it.
+  const offHours = metricsByPeriod.day.off_hours_delta;
+  const offHoursLabel = t("dashboard.cardBreakdown.offHoursDelta");
   return (
     <span className={styles.valueDayPl} title={label}>
       <span className="visually-hidden">{label}</span>
@@ -62,8 +66,19 @@ export function CardValueDayPl({
         delta={roundedMetricDelta(metricsByPeriod.day, unit, "period")}
         animated={animated}
         unit={unit}
-        fractionDigits={cardDeltaFractionDigits(metricsByPeriod, unit)}
+        fractionDigits={fractionDigits}
       />
+      {offHours != null ? (
+        <span className={styles.offHoursDelta} title={offHoursLabel}>
+          <span className="visually-hidden">{offHoursLabel}</span>
+          <DeltaMetricFlow
+            delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHours }, unit, "period")}
+            animated={animated}
+            unit={unit}
+            fractionDigits={fractionDigits}
+          />
+        </span>
+      ) : null}
     </span>
   );
 }

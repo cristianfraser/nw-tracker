@@ -700,6 +700,7 @@
       "periodDeltaMonth": "Month P/L",
       "periodDeltaYear": "Year P/L",
       "periodDeltaDay": "Day P/L",
+      "offHoursDelta": "Added by off-hours trades (not in the day's P/L)",
       "summaryAria": "Deposits and total and period Δ"
     },
     "wealthFlowsTitle": "Wealth flows",

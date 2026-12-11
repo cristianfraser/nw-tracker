@@ -24,6 +24,7 @@ import type { AccountMonthlyPerformanceRow } from "./accountPerformance.js";
 import { priorCloseFromPerfRows } from "./accountPeriodMarks.js";
 import { periodAnchors } from "./periodAnchorDates.js";
 import { liveDayAnchorYmd } from "./liveDayAnchor.js";
+import { offHoursVariantActive, withRegularPrices } from "./offHoursPrices.js";
 import { accountValueInUnitFromClp as accountValueClpToUnitAt } from "./accountValue.js";
 import { clpToUnitAt } from "./valueConvert.js";
 import {
@@ -184,6 +185,11 @@ function netDepositsByAccountInUnit(unit: TsUnit): Map<number, number> {
   return totals;
 }
 
+/** The row's value at regular-session prices: the shown value less what off-hours trades add. */
+function regularCloseOf(frame: Pick<RowFrame, "current_value" | "off_hours_delta">): number | null {
+  return frame.current_value == null ? null : frame.current_value - (frame.off_hours_delta ?? 0);
+}
+
 /**
  * Flow-adjusted period returns from the row's FINAL legs (after the CC/mortgage P/L
  * overrides), via the shared `flowAdjustedPct`; every period closes at the row's current
@@ -194,10 +200,12 @@ function dashboardRowPeriodPcts(frame: RowFrame, unit: TsUnit): Partial<Dashboar
   const pct = (
     delta: number | null | undefined,
     prior: number | null | undefined,
-    flow: number | null | undefined
-  ) => flowAdjustedPct(delta ?? null, prior ?? null, flow ?? 0, frame.current_value ?? null, unit);
+    flow: number | null | undefined,
+    close: number | null = frame.current_value
+  ) => flowAdjustedPct(delta ?? null, prior ?? null, flow ?? 0, close ?? null, unit);
   return {
-    pct_day: pct(frame.delta_day, frame.prior_day_close, frame.deposits_day),
+    // The live day closes at the regular session's value (off-hours trades are their own figure).
+    pct_day: pct(frame.delta_day, frame.prior_day_close, frame.deposits_day, regularCloseOf(frame)),
     pct_month: pct(frame.delta_month, frame.prior_month_close, frame.deposits_month),
     pct_year: pct(frame.delta_year, frame.prior_year_close, frame.deposits_year),
     pct_total: pct(frame.delta_total, null, frame.deposits),
@@ -396,6 +404,7 @@ type RowFrame = {
   prior_month_close: number | null | undefined;
   prior_year_close: number | null | undefined;
   current_value: number | null;
+  off_hours_delta: number | undefined;
 };
 
 /** Whether the row tracks asset metrics: its metric group (dashboard bucket, else leaf) is a net-worth bucket. */
@@ -441,6 +450,13 @@ function buildDashboardAccountRowFor(
   // Fintual cert funds, crypto) are valued by the same position the row shows.
   const positionMeta = getAccountPositionMeta(a.id, { asOfYmd: today });
   const v = accountTodayValue(a.id, { positionMeta });
+  // The live day counts the regular session only: while off-hours prices are shown, the value
+  // at regular prices too, and what the off-hours trades add is its own figure.
+  const vRegular = offHoursVariantActive()
+    ? withRegularPrices(() =>
+        accountTodayValue(a.id, { positionMeta: getAccountPositionMeta(a.id, { asOfYmd: today }) })
+      )
+    : v;
 
   const priorMonthMark = accountMarkClpAtYmd(a.id, priorMonthEnd);
   const priorYearMark = accountMarkClpAtYmd(a.id, priorYearEnd);
@@ -474,6 +490,7 @@ function buildDashboardAccountRowFor(
     // The perf live row and the charts' live point read the same value, so the card, its table
     // and its chart agree.
     const current_value = v != null ? todayValueInUnit(a.id, v, u) : null;
+    const regular_value = vRegular === v ? current_value : vRegular != null ? todayValueInUnit(a.id, vRegular, u) : null;
     // Day Δ = live value vs day-anchor close net of day flows — same identity the daily
     // series uses (pl = delta − flow), so cards and the daily view agree. Both liabilities
     // keep the loss-negative convention (prior − close − payments, as the monthly
@@ -485,10 +502,10 @@ function buildDashboardAccountRowFor(
     // its monthly rows sum, so the day and the month share one frame.
     const delta_day = isCcRow
       ? -ccFinancingCostBetweenInUnit(a.id, priorDayYmd, today, u)
-      : current_value != null && prior_day_close != null
+      : regular_value != null && prior_day_close != null
         ? isMortgageRow
-          ? prior_day_close - current_value - (deposits_day ?? 0)
-          : current_value - prior_day_close - (deposits_day ?? 0)
+          ? prior_day_close - regular_value - (deposits_day ?? 0)
+          : regular_value - prior_day_close - (deposits_day ?? 0)
         : null;
     const fromPerf = (period: "month" | "year") =>
       trackAssetMetrics ? priorCloseFromPerfRows(rows, period, today) ?? undefined : undefined;
@@ -513,6 +530,10 @@ function buildDashboardAccountRowFor(
       prior_month_close: priorCloseInUnitFromMark(a.id, priorMonthMark?.value_clp, priorMonthEnd, u, fromPerf("month")),
       prior_year_close: priorCloseInUnitFromMark(a.id, priorYearMark?.value_clp, priorYearEnd, u, fromPerf("year")),
       current_value,
+      off_hours_delta:
+        current_value != null && regular_value != null && current_value !== regular_value
+          ? current_value - regular_value
+          : undefined,
     };
   };
 
@@ -546,6 +567,7 @@ function buildDashboardAccountRowFor(
     prior_month_close: frame.prior_month_close,
     prior_year_close: frame.prior_year_close,
     current_value: frame.current_value,
+    ...(frame.off_hours_delta !== undefined ? { off_hours_delta: frame.off_hours_delta } : {}),
     valuation_as_of: v?.as_of_date ?? null,
     fx_missing,
     notes: a.notes ?? null,

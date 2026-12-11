@@ -12,6 +12,7 @@ import {
 } from "./accountPosition.js";
 import { accountProfileOptional, type AccountProfile } from "./accountProfile.js";
 import { equityChartZeroClpAtYmd, equityTodayNativeValue } from "./brokerageEquityMtm.js";
+import { liveDayConversionYmd } from "./liveDayAnchor.js";
 import { checkingMovementBalanceLive } from "./checkingCartolaBalances.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { cardNativeValueInUnit } from "./cardValueInUnit.js";
@@ -242,8 +243,10 @@ function accountTodayValueFor(
   if (!p) return null;
   const today = chileCalendarTodayYmd();
   const side: ValueSide = p.side;
+  // A market account converts at its live day's session rate until its market opens.
+  const rateYmd = liveDayConversionYmd(accountId, now);
   const done = (raw: RawTodayValue): AccountTodayValue | null => {
-    const value_clp = convertValue(raw.value, raw.currency, "clp", today, side, now);
+    const value_clp = convertValue(raw.value, raw.currency, "clp", rateYmd, side, now);
     if (value_clp == null) return null;
     return {
       value_clp,
@@ -309,5 +312,6 @@ export function todayValueInUnit(
   if (accountProfileOptional(accountId)?.quantity.kind === "card") {
     return cardNativeValueInUnit(accountId, { value: v.native_value, currency: v.native_currency }, today, unit, now);
   }
-  return convertValue(v.native_value, v.native_currency, unit, today, v.side, now);
+  // The same rate day as its pesos (`accountTodayValue`): the session's until the market opens.
+  return convertValue(v.native_value, v.native_currency, unit, liveDayConversionYmd(accountId, now), v.side, now);
 }

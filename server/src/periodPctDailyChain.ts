@@ -28,7 +28,12 @@ import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
  * `*_on_deposits` (shown in a tooltip).
  */
 
-export type ChainPeriod = "day" | "month" | "year" | "total";
+/**
+ * The periods a % is chained over. The live day is not one: it is the session's change, one step
+ * from its legs (`liveDayAnchor.ts`), since a market account's day does not start at the Chile
+ * day's grid point.
+ */
+export type ChainPeriod = "month" | "year" | "total";
 
 /** The last day before the period (exclusive start of the chain); null = since the first day. */
 export function chainPeriodStartYmd(period: ChainPeriod, todayYmd: string): string | null {
@@ -184,16 +189,16 @@ export function chainedPctFromSeries(
   return chainDailyPct(points, chainPeriodStartYmd(period, todayYmd), todayYmd);
 }
 
-const PCT_FIELDS: readonly { period: ChainPeriod; pct: "pct_day" | "pct_month" | "pct_year" | "pct_total" }[] = [
-  { period: "day", pct: "pct_day" },
+const PCT_FIELDS: readonly { period: ChainPeriod; pct: "pct_month" | "pct_year" | "pct_total" }[] = [
   { period: "month", pct: "pct_month" },
   { period: "year", pct: "pct_year" },
   { period: "total", pct: "pct_total" },
 ];
 
 /**
- * Dashboard account rows (in `unit`) with every period % read from the account's own daily series
- * (the `account:<id>` build its page shares), compounded over the period; the one-step Total
+ * Dashboard account rows (in `unit`) with the month, year and Total % read from the account's own
+ * daily series (the `account:<id>` build its page shares), compounded over the period (the live
+ * day keeps its one-step % from the row's legs); the one-step Total
  * (P/L ÷ net deposits) moves to `pct_total_on_deposits`. Liability rows keep the one-step rule.
  */
 export function withDailyChainedAccountRowPcts(

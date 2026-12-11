@@ -1960,6 +1960,10 @@
         "en": "Day P/L",
         "es": "P/L del día"
       },
+      "offHoursDelta": {
+        "en": "Added by off-hours trades (not in the day's P/L)",
+        "es": "Agregado por operaciones fuera de horario (fuera del P/L del día)"
+      },
       "summaryAria": {
         "en": "Deposits and total and period Δ",
         "es": "Depósitos y Δ total y del período"

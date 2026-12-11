@@ -22,6 +22,8 @@ export type CardGroupMetrics = {
   deposits_period: number | null;
   /** Balance change vs prior month/year-end close. */
   delta_period: number | null;
+  /** Day only: what off-hours trades add on top of the regular session's «Día»; absent when none. */
+  off_hours_delta?: number;
 };
 
 export type CardGroupMetricsPeriod = SurfacePeriod;
@@ -177,6 +179,7 @@ function cardMetricsForAccountRow(
     delta_total: finiteOr(r.delta_total, null),
     deposits_period: finiteOr(dep, missing),
     delta_period: finiteOr(delta, null),
+    ...(period === "day" && r.off_hours_delta != null ? { off_hours_delta: r.off_hours_delta } : {}),
   };
 }
 

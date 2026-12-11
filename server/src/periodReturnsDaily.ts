@@ -13,7 +13,7 @@ import { chainDailyPct } from "./periodPctDailyChain.js";
  * held) is flat; a window with none at all is null. The pesos (`nominal_pl`) and the window
  * bounds stay the monthly ones. The 1D/1W cells (`window_start_date`, from
  * `withShortHorizonCells`, so apply this after it) compound the days after their anchor date
- * too: 1D is the last day's return, 1W the last seven compounded. Annualized on the same
+ * too: 1W the last seven days compounded (1D, the live day, keeps its one-step % from its legs). Annualized on the same
  * windows as before (more than 12 calendar months). Pure; one rule with `periodPctDailyChain.ts`.
  */
 export function withDailyChainedReturns(
@@ -26,6 +26,8 @@ export function withDailyChainedReturns(
   return {
     ...payload,
     periods: payload.periods.map((cell) => {
+      // 1D is the live day: one step from its legs, each member from its own anchor (`liveDayAnchor.ts`).
+      if (cell.period === "d1") return cell;
       if (cell.window_start_date) {
         return { ...cell, pct: chainDailyPct(points, cell.window_start_date, todayYmd) };
       }

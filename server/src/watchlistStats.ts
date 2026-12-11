@@ -4,7 +4,6 @@ import {
   latestAfpUnoFundUnitRowOnOrBeforeForDisplay,
   latestFundUnitRowOnOrBefore,
 } from "./afpUnoValuation.js";
-import { displayDayPct, equityTickerDayCalendar, type TickerDayCalendar } from "./tickerDayDisplay.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import type { OffHoursSession } from "./offHoursPrices.js";
@@ -47,9 +46,8 @@ import {
  * account row (VEA read +1,32% on the marquee against +0,05% in the table on 2026-09-21: the
  * peso had rallied 1,26% that day). A series already quoted in the requested unit is returned
  * untouched. The USD/CLP rate row is never converted — it IS the rate, CLP per USD in every
- * unit. The closed-day hard 0 of `displayDayPct` stays keyed on the INSTRUMENT's calendar: a
- * US-holiday fx drift still moves the money surfaces while the ticker chip reads 0
- * (documented ticker-only rule).
+ * unit. A day change is the last session's change, on a closed day too (the session before it),
+ * as a holding's live «Día» reads before its market opens (`liveDayAnchor.ts`).
  */
 export type WatchlistDisplayUnit = DisplayUnitCode;
 
@@ -91,10 +89,10 @@ type NativeRowStats = {
   as_of_date: string;
   /** Day anchor: the prior value and the calendar day its fx leg is read at. */
   day_prior: DatedValue;
-  /** Calendar for the closed-day hard 0 (`displayDayPct`); null = the real change always. */
-  day_calendar: TickerDayCalendar | null;
+  /** The day whose rate converts `value`, when not `as_of_date` (an off-hours trade: its official session's). */
+  value_rate_ymd?: string;
   anchors: Record<WatchlistAnchorKey, DatedValue>;
-  /** An off-hours trade: its session and time. Its day change is always the real one. */
+  /** An off-hours trade: its session and time. */
   off_hours?: { session: OffHoursSession; traded_at: string };
 };
 
@@ -179,18 +177,12 @@ function toDisplayUnit(
     return convertCurrency(dv.value, quote, unit, dv.ymd, { side: "mid", now });
   };
 
-  const value = convert({ value: native.value, ymd: native.as_of_date });
+  const value = convert({ value: native.value, ymd: native.value_rate_ymd ?? native.as_of_date });
   if (value == null || value <= 0) return nullStats(unit);
 
-  const realDayPct = percentChange(value, convert(native.day_prior));
+  const dayPct = percentChange(value, convert(native.day_prior));
   const pctVs = (key: WatchlistAnchorKey): number | null => percentChange(value, convert(native.anchors[key]));
 
-  // An off-hours trade moves on a day the instrument's calendar calls closed (a weekend's
-  // overnight session, a pre-market before a holiday's next session): its change is the real one.
-  const dayPct =
-    native.day_calendar != null && native.off_hours == null
-      ? displayDayPct(native.day_calendar, today, realDayPct)
-      : realDayPct;
   return {
     value,
     value_currency: valueCurrency,
@@ -243,12 +235,15 @@ function nativeForEquity(row: MarketDisplaySeriesRow, today: string, now: Date):
   // next trading day, which may not have started on the Chile calendar).
   const asOf = q.session != null && q.traded_at != null ? nyseWallClock(new Date(q.traded_at)).ymd : q.trade_date;
   const weekYmd = weekAnchorYmd(equityMarketKind(ticker), asOf);
+  // An off-hours trade's day change is its move off the latest official close, both legs at
+  // that session's rate: the off-hours line beside the regular session's «Día».
+  const official = q.official_session_ymd;
   return {
     quote_currency: marketQuoteCurrency(ticker),
     value: q.price,
     as_of_date: asOf,
-    day_prior: { value: q.previous_close, ymd: chileCalendarAddDays(asOf, -1) },
-    day_calendar: equityTickerDayCalendar(ticker),
+    ...(official != null ? { value_rate_ymd: official } : {}),
+    day_prior: { value: q.previous_close, ymd: official ?? chileCalendarAddDays(asOf, -1) },
     anchors: datedAnchors(watchlistAnchorYmds(today, asOf, weekYmd), (ymd) => equityCloseEod(ticker, ymd)),
     ...(q.session != null && q.traded_at != null ? { off_hours: { session: q.session, traded_at: q.traded_at } } : {}),
   };
@@ -264,7 +259,6 @@ function nativeForUf(today: string): NativeRowStats | null {
     value: row.clp_per_uf,
     as_of_date: asOf,
     day_prior: { value: ufValueOnOrBefore(priorDay), ymd: priorDay },
-    day_calendar: null,
     anchors: datedAnchors(watchlistAnchorYmds(today, asOf, chileCalendarAddDays(asOf, -7)), ufValueOnOrBefore),
   };
 }
@@ -286,7 +280,7 @@ function statsForFx(today: string, now: Date): WatchlistRowStats {
     value_currency: "clp",
     as_of_date: asOf,
     changes: {
-      day_pct: displayDayPct("weekday", today, percentChange(fxRow.mid, fxAt(priorDay))),
+      day_pct: percentChange(fxRow.mid, fxAt(priorDay)),
       week_pct: pctVs("week"),
       mtd_pct: pctVs("mtd"),
       mom_pct: pctVs("mom"),
@@ -324,7 +318,7 @@ function statsForFxPair(row: MarketDisplaySeriesRow, today: string, now: Date): 
     value_currency: quote,
     as_of_date: asOf,
     changes: {
-      day_pct: displayDayPct("weekday", today, percentChange(latest.mid, rateAt(priorDay))),
+      day_pct: percentChange(latest.mid, rateAt(priorDay)),
       week_pct: pctVs("week"),
       mtd_pct: pctVs("mtd"),
       mom_pct: pctVs("mom"),
@@ -348,7 +342,6 @@ function nativeForFundUnit(row: MarketDisplaySeriesRow, today: string): NativeRo
     value: fuRow.unit_value,
     as_of_date: asOf,
     day_prior: { value: fundUnitValueOnOrBefore(seriesKey, priorDay), ymd: priorDay },
-    day_calendar: "chile",
     anchors: datedAnchors(watchlistAnchorYmds(today, asOf, chileCalendarAddDays(asOf, -7)), (ymd) =>
       fundUnitValueOnOrBefore(seriesKey, ymd)
     ),
@@ -377,7 +370,6 @@ function nativeForComposite(row: MarketDisplaySeriesRow, today: string, now: Dat
     value: live.value,
     as_of_date: asOf,
     day_prior: { value: dayPrior, ymd: chileCalendarAddDays(asOf, -1) },
-    day_calendar: "nyse",
     anchors,
     ...(offHours != null ? { off_hours: { session: offHours.session, traded_at: offHours.traded_at } } : {}),
   };

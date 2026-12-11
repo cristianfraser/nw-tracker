@@ -29,9 +29,15 @@ export interface DashboardAccountRow {
   delta_total?: number | null;
   deposits_month?: number | null;
   deposits_year?: number | null;
-  /** Day window = (yesterday, Chile today]. */
+  /** Day window = (the account's live day anchor, Chile today] (`liveDayAnchor.ts`). */
   deposits_day?: number | null;
+  /** The live day's P/L at regular-session prices: the session's change, off-hours trades left out. */
   delta_day?: number | null;
+  /**
+   * What off-hours trades add on top of the regular session (shown value − regular value), while
+   * off-hours prices are shown and they moved the account; absent otherwise.
+   */
+  off_hours_delta?: number;
   prior_day_close?: number | null;
   prior_month_close?: number | null;
   prior_year_close?: number | null;
@@ -113,6 +119,8 @@ export interface NavCardPeriodMetricsDto {
   delta_total: number | null;
   deposits_period: number | null;
   delta_period: number | null;
+  /** Day only: Σ of the rows' `off_hours_delta` (what off-hours trades add on top of «Día»); absent when none. */
+  off_hours_delta?: number;
 }
 
 export interface NavCardMetricsVariantDto {

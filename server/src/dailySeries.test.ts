@@ -441,24 +441,23 @@ describe("getBucketDailySeries — parity with the d1 short-horizon cell", () =>
     expect(last.pct).toBeCloseTo(d1.pct!, 12);
   });
 
-  it("weekend: strip d1 equals the Saturday row, and closed markets contribute 0", () => {
+  it("weekend: each member's d1 is its own live day — the `.SN` account's Friday session, the stored mark's Saturday", () => {
     const refs = accountRefs();
     if (refs.length < 2) return;
 
     const SAT = new Date("2026-03-21T18:00:00Z"); // Saturday afternoon Chile
-    const s = getBucketDailySeries(refs, { unit: "clp", days: 1, now: SAT });
     const { cells } = computeShortHorizonReturnCells(refs, "clp", SAT);
     const d1 = cells.find((c) => c.period === "d1")!;
-
-    expect(s.points).toHaveLength(1);
-    const last = s.points[0]!;
-    expect(last.as_of_date).toBe("2026-03-21");
-    expect(last.market_day).toBe(false);
-    expect(d1.window_start_date).toBe("2026-03-20");
-    // Both fixture accounts (`.SN` equity, stored-mark) are flat on Saturday: real PL = 0,
-    // with no per-class anchor machinery involved.
-    expect(last.pl).toBe(0);
-    expect(d1.nominal_pl).toBe(0);
+    // The window starts at the earliest member anchor: the day before Friday's session.
+    expect(d1.window_start_date).toBe("2026-03-19");
+    const rowOn = (ref: ShortHorizonAccountRef, ymd: string) => {
+      const s = getBucketDailySeries([ref], { unit: "clp", days: 2, now: SAT });
+      const row = s.points.find((p) => p.as_of_date === ymd);
+      if (row?.pl == null) throw new Error(`no P/L on ${ymd}`);
+      return row.pl;
+    };
+    const [equity, manual] = refs as [ShortHorizonAccountRef, ShortHorizonAccountRef];
+    expect(d1.nominal_pl).toBeCloseTo(rowOn(equity, "2026-03-20") + rowOn(manual, "2026-03-21"), 6);
   });
 });
 

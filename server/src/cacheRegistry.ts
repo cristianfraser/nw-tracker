@@ -502,7 +502,7 @@ export function buildHistoryTierValue<T>(what: string, build: () => T): T {
   const value = runInCacheDepNode(node, build);
   if (cacheDepNodeReadsLiveInput(node)) {
     const read = cacheDepNodeLiveInputs(node);
-    const named = [...read.tickers, ...[...read.fx].map((p) => `fx ${p}`), ...(read.syncDimming ? ["sync dimming"] : [])];
+    const named = [...read.tickers, ...[...read.fx].map((p) => `fx ${p}`), ...(read.syncDimming ? ["sync dimming"] : []), ...[...read.anchors].map((m) => `day anchor ${m}`)];
     throw new Error(
       `history tier: ${what} read a live input (${named.join(", ")}); it may only read evidence dated before today`
     );

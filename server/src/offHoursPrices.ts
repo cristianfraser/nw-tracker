@@ -88,6 +88,14 @@ export function runInOffHoursMode<T>(enabled: boolean, fn: () => T): T {
 }
 
 /**
+ * Run `fn` on regular-session prices only, whatever the setting and whatever variant the build
+ * around it is pinned to: the live day's regular figure beside an off-hours one.
+ */
+export function withRegularPrices<T>(fn: () => T): T {
+  return variantPin.run(false, () => modeOverride.run(false, fn));
+}
+
+/**
  * Run `fn` in the stored mode, outside any slow-lane build: a timer or job started from inside
  * one (a warm scheduled by a drop it caused) must not inherit the other mode.
  */

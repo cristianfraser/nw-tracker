@@ -77,6 +77,8 @@ export interface DashboardAccountStats {
   price_session?: OffHoursSession;
   /** The off-hours trade's time (ISO), with `price_session`. */
   price_traded_at?: string;
+  /** What off-hours trades add on top of the regular session's value (absent when nothing). */
+  off_hours_delta?: number;
   /** Flow-adjusted period returns in the unit (ratios, compounded daily). */
   pct_day?: number | null;
   pct_month?: number | null;

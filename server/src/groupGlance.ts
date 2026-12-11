@@ -51,6 +51,7 @@ import { HOME_CURRENCY, currencySmallestCoin } from "./displayUnits.js";
 import { buildNavChartBucketPlan, navChartBucketNavNodes, shouldAggregateNavCharts } from "./groupChartBuckets.js";
 import { linkedCreditCardClpForCashCardAsOf } from "./linkedCreditCards.js";
 import { chainDailyPct, chainPeriodStartYmd, type ChainPeriod } from "./periodPctDailyChain.js";
+import { groupPctFromLegs } from "./dashboardNavCardMetrics.js";
 import { groupAccountIds, nettedGroup } from "./navTreeModel.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 import {
@@ -98,6 +99,7 @@ export type GroupGlanceAccountRow = OffHoursPriceFlags & {
   deposits_day?: number | null;
   deposits_month?: number | null;
   deposits_year?: number | null;
+  off_hours_delta?: number;
 };
 
 const GLANCE_PERIODS = ["day", "month", "year"] as const;
@@ -436,7 +438,19 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       color_rgb: null,
       value: money(Math.abs(dust) > eps ? dust : 0),
       share: 0,
-      day_pct: pct("day"),
+      // The live day is one step over the rows' own legs (`liveDayAnchor.ts`), never a chain.
+      day_pct: finiteOrNull(
+        groupPctFromLegs(
+          accountIds.map((id) => {
+            const r = requireRow(id);
+            const close = r.current_value == null ? null : r.current_value - (r.off_hours_delta ?? 0);
+            const prior = close == null || r.delta_day == null ? null : close - r.delta_day - (r.deposits_day ?? 0);
+            return { delta: r.delta_day, prior, flow: r.deposits_day, close };
+          }),
+          true,
+          unit
+        )
+      ),
       month_pct: pct("month"),
       year_pct: pct("year"),
       total_pl: sumOrNull((r) => r.total_pl),

@@ -99,13 +99,20 @@ describe("the stored setting", () => {
 });
 
 describe("equityOffHoursTodayQuote", () => {
-  it("reads the post-market trade against the close of the session before the trade's", () => {
+  it("reads the post-market trade against its own session's official close", () => {
     seedClose("2026-12-04", 100);
     seedClose("2026-12-07", 102);
     seedOffHours(105, "post", "2026-12-07", MON_POST_TRADE);
     setOffHoursPricesSetting(true);
     const q = equityOffHoursTodayQuote(T, MON_EVENING);
-    expect(q).toMatchObject({ price: 105, previous_close: 100, session: "post", traded_at: MON_POST_TRADE, trade_date: "2026-12-07" });
+    expect(q).toMatchObject({
+      price: 105,
+      previous_close: 102,
+      official_session_ymd: "2026-12-07",
+      session: "post",
+      traded_at: MON_POST_TRADE,
+      trade_date: "2026-12-07",
+    });
   });
 
   it("is null with the setting off, and during the regular session", () => {

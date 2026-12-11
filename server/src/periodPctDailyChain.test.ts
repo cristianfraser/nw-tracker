@@ -10,7 +10,6 @@ import { withChainedGroupPct, type ChainedGroupPct } from "./dashboardNavCardMet
 
 describe("chainPeriodStartYmd", () => {
   it("starts each period after its prior close: yesterday, last month-end, last year-end, none", () => {
-    expect(chainPeriodStartYmd("day", "2026-10-27")).toBe("2026-10-26");
     expect(chainPeriodStartYmd("month", "2026-10-27")).toBe("2026-09-30");
     expect(chainPeriodStartYmd("year", "2026-10-27")).toBe("2025-12-31");
     expect(chainPeriodStartYmd("total", "2026-10-27")).toBeNull();
@@ -116,7 +115,7 @@ describe("withChainedGroupPct", () => {
     total: { value: 0.6 },
   };
 
-  it("reads every cell from the resolver in the unit and keeps the one-step Total as on_deposits", () => {
+  it("reads the month, year and total cells from the resolver in the unit, keeps the live day's one-step % and the one-step Total as on_deposits", () => {
     const asked: string[] = [];
     const chained: ChainedGroupPct = (_scope, p, unit) => {
       asked.push(unit);
@@ -124,7 +123,8 @@ describe("withChainedGroupPct", () => {
     };
     const out = withChainedGroupPct(pct, { kind: "group", slug: "x" }, "usd", chained);
     expect(new Set(asked)).toEqual(new Set(["usd"]));
-    expect(out.day).toEqual({ value: -0.04 });
+    expect(out.day).toEqual({ value: 0.02 });
+    expect(out.month).toEqual({ value: -0.04 });
     expect(out.year).toEqual({ value: null });
     expect(out.total).toEqual({ value: -0.04, on_deposits: 0.6 });
   });

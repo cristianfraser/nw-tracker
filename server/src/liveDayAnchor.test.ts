@@ -1,0 +1,149 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { accountHoldingQtyAt, accountValueAt } from "./accountValue.js";
+import { clearAggregationCache, publishLiveInputChange } from "./cacheRegistry.js";
+import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
+import { buildDashboardAccountRow } from "./dashboardAccounts.js";
+import { db } from "./db.js";
+import { netDepositFlowBetween } from "./flowsDeposits.js";
+import { liveDayAnchorYmd, liveDayConversionYmd } from "./liveDayAnchor.js";
+import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
+import { nextNyseSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
+import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, setOffHoursPricesSetting } from "./offHoursPrices.js";
+import { snapshotTables } from "./test/snapshotTables.js";
+import type { TsUnit } from "./rates.js";
+
+/**
+ * The live «Día» of a market account is its regular session's change (docs/live-day-anchor-plan.md):
+ * before the open it is the last session's P/L — exactly the daily series' P/L of that session, in
+ * every unit — and from the open on, today's session against the close before it.
+ */
+
+/** A NYSE stock of the test person, two consecutive sessions D → N with no movement around them. */
+let accountId = 0;
+let ticker = "";
+let sessionD = "";
+let sessionN = "";
+
+const restoreTables = snapshotTables(["live_market_quotes", "mark_input_changes"]);
+
+const UNITS: readonly TsUnit[] = ["clp", "usd", "eur"];
+
+const ny = (ymd: string, hour: number, minute: number) => dateAtTimeZoneWallClock(ymd, hour, minute, "America/New_York");
+
+/** The daily identity: value(day) − value(day − 1) − flows over (day − 1, day]. */
+function dailyPl(ymd: string, unit: TsUnit): number {
+  const before = chileCalendarAddDays(ymd, -1);
+  const v = accountValueAt(accountId, ymd, unit)?.value;
+  const p = accountValueAt(accountId, before, unit)?.value;
+  if (v == null || p == null) throw new Error(`no value around ${ymd}`);
+  return v - p - netDepositFlowBetween(accountId, before, ymd, unit);
+}
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const candidates = db
+    .prepare(
+      `SELECT a.id, a.equity_ticker AS ticker FROM accounts a JOIN market_symbols m ON m.ticker = a.equity_ticker
+       WHERE m.market_kind = 'nyse' AND m.quote_currency = 'usd' AND m.instrument_type IN ('EQUITY', 'ETF') ORDER BY a.id`
+    )
+    .all() as { id: number; ticker: string }[];
+  for (const c of candidates) {
+    const bars = db
+      .prepare(`SELECT trade_date AS d FROM equity_daily WHERE ticker = ? ORDER BY trade_date DESC LIMIT 60`)
+      .all(c.ticker) as { d: string }[];
+    // Walk back from a few sessions before the last bar, so N's bar and fx are on file.
+    for (const { d } of bars.slice(5)) {
+      const n = nextNyseSessionYmd(d);
+      const prev = priorNyseSessionYmd(d);
+      if (n == null || prev == null) continue;
+      vi.setSystemTime(ny(n, 12, 0));
+      const qty = (ymd: string) => accountHoldingQtyAt(c.id, ymd)?.qty ?? 0;
+      const held = qty(prev);
+      if (!(held > 0)) continue;
+      if ([chileCalendarAddDays(d, -1), d, chileCalendarAddDays(n, -1), n].some((y) => qty(y) !== held)) continue;
+      if (netDepositFlowBetween(c.id, prev, n, "clp") !== 0) continue;
+      const fx = (ymd: string) =>
+        (db.prepare(`SELECT clp_per_usd AS r FROM fx_daily WHERE date <= ? ORDER BY date DESC LIMIT 1`).get(ymd) as { r: number } | undefined)?.r;
+      if (fx(d) == null || fx(d) === fx(n)) continue;
+      accountId = c.id;
+      ticker = c.ticker;
+      sessionD = d;
+      sessionN = n;
+      break;
+    }
+    if (accountId !== 0) break;
+  }
+  if (accountId === 0) throw new Error("the test person holds no NYSE stock through two quiet sessions with a moving dollar");
+});
+
+afterEach(() => clearAggregationCache());
+
+afterAll(() => {
+  restoreTables();
+  db.prepare(`UPDATE display_settings SET off_hours_prices = 0, updated_at = NULL WHERE id = 1`).run();
+  forgetOffHoursPricesSettingForTest();
+  vi.useRealTimers();
+  clearAggregationCache();
+});
+
+describe("the live day of a NYSE account", () => {
+  it("before the open: anchored on the day before the last session, converted at that session's rate, = its daily P/L in every unit", () => {
+    vi.setSystemTime(ny(sessionN, 8, 0));
+    expect(liveDayAnchorYmd(accountId)).toBe(chileCalendarAddDays(sessionD, -1));
+    expect(liveDayConversionYmd(accountId)).toBe(sessionD);
+    for (const unit of UNITS) {
+      const row = buildDashboardAccountRow(accountId, unit);
+      expect(row?.current_value, unit).toBeCloseTo(accountValueAt(accountId, sessionD, unit)!.value, 2);
+      expect(row?.delta_day, unit).toBeCloseTo(dailyPl(sessionD, unit), 2);
+    }
+  });
+
+  it("from the open on: today's session against the close before it", () => {
+    vi.setSystemTime(ny(sessionN, 11, 0));
+    expect(liveDayAnchorYmd(accountId)).toBe(chileCalendarAddDays(sessionN, -1));
+    expect(liveDayConversionYmd(accountId)).toBe(sessionN);
+    for (const unit of UNITS) {
+      const row = buildDashboardAccountRow(accountId, unit);
+      expect(row?.delta_day, unit).toBeCloseTo(dailyPl(sessionN, unit), 2);
+    }
+  });
+
+  it("a Chile-day account keeps Chile yesterday", () => {
+    vi.setSystemTime(ny(sessionN, 8, 0));
+    const cash = db
+      .prepare(`SELECT a.id FROM accounts a WHERE a.equity_ticker IS NULL ORDER BY a.id LIMIT 1`)
+      .get() as { id: number };
+    expect(liveDayAnchorYmd(cash.id)).toBe(chileCalendarAddDays(sessionN, -1));
+  });
+
+  it("with off-hours prices shown, «Día» stays the regular session's and the post-market trade is its own figure", () => {
+    const close = (db.prepare(`SELECT close FROM equity_daily WHERE ticker = ? AND trade_date = ?`).get(ticker, sessionN) as { close: number }).close;
+    const tradedAt = ny(sessionN, 17, 30);
+    vi.setSystemTime(ny(sessionN, 18, 0));
+    // The regular figures, read before the setting is on.
+    const expected = new Map(UNITS.map((u) => [u, { pl: dailyPl(sessionN, u), regular: accountValueAt(accountId, sessionN, u)!.value }]));
+    setOffHoursPricesSetting(true, ny(sessionN, 17, 59));
+    insertLiveMarketQuote({
+      symbol: ticker,
+      kind: "equity",
+      currency: "usd",
+      value: close * 1.1,
+      session_ymd: sessionN,
+      previous_value: null,
+      fetched_at: tradedAt.toISOString(),
+      price_session: "post",
+      traded_at: tradedAt.toISOString(),
+    });
+    publishLiveInputChange(tradedAt.toISOString(), { tickers: [offHoursLiveInputKey(ticker)], fx: [] });
+    const shares = accountHoldingQtyAt(accountId, sessionN)!.qty;
+    for (const unit of UNITS) {
+      const row = buildDashboardAccountRow(accountId, unit);
+      const { pl, regular } = expected.get(unit)!;
+      expect(row?.price_session, unit).toBe("post");
+      expect(row?.delta_day, unit).toBeCloseTo(pl, 2);
+      expect(row?.off_hours_delta, unit).toBeCloseTo(regular * 0.1, 2);
+      expect(row!.current_value! - row!.off_hours_delta!, unit).toBeCloseTo(regular, 2);
+    }
+    expect(shares).toBeGreaterThan(0);
+  });
+});

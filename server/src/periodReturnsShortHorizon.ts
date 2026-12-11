@@ -3,6 +3,7 @@ import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { accountValueAt } from "./accountValue.js";
 import { nodeValue, nodeValueAtMemberDates, type NodeValuePolicy } from "./nodeValue.js";
 import { liveDayAnchorYmd, liveDayAnchorYmdForMarket } from "./liveDayAnchor.js";
+import { withRegularPrices } from "./offHoursPrices.js";
 import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, periodPl } from "./perfKernel.js";
 import type { PeriodReturnCell, PeriodReturnsPayload } from "./periodReturns.js";
 import type { TsUnit } from "./rates.js";
@@ -162,7 +163,10 @@ export function computeShortHorizonReturnCells(
   const w1Start = chileCalendarAddDays(todayYmd, -7);
 
   const d1Calendar = liveDayAnchorYmdForMarket("chile_day", now);
-  const d1 = shortHorizonCell("d1", accounts, unit, (id) => liveDayAnchorYmd(id, now), d1Calendar, todayYmd, now);
+  // The live day at regular-session prices: off-hours trades are no part of «Día».
+  const d1 = withRegularPrices(() =>
+    shortHorizonCell("d1", accounts, unit, (id) => liveDayAnchorYmd(id, now), d1Calendar, todayYmd, now)
+  );
   const w1 = shortHorizonCell("w1", accounts, unit, () => w1Start, w1Start, todayYmd, now);
 
   return { cells: [d1, w1] };

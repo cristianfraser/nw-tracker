@@ -107,9 +107,9 @@ function tickerValue(stats: WatchlistRowStats): MarketTickerValue | null {
  * Marquee snapshot driven by `market_display_series` rows with `show_in_marquee = 1`.
  *
  * Every chip is the watchlist's own row stats (`watchlistStatsForRow`) in the requested unit,
- * so the strip and the watchlist page cannot disagree: values convert leg by leg into `unit`
- * and day deltas are display values (`displayDayPct`) — the real last-vs-prior change on days
- * the instrument's market is open, a hard 0 on its closed days.
+ * so the strip and the watchlist page cannot disagree: values convert leg by leg into `unit`,
+ * and a day delta is the instrument's last session's change (on a closed day, the last one's,
+ * as the live «Día» of a holding reads before its market opens: `liveDayAnchor.ts`).
  */
 export function getMarketTickerPayloadFromDb(
   now = new Date(),

@@ -27,7 +27,6 @@ import {
 } from "./londonSession.js";
 import { isLondonTradingDay, londonSessionsBack, priorLondonSessionYmd } from "./marketHolidays.js";
 import { registerInstrument, requireMarketSymbol } from "./marketSymbols.js";
-import { displayDayPct, equityTickerDayCalendar, tickerMarketOpenOnYmd } from "./tickerDayDisplay.js";
 import { inferSyncSourcesForAccount } from "./accountSyncSources.js";
 import { classifyYahooSymbol } from "./priceProviders/yahoo.js";
 import { LONDON_FIXTURE_TICKER, installLondonTickerFixture, removeLondonTickerFixture } from "./test/londonTickerFixture.js";
@@ -160,18 +159,13 @@ describe("the London session gates at fixed instants", () => {
     });
   });
 
-  it("a UK bank holiday is closed: no live window, a 0 day change, the last session's bar", () => {
+  it("a UK bank holiday is closed: no live window, the last session's bar", () => {
     const holiday = london("2026-12-28", 10, 0); // Boxing Day substitute; NYSE and the Bolsa trade
     expect(isLondonRegularSessionOpen(holiday)).toBe(false);
     expect(isAfterLondonRegularClose(holiday)).toBe(false);
     expect(shouldUseLiveEquityQuote("CSPX.L", "2026-12-28", holiday)).toBe(false);
     expect(equitySessionClosedForDay("CSPX.L", holiday)).toBe(false);
     expect(londonSessionYmd(holiday)).toBe("2026-12-24");
-    expect(equityTickerDayCalendar("CSPX.L")).toBe("london");
-    expect(tickerMarketOpenOnYmd("london", "2026-12-28")).toBe(false);
-    expect(tickerMarketOpenOnYmd("london", "2026-12-24")).toBe(true);
-    expect(displayDayPct("london", "2026-12-28", 1.2)).toBe(0);
-    expect(displayDayPct("nyse", "2026-12-28", 1.2)).toBe(1.2);
   });
 
   it("labels a Yahoo bar by its London day (Yahoo stamps LSE bars at the 08:00 open)", () => {

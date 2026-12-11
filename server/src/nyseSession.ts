@@ -120,9 +120,10 @@ export function nyseDisplaySessionYmd(now: Date = new Date()): string {
   const ny = nyseWallClock(now);
   if (!isNyseTradingDay(ny.ymd)) return nyseSessionYmd(now);
   if (isBeforeNyseRegularOpen(now)) {
-    return priorNyseSessionYmd(ny.ymd) ?? nyseSessionYmd(now);
+    const prior = priorNyseSessionYmd(ny.ymd);
+    if (prior == null) throw new Error(`no NYSE session before ${ny.ymd}`);
+    return prior;
   }
-  if (isAfterNyseRegularClose(now)) return ny.ymd;
   return ny.ymd;
 }
 
