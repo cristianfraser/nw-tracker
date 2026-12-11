@@ -76,6 +76,7 @@ function NavSummaryCard({
           metricsByPeriod={metricsByPeriod}
           unit={unit}
           animated={animated}
+          offHours={offHoursPriceOfNavValue(requireNavCardMetrics(dash, node).value)}
         />
       }
       metrics={

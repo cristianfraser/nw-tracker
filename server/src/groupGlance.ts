@@ -275,17 +275,26 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
   };
   /** A row's day / month / year P/L and aportes from a picker per period (none on a cash glance). */
   const periodFigures = (
-    pick: (period: (typeof GLANCE_PERIODS)[number]) => { pl: number | null | undefined; deposits: number | null | undefined }
+    pick: (period: (typeof GLANCE_PERIODS)[number]) => {
+      pl: number | null | undefined;
+      deposits: number | null | undefined;
+      off_hours?: number | null | undefined;
+    }
   ): GroupGlancePeriodFiguresDto | null => {
     if (cash) return null;
     const figure = (period: (typeof GLANCE_PERIODS)[number]) => {
       const f = pick(period);
-      return { pl: moneyOrNull(f.pl), deposits: moneyOrNull(f.deposits) };
+      const offHours = period === "day" ? moneyOrNull(f.off_hours) : null;
+      return { pl: moneyOrNull(f.pl), deposits: moneyOrNull(f.deposits), ...(offHours ? { off_hours: offHours } : {}) };
     };
     return { day: figure("day"), month: figure("month"), year: figure("year") };
   };
   const cardPeriodFigures = (variant: NavCardMetricsDto["child"]) =>
-    periodFigures((k) => ({ pl: variant[k].delta_period, deposits: variant[k].deposits_period }));
+    periodFigures((k) => ({
+      pl: variant[k].delta_period,
+      deposits: variant[k].deposits_period,
+      off_hours: variant[k].off_hours_delta,
+    }));
   const rowById = new Map(inp.rows.map((r) => [r.account_id, r]));
   const requireRow = (id: number): GroupGlanceAccountRow => {
     const r = rowById.get(id);
@@ -546,7 +555,11 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       total_pl: cash ? null : moneyOrNull(r.delta_total),
       total_pct: cash ? null : finiteOrNull(r.pct_total),
       deposits: cash ? null : moneyOrNull(r.deposits),
-      period_figures: periodFigures((k) => ({ pl: r[`delta_${k}`], deposits: r[`deposits_${k}`] })),
+      period_figures: periodFigures((k) => ({
+        pl: r[`delta_${k}`],
+        deposits: r[`deposits_${k}`],
+        off_hours: r.off_hours_delta,
+      })),
       ...cashFields([id], value),
       held,
       spark,

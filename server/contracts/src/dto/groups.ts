@@ -235,6 +235,11 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
 export interface GroupGlancePeriodFigureDto {
   pl: Money | null;
   deposits: Money | null;
+  /**
+   * The day only: what off-hours trades add on top of the day's P/L (shown value − regular value),
+   * left out when no member is priced off-hours.
+   */
+  off_hours?: Money;
 }
 
 export type GroupGlancePeriodFiguresDto = Record<"day" | "month" | "year", GroupGlancePeriodFigureDto>;

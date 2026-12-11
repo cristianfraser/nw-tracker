@@ -83,6 +83,7 @@ export function PortfolioNavChildDetailCards({
                 metricsByPeriod={metricsByPeriod}
                 unit={unit}
                 animated={animated}
+                offHours={offHoursPriceOfNavValue(entry.value)}
               />
             }
             metrics={

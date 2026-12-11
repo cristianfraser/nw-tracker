@@ -14,6 +14,7 @@ import { useTranslation } from "../../i18n";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DashboardCardsValueGroup } from "./DashboardCardValue";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
+import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
 import styles from "./CardGroupMetrics.module.css";
 const METRIC_EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
 const METRIC_TIMING = {
@@ -52,12 +53,17 @@ export function CardValueDayPl({
   metricsByPeriod,
   unit,
   animated = true,
-}: Props) {
+  offHours = null,
+}: Props & {
+  /** The card's off-hours price (its latest trade's session and time), drawn beside the off-hours figure. */
+  offHours?: OffHoursPrice | null;
+}) {
   const { t } = useTranslation();
   const label = t("dashboard.cardBreakdown.periodDeltaDay");
   const fractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
   // «Día» is the regular session's change; what off-hours trades add is its own figure beside it.
-  const offHours = metricsByPeriod.day.off_hours_delta;
+  const offHoursPrice = offHours;
+  const offHoursDelta = metricsByPeriod.day.off_hours_delta;
   const offHoursLabel = t("dashboard.cardBreakdown.offHoursDelta");
   return (
     <span className={styles.valueDayPl} title={label}>
@@ -68,15 +74,17 @@ export function CardValueDayPl({
         unit={unit}
         fractionDigits={fractionDigits}
       />
-      {offHours != null ? (
+      {offHoursDelta != null ? (
         <span className={styles.offHoursDelta} title={offHoursLabel}>
           <span className="visually-hidden">{offHoursLabel}</span>
-          <DeltaMetricFlow
-            delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHours }, unit, "period")}
-            animated={animated}
-            unit={unit}
-            fractionDigits={fractionDigits}
-          />
+          <OffHoursMarked price={offHoursPrice} placement="inline">
+            <DeltaMetricFlow
+              delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHoursDelta }, unit, "period")}
+              animated={animated}
+              unit={unit}
+              fractionDigits={fractionDigits}
+            />
+          </OffHoursMarked>
         </span>
       ) : null}
     </span>

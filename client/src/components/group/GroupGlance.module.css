@@ -450,6 +450,13 @@ a.name:hover {
   font-weight: 400;
 }
 
+/* What off-hours trades add on top of the day's P/L, dimmed: no part of the day's P/L. */
+.offHoursChange {
+  line-height: 1.2;
+  font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
+  color: var(--muted);
+}
+
 /* mes / año / total: the % over the P/L over the period's aportes. */
 .period {
   display: flex;
@@ -636,6 +643,7 @@ a.name:hover {
   }
 
   .todayChange,
+  .offHoursChange,
   .figureAmount {
     font-size: var(--font-size-card-meta-sm);
   }

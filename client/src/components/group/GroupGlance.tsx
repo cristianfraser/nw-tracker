@@ -322,6 +322,7 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
   const pct = row.day_pct;
   const showChange = !sold && (pl != null || pct != null);
   const offHours = sold ? null : offHoursPriceOf(row);
+  const offHoursPl = row.period_figures?.day.off_hours ?? null;
   return (
     <span role="cell" className={cn("mono", styles.num, styles.today)}>
       <span className={styles.value}>
@@ -342,6 +343,14 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
             {pl ? formatSignedMoney(pl) : "—"}
           </span>
           <span>{pct != null ? formatSignedPct(pct) : "—"}</span>
+        </span>
+      ) : null}
+      {showChange && offHoursPl ? (
+        <span className={styles.offHoursChange} title={t("dashboard.cardBreakdown.offHoursDelta")}>
+          <span className="visually-hidden">{t("dashboard.cardBreakdown.offHoursDelta")} </span>
+          <OffHoursMarked price={offHours} placement="inline" size={11}>
+            <span>({formatSignedMoney(offHoursPl)})</span>
+          </OffHoursMarked>
         </span>
       ) : null}
     </span>
