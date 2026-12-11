@@ -1,4 +1,6 @@
+import { memo } from "react";
 import { cn } from "../../cn";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import {
   roundedMetricDelta,
   roundedMetricDeposits,
@@ -91,8 +93,8 @@ export function CardValueDayPl({
   );
 }
 
-/** Bare deposits/amount cell (also used by the leaf-bucket accounts summary table). */
-export function DepositedMetricFlow({
+/** Bare deposits/amount cell (also used by the leaf-bucket accounts summary table). Memoized like `DeltaMetricFlow`. */
+export const DepositedMetricFlow = memo(function DepositedMetricFlow({
   value,
   unit,
   animated,
@@ -101,6 +103,7 @@ export function DepositedMetricFlow({
   unit: DisplayUnit;
   animated: boolean;
 }) {
+  useDisplayPreferences();
   if (value == null) {
     return <span className={cn(styles.amount, styles.amountEmpty, "mono")}>—</span>;
   }
@@ -115,7 +118,7 @@ export function DepositedMetricFlow({
       spinTiming={METRIC_TIMING.spinTiming}
     />
   );
-}
+});
 
 /** One `deposits | Δ` row; labels are tooltips + visually-hidden text only. */
 function MetricsRow({

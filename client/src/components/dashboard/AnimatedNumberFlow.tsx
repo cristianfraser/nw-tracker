@@ -6,9 +6,10 @@ import {
   type ComponentPropsWithoutRef,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import type { NUMBER_FLOW_INT_FORMAT } from "../../format";
-import { NUMBER_CHANGE_FLASH_ENABLED } from "../../numberChangeEffect";
+import { NUMBER_CHANGE_FLASH_ENABLED, flashForChange, type SeenValue } from "../../numberChangeEffect";
 import styles from "./AnimatedNumberFlow.module.css";
 
 /** Restarts the green/red flash on the wrapper: a change before the last one finished starts it over. */
@@ -18,8 +19,11 @@ function flash(el: HTMLElement, up: boolean): void {
   el.classList.add(up ? styles.flashUp! : styles.flashDown!);
 }
 
-/** The value last shown; `flash` when showing it flashed instead of rolling (and which way). */
-type SeenValue = { shown: string; value: number; unit: string | null; flash: { up: boolean } | null };
+/** Whether the cell's element is on the page and not inside a dimmed (`.is-loading`) surface. */
+function showsSettledValue(wrapRef: RefObject<HTMLSpanElement | null>): boolean {
+  const wrap = wrapRef.current;
+  return wrap != null && wrap.closest(".is-loading") == null;
+}
 
 const DEFAULT_EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
 const DEFAULT_DIGIT_DURATION_MS = 320;
@@ -85,36 +89,25 @@ export function AnimatedNumberFlow({
   // What the last value shown was, and whether showing it flashed. State, not a ref: the render
   // that brings a new value decides from it whether the digits roll.
   const [seen, setSeen] = useState<SeenValue | null>(null);
-  // Whether the last commit was a settled render (no `.is-loading` around it).
-  // `settled` is read during render (it decides whether a change flashes), so it stays state.
-  // react-doctor-disable-next-line react-doctor/rerender-state-only-in-handlers
-  const [settled, setSettled] = useState(false);
 
   const flow = value == null ? null : mapDisplayValue(value);
   const shown = flow ? `${flow.prefix ?? ""}|${flow.value}|${flow.suffix ?? ""}` : "";
   if (flow != null && value != null && (seen == null || seen.shown !== shown || seen.unit !== displayUnit)) {
-    const flashes =
-      flashOnChange &&
-      NUMBER_CHANGE_FLASH_ENABLED &&
-      seen != null &&
-      settled &&
-      seen.unit === displayUnit &&
-      seen.shown !== shown;
-    setSeen({ shown, value, unit: displayUnit, flash: flashes ? { up: value > seen.value } : null });
+    // Whether the value on screen is a settled one: `.is-loading` is an ancestor's class and no
+    // prop says it changed, so it is read from the page as it stands when the new value arrives
+    // (the last commit's) — not after each of this cell's renders, which would make every cell
+    // render with its card for nothing. No element (nothing shown yet, or an empty figure) is
+    // not settled: the value rolls in.
+    // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+    const settled = showsSettledValue(wrapRef); // eslint-disable-line react-hooks/refs -- the committed page, see above
+    const next = { shown, value, unit: displayUnit };
+    setSeen({ ...next, flash: flashForChange(seen, next, flashOnChange && NUMBER_CHANGE_FLASH_ENABLED, settled) });
   }
   const flashed = seen?.flash ?? null;
 
   useLayoutEffect(() => {
     if (flashed && wrapRef.current) flash(wrapRef.current, flashed.up);
   }, [flashed]);
-
-  // Every commit, on purpose: `.is-loading` is an ancestor's class and no prop says it changed.
-  // Setting the same answer again does not render again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const wrap = wrapRef.current;
-    if (value != null) setSettled(wrap != null && wrap.closest(".is-loading") == null);
-  });
 
   const resolvedTransform = transformTiming ?? {
     duration: DEFAULT_DIGIT_DURATION_MS,

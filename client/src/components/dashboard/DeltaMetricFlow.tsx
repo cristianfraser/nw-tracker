@@ -1,4 +1,6 @@
+import { memo } from "react";
 import { cn } from "../../cn";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { plainNumberFlowParts, plainPercentNumberFlowParts } from "../../format";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import styles from "./CardGroupMetrics.module.css";
@@ -25,7 +27,11 @@ type Props = {
   | { deltaFormat: "percent"; unit?: undefined }
 );
 
-export function DeltaMetricFlow({
+/**
+ * Memoized (every prop is a primitive): its card re-renders on every price move, this figure only
+ * when it changes. It follows the number format through its own subscription.
+ */
+export const DeltaMetricFlow = memo(function DeltaMetricFlow({
   delta,
   animated = true,
   className = "",
@@ -33,6 +39,7 @@ export function DeltaMetricFlow({
   deltaFormat = "absolute",
   unit,
 }: Props) {
+  useDisplayPreferences();
   if (delta == null) {
     return (
       <span className={cn(styles.delta, className)}>
@@ -66,4 +73,4 @@ export function DeltaMetricFlow({
       />
     </span>
   );
-}
+});

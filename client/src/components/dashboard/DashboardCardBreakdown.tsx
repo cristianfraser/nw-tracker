@@ -1,4 +1,6 @@
+import { memo } from "react";
 import { Link } from "react-router-dom";
+import { useStructuralValue } from "../../useStructuralValue";
 import { cardRevealClass, useCardRevealState } from "./cardReveal";
 import {
   nestCardBreakdownLines,
@@ -69,7 +71,11 @@ function BreakdownAmount({
   );
 }
 
-function BreakdownNodeRow({
+/**
+ * Memoized: `BreakdownList` keeps each unchanged node's identity across renders, so a price move
+ * re-renders only the rows whose figures changed.
+ */
+const BreakdownNodeRow = memo(function BreakdownNodeRow({
   node,
   unit,
   animated,
@@ -150,7 +156,7 @@ function BreakdownNodeRow({
       ) : null}
     </li>
   );
-}
+});
 
 function BreakdownList({
   lines,
@@ -170,7 +176,8 @@ function BreakdownList({
   rowKeyPrefix: string;
   usdFractionDigits: 0 | 1 | 2;
 }) {
-  const items = nestCardBreakdownLines(lines);
+  // Structurally shared with the last render's: an equal node is the same object (the rows' memo).
+  const items = useStructuralValue(nestCardBreakdownLines(lines));
   if (items.length === 0) return null;
   return (
     <>

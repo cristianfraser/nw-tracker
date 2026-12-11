@@ -8,3 +8,23 @@
  * Trial since 2026-11-02 — false brings back the rolling digits on every change.
  */
 export const NUMBER_CHANGE_FLASH_ENABLED = true;
+
+/** The value last shown; `flash` when showing it flashed instead of rolling (and which way). */
+export type SeenValue = { shown: string; value: number; unit: string | null; flash: { up: boolean } | null };
+
+/**
+ * What showing `next` after `seen` does: null rolls the digits (or paints a first value), a
+ * direction flashes the cell. It flashes only when the cell asks for it, a value was on screen
+ * (`settled`: not dimmed, i.e. no `.is-loading` around it) in the same unit, and what is shown
+ * differs.
+ */
+export function flashForChange(
+  seen: SeenValue | null,
+  next: { shown: string; value: number; unit: string | null },
+  flashOnChange: boolean,
+  settled: boolean
+): { up: boolean } | null {
+  if (!flashOnChange || seen == null || !settled) return null;
+  if (seen.unit !== next.unit || seen.shown === next.shown) return null;
+  return { up: next.value > seen.value };
+}

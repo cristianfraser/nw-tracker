@@ -1,8 +1,9 @@
 import { NumberFlowElement, NumberFlowGroup } from "@number-flow/react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { adaptiveAccountingNumberFlowParts, roundCardValue } from "../../format";
 import type { DisplayUnit } from "../../queries/keys";
 import { useTranslation } from "../../i18n";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { cn } from "../../cn";
 import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
@@ -108,7 +109,17 @@ type Props = {
   flashOnChange?: boolean;
 };
 
-export function DashboardCardValue({
+function sameOffHours(a: OffHoursPrice | null | undefined, b: OffHoursPrice | null | undefined): boolean {
+  if (a == null || b == null) return a == b;
+  return a.session === b.session && a.tradedAt === b.tradedAt;
+}
+
+/**
+ * Memoized: a card re-renders on every price move, its figure only when what it shows changes
+ * (`offHours` compared by its fields: its callers build it per render). It follows the number
+ * format and language through its own subscription.
+ */
+export const DashboardCardValue = memo(function DashboardCardValue({
   value,
   unit,
   animated = true,
@@ -119,6 +130,7 @@ export function DashboardCardValue({
   fractionDigits,
   flashOnChange,
 }: Props) {
+  useDisplayPreferences();
   const { t } = useTranslation();
   const hostRef = useRef<NumberFlowElement | null>(null);
   // Sub-balance lists pin decimals so sibling rows align; main balances adapt to magnitude
@@ -185,7 +197,13 @@ export function DashboardCardValue({
       </OffHoursMarked>
     </span>
   );
-}
+}, (a, b) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Props>;
+  for (const key of keys) {
+    if (key === "offHours" ? !sameOffHours(a.offHours, b.offHours) : !Object.is(a[key], b[key])) return false;
+  }
+  return true;
+});
 
 export function DashboardCardsValueGroup({ children }: { children: ReactNode }) {
   return <NumberFlowGroup>{children}</NumberFlowGroup>;
