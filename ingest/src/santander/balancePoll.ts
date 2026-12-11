@@ -6,10 +6,12 @@ import {
 } from "nw-tracker-contracts";
 import type { Recorder } from "../capture.js";
 import { log } from "../log.js";
+import { describePageRead, pageReadNotices, safePageReads, type PageRead } from "../pageReads.js";
 import { ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
 import { santanderAccountBalances, santanderIssuerBalances } from "./cardFeed.js";
 import { collectCardCupos, collectDepositBalances, type CardMovementsResult } from "./cards.js";
+import { santanderHomePageReads, type SantanderSummaryFigures } from "./homePageRead.js";
 
 /**
  * The hourly balance poll (`fetch:santander --balance-poll`): after the login, the product summary
@@ -58,4 +60,52 @@ export async function requestBalancePoll(recorder: Recorder, stamp: string): Pro
   // The hourly runner imports what the poll read, and re-judges when a product differed.
   reportStepResult({ fetch: details.fetch, differs: details.mismatches.length > 0 });
   return details.fetch;
+}
+
+/** The figures the session's product summary answered, or null when it answered none. */
+function summaryFigures(recorder: Recorder): SantanderSummaryFigures | null {
+  try {
+    const payload = santanderProductSummaryPayload({ ...collectCardCupos(recorder), ...collectDepositBalances(recorder) });
+    return { cards: payload.cards.status === "observed" ? payload.cards.rows : [], accounts: payload.accounts };
+  } catch {
+    return null;
+  }
+}
+
+/** How long the home page is given to draw its product boxes, and to hand over its HTML. */
+const HOME_PAGE_READ_WAIT_MS = 4_000;
+
+type HomePage = {
+  waitForSelector(selector: string, opts: { timeout: number }): Promise<unknown>;
+  content(): Promise<string>;
+};
+
+/**
+ * The home page's «Disponible» figures beside the product summary's (plan §5.3): logged, kept for
+ * the trace summary and, when they differ or the page shows what the API did not answer, a notice
+ * of the step. Evidence only — it changes nothing the poll sends or decides, and never throws.
+ */
+export async function readHomePageBesideSummary(page: HomePage, recorder: Recorder): Promise<PageRead[]> {
+  let html = "";
+  try {
+    await page.waitForSelector(".box-product", { timeout: HOME_PAGE_READ_WAIT_MS }).catch(() => null);
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve(""), HOME_PAGE_READ_WAIT_MS);
+    });
+    html = await Promise.race([page.content(), timeout]).finally(() => clearTimeout(timer));
+  } catch (err) {
+    log(`home page read skipped (${err instanceof Error ? err.message.split("\n")[0] : String(err)})`);
+    return [];
+  }
+  const reads = safePageReads(() => santanderHomePageReads(html, summaryFigures(recorder)));
+  for (const r of reads) log(`  page read — ${describePageRead(r)}`);
+  recorder.pageReads.push(...reads);
+  try {
+    const notices = pageReadNotices("Santander", reads);
+    if (notices.length > 0) reportStepResult({ notices });
+  } catch (err) {
+    log(`home page read notices skipped (${err instanceof Error ? err.message.split("\n")[0] : String(err)})`);
+  }
+  return reads;
 }

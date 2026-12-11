@@ -26,6 +26,9 @@ Safety, since the bank blocks the clave after 3 failed logins:
     exits 3; later runs refuse for 20 hours, unless --retry-turnstile (the nightly run: one retry a
     day) or --force. --retry-turnstile never overrides the rejected-login latch.
 Request bodies are never kept (the login request carries the clave); the password is never printed.
+Feed mode also writes the always-on trace cfraser/lider-traces/<stamp>/ (lider_trace.py; layout and
+retention as ingest/src/trace.ts): frame HTML per stage, the bank answers kept, network.jsonl.gz,
+console.jsonl.gz, summary.json and the FAILED mark. A trace write never fails the fetch.
 
 Run: ingest/python/.scrapling-venv/bin/python ingest/python/lider_bci_fetch.py [--capture|--form-only] [--headless] [--retry-turnstile] [--force]
 The last line printed is a machine-readable summary: `[lider] summary {json}`.
@@ -46,6 +49,7 @@ from scrapling.fetchers import StealthySession
 
 from lider_browser_cache import clear_http_cache
 from lider_login_failure import classify_login_failure
+from lider_trace import LiderTrace, balances_requests, bank_endpoints_seen, page_reads
 
 REPO = Path(__file__).resolve().parents[2]
 CFRASER = REPO / "cfraser"
@@ -73,6 +77,9 @@ SEL_RUT = 'input[placeholder="Rut" i]'
 SEL_PASS = 'input[formcontrolname="pass"]'
 SEL_SUBMIT = 'button[type="submit"]:not(.evg-nav-btn)'
 SEL_TOKEN = 'input[name="cf-turnstile-response"]'
+
+# The bank's API host: the trace's summary names the endpoints requested from it.
+BANK_API_HOST = "retailcard.cl"
 
 # Third-party traffic the page makes; never the bank's own data.
 NOISE_HOSTS = re.compile(r"medallia|google|doubleclick|facebook|cloudflare|hotjar|clarity|evergage|newrelic|nr-data")
@@ -153,6 +160,10 @@ def normalize_rut(value: str) -> str:
     return re.sub(r"[.\-\s]", "", value).upper()
 
 
+# The run's trace (`cfraser/lider-traces/<stamp>/`, lider_trace.py): feed mode only; `summary` closes it.
+TRACE: LiderTrace = LiderTrace.disabled(CFRASER)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     mode = ap.add_mutually_exclusive_group()
@@ -180,13 +191,53 @@ def main() -> None:
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
 
     result: dict[str, Any] = {"stamp": stamp, "mode": "feed" if feed else ("capture" if args.capture else "form-only")}
+    global TRACE
+    if feed:
+        TRACE = LiderTrace.open(CFRASER, stamp, NOISE_HOSTS)
+        if TRACE.dir:
+            result["trace"] = str(TRACE.dir.relative_to(REPO))
+    failed_stages: set[str] = set()
+
+    def stage_end(page: Any, stage: str, ok: bool) -> None:
+        """Keeps the stage's frames (and, when it ended without what it expected, its text and a screenshot)."""
+        if not ok:
+            failed_stages.add(stage)
+        TRACE.write_stage(page, stage, ok)
     saved: list[str] = []
     # Feed mode: the latest body per endpoint, and every bank endpoint seen after a mark.
     latest: dict[str, Any] = {}
     seen_order: list[str] = []
 
+    # The trace listens to every request event (observation only: a handler never raises into the fetch).
+    def observe(fn: Any) -> Any:
+        def handler(arg: Any) -> None:
+            try:
+                fn(arg)
+            except Exception as e:
+                log(f"trace skipped (handler: {type(e).__name__}: {e})")
+        return handler
+
+    def on_request(request: Any) -> None:
+        TRACE.network_event("request", request.method, request.url, request.resource_type)
+
+    def on_request_failed(request: Any) -> None:
+        TRACE.network_event("failed", request.method, request.url, request.resource_type, failure=request.failure)
+
+    def on_navigated(frame: Any) -> None:
+        TRACE.navigated(frame.url, frame.parent_frame is None)
+
+    def on_console(message: Any) -> None:
+        location = message.location or {}
+        TRACE.console_event(message.type, message.text, location.get("url"))
+
+    def on_page_error(error: Any) -> None:
+        TRACE.console_event("pageerror", str(error))
+
     def on_response(response: Any) -> None:
         url = response.url
+        observe(lambda r: TRACE.network_event(
+            "response", r.request.method, r.url, r.request.resource_type, r.status,
+            r.headers.get("content-type")))(response)
         if NOISE_HOSTS.search(url):
             return
         if "json" not in (response.headers.get("content-type") or ""):
@@ -200,6 +251,7 @@ def main() -> None:
                 ep = endpoint_name(url)
                 latest[ep] = {"status": response.status, "body": body}
                 seen_order.append(ep)
+                TRACE.write_call(ep, url, response.status, body)
             return
         name = f"{len(saved) + 1:03d}-" + re.sub(r"[^A-Za-z0-9_-]+", "_", url.split("?")[0].rsplit("/", 1)[-1])[:60]
         (out_dir / f"{name}.json").write_text(
@@ -227,9 +279,23 @@ def main() -> None:
                 (out_dir / "error-page.txt").write_text(page.inner_text("body"))
             except Exception:
                 pass
+            if TRACE.step and TRACE.step not in failed_stages:
+                stage_end(page, TRACE.step, False)
+
+    def note_balances_missing() -> None:
+        """The balances never arrived: what the session asked the bank, from the trace's network log."""
+        result["balances_requests"] = balances_requests(TRACE.lines, EP_BALANCES)
+        result["bank_endpoints_seen"] = bank_endpoints_seen(TRACE.lines, BANK_API_HOST)
+        log(f"{EP_BALANCES}: {len(result['balances_requests'])} request event(s) this session; trace {result.get('trace')}")
 
     def run(page: Any) -> None:
+        page.on("request", observe(on_request))
+        page.on("requestfailed", observe(on_request_failed))
         page.on("response", on_response)
+        page.on("framenavigated", observe(on_navigated))
+        page.on("console", observe(on_console))
+        page.on("pageerror", observe(on_page_error))
+        TRACE.step = "login"
         result["landed_url"] = page.url
         if "/login" not in page.url:
             log(f"session still valid ({page.url})")
@@ -249,6 +315,7 @@ def main() -> None:
             log(f"Turnstile token issued: {bool(token)}")
             if not token:
                 shot(page, "turnstile-not-passed", always=True)
+                stage_end(page, "login", False)
                 raise TurnstileFailed("Turnstile never issued a token")
 
             rut_in.click()
@@ -282,6 +349,7 @@ def main() -> None:
                 out_dir.mkdir(parents=True, exist_ok=True)
                 (out_dir / "login-rejected.txt").write_text(text)
                 shot(page, "login-rejected", always=True)
+                stage_end(page, "login", False)
                 message = " ".join(text.split())[:300]
                 if classify_login_failure(text) == "wrong_clave":
                     LATCH_PATH.write_text(json.dumps({
@@ -296,12 +364,16 @@ def main() -> None:
                 )
             result["logged_in"] = True
             log(f"logged in: {page.url}")
+            stage_end(page, "login", True)
+            TRACE.step = "dashboard"
             page.wait_for_timeout(4000)
             page.keyboard.press("Escape")  # promotional modal on the dashboard
             shot(page, "dashboard")
             if feed:
                 wait_for_balances(page, "dashboard")
+                stage_end(page, "dashboard", bool(latest.get(EP_BALANCES)))
 
+        TRACE.step = "movements"
         page.goto(MOVEMENTS_URL, wait_until="domcontentloaded")
         if not feed:
             page.wait_for_timeout(8000)
@@ -340,6 +412,7 @@ def main() -> None:
             log(f"the «Por facturar» list did not arrive (page at {page.url}) — opening the movements page once more")
             page.goto(MOVEMENTS_URL, wait_until="domcontentloaded")
             national = wait_for(page, lambda: latest.get(EP_NATIONAL), 30)
+        stage_end(page, "movements", bool(national))
         if not national:
             raise RuntimeError(
                 f"the national «Por facturar» list ({EP_NATIONAL}) never arrived, also after reopening "
@@ -347,6 +420,7 @@ def main() -> None:
             )
         staged["national"] = national
         mark = len(seen_order)
+        TRACE.step = "international"
         tab = page.get_by_text("Internacionales", exact=True).first
         try:
             tab.click(timeout=15_000)
@@ -365,6 +439,7 @@ def main() -> None:
                 staged["international_error"] = "no movfacturar* answer after clicking «Internacionales»"
         except Exception as e:
             staged["international_error"] = f"{type(e).__name__}: {e}"
+        stage_end(page, "international", "international_error" not in staged)
         if "international_error" in staged:
             shot(page, "international-missing", always=True)
             (out_dir / "international-page.txt").write_text(page.inner_text("body"))
@@ -374,13 +449,16 @@ def main() -> None:
             # second login, so the clave is presented once). Also reached when the session was
             # still valid and the dashboard was never shown.
             log(f"{EP_BALANCES} missing — opening the dashboard once more")
+            TRACE.step = "dashboard-revisit"
             page.goto(DASHBOARD_URL, wait_until="domcontentloaded")
             wait_for_balances(page, "dashboard revisit")
             balances = latest.get(EP_BALANCES)
+            stage_end(page, "dashboard-revisit", bool(balances))
         if balances:
             staged["balances"] = balances
         else:
             staged["balances_error"] = f"{EP_BALANCES} was not answered in this session"
+            note_balances_missing()
         header = latest.get(EP_HEADER)
         if header:
             staged["header"] = header
@@ -394,7 +472,16 @@ def main() -> None:
         log(f"browser HTTP cache cleared ({', '.join(removed)})")
     with StealthySession(headless=args.headless, solve_cloudflare=True,
                          user_data_dir=str(PROFILE_DIR)) as session:
-        session.fetch(LOGIN_URL, page_action=action, solve_cloudflare=True)
+        try:
+            session.fetch(LOGIN_URL, page_action=action, solve_cloudflare=True)
+        except Exception as e:
+            # The trace's network log is then still a readable plain file; close it with the reason.
+            summary(result, ok=False, reason=f"{type(e).__name__}: {e}")
+            raise
+
+    if feed:
+        # Evidence beside the API answer (§5.3); no page reader is written yet, so no page side is read.
+        result["page_reads"] = page_reads((latest.get(EP_BALANCES) or {}).get("body"))
 
     if result.get("turnstile_failed"):
         TURNSTILE_LATCH_PATH.write_text(json.dumps({
@@ -457,6 +544,8 @@ def summary(result: dict[str, Any], ok: bool, reason: str | None = None) -> None
     if reason:
         keep["reason"] = reason
     print(f"[lider] summary {json.dumps(keep, ensure_ascii=False)}", flush=True)
+    # The trace's mark: a failed run, or a run whose balances were missing.
+    TRACE.finish(keep, failed=not ok or keep.get("balances") is False or "balances_requests" in keep)
 
 
 if __name__ == "__main__":

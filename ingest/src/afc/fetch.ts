@@ -32,6 +32,8 @@ import {
   type UnemploymentFundDocumentsApplyDetails,
 } from "nw-tracker-contracts";
 import { firstPage, launchBrowser } from "../browser.js";
+import { runStampNow } from "../capture.js";
+import { SiteRun } from "../siteRun.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE, saveClaveUnicaDiagnostics, signInWithClaveUnica } from "../claveUnica/login.js";
 import { waitForClaveUnicaCode } from "../claveUnica/codeMail.js";
 import { loadBankConfig } from "../config.js";
@@ -175,26 +177,60 @@ export async function runAfcFetch(opts: AfcFetchOptions): Promise<number> {
   const config = loadBankConfig(BANK);
   const clave = readKeychainSecret(opts.login === "clave_unica" ? CLAVE_UNICA_KEYCHAIN_SERVICE : config.keychain_service, config.loginAccount);
   assertRunAllowed(BANK, opts.minIntervalMinutes, opts.force);
+  // The always-on trace of this read (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder.
+  const run = new SiteRun(BANK, runStampNow(), [clave]);
+  try {
+    const code = await readAndSend(run, opts, config.rut, clave);
+    run.finish(code === 0);
+    return code;
+  } catch (err) {
+    await run.failOpenStage(err);
+    run.finish(false, err);
+    throw run.describe(err);
+  }
+}
+
+async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, clave: string): Promise<number> {
   const now = new Date();
   const context = await launchBrowser({ bank: BANK, headless: false, background: opts.background });
+  run.attachContext(context);
   let home: Awaited<ReturnType<typeof readHome>>;
   let certificatePdf: Buffer;
   try {
     let page = await firstPage(context);
+    run.attach(page);
+    run.begin("login");
     const homeRead = readHome(page);
     await page.goto(START_URL, { waitUntil: "domcontentloaded" });
     page =
       opts.login === "clave_unica"
         ? await signInWithClaveUnica(page, {
-            run: config.rut,
+            run: rut,
             clave,
             label: "AFC",
             isSignedIn: afcIsSignedIn,
-            code: (requestedAt) => waitForClaveUnicaCode({ requestedAt }),
+            code: async (requestedAt) => {
+              const code = await waitForClaveUnicaCode({ requestedAt });
+              run.addSecret(code);
+              return code;
+            },
           })
-        : await signInWithAfcClave(page, { rut: config.rut, clave, label: "AFC", isSignedIn: afcIsSignedIn });
+        : await signInWithAfcClave(page, { rut, clave, label: "AFC", isSignedIn: afcIsSignedIn });
+    run.attach(page);
+    await run.end(page, "login", true);
+    run.begin("home");
     home = await homeRead;
+    // A home page that made no summary call, or got an error for it, ends without the balance it
+    // was read for; the read goes on (the balance is reported unavailable, never zero).
+    const homeOk = home.portada !== null && home.portada.error === null;
+    await run.end(page, "home", homeOk, home.portada === null ? "no summary call within the wait" : (home.portada.error ?? ""));
+    run.begin("certificate");
     certificatePdf = await downloadCertificatePdf(page);
+    await run.end(page, "certificate", true);
+  } catch (err) {
+    // Before the window closes, so the failed stage keeps its page.
+    await run.failOpenStage(err);
+    throw err;
   } finally {
     await context.close().catch(() => undefined);
   }
@@ -208,6 +244,7 @@ export async function runAfcFetch(opts: AfcFetchOptions): Promise<number> {
   log(`AFC: certificate — ${cert.legs.length} legs, total ${cert.total_clp} CLP, latest ${last?.period_ym ?? "—"} paid ${last?.pay_ymd ?? "—"}`);
   let failed = false;
   if (opts.expectedPeriod && (last == null || last.period_ym < opts.expectedPeriod)) {
+    await run.end(null, "contribution-credited", false, opts.overdue ? "overdue: not credited" : "not credited yet");
     if (opts.overdue) {
       log(`AFC: OVERDUE — the contribution for ${opts.expectedPeriod} is still not credited (certificate ends at ${last?.period_ym ?? "—"})`);
       failed = true;
@@ -219,6 +256,7 @@ export async function runAfcFetch(opts: AfcFetchOptions): Promise<number> {
   const cartolas = cartolaFiles.map((f) => parseAfcCartola(pdfTextLayout(path.join(resolveAfcCartolasDir(), f))));
   log(`AFC: ${cartolas.length} cartola(s) staged${cartolaFiles.length ? ` (${cartolaFiles.join(", ")})` : ""}`);
 
+  run.begin("documents-send");
   try {
     const result = await ingestClient().send(
       unemploymentFundDocumentsKind,
@@ -234,13 +272,16 @@ export async function runAfcFetch(opts: AfcFetchOptions): Promise<number> {
       fs.copyFileSync(latest, dated);
       log(`AFC: rows written — certificate kept as ${path.basename(dated)}`);
     }
+    await run.end(null, "documents-send", true);
   } catch (err) {
     log(`AFC documents FAILED — ${describeIngestFailure(err)}`);
+    await run.end(null, "documents-send", false, describeIngestFailure(err));
     failed = true;
   }
 
   // The stated balance, report only.
   const portada = home.portada;
+  run.begin("balance-send");
   try {
     const result = await ingestClient().send(
       unemploymentFundBalanceKind,
@@ -261,8 +302,10 @@ export async function runAfcFetch(opts: AfcFetchOptions): Promise<number> {
           `; last credited month ${portada?.fechaUltimaCotizacion?.slice(0, 7) ?? "—"} (ledger ${d.ledger_last_contribution_month ?? "—"})`
       );
     }
+    await run.end(null, "balance-send", true);
   } catch (err) {
     log(`AFC balance FAILED — ${describeIngestFailure(err)}`);
+    await run.end(null, "balance-send", false, describeIngestFailure(err));
     failed = true;
   }
   return failed ? 1 : 0;

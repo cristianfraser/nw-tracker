@@ -5,7 +5,9 @@ import type { Page, Response } from "playwright-core";
 import { ensureDir, resolveCaptureDir } from "./paths.js";
 import type { BankName } from "./config.js";
 import { log } from "./log.js";
-import { pruneTraces, StepContext, TraceWriter, tracesEnabled } from "./trace.js";
+import { attachPageLog, isThirdPartyNoise } from "./pageLog.js";
+import type { PageRead } from "./pageReads.js";
+import { openRunTrace, StepContext, type TraceWriter } from "./trace.js";
 
 /** Santander's private-banking API host (Tibco) — most data calls the SPA makes go here. */
 export const API_HOST_FRAGMENT = "api-dsk.santander.cl";
@@ -21,26 +23,6 @@ export const OPENBANKING_HOST_FRAGMENT = "openbanking.santander.cl";
 
 /** Every host a Santander session's data calls go to. */
 export const SANTANDER_API_HOST_FRAGMENTS = [API_HOST_FRAGMENT, OPENBANKING_HOST_FRAGMENT] as const;
-
-/**
- * Third-party traffic to ignore when recording without a host filter.
- *
- * The first Lider capture was overwhelmingly analytics beacons and Cloudflare challenge internals,
- * with the bank's own calls buried among them — and the challenge URLs carry tokens long enough to
- * break filenames. None of it is ever the data we came for.
- */
-const NOISE_PATTERNS: RegExp[] = [
-  /\/cdn-cgi\//i, // Cloudflare challenge platform (Turnstile)
-  /google-analytics|googletagmanager|doubleclick|gstatic|google\.com/i,
-  /dynatrace|ruxit|\/rum\b/i,
-  /evergage|salesforce|onsiteData/i,
-  /hotjar|newrelic|facebook|adobedc|cloudflareinsights|sentry/i,
-  /\/collect(\?|$)/i,
-];
-
-function isThirdPartyNoise(url: string): boolean {
-  return NOISE_PATTERNS.some((pattern) => pattern.test(url));
-}
 
 export type ApiCall = {
   /** Endpoint basename, e.g. "consultaUltimosMovimientos". */
@@ -72,6 +54,8 @@ export class Recorder {
   private readonly hostFragments: readonly string[] | null;
   /** What each scraper loop is doing now; read by the step boundary for errors and by the trace. */
   readonly context = new StepContext();
+  /** Figures read from the page beside their API answers this run (evidence; the trace summary lists them). */
+  readonly pageReads: PageRead[] = [];
   /** The runner step in progress; calls recorded meanwhile carry it. */
   currentStep: string | null = null;
   /** Always-on trace of this run (null in tests or with `NW_TRACES=0`). */
@@ -90,16 +74,7 @@ export class Recorder {
   ) {
     this.dir = captureEnabled ? ensureDir(path.join(resolveCaptureDir(bank), runStamp)) : null;
     this.hostFragments = hostFragments === undefined ? null : typeof hostFragments === "string" ? [hostFragments] : hostFragments;
-    let trace: TraceWriter | null = null;
-    if (tracesEnabled()) {
-      try {
-        pruneTraces(bank);
-        trace = new TraceWriter(bank, runStamp);
-      } catch (err) {
-        log(`traces off (${err instanceof Error ? err.message.split("\n")[0] : String(err)})`);
-      }
-    }
-    this.trace = trace;
+    this.trace = openRunTrace(bank, runStamp);
   }
 
   /** Whether a response from `url` is recorded under this recorder's host filter (no filter: every URL). */
@@ -133,6 +108,8 @@ export class Recorder {
   }
 
   attach(page: Page): void {
+    // The whole session's request events and console errors, beside the calls recorded below.
+    if (this.trace) attachPageLog(page, this.trace, { step: () => this.currentStep, redact: (value) => this.redact(value) });
     page.on("response", (response) => {
       // Recording is observation, never the job. A failure here would surface as an unhandled
       // rejection from the event handler and kill the whole run — log it and carry on instead.

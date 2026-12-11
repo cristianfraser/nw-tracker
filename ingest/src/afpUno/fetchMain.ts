@@ -38,6 +38,8 @@ import {
   type PensionAccountCertificatesPayload,
 } from "nw-tracker-contracts";
 import { firstPage, launchBrowser } from "../browser.js";
+import { runStampNow } from "../capture.js";
+import { SiteRun } from "../siteRun.js";
 import { loadBankConfig } from "../config.js";
 import { parseChileanNumber } from "nw-tracker-contracts";
 import { readKeychainSecret } from "../keychain.js";
@@ -130,7 +132,7 @@ async function saveDiagnostics(page: Page, label: string, extra: readonly string
  * Sign in and wait for the home page's own API calls. One retry, as a person would reload: the
  * site's invisible captcha sometimes rejects the first attempt and passes on a reload.
  */
-async function signInAndReadHome(page: Page, rut: string, clave: string): Promise<HomeRead> {
+async function signInAndReadHome(page: Page, rut: string, clave: string, run: SiteRun): Promise<HomeRead> {
   let movements: { list: PortalMovement[]; headers: Record<string, string> } | null = null;
   let fund: ConsultaFund | null = null;
   // Every portal API answer (time, status, path), kept for the diagnostics of a home page that
@@ -164,6 +166,8 @@ async function signInAndReadHome(page: Page, rut: string, clave: string): Promis
     })().catch((err: unknown) => log(`AFP UNO: home API response not read — ${err instanceof Error ? err.message : String(err)}`));
   });
 
+  run.begin("login");
+  let loginPage: Page = page;
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (attempt === 1) await page.goto(START_URL, { waitUntil: "domcontentloaded" });
     else {
@@ -179,6 +183,7 @@ async function signInAndReadHome(page: Page, rut: string, clave: string): Promis
       submitted.answer.catch(() => undefined);
     });
     const { page: formPage, answer } = submitted;
+    if (formPage) loginPage = formPage;
     if (!filled || !formPage || !answer) {
       throw new Error(`AFP UNO: sign-in form not found on www.uno.cl (${await saveDiagnostics(page, "afp-uno-login")})`);
     }
@@ -193,7 +198,10 @@ async function signInAndReadHome(page: Page, rut: string, clave: string): Promis
     const why = body?.mensaje ?? `HTTP ${response.status()}`;
     if (attempt === 2) throw new Error(`AFP UNO: sign-in refused twice — «${why}»`);
     log(`AFP UNO: sign-in refused — «${why}»`);
+    await run.end(formPage, `login-attempt-${attempt}`, false, `refused: ${why}`);
   }
+  await run.end(loginPage, "login", true);
+  run.begin("home");
 
   const waitForHome = async (): Promise<void> => {
     const deadline = Date.now() + HOME_WAIT_MS;
@@ -205,6 +213,7 @@ async function signInAndReadHome(page: Page, rut: string, clave: string): Promis
     // (2026-11-12 and 11-19; the next night's run passed both times): reload it once, as a person
     // would, and wait again. The listener above stays attached across the reload.
     log(`AFP UNO: the home page's ${!movements ? "movements" : "balance"} answer did not arrive — reloading the home page once`);
+    await run.end(page, "home-first-wait", false, `the ${!movements ? "movements" : "balance"} answer did not arrive; reloading once`);
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHome();
   }
@@ -212,6 +221,7 @@ async function signInAndReadHome(page: Page, rut: string, clave: string): Promis
     log(`AFP UNO: ${await saveDiagnostics(page, "afp-uno-home", ["--- portal API answers ---", ...(apiAnswers.length > 0 ? apiAnswers : ["(none)"])])}`);
     throw new Error(`AFP UNO: the home page did not load its ${!movements ? "movements" : "balance"} within ${HOME_WAIT_MS / 1000} s`);
   }
+  await run.end(page, "home", true);
   const m = movements as { list: PortalMovement[]; headers: Record<string, string> };
   return { headers: m.headers, movements: m.list, fund: fund as ConsultaFund };
 }
@@ -291,18 +301,35 @@ async function main(): Promise<number> {
   for (const stale of fs.readdirSync(incomingDir())) fs.rmSync(path.join(incomingDir(), stale), { force: true });
 
   const readAt = new Date();
+  // The always-on trace of this read (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder.
+  const run = new SiteRun(BANK, runStampNow(), [clave]);
+  try {
+    const code = await readAndSend(run, config.rut, clave, readAt);
+    run.finish(code === 0);
+    return code;
+  } catch (err) {
+    await run.failOpenStage(err);
+    run.finish(false, err);
+    throw run.describe(err);
+  }
+}
+
+async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Date): Promise<number> {
   const ym = chileWallClock(readAt).slice(0, 7).replace("-", "");
   const context = await launchBrowser({ bank: BANK, headless: false, background });
+  run.attachContext(context);
   let home: HomeRead;
   let contributionsPdf: Buffer;
   let movementsPdf: Buffer;
   try {
     const page = await firstPage(context);
-    home = await signInAndReadHome(page, config.rut, clave);
+    run.attach(page);
+    home = await signInAndReadHome(page, rut, clave, run);
     log(`AFP UNO: signed in — ${home.fund.saldoCuota} cuotas in fund ${home.fund.tipo}, ${home.movements.length} recent movement(s)`);
     // The stated cuotas decide whether the certificates are read: anything that moved cuotas
     // changes them. Equal, the server checks the stated pesos against the app's value instead.
     let balance: PensionAccountBalanceApplyDetails;
+    run.begin("balance");
     try {
       const result = await ingestClient().send(pensionAccountBalanceKind, balancePayload(home, readAt), {
         channel: "web_session",
@@ -312,9 +339,16 @@ async function main(): Promise<number> {
       balance = result.details as PensionAccountBalanceApplyDetails;
     } catch (err) {
       console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
+      await run.end(page, "balance", false, `not sent: ${describeIngestFailure(err)}`);
       return 1;
     }
     printBalance(balance);
+    await run.end(
+      page,
+      "balance",
+      balance.problems.length === 0,
+      balance.problems.length > 0 ? `${balance.problems.length} problem(s)` : balance.certificates_needed ? "certificates needed" : "ledger agrees",
+    );
     if (!balance.certificates_needed && !forceCertificates) {
       for (const p of balance.problems) console.log(`  PROBLEM: ${p}`);
       return balance.problems.length > 0 ? 1 : 0;
@@ -324,6 +358,7 @@ async function main(): Promise<number> {
         ? `AFP UNO: the website states ${balance.stated_cuotas} cuotas, the ledger ${balance.ledger_cuotas} — reading the certificates`
         : "AFP UNO: reading the certificates (--certificates)"
     );
+    run.begin("certificates");
     contributionsPdf = await certificatePdf(context.request, home.headers, "cotizaciones", {
       TipoProducto: "CCO",
       numPeriodos: String(CERTIFICATE_PERIODS),
@@ -336,9 +371,15 @@ async function main(): Promise<number> {
       strPerHasta: ym,
       adjuntoCorreo: false,
     });
+    await run.end(page, "certificates", true);
+  } catch (err) {
+    // Before the window closes, so the failed stage keeps its page.
+    await run.failOpenStage(err);
+    throw err;
   } finally {
     await context.close();
   }
+  run.begin("certificates-send");
 
   const stamp = readAt.toISOString().replace(/[:.]/g, "-");
   const files = {
@@ -373,10 +414,12 @@ async function main(): Promise<number> {
   } catch (err) {
     console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
     for (const f of Object.values(files)) fs.rmSync(f, { force: true });
+    await run.end(null, "certificates-send", false, `not sent: ${describeIngestFailure(err)}`);
     return 1;
   }
   console.log(`\nAFP UNO ${apply ? "" : "(report only) "}— folios ${contributions.folio} / ${movements.folio}`);
   printDetails(details);
+  await run.end(null, "certificates-send", details.problems.length === 0, details.problems.length > 0 ? `${details.problems.length} problem(s)` : `${details.inserted} row(s) written`);
 
   if (apply && details.inserted > 0) {
     for (const [kind, file] of Object.entries(files)) {

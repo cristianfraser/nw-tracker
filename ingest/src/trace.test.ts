@@ -7,6 +7,8 @@ import {
   assertInsideCfraser,
   contextOfError,
   maskTokens,
+  maskUrlPath,
+  networkLine,
   pruneTraces,
   sanitizeHtml,
   StepContext,
@@ -85,6 +87,10 @@ describe("TraceWriter", () => {
     expect(() => new TraceWriter("../../escape", "s")).toThrow(/outside/);
   });
 
+  it("keeps a route fragment of a navigation and drops any other", () => {
+    expect(networkLine("navigated", "https://bank.example.test/cb#access_token=abc123", { frame: "main" })?.path).toBe("/cb");
+  });
+
   it("prunes successful runs after 7 days and failed ones after 60", () => {
     const okRun = new TraceWriter("santander", "old-ok");
     okRun.finish({ ok: true });
@@ -93,11 +99,83 @@ describe("TraceWriter", () => {
     const fresh = new TraceWriter("santander", "fresh");
     const day = 86_400_000;
     const age = (dir: string, days: number) => fs.utimesSync(dir, new Date(Date.now() - days * day), new Date(Date.now() - days * day));
+    // A run killed before its summary is kept like a failed one.
+    const killed = new TraceWriter("santander", "old-killed");
     age(okRun.dir, 8);
     age(failedRun.dir, 30);
+    age(killed.dir, 30);
     expect(pruneTraces("santander")).toEqual(["old-ok"]);
+    fs.rmSync(killed.dir, { recursive: true });
     age(failedRun.dir, 61);
     expect(pruneTraces("santander")).toEqual(["old-failed"]);
     expect(fs.existsSync(fresh.dir)).toBe(true);
+  });
+});
+
+describe("network and console logs", () => {
+  it("keeps host and path, never the query; a navigation keeps its route", () => {
+    expect(networkLine("request", "https://api.example.test/v1/saldos?rut=1-9&token=abc", { method: "GET", resource_type: "xhr" })).toEqual({
+      event: "request",
+      host: "api.example.test",
+      path: "/v1/saldos",
+      method: "GET",
+      resource_type: "xhr",
+    });
+    expect(networkLine("navigated", "https://bank.example.test/frame/#/public/login?returnUrl=%2Fprivate", { frame: "main" })?.path).toBe(
+      "/frame/#/public/login"
+    );
+    expect(networkLine("response", "https://bank.example.test/a#/route?x=1", { status: 200 })?.path).toBe("/a");
+    expect(networkLine("request", "data:text/plain,hello")).toBeNull();
+    expect(networkLine("navigated", "about:blank")).toBeNull();
+  });
+
+  it("cuts a long path segment to a prefix and a hash, and masks a token in the path", () => {
+    const blob = "a".repeat(200);
+    const cut = maskUrlPath(`/challenge/${blob}/done`);
+    expect(cut).toMatch(/^\/challenge\/a{24}…[0-9a-f]{8}\/done$/);
+    expect(maskUrlPath(`/challenge/${"b".repeat(200)}/done`)).not.toBe(cut);
+    expect(maskUrlPath("/v1/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturepart")).toBe("/v1/«token»");
+  });
+
+  it("appends each line as it happens, so a killed run keeps them, and gzips at the end", () => {
+    const w = new TraceWriter("santander", "s-net");
+    w.writeNetwork({ event: "request", host: "api.example.test", path: "/v1/saldos", method: "POST", resource_type: "xhr" }, "login");
+    w.writeNetwork({ event: "failed", host: "api.example.test", path: "/v1/saldos", method: "POST", resource_type: "xhr", failure: "net::ERR_ABORTED" }, "login");
+    w.writeConsole({ type: "error", text: `boom Bearer abcdefghijklmnop12345 ${"x".repeat(5000)}`, url: "https://bank.example.test/main.js?v=3" }, null);
+    const plain = fs.readFileSync(path.join(w.dir, "network.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(plain.map((l) => [l.step, l.event, l.failure ?? null])).toEqual([
+      ["login", "request", null],
+      ["login", "failed", "net::ERR_ABORTED"],
+    ]);
+    expect(typeof plain[0]?.at).toBe("string");
+
+    w.finish({ ok: true });
+    expect(fs.existsSync(path.join(w.dir, "network.jsonl"))).toBe(false);
+    expect(zlib.gunzipSync(fs.readFileSync(path.join(w.dir, "network.jsonl.gz"))).toString().trim().split("\n")).toHaveLength(2);
+    const consoleLine = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(w.dir, "console.jsonl.gz"))).toString()) as Record<string, string>;
+    expect(consoleLine.text).not.toContain("abcdefghijklmnop12345");
+    expect(consoleLine.text?.length).toBe(2000);
+    expect(consoleLine.url).toBe("https://bank.example.test/main.js");
+  });
+
+  it("the summary says what happened to each data endpoint's requests", () => {
+    const w = new TraceWriter("santander", "s-tally");
+    const call = { host: "api.example.test", path: "/v1/saldos", method: "GET", resource_type: "xhr" };
+    w.writeNetwork({ event: "request", ...call }, "home");
+    w.writeNetwork({ event: "response", ...call, status: 500, content_type: "text/html" }, "home");
+    w.writeNetwork({ event: "request", ...call }, "home");
+    w.writeNetwork({ event: "failed", ...call, failure: "net::ERR_TIMED_OUT" }, "home");
+    w.writeNetwork({ event: "request", host: "bank.example.test", path: "/main.js", method: "GET", resource_type: "script" }, "home");
+    w.finish({ ok: false });
+    const summary = JSON.parse(fs.readFileSync(path.join(w.dir, "summary.json"), "utf8")) as { endpoints: unknown };
+    expect(summary.endpoints).toEqual({ "api.example.test/saldos": { requests: 2, statuses: { "500": 1 }, failed: 1 } });
+  });
+
+  it("a log that cannot be written never throws", () => {
+    const w = new TraceWriter("santander", "s-gone");
+    fs.rmSync(w.dir, { recursive: true, force: true });
+    expect(() => w.writeNetwork({ event: "request", host: "h.example.test", path: "/" }, null)).not.toThrow();
+    expect(() => w.writeConsole({ type: "error", text: "x" }, null)).not.toThrow();
+    expect(() => w.finish({ ok: true })).not.toThrow();
   });
 });

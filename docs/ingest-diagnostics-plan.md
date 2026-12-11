@@ -1,6 +1,9 @@
 # Ingest diagnostics, the Santander card step and single-unit runs — plan
 
-Status: plan only, nothing built (2026-12-03). The dated incident that started it (card endings, merchants,
+Status: §3a–3c are built for the recorder's scrapers (`ingest/src/trace.ts`, `capture.ts`; 84cbf218e, 71a64a30b) and
+only Santander had a trace folder on the home server on 2026-12-11; §5 is built the same day except the page reads of
+Lider, AFP UNO, AFC and MetLife, which wait for a saved page of each (5.5 step 4; Lider's list its figures as
+`no_selector`). None of the new wiring had run against a live site when written. Written as a plan on 2026-12-03. The dated incident that started it (card endings, merchants,
 amounts) is in the untracked `cfraser/PARSERS-history.md`, «Short Santander listing annulled five purchases
 (2026-12-03)»; this file uses stand-ins (·0001 the active card, ·0002 the dormant one).
 
@@ -10,6 +13,7 @@ Four parts, in the order they should land:
 2. The Santander card step: judge what was read per card and currency.
 3. Error context and traces for every scraper.
 4. Activity: list the units and atoms with their last run, and run one unit by hand.
+5. Forensics for every browser fetcher: what a failed run saves, and the page read beside the API answer.
 
 ## 0. What happened (summary)
 
@@ -153,6 +157,95 @@ polls share (`molecules.ts`); a **unit** what a poll declares — a short chain 
 - **UI:** the catalog with a «Run» per unit, hidden on the demo (read-only); a running unit shows in the pipeline
   pane (`IngestRunPipelinePane`).
 
+## 5. Forensics for every browser fetcher (2026-12-11)
+
+**Goal:** after a failed run, the files on disk say why it failed, without waiting for the next live run. This is
+reading what happened, not running the page again: the saved HTML keeps no scripts, and nothing replays a session.
+
+### 5.0 What started it
+
+- **Lider, 2026-12-11.** From 08:30 Chile every hourly session logged in, read its lists and got no
+  `consultasaldos` answer on the dashboard, twice per session. The fetcher keeps only JSON answers from the bank's
+  API host, in memory, and saves nothing when a balance is missing, so three cases read the same: the dashboard
+  never asked, it asked and got an error page, or the request failed. Nor could anyone say whether the dashboard
+  still showed the balance.
+- **Santander, same day.** The login bounced back to the login page on most hourly polls. Its trace holds the
+  login frame's HTML and a screenshot, but no record of the requests the login made.
+
+### 5.1 Where each fetcher stands
+
+| Fetcher | Per-run trace (HTML at each step end, recorded calls) | Saved on failure |
+|---|---|---|
+| Santander | yes (`cfraser/santander-traces/`) | screenshot, controls and page text |
+| Racional | wired (the recorder), no folder on the server yet | — |
+| MetLife, AFP UNO, AFC | recorder only in the supervised `--capture` | screenshot and text on some steps |
+| Buk, ClaveÚnica, Santander promos | none | little or nothing |
+| Lider (Python, Scrapling) | none | screenshot and text on a login error; the request log and the dashboard's text, HTML and screenshot on a missing balance (added 2026-12-11) |
+
+Gaps in what the recorder keeps, for every site:
+
+- Only responses are heard (`page.on("response")`): a request that failed or never got an answer leaves no trace.
+- With a host filter (Santander) nothing outside the API hosts is noted, so a call that moved to another host
+  disappears instead of showing up.
+- A non-JSON answer is kept by status only, without its content type.
+- Console errors and page errors are not kept.
+
+### 5.2 The network log (every fetcher)
+
+- **One line per request event**, in order, for the whole session: time, step, event (`request` | `response` |
+  `failed`), method, host and path (no query string), resource type, status, content type, failure text. Written as
+  `network.jsonl.gz` in the run's trace folder.
+- **Every host**, third-party noise aside (`NOISE_PATTERNS`): a call that moved hosts is then visible. Bodies stay
+  as today — only for the hosts the recorder records, redacted as today.
+- **Never kept:** request headers, query strings, request bodies outside the recorded hosts. A login endpoint's
+  request body is dropped whole, not masked.
+- **Console and page errors** go to `console.jsonl.gz` (text and source URL only).
+- The run summary lists the endpoints seen and, for a step that failed waiting for an answer, what happened to
+  that endpoint's requests.
+
+### 5.3 The page read beside the API answer
+
+Where a fetcher takes a figure from an API answer and the page prints the same figure, the fetcher also reads it
+from the page, as evidence only.
+
+- **It is never the data.** Nothing is sent to the server from it and no check is satisfied by it; a missing API
+  answer fails or withholds exactly as today (GUIDELINES «no fallbacks»).
+- **Recorded in the summary and the trace** per figure: `{figure, api: value | missing, page: value | not_found |
+  unreadable}`, the page value as printed and as parsed. A selector that finds nothing is `not_found`, never an
+  error: the read must not fail a run.
+- **What it tells:** API missing and page shows the figure → the site changed its call (or we miss it), read the
+  network log for the new one; both missing → the site itself is not serving it; both present and different →
+  reported in the run's notices.
+- **First figures:** Lider's «cupo utilizado» and «cupo disponible» on the dashboard (`consultasaldos`);
+  Santander's account balances and card cupos on the home page (`cruceProductosOnline`); AFP UNO's and the AFC's
+  home balance; MetLife's credit balance. Each selector is written from a saved page, never guessed.
+- **A later decision, not part of this plan:** letting a page figure stand in for a missing answer. It would need
+  the reading's source stored with it and an exact parse or a failure, and it is decided per site once the traces
+  show the case happening.
+
+### 5.4 Every fetcher gets the trace
+
+- The always-on trace (§3c) moves from the recorder's capture mode into the scheduled reads of AFP UNO, AFC and
+  MetLife, then Buk, ClaveÚnica and the promos read. Same folder layout, same retention.
+- **Lider:** the Python fetcher writes the same layout under `cfraser/lider-traces/<stamp>/` (frame HTML at
+  each stage with scripts and password values dropped, the calls it keeps, the network log, a summary, the failed
+  mark) and prunes by the same rule. The 2026-12-11 diagnostics for a missing balance become part of it.
+- **A step that ends without something it expected** (a balance, a list, a download) saves its page like a failed
+  step even when the run goes on.
+- The run report's failed step names its trace folder, so the Activity notice points at it.
+- The folders are sanitized-by-rule, not reviewed: they hold real bank data and stay under `cfraser/` (§3c).
+
+### 5.5 Order
+
+1. The network log and console log in the recorder (5.2): Santander has it the same day.
+2. Lider's trace folder (5.4) and its dashboard page read (5.3).
+3. Traces in the scheduled AFP UNO, AFC and MetLife reads; then Buk, ClaveÚnica, promos.
+4. The page reads for Santander, AFP UNO, AFC and MetLife, each after a saved page shows where the figure is.
+
+Done when: for the two 2026-12-11 failures, a new occurrence can be explained from its folder alone — which
+requests the Lider dashboard made and whether it showed the balance; which requests the Santander login made
+before it bounced.
+
 ## Open questions (the user's to decide)
 
 1. Does a green unit run resolve the open «Daily poll failed»? Proposal: only when every step that failed in that
@@ -160,6 +253,8 @@ polls share (`molecules.ts`); a **unit** what a poll declares — a short chain 
 2. Units the server runs only when due (AFP UNO, AFC, payslips, MetLife): does «Run» force the read, or follow the
    server's «not due»? Proposal: force it, latches standing.
 3. Where on Activity: a new section, or under «Consultas diarias y horarias».
+4. Retention once every fetcher traces every run and the network log is added: keep 7 days for successful runs and
+   60 for failed ones, or shorten the successful ones? Proposal: keep both; measure the folders after a week.
 
 ## Decided
 
@@ -167,3 +262,5 @@ polls share (`molecules.ts`); a **unit** what a poll declares — a short chain 
   merchant, a re-dated line, a charge and its refund).
 - No home-page deep link to a card's movements.
 - Traces live only under `cfraser/`, never committed, never fixtures as they are.
+- Forensics, not replay: saved pages are read, never run again (2026-12-11).
+- A figure read from the page is evidence beside the API answer, never the data (2026-12-11).

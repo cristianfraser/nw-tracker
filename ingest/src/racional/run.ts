@@ -4,7 +4,8 @@ import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { launchBrowser, firstPage } from "../browser.js";
 import { Recorder, runStampNow } from "../capture.js";
-import { ensureDir, resolveMovementsDir } from "../paths.js";
+import type { Page } from "playwright-core";
+import { ensureDir, resolveCfraserDir, resolveMovementsDir } from "../paths.js";
 import { log } from "../log.js";
 import { withErrorContext } from "../trace.js";
 import { assertRunAllowed } from "../runGuard.js";
@@ -37,54 +38,87 @@ export async function runRacional(opts: RunOptions): Promise<number> {
   // The sign-in request carries the password, and every run keeps its recorded calls.
   recorder.redactSecrets([password]);
 
-  const context = await launchBrowser({ bank: "racional", headless: false, background: opts.background });
   const results: StepResult[] = [];
+  let traceFinished = false;
+  /** The run's trace is closed once, on whichever path the run ends (observation: finish never throws). */
+  const finishTrace = (summary: { ok: boolean } & Record<string, unknown>): void => {
+    if (traceFinished) return;
+    traceFinished = true;
+    recorder.trace?.finish({ stamp, ...summary });
+  };
+  /** Where a failed run's files are, for the failure message that reaches the step report. */
+  const traceNote = (): string => (recorder.trace ? ` (trace: ${path.relative(resolveCfraserDir(), recorder.trace.dir)})` : "");
+
   try {
-    const page = await firstPage(context);
-    recorder.attach(page);
-    await login(page, config.loginAccount, password);
-    await openHome(page, recorder);
+    const context = await launchBrowser({ bank: "racional", headless: false, background: opts.background });
+    try {
+      const page = await firstPage(context);
+      recorder.attach(page);
+      // The sign-in and the home landing are no steps of the run: a failure there leaves its frames here.
+      await traceStage(recorder, page, "login", () => login(page, config.loginAccount, password));
+      await traceStage(recorder, page, "home", () => openHome(page, recorder));
 
-    // The crawl cursor: read only back to the first row of the last read the server applied.
-    await step(recorder, results, "movements", opts.only, "movements", () =>
-      openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null),
+      // The crawl cursor: read only back to the first row of the last read the server applied.
+      await step(recorder, page, results, "movements", opts.only, "movements", () =>
+        openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null),
+      );
+      await step(recorder, page, results, "positions", opts.only, "positions", () => openPositions(page, recorder));
+    } finally {
+      await context.close();
+    }
+
+    const outDir = ensureDir(recorder.captureDir ?? resolveMovementsDir("racional"));
+    const outFile = path.join(outDir, `api-calls-${stamp}.json`);
+    fs.writeFileSync(outFile, JSON.stringify(recorder.calls, null, 2));
+    log(`${recorder.calls.length} API call(s) → ${outFile}`);
+
+    // Movements are read from the app's own answers (`appData.ts`). Staged whenever the movements step succeeded — an empty list on a quiet night too: it is the
+    // server's evidence that this crawl read the list, which is what answers the e-mail nudges
+    // mailed before it (`broker_read_coverage`). A failed step stages nothing.
+    if (results.find((r) => r.name === "movements")?.ok) {
+      const movements = takeScrapedMovements();
+      const movFile = path.join(outDir, `movements-${stamp}.json`);
+      fs.writeFileSync(movFile, JSON.stringify(movements, null, 2));
+      log(`${movements.length} movement row(s) → ${movFile}`);
+    }
+
+    // No `dividends-<stamp>.json` any more: the rebuilt app has no dividends list call, and each
+    // new dividend row carries its own breakdown from its detail answer.
+
+    // A failed step's report line names the trace folder (one place for every step).
+    for (const result of results) if (!result.ok) result.detail += traceNote();
+    log("");
+    log("Summary:");
+    for (const result of results) log(`  ${result.ok ? "✓" : "✗"} ${result.name}: ${result.detail}`);
+    fs.writeFileSync(
+      path.join(outDir, `run-summary-${stamp}.json`),
+      JSON.stringify({ stamp, bank: "racional", capture: opts.capture, results }, null, 2),
     );
-    await step(recorder, results, "positions", opts.only, "positions", () => openPositions(page, recorder));
-  } finally {
-    await context.close();
+    finishTrace({ ok: results.every((r) => r.ok), results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
+    return results.some((r) => !r.ok) ? 1 : 0;
+  } catch (err) {
+    // A launch, sign-in or home failure (or a file that could not be written) ends the run here.
+    const message = err instanceof Error ? err.message : String(err);
+    finishTrace({ ok: false, error: message, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
+    if (err instanceof Error && recorder.trace) err.message = `${message}${traceNote()}`;
+    throw err;
   }
+}
 
-  const outDir = ensureDir(recorder.captureDir ?? resolveMovementsDir("racional"));
-  const outFile = path.join(outDir, `api-calls-${stamp}.json`);
-  fs.writeFileSync(outFile, JSON.stringify(recorder.calls, null, 2));
-  log(`${recorder.calls.length} API call(s) → ${outFile}`);
-
-  // Movements are read from the app's own answers (`appData.ts`). Staged whenever the movements step succeeded — an empty list on a quiet night too: it is the
-  // server's evidence that this crawl read the list, which is what answers the e-mail nudges
-  // mailed before it (`broker_read_coverage`). A failed step stages nothing.
-  if (results.find((r) => r.name === "movements")?.ok) {
-    const movements = takeScrapedMovements();
-    const movFile = path.join(outDir, `movements-${stamp}.json`);
-    fs.writeFileSync(movFile, JSON.stringify(movements, null, 2));
-    log(`${movements.length} movement row(s) → ${movFile}`);
+/** A stage that is no step (sign-in, home): its frames and screenshot are saved when it throws, and it is rethrown. */
+async function traceStage<T>(recorder: Recorder, page: Page, name: string, run: () => Promise<T>): Promise<T> {
+  recorder.currentStep = name;
+  try {
+    return await run();
+  } catch (err) {
+    if (!page.isClosed()) await recorder.trace?.writeStepEnd(page, name, false);
+    throw err;
   }
-
-  // No `dividends-<stamp>.json` any more: the rebuilt app has no dividends list call, and each
-  // new dividend row carries its own breakdown from its detail answer.
-
-  log("");
-  log("Summary:");
-  for (const result of results) log(`  ${result.ok ? "✓" : "✗"} ${result.name}: ${result.detail}`);
-  fs.writeFileSync(
-    path.join(outDir, `run-summary-${stamp}.json`),
-    JSON.stringify({ stamp, bank: "racional", capture: opts.capture, results }, null, 2),
-  );
-  recorder.trace?.finish({ ok: results.every((r) => r.ok), stamp, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
-  return results.some((r) => !r.ok) ? 1 : 0;
 }
 
 async function step(
   recorder: Recorder,
+  page: Page,
   results: StepResult[],
   name: string,
   only: string[],
@@ -94,10 +128,13 @@ async function step(
   if (!shouldRunStep(only, stepName)) return;
   recorder.currentStep = stepName;
   try {
-    results.push({ name, ok: true, detail: await run() });
+    const detail = await run();
+    if (!page.isClosed()) await recorder.trace?.writeStepEnd(page, stepName, true);
+    results.push({ name, ok: true, detail });
   } catch (err) {
     const detail = withErrorContext(err instanceof Error ? err.message : String(err), err);
     log(`✗ ${name}: ${detail}`);
+    if (!page.isClosed()) await recorder.trace?.writeStepEnd(page, stepName, false);
     results.push({ name, ok: false, detail, stack: err instanceof Error ? err.stack : undefined });
   }
 }

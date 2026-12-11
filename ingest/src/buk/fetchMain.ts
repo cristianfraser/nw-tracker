@@ -24,11 +24,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { firstPage, launchBrowser } from "../browser.js";
+import { Recorder, runStampNow } from "../capture.js";
 import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
+import { networkLine } from "../trace.js";
 import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from "./payslipCopies.js";
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 
@@ -55,13 +57,15 @@ async function saveDiagnostics(page: Page, label: string): Promise<string> {
 }
 
 /** Two-step sign-in; ends on the portal. Throws with Buk's own words when it refuses. */
-async function signIn(page: Page, email: string, password: string): Promise<void> {
+async function signIn(page: Page, recorder: Recorder, email: string, password: string): Promise<void> {
+  recorder.currentStep = "login-email";
   await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
   if (!page.url().includes("/users/sign_in")) return; // still signed in
   // Enter submits each step: the e-mail step's button is a <button>, the password step's an <input>.
   const emailField = page.locator('input[type="email"]');
   await emailField.fill(email);
   await emailField.press("Enter");
+  recorder.currentStep = "login-password";
   const passwordField = page.locator('input[type="password"]:visible');
   await passwordField.waitFor({ timeout: 30_000 });
   await passwordField.fill(password);
@@ -76,7 +80,8 @@ async function signIn(page: Page, email: string, password: string): Promise<void
 }
 
 /** The employee's liquidaciones table, newest first as Buk lists it. */
-async function readPayslipTable(page: Page): Promise<PayslipRow[]> {
+async function readPayslipTable(page: Page, recorder: Recorder): Promise<PayslipRow[]> {
+  recorder.currentStep = "payslip-table";
   // The portal's shortcut names the employee id; reading it keeps the id out of the config.
   await page.goto(`${BASE_URL}/static_pages/portal`, { waitUntil: "domcontentloaded" });
   const shortcut = page.locator('a[href*="/liquidaciones"]').first();
@@ -120,12 +125,37 @@ async function main(): Promise<number> {
   const password = readKeychainSecret(config.keychain_service, config.loginAccount);
   assertRunAllowed(BANK, minIntervalMinutes, force);
 
+  // The run's always-on trace (docs/ingest-diagnostics-plan.md §5.4), opened only once there is a
+  // run: a night with nothing to read writes no folder. No capture mode; the portal's own calls
+  // ride into the trace like any recorder's.
+  const stamp = runStampNow();
+  const recorder = new Recorder(false, stamp, BANK);
+  recorder.redactSecrets([password]);
+  try {
+    const saved = await runStages(config.loginAccount, password, recorder);
+    recorder.trace?.finish({ ok: true, stamp, saved });
+    console.log(saved > 0 ? `Buk: ${saved} new liquidación(es)` : "Buk: nothing new");
+    return 0;
+  } catch (err) {
+    recorder.trace?.finish({ ok: false, stamp, error: err instanceof Error ? err.message : String(err) });
+    // The failure that reaches the step report names where the run's files are.
+    if (err instanceof Error && recorder.trace) err.message += ` (trace: ${path.relative(resolveCfraserDir(), recorder.trace.dir)})`;
+    throw err;
+  }
+}
+
+/** The run's stages: sign-in, the table, each month's download. Returns how many payslips were saved. */
+async function runStages(email: string, password: string, recorder: Recorder): Promise<number> {
   const context = await launchBrowser({ bank: BANK, headless: false, background });
   let saved = 0;
+  let page: Page | null = null;
   try {
-    const page = await firstPage(context);
-    await signIn(page, config.loginAccount, password);
-    const rows = await readPayslipTable(page);
+    page = await firstPage(context);
+    recorder.attach(page);
+    await signIn(page, recorder, email, password);
+    await recorder.trace?.writeStepEnd(page, "login", true);
+    const rows = await readPayslipTable(page, recorder);
+    await recorder.trace?.writeStepEnd(page, "payslip-table", true);
     log(`Buk: ${rows.length} liquidación(es) listed: ${rows.map((r) => r.period).join(", ")}`);
     for (const row of rows) {
       const copy = payslipCopyFile(row.period, "portal");
@@ -134,13 +164,17 @@ async function main(): Promise<number> {
         console.log(`  would save ${row.period} → ${path.relative(resolveCfraserDir(), copy)}`);
         continue;
       }
+      recorder.currentStep = `download-${row.period}`;
       const res = await context.request.get(row.pdfUrl, { timeout: 90_000 });
+      traceDownload(recorder, row.pdfUrl, res.status());
       if (!res.ok()) throw new Error(`Buk: ${row.period} PDF answered HTTP ${res.status()}`);
       const body = await res.body();
       if (body.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error(`Buk: ${row.period} download is not a PDF`);
       // The same liquidación as Buk renders it in the browser: kept beside the copy as another
       // reading of the figures (the parser reads PDFs only).
-      const html = await context.request.get(row.pdfUrl.replace(/\.pdf$/, ""), { timeout: 90_000 });
+      const webViewUrl = row.pdfUrl.replace(/\.pdf$/, "");
+      const html = await context.request.get(webViewUrl, { timeout: 90_000 });
+      traceDownload(recorder, webViewUrl, html.status());
       if (!html.ok()) throw new Error(`Buk: ${row.period} web view answered HTTP ${html.status()}`);
       const staged = path.join(ensureDir(path.dirname(copy)), `.${row.period}.portal.tmp`);
       fs.writeFileSync(staged, body);
@@ -152,11 +186,20 @@ async function main(): Promise<number> {
           (becamePayslip ? ` and ${path.relative(resolveCfraserDir(), payslipFile(row.period))}` : "")
       );
     }
+  } catch (err) {
+    // Whichever stage was in progress leaves its frames and a screenshot (observation: never throws).
+    if (page && !page.isClosed()) await recorder.trace?.writeStepEnd(page, recorder.currentStep ?? "run", false);
+    throw err;
   } finally {
     await context.close();
   }
-  console.log(saved > 0 ? `Buk: ${saved} new liquidación(es)` : "Buk: nothing new");
-  return 0;
+  return saved;
+}
+
+/** A download goes through the context's request API, not the page: its line is added to the network log by hand. */
+function traceDownload(recorder: Recorder, url: string, status: number): void {
+  const line = networkLine("response", url, { method: "GET", resource_type: "fetch", status });
+  if (line) recorder.trace?.writeNetwork(line, recorder.currentStep);
 }
 
 process.exitCode = await main().catch((err: unknown) => {

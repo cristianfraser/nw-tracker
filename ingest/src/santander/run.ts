@@ -6,7 +6,7 @@ import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { launchBrowser, firstPage } from "../browser.js";
 import { Recorder, SANTANDER_API_HOST_FRAGMENTS, runStampNow } from "../capture.js";
-import { ensureDir, resolveInboxDir, resolveMovementsDir, resolveStatementJsonDir, writeFileAtomic } from "../paths.js";
+import { ensureDir, resolveCfraserDir, resolveInboxDir, resolveMovementsDir, resolveStatementJsonDir, writeFileAtomic } from "../paths.js";
 import { log } from "../log.js";
 import { waitForHosts } from "../network.js";
 import { assertRunAllowed } from "../runGuard.js";
@@ -23,7 +23,7 @@ import { withErrorContext } from "../trace.js";
 import { BROWSER_GONE_PATTERN, errorMessage, saveStepDiagnostics } from "./stepSupport.js";
 import { keepSessionAlive, type SessionKeepAlive } from "./sessionKeepAlive.js";
 import { statementsDueToday } from "./statementSchedule.js";
-import { formatBalancePollResult, requestBalancePoll } from "./balancePoll.js";
+import { formatBalancePollResult, readHomePageBesideSummary, requestBalancePoll } from "./balancePoll.js";
 import { reportStepResult } from "../stepResult.js";
 
 /**
@@ -200,11 +200,14 @@ export async function runSantander(opts: RunOptions): Promise<number> {
     session.cleanup?.();
   };
 
+  /** Where this run's files are, for a failure's message (docs/ingest-diagnostics-plan.md §5.4). */
+  const traceNote = recorder.trace ? ` (trace: ${path.relative(resolveCfraserDir(), recorder.trace.dir)})` : "";
   let session: Session;
   try {
     session = await openSession();
   } catch (err) {
     recorder.trace?.finish({ ok: false, stamp, error: errorMessage(err) });
+    if (err instanceof Error) err.message += traceNote;
     throw err;
   }
   let relaunches = 0;
@@ -239,7 +242,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
         return;
       } catch (err) {
         // The step context at the throw (card, currency) rides on the message, the diagnostics and the report.
-        const detail = withErrorContext(errorMessage(err), err);
+        const detail = withErrorContext(errorMessage(err), err) + traceNote;
         log(`✗ ${name}: ${detail}`);
         if (!session.page.isClosed()) {
           await saveStepDiagnostics(session.page, stepName, detail, recorder);
@@ -283,11 +286,16 @@ export async function runSantander(opts: RunOptions): Promise<number> {
 
   try {
     if (opts.balancePoll) {
-      await step("balance poll", "balance-poll", async () => {
-        const fetch = await requestBalancePoll(recorder, stamp);
-        pollSteps = new Set(fetch);
-        log(formatBalancePollResult(fetch));
-        return fetch.length > 0 ? `reading ${fetch.join(", ")}` : "every product agrees with the app";
+      await step("balance poll", "balance-poll", async (page) => {
+        try {
+          const fetch = await requestBalancePoll(recorder, stamp);
+          pollSteps = new Set(fetch);
+          log(formatBalancePollResult(fetch));
+          return fetch.length > 0 ? `reading ${fetch.join(", ")}` : "every product agrees with the app";
+        } finally {
+          // What the home page prints beside what the summary answered: evidence when the poll fails.
+          await readHomePageBesideSummary(page, recorder);
+        }
       });
       pollSteps ??= new Set();
     }
@@ -344,7 +352,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
   if (failed > 0) {
     reportStepResult({ problems: results.filter((r) => !r.ok).map((r) => `${r.name}: ${r.detail.split("\n")[0]}`) });
   }
-  recorder.trace?.finish({ ok: failed === 0, stamp, relaunches, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
+  recorder.trace?.finish({ ok: failed === 0, stamp, relaunches, page_reads: recorder.pageReads, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
   // Persist the summary next to the captures: a step that failed is otherwise only visible in the
   // terminal scrollback, which is exactly what you no longer have when diagnosing a scheduled run.
   const summaryDir = recorder.captureDir ?? resolveMovementsDir("santander");

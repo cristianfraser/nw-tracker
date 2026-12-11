@@ -16,6 +16,7 @@ import { mortgageLenderStatementKind, type IngestResult, type MortgageLenderStat
 import { firstPage, launchBrowser } from "../browser.js";
 import { runStampNow } from "../capture.js";
 import { saveClaveUnicaDiagnostics } from "../claveUnica/login.js";
+import { SiteRun } from "../siteRun.js";
 import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
@@ -100,13 +101,13 @@ async function recordResponse(response: Response, into: Map<MetlifeApiName, Metl
 const STEP_ANSWER_WAIT_MS = 30_000;
 
 /** From «Mis Pagos» to the mortgage's own page, which asks for `credits` and `history`. */
-const PRODUCT_PAGE_STEPS: readonly { label: string; patterns: readonly RegExp[] }[] = [
-  { label: "MIS PRODUCTOS", patterns: [/^\s*mis productos\s*$/i] },
+const PRODUCT_PAGE_STEPS: readonly { stage: string; label: string; patterns: readonly RegExp[] }[] = [
+  { stage: "open-products", label: "MIS PRODUCTOS", patterns: [/^\s*mis productos\s*$/i] },
   // The product card («MUTUO HIPOTECARIO FLEXIBLE … Ver mi producto») renders after the page's own
   // answers; its link is «Ver mi producto».
-  { label: "the mortgage", patterns: [/^\s*ver mi producto\s*$/i, /ver mi producto/i, /mutuo hipotecario/i] },
+  { stage: "open-mortgage", label: "the mortgage", patterns: [/^\s*ver mi producto\s*$/i, /ver mi producto/i, /mutuo hipotecario/i] },
   // The product page's tabs: «Mi Crédito» (credits) · «Mis Pagos» (history) · «Mis Documentos».
-  { label: "the payment history", patterns: [/^\s*mis pagos\s*$/i, /historial de pagos/i, /mis pagos realizados/i, /^\s*historial\s*$/i, /^\s*pagos\s*$/i] },
+  { stage: "open-payment-history", label: "the payment history", patterns: [/^\s*mis pagos\s*$/i, /historial de pagos/i, /mis pagos realizados/i, /^\s*historial\s*$/i, /^\s*pagos\s*$/i] },
 ];
 
 function haveAll(answers: Map<MetlifeApiName, MetlifeApiCall>, names: readonly MetlifeApiName[]): boolean {
@@ -203,57 +204,94 @@ async function visibleControls(page: Page): Promise<string[]> {
   }
 }
 
-async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<Record<MetlifeApiName, MetlifeApiCall>> {
+async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ calls: Record<MetlifeApiName, MetlifeApiCall>; run: SiteRun }> {
   const config = loadBankConfig(BANK);
   metlifeLoginLatch.assertNotLatched(config.keychain_service, config.loginAccount, opts.force);
   const clave = readKeychainSecret(config.keychain_service, config.loginAccount);
   assertRunAllowed(BANK, opts.minIntervalMinutes, opts.force);
+  // The always-on trace of this read (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder.
+  const run = new SiteRun(BANK, stamp, [clave]);
+  try {
+    const answers = await readAnswers(opts, run, config.rut, clave);
+    const calls = Object.fromEntries(
+      API_NAMES.map((n) => {
+        const call = answers.get(n);
+        if (!call) throw new Error(`MetLife: no ${n} answer after the read`);
+        return [n, call];
+      }),
+    ) as Record<MetlifeApiName, MetlifeApiCall>;
+    const dir = ensureDir(path.join(resolveCaptureDir(BANK), `read-${stamp}`));
+    for (const n of API_NAMES) fs.writeFileSync(path.join(dir, `${n}.json`), JSON.stringify(calls[n], null, 2));
+    log(`MetLife: answers saved under ${dir}`);
+    return { calls, run };
+  } catch (err) {
+    await run.failOpenStage(err);
+    run.finish(false, err);
+    throw run.describe(err);
+  }
+}
+
+async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, clave: string): Promise<Map<MetlifeApiName, MetlifeApiCall>> {
   const answers = new Map<MetlifeApiName, MetlifeApiCall>();
   const context: BrowserContext = await launchBrowser({ bank: BANK, headless: false, background: opts.background });
+  run.attachContext(context);
   try {
     context.on("response", (response) => {
       void recordResponse(response, answers).catch((err: unknown) => log(`MetLife: an answer could not be read (${err instanceof Error ? err.message : String(err)})`));
     });
     let page: Page = await firstPage(context);
+    run.attach(page);
+    run.begin("login");
     page = await signInWithMetlife(page, {
-      rut: config.rut,
+      rut,
       clave,
       label: "MetLife",
       code: async (requestedAt) => {
         const code = opts.codeFromStdin ? await codeFromTerminal() : await waitForMetlifeCode({ requestedAt });
+        run.addSecret(code);
         log("MetLife: code mail received");
         return code;
       },
     });
+    run.attach(page);
+    await run.end(page, "login", true);
     // The answers come from two pages (2026-11-11): «Mis Pagos» (centroDePago) asks for `pending`;
     // the mortgage's own page under «MIS PRODUCTOS» asks for `credits` and `history`. Every answer
     // of the session counts (the latest 200 per call); each step waits for what is still missing.
+    run.begin("payment-page");
     await dismissOverlays(page, "MetLife", "metlife-read");
     await page.goto(METLIFE_PAYMENT_PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitForAnswers(page, answers, ["pending"], STEP_ANSWER_WAIT_MS);
+    const pendingOk = haveAll(answers, ["pending"]);
+    await run.end(page, "payment-page", pendingOk, pendingOk ? "" : "the page gave no pending answer");
     if (!haveAll(answers, API_NAMES)) {
       for (const step of PRODUCT_PAGE_STEPS) {
         if (haveAll(answers, API_NAMES)) break;
+        run.begin(step.stage);
         const clicked = await clickFirstVisible(page, step);
         if (!clicked) {
           log(`MetLife: no «${step.label}» on the page — its links and buttons: ${(await visibleControls(page)).join(" | ").slice(0, 600)}`);
+          await run.end(page, step.stage, false, `no «${step.label}» on the page`);
           continue;
         }
         await waitForAnswers(page, answers, API_NAMES, STEP_ANSWER_WAIT_MS);
+        await run.end(page, step.stage, true, `answers: ${API_NAMES.filter((n) => answers.get(n)?.status === 200).join(", ") || "none"}`);
       }
     }
+    run.begin("answers");
     if (!haveAll(answers, API_NAMES)) {
       const state = API_NAMES.map((n) => `${n} ${answers.get(n)?.status ?? "none"}`).join(", ");
       throw new Error(`MetLife: the portal did not give all three answers (${state}); controls on the last page: ${(await visibleControls(page)).join(" | ").slice(0, 400)} (${await saveClaveUnicaDiagnostics(page, "metlife-read")})`);
     }
+    await run.end(page, "answers", true);
+  } catch (err) {
+    // Before the window closes, so the failed stage keeps its page.
+    await run.failOpenStage(err);
+    throw err;
   } finally {
     await context.close().catch(() => undefined);
   }
-  const calls = Object.fromEntries(API_NAMES.map((n) => [n, answers.get(n)!])) as Record<MetlifeApiName, MetlifeApiCall>;
-  const dir = ensureDir(path.join(resolveCaptureDir(BANK), `read-${stamp}`));
-  for (const n of API_NAMES) fs.writeFileSync(path.join(dir, `${n}.json`), JSON.stringify(calls[n], null, 2));
-  log(`MetLife: answers saved under ${dir}`);
-  return calls;
+  return answers;
 }
 
 /** What the server did with a reading, as run-log lines; plus the counts the runner reads. */
@@ -277,7 +315,20 @@ export function describeLenderStatementResult(result: IngestResult): { lines: st
 
 export async function runMetlifeRead(opts: MetlifeReadOptions): Promise<number> {
   const stamp = runStampNow();
-  const calls = opts.fromCapture ? loadMetlifeCaptureDir(path.resolve(opts.fromCapture)) : await readLive(opts, stamp);
+  const source = opts.fromCapture ? { calls: loadMetlifeCaptureDir(path.resolve(opts.fromCapture)), run: null } : await readLive(opts, stamp);
+  const run = source.run;
+  try {
+    const code = await sendReading(opts, stamp, source.calls, run);
+    run?.finish(code === 0);
+    return code;
+  } catch (err) {
+    run?.finish(false, err);
+    throw run ? run.describe(err) : err;
+  }
+}
+
+async function sendReading(opts: MetlifeReadOptions, stamp: string, calls: Record<MetlifeApiName, MetlifeApiCall>, run: SiteRun | null): Promise<number> {
+  run?.begin("send");
   const payload = metlifeStatementPayload(calls, metlifeReadAt(calls));
   log(
     `MetLife: credit balance ${payload.credit.balance_uf} UF; ${payload.pending.length} cuota(s) due` +
@@ -290,10 +341,12 @@ export async function runMetlifeRead(opts: MetlifeReadOptions): Promise<number> 
     result = await ingestClient().send(mortgageLenderStatementKind, payload, { channel: "web_session", ref, label: `MetLife portal read ${payload.read_at}` }, { dryRun: opts.dryRun });
   } catch (err) {
     log(`MetLife: not sent — ${describeIngestFailure(err)}`);
+    await run?.end(null, "send", false, `not sent: ${describeIngestFailure(err)}`);
     return 1;
   }
   const { lines, written, quoteStored } = describeLenderStatementResult(result);
   for (const line of lines) log(line);
   if (!result.dry_run) reportStepResult({ inserted: written, staged: quoteStored ? 1 : 0 });
+  await run?.end(null, "send", result.status !== "conflict", `server: ${result.status}`);
   return result.status === "conflict" ? 1 : 0;
 }
