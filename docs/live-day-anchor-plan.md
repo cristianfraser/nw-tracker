@@ -76,11 +76,10 @@ series' P/L of its session day, in every unit. Checked against the code:
 - Any other unit (a dollar stock in EUR, a Santiago stock in USD): `todayValueInUnit` converts
   the native value at today's live rate (`convertValue`, `accountTodayValue.ts:312`), so before
   the open «Día» also carries today's fx move — the same move the history puts in today's row,
-  counted twice. **Decision needed:** (a) one rule for every unit — a market account converts at
-  its display session's stored rate until its open, as pesos already do (changes the shown value
-  before the open in non-peso units too); or (b) keep the live rate and accept the fx move in a
-  pre-open «Día». Recommended: (a), which is also a consolidation (one pre-open fx rule instead of
-  a pesos-only one).
+  counted twice. **Decided (2026-12-11): one fx rule for every unit** — a market account converts
+  at its display session's stored rate until its market opens, as pesos already do. The shown
+  value before the open freezes its rate in every unit, not only pesos; one pre-open fx rule
+  replaces the pesos-only one (a consolidation).
 
 ## The figures
 
@@ -193,7 +192,7 @@ Every push to `main` deploys, so each phase must leave production no worse than 
    «Día» the session plus the off-hours move until the next open — worse than today): the market
    branches, `santiagoDisplaySessionYmd`, the edges job and `$anchor:<market>` end to end, the
    one-step day %, regular vs shown value, `off_hours_delta`, the previous-close reader swap, the
-   chips' closed-day rule, the pre-open fx rule (per the decision above), the client line.
+   chips' closed-day rule, the one pre-open fx rule for every unit, the client line.
 3. **Risky Norris / APV on `nyse`**, after the proof tests above.
 4. Rules: `market-data.md` (off-hours, edges, chips), `valuation-series.md` (nav card day),
    `client-ui.md` (card day row), and the «one definition of a period's return» text in
