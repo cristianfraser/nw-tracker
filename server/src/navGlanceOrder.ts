@@ -1,4 +1,3 @@
-import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { GROUP_GLANCE_LIQUIDATED_MIN_ROWS } from "./groupGlance.js";
 import { linkedCardsOwedInUnit, nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
 import { groupAccountIds, groupSubtreeHoldsNettingNode, nettedGroup } from "./navTreeModel.js";
@@ -71,11 +70,6 @@ function leafAccountIds(n: NavTreeNodeDto): number[] {
   };
   visit(n);
   return out;
-}
-
-/** Yesterday on the Chile clock (the stored values' last day). */
-export function glanceOrderYmd(now: Date = new Date()): string {
-  return chileCalendarAddDays(chileWallClockAt(now).ymd, -1);
 }
 
 /**

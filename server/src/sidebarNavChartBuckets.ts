@@ -3,7 +3,8 @@ import { getAggregationCached } from "./cacheRegistry.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import { chartBucketsDtoForNavNode } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug, getSidebarNavPayload, type NavTreeNodeDto } from "./navTree.js";
-import { cardOrderValue, glanceOrderYmd, glanceRowsForNode } from "./navGlanceOrder.js";
+import { cardOrderValue, glanceRowsForNode } from "./navGlanceOrder.js";
+import { orderingCloseYmd } from "./periodAnchorDates.js";
 
 /**
  * Annotate the sidebar-nav `main` forest with each group node's grouped chart structure
@@ -14,7 +15,7 @@ import { cardOrderValue, glanceOrderYmd, glanceRowsForNode } from "./navGlanceOr
  * a plan whose buckets are account nodes.
  */
 export function annotateSidebarNavChartBuckets(main: NavTreeNodeDto[]): NavTreeNodeDto[] {
-  const orderYmd = glanceOrderYmd();
+  const orderYmd = orderingCloseYmd();
   const annotate = (node: NavTreeNodeDto): NavTreeNodeDto => {
     const children = node.children.map(annotate);
     const isGroupPageNode =
@@ -43,7 +44,7 @@ export function annotateSidebarNavChartBuckets(main: NavTreeNodeDto[]): NavTreeN
  * pending strip ranks its detail cards as the loaded one will (navGlanceOrder.ts).
  */
 export function annotateNetWorthCardOrder(root: NavTreeNodeDto): NavTreeNodeDto {
-  const orderYmd = glanceOrderYmd();
+  const orderYmd = orderingCloseYmd();
   const annotate = (node: NavTreeNodeDto): NavTreeNodeDto => {
     const children = node.children.map(annotate);
     const isGroupPageNode =

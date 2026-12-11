@@ -1,5 +1,5 @@
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { orderingCloseYmd } from "./periodAnchorDates.js";
 export type { ChartBucketLineMetaDto, NavNodeChartBucketsDto } from "./navTreeTypes.js";
 import type { ChartBucketLineMetaDto, NavNodeChartBucketsDto, NavTreeNodeDto } from "./navTreeTypes.js";
 import { isNwBucketSlug } from "./navTreeModel.js";
@@ -102,7 +102,7 @@ function navNodeMarkClp(n: NavTreeNodeDto, ymd: string): number {
  * so each move refetched them (`X-Live-Inputs`); the order now holds for the day.
  */
 function sortNavNodesByMarkDesc(nodes: NavTreeNodeDto[]): NavTreeNodeDto[] {
-  const yesterday = chileCalendarAddDays(chileCalendarTodayYmd(), -1);
+  const yesterday = orderingCloseYmd();
   const value = new Map<NavTreeNodeDto, number>();
   for (const n of nodes) value.set(n, navNodeMarkClp(n, yesterday));
   return [...nodes].sort((a, b) => {

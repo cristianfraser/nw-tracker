@@ -1,5 +1,5 @@
 import { addCalendarMonths, monthEndUtcYmd, monthKeyFromYmd } from "nw-tracker-contracts";
-import { chileCalendarAddDays } from "./chileDate.js";
+import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 
 /**
  * Calendar arithmetic of the period anchors (day / month / year): pure dates, no account and no
@@ -29,6 +29,16 @@ export function priorYearEndYmd(todayYmd: string): string {
 /** The calendar day before `todayYmd`: the Chile-day accounts' day anchor. */
 export function priorCalendarDayYmd(todayYmd: string): string {
   return chileCalendarAddDays(todayYmd, -1);
+}
+
+/**
+ * The day whose closes order nav rows, chart buckets and glance rows: yesterday on the Chile
+ * clock, the stored values' last day. Never today's live values: an order read from live prices
+ * made the sidebar and every page using it depend on every price (`X-Live-Inputs`), so each move
+ * refetched them; the order holds for the day.
+ */
+export function orderingCloseYmd(now: Date = new Date()): string {
+  return priorCalendarDayYmd(chileWallClockAt(now).ymd);
 }
 
 export type PeriodAnchorYmds = { day: string; month: string; year: string };

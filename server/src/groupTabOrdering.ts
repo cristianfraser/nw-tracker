@@ -1,5 +1,5 @@
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { orderingCloseYmd } from "./periodAnchorDates.js";
 import {
   buildLiabilitiesChartBucketPlan,
   buildNavChartBucketPlan,
@@ -31,7 +31,7 @@ export function orderGroupTabRowsBucketMajor<T extends OrderableRow>(
   if (plan.orderedKeys.length === 0) return rows;
 
   const bucketIndex = new Map(plan.orderedKeys.map((key, i) => [key, i]));
-  const yesterday = chileCalendarAddDays(chileCalendarTodayYmd(), -1);
+  const yesterday = orderingCloseYmd();
   const sortKey = new Map<number, { bucket: number; value: number }>();
   for (const r of rows) {
     if (sortKey.has(r.account_id)) continue;
