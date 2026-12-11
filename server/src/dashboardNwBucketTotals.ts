@@ -1,6 +1,8 @@
 import { periodAnchors } from "./periodAnchorDates.js";
+import { liveDayAnchorYmd } from "./liveDayAnchor.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
+  buildDashboardBucketValueTotalsAtLiveDayAnchors,
   buildDashboardBucketValueTotalsInUnit,
   type DashboardBucketValueTotals,
 } from "./portfolioGroupValueAtDate.js";
@@ -32,8 +34,8 @@ export function buildDashboardNwBucketTotals(unit: TsUnit): DashboardNwBucketTot
       day_end: priorDayYmd,
       month: buildDashboardBucketValueTotalsInUnit(priorMonthEnd, unit),
       year: buildDashboardBucketValueTotalsInUnit(priorYearEnd, unit),
-      // Yesterday's close: the same headline, every account at its value that day.
-      day: buildDashboardBucketValueTotalsInUnit(priorDayYmd, unit),
+      // The live day's start: the same headline, every account at its own live day anchor.
+      day: buildDashboardBucketValueTotalsAtLiveDayAnchors((id) => liveDayAnchorYmd(id), priorDayYmd, unit),
     },
   };
 }

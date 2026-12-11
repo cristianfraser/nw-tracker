@@ -23,6 +23,7 @@ import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import type { AccountMonthlyPerformanceRow } from "./accountPerformance.js";
 import { priorCloseFromPerfRows } from "./accountPeriodMarks.js";
 import { periodAnchors } from "./periodAnchorDates.js";
+import { liveDayAnchorYmd } from "./liveDayAnchor.js";
 import { accountValueInUnitFromClp as accountValueClpToUnitAt } from "./accountValue.js";
 import { clpToUnitAt } from "./valueConvert.js";
 import {
@@ -328,11 +329,8 @@ function dashboardAccountRowsContext(unit: TsUnit): DashboardAccountRowsContext 
     const accounts = listDashboardSourceAccounts();
     const today = chileCalendarTodayYmd();
     const { month: priorMonthEnd, year: priorYearEnd, day: priorDayYmd } = periodAnchors(today);
-    /**
-     * Day window = yesterday (Chile calendar) for every account: marks are flat on each
-     * account's closed days, so per-account market calendars fall out of the level delta.
-     * Day deltas are always balance-change net of flows (no perf series exists at day grain).
-     */
+    // A row's day window starts at its own live day anchor (`liveDayAnchor.ts`); the mortgage
+    // follows the Chile day (`priorDayYmd`). Day deltas are balance change net of flows.
     const computeMortgage = (loanAccountId: number, u: TsUnit) =>
       computeMortgageCardDeposits(loanAccountId, u, today, priorMonthEnd, priorYearEnd, priorDayYmd);
     // Its own entry per loan and unit, so the row that reads it records what it read; inside a
@@ -416,7 +414,9 @@ function buildDashboardAccountRowFor(
   a: DashboardSourceAccount,
   unit: TsUnit
 ): DashboardAccountStats {
-  const { leafSlugByAccount, today, priorMonthEnd, priorYearEnd, priorDayYmd, mortgageCardDeposits } = ctx;
+  const { leafSlugByAccount, today, priorMonthEnd, priorYearEnd, mortgageCardDeposits } = ctx;
+  // The row's live day starts at its own anchor (`liveDayAnchor.ts`).
+  const priorDayYmd = liveDayAnchorYmd(a.id);
   const leafSlug = a.bucket_slug;
   const kindSlug = accountBucketKindSlug(leafSlug);
   const isMortgageRow = kindSlug === "mortgage";

@@ -11,6 +11,8 @@ import {
 } from "./benchmarkLevels.js";
 import { getGroupPeriodReturns } from "./groupConsolidatedTables.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { liveDayAnchorYmd } from "./liveDayAnchor.js";
+import { nodeValueAtMemberDates } from "./nodeValue.js";
 import {
   computePeriodReturns,
   type PeriodReturnKey,
@@ -202,7 +204,11 @@ export function computeBenchmarkComparison(input: {
     let vStart: number | null;
     if (cell.window_start_date) {
       startYmd = cell.window_start_date;
-      vStart = bucketValueInUnitAt(accounts, startYmd, unit);
+      // 1D starts each member at its own live day anchor, as the real cell does.
+      vStart =
+        cell.period === "d1"
+          ? nodeValueAtMemberDates(accounts, (id) => liveDayAnchorYmd(id, now), startYmd, unit, { netsLinkedCards: false })
+          : bucketValueInUnitAt(accounts, startYmd, unit);
     } else if (cell.window_start_month) {
       if (!priorByMonth.has(cell.window_start_month)) {
         throw new Error(`benchmark comparison: no monthly row for ${cell.window_start_month}`);

@@ -157,6 +157,23 @@ export function nodeValue(
 }
 
 /**
+ * The node's value in `unit` with each member read on its own day (`memberYmd`): a live day's
+ * start, where every member closes at its own anchor (`liveDayAnchor.ts`). The linked cards
+ * follow the Chile day, so a netting node nets them on `cardsYmd`.
+ */
+export function nodeValueAtMemberDates(
+  members: readonly NodeValueMember[],
+  memberYmd: (accountId: number) => string,
+  cardsYmd: string,
+  unit: CurrencyCode,
+  policy: NodeValuePolicy
+): number | null {
+  const sum = nodeMembersSum(nodeValueMembers(members).map((m) => memberValueAt(m, memberYmd(m.account_id), unit)));
+  const owed = policy.netsLinkedCards ? linkedCardsOwedInUnit(cardsYmd, unit) : undefined;
+  return nodeValueFromSum(sum, owed);
+}
+
+/**
  * The node's value in `unit` on each of `dates` (any dates, e.g. month-ends), index-aligned.
  * One point read per member per date: for a few hundred dates, not a daily grid.
  */

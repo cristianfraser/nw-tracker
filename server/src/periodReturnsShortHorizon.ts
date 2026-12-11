@@ -1,7 +1,8 @@
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { accountValueAt } from "./accountValue.js";
-import { nodeValue, type NodeValuePolicy } from "./nodeValue.js";
+import { nodeValue, nodeValueAtMemberDates, type NodeValuePolicy } from "./nodeValue.js";
+import { liveDayAnchorYmd, liveDayAnchorYmdForMarket } from "./liveDayAnchor.js";
 import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, periodPl } from "./perfKernel.js";
 import type { PeriodReturnCell, PeriodReturnsPayload } from "./periodReturns.js";
 import type { TsUnit } from "./rates.js";
@@ -120,21 +121,27 @@ function shortHorizonCell(
   period: PeriodReturnCell["period"],
   accounts: readonly ShortHorizonAccountRef[],
   unit: TsUnit,
-  startYmd: string,
+  /** Each account's window start: one day for 1W, its own live day anchor for 1D. */
+  startYmdOf: (accountId: number) => string,
+  /** The start a cell with no counted member states (the Chile-day start). */
+  calendarStartYmd: string,
   endYmd: string,
   now: Date
 ): PeriodReturnCell {
+  const counted = accounts.filter(includeShortHorizonAccount);
+  // The cell's stated start: the earliest of its members' (all one day unless markets differ).
+  const starts = counted.map((a) => startYmdOf(a.account_id));
+  const windowStart = starts.length > 0 ? starts.reduce((m, d) => (d < m ? d : m)) : calendarStartYmd;
   const vEnd = bucketValueInUnitAt(accounts, endYmd, unit);
-  const vStart = bucketValueInUnitAt(accounts, startYmd, unit);
-  if (vEnd == null || vStart == null) return emptyCell(period, startYmd);
+  const vStart = nodeValueAtMemberDates(accounts, startYmdOf, windowStart, unit, BUCKET_VALUE_LEG);
+  if (vEnd == null || vStart == null) return emptyCell(period, windowStart);
 
   let flow = 0;
   // A member that ends the window at zero on a withdrawal charges it at the window end, as the
   // daily series does (`endChargedFlow`).
   let endCharged = 0;
-  for (const a of accounts) {
-    if (!includeShortHorizonAccount(a)) continue;
-    const accFlow = netDepositFlowBetween(a.account_id, startYmd, endYmd, unit);
+  for (const a of counted) {
+    const accFlow = netDepositFlowBetween(a.account_id, startYmdOf(a.account_id), endYmd, unit);
     flow += accFlow;
     if (!(accFlow < 0)) continue;
     const close = accountValueInUnitAt(a, endYmd, unit, now);
@@ -142,21 +149,21 @@ function shortHorizonCell(
     endCharged += endChargedFlow(accFlow, close, unit);
   }
 
-  return shortHorizonCellFromLegs(period, vEnd, vStart, flow, startYmd, unit, endCharged);
+  return shortHorizonCellFromLegs(period, vEnd, vStart, flow, windowStart, unit, endCharged);
 }
 
-/** The 1D and 1W cells: today (live) vs yesterday / vs 7 calendar days ago. */
+/** The 1D and 1W cells: today (live) vs each account's live day anchor / vs 7 calendar days ago. */
 export function computeShortHorizonReturnCells(
   accounts: readonly ShortHorizonAccountRef[],
   unit: TsUnit,
   now: Date = new Date()
 ): { cells: PeriodReturnCell[] } {
   const todayYmd = chileWallClockAt(now).ymd;
-  const d1Start = chileCalendarAddDays(todayYmd, -1);
   const w1Start = chileCalendarAddDays(todayYmd, -7);
 
-  const d1 = shortHorizonCell("d1", accounts, unit, d1Start, todayYmd, now);
-  const w1 = shortHorizonCell("w1", accounts, unit, w1Start, todayYmd, now);
+  const d1Calendar = liveDayAnchorYmdForMarket("chile_day", now);
+  const d1 = shortHorizonCell("d1", accounts, unit, (id) => liveDayAnchorYmd(id, now), d1Calendar, todayYmd, now);
+  const w1 = shortHorizonCell("w1", accounts, unit, () => w1Start, w1Start, todayYmd, now);
 
   return { cells: [d1, w1] };
 }

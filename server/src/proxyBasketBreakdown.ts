@@ -30,6 +30,7 @@
  */
 import { isHomeCurrency } from "./displayUnits.js";
 import { periodAnchors } from "./periodAnchorDates.js";
+import { liveDayAnchorYmdForMarket } from "./liveDayAnchor.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import type { CardMetricsPeriod } from "./dashboardNavCardMetrics.js";
 import type { TsUnit } from "./rates.js";
@@ -186,7 +187,11 @@ export function loadProxyBasketBreakdown(
   const latest = history[history.length - 1]!;
   const otherWeight = otherWeightFromSleeve(bucketSlug, latest);
 
-  const anchors: Record<CardMetricsPeriod, string> = periodAnchors(today);
+  // The basket's day is its exchange's live day (`liveDayAnchor.ts`); month and year the calendar's.
+  const anchors: Record<CardMetricsPeriod, string> = {
+    ...periodAnchors(today),
+    day: liveDayAnchorYmdForMarket("nyse", now),
+  };
   for (const period of PERIODS) {
     if (anchors[period] >= today) {
       throw new Error(`proxy basket ${bucketSlug}: ${period} anchor ${anchors[period]} is not before today ${today}`);

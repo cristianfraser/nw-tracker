@@ -3,6 +3,7 @@ import {
   nodeMembersSum,
   nodeNetsLinkedCards,
   nodeValue,
+  nodeValueAtMemberDates,
   nodeValueSeriesOnGrid,
 } from "./nodeValue.js";
 import { groupAccountIds, nwBucketSlugs } from "./navTreeModel.js";
@@ -132,11 +133,30 @@ export function dashboardBucketsTodayInUnit(unit: TsUnit): BucketValues {
  * bucket no member of which has a value that day is absent (null) and takes no share.
  */
 export function buildDashboardBucketValueTotalsInUnit(asOfYmd: string, unit: TsUnit): DashboardBucketValueTotals {
-  const slugs = nwBucketSlugs();
-  const { total, parts } = apportionToCoin(
-    slugs.map((slug) => bucketValueInUnitAtRaw(slug, asOfYmd, unit)),
+  return apportionedBucketTotals((slug) => bucketValueInUnitAtRaw(slug, asOfYmd, unit), unit);
+}
+
+/**
+ * The headline at the live day's start: each account at its own live day anchor
+ * (`liveDayAnchor.ts`), the linked cards on the Chile day's (`cardsYmd`).
+ */
+export function buildDashboardBucketValueTotalsAtLiveDayAnchors(
+  anchorOf: (accountId: number) => string,
+  cardsYmd: string,
+  unit: TsUnit
+): DashboardBucketValueTotals {
+  return apportionedBucketTotals(
+    (slug) =>
+      nodeValueAtMemberDates(listAccountsForDashboardBucket(slug), anchorOf, cardsYmd, unit, {
+        netsLinkedCards: nodeNetsLinkedCards(slug),
+      }),
     unit
   );
+}
+
+function apportionedBucketTotals(valueOf: (slug: string) => number | null, unit: TsUnit): DashboardBucketValueTotals {
+  const slugs = nwBucketSlugs();
+  const { total, parts } = apportionToCoin(slugs.map(valueOf), unit);
   const buckets: Record<string, number | null> = {};
   slugs.forEach((slug, i) => {
     buckets[slug] = parts[i] ?? null;
