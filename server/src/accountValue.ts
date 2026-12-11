@@ -13,7 +13,7 @@
  * ledger's figures are peso quantities.
  */
 import { isHomeCurrency } from "./displayUnits.js";
-import { liveDayConversionYmd } from "./liveDayAnchor.js";
+import { dayMarketOf, liveDayConversionYmd } from "./liveDayAnchor.js";
 import {
   accountHistoricalQtyMark,
   accountValueSide,
@@ -146,7 +146,10 @@ export function accountValueInUnitFromClp(
   if (accountValueCurrency(accountId) === "clp") {
     // Today's pesos convert on the same rate day as the account's today value: a market
     // account's session until its market opens (`liveDayConversionYmd`).
-    const rateYmd = ymd === chileCalendarTodayYmd() ? liveDayConversionYmd(accountId, opts?.now) : ymd;
+    const rateYmd =
+      ymd === chileCalendarTodayYmd() && dayMarketOf(accountId) !== "chile_day"
+        ? liveDayConversionYmd(accountId, opts?.now)
+        : ymd;
     return convertValue(clp, "clp", unit, rateYmd, accountValueSide(accountId), opts?.now);
   }
   return accountValueAt(accountId, ymd, unit, opts)?.value ?? null;
