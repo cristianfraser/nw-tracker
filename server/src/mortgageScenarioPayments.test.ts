@@ -7,7 +7,6 @@ import {
   firstMortgageScheduleYmd,
   mortgageScheduleYmdForCuota,
   mortgageScheduleYmdInMonth,
-  nextMortgagePaymentScheduleYmd,
 } from "./mortgageScenarioPayments.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 
@@ -96,13 +95,6 @@ describe("mortgage schedule dates (day 11)", () => {
     expect(mortgageScheduleYmdForCuota("2021-08-11", 2, 1)).toBeNull();
   });
 
-  it("next payment is this month's 11th before the 11th, else next month's", () => {
-    expect(nextMortgagePaymentScheduleYmd("2026-07-06")).toBe("2026-07-11");
-    expect(nextMortgagePaymentScheduleYmd("2026-07-11")).toBe("2026-08-11");
-    expect(nextMortgagePaymentScheduleYmd("2026-12-15")).toBe("2027-01-11");
-    expect(nextMortgagePaymentScheduleYmd("nope")).toBeNull();
-  });
-
   it("first schedule anchor skips the pie row", () => {
     const ledger = [
       { cuota: "pie", occurred_on: "2026-03-15" },
@@ -181,7 +173,8 @@ describe("buildDeptoPaymentScenarioRows", () => {
 
     expect(next.cuota).toBe("3");
     expect(next.is_next_payment).toBe(true);
-    expect(next.occurred_on).toBe(nextMortgagePaymentScheduleYmd());
+    // Cuota 3's own schedule day, whatever today is.
+    expect(next.occurred_on).toBe("2026-06-11");
   });
 
   it("computes payments from balance-before-payment; min = 30-year column", () => {

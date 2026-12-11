@@ -7,7 +7,6 @@ import {
   type DeptoPaymentScenarioTerm,
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
-import { chileCalendarTodayYmd } from "./chileDate.js";
 import { storedPairRate } from "./rates.js";
 
 /** Model annual rate (4,95%) — monthly = /12/100. */
@@ -80,21 +79,6 @@ export function mortgageScheduleYmdForCuota(
   if (offset < 0) return null;
   const { y, m } = addCalendarMonths(anchor.y, anchor.m, offset);
   return `${y}-${pad2(m)}-${pad2(MORTGAGE_PAYMENT_DAY_OF_MONTH)}`;
-}
-
-/**
- * Next installment on the schedule relative to Chile today:
- * - before the 11th → this month's 11th;
- * - on/after the 11th → next month's 11th.
- */
-export function nextMortgagePaymentScheduleYmd(todayYmd: string = chileCalendarTodayYmd()): string | null {
-  const p = parseYmd(todayYmd);
-  if (!p) return null;
-  if (p.d < MORTGAGE_PAYMENT_DAY_OF_MONTH) {
-    return `${p.y}-${pad2(p.m)}-${pad2(MORTGAGE_PAYMENT_DAY_OF_MONTH)}`;
-  }
-  const next = addCalendarMonths(p.y, p.m, 1);
-  return `${next.y}-${pad2(next.m)}-${pad2(MORTGAGE_PAYMENT_DAY_OF_MONTH)}`;
 }
 
 function numericCuota(cuota: string): number | null {
@@ -214,7 +198,8 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
  * Reference payment scenarios on the mortgage schedule (day 11 each month).
  * Term columns use the amortization formula; `max` is the bank's posted cuota máxima (sheet `max_uf`).
  * CLP = UF × uf_daily on schedule date.
- * Appends a projected next-payment row at the end (shown first in the UI). When the lender has
+ * Appends a projected next-payment row at the end (shown first in the UI), on the schedule day of
+ * the cuota after the ledger's last one. When the lender has
  * quoted that cuota (`quote`, its number the next row's), the row's minimum and maximum are the
  * quote's and it carries `quoted`; the term columns stay projections.
  */
@@ -236,15 +221,13 @@ export function buildDeptoPaymentScenarioRows(
   if (numericRows.length === 0) return [];
 
   const firstCuotaNum = numericCuota(numericRows[0]!.cuota)!;
-  const nextScheduleYmd = nextMortgagePaymentScheduleYmd();
-  if (!nextScheduleYmd) return [];
 
   const historical: DeptoPaymentScenarioRow[] = [];
   let monthsPaid = 0;
   for (const sheetRow of numericRows) {
     const cuotaNum = numericCuota(sheetRow.cuota)!;
     const scheduleYmd = mortgageScheduleYmdForCuota(firstSchedule, firstCuotaNum, cuotaNum);
-    if (!scheduleYmd || scheduleYmd >= nextScheduleYmd) continue;
+    if (!scheduleYmd) continue;
     monthsPaid += 1;
     historical.push(buildScenarioRow(scheduleYmd, sheetRow.cuota, sheetRow, monthsPaid, { isNext: false }));
   }
@@ -252,6 +235,9 @@ export function buildDeptoPaymentScenarioRows(
   const lastPaid = numericRows[numericRows.length - 1]!;
   const lastCuotaNum = numericCuota(lastPaid.cuota)!;
   const nextCuotaNum = lastCuotaNum + 1;
+  // The next cuota keeps its own schedule day until it is logged, whatever today is (as «Próximos pagos»).
+  const nextScheduleYmd = mortgageScheduleYmdForCuota(firstSchedule, firstCuotaNum, nextCuotaNum);
+  if (!nextScheduleYmd) return [];
   const nextRow = buildScenarioRow(
     nextScheduleYmd,
     String(nextCuotaNum),
