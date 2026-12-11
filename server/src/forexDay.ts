@@ -38,7 +38,8 @@ export function nextWeekdayYmd(ymd: string): string {
 
 /**
  * Live CLP=X is today's rate while the fx day is open: a weekday (Chile calendar) before its
- * 17:05 New York end. Outside it — evenings, weekends — today's rate is the stored close.
+ * 17:05 New York end. Outside it — evenings, weekends — today's rate is the stored close (the
+ * session's last live rate until that close is stored, `closedFxDayLivePairRate`).
  */
 export function isFxDayOpen(now: Date = new Date()): boolean {
   const cl = chileWallClockAt(now);

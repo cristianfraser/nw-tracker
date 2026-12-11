@@ -11,7 +11,8 @@
  * weekdays, but the day the app values is the one the dollar's fx day frames, so a euro figure and
  * a dollar figure built at the same instant read rates of the same day. Outside it readers use the
  * pair's stored close: `fx_daily` for USD/CLP, `fx_rates` for the others, each written once at the
- * day end from the quote readers froze on (`liveMarketQuotesSync.ts`).
+ * day end from the quote readers froze on (`liveMarketQuotesSync.ts`); until that close is stored,
+ * today reads the session's last live rate (`closedFxDayLivePairRate`).
  */
 import { noteLiveFxRead } from "./cacheDependencies.js";
 import { chileWallClockAt } from "./chileDate.js";
