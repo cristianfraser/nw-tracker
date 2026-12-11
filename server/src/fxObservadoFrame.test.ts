@@ -3,6 +3,7 @@ import { dateAtTimeZoneWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { LIVE_FX_SYMBOL } from "./liveMarketQuotesConfig.js";
 import { interbankWindowAverageClpPerUsd, observadoFrameFxForDay } from "./fxObservadoFrame.js";
+import { pruneLiveMarketQuotes } from "./liveMarketQuotesDb.js";
 
 // Far-future synthetic dates: nothing real is published there, so the series head and the
 // "first row after" lookups are exactly the rows this file seeds. Every row is removed in
@@ -136,5 +137,47 @@ describe("observadoFrameFxForDay — pending publication", () => {
     seedPrint("2091-03-05", 10, 30, 1);
     seedPrint("2091-03-05", 11, 0, 1);
     expect(observadoFrameFxForDay("2091-03-05", chileInstant("2091-03-05", 16, 0)).clp_per_usd).toBe(910);
+  });
+});
+
+describe("live-quotes prune — a pending day's window prints", () => {
+  // 2026-12-09: the anchor day's observado was published only after a holiday, and the 48 h
+  // prune took that day's window prints one tick at a time, moving the frame with nothing
+  // announced. Here 03-06 is pending (nothing published after it) and its prints are 49–55 h old.
+  const now = chileInstant("2091-03-08", 16, 0);
+  const printValues = () =>
+    (
+      db
+        .prepare(`SELECT value FROM live_market_quotes WHERE symbol = ? AND kind = 'fx' AND session_ymd >= '2091-01-01' ORDER BY fetched_at`)
+        .all(LIVE_FX_SYMBOL) as { value: number }[]
+    ).map((r) => r.value);
+
+  it("keeps the window prints of a day whose observado is pending, so its frame does not move", () => {
+    seedObservado({ [D_PUB_A]: 900, [D_PUB_B]: 910 }); // the newest publication is 03-06's
+    seedPrint("2091-03-05", 10, 0, 1); // 03-05 is published (row 03-06): its prints may go
+    seedPrint("2091-03-06", 8, 30, 2); // before the window
+    seedPrint("2091-03-06", 9, 30, 950);
+    seedPrint("2091-03-06", 11, 0, 960);
+    seedPrint("2091-03-06", 13, 30, 970);
+    seedPrint("2091-03-06", 15, 0, 3); // after the window
+    const before = observadoFrameFxForDay("2091-03-06", now);
+    expect(before).toEqual({ clp_per_usd: 960, source: "interbank_window", as_of: "2091-03-06" });
+
+    pruneLiveMarketQuotes(48, now);
+
+    expect(printValues()).toEqual([950, 960, 970]);
+    expect(observadoFrameFxForDay("2091-03-06", now)).toEqual(before);
+  });
+
+  it("lets them go once the day's observado is published", () => {
+    seedObservado({ [D_PUB_A]: 900, [D_PUB_B]: 910, "2091-03-07": 918 });
+    seedPrint("2091-03-06", 9, 30, 950);
+    seedPrint("2091-03-06", 11, 0, 960);
+    seedPrint("2091-03-06", 13, 30, 970);
+
+    pruneLiveMarketQuotes(48, now);
+
+    expect(printValues()).toEqual([]);
+    expect(observadoFrameFxForDay("2091-03-06", now)).toEqual({ clp_per_usd: 918, source: "published", as_of: "2091-03-07" });
   });
 });

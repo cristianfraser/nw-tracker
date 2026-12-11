@@ -1,5 +1,6 @@
 import { noteLiveFxRead, noteLiveTickerRead } from "./cacheDependencies.js";
 import { db } from "./db.js";
+import { pendingInterbankWindows } from "./fxObservadoFrame.js";
 import { noteLiveOffHoursRead, type OffHoursSession, type PriceSession } from "./offHoursPrices.js";
 import {
   LIVE_FX_SYMBOL,
@@ -88,13 +89,22 @@ export function insertLiveMarketQuote(insert: LiveMarketQuoteInsert): void {
  * Drops rows older than the retention, except each symbol's latest off-hours trade: the weekend
  * (Friday 20:00 → Sunday 20:00, 48 h, longer around a holiday) is longer than the retention, and
  * the reader holds the last off-hours trade through it (its trade time decides, not its age).
+ * The USD/CLP prints inside the interbank window of a day whose observado is still pending stay
+ * too (`pendingInterbankWindows`): the Risky Norris frame averages them until it is published.
  */
-export function pruneLiveMarketQuotes(retentionHours = liveQuotesRetentionHours()): number {
-  const cutoff = new Date(Date.now() - retentionHours * 60 * 60 * 1000).toISOString();
+export function pruneLiveMarketQuotes(retentionHours = liveQuotesRetentionHours(), now: Date = new Date()): number {
+  const cutoff = new Date(now.getTime() - retentionHours * 60 * 60 * 1000).toISOString();
+  const windows = pendingInterbankWindows(now);
+  const windowClause =
+    windows.length === 0
+      ? ""
+      : `AND NOT (symbol = ? AND kind = 'fx' AND (${windows.map(() => "(fetched_at >= ? AND fetched_at <= ?)").join(" OR ")}))`;
+  const windowParams = windows.length === 0 ? [] : [LIVE_FX_SYMBOL, ...windows.flatMap((w) => [w.start.toISOString(), w.end.toISOString()])];
   const r = db
     .prepare(
       `DELETE FROM live_market_quotes
        WHERE fetched_at < ?
+         ${windowClause}
          AND id NOT IN (
            SELECT id FROM (
              SELECT id, ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY traded_at DESC, id DESC) AS rn
@@ -103,7 +113,7 @@ export function pruneLiveMarketQuotes(retentionHours = liveQuotesRetentionHours(
            ) WHERE rn = 1
          )`
     )
-    .run(cutoff);
+    .run(cutoff, ...windowParams);
   return r.changes;
 }
 

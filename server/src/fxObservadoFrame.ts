@@ -99,6 +99,33 @@ export function printEntersInterbankWindow(at: Date): boolean {
   return at.getTime() >= start.getTime() && end.getTime() === at.getTime();
 }
 
+const stmtLatestPublicationDate = db.prepare(`SELECT MAX(date) AS date FROM fx_daily_bcentral`);
+
+/**
+ * The interbank windows (whole, 09:00–14:00 Chile) whose live prints the frame may still
+ * average: every day from the newest publication on (a day with no observado published after
+ * it is pending, {@link observadoFrameFxForDay}), at most {@link OBSERVADO_PENDING_MAX_STALE_DAYS}
+ * + 1 days before `now`'s Chile day (beyond that the frame throws). The live-quotes prune keeps
+ * these prints whatever their age: a pending day's frame is their average, so deleting them
+ * moves it with nothing announced (2026-12-09: 12-07's observado was published only after the
+ * 12-08 holiday, the prune took 12-07's prints from 09:00 to 14:00, the APV rows and the
+ * retirement card drifted apart and the value map refused). Empty with nothing published.
+ */
+export function pendingInterbankWindows(now: Date): { start: Date; end: Date }[] {
+  const latest = (stmtLatestPublicationDate.get() as { date: string | null } | undefined)?.date ?? null;
+  if (latest == null) return [];
+  const today = chileWallClockAt(now).ymd;
+  const floor = chileCalendarAddDays(today, -(OBSERVADO_PENDING_MAX_STALE_DAYS + 1));
+  const windows: { start: Date; end: Date }[] = [];
+  for (let day = latest > floor ? latest : floor; day <= today; day = chileCalendarAddDays(day, 1)) {
+    windows.push({
+      start: dateAtTimeZoneWallClock(day, INTERBANK_WINDOW_START_CHILE.hour, INTERBANK_WINDOW_START_CHILE.minute, CHILE_TZ),
+      end: dateAtTimeZoneWallClock(day, INTERBANK_WINDOW_END_CHILE.hour, INTERBANK_WINDOW_END_CHILE.minute, CHILE_TZ),
+    });
+  }
+  return windows;
+}
+
 /** Running average of the live CLP=X prints inside day `ymd`'s interbank window, up to `now`. */
 export function interbankWindowAverageClpPerUsd(
   ymd: string,
