@@ -245,8 +245,9 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const shipments = plan.unit("shipments", [], (y) => runShipments(y, o.dryRun), { mails: 0, readings: 0 });
 
   // When the server asks: MetLife's portal — the cuota quoted this cycle, or the cuota a receipt
-  // says was paid — after the receipts, so a cuota paid this hour is read with its receipt in.
-  const metlifeRead = plan.unit("metlife-read", [metlife], (y) => runMetlifeRead(y, o.metlifeRead, o.dryRun, o.manual === true), 0);
+  // says was paid — after the receipts; and when this hour's receipts step stored a new receipt,
+  // so a cuota paid this hour is read in the run that brought its receipt in.
+  const metlifeRead = plan.unit("metlife-read", [metlife], async (y) => runMetlifeRead(y, o.metlifeRead, await metlife.done, o.dryRun, o.manual === true), 0);
 
   // Every hour: the Fintual dollar wallet's cash interest, which no mail announces (one /gql
   // request); a credit is in the ledger within the hour it posts. After the broker mail imports,

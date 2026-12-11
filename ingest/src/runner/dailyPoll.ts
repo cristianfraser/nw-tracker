@@ -180,10 +180,11 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
   });
 
   // 3c''''. MetLife's receipts for cuotas paid online: the cuota's charge on the card that paid it.
-  // When the server asks: MetLife's portal (the cuota quoted, or the cuota a receipt says was paid).
+  // When the server asks, or the receipts step just stored a new receipt: MetLife's portal (the
+  // cuota quoted, or the cuota a receipt says was paid).
   const metlife = unit("metlife", [cardChecks], async (y) => {
-    await runAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run");
-    await runMetlifeRead(y, o.metlifeRead, o.dryRun, manual);
+    const receipts = await runAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run");
+    await runMetlifeRead(y, o.metlifeRead, receipts.result.staged ?? 0, o.dryRun, manual);
   });
 
   // 3d. Apple's mails, once the card lines they explain are in (a MetLife receipt plants one): which

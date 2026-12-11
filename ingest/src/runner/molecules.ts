@@ -23,11 +23,20 @@ export function settleStep(x: StepRunner, dryRun: boolean, atom: Atom<{ run: Ato
 
 /**
  * «MetLife read (<mode>)» when the server asked for one (`fetch:metlife --read`, `--dry-run` in a
- * dry run: the server rolls back what it would write). Returns what it wrote — paid cuotas plus a
- * new quote row — so the hourly poll counts it as activity. A manual run reads without the
- * fetcher's 30-minute gap (`--min-interval=0`).
+ * dry run: the server rolls back what it would write), or, when it did not, a `posted` read once
+ * this run's receipts step stored a receipt the server had not seen (`receiptsStored`): the server
+ * decided before that receipt was in, and the cuota it names is read now, not a run later. Returns
+ * what it wrote — paid cuotas plus a new quote row — so the hourly poll counts it as activity. A
+ * manual run reads without the fetcher's 30-minute gap (`--min-interval=0`).
  */
-export async function runMetlifeRead(x: StepRunner, request: IngestRunRequest["metlife_read"], dryRun: boolean, manual: boolean): Promise<number> {
+export async function runMetlifeRead(
+  x: StepRunner,
+  asked: IngestRunRequest["metlife_read"],
+  receiptsStored: number,
+  dryRun: boolean,
+  manual: boolean
+): Promise<number> {
+  const request = asked ?? (receiptsStored > 0 ? { mode: "posted" as const, reason: `${receiptsStored} payment receipt(s) stored this run` } : null);
   if (request == null) {
     // The server sends no reason with a read it leaves out (`decideMetlifeRead`).
     x.skip("MetLife read", "the server did not ask for it");

@@ -184,6 +184,16 @@ describe("runDailyPoll", () => {
     expect(dry.x.steps.map((s) => s.label)).toContain("MetLife read (posted) (dry run)");
   });
 
+  it("reads MetLife's portal unasked the night its receipts step stored a receipt", async () => {
+    const paid = fakeRunner({ "import:metlife-receipts": { staged: 1, inserted: 1 } });
+    await runDailyPoll(paid.x, NIGHTLY);
+    expect(paid.calls[paid.calls.indexOf("import:metlife-receipts") + 1]).toBe("fetch:metlife --read");
+    expect(paid.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
+    const none = fakeRunner({ "import:metlife-receipts": { staged: 0 } });
+    await runDailyPoll(none.x, NIGHTLY);
+    expect(none.calls).not.toContain("fetch:metlife --read");
+  });
+
   it("opens no bank session in a dry run", async () => {
     const { x, calls } = fakeRunner();
     expect((await runDailyPoll(x, { ...NIGHTLY, dryRun: true })).santander).toBeNull();
@@ -342,6 +352,16 @@ describe("runHourlyPoll", () => {
     const dry = fakeRunner();
     await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true, metlifeRead: posted });
     expect(dry.calls).toContain("fetch:metlife --read --dry-run");
+  });
+
+  it("reads MetLife's portal unasked when this hour's receipts step stored a receipt", async () => {
+    const paid = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 1, inserted: 1 } });
+    await runHourlyPoll(paid.x, HOURLY);
+    expect(paid.calls.indexOf("fetch:metlife --read")).toBeGreaterThan(paid.calls.indexOf("import:metlife-receipts"));
+    expect(paid.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
+    const none = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 0 } });
+    await runHourlyPoll(none.x, HOURLY);
+    expect(none.calls).not.toContain("fetch:metlife --read");
   });
 
   it("reads the Fintual wallet every hour and counts a booked interest credit as activity", async () => {
