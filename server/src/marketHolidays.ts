@@ -258,6 +258,18 @@ export function priorLondonSessionYmd(ymd: string, maxSteps = 14): string | null
   return null;
 }
 
+/** Next London Stock Exchange session date strictly after `ymd`. */
+export function nextLondonSessionYmd(ymd: string, maxSteps = 14): string | null {
+  let cur = ymd;
+  for (let i = 0; i < maxSteps; i++) {
+    const [y, m, d] = cur.split("-").map(Number);
+    const dt = new Date(Date.UTC(y!, m! - 1, d! + 1));
+    cur = dt.toISOString().slice(0, 10);
+    if (isLondonTradingDay(cur)) return cur;
+  }
+  return null;
+}
+
 /** London session `sessions` trading days strictly before `fromYmd` (e.g. 5 ≈ one week). */
 export function londonSessionsBack(fromYmd: string, sessions: number): string | null {
   let cur = fromYmd;

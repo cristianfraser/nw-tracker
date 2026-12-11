@@ -34,6 +34,7 @@ describe("liveQuotesStamp", () => {
       dimming: true,
       data: false,
       mode: false,
+      anchors: [],
     });
     expect(liveQuoteMovesSince("2026-11-04T13:30:15.000Z")).toBeNull();
   });
@@ -56,10 +57,19 @@ describe("liveQuotesStamp", () => {
     expect(liveQuoteMovesSince("2026-11-04T14:00:00.000Z")?.all).toBe(false);
   });
 
+  it("carries the anchor moves of the markets that opened, and an `all` answer covers every market", () => {
+    noteLiveQuotesChanged("2026-11-04T13:30:00.000Z", { anchors: ["nyse"] });
+    noteLiveQuotesChanged("2026-11-04T13:31:00.000Z", { anchors: ["london", "nyse"] });
+    expect(liveQuoteMovesSince(BOOT)?.anchors).toEqual(["nyse", "london"]);
+    expect(liveQuoteMovesSince("2026-11-04T13:30:00.000Z")?.anchors).toEqual(["nyse", "london"]);
+    expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.all).toBe(true);
+    expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.anchors).toEqual(["nyse", "santiago", "london"]);
+  });
+
   it("passes on a data write beside the prices that moved", () => {
     noteLiveQuotesChanged("2026-11-04T13:30:00.000Z", { tickers: ["SPY"] });
     noteLiveQuotesChanged("2026-11-04T13:30:05.000Z", { data: true });
-    expect(liveQuoteMovesSince(BOOT)).toEqual({ all: false, tickers: ["SPY"], fx: [], dimming: false, data: true, mode: false });
+    expect(liveQuoteMovesSince(BOOT)).toEqual({ all: false, tickers: ["SPY"], fx: [], dimming: false, data: true, mode: false, anchors: [] });
     expect(liveQuoteMovesSince("2026-11-04T13:30:00.000Z")?.data).toBe(true);
     expect(liveQuotesStamp()).toBe("2026-11-04T13:30:05.000Z");
   });

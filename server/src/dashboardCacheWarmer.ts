@@ -23,7 +23,7 @@ import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { deploymentProfile } from "./config.js";
 import { isNyseRegularSessionOpen } from "./nyseSession.js";
 import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } from "./offHoursPrices.js";
-import { setOffHoursSessionEdgeListener } from "./offHoursSessionEdges.js";
+import { setSessionEdgeListener } from "./marketSessionEdges.js";
 
 /** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
 const HOME_OVERVIEW_DEFAULT_DAYS = 1096;
@@ -449,7 +449,7 @@ export function startDashboardCacheWarmer(): void {
   changeLogJob.start();
   slowLaneJob.start();
   // At a session edge with off-hours prices on, the selected variant's keys change: rebuild them.
-  setOffHoursSessionEdgeListener(() => scheduleWarm("off-hours session edge", BOOT_DELAY_MS));
+  setSessionEdgeListener(() => scheduleWarm("market session edge", BOOT_DELAY_MS));
 
   scheduleWarm("boot", BOOT_DELAY_MS);
 }

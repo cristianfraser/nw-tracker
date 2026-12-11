@@ -25,7 +25,7 @@ import { startDemoArrivals } from "./demoArrivals.js";
 import { demoWriteQuotaMiddleware, startDemoResetScheduler } from "./demoWritable.js";
 import { pinClientDist, registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
-import { startOffHoursSessionEdges } from "./offHoursSessionEdges.js";
+import { startMarketSessionEdges } from "./marketSessionEdges.js";
 import { ensureCacheFresh } from "./cacheRegistry.js";
 import { runAsOwnWrite } from "./liveQuotesStamp.js";
 import { startDbBackupScheduler } from "./dbBackupScheduler.js";
@@ -185,7 +185,7 @@ const server = app.listen(PORT, HOST, () => {
   startLateDocumentCheck();
   startDemoMarketPublishJob();
   startDashboardCacheWarmer();
-  startOffHoursSessionEdges();
+  startMarketSessionEdges();
   startIngestRunScheduler();
   startJobQueueExecutor();
   if (usageLogEnabled()) startUsageLogFlusher();

@@ -9,7 +9,7 @@ import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
 import { liveQuotesStamp } from "./liveQuotesStamp.js";
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting } from "./offHoursPrices.js";
-import { nextNyseSessionEdgeMs, runOffHoursSessionEdge } from "./offHoursSessionEdges.js";
+import { nextNyseSessionEdgeMs, runOffHoursSessionEdge } from "./marketSessionEdges.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
 /**

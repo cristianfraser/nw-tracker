@@ -11,6 +11,7 @@ import {
   runInCacheDepNode,
   type CacheDepNode,
   type LiveQuoteMoves,
+  type SessionMarket,
 } from "./cacheDependencies.js";
 import {
   CACHE_FAMILIES,
@@ -659,7 +660,8 @@ export type LiveInputChange =
   | { all: true }
   | { tickers: readonly string[]; fx: readonly string[] }
   | { dimming: true }
-  | { mode: true };
+  | { mode: true }
+  | { anchors: readonly SessionMarket[] };
 
 /**
  * A live input moved at `at` (ISO): publish it for the client's stamp (`liveQuotesStamp.ts`) and
@@ -674,6 +676,14 @@ export function publishLiveInputChange(at: string, change: LiveInputChange): voi
     // nothing is dropped; tabs refetch what read it (`$mode`).
     noteLiveQuotesChanged(at, { mode: true });
     liveTier.maps.clear();
+  } else if ("anchors" in change) {
+    // A market's live day anchor rolled at its open: what read it goes, as it would for a tick.
+    noteLiveQuotesChanged(at, { anchors: change.anchors });
+    invalidateMarketDataAggregations("live_tail", {
+      tickers: new Set(),
+      fx: new Set(),
+      anchors: new Set(change.anchors),
+    });
   } else if ("dimming" in change) {
     noteLiveQuotesChanged(at, { dimming: true });
     invalidateMarketDataAggregations("live_tail", { tickers: new Set(), fx: new Set(), syncDimming: true });

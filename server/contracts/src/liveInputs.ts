@@ -6,7 +6,8 @@
  * is USD/CLP (the live dollar, the token it has always had), `$fx:EUR_USD` any other pair
  * (2026-11-12). `$mode`: the response read the off-hours setting (a NYSE stock's today price;
  * docs/off-hours-prices-plan.md), and an off-hours price is announced under `<TICKER>@OH`, a
- * ticker token of its own. The server writes it (`server/src/liveInputsHeader.ts`), the client reads it to
+ * ticker token of its own. `$anchor:<market>` (`nyse`, `santiago`, `london`): the response read that market's live day anchor
+ * (docs/live-day-anchor-plan.md), which rolls at the market's regular open. The server writes it (`server/src/liveInputsHeader.ts`), the client reads it to
  * refetch a query only when one of its inputs moved (`client/src/liveInputs.ts`).
  */
 
@@ -19,17 +20,41 @@ const FX_TOKEN = "$fx";
 const FX_PAIR_PREFIX = "$fx:";
 const DIMMING_TOKEN = "$dimming";
 const MODE_TOKEN = "$mode";
+const ANCHOR_PREFIX = "$anchor:";
 const NONE_TOKEN = "none";
 
+/** The markets whose live day anchor rolls at their regular open. */
+export const SESSION_MARKETS = ["nyse", "santiago", "london"] as const;
+export type SessionMarket = (typeof SESSION_MARKETS)[number];
+
+function isSessionMarket(value: string): value is SessionMarket {
+  return (SESSION_MARKETS as readonly string[]).includes(value);
+}
+
 /** `fx`: the pair keys of the live rates read (`USD_CLP`, `EUR_USD`, …). */
-export type LiveInputs = { tickers: ReadonlySet<string>; fx: ReadonlySet<string>; dimming: boolean; mode: boolean };
+export type LiveInputs = {
+  tickers: ReadonlySet<string>;
+  fx: ReadonlySet<string>;
+  dimming: boolean;
+  mode: boolean;
+  anchors: ReadonlySet<SessionMarket>;
+};
 
 /**
  * What moved since the stamp the client saw (`GET /api/live-quotes/stamp?since=`); `fx`: pair keys.
  * `data`: the database took a logged write (an import, an edit, a sync's rows) — no response names
- * it among its inputs, so every query refetches. `mode`: the off-hours setting switched.
+ * it among its inputs, so every query refetches. `mode`: the off-hours setting switched. `anchors`: the
+ * markets whose live day anchor rolled (a regular open; absent from an older server).
  */
-export type LiveQuoteMoves = { all: boolean; tickers: string[]; fx: string[]; dimming: boolean; data: boolean; mode: boolean };
+export type LiveQuoteMoves = {
+  all: boolean;
+  tickers: string[];
+  fx: string[];
+  dimming: boolean;
+  data: boolean;
+  mode: boolean;
+  anchors?: SessionMarket[];
+};
 
 function fxToken(pairKey: string): string {
   return pairKey === USD_CLP_PAIR_KEY ? FX_TOKEN : `${FX_PAIR_PREFIX}${pairKey}`;
@@ -47,10 +72,12 @@ export function formatLiveInputs(inputs: {
   fx: Iterable<string>;
   dimming: boolean;
   mode?: boolean;
+  anchors?: Iterable<SessionMarket>;
 }): string {
   const tokens = [...inputs.tickers].sort();
   tokens.unshift(...sortFxPairKeys(inputs.fx).map(fxToken));
   if (inputs.dimming) tokens.unshift(DIMMING_TOKEN);
+  tokens.unshift(...[...new Set(inputs.anchors ?? [])].sort().map((m) => `${ANCHOR_PREFIX}${m}`));
   if (inputs.mode) tokens.unshift(MODE_TOKEN);
   return tokens.length > 0 ? tokens.join(",") : NONE_TOKEN;
 }
@@ -62,6 +89,7 @@ export function parseLiveInputs(header: string | null): LiveInputs | null {
   const fx = new Set<string>();
   let dimming = false;
   let mode = false;
+  const anchors = new Set<SessionMarket>();
   for (const raw of header.split(",")) {
     const token = raw.trim();
     if (token === "" || token === NONE_TOKEN) continue;
@@ -69,7 +97,12 @@ export function parseLiveInputs(header: string | null): LiveInputs | null {
     else if (token.startsWith(FX_PAIR_PREFIX)) fx.add(token.slice(FX_PAIR_PREFIX.length).toUpperCase());
     else if (token === DIMMING_TOKEN) dimming = true;
     else if (token === MODE_TOKEN) mode = true;
+    else if (token.startsWith(ANCHOR_PREFIX)) {
+      const market = token.slice(ANCHOR_PREFIX.length);
+      if (!isSessionMarket(market)) throw new Error(`unknown market in live input ${token}`);
+      anchors.add(market);
+    }
     else tickers.add(token.toUpperCase());
   }
-  return { tickers, fx, dimming, mode };
+  return { tickers, fx, dimming, mode, anchors };
 }

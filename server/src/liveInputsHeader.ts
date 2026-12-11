@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { LIVE_INPUTS_HEADER, formatLiveInputs as formatLiveInputsHeader } from "nw-tracker-contracts";
-import { cacheDepNodeLiveInputs, newCacheDepNode, runInCacheDepNode } from "./cacheDependencies.js";
+import { cacheDepNodeLiveInputs, type SessionMarket, newCacheDepNode, runInCacheDepNode } from "./cacheDependencies.js";
 import { requestContext } from "./requestContext.js";
 
 /**
@@ -37,6 +37,13 @@ export function formatLiveInputs(inputs: {
   fx: Iterable<string>;
   syncDimming: boolean;
   mode?: boolean;
+  anchors?: Iterable<SessionMarket>;
 }): string {
-  return formatLiveInputsHeader({ tickers: inputs.tickers, fx: inputs.fx, dimming: inputs.syncDimming, mode: inputs.mode });
+  return formatLiveInputsHeader({
+    tickers: inputs.tickers,
+    fx: inputs.fx,
+    dimming: inputs.syncDimming,
+    mode: inputs.mode,
+    anchors: inputs.anchors,
+  });
 }

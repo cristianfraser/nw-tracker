@@ -2,7 +2,7 @@ import express from "express";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getAggregationCached } from "./cacheRegistry.js";
-import { cacheDepNodeLiveInputs, linkCacheDepNode, newCacheDepNode, noteLiveFxRead, noteLiveTickerRead, runInCacheDepNode } from "./cacheDependencies.js";
+import { cacheDepNodeLiveInputs, linkCacheDepNode, newCacheDepNode, noteDayAnchorRead, noteLiveFxRead, noteLiveTickerRead, runInCacheDepNode } from "./cacheDependencies.js";
 import { jsonResponseMiddleware } from "./jsonResponse.js";
 import { formatLiveInputs, liveInputsMiddleware } from "./liveInputsHeader.js";
 
@@ -75,5 +75,15 @@ describe("cacheDepNodeLiveInputs", () => {
     runInCacheDepNode(root, () => linkCacheDepNode(a));
     const inputs = cacheDepNodeLiveInputs(root);
     expect(formatLiveInputs(inputs)).toBe("$fx,VEA");
+  });
+
+  it("names the markets whose day anchor a response read, one token each", () => {
+    const root = newCacheDepNode();
+    runInCacheDepNode(root, () => {
+      noteDayAnchorRead("santiago");
+      noteDayAnchorRead("nyse");
+      noteDayAnchorRead("nyse");
+    });
+    expect(formatLiveInputs(cacheDepNodeLiveInputs(root))).toBe("$anchor:nyse,$anchor:santiago");
   });
 });

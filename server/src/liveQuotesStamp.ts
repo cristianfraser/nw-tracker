@@ -15,7 +15,7 @@
  * once it has dropped some, or from before this process started — reads as "everything moved".
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { sortFxPairKeys } from "nw-tracker-contracts";
+import { SESSION_MARKETS, sortFxPairKeys, type SessionMarket } from "nw-tracker-contracts";
 
 export type LiveQuoteMoveSet = {
   /** Unknown or everything (a fresh process, a truncated log, the day's `fx_daily` close). */
@@ -29,6 +29,8 @@ export type LiveQuoteMoveSet = {
   data: boolean;
   /** The off-hours setting switched (`PUT /api/settings/off-hours-prices`). */
   mode: boolean;
+  /** Markets whose live day anchor rolled (a regular open). */
+  anchors: SessionMarket[];
 };
 
 export type LiveQuoteMove = {
@@ -38,6 +40,7 @@ export type LiveQuoteMove = {
   all?: boolean;
   data?: boolean;
   mode?: boolean;
+  anchors?: readonly SessionMarket[];
 };
 
 type LogEntry = { at: string; move: LiveQuoteMove };
@@ -75,11 +78,12 @@ export function liveQuotesStamp(): string | null {
 /** What moved after `since` (a stamp the client saw), or null when nothing did. */
 export function liveQuoteMovesSince(since: string | null | undefined): LiveQuoteMoveSet | null {
   if (since == null || since === "" || since < knownSince) {
-    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true, mode: true };
+    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true, mode: true, anchors: [...SESSION_MARKETS] };
   }
   const tickers = new Set<string>();
   const fx = new Set<string>();
-  const set: LiveQuoteMoveSet = { all: false, tickers: [], fx: [], dimming: false, data: false, mode: false };
+  const set: LiveQuoteMoveSet = { all: false, tickers: [], fx: [], dimming: false, data: false, mode: false, anchors: [] };
+  const anchors = new Set<SessionMarket>();
   let any = false;
   for (const { at, move } of log) {
     if (at <= since) continue;
@@ -89,11 +93,13 @@ export function liveQuoteMovesSince(since: string | null | undefined): LiveQuote
     if (move.dimming) set.dimming = true;
     if (move.data) set.data = true;
     if (move.mode) set.mode = true;
+    for (const m of move.anchors ?? []) anchors.add(m);
     for (const t of move.tickers ?? []) tickers.add(t.toUpperCase());
   }
   if (!any) return null;
   set.tickers = [...tickers].sort();
   set.fx = sortFxPairKeys(fx);
+  set.anchors = SESSION_MARKETS.filter((m) => anchors.has(m));
   return set;
 }
 

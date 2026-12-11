@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { aggregationCacheHasForTest, buildHistoryTierValue, clearAggregationCache, getAggregationCached, invalidateMarketDataAggregations, liveTierCached } from "./cacheRegistry.js";
+import { aggregationCacheHasForTest, buildHistoryTierValue, clearAggregationCache, getAggregationCached, invalidateMarketDataAggregations, liveTierCached, publishLiveInputChange } from "./cacheRegistry.js";
 import {
   cacheDepNodeAffected,
+  cacheDepNodeLiveInputs,
+  linkCacheDepNode,
   newCacheDepNode,
+  noteDayAnchorRead,
+  runInCacheDepNode,
   noteLiveFxRead,
   noteLiveTickerRead,
 } from "./cacheDependencies.js";
@@ -56,6 +60,41 @@ describe("cache dependencies", () => {
     expect(aggregationCacheHasForTest("daily.series|t:dollar")).toBe(false);
     expect(aggregationCacheHasForTest("daily.series|t:live")).toBe(false);
     expect(aggregationCacheHasForTest("daily.series|t:plain")).toBe(true);
+  });
+
+  it("a day anchor move drops the entries that read that market's anchor, through nested hits, and no others", () => {
+    const inner = getAggregationCached("daily.series|vitest-anchor-inner", () => {
+      noteDayAnchorRead("london");
+      return { v: 1 };
+    });
+    const outer = () =>
+      getAggregationCached("daily.series|vitest-anchor-outer", () => ({
+        inner: getAggregationCached("daily.series|vitest-anchor-inner", () => ({ v: 2 })),
+      }));
+    expect(inner).toEqual({ v: 1 });
+    outer();
+    const unrelated = getAggregationCached("daily.series|vitest-anchor-other", () => {
+      noteDayAnchorRead("nyse");
+      return 1;
+    });
+    expect(unrelated).toBe(1);
+    publishLiveInputChange("2026-12-07T08:00:00.000Z", { anchors: ["london"] });
+    expect(aggregationCacheHasForTest("daily.series|vitest-anchor-inner")).toBe(false);
+    expect(aggregationCacheHasForTest("daily.series|vitest-anchor-outer")).toBe(false);
+    expect(aggregationCacheHasForTest("daily.series|vitest-anchor-other")).toBe(true);
+  });
+
+  it("names every market a node or its children read, and ignores a read outside a node", () => {
+    noteDayAnchorRead("santiago"); // no node: a no-op
+    const parent = newCacheDepNode();
+    const child = newCacheDepNode();
+    runInCacheDepNode(parent, () => {
+      noteDayAnchorRead("nyse");
+      runInCacheDepNode(child, () => noteDayAnchorRead("london"));
+      linkCacheDepNode(child);
+    });
+    expect([...cacheDepNodeLiveInputs(parent).anchors].sort()).toEqual(["london", "nyse"]);
+    expect(cacheDepNodeLiveInputs(newCacheDepNode()).anchors.size).toBe(0);
   });
 
   it("keeps what an unscoped tick keeps and never drops more", () => {

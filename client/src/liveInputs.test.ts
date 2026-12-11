@@ -15,6 +15,7 @@ const moves = (over: Partial<LiveQuoteMoves>): LiveQuoteMoves => ({
   dimming: false,
   data: false,
   mode: false,
+  anchors: [],
   ...over,
 });
 
@@ -62,6 +63,16 @@ describe("queryReadsMovedPrice", () => {
     expect(queryReadsMovedPrice(eurPage, moves({ fx: ["EUR_USD"] }))).toBe(true);
     expect(queryReadsMovedPrice(eurPage, moves({ fx: ["USD_CLP"] }))).toBe(false);
     expect(queryReadsMovedPrice(usdPage, moves({ fx: ["EUR_USD"] }))).toBe(false);
+  });
+
+  it("refetches the readers of a market whose live day anchor rolled", () => {
+    const london = attachLiveInputs({}, parseLiveInputs("$anchor:london,VOD.L"));
+    const nyse = attachLiveInputs({}, parseLiveInputs("$anchor:nyse"));
+    expect(queryReadsMovedPrice(london, moves({ anchors: ["london"] }))).toBe(true);
+    expect(queryReadsMovedPrice(nyse, moves({ anchors: ["london"] }))).toBe(false);
+    expect(queryReadsMovedPrice(nyse, moves({}))).toBe(false);
+    // An older server's answer names no anchors.
+    expect(queryReadsMovedPrice(nyse, { ...moves({}), anchors: undefined })).toBe(false);
   });
 
   it("refetches the dimming's readers when it changes", () => {

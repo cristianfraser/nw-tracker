@@ -1,4 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { SessionMarket } from "nw-tracker-contracts";
+
+export type { SessionMarket };
 
 /**
  * Which live inputs a cached aggregate read, so a live-quote tick drops only the aggregates that
@@ -30,6 +33,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * off-hours price (the regular session closed) the cache keys carry a variant suffix
  * (`cacheKeyVariantSuffix`), so the two modes are two entries and a switch drops nothing.
  *
+ * A market's live day anchor (docs/live-day-anchor-plan.md) is an input too: the start of an
+ * account's live day rolls at its market's regular open, so a reader of the anchor reports
+ * `noteDayAnchorRead(market)` (the `$anchor:<market>` token) and the open's move drops it.
+ *
  * A leaf module: the quote readers import it without pulling the cache in.
  */
 export type CacheDepNode = {
@@ -39,6 +46,8 @@ export type CacheDepNode = {
   syncDimming: boolean;
   /** Read the off-hours setting (a NYSE stock's today price). */
   mode: boolean;
+  /** Markets whose live day anchor was read. */
+  anchors: Set<SessionMarket>;
   children: Set<CacheDepNode>;
 };
 
@@ -49,12 +58,14 @@ export type LiveQuoteMoves = {
   syncDimming?: boolean;
   /** The off-hours setting switched. */
   mode?: boolean;
+  /** Markets whose live day anchor rolled (their regular open). */
+  anchors?: ReadonlySet<SessionMarket>;
 };
 
 const storage = new AsyncLocalStorage<CacheDepNode>();
 
 export function newCacheDepNode(): CacheDepNode {
-  return { tickers: new Set(), fx: new Set(), syncDimming: false, mode: false, children: new Set() };
+  return { tickers: new Set(), fx: new Set(), syncDimming: false, mode: false, anchors: new Set(), children: new Set() };
 }
 
 /** Run `fn` with `node` collecting the live inputs it reads (async continuations included). */
@@ -87,6 +98,11 @@ export function noteSyncDimmingRead(): void {
 export function noteOffHoursModeRead(): void {
   const node = storage.getStore();
   if (node) node.mode = true;
+}
+
+/** The build read the live day anchor of `market` (`liveDayAnchor.ts`), which rolls at the market's regular open. */
+export function noteDayAnchorRead(market: SessionMarket): void {
+  storage.getStore()?.anchors.add(market);
 }
 
 let keyVariantProvider: () => string = () => "";
@@ -164,6 +180,7 @@ function directlyAffected(node: CacheDepNode, moves: LiveQuoteMoves): boolean {
   for (const p of node.fx) if (moves.fx.has(p)) return true;
   if (moves.syncDimming && node.syncDimming) return true;
   if (moves.mode && node.mode) return true;
+  if (moves.anchors) for (const m of node.anchors) if (moves.anchors.has(m)) return true;
   for (const t of node.tickers) if (moves.tickers.has(t)) return true;
   return false;
 }
@@ -173,6 +190,7 @@ const EVERY_LIVE_INPUT: LiveQuoteMoves = {
   fx: { has: () => true } as unknown as ReadonlySet<string>,
   syncDimming: true,
   mode: true,
+  anchors: { has: () => true } as unknown as ReadonlySet<SessionMarket>,
 };
 
 /** Whether `node` (or anything linked under it) read any live input at all. */
@@ -180,14 +198,20 @@ export function cacheDepNodeReadsLiveInput(node: CacheDepNode): boolean {
   return cacheDepNodeAffected(node, EVERY_LIVE_INPUT, new Map());
 }
 
-export type CacheDepLiveInputs = { tickers: Set<string>; fx: Set<string>; syncDimming: boolean; mode: boolean };
+export type CacheDepLiveInputs = {
+  tickers: Set<string>;
+  fx: Set<string>;
+  syncDimming: boolean;
+  mode: boolean;
+  anchors: Set<SessionMarket>;
+};
 
 /**
  * Every live input `node` (or anything linked under it) read — what an HTTP response depended on
  * (`liveInputsHeader.ts`), so the client refetches it only when one of them moves.
  */
 export function cacheDepNodeLiveInputs(node: CacheDepNode): CacheDepLiveInputs {
-  const out: CacheDepLiveInputs = { tickers: new Set(), fx: new Set(), syncDimming: false, mode: false };
+  const out: CacheDepLiveInputs = { tickers: new Set(), fx: new Set(), syncDimming: false, mode: false, anchors: new Set() };
   const seen = new Set<CacheDepNode>();
   const stack = [node];
   while (stack.length > 0) {
@@ -198,6 +222,7 @@ export function cacheDepNodeLiveInputs(node: CacheDepNode): CacheDepLiveInputs {
     for (const p of n.fx) out.fx.add(p);
     if (n.syncDimming) out.syncDimming = true;
     if (n.mode) out.mode = true;
+    for (const m of n.anchors) out.anchors.add(m);
     for (const c of n.children) if (!seen.has(c)) stack.push(c);
   }
   return out;
