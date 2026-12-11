@@ -1,4 +1,5 @@
-import type { ComponentType, CSSProperties } from "react";
+import { memo, type ComponentType, type CSSProperties } from "react";
+import { useStructuralValue } from "../../useStructuralValue";
 import type { IconProps } from "../icons/iconProps";
 import { cn } from "../../cn";
 import styles from "./PerfDetailRows.module.css";
@@ -37,6 +38,86 @@ export type PerfDetailRow = {
 };
 
 /**
+ * One row. Memoized: its list keeps an unchanged row's object across renders, so a live price
+ * move redraws only the period it changes (the month or year in progress). A row is formatted
+ * text, so it needs no number-format or language subscription of its own.
+ */
+const PerfDetailRowItem = memo(function PerfDetailRowItem({ row }: { row: PerfDetailRow }) {
+  return (
+    <li className={cn(styles.row, row.dim && styles.dim)}>
+      <span className={styles.head}>
+        <span className={cn("mono", styles.period)}>{row.period}</span>
+        <span className={cn("mono", styles.closing)}>
+          {row.closing}
+          {row.closingNote ? (
+            <span className={cn("muted", styles.closingNote)} title={row.closingNote.title}>
+              {" "}
+              {row.closingNote.amount}
+            </span>
+          ) : null}
+        </span>
+      </span>
+      <span className={styles.flows}>
+        {row.flows.map((flow, i) => (
+          // An empty slot is a fixed positional placeholder (it has no key of its own).
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key
+          <span key={flow?.key ?? `empty-${i}`} className={cn("mono", styles.flow)} title={flow?.title}>
+            {flow ? (
+              <>
+                {flow.icon ? (
+                  <flow.icon size={18} strokeWidth={2.25} className={styles.icon} />
+                ) : (
+                  <span className={styles.arrow} aria-hidden="true">
+                    {flow.direction === "out" ? "←" : "→"}
+                  </span>
+                )}
+                <span className="visually-hidden">{flow.title}: </span>
+                {flow.amount}
+              </>
+            ) : null}
+          </span>
+        ))}
+      </span>
+      <span
+        className={cn(
+          "mono",
+          styles.result,
+          row.result?.sign === 1 && styles.positive,
+          row.result?.sign === -1 && styles.negative
+        )}
+        title={row.result?.title}
+      >
+        {row.result ? (
+          <>
+            <span aria-hidden="true">{row.result.sign === 1 ? "▲" : row.result.sign === -1 ? "▼" : "·"}</span>
+            <span className="visually-hidden">{row.result.title}: </span>
+            {row.result.amount}
+            {row.result.pct ? <span className={styles.pct}>({row.result.pct})</span> : null}
+          </>
+        ) : null}
+      </span>
+      <span className={styles.totals}>
+        {row.totals.map((total) => (
+          <span
+            key={total.key}
+            className={cn("mono muted", styles.total)}
+            data-total={total.key}
+            title={total.title}
+          >
+            <span className={styles.totalPrefix} aria-hidden="true">
+              {total.prefix}
+            </span>
+            <span className="visually-hidden">{total.title}: </span>
+            {total.amount}
+            {total.pct ? <span className={styles.pct}>({total.pct})</span> : null}
+          </span>
+        ))}
+      </span>
+    </li>
+  );
+});
+
+/**
  * The «Detalle por mes / año / día» rows, one rendering at every width (no desktop table beside
  * mobile cards), read by arrows, ▲ / ▼ and colour instead of column labels (each figure names
  * itself on hover; flows by an icon each). While every row fits its list on one line the rows share the list's columns
@@ -46,7 +127,9 @@ export type PerfDetailRow = {
  * frame, at a breakpoint per kind of list (`PerfDetailRows.module.css`: three flow slots need more
  * room than fewer), never a measurement of the rendered rows.
  */
-export function PerfDetailRows({ rows, flowSlots }: { rows: readonly PerfDetailRow[]; flowSlots: number }) {
+export function PerfDetailRows({ rows: builtRows, flowSlots }: { rows: readonly PerfDetailRow[]; flowSlots: number }) {
+  // Callers build the rows on every render: equal rows stay the same objects (the rows' memo).
+  const rows = useStructuralValue(builtRows);
   const totalSlots = rows[0]?.totals.length ?? 0;
 
   return (
@@ -57,76 +140,7 @@ export function PerfDetailRows({ rows, flowSlots }: { rows: readonly PerfDetailR
         style={{ "--perf-flow-slots": flowSlots, "--perf-total-slots": totalSlots } as CSSProperties}
       >
         {rows.map((row) => (
-          <li key={row.key} className={cn(styles.row, row.dim && styles.dim)}>
-            <span className={styles.head}>
-              <span className={cn("mono", styles.period)}>{row.period}</span>
-              <span className={cn("mono", styles.closing)}>
-                {row.closing}
-                {row.closingNote ? (
-                  <span className={cn("muted", styles.closingNote)} title={row.closingNote.title}>
-                    {" "}
-                    {row.closingNote.amount}
-                  </span>
-                ) : null}
-              </span>
-            </span>
-            <span className={styles.flows}>
-              {row.flows.map((flow, i) => (
-                // An empty slot is a fixed positional placeholder (it has no key of its own).
-                // react-doctor-disable-next-line react-doctor/no-array-index-as-key
-                <span key={flow?.key ?? `empty-${i}`} className={cn("mono", styles.flow)} title={flow?.title}>
-                  {flow ? (
-                    <>
-                      {flow.icon ? (
-                        <flow.icon size={18} strokeWidth={2.25} className={styles.icon} />
-                      ) : (
-                        <span className={styles.arrow} aria-hidden="true">
-                          {flow.direction === "out" ? "←" : "→"}
-                        </span>
-                      )}
-                      <span className="visually-hidden">{flow.title}: </span>
-                      {flow.amount}
-                    </>
-                  ) : null}
-                </span>
-              ))}
-            </span>
-            <span
-              className={cn(
-                "mono",
-                styles.result,
-                row.result?.sign === 1 && styles.positive,
-                row.result?.sign === -1 && styles.negative
-              )}
-              title={row.result?.title}
-            >
-              {row.result ? (
-                <>
-                  <span aria-hidden="true">{row.result.sign === 1 ? "▲" : row.result.sign === -1 ? "▼" : "·"}</span>
-                  <span className="visually-hidden">{row.result.title}: </span>
-                  {row.result.amount}
-                  {row.result.pct ? <span className={styles.pct}>({row.result.pct})</span> : null}
-                </>
-              ) : null}
-            </span>
-            <span className={styles.totals}>
-              {row.totals.map((total) => (
-                <span
-                  key={total.key}
-                  className={cn("mono muted", styles.total)}
-                  data-total={total.key}
-                  title={total.title}
-                >
-                  <span className={styles.totalPrefix} aria-hidden="true">
-                    {total.prefix}
-                  </span>
-                  <span className="visually-hidden">{total.title}: </span>
-                  {total.amount}
-                  {total.pct ? <span className={styles.pct}>({total.pct})</span> : null}
-                </span>
-              ))}
-            </span>
-          </li>
+          <PerfDetailRowItem key={row.key} row={row} />
         ))}
       </ul>
     </div>
