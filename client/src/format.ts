@@ -273,7 +273,8 @@ function roundTo(n: number, frac: number): number {
 /**
  * Adaptive USD decimals for summary-card values: keep ≥4 significant digits capped
  * at cents — |n| < 100 → 2, < 1.000 → 1, ≥ 1.000 → 0. The big main balance adapts
- * per value (trailing zeros trimmed: 55,00 → 55; 42,40 → 42,4); a card's sub-balance
+ * per value and always prints its band's decimals (55,00; 42,40), so a figure keeps its width as
+ * it changes; the zeros that only pad it are drawn muted ({@link cardValueFractionPadding}). A card's sub-balance
  * list and its red/green delta pair each share the LEAST adaptive decimals of their
  * group ({@link minAdaptiveUsdFractionDigits} — the largest amount's precision wins).
  * Everything else (flows, tables, charts, title deltas) keeps fixed 0/2-decimal USD.
@@ -455,10 +456,11 @@ export function adaptiveAccountingNumberFlowParts(
   const rounded = Math.round(n * factor) / factor;
   const abs = Math.abs(rounded);
   const { before, after } = currencySymbolParts(code, variant);
-  // Adaptive (min 0) trims trailing decimal zeros (55,00 → 55; 42,40 → 42,4);
-  // fixed keeps them so sibling rows align.
+  // Every decimal of the band is printed, trailing zeros too (55,00; 42,40): a figure that only
+  // dropped its cents would shift by three characters. The padding zeros are drawn muted
+  // (`cardValueFractionPadding`, DashboardCardValue).
   const format = {
-    minimumFractionDigits: fixedFractionDigits ?? 0,
+    minimumFractionDigits: fd,
     maximumFractionDigits: fd,
     signDisplay: "never",
   } as const;
@@ -466,6 +468,27 @@ export function adaptiveAccountingNumberFlowParts(
     return { value: abs, prefix: `(${before}`, suffix: `${after})`, locales: numberLocale, format };
   }
   return { value: abs, prefix: before, suffix: after, locales: numberLocale, format };
+}
+
+/**
+ * How a card value's decimals read (see {@link adaptiveAccountingNumberFlowParts}): how many it
+ * prints and how many of them are trailing zeros that only pad it (55,00 → 2; 42,40 → 1;
+ * 42,41 → 0). A currency without minor units prints none.
+ */
+export function cardValueFractionPadding(
+  n: number,
+  code: string,
+  fixedFractionDigits?: 0 | 1 | 2
+): { fractionDigits: 0 | 1 | 2; padding: number } {
+  if (!currencyHasAdaptiveCardDecimals(code)) return { fractionDigits: 0, padding: 0 };
+  const fd = fixedFractionDigits ?? adaptiveUsdFractionDigits(Math.abs(n));
+  let scaled = Math.round(Math.abs(n) * 10 ** fd);
+  let padding = 0;
+  while (padding < fd && scaled % 10 === 0) {
+    padding++;
+    scaled /= 10;
+  }
+  return { fractionDigits: fd, padding };
 }
 
 /** Plain percent for NumberFlow (no sign) — direction via ▲/▼; suffix `%`. */

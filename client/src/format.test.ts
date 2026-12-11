@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   accountingCurrencyNumberFlowParts,
   adaptiveAccountingNumberFlowParts,
+  cardValueFractionPadding,
   adaptiveUsdFractionDigits,
   amountFitsCoin,
   formatClp,
@@ -182,11 +183,11 @@ describe("adaptive USD decimals (summary-card balances / deltas)", () => {
     expect(minAdaptiveUsdFractionDigits([null, undefined])).toBe(0);
   });
 
-  it("number-flow parts carry the adaptive fraction digits, min 0 for trimming", () => {
+  it("number-flow parts carry the adaptive fraction digits, trailing zeros printed", () => {
     const small = adaptiveAccountingNumberFlowParts(4.567, "usd", "bare");
     expect(small.value).toBe(4.57);
     expect(small.format.maximumFractionDigits).toBe(2);
-    expect(small.format.minimumFractionDigits).toBe(0);
+    expect(small.format.minimumFractionDigits).toBe(2);
     expect(small.prefix).toBe("$");
 
     const mid = adaptiveAccountingNumberFlowParts(-54.327, "usd", "bare");
@@ -195,9 +196,9 @@ describe("adaptive USD decimals (summary-card balances / deltas)", () => {
     expect(mid.prefix).toBe("($");
     expect(mid.suffix).toBe(")");
 
-    const trimmed = adaptiveAccountingNumberFlowParts(55.004, "usd", "bare");
-    expect(trimmed.value).toBe(55);
-    expect(trimmed.format.minimumFractionDigits).toBe(0);
+    const round = adaptiveAccountingNumberFlowParts(55.004, "usd", "bare");
+    expect(round.value).toBe(55);
+    expect(round.format.minimumFractionDigits).toBe(2);
 
     const big = adaptiveAccountingNumberFlowParts(4478.4, "usd", "bare");
     expect(big.value).toBe(4478);
@@ -219,6 +220,17 @@ describe("adaptive USD decimals (summary-card balances / deltas)", () => {
     expect(whole.value).toBe(43);
     expect(whole.prefix).toBe("($");
     expect(whole.format.maximumFractionDigits).toBe(0);
+  });
+
+  it("counts the trailing zeros that only pad a card value's decimals", () => {
+    expect(cardValueFractionPadding(55.004, "usd")).toEqual({ fractionDigits: 2, padding: 2 });
+    expect(cardValueFractionPadding(-42.4, "usd")).toEqual({ fractionDigits: 2, padding: 1 });
+    expect(cardValueFractionPadding(42.41, "usd")).toEqual({ fractionDigits: 2, padding: 0 });
+    expect(cardValueFractionPadding(420, "usd")).toEqual({ fractionDigits: 1, padding: 1 });
+    expect(cardValueFractionPadding(4478.4, "usd")).toEqual({ fractionDigits: 0, padding: 0 });
+    // Pinned decimals pad too; a currency without minor units has none.
+    expect(cardValueFractionPadding(16512.3, "usd", 2)).toEqual({ fractionDigits: 2, padding: 1 });
+    expect(cardValueFractionPadding(1500, "clp")).toEqual({ fractionDigits: 0, padding: 0 });
   });
 
   it("negatives that round to zero lose the accounting parentheses", () => {

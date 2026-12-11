@@ -1,6 +1,6 @@
 import { NumberFlowElement, NumberFlowGroup } from "@number-flow/react";
 import { memo, useEffect, useRef, type ReactNode } from "react";
-import { adaptiveAccountingNumberFlowParts, roundCardValue } from "../../format";
+import { adaptiveAccountingNumberFlowParts, cardValueFractionPadding, roundCardValue } from "../../format";
 import type { DisplayUnit } from "../../queries/keys";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -78,14 +78,36 @@ const ALIGN_STYLE: Record<DashboardCardValueVariant, { id: string; css: string }
   },
 };
 
-function injectAlignStyles(host: NumberFlowElement | null, variant: DashboardCardValueVariant) {
-  const root = host?.shadowRoot;
-  const { id, css } = ALIGN_STYLE[variant];
-  if (!root || root.getElementById(id)) return;
+/**
+ * The decimals that only pad a figure (55,00; 42,40) are drawn muted, the separator too when every
+ * decimal pads: the host says how many (`data-pad-zeros`, `data-pad-all`). The digits are inside
+ * number-flow's shadow root, where `::part()` cannot pick «the last n», so the rule lives there.
+ * A digit leaving (inert) is not counted.
+ */
+const PAD_ZEROS_STYLE = {
+  id: "nw-number-flow-pad-zeros",
+  css: `
+:host([data-pad-zeros="1"]) [part~="fraction"] > .digit:nth-last-child(1 of .digit:not([inert])),
+:host([data-pad-zeros="2"]) [part~="fraction"] > .digit:nth-last-child(-n + 2 of .digit:not([inert])),
+:host([data-pad-all]) [part~="fraction"] > [part~="decimal"] {
+  color: color-mix(in srgb, currentColor 40%, transparent);
+}
+`,
+};
+
+function injectStyle(root: ShadowRoot, { id, css }: { id: string; css: string }) {
+  if (root.getElementById(id)) return;
   const style = document.createElement("style");
   style.id = id;
   style.textContent = css;
   root.appendChild(style);
+}
+
+function injectAlignStyles(host: NumberFlowElement | null, variant: DashboardCardValueVariant) {
+  const root = host?.shadowRoot;
+  if (!root) return;
+  injectStyle(root, ALIGN_STYLE[variant]);
+  injectStyle(root, PAD_ZEROS_STYLE);
 }
 
 type Props = {
@@ -136,6 +158,7 @@ export const DashboardCardValue = memo(function DashboardCardValue({
   // Sub-balance lists pin decimals so sibling rows align; main balances adapt to magnitude
   // (cents below 100, tenths below 1.000); a currency without minor units is whole.
   const target = value != null && Number.isFinite(value) ? roundCardValue(value, unit, fractionDigits) : null;
+  const pad = target != null ? cardValueFractionPadding(target, unit, fractionDigits) : null;
   const { transformTiming, spinTiming } = VARIANT_TIMING[variant];
   const isMain = variant === "main";
 
@@ -166,6 +189,8 @@ export const DashboardCardValue = memo(function DashboardCardValue({
       className={valueClass}
       transformTiming={transformTiming}
       spinTiming={spinTiming}
+      data-pad-zeros={pad != null && pad.padding > 0 ? pad.padding : undefined}
+      data-pad-all={pad != null && pad.fractionDigits > 0 && pad.padding === pad.fractionDigits ? "" : undefined}
       emptyFallback={
         fxMissing ? (
           <span
