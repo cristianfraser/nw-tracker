@@ -22,6 +22,7 @@ import { PageGridTile } from "../layout/PageGridTile";
 import { HeadingLink } from "../ui/HeadingLink";
 import { loadableClass } from "../ui/Loadable";
 import { UpcomingRuler, type RulerHover } from "./UpcomingRuler";
+import { useCollapsePresence } from "../../useCollapsePresence";
 import styles from "./DashboardFlowsSummary.module.css";
 
 /** Pay months shown on the dashboard; the calendar (`/calendar`) shows every month. */
@@ -211,7 +212,20 @@ function ItemLabel({ item }: { item: UpcomingPaymentItemDto }) {
  * «+» before its amount, never in the month's total. A late one keeps its full date, in red; an
  * estimated amount reads in italics.
  */
-function IncomingLine({ item, unit, rowHover }: { item: UpcomingIncomingDto; unit: string; rowHover: RowHover }) {
+function IncomingLine({
+  item,
+  unit,
+  rowHover,
+  rowRef,
+  leaving,
+}: {
+  item: UpcomingIncomingDto;
+  unit: string;
+  rowHover: RowHover;
+  rowRef: RowRef;
+  /** On its way out: inert while it collapses. */
+  leaving: boolean;
+}) {
   const { t } = useTranslation();
   const late = item.status === "late";
   const { day, suffix } = dayOfMonthLabelParts(item.date);
@@ -225,7 +239,13 @@ function IncomingLine({ item, unit, rowHover }: { item: UpcomingIncomingDto; uni
     </span>
   );
   return (
-    <div className={cn(styles.paymentLine, rowHover.on && styles.rowOn)} aria-label={t("dashboard.ccUpcoming.incomingLabel")} {...rowHover.handlers}>
+    <div
+      ref={rowRef}
+      inert={leaving}
+      className={cn(styles.paymentLine, rowHover.on && styles.rowOn)}
+      aria-label={t("dashboard.ccUpcoming.incomingLabel")}
+      {...rowHover.handlers}
+    >
       <dt className="muted">
         {item.route_path ? (
           <Link to={item.route_path} className="text-link">
@@ -271,7 +291,22 @@ function requireAmountInUnit(item: UpcomingNoteDto): number {
  * far (a later close: the cuotas already scheduled in it), muted and never in the month's total; goods on their way, with a parcel. The name links like
  * a payment's; the detail is on hover.
  */
-function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; month: string | null; unit: string; rowHover: RowHover }) {
+function NoteLine({
+  item,
+  month,
+  unit,
+  rowHover,
+  rowRef,
+  leaving,
+}: {
+  item: UpcomingNoteDto;
+  month: string | null;
+  unit: string;
+  rowHover: RowHover;
+  rowRef: RowRef;
+  /** On its way out: inert while it collapses. */
+  leaving: boolean;
+}) {
   const { t } = useTranslation();
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date, item.date_to) : null;
@@ -288,7 +323,7 @@ function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; mont
     </span>
   );
   return (
-    <div className={cn(styles.paymentLine, styles.noteLine, rowHover.on && styles.rowOn)} {...rowHover.handlers}>
+    <div ref={rowRef} inert={leaving} className={cn(styles.paymentLine, styles.noteLine, rowHover.on && styles.rowOn)} {...rowHover.handlers}>
       <dt className="muted">
         {item.route_path ? (
           <Link to={item.route_path} className="text-link">
@@ -443,9 +478,47 @@ function UpcomingTile({
   );
 }
 
+/** A month card's rows as the server orders them, each with its own item. */
+type UpcomingRow =
+  | { kind: "incoming"; item: UpcomingIncomingDto }
+  | { kind: "note"; item: UpcomingNoteDto }
+  | { kind: "payment"; item: UpcomingPaymentItemDto };
+
+/** A card of the list: the undated deliveries, or one pay month. */
+type UpcomingCard = { kind: "undated"; items: readonly UpcomingNoteDto[] } | { kind: "month"; month: UpcomingPaymentsDto["months"][number] };
+
+const UNDATED_CARD_KEY = "undated";
+
+const upcomingCardKey = (card: UpcomingCard): string => (card.kind === "undated" ? UNDATED_CARD_KEY : card.month.pay_month);
+const upcomingRowKey = (row: UpcomingRow): string => row.item.key;
+
+function monthRows(month: UpcomingPaymentsDto["months"][number]): UpcomingRow[] {
+  return month.order.map((row): UpcomingRow => {
+    if (row.kind === "incoming") {
+      const item = month.incoming.find((i) => i.key === row.key);
+      if (!item) throw new Error(`upcoming payments: incoming row ${row.key} not in its month`);
+      return { kind: "incoming", item };
+    }
+    if (row.kind === "note") {
+      const item = month.notes.find((i) => i.key === row.key);
+      if (!item) throw new Error(`upcoming payments: note row ${row.key} not in its month`);
+      return { kind: "note", item };
+    }
+    const item = month.items.find((i) => i.key === row.key);
+    if (!item) throw new Error(`upcoming payments: payment row ${row.key} not in its month`);
+    return { kind: "payment", item };
+  });
+}
+
+/** A row's ref for its collapse (`useCollapsePresence`'s `refFor`). */
+type RowRef = (el: HTMLElement | null) => void;
+
 /**
  * A card per pay month: its name and total, its payments below with the date and amount on the right;
  * above them the deliveries nobody dated yet («No date yet»: no day, no total, listed until closed).
+ * A row or month that goes collapses its height before it unmounts, one that comes grows in
+ * (`useCollapsePresence`), only while live data is shown: never on the first draw or across a
+ * loading or held payload.
  */
 function UpcomingMonthCards({
   listRef,
@@ -465,66 +538,119 @@ function UpcomingMonthCards({
   /** What a row takes to light up with its tick (`UpcomingTile`'s shared hover). */
   hoverOf: (key: string) => RowHover;
 }) {
-  const { t } = useTranslation();
+  const cards: UpcomingCard[] = [
+    ...(undated.length > 0 ? [{ kind: "undated" as const, items: undated }] : []),
+    ...months.map((month) => ({ kind: "month" as const, month })),
+  ];
+  const { entries, refFor } = useCollapsePresence(cards, upcomingCardKey, !loading);
   return (
     <div ref={listRef} className={loadableClass(loading, "cards cards--list", styles.upcoming)}>
-      {undated.length > 0 ? (
-        <div className={`card ${styles.period}`}>
-          <div className={styles.monthHeading}>
-            <span>{t("dashboard.ccUpcoming.undated")}</span>
-          </div>
-          <dl className={styles.lines}>
-            {undated.map((item) => (
-              <NoteLine key={item.key} item={item} month={null} unit={unit} rowHover={hoverOf(item.key)} />
-            ))}
-          </dl>
-        </div>
-      ) : null}
-      {months.map((month) => (
-        <div key={month.pay_month} className={`card ${styles.period}`}>
-          <div className={styles.monthHeading}>
-            <span>{formatYearMonthLabel(month.pay_month)}</span>{" "}
-            {/* The month's bills added up in the display unit (each converted at today's mid). */}
-            <span className="mono">{formatCurrency(month.total, unit)}</span>
-          </div>
-          <dl className={styles.lines}>
-            {month.order.map((row) => {
-              if (row.kind === "incoming") {
-                const item = month.incoming.find((i) => i.key === row.key);
-                if (!item) throw new Error(`upcoming payments: incoming row ${row.key} not in its month`);
-                return <IncomingLine key={item.key} item={item} unit={unit} rowHover={hoverOf(item.key)} />;
-              }
-              if (row.kind === "note") {
-                const item = month.notes.find((i) => i.key === row.key);
-                if (!item) throw new Error(`upcoming payments: note row ${row.key} not in its month`);
-                return <NoteLine key={item.key} item={item} month={month.pay_month} unit={unit} rowHover={hoverOf(item.key)} />;
-              }
-              const item = month.items.find((i) => i.key === row.key);
-              if (!item) throw new Error(`upcoming payments: payment row ${row.key} not in its month`);
-              return (
-              <div key={item.key} className={cn(styles.paymentLine, hoverOf(item.key).on && styles.rowOn)} {...hoverOf(item.key).handlers}>
-                <dt className="muted">
-                  {item.route_path ? (
-                    <Link to={item.route_path} className="text-link">
-                      <ItemLabel item={item} />
-                    </Link>
-                  ) : (
-                    <ItemLabel item={item} />
-                  )}
-                </dt>
-                <dd className={styles.due}>
-                  <DueCell item={item} />
-                </dd>
-                {item.due_soon ? <DueSoonDot dueSoon={item.due_soon} /> : null}
-                <dd className={styles.amount}>
-                  <AmountCell item={item} unit={unit} />
-                </dd>
-              </div>
-              );
-            })}
-          </dl>
-        </div>
+      {entries.map(({ key, item: card, state }) => (
+        <UpcomingMonthCard
+          key={key}
+          card={card}
+          unit={unit}
+          animate={!loading && state !== "leaving"}
+          cardRef={refFor(key)}
+          leaving={state === "leaving"}
+          hoverOf={hoverOf}
+        />
       ))}
+    </div>
+  );
+}
+
+/** One card of the list, its rows coming and going like the cards do. */
+function UpcomingMonthCard({
+  card,
+  unit,
+  animate,
+  cardRef,
+  leaving,
+  hoverOf,
+}: {
+  card: UpcomingCard;
+  unit: string;
+  /** Whether its rows animate (live data, and the card itself not leaving). */
+  animate: boolean;
+  /** The card's ref for its own collapse. */
+  cardRef: RowRef;
+  /** On its way out: inert while it collapses. */
+  leaving: boolean;
+  hoverOf: (key: string) => RowHover;
+}) {
+  const { t } = useTranslation();
+  const rows: UpcomingRow[] = card.kind === "undated" ? card.items.map((item) => ({ kind: "note", item })) : monthRows(card.month);
+  const { entries, refFor } = useCollapsePresence(rows, upcomingRowKey, animate);
+  const lines = entries.map(({ key, item: row, state }) => {
+    const rowRef = refFor(key);
+    const rowLeaving = state === "leaving";
+    if (row.kind === "incoming") return <IncomingLine key={key} item={row.item} unit={unit} rowHover={hoverOf(key)} rowRef={rowRef} leaving={rowLeaving} />;
+    if (row.kind === "note") {
+      return (
+        <NoteLine
+          key={key}
+          item={row.item}
+          month={card.kind === "month" ? card.month.pay_month : null}
+          unit={unit}
+          rowHover={hoverOf(key)}
+          rowRef={rowRef}
+          leaving={rowLeaving}
+        />
+      );
+    }
+    return <PaymentLine key={key} item={row.item} unit={unit} rowHover={hoverOf(key)} rowRef={rowRef} leaving={rowLeaving} />;
+  });
+  return (
+    <div ref={cardRef} inert={leaving} className={`card ${styles.period}`}>
+      <div className={styles.monthHeading}>
+        {card.kind === "undated" ? (
+          <span>{t("dashboard.ccUpcoming.undated")}</span>
+        ) : (
+          <>
+            <span>{formatYearMonthLabel(card.month.pay_month)}</span>{" "}
+            {/* The month's bills added up in the display unit (each converted at today's mid). */}
+            <span className="mono">{formatCurrency(card.month.total, unit)}</span>
+          </>
+        )}
+      </div>
+      <dl className={styles.lines}>{lines}</dl>
+    </div>
+  );
+}
+
+/** A payment due: what it is (linked to its page), when, the due-soon dot and the amount owed. */
+function PaymentLine({
+  item,
+  unit,
+  rowHover,
+  rowRef,
+  leaving,
+}: {
+  item: UpcomingPaymentItemDto;
+  unit: string;
+  rowHover: RowHover;
+  rowRef: RowRef;
+  leaving: boolean;
+}) {
+  return (
+    <div ref={rowRef} inert={leaving} className={cn(styles.paymentLine, rowHover.on && styles.rowOn)} {...rowHover.handlers}>
+      <dt className="muted">
+        {item.route_path ? (
+          <Link to={item.route_path} className="text-link">
+            <ItemLabel item={item} />
+          </Link>
+        ) : (
+          <ItemLabel item={item} />
+        )}
+      </dt>
+      <dd className={styles.due}>
+        <DueCell item={item} />
+      </dd>
+      {item.due_soon ? <DueSoonDot dueSoon={item.due_soon} /> : null}
+      <dd className={styles.amount}>
+        <AmountCell item={item} unit={unit} />
+      </dd>
     </div>
   );
 }
