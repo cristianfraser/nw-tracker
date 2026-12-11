@@ -36,7 +36,7 @@ import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { FX_BID_ASK_SPREAD_CLP, fxBidAskRowOnOrBefore } from "./fxBidAsk.js";
 import { recordFxConversionWarning } from "./fxConversionWarnings.js";
-import { livePairKey, livePairRateForDay } from "./fxLive.js";
+import { closedFxDayLivePairRate, livePairKey, livePairRateForDay } from "./fxLive.js";
 
 /**
  * A currency code: lowercase ISO 4217 (`clp`, `usd`, `eur`, …) as loaded in `currencies`, or `uf`
@@ -197,12 +197,20 @@ const PAIRS: readonly PairSource[] = [
 
 /**
  * A pair's mid for today: its live rate while the fx day is open, when the row is fresh and its
- * session is on or before the day (`fxLive.ts`); else the stored close on or before the day.
+ * session is on or before the day (`fxLive.ts`); after the fx day end, until its close is
+ * stored, the session's last live rate (`closedFxDayLivePairRate`); else the stored close on or
+ * before the day.
  */
 function liveOrStoredMid(pair: PairSource, ymd: string | null, now: Date | undefined): PairRate | null {
   if (pair.todayMid) return pair.todayMid(ymd, now);
   const live = pair.liveKey != null ? livePairRateForDay(pair.liveKey, ymd, now) : null;
-  return live != null && live.mid > 0 ? live : pair.series.onOrBefore(ymd);
+  if (live != null && live.mid > 0) return live;
+  const stored = pair.series.onOrBefore(ymd);
+  if (pair.liveKey != null && ymd != null) {
+    const frozen = closedFxDayLivePairRate(pair.liveKey, ymd, stored?.date ?? null, now);
+    if (frozen != null) return frozen;
+  }
+  return stored;
 }
 
 /** A mid with the pair's inferred spread around it (none for a pair that keeps no bid/ask). */

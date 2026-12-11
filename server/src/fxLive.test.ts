@@ -61,3 +61,54 @@ describe("pairRateOnOrBefore and the live-dollar dependency", () => {
     }
   });
 });
+
+describe("the fx day end before its close is stored", () => {
+  it("today reads the session's last live rate, not the previous close, until the close lands", async () => {
+    const { db } = await import("./db.js");
+    const { insertLiveMarketQuote } = await import("./liveMarketQuotesDb.js");
+    const { pairRateOnOrBefore, storedPairRate } = await import("./rates.js");
+    const { cacheDepNodeReadsLiveInput, newCacheDepNode, runInCacheDepNode } = await import("./cacheDependencies.js");
+    const { vi } = await import("vitest");
+
+    const last = (db.prepare(`SELECT MAX(date) AS d FROM fx_daily`).get() as { d: string }).d;
+    // A weekday after the last stored close: its fx day ends at 17:05 New York.
+    const day = new Date(`${last}T18:00:00Z`);
+    do day.setUTCDate(day.getUTCDate() + 1);
+    while (day.getUTCDay() === 0 || day.getUTCDay() === 6);
+    const today = day.toISOString().slice(0, 10);
+    const { dateAtTimeZoneWallClock } = await import("./chileDate.js");
+    const at = (hour: number, minute: number) => dateAtTimeZoneWallClock(today, hour, minute, "America/New_York");
+    const fetchedAt = at(17, 4).toISOString();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      insertLiveMarketQuote({
+        symbol: LIVE_FX_SYMBOL,
+        kind: "fx",
+        value: 1111.5,
+        currency: null,
+        session_ymd: today,
+        previous_value: null,
+        fetched_at: fetchedAt,
+      });
+
+      vi.setSystemTime(at(17, 4));
+      expect(pairRateOnOrBefore("usd", "clp", today)).toEqual({ date: today, mid: 1111.5 });
+
+      // Past the edge, with the close not stored: the same rate, still reported as a live read.
+      vi.setSystemTime(at(17, 6));
+      const node = newCacheDepNode();
+      expect(runInCacheDepNode(node, () => pairRateOnOrBefore("usd", "clp", today))).toEqual({ date: today, mid: 1111.5 });
+      expect(cacheDepNodeReadsLiveInput(node)).toBe(true);
+      // An earlier day keeps its stored close.
+      expect(pairRateOnOrBefore("usd", "clp", last)).toEqual(storedPairRate("usd", "clp", last));
+
+      // Once the close is stored it is the rate.
+      db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, ?)`).run(today, 1112.25);
+      expect(pairRateOnOrBefore("usd", "clp", today)).toEqual({ date: today, mid: 1112.25 });
+    } finally {
+      db.prepare(`DELETE FROM fx_daily WHERE date = ?`).run(today);
+      db.prepare(`DELETE FROM live_market_quotes WHERE symbol = ? AND fetched_at = ?`).run(LIVE_FX_SYMBOL, fetchedAt);
+      vi.useRealTimers();
+    }
+  });
+});

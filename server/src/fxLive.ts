@@ -18,7 +18,7 @@ import { chileWallClockAt } from "./chileDate.js";
 import { fetchYahooLiveQuote, YAHOO_USD_CLP_SYMBOL } from "./equityYahooEod.js";
 import { getLatestLivePairQuoteRow } from "./liveMarketQuotesDb.js";
 import { LIVE_FX_SYMBOL, liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
-import { isFxDayOpen } from "./forexDay.js";
+import { fxDayDueYmd, isFxDayOpen } from "./forexDay.js";
 import { loadedFxPairs } from "./fxPairsSync.js";
 
 /** Yahoo chart symbol: CLP per 1 USD (tipo de cambio observado intraday). */
@@ -66,6 +66,30 @@ export function liveFxPairForYahooSymbol(symbol: string): LiveFxPair | null {
 export function shouldUseLivePairQuote(pairKey: string, now = new Date()): boolean {
   noteLiveFxRead(pairKey);
   return isFxDayOpen(now);
+}
+
+/**
+ * Today's rate of a pair whose fx day has ended but whose close is not stored yet (`storedDate`,
+ * the pair's newest stored day on or before `asOfYmd`, is before the due day): the session's
+ * last live rate, the row its close is written from (`writeLivePairDayCloseIfMissing`). Without
+ * it the gap between 17:05 New York and the tick that stores the close read the previous day's
+ * close, with nothing announced at the edge, so figures cached on the live rate and ones built in
+ * the gap disagreed (2026-11-25 19:05: the value map refused the brokerage card). Null while the
+ * fx day is open, once the close is stored, for a date before the due day, or when the session
+ * has no live row (the machine asleep at the day end: the stored close, as before).
+ */
+export function closedFxDayLivePairRate(
+  pairKey: string,
+  asOfYmd: string,
+  storedDate: string | null,
+  now = new Date()
+): { date: string; mid: number } | null {
+  if (shouldUseLivePairQuote(pairKey, now)) return null;
+  const due = fxDayDueYmd(now);
+  if (asOfYmd < due || (storedDate != null && storedDate >= due)) return null;
+  const row = getLatestLivePairQuoteRow(pairKey, Number.POSITIVE_INFINITY);
+  if (row == null || row.session_ymd !== due || !(row.value > 0)) return null;
+  return { date: due, mid: row.value };
 }
 
 /** Fetch a pair's live rate from Yahoo (scheduler only), dated by the Chile day it was read on. */
