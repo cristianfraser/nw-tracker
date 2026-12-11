@@ -1,6 +1,6 @@
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { PAYROLL_FUNDED_KINDS } from "./accountProfile.js";
-import { priorPeriodEndYmd } from "./periodAnchorDates.js";
+import { priorMonthEndYmd } from "./periodAnchorDates.js";
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 
 import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
@@ -255,7 +255,7 @@ export function netDepositFlowCurrentMonthThroughToday(
   unit: TsUnit
 ): number {
   const today = chileCalendarTodayYmd();
-  return netDepositFlowBetween(accountId, priorPeriodEndYmd("mtd", today), today, unit);
+  return netDepositFlowBetween(accountId, priorMonthEndYmd(today), today, unit);
 }
 
 /** Net capital (deposits − withdrawals) per account — same accounts as the flows deposits page. */

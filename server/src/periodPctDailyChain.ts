@@ -1,6 +1,6 @@
 import type { DashboardAccountStats } from "./brokerageAcciones.js";
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { periodAnchors } from "./periodAnchorDates.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import type { ChainedGroupPct } from "./dashboardNavCardMetrics.js";
 import { db } from "./db.js";
 import { compound } from "./perfKernel.js";
@@ -33,8 +33,7 @@ export type ChainPeriod = "day" | "month" | "year" | "total";
 /** The last day before the period (exclusive start of the chain); null = since the first day. */
 export function chainPeriodStartYmd(period: ChainPeriod, todayYmd: string): string | null {
   if (period === "total") return null;
-  if (period === "day") return chileCalendarAddDays(todayYmd, -1);
-  return priorPeriodEndYmd(period === "month" ? "mtd" : "ytd", todayYmd);
+  return periodAnchors(todayYmd)[period];
 }
 
 /** Π(1 + daily pct) − 1 over (startYmd, todayYmd]; null when no day in it has a return. */

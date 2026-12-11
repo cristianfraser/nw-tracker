@@ -11,11 +11,8 @@ vi.mock("./chileDate.js", async (importOriginal) => {
   };
 });
 
-import {
-  monthEndCloseFromPerfRows,
-  priorCloseFromPerfRows,
-  priorPeriodEndYmd,
-} from "./accountPeriodMarks.js";
+import { monthEndCloseFromPerfRows, priorCloseFromPerfRows } from "./accountPeriodMarks.js";
+import { periodAnchors } from "./periodAnchorDates.js";
 
 function perfRow(
   partial: Partial<AccountMonthlyPerformanceRow> & Pick<AccountMonthlyPerformanceRow, "as_of_date">
@@ -34,17 +31,10 @@ function perfRow(
   };
 }
 
-describe("priorPeriodEndYmd", () => {
-  it("MTD anchor is prior calendar month-end", () => {
-    expect(priorPeriodEndYmd("mtd", "2026-06-01")).toBe("2026-05-31");
-  });
-
-  it("YTD anchor is prior calendar year-end", () => {
-    expect(priorPeriodEndYmd("ytd", "2026-06-01")).toBe("2025-12-31");
-  });
-
-  it("DTD anchor is yesterday in Chile", () => {
-    expect(priorPeriodEndYmd("dtd", "2026-06-01")).toBe("2026-05-31");
+describe("periodAnchors", () => {
+  it("is the day before, the prior month-end and the prior year-end", () => {
+    expect(periodAnchors("2026-06-01")).toEqual({ day: "2026-05-31", month: "2026-05-31", year: "2025-12-31" });
+    expect(periodAnchors("2026-01-15")).toEqual({ day: "2026-01-14", month: "2025-12-31", year: "2025-12-31" });
   });
 });
 
@@ -65,7 +55,7 @@ describe("priorCloseFromPerfRows", () => {
       perfRow({ as_of_date: "2026-05-01", closing_value: 900_000 }),
       perfRow({ as_of_date: "2026-05-31", closing_value: 1_000_000 }),
     ];
-    expect(priorCloseFromPerfRows(monthly, "mtd")).toBe(1_000_000);
+    expect(priorCloseFromPerfRows(monthly, "month")).toBe(1_000_000);
   });
 
   it("YTD uses Dec 31 of prior year not mid-year row", () => {
@@ -75,13 +65,13 @@ describe("priorCloseFromPerfRows", () => {
       perfRow({ as_of_date: "2025-12-31", closing_value: 250 }),
       perfRow({ as_of_date: "2026-05-31", closing_value: 300 }),
     ];
-    expect(priorCloseFromPerfRows(monthly, "ytd")).toBe(250);
+    expect(priorCloseFromPerfRows(monthly, "year")).toBe(250);
   });
 
   it("MTD closes at 0 when the series starts this month (position opened this month)", () => {
     chileToday.ymd = "2026-07-09";
     const monthly = [perfRow({ as_of_date: "2026-07-02", closing_value: 3_000_000 })];
-    expect(priorCloseFromPerfRows(monthly, "mtd")).toBe(0);
+    expect(priorCloseFromPerfRows(monthly, "month")).toBe(0);
   });
 
   it("YTD closes at 0 when the series starts this year", () => {
@@ -90,7 +80,7 @@ describe("priorCloseFromPerfRows", () => {
       perfRow({ as_of_date: "2026-05-31", closing_value: 2_800_000 }),
       perfRow({ as_of_date: "2026-06-30", closing_value: 2_900_000 }),
     ];
-    expect(priorCloseFromPerfRows(monthly, "ytd")).toBe(0);
+    expect(priorCloseFromPerfRows(monthly, "year")).toBe(0);
   });
 
   it("MTD stays null on a genuine gap (older rows exist, prior month close missing)", () => {
@@ -99,12 +89,6 @@ describe("priorCloseFromPerfRows", () => {
       perfRow({ as_of_date: "2026-04-30", closing_value: 1_000_000 }),
       perfRow({ as_of_date: "2026-07-02", closing_value: 1_100_000 }),
     ];
-    expect(priorCloseFromPerfRows(monthly, "mtd")).toBeNull();
-  });
-
-  it("DTD closes at 0 when the series starts today", () => {
-    chileToday.ymd = "2026-07-09";
-    const monthly = [perfRow({ as_of_date: "2026-07-09", closing_value: 500_000 })];
-    expect(priorCloseFromPerfRows(monthly, "dtd")).toBe(0);
+    expect(priorCloseFromPerfRows(monthly, "month")).toBeNull();
   });
 });

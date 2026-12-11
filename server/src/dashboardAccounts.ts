@@ -21,7 +21,8 @@ import { monthlyPerfRowsForAccount } from "./groupMonthlyPerfConsolidation.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import type { AccountMonthlyPerformanceRow } from "./accountPerformance.js";
-import { priorCloseFromPerfRows, priorPeriodEndYmd } from "./accountPeriodMarks.js";
+import { priorCloseFromPerfRows } from "./accountPeriodMarks.js";
+import { periodAnchors } from "./periodAnchorDates.js";
 import { accountValueInUnitFromClp as accountValueClpToUnitAt } from "./accountValue.js";
 import { clpToUnitAt } from "./valueConvert.js";
 import {
@@ -43,7 +44,7 @@ import {
   liabilitiesBreakdownClpAsOf,
   type TsUnit,
 } from "./valuationTimeseries.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { cashSavingsLinkedBalances } from "./cashEqsBucketNet.js";
 import { nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
@@ -326,14 +327,12 @@ function dashboardAccountRowsContext(unit: TsUnit): DashboardAccountRowsContext 
   return pageBundleCachedSync(`account_rows_ctx|${unit}`, () => {
     const accounts = listDashboardSourceAccounts();
     const today = chileCalendarTodayYmd();
-    const priorMonthEnd = priorPeriodEndYmd("mtd", today);
-    const priorYearEnd = priorPeriodEndYmd("ytd", today);
+    const { month: priorMonthEnd, year: priorYearEnd, day: priorDayYmd } = periodAnchors(today);
     /**
      * Day window = yesterday (Chile calendar) for every account: marks are flat on each
      * account's closed days, so per-account market calendars fall out of the level delta.
      * Day deltas are always balance-change net of flows (no perf series exists at day grain).
      */
-    const priorDayYmd = chileCalendarAddDays(today, -1);
     const computeMortgage = (loanAccountId: number, u: TsUnit) =>
       computeMortgageCardDeposits(loanAccountId, u, today, priorMonthEnd, priorYearEnd, priorDayYmd);
     // Its own entry per loan and unit, so the row that reads it records what it read; inside a
@@ -491,7 +490,7 @@ function buildDashboardAccountRowFor(
           ? prior_day_close - current_value - (deposits_day ?? 0)
           : current_value - prior_day_close - (deposits_day ?? 0)
         : null;
-    const fromPerf = (period: "mtd" | "ytd") =>
+    const fromPerf = (period: "month" | "year") =>
       trackAssetMetrics ? priorCloseFromPerfRows(rows, period, today) ?? undefined : undefined;
     return {
       deposits,
@@ -511,8 +510,8 @@ function buildDashboardAccountRowFor(
       deposits_day,
       delta_day,
       prior_day_close,
-      prior_month_close: priorCloseInUnitFromMark(a.id, priorMonthMark?.value_clp, priorMonthEnd, u, fromPerf("mtd")),
-      prior_year_close: priorCloseInUnitFromMark(a.id, priorYearMark?.value_clp, priorYearEnd, u, fromPerf("ytd")),
+      prior_month_close: priorCloseInUnitFromMark(a.id, priorMonthMark?.value_clp, priorMonthEnd, u, fromPerf("month")),
+      prior_year_close: priorCloseInUnitFromMark(a.id, priorYearMark?.value_clp, priorYearEnd, u, fromPerf("year")),
       current_value,
     };
   };

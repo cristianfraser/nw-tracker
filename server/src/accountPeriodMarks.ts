@@ -1,19 +1,8 @@
 import type { AccountMonthlyPerformanceRow } from "./accountPerformanceTypes.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
-
-export {
-  priorCalendarMonthKey,
-  priorCalendarMonthKeyFromToday,
-  priorPeriodEndYmd,
-  type PeriodAnchor,
-} from "./periodAnchorDates.js";
-import {
-  priorCalendarMonthKeyFromToday,
-  priorPeriodEndYmd,
-  type PeriodAnchor,
-} from "./periodAnchorDates.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import { priorMonthEndYmd, priorYearEndYmd } from "./periodAnchorDates.js";
 
 /**
  * Latest `closing_value` on or before period-end for `monthKey`.
@@ -87,47 +76,40 @@ function perfSeriesStartsAfter(
 }
 
 /**
- * Latest perf close on or before the prior period-end for MTD / YTD / DTD.
- * A series that starts after the prior period-end (position opened this period)
- * closes at **0** — the account verifiably held nothing then, so the period
- * balance Δ is the whole current value. `null` stays reserved for genuine gaps
- * (older rows exist but no valid close inside the prior-period window).
+ * Latest perf close on or before the prior month-end / year-end.
+ * A series that starts after that day (position opened this period) closes at **0** — the
+ * account verifiably held nothing then, so the period balance Δ is the whole current value.
+ * `null` stays reserved for genuine gaps (older rows exist but no valid close inside the
+ * prior period).
  */
 export function priorCloseFromPerfRows(
   monthly: readonly AccountMonthlyPerformanceRow[],
-  anchor: PeriodAnchor,
+  period: "month" | "year",
   todayYmd: string = chileCalendarTodayYmd()
 ): number | null {
   if (!monthly.length) return null;
-
-  let close: number | null = null;
-  if (anchor === "mtd") {
-    const priorMk = priorCalendarMonthKeyFromToday(todayYmd);
-    close = monthEndCloseFromPerfRows(monthly, priorMk);
-  } else if (anchor === "ytd") {
-    const priorYear = String(Number(todayYmd.slice(0, 4)) - 1);
-    const yearEnd = `${priorYear}-12-31`;
-    let best: AccountMonthlyPerformanceRow | null = null;
-    for (const row of monthly) {
-      if (row.as_of_date.slice(0, 4) !== priorYear) continue;
-      if (row.as_of_date > yearEnd) continue;
-      if (row.closing_value == null || !Number.isFinite(row.closing_value)) continue;
-      if (!best || row.as_of_date >= best.as_of_date) best = row;
-    }
-    const v = best?.closing_value;
-    close = v != null && Number.isFinite(v) ? v : null;
-  } else {
-    const priorDay = chileCalendarAddDays(todayYmd, -1);
-    let best: AccountMonthlyPerformanceRow | null = null;
-    for (const row of monthly) {
-      if (row.as_of_date > priorDay) continue;
-      if (row.closing_value == null || !Number.isFinite(row.closing_value)) continue;
-      if (!best || row.as_of_date >= best.as_of_date) best = row;
-    }
-    const v = best?.closing_value;
-    close = v != null && Number.isFinite(v) ? v : null;
-  }
+  const boundary = period === "month" ? priorMonthEndYmd(todayYmd) : priorYearEndYmd(todayYmd);
+  // The prior period's own rows: the month (or year) that ends on the boundary.
+  const periodPrefix = period === "month" ? boundary.slice(0, 7) : boundary.slice(0, 4);
+  const close =
+    period === "month"
+      ? monthEndCloseFromPerfRows(monthly, periodPrefix)
+      : latestCloseOnOrBefore(monthly, periodPrefix, boundary);
   if (close != null) return close;
+  return perfSeriesStartsAfter(monthly, boundary) ? 0 : null;
+}
 
-  return perfSeriesStartsAfter(monthly, priorPeriodEndYmd(anchor, todayYmd)) ? 0 : null;
+/** The latest finite close among rows dated `prefix…` and on or before `endYmd`. */
+function latestCloseOnOrBefore(
+  monthly: readonly AccountMonthlyPerformanceRow[],
+  prefix: string,
+  endYmd: string
+): number | null {
+  let best: AccountMonthlyPerformanceRow | null = null;
+  for (const row of monthly) {
+    if (!row.as_of_date.startsWith(prefix) || row.as_of_date > endYmd) continue;
+    if (row.closing_value == null || !Number.isFinite(row.closing_value)) continue;
+    if (!best || row.as_of_date >= best.as_of_date) best = row;
+  }
+  return best?.closing_value ?? null;
 }

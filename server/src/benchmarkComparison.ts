@@ -10,8 +10,8 @@ import {
   type BenchmarkRow,
 } from "./benchmarkLevels.js";
 import { getGroupPeriodReturns } from "./groupConsolidatedTables.js";
+import { addCalendarMonths } from "nw-tracker-contracts";
 import {
-  addMonths,
   computePeriodReturns,
   type PeriodReturnKey,
   type PeriodReturnsPayload,
@@ -207,7 +207,7 @@ export function computeBenchmarkComparison(input: {
       if (!priorByMonth.has(cell.window_start_month)) {
         throw new Error(`benchmark comparison: no monthly row for ${cell.window_start_month}`);
       }
-      startYmd = monthEndUtcYmd(addMonths(cell.window_start_month, -1));
+      startYmd = monthEndUtcYmd(addCalendarMonths(cell.window_start_month, -1));
       vStart = priorByMonth.get(cell.window_start_month) ?? 0;
     } else {
       return empty;

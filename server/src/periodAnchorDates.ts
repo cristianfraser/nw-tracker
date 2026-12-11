@@ -1,38 +1,43 @@
-import { monthEndUtcYmd } from "./calendarMonth.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { addCalendarMonths, monthEndUtcYmd, monthKeyFromYmd } from "nw-tracker-contracts";
+import { chileCalendarAddDays } from "./chileDate.js";
 
 /**
- * Calendar arithmetic of the period anchors (MTD / YTD / DTD): pure dates, no account and no
+ * Calendar arithmetic of the period anchors (day / month / year): pure dates, no account and no
  * value, so the deposit readers and the netting helpers can use it below the period marks.
+ * The one place a «prior month-end», «prior year-end» or «calendar yesterday» is computed.
  */
-export type PeriodAnchor = "mtd" | "ytd" | "dtd";
 
-export function priorCalendarMonthKeyFromToday(todayYmd: string): string {
-  const y = Number(todayYmd.slice(0, 4));
-  const m = Number(todayYmd.slice(5, 7));
-  if (!Number.isFinite(y) || !Number.isFinite(m)) return todayYmd.slice(0, 7);
-  if (m === 1) return `${y - 1}-12`;
-  return `${y}-${String(m - 1).padStart(2, "0")}`;
-}
-
-/** Calendar month immediately before `monthKey` (`YYYY-MM`). */
+/** Calendar month immediately before `monthKey` (`YYYY-MM`). Throws on anything else. */
 export function priorCalendarMonthKey(monthKey: string): string {
-  const y = Number(monthKey.slice(0, 4));
-  const m = Number(monthKey.slice(5, 7));
-  if (!Number.isFinite(y) || !Number.isFinite(m)) return monthKey;
-  if (m === 1) return `${y - 1}-12`;
-  return `${y}-${String(m - 1).padStart(2, "0")}`;
+  return addCalendarMonths(monthKey, -1);
 }
 
-/** Prior period-end label date (Chile calendar) for MTD / YTD / DTD anchors. */
-export function priorPeriodEndYmd(anchor: PeriodAnchor, todayYmd: string = chileCalendarTodayYmd()): string {
-  if (anchor === "mtd") {
-    return monthEndUtcYmd(priorCalendarMonthKeyFromToday(todayYmd));
+/** Last day of the calendar month before `todayYmd`'s. */
+export function priorMonthEndYmd(todayYmd: string): string {
+  return monthEndUtcYmd(priorCalendarMonthKey(monthKeyFromYmd(todayYmd)));
+}
+
+/** December 31 of the year before `todayYmd`'s. */
+export function priorYearEndYmd(todayYmd: string): string {
+  const y = Number(todayYmd.slice(0, 4));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(todayYmd) || !Number.isInteger(y)) {
+    throw new Error(`priorYearEndYmd: expected YYYY-MM-DD, got ${JSON.stringify(todayYmd)}`);
   }
-  if (anchor === "ytd") {
-    const y = Number(todayYmd.slice(0, 4));
-    if (!Number.isFinite(y)) return todayYmd;
-    return `${y - 1}-12-31`;
-  }
+  return `${y - 1}-12-31`;
+}
+
+/** The calendar day before `todayYmd`: the Chile-day accounts' day anchor. */
+export function priorCalendarDayYmd(todayYmd: string): string {
   return chileCalendarAddDays(todayYmd, -1);
+}
+
+export type PeriodAnchorYmds = { day: string; month: string; year: string };
+
+/** The day / month / year anchors of `todayYmd` (each the last day before its period). */
+export function periodAnchors(todayYmd: string): PeriodAnchorYmds {
+  return {
+    day: priorCalendarDayYmd(todayYmd),
+    month: priorMonthEndYmd(todayYmd),
+    year: priorYearEndYmd(todayYmd),
+  };
 }

@@ -39,9 +39,8 @@ import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import {
   monthEndCloseFromPerfRows,
   monthEndMarkClpForAccount,
-  priorCalendarMonthKey,
-  priorCalendarMonthKeyFromToday,
 } from "./accountPeriodMarks.js";
+import { priorCalendarMonthKey } from "./periodAnchorDates.js";
 export type { AccountMonthlyPerformanceRow } from "./accountPerformanceTypes.js";
 import type { AccountMonthlyPerformanceRow } from "./accountPerformanceTypes.js";
 
@@ -275,7 +274,7 @@ export function patchOrInsertLiveCurrentMonthPerfRows(
 
   const today = chileCalendarTodayYmd();
   const curMk = monthKeyFromYmd(today);
-  const priorMk = priorCalendarMonthKeyFromToday(today);
+  const priorMk = priorCalendarMonthKey(monthKeyFromYmd(today));
   const meta = accountMetaForLivePerfClose(accountId);
   const bucketKind = accountBucketKindSlug(categorySlug || meta?.bucket_slug || "");
   const priorClose = monthEndCloseForAccountInUnit(

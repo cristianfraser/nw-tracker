@@ -12,7 +12,7 @@
  * cuota actually embeds, see `fxObservadoFrame.ts`.
  *
  * Periods are the dashboard cards' windows (anchor, today]: day = since Chile yesterday, month =
- * since the prior month-end, year = since the prior Dec 31 (`priorPeriodEndYmd`), so a tile's
+ * since the prior month-end, year = since the prior Dec 31 (`periodAnchors`), so a tile's
  * return lines up with the frame it sits in. For each Chile calendar day d in a window the
  * holding is HELD when the latest basket stated on or before d − 1 — the basket in force when
  * the day's move happened — gives it a weight above 0; a day before the bucket's first stated
@@ -29,7 +29,7 @@
  *   multiplied together, the days out contribute a factor of 1.
  */
 import { isHomeCurrency } from "./displayUnits.js";
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
+import { periodAnchors } from "./periodAnchorDates.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import type { CardMetricsPeriod } from "./dashboardNavCardMetrics.js";
 import type { TsUnit } from "./rates.js";
@@ -186,11 +186,7 @@ export function loadProxyBasketBreakdown(
   const latest = history[history.length - 1]!;
   const otherWeight = otherWeightFromSleeve(bucketSlug, latest);
 
-  const anchors: Record<CardMetricsPeriod, string> = {
-    day: priorPeriodEndYmd("dtd", today),
-    month: priorPeriodEndYmd("mtd", today),
-    year: priorPeriodEndYmd("ytd", today),
-  };
+  const anchors: Record<CardMetricsPeriod, string> = periodAnchors(today);
   for (const period of PERIODS) {
     if (anchors[period] >= today) {
       throw new Error(`proxy basket ${bucketSlug}: ${period} anchor ${anchors[period]} is not before today ${today}`);

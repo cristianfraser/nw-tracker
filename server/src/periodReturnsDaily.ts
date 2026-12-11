@@ -1,6 +1,7 @@
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { addMonths, annualize, monthSpanInclusive, type PeriodReturnsPayload } from "./periodReturns.js";
+import { addCalendarMonths } from "nw-tracker-contracts";
+import { annualize, monthSpanInclusive, type PeriodReturnsPayload } from "./periodReturns.js";
 import { chainDailyPct } from "./periodPctDailyChain.js";
 
 /**
@@ -29,7 +30,7 @@ export function withDailyChainedReturns(
         return { ...cell, pct: chainDailyPct(points, cell.window_start_date, todayYmd) };
       }
       if (!cell.window_start_month) return cell;
-      const startYmd = monthEndUtcYmd(addMonths(cell.window_start_month, -1));
+      const startYmd = monthEndUtcYmd(addCalendarMonths(cell.window_start_month, -1));
       const pct = chainDailyPct(points, startYmd, todayYmd);
       return {
         ...cell,

@@ -1,5 +1,5 @@
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { periodAnchors } from "./periodAnchorDates.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
   buildDashboardBucketValueTotalsInUnit,
   type DashboardBucketValueTotals,
@@ -23,9 +23,7 @@ export type DashboardNwBucketTotals = DashboardBucketValueTotals & {
  */
 export function buildDashboardNwBucketTotals(unit: TsUnit): DashboardNwBucketTotals {
   const asOfToday = chileCalendarTodayYmd();
-  const priorMonthEnd = priorPeriodEndYmd("mtd", asOfToday);
-  const priorYearEnd = priorPeriodEndYmd("ytd", asOfToday);
-  const priorDayYmd = chileCalendarAddDays(asOfToday, -1);
+  const { day: priorDayYmd, month: priorMonthEnd, year: priorYearEnd } = periodAnchors(asOfToday);
   return {
     ...buildDashboardBucketValueTotalsInUnit(asOfToday, unit),
     prior_closes: {

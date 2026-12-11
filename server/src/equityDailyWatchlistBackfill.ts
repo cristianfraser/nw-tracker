@@ -1,5 +1,6 @@
 import { upsertEquityDailySeries } from "./brokerageEquityMtm.js";
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
+import { priorYearEndYmd } from "./periodAnchorDates.js";
+import { yoyAnchorYmd } from "./watchlistAnchors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { fetchYahooRecentDailyCloses } from "./equityYahooEod.js";
@@ -12,15 +13,11 @@ const stmtEarliestEod = db.prepare(
   `SELECT MIN(trade_date) AS min_d FROM equity_daily WHERE ticker = ?`
 );
 
-function yoyAnchorYmd(todayYmd: string): string {
-  const y = Number(todayYmd.slice(0, 4));
-  return `${y - 1}${todayYmd.slice(4)}`;
-}
 
 /** Oldest anchor date watchlist stats need for one equity ticker. */
 export function watchlistEquityHistoryNeedByYmd(todayYmd: string = chileCalendarTodayYmd()): string {
   const yoy = yoyAnchorYmd(todayYmd);
-  const ytd = priorPeriodEndYmd("ytd", todayYmd);
+  const ytd = priorYearEndYmd(todayYmd);
   return yoy < ytd ? yoy : ytd;
 }
 

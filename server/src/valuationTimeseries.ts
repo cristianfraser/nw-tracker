@@ -267,44 +267,6 @@ function appendUsdMilestoneFields(
   }
 }
 
-function ymFromYmdChart(d: string): string | null {
-  const m = /^(\d{4}-\d{2})-\d{2}$/.exec(String(d ?? "").trim());
-  return m ? m[1]! : null;
-}
-
-function addCalendarMonthsChart(ym: string, delta: number): string {
-  const m = /^(\d{4})-(\d{2})$/.exec(ym.trim());
-  if (!m) return ym;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  if (!Number.isFinite(y) || mo < 1 || mo > 12) return ym;
-  const d = new Date(Date.UTC(y, mo - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function lastDayOfMonthYmdChart(ym: string): string {
-  const [ys, ms] = yearMonthNumbers(ym, "lastDayOfMonthYmdChart");
-  const d = new Date(Date.UTC(ys, ms, 0));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-}
-
-/** Month-end or prior year-end immediately before `ymd`'s calendar bucket (chart zero anchors). */
-function priorCalendarPeriodEndYmdChart(
-  ymd: string,
-  granularity: "month" | "year"
-): string | null {
-  const t = String(ymd ?? "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return null;
-  if (granularity === "year") {
-    const y = Number(t.slice(0, 4));
-    if (!Number.isFinite(y)) return null;
-    return `${y - 1}-12-31`;
-  }
-  const ym = ymFromYmdChart(t);
-  if (!ym) return null;
-  return lastDayOfMonthYmdChart(addCalendarMonthsChart(ym, -1));
-}
-
 export function milestoneFieldsForDate(
   asOfYmd: string,
   unit: TsUnit
@@ -332,8 +294,8 @@ function buildReferenceMilestoneAnchorsByDate(
 ): Record<string, Record<string, number | null>> {
   const out: Record<string, Record<string, number | null>> = {};
   for (const granularity of ["month", "year"] as const) {
-    const anchorDate = priorCalendarPeriodEndYmdChart(firstOverviewYmd, granularity);
-    if (!anchorDate || anchorDate >= firstOverviewYmd) continue;
+    const anchorDate = periodAnchors(firstOverviewYmd)[granularity];
+    if (anchorDate >= firstOverviewYmd) continue;
     const before = storedPairRate("usd", "clp", anchorDate) == null;
     out[anchorDate] = milestoneFieldsForDate(before ? firstOverviewYmd : anchorDate, unit);
   }
@@ -946,7 +908,7 @@ export type { GroupTabAccountRow };
 import { listAccountsForBucketIds, listAccountsForBucketSlug } from "./assetGroupTree.js";
 
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
-import { yearMonthNumbers } from "./requireAt.js";
+import { periodAnchors } from "./periodAnchorDates.js";
 export { listLiabilitiesTabAccountRows };
 
 function toGroupTabAccountRows(rows: ReturnType<typeof listAccountsForBucketIds>): GroupTabAccountRow[] {

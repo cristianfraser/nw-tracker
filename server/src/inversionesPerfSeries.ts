@@ -17,6 +17,7 @@
  */
 
 import { monthKeyFromYmd } from "./calendarMonth.js";
+import { priorYearEndYmd } from "./periodAnchorDates.js";
 import { chainDailyPct, withDailyChainedMonthPct, type DailyPctPoint } from "./periodPctDailyChain.js";
 import { groupDailyPctPoints } from "./dailyPctSeries.js";
 import {
@@ -75,7 +76,6 @@ function classDailyPoints(unit: TsUnit): {
   };
 }
 
-const priorYearEndYmd = (ymd: string): string => `${Number(ymd.slice(0, 4)) - 1}-12-31`;
 
 const finiteOr0 = (v: number | null | undefined): number =>
   v != null && Number.isFinite(v) ? v : 0;

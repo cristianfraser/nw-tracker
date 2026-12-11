@@ -6,7 +6,7 @@ import {
   reanchorMonthlyPerfToCalendarMonthEnds,
   type AccountMonthlyPerformanceRow,
 } from "./accountPerformance.js";
-import { priorCalendarMonthKey } from "./accountPeriodMarks.js";
+import { priorCalendarMonthKey } from "./periodAnchorDates.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
 

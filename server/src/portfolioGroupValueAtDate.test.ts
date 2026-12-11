@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { buildDashboardPagePayload } from "./dashboardPagePayload.js";
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
+import { priorMonthEndYmd, priorYearEndYmd } from "./periodAnchorDates.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { getDashboardValuationTimeseries } from "./valuationTimeseries.js";
 import { withPortfolioGroupIndex } from "./portfolioGroupTree.js";
@@ -57,7 +57,7 @@ describe("the headline's bucket totals", () => {
   it("prior month net worth delta aligns with overview chart MoM", async () => {
     await withPortfolioGroupIndex(async () => {
       const payload = await buildDashboardPagePayload("clp");
-      const priorEnd = priorPeriodEndYmd("mtd", chileCalendarTodayYmd());
+      const priorEnd = priorMonthEndYmd(chileCalendarTodayYmd());
       const cardDelta =
         payload.totals.net_worth! - payload.totals.prior_closes.month.net_worth!;
 
@@ -83,7 +83,7 @@ describe("the headline's bucket totals", () => {
 
   it("the headline at a prior close is the sum of its members' values, less the linked cards where it nets", () => {
     const today = chileCalendarTodayYmd();
-    for (const asOf of [priorPeriodEndYmd("mtd", today), priorPeriodEndYmd("ytd", today)]) {
+    for (const asOf of [priorMonthEndYmd(today), priorYearEndYmd(today)]) {
       for (const unit of ["clp", "usd"] as const) {
         const totals = buildDashboardBucketValueTotalsInUnit(asOf, unit);
         const coin = unit === "clp" ? 1 : 0.01;

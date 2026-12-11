@@ -5,7 +5,7 @@ import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { getSidebarNavPayload } from "./navTree.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 import { linkedCardsOwedInUnit, nodeValue } from "./nodeValue.js";
-import { priorPeriodEndYmd } from "./periodAnchorDates.js";
+import { priorMonthEndYmd, priorYearEndYmd } from "./periodAnchorDates.js";
 
 /**
  * The group page's glance in its cash form (`group_glance.kind` "cash", `groupGlance.ts`): a
@@ -19,8 +19,8 @@ const created = { accounts: [] as number[], movements: [] as number[], group: 0,
 const ids = { pesos: 0, dollars: 0, plus: 0, overdrawn: 0 };
 
 const today = chileCalendarTodayYmd();
-const monthAnchor = priorPeriodEndYmd("mtd", today);
-const yearAnchor = priorPeriodEndYmd("ytd", today);
+const monthAnchor = priorMonthEndYmd(today);
+const yearAnchor = priorYearEndYmd(today);
 /** A day before last year-end, inside the test person's market window. */
 const lastYear = chileCalendarAddDays(yearAnchor, -30);
 

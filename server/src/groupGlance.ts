@@ -61,7 +61,7 @@ import {
   nodeValueSeriesOnGrid,
   type NodeValueMember,
 } from "./nodeValue.js";
-import { priorPeriodEndYmd } from "./periodAnchorDates.js";
+import { periodAnchors } from "./periodAnchorDates.js";
 import type { DailyPctPoint } from "./dailyPctSeries.js";
 import { sampleIndices } from "./positionGlance.js";
 import type { CurrencyCode } from "./rates.js";
@@ -320,11 +320,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
   const netsCards = cash && nodeNetsLinkedCards(inp.slug);
   const cardsOwed = netsCards ? linkedCardsOwedInUnit(today, unit) : 0;
   const accountsValue = cash ? pageMemberIds.reduce((s, id) => s + accountValue(id), 0) : 0;
-  const anchors = {
-    day: chileCalendarAddDays(today, -1),
-    month: priorPeriodEndYmd("mtd", today),
-    year: priorPeriodEndYmd("ytd", today),
-  };
+  const anchors = periodAnchors(today);
   /**
    * A set of accounts' value on a past day, net of the cards when asked. An account that held
    * nothing then counts 0; one that held something with no rate into the unit that day throws.

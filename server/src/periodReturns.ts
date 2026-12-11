@@ -1,3 +1,4 @@
+import { addCalendarMonths } from "nw-tracker-contracts";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import type { TsUnit } from "./rates.js";
@@ -63,20 +64,6 @@ export type PeriodReturnInputRow = {
   pct_month: number | null;
   nominal_pl: number | null;
 };
-
-/** `YYYY-MM` shifted by `delta` calendar months. */
-export function addMonths(monthKey: string, delta: number): string {
-  const [ys, ms] = monthKey.split("-");
-  const y = Number(ys);
-  const m = Number(ms);
-  if (!Number.isFinite(y) || !Number.isFinite(m)) {
-    throw new Error(`addMonths: invalid month key ${JSON.stringify(monthKey)}`);
-  }
-  const total = y * 12 + (m - 1) + delta;
-  const ny = Math.floor(total / 12);
-  const nm = (total % 12) + 1;
-  return `${ny}-${String(nm).padStart(2, "0")}`;
-}
 
 /** Inclusive calendar-month span between two month keys (a <= b). */
 export function monthSpanInclusive(a: string, b: string): number {
@@ -177,7 +164,7 @@ export function computePeriodReturns(
   const ytd = chainWindow(monthsAsc, byMonth, `${currentYear}-01`, anchorMk);
 
   const trailing = (nMonths: number): WindowResult => {
-    const startMk = addMonths(anchorMk, -(nMonths - 1));
+    const startMk = addCalendarMonths(anchorMk, -(nMonths - 1));
     // Insufficient history: the window reaches before the series start — never a shorter chain.
     if (firstMonth > startMk) return EMPTY_WINDOW;
     return chainWindow(monthsAsc, byMonth, startMk, anchorMk);

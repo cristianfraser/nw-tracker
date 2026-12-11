@@ -17,7 +17,7 @@ import {
   loadAllDeptoLedgers,
 } from "./deptoLedgerFromMovements.js";
 import { storedPairRatesOnOrBefore } from "./rates.js";
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
+import { priorMonthEndYmd } from "./periodAnchorDates.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
@@ -245,7 +245,7 @@ function fixtureProperty(): number {
 /** UF at the prior month-end and today; the synthetic market moves the UF every day. */
 function ufPriorAndToday(): { priorEnd: string; today: string; ufPrior: number; ufNow: number } {
   const today = chileCalendarTodayYmd();
-  const priorEnd = priorPeriodEndYmd("mtd", today);
+  const priorEnd = priorMonthEndYmd(today);
   const uf = storedPairRatesOnOrBefore("uf", "clp", [priorEnd, today]);
   const ufPrior = uf.get(priorEnd)!;
   const ufNow = uf.get(today)!;
@@ -340,7 +340,7 @@ describe("accountMarkClpAtYmd property", () => {
     expect(acc).toBeDefined();
 
     const today = chileCalendarTodayYmd();
-    const priorEnd = priorPeriodEndYmd("mtd", today);
+    const priorEnd = priorMonthEndYmd(today);
     const current = accountMarkClpAtYmd(acc!.id, today);
     const prior = accountMarkClpAtYmd(acc!.id, priorEnd);
     expect(current?.as_of_date).toBe(today);
@@ -435,7 +435,7 @@ describe("mortgage dashboard card metrics", () => {
     const expectedDeposits = events.reduce((s, e) => s + e.pago_clp, 0);
     // The fixture's two cuotas (1.200.000 + 1.205.000) are the loan's payments.
     expect(expectedDeposits).toBe(2_405_000);
-    const priorMonthEnd = priorPeriodEndYmd("mtd", today);
+    const priorMonthEnd = priorMonthEndYmd(today);
     const expectedMonthDeposits = events
       .filter((e) => e.occurred_on > priorMonthEnd)
       .reduce((s, e) => s + e.pago_clp, 0);

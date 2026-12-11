@@ -16,10 +16,8 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { pickMonthlyPerfRowsByMonth } from "./accountPeriodMetrics.js";
 import { rollupMonthlyPerfYearly, withRunningPlTotals } from "./monthlyPerfRollup.js";
 import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, periodPl } from "./perfKernel.js";
-import {
-  monthEndCloseFromPerfRows,
-  priorCalendarMonthKey,
-} from "./accountPeriodMarks.js";
+import { monthEndCloseFromPerfRows } from "./accountPeriodMarks.js";
+import { priorCalendarMonthKey } from "./periodAnchorDates.js";
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { netDepositFlowWindows } from "./flowsDeposits.js";

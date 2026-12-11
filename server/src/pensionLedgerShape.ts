@@ -12,7 +12,7 @@
  *   cuotas) cancel and are left out.
  * - A transfer between fund managers is not a ledger row (one account per fund manager).
  */
-import type { PensionMovement } from "nw-tracker-contracts";
+import { addCalendarMonths, type PensionMovement } from "nw-tracker-contracts";
 
 export const CONTRIBUTION_CODE = "110101";
 export const INSURANCE_CODE = "111138";
@@ -132,12 +132,6 @@ export function pensionLedgerNote(r: ShapedLedgerRow): string {
   }
 }
 
-function addMonths(period: string, months: number): string {
-  const [y, m] = period.split("-").map(Number) as [number, number];
-  const idx = y * 12 + (m - 1) + months;
-  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
-}
-
 /**
  * Where a row's valor cuota is looked for: from six months before its período to eighteen
  * after. A contribution is credited the month after its período, a late one months later, and
@@ -146,7 +140,7 @@ function addMonths(period: string, months: number): string {
  * 2018-06..09 at the same price). Uniqueness (one fund manager, one run) guards the width.
  */
 export function certificateRowPriceWindow(period: string): { fromDay: string; beforeDay: string } {
-  return { fromDay: `${addMonths(period, -6)}-01`, beforeDay: `${addMonths(period, 18)}-01` };
+  return { fromDay: `${addCalendarMonths(period, -6)}-01`, beforeDay: `${addCalendarMonths(period, 18)}-01` };
 }
 
 /**

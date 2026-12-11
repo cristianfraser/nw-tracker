@@ -2,6 +2,7 @@ import {
   DAILY_POLL_UNITS,
   HOURLY_POLL_UNITS,
   FEEDER_RUNS_PATH,
+  addCalendarMonths,
   feederAlreadyRanSchema,
   feederBusySchema,
   ingestRunRequestSchema,
@@ -13,7 +14,6 @@ import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { InputError } from "./inputError.js";
-import { addMonths } from "./periodReturns.js";
 import { ingestFeederHeaders, resolveIngestServiceUrl } from "./ingestFeeder.js";
 import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
 import {
@@ -288,7 +288,7 @@ function unitRunExtras(poll: IngestPollKind, unit: string, now: Date): RunReques
   if (poll === "nightly" && unit === "afc") return { ...none, afcFetch: natural.afcFetch ?? { reason: why, expected_period: null, overdue: false } };
   if (poll === "nightly" && unit === "payslips") {
     // Reads the payroll portal for the previous month (the fetcher skips it once that copy is on file).
-    return { ...none, payslips: natural.payslips ?? { fetch: true, reason: why, period: addMonths(chileCalendarTodayYmd().slice(0, 7), -1) } };
+    return { ...none, payslips: natural.payslips ?? { fetch: true, reason: why, period: addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -1) } };
   }
   return none;
 }

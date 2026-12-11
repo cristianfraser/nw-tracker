@@ -9,6 +9,8 @@
  *   (about twenty months), so the suite stays fast.
  */
 
+import { addCalendarMonths } from "nw-tracker-contracts";
+
 /** `YYYY-MM`. */
 export type Month = string;
 /** `YYYY-MM-DD`. */
@@ -939,9 +941,7 @@ export function daysInMonth(month: Month): number {
 }
 
 export function addMonths(month: Month, n: number): Month {
-  const [y, m] = month.split("-").map(Number) as [number, number];
-  const idx = y * 12 + (m - 1) + n;
-  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
+  return addCalendarMonths(month, n);
 }
 
 export function monthsBetween(a: Month, b: Month): number {

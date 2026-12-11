@@ -1,4 +1,4 @@
-import { priorPeriodEndYmd } from "./accountPeriodMarks.js";
+import { priorMonthEndYmd, priorYearEndYmd } from "./periodAnchorDates.js";
 
 /**
  * Anchor-date arithmetic shared by the watchlist stats and the composite proxy (a leaf
@@ -40,9 +40,9 @@ function calendarMonthsPriorYmd(ymd: string, months: number): string {
 export function watchlistAnchorYmds(today: string, asOf: string, weekYmd: string | null): WatchlistAnchorYmds {
   return {
     week: weekYmd,
-    mtd: priorPeriodEndYmd("mtd", today),
+    mtd: priorMonthEndYmd(today),
     mom: calendarMonthsPriorYmd(asOf, 1),
-    ytd: priorPeriodEndYmd("ytd", today),
+    ytd: priorYearEndYmd(today),
     yoy: yoyAnchorYmd(today),
     y3: yearsPriorYmd(today, 3),
     y5: yearsPriorYmd(today, 5),
