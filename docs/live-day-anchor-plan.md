@@ -193,7 +193,9 @@ Every push to `main` deploys, so each phase must leave production no worse than 
    branches, `santiagoDisplaySessionYmd`, the edges job and `$anchor:<market>` end to end, the
    one-step day %, regular vs shown value, `off_hours_delta`, the previous-close reader swap, the
    chips' closed-day rule, the one pre-open fx rule for every unit, the client line.
-3. **Risky Norris / APV on `nyse`**, after the proof tests above.
+3. **Risky Norris / APV on the proxy's valuation day** (built as `rn_proxy`, not raw `nyse`: the
+   proxy's day is `heldProxyValuationDayYmd`, so an fx-only day — a US holiday Chile works — is a
+   day of its own and its move is shown once; the basket tile reads the same anchor).
 4. Rules: `market-data.md` (off-hours, edges, chips), `valuation-series.md` (nav card day),
    `client-ui.md` (card day row), and the «one definition of a period's return» text in
    `periodPctDailyChain.ts` (the day leaves the chain).

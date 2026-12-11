@@ -6,7 +6,8 @@ import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
-import { liveDayAnchorYmd, liveDayConversionYmd } from "./liveDayAnchor.js";
+import { dayMarketOf, liveDayAnchorYmd, liveDayConversionYmd } from "./liveDayAnchor.js";
+import * as rnProxyValuationDay from "./rnProxyValuationDay.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { isChileBusinessDay, nextNyseSessionYmd, priorChileBusinessDayYmd, priorNyseSessionYmd } from "./marketHolidays.js";
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, setOffHoursPricesSetting } from "./offHoursPrices.js";
@@ -244,3 +245,59 @@ describe("the live day of a Santiago account", () => {
   });
 });
 
+
+/** A fund declared on the Risky Norris series follows the proxy's valuation day. */
+describe("the live day of a Risky Norris proxy account", () => {
+  let id = 0;
+  let plainId = 0;
+
+  beforeAll(() => {
+    const leaf = db
+      .prepare(`SELECT id FROM asset_groups WHERE slug = 'brokerage_mutual_funds__fintual_risky_norris'`)
+      .get() as { id: number };
+    const ins = db.prepare(
+      `INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key) VALUES (?, ?, ?, ?, ?)`
+    );
+    id = Number(ins.run(leaf.id, "Vitest · live day RN", "vitest-live-day-rn", "vitest-live-day-rn", "fintual_cert_risky_norris").lastInsertRowid);
+    plainId = Number(ins.run(leaf.id, "Vitest · live day fund", "vitest-live-day-fund", "vitest-live-day-fund", "demo_fondo").lastInsertRowid);
+    // A Fintual goal account: what the proxy values (`fintual_goal` quantity).
+    const role = db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'fintual_goal', ?)`);
+    role.run(id, "vitest-live-day-rn-goal");
+    role.run(plainId, "vitest-live-day-fund-goal");
+    clearAggregationCache();
+  });
+
+  afterAll(() => {
+    db.prepare(`DELETE FROM accounts WHERE id IN (?, ?)`).run(id, plainId);
+    clearAggregationCache();
+  });
+
+  it("is keyed by the declared series: the proxy's series follows the proxy, another fund the Chile day", () => {
+    expect(dayMarketOf(id)).toBe("rn_proxy");
+    expect(dayMarketOf(plainId)).toBe("chile_day");
+  });
+
+  // December: New York = UTC−5, Chile = UTC−3. 2026-12-08 is a Tuesday.
+  it.each([
+    ["Tuesday before the open: Monday's move", "2026-12-08T13:00:00Z", "2026-12-06"],
+    ["Tuesday from the open: Tuesday's move", "2026-12-08T15:00:00Z", "2026-12-07"],
+    ["Wednesday 01:30 Chile, New York still on Tuesday: Tuesday's move", "2026-12-09T04:30:00Z", "2026-12-07"],
+    ["Saturday: Friday's move", "2026-12-12T15:00:00Z", "2026-12-10"],
+    ["Monday before the open: Friday's move", "2026-12-14T13:00:00Z", "2026-12-10"],
+  ])("%s", (_label, at, anchor) => {
+    const now = new Date(at);
+    expect(liveDayAnchorYmd(id, now)).toBe(anchor);
+    expect(liveDayConversionYmd(id, now)).toBe(chileCalendarAddDays(anchor, 1));
+  });
+
+  it("on an fx-only day (a US holiday Chile works) moves with the proxy's own day", () => {
+    // Thanksgiving 2026-11-26: the held day is the day itself once its interbank prints exist,
+    // the Wednesday before them (`heldProxyValuationDayYmd`, pinned in rnProxyValuationDay.test.ts).
+    const spy = vi.spyOn(rnProxyValuationDay, "heldProxyValuationDayYmd");
+    spy.mockReturnValueOnce("2026-11-25");
+    expect(liveDayAnchorYmd(id, new Date("2026-11-26T11:00:00Z"))).toBe("2026-11-24");
+    spy.mockReturnValueOnce("2026-11-26");
+    expect(liveDayAnchorYmd(id, new Date("2026-11-26T15:00:00Z"))).toBe("2026-11-25");
+    spy.mockRestore();
+  });
+});

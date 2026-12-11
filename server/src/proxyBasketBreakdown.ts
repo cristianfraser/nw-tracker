@@ -190,7 +190,7 @@ export function loadProxyBasketBreakdown(
   // The basket's day is its exchange's live day (`liveDayAnchor.ts`); month and year the calendar's.
   const anchors: Record<CardMetricsPeriod, string> = {
     ...periodAnchors(today),
-    day: liveDayAnchorYmdForMarket("nyse", now),
+    day: liveDayAnchorYmdForMarket("rn_proxy", now),
   };
   for (const period of PERIODS) {
     if (anchors[period] >= today) {
