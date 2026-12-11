@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { CardValueDayPl, DashboardCardGroupMetrics } from "./DashboardCardGroupMetrics";
 import { CompactEntityCard } from "./CompactEntityCard";
 import { PortfolioEntityCardsStrip } from "./PortfolioEntityCardsStrip";
@@ -95,14 +96,19 @@ const NO_LINKED_CARD_NAV_CHILDREN: NavTreeNodeDto[] = [];
 /**
  * Portfolio strip: compact parent (plus a summary card per spread hub), optional detailed group
  * children, and — on leaf buckets — one accounts summary table for the account leaves.
+ *
+ * Memoized: its page re-renders each time any of its queries answers (several times per price
+ * move), the strip only when its own payload, node or unit changes.
  */
-export function PortfolioNavEntityCardsStrip({
+export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCardsStrip({
   dash,
   parentNavNode,
   unit,
   animated = true,
   linkedCardNavChildren = NO_LINKED_CARD_NAV_CHILDREN,
 }: PortfolioNavEntityCardsStripProps) {
+  // Memoized, so its figures follow the number format and language through its own subscription.
+  useDisplayPreferences();
   const summaryHubs = useMemo(() => portfolioStripSummaryHubs(parentNavNode), [parentNavNode]);
   // Beside other summary cards the parent's is titled too (repeating the page title), so the
   // cards' rows line up.
@@ -241,4 +247,4 @@ export function PortfolioNavEntityCardsStrip({
       />
     </CardRevealScope>
   );
-}
+});

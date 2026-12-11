@@ -1,8 +1,8 @@
-import { useContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { FlowsPanel } from "../account/FlowsPanel";
 import {
   MONTHLY_PERF_DETAIL_PAGE_SIZE,
-  MonthlyPerfDetailTable,
+  MonthlyPerfDetailTable as PlainMonthlyPerfDetailTable,
 } from "../account/MonthlyPerfDetailTable";
 import { DailyPerfDetailTable } from "../account/DailyPerfDetailTable";
 import {
@@ -18,7 +18,8 @@ import { PageTitleRow } from "../layout/PageTitleRow";
 import { cn } from "../../cn";
 import { BelowFoldHiddenContext, type DashboardFold } from "../../dashboardFold";
 import { ChartEntranceGateContext } from "../charts/chartEntrance";
-import { PeriodReturnsWithBenchmark } from "../perf/PeriodReturnsTable";
+import { PeriodReturnsWithBenchmark as PlainPeriodReturnsWithBenchmark } from "../perf/PeriodReturnsTable";
+import { memoWithDisplayPreferences } from "../ui/memoWithDisplayPreferences";
 import { PlaceholderCardsStrip } from "../dashboard/PlaceholderCardsStrip";
 import { PortfolioNavEntityCardsStrip } from "../dashboard/PortfolioNavEntityCardsStrip";
 import type { ColdStripShape } from "../../coldPageShape";
@@ -159,6 +160,11 @@ export type GroupInfoGlanceLayout = {
   arrange: (parts: GroupInfoTableParts) => ReactNode;
 };
 
+// A page re-renders each time one of its queries answers (several times per price move); these
+// two lists are memoized and re-render only when their own inputs change.
+const PeriodReturnsWithBenchmark = memoWithDisplayPreferences(PlainPeriodReturnsWithBenchmark);
+const MonthlyPerfDetailTable = memoWithDisplayPreferences(PlainMonthlyPerfDetailTable);
+
 export function GroupInfoBase({
   title,
   portfolio,
@@ -238,7 +244,10 @@ export function GroupInfoBase({
   // row count, so the derived page snaps back to 1 without an effect (no stale-page fetch).
   const [monthlyPageState, setMonthlyPageState] = useState({ period: tablePeriod, page: 1 });
   const monthlyPage = monthlyPageState.period === tablePeriod ? monthlyPageState.page : 1;
-  const setMonthlyPage = (page: number) => setMonthlyPageState({ period: tablePeriod, page });
+  const setMonthlyPage = useCallback(
+    (page: number) => setMonthlyPageState({ period: tablePeriod, page }),
+    [tablePeriod]
+  );
   const serverMonthlyEnabled = tablesFetchEnabled && serverPaginatedMonthlyDetail && tablePeriod !== "day";
   // The page on screen: this unit's, or the one held across a unit / page / period change.
   const serverMonthly = useHeldGroupConsolidatedMonthlyPage("group.detalleMonthly", 
@@ -333,13 +342,25 @@ export function GroupInfoBase({
   // server sends none. With a rail (the dashboard) the list sits right under the allocation tile, in
   // one column with it (`ALLOCATION_STACK`, dashboardLayout.ts).
   const returnsGroupSlug = portfolio?.groupSlug ?? "";
+  const serverMonthlyPage = serverMonthly.data?.page ?? monthlyPage;
+  const serverMonthlyTotal = serverMonthly.data?.total ?? 0;
+  const serverMonthlyShown = serverPaginatedMonthlyDetail && !loading && serverMonthly.data != null;
+  const serverMonthlyLoading = serverMonthly.loading;
+  const monthlyServerPagination = useMemo(
+    () =>
+      serverMonthlyShown
+        ? { page: serverMonthlyPage, total: serverMonthlyTotal, onPageChange: setMonthlyPage, loading: serverMonthlyLoading }
+        : undefined,
+    [serverMonthlyShown, serverMonthlyPage, serverMonthlyTotal, setMonthlyPage, serverMonthlyLoading]
+  );
+  const returnsScope = useMemo(() => ({ portfolioGroup: returnsGroupSlug }), [returnsGroupSlug]);
   const returnsBody =
     tablesEnabled && shownPeriodReturns !== null ? (
       <>
         <PeriodReturnsWithBenchmark
           title={t("periodReturns.title")}
           data={shownPeriodReturns ?? null}
-          scope={{ portfolioGroup: returnsGroupSlug }}
+          scope={returnsScope}
           surfaceId={returnsGroupSlug ? `group.${returnsGroupSlug}.returns` : null}
           loading={shownPeriodReturns === undefined || periodReturnsHeld}
           compact={layout != null}
@@ -394,16 +415,7 @@ export function GroupInfoBase({
           isMortgageAccount={tableFlags.isMortgageAccount}
           showStockInflowsColumn={false}
           loading={monthlyLoading}
-          serverPagination={
-            serverPaginatedMonthlyDetail && !loading && serverMonthly.data != null
-              ? {
-                  page: serverMonthly.data?.page ?? monthlyPage,
-                  total: serverMonthly.data?.total ?? 0,
-                  onPageChange: setMonthlyPage,
-                  loading: serverMonthly.loading,
-                }
-              : undefined
-          }
+          serverPagination={monthlyServerPagination}
         />
       ) : (
         <p className="muted">{t("groupPage.monthlyDetailEmpty")}</p>

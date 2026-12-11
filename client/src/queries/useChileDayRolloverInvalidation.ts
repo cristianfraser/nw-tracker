@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { openLiveChartWindow } from "../liveChartCadence";
 import { useQueryClient } from "@tanstack/react-query";
 import { chileTodayYmd } from "../calendarMonth";
 
@@ -24,6 +25,7 @@ export function useChileDayRolloverInvalidation() {
       const now = chileTodayYmd();
       if (now === lastYmd) return;
       lastYmd = now;
+      openLiveChartWindow();
       void queryClient.invalidateQueries();
     };
     const intervalId = window.setInterval(check, CHECK_INTERVAL_MS);

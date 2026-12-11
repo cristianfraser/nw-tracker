@@ -47,6 +47,13 @@
   font-size: var(--font-size-card-meta-sm);
 }
 
+/* An item with its separator: one cell of the marquee. */
+.cell {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
 .sep {
   display: inline-block;
   width: 1px;

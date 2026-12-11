@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { noteServedClientBuild } from "../clientBuild";
+import { openLiveChartWindow } from "../liveChartCadence";
 import { queryReadsMovedPrice } from "../liveInputs";
 import { queryKeys } from "./keys";
 
@@ -41,6 +42,8 @@ export function useLiveQuotesStampInvalidation() {
     const previous = seen.current;
     seen.current = stamp;
     if (previous === undefined || stamp === previous || moves == null) return;
+    // Anything but a price move reaches the charts at once (`liveChartCadence.ts`).
+    if (moves.all || moves.data || moves.mode) openLiveChartWindow();
     void queryClient.invalidateQueries({
       predicate: (q) =>
         q.queryKey[0] !== queryKeys.liveQuotesStamp()[0] && queryReadsMovedPrice(q.state.data, moves),

@@ -100,6 +100,16 @@ export default function App() {
  * (e.g. decimal separator) re-renders it top-down, so plain format helpers
  * re-run everywhere without remounting anything (no loading flash, state kept).
  */
+/**
+ * Polls the live-quotes stamp and refetches what read a moved price. A component of its own that
+ * renders nothing: the stamp changes on every price move, and held by `AppTree` each change
+ * re-rendered the whole app before any refetched figure arrived.
+ */
+function LiveQuotesStampWatcher() {
+  useLiveQuotesStampInvalidation();
+  return null;
+}
+
 function AppTree() {
   useDisplayPreferences();
   // Tab title follows the page heading.
@@ -113,8 +123,6 @@ function AppTree() {
   useUsagePageTiming();
   // Refetch day-baked payloads right after Chile midnight instead of waiting out staleTime.
   useChileDayRolloverInvalidation();
-  // Refetch as soon as the server's caches carry new live prices.
-  useLiveQuotesStampInvalidation();
   // After a deploy, reload onto the new client build at the next navigation (or when hidden).
   useReloadOnNewClientBuild();
   // Import the lazy chunks (charts first, then the other pages) once the browser is idle.
@@ -129,6 +137,7 @@ function AppTree() {
 
   return (
     <div className="layout layout--with-sidebar">
+        <LiveQuotesStampWatcher />
         <MobileNavDrawer>
           <AppSidebar />
         </MobileNavDrawer>

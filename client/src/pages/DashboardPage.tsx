@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useContext } from "react";
+import { useEffect, useMemo, useContext, type ComponentProps } from "react";
+import { useStructuralValue } from "../useStructuralValue";
+import { useLiveChartValue } from "../liveChartCadence";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  MonthlyPerformanceComboChart,
-  ProportionalAreaChart,
-  LineChartPanel,
+  MonthlyPerformanceComboChart as LazyMonthlyPerformanceComboChart,
+  ProportionalAreaChart as LazyProportionalAreaChart,
+  LineChartPanel as LazyLineChartPanel,
 } from "../components/charts/lazyCharts";
+import { memoWithDisplayPreferences } from "../components/ui/memoWithDisplayPreferences";
 import { NavAccountsTree } from "../components/nav/NavAccountsTree";
 import { UpcomingPaymentsPanel } from "../components/dashboard/UpcomingPaymentsPanel";
 import { GroupInfoBase } from "../components/group/GroupInfoBase";
@@ -44,7 +47,7 @@ import {
   useSurfacePercentMode,
   useSurfacePrefs,
 } from "../surfaceDisplayPrefs";
-import { ValueMapPanel, valueMapView } from "../components/charts/ValueMapPanel";
+import { ValueMapPanel as PlainValueMapPanel, valueMapView } from "../components/charts/ValueMapPanel";
 import { SurfaceControls } from "../components/ui/SurfaceControls";
 import { DashboardFlowsChart, DashboardFlowsPeriods } from "../components/dashboard/DashboardFlowsSummary";
 import { PageGridTile } from "../components/layout/PageGridTile";
@@ -99,6 +102,19 @@ const COMBINED_PERF_YEARLY = {
 
 /** On the demo's About preview the net-worth lines draw in slowly the first time (a direct load does not). */
 const NET_WORTH_ABOUT_ENTRANCE_MS = 3000;
+
+// The dashboard page re-renders each time one of its queries answers (several times per price
+// move); its chart tiles are memoized and re-render only when their own inputs change.
+const LineChartPanel = memoWithDisplayPreferences(LazyLineChartPanel);
+const MonthlyPerformanceComboChart = memoWithDisplayPreferences(LazyMonthlyPerformanceComboChart);
+const ValueMapPanel = memoWithDisplayPreferences(PlainValueMapPanel);
+const ProportionalAreaChart = memoWithDisplayPreferences(LazyProportionalAreaChart);
+function allocationLineColor(line: { dataKey: string; color_rgb?: string | null }): string {
+  return allocationBucketColor(line.dataKey, line.color_rgb);
+}
+type PerfComboProps = ComponentProps<typeof LazyMonthlyPerformanceComboChart>;
+const OVERVIEW_COLOR_PLAN = { kind: "dashboard-overview" } as const;
+const MONTH_YEAR_PERIOD_OPTIONS = ["month", "year"] as const;
 
 export function DashboardPage() {
   const inAboutPreview = useDashboardAboutPreview();
@@ -296,7 +312,7 @@ export function DashboardPage() {
     return netWorthTableAccountsFromDash(rows);
   }, [content, navShell?.dashAccounts]);
 
-  const accountsTreeRoot = useMemo(
+  const builtAccountsTreeRoot = useMemo(
     () =>
       netWorthNav && sidebarNav
         ? enrichNavTreeWithAllAccounts(
@@ -306,66 +322,50 @@ export function DashboardPage() {
         : null,
     [netWorthNav, sidebarNav, shapeAccounts, navShell?.accounts]
   );
-
-  if (err) {
-    return (
-      <main>
-        <p className="error">{err}</p>
-      </main>
-    );
-  }
-
-  // The blocks are always on hand (placeholder, held or real bundle); the nav only counts once
-  // it has answered.
-  if ((!netWorthNav && navSettled) || !overviewBlock) {
-    return (
-      <main>
-        <p className="muted">{t("common.loadFailed")}</p>
-      </main>
-    );
-  }
-
-  // Composition chart: shares served with the bundle (monthly) or from
-  // the overview-daily payload (none while it is pending: the pending frame); overview line
-  // dataKey `cash` maps to the cash_eqs bucket color.
-  const allocationBlock = allocationIsDaily
-    ? allocationDailyPending
-      ? null
-      : (allocationDailyData?.allocation_proportional ?? null)
-    : (ts.allocation_proportional ?? null);
+  // The accounts refetch on every price move; the tree reads only their names and places, so an
+  // equal tree stays the same object and the memoized tree below does not render.
+  const accountsTreeRoot = useStructuralValue(builtAccountsTreeRoot);
 
   // The P/L + deposits combo keeps its `home.combos` control (period + range).
   const combosXAxis = combosIsYearly ? ("year" as const) : ("month" as const);
-  const combosControls = (
-    <SurfaceControls
-      period={combosPeriod}
-      onPeriodChange={combosPrefs.setPeriod}
-      periodOptions={["month", "year"]}
-      range={combosRange}
-      rangeOptions={LONG_RANGE_OPTIONS}
-      onRangeChange={combosPrefs.setRange}
-    />
+  const combosControls = useMemo(
+    () => (
+      <SurfaceControls
+        period={combosPeriod}
+        onPeriodChange={combosPrefs.setPeriod}
+        periodOptions={MONTH_YEAR_PERIOD_OPTIONS}
+        range={combosRange}
+        rangeOptions={LONG_RANGE_OPTIONS}
+        onRangeChange={combosPrefs.setRange}
+      />
+    ),
+    [combosPeriod, combosRange, combosPrefs.setPeriod, combosPrefs.setRange]
   );
-  const perfControls = (
-    <span className="surface-controls">
-      <label className="surface-controls__label">
-        <input
-          type="checkbox"
-          checked={perfArea.area === "total"}
-          onChange={(e) => perfArea.setArea(e.target.checked ? "total" : "ytd")}
-        />
-        {t("dashboard.sections.areaTotalToggle")}
-      </label>
-      <label className="surface-controls__label">
-        <input
-          type="checkbox"
-          checked={perfPercent.percent}
-          onChange={(e) => perfPercent.setPercent(e.target.checked)}
-        />
-        {t("dashboard.sections.percentToggle")}
-      </label>
-      {combosControls}
-    </span>
+  const { area: perfAreaMode, setArea: setPerfArea } = perfArea;
+  const { percent: perfPct, setPercent: setPerfPct } = perfPercent;
+  const perfControls = useMemo(
+    () => (
+      <span className="surface-controls">
+        <label className="surface-controls__label">
+          <input
+            type="checkbox"
+            checked={perfAreaMode === "total"}
+            onChange={(e) => setPerfArea(e.target.checked ? "total" : "ytd")}
+          />
+          {t("dashboard.sections.areaTotalToggle")}
+        </label>
+        <label className="surface-controls__label">
+          <input
+            type="checkbox"
+            checked={perfPct}
+            onChange={(e) => setPerfPct(e.target.checked)}
+          />
+          {t("dashboard.sections.percentToggle")}
+        </label>
+        {combosControls}
+      </span>
+    ),
+    [perfAreaMode, setPerfArea, perfPct, setPerfPct, combosControls, t]
   );
 
   // The «%» view: the same granularity, the server's return fields in place of the money ones.
@@ -385,6 +385,169 @@ export function DashboardPage() {
     ? t("dashboard.percentMode.combinedYearly")
     : t("dashboard.percentMode.combinedMonthly");
 
+  // The combo's series, kept across renders: the chart is memoized and compares them by identity.
+  const perfBarSeries = useMemo(
+    (): PerfComboProps["barSeries"] =>
+      perfPctView ? [
+        // Each class's own return, side by side (no stack).
+        { dataKey: "pct_retirement", name: pctRetirementName, color: retirementColor },
+        { dataKey: "pct_brokerage", name: pctBrokerageName, color: brokerageColor },
+      ] : [
+        {
+          dataKey: "delta_retirement",
+          name: isYearly
+            ? t("dashboard.sections.deltaRetirementYearly")
+            : t("dashboard.sections.deltaRetirementMonthly"),
+          color: retirementColor,
+          stackId: "pl",
+        },
+        {
+          dataKey: "delta_brokerage",
+          name: isYearly
+            ? t("dashboard.sections.deltaBrokerageYearly")
+            : t("dashboard.sections.deltaBrokerageMonthly"),
+          color: brokerageColor,
+          stackId: "pl",
+        },
+      ],
+    [perfPctView, isYearly, pctRetirementName, pctBrokerageName, retirementColor, brokerageColor, t]
+  );
+  const perfLineSeries = useMemo(
+    (): PerfComboProps["lineSeries"] =>
+      perfPctView ? [
+        ...(perfArea.area === "total"
+          ? [
+              {
+                dataKey: "accumulated_pct",
+                name: t("dashboard.percentMode.accumulated"),
+                stroke: "#e2e8f0",
+                strokeWidth: 2,
+                strokeDasharray: "",
+              },
+            ]
+          : []),
+        { dataKey: "pct_combined", name: pctCombinedName, stroke: "#38bdf8" },
+      ] : [
+        ...(perfArea.area === "total"
+          ? [
+              {
+                dataKey: "accumulated_earnings",
+                name: t("dashboard.sections.accumulatedEarnings"),
+                stroke: "#e2e8f0",
+                strokeWidth: 2,
+                strokeDasharray: "",
+              },
+            ]
+          : []),
+        {
+          dataKey: "delta_combined",
+          name: isYearly ? t("dashboard.combinedAnnualDelta") : t("dashboard.combinedMonthlyDelta"),
+          stroke: "#38bdf8",
+        },
+      ],
+    [perfPctView, isYearly, perfArea.area, pctCombinedName, t]
+  );
+  // The net-worth chart's block and controls, kept across renders for the same reason. Until a
+  // real bundle is on hand (live or held), every period shows the pending frame (title, controls,
+  // legend), never the placeholder's zero lines: those only flashed before the draw-in.
+  const netWorthChartBlock = useMemo((): TimeseriesBlock | null => {
+    if (!overviewBlock) return null;
+    if (overviewIsDaily) return dailyOverviewBlock ?? { lines: overviewBlock.lines, points: [] };
+    return content ? overviewBlock : { lines: overviewBlock.lines, points: [] };
+  }, [overviewBlock, overviewIsDaily, dailyOverviewBlock, content]);
+  // What the net-worth chart reads together, on the charts' slow clock under live prices
+  // (`liveChartCadence.ts`): a new all-time high must not move its marker off a held line.
+  const netWorthAth = overviewIsDaily
+    ? dailyOverviewBlock
+      ? (overviewDailyData?.ath ?? null)
+      : null
+    : overviewPrefs.period === "year"
+      ? (ts?.overview?.ath?.year ?? null)
+      : (ts?.overview?.ath?.month ?? null);
+  const netWorthUnit = overviewIsDaily ? (overviewDailyData?.unit ?? ts?.unit) : ts?.unit;
+  const netWorthChartLive = useMemo(
+    () => ({ block: netWorthChartBlock, unit: netWorthUnit, ath: netWorthAth }),
+    [netWorthChartBlock, netWorthUnit, netWorthAth]
+  );
+  const netWorthChart = useLiveChartValue(
+    netWorthChartLive,
+    `${overviewPrefs.period}|${overviewRange}|${netWorthUnit}|${netWorthChartBlock?.points.length ? "points" : "empty"}`,
+    !valuationChartsLoading
+  );
+  const perfChartUnit = inversionesPerf?.unit ?? ts?.unit;
+  const perfChartLive = useMemo(() => ({ points: perfChartPoints, unit: perfChartUnit }), [perfChartPoints, perfChartUnit]);
+  const perfChart = useLiveChartValue(
+    perfChartLive,
+    `${perfPctView}|${isYearly}|${combosRange}|${perfChartUnit}|${perfChartPoints.length ? "points" : "empty"}`,
+    !combosLoading
+  );
+  const valueMapChart = useLiveChartValue(valueMap, `${valueMap.unit}|${valueMap.root ? "root" : "empty"}`, !contentLoading);
+  const allocationBlockNow = allocationIsDaily
+    ? allocationDailyPending
+      ? null
+      : (allocationDailyData?.allocation_proportional ?? null)
+    : (ts?.allocation_proportional ?? null);
+  // On the charts' slow clock under live prices (`liveChartCadence.ts`).
+  const allocationBlock = useLiveChartValue(
+    allocationBlockNow,
+    `${allocationPrefs.period}|${allocationPrefs.range}|${allocationBlockNow ? "block" : "empty"}`,
+    !allocationLoading
+  );
+
+  const allocationControls = useMemo(
+    () => (
+      <SurfaceControls
+        view={compositionView.view}
+        onViewChange={compositionView.setView}
+        period={allocationPrefs.period}
+        onPeriodChange={allocationPrefs.setPeriod}
+        range={allocationPrefs.range}
+        onRangeChange={allocationPrefs.setRange}
+      />
+    ),
+    [
+      compositionView.view,
+      compositionView.setView,
+      allocationPrefs.period,
+      allocationPrefs.setPeriod,
+      allocationPrefs.range,
+      allocationPrefs.setRange,
+    ]
+  );
+  const overviewControls = useMemo(
+    () => (
+      <SurfaceControls
+        period={overviewPrefs.period}
+        onPeriodChange={overviewPrefs.setPeriod}
+        range={overviewRange}
+        onRangeChange={overviewPrefs.setRange}
+        rangeOptions={LONG_RANGE_OPTIONS}
+      />
+    ),
+    [overviewPrefs.period, overviewPrefs.setPeriod, overviewPrefs.setRange, overviewRange]
+  );
+
+  if (err) {
+    return (
+      <main>
+        <p className="error">{err}</p>
+      </main>
+    );
+  }
+
+  // The blocks are always on hand (placeholder, held or real bundle); the nav only counts once
+  // it has answered.
+  if ((!netWorthNav && navSettled) || !overviewBlock || !netWorthChartBlock) {
+    return (
+      <main>
+        <p className="muted">{t("common.loadFailed")}</p>
+      </main>
+    );
+  }
+
+  // Composition chart: shares served with the bundle (monthly) or from
+  // the overview-daily payload (none while it is pending: the pending frame); overview line
+  // dataKey `cash` maps to the cash_eqs bucket color.
   const dashboardCharts = (
     <>
       <PageGridTile
@@ -393,43 +556,18 @@ export function DashboardPage() {
       >
         <LineChartPanel
           title={t("dashboard.sections.overviewTitle")}
-          block={
-            // Until a real bundle is on hand (live or held), every period shows the pending frame
-            // (title, controls, legend), never the placeholder's zero lines: those only flashed
-            // before the draw-in.
-            overviewIsDaily
-              ? (dailyOverviewBlock ?? { lines: overviewBlock.lines, points: [] })
-              : content
-                ? overviewBlock
-                : { lines: overviewBlock.lines, points: [] }
-          }
-          displayUnit={overviewIsDaily ? (overviewDailyData?.unit ?? ts.unit) : ts.unit}
+          block={netWorthChart.block ?? netWorthChartBlock}
+          displayUnit={netWorthChart.unit ?? ts.unit}
           thickKey="total_nw"
           includeAccumulatedLines={false}
-          colorPlan={{ kind: "dashboard-overview" }}
+          colorPlan={OVERVIEW_COLOR_PLAN}
           entranceMs={inAboutPreview ? NET_WORTH_ABOUT_ENTRANCE_MS : undefined}
           xAxisGranularity={
             overviewIsDaily ? "day" : overviewPrefs.period === "year" ? "year" : "month"
           }
           timeRange={overviewRange}
-          athMarker={
-            overviewIsDaily
-              ? dailyOverviewBlock
-                ? (overviewDailyData?.ath ?? null)
-                : null
-              : overviewPrefs.period === "year"
-                ? (ts.overview?.ath?.year ?? null)
-                : (ts.overview?.ath?.month ?? null)
-          }
-          controls={
-            <SurfaceControls
-              period={overviewPrefs.period}
-              onPeriodChange={overviewPrefs.setPeriod}
-              range={overviewRange}
-              onRangeChange={overviewPrefs.setRange}
-              rangeOptions={LONG_RANGE_OPTIONS}
-            />
-          }
+          athMarker={netWorthChart.ath}
+          controls={overviewControls}
           loading={valuationChartsLoading}
         />
       </PageGridTile>
@@ -454,34 +592,13 @@ export function DashboardPage() {
               title={
                 isYearly ? t("dashboard.sections.perfChartTitleYearly") : t("dashboard.sections.perfChartTitleMonthly")
               }
-              points={perfChartPoints}
-              displayUnit={inversionesPerf?.unit ?? ts.unit}
+              points={perfChart.points}
+              displayUnit={perfChart.unit ?? ts.unit}
               valueFormat={perfPctView ? "percent" : "money"}
               xAxisGranularity={combosXAxis}
               timeRange={combosRange}
               controls={perfControls}
-              barSeries={perfPctView ? [
-                // Each class's own return, side by side (no stack).
-                { dataKey: "pct_retirement", name: pctRetirementName, color: retirementColor },
-                { dataKey: "pct_brokerage", name: pctBrokerageName, color: brokerageColor },
-              ] : [
-                {
-                  dataKey: "delta_retirement",
-                  name: isYearly
-                    ? t("dashboard.sections.deltaRetirementYearly")
-                    : t("dashboard.sections.deltaRetirementMonthly"),
-                  color: retirementColor,
-                  stackId: "pl",
-                },
-                {
-                  dataKey: "delta_brokerage",
-                  name: isYearly
-                    ? t("dashboard.sections.deltaBrokerageYearly")
-                    : t("dashboard.sections.deltaBrokerageMonthly"),
-                  color: brokerageColor,
-                  stackId: "pl",
-                },
-              ]}
+              barSeries={perfBarSeries}
               // The YTD area always shows; the «Total» toggle adds the all-time P/L as a line.
               areaKey={perfPctView ? "ytd_pct" : "ytd_combined"}
               areaName={
@@ -490,37 +607,7 @@ export function DashboardPage() {
               areaFill="rgba(148, 163, 184, 0.22)"
               areaStroke="#64748b"
               alternateYearAreaStripes
-              lineSeries={perfPctView ? [
-                ...(perfArea.area === "total"
-                  ? [
-                      {
-                        dataKey: "accumulated_pct",
-                        name: t("dashboard.percentMode.accumulated"),
-                        stroke: "#e2e8f0",
-                        strokeWidth: 2,
-                        strokeDasharray: "",
-                      },
-                    ]
-                  : []),
-                { dataKey: "pct_combined", name: pctCombinedName, stroke: "#38bdf8" },
-              ] : [
-                ...(perfArea.area === "total"
-                  ? [
-                      {
-                        dataKey: "accumulated_earnings",
-                        name: t("dashboard.sections.accumulatedEarnings"),
-                        stroke: "#e2e8f0",
-                        strokeWidth: 2,
-                        strokeDasharray: "",
-                      },
-                    ]
-                  : []),
-                {
-                  dataKey: "delta_combined",
-                  name: isYearly ? t("dashboard.combinedAnnualDelta") : t("dashboard.combinedMonthlyDelta"),
-                  stroke: "#38bdf8",
-                },
-              ]}
+              lineSeries={perfLineSeries}
               loading={combosLoading}
             />
           </PageGridTile>
@@ -538,9 +625,9 @@ export function DashboardPage() {
           surfaceId="home.map"
           view={compositionView.view}
           onViewChange={compositionView.setView}
-          root={valueMap.root}
-          bounds={valueMap.bounds}
-          unit={valueMap.unit}
+          root={valueMapChart.root}
+          bounds={valueMapChart.bounds}
+          unit={valueMapChart.unit}
           loading={contentLoading}
         />
       ) : (
@@ -555,17 +642,8 @@ export function DashboardPage() {
                 : "month"
           }
           timeRange={allocationPrefs.range}
-          controls={
-            <SurfaceControls
-              view={compositionView.view}
-              onViewChange={compositionView.setView}
-              period={allocationPrefs.period}
-              onPeriodChange={allocationPrefs.setPeriod}
-              range={allocationPrefs.range}
-              onRangeChange={allocationPrefs.setRange}
-            />
-          }
-          colorFor={(line) => allocationBucketColor(line.dataKey, line.color_rgb)}
+          controls={allocationControls}
+          colorFor={allocationLineColor}
           loading={allocationLoading}
         />
       )}

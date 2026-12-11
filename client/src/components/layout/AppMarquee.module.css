@@ -1,18 +1,56 @@
-.root,
-.root :global(.rfm-marquee),
-.root :global(.rfm-initial-child-container),
-.root :global(.rfm-child),
-.root :global(.rfm-overlay) {
-  background: transparent !important;
-}
-
+/* The strip: clips the copies, and keeps its layout and paint to itself. */
 .root {
+  position: relative;
   height: var(--market-ticker-height);
+  overflow: hidden;
+  contain: layout paint;
 }
 
-.root :global(.rfm-marquee),
-.root :global(.rfm-initial-child-container),
-.root :global(.rfm-child) {
+/* A copy sits at its own x (set by the conveyor); its children are the cells that move. */
+.copy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
   align-items: center;
-  height: var(--market-ticker-height);
+  width: max-content;
+  height: 100%;
+  white-space: nowrap;
+}
+
+/* A cell's lead-in: an empty box ahead of it, so the browser counts the cell as showing, and
+   draws it, before its first pixel enters the strip (Firefox prepares an animated element only
+   once it touches the visible area). */
+.copy > * {
+  position: relative;
+}
+
+.copy > *::before {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  width: min(20rem, 20vw);
+  pointer-events: none;
+  content: "";
+}
+
+/* A figure with a locked width (the conveyor sets it): its content starts at its left edge and
+   overflows to the right when it grows. */
+.slot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+
+/* Reduced motion: the content stands still and scrolls by hand. */
+.still {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.still .copy {
+  position: static;
 }

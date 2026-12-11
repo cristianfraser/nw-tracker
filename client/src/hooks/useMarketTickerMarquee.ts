@@ -3,6 +3,7 @@ import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { currencyFormatInfo, formatGroupedDecimal, formatGroupedDecimalTrimmed } from "../format";
 import { useTranslation } from "../i18n";
 import { useHeldMarketTicker } from "../queries/hooks";
+import { useStructuralValue } from "../useStructuralValue";
 import type { MarketDisplaySeriesRow, MarketTickerResponse } from "../types";
 import { offHoursPriceOf, type OffHoursPrice } from "../components/offHours/OffHoursMark";
 
@@ -211,10 +212,13 @@ export function useMarketTickerMarquee(): { items: TickerMarqueeItem[]; loading:
     }),
     [t]
   );
-  const items = useMemo(
+  const built = useMemo(
     () => (payload ? buildItems(payload, labels) : []),
     [payload, labels, decimalSeparator]
   );
+  // A refetch hands a new payload even when no figure moved: equal items keep their objects, so
+  // the strip re-renders only what changed.
+  const items = useStructuralValue(built);
 
   // Loading = nothing yet (first load) or the other unit's strip held while this unit's loads.
   return { items, loading: ticker.loading };

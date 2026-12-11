@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { NavTreeNodeDto } from "../../types";
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
@@ -261,7 +261,8 @@ export type NavAccountsTreeProps = {
  * places their name. The root and groups of groups start open, groups holding accounts closed; the
  * viewer's choices are kept per tree root.
  */
-export function NavAccountsTree({
+/** Memoized: it shows names and links only, so a page re-rendered by a price move leaves it alone. */
+export const NavAccountsTree = memo(function NavAccountsTree({
   root,
   titleI18nKey,
   emptyI18nKey = "groupPage.accountsTreeEmpty",
@@ -347,4 +348,4 @@ export function NavAccountsTree({
       )}
     </>
   );
-}
+});

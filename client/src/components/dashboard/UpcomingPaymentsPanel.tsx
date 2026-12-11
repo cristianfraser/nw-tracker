@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type HTMLAttributes, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type HTMLAttributes, type RefObject } from "react";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
@@ -346,8 +346,10 @@ function NoteLine({ item, month, unit, rowHover }: { item: UpcomingNoteDto; mont
  * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
  * `data` is the bundle's block as the page shows it (held across a unit switch or a remount, dimmed,
  * in its own unit);
+ *
+ * Memoized (it follows the display preferences itself): the page's other queries do not re-render it.
  */
-export function UpcomingPaymentsPanel({
+export const UpcomingPaymentsPanel = memo(function UpcomingPaymentsPanel({
   data: shown,
   loading: shownLoading,
   error,
@@ -376,7 +378,7 @@ export function UpcomingPaymentsPanel({
   return (
     <UpcomingTile data={data} allMonths={allMonths} unit={unit} loading={loading} />
   );
-}
+});
 
 /** The tile's body once there is no error: the ruler over the month lists, sharing one hover. */
 function UpcomingTile({

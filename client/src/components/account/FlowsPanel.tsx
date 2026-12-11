@@ -1,5 +1,5 @@
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
-import { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { parseFlowsAmountFilter } from "../../flowsAmountFilter";
 import { useTranslation } from "../../i18n";
@@ -192,9 +192,10 @@ function AccountFlowsPanel({
   );
 }
 
-export function FlowsPanel(props: FlowsPanelProps) {
+/** Memoized (its two panels follow the display preferences themselves): a page's other queries do not re-render the list. */
+export const FlowsPanel = memo(function FlowsPanel(props: FlowsPanelProps) {
   if (props.kind === "group") {
     return <GroupFlowsPanel {...props} />;
   }
   return <AccountFlowsPanel {...props} />;
-}
+});

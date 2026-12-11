@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
@@ -181,7 +181,8 @@ function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey:
  * once only 5 are left below what is in view, with room reserved under the rows while they load;
  * then it ends on a link to the Expenses page.
  */
-export function LatestMovementsTable() {
+/** Memoized: the dashboard page re-renders on every price move, this tile only on its own data. */
+export const LatestMovementsTable = memo(function LatestMovementsTable() {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
   const [limit, setLimit] = useState(LATEST_MOVEMENTS_FIRST);
@@ -271,4 +272,4 @@ export function LatestMovementsTable() {
       )}
     </PageGridTile>
   );
-}
+});

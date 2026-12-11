@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "../../cn";
 import { useStructuralValue } from "../../useStructuralValue";
+import { useLiveChartValue } from "../../liveChartCadence";
 import { HeadingLink } from "../ui/HeadingLink";
-import { FlowsOverviewChart } from "../charts/lazyCharts";
+import { FlowsOverviewChart as LazyFlowsOverviewChart } from "../charts/lazyCharts";
+import { memoWithDisplayPreferences } from "../ui/memoWithDisplayPreferences";
 import { flowsOverviewChartPoint } from "../charts/flowsIncomeLine";
 import { PageGridTile } from "../layout/PageGridTile";
 import { dashboardTileSmallSpan, dashboardTileWideSpan } from "../../dashboardLayout";
@@ -12,6 +14,7 @@ import { loadableClass } from "../ui/Loadable";
 import { formatFlowMoney } from "../../flowsDisplay";
 import { currencyFormatInfo, minAdaptiveUsdFractionDigits } from "../../format";
 import { rollupFlowsOverviewRowsByYear, ZERO_FLOWS_OVERVIEW_TOTALS } from "../../flowsOverviewRows";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { useHeldFlowsOverview } from "../../queries/hooks";
 import type { DisplayUnit } from "../../queries/keys";
@@ -99,7 +102,10 @@ const SUMMARY_LINES: readonly SummaryLine[] = [
  * big-desktop rail can hold it apart from the chart (`DashboardFlowsChart`). Both halves read the
  * same react-query entry (the month payload, no `days`).
  */
-export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUnit }) {
+/** Memoized: the dashboard page re-renders on every price move, this tile only on its own data. */
+export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUnit }) {
+  // Memoized, so it follows the number format and language through its own subscription.
+  useDisplayPreferences();
   const { t } = useTranslation();
   const { installmentMode } = useCcInstallmentGastosMode();
   // Held across a unit or mode switch (dimmed, in its own unit).
@@ -174,13 +180,18 @@ export function DashboardFlowsPeriods({ displayUnit }: { displayUnit: DisplayUni
       ) : null}
     </PageGridTile>
   );
-}
+});
 
 /**
  * The /flows overview chart on the home dashboard, with its own Período / Rango
  * (`dashboard.flows`). The client only picks rows, clips them to the Rango and rolls years up.
  */
-export function DashboardFlowsChart({
+/** Memoized: the dashboard page re-renders on every price move, this tile only on its own data. */
+// The chart re-renders only when what it draws changes; this tile re-renders on every flows refetch.
+const FlowsOverviewChart = memoWithDisplayPreferences(LazyFlowsOverviewChart);
+const FLOWS_CHART_PERIODS = ["month", "year"] as const;
+
+export const DashboardFlowsChart = memo(function DashboardFlowsChart({
   displayUnit,
   alone = false,
 }: {
@@ -188,6 +199,8 @@ export function DashboardFlowsChart({
   /** No partner beside it (the Δ by class chart is not shown): the chart takes the whole row. */
   alone?: boolean;
 }) {
+  // Memoized, so it follows the number format and language through its own subscription.
+  useDisplayPreferences();
   const { t } = useTranslation();
   const prefs = useSurfacePrefs("dashboard.flows", "month", "1y");
   // Month and year only: a saved «day» (from when the chart offered it) reads as month.
@@ -211,6 +224,28 @@ export function DashboardFlowsChart({
     return rows.map(flowsOverviewChartPoint);
   }, [data, granularity, range]);
   const chartPoints = useStructuralValue(builtChartPoints);
+  // On the charts' slow clock under live prices (`liveChartCadence.ts`).
+  const chartUnit = data?.unit ?? displayUnit;
+  const chartLive = useMemo(() => ({ points: chartPoints, unit: chartUnit }), [chartPoints, chartUnit]);
+  const chart = useLiveChartValue(
+    chartLive,
+    `${granularity}|${range}|${chartUnit}|${chartPoints.length ? "points" : "empty"}`,
+    !loading
+  );
+
+  const controls = useMemo(
+    () => (
+      <SurfaceControls
+        period={granularity}
+        onPeriodChange={prefs.setPeriod}
+        periodOptions={FLOWS_CHART_PERIODS}
+        range={range}
+        rangeOptions={LONG_RANGE_OPTIONS}
+        onRangeChange={prefs.setRange}
+      />
+    ),
+    [granularity, range, prefs.setPeriod, prefs.setRange]
+  );
 
   return (
     <PageGridTile
@@ -224,22 +259,13 @@ export function DashboardFlowsChart({
       ) : (
       <FlowsOverviewChart
         title={t("flows.overview.chartTitle")}
-        controls={
-          <SurfaceControls
-            period={granularity}
-            onPeriodChange={prefs.setPeriod}
-            periodOptions={["month", "year"]}
-            range={range}
-            rangeOptions={LONG_RANGE_OPTIONS}
-            onRangeChange={prefs.setRange}
-          />
-        }
-        points={chartPoints}
+        controls={controls}
+        points={chart.points}
         xAxisGranularity={granularity}
-        displayUnit={data?.unit ?? displayUnit}
+        displayUnit={chart.unit}
         loading={loading}
       />
       )}
     </PageGridTile>
   );
-}
+});
