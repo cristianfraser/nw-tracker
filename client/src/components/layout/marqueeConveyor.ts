@@ -309,6 +309,8 @@ export class MarqueeConveyor {
 
   /** Copies that left the strip go back on at the right end, with their true widths. */
   private recycle = (): void => {
+    // Also called directly (the tab coming back): a pending timer would fire a second time.
+    if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
     this.recycleTimer = null;
     if (this.destroyed) return;
     const travelled = this.travelledPx();
