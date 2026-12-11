@@ -4,6 +4,7 @@ import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import { clearAggregationCache, publishLiveInputChange } from "./cacheRegistry.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
+import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { dayMarketOf, liveDayAnchorYmd, liveDayConversionYmd } from "./liveDayAnchor.js";
@@ -149,6 +150,16 @@ describe("the live day of a NYSE account", () => {
     }
     expect(shares).toBeGreaterThan(0);
   });
+
+  it("before the open, the home bundle builds in every unit: headline, buckets, value map and rows agree to the coin", async () => {
+    vi.setSystemTime(ny(sessionN, 8, 0));
+    for (const unit of UNITS) {
+      clearAggregationCache();
+      // apportionToCoin / settleMapToCoins throw when a total and its parts were valued on two rate days.
+      const bundle = await buildDashboardPageBundle(unit);
+      expect(bundle.dash.accounts.length, unit).toBeGreaterThan(0);
+    }
+  }, 30_000);
 
   it("before the opens, every account's today value reads the same in every unit whichever path converts it", () => {
     // 08:00 Chile: before the Bolsa's open and New York's.
