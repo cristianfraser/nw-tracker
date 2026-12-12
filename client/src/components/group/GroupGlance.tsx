@@ -1,4 +1,5 @@
-import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { readPref, writePref } from "../../usePersistedPref";
 import { ChevronIcon } from "../ui/ChevronIcon";
 import { ColorMarker } from "../ui/ColorMarker";
@@ -207,6 +208,17 @@ function parseSparkMode(raw: string | null): SparkMode {
 /** What the sparklines draw: the chained return on the shared scale, or the row's balance. */
 type SparkView = { mode: "perf"; zeroY: number } | { mode: "balance" };
 
+function sameSparkView(a: SparkView, b: SparkView): boolean {
+  return a.mode === b.mode && (a.mode !== "perf" || (b.mode === "perf" && a.zeroY === b.zeroY));
+}
+
+type RowCaret = { open: boolean; onToggle: () => void };
+
+/** A caret is rebuilt on every render; only its state matters (`onToggle` reads the latest choices). */
+function sameCaret(a: RowCaret | undefined, b: RowCaret | undefined): boolean {
+  return (a == null) === (b == null) && a?.open === b?.open;
+}
+
 const GLANCE_OPEN_LS_PREFIX = "nw-tracker.groupGlance.open.";
 
 /** Tolerant parse of the stored choices (a per-viewer convenience): anything else is no choice. */
@@ -231,17 +243,19 @@ function parseOpenChoices(raw: string | null): Record<string, boolean> {
  * One line of a cash group's table: dot + name | one-year balance line | balance in the currency
  * the accounts hold | value in the unit | weight | month change | year change.
  */
-function CashGlanceRow({
-  row,
-  color,
-  variant,
-  caret,
-}: {
+type CashGlanceRowProps = {
   row: GroupGlanceRowDto;
   color: string;
   variant: "total" | "child" | "member";
-  caret?: { open: boolean; onToggle: () => void };
-}) {
+  caret?: RowCaret;
+};
+
+/**
+ * Memoized: a live price move gives the table a new glance whose unchanged rows keep their objects
+ * (react-query's structural sharing), so only the rows it changes render again.
+ */
+const CashGlanceRow = memo(function CashGlanceRow({ row, color, variant, caret }: CashGlanceRowProps) {
+  useDisplayPreferences();
   const { t } = useTranslation();
   const label = useRowLabel()(row);
   const sold = !row.held && variant !== "total";
@@ -306,7 +320,9 @@ function CashGlanceRow({
       </span>
     </div>
   );
-}
+},
+(a: CashGlanceRowProps, b: CashGlanceRowProps) =>
+  a.row === b.row && a.color === b.color && a.variant === b.variant && sameCaret(a.caret, b.caret));
 
 /** The unit price's display-unit figure is shown (in «hoy») unless the native one, under the name, says the same. */
 function unitPriceDiffersFromNative(price: GroupGlanceUnitPriceDto): boolean {
@@ -420,21 +436,18 @@ function PeriodCell({
  * año | total — each period its %, P/L and aportes stacked. A member row is indented by its `depth`
  * under the page's rows. A liquidated row has no page: a click on its name opens it, like its caret.
  */
-function GlanceRow({
-  row,
-  color,
-  variant,
-  depth = 1,
-  sparkView,
-  caret,
-}: {
+type GlanceRowProps = {
   row: GroupGlanceRowDto;
   color: string;
   variant: "total" | "child" | "member";
   depth?: number;
   sparkView: SparkView;
-  caret?: { open: boolean; onToggle: () => void };
-}) {
+  caret?: RowCaret;
+};
+
+/** Memoized like {@link CashGlanceRow}: a price move renders only the rows it changes. */
+const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, sparkView, caret }: GlanceRowProps) {
+  useDisplayPreferences();
   const { t } = useTranslation();
   const label = useRowLabel()(row);
   const sold = !row.held && variant !== "total";
@@ -531,7 +544,14 @@ function GlanceRow({
       />
     </div>
   );
-}
+},
+(a: GlanceRowProps, b: GlanceRowProps) =>
+  a.row === b.row &&
+  a.color === b.color &&
+  a.variant === b.variant &&
+  a.depth === b.depth &&
+  sameSparkView(a.sparkView, b.sparkView) &&
+  sameCaret(a.caret, b.caret));
 
 /**
  * A period in which a row had neither P/L nor aportes: a sold row shows it as one «—», so a row
@@ -733,11 +753,19 @@ export function GroupGlanceTable({
   }));
   // Another page (or the slug arriving after the pending frame) reads its own stored choices.
   const openChoices = choices.key === storageKey ? choices.open : parseOpenChoices(readPref(storageKey));
-  const toggle = (key: string, current: boolean) => {
-    const next = { ...openChoices, [key]: !current };
-    setChoices({ key: storageKey, open: next });
-    if (glance) writePref(storageKey, JSON.stringify(next));
-  };
+  // Reads the latest choices: a memoized row keeps the caret of the render it last drew.
+  const persist = glance != null;
+  const toggle = useCallback(
+    (key: string, current: boolean) => {
+      setChoices((prev) => {
+        const base = prev.key === storageKey ? prev.open : parseOpenChoices(readPref(storageKey));
+        const next = { ...base, [key]: !current };
+        if (persist) writePref(storageKey, JSON.stringify(next));
+        return { key: storageKey, open: next };
+      });
+    },
+    [storageKey, persist]
+  );
   // One choice for every group page.
   const [sparkMode, setSparkModeState] = useState<SparkMode>(() => parseSparkMode(readPref(SPARK_MODE_LS_KEY)));
   const setSparkMode = (mode: SparkMode) => {

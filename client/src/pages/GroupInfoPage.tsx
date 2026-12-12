@@ -1,7 +1,11 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ExportToolbarButton } from "../components/export/ExportModal";
-import { EMPTY_VALUATION_BLOCK, GroupPlCombo, GroupValuationChart } from "../components/charts/GroupCharts";
+import {
+  EMPTY_VALUATION_BLOCK,
+  GroupPlCombo as PlainGroupPlCombo,
+  GroupValuationChart as PlainGroupValuationChart,
+} from "../components/charts/GroupCharts";
 import { groupPerfAbsent } from "../components/charts/groupPerfAbsent";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import {
@@ -17,7 +21,7 @@ import {
   resolveLinkedCardNavChildren,
 } from "../portfolioNavFromApi";
 import { resolveNavTreeLabel } from "../sidebarNavFromApi";
-import { usePortfolioGroupCharts } from "../usePortfolioGroupCharts";
+import { usePortfolioGroupCharts, type GroupTabColorMaps } from "../usePortfolioGroupCharts";
 import { useTranslation } from "../i18n";
 import { dailyPayloadPending } from "../queries/pageShapeReady";
 import { useHeldDailySeries, useSidebarNav } from "../queries/hooks";
@@ -25,20 +29,54 @@ import { buildDailyValuationBlock } from "../dailySeriesChart";
 import { servedDailyPerfComboPoints } from "../servedDailyPerfCombo";
 import { timeRangeToDays } from "../timeRange";
 import { useSurfacePrefs } from "../surfaceDisplayPrefs";
-import { ValueMapPanel, valueMapView } from "../components/charts/ValueMapPanel";
+import { ValueMapPanel as PlainValueMapPanel, valueMapView } from "../components/charts/ValueMapPanel";
 import { SurfaceControls } from "../components/ui/SurfaceControls";
 import { useMarkUsagePageNotFound } from "../usagePageTiming";
 import { usePortfolioPageData } from "./usePortfolioPageData";
 import { BasketGroupPage } from "./BasketGroupPage";
 import { InvestmentGroupPage } from "./InvestmentGroupPage";
-import { ProportionalAreaChart, StackedValueAreaChart } from "../components/charts/lazyCharts";
+import {
+  ProportionalAreaChart as LazyProportionalAreaChart,
+  StackedValueAreaChart as LazyStackedValueAreaChart,
+} from "../components/charts/lazyCharts";
+import { memoWithDisplayPreferences } from "../components/ui/memoWithDisplayPreferences";
+import { useLiveChartValue } from "../liveChartCadence";
+import { useStructuralValue } from "../useStructuralValue";
 import { chartStrokeFromRgbTriplet, groupTabPieSliceFill } from "../chartColors";
 import { GROUP_TAB_VAL_TOTAL } from "../groupTabAggregation";
 import { rollupTimeseriesBlockYearEnd } from "../dashboardTimeseriesYearly";
 import { useSurfacePercentMode } from "../surfaceDisplayPrefs";
-import type { GroupGlanceRowDto, NavTreeNodeDto, TimeseriesAccountLine, TimeseriesBlock } from "../types";
+import type {
+  GroupGlanceRowDto,
+  NavTreeNodeDto,
+  ProportionalSeriesLineDto,
+  TimeseriesAccountLine,
+  TimeseriesBlock,
+} from "../types";
 import type { GlancePendingNode } from "../components/group/GroupGlance";
 import { PageTitleRow } from "../components/layout/PageTitleRow";
+
+// The charts redraw only when what they draw changes: a live price move reaches them once per
+// tick of the charts' clock (`liveChartCadence.ts`), so every prop they get keeps its identity
+// between moves (held chart values, memoized controls, colour functions over stable maps).
+const GroupValuationChart = memoWithDisplayPreferences(PlainGroupValuationChart);
+const GroupPlCombo = memoWithDisplayPreferences(PlainGroupPlCombo);
+const ValueMapPanel = memoWithDisplayPreferences(PlainValueMapPanel);
+const ProportionalAreaChart = memoWithDisplayPreferences(LazyProportionalAreaChart);
+const StackedValueAreaChart = memoWithDisplayPreferences(LazyStackedValueAreaChart);
+const NO_PERF_POINTS: Record<string, string | number | null>[] = [];
+
+/** `maps` with its identity kept while its colours are the same (a rebuild on each payload). */
+function useStableColorMaps(maps: GroupTabColorMaps): GroupTabColorMaps {
+  const key = JSON.stringify([[...maps.byDataKey], [...maps.byAccountId]]);
+  const [held, setHeld] = useState({ key, maps });
+  if (held.key !== key) {
+    setHeld({ key, maps });
+    return maps;
+  }
+  return held.maps;
+}
+
 /**
  * A net-worth group's page (`/inversiones/*`, `/cash_eqs/*`): the basket page for a group declared
  * a basket, else the glance page ({@link InvestmentGroupPage}) — for a group at or under
@@ -274,6 +312,136 @@ export function GroupInfoPage() {
   const perfUnit = perfIsDaily ? (perfDailySeries.data?.unit ?? ts.unit) : (groupPerfRaw?.unit ?? ts.unit);
   const positionsUnit = perfIsDaily ? (perfDailySeries.data?.unit ?? ts.unit) : ts.unit;
 
+  // What each chart reads together, on the charts' slow clock under live prices
+  // (`liveChartCadence.ts`), as on the dashboard; the controls and colour functions keep their
+  // identity, so a memoized chart renders only when its held value or its own state changes.
+  // Each key names the group: one page instance serves every group, and another group's cached
+  // payload must never wait behind this one's.
+  const valuationLoading = contentLoading || valuationDailyLoading;
+  const perfLoading = contentLoading || perfDailyLoading;
+  const valuationBlockNow = (valuationIsDaily ? dailyValuationBlock : charts.valuationBlockForChart) ?? EMPTY_VALUATION_BLOCK;
+  const valuationLive = useMemo(
+    () => ({ block: valuationBlockNow, unit: valuationUnit }),
+    [valuationBlockNow, valuationUnit]
+  );
+  const valuationChart = useLiveChartValue(
+    valuationLive,
+    `${portfolioGroup}|${valuationPrefs.period}|${valuationPrefs.range}|${valuationUnit}|${valuationBlockNow.points.length ? "points" : "empty"}`,
+    !valuationLoading
+  );
+  const perfGranularity = perfIsDaily ? "day" : perfPrefs.period === "year" ? "year" : "month";
+  const perfPointsNow = (perfIsDaily ? dailyGroupPerfPoints : charts.groupPerfForChart?.points) ?? NO_PERF_POINTS;
+  const barSeries = useStructuralValue(charts.groupPerfBarSeries);
+  const perfLive = useMemo(
+    () => ({ points: perfPointsNow, unit: perfUnit, barSeries }),
+    [perfPointsNow, perfUnit, barSeries]
+  );
+  const perfChart = useLiveChartValue(
+    perfLive,
+    `${portfolioGroup}|${perfPrefs.period}|${perfPrefs.range}|${perfUnit}|${perfPointsNow.length ? "points" : "empty"}`,
+    !perfLoading
+  );
+  const plAbsent = groupPerfAbsent({
+    loading: contentLoading,
+    barSeriesCount: charts.groupPerfBarSeries.length,
+    granularity: perfGranularity,
+    pointsCount: perfPointsNow.length,
+  });
+  const positionsLive = useMemo(
+    () => ({ block: positionsBlock, proportional: positionsProportional, unit: positionsUnit }),
+    [positionsBlock, positionsProportional, positionsUnit]
+  );
+  const positionsChart = useLiveChartValue(
+    positionsLive,
+    `${portfolioGroup}|${perfPrefs.period}|${perfPrefs.range}|${positionsUnit}|${positionsBlock?.points.length ? "points" : "empty"}|${positionsProportional ? "shares" : "none"}`,
+    !perfLoading
+  );
+  const valueMapChart = useLiveChartValue(valueMap, `${portfolioGroup}|${valueMap.unit}|${valueMap.root ? "root" : "empty"}`, !navCtxLoading);
+  // The band draws the group's own total and its aportes only (the children are the pair's).
+  const bandTotalBlock = useMemo(
+    (): TimeseriesBlock => ({
+      ...valuationChart.block,
+      accounts: (valuationChart.block.accounts ?? []).filter((a) => a.dataKey === GROUP_TAB_VAL_TOTAL),
+    }),
+    [valuationChart.block]
+  );
+  const stableChartCtx = useStructuralValue(chartCtx);
+  const maps = useStableColorMaps(charts.groupColorMaps);
+  const lineColor = useCallback(
+    (line: TimeseriesAccountLine) =>
+      maps.byDataKey.get(line.dataKey) ??
+      maps.byAccountId.get(line.account_id) ??
+      chartStrokeFromRgbTriplet(line.color_rgb),
+    [maps]
+  );
+  const rowColor = useCallback(
+    (row: GroupGlanceRowDto) =>
+      (row.chart_line_account_id != null ? maps.byAccountId.get(row.chart_line_account_id) : undefined) ??
+      chartStrokeFromRgbTriplet(row.color_rgb),
+    [maps]
+  );
+  const { chartColorSlug: chartsColorSlug, pieAllocationSlug: chartsPieSlug } = charts;
+  const shareColor = useCallback(
+    (line: ProportionalSeriesLineDto) =>
+      groupTabPieSliceFill(chartsColorSlug, maps, line.account_id ?? Number(line.dataKey), {
+        allocationBucketSlug: chartsPieSlug,
+      }),
+    [chartsColorSlug, maps, chartsPieSlug]
+  );
+  const valuationControls = useMemo(
+    () => (
+      <SurfaceControls
+        period={valuationPrefs.period}
+        onPeriodChange={valuationPrefs.setPeriod}
+        range={valuationPrefs.range}
+        onRangeChange={valuationPrefs.setRange}
+      />
+    ),
+    [valuationPrefs.period, valuationPrefs.setPeriod, valuationPrefs.range, valuationPrefs.setRange]
+  );
+  // The pair's shared Período / Rango sits on the P/L title row, or on the positions
+  // chart's beside its % toggle when the P/L chart is not drawn.
+  const pairControls = useMemo(
+    () => (
+      <SurfaceControls
+        period={perfPrefs.period}
+        onPeriodChange={perfPrefs.setPeriod}
+        range={perfPrefs.range}
+        onRangeChange={perfPrefs.setRange}
+      />
+    ),
+    [perfPrefs.period, perfPrefs.setPeriod, perfPrefs.range, perfPrefs.setRange]
+  );
+  const plShown = !cashPage && !plAbsent;
+  const percentToggleTitle = t(
+    cashPage ? "groupPage.cashGlance.percentToggleTitle" : "groupPage.investmentGlance.percentToggleTitle"
+  );
+  const percentToggleLabel = t("groupPage.investmentGlance.percentToggle");
+  const { percent: positionsPercentOn, setPercent: setPositionsPercent } = positionsPercent;
+  const positionsControls = useMemo(() => {
+    const percentToggle = (
+      <span className="surface-controls">
+        <span className="surface-controls__set">
+          <button
+            type="button"
+            className={positionsPercentOn ? "is-on" : undefined}
+            aria-pressed={positionsPercentOn}
+            title={percentToggleTitle}
+            onClick={() => setPositionsPercent(!positionsPercentOn)}
+          >
+            {percentToggleLabel}
+          </button>
+        </span>
+      </span>
+    );
+    return plShown ? percentToggle : (
+      <>
+        {percentToggle}
+        {pairControls}
+      </>
+    );
+  }, [positionsPercentOn, setPositionsPercent, percentToggleTitle, percentToggleLabel, plShown, pairControls]);
+
   const title = navMatchNode ? resolveNavTreeLabel(navMatchNode) : "";
   const err = error instanceof Error ? error.message : error ? t("common.loadFailed") : null;
 
@@ -316,14 +484,6 @@ export function GroupInfoPage() {
   // position page's layout, with the same charts and tables. The rail reads the nav context's
   // `basket_glance` (this page's own nav-context request, keyed on the unit).
   if (navMatchNode?.basket) {
-    const perfGranularity = perfIsDaily ? "day" : perfPrefs.period === "year" ? "year" : "month";
-    const perfPoints = perfIsDaily ? (dailyGroupPerfPoints ?? []) : (charts.groupPerfForChart?.points ?? []);
-    const plAbsent = groupPerfAbsent({
-      loading: contentLoading,
-      barSeriesCount: charts.groupPerfBarSeries.length,
-      granularity: perfGranularity,
-      pointsCount: perfPoints.length,
-    });
     return (
       <BasketGroupPage
         title={title}
@@ -337,25 +497,18 @@ export function GroupInfoPage() {
         exportSlot={exportSlot}
         valuationChart={
           <GroupValuationChart
-            block={(valuationIsDaily ? dailyValuationBlock : charts.valuationBlockForChart) ?? EMPTY_VALUATION_BLOCK}
-            displayUnit={valuationUnit}
+            block={valuationChart.block}
+            displayUnit={valuationChart.unit}
             xAxisGranularity={valuationIsDaily ? "day" : valuationPrefs.period === "year" ? "year" : "month"}
             timeRange={valuationPrefs.range}
-            controls={
-              <SurfaceControls
-                period={valuationPrefs.period}
-                onPeriodChange={valuationPrefs.setPeriod}
-                range={valuationPrefs.range}
-                onRangeChange={valuationPrefs.setRange}
-              />
-            }
+            controls={valuationControls}
             includeAccumulatedLines
             chartColorSlug={charts.chartColorSlug}
             colorPlanGroupSlug={charts.colorPlanGroupSlug}
-            chartCtx={chartCtx}
+            chartCtx={stableChartCtx}
             groupColorRgb={navMatchNode.color_rgb}
             hideLegend
-            loading={contentLoading || valuationDailyLoading}
+            loading={valuationLoading}
           />
         }
         plChart={
@@ -363,21 +516,14 @@ export function GroupInfoPage() {
             <GroupPlCombo
               title={t("accountDetail.positionGlance.plMonthlyTitle")}
               titleAs="h2"
-              points={perfPoints}
-              displayUnit={perfUnit}
+              points={perfChart.points}
+              displayUnit={perfChart.unit}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
-              controls={
-                <SurfaceControls
-                  period={perfPrefs.period}
-                  onPeriodChange={perfPrefs.setPeriod}
-                  range={perfPrefs.range}
-                  onRangeChange={perfPrefs.setRange}
-                />
-              }
-              barSeries={charts.groupPerfBarSeries}
+              controls={pairControls}
+              barSeries={perfChart.barSeries}
               groupTotalStroke={charts.groupTotalStroke}
-              loading={contentLoading || perfDailyLoading}
+              loading={perfLoading}
             />
           )
         }
@@ -397,30 +543,8 @@ export function GroupInfoPage() {
   // same charts and tables. The title, strip and table read the nav context's `group_glance`.
   // Before the nav tree is in (a first-ever visit) the page is its pending frame.
   {
-    const perfGranularity = perfIsDaily ? "day" : perfPrefs.period === "year" ? "year" : "month";
-    const perfPoints = perfIsDaily ? (dailyGroupPerfPoints ?? []) : (charts.groupPerfForChart?.points ?? []);
-    const plAbsent = groupPerfAbsent({
-      loading: contentLoading,
-      barSeriesCount: charts.groupPerfBarSeries.length,
-      granularity: perfGranularity,
-      pointsCount: perfPoints.length,
-    });
     const glance = navCtx?.group_glance ?? undefined;
     const glanceLoading = navCtxLoading || navCtx?.group_glance == null;
-    const bandBlock = (valuationIsDaily ? dailyValuationBlock : charts.valuationBlockForChart) ?? EMPTY_VALUATION_BLOCK;
-    // The band draws the group's own total and its aportes only (the children are the pair's).
-    const bandTotalBlock: TimeseriesBlock = {
-      ...bandBlock,
-      accounts: (bandBlock.accounts ?? []).filter((a) => a.dataKey === GROUP_TAB_VAL_TOTAL),
-    };
-    const maps = charts.groupColorMaps;
-    const lineColor = (line: TimeseriesAccountLine) =>
-      maps.byDataKey.get(line.dataKey) ??
-      maps.byAccountId.get(line.account_id) ??
-      chartStrokeFromRgbTriplet(line.color_rgb);
-    const rowColor = (row: GroupGlanceRowDto) =>
-      (row.chart_line_account_id != null ? maps.byAccountId.get(row.chart_line_account_id) : undefined) ??
-      chartStrokeFromRgbTriplet(row.color_rgb);
     // The pending table's rows: the server's `glance_rows` of each level (the loaded table's rows
     // in its order, sold-out, liquidated and linked-cards rows included, ranked by yesterday's
     // values), so the rows neither reorder nor appear when the glance lands; a row the sidebar tree
@@ -445,43 +569,8 @@ export function GroupInfoPage() {
       });
     };
     const pendingTree = navMatchNode ? pendingTreeOf(navMatchNode) : [];
-    const percentToggle = (
-      <span className="surface-controls">
-        <span className="surface-controls__set">
-          <button
-            type="button"
-            className={positionsPercent.percent ? "is-on" : undefined}
-            aria-pressed={positionsPercent.percent}
-            title={t(
-              cashPage ? "groupPage.cashGlance.percentToggleTitle" : "groupPage.investmentGlance.percentToggleTitle"
-            )}
-            onClick={() => positionsPercent.setPercent(!positionsPercent.percent)}
-          >
-            {t("groupPage.investmentGlance.percentToggle")}
-          </button>
-        </span>
-      </span>
-    );
     const positionsTitle = t(
       cashPage ? "groupPage.cashGlance.balanceByAccount" : "groupPage.investmentGlance.positionsChartTitle"
-    );
-    const positionsLoading = contentLoading || perfDailyLoading;
-    const plShown = !cashPage && !plAbsent;
-    // The pair's shared Período / Rango sits on the P/L title row, or on the positions
-    // chart's beside its % toggle when the P/L chart is not drawn.
-    const pairControls = (
-      <SurfaceControls
-        period={perfPrefs.period}
-        onPeriodChange={perfPrefs.setPeriod}
-        range={perfPrefs.range}
-        onRangeChange={perfPrefs.setRange}
-      />
-    );
-    const positionsControls = plShown ? percentToggle : (
-      <>
-        {percentToggle}
-        {pairControls}
-      </>
     );
     return (
       <InvestmentGroupPage
@@ -501,64 +590,50 @@ export function GroupInfoPage() {
           <GroupValuationChart
             title={cashPage ? t("groupPage.cashGlance.balanceTitle") : undefined}
             block={bandTotalBlock}
-            displayUnit={valuationUnit}
+            displayUnit={valuationChart.unit}
             xAxisGranularity={valuationIsDaily ? "day" : valuationPrefs.period === "year" ? "year" : "month"}
             timeRange={valuationPrefs.range}
-            controls={
-              <SurfaceControls
-                period={valuationPrefs.period}
-                onPeriodChange={valuationPrefs.setPeriod}
-                range={valuationPrefs.range}
-                onRangeChange={valuationPrefs.setRange}
-              />
-            }
+            controls={valuationControls}
             includeAccumulatedLines={!cashPage}
             chartColorSlug={charts.chartColorSlug}
             colorPlanGroupSlug={charts.colorPlanGroupSlug}
-            chartCtx={chartCtx}
+            chartCtx={stableChartCtx}
             groupColorRgb={navMatchNode?.color_rgb}
             hideLegend
-            loading={contentLoading || valuationDailyLoading}
+            loading={valuationLoading}
           />
         }
         valueMap={
           <ValueMapPanel
             title=""
             surfaceId={`group.${portfolioGroup}.map`}
-            root={valueMap.root}
-            bounds={valueMap.bounds}
-            unit={valueMap.unit}
+            root={valueMapChart.root}
+            bounds={valueMapChart.bounds}
+            unit={valueMapChart.unit}
             loading={navCtxLoading}
           />
         }
         positionsChart={
-          positionsPercent.percent ? (
+          positionsPercentOn ? (
             <ProportionalAreaChart
               title={positionsTitle}
-              block={positionsProportional}
+              block={positionsChart.proportional}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
               controls={positionsControls}
-              loading={positionsLoading}
+              loading={perfLoading}
               hideLegend
-              colorFor={(line) =>
-                groupTabPieSliceFill(
-                  charts.chartColorSlug,
-                  maps,
-                  line.account_id ?? Number(line.dataKey),
-                  { allocationBucketSlug: charts.pieAllocationSlug }
-                )
-              }
+              colorFor={shareColor}
             />
           ) : (
             <StackedValueAreaChart
               title={positionsTitle}
-              block={positionsBlock}
-              displayUnit={positionsUnit}
+              block={positionsChart.block}
+              displayUnit={positionsChart.unit}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
               controls={positionsControls}
-              loading={positionsLoading}
+              loading={perfLoading}
               colorFor={lineColor}
               hideDeposits={cashPage}
             />
@@ -570,14 +645,14 @@ export function GroupInfoPage() {
               title={t("accountDetail.positionGlance.plMonthlyTitle")}
               titleAs="h2"
               controls={pairControls}
-              points={perfPoints}
-              displayUnit={perfUnit}
+              points={perfChart.points}
+              displayUnit={perfChart.unit}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
-              barSeries={charts.groupPerfBarSeries}
+              barSeries={perfChart.barSeries}
               groupTotalStroke={charts.groupTotalStroke}
               hideLegend
-              loading={contentLoading || perfDailyLoading}
+              loading={perfLoading}
             />
           ) : null
         }
