@@ -703,3 +703,8 @@ button.annRow:hover {
 .stepSkipped .lines {
   border-left-color: var(--border);
 }
+
+/* A whole line: it does not give on a press (base.css). */
+.jlLine:active {
+  scale: none;
+}

@@ -127,7 +127,7 @@
     color: var(--muted);
     cursor: pointer;
     box-shadow: 2px 0 10px rgba(0, 0, 0, 0.28);
-    transition: opacity 0.2s ease;
+    transition: opacity 0.2s var(--ease-out);
   }
 
   .nav-drawer-tab__glyph {
@@ -145,7 +145,8 @@
     opacity: 0;
     pointer-events: none;
     cursor: pointer;
-    transition: opacity 0.25s var(--ease-out);
+    /* Closing (the rule without :checked) is quicker than opening: the user is done with it. */
+    transition: opacity 0.18s var(--ease-out);
   }
 
   .app-sidebar {
@@ -156,7 +157,7 @@
     border-right: 1px solid var(--border);
     z-index: 50;
     transform: translateX(-100%);
-    transition: transform 0.28s var(--ease-drawer);
+    transition: transform 0.2s var(--ease-drawer);
     box-shadow: none;
   }
 
@@ -168,11 +169,13 @@
   .nav-drawer-toggle:checked~.nav-drawer-overlay {
     opacity: 1;
     pointer-events: auto;
+    transition-duration: 0.25s;
   }
 
   .nav-drawer-toggle:checked~.app-sidebar {
     transform: translateX(0);
     box-shadow: 4px 0 28px rgba(0, 0, 0, 0.4);
+    transition-duration: 0.28s;
   }
 
   .layout--with-sidebar:has(.nav-drawer-toggle:checked) {

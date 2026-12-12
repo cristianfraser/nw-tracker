@@ -18,10 +18,10 @@ import { DashboardCardsValueGroup } from "./DashboardCardValue";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
 import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
 import styles from "./CardGroupMetrics.module.css";
-const METRIC_EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
+import { DIGIT_ROLL_TIMING } from "../../motion";
 const METRIC_TIMING = {
-  transformTiming: { duration: 320, easing: METRIC_EASING },
-  spinTiming: { duration: 320, easing: METRIC_EASING },
+  transformTiming: DIGIT_ROLL_TIMING,
+  spinTiming: DIGIT_ROLL_TIMING,
 };
 
 type Props = {

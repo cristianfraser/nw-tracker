@@ -588,3 +588,8 @@
 .arrivalRow + .arrivalRow > .row {
   border-top: 1px solid var(--border);
 }
+
+/* A whole line: it does not give on a press (base.css). */
+.refundCandidate:active {
+  scale: none;
+}

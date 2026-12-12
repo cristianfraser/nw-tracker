@@ -224,3 +224,19 @@ h4 {
 .demo-tour-target--positioned {
   position: relative;
 }
+
+/* A button answers a press: it gives a little (scale 0.97) while held and springs back on release.
+   `scale` composes with any `transform` a button has; `:where` keeps it at zero specificity, so a
+   button with its own `transition` simply snaps. Not under reduced motion, and not a button that
+   opens something in place (`aria-expanded`: list rows that open, section heads, hover-card and
+   picker triggers): the row is often a whole line, which would shift, and what opens is the
+   feedback. A wide row button without it opts out with `scale: none` on `:active`. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(:disabled, [aria-expanded])) {
+    transition: scale 120ms var(--ease-out);
+  }
+
+  :where(button:not(:disabled, [aria-expanded]):active) {
+    scale: 0.97;
+  }
+}

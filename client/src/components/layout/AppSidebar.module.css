@@ -145,7 +145,7 @@
 
 .chevron {
   opacity: 0;
-  transition: transform 0.15s ease, opacity 0.1s ease;
+  transition: transform 0.15s var(--ease-out), opacity 0.1s ease;
 }
 
 .toggleCollapsed .chevron {

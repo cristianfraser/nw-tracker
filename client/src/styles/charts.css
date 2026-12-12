@@ -430,3 +430,8 @@
 }
 
 /* The ATH marker appears once the lines' first draw is over (ValuationLineCharts), at once. */
+
+/* A whole line: it does not give on a press (base.css). */
+.value-treemap__header:active {
+  scale: none;
+}
