@@ -1,18 +1,30 @@
+import { useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import {
-  CreditCardDetalleSurface,
-  CreditCardHistorialSurface,
+  CreditCardDetalleSurface as PlainCreditCardDetalleSurface,
+  CreditCardHistorialSurface as PlainCreditCardHistorialSurface,
   type CcSurfaceScope,
 } from "../../components/liabilities/CreditCardLedgerSurfaces";
-import { AccountFlowsSection } from "../../components/account/AccountFlowsSection";
-import { CreditCardGlance } from "../../components/credit-card/CreditCardGlance";
+import { AccountFlowsSection as PlainAccountFlowsSection } from "../../components/account/AccountFlowsSection";
+import { CreditCardGlance as PlainCreditCardGlance } from "../../components/credit-card/CreditCardGlance";
+import { memoWithDisplayPreferences } from "../../components/ui/memoWithDisplayPreferences";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountActions } from "../../components/account/AccountActions";
-import { CreditCardConfigSection } from "../../components/account/CreditCardConfigSection";
-import { CreditCardDetailSections } from "./CreditCardSections";
+import { CreditCardConfigSection as PlainCreditCardConfigSection } from "../../components/account/CreditCardConfigSection";
+import { CreditCardDetailSections as PlainCreditCardDetailSections } from "./CreditCardSections";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
 import styles from "../AccountDetailPage.module.css";
+
+// Memoized: the page bundle refetches on every live-quotes tick, but a card's ledger and glance are
+// in its billing currency and keep their objects (react-query's structural sharing), so a tick that
+// changes nothing on the card redraws none of its sections.
+const CreditCardGlance = memoWithDisplayPreferences(PlainCreditCardGlance);
+const CreditCardHistorialSurface = memoWithDisplayPreferences(PlainCreditCardHistorialSurface);
+const CreditCardDetalleSurface = memoWithDisplayPreferences(PlainCreditCardDetalleSurface);
+const CreditCardConfigSection = memoWithDisplayPreferences(PlainCreditCardConfigSection);
+const CreditCardDetailSections = memoWithDisplayPreferences(PlainCreditCardDetailSections);
+const AccountFlowsSection = memoWithDisplayPreferences(PlainAccountFlowsSection);
 
 type Props = {
   data: AccountDetailPageData;
@@ -25,7 +37,8 @@ export function CreditCardAccountDetailPage({ data }: Props) {
   // The historial chart and the detalle table each own a per-surface Período control
   // (`cc.<id>.historial` D/M/Y + Rango, `.detalle` M/Y) — the same pair the Pasivos /
   // credit-card group pages render (`CreditCardLedgerSurfaces`).
-  const ccScope: CcSurfaceScope = { variant: "account", accountId: summary.account_id };
+  const accountId = summary.account_id;
+  const ccScope = useMemo((): CcSurfaceScope => ({ variant: "account", accountId }), [accountId]);
 
   // The card's own summary in the hero strip's place: the open and previous facturación, the cupo per currency.
   return (
