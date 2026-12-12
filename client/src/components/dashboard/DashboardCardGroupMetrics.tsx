@@ -79,7 +79,7 @@ export function CardValueDayPl({
       {offHoursDelta != null ? (
         <span className={styles.offHoursDelta} title={offHoursLabel}>
           <span className="visually-hidden">{offHoursLabel}</span>
-          <OffHoursMarked price={offHoursPrice} placement="inline">
+          <OffHoursMarked price={offHoursPrice} placement="gutter" size={10}>
             <DeltaMetricFlow
               delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHoursDelta }, unit, "period")}
               animated={animated}

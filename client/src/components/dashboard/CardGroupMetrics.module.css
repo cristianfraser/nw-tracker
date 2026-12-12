@@ -22,24 +22,23 @@
 /* Day Δ on the card's balance row (`.card .value` is a baseline flex row). Reset the
  * value container's primary font sizing/weight — only the balance renders bold. */
 .valueDayPl {
+  position: relative;
   flex-shrink: 0;
   margin-left: auto;
   font-size: var(--font-size-card-meta);
   font-weight: 400;
 }
 
-/* What off-hours trades add, beside the regular session's «Día»: quieter, in parentheses. */
+/* What off-hours trades add, stacked above the regular session's «Día»: smaller and dimmed,
+ * out of flow so the balance row keeps its height (it sits in the header row's free right side). */
 .offHoursDelta {
-  margin-left: 0.35em;
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  font-size: 0.8em;
+  line-height: 1;
+  white-space: nowrap;
   opacity: 0.6;
-}
-
-.offHoursDelta::before {
-  content: "(";
-}
-
-.offHoursDelta::after {
-  content: ")";
 }
 
 .deposited {
