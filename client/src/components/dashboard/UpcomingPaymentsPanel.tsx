@@ -69,19 +69,13 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
   );
 }
 
-/** The breathing period's base; each dot takes it ± `DUE_SOON_PERIOD_JITTER_S` so dots side by side drift apart. */
-const DUE_SOON_PERIOD_S = 7.5;
-const DUE_SOON_PERIOD_JITTER_S = 0.2;
-
 /**
- * A breathing dot between the date and the amount: full on the day, fainter the day before, red once
+ * A dot between the date and the amount: full on the day, fainter the day before, red once
  * a delivery is past the day it was due (`late`). A payment's hint names its last day to pay; money
  * coming in and a note's (`event`) just the day.
  */
 function DueSoonDot({ dueSoon, event = false }: { dueSoon: "today" | "tomorrow" | "late"; event?: boolean }) {
   const { t } = useTranslation();
-  // Picked once per mount, so the period stays steady while the dot is on screen.
-  const [periodS] = useState(() => DUE_SOON_PERIOD_S + (Math.random() * 2 - 1) * DUE_SOON_PERIOD_JITTER_S);
   const label =
     dueSoon === "late"
       ? t("dashboard.ccUpcoming.lateDeliveryHint")
@@ -97,7 +91,6 @@ function DueSoonDot({ dueSoon, event = false }: { dueSoon: "today" | "tomorrow" 
     <dd className={styles.dueSoonCell}>
       <span
         className={variant ? `${styles.dueSoonDot} ${variant}` : styles.dueSoonDot}
-        style={{ animationDuration: `${periodS.toFixed(2)}s` }}
         title={label}
         role="img"
         aria-label={label}

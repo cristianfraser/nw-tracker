@@ -1,4 +1,5 @@
 import NumberFlow, { type NumberFlowElement } from "@number-flow/react";
+import { DIGIT_ROLL_TIMING } from "../../motion";
 import {
   useLayoutEffect,
   useRef,
@@ -25,8 +26,6 @@ function showsSettledValue(wrapRef: RefObject<HTMLSpanElement | null>): boolean 
   return wrap != null && wrap.closest(".is-loading") == null;
 }
 
-const DEFAULT_EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
-const DEFAULT_DIGIT_DURATION_MS = 320;
 
 export type NumberFlowFormatOptions = {
   minimumFractionDigits?: number;
@@ -109,11 +108,8 @@ export function AnimatedNumberFlow({
     if (flashed && wrapRef.current) flash(wrapRef.current, flashed.up);
   }, [flashed]);
 
-  const resolvedTransform = transformTiming ?? {
-    duration: DEFAULT_DIGIT_DURATION_MS,
-    easing: DEFAULT_EASING,
-  };
-  const resolvedSpin = spinTiming ?? { duration: DEFAULT_DIGIT_DURATION_MS, easing: DEFAULT_EASING };
+  const resolvedTransform = transformTiming ?? DIGIT_ROLL_TIMING;
+  const resolvedSpin = spinTiming ?? DIGIT_ROLL_TIMING;
 
   if (flow == null) {
     if (emptyFallback != null) return <>{emptyFallback}</>;

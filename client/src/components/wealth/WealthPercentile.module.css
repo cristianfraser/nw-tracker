@@ -257,7 +257,7 @@
   height: 1em;
   line-height: 1;
   color: var(--muted);
-  transition: transform 0.12s;
+  transition: transform 120ms var(--ease-out);
 }
 
 .open > .chevron {

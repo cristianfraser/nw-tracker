@@ -40,8 +40,10 @@
   margin-right: 0.125rem;
 }
 
-.hoverable {
-  transition: background-color 0.2s ease;
+@media (hover: hover) and (pointer: fine) {
+  .hoverable {
+    transition: background-color 0.2s ease;
+  }
 }
 
 .clickable {

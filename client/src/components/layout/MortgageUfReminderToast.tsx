@@ -9,17 +9,21 @@ import { Button } from "@crfrsr/ui";
 /**
  * Global reminder for the CC-paid mortgage cuota in months where waiting past the cierre is
  * cheaper (UF flat/falling). Manually dismissed — no timeout — and reappears on every route
- * navigation (and naturally on full refresh), so it can't be paid early by mistake.
+ * navigation (and naturally on full refresh), so it can't be paid early by mistake. It rises in
+ * from its dock's bottom edge and leaves the same way: dismissing marks it `leaving`, and it
+ * unmounts when that transition ends.
  */
 export function MortgageUfReminderToast() {
   const { t } = useTranslation();
   const { data } = useMortgageUfReminder();
   const location = useLocation();
   const [dismissed, setDismissed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   // Reappear on navigation (in-memory state resets on refresh on its own).
   useEffect(() => {
     setDismissed(false);
+    setLeaving(false);
   }, [location.pathname]);
 
   if (!data?.show || dismissed) return null;
@@ -47,11 +51,18 @@ export function MortgageUfReminderToast() {
 
   return (
     <div className={styles.dock}>
-      <div className={styles.toast} role="status" aria-live="polite">
+      <div
+        className={leaving ? `${styles.toast} ${styles.leaving}` : styles.toast}
+        role="status"
+        aria-live="polite"
+        onTransitionEnd={(e) => {
+          if (leaving && e.target === e.currentTarget && e.propertyName === "opacity") setDismissed(true);
+        }}
+      >
         <div className={styles.header}>
           <strong className={styles.title}>{t("reminders.mortgageUf.title")}</strong>
           <Button variant="ghost" size="icon"
-            onClick={() => setDismissed(true)}
+            onClick={() => setLeaving(true)}
             aria-label={t("reminders.mortgageUf.dismiss")}
           >
             ×

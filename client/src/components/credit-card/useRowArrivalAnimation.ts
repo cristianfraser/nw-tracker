@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import autoAnimate from "@formkit/auto-animate";
 import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
+import { EASE_OUT } from "../../motion";
 import { ARRIVAL_TINT_MS, arrivalMotion, type ArrivalAction } from "../../rowArrivalAnimation";
 
 /** Attribute a row wrapper carries while its key is new to the list (read by the animation, not by CSS). */
@@ -34,10 +35,10 @@ export function useRowArrivalAnimation(enabled: boolean) {
       if (motion.tint && tint && typeof row.animate === "function") {
         row.animate([{ backgroundColor: tint }, { backgroundColor: "transparent" }], {
           duration: ARRIVAL_TINT_MS,
-          easing: "ease-out",
+          easing: EASE_OUT,
         });
       }
-      return new KeyframeEffect(row, motion.keyframes, { duration: motion.duration, easing: "ease-out" });
+      return new KeyframeEffect(row, motion.keyframes, { duration: motion.duration, easing: EASE_OUT });
     });
     return () => controller.disable();
   }, [enabled]);

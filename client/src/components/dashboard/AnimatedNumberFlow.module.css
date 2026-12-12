@@ -1,15 +1,15 @@
 /* The change flash (`flashOnChange`): instant on, a short hold, then a fade — tick-flash timing. */
 .flashUp {
-  animation: number-change-up 2000ms ease-out;
+  animation: number-change-up 1000ms var(--ease-out);
 }
 
 .flashDown {
-  animation: number-change-down 2000ms ease-out;
+  animation: number-change-down 1000ms var(--ease-out);
 }
 
 @keyframes number-change-up {
   0%,
-  10% {
+  20% {
     background-color: color-mix(in srgb, var(--positive) 35%, transparent);
   }
 
@@ -20,7 +20,7 @@
 
 @keyframes number-change-down {
   0%,
-  10% {
+  20% {
     background-color: color-mix(in srgb, var(--negative) 35%, transparent);
   }
 

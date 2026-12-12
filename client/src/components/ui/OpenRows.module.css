@@ -111,7 +111,7 @@
 .chevron {
   grid-column: 6;
   color: var(--muted);
-  transition: transform 0.15s ease;
+  transition: transform 150ms var(--ease-out);
 }
 
 .open .chevron {

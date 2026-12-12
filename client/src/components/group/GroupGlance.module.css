@@ -269,7 +269,7 @@
 /* The sidebar's chevron (points down: open), turned −90° while closed, as there. */
 .caret svg {
   transform: rotate(-90deg);
-  transition: transform 0.15s ease;
+  transition: transform 150ms var(--ease-out);
 }
 
 .caretOpen svg {

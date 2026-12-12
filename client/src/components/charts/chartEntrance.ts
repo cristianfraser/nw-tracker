@@ -17,7 +17,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 export const CHART_ENTRANCE_MS = 400;
 
 /** How long the plain style's series tween between shapes after the entrance (ms), per series type. */
-export const CHART_TWEEN_MS = { line: 300, area: 300, bar: 90 } as const;
+export const CHART_TWEEN_MS = { line: 200, area: 200, bar: 90 } as const;
 
 /** Share of the entrance after which `afterEntrance` children appear (the ATH marker). */
 export const AFTER_ENTRANCE_FRACTION = 0.8;

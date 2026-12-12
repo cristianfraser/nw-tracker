@@ -260,7 +260,7 @@ export function ChartTooltipRows({
               marginTop: 4,
               fontSize: 13,
               opacity: r.dim ? DIM_LEGEND_OPACITY : 1,
-              transition: "opacity 0.12s ease-out",
+              transition: "opacity 0.12s var(--ease-out)",
             }}
           >
             <span

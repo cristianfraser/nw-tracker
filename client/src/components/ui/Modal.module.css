@@ -9,10 +9,61 @@
   color: var(--text);
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.45);
   overflow: hidden;
+  /* Closing: a quick fade only (`overlay` and `display` keep it in the top layer meanwhile). */
+  opacity: 0;
+  transition:
+    opacity 120ms var(--ease-out),
+    overlay 120ms var(--ease-out) allow-discrete,
+    display 120ms var(--ease-out) allow-discrete;
+}
+
+/* Opening: fades in from a hair smaller (never from nothing), the backdrop with it. */
+.dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    overlay 180ms var(--ease-out) allow-discrete,
+    display 180ms var(--ease-out) allow-discrete;
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 
 .dialog::backdrop {
+  background-color: rgb(0 0 0 / 0);
+  transition:
+    background-color 120ms var(--ease-out),
+    overlay 120ms var(--ease-out) allow-discrete,
+    display 120ms var(--ease-out) allow-discrete;
+}
+
+.dialog[open]::backdrop {
   background-color: rgb(0 0 0 / 0.55);
+  transition:
+    background-color 180ms var(--ease-out),
+    overlay 180ms var(--ease-out) allow-discrete,
+    display 180ms var(--ease-out) allow-discrete;
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    background-color: rgb(0 0 0 / 0);
+  }
+}
+
+/* Reduced motion: the fades stay, the scale goes. */
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .dialog[open] {
+      transform: none;
+    }
+  }
 }
 
 .header {

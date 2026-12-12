@@ -171,7 +171,7 @@
   grid-column: 4;
 }
 
-/* A payment whose last day is today or tomorrow: a breathing dot in the spacer between its date
+/* A payment whose last day is today or tomorrow: a steady dot in the spacer between its date
    and its amount — full blue on the day, a darker, fainter one the day before. */
 /* On the row's text line, not the row's middle: a delivery row is taller (its ⋯ button), and a
    centred dot sat below the date. The cell takes the line's baseline; the dot sits on the digits. */
@@ -191,7 +191,7 @@
   height: 0.4rem;
   border-radius: 50%;
   background: var(--due-soon-dot);
-  animation: dueSoonBreathe 7.5s ease-in-out infinite;
+  opacity: var(--due-soon-peak);
 }
 
 .dueSoonToday {
@@ -203,26 +203,6 @@
 .dueSoonLate {
   --due-soon-dot: var(--negative);
   --due-soon-peak: 1;
-}
-
-/* Rises, holds at full for a while, then fades: the hold is what reads as «lit». */
-@keyframes dueSoonBreathe {
-  0%,
-  100% {
-    opacity: calc(var(--due-soon-peak) * 0.35);
-  }
-
-  20%,
-  80% {
-    opacity: var(--due-soon-peak);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dueSoonDot {
-    animation: none;
-    opacity: var(--due-soon-peak);
-  }
 }
 
 /* «hasta el» / «el» before the day: well dimmer than the (already muted) day number. */

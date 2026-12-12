@@ -180,7 +180,7 @@ h4 {
  * opacity, so a page body and a chart inside it can each carry their own flag.
  */
 .loadable {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s var(--ease-out);
 }
 
 .loadable.is-loading {

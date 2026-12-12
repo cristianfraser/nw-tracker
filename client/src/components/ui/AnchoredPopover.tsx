@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { Dialog, Popover, type PopoverProps } from "react-aria-components";
 import { cn } from "../../cn";
 import styles from "./AnchoredPopover.module.css";
@@ -9,7 +9,9 @@ import styles from "./AnchoredPopover.module.css";
  * layer, so a popover portaled to `<body>` would sit underneath it.
  *
  * `interactive` (default) wraps the content in a react-aria `Dialog` (focus moves in, Escape and
- * an outside press close it); `interactive={false}` is a non-modal hover card (tooltips).
+ * an outside press close it) and grows in from its trigger and fades out (react-aria keeps it
+ * mounted while its exit animation runs); `interactive={false}` is a non-modal hover card
+ * (tooltips), opened tens of times while scanning, so it appears and goes at once.
  */
 export function AnchoredPopover({
   triggerRef,
@@ -35,10 +37,17 @@ export function AnchoredPopover({
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 }) {
-  if (!isOpen) return null;
-  // Inside a dialog the popover also stays within it: the dialog clips what overflows it.
-  const container = triggerRef.current?.closest("dialog") ?? undefined;
-  const resolvedPlacement = placement ?? roomyBottomPlacement(triggerRef.current, container);
+  // Where it opens is read once per opening (the trigger's side, its dialog) and kept through the
+  // exit, so a closing popover does not jump, and a closed one never measures the page.
+  const [opened, setOpened] = useState<Opened | null>(() => (isOpen ? openedAt(triggerRef, placement) : null));
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setOpened(openedAt(triggerRef, placement));
+  }
+  // A hover card unmounts at once; a click-opened popover stays for react-aria to run its exit.
+  if (!isOpen && (!interactive || opened == null)) return null;
+  const { container, placement: resolvedPlacement } = opened ?? openedAt(triggerRef, placement);
   return (
     <Popover
       triggerRef={triggerRef}
@@ -47,7 +56,7 @@ export function AnchoredPopover({
       isNonModal={!interactive}
       placement={resolvedPlacement}
       offset={6}
-      className={cn(styles.popover, className)}
+      className={cn(styles.popover, interactive && styles.animated, className)}
       UNSTABLE_portalContainer={container}
       boundaryElement={container}
     >
@@ -64,6 +73,14 @@ export function AnchoredPopover({
       </div>
     </Popover>
   );
+}
+
+type Opened = { container: Element | undefined; placement: PopoverProps["placement"] };
+
+/** Inside a dialog the popover also stays within it: the dialog clips what overflows it. */
+function openedAt(triggerRef: RefObject<HTMLElement | null>, placement: PopoverProps["placement"] | undefined): Opened {
+  const container = triggerRef.current?.closest("dialog") ?? undefined;
+  return { container, placement: placement ?? roomyBottomPlacement(triggerRef.current, container) };
 }
 
 /**

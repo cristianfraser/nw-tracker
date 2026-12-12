@@ -277,7 +277,12 @@
   border-radius: 1px;
   background: color-mix(in srgb, var(--muted) 45%, transparent);
   pointer-events: none;
-  transition: background-color 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dayRows::before {
+    transition: background-color 120ms ease;
+  }
 }
 
 /* The day under the pointer: its bar lights up. */

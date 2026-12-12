@@ -1,8 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { nextPresence, settlePresence, type PresenceEntry } from "./collapsePresence";
+import { EASE_OUT } from "./motion";
 
-/** How long a row takes to collapse away or grow in. */
-export const COLLAPSE_MS = 220;
+/** How long a row takes to grow in, and to collapse away: a leaving row is the app answering, so it is quicker. */
+const GROW_MS = 220;
+const COLLAPSE_MS = 180;
 
 type Drawn<T> = { entries: PresenceEntry<T>[] | null; animate: boolean };
 type Running = { leaving: boolean; animation: Animation };
@@ -88,7 +90,11 @@ export function useCollapsePresence<T>(
       was?.animation.cancel();
       const to = leaving ? CLOSED_FRAME : openFrame(el);
       // A leaving row holds its last frame until it unmounts.
-      const animation = el.animate([from, to], { duration: COLLAPSE_MS, easing: "ease-out", fill: leaving ? "forwards" : "none" });
+      const animation = el.animate([from, to], {
+        duration: leaving ? COLLAPSE_MS : GROW_MS,
+        easing: EASE_OUT,
+        fill: leaving ? "forwards" : "none",
+      });
       running.current.set(e.key, { leaving, animation });
       animation.onfinish = () => settle(e.key);
     }

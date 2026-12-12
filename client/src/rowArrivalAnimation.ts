@@ -12,9 +12,10 @@ export type ArrivalMotion = {
   tint: boolean;
 };
 
-export const ARRIVAL_FADE_MS = 200;
-export const ARRIVAL_SLIDE_MS = 220;
-export const ARRIVAL_TINT_MS = 1500;
+/** The new row's fade and the slide of the rows below: one clock, so the add and the shift read as one change. */
+export const ARRIVAL_MS = 200;
+/** The new row's highlight, which outlives the motion on purpose (it says which row is new). */
+export const ARRIVAL_TINT_MS = 700;
 
 const INSTANT: ArrivalMotion = { keyframes: [{ opacity: 1 }, { opacity: 1 }], duration: 0, tint: false };
 
@@ -36,7 +37,7 @@ export function arrivalMotion(input: {
   if (action === "add") {
     if (!arrived) return INSTANT;
     if (reducedMotion) return { ...INSTANT, tint: true };
-    return { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: ARRIVAL_FADE_MS, tint: true };
+    return { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: ARRIVAL_MS, tint: true };
   }
   if (narrow || reducedMotion || !from || !to) return INSTANT;
   const dx = from.left - to.left;
@@ -44,7 +45,7 @@ export function arrivalMotion(input: {
   if (dx === 0 && dy === 0) return INSTANT;
   return {
     keyframes: [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-    duration: ARRIVAL_SLIDE_MS,
+    duration: ARRIVAL_MS,
     tint: false,
   };
 }

@@ -25,6 +25,39 @@
     0 4px 20px color-mix(in srgb, #000 55%, transparent),
     0 1px 4px color-mix(in srgb, #000 40%, transparent);
   padding: 0.7rem 0.85rem;
+  /* Rises in from the dock's bottom edge; leaves the same way, quicker. */
+  transition:
+    opacity 300ms var(--ease-out),
+    translate 300ms var(--ease-out);
+}
+
+@starting-style {
+  .toast {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+.leaving {
+  opacity: 0;
+  translate: 0 12px;
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    translate 200ms var(--ease-out);
+}
+
+/* Reduced motion: it fades where it stands. */
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .toast {
+      translate: none;
+    }
+  }
+
+  .leaving {
+    translate: none;
+  }
 }
 
 .header {

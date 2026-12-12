@@ -7,26 +7,17 @@ import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { cn } from "../../cn";
 import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
+import { DIGIT_ROLL_TIMING } from "../../motion";
 import styles from "./DashboardCardValue.module.css";
 
 export type DashboardCardValueVariant = "main" | "breakdown";
-
-const EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
 
 const VARIANT_TIMING: Record<
   DashboardCardValueVariant,
   { duration: number; transformTiming: { duration: number; easing: string }; spinTiming: { duration: number; easing: string } }
 > = {
-  main: {
-    duration: 550,
-    transformTiming: { duration: 550, easing: EASING },
-    spinTiming: { duration: 550, easing: EASING },
-  },
-  breakdown: {
-    duration: 320,
-    transformTiming: { duration: 320, easing: EASING },
-    spinTiming: { duration: 320, easing: EASING },
-  },
+  main: { duration: DIGIT_ROLL_TIMING.duration, transformTiming: DIGIT_ROLL_TIMING, spinTiming: DIGIT_ROLL_TIMING },
+  breakdown: { duration: DIGIT_ROLL_TIMING.duration, transformTiming: DIGIT_ROLL_TIMING, spinTiming: DIGIT_ROLL_TIMING },
 };
 
 const ALIGN_STYLE: Record<DashboardCardValueVariant, { id: string; css: string }> = {

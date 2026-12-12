@@ -1,0 +1,9 @@
+/**
+ * The app's motion curve for animations started from script (Web Animations, number-flow), the
+ * same curve as the stylesheet token `--ease-out` (`styles/tokens.css`): keyframe options take no
+ * custom properties. Starts fast and settles slowly; UI motion never uses `ease-in`.
+ */
+export const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+/** A rolling number's digits (number-flow `transformTiming` / `spinTiming`): one timing everywhere. */
+export const DIGIT_ROLL_TIMING = { duration: 200, easing: EASE_OUT } as const;

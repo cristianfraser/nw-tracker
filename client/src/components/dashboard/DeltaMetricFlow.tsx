@@ -3,14 +3,11 @@ import { cn } from "../../cn";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { plainNumberFlowParts, plainPercentNumberFlowParts } from "../../format";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
+import { DIGIT_ROLL_TIMING } from "../../motion";
 import styles from "./CardGroupMetrics.module.css";
 import type { DisplayUnit } from "../../queries/keys";
 
-const METRIC_EASING = "cubic-bezier(0.33, 1, 0.68, 1)";
-const METRIC_TIMING = {
-  transformTiming: { duration: 320, easing: METRIC_EASING },
-  spinTiming: { duration: 320, easing: METRIC_EASING },
-};
+const METRIC_TIMING = { transformTiming: DIGIT_ROLL_TIMING, spinTiming: DIGIT_ROLL_TIMING };
 
 type Props = {
   delta: number | null;

@@ -3,9 +3,10 @@
   visibility: hidden;
 }
 
-/* The figures that replace them: mounted fresh, faded in. */
+/* The figures that replace them: mounted fresh, faded in on the page dim's clock (Loadable, 200 ms),
+   so the strip's first paint is one beat. */
 .reveal {
-  animation: card-reveal 280ms ease-out both;
+  animation: card-reveal 200ms var(--ease-out) both;
 }
 
 @keyframes card-reveal {

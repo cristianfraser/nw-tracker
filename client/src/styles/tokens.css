@@ -1,6 +1,10 @@
 :root {
   color-scheme: dark;
   --market-ticker-height: 30px;
+  /** Motion curves: one ease-out for everything that enters or answers a press (starts fast, settles
+      slowly), one for the phone's nav drawer (a sheet sliding in). Never `ease-in` on UI. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /** Spacing scale (rem). */
   --space-2xs: 0.35rem;
   --space-tight: 0.4rem;
