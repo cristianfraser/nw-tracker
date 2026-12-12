@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import type { FeederAnswer } from "./ingestRunScheduler.js";
 import { MANUAL_ENQUEUED_BY, SCHEDULER_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
-import { DEPLOY_STALE_AFTER_MS, claimNextJob, completeClaimedJob, enqueueDeploy } from "./jobClaims.js";
+import { DEPLOY_STALE_AFTER_MS, claimNextJob, completeClaimedJob, enqueueClaimedJob } from "./jobClaims.js";
 import { completeJob, heartbeatJob, type JobRow } from "./jobQueue.js";
 import { jobQueueTick, type JobQueueTickContext } from "./jobQueueExecutor.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
@@ -27,6 +27,10 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
  *   not_before, then age);
  * - a deploy starts only when nothing runs, nothing starts while it runs, and once one is due
  *   nothing else starts; it is claimed by the agent, never dispatched by the executor;
+ * - the test gate (docs/deploy-gate-job-plan.md) is claimed by the agent only when no other job
+ *   runs and nothing better is due; once running it holds nothing (an ingest run starts beside it)
+ *   but a deploy waits for it; its heartbeat's progress shows on its row until it ends; a failed or
+ *   lost one is retried as a new gate job while no later gate or deploy arrived;
  * - a busy ingest service hands the job back to the queue, offered again 30 s later;
  * - a report is taken for a running, lost or released (queued) job; done, failed, cancelled and
  *   superseded are final; only a queued job is cancelled; a failed or lost ingest run is retried
@@ -37,13 +41,14 @@ const T0 = Date.parse("2099-06-11T05:00:00.000Z");
 const MIN = 60_000;
 const INGEST_LEASE_MS = 5 * MIN;
 const DEPLOY_LEASE_MS = 20 * MIN;
+const GATE_LEASE_MS = 5 * MIN;
 const HOURLY_STALE_MS = 60 * MIN;
 const RELEASE_RETRY_MS = 30_000;
 const SHA = "c".repeat(40);
 /** The one unit this test queues unit runs for. */
 const UNIT = { poll: "hourly", unit: "mail" } as const;
 
-type ModelKind = "deploy" | "ingest.nightly" | "ingest.hourly" | "ingest.unit";
+type ModelKind = "deploy" | "deploy.gate" | "ingest.nightly" | "ingest.hourly" | "ingest.unit";
 type ModelStatus = JobRow["status"];
 
 type ModelJob = {
@@ -58,12 +63,22 @@ type ModelJob = {
   lastBeat: number | null;
   lease: number;
   manual: boolean;
+  /** What the worker last said it is doing, while running. */
+  progress: string | null;
 };
 
 type Model = { now: number; jobs: ModelJob[] };
 type Real = { ctx: JobQueueTickContext };
 
-const PRIORITY: Record<ModelKind, number> = { deploy: 100, "ingest.nightly": 50, "ingest.unit": 45, "ingest.hourly": 40 };
+const PRIORITY: Record<ModelKind, number> = { deploy: 100, "ingest.nightly": 50, "ingest.unit": 45, "ingest.hourly": 40, "deploy.gate": 10 };
+const LEASE: Record<ModelKind, number> = {
+  deploy: DEPLOY_LEASE_MS,
+  "deploy.gate": GATE_LEASE_MS,
+  "ingest.nightly": INGEST_LEASE_MS,
+  "ingest.unit": INGEST_LEASE_MS,
+  "ingest.hourly": INGEST_LEASE_MS,
+};
+const isIngest = (k: ModelKind) => k !== "deploy" && k !== "deploy.gate";
 
 function lapsed(j: ModelJob, t: number): boolean {
   if (j.lastBeat == null) throw new Error(`model: running job ${j.id} has no beat`);
@@ -82,6 +97,10 @@ function queuedDeploy(m: Model): ModelJob | null {
   return m.jobs.find((j) => j.kind === "deploy" && j.status === "queued") ?? null;
 }
 
+function queuedGate(m: Model): ModelJob | null {
+  return m.jobs.find((j) => j.kind === "deploy.gate" && j.status === "queued") ?? null;
+}
+
 function before(a: ModelJob, b: ModelJob): boolean {
   if (a.priority !== b.priority) return a.priority > b.priority;
   const an = a.notBefore ?? -Infinity;
@@ -98,14 +117,18 @@ function grant(m: Model): ModelJob | null {
   if (live.some((j) => j.kind === "deploy")) return null;
   const deploy = queuedDeploy(m);
   if (deploy && !stale(deploy, t)) return live.length === 0 ? deploy : null;
-  if (live.length > 0) return null;
+  // The ingest jobs share one service; a running gate holds nothing.
+  if (live.some((j) => isIngest(j.kind))) return null;
   let best: ModelJob | null = null;
   for (const j of m.jobs) {
-    if (j.status !== "queued" || j.kind === "deploy" || stale(j, t)) continue;
+    if (j.status !== "queued" || !isIngest(j.kind) || stale(j, t)) continue;
     if (j.notBefore != null && j.notBefore > t) continue;
     if (!best || before(j, best)) best = j;
   }
-  return best;
+  if (best) return best;
+  // The gate starts only when nothing runs (a running gate included) and nothing better starts.
+  const gate = queuedGate(m);
+  return gate && !stale(gate, t) && live.length === 0 ? gate : null;
 }
 
 function dedupeKey(kind: ModelKind): string {
@@ -137,8 +160,9 @@ function modelEnqueue(
     staleAfter: incoming.staleAfter,
     createdAt: m.now,
     lastBeat: null,
-    lease: kind === "deploy" ? DEPLOY_LEASE_MS : INGEST_LEASE_MS,
+    lease: LEASE[kind],
     manual: incoming.manual,
+    progress: null,
   });
 }
 
@@ -177,7 +201,7 @@ function checkInvariants(m: Model): void {
     if (!r) throw new Error(`job ${j.id} is missing`);
     expect({ id: r.id, kind: r.kind, status: r.status }).toEqual({ id: j.id, kind: j.kind, status: j.status });
     if (j.status === "queued") expect({ not_before: r.not_before, stale_after: r.stale_after }).toEqual({ not_before: iso(j.notBefore), stale_after: iso(j.staleAfter) });
-    if (j.status === "running") expect(r.heartbeat_at ?? r.claimed_at).toBe(iso(j.lastBeat));
+    if (j.status === "running") expect({ beat: r.heartbeat_at ?? r.claimed_at, progress: r.progress }).toEqual({ beat: iso(j.lastBeat), progress: j.progress });
   }
 
   // One queued job per dedupe key.
@@ -186,7 +210,8 @@ function checkInvariants(m: Model): void {
 
   // Exclusion among the jobs whose lease holds: one ingest run at a time; a running deploy runs alone.
   const live = rows.filter((r) => r.status === "running" && Date.parse(r.heartbeat_at ?? r.claimed_at ?? "") + r.lease_ms > t);
-  expect(live.filter((r) => r.kind !== "deploy").length).toBeLessThanOrEqual(1);
+  expect(live.filter((r) => r.kind !== "deploy" && r.kind !== "deploy.gate").length).toBeLessThanOrEqual(1);
+  expect(live.filter((r) => r.kind === "deploy.gate").length).toBeLessThanOrEqual(1);
   if (live.some((r) => r.kind === "deploy")) expect(live.map((r) => r.kind)).toEqual(["deploy"]);
 
   // The Activity page shows the same queue.
@@ -198,6 +223,7 @@ function checkInvariants(m: Model): void {
   for (const v of view.running) {
     const j = m.jobs.find((mj) => mj.id === v.id);
     if (j?.lastBeat != null) expect(v.lease_expires_at).toBe(iso(j.lastBeat + j.lease));
+    expect({ id: v.id, progress: v.progress }).toEqual({ id: v.id, progress: j?.progress ?? null });
   }
   for (const v of view.queued) {
     const j = m.jobs.find((mj) => mj.id === v.id);
@@ -215,12 +241,26 @@ class EnqueueDeploy implements Cmd {
     return true;
   }
   async run(m: Model): Promise<void> {
-    const { job } = enqueueDeploy({ kind: "deploy", sha: SHA, reason: "model" }, new Date(m.now));
+    const { job } = enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "model" }, new Date(m.now));
     modelEnqueue(m, job.id, "deploy", { notBefore: null, staleAfter: m.now + DEPLOY_STALE_AFTER_MS, manual: false });
     checkInvariants(m);
   }
   toString(): string {
     return "enqueueDeploy";
+  }
+}
+
+class EnqueueGate implements Cmd {
+  check(): boolean {
+    return true;
+  }
+  async run(m: Model): Promise<void> {
+    const { job } = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "model" }, new Date(m.now));
+    modelEnqueue(m, job.id, "deploy.gate", { notBefore: null, staleAfter: m.now + DEPLOY_STALE_AFTER_MS, manual: false });
+    checkInvariants(m);
+  }
+  toString(): string {
+    return "enqueueGate";
   }
 }
 
@@ -294,10 +334,11 @@ class ExecutorTick implements Cmd {
       else if (j.status === "queued" && stale(j, t)) j.status = "superseded";
     }
     const g = grant(m);
-    if (g && g.kind !== "deploy") {
+    if (g && isIngest(g.kind)) {
       if (answer.status === "accepted") {
         g.status = "running";
         g.lastBeat = t;
+        g.progress = null;
       } else {
         g.notBefore = t + RELEASE_RETRY_MS;
       }
@@ -313,45 +354,58 @@ class ExecutorTick implements Cmd {
   }
 }
 
-class ClaimDeploy implements Cmd {
+/** The deploy agent's claim of its deploy or of its test gate. */
+class Claim implements Cmd {
+  constructor(readonly kind: "deploy" | "deploy.gate") {}
   check(): boolean {
     return true;
   }
   async run(m: Model): Promise<void> {
-    const answer = claimNextJob("deploy", "deploy-agent", new Date(m.now));
+    const liveBefore = liveRunning(m).length;
+    const answer = claimNextJob(this.kind, "deploy-agent", new Date(m.now));
     const g = grant(m);
-    const deploy = queuedDeploy(m);
-    if (g && g.kind === "deploy") {
+    const queued = this.kind === "deploy" ? queuedDeploy(m) : queuedGate(m);
+    if (g && g.kind === this.kind) {
       expect(answer.job?.id).toBe(g.id);
+      // Both start only when nothing else runs.
+      expect(liveBefore).toBe(0);
       g.status = "running";
       g.lastBeat = m.now;
+      g.progress = null;
     } else {
       expect(answer.job).toBeNull();
-      // A deploy the agent stopped asking for is never granted after 15 minutes.
-      if (deploy && stale(deploy, m.now)) expect(answer.waiting).toBe("the queued job went stale");
+      // A job the agent stopped asking for is never granted after 15 minutes.
+      if (queued && stale(queued, m.now)) expect(answer.waiting).toBe("the queued job went stale");
     }
     checkInvariants(m);
   }
   toString(): string {
-    return "claimDeploy";
+    return `claim(${this.kind})`;
   }
 }
 
 class Heartbeat implements Cmd {
-  constructor(readonly index: number) {}
+  constructor(
+    readonly index: number,
+    readonly progress: string | undefined
+  ) {}
   check(m: Readonly<Model>): boolean {
     return m.jobs.length > 0;
   }
   async run(m: Model): Promise<void> {
     const j = pick(m, this.index);
-    const ok = heartbeatJob(j.id, new Date(m.now));
+    const ok = heartbeatJob(j.id, new Date(m.now), this.progress);
     const expected = j.status === "running" && !lapsed(j, m.now);
     expect({ id: j.id, status: j.status, accepted: ok }).toEqual({ id: j.id, status: j.status, accepted: expected });
-    if (expected) j.lastBeat = m.now;
+    if (expected) {
+      j.lastBeat = m.now;
+      // A heartbeat without progress keeps the last one.
+      if (this.progress !== undefined) j.progress = this.progress;
+    }
     checkInvariants(m);
   }
   toString(): string {
-    return `heartbeat(#${this.index})`;
+    return `heartbeat(#${this.index}${this.progress ? `, ${this.progress}` : ""})`;
   }
 }
 
@@ -367,7 +421,7 @@ class Complete implements Cmd {
     const j = pick(m, this.index);
     const now = new Date(m.now);
     const report = () =>
-      j.kind === "deploy"
+      j.kind === "deploy" || j.kind === "deploy.gate"
         ? completeClaimedJob(j.id, { ok: this.ok, result: null, error: this.ok ? null : "model: failed" }, now)
         : completeJob(j.id, { ok: this.ok, error: this.ok ? null : "model: failed" }, now);
     if (j.status === "running" || j.status === "lost" || j.status === "queued") {
@@ -408,14 +462,18 @@ class Retry implements Cmd {
   async run(m: Model): Promise<void> {
     const j = pick(m, this.index);
     const out = retryJob(j.id, new Date(m.now));
-    const retried = j.kind !== "deploy" && (j.status === "failed" || j.status === "lost");
+    // A test gate only while no later gate or deploy arrived (its commit is still the one to test).
+    const newestAgentJob = !m.jobs.some((o) => o.id > j.id && (o.kind === "deploy" || o.kind === "deploy.gate"));
+    const retried = j.kind !== "deploy" && (j.status === "failed" || j.status === "lost") && (j.kind !== "deploy.gate" || newestAgentJob);
     expect(out.ok).toBe(retried);
     if (retried) {
       // Queued again as a manual run of the same kind (into the queued one, if any): modelEnqueue
-      // checks the id is the queued one or a new one.
+      // checks the id is the queued one or a new one. A gate is queued again for its commit, like
+      // the agent's own enqueue.
       const queued = allJobs().find((r) => r.status === "queued" && r.kind === j.kind);
       if (!queued) throw new Error(`retry of job ${j.id} queued nothing`);
-      modelEnqueue(m, queued.id, j.kind, { notBefore: m.now, staleAfter: null, manual: true });
+      if (j.kind === "deploy.gate") modelEnqueue(m, queued.id, j.kind, { notBefore: null, staleAfter: m.now + DEPLOY_STALE_AFTER_MS, manual: false });
+      else modelEnqueue(m, queued.id, j.kind, { notBefore: m.now, staleAfter: null, manual: true });
     }
     checkInvariants(m);
   }
@@ -442,11 +500,12 @@ const index = fc.nat({ max: 20 });
 const commands = fc.commands(
   [
     fc.constant(new EnqueueDeploy()),
+    fc.constant(new EnqueueGate()),
     fc.tuple(fc.constantFrom("ingest.nightly" as const, "ingest.hourly" as const), fc.boolean()).map(([k, manual]) => new EnqueueIngest(k, manual)),
     fc.constant(new EnqueueUnit()),
     fc.tuple(fc.constantFrom("accepted" as const, "busy" as const), fc.boolean()).map(([a, restarted]) => new ExecutorTick(a, restarted)),
-    fc.constant(new ClaimDeploy()),
-    index.map((i) => new Heartbeat(i)),
+    fc.constantFrom("deploy" as const, "deploy.gate" as const).map((k) => new Claim(k)),
+    fc.tuple(index, fc.constantFrom(undefined, "server tests", "client lint")).map(([i, p]) => new Heartbeat(i, p)),
     fc.tuple(index, fc.boolean()).map(([i, ok]) => new Complete(i, ok)),
     index.map((i) => new Cancel(i)),
     index.map((i) => new Retry(i)),

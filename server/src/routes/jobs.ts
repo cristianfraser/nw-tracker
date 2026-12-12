@@ -3,11 +3,12 @@ import {
   jobClaimRequestSchema,
   jobCompleteRequestSchema,
   jobEnqueueRequestSchema,
+  jobHeartbeatRequestSchema,
   type IngestErrorBody,
 } from "nw-tracker-contracts";
 import { caseSensitiveRouter } from "../httpSecurity.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
-import { claimNextJob, completeClaimedJob, enqueueDeploy } from "../jobClaims.js";
+import { claimNextJob, completeClaimedJob, enqueueClaimedJob } from "../jobClaims.js";
 import { heartbeatJob, jobById } from "../jobQueue.js";
 import { InputError } from "../inputError.js";
 
@@ -26,7 +27,7 @@ export function registerJobRoutes(app: express.Express, options: { auth?: Ingest
     if (!request.success) {
       return refuse(res, 400, { error: "invalid_job_request", message: "Not a job request.", issues: request.error.issues });
     }
-    const { job, coalesced } = enqueueDeploy(request.data, new Date());
+    const { job, coalesced } = enqueueClaimedJob(request.data, new Date());
     res.json({ job, coalesced });
   });
 
@@ -47,7 +48,11 @@ export function registerJobRoutes(app: express.Express, options: { auth?: Ingest
     const id = jobParam(req);
     const job = id ? jobById(id) : null;
     if (!id || !job) return refuse(res, 404, { error: "unknown_job", message: `No job ${String(req.params.id)}` });
-    if (!heartbeatJob(id, new Date())) {
+    const beat = jobHeartbeatRequestSchema.safeParse(req.body ?? {});
+    if (!beat.success) {
+      return refuse(res, 400, { error: "invalid_job_request", message: "Not a heartbeat.", issues: beat.error.issues });
+    }
+    if (!heartbeatJob(id, new Date(), beat.data.progress)) {
       const state = job.status === "running" ? "past its lease (lost)" : job.status;
       return refuse(res, 409, { error: "job_not_running", message: `Job ${id} is ${state}` });
     }

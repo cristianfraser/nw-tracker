@@ -5,7 +5,7 @@ const NOW = new Date("2099-06-11T02:00:00.000Z");
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
 
 function queued(id: number, over: Partial<QueuedJob> = {}): QueuedJob {
-  return { id, kind: "ingest.hourly", priority: 40, not_before: null, stale_after: null, resources: ["ingest-service"], created_at: at(-10), ...over };
+  return { id, kind: "ingest.hourly", priority: 40, not_before: null, stale_after: null, resources: ["ingest-service"], starts_when_idle: false, created_at: at(-10), ...over };
 }
 
 function running(id: number, over: Partial<RunningJob> = {}): RunningJob {
@@ -152,6 +152,39 @@ describe("pickNextJobs", () => {
       const d = pickNextJobs([deploy(1, { priority: 10 }), queued(2, { priority: 50 })], [], NOW);
       expect(startedIds(d)).toEqual([2]);
       expect(d.waiting[0]!.reason).toEqual({ code: "resource", resource: "server-restart", held_by: { id: 2, kind: "ingest.hourly" } });
+    });
+  });
+
+  describe("starts when idle (the test gate)", () => {
+    const gate = (id: number, over: Partial<QueuedJob> = {}) =>
+      queued(id, { kind: "deploy.gate", priority: 10, resources: [], starts_when_idle: true, ...over });
+    const runningGate = (id: number) => running(id, { kind: "deploy.gate", resources: [] });
+
+    it("starts when nothing runs", () => {
+      expect(startedIds(pickNextJobs([gate(1)], [], NOW))).toEqual([1]);
+    });
+
+    it("waits while any job runs, whatever it holds, naming it", () => {
+      const d = pickNextJobs([gate(1)], [running(7, { resources: ["bank:afc"] })], NOW);
+      expect(d.start).toEqual([]);
+      expect(d.waiting[0]!.reason).toEqual({ code: "busy", held_by: { id: 7, kind: "ingest.nightly" } });
+    });
+
+    it("waits for a job granted earlier in the same pass", () => {
+      const d = pickNextJobs([gate(1), queued(2)], [], NOW);
+      expect(startedIds(d)).toEqual([2]);
+      expect(d.waiting[0]!.reason).toEqual({ code: "busy", held_by: { id: 2, kind: "ingest.hourly" } });
+    });
+
+    it("holds nothing once running: an ingest run starts beside it", () => {
+      expect(startedIds(pickNextJobs([queued(1)], [runningGate(5)], NOW))).toEqual([1]);
+    });
+
+    it("still counts as running for server-restart: a deploy waits for it", () => {
+      const deploy = queued(1, { kind: "deploy", priority: 100, resources: ["server-restart"] });
+      const d = pickNextJobs([deploy], [runningGate(5)], NOW);
+      expect(d.start).toEqual([]);
+      expect(d.waiting[0]!.reason).toEqual({ code: "resource", resource: "server-restart", held_by: { id: 5, kind: "deploy.gate" } });
     });
   });
 });

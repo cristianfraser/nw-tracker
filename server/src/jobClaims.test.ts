@@ -7,9 +7,10 @@ import { db } from "./db.js";
 import type { FeederAnswer } from "./ingestRunScheduler.js";
 import { enqueueIngestRun, SCHEDULER_ENQUEUED_BY } from "./ingestRunScheduler.js";
 import { completeIngestRun } from "./ingestRuns.js";
-import { DEPLOY_STALE_AFTER_MS, claimNextJob, completeClaimedJob, enqueueDeploy } from "./jobClaims.js";
+import { DEPLOY_STALE_AFTER_MS, claimNextJob, completeClaimedJob, enqueueClaimedJob } from "./jobClaims.js";
 import { heartbeatJob, jobById, jobPayload } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
+import { buildJobQueuePayload, retryJob } from "./jobQueueView.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
@@ -54,7 +55,7 @@ afterEach(clear);
 
 describe("deploys through the queue", () => {
   it("grants a deploy when nothing runs, and starts nothing else while it holds server-restart", async () => {
-    const { job } = enqueueDeploy({ kind: "deploy", sha: SHA_A, reason: "deploy-agent: origin/main aaaaaaaa" }, T0);
+    const { job } = enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "deploy-agent: origin/main aaaaaaaa" }, T0);
     const claim = claimNextJob("deploy", "deploy-agent", at(0));
     expect(claim.job).toMatchObject({ id: job.id, status: "running", worker: "deploy-agent" });
     expect(jobPayload(claim.job!)).toEqual({ sha: SHA_A });
@@ -78,7 +79,7 @@ describe("deploys through the queue", () => {
     enqueueIngestRun("nightly", at(0), "22:00 slot", SCHEDULER_ENQUEUED_BY, at(0));
     await jobQueueTick(at(0), { request: f.request, notified: new Set() });
     const nightlyRun = f.calls[0]!;
-    enqueueDeploy({ kind: "deploy", sha: SHA_A, reason: "push" }, at(1));
+    enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "push" }, at(1));
     expect(claimNextJob("deploy", "deploy-agent", at(1))).toEqual({
       job: null,
       waiting: `waiting for server-restart, held by ingest.nightly job ${nightlyRun.job_id}`,
@@ -93,15 +94,15 @@ describe("deploys through the queue", () => {
   });
 
   it("moves a waiting deploy to the newest pushed commit", () => {
-    const f = enqueueDeploy({ kind: "deploy", sha: SHA_A, reason: "a" }, T0);
-    const s = enqueueDeploy({ kind: "deploy", sha: SHA_B, reason: "b" }, at(3));
+    const f = enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "a" }, T0);
+    const s = enqueueClaimedJob({ kind: "deploy", sha: SHA_B, reason: "b" }, at(3));
     expect(s).toMatchObject({ coalesced: true, job: { id: f.job.id } });
     expect(jobPayload(s.job)).toEqual({ sha: SHA_B });
     expect(s.job.stale_after).toBe(new Date(at(3).getTime() + DEPLOY_STALE_AFTER_MS).toISOString());
   });
 
   it("lets a deploy the agent stopped asking for go stale, so the queue does not stay drained", async () => {
-    enqueueDeploy({ kind: "deploy", sha: SHA_A, reason: "a" }, T0);
+    enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "a" }, T0);
     enqueueIngestRun("hourly", at(1), ":30 slot", SCHEDULER_ENQUEUED_BY, at(1));
     const f = feeder();
     // A running nightly makes the deploy wait; meanwhile the hourly is drained.
@@ -119,7 +120,7 @@ describe("deploys through the queue", () => {
   });
 
   it("writes off a deploy whose agent went silent, badging it, and resumes the queue", async () => {
-    const { job } = enqueueDeploy({ kind: "deploy", sha: SHA_A, reason: "a" }, T0);
+    const { job } = enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "a" }, T0);
     claimNextJob("deploy", "deploy-agent", T0);
     heartbeatJob(job.id, at(2));
     enqueueIngestRun("hourly", at(3), ":30 slot", SCHEDULER_ENQUEUED_BY, at(3));
@@ -186,5 +187,39 @@ describe("/api/jobs", () => {
     const refused = await post(`/api/jobs/${job.id}/complete`, { ok: true });
     expect(refused.status).toBe(409);
     expect(refused.body.message).toMatch(/not completed by an outside worker/);
+  });
+
+  it("runs the test gate as a job: queued while a job runs, its step on the row, retried for its commit", async () => {
+    const post = await start();
+    // An ingest run is in flight: the gate is queued and says why it waits.
+    const { job: hourly } = enqueueIngestRun("hourly", new Date(), ":30 slot", SCHEDULER_ENQUEUED_BY, new Date());
+    db.prepare(`UPDATE jobs SET status = 'running', claimed_at = ?, heartbeat_at = ? WHERE id = ?`).run(new Date().toISOString(), new Date().toISOString(), hourly.id);
+    const enq = await post("/api/jobs", { kind: "deploy.gate", sha: SHA_A, reason: "deploy-agent: test origin/main aaaaaaaa" });
+    expect(enq.status).toBe(200);
+    const id = (enq.body.job as { id: number }).id;
+    expect((await post("/api/jobs/claim", { kind: "deploy.gate", worker: "deploy-agent" })).body).toMatchObject({ job: null });
+    const queuedView = buildJobQueuePayload(new Date()).queued.find((j) => j.id === id);
+    expect(queuedView).toMatchObject({ kind_slug: "deploy_gate", waiting: { code: "busy", held_by: { id: hourly.id, kind_slug: "ingest_hourly" } } });
+
+    // Once nothing runs it is granted; each heartbeat may name the step, shown while it runs.
+    db.prepare(`UPDATE jobs SET status = 'done', finished_at = ? WHERE id = ?`).run(new Date().toISOString(), hourly.id);
+    expect((await post("/api/jobs/claim", { kind: "deploy.gate", worker: "deploy-agent" })).body).toMatchObject({ job: { id, status: "running" } });
+    expect((await post(`/api/jobs/${id}/heartbeat`, { progress: "server tests" })).status).toBe(200);
+    expect((await post(`/api/jobs/${id}/heartbeat`, {})).status).toBe(200);
+    expect(buildJobQueuePayload(new Date()).running.find((j) => j.id === id)?.progress).toBe("server tests");
+    expect((await post(`/api/jobs/${id}/heartbeat`, { progress: "" })).status).toBe(400);
+    expect((await post(`/api/jobs/${id}/heartbeat`, { step: "x" })).status).toBe(400);
+
+    // It fails; Retry queues a new gate for the same commit.
+    const done = await post(`/api/jobs/${id}/complete`, { ok: false, error: "failed at server tests after 300 s" });
+    expect(done.body).toMatchObject({ job: { id, status: "failed" } });
+    const failedView = buildJobQueuePayload(new Date()).recent.find((j) => j.id === id);
+    expect(failedView).toMatchObject({ progress: null, can_retry: true });
+    expect(retryJob(id, new Date())).toEqual({ ok: true });
+    const again = db.prepare(`SELECT id, kind, enqueued_by, payload_json FROM jobs WHERE status = 'queued' AND kind = 'deploy.gate'`).all();
+    expect(again).toEqual([{ id: expect.any(Number), kind: "deploy.gate", enqueued_by: "manual", payload_json: JSON.stringify({ sha: SHA_A }) }]);
+    // Once a later agent job arrived, the old failed gate is no longer offered for retry.
+    expect(buildJobQueuePayload(new Date()).recent.find((j) => j.id === id)?.can_retry).toBe(false);
+    expect(retryJob(id, new Date())).toMatchObject({ ok: false, status: 409 });
   });
 });

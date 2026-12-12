@@ -8,7 +8,11 @@
 #
 # Each run: fetch origin/main; when it moved, run the test gate for the new commit in a second
 # worktree (scripts/deploy-gate.sh → scripts/gate.sh: typechecks, conventions, lint, every test
-# suite), which touches nothing the server runs from and holds no job. A commit that fails is never
+# suite), which touches nothing the server runs from. The gate is a job of its own in the queue
+# (`deploy.gate`, docs/deploy-gate-job-plan.md): enqueued and claimed like the deploy, granted only
+# when no other job runs (ingest runs may start beside it), heartbeated with the step it is on, and
+# completed with its outcome, so the Activity page's queue shows it. A queued gate job naming a
+# commit whose tests failed (the queue's Retry) tests it again. A commit that fails is never
 # deployed: it raises a notification and waits for the next push. Once it passed, enqueue a deploy job in the server's job queue
 # (docs/job-queue-plan.md) and claim it — the queue grants it only when nothing else runs (the
 # `server-restart` resource: an ingest run in flight finishes first, and nothing new starts while
@@ -116,8 +120,70 @@ for k in sys.argv[1].split("."):
 print("" if v is None else v)' "$1"; }
 
 # Keep the claimed job's lease (a deploy holds it 20 minutes without a heartbeat). The server
-# restarting in between is expected: a missed heartbeat is not an error.
-job_heartbeat() { [[ -n "$JOB_ID" ]] && jobs_api "/api/jobs/$JOB_ID/heartbeat" '{}' >/dev/null 2>&1 || true; }
+# restarting in between is expected: a missed heartbeat is not an error. An argument is what the
+# job is doing now (the test gate's step), shown on its row.
+job_heartbeat() {
+  [[ -n "$JOB_ID" ]] || return 0
+  local body='{}'
+  [[ -n "${1:-}" ]] && body="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"progress": sys.argv[1][:200]}))' "$1")"
+  jobs_api "/api/jobs/$JOB_ID/heartbeat" "$body" >/dev/null 2>&1 || true
+}
+
+# The step the test gate is on, from its log: a setup step (`== npm ci`, `== uv sync --frozen`,
+# `== rebuilding better-sqlite3`) or a check (`== gate: <name> (<command>)`).
+gate_progress() {
+  local line
+  line="$(grep -E '^== (gate: |npm ci|uv sync|rebuilding)' "$REPO/cfraser/deploy-gate.log" 2>/dev/null | grep -v ' passed in ' | tail -1 || true)"
+  line="${line#== }"
+  line="${line#gate: }"
+  line="${line% (*}"
+  printf '%s' "${line:-starting}"
+}
+
+# Run the test gate for $new: sets gate_rc and gate_out (scripts/deploy-gate.sh's exit status and
+# line). Holding a gate job, it runs in the background and the job is heartbeated each minute with
+# the step it is on (its lease is 5 minutes).
+run_gate() {
+  gate_rc=0
+  if [[ -z "$JOB_ID" ]]; then
+    gate_out="$("$REPO/scripts/deploy-gate.sh" "$new")" || gate_rc=$?
+    return 0
+  fi
+  local out_file pid last
+  out_file="$(mktemp "${TMPDIR:-/tmp}/deploy-gate-out.XXXXXX")"
+  "$REPO/scripts/deploy-gate.sh" "$new" >"$out_file" &
+  pid=$!
+  GATE_PID=$pid
+  # The first word a few seconds in, once the gate has started its log; then every minute.
+  last=$((SECONDS - 55))
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( SECONDS - last >= 60 )); then
+      job_heartbeat "$(gate_progress)"
+      last=$SECONDS
+    fi
+    sleep 5
+  done
+  wait "$pid" || gate_rc=$?
+  GATE_PID=""
+  gate_out="$(cat "$out_file")"
+  rm -f "$out_file"
+}
+
+# The backgrounded gate and everything it started (npm, vitest, …), children first.
+GATE_PID=""
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  kill -TERM "$1" 2>/dev/null || true
+}
+
+# A queued test-gate job for this commit: the queue's Retry on a failed one (the app's --retest).
+gate_retest_queued() {
+  server_listening || return 1
+  local n
+  n="$(sqlite3 -readonly "$DB" "SELECT COUNT(*) FROM jobs WHERE status = 'queued' AND kind = 'deploy.gate' AND json_extract(payload_json, '$.sha') = '$new';" 2>/dev/null || true)"
+  [[ "$n" =~ ^[0-9]+$ ]] && (( n > 0 ))
+}
 
 job_complete() { # ok(true|false) error-or-empty
   [[ -z "$JOB_ID" ]] && return 0
@@ -162,6 +228,11 @@ echo $$ > "$LOCK/pid"
 on_exit() {
   local rc=$?
   set +e
+  # A run stopped mid-test must not leave its gate running in the worktree the next run uses.
+  if [[ -n "$GATE_PID" ]]; then
+    log "Stopping the test gate (pid $GATE_PID): the deploy agent is exiting"
+    kill_tree "$GATE_PID"
+  fi
   if [[ "$STAGE" == "deploying" ]]; then
     log "Deploy of $short stopped (exit $rc) before it finished; not retrying this commit"
     echo "$new:failed" > "$STATE"
@@ -227,26 +298,45 @@ if (( SKIP_TESTS )); then
   message log "Deploy $short: tests skipped" "$(printf 'scripts/server-deploy.sh --skip-tests: %s is deployed without its tests.\n%s' "$short" "$commits")"
 elif (( RETEST )); then
   gate=""
+elif [[ "$gate" == "failed" || "$gate" == "setup-failed" ]] && gate_retest_queued; then
+  log "A retest of $short was asked from the queue"
+  gate=""
 fi
 # A commit whose tests failed is not tested again; the next push is.
 [[ "$gate" == "failed" ]] && exit 0
 if [[ "$gate" == "setup-failed" && "$gate_at" =~ ^[0-9]+$ ]] && (( $(date +%s) - gate_at < GATE_SETUP_RETRY_S )); then exit 0; fi
 if [[ "$gate" != "passed" ]]; then
-  # The test run takes every core for minutes: not under a running ingest or deploy job. (The
-  # queue has no listing route for a worker; this script already reads the database for messages.)
-  # Only with the server up: with it down nothing runs, and a `running` row is a leftover.
-  running_jobs=0
-  if server_listening; then running_jobs="$(sqlite3 -readonly "$DB" "SELECT COUNT(*) FROM jobs WHERE status = 'running';" 2>/dev/null || true)"; fi
-  if [[ "$running_jobs" =~ ^[0-9]+$ ]] && (( running_jobs > 0 )); then
-    log_once "$new:gate-waiting" "Waiting to test $short: a job is running."
-    exit 0
+  # The test run takes every core for minutes: the queue grants its job only when no other job runs
+  # (ingest runs may still start beside it). With the server down it runs without the queue.
+  if server_listening; then
+    if ! answer="$(jobs_api /api/jobs "{\"kind\":\"deploy.gate\",\"sha\":\"$new\",\"reason\":\"deploy-agent: test origin/main $short\"}")"; then
+      log_once "$new:gate-enqueue" "Not testing $short: the server refused or did not answer the test job ($answer)."
+      exit 1
+    fi
+    if ! claim="$(jobs_api /api/jobs/claim '{"kind":"deploy.gate","worker":"deploy-agent"}')"; then
+      log_once "$new:gate-claim" "Not testing $short yet: the server did not answer the claim of its test job."
+      exit 0
+    fi
+    JOB_ID="$(json_field job.id <<<"$claim")"
+    if [[ -z "$JOB_ID" ]]; then
+      # Left queued: the next run enqueues it again (keeping it fresh) and asks once more.
+      log_once "$new:gate-waiting" "Waiting to test $short: $(json_field waiting <<<"$claim")."
+      exit 0
+    fi
+    claimed="$(json_field job.payload_json <<<"$claim" | json_field sha)"
+    if [[ "$claimed" != "$new" ]]; then
+      job_complete false "claimed $claimed, but the commit to test is $new"
+      log "Test job $JOB_ID targets $claimed, not $new; completed it as failed, the next run enqueues again."
+      exit 1
+    fi
+    log "Test job $JOB_ID granted"
   fi
   log "Testing $short (scripts/deploy-gate.sh; output in cfraser/deploy-gate.log)"
-  gate_rc=0
-  gate_out="$("$REPO/scripts/deploy-gate.sh" "$new")" || gate_rc=$?
+  run_gate
   if (( gate_rc == 0 )); then
     echo "$new passed $(date +%s)" >"$GATE_RESULT"
     log "Tests of $short: $gate_out"
+    job_complete true ""
   elif (( gate_rc == 1 )); then
     echo "$new failed $(date +%s)" >"$GATE_RESULT"
     log "Not deploying $short: its tests $gate_out"
@@ -255,8 +345,9 @@ if [[ "$gate" != "passed" ]]; then
     # Vitest's own list of failed tests (colour codes stripped), else the end of the log.
     failures="$(sed $'s/\x1b\\[[0-9;]*m//g' "$failed_log" 2>/dev/null | grep -E '^ *FAIL ' | sort -u | head -20 || true)"
     [[ -n "$failures" ]] || failures="$(sed $'s/\x1b\\[[0-9;]*m//g' "$failed_log" 2>/dev/null | tail -n 30 || true)"
-    message notification "Tests failed: $short (not deployed)" "$(printf 'The tests of %s %s.%s\nThe server stays on %s until a later commit passes. On the server, `scripts/server-deploy.sh --retest` tests this commit again (a flaky failure) and `--skip-tests` deploys it untested.\n%s\n\n%s' \
+    message notification "Tests failed: $short (not deployed)" "$(printf 'The tests of %s %s.%s\nThe server stays on %s until a later commit passes. Retry on the test job in the queue on the Activity page (or `scripts/server-deploy.sh --retest` on the server) tests this commit again (a flaky failure); `--skip-tests` deploys it untested.\n%s\n\n%s' \
       "$short" "$gate_out" "${seed:+ Vitest $seed.}" "$(git rev-parse --short=8 "$old")" "$commits" "$failures")"
+    job_complete false "$gate_out"
     exit 1
   else
     echo "$new setup-failed $(date +%s)" >"$GATE_RESULT"
@@ -265,8 +356,12 @@ if [[ "$gate" != "passed" ]]; then
       message notification "Tests could not run: $short (not deployed)" "$(printf 'The test gate for %s %s. Nothing is known about the commit; the gate is tried again every %s minutes.' "$short" "$gate_out" "$((GATE_SETUP_RETRY_S / 60))")"
     fi
     log_once "$new:gate-setup" "Not deploying $short yet: its tests $gate_out"
+    job_complete false "$gate_out"
     exit 1
   fi
+  # The gate job is done; the deploy is a job of its own.
+  JOB_ID=""
+  JOB_DONE=0
 fi
 
 # Never restart under an ingest run: the job queue grants the deploy when nothing else runs.

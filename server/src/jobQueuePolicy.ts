@@ -11,6 +11,9 @@
  * - `server-restart` is exclusive: it is granted only when nothing else runs, nothing else starts
  *   while it is held, and once a job needing it is due, nothing of lower priority starts either —
  *   the queue drains so the restart is not starved by a fresh hourly poll every hour.
+ * - A job that `starts_when_idle` (the test gate) starts only when no other job runs, and holds
+ *   nothing once running: other jobs start beside it. It still counts as running for
+ *   `server-restart`, which waits for it.
  */
 
 export const JOB_STATUSES = ["queued", "running", "done", "failed", "cancelled", "superseded", "lost"] as const;
@@ -26,6 +29,8 @@ export type QueuedJob = {
   not_before: string | null;
   stale_after: string | null;
   resources: readonly string[];
+  /** Starts only when no other job runs (the kind's `starts_when_idle`). */
+  starts_when_idle: boolean;
   created_at: string;
 };
 
@@ -43,7 +48,8 @@ export type JobWaitReason =
   | { code: "not_before"; at: string }
   | { code: "resource"; resource: string; held_by: { id: number; kind: string } }
   | { code: "exclusive"; held_by: { id: number; kind: string } }
-  | { code: "draining"; for_job: { id: number; kind: string } };
+  | { code: "draining"; for_job: { id: number; kind: string } }
+  | { code: "busy"; held_by: { id: number; kind: string } };
 
 export type JobQueueDecision = {
   /** Queued jobs that may start now, in start order. */
@@ -128,6 +134,10 @@ export function pickNextJobs(queue: readonly QueuedJob[], running: readonly Runn
       hold(job);
       continue;
     }
+    if (job.starts_when_idle && state.busy) {
+      wait({ code: "busy", held_by: state.busy });
+      continue;
+    }
     const conflict = job.resources.find((r) => state.held.has(r));
     if (conflict) {
       wait({ code: "resource", resource: conflict, held_by: state.held.get(conflict)! });
@@ -181,5 +191,7 @@ export function describeJobWait(reason: JobWaitReason): string {
       return `${reason.held_by.kind} job ${reason.held_by.id} holds ${EXCLUSIVE_RESOURCE}`;
     case "draining":
       return `the queue is draining for ${reason.for_job.kind} job ${reason.for_job.id}`;
+    case "busy":
+      return `waiting for no job to run (${reason.held_by.kind} job ${reason.held_by.id} runs)`;
   }
 }

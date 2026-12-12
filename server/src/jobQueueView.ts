@@ -1,7 +1,8 @@
 import { ingestJobSlot, ingestSchedulerEnabled, ingestUnitOfJob, MANUAL_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
 import { markIngestRunSkipped } from "./ingestRuns.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
-import { cancelJob, ingestRunKindOfJob, jobById, listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
+import { cancelJob, ingestRunKindOfJob, jobById, jobPayload, listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
+import { enqueueClaimedJob, type ClaimedJobPayload } from "./jobClaims.js";
 import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
 import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
@@ -22,7 +23,8 @@ export type JobWaitView =
   | { code: "not_before"; at: string }
   | { code: "resource"; resource: string; held_by: { id: number; kind_slug: string } }
   | { code: "exclusive"; held_by: { id: number; kind_slug: string } }
-  | { code: "draining"; for_job: { id: number; kind_slug: string } };
+  | { code: "draining"; for_job: { id: number; kind_slug: string } }
+  | { code: "busy"; held_by: { id: number; kind_slug: string } };
 
 export type JobView = {
   id: number;
@@ -38,6 +40,8 @@ export type JobView = {
   finished_at: string | null;
   heartbeat_at: string | null;
   lease_expires_at: string | null;
+  /** What the worker last said it is doing (the test gate's step), while running. */
+  progress: string | null;
   error: string | null;
   waiting: JobWaitView | null;
   /** The ingest run this job is (its outcome), when it has one. */
@@ -75,6 +79,8 @@ function waitView(r: JobWaitReason): JobWaitView {
       return { code: "exclusive", held_by: { id: r.held_by.id, kind_slug: kindSlug(r.held_by.kind) } };
     case "draining":
       return { code: "draining", for_job: { id: r.for_job.id, kind_slug: kindSlug(r.for_job.kind) } };
+    case "busy":
+      return { code: "busy", held_by: { id: r.held_by.id, kind_slug: kindSlug(r.held_by.kind) } };
   }
 }
 
@@ -84,6 +90,23 @@ function ingestRunsByJob(ids: number[]): Map<number, { id: number; status: strin
     .prepare(`SELECT id, job_id, status, failed_steps FROM ingest_runs WHERE job_id IN (${ids.map(() => "?").join(",")}) ORDER BY id`)
     .all(...ids) as { id: number; job_id: number; status: string; failed_steps: number | null }[];
   return new Map(rows.map((r) => [r.job_id, { id: r.id, status: r.status, failed_steps: r.failed_steps }]));
+}
+
+/**
+ * A test gate can be retried only while it is the deploy agent's newest job: once a later gate or
+ * deploy arrived, its commit is deployed or superseded, and a gate queued for it would wait until
+ * it goes stale, claimed by nobody.
+ */
+function gateIsNewestAgentJob(id: number): boolean {
+  const later = db.prepare(`SELECT 1 FROM jobs WHERE id > ? AND kind IN ('deploy', 'deploy.gate') LIMIT 1`).get(id);
+  return later === undefined;
+}
+
+/** A failed or lost ingest run (with the scheduler on), or the newest failed or lost test gate, can be queued again. */
+function canRetry(j: JobRow, schedulerOn: boolean): boolean {
+  if (j.status !== "failed" && j.status !== "lost") return false;
+  if (j.kind === "deploy.gate") return gateIsNewestAgentJob(j.id);
+  return schedulerOn && ingestRunKindOfJob(j.kind) != null;
 }
 
 export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePayload {
@@ -117,6 +140,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
         j.status === "running"
           ? new Date(leaseExpiresAt({ id: j.id, kind: j.kind, resources: [], claimed_at: j.claimed_at, heartbeat_at: j.heartbeat_at, lease_ms: j.lease_ms })).toISOString()
           : null,
+      progress: j.status === "running" ? j.progress : null,
       error: j.error,
       waiting: j.status === "queued" && waiting.has(j.id) ? waitView(waiting.get(j.id)!) : null,
       ingest_run: runs.get(j.id) ?? null,
@@ -124,7 +148,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       notification_count: notifications.length,
       open_notification_count: notifications.filter((m) => m.condition_key != null && m.resolved_at == null).length,
       can_cancel: j.status === "queued",
-      can_retry: schedulerOn && ingestRunKindOfJob(j.kind) != null && (j.status === "failed" || j.status === "lost"),
+      can_retry: canRetry(j, schedulerOn),
     };
   };
   return {
@@ -153,10 +177,26 @@ export function cancelQueuedJob(id: number, now: Date): JobActionOutcome {
   return { ok: true };
 }
 
-/** Queue a failed or lost ingest run again, as a manual run (it starts as soon as the service is free). */
+/** Who queued a job from the page (a test gate retried by hand). */
+const MANUAL_GATE_ENQUEUED_BY = "manual";
+
+/**
+ * Queue a failed or lost ingest run again, as a manual run (it starts as soon as the service is
+ * free); or a failed or lost test gate, for the same commit: the deploy agent tests a commit whose
+ * tests failed again when a queued gate job names it (docs/deploy-gate-job-plan.md).
+ */
 export function retryJob(id: number, now: Date): JobActionOutcome {
   const job = jobById(id);
   if (!job) return { ok: false, status: 404, message: `No job ${id}` };
+  if (job.kind === "deploy.gate") {
+    if (!canRetry(job, false)) {
+      return { ok: false, status: 409, message: `Job ${id} (${job.kind}, ${job.status}) cannot be retried; only the newest failed or lost test gate can` };
+    }
+    const { sha } = jobPayload<ClaimedJobPayload>(job);
+    const { job: queued } = enqueueClaimedJob({ kind: "deploy.gate", sha, reason: `manual: retest of job ${id}` }, now, MANUAL_GATE_ENQUEUED_BY);
+    console.log(`job-queue: ${job.kind} job ${id} retried as job ${queued.id}`);
+    return { ok: true };
+  }
   const ingestKind = ingestRunKindOfJob(job.kind);
   if (!ingestKind || (job.status !== "failed" && job.status !== "lost")) {
     return { ok: false, status: 409, message: `Job ${id} (${job.kind}, ${job.status}) cannot be retried; only a failed or lost ingest run can` };

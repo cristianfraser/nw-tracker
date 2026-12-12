@@ -3794,6 +3794,10 @@
         "deploy": {
           "en": "Deploy",
           "es": "Despliegue"
+        },
+        "deploy_gate": {
+          "en": "Tests",
+          "es": "Pruebas"
         }
       },
       "resources": {
@@ -3856,6 +3860,10 @@
         "draining": {
           "en": "The queue is clearing for {{kind}} #{{id}}.",
           "es": "La cola se está vaciando para {{kind}} #{{id}}."
+        },
+        "busy": {
+          "en": "Starts once no job runs ({{kind}} #{{id}} is running).",
+          "es": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo)."
         }
       },
       "runningDetail": {
@@ -3913,6 +3921,10 @@
       "factError": {
         "en": "Error",
         "es": "Error"
+      },
+      "factProgress": {
+        "en": "Now",
+        "es": "Ahora"
       },
       "messagesTitle": {
         "en": "Messages",

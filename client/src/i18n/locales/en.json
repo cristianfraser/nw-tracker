@@ -1241,7 +1241,8 @@
         "ingest_nightly": "Daily poll",
         "ingest_hourly": "Hourly poll",
         "ingest_unit": "Unit run",
-        "deploy": "Deploy"
+        "deploy": "Deploy",
+        "deploy_gate": "Tests"
       },
       "resources": {
         "ingest-service": "the ingest service",
@@ -1261,7 +1262,8 @@
         "notBefore": "Not before {{time}}.",
         "resource": "Waiting for {{resource}}, held by {{kind}} #{{id}}.",
         "exclusive": "{{kind}} #{{id}} is restarting the server.",
-        "draining": "The queue is clearing for {{kind}} #{{id}}."
+        "draining": "The queue is clearing for {{kind}} #{{id}}.",
+        "busy": "Starts once no job runs ({{kind}} #{{id}} is running)."
       },
       "runningDetail": "{{worker}}: last heartbeat {{heartbeat}}, lease until {{lease}}.",
       "cancel": "Cancel",
@@ -1277,6 +1279,7 @@
       "factStarted": "Started",
       "factFinished": "Finished",
       "factError": "Error",
+      "factProgress": "Now",
       "messagesTitle": "Messages",
       "openNotifications": "{{count}} open",
       "openNotificationsOne": "1 open",

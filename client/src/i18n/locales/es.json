@@ -1241,7 +1241,8 @@
         "ingest_nightly": "Consulta diaria",
         "ingest_hourly": "Consulta horaria",
         "ingest_unit": "Corrida de una unidad",
-        "deploy": "Despliegue"
+        "deploy": "Despliegue",
+        "deploy_gate": "Pruebas"
       },
       "resources": {
         "ingest-service": "el servicio de ingesta",
@@ -1261,7 +1262,8 @@
         "notBefore": "No antes de {{time}}.",
         "resource": "Esperando {{resource}}, ocupado por {{kind}} #{{id}}.",
         "exclusive": "{{kind}} #{{id}} está reiniciando el servidor.",
-        "draining": "La cola se está vaciando para {{kind}} #{{id}}."
+        "draining": "La cola se está vaciando para {{kind}} #{{id}}.",
+        "busy": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo)."
       },
       "runningDetail": "{{worker}}: última señal {{heartbeat}}, plazo hasta {{lease}}.",
       "cancel": "Cancelar",
@@ -1277,6 +1279,7 @@
       "factStarted": "Partió",
       "factFinished": "Terminó",
       "factError": "Error",
+      "factProgress": "Ahora",
       "messagesTitle": "Mensajes",
       "openNotifications": "{{count}} abiertas",
       "openNotificationsOne": "1 abierta",

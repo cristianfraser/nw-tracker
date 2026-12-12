@@ -353,7 +353,8 @@ export type JobWaitView =
   | { code: "not_before"; at: string }
   | { code: "resource"; resource: string; held_by: { id: number; kind_slug: string } }
   | { code: "exclusive"; held_by: { id: number; kind_slug: string } }
-  | { code: "draining"; for_job: { id: number; kind_slug: string } };
+  | { code: "draining"; for_job: { id: number; kind_slug: string } }
+  | { code: "busy"; held_by: { id: number; kind_slug: string } };
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled" | "superseded" | "lost";
 
@@ -372,6 +373,8 @@ export interface JobView {
   finished_at: string | null;
   heartbeat_at: string | null;
   lease_expires_at: string | null;
+  /** What the worker last said it is doing (the test gate's step), while running. */
+  progress: string | null;
   error: string | null;
   waiting: JobWaitView | null;
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;

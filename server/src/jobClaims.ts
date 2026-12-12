@@ -6,26 +6,36 @@ import { notifyJobQueue } from "./jobQueueSignal.js";
 import { InputError } from "./inputError.js";
 
 /**
- * Jobs an outside worker runs (docs/job-queue-plan.md): today the deploy agent
- * (`scripts/server-deploy.sh`). It enqueues, then claims; the claim is granted only when
- * `pickNextJobs` would start the job — for a deploy, when nothing else runs (`server-restart`).
+ * Jobs an outside worker runs (docs/job-queue-plan.md): the deploy agent
+ * (`scripts/server-deploy.sh`), which tests a commit (`deploy.gate`, docs/deploy-gate-job-plan.md)
+ * and then deploys it (`deploy`). It enqueues, then claims; the claim is granted only when
+ * `pickNextJobs` would start the job — for a deploy, when nothing else runs (`server-restart`); for
+ * the test gate, when no other job runs.
  */
 
 /**
- * A waiting deploy is re-enqueued by the agent on every run (every 3 minutes); one the agent
- * stopped asking for goes stale after this long, so a dead agent cannot hold the queue drained.
+ * A waiting deploy or test gate is re-enqueued by the agent on every run (every 3 minutes); one the
+ * agent stopped asking for goes stale after this long, so a dead agent cannot hold the queue drained.
  */
 export const DEPLOY_STALE_AFTER_MS = 15 * 60_000;
 
-export type DeployJobPayload = { sha: string };
+/** The commit a deploy or test-gate job is for. */
+export type ClaimedJobPayload = { sha: string };
 
-export function enqueueDeploy(request: JobEnqueueRequest, now: Date): { job: JobRow; coalesced: boolean } {
+export const DEPLOY_AGENT_ENQUEUED_BY = "deploy-agent";
+
+/** Enqueue (or move the target of) the agent's queued job of that kind; its dedupe key is the kind. */
+export function enqueueClaimedJob(
+  request: JobEnqueueRequest,
+  now: Date,
+  enqueuedBy: string = DEPLOY_AGENT_ENQUEUED_BY
+): { job: JobRow; coalesced: boolean } {
   const out = enqueueJob(
     {
-      kind: "deploy",
-      dedupe_key: "deploy",
-      payload: { sha: request.sha } satisfies DeployJobPayload,
-      enqueued_by: "deploy-agent",
+      kind: request.kind,
+      dedupe_key: request.kind,
+      payload: { sha: request.sha } satisfies ClaimedJobPayload,
+      enqueued_by: enqueuedBy,
       reason: request.reason,
       stale_after: new Date(now.getTime() + DEPLOY_STALE_AFTER_MS),
     },

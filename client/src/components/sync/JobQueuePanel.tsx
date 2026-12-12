@@ -40,6 +40,8 @@ function waitingLabel(t: TFunction, w: JobWaitView): string {
       return t("importSync.jobs.waiting.exclusive", { kind: kindLabel(t, w.held_by.kind_slug), id: w.held_by.id });
     case "draining":
       return t("importSync.jobs.waiting.draining", { kind: kindLabel(t, w.for_job.kind_slug), id: w.for_job.id });
+    case "busy":
+      return t("importSync.jobs.waiting.busy", { kind: kindLabel(t, w.held_by.kind_slug), id: w.held_by.id });
   }
 }
 
@@ -89,7 +91,8 @@ const JOB_ACTIONS_SHOWN = !DEMO_BUILD;
 
 /**
  * The job queue (docs/job-queue-plan.md): the running, waiting and latest finished jobs as one list
- * in arrival order, newest first, with Cancel for a queued job and Retry for a failed or lost run. One line per job — when,
+ * in arrival order, newest first, with Cancel for a queued job and Retry for a failed or lost run
+ * or test gate. One line per job — when,
  * what, its state (and whether its notifications report an open condition), and why it waits or
  * what went wrong — that opens into the rest and the messages the job caused. A `#job-<id>` hash
  * opens that job's row and scrolls to it, again on every navigation to it. Everything shown is the server's: this component only
@@ -158,6 +161,8 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
             title={
               <>
                 {kindLabel(t, job.kind_slug)} <span className="muted">#{job.id}</span>
+                {/* What the worker says it is doing now (the test gate's step). */}
+                {job.progress ? <span className="muted"> · {job.progress}</span> : null}
               </>
             }
             status={<JobStatus job={job} />}
@@ -171,6 +176,7 @@ export function JobQueuePanel({ queue, loading }: { queue: JobQueueResponse | un
                 [t("importSync.jobs.colDetail"), detail(t, job)],
                 [t("importSync.jobs.factResources"), job.resources.map((r) => t(`importSync.jobs.resources.${r}`)).join(", ")],
                 [t("importSync.jobs.factWorker"), job.worker],
+                [t("importSync.jobs.factProgress"), job.progress],
                 [t("importSync.jobs.factCreated"), formatWhen(job.created_at)],
                 [t("importSync.jobs.factNotBefore"), job.not_before ? formatWhen(job.not_before) : null],
                 [t("importSync.jobs.factStarted"), job.started_at ? formatWhen(job.started_at) : null],

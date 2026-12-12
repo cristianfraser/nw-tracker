@@ -25,6 +25,8 @@ export type JobKindDefinition = {
   lease_ms: number;
   dispatch: "executor" | "claim";
   ingest: IngestRunKind | null;
+  /** Starts only when no other job runs, and holds nothing once running (`pickNextJobs`). */
+  starts_when_idle?: boolean;
 };
 
 export const JOB_KINDS = {
@@ -51,6 +53,9 @@ export const JOB_KINDS = {
     ingest: "unit",
   },
   deploy: { priority: 100, resources: [EXCLUSIVE_RESOURCE], lease_ms: 20 * 60_000, dispatch: "claim", ingest: null },
+  // The deploy agent's test run of a commit before its deploy (docs/deploy-gate-job-plan.md): it
+  // takes every core, so it starts only when nothing runs, but ingest runs may start beside it.
+  "deploy.gate": { priority: 10, resources: [], lease_ms: 5 * 60_000, dispatch: "claim", ingest: null, starts_when_idle: true },
 } as const satisfies Record<string, JobKindDefinition>;
 
 export type JobKind = keyof typeof JOB_KINDS;
@@ -90,6 +95,8 @@ export type JobRow = {
   reason: string;
   result_json: string | null;
   error: string | null;
+  /** What the worker last said it is doing (heartbeat), while running. */
+  progress: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -178,6 +185,10 @@ export function listJobsByStatus(status: JobStatus): JobRow[] {
   return db.prepare(`SELECT * FROM jobs WHERE status = ? ORDER BY id`).all(status) as JobRow[];
 }
 
+function startsWhenIdle(def: JobKindDefinition): boolean {
+  return def.starts_when_idle === true;
+}
+
 export function queuedForPolicy(rows: readonly JobRow[]): QueuedJob[] {
   return rows.map((r) => ({
     id: r.id,
@@ -186,6 +197,7 @@ export function queuedForPolicy(rows: readonly JobRow[]): QueuedJob[] {
     not_before: r.not_before,
     stale_after: r.stale_after,
     resources: resources(r),
+    starts_when_idle: isJobKind(r.kind) && startsWhenIdle(JOB_KINDS[r.kind]),
     created_at: r.created_at,
   }));
 }
@@ -207,7 +219,7 @@ export function claimJob(id: number, worker: string, now: Date): boolean {
   return (
     db
       .prepare(
-        `UPDATE jobs SET status = 'running', worker = ?, claimed_at = ?, heartbeat_at = ?, started_at = ?, error = NULL
+        `UPDATE jobs SET status = 'running', worker = ?, claimed_at = ?, heartbeat_at = ?, started_at = ?, error = NULL, progress = NULL
          WHERE id = ? AND status = 'queued'`
       )
       .run(worker, at, at, at, id).changes === 1
@@ -218,14 +230,19 @@ export function claimJob(id: number, worker: string, now: Date): boolean {
  * A running job's worker is alive. False when the job is not running (finished, written off as
  * lost) or its lease has already run out: the policy counts that job as lost from that instant
  * (another job, a deploy included, may have started since), so a late heartbeat must not bring
- * it back. Its report is still taken (`completeJob`).
+ * it back. Its report is still taken (`completeJob`). `progress`, when given, is what the worker is
+ * doing now (shown on the job's row); a heartbeat without it keeps the last one.
  */
-export function heartbeatJob(id: number, now: Date): boolean {
+export function heartbeatJob(id: number, now: Date, progress?: string): boolean {
   const job = jobById(id);
   if (!job || job.status !== "running") return false;
   const [running] = runningForPolicy([job]);
   if (!running || leaseExpiresAt(running) <= now.getTime()) return false;
-  return db.prepare(`UPDATE jobs SET heartbeat_at = ? WHERE id = ? AND status = 'running'`).run(now.toISOString(), id).changes === 1;
+  return (
+    db
+      .prepare(`UPDATE jobs SET heartbeat_at = ?, progress = COALESCE(?, progress) WHERE id = ? AND status = 'running'`)
+      .run(now.toISOString(), progress ?? null, id).changes === 1
+  );
 }
 
 /**
