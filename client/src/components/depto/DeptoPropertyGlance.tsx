@@ -1,11 +1,12 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "../../cn";
 import { expenseKindLabel, useTranslation } from "../../i18n";
 import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
 import type { DeptoCostBandDto, DeptoPropertyGlanceDto, DeptoPropertyPlBandDto, DeptoMonthSplitDto } from "../../types";
-import { ChartBox, CostChart, PlChart, ValueChart, costKindColor, type PlMode } from "./DeptoCharts";
+import { ChartBox, CostChart, ValueChart, costKindColor } from "./DeptoCharts";
+import { DeptoPlSurface } from "./DeptoPlSurface";
+import type { DailySeriesScope } from "../../queries/hooks";
 import { pct0, pct1, pct1Signed, signedMoney, toneOf } from "./deptoFormat";
 import styles from "./Depto.module.css";
 import { formatMoney, formatCurrency } from "../../format";
@@ -32,17 +33,22 @@ export function DeptoPropertyBands({
   unit,
   loanCurrency,
   loading,
+  plScope,
+  plSurfaceId,
   onToggleMovements,
 }: {
   glance: DeptoPropertyGlanceDto | undefined;
   unit: string;
   loanCurrency: string | undefined;
   loading: boolean;
+  /** Whose daily series the P/L chart's day grain reads (the property account, or the group); null while unknown. */
+  plScope: DailySeriesScope | null;
+  /** The P/L chart's Período / Rango surface (`<pageKey>.pl`); null while unknown. */
+  plSurfaceId: string | null;
   /** Opens the account's movements under the bands; null where there is no such list (the group page). */
   onToggleMovements: (() => void) | null;
 }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<PlMode>("pl");
   const cost = glance?.cost;
   return (
     <PageGridTile id="depto-bands" className={cn("page-grid", styles.scope, styles.bands)}>
@@ -57,19 +63,7 @@ export function DeptoPropertyBands({
       </div>
 
       {/* P/L */}
-      <div className={loadableClass(loading, styles.bandChart)}>
-        <div className={styles.ctl}>
-          <button type="button" className={mode === "pl" ? styles.on : undefined} onClick={() => setMode("pl")}>
-            {t("accountDetail.depto.plMode")}
-          </button>
-          <button type="button" className={mode === "value" ? styles.on : undefined} onClick={() => setMode("value")}>
-            {t("accountDetail.depto.valueChangeMode")}
-          </button>
-        </div>
-        <ChartBox ariaLabel={t("accountDetail.depto.plChart")}>
-          {(cw, ch) => (glance ? <PlChart pl={glance.pl} mode={mode} unit={unit} w={cw} h={ch} /> : null)}
-        </ChartBox>
-      </div>
+      <DeptoPlSurface pl={glance?.pl} unit={unit} scope={plScope} surfaceId={plSurfaceId} loading={loading} />
       <div className={loadableClass(loading, styles.bandRail)}>
         {glance && loanCurrency ? <PlRail pl={glance.pl} unit={unit} currencyLabel={loanCurrency.toUpperCase()} /> : <PendingGroups lines={[3, 3]} />}
       </div>

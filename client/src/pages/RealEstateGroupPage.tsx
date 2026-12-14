@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { cn } from "../cn";
 import { useTranslation } from "../i18n";
@@ -10,7 +10,8 @@ import { DASHBOARD_PATH } from "../dashboardPath";
 import { formatCurrency, formatMoney } from "../format";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { loadableClass } from "../components/ui/Loadable";
-import { ChartBox, CostChart, PlChart, type PlMode } from "../components/depto/DeptoCharts";
+import { ChartBox, CostChart } from "../components/depto/DeptoCharts";
+import { DeptoPlSurface } from "../components/depto/DeptoPlSurface";
 import { DeptoHeaderView } from "../components/depto/DeptoHeader";
 import { CostRail, DeptoPropertyBands, PendingGroups, PlRail } from "../components/depto/DeptoPropertyGlance";
 import { pct1, pct1Signed, signedMoney, toneOf } from "../components/depto/deptoFormat";
@@ -80,7 +81,7 @@ export function RealEstateGroupPage() {
           </PageGridTile>
         ) : null}
         {several || pendingSeveral ? (
-          <SummedBands summed={several ?? undefined} unit={unit} loading={loading} />
+          <SummedBands summed={several ?? undefined} unit={unit} slug={node?.slug ?? null} loading={loading} />
         ) : glance && !single ? (
           glance.properties_without_ledger.length === 0 ? (
             <PageGridTile id="real-estate-none">
@@ -94,6 +95,8 @@ export function RealEstateGroupPage() {
             unit={unit}
             loanCurrency={single?.glance.loan_currency}
             loading={loading}
+            plScope={node ? { portfolioGroup: node.slug } : null}
+            plSurfaceId={node ? `realEstate.${node.slug}.pl` : null}
             onToggleMovements={null}
           />
         )}
@@ -125,9 +128,19 @@ function headerFigures(glance: RealEstateGroupGlanceDto | undefined, countLabel:
 }
 
 /** The property page's three bands over the server's sums: value, P/L, cost of living (`summed` undefined while pending: the frames, blank). */
-function SummedBands({ summed, unit, loading }: { summed: RealEstateGroupSummedDto | undefined; unit: string; loading: boolean }) {
+function SummedBands({
+  summed,
+  unit,
+  slug,
+  loading,
+}: {
+  summed: RealEstateGroupSummedDto | undefined;
+  unit: string;
+  /** The group's nav slug (its daily series, its surface prefs); null while the nav tree is out. */
+  slug: string | null;
+  loading: boolean;
+}) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<PlMode>("pl");
   const value = summed?.value;
   const pl = summed?.pl;
   const cost = summed ? summed.cost : undefined;
@@ -176,19 +189,7 @@ function SummedBands({ summed, unit, loading }: { summed: RealEstateGroupSummedD
       </div>
 
       {/* P/L */}
-      <div className={loadableClass(loading, depto.bandChart)}>
-        <div className={depto.ctl}>
-          <button type="button" className={mode === "pl" ? depto.on : undefined} onClick={() => setMode("pl")}>
-            {t("accountDetail.depto.plMode")}
-          </button>
-          <button type="button" className={mode === "value" ? depto.on : undefined} onClick={() => setMode("value")}>
-            {t("accountDetail.depto.valueChangeMode")}
-          </button>
-        </div>
-        <ChartBox ariaLabel={t("accountDetail.depto.plChart")}>
-          {(cw, ch) => (pl ? <PlChart pl={pl} mode={mode} unit={unit} w={cw} h={ch} /> : null)}
-        </ChartBox>
-      </div>
+      <DeptoPlSurface pl={pl} unit={unit} scope={slug != null ? { portfolioGroup: slug } : null} surfaceId={slug != null ? `realEstate.${slug}.pl` : null} loading={loading} />
       <div className={loadableClass(loading, depto.bandRail)}>
         {summed && pl ? <PlRail pl={pl} unit={unit} currencyLabel={summed.loan_currencies.map((c) => c.toUpperCase()).join(" · ")} /> : <PendingGroups lines={[3, 3]} />}
       </div>

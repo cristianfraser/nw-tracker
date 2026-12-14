@@ -132,6 +132,8 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
             unit={unit}
             loanCurrency={loanCurrency}
             loading={loading}
+            plScope={{ accountId: summary.account_id }}
+            plSurfaceId={`account.${summary.account_id}.pl`}
             onToggleMovements={() => setFlowsOpen((v) => !v)}
           />
           {flowsOpen ? (

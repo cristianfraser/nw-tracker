@@ -2,13 +2,11 @@ import type { ReactNode } from "react";
 import { cn } from "../../cn";
 import { buildNiceYAxis } from "../charts/chartLayout";
 import { useElementSize } from "../charts/useElementSize";
-import { formatMonthShortLabel } from "../../formatDateLabel";
+import { formatDayMonthShortLabel, formatMonthShortLabel } from "../../formatDateLabel";
 import type {
   DeptoBalanceBandDto,
   DeptoCostBandDto,
-  DeptoPlMonthDto,
   DeptoProjectionDto,
-  DeptoPropertyPlBandDto,
   DeptoPropertyValueBandDto,
   RealEstateChartSeriesDto,
 } from "../../types";
@@ -183,32 +181,83 @@ export function ValueChart({
 
 export type PlMode = "pl" | "value";
 
+/** The grain the P/L chart draws: one bar per day, month or year. */
+export type PlGrain = "day" | "month" | "year";
+
 /**
- * Monthly bars with a running line, the calendar years as bands with their totals at the top.
- * P/L mode: the month's P/L and the cumulative P/L on one axis. Δ valor mode: the month's change of
- * value (bars) and the month-end value (the line, on its own axis).
+ * One bar of the P/L chart: `key` the day (`YYYY-MM-DD`), month (`YYYY-MM`) or year (`YYYY`); the
+ * period's P/L and change of value (null where there is none: the first month), the running P/L
+ * and the value at the period's end.
+ */
+export type PlPoint = {
+  key: string;
+  pl: number;
+  value_change: number | null;
+  pl_cumulative: number;
+  closing: number;
+};
+
+/** A band over the bars (a calendar year), `first`..`last` the bar indices it spans; totals null = label only. */
+export type PlBand = { label: string; first: number; last: number; pl: number | null; value_change: number | null };
+
+/** Ticks under a day grain: day ticks under ~3 months, else the January-phased month ticks on each month's first day. */
+function dayTicks(keys: readonly string[], slot: number, minPx: number): { index: number; text: string }[] {
+  if (keys.length <= 92) {
+    const stride = [1, 2, 7, 14, 28].find((s) => s * slot >= minPx) ?? 28;
+    return keys.flatMap((k, index) => ((keys.length - 1 - index) % stride === 0 ? [{ index, text: formatDayMonthShortLabel(k) }] : []));
+  }
+  const firstIndex: number[] = [];
+  const months: string[] = [];
+  keys.forEach((k, i) => {
+    const ym = k.slice(0, 7);
+    if (months[months.length - 1] !== ym) {
+      months.push(ym);
+      firstIndex.push(i);
+    }
+  });
+  return monthTicks(months, (slot * keys.length) / months.length, minPx).map((t) => ({
+    index: firstIndex[t.index]!,
+    text: formatMonthShortLabel(t.month),
+  }));
+}
+
+function plTicks(grain: PlGrain, keys: readonly string[], slot: number): { index: number; text: string }[] {
+  if (grain === "month") return monthTicks(keys, slot, 40).map((t) => ({ index: t.index, text: formatMonthShortLabel(t.month) }));
+  if (grain === "day") return dayTicks(keys, slot, 40);
+  const stride = Math.max(1, Math.ceil(40 / slot));
+  return keys.flatMap((k, index) => ((keys.length - 1 - index) % stride === 0 ? [{ index, text: k }] : []));
+}
+
+/**
+ * P/L bars with a running line, at the grain asked (day, month or year); calendar years as bands
+ * with their totals at the top where the caller has one. P/L mode: the period's P/L and the
+ * cumulative P/L on one axis. Δ valor mode: the period's change of value (bars) and the value at its
+ * end (the line, on its own axis).
  */
 export function PlChart({
-  pl,
+  points,
+  bands,
+  grain,
   mode,
   unit,
   w,
   h,
 }: {
-  pl: DeptoPropertyPlBandDto;
+  points: readonly PlPoint[];
+  bands: readonly PlBand[];
+  grain: PlGrain;
   mode: PlMode;
   unit: string;
   w: number;
   h: number;
 }) {
-  const months = pl.months;
-  if (months.length === 0) return null;
-  const bar = (m: DeptoPlMonthDto) => (mode === "pl" ? m.pl : m.value_change);
-  const lineOf = (m: DeptoPlMonthDto) => (mode === "pl" ? m.pl_cumulative : m.closing);
-  const bars = months.map(bar);
-  const lineVals = months.map(lineOf);
+  if (points.length === 0) return null;
+  const bar = (m: PlPoint) => (mode === "pl" ? m.pl : m.value_change);
+  const lineOf = (m: PlPoint) => (mode === "pl" ? m.pl_cumulative : m.closing);
+  const bars = points.map(bar);
+  const lineVals = points.map(lineOf);
   const barNums = bars.filter((v): v is number => v != null);
-  const lastM = months[months.length - 1]!;
+  const lastM = points[points.length - 1]!;
   const lastBar = bar(lastM);
   const lastLine = lineOf(lastM);
   const ends = [
@@ -226,14 +275,13 @@ export function PlChart({
   const mt = 26;
   const mb = 18;
   const plotW = w - ml - mr;
-  const slot = plotW / months.length;
+  const slot = plotW / points.length;
   const barAxis = mode === "pl" ? buildNiceYAxis(Math.min(0, ...barNums, ...lineVals), Math.max(0, ...barNums, ...lineVals)) : buildNiceYAxis(Math.min(0, ...barNums), Math.max(0, ...barNums));
   const lineAxis = mode === "pl" ? barAxis : buildNiceYAxis(0, Math.max(...lineVals));
   const yBar = linear(barAxis.domain[0], barAxis.domain[1], h - mb, mt);
   const yLine = linear(lineAxis.domain[0], lineAxis.domain[1], h - mb, mt);
   const cx = (i: number) => ml + slot * (i + 0.5);
   const bw = Math.max(1, slot * 0.64);
-  const index = new Map(months.map((m, i) => [m.month, i]));
   const zero = yBar(0);
   const labels = spreadLabels(
     ends.map((e) => ({ ...e, y: (e.scale === "bar" ? yBar(e.v) : yLine(e.v)) + 3 })),
@@ -241,31 +289,31 @@ export function PlChart({
     mt,
     h - mb
   );
-  const ticks = monthTicks(
-    months.map((m) => m.month),
-    slot,
-    40
+  const ticks = plTicks(
+    grain,
+    points.map((m) => m.key),
+    slot
   );
   const linePts = lineVals.map((v, i) => [cx(i), yLine(v)] as const);
   return (
     <g>
       <line x1={ml} x2={w - mr} y1={zero} y2={zero} stroke="var(--hairline)" />
-      {pl.years.map((yr, k) => {
-        const i0 = index.get(yr.first_month);
-        const i1 = index.get(yr.last_month);
-        if (i0 == null || i1 == null) throw new Error(`depto P/L: year ${yr.year} names a month outside the chart`);
-        const x0 = ml + slot * i0;
-        const x1 = ml + slot * (i1 + 1);
+      {bands.map((yr, k) => {
+        if (yr.first < 0 || yr.last >= points.length || yr.first > yr.last) throw new Error(`depto P/L: band ${yr.label} is outside the chart`);
+        const x0 = ml + slot * yr.first;
+        const x1 = ml + slot * (yr.last + 1);
         const total = mode === "pl" ? yr.pl : yr.value_change;
-        const totalText = signedMoney(total, unit);
-        const room = x1 - x0 - 8 - textW(yr.year) - 6;
+        const totalText = total != null ? signedMoney(total, unit) : null;
+        const room = x1 - x0 - 8 - textW(yr.label) - 6;
         return (
-          <g key={yr.year}>
+          <g key={yr.label}>
             {k > 0 ? <line x1={x0} x2={x0} y1={12} y2={h - mb} stroke="var(--hairline)" /> : null}
-            <text x={x0 + 4} y={18} className={styles.year}>
-              {yr.year}
-            </text>
-            {room >= textW(totalText) ? (
+            {x1 - x0 - 8 >= textW(yr.label) ? (
+              <text x={x0 + 4} y={18} className={styles.year}>
+                {yr.label}
+              </text>
+            ) : null}
+            {total != null && totalText != null && room >= textW(totalText) ? (
               <text x={x1 - 4} y={18} textAnchor="end" style={{ fill: toneFill(total) }}>
                 {totalText}
               </text>
@@ -276,7 +324,7 @@ export function PlChart({
       {bars.map((v, i) =>
         v == null || v === 0 ? null : (
           <rect
-            key={months[i]!.month}
+            key={points[i]!.key}
             x={cx(i) - bw / 2}
             y={Math.min(yBar(v), zero)}
             width={bw}
@@ -287,15 +335,15 @@ export function PlChart({
         )
       )}
       <polyline points={pointsAttr(linePts)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth={1.2} />
-      <circle cx={cx(months.length - 1)} cy={yLine(lastLine)} r={2.4} style={{ fill: TONE_FILL.muted }} />
+      <circle cx={cx(points.length - 1)} cy={yLine(lastLine)} r={2.4} style={{ fill: TONE_FILL.muted }} />
       {labels.map((l) => (
         <text key={l.key} x={w - mr + 8} y={l.at} style={{ fill: l.fill }}>
           {l.text}
         </text>
       ))}
       {ticks.map((t) => (
-        <text key={t.month} x={cx(t.index)} y={h - 4} textAnchor="middle">
-          {formatMonthShortLabel(t.month)}
+        <text key={t.index} x={cx(t.index)} y={h - 4} textAnchor="middle">
+          {t.text}
         </text>
       ))}
     </g>

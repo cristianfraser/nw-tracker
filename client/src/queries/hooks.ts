@@ -61,7 +61,7 @@ export function useHeldDashboardOverviewDaily(surface: string, unit: DisplayUnit
   return useHeldUnitQuery(dashboardOverviewDailyOptions(unit, days, enabled), unit, surface);
 }
 
-type DailySeriesScope = { portfolioGroup?: string; accountId?: number };
+export type DailySeriesScope = { portfolioGroup?: string; accountId?: number };
 
 function dailySeriesScopeKey(scope: DailySeriesScope): string {
   return scope.portfolioGroup
