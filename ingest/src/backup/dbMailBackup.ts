@@ -61,15 +61,21 @@ export function snapshotOfSubject(subject: string | undefined): string | null {
   return SNAPSHOT_NAME_RE.test(name) ? name : null;
 }
 
-/** The attachment's file name: the snapshot's, with what was done to it. */
-export function archiveFileName(snapshotName: string): string {
-  return `${path.basename(snapshotName, ".db")}.db.xz.enc`;
+/** The name of a file's sealed form (xz, then openssl): `<name>.xz.enc`. */
+export function archiveFileName(plainName: string): string {
+  return `${plainName}.xz.enc`;
 }
 
-/** How the archive was made: the mail states it, so the copy opens without the repo. */
-export type ArchiveFacts = {
-  snapshotName: string;
-  /** sha256 of the snapshot as on disk (hex). */
+/** The config bundle sent beside a snapshot: a tar named after the snapshot's stamp. */
+export function configBundleName(snapshotName: string): string {
+  return `config-${path.basename(snapshotName, ".db")}.tar`;
+}
+
+/** How one attachment was made: the mail states it, so the copy opens without the repo. */
+export type SealedFacts = {
+  /** The plain file's name (the snapshot, the config tar); the attachment is `archiveFileName(plainName)`. */
+  plainName: string;
+  /** sha256 of the plain file (hex). */
   plainSha256: string;
   plainBytes: number;
   /** sha256 of the encrypted attachment (hex). */
@@ -78,13 +84,18 @@ export type ArchiveFacts = {
   pbkdf2Iterations: number;
 };
 
-/** The exact commands that turn the attachment back into the database file. */
-export function restoreCommands(facts: ArchiveFacts): string[] {
-  const file = archiveFileName(facts.snapshotName);
+/** One attachment of the mail: what it is, how it was made, its bytes. */
+export type SealedPart = { facts: SealedFacts; archive: Buffer; what: string };
+
+/** The exact commands that turn an attachment back into its plain file (a tar is also unpacked). */
+export function restoreCommands(facts: SealedFacts): string[] {
+  const file = archiveFileName(facts.plainName);
+  const xzFile = file.replace(/\.enc$/, "");
   return [
-    `openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter ${facts.pbkdf2Iterations} -in '${file}' -out '${file.replace(/\.enc$/, "")}'`,
-    `xz -d '${file.replace(/\.enc$/, "")}'`,
-    `shasum -a 256 '${facts.snapshotName}'   # must print ${facts.plainSha256}`,
+    `openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter ${facts.pbkdf2Iterations} -in '${file}' -out '${xzFile}'`,
+    `xz -d '${xzFile}'`,
+    `shasum -a 256 '${facts.plainName}'   # must print ${facts.plainSha256}`,
+    ...(facts.plainName.endsWith(".tar") ? [`tar -xf '${facts.plainName}'`] : []),
   ];
 }
 
@@ -99,38 +110,49 @@ function base64Lines(content: Buffer): string {
 }
 
 /**
- * The whole mail (RFC 5322, CRLF): a text part saying what the attachment is and how to open it, and
- * the encrypted archive as `application/octet-stream`. From and To are the account itself.
+ * The whole mail (RFC 5322, CRLF): a text part saying what each attachment is and how to open it,
+ * then the attachments in order (the snapshot first) as `application/octet-stream`. From and To are
+ * the account itself.
  */
-export function buildBackupMessage(opts: { address: string; facts: ArchiveFacts; archive: Buffer; date: Date; boundary?: string; messageId?: string }): string {
-  const { address, facts, archive, date } = opts;
-  if (archive.length !== facts.archiveBytes) throw new Error(`db backup mail: the archive is ${archive.length} bytes, its facts say ${facts.archiveBytes}`);
+export function buildBackupMessage(opts: {
+  address: string;
+  snapshotName: string;
+  parts: readonly SealedPart[];
+  date: Date;
+  boundary?: string;
+  messageId?: string;
+}): string {
+  const { address, snapshotName, parts, date } = opts;
+  if (parts.length === 0) throw new Error("db backup mail: a mail with no attachment");
+  for (const p of parts) {
+    if (p.archive.length !== p.facts.archiveBytes) throw new Error(`db backup mail: ${p.facts.plainName} is ${p.archive.length} bytes sealed, its facts say ${p.facts.archiveBytes}`);
+  }
   const boundary = opts.boundary ?? `nw-backup-${randomBytes(12).toString("hex")}`;
   const at = address.lastIndexOf("@");
   if (at < 1) throw new Error(`db backup mail: "${address}" is not a mail address`);
   const domain = address.slice(at + 1);
   const messageId = opts.messageId ?? `<db-backup-${randomBytes(12).toString("hex")}@${domain}>`;
-  const file = archiveFileName(facts.snapshotName);
   const text = [
-    `Encrypted copy of the nw-tracker database snapshot ${facts.snapshotName}.`,
+    `Encrypted copy of the nw-tracker database snapshot ${snapshotName}, with the server's config files.`,
     "",
-    `Snapshot: ${facts.plainBytes} bytes, sha256 ${facts.plainSha256}`,
-    `Attachment ${file}: ${facts.archiveBytes} bytes, sha256 ${facts.archiveSha256}`,
-    "",
-    "xz-compressed, then encrypted with openssl (AES-256-CBC, key from the passphrase by PBKDF2-SHA256).",
+    ...parts.flatMap((p) => [
+      `${p.what}: ${p.facts.plainName}, ${p.facts.plainBytes} bytes, sha256 ${p.facts.plainSha256}`,
+      `Attachment ${archiveFileName(p.facts.plainName)}: ${p.facts.archiveBytes} bytes, sha256 ${p.facts.archiveSha256}`,
+      "",
+    ]),
+    "Each is xz-compressed, then encrypted with openssl (AES-256-CBC, key from the passphrase by PBKDF2-SHA256).",
     `The passphrase is the Keychain item "${DB_BACKUP_KEYCHAIN_SERVICE}" on the server, and in the password manager.`,
     "To restore (openssl asks for the passphrase):",
     "",
-    ...restoreCommands(facts).map((c) => `  ${c}`),
-    "",
+    ...parts.flatMap((p) => [...restoreCommands(p.facts).map((c) => `  ${c}`), ""]),
   ].join(CRLF);
   return [
     `From: ${address}`,
     `To: ${address}`,
-    `Subject: ${backupSubject(facts.snapshotName)}`,
+    `Subject: ${backupSubject(snapshotName)}`,
     `Date: ${date.toUTCString().replace("GMT", "+0000")}`,
     `Message-ID: ${messageId}`,
-    `${DB_BACKUP_SNAPSHOT_HEADER}: ${facts.snapshotName}`,
+    `${DB_BACKUP_SNAPSHOT_HEADER}: ${snapshotName}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     "",
@@ -139,21 +161,32 @@ export function buildBackupMessage(opts: { address: string; facts: ArchiveFacts;
     "Content-Transfer-Encoding: 7bit",
     "",
     text,
-    `--${boundary}`,
-    `Content-Type: application/octet-stream; name="${file}"`,
-    `Content-Disposition: attachment; filename="${file}"`,
-    "Content-Transfer-Encoding: base64",
-    "",
-    base64Lines(archive),
+    ...parts.flatMap((p) => {
+      const file = archiveFileName(p.facts.plainName);
+      return [
+        `--${boundary}`,
+        `Content-Type: application/octet-stream; name="${file}"`,
+        `Content-Disposition: attachment; filename="${file}"`,
+        "Content-Transfer-Encoding: base64",
+        "",
+        base64Lines(p.archive),
+      ];
+    }),
     `--${boundary}--`,
     "",
   ].join(CRLF);
 }
 
-/** The archive sha256 a backup mail's text part states (`buildBackupMessage`), or null. */
-export function statedArchiveSha256(text: string): string | null {
-  const m = /^Attachment \S+: \d+ bytes, sha256 ([0-9a-f]{64})\s*$/m.exec(text);
-  return m?.[1] ?? null;
+/**
+ * The attachment sha256s a backup mail's text part states (`buildBackupMessage`), in attachment
+ * order: attachment N of the mail is MIME part N + 1.
+ */
+export function statedArchiveSha256s(text: string): string[] {
+  return [...text.matchAll(/^Attachment \S+: \d+ bytes, sha256 ([0-9a-f]{64})\s*$/gm)].map((m) => {
+    const sha = m[1];
+    if (sha == null) throw new Error("db backup mail: an attachment line without its sha256");
+    return sha;
+  });
 }
 
 /** A backup mail in the label: its UID and the snapshot its subject names. */

@@ -539,7 +539,8 @@ risk than aging out.
    place; (c) `.env` and the notes files with it; (d) the Keychain items written down in the
    owner's password manager, with the date; (e) the docs' backup path made true or corrected.
 
-   **(a) built 2026-12-14, waiting for its first run:** the daily poll's unit «Database backup
+   **(a) built 2026-12-14, first copy stored that day** (unit run, 100,9 MB → 6,4 MB, restore
+   proven, read back from Gmail): the daily poll's unit «Database backup
    mail» (`npm run backup:db-mail -w nw-tracker-ingest`, `ingest/src/backup/`) takes the newest
    snapshot (any label; older than 30 h fails the step), `xz -9e` (~106 MB → ~6,6 MB), encrypts
    it with `openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 600000` (passphrase: Keychain
@@ -554,6 +555,12 @@ risk than aging out.
    `npm run backup:db-mail -w nw-tracker-ingest -- --dry-run` and one real run there. Still open
    under (a): the iCloud folder can go once a few nightly copies are in Gmail; the restore from a
    mail is part of item 2.
+
+   **(c) built 2026-12-14:** the same mail carries a second sealed attachment, a tar of `.env`,
+   `PARSERS.md` and every top-level `cfraser/*.json` / `*.md` (config, stored cartola readings,
+   notes; under 1 MB), with its own restore commands. Still open: (b) the rest of `cfraser/`
+   (~400 MB, too big for a mail: Google Drive proposed), (d) the Keychain items in the password
+   manager (the owner's step), (e) the docs' backup path.
 2. **Restore rehearsal.** Rebuild the server on another machine from the backups alone and
    write down what was missing. Done when: it serves the latest snapshot and the list of gaps
    is closed.

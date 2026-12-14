@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { archiveFileName, type ArchiveFacts } from "./dbMailBackup.js";
+import { archiveFileName, configBundleName, type SealedFacts } from "./dbMailBackup.js";
 
 export const DB_BACKUP_PBKDF2_ITERATIONS = 600_000;
 
@@ -89,41 +89,62 @@ function sha256OfRestored(archive: string, passphrase: string, iterations: numbe
 }
 
 /**
- * The snapshot as the encrypted archive, proven to restore. The work files live in a temp folder
- * removed whatever happens.
+ * A file as its sealed attachment (xz -9e, then openssl), proven to restore to the same bytes. The
+ * work files live in a temp folder removed whatever happens.
  */
-export async function encryptSnapshot(
-  snapshotPath: string,
-  passphrase: string,
-  opts: { iterations?: number } = {}
-): Promise<{ facts: ArchiveFacts; archive: Buffer }> {
+export async function sealFile(plainPath: string, passphrase: string, opts: { iterations?: number } = {}): Promise<{ facts: SealedFacts; archive: Buffer }> {
   if (!passphrase || /[\r\n]/.test(passphrase)) throw new Error("db backup: the passphrase is empty or holds a line break");
   const iterations = opts.iterations ?? DB_BACKUP_PBKDF2_ITERATIONS;
-  const snapshotName = path.basename(snapshotPath);
+  const plainName = path.basename(plainPath);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "nw-db-backup-"));
   try {
-    const plainBytes = fs.statSync(snapshotPath).size;
-    const plainSha256 = await sha256OfFile(snapshotPath);
-    const xzFile = path.join(work, `${snapshotName}.xz`);
-    await runTool("xz", ["-9e", "-T1", "-c", snapshotPath], { stdout: fs.createWriteStream(xzFile) });
-    const encFile = path.join(work, archiveFileName(snapshotName));
+    const plainBytes = fs.statSync(plainPath).size;
+    const plainSha256 = await sha256OfFile(plainPath);
+    const xzFile = path.join(work, `${plainName}.xz`);
+    await runTool("xz", ["-9e", "-T1", "-c", plainPath], { stdout: fs.createWriteStream(xzFile) });
+    const encFile = path.join(work, archiveFileName(plainName));
     await runTool("openssl", [...cipherArgs(iterations, "encrypt"), "-salt", "-in", xzFile, "-out", encFile], { stdin: `${passphrase}\n` });
     const restored = await sha256OfRestored(encFile, passphrase, iterations);
-    if (restored !== plainSha256) throw new Error(`db backup: the archive restores to sha256 ${restored}, the snapshot is ${plainSha256}`);
-    // The snapshot must not have changed while it was read (a snapshot is written once, then renamed).
-    if (fs.statSync(snapshotPath).size !== plainBytes) throw new Error(`db backup: ${snapshotName} changed while it was archived`);
+    if (restored !== plainSha256) throw new Error(`db backup: ${plainName} restores to sha256 ${restored}, the file is ${plainSha256}`);
+    // The file must not have changed while it was read (a snapshot is written once, then renamed).
+    if (fs.statSync(plainPath).size !== plainBytes) throw new Error(`db backup: ${plainName} changed while it was sealed`);
     const archive = fs.readFileSync(encFile);
     return {
-      facts: {
-        snapshotName,
-        plainSha256,
-        plainBytes,
-        archiveSha256: createHash("sha256").update(archive).digest("hex"),
-        archiveBytes: archive.length,
-        pbkdf2Iterations: iterations,
-      },
+      facts: { plainName, plainSha256, plainBytes, archiveSha256: createHash("sha256").update(archive).digest("hex"), archiveBytes: archive.length, pbkdf2Iterations: iterations },
       archive,
     };
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The server's config files, paths relative to the repo: `.env` and `PARSERS.md` (both required:
+ * a missing one throws) and every top-level `*.json` / `*.md` of `cfraser/` that is not hidden
+ * (the fetchers' and parsers' config, the stored cartola readings, the notes).
+ */
+export function configBundleFiles(repoRoot: string): string[] {
+  for (const required of [".env", "PARSERS.md"]) {
+    if (!fs.statSync(path.join(repoRoot, required), { throwIfNoEntry: false })?.isFile()) throw new Error(`db backup: ${required} is missing from ${repoRoot}`);
+  }
+  const cfraser = path.join(repoRoot, "cfraser");
+  const extra = fs
+    .readdirSync(cfraser, { withFileTypes: true })
+    .filter((e) => e.isFile() && !e.name.startsWith(".") && /\.(json|md)$/.test(e.name))
+    .map((e) => path.join("cfraser", e.name))
+    .sort();
+  return [".env", "PARSERS.md", ...extra];
+}
+
+/** The config files as one tar named after the snapshot, sealed like the snapshot. */
+export async function sealConfigBundle(repoRoot: string, snapshotName: string, passphrase: string, opts: { iterations?: number } = {}): Promise<{ facts: SealedFacts; archive: Buffer; files: string[] }> {
+  const files = configBundleFiles(repoRoot);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "nw-config-backup-"));
+  try {
+    const tarFile = path.join(work, configBundleName(snapshotName));
+    // Plain ustar-compatible archive: no macOS metadata entries (`._*`), so any tar unpacks it.
+    await runTool("tar", ["--no-mac-metadata", "-cf", tarFile, "-C", repoRoot, ...files]);
+    return { ...(await sealFile(tarFile, passphrase, opts)), files };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

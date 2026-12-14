@@ -7,10 +7,12 @@
  *
  * The newest snapshot in `server/data/snapshots/` (any label; older than 30 h fails the step) is
  * compressed and encrypted (`dbBackupArchive.ts`, passphrase in the Keychain item
- * `nw-tracker-db-backup` / `passphrase`, also kept in the password manager), proven to restore, and
+ * `nw-tracker-db-backup` / `passphrase`, also kept in the password manager), proven to restore; so is
+ * a tar of the config files (`.env`, `PARSERS.md`, the top-level `cfraser/*.json` and `*.md`), and
+ * both are
  * written with IMAP APPEND into the label `nw-tracker-backups` of the account in
- * `cfraser/email-fetch.json` — no mail is sent, nothing reaches the inbox. The stored attachment is
- * downloaded again and must hash like the archive. A copy already in the label for that snapshot is
+ * `cfraser/email-fetch.json` — no mail is sent, nothing reaches the inbox. The stored attachments are
+ * downloaded again and must hash like what was sent. A copy already in the label for that snapshot is
  * checked the same way and kept (a rerun sends nothing); one that does not check is moved to Trash and
  * sent again. Then the label is pruned to one copy per day for 30 days and one per month before
  * (moved to Trash, which Gmail empties after 30 days), and listed again to see it holds what was kept.
@@ -25,7 +27,7 @@ import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { resolveRepoRoot } from "../paths.js";
 import { reportStepResult } from "../stepResult.js";
-import { encryptSnapshot } from "./dbBackupArchive.js";
+import { sealConfigBundle, sealFile } from "./dbBackupArchive.js";
 import {
   DB_BACKUP_KEYCHAIN_ACCOUNT,
   DB_BACKUP_KEYCHAIN_SERVICE,
@@ -35,7 +37,7 @@ import {
   pickSnapshot,
   planBackupPruning,
   snapshotOfSubject,
-  statedArchiveSha256,
+  statedArchiveSha256s,
   type StoredBackup,
 } from "./dbMailBackup.js";
 
@@ -70,18 +72,21 @@ async function listStoredBackups(client: ImapFlow): Promise<StoredBackup[]> {
 }
 
 /**
- * Whether a stored backup mail holds the archive its own text describes: the attachment (part 2)
- * downloaded and hashed against the sha256 the text part (part 1) states. Returns the problem, or null.
+ * Whether a stored backup mail holds the attachments its own text describes: each attachment (MIME
+ * part N + 1) downloaded and hashed against the N-th sha256 the text part (part 1) states, and, for a
+ * copy just sent, the stated list equal to what was sent. Returns the problem, or null.
  */
-async function storedBackupProblem(client: ImapFlow, uid: number, expectedSha256?: string): Promise<string | null> {
+async function storedBackupProblem(client: ImapFlow, uid: number, expectedSha256s?: readonly string[]): Promise<string | null> {
   const text = await client.download(String(uid), "1", { uid: true });
-  const stated = statedArchiveSha256((await streamToBuffer(text.content)).toString("utf8"));
-  if (stated == null) return "its text states no archive sha256";
-  if (expectedSha256 != null && stated !== expectedSha256) return `its text states sha256 ${stated}, the archive sent is ${expectedSha256}`;
-  const attachment = await client.download(String(uid), "2", { uid: true });
-  const bytes = await streamToBuffer(attachment.content);
-  const actual = createHash("sha256").update(bytes).digest("hex");
-  return actual === stated ? null : `its attachment hashes to ${actual}, the text states ${stated}`;
+  const stated = statedArchiveSha256s((await streamToBuffer(text.content)).toString("utf8"));
+  if (stated.length === 0) return "its text states no attachment sha256";
+  if (expectedSha256s != null && stated.join(",") !== expectedSha256s.join(",")) return `its text states ${stated.join(", ")}, the mail sent ${expectedSha256s.join(", ")}`;
+  for (const [i, sha] of stated.entries()) {
+    const attachment = await client.download(String(uid), String(i + 2), { uid: true });
+    const actual = createHash("sha256").update(await streamToBuffer(attachment.content)).digest("hex");
+    if (actual !== sha) return `attachment ${i + 1} hashes to ${actual}, the text states ${sha}`;
+  }
+  return null;
 }
 
 async function trashPath(client: ImapFlow): Promise<string> {
@@ -91,7 +96,7 @@ async function trashPath(client: ImapFlow): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const config = loadBrokerEmailConfig();
+  const emailConfig = loadBrokerEmailConfig();
   const passphrase = readKeychainSecret(DB_BACKUP_KEYCHAIN_SERVICE, DB_BACKUP_KEYCHAIN_ACCOUNT);
   const dir = snapshotsDir();
   if (!fs.existsSync(dir)) throw new Error(`db backup mail: no snapshots folder at ${dir}`);
@@ -137,9 +142,14 @@ async function main(): Promise<void> {
     }
 
     if (!alreadyStored) {
-      const { facts, archive } = await encryptSnapshot(path.join(dir, snapshot.name), passphrase);
-      const message = buildBackupMessage({ address: config.address, facts, archive, date: now });
-      const archiveLine = `${snapshot.name}: ${mb(facts.plainBytes)} → ${mb(facts.archiveBytes)} archive, ${mb(Buffer.byteLength(message))} mail; restore proven`;
+      const database = await sealFile(path.join(dir, snapshot.name), passphrase);
+      const config = await sealConfigBundle(resolveRepoRoot(), snapshot.name, passphrase);
+      const parts = [
+        { ...database, what: "Database snapshot" },
+        { facts: config.facts, archive: config.archive, what: `Config files (${config.files.length}: .env, PARSERS.md, cfraser/*.json and *.md)` },
+      ];
+      const message = buildBackupMessage({ address: emailConfig.address, snapshotName: snapshot.name, parts, date: now });
+      const archiveLine = `${snapshot.name}: ${mb(database.facts.plainBytes)} → ${mb(database.facts.archiveBytes)} archive, config ${config.files.length} files → ${mb(config.facts.archiveBytes)}, ${mb(Buffer.byteLength(message))} mail; restore proven`;
       log(`db backup mail: ${archiveLine}`);
       if (Buffer.byteLength(message) > DB_BACKUP_NOTICE_BYTES) {
         notices.push(`The database backup mail is ${mb(Buffer.byteLength(message))}, past ${mb(DB_BACKUP_NOTICE_BYTES)}: Gmail refuses large messages, plan another target before it grows much more.`);
@@ -155,7 +165,7 @@ async function main(): Promise<void> {
             // Gmail answers APPENDUID (UIDPLUS): the stored copy is named by it.
             const uid = appended.uid;
             if (uid == null) throw new Error(`db backup mail: Gmail did not name the stored copy's UID (no APPENDUID)`);
-            const problem = await storedBackupProblem(client, uid, facts.archiveSha256);
+            const problem = await storedBackupProblem(client, uid, parts.map((p) => p.facts.archiveSha256));
             if (problem != null) throw new Error(`db backup mail: the stored copy of ${snapshot.name} (uid ${uid}) does not check: ${problem}`);
           } finally {
             lock.release();
