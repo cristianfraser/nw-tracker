@@ -495,7 +495,7 @@ describe("credit-card close evidence", () => {
     expect(bucketId("2026-11")).toBeNull();
 
     // September is still the open facturación on its close day; October already holds the close-day
-    // purchases as the next cycle — one open row, so «Próximos pagos» and the glance read September
+    // purchases as the next cycle — one open row, so «Upcoming» and the glance read September
     // open and August as the facturación before it.
     const closeDay = buildFacturaciones(accountId, ccInstallmentsDbApiPayload(accountId).months);
     expect(closeDay.filter((f) => f.is_open_month).map((f) => f.billing_month)).toEqual(["2026-09"]);

@@ -85,7 +85,7 @@ const side = (currency: string, used: number, total: number | null, segments: Cc
   bracket: null,
 });
 
-// Card 1: the November bill still owes 400 000 (pesos and dollars, as «Próximos pagos» values them);
+// Card 1: the November bill still owes 400 000 (pesos and dollars, as «Upcoming» values them);
 // the open December bill is 50 000 gross but owes 30 000 after a refund the closed bill used.
 const owing = card(
   1,
@@ -146,7 +146,7 @@ const idle = card(
 describe("ccGroupLanesFromInputs", () => {
   const out = ccGroupLanesFromInputs([idle, paid, owing], CLP, TODAY);
 
-  it("takes each payment from «Próximos pagos»' rows, not the open bill's gross total", () => {
+  it("takes each payment from «Upcoming»'s rows, not the open bill's gross total", () => {
     const c1 = out.cards.find((c) => c.account_id === 1)!;
     expect(c1.events.map((e) => [e.kind, e.iso, e.amount])).toEqual([
       ["pay_by", "2026-12-10", 400_000],
@@ -366,8 +366,8 @@ describe("ccGroupLanesFromInputs", () => {
     ]);
   });
 
-  it("a dollar card's payments are its «Próximos pagos» rows in dollars, never converted again", () => {
-    // The rows of a card billed in dollars with a euro side, as «Próximos pagos» builds them: the
+  it("a dollar card's payments are its «Upcoming» rows in dollars, never converted again", () => {
+    // The rows of a card billed in dollars with a euro side, as «Upcoming» builds them: the
     // euros at today's mid in dollars (1,1), everything in the card's frame.
     const fact = (over: Partial<CcFacturacionRow> & Pick<CcFacturacionRow, "billing_month">): CcFacturacionRow => ({
       close_date: "",

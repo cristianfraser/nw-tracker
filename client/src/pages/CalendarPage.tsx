@@ -23,7 +23,7 @@ import styles from "./CalendarPage.module.css";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
-/** The rest of the «Próximos pagos» horizon, asked when its rows are scrolled to. */
+/** The rest of the «Upcoming» horizon, asked when its rows are scrolled to. */
 const LATER_MONTHS = 3;
 /** Marks a day's cell shows; the rest read «+n». */
 const CELL_MARKS = 4;

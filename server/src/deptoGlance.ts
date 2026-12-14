@@ -21,7 +21,7 @@
  *   and the charge can post a month late).
  * - **Usual pace** (mortgage): the median amortization (scheduled + extra, loan currency) of the
  *   last five regular cuotas — an odd count, so it is a cuota actually paid — and the usual
- *   payment along it (`mortgageUsualPace.ts`, shared with «Próximos pagos»).
+ *   payment along it (`mortgageUsualPace.ts`, shared with «Upcoming»).
  * - **Projection** (mortgage): from today's balance at the monthly rate the last regular cuota
  *   paid (its interest ÷ the balance before it), one cuota a month from the next one. The usual
  *   path amortizes the usual pace each cuota; the minimum path pays the annuity that ends at the

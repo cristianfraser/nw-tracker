@@ -825,7 +825,7 @@ function openMonthFacturadoFrameSum(charges: number, pendingCuotaPurchases: numb
  *   zero ({@link openMonthFacturadoFrameSum});
  * - `net`: what the stream's cycle nets to, a credit included — the reading of every balance (the
  *   detalle row's `balance_statement` and per-stream balances, so the month-end anchors and the open
- *   roll's base), and of what a payment row still owes («Próximos pagos», `cardPayments`).
+ *   roll's base), and of what a payment row still owes («Upcoming», `cardPayments`).
  */
 export type OpenMonthStreams = {
   shown: Map<string, StreamPair>;
@@ -896,7 +896,7 @@ function openMonthStreamFacturado(accountId: number, billingMonth: string, cuota
 
 /**
  * What a facturación row's cycle nets to per stream, in each stream's currency, a credit included —
- * the reading of what is still owed on it (`cardPayments` for «Próximos pagos», `ccOwedByCurrency`
+ * the reading of what is still owed on it (`cardPayments` for «Upcoming», `ccOwedByCurrency`
  * for the bank cupo check): a statement-closed or feed-observed row's own figures (`facturado`, each
  * `facturado_other_streams` amount; a stream with no statement reads 0); an open row's, or a provisional
  * row's the app estimated, `OpenMonthStreams.net` (the frame stream with the row's `cuota_a_pagar`),

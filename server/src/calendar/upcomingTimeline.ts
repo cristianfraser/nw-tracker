@@ -1,6 +1,6 @@
 /**
  * The ruler above the home tile's month lists (docs/santander-promos-calendar-plan.md §4, direction
- * C): the lists' two months as one row of days, every dated row a tick and every range (a bank
+ * C): yesterday through 60 days ahead as one row of days, every dated row a tick and every range (a bank
  * promotion, a delivery window of more than a day that is not late) a bar in a lane. Built here, whole:
  * positions are fractions of the ruler's width, tick heights are ratios of the busiest day, lanes are
  * packed into rows and clipped to the ruler, so the client only draws (GUIDELINES: the server computes
@@ -14,6 +14,8 @@ import { addCalendarMonths, addDaysIso, daysBetweenIso, isoWeekdayOf, monthEndUt
 export const UPCOMING_TIMELINE_MAX_LANES = 3;
 /** The ruler runs from yesterday to this many days after today. */
 export const UPCOMING_TIMELINE_DAYS_AHEAD = 60;
+/** The fewest months the tile lists under the ruler (when the block has them), whatever the ruler reaches. */
+export const UPCOMING_TILE_MIN_MONTHS = 2;
 /** Day-of-month marks on the axis. */
 const AXIS_DAYS = [1, 8, 15, 22] as const;
 
@@ -219,6 +221,16 @@ export function buildUpcomingTimeline(
     };
   });
 
+  // The tile lists every month the ruler reaches, so each tick names a row it lists: the ruler runs
+  // 60 days, which always reach into the month after next. The block's months start at the current
+  // month (an overdue or late row sits in it), never before the ruler's first month.
+  const reached = months.filter((m) => m.pay_month <= lastMonth).length;
+  const listMonths = Math.max(reached, Math.min(UPCOMING_TILE_MIN_MONTHS, months.length));
+  const listedKeys = new Set(months.slice(0, listMonths).flatMap((m) => [...m.items, ...m.incoming, ...m.notes].map((r) => r.key)));
+  for (const key of ticks.flatMap((t) => t.row_keys)) {
+    if (!listedKeys.has(key)) throw new Error(`upcoming timeline: tick row ${key} is not in the listed months`);
+  }
+
   return {
     first,
     last,
@@ -233,5 +245,6 @@ export function buildUpcomingTimeline(
     lanes,
     lane_rows: rowEnds.length,
     more_lanes: candidates.length - drawn.length,
+    list_months: listMonths,
   };
 }

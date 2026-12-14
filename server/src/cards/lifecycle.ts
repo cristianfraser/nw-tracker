@@ -90,7 +90,7 @@ export function cardStoppedBilling(accountId: number): boolean {
     // shows the current cycle as an open bucket only once something is charged in it: right after a
     // close an idle card has no bucket for the new cycle, and its just-closed facturación — the one
     // being paid now, its statement often still on the way — would otherwise read as a card that
-    // stopped (no «Próximos pagos» row, owed framed on the previous close). An issuer without a
+    // stopped (no «Upcoming» row, owed framed on the previous close). An issuer without a
     // listing shows nothing of the current cycle at all: its statement simply has not closed yet.
     const lastExpected = addCalendarMonths(lastStatementMonth, 1);
     if (!todayMonth || todayMonth.localeCompare(lastExpected) <= 0) return false;

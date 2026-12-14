@@ -104,6 +104,35 @@ describe("ticks", () => {
   });
 });
 
+describe("the months the tile lists", () => {
+  it("lists every month the ruler reaches, so a row early in the month after next has its tick and its row", () => {
+    // TODAY + 60 = 2097-02-01: a cuota due that day is on the ruler, in the third month.
+    const feb = month("2097-02", { items: [item("mortgage|1|36", "2097-02-01", 300)] });
+    const t = buildUpcomingTimeline([DEC, JAN, feb, month("2097-03", { items: [item("later", "2097-03-05", 10)] })], [], TODAY, NO_HOLIDAYS);
+    expect(t.ticks.some((x) => x.row_keys.includes("mortgage|1|36"))).toBe(true);
+    expect(t.list_months).toBe(3);
+  });
+
+  it("lists at least the first two months, fewer only when the block has fewer", () => {
+    expect(buildUpcomingTimeline([DEC, JAN], [], TODAY, NO_HOLIDAYS).list_months).toBe(2);
+    expect(buildUpcomingTimeline([month("2097-04"), month("2097-05"), month("2097-06")], [], TODAY, NO_HOLIDAYS).list_months).toBe(2);
+    expect(buildUpcomingTimeline([DEC], [], TODAY, NO_HOLIDAYS).list_months).toBe(1);
+    expect(buildUpcomingTimeline([], [], TODAY, NO_HOLIDAYS).list_months).toBe(0);
+  });
+
+  it("names a listed row with every tick on any day of the month", () => {
+    for (let d = 1; d <= 31; d += 1) {
+      const today = `2097-01-${String(d).padStart(2, "0")}`;
+      const months = ["2097-01", "2097-02", "2097-03", "2097-04"].map((m) =>
+        month(m, { items: Array.from({ length: 28 }, (_, i) => item(`${m}|${i + 1}`, `${m}-${String(i + 1).padStart(2, "0")}`, 10)) })
+      );
+      const t = buildUpcomingTimeline(months, [], today, NO_HOLIDAYS);
+      const listed = new Set(months.slice(0, t.list_months).flatMap((m) => m.items.map((i) => i.key)));
+      expect(t.ticks.flatMap((x) => x.row_keys).every((k) => listed.has(k))).toBe(true);
+    }
+  });
+});
+
 describe("lanes", () => {
   it("clips a promotion that started before the ruler and names it in its bar", () => {
     const t = buildUpcomingTimeline([DEC, JAN], [range("p1", "promotion", "2096-11-27", "2096-12-31")], TODAY, NO_HOLIDAYS);

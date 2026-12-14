@@ -165,7 +165,7 @@ the stored layout value `international_usd` (a document-layout fact, read only t
 2. An open cycle whose other-currency side nets a credit: does that stream read zero (the primary
    rule, per stream) or negative (like a closed statement in credit)? Both — the displayed
    facturado reads zero per stream, every balance (anchors, the open roll, a provisional close's
-   balance, what «Próximos pagos» reckons the open row owes from) the net.
+   balance, what «Upcoming» reckons the open row owes from) the net.
 
 ## As built
 

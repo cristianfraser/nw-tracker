@@ -183,7 +183,7 @@ app.get("/api/groups/:slug/period-returns", (req, res) => {
 });
 
 /** Home «Últimos gastos»: `?limit=` (default 15) newest expense lines, `?unit=clp|usd`. */
-/** Declared yearly payments for «Próximos pagos» (WIP: no screen yet). */
+/** Declared yearly payments for «Upcoming» (WIP: no screen yet). */
 app.get("/api/upcoming-payments/recurring", (_req, res) => {
   res.json({ rows: listRecurringPayments() });
 });

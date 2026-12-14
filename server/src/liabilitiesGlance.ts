@@ -11,7 +11,7 @@
  *   null, never a partial sum;
  * - upcoming payments: each card's month sum as the lanes put it in the unit (`by_card[].amount_in_unit`:
  *   its payment on its pay month, later facturaciones' billed cuotas on their pay-bys, at today's mid
- *   rate) and each loan's cuotas as «Próximos pagos» lists them (`mortgageUpcomingMonthsByLoan`), both
+ *   rate) and each loan's cuotas as «Upcoming» lists them (`mortgageUpcomingMonthsByLoan`), both
  *   over that panel's horizon, an overdue payment in the current month.
  *
  * The Pasivos tree holds the credit-card and the mortgage groups only; another liability kind throws.
@@ -128,7 +128,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
     }
   }
 
-  // Loans: the mortgage group page's glance, and each loan's cuotas as «Próximos pagos» lists them.
+  // Loans: the mortgage group page's glance, and each loan's cuotas as «Upcoming» lists them.
   let mortgage: LiabilitiesGlanceDto["mortgage"] = null;
   if (listLiabilitiesTabAccountRows("mortgage").length > 0) {
     const glance = await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, unit);

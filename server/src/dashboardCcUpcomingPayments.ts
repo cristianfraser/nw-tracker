@@ -12,7 +12,7 @@ import { db } from "./db.js";
 import { convertCurrency } from "./rates.js";
 import { getLiabilitiesNavRootNode } from "./navTree.js";
 
-/** One facturación still to pay (or still billing) on the dashboard's «próximos pagos» panel. */
+/** One facturación still to pay (or still billing) in the cards' rows of the home «Upcoming» tile. */
 export type CcUpcomingPaymentRow = {
   billing_month: string;
   close_date_iso: string;
@@ -267,7 +267,7 @@ export function cardPayments(accountId: number, facturaciones: readonly CcFactur
 const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
 
 /**
- * «Tarjetas: próximos pagos» on the home dashboard: per active card master (retired and superseded
+ * The cards' rows of the home «Upcoming» tile: per active card master (retired and superseded
  * cards never appear — the detalle's `cardStoppedBilling` rule), the facturaciones
  * still owed, read from the same cached rows the card page's facturaciones table shows
  * (`billingDetailCacheForAccount`) less the payments made since, each card in its own frame.

@@ -207,7 +207,7 @@ exactly as before (parity on a real-DB copy).
 
 - A third issuer in `CC_ISSUERS` (fictional, USD-only, monthly statement, pay-by rule), the
   statement rendered through the parsed-statement contract (USD side only), paid from US
-  checking; US spending moves from debit to the card; «Próximos pagos» lists it in dollars.
+  checking; US spending moves from debit to the card; «Upcoming» lists it in dollars.
 
 ### Phase 8 — Optional, app features first
 
@@ -410,7 +410,7 @@ Not merged to `main`.
   (MAX regular cuota over all loans), the UF-reminder toast route (any lender's newest line),
   `declareAccountsTrimmedTogether("depto_ledger")` over every property and mortgage, and the
   prepayment comparison's single `mortgage` benchmark — two loans at different rates would each
-  need their own. The «Próximos pagos» item key is now `mortgage|<loan id>|<cuota>`.
+  need their own. The «Upcoming» item key is now `mortgage|<loan id>|<cuota>`.
 - **Payroll decisions (us-payroll-model):** the W-4 posture is stored per payslip
   (`w4_filing_status`); a US payslip converts to pesos at the dollar mid of its pay date, at
   runtime; supplemental wages withhold at the flat 22 %; no catch-up in the 401(k) check (age
@@ -453,7 +453,7 @@ US$28.302 (no US chapter; 7 s). Not merged to `main`. AGENTS.md gained the wave'
   «AUTOPAY PAYMENT» line, interest/fees positive «INTEREST CHARGE …» / «LATE FEE» / «ANNUAL
   MEMBERSHIP FEE»; no open-cycle listing (do not render `renderOpenCycle` for it); the
   checking-side payment (US checking → card, a `pago_tarjeta` in dollars) is untested — check
-  `convertCcPaymentMirrors` / the dollar payment path pairs it, and that «Próximos pagos» lists it in
+  `convertCcPaymentMirrors` / the dollar payment path pairs it, and that «Upcoming» lists it in
   dollars (the fixture test asserts the card side only).
 - **For `us-rentals-gen` — the rentals (phase 4b generator):** places through
   `createRealEstatePlace({slug, label, activeFrom, activeTo, propertyAccountId, dfl2: {dfl2: true,
@@ -536,7 +536,7 @@ order-dependent flake in a file no stream touched, worth a look by whoever owns 
 - **For `us-finish`:** net worth reads US$471k (+18 % on the target; wave 2 read 397k — the Centro
   rental, the car moved to 2020-11 and more sweep did it); the invariants allow ±25 %, so either tune
   the story (the plan's own sanity table said ~400k) or restate the target in `person.ts` with the
-  reason. «Próximos pagos» lists the US card from its 15th close to its ~9th due date (empty on a
+  reason. «Upcoming» lists the US card from its 15th close to its ~9th due date (empty on a
   due date itself, as today); the US card has no open-cycle listing, so the app never sees its open
   cycle (by design, phase 7). The test person has no houses, no US chapter and no US card. The
   About page and the tour must mention the US chapter, the two rentals (one DFL-2), the two returns

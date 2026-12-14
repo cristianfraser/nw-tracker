@@ -20,7 +20,7 @@ import { wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
  * A card that bills in euros (the fictional issuer `euronova`), end to end through the import every
  * card's statements go through (`applyCanonicalCardStatements`, docs/any-currency-plan.md C3): the
  * import takes the currency its issuer declares, and the month-end anchors, the facturaciones, the
- * expense lines, Pasivos (the card's valuations), «Próximos pagos» and the bank cupo check count its
+ * expense lines, Pasivos (the card's valuations), «Upcoming» and the bank cupo check count its
  * euros — the open cycle's too.
  */
 
@@ -230,7 +230,7 @@ describe("a euro card imported through the card statement import", () => {
     expect(lineAmount(shop)).toEqual({ value: 100, currency: "eur" });
   });
 
-  it("«Próximos pagos» owes the unpaid euro facturación", () => {
+  it("«Upcoming» owes the unpaid euro facturación", () => {
     const payment = buildDashboardCcUpcomingPayments()
       .months.flatMap((m) => m.payments)
       .find((p) => p.account_id === cardId && p.row.close_date_iso === CLOSE_2);

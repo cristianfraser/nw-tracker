@@ -8,7 +8,7 @@ import styles from "./CcUpcomingPaymentsList.module.css";
  * «Upcoming payments» on the Liabilities page — the credit-card group's list (same look and
  * layout, `CcUpcomingPaymentsList`) with the loans in it: a row per pay month (server
  * `upcoming_months`, `liabilitiesGlance.ts`) with its total, one bar on a scale shared by every row,
- * each debt in its colour — a loan's cuota as «Próximos pagos» shows it (its usual pace), then the
+ * each debt in its colour — a loan's cuota as «Upcoming» shows it (its usual pace), then the
  * cards' payments; under the bar each debt's amount, «≈» when it is an estimate, a loan's minimum
  * and maximum only on hover. The client only lays the server's parts out.
  */

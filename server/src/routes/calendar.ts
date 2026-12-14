@@ -6,7 +6,7 @@ import { InputError } from "../inputError.js";
 import { buildCalendarPayload, CALENDAR_DEFAULT_MONTHS } from "../calendar/calendarPayload.js";
 
 export function registerCalendarRoutes(app: express.Express): void {
-  // `?unit=&from=YYYY-MM&months=1..12`; default the current month and the «Próximos pagos» horizon.
+  // `?unit=&from=YYYY-MM&months=1..12`; default the current month and the «Upcoming» horizon.
   app.get("/api/calendar", (req, res) => {
     const unit = requestDisplayUnit(req.query, { surface: "/api/calendar" });
     const from = req.query.from == null ? chileCalendarTodayYmd().slice(0, 7) : String(req.query.from);

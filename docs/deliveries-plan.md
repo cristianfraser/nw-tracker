@@ -213,7 +213,7 @@ CREATE TABLE shipment_date_readings (
   `estimated` for a weekday or a range, `fixed` for a hand date. Name = the store, detail = the
   label («HomePod mini»), and «was <old day>» when the date moved; route = the order's card line
   when the receipt matcher found it, else none.
-- Calendar page only. The home «Próximos pagos» tile stays about money.
+- Calendar page only. The home «Upcoming» tile stays about money.
 - The calendar DTO adds the kind and a `{ kind: "delivery"; label; previous_date | null; status }`
   detail; i18n under `calendar.delivery.*`.
 
@@ -239,7 +239,7 @@ carrier reader — the case that started this plan.
 1. **Polling cadence:** hourly while `in_transit` or due within two days, otherwise once a day.
    Alternative: hourly always (a few shipments, negligible load).
 2. **Unconfirmed shipments:** decided 2026-12-08: muted two days past their date and kept until
-   closed (by hand from the calendar or «Próximos pagos»); never hidden automatically.
+   closed (by hand from the calendar or «Upcoming»); never hidden automatically.
 3. **Aggregator:** none until a carrier without a reader shows up in practice.
 4. **History of closed shipments:** keep the rows (they explain a card line later: «delivered 1 Dec»);
    show nothing past ones on the calendar. (Changing, owner 2026-12-02: a delivered shipment stays

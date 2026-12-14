@@ -131,7 +131,7 @@
   }
 }
 
-/* A list of cards (the home «Próximos pagos»): one card per row at every width, a small gap
+/* A list of cards (the home «Upcoming»): one card per row at every width, a small gap
    and no lines between them (past the grid's per-card dividers above, same specificity, later). */
 .cards.cards--list>.card {
   grid-column: 1 / -1;

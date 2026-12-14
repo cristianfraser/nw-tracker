@@ -33,7 +33,7 @@ export interface CcBillingDetailMonthDto {
 /** Where a facturación's close date comes from (server `ccBillingCloses.ts`). */
 export type CcCloseSource = "statement" | "feed" | "announced" | "estimated";
 
-/** One facturación on the dashboard's «Tarjetas: próximos pagos» panel (server-built). */
+/** One facturación in the cards' rows of the home «Upcoming» tile (server-built). */
 export type CcUpcomingPaymentRowDto = {
   billing_month: string;
   close_date_iso: string;
@@ -112,7 +112,7 @@ export type AutomaticRecurringDto = {
  * month's `total` sums its bills in the display unit.
  */
 /**
- * Money expected in, beside «Próximos pagos»' payments (server `calendar/upcomingIncoming.ts`): a
+ * Money expected in, beside «Upcoming»'s payments (server `calendar/upcomingIncoming.ts`): a
  * calendar event of kind `arrival` or `salary` (the same key, day and amount as on the calendar).
  */
 export interface UpcomingIncomingDto {
@@ -225,6 +225,11 @@ export interface UpcomingTimelineDto {
   lane_rows: number;
   /** Ranges beyond the three drawn. */
   more_lanes: number;
+  /**
+   * How many of the block's `months`, from the first, the home tile lists under the ruler: every
+   * month the ruler reaches (so each tick names a listed row), and at least the first two.
+   */
+  list_months: number;
 }
 
 export type UpcomingPaymentsDto = {
@@ -259,7 +264,7 @@ export type UpcomingPaymentsDto = {
   undated: UpcomingNoteDto[];
   /** Automatic declared payments and their occurrences in the window (never in `months`). */
   automatic_recurring: AutomaticRecurringDto[];
-  /** The ruler above the month lists: the lists' two months as ticks, and the ranges as lanes. */
+  /** The ruler above the month lists: its days' rows as ticks, the ranges as lanes, and how many months the tile lists. */
   timeline: UpcomingTimelineDto;
 };
 
@@ -649,7 +654,7 @@ export type CcGroupLaneEventDto = {
   share: number;
   /**
    * In the card's billing currency: a close, the bill so far; a pay-by, what that facturación still
-   * owes («Próximos pagos»' row: the open bill net of the credits and overpayment the closed one carries).
+   * owes («Upcoming»'s row: the open bill net of the credits and overpayment the closed one carries).
    */
   amount: number;
   /** An open bill's pay-by: the amount is what it holds so far, not yet billed. */
@@ -666,7 +671,7 @@ export type CcGroupNextPaymentDto = {
   billing_month: string;
   pay_by_iso: string;
   days: number;
-  /** What it still owes («Próximos pagos»' row). */
+  /** What it still owes («Upcoming»'s row). */
   amount: number;
   /** The open bill's estimate (the last closed one is paid). */
   estimate: boolean;

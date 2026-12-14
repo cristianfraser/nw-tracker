@@ -10,7 +10,7 @@
  *  - its annulment, a refund of the same amount on `annulled_on`, in the same category.
  *
  * The owed walk adds the amount on the purchase day and removes it on the annulment day; billing
- * frames (facturado, cupo en cuotas, the cuota schedule, «Próximos pagos», the cupo check) never see
+ * frames (facturado, cupo en cuotas, the cuota schedule, «Upcoming», the cupo check) never see
  * either, because the bank never billed them.
  *
  * This module owns the table: writers snapshot a bucket line into a row and return the line plan

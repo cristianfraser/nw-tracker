@@ -1,5 +1,5 @@
 /**
- * «Próximos pagos» on the home dashboard: everything due in the coming months, grouped by the
+ * «Upcoming» (es «Calendario») on the home dashboard: everything due in the coming months, grouped by the
  * month it is due — the credit cards' facturaciones (`dashboardCcUpcomingPayments.ts`), the
  * mortgage cuota, each place's gastos comunes, each owned property's contribuciones and the
  * payments the user declared (`recurring_payments`, matched in `recurringPaymentMatch.ts`; the
@@ -626,7 +626,7 @@ function recurringLines(): RecurringLine[] {
   return loadGastosLinesForRealEstateMatching().map((l) => toRecurringLine({ ...l, amount_clp: linePesos(l) }));
 }
 
-/** A manual occurrence as a «Próximos pagos» row (its own name; the detail on hover). */
+/** A manual occurrence as an «Upcoming» row (its own name; the detail on hover). */
 function recurringItem(o: RecurringOccurrence): UpcomingPaymentItem {
   return item({
     key: `recurring|${o.entry.id}|${o.due_iso}`,
@@ -658,7 +658,7 @@ function automaticRecurringItem(o: RecurringOccurrence): AutomaticRecurringOccur
   };
 }
 
-/** Declared payments: the manual unpaid occurrences as «Próximos pagos» items, the automatic ones apart. */
+/** Declared payments: the manual unpaid occurrences as «Upcoming» items, the automatic ones apart. */
 function recurringSection(
   todayYmd: string,
   horizonEndYmd: string,
@@ -783,7 +783,7 @@ function automaticRecurringDto(o: AutomaticRecurringOccurrence): UpcomingPayment
 }
 
 /**
- * Each loan's cuotas as «Próximos pagos» lists them (the same items, horizon and conversion into
+ * Each loan's cuotas as «Upcoming» lists them (the same items, horizon and conversion into
  * `unit`), by loan: the Liabilities page's upcoming payments read the mortgage from here.
  */
 export function mortgageUpcomingMonthsByLoan(
@@ -806,7 +806,7 @@ export function mortgageUpcomingMonthsByLoan(
 export type UpcomingPaymentCollection = {
   items: UpcomingPaymentItem[];
   automatic: AutomaticRecurringOccurrence[];
-  /** The manual declared payments a line has paid, each with that line: off «Próximos pagos», on the calendar's day. */
+  /** The manual declared payments a line has paid, each with that line: off «Upcoming», on the calendar's day. */
   manual_recurring_paid: AutomaticRecurringOccurrence[];
 };
 
@@ -826,7 +826,7 @@ export function cardPayByListed(row: Pick<CcUpcomingPaymentRow, "is_open_month" 
  * Every payment due from `todayYmd` through the month `horizonEndMonth` (YYYY-MM), from each source,
  * ungrouped: the cards' facturaciones (the open one only once its close date has passed,
  * `cardPayByListed`), the mortgage cuotas, gastos comunes, contribuciones and the
- * declared payments (the automatic ones apart). «Próximos pagos» groups these; the calendar maps the
+ * declared payments (the automatic ones apart). «Upcoming» groups these; the calendar maps the
  * same items to events, so the two cannot disagree.
  */
 export function collectUpcomingPaymentItems(
@@ -874,13 +874,13 @@ export function collectUpcomingPaymentItems(
   return { items, automatic: recurring.automatic, manual_recurring_paid: recurring.manual_paid };
 }
 
-/** The last month (YYYY-MM) «Próximos pagos» covers from `todayYmd`. */
+/** The last month (YYYY-MM) «Upcoming» covers from `todayYmd`. */
 export function upcomingPaymentsHorizonEndMonth(todayYmd: string): string {
   return addCalendarMonths(todayYmd.slice(0, 7), UPCOMING_PAYMENTS_HORIZON_MONTHS - 1);
 }
 
 /**
- * The dashboard's «Próximos pagos»: every source's items (`collectUpcomingPaymentItems`), grouped by
+ * The dashboard's «Upcoming»: every source's items (`collectUpcomingPaymentItems`), grouped by
  * pay month within the horizon. Each amount is a money value in the currency the bill states; `unit`
  * adds each one converted (`*_in_unit`, rounded to the unit's smallest coin).
  */

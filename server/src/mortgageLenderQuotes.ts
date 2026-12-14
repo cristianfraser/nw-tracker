@@ -120,7 +120,7 @@ export function metlifeReadInputs(): {
 
 /**
  * The lender's quote of the cuota after the ledger's last regular one on loan `loanAccountId`, as
- * the scenario table and «Próximos pagos» read it; null when none is stored.
+ * the scenario table and «Upcoming» read it; null when none is stored.
  */
 export function nextCuotaQuoteForLoan(loanAccountId: number, ledger: readonly DeptoMortgageSheetRow[]): MortgageCuotaQuote | null {
   const numeric = ledger.map((r) => numericCuota(r.cuota)).filter((n): n is number => n != null);

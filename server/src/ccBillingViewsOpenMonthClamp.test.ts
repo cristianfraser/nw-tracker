@@ -9,7 +9,7 @@ import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaste
 /**
  * The open month's clamp shapes only the displayed facturado (docs/card-statement-streams-plan.md:
  * each stream clamped at zero on its own, the primary statement's rule per stream). What the cycle
- * nets to, a credit included, is what the balance and «Próximos pagos» read. An open June on a
+ * nets to, a credit included, is what the balance and «Upcoming» read. An open June on a
  * Santander card: May closed by its peso statement (10.000 pesos billed, a dollar statement of
  * nothing); June's cycle so far nets a peso refund and a dollar refund.
  */
@@ -65,7 +65,7 @@ describe("the open-month clamp is display only", () => {
     expect(owedByMonth.get("2026-06")).toEqual({ clp: 8_000, usd: -20 });
   });
 
-  it("«Próximos pagos» owes the closed bill less the open cycle's credits, and nothing more on the open one", () => {
+  it("«Upcoming» owes the closed bill less the open cycle's credits, and nothing more on the open one", () => {
     const facturaciones = buildFacturaciones(accountId, []);
     const payments = cardPayments(accountId, facturaciones);
     expect(payments.open_net).toEqual({ clp: -2_000, usd: -20 });

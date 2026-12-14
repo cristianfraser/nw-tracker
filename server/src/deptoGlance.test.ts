@@ -334,7 +334,7 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(proj.terms.find((t) => t.highlighted)!.years).toBe(23);
   });
 
-  it("lists the mortgage in «Próximos pagos» at the page's usual payment, the minimum and maximum as bounds", async () => {
+  it("lists the mortgage in «Upcoming» at the page's usual payment, the minimum and maximum as bounds", async () => {
     if (skip) return;
     const proj = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
     if (proj.kind !== "mortgage") throw new Error("not the mortgage page");

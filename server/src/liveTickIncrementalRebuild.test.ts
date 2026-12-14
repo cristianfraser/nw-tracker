@@ -192,8 +192,8 @@ async function tickParity(
 }
 
 describe("live-quote tick: incremental rebuild == full rebuild", () => {
-  // The live fx moves card payloads too: an unpaid facturación's dollars (the «próximos pagos»
-  // panel, the flows overview's card spend) are priced at the live rate.
+  // The live fx moves card payloads too: an unpaid facturación's dollars (the «Upcoming»
+  // tile, the flows overview's card spend) are priced at the live rate.
   it("serves byte-identical payloads in CLP and USD after the quotes and the live fx move", async () => {
     const { differing, moved } = await tickParity(1.03, 1.0075);
     expect(differing).toEqual([]);

@@ -66,7 +66,7 @@ storage.
 | Foreign rate of a facturación | `ccFacturacionForeignRate.ts` | L | `cardForeignCurrencies` = card currencies − `HOME_CURRENCY`; `clp_per_unit`; `ForeignDebtPayment.clp`; divisas payments = `movements.currency='clp'` with a counter leg |
 | Financing cost, fx P/L | `ccFinancingCostDaily.ts`, `ccOwedWalk.ts:191-312` | A / L | Built per display unit already; the charges map and plan interest start as pesos; a real-rate payment is `p.clp` |
 | Glance | `ccGlance.ts` | L | Throws on a non-peso frame; main side = `owed.clp.total`; `remainderByMonth[].amount_clp`, `nextCycleOneShotNetClp` |
-| «Próximos pagos» (cards) | `dashboardCcUpcomingPayments.ts`, `upcomingPayments.ts:657-763` | L | `amount_clp`, `billed_clp`, `total_clp`; `liveRate` is pesos per unit; payment evidence filtered to pesos; `owed` per currency is agnostic |
+| «Upcoming» (cards) | `dashboardCcUpcomingPayments.ts`, `upcomingPayments.ts:657-763` | L | `amount_clp`, `billed_clp`, `total_clp`; `liveRate` is pesos per unit; payment evidence filtered to pesos; `owed` per currency is agnostic |
 | Lanes | `ccGroupLanes.ts` | L | The three throws; raw sums; no `unit` |
 | Group ledger | `creditCardGroupLedger.ts`, `creditCardChartSeries.ts` | L | Raw sums of members (`mergeFacturacionRow`, `mergeBillingDetail`, `mergeTotals`, `mergeCupo`, `sumBars`); no frame check, no `unit` |
 | Historial lines and daily block | `ccInstallmentDebtDaily.ts`, `ccDailyHistorialBlock.ts` | L | Built in pesos (`accountMarkClpAtYmd`), converted to the series unit per day |
@@ -121,7 +121,7 @@ but its frame: a declared secondary, or a currency a line is in.
 | Lane of one card (group page, Liabilities) | Owed per side, the frame total, cupo bar, last bill, next payment, cuota segments | The owed cell's main figure, when the unit is not the frame: `owed_in_unit` on top, what the card owes in its own currencies under it (user decision 2026-11-30) |
 | Lanes total row | — | Total owed, cuotas ahead, next payment; cupo only when every card has one |
 | Group «Upcoming payments» by month | Each card's part in its frame | The month total |
-| Home «Próximos pagos» | Each row's amount and «de X» billed, in the card's frame (other sources keep their own currency) | The month total; the row's hover hint, as today |
+| Home «Upcoming» | Each row's amount and «de X» billed, in the card's frame (other sources keep their own currency) | The month total; the row's hover hint, as today |
 | Group ledger: merged facturaciones, month detail, cuotas, historial | — (a member's own page is where its native figures are) | Every figure |
 | Liabilities glance | — | Every figure (already so) |
 | Expense lines | A line's `amount` in its own currency | `converted`, as today; the facturación modal total is the frame's |
@@ -129,7 +129,7 @@ but its frame: a declared secondary, or a currency a line is in.
 
 Rates for the display-unit figures: **owed today** = each sub-balance into the unit at today's rate,
 debt side (asset side in credit), the card's value as its page header states it; **payments ahead,
-cuotas ahead, cupo** = today's mid, as «Próximos pagos» converts today; **a dated figure of the
+cuotas ahead, cupo** = today's mid, as «Upcoming» converts today; **a dated figure of the
 past** (a closed facturación's total, a historial bar) = the stored mid on its close date; the
 historial lines = each card's value walk in the unit on that date, so a group's line equals Pasivos.
 A group in which the unit is every member's frame converts nothing.
@@ -148,7 +148,7 @@ frame side first and other sides only when non-zero, so a dollar-only card reads
 2. **Group pages follow the display unit — yours.** Recommended as in the table: totals and merged
    rows in the unit, each lane native with the unit's value under it. Consequence for the user's
    own cards: with the unit CLP nothing moves; with the unit USD or EUR the credit-card group page,
-   the Liabilities lanes' total row and the «Próximos pagos» month totals stop reading pesos and
+   the Liabilities lanes' total row and the «Upcoming» month totals stop reading pesos and
    read the unit. Card pages do not move in any unit.
 3. **Rates for group figures — yours.** Recommended as stated above (value at today's side rate,
    payments at today's mid, past figures at their close date's mid). Alternative for past
@@ -260,7 +260,7 @@ for every card, Lonestar's wrong figures included.
   `ccEuroCardFacturacion.test.ts`, `ccEuroCardImport.test.ts`, `ccEuroCardOwed.test.ts`,
   `ccGlance.test.ts`, `ccCupoSnapshot.test.ts`. New, end to end through the real import: a
   dollar-only card and a euro-only card (facturación `facturado` in the frame and no foreign entry,
-  month detail, cupo and bank cupo check, schedule, historial, glance, lane, «Próximos pagos»,
+  month detail, cupo and bank cupo check, schedule, historial, glance, lane, «Upcoming»,
   expense lines, anchors with no peso row, value in CLP / USD / EUR unchanged from before the
   flip); an `atlantic` card with a euro side (split, paid rate per decision 6, fx P/L); a group of
   a peso, a dollar and a euro card in each unit.
@@ -324,7 +324,7 @@ All waves landed on 2026-11-30, on branch `claude/card-billing-frame-plan-e29cc2
 | Wave | Commits | Delivered |
 |---|---|---|
 | 0 | `bd29d9cf` | `server/scripts/capture-card-payloads.ts` (`--db=<copy>`, `--out`, `--now` freezing the clock, `--diff`, `--renames`; refuses the real and test databases and an output folder inside the repo); the `atlantic` test issuer |
-| 1 | `469fcbea`, `a2531a46` | `cc-lanes` and `cc-ledger` take `?unit=`: lanes native with `billing_currency` and `owed_in_unit`, total row, upcoming months and the merged ledger in the unit; the group day block per member frame; daily and monthly group bars at one rate, a missing rate throws; Liabilities glance reads the lanes' total; home «Próximos pagos» month totals in the unit (`upcoming_payments` schema 9); cache keys and warmers per unit |
+| 1 | `469fcbea`, `a2531a46` | `cc-lanes` and `cc-ledger` take `?unit=`: lanes native with `billing_currency` and `owed_in_unit`, total row, upcoming months and the merged ledger in the unit; the group day block per member frame; daily and monthly group bars at one rate, a missing rate throws; Liabilities glance reads the lanes' total; home «Upcoming» month totals in the unit (`upcoming_payments` schema 9); cache keys and warmers per unit |
 | 2e (client) | `1b7e0884` | `formatCardBillingPesos` deleted; card figures print through `formatCardBilling` with the payload's `billing_currency`; chart labels «Facturado» / «Facturado (cuotas)» / «Facturado en otras monedas»; cupo form one input per issuer currency |
 | 2a–2d | `e4b43602`, `b36619fb`, `e036687b`, `4bf909ff`, `bc25d5d2` | The billing core, owed map, walk, anchors (`cc_owed_anchors`: the frame row always), metrics and the bank cupo check (`CcOwedByCurrency.frame` + `foreign`; migration 395 rewrites stored verdicts' `owed.clp`) key on the frame; payments, glance, paid rate, financing cost and historial in the frame; expense lines carry `billing_value` / `installment_total` (`Money`), the facturación selector serves `facturacion_totals`; payment evidence, financing links and plan writes follow the frame |
 | 3 | `5338ce88`, `d821f6ed` | `cardBillingCurrency` answers the issuer's primary; `requireCardCurrency` per decision 4; demo cupos per issuer currency; dollar-only and euro-only cards proven end to end through the import; non-peso lines keep their own money; payment names and the historial owed follow the frame |

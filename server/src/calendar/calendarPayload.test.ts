@@ -21,7 +21,7 @@ const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
 
 describe("calendar payload", () => {
-  it("lists every «Próximos pagos» item as an event with the same key, date and amounts", () => {
+  it("lists every «Upcoming» item as an event with the same key, date and amounts", () => {
     for (const unit of ["clp", "usd"] as const) {
       const upcoming = buildUpcomingPayments(TODAY, unit);
       const calendar = buildCalendarPayloadFor(unit, MONTH, UPCOMING_PAYMENTS_HORIZON_MONTHS, TODAY);
@@ -115,7 +115,7 @@ describe("calendar payload", () => {
       const row = creditCardInstallmentsResponse(Number(accountId)).months.find((m) => m.month === month)!;
       expect(e.amount).toEqual({ value: row.total, currency: creditCardInstallmentsResponse(Number(accountId)).billing_currency });
       expect(e.date).toBe(row.pay_by_date);
-      // The card's own «Próximos pagos» rows (closed and open facturación) are other billing months.
+      // The card's own «Upcoming» rows (closed and open facturación) are other billing months.
       expect(upcoming.some((u) => u.key === `card|${accountId}|${month}`), e.key).toBe(false);
     }
     expect(new Set(later.map((e) => e.key)).size).toBe(later.length);
@@ -195,7 +195,7 @@ describe("calendar payload", () => {
 
 });
 
-describe("calendar and «Próximos pagos»: pending arrivals", () => {
+describe("calendar and «Upcoming»: pending arrivals", () => {
   const REF = "<vitest-cal-arrival-";
   function insertArrival(tag: string, o: { amount: number; expectedOn: string; final: boolean }): number {
     db.prepare(

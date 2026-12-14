@@ -26,7 +26,7 @@ export const DTO_SCHEMA_VERSIONS = {
    */
   sidebar_nav: 11,
   /**
-   * The page bundle's `upcoming_payments` («Próximos pagos»); v7: bills as money values (`amount`, `total`, the card's `billed`);
+   * The page bundle's `upcoming_payments` («Upcoming»); v7: bills as money values (`amount`, `total`, the card's `billed`);
    * v8: a mortgage cuota is one figure (its usual pace), its minimum and maximum in `bounds` (no `amount_max`);
    * v9: a month's `total` is the display unit's figure (no `total_in_unit`);
    * v10: each month carries `incoming` (pending arrivals, the expected salary: calendar events);
@@ -38,8 +38,9 @@ export const DTO_SCHEMA_VERSIONS = {
    * v16: a ruler holiday is a day with `calendars` (Chile, NYSE, US banks), not one `key`.
    * v17: `undated`, the open deliveries nobody dated yet (no longer on today in the current month).
    * v18: a lane's name always sits in its bar, clipped (no `name_at`).
+   * v19: the ruler's `list_months`, how many months the tile lists (every month the ruler reaches).
    */
-  upcoming_payments: 18,
+  upcoming_payments: 19,
   /**
    * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`

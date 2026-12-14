@@ -1119,7 +1119,7 @@ export interface LiabilitiesUpcomingPartDto {
   account_id: number;
   name: string;
   color_rgb: string;
-  /** A card: its payments of the month (bill and cuotas); a loan: its cuota as «Próximos pagos» shows it (the usual pace). */
+  /** A card: its payments of the month (bill and cuotas); a loan: its cuota as «Upcoming» shows it (the usual pace). */
   amount: number;
   /** A loan cuota's minimum and maximum, for the hover only (never drawn nor summed); null for a card. */
   bounds: { min: number; max: number } | null;
@@ -1156,7 +1156,7 @@ export interface LiabilitiesGlanceDto {
   cards: { slug: string; owed: number; share: number; count: number } | null;
   /** The mortgage group (its glance's balance); null without loans. `share` of `total`. */
   mortgage: { slug: string; balance: number; share: number; count: number } | null;
-  /** From the current month through the «Próximos pagos» horizon; an overdue payment counts in the current month. */
+  /** From the current month through the «Upcoming» horizon; an overdue payment counts in the current month. */
   upcoming_months: LiabilitiesUpcomingMonthDto[];
 }
 

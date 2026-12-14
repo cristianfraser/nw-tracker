@@ -2291,7 +2291,7 @@ The codebase is ours to change: a dollar figure may move by a peso where the leg
 | Stream | Does | Done when |
 |---|---|---|
 | `ut-fx-rates` (first) | `fxRates.ts` into `rates.ts`; bid/ask per pair (`BID_ASK_FOREIGN_CURRENCY`); the dollar sell-rate rule in `foreignCashAccounts.ts`; the 34 importers | no importer of `fxRates.ts` |
-| `ut-card-currency` | one debt-frame path (`usdToClpAsDebt`, `debtFrameClpPerUsd` go); `facturado_foreign` only; owed per currency in «Próximos pagos»; the statement JSON apply, listing, receipt, planted-payment, traspaso, header-leg and manual-payment paths take any currency the issuer declares; a provisional close per currency; `usdDebtPaymentsForAccount` per currency | the euro-card and dollar-primary fixtures pass through every path |
+| `ut-card-currency` | one debt-frame path (`usdToClpAsDebt`, `debtFrameClpPerUsd` go); `facturado_foreign` only; owed per currency in «Upcoming»; the statement JSON apply, listing, receipt, planted-payment, traspaso, header-leg and manual-payment paths take any currency the issuer declares; a provisional close per currency; `usdDebtPaymentsForAccount` per currency | the euro-card and dollar-primary fixtures pass through every path |
 | `ut-trade-currency` | trades, dividends, option premiums and a split's cash leg settle in the cash account's currency (`equity_dividends` CHECK); the movement create API and the cash form take any core currency; the legacy `usd` leaf slugs; broker withdrawal requests | a euro-settled trade fixture values and reports P/L |
 | `ut-bank-currency` | the mirror-merge `_clp` columns renamed; the deposits reconciliation per currency; the `usd_account_feed` batch kind | identical reconciliation and mirror payloads |
 | then `ut-dto-money` | `_clp` / `_usd` DTO keys that are not a legal or source-format fact become `{value, currency}` (card billing frame, upcoming payments, real estate, payroll, mortgage); `afp_override_*` renamed; upcoming items rounded by currency; the client reads follow | `convention-ok` marks only on legal and source-format facts |
@@ -2369,7 +2369,7 @@ Not done (still pesos and dollars):
 - Rates: the dollar write path of `liveMarketQuotesSync.ts`; direct SQL on `fx_daily` / `uf_daily`
   in `watchlistStats.ts`, `ccInvestmentProxy.ts`, `us1040/fx.ts`.
 
-Browser check (an agent, synthetic person, desktop and 375 px): home «Próximos pagos», a card page
+Browser check (an agent, synthetic person, desktop and 375 px): home «Upcoming», a card page
 in three period modes, Pasivos, income, both cash forms and the stock form (a deposit and a buy
 submitted) render and work. Found, none from this wave unless said:
 

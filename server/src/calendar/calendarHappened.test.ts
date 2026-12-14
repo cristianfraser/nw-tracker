@@ -177,7 +177,7 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
     });
   });
 
-  it("leaves «Próximos pagos» as it was: nothing that happened becomes a note or money coming in", () => {
+  it("leaves «Upcoming» as it was: nothing that happened becomes a note or money coming in", () => {
     const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
     const tile = withUpcomingIncoming(empty, TODAY, "clp").months;
     const keys = new Set(tile.flatMap((m) => [...m.notes.map((n) => n.key), ...m.incoming.map((i) => i.key)]));

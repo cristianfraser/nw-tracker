@@ -30,7 +30,7 @@ import { DEPTO_HIPOTECA_CHART_ACCOUNT_ID, DEPTO_VALOR_CHART_ACCOUNT_ID } from ".
 /**
  * Two properties, each with its own loan (migration 299's key shapes: `import:property|key=…` /
  * `import:loan|property=…`), far in the past so they never meet generated data: each reads its own
- * depto ledger, «Próximos pagos» lists a cuota per loan, the overlays carry both pairs and the
+ * depto ledger, «Upcoming» lists a cuota per loan, the overlays carry both pairs and the
  * real-estate page puts each loan's cuotas on its own place. Synthetic only; cleaned up.
  */
 const UF = 40_000;
@@ -179,7 +179,7 @@ describe("several properties, each with its own loan", () => {
     expect(deptoAccountMarkClpAtYmd(props[1]!, "1991-03-11")?.value_clp).toBe(Math.round((10800 - 6000) * UF));
   });
 
-  it("lists a mortgage cuota per loan in «Próximos pagos»", () => {
+  it("lists a mortgage cuota per loan in «Upcoming»", () => {
     if (skip) return;
     const items = buildUpcomingPayments("1991-03-20").months.flatMap((m) => m.items).filter((p) => p.kind === "mortgage");
     const first = (loanId: number) => items.find((p) => p.key.startsWith(`mortgage|${loanId}|`));

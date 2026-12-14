@@ -28,7 +28,7 @@
  * - A month is simulated with the newest stored `payroll_parameters` month on or before it
  *   (Previred publishes a month's figures early the next month, so the month in progress normally
  *   reads the month before: the intended estimate) and the UF of the pay day (`ufProjector`, the
- *   future-UF estimate «Próximos pagos» uses). No parameters at all is an error. The legal
+ *   future-UF estimate «Upcoming» uses). No parameters at all is an error. The legal
  *   gratification's cap reads the newest stored minimum wage on or before the month
  *   (`payrollMinimumWageForMonth`; it may come from an older parameters month); none stored is the
  *   `no_minimum_wage` error, only for a payslip with a legal gratification.

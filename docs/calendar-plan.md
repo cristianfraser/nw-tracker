@@ -2,12 +2,12 @@
 
 Status (2026-12-01): C0, C1 and C2 are built (the calendar page, pending arrivals, arrivals and the expected salary on the calendar and the home tile); C3–C5 are not. 2026-12-02: C6a is built (past events of the month in progress stay on their day, status `done`, DTO v8; §2.8); C6b (past months) is not.
 
-The page's layout (§2.6) was redesigned on 2026-12-01 as month rows: each month its grid (`MonthGrid`, shared with the Expenses calendar) beside its days, three months asked first and the rest of the horizon when scrolled to; events carry `color_rgb` (DTO v4). Mockups: `docs/mockups/calendar-mockups-round2.html` (R1). Payments made stay on their day (DTO v5, `paidEvents` in `calendarEvents.ts`): in the month in progress a past day carries each card payment, loan payment, gastos comunes / contribuciones bill and declared payment on the day it was made (status `paid`, outside «to pay», summed in the month's `paid_total`); they still leave «Próximos pagos». Later facturaciones' cuotas are on the calendar too (DTO v6, `laterCuotaEvents`): for each facturación after a card's open one, the cuotas already scheduled to bill in it, on its pay-by, as an estimated `card_payment` with detail `cuotas_only` (the card group lanes' rule; never on the closed or open facturación, whose amounts hold their cuotas). The same figure is that facturación's close amount (`cardCloseEvents`, detail `cuotas_only`, never in a total), as the open close carries its bill so far; a later close with no cuotas has no amount.
+The page's layout (§2.6) was redesigned on 2026-12-01 as month rows: each month its grid (`MonthGrid`, shared with the Expenses calendar) beside its days, three months asked first and the rest of the horizon when scrolled to; events carry `color_rgb` (DTO v4). Mockups: `docs/mockups/calendar-mockups-round2.html` (R1). Payments made stay on their day (DTO v5, `paidEvents` in `calendarEvents.ts`): in the month in progress a past day carries each card payment, loan payment, gastos comunes / contribuciones bill and declared payment on the day it was made (status `paid`, outside «to pay», summed in the month's `paid_total`); they still leave «Upcoming». Later facturaciones' cuotas are on the calendar too (DTO v6, `laterCuotaEvents`): for each facturación after a card's open one, the cuotas already scheduled to bill in it, on its pay-by, as an estimated `card_payment` with detail `cuotas_only` (the card group lanes' rule; never on the closed or open facturación, whose amounts hold their cuotas). The same figure is that facturación's close amount (`cardCloseEvents`, detail `cuotas_only`, never in a total), as the open close carries its bill so far; a later close with no cuotas has no amount.
 
 Goal: one page that shows what is coming, by date — payments due (card facturaciones and their
 pay-by, mortgage cuotas, bills, declared payments), card closes, Chile bank holidays, the expected
 pay day, and **money already asked for that has not arrived** (a requested Fintual retiro: «$X from
-<goal>, expected on the Nth»). The same events feed the home «Próximos pagos» tile, so the two
+<goal>, expected on the Nth»). The same events feed the home «Upcoming» tile, so the two
 cannot disagree.
 
 ## 1. What exists today
@@ -16,7 +16,7 @@ cannot disagree.
 
 | Surface | Builder | Shape |
 | --- | --- | --- |
-| Home «Próximos pagos» (`UpcomingPaymentsPanel.tsx`) | `buildUpcomingPayments(today, unit)` in `server/src/upcomingPayments.ts`, served as the page bundle's `upcoming_payments` (schema 9) | `months[] { pay_month, total (unit), items[] }` over `UPCOMING_PAYMENTS_HORIZON_MONTHS` (6). Item: `key`, `kind` (`card` \| `mortgage` \| `hoa` \| `contribuciones` \| `recurring`), `name`, `due_iso`, `due_kind` (`by` \| `on`), `amount` (`Money`, own currency), `amount_in_unit`, `bounds` (mortgage min/max), `estimated`, `overdue`, `due_soon`, `detail`, `route_path`, `card` (the facturación row: close ISO, `close_observed`, `pay_by_source`, open / provisional flags, `billed`, `owed` by currency). Plus `automatic_recurring[]` (card-charged declared payments: paid / overdue / upcoming, never listed as due). |
+| Home «Upcoming» (`UpcomingPaymentsPanel.tsx`) | `buildUpcomingPayments(today, unit)` in `server/src/upcomingPayments.ts`, served as the page bundle's `upcoming_payments` (schema 9) | `months[] { pay_month, total (unit), items[] }` over `UPCOMING_PAYMENTS_HORIZON_MONTHS` (6). Item: `key`, `kind` (`card` \| `mortgage` \| `hoa` \| `contribuciones` \| `recurring`), `name`, `due_iso`, `due_kind` (`by` \| `on`), `amount` (`Money`, own currency), `amount_in_unit`, `bounds` (mortgage min/max), `estimated`, `overdue`, `due_soon`, `detail`, `route_path`, `card` (the facturación row: close ISO, `close_observed`, `pay_by_source`, open / provisional flags, `billed`, `owed` by currency). Plus `automatic_recurring[]` (card-charged declared payments: paid / overdue / upcoming, never listed as due). |
 | Card rows inside it | `buildDashboardCcUpcomingPayments()` (`dashboardCcUpcomingPayments.ts`) | Per active card: the open facturación and the latest closed one, each with what it still owes. Rows owing nothing are omitted. |
 | Card group «Upcoming payments» (`CcUpcomingPaymentsList`) | `ccGroupLanes.ts`, `GET /api/portfolio-groups/:slug/cc-lanes?unit=` | `upcoming_months[]` with `by_card[]`: the same two rows per card **plus every later facturación's cuotas on its pay-by** (from the card payload's «Cuotas por facturación»). Lanes also carry `events[]` (`close` \| `pay_by`, dated, with the bill so far). |
 | Liabilities «Upcoming payments» (`LiabilitiesUpcomingList`) | `liabilitiesGlance.ts` | The lanes' `by_card` plus `mortgageUpcomingMonthsByLoan(today, unit)` (the home panel's mortgage items, by loan). |
@@ -32,7 +32,7 @@ Not in any upcoming surface today:
 
 - **Utility bills.** `utility_bills` (migration 244) stores each electricity / gas / water /
   internet bill at mail time with `due_on`, `amount` and `settled_at`. Only `hoa` statements reach
-  «Próximos pagos». An unsettled bill with a future `due_on` is a dated, fixed payment the app
+  «Upcoming». An unsettled bill with a future `due_on` is a dated, fixed payment the app
   already knows.
 - **Later facturaciones' cuotas** are on the card group and Liabilities pages but not on the home
   tile (which shows what is owed now, two rows per card).
@@ -164,7 +164,7 @@ interface CalendarEventDto {
   counts_in_totals: boolean;         // false: card_close, automatic_charge, holiday, document
   status: "upcoming" | "today" | "tomorrow" | "overdue" | "late";
   name: string;                      // card, place, employer, goal, holiday (i18n key for a holiday)
-  detail: CalendarEventDetail | null; // the union «Próximos pagos» uses, plus arrival and salary details
+  detail: CalendarEventDetail | null; // the union «Upcoming» uses, plus arrival and salary details
   route_path: string | null;
   source: { type: "upcoming_payment" | "card_facturacion" | "income_projection"
                  | "pending_arrival" | "holiday_table" | "document_coverage"; ref: string };
@@ -315,7 +315,7 @@ Own transfers across a bank day are out: the mail already wrote the movement.
 ### 2.4 Route and DTO
 
 `GET /api/calendar?unit=<code>&from=YYYY-MM&months=<1..12>` (default: the current month, 6 months,
-the «Próximos pagos» horizon). Additive: no `API_VERSION` bump. `DTO_SCHEMA_VERSIONS.calendar = 1`.
+the «Upcoming» horizon). Additive: no `API_VERSION` bump. `DTO_SCHEMA_VERSIONS.calendar = 1`.
 
 ```ts
 interface CalendarDto {
@@ -388,7 +388,7 @@ overview inputs).
   `formatDateLabel.ts`; weekday initials are a new helper there (the conventions check forbids date
   name tables elsewhere), read from i18n at render. Amounts through `formatMoney` /
   `formatCardBilling` for a card's frame figures.
-- **Relation to «Próximos pagos».** The tile stays on the home page with the same two months. From
+- **Relation to «Upcoming».** The tile stays on the home page with the same two months. From
   C2 its month cards also list arrivals and the expected salary of the month as «+» rows (not in
   the month's «to pay» total), and «Show more» becomes a link to `/calendar` (the modal goes: one
   place to see every month). The card group and Liabilities lists keep their own payloads; in C4
@@ -480,7 +480,7 @@ cancelled or expired shipment or arrival shows nothing (it did not happen).
   route answers 400 naming the first covered month. Extend the list backwards when a month before it
   is wanted, not up front.
 
-**The home tile stays as it is.** «Próximos pagos» calls `salaryEvents`, `pendingArrivalEvents`,
+**The home tile stays as it is.** «Upcoming» calls `salaryEvents`, `pendingArrivalEvents`,
 `cardCloseEvents` and `deliveryEvents` (`upcomingIncoming.ts`) and places anything dated before
 today in the current month. Every `done` event comes from its own builder, called only by
 `buildCalendarEvents`; the forward builders keep their output exactly.
@@ -520,7 +520,7 @@ Current state (calendar v9, `upcoming_payments` v14, `API_VERSION` 6):
 - **Promotions** (`promotionEvents`, `calendarEvents.ts`): rows of one `source_url` whose ranges overlap are one promotion, only the newest by id shows (an extension read in place); a null `valid_from` starts on the Chile day of `first_seen_at` (date `estimated`); a row first seen after it ended throws. An ended promotion stays as status `done` while it overlaps the window (the month in progress); a running one reads `today`.
 - **Selection by overlap.** A range belongs to every month it overlaps, so a promotion from 11-27 to 12-31 shows in December.
 - **Page.** A range is not in any day's `events` (a delivery window keeps its list row too). `CalendarMonthDto.ranges` carries each overlapping range once (`{ key, event, shown_from, shown_to }`, clipped to the month); `CalendarDayDto.range_keys` the keys covering the day. The grid draws a band per key on each covered day (accent tint, neutral for a delivery; the first shown day carries the short label), and the day list names a promotion on its first shown day, its last day and today.
-- **Tile.** «Próximos pagos» lists no promotion row (its notes are card closes and deliveries); the ranges are the ruler's lanes (P3, built): `upcoming_payments.timeline` (`UpcomingTimelineDto`, `calendar/upcomingTimeline.ts`, built in `withUpcomingIncoming` from the merged months and `promotionEvents` + `deliveryEvents`; `buildUpcomingPayments` alone fills it with payment ticks). The ruler spans the lists' first two months (this month and the next when empty); every position is a fraction of its width, computed here: `months`, `weekends`, `holidays` (Chile's, a red line each), `axis`, `today_at`; `ticks` one per (day, kind payment / incoming / close / delivery) with `ratio` (the day's payments in the unit over the busiest day's), `row_keys` (the list rows it stands for), `stack`, `soon`, `late`; `lanes` (at most three, ongoing first, then by first day) with `left` / `width` clipped to the ruler, `clipped_start` / `clipped_end`, `row` (packed so bars do not meet), `days_left`, `starts_in_days` (both for the hover), `route_path` + `external`; `more_lanes` counts the rest (the client links «+N más» to `/calendar`). A lane is a promotion not yet ended, or a delivery window of more than a day that is not late; no range = no lane rows, the ticks stay. The client (`UpcomingRuler.tsx`) only draws (a lane's name stays in its bar, cut with an ellipsis, the bar's title giving it whole); hovering a tick or a delivery lane lights its list rows and a row lights its tick.
+- **Tile.** «Upcoming» lists no promotion row (its notes are card closes and deliveries); the ranges are the ruler's lanes (P3, built): `upcoming_payments.timeline` (`UpcomingTimelineDto`, `calendar/upcomingTimeline.ts`, built in `withUpcomingIncoming` from the merged months and `promotionEvents` + `deliveryEvents`; `buildUpcomingPayments` alone fills it with payment ticks). The ruler spans the lists' first two months (this month and the next when empty); every position is a fraction of its width, computed here: `months`, `weekends`, `holidays` (Chile's, a red line each), `axis`, `today_at`; `ticks` one per (day, kind payment / incoming / close / delivery) with `ratio` (the day's payments in the unit over the busiest day's), `row_keys` (the list rows it stands for), `stack`, `soon`, `late`; `lanes` (at most three, ongoing first, then by first day) with `left` / `width` clipped to the ruler, `clipped_start` / `clipped_end`, `row` (packed so bars do not meet), `days_left`, `starts_in_days` (both for the hover), `route_path` + `external`; `more_lanes` counts the rest (the client links «+N más» to `/calendar`). A lane is a promotion not yet ended, or a delivery window of more than a day that is not late; no range = no lane rows, the ticks stay. The client (`UpcomingRuler.tsx`) only draws (a lane's name stays in its bar, cut with an ellipsis, the bar's title giving it whole); hovering a tick or a delivery lane lights its list rows and a row lights its tick.
 - The synthetic person (demo and Vitest) has one ongoing promotion (`writeDemoCardPromotion`).
 
 ## 3. Phases
@@ -571,7 +571,7 @@ Still open, recommendations taken unless the owner says otherwise:
 11. **Holiday names:** `server/contracts/data/chileHolidays.json`, read by `marketHolidays.ts`.
 12. **Build order:** C0 + C1 first, or C2 first — not answered yet.
 13. **An open facturación shows its close, not its pay-by** (owner, 2026-12-02): while a card's
-    facturación is open and its close date is today or later, «Próximos pagos» and the calendar list
+    facturación is open and its close date is today or later, «Upcoming» and the calendar list
     only its close (the bill so far, in no total); from the day after the close date its pay-by is
     listed with what it owes and counts in its pay month's total (`cardPayByListed`,
     `upcomingPayments.ts`). By the date, not the bank's evidence: a close the app only estimates
@@ -580,7 +580,7 @@ Still open, recommendations taken unless the owner says otherwise:
 
 ## 5. Risks
 
-- **Two lists drifting.** The calendar and «Próximos pagos» showing different amounts for one
+- **Two lists drifting.** The calendar and «Upcoming» showing different amounts for one
   payment. Held by the shared collect function and the parity test; C4's later cuotas are read
   from the lanes, never rebuilt.
 - **Holiday coverage.** A horizon into a year the list lacks would treat holidays as bank days

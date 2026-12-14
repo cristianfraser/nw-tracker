@@ -46,7 +46,7 @@ export const resources = {
     { queryKey: queryKeys.flowsExpenses() },
     { queryKey: queryKeys.dashboardAll() },
   ],
-  /** A shipment closed by hand: the calendar and the home bundle's «Próximos pagos» list deliveries. */
+  /** A shipment closed by hand: the calendar and the home bundle's «Upcoming» list deliveries. */
   shipments: (): Invalidation[] => [{ queryKey: queryKeys.calendarAll() }, { queryKey: queryKeys.dashboardAll() }],
   /** Every año tributario's draft (a rent mark or a place's DFL-2 flag moves its codes). */
   taxReturn: (): Invalidation[] => [{ queryKey: queryKeys.taxReturnAll() }],

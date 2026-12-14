@@ -1,5 +1,5 @@
 /**
- * «Próximos pagos»' money coming in (docs/calendar-plan.md §2.6): each pay month of the home block
+ * «Upcoming»'s money coming in (docs/calendar-plan.md §2.6): each pay month of the home block
  * also lists the arrivals still pending and the month in progress' expected salary, as the
  * calendar builds them (`pendingArrivalEvents`, `salaryEvents`: the same events, so the tile and
  * the calendar cannot disagree). They are `incoming` beside the month's payments, never in its

@@ -403,7 +403,7 @@ for (const c of FRAME_CARDS) {
       expect(g.open).toMatchObject({ total: CAFE, amounts: [{ currency: c.currency, amount: CAFE }] });
     });
 
-    it("lists its unpaid facturación in «Próximos pagos» in its currency, the month total in each unit", () => {
+    it("lists its unpaid facturación in «Upcoming» in its currency, the month total in each unit", () => {
       for (const unit of UNITS) {
         const block = buildUpcomingPayments(TODAY, unit);
         // The card's row: its closed facturación, owing in its currency alone.

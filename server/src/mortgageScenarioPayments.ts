@@ -235,7 +235,7 @@ export function buildDeptoPaymentScenarioRows(
   const lastPaid = numericRows[numericRows.length - 1]!;
   const lastCuotaNum = numericCuota(lastPaid.cuota)!;
   const nextCuotaNum = lastCuotaNum + 1;
-  // The next cuota keeps its own schedule day until it is logged, whatever today is (as «Próximos pagos»).
+  // The next cuota keeps its own schedule day until it is logged, whatever today is (as «Upcoming»).
   const nextScheduleYmd = mortgageScheduleYmdForCuota(firstSchedule, firstCuotaNum, nextCuotaNum);
   if (!nextScheduleYmd) return [];
   const nextRow = buildScenarioRow(

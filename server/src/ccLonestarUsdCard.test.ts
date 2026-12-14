@@ -24,7 +24,7 @@ import {
 /**
  * The fictional US issuer (Lonestar): a card with a dollar side only. Two monthly statements go
  * through the same import every issuer's go through; the owed walk, the facturaciones table, the
- * financing cost and «Próximos pagos» read them with no peso statement ever on file.
+ * financing cost and «Upcoming» read them with no peso statement ever on file.
  */
 
 const TODAY = chileCalendarTodayYmd();
@@ -197,7 +197,7 @@ describe("a USD-only card of a US issuer", () => {
     expect(costs.get(PAYMENT_DATE) ?? 0).toBeCloseTo(0, 6);
   });
 
-  it("«Próximos pagos» lists the unpaid closed facturación", () => {
+  it("«Upcoming» lists the unpaid closed facturación", () => {
     const block = buildDashboardCcUpcomingPayments();
     const payment = block.months.flatMap((m) => m.payments).find((p) => p.account_id === accountId && p.row.close_date_iso === CLOSE_2);
     expect(payment).toBeDefined();

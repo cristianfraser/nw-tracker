@@ -25,9 +25,6 @@ import { UpcomingRuler, type RulerHover } from "./UpcomingRuler";
 import { useCollapsePresence } from "../../useCollapsePresence";
 import styles from "./DashboardFlowsSummary.module.css";
 
-/** Pay months shown on the dashboard; the calendar (`/calendar`) shows every month. */
-const COLLAPSED_MONTHS = 2;
-
 /** What a list row takes to light up with its tick on the ruler (and light its tick when hovered). */
 type RowHover = { on: boolean; handlers: Pick<HTMLAttributes<HTMLElement>, "onMouseEnter" | "onMouseLeave"> };
 
@@ -363,12 +360,13 @@ function NoteLine({
 }
 
 /**
- * «Próximos pagos» on the home dashboard: what is due, grouped by the month it is due in — the
+ * «Upcoming» on the home dashboard: what is due, grouped by the month it is due in — the
  * cards' facturaciones, the mortgage cuota, gastos comunes, contribuciones and declared payments —
  * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
- * beside its name, its payments below with the date and amount on the right. The first two months
- * show, in a list box of fixed height (`.upcoming`) so the panel does not grow when the data
- * lands; a busier pair of months scrolls inside it; the title links to the calendar, which shows every month. Each month also lists the
+ * beside its name, its payments below with the date and amount on the right. The months the server
+ * lists under the ruler show (`timeline.list_months`: every month the ruler reaches, at least two),
+ * in a list box of fixed height (`.upcoming`) so the panel does not grow when the data lands; busier
+ * months scroll inside it; the title links to the calendar, which shows every month. Each month also lists the
  * money expected in (`incoming`: pending arrivals, the expected salary) with a «+», outside its total. Every amount reads in the payload's own `unit` (the
  * server's `*_in_unit`); a bill stated in another currency shows that amount on hover. The
  * panel is always there: dimmed and empty before the server has answered (no bundle yet), an empty state when nothing is due, the bundle's error when it failed with nothing to show.
@@ -433,7 +431,8 @@ function UpcomingTile({
     if (top < list.scrollTop) list.scrollTop = top;
     else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
   }, [hover]);
-  const shownMonths = allMonths.slice(0, COLLAPSED_MONTHS);
+  // The months the server lists under the ruler (every one it reaches): each tick names a listed row.
+  const shownMonths = data == null ? [] : allMonths.slice(0, data.timeline.list_months);
   // A list row's name by its key, for a tick's label.
   const rowNames = new Map<string, string>();
   for (const m of shownMonths) {

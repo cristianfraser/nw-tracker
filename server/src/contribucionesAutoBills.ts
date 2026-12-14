@@ -1,6 +1,6 @@
 /**
  * A Tesorería payment is an owned property's contribuciones cuota when one reading of it fits: the
- * bill row is written from the payment and linked to it (`automatic` assign), so «Próximos pagos»
+ * bill row is written from the payment and linked to it (`automatic` assign), so «Upcoming»
  * sees the cuota paid without the user assigning it. A run of the server task
  * `contribuciones_bills` (after the card feeds land: nightly, and hourly after a Santander or
  * Lider BCI listing).

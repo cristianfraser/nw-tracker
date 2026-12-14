@@ -251,10 +251,10 @@ async function warmStepsInOrder(
   // drops it — only a data change does, and then it must not wait behind the bundles.
   await piece("sidebar", () => cachedSidebarNavPayload());
   // The expense lines in pieces, before anything that reads them whole: the home bundle's
-  // «Próximos pagos», the property page's bills, the flows section below.
+  // «Upcoming», the property page's bills, the flows section below.
   await warmFlowsExpenseLines(steps.slicer("flows_lines"));
   // Each card's superseded one-shot lines, one card per piece: the card pages, the card ledger and
-  // «Próximos pagos» all read them, and a cold scan is the largest part of a card's build.
+  // «Upcoming» all read them, and a cold scan is the largest part of a card's build.
   for (const cardId of listCreditCardMasterAccountIds()) {
     await piece("card_superseded_lines", () => supersededOneShotLineIds(cardId));
   }

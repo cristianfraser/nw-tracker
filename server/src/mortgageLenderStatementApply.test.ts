@@ -197,7 +197,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     expect(r.details.paid).toEqual([{ cuota: 1, outcome: "matches", detail: "equal to the ledger" }]);
     expect(quoteCount()).toBe(1);
     expect(latestMortgageLenderQuoteDueOn(mortgageId!)).toBe("1990-04-10");
-    // The scenario table and «Próximos pagos» read it for the next cuota.
+    // The scenario table and «Upcoming» read it for the next cuota.
     expect(nextCuotaQuoteForLoan(mortgageId!, deptoLedgerForLoan(mortgageId!))).toEqual({ cuota: 2, min_uf: 11, max_uf: 80 });
     const next = buildDeptoPaymentScenarioRows(deptoLedgerForLoan(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, deptoLedgerForLoan(mortgageId!))).at(-1)!;
     expect(next).toMatchObject({ cuota: "2", quoted: true, min_payment_uf: 11 });

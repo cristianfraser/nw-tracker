@@ -1,6 +1,6 @@
 /**
  * The UF ahead of its publication, shared by everything that prices a future day in UF
- * («Próximos pagos», declared UF payments, the expense lines' declared-payment names).
+ * («Upcoming», declared UF payments, the expense lines' declared-payment names).
  */
 import { db } from "./db.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";

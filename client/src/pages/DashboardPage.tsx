@@ -676,7 +676,7 @@ export function DashboardPage() {
         pairs: dashboardPairedCharts,
         rail: (
           <>
-            {/* One row whenever both fit, «Próximos pagos» taking what the periods leave (page-grid.css `.dashboard-flows-pair`); stacked in the rail. */}
+            {/* One row whenever both fit, «Upcoming» taking what the periods leave (page-grid.css `.dashboard-flows-pair`); stacked in the rail. */}
             <div className="page-tile dashboard-flows-pair">
               <DashboardFlowsPeriods displayUnit={displayUnit} />
               <UpcomingPaymentsPanel

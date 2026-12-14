@@ -7,7 +7,7 @@
  *   several throw.
  * - The quote: every pending cuota's figures go to `mortgage_lender_quotes` (migration 308), its
  *   insurance in UF from the cuota's own history row; a reading whose figures equal the latest row
- *   stored for that cuota stores nothing. «Próximos pagos» and the mortgage scenarios read it
+ *   stored for that cuota stores nothing. «Upcoming» and the mortgage scenarios read it
  *   (`mortgageLenderQuoteForCuota`).
  * - A paid cuota the ledger has (by cuota number on the loan's `loan_payments`) is cross-checked
  *   field by field — principal, extra principal, interest, the two insurances and the total to the

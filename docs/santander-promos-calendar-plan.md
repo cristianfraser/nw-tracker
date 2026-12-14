@@ -117,7 +117,7 @@ Scope: only the «N cuotas sin interés en todo» promo. No merchant promos, no 
 - Hourly run; no notification for a promo: the calendar is the surface.
 - `/calendar`: a range on each day it covers. Dashboard: direction C (timeline ruler).
 - No backfill of the watcher's history.
-- A calendar event only: no link to a card, no hint in «Próximos pagos».
+- A calendar event only: no link to a card, no hint in «Upcoming».
 - An ended promo stays as a past event in the month in progress, like a paid payment.
 - A failed read is logged as an error on the run, never a notification (§2).
 - With no promo, the ruler keeps showing its payment ticks.

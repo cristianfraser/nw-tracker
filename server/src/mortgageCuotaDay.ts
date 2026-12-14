@@ -1,7 +1,7 @@
 /**
  * When the mortgage cuota of a cycle is payable: from the 11th of the cycle month (the day the
  * bank posts it) through the day before the next cycle's, the 10th of the next month. One
- * constant for every reader — the UF reminder, «Próximos pagos», the mortgage-sheet run rule and
+ * constant for every reader — the UF reminder, «Upcoming», the mortgage-sheet run rule and
  * the demo. A leaf: no imports.
  */
 export const MORTGAGE_CUOTA_DAY = 11;

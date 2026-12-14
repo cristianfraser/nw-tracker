@@ -285,7 +285,7 @@ describe("ccGlanceFromInputs", () => {
   });
 
   describe("previous facturación unpaid, the open cycle nets a credit: the credit is netted against the previous part, the same rule on every side", () => {
-    // The open cycle's credits lower what the previous facturación still owes (the «Próximos pagos»
+    // The open cycle's credits lower what the previous facturación still owes (the «Upcoming»
     // reckoning); the open cycle's displayed facturado reads 0 in that stream, its net is negative.
     it("the billing currency's side", () => {
       // October's 2.000.000 unpaid; November: a 700.000 refund and the 300.000 cuota (nets −400.000).

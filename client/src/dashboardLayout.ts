@@ -102,7 +102,7 @@ const NOMINAL_HEIGHTS: Partial<Record<DashboardTileId, number>> = {
  * the tiles that sit side by side on the big desktop. Each pair is adjacent in the reading order,
  * and both tiles of a pair render together (a pair is never left with an empty half): the flows
  * chart takes the whole row when the Δ by class chart is not shown (`DashboardFlowsChart` `alone`).
- * Not here: «Flujos» and «Próximos pagos», which share one wrapper below the net-worth chart that
+ * Not here: «Flujos» and «Upcoming», which share one wrapper below the net-worth chart that
  * sets them in one row at any width where both fit, the periods at their own width (page-grid.css
  * `.dashboard-flows-pair`), so they pair on a wide phone too and stack in the rail.
  */

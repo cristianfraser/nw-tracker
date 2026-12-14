@@ -1,6 +1,6 @@
 /**
  * `GET /api/calendar`'s payload (docs/calendar-plan.md §2.4): the events of `buildCalendarEvents`
- * placed on the days of each month, converted into the display unit by the rule «Próximos pagos»
+ * placed on the days of each month, converted into the display unit by the rule «Upcoming»
  * uses (`upcomingMonthsInUnit`: today's mid, each currency a card owes converted on its own, every
  * figure rounded to the unit's coin), with the day and month totals of the events that count.
  */
@@ -18,7 +18,7 @@ import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
 import { buildCalendarEvents, isUndatedDelivery, type CalendarEvent } from "./calendarEvents.js";
 
-/** The default window: the «Próximos pagos» horizon. */
+/** The default window: the «Upcoming» horizon. */
 export const CALENDAR_DEFAULT_MONTHS = UPCOMING_PAYMENTS_HORIZON_MONTHS;
 export const CALENDAR_MAX_MONTHS = 12;
 

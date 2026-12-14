@@ -4,7 +4,7 @@ import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { Money } from "./flows.js";
 
 /**
- * What an upcoming payment is beyond its name, as «Próximos pagos» and the calendar read it (the
+ * What an upcoming payment is beyond its name, as «Upcoming» and the calendar read it (the
  * facturación month, a cuota, a bill's month, a declared payment's text). Here, not with the card
  * DTOs (which re-export it), so the tile's DTO can name calendar events without an import cycle.
  */
@@ -54,7 +54,7 @@ export type CalendarCertainty = "fixed" | "expected" | "estimated";
  */
 export type CalendarEventStatus = "upcoming" | "today" | "tomorrow" | "overdue" | "late" | "paid" | "done";
 
-/** What an event is beyond its name: «Próximos pagos»' details, plus the salary's and an arrival's. */
+/** What an event is beyond its name: «Upcoming»'s details, plus the salary's and an arrival's. */
 export type CalendarEventDetail =
   | UpcomingPaymentDetailDto
   /** The pay day of a later month: its amount is not projected. */
@@ -105,7 +105,7 @@ export type CalendarEventSourceType =
   | "payment_made";
 
 export interface CalendarEventDto {
-  /** Stable: «Próximos pagos»' key for a payment, else `<kind>|<source ids>`. */
+  /** Stable: «Upcoming»'s key for a payment, else `<kind>|<source ids>`. */
   key: string;
   kind: CalendarEventKind;
   /** The ISO day the event is for (an overdue payment keeps its own day; the payload places it on today). A range's true first day, never clipped. */
@@ -187,9 +187,9 @@ export interface CalendarMonthDto {
 
 /**
  * `GET /api/calendar?unit=&from=YYYY-MM&months=1..12` (default: the current month, 6 months, the
- * «Próximos pagos» horizon): what is coming up, by date. A past day carries its holiday, the
+ * «Upcoming» horizon): what is coming up, by date. A past day carries its holiday, the
  * payments made on it and what else happened on it (the month in progress: a paid item leaves
- * «Próximos pagos», not the calendar); an overdue payment and a late arrival sit on today.
+ * «Upcoming», not the calendar); an overdue payment and a late arrival sit on today.
  */
 export interface CalendarDto {
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["calendar"];

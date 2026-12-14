@@ -7,7 +7,7 @@
  * Sources, one definition each:
  * - the facturaciones rows (`billingDetailCacheForAccount`): the open facturación's amounts and
  *   close, the previous one's month, total, pay-by and provisional flag;
- * - «Próximos pagos» (`upcomingPaymentRows`, `dashboardCcUpcomingPayments.ts`): what each of the
+ * - «Upcoming» (`upcomingPaymentRows`, `dashboardCcUpcomingPayments.ts`): what each of the
  *   two still owes per currency — a closed facturación missing from its rows is paid;
  * - the cupo frame (`ccOwedByCurrency`): what the card uses per currency, the bank's «cupo
  *   utilizado» identity (closed facturado + unbilled plan principal + later lines), and the
@@ -127,7 +127,7 @@ export type CcGlanceInputs = {
   today: string;
   facturaciones: readonly CcFacturacionRow[];
   payments: CcCardPayments;
-  /** Today's mid, billing-currency units per unit (what «Próximos pagos» values a non-frame amount still owed at). */
+  /** Today's mid, billing-currency units per unit (what «Upcoming» values a non-frame amount still owed at). */
   liveRate: (currency: string) => number;
   owed: CcOwedByCurrency;
   /** The frame stream's unbilled plan principal by billing month after the latest close (`installmentRemainderByFacturacion`), in the billing currency. */
@@ -402,7 +402,7 @@ function sideSegments(
 
 /**
  * The block for a card master as of today (Chile day), from the DB, in the card's frame
- * (`cardBillingCurrency`); null for a card that stopped billing (the «Próximos pagos» rule: it has
+ * (`cardBillingCurrency`); null for a card that stopped billing (the «Upcoming» rule: it has
  * no open cycle to show).
  */
 export function buildCcGlanceForAccount(accountId: number): CcGlance | null {

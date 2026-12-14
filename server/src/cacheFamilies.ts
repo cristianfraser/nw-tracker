@@ -130,7 +130,7 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
   account_monthly_perf: { prefix: "account.monthly_perf|", reads: "valuation", accountScoped: true, historicalMarket: true, liveTick: "affected", ...aggregation },
   group_consolidated_monthly: { prefix: "group.consolidated_monthly|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   group_closing_by_date: { prefix: "group.valuation_closing_by_date|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...aggregation },
-  /** The home page bundle (`dashboard.page_bundle|<unit>`); «Próximos pagos» reads bill rows and declared payments. */
+  /** The home page bundle (`dashboard.page_bundle|<unit>`); «Upcoming» reads bill rows and declared payments. */
   home_bundle: { prefix: DASHBOARD_PAGE_BUNDLE_PREFIX, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
   account_detail_bundle: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}account_detail|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
   /** A group page's responses (valuation series, tables, monthly P/L series, Rentabilidad, reference totals). */
@@ -165,7 +165,7 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
   },
   /**
    * The calendar payload (`calendar|<unit>|<from>|<months>`, `calendar/calendarPayload.ts`): the
-   * «Próximos pagos» items (bill rows, declared payments: any table), the cards' facturaciones (an
+   * «Upcoming» items (bill rows, declared payments: any table), the cards' facturaciones (an
    * unpaid foreign part at the live rate), the flows overview's income projection and the holidays.
    */
   calendar: { prefix: "calendar|", reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },

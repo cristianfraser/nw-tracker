@@ -1,7 +1,7 @@
 /**
  * A place bill's amount: an `expense_entries` row with a place (`expense_account_id` set) is in
  * pesos — a CHECK of migration 316 holds it, and every bill reader (the purchase matchers, the
- * real-estate page, «Próximos pagos», the rental tax facts) compares it with a purchase's pesos.
+ * real-estate page, «Upcoming», the rental tax facts) compares it with a purchase's pesos.
  * The readers select {@link placeBillPesosSql} and refuse a row it leaves NULL
  * ({@link requirePlaceBillPesos}): a bill in another currency is a data error, never read as pesos.
  */

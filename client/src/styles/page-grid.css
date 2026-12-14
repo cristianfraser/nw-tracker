@@ -183,8 +183,8 @@
   }
 }
 
-/* The home «Flujos» periods and «Próximos pagos»: one wrapper, one row whenever both fit — the
-   periods at their own width, «Próximos pagos» taking the rest down to 19rem (what it needs to keep
+/* The home «Flujos» periods and «Upcoming»: one wrapper, one row whenever both fit — the
+   periods at their own width, «Upcoming» taking the rest down to 19rem (what it needs to keep
    a payment on one line) — and stacked otherwise: on a narrow phone, and always in the rail. */
 .dashboard-flows-pair {
   display: flex;

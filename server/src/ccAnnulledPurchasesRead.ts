@@ -5,7 +5,7 @@
  *
  * An annulled purchase was listed by the bank from its purchase day until the day it dropped it, so
  * the card owed it `purchase_date ≤ D < annulled_on`. It was never billed: billing frames (facturado,
- * cupo en cuotas, the cuota schedule, «Próximos pagos») never read these rows.
+ * cupo en cuotas, the cuota schedule, «Upcoming») never read these rows.
  */
 import { db } from "./db.js";
 import { oneShotCardLineExpenseKey } from "./cards/oneShotLineKey.js";

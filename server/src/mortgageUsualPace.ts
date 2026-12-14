@@ -1,6 +1,6 @@
 /**
  * A loan's usual pace and the cuotas it pays along it, in the loan's currency: the mortgage page's
- * usual payment (`deptoProjection`, `deptoGlance.ts`) and «Próximos pagos»' mortgage cuotas
+ * usual payment (`deptoProjection`, `deptoGlance.ts`) and «Upcoming»'s mortgage cuotas
  * (`upcomingPayments.ts`) read the same numbers from here.
  *
  * - **Usual pace:** the median amortization (scheduled + extra) of the last `USUAL_PACE_CUOTAS`
@@ -62,7 +62,7 @@ export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[]): Mort
 }
 
 /**
- * The usual pace for «Próximos pagos», which must list a loan whatever its ledger looks like: null
+ * The usual pace for «Upcoming», which must list a loan whatever its ledger looks like: null
  * (the list shows the minimum) where the mortgage page's projection has none or would throw — a
  * ledger that does not open with the pie, no regular cuota, a recent cuota without its
  * amortization or insurance, or a pace that pays nothing down (a grace period).

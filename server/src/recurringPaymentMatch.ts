@@ -1,5 +1,5 @@
 /**
- * Declared recurring payments (`recurring_payments`, «Próximos pagos»): which occurrence each
+ * Declared recurring payments (`recurring_payments`, «Upcoming»): which occurrence each
  * expense line pays, and what an unpaid occurrence is expected to cost. Pure — the caller loads
  * the entries, the expense lines and the UF (`upcomingPayments.ts`).
  *
@@ -28,7 +28,7 @@ export type RecurringEntry = {
   id: number;
   name: string;
   detail: string | null;
-  /** Manual entries are paid by hand and listed in «Próximos pagos»; automatic ones are charged and only matched. */
+  /** Manual entries are paid by hand and listed in «Upcoming»; automatic ones are charged and only matched. */
   manual: boolean;
   frequency: RecurringFrequency;
   /** Yearly entries only; monthly entries store null. */
@@ -74,7 +74,7 @@ export type RecurringSourceLine = {
 
 /**
  * The one loader of the matcher's candidates: an expense line as a `RecurringLine`, named by its
- * source, line id and purchase key, carrying what its document says it covers. «Próximos pagos»
+ * source, line id and purchase key, carrying what its document says it covers. «Upcoming»
  * and the line-name pass feed the matcher through this, so both see the same candidate.
  */
 export function recurringLineRef(
@@ -86,7 +86,7 @@ export function recurringLineRef(
 
 /**
  * `byPurchaseKey` names a line by its purchase key as well: the line-name pass needs it (pieces and
- * cuota lines of one statement line are distinct candidates there), while «Próximos pagos» names a
+ * cuota lines of one statement line are distinct candidates there), while «Upcoming» names a
  * line by source and statement line id and shows that name in its payload. Two declared shapes of
  * one reference, until the payload's reference is dropped or unified.
  */
@@ -287,7 +287,7 @@ function nearestFittingLine(
 /**
  * Every occurrence of every entry from `LOOKBACK_DAYS` before its declaration to the horizon, each
  * with its status and the line that pays it, settled in due-date order. The caller shows the
- * `exposed` ones: manual unpaid ones in «Próximos pagos», automatic ones in their own list.
+ * `exposed` ones: manual unpaid ones in «Upcoming», automatic ones in their own list.
  */
 /**
  * Whether an earlier payment of the same thing (this entry, or another with the same name and

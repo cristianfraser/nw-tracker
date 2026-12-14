@@ -580,7 +580,7 @@ export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
 /**
  * The one-shot lines a reader that sums lines leaves out: their plan counts the purchase. A memo of
  * the card's stored lines and plans (`dbStateMemo`: kept until a write, the transaction's own inside
- * one), since the ledger, the glance, the installments and «Próximos pagos» each ask for it and a
+ * one), since the ledger, the glance, the installments and «Upcoming» each ask for it and a
  * scan matches every line against every plan. Shared: callers never change the set.
  */
 export function supersededOneShotLineIds(accountId: number): ReadonlySet<number> {

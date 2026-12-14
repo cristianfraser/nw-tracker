@@ -31,7 +31,7 @@ describe("liabilities glance", () => {
       expect(g.mortgage).toBeNull();
       expect(g.total).toBe(owed);
 
-      // Every month inside the «Próximos pagos» horizon, an earlier one folded into this month.
+      // Every month inside the «Upcoming» horizon, an earlier one folded into this month.
       const first = today.slice(0, 7);
       const last = addCalendarMonths(first, UPCOMING_PAYMENTS_HORIZON_MONTHS - 1);
       const lanesInHorizon = lanes.upcoming_months.filter((m) => m.month <= last);

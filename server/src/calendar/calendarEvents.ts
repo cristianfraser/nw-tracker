@@ -2,7 +2,7 @@
  * The calendar's events (docs/calendar-plan.md §2.2): the only place an event is made. It adapts
  * what other modules already built and never recomputes:
  *
- * - payments: «Próximos pagos»' own items (`collectUpcomingPaymentItems`), so the tile and the
+ * - payments: «Upcoming»'s own items (`collectUpcomingPaymentItems`), so the tile and the
  *   calendar cannot disagree; the automatic declared payments as informational charges;
  * - card closes: each active card's open facturación row from the cached billing detail (its close
  *   and the bill so far), then the close of every later month through the window
@@ -16,9 +16,9 @@
  * - salary: the month in progress from the flows overview's cached income projection (never a
  *   second simulation), later months as the pay day alone from the declared regimes;
  * - payments made (`paidEvents`, the month in progress): each card's dated payments (the payment
- *   evidence «Próximos pagos» subtracts), each loan's ledger rows, each place's gastos comunes and
+ *   evidence «Upcoming» subtracts), each loan's ledger rows, each place's gastos comunes and
  *   contribuciones bill on the day of the purchase that backs it, each declared payment on the day
- *   of the line that paid it — so a payment stays on the calendar after it leaves «Próximos pagos»;
+ *   of the line that paid it — so a payment stays on the calendar after it leaves «Upcoming»;
  * - arrivals: `pendingArrivalEvents`, from `listPendingArrivals` (`pendingArrivals.ts`);
  * - deliveries: `deliveryEvents`, from `listOpenShipments` (`shipments.ts`): never money;
  * - promotions (`promotionEvents`, `card_promotions`): a bank's «cuotas sin interés en todo» range,
@@ -27,7 +27,7 @@
  *   each delivered shipment on the day it arrived (`deliveredEvents`), each card close
  *   (`closedFacturacionEvents`), each salary on the day its net landed (`receivedSalaryEvents`), each
  *   arrival on the day its movement landed (`landedArrivalEvents`). Each is its own builder, called
- *   only here: the forward builders «Próximos pagos» reads keep their output.
+ *   only here: the forward builders «Upcoming» reads keep their output.
  *
  * Amounts stay in their own currency; `calendarPayload.ts` converts them into the display unit.
  */
@@ -65,7 +65,7 @@ import {
 
 /**
  * An event as built, before the display unit: the served event without `amount_in_unit`, plus what
- * a card payment owes per currency (the unit converts each currency on its own, as «Próximos pagos» does).
+ * a card payment owes per currency (the unit converts each currency on its own, as «Upcoming» does).
  */
 export type CalendarEvent = Omit<CalendarEventDto, "amount_in_unit" | "date_to" | "ongoing"> & {
   owed_by_currency: Record<string, number> | null;
@@ -115,7 +115,7 @@ function upcomingAmountCertainty(it: UpcomingPaymentItem): CalendarCertainty {
   return "fixed";
 }
 
-/** One «Próximos pagos» item as an event: same key, date and amount. */
+/** One «Upcoming» item as an event: same key, date and amount. */
 export function upcomingItemEvent(it: UpcomingPaymentItem, today: string): CalendarEvent {
   const currency = it.card?.currency ?? HOME_CURRENCY;
   return {

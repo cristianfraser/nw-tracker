@@ -13,7 +13,7 @@ import { deliveryShipmentId } from "./deliveryShipment";
 /**
  * A delivery's ⋯: closes the shipment by hand — it arrived today, or it will not come
  * (`POST /api/shipments/:id/delivered | cancel`). Both close it for good, so the choice is a
- * second click in the opened card. Drawn by the calendar page and the home «Próximos pagos» alike;
+ * second click in the opened card. Drawn by the calendar page and the home «Upcoming» alike;
  * not on the demo, which is read-only.
  */
 export function DeliveryActions({ event, compact = false }: { event: CalendarEventDto; compact?: boolean }) {

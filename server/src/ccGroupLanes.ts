@@ -8,7 +8,7 @@
  * - owed per currency, cupo and cuotas ahead: the card's glance (`ccGlance.ts`) — cupo used per
  *   side, `total_owed` (a single-currency card: the billing side's used), the cuota segments;
  * - the open facturación's close: the glance (the bill so far);
- * - payments: «Próximos pagos»' rows (`upcomingPaymentRows`, `dashboardCcUpcomingPayments.ts`), what
+ * - payments: «Upcoming»'s rows (`upcomingPaymentRows`, `dashboardCcUpcomingPayments.ts`), what
  *   each facturación still owes — the latest closed one less payments and the credits the bank
  *   applies to it, the open one net of what the closed one carries (credits given back, an
  *   overpayment taken off), a non-frame amount at today's mid; a row owing nothing is not there;
@@ -25,7 +25,7 @@
  * Liabilities glance converts them). What sums across cards — the total row, each month's
  * total — is in the display unit: owed as each card's `owed_in_unit` (its frame total when the
  * frame is the unit), the payments, cuotas and cupo each card's frame amount at today's mid rate (as
- * «Próximos pagos» converts). A card whose frame is the unit is never converted, so with every frame
+ * «Upcoming» converts). A card whose frame is the unit is never converted, so with every frame
  * the unit the sums are the raw frame sums.
  */
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
@@ -76,7 +76,7 @@ export type CcGroupLaneCardInput = {
   colorRgb: string;
   /** The card's glance; its `billing_currency` is the card's frame (the card payload's). */
   glance: CcGlance;
-  /** «Próximos pagos»' rows of the card ({@link lanePaymentsOfUpcomingRows}): what each facturación still owes, in the card's frame. */
+  /** «Upcoming»'s rows of the card ({@link lanePaymentsOfUpcomingRows}): what each facturación still owes, in the card's frame. */
   payments: readonly CcGroupLanePaymentInput[];
   /** The open facturación's pay-by (`facturacionPayByIsoResolver`), which the glance does not carry. */
   openPayByIso: string;
@@ -96,7 +96,7 @@ export type CcGroupLanePaymentInput = {
   is_open_month: boolean;
 };
 
-/** A card's «Próximos pagos» rows as lane payments: each row's frame amount, named by its currency. */
+/** A card's «Upcoming» rows as lane payments: each row's frame amount, named by its currency. */
 export function lanePaymentsOfUpcomingRows(rows: readonly CcUpcomingPaymentRow[]): CcGroupLanePaymentInput[] {
   return rows.map((r) => ({
     billing_month: r.billing_month,
@@ -341,7 +341,7 @@ export function ccGroupLanesFromInputs(
 /**
  * `GET /api/portfolio-groups/:slug/cc-lanes?unit=`: the cards the group ledger merges
  * (`resolveCcMasterAccountIds`) that still bill — a card that stopped billing has no glance, as on
- * its own page and in «Próximos pagos», and is not on the page. Each lane is in its card's frame
+ * its own page and in «Upcoming», and is not on the page. Each lane is in its card's frame
  * (the card payload's `billing_currency`); the sums across cards are in `unit`. A group with no
  * billing card is an empty payload.
  */
@@ -372,7 +372,7 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
       name,
       colorRgb: getAccountColorRgb(accountId),
       glance,
-      // «Próximos pagos»' rows total in the card's frame (the glance's billing currency).
+      // «Upcoming»'s rows total in the card's frame (the glance's billing currency).
       payments: lanePaymentsOfUpcomingRows(
         upcomingPaymentRows(
           facturaciones,

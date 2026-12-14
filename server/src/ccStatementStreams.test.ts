@@ -250,7 +250,7 @@ describe("the open month per stream", () => {
     expect(facturadoOtherStreamIn(june, "usd")!.amount).toBe(12.5);
   });
 
-  it("«Próximos pagos» reckons the open row from what its cycle nets: a dollar refund in the open cycle lowers the closed bill once", () => {
+  it("«Upcoming» reckons the open row from what its cycle nets: a dollar refund in the open cycle lowers the closed bill once", () => {
     // May billed US$100 (and no pesos); June's cycle so far is a US$50 refund.
     insertStatement(accountId, { source: "vitest-s2 2026-05-20 usd.pdf", date: "20/05/2026", from: "21/04/2026", to: "20/05/2026", currency: "usd", monto: 100 });
     expect(insertLines(accountId, { lines: [listing("2026-06-03", "NOTA DE CREDITO", -50, "usd")], errors: [] }, "cc_web_paste").inserted).toBe(1);
