@@ -1,4 +1,5 @@
 import { createElement, lazy, useEffect, useState, type ComponentType } from "react";
+import { whenBrowserIdle } from "./browserIdle";
 
 /**
  * Lazy chunks: what the first paint does not need loads on demand — the secondary pages, and the
@@ -59,12 +60,7 @@ const PREFETCH_IDLE_TIMEOUT_MS = 4000;
 const PREFETCH_FALLBACK_DELAY_MS = 2000;
 
 const scheduleWhenIdle: IdleScheduler = (run) => {
-  const start = () => void run();
-  if (typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(start, { timeout: PREFETCH_IDLE_TIMEOUT_MS });
-  } else {
-    window.setTimeout(start, PREFETCH_FALLBACK_DELAY_MS);
-  }
+  whenBrowserIdle(() => void run(), { timeoutMs: PREFETCH_IDLE_TIMEOUT_MS, fallbackDelayMs: PREFETCH_FALLBACK_DELAY_MS });
 };
 
 export function prefetchLazyChunks(): void {

@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Trans } from "react-i18next";
 import { useTranslation } from "../i18n";
 import { cn } from "../cn";
+import { whenBrowserIdle } from "../browserIdle";
 import { DashboardPage } from "./DashboardPage";
 import {
   DashboardAboutPreviewContext,
@@ -57,13 +58,7 @@ function useIdleAfterMount(wanted: boolean): boolean {
   const [idle, setIdle] = useState(!wanted);
   useEffect(() => {
     if (idle) return;
-    const done = () => startTransition(() => setIdle(true));
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(done, { timeout: 2000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(done, 300);
-    return () => window.clearTimeout(id);
+    return whenBrowserIdle(() => startTransition(() => setIdle(true)), { timeoutMs: 2000, fallbackDelayMs: 300 });
   }, [idle]);
   return idle;
 }
