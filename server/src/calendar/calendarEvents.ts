@@ -442,8 +442,10 @@ export function isUndatedDelivery(e: { detail?: CalendarEventDto["detail"] | nul
 }
 
 /** What the carrier says of an open shipment, as the delivery detail carries it. */
-function carrierDetail(s: OpenShipment): { stage: OpenShipment["stage"]; last_event: OpenShipment["last_event"]; stale: boolean } {
-  return { stage: s.stage, last_event: s.last_event, stale: s.stale };
+function carrierDetail(
+  s: OpenShipment
+): { stage: OpenShipment["stage"]; last_event: OpenShipment["last_event"]; stale: boolean; tracking: OpenShipment["tracking"] } {
+  return { stage: s.stage, last_event: s.last_event, stale: s.stale, tracking: s.tracking };
 }
 
 export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
@@ -738,6 +740,7 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
         stage: "delivered",
         last_event: null,
         stale: false,
+        tracking: null,
       },
       route_path: null,
       color_rgb: null,

@@ -3,6 +3,7 @@ import type { DisplayUnitCode } from "./core.js";
 import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { Money } from "./flows.js";
 import type { ShipmentStage } from "../kinds/shipmentTracking.js";
+import type { CarrierSlug } from "../kinds/purchaseShipments.js";
 
 /**
  * What an upcoming payment is beyond its name, as «Upcoming» and the calendar read it (the
@@ -90,6 +91,8 @@ export type CalendarEventDetail =
       stage: ShipmentStage | null;
       last_event: { at: string; place: string | null } | null;
       stale: boolean;
+      /** Who reads it: its carrier and number as stored, and whether the app tracks it; null once delivered. */
+      tracking: ShipmentTrackingDto | null;
     }
   /** A promotion: the bank (named by the client's i18n) and the number of cuotas; the event's name is the title as the page printed it. */
   | { kind: "promotion"; issuer: "santander"; installments: number };
@@ -220,3 +223,17 @@ export interface CalendarDto {
    */
   landed_without_movement: number;
 }
+
+/** A shipment's tracking as stored: its carrier (null = none the app reads), the carrier the mail printed, its number, whether it is read. */
+export type ShipmentTrackingDto = {
+  carrier: CarrierSlug | null;
+  carrier_printed: string | null;
+  ref: string | null;
+  enabled: boolean;
+};
+
+/** `GET /api/shipments/carriers`: the carriers a shipment can be set to, and whether 17TRACK reads a number with none. */
+export type ShipmentCarriersDto = {
+  carriers: { slug: CarrierSlug; name: string }[];
+  track17: boolean;
+};

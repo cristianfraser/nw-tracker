@@ -99,6 +99,7 @@ describe("a delivery's range", () => {
     stage: null,
     last_event: null,
     stale: false,
+    tracking: { carrier: null, carrier_printed: null, ref: null, enabled: true },
     ...o,
   });
 

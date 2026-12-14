@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient, type QueryFilters } from
 import { api } from "../api";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type { SetShipmentTrackingInput } from "nw-tracker-contracts/requests/shipments";
 import type {
   ManualExpenseInput,
   FlowCcExpenseLineRow,
@@ -818,6 +819,17 @@ export function useSetShipmentDateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: { id: number; date: string }) => api.setShipmentDate(vars.id, vars.date),
+    onSettled: () => {
+      void invalidateResources(queryClient, resources.shipments());
+    },
+  });
+}
+
+/** A delivery's carrier and tracking number by hand, and whether the app reads it. */
+export function useSetShipmentTrackingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { id: number; body: SetShipmentTrackingInput }) => api.setShipmentTracking(vars.id, vars.body),
     onSettled: () => {
       void invalidateResources(queryClient, resources.shipments());
     },

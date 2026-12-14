@@ -309,6 +309,16 @@ export function usePanelNetWorthTree() {
   });
 }
 
+/** The carriers a delivery can be set to, read when its «Carrier and number» form opens. */
+export function useShipmentCarriers(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.shipmentCarriers(),
+    queryFn: () => api.shipmentCarriers(),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
+}
+
 export function useAccountsAll() {
   return useQuery({
     queryKey: queryKeys.accountsAll(),

@@ -198,6 +198,8 @@ export const queryKeys = {
   /** The calendar page; one entity: held across a unit change. */
   calendar: (unit: DisplayUnit, from: string | null, months: number) => withEntity(["calendar", unit, from, months] as const, 1),
   calendarAll: () => ["calendar"] as const,
+  /** The carriers a shipment can be set to (`GET /api/shipments/carriers`). */
+  shipmentCarriers: () => ["shipmentCarriers"] as const,
   creditCardConfig: (accountId: string) => ["creditCardConfig", accountId] as const,
   ccFacturadoFinancingLinks: () => ["ccFacturadoFinancingLinks"] as const,
   portfolioGroup: (group: string, unit: DisplayUnit) =>

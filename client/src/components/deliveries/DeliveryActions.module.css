@@ -48,7 +48,8 @@
 }
 
 .buttons,
-.dateForm {
+.dateForm,
+.trackingForm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -58,4 +59,15 @@
 .error {
   margin: 0;
   color: var(--negative);
+}
+
+/* The tracking form's hint and error take a line of their own. */
+.trackingForm > p {
+  flex-basis: 100%;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
 }

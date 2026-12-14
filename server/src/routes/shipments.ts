@@ -8,6 +8,7 @@ import {
 } from "nw-tracker-contracts/requests/shipments";
 import {
   cancelShipmentByHand,
+  listShipmentCarriers,
   markShipmentDeliveredByHand,
   setShipmentDateByHand,
   setShipmentTrackingByHand,
@@ -23,6 +24,9 @@ function shipmentId(req: express.Request): number {
 
 // 404 for an unknown shipment; 409 for a date, delivered or cancel on one already closed.
 export function registerShipmentRoutes(app: express.Express): void {
+  app.get("/api/shipments/carriers", (_req, res) => {
+    res.json(listShipmentCarriers());
+  });
   app.post(
     "/api/shipments/:id/date",
     writeHandler((req, res) => {

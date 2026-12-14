@@ -7,7 +7,7 @@ import {
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
-import type { SetShipmentDateInput } from "nw-tracker-contracts/requests/shipments";
+import type { SetShipmentDateInput, SetShipmentTrackingInput } from "nw-tracker-contracts/requests/shipments";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
@@ -17,6 +17,7 @@ import type {
   IncomeRegimeSimulateResponse,
   IncomeRegimesResponse,
   IncomeRegimeViewDto,
+  ShipmentCarriersDto,
 } from "nw-tracker-contracts/dto";
 import { reloadForOutdatedApiVersion, reloadStaleTabAfterFailedRead } from "./clientBuild";
 import { apiBase } from "./apiBase";
@@ -845,6 +846,9 @@ export const api = {
     j<{ id: number; state: string }>(`/api/shipments/${id}/delivered`, { method: "POST", body: JSON.stringify({}) }),
   setShipmentDate: (id: number, date: string) =>
     j<{ id: number; state: string }>(`/api/shipments/${id}/date`, { method: "POST", body: JSON.stringify({ date } satisfies SetShipmentDateInput) }),
+  setShipmentTracking: (id: number, body: SetShipmentTrackingInput) =>
+    j<{ id: number; state: string }>(`/api/shipments/${id}/tracking`, { method: "POST", body: JSON.stringify(body) }),
+  shipmentCarriers: () => j<ShipmentCarriersDto>("/api/shipments/carriers"),
   cancelShipment: (id: number) => j<{ id: number; state: string }>(`/api/shipments/${id}/cancel`, { method: "POST", body: JSON.stringify({}) }),
   incomeRegimes: () => j<IncomeRegimesResponse>("/api/income/regimes"),
   simulateIncomeRegime: (body: IncomeRegimeSimulateBody) =>

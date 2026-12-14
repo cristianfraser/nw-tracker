@@ -12,6 +12,7 @@ const detail = (o: Partial<Detail>): Detail => ({
   stage: null,
   last_event: null,
   stale: false,
+  tracking: null,
   ...o,
 });
 const miami = { at: "2096-12-10T14:00:00.000Z", place: "Miami" };

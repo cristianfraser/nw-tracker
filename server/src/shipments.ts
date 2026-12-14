@@ -43,6 +43,7 @@ import {
   type ShipmentTrackingPayload,
   type ShipmentsToTrackResult,
 } from "nw-tracker-contracts";
+import type { ShipmentCarriersDto, ShipmentTrackingDto } from "nw-tracker-contracts/dto";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt, chileWallTimeToInstant } from "./chileDate.js";
 import { db } from "./db.js";
@@ -511,6 +512,12 @@ export function setShipmentTrackingByHand(
   })();
 }
 
+/** The carriers a shipment can be set to by hand, and whether 17TRACK reads a number with none. */
+export function listShipmentCarriers(): ShipmentCarriersDto {
+  const carriers = db.prepare(`SELECT slug, name FROM shipment_carriers ORDER BY name`).all() as { slug: CarrierSlug; name: string }[];
+  return { carriers, track17: serverConfig().shipmentTracking17Track };
+}
+
 // ─── The calendar's reader ───────────────────────────────────────────────────
 
 export type OpenShipment = {
@@ -532,6 +539,8 @@ export type OpenShipment = {
   last_event: { at: string; place: string | null } | null;
   /** The latest event is `STALE_AFTER_DAYS` Chile days old or more: the carrier went quiet. */
   stale: boolean;
+  /** Its carrier and number as stored (set by a mail or by hand), and whether the app reads it. */
+  tracking: ShipmentTrackingDto;
 };
 
 /**
@@ -542,11 +551,15 @@ export type OpenShipment = {
 export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
     .prepare(
-      `SELECT s.id, s.label, s.state, s.carrier_stage, s.last_event_at, s.last_event_place, o.store, st.name AS store_name
+      `SELECT s.id, s.label, s.state, s.carrier_stage, s.last_event_at, s.last_event_place,
+              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, o.store, st.name AS store_name
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
     )
-    .all() as (Pick<ShipmentRow, "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place"> & {
+    .all() as (Pick<
+      ShipmentRow,
+      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled"
+    > & {
     store: PurchaseStore;
     store_name: string;
   })[];
@@ -575,6 +588,7 @@ export function listOpenShipments(today: string): OpenShipment[] {
       stage: r.carrier_stage,
       last_event: r.last_event_at == null ? null : { at: r.last_event_at, place: r.last_event_place },
       stale: r.last_event_at != null && chileWallClockAt(new Date(r.last_event_at)).ymd <= staleOnOrBefore,
+      tracking: { carrier: r.carrier, carrier_printed: r.carrier_printed, ref: r.tracking_ref, enabled: r.tracking_enabled === 1 },
     });
   }
   // Dated by their first day; one with no date yet stands on today.

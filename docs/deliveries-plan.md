@@ -159,8 +159,8 @@ CREATE TABLE shipment_date_readings (
   once 4 Chile days old: `stale`, from the server); its value slot names a stage that is not plain
   moving, else the event's city, else «sent» / «ordered». Actions (Arrived today, Set date, Won't
   come) open on a line under the row: the ⋯ shares the value cell on hover, a tap opens them on
-  touch. Still to build: «Carrier and number» from the row (needs the carrier and number in the
-  calendar payload and a carrier picker).
+  touch. «Carrier and number» sets the carrier (or none, which 17TRACK reads while it is on), the
+  number and whether it is tracked, from the detail's `tracking` and `GET /api/shipments/carriers`.
 - **Which carrier:** the store mail when it names it (Apple prints the carrier and the number;
   Apple's `trackshipment` link redirects to the carrier's page, which confirms it); else none. A
   shipment with a number and no known carrier raises one notification («Which carrier is this?»,
