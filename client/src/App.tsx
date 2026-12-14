@@ -1,5 +1,6 @@
 import { Suspense, type ComponentType, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { StableNavigateProvider } from "./stableNavigate";
 import { AppSidebar } from "./components/layout/AppSidebar";
 import { MobileNavDrawer } from "./components/layout/MobileNavDrawer";
 import { AppDisplayPreferencesBar } from "./components/layout/AppDisplayPreferencesBar";
@@ -89,9 +90,11 @@ const WatchlistPage = lazyPage(() => import("./pages/WatchlistPage"), "Watchlist
 
 export default function App() {
   return (
-    <DisplayPreferencesProvider>
-      <AppTree />
-    </DisplayPreferencesProvider>
+    <StableNavigateProvider>
+      <DisplayPreferencesProvider>
+        <AppTree />
+      </DisplayPreferencesProvider>
+    </StableNavigateProvider>
   );
 }
 

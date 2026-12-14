@@ -1,6 +1,6 @@
 import type { DisplayUnit } from "../../queries/keys";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useStableNavigate } from "../../stableNavigate";
 import i18n from "../../i18n";
 import { formatCurrency, formatPct } from "../../format";
 import type { SurfacePeriod } from "../../surfaceDisplayPrefs";
@@ -150,6 +150,42 @@ const HEADER_GAP = 7;
 
 type LabelKind = "tile-name" | "tile-pct" | "header";
 
+/**
+ * Label widths, by the probe's font, kind and text. Each width is a forced layout, and a map has
+ * a few hundred labels: read one by one, the dashboard's first render spent hundreds of ms on them
+ * (and the map rendered again on every route change). Measured in one batch and kept, a render
+ * reads at most the labels it has not seen. Dropped when a web font finishes loading.
+ */
+const labelWidths = new Map<string, number>();
+if (typeof document !== "undefined" && document.fonts) {
+  document.fonts.addEventListener("loadingdone", () => labelWidths.clear());
+}
+
+function probeFontKey(probe: HTMLElement): string {
+  const cs = getComputedStyle(probe);
+  return `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily} ${cs.fontVariantNumeric} ${cs.letterSpacing}`;
+}
+
+/** Measures every label not yet known in one layout: clones of each probe, read together. */
+function measureLabels(probes: Partial<Record<LabelKind, HTMLSpanElement | null>>, labels: Array<[LabelKind, string]>): Partial<Record<LabelKind, string>> {
+  const fontKeys: Partial<Record<LabelKind, string>> = {};
+  const pending: Array<{ key: string; span: HTMLSpanElement }> = [];
+  for (const [kind, text] of labels) {
+    const probe = probes[kind];
+    if (!probe?.parentNode) continue;
+    const fontKey = (fontKeys[kind] ??= probeFontKey(probe));
+    const key = `${fontKey}|${kind}|${text}`;
+    if (labelWidths.has(key) || pending.some((p) => p.key === key)) continue;
+    const span = probe.cloneNode(false) as HTMLSpanElement;
+    span.textContent = text;
+    probe.parentNode.appendChild(span);
+    pending.push({ key, span });
+  }
+  for (const { key, span } of pending) labelWidths.set(key, span.getBoundingClientRect().width);
+  for (const { span } of pending) span.remove();
+  return fontKeys;
+}
+
 type Hover = { node: NavValueMapNodeDto; x: number; y: number };
 
 /**
@@ -179,7 +215,8 @@ export function ValueTreemap({
   /** The map is not in yet or is held prior data: the panel dims; the empty box shows no message. */
   loading?: boolean;
 }) {
-  const navigate = useNavigate();
+  // Navigates on a click only: a route change must not re-render (and re-measure) the map.
+  const navigate = useStableNavigate();
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<Hover | null>(null);
@@ -241,11 +278,23 @@ export function ValueTreemap({
 
   // Text widths, measured on hidden spans styled like the labels (null before the first paint).
   const probeRefs = useRef<Partial<Record<LabelKind, HTMLSpanElement | null>>>({});
+  // Every label this render may draw, measured up front in one batch.
+  const labelsToMeasure: Array<[LabelKind, string]> = [];
+  for (const p of flat) {
+    const name = nodeLabel(p.node.dto);
+    const pct = pctOf(p.node.dto);
+    const pctText = formatPct(pct == null ? null : pct * 100);
+    if (p.node.children != null) {
+      if (p.header > 0) labelsToMeasure.push(["header", name], ["header", pctText]);
+    } else if (p.rect.h >= MIN_LABEL_H) {
+      labelsToMeasure.push(["tile-name", name], ["tile-pct", pctText]);
+    }
+  }
+  const fontKeys = measureLabels(probeRefs.current, labelsToMeasure);
   const textWidth = (text: string, kind: LabelKind): number | null => {
-    const probe = probeRefs.current[kind];
-    if (!probe) return null;
-    probe.textContent = text;
-    return probe.getBoundingClientRect().width;
+    const fontKey = fontKeys[kind];
+    if (fontKey == null) return null;
+    return labelWidths.get(`${fontKey}|${kind}|${text}`) ?? null;
   };
   const tileLabelMode = (w: number, h: number, name: string, pct: string): "stacked" | "row" | null => {
     if (h < MIN_LABEL_H) return null;

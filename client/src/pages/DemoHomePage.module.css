@@ -10,6 +10,13 @@
   --about-fill: rgb(255 255 255 / 4%);
   --about-fill-hover: rgb(255 255 255 / 8%);
   --about-text-2: #b4bec9;
+  /* The preview's move between About and the dashboard, both ways. The one place the app leaves its
+     ease-out (`--ease-out`, for things that appear): this element is already on screen and travels
+     far while it grows, so it starts from rest, does most of the way by the middle and lands
+     softly. An ease-out started it at top speed (a lunge); an ease-in-out this long needs no more
+     than 0,6 s. */
+  --about-move-duration: 0.6s;
+  --about-move-ease: cubic-bezier(0.45, 0, 0.15, 1);
 }
 
 /* The preview's float (animated below) and the device's tilt (set by DemoHomePage): angles and a
@@ -323,7 +330,7 @@
    back to About they fade in while the frame tilts away. */
 .modeDashboard .frame {
   transition:
-    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform var(--about-move-duration) var(--about-move-ease),
     opacity 0.45s ease;
 }
 
@@ -348,9 +355,9 @@
 
 .modeAbout .frame {
   transition:
-    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
-    border-radius 0.7s ease,
-    box-shadow 0.7s ease,
+    transform var(--about-move-duration) var(--about-move-ease),
+    border-radius var(--about-move-duration) var(--about-move-ease),
+    box-shadow var(--about-move-duration) var(--about-move-ease),
     opacity 0.45s ease,
     /* The device's tilt arrives in steps: ease between them. */
     --about-gyro-x 0.25s ease-out,
@@ -388,13 +395,23 @@
     rotateY(calc(var(--about-float-y) + var(--about-gyro-y)))
     rotateX(calc(var(--about-float-x) + var(--about-gyro-x))) scale(0.82);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%), 0 0 0 1px var(--border);
-  /* It floats: a slow, steady drift around its resting pose, as if keeping its balance. */
+}
+
+/* It floats: a slow, steady drift around its resting pose, as if keeping its balance.
+   The two float rules end in bare `:global`, which puts their declarations in global mode too:
+   CSS modules would otherwise rename every animation name they list, and the shared reveal's
+   `reveal-fade` / `reveal-rise` (styles/motion.css) must keep their own names. Renamed, the
+   reveal never ran on About, and the switch to /dashboard, where the global `.reveal-in` applies,
+   started it as a new animation: the preview vanished and faded in where it landed instead of
+   moving there. The float's keyframes are global for the same reason. */
+.modeAbout .frame:global:not(.reveal-in) {
   animation: demo-about-float 28s linear infinite;
 }
 
-/* Once revealed, the frame also carries the shared reveal (styles/motion.css); an `animation`
-   here would replace that list, so it is restated with the float after it. */
-.modeAbout .frame:global(.reveal-in) {
+/* Once revealed, the frame also carries the shared reveal; an `animation` here would replace
+   that list, so it is restated with the float after it. The same names in both modes, so the
+   move to /dashboard keeps the finished reveal finished. */
+.modeAbout .frame:global.reveal-in {
   animation:
     reveal-fade var(--reveal-fade-duration) ease backwards,
     reveal-rise var(--reveal-rise-duration) var(--reveal-rise-ease) backwards,
@@ -403,7 +420,7 @@
 
 /* Four poses around the resting one, joined at one steady speed: the timing is linear and each
    stop sits at its share of the path's length, so a longer leg takes longer, not faster. */
-@keyframes demo-about-float {
+@keyframes :global(demo-about-float) {
   0%,
   100% {
     --about-float-x: 0deg;
@@ -525,11 +542,11 @@
     transition: none;
   }
 
-  .modeAbout .frame {
+  .modeAbout .frame:global:not(.reveal-in) {
     animation: none;
   }
 
-  .modeAbout .frame:global(.reveal-in) {
+  .modeAbout .frame:global.reveal-in {
     animation: reveal-fade var(--reveal-fade-duration) ease backwards;
   }
 
