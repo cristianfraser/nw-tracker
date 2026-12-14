@@ -17,7 +17,7 @@
  * Pure: no database access, so the migration hooks can match names while `db.ts` is loading;
  * `vendorCatalog.ts` adds the loaders.
  */
-import { normalizeRut } from "nw-tracker-contracts";
+import { normalizeRut, WEB_PASTE_MERCHANT_TRUNCATION_WIDTH } from "nw-tracker-contracts";
 import { foldVendorName, stripLegalSuffix, titleCaseName } from "./expenseNameText.js";
 import { placeBranch } from "./chilePlaces.js";
 
@@ -42,7 +42,20 @@ export type VendorCatalogEntry = {
 
 /** The statement's merchant column width; a name this long (spaces collapsed, a few less) may be cut. */
 const STATEMENT_MERCHANT_WIDTH = 22;
-const MAY_BE_CUT_FROM = STATEMENT_MERCHANT_WIDTH - 4;
+/** How much shorter than its width a cut name may read: the bank collapses spaces after cutting. */
+const CUT_SLACK = 4;
+
+/**
+ * How a name was printed, for where it may have been cut: `statement` (the default: the statement's
+ * 22-character column) or `listing` (the web table and the feed's pending rows, cut at 15:
+ * «SALCOBRAND LOS» is «SALCOBRAND LOS LEONES»).
+ */
+export type VendorNamePrint = "statement" | "listing";
+
+function mayBeCut(folded: string, printed: VendorNamePrint): boolean {
+  const width = printed === "listing" ? WEB_PASTE_MERCHANT_TRUNCATION_WIDTH : STATEMENT_MERCHANT_WIDTH;
+  return folded.length >= width - CUT_SLACK;
+}
 
 /** The shared RUT rule (`nw-tracker-contracts`), re-exported for server/scripts/load-vendor-catalog.ts. */
 export { normalizeRut };
@@ -87,8 +100,8 @@ export type VendorCatalogMatch = {
 export type VendorCatalog = {
   /** The display name for a printed name, or null when no entry matches. */
   lookup(name: string): string | null;
-  /** `lookup` with the branches a cut name could be. */
-  match(name: string): VendorCatalogMatch | null;
+  /** `lookup` with the branches a cut name could be; `printed` says where the name may have been cut. */
+  match(name: string, printed?: VendorNamePrint): VendorCatalogMatch | null;
   /** The display name for a counterparty's RUT, or null. */
   lookupRut(rut: string | null): string | null;
 };
@@ -128,7 +141,7 @@ export function vendorCatalogFromEntries(entries: readonly VendorCatalogEntry[],
     const base = /^(.+?) \([^()]+\)$/.exec(display)?.[1];
     return base && brandNames.has(base) ? base : display;
   };
-  const match = (name: string): VendorCatalogMatch | null => {
+  const match = (name: string, printed: VendorNamePrint = "statement"): VendorCatalogMatch | null => {
     const folded = foldVendorName(name);
     if (!folded) return null;
     const hit = exact.get(folded);
@@ -140,7 +153,7 @@ export function vendorCatalogFromEntries(entries: readonly VendorCatalogEntry[],
         // The branch keeps the printed text's own letters (accents included).
         const rest = branchName(
           name.trim().replace(/\s+/g, " ").slice(p.pattern.length + 1),
-          folded.length >= MAY_BE_CUT_FROM
+          mayBeCut(folded, printed)
         );
         return {
           display: rest.text ? `${p.display} (${rest.text})` : p.display,

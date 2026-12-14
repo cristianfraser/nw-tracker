@@ -628,3 +628,34 @@ describe("a cartola's own transfer lines", () => {
     expect(expenseLineDisplayNames({ source: "cc", merchant: "TRANSF A PEDRO PRUEBA", account_id: 1 }, ctx).display_merchant).toBeUndefined();
   });
 });
+
+describe("a listing line whose branch the 15-character cut left short", () => {
+  const sb = vendorCatalogFromEntries([seed("branch", "SALCOBRAND", "Salcobrand")]);
+  const ctxWith = (merchants: string[]): DisplayNameContext => ({
+    catalog: sb,
+    counterparties: new Map(),
+    brands: [],
+    cardMerchantsByAccount: cardMerchantsByAccount(merchants.map((merchant) => ({ source: "cc" as const, merchant, account_id: 1 }))),
+  });
+  const cut = { source: "cc" as const, merchant: "SALCOBRAND LOS", account_id: 1, web_paste: true };
+
+  it("reads as the longer name of that brand the card prints", () => {
+    const names = expenseLineDisplayNames(cut, ctxWith(["SALCOBRAND LOS", "SALCOBRAND LOS LEONES"]));
+    expect(names.display_merchant).toBe("Salcobrand (Los Leones)");
+    expect(names.branch_choices).toBeUndefined();
+  });
+
+  it("asks which place when the card prints none, or two", () => {
+    for (const merchants of [["SALCOBRAND LOS"], ["SALCOBRAND LOS LEONES", "SALCOBRAND LOS DOMINICOS"]]) {
+      const names = expenseLineDisplayNames(cut, ctxWith(merchants));
+      expect(names.display_merchant).toBe("Salcobrand (Los)");
+      expect(names.branch_choices?.options).toContain("Salcobrand (Los Leones)");
+    }
+  });
+
+  it("a statement line that short is read as printed", () => {
+    const names = expenseLineDisplayNames({ ...cut, web_paste: false }, ctxWith(["SALCOBRAND LOS", "SALCOBRAND LOS LEONES"]));
+    expect(names.display_merchant).toBe("Salcobrand (Los)");
+    expect(names.branch_choices).toBeUndefined();
+  });
+});

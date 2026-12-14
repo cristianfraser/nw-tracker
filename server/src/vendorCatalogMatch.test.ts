@@ -15,3 +15,21 @@ describe("a carried spelling in the vendor catalog", () => {
     expect(catalog.lookup("Solo Deletreo")).toBe("Solo Deletreo");
   });
 });
+
+describe("a branch a listing cut at 15 characters", () => {
+  const catalog = vendorCatalogFromEntries([{ kind: "branch", pattern: "SALCOBRAND", display: "Salcobrand", source: "seed" }]);
+
+  it("offers the places it could be, where a statement name that short is read as printed", () => {
+    expect(catalog.match("SALCOBRAND LOS")).toEqual({ display: "Salcobrand (Los)", brand: "Salcobrand", branchChoices: null });
+    const listed = catalog.match("SALCOBRAND LOS", "listing");
+    expect(listed?.display).toBe("Salcobrand (Los)");
+    expect(listed?.branchChoices).toContain("Salcobrand (Los Leones)");
+    expect(listed?.branchChoices).toContain("Salcobrand (Los Dominicos)");
+    // A whole place stays itself.
+    expect(catalog.match("SALCOBRAND LOS LEONES", "listing")).toEqual({
+      display: "Salcobrand (Los Leones)",
+      brand: "Salcobrand",
+      branchChoices: null,
+    });
+  });
+});

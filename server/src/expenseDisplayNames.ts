@@ -54,7 +54,7 @@ import { shownNameFields, type ShownNameFields } from "./expenseShownName.js";
 import { linkKeyForName } from "./expenseCategoryRules.js";
 
 export { cleanBankMerchant, splitProcessorPrefix };
-import { foldVendorName, loadVendorCatalog, type VendorCatalog } from "./vendorCatalog.js";
+import { foldVendorName, loadVendorCatalog, type VendorCatalog, type VendorNamePrint } from "./vendorCatalog.js";
 import { groceryBranchMerchantByCardLine, type ReceiptChargeLine } from "./groceryReceiptCardCharges.js";
 
 
@@ -412,7 +412,8 @@ export function loadDisplayNameContext(
 /** A bank merchant through the catalog: cleaned, processor prefix off, then looked up. */
 function catalogMerchant(
   raw: string,
-  catalog: VendorCatalog
+  catalog: VendorCatalog,
+  printed: VendorNamePrint = "statement"
 ): {
   name: string;
   processor: string | null;
@@ -423,7 +424,7 @@ function catalogMerchant(
   const cleaned = cleanBankMerchant(raw);
   const { name, processor } = splitProcessorPrefix(cleaned);
   for (const key of [name, cleaned]) {
-    const m = catalog.match(key);
+    const m = catalog.match(key, printed);
     if (m) {
       const choices = m.branchChoices ? { key: foldVendorName(key), options: m.branchChoices } : null;
       return { name, processor, listed: m.display, brand: m.brand, choices };
@@ -471,24 +472,27 @@ function recurringPostedListed(
  * A card merchant the bank's listing cut («PAYU *UBER EA»: the web table and the feed's pending
  * rows cut at 15 characters, and the bank collapses spaces before sending it, so the stored length
  * says nothing) shows as the longer merchant it starts — when the same account's lines print one —
- * if every such merchant reads the same through the catalog. Null when none does, or they differ.
+ * if every such merchant reads the same through the catalog. Null when none does, or they differ;
+ * else that name with its catalog brand.
  */
-function cutMerchantListed(raw: string, accountId: number, ctx: DisplayNameContext): string | null {
+function cutMerchantListed(raw: string, accountId: number, ctx: DisplayNameContext): { listed: string; brand: string | null } | null {
   const folded = foldVendorName(raw);
   if (!folded || folded.length > WEB_PASTE_MERCHANT_TRUNCATION_WIDTH) return null;
   const longer = (ctx.cardMerchantsByAccount.get(accountId) ?? []).filter(
     (m) => m.length > folded.length && m.startsWith(folded)
   );
   if (longer.length === 0) return null;
-  const listed = new Set(longer.map((m) => catalogMerchant(m, ctx.catalog).listed));
+  const reads = longer.map((m) => catalogMerchant(m, ctx.catalog));
+  const listed = new Set(reads.map((r) => r.listed));
   if (listed.size !== 1) return null;
-  return [...listed][0] ?? null;
+  const [first] = reads;
+  return first?.listed == null ? null : { listed: first.listed, brand: first.brand };
 }
 
 /** The names one line shows. */
 export function expenseLineDisplayNames(
   line: Pick<FlowCcExpenseLineRow, "source" | "merchant" | "account_id" | "payment_receipt" | "transfer_counterparty"> &
-    Partial<Pick<FlowCcExpenseLineRow, "recurring_payment" | "purchase_on" | "occurred_on" | "statement_line_id">>,
+    Partial<Pick<FlowCcExpenseLineRow, "recurring_payment" | "purchase_on" | "occurred_on" | "statement_line_id" | "web_paste">>,
   ctx: DisplayNameContext
 ): ExpenseDisplayNames {
   const out: ExpenseDisplayNames = {};
@@ -508,9 +512,22 @@ export function expenseLineDisplayNames(
   } else if (line.source === "payslip" && raw) {
     shown = payslipLineName(raw);
   } else if (raw) {
-    const { name, processor, listed, choices, brand } = catalogMerchant(raw, ctx.catalog);
+    // A listing's line (web table, the feed's pending rows) may be cut at 15 characters.
+    const listing = line.source === "cc" && line.web_paste === true;
+    const own = catalogMerchant(raw, ctx.catalog, listing ? "listing" : "statement");
+    const { name, processor, brand } = own;
+    let { listed, choices } = own;
+    // A listing's branch («Salcobrand (Los)») reads as the longer name of that brand the card
+    // prints («SALCOBRAND LOS LEONES»), when every such name reads the same.
+    if (listing && listed != null && brand != null && listed !== brand) {
+      const longer = cutMerchantListed(raw, line.account_id, ctx);
+      if (longer != null && longer.brand === brand) {
+        listed = longer.listed;
+        choices = null;
+      }
+    }
     ownBrand = brand;
-    let known = listed ?? (line.source === "cc" ? cutMerchantListed(raw, line.account_id, ctx) : null);
+    let known = listed ?? (line.source === "cc" ? (cutMerchantListed(raw, line.account_id, ctx)?.listed ?? null) : null);
     // A marketplace receipt proves the store behind a bare processor-prefix charge («MP *MERCADOPAGO NT»).
     const proof = line.payment_receipt;
     if (known == null && proof && !proof.guess && MERCADOPAGO_PREFIX_CHARGE[proof.processor]?.test(raw.trim())) {

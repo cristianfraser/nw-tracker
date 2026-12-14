@@ -10,11 +10,12 @@ export * from "./vendorCatalogMatch.js";
 /**
  * The user's pick for a cut branch («LIDER EXPRESS SANTI» → one of the places it could be): an
  * `exact` row with source `choice`, matched before seed rows. `key` is the folded name the row
- * showed; the pick must be one of the choices the catalog gives for it now.
+ * showed; the pick must be one of the choices the catalog gives for it now. Read as a listing's
+ * name (cut at 15), whose choices include a statement name's: a pick is offered for either.
  */
 export function saveVendorBranchChoice(key: string, display: string): void {
   const pattern = foldVendorName(key);
-  const choices = loadVendorCatalog().match(pattern)?.branchChoices ?? [];
+  const choices = loadVendorCatalog().match(pattern, "listing")?.branchChoices ?? [];
   if (!choices.includes(display)) {
     throw new Error(`«${display}» is not a branch «${pattern}» can be (${choices.join(" | ") || "none"})`);
   }
