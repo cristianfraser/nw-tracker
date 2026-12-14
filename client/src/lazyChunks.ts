@@ -1,14 +1,15 @@
-import { createElement, lazy, useEffect, useState, type ComponentType } from "react";
+import { createElement, lazy, useState, type ComponentType } from "react";
 import { whenBrowserIdle } from "./browserIdle";
+import { useWhenAppSettled } from "./queries/useWhenAppSettled";
 
 /**
  * Lazy chunks: what the first paint does not need loads on demand — the secondary pages, and the
  * chart engine (recharts plus the chart components the eager pages render, one chunk:
  * `components/charts/chartsBundle.ts`). The eager pages paint their layout at once and their
- * charts' frames until that chunk arrives. Every chunk registers here, and once the app has
- * painted `prefetchLazyChunks` imports them all in the browser's idle time, one at a time so
- * they never compete with the page's own requests, charts first (the page on screen waits on
- * them). After that every later navigation and every chart renders synchronously: a
+ * charts' frames until that chunk arrives (a chart on screen loads it at once). Every chunk
+ * registers here, and once the first page has loaded — its queries in, then an idle period —
+ * `prefetchLazyChunks` imports them all, one at a time so they never compete with the page's
+ * own requests, charts first. After that every later navigation and every chart renders synchronously: a
  * `lazyComponent` mounted after its chunk arrived renders the module directly, with no suspend
  * tick and no fallback.
  */
@@ -63,15 +64,20 @@ const scheduleWhenIdle: IdleScheduler = (run) => {
   whenBrowserIdle(() => void run(), { timeoutMs: PREFETCH_IDLE_TIMEOUT_MS, fallbackDelayMs: PREFETCH_FALLBACK_DELAY_MS });
 };
 
-export function prefetchLazyChunks(): void {
+function prefetchLazyChunks(): void {
   registry.prefetch(scheduleWhenIdle);
 }
 
-/** Starts the idle prefetch once the app has mounted (call once, at the app root). */
+/**
+ * Starts the idle prefetch once the first page has loaded (call once, at the app root): after its
+ * own queries are in, so ~40 chunk downloads never compete with the page's requests.
+ */
 export function useIdleChunkPrefetch(): void {
-  useEffect(() => {
+  const [started, setStarted] = useState(false);
+  useWhenAppSettled(!started, () => {
+    setStarted(true);
     prefetchLazyChunks();
-  }, []);
+  });
 }
 
 export type LazyChunk<M> = {

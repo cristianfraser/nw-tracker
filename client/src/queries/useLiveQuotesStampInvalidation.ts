@@ -2,11 +2,20 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { noteServedClientBuild } from "../clientBuild";
-import { openLiveChartWindow } from "../liveChartCadence";
+import { onLiveChartRefresh, openLiveChartWindow } from "../liveChartCadence";
 import { queryReadsMovedPrice } from "../liveInputs";
 import { queryKeys } from "./keys";
 
 const STAMP_POLL_MS = 5_000;
+
+/**
+ * Queries read only by charts, which take a price-only change once per tick of the chart clock
+ * (`liveChartCadence.ts`): refetching them on every price move fetched and parsed the whole
+ * series (the home daily overview, ~0,6 MB) for a value the chart then held back for minutes.
+ * On a price-only move they wait for the clock's next refresh instead; anything else (a data
+ * write, a mode change, everything) refetches them at once like any query.
+ */
+const CHART_CADENCE_QUERY_ROOTS: ReadonlySet<unknown> = new Set(["dashboardOverviewDaily"]);
 
 /**
  * Refetch server data when the live prices move or the database takes a write. The server
@@ -27,6 +36,17 @@ const STAMP_POLL_MS = 5_000;
 export function useLiveQuotesStampInvalidation() {
   const queryClient = useQueryClient();
   const seen = useRef<string | null | undefined>(undefined);
+  const deferred = useRef(new Set<string>());
+  useEffect(
+    () =>
+      onLiveChartRefresh(() => {
+        const hashes = deferred.current;
+        if (hashes.size === 0) return;
+        deferred.current = new Set();
+        void queryClient.invalidateQueries({ predicate: (q) => hashes.has(q.queryHash) });
+      }),
+    [queryClient]
+  );
   const { data } = useQuery({
     queryKey: queryKeys.liveQuotesStamp(),
     queryFn: () => api.liveQuotesStamp(seen.current ?? null),
@@ -43,10 +63,21 @@ export function useLiveQuotesStampInvalidation() {
     seen.current = stamp;
     if (previous === undefined || stamp === previous || moves == null) return;
     // Anything but a price move reaches the charts at once (`liveChartCadence.ts`).
-    if (moves.all || moves.data || moves.mode) openLiveChartWindow();
+    const priceOnly = !(moves.all || moves.data || moves.mode);
+    if (!priceOnly) openLiveChartWindow();
+    // A data write or an unscoped move refetches every query, the deferred ones included.
+    if (moves.all || moves.data) deferred.current = new Set();
     void queryClient.invalidateQueries({
-      predicate: (q) =>
-        q.queryKey[0] !== queryKeys.liveQuotesStamp()[0] && queryReadsMovedPrice(q.state.data, moves),
+      predicate: (q) => {
+        if (q.queryKey[0] === queryKeys.liveQuotesStamp()[0] || !queryReadsMovedPrice(q.state.data, moves)) {
+          return false;
+        }
+        if (priceOnly && CHART_CADENCE_QUERY_ROOTS.has(q.queryKey[0]) && q.getObserversCount() > 0) {
+          deferred.current.add(q.queryHash);
+          return false;
+        }
+        return true;
+      },
     });
   }, [stamp, moves, queryClient]);
 }

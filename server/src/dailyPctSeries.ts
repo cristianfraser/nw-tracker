@@ -132,30 +132,69 @@ function buildDailyPctChain(
   return keepPast({ start: kept.start, pct });
 }
 
+/** A scope's daily returns as the cache keeps them (packed): what the % chains read. */
+export function dailyPctPackedForScope(
+  scopeKey: string,
+  accounts: readonly ShortHorizonAccountRef[],
+  unit: TsUnit
+): PackedDailyPct {
+  const rowsKey = accounts.map((a) => a.account_id).join(",");
+  return getAggregationCached(cacheKeyDailySeries(`${scopeKey}|${unit}|0|pct|${rowsKey}`), () =>
+    buildDailyPctChain(scopeKey, accounts, unit, rowsKey)
+  );
+}
+
 export function dailyPctPointsForScope(
   scopeKey: string,
   accounts: readonly ShortHorizonAccountRef[],
   unit: TsUnit
 ): readonly DailyPctPoint[] {
-  const rowsKey = accounts.map((a) => a.account_id).join(",");
-  return unpackDailyPct(
-    getAggregationCached(cacheKeyDailySeries(`${scopeKey}|${unit}|0|pct|${rowsKey}`), () =>
-      buildDailyPctChain(scopeKey, accounts, unit, rowsKey)
-    )
-  );
+  return unpackDailyPct(dailyPctPackedForScope(scopeKey, accounts, unit));
+}
+
+/** A portfolio group's daily returns, packed (`pg:<slug>`); null for a group with no accounts. */
+export function groupDailyPctPacked(groupSlug: string, unit: TsUnit): PackedDailyPct | null {
+  const rows = listAccountsForGroupTab(groupSlug).filter((r) => r.account_id > 0);
+  if (!rows.length) return null;
+  return dailyPctPackedForScope(`pg:${groupSlug}`, rows, unit);
 }
 
 /** A portfolio group's daily returns (`pg:<slug>`, the scope key its page uses); null for a group with no accounts. */
 export function groupDailyPctPoints(groupSlug: string, unit: TsUnit): readonly DailyPctPoint[] | null {
-  const rows = listAccountsForGroupTab(groupSlug).filter((r) => r.account_id > 0);
-  if (!rows.length) return null;
-  return dailyPctPointsForScope(`pg:${groupSlug}`, rows, unit);
+  const packed = groupDailyPctPacked(groupSlug, unit);
+  return packed ? unpackDailyPct(packed) : null;
+}
+
+type AccountPctRef = { account_id: number; name: string | null; bucket_slug: string; import_key: string | null };
+
+/** One account's daily returns, packed (`account:<id>`). */
+export function accountDailyPctPacked(row: AccountPctRef, unit: TsUnit): PackedDailyPct {
+  return dailyPctPackedForScope(`account:${row.account_id}`, [{ ...row, exclude_from_group_totals: 0 }], unit);
 }
 
 /** One account's daily returns (`account:<id>`); excluded-from-totals accounts get theirs too. */
-export function accountDailyPctPoints(
-  row: { account_id: number; name: string | null; bucket_slug: string; import_key: string | null },
-  unit: TsUnit
-): readonly DailyPctPoint[] {
-  return dailyPctPointsForScope(`account:${row.account_id}`, [{ ...row, exclude_from_group_totals: 0 }], unit);
+export function accountDailyPctPoints(row: AccountPctRef, unit: TsUnit): readonly DailyPctPoint[] {
+  return unpackDailyPct(accountDailyPctPacked(row, unit));
+}
+
+/**
+ * Π(1 + daily pct) − 1 over (startYmd, todayYmd] of a packed series, read in place (no points
+ * built): the same as `chainDailyPct` over its unpacked points. Null when no day in it has a return.
+ */
+export function chainPackedDailyPct(packed: PackedDailyPct, startYmd: string | null, todayYmd: string): number | null {
+  const n = packed.pct.length;
+  if (n === 0) return null;
+  const startDay = isoDayNumber(packed.start);
+  const from = startYmd == null ? 0 : Math.max(0, isoDayNumber(startYmd) - startDay + 1);
+  const to = Math.min(n, isoDayNumber(todayYmd) - startDay + 1);
+  let factor = 1;
+  let any = false;
+  for (let i = from; i < to; i++) {
+    const v = packed.pct[i]!;
+    if (!Number.isNaN(v)) {
+      factor *= 1 + v;
+      any = true;
+    }
+  }
+  return any ? factor - 1 : null;
 }

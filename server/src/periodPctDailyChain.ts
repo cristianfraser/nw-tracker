@@ -5,10 +5,12 @@ import type { ChainedGroupPct } from "./dashboardNavCardMetrics.js";
 import { db } from "./db.js";
 import { compound } from "./perfKernel.js";
 import {
-  accountDailyPctPoints,
-  dailyPctPointsForScope,
-  groupDailyPctPoints,
+  accountDailyPctPacked,
+  chainPackedDailyPct,
+  dailyPctPackedForScope,
+  groupDailyPctPacked,
   type DailyPctPoint,
+  type PackedDailyPct,
 } from "./dailyPctSeries.js";
 import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
 
@@ -175,8 +177,8 @@ export function isLiabilityOnlyScope(
   return accountIds.length > 0 && accountIds.every(isLiability);
 }
 
-/** Full-history daily returns → chained % for one period, the input of the fillers below. */
-export type DailyPctFor = (unit: TsUnit) => readonly DailyPctPoint[] | null;
+/** Full-history daily returns (packed) → chained % for one period, the input of the fillers below. */
+type DailyPctFor = (unit: TsUnit) => PackedDailyPct | null;
 
 export function chainedPctFromSeries(
   pointsFor: DailyPctFor,
@@ -184,9 +186,9 @@ export function chainedPctFromSeries(
   unit: TsUnit,
   todayYmd: string = chileCalendarTodayYmd()
 ): number | null {
-  const points = pointsFor(unit);
-  if (!points) return null;
-  return chainDailyPct(points, chainPeriodStartYmd(period, todayYmd), todayYmd);
+  const packed = pointsFor(unit);
+  if (!packed) return null;
+  return chainPackedDailyPct(packed, chainPeriodStartYmd(period, todayYmd), todayYmd);
 }
 
 const PCT_FIELDS: readonly { period: ChainPeriod; pct: "pct_month" | "pct_year" | "pct_total" }[] = [
@@ -213,7 +215,7 @@ export function withDailyChainedAccountRowPcts(
     const importKey = (importKeyStmt.get(row.account_id) as { import_key: string | null } | undefined)
       ?.import_key ?? null;
     const ref = { account_id: row.account_id, name: row.name, bucket_slug: row.bucket_slug, import_key: importKey };
-    const seriesFor: DailyPctFor = (u) => accountDailyPctPoints(ref, u);
+    const seriesFor: DailyPctFor = (u) => accountDailyPctPacked(ref, u);
     const chained: Partial<DashboardAccountStats> = { pct_total_on_deposits: row.pct_total ?? null };
     for (const f of PCT_FIELDS) chained[f.pct] = chainedPctFromSeries(seriesFor, f.period, unit, todayYmd);
     return { ...row, ...chained };
@@ -241,7 +243,7 @@ export function chainedGroupPctResolver(
     if (scope.kind === "group") {
       const members = listAccountsForGroupTab(scope.slug).filter((r) => r.account_id > 0);
       if (isLiabilityOnlyScope(members.map((r) => r.account_id), isLiability)) return undefined;
-      return chainedPctFromSeries((u) => groupDailyPctPoints(scope.slug, u), period, unit, todayYmd);
+      return chainedPctFromSeries((u) => groupDailyPctPacked(scope.slug, u), period, unit, todayYmd);
     }
     if (scope.kind === "account") {
       if (isLiability(scope.accountId)) return undefined;
@@ -250,7 +252,7 @@ export function chainedGroupPctResolver(
       const importKey =
         (importKeyStmt.get(scope.accountId) as { import_key: string | null } | undefined)?.import_key ?? null;
       const ref = { account_id: scope.accountId, name: row.name, bucket_slug: row.bucket_slug, import_key: importKey };
-      return chainedPctFromSeries((u) => accountDailyPctPoints(ref, u), period, unit, todayYmd);
+      return chainedPctFromSeries((u) => accountDailyPctPacked(ref, u), period, unit, todayYmd);
     }
     if (isLiabilityOnlyScope(scope.accountIds, isLiability)) return undefined;
     const refs = scope.accountIds.map((id) => {
@@ -261,7 +263,7 @@ export function chainedGroupPctResolver(
       return { account_id: id, name: row.name, bucket_slug: row.bucket_slug, import_key: importKey };
     });
     return chainedPctFromSeries(
-      (u) => dailyPctPointsForScope(`liquidated:${scope.parentSlug}`, refs, u),
+      (u) => dailyPctPackedForScope(`liquidated:${scope.parentSlug}`, refs, u),
       period,
       unit,
       todayYmd

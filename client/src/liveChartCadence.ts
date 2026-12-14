@@ -58,9 +58,25 @@ let windowTimer: ReturnType<typeof setTimeout> | null = null;
 let queriesIdle: () => boolean = () => true;
 let uninstall: (() => void) | null = null;
 
+const refreshListeners = new Set<() => void>();
+
 function setClock(next: LiveChartClock): void {
+  const refresh = next.pulse !== clock.pulse || (next.open && !clock.open);
   clock = next;
   for (const listener of listeners) listener();
+  if (refresh) for (const listener of refreshListeners) listener();
+}
+
+/**
+ * Calls `listener` whenever the charts take changes again: each tick of the clock and each
+ * window opening. A query read only by charts (`CHART_CADENCE_QUERY_ROOTS`) refetches then
+ * instead of on every price move, since the charts would hold its new value back anyway.
+ */
+export function onLiveChartRefresh(listener: () => void): () => void {
+  refreshListeners.add(listener);
+  return () => {
+    refreshListeners.delete(listener);
+  };
 }
 
 function subscribe(listener: () => void): () => void {
@@ -119,6 +135,7 @@ export function resetLiveChartCadenceForTests(): void {
   windowTimer = null;
   tickTimer = null;
   listeners.clear();
+  refreshListeners.clear();
   uninstall?.();
   uninstall = null;
   queriesIdle = () => true;

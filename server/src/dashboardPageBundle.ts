@@ -1,13 +1,18 @@
 import { buildInversionesPerfMonthly } from "./inversionesPerfSeries.js";
-import { cacheKeyDashboardPageBundle } from "./cacheFamilies.js";
+import { cacheKeyDashboardBundlePart, cacheKeyDashboardPageBundle } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { attachColorsToValuationPayload } from "./chartColorRgb.js";
 import { buildDashboardPagePayload } from "./dashboardPagePayload.js";
 import { withPortfolioGroupIndex } from "./portfolioGroupTree.js";
 import { getDashboardValuationTimeseries, type TsUnit } from "./valuationTimeseries.js";
 import { attachNetWorthAth } from "./netWorthAllTimeHigh.js";
-import { buildFxCoverageWithConversionWarnings } from "./fxCoverage.js";
-import { clearFxConversionWarnings } from "./fxConversionWarnings.js";
+import { buildFxCoverage } from "./fxCoverage.js";
+import {
+  clearFxConversionWarnings,
+  recordFxConversionWarning,
+  takeFxConversionWarnings,
+  type FxConversionWarning,
+} from "./fxConversionWarnings.js";
 import { timeHeavy, timeHeavyAsync, HeavyWork } from "./heavyWork.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
 import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
@@ -60,18 +65,48 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
   await nextMacrotask();
   return withPortfolioGroupIndex(() => {
     const today = chileCalendarTodayYmd();
-    const upcoming = buildUpcomingPayments(today, unit);
+    // Read inside the incoming part's build too, so that entry links this one's inputs and drops
+    // with it.
+    const cachedUpcoming = () =>
+      cachedWithFxWarnings(cacheKeyDashboardBundlePart("upcoming", unit, today), () => buildUpcomingPayments(today, unit));
+    cachedUpcoming();
     // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Read
     // before the money coming in is added: that reads the flows overview (the expected salary), a
     // cached payload whose conversions would otherwise reach this bundle's warnings only when it is
     // built fresh.
-    const fxCoverage = buildFxCoverageWithConversionWarnings(unit);
+    const fxCoverage = {
+      ...getAggregationCached(cacheKeyDashboardBundlePart("fx_coverage", unit, today), () => buildFxCoverage(unit)),
+      conversion_warnings: takeFxConversionWarnings(),
+    };
+    const upcomingWithIncoming = cachedWithFxWarnings(
+      cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`),
+      () => withUpcomingIncoming(cachedUpcoming(), today, unit)
+    );
     return {
       dash,
       ts: tsRaw,
       fx_coverage: fxCoverage,
       inversionesPerf,
-      upcoming_payments: withUpcomingIncoming(upcoming, today, unit),
+      upcoming_payments: upcomingWithIncoming,
     };
   });
+}
+
+/**
+ * A cached bundle piece that keeps the fx conversion warnings its build raised: a read replays
+ * them into this bundle's warnings, as a fresh build would have raised them.
+ */
+function cachedWithFxWarnings<T>(key: string, build: () => T): T {
+  const entry = getAggregationCached(key, () => {
+    const before = new Set(takeFxConversionWarnings().map(warningKey));
+    const value = build();
+    const raised = takeFxConversionWarnings().filter((w) => !before.has(warningKey(w)));
+    return { value, raised };
+  });
+  for (const w of entry.raised) recordFxConversionWarning(w);
+  return entry.value;
+}
+
+function warningKey(w: FxConversionWarning): string {
+  return `${w.code}|${w.date}|${w.context ?? ""}`;
 }

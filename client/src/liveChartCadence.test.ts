@@ -4,6 +4,7 @@ import {
   installLiveChartCadence,
   liveChartClock,
   nextHeldLive,
+  onLiveChartRefresh,
   openLiveChartWindow,
   resetLiveChartCadenceForTests,
   WRITE_WINDOW_MIN_MS,
@@ -105,5 +106,19 @@ describe("the charts' clock", () => {
       .build(queryClient, { mutationFn: () => Promise.resolve(1) })
       .execute(undefined);
     expect(liveChartClock().open).toBe(true);
+  });
+
+  it("tells the deferred chart queries when a window opens, once per opening", async () => {
+    const refresh = vi.fn();
+    onLiveChartRefresh(refresh);
+    openLiveChartWindow();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Already open: no new refresh.
+    openLiveChartWindow();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(WRITE_WINDOW_MIN_MS + 1_000);
+    expect(liveChartClock().open).toBe(false);
+    openLiveChartWindow();
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 });

@@ -3,6 +3,8 @@ import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { cacheKeyBenchmarkComparison } from "./cacheFamilies.js";
+import { getAggregationCached } from "./cacheRegistry.js";
 import { flowEventInUnit } from "./rates.js";
 import {
   benchmarkLevelSeries,
@@ -275,7 +277,19 @@ export function benchmarkComparisonForAccount(
   accountId: number,
   benchmark: BenchmarkRow,
   unit: TsUnit,
-  now: Date = new Date()
+  now?: Date
+): BenchmarkComparisonPayload | null {
+  if (now != null) return benchmarkComparisonForAccountAt(accountId, benchmark, unit, now);
+  return getAggregationCached(cacheKeyBenchmarkComparison(`account:${accountId}`, benchmark.slug, unit), () =>
+    benchmarkComparisonForAccountAt(accountId, benchmark, unit, new Date())
+  );
+}
+
+function benchmarkComparisonForAccountAt(
+  accountId: number,
+  benchmark: BenchmarkRow,
+  unit: TsUnit,
+  now: Date
 ): BenchmarkComparisonPayload | null {
   if (!isInvestmentPerformanceAccount(accountId)) return null;
   const acc = db
@@ -304,7 +318,19 @@ export function benchmarkComparisonForGroup(
   groupSlug: string,
   benchmark: BenchmarkRow,
   unit: TsUnit,
-  now: Date = new Date()
+  now?: Date
+): BenchmarkComparisonPayload | null {
+  if (now != null) return benchmarkComparisonForGroupAt(groupSlug, benchmark, unit, now);
+  return getAggregationCached(cacheKeyBenchmarkComparison(`pg:${groupSlug}`, benchmark.slug, unit), () =>
+    benchmarkComparisonForGroupAt(groupSlug, benchmark, unit, new Date())
+  );
+}
+
+function benchmarkComparisonForGroupAt(
+  groupSlug: string,
+  benchmark: BenchmarkRow,
+  unit: TsUnit,
+  now: Date
 ): BenchmarkComparisonPayload | null {
   const tables = getGroupPeriodReturns(groupSlug, unit);
   if (tables.period_returns == null) return null;

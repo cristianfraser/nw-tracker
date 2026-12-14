@@ -12,6 +12,7 @@ import {
   cacheKeyDashboardOverview,
   cacheKeyGroupClosingByDate,
   cacheKeyGroupResponse,
+  cacheKeyGroupTabRows,
 } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { withAccountValuationTsCache } from "./accountPerformanceContext.js";
@@ -946,10 +947,16 @@ function listAccountsForPortfolioGroupSlug(portfolioGroupSlug: string): GroupTab
 }
 
 export function listAccountsForGroupTab(groupSlug: string, tabSubgroup?: string): GroupTabAccountRow[] {
-  const rows = finishGroupTabRows(listAccountsForGroupTabInner(groupSlug, tabSubgroup));
-  const planSlug =
-    (tabSubgroup ? resolveGroupTabChildSlug(groupSlug, tabSubgroup) : null) ?? groupSlug;
-  return orderGroupTabRowsBucketMajor(rows, planSlug);
+  // Read by every group scope of a page build, and price-free (membership, chart-inactive by
+  // quantity, order by yesterday's close): cached, so a live tick does not list them again.
+  // Each caller gets its own copies (callers filter, sort and extend the rows).
+  const cached = getAggregationCached(cacheKeyGroupTabRows(groupSlug, tabSubgroup ?? null), () => {
+    const rows = finishGroupTabRows(listAccountsForGroupTabInner(groupSlug, tabSubgroup));
+    const planSlug =
+      (tabSubgroup ? resolveGroupTabChildSlug(groupSlug, tabSubgroup) : null) ?? groupSlug;
+    return orderGroupTabRowsBucketMajor(rows, planSlug);
+  });
+  return cached.map((r) => ({ ...r }));
 }
 
 /** Child portfolio-group slug a legacy tab subgroup resolves to under `groupSlug`. */

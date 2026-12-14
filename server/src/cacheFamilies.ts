@@ -130,8 +130,21 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
   account_monthly_perf: { prefix: "account.monthly_perf|", reads: "valuation", accountScoped: true, historicalMarket: true, liveTick: "affected", ...aggregation },
   group_consolidated_monthly: { prefix: "group.consolidated_monthly|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   group_closing_by_date: { prefix: "group.valuation_closing_by_date|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...aggregation },
+  /**
+   * A group's account rows (`listAccountsForGroupTab`): membership, chart-inactive by quantity and
+   * the order by yesterday's close. They read no live price, so a tick keeps them.
+   */
+  group_tab_rows: { prefix: "group.tab_rows|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   /** The home page bundle (`dashboard.page_bundle|<unit>`); «Upcoming» reads bill rows and declared payments. */
+  /** A Rentabilidad table's benchmark comparison (`benchmarkComparison.ts`), per scope, benchmark and unit. */
+  benchmark_comparison: { prefix: "benchmark.comparison|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   home_bundle: { prefix: DASHBOARD_PAGE_BUNDLE_PREFIX, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
+  /**
+   * Pieces of the home bundle that a stock price does not reach («Upcoming» with the money coming
+   * in, the fx coverage): their own entries, so a live tick rebuilds the bundle without them. They
+   * record what live inputs they read, like any tracked entry (the live dollar, `$fx`).
+   */
+  home_bundle_parts: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}part|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   account_detail_bundle: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}account_detail|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
   /** A group page's responses (valuation series, tables, monthly P/L series, Rentabilidad, reference totals). */
   group_responses: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}group|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
@@ -220,6 +233,18 @@ export function cacheKeyCcLanesGroup(slug: string, unit: CacheUnit): string {
 
 export function cacheKeyDashboardPageBundle(unit: CacheUnit): string {
   return `${DASHBOARD_PAGE_BUNDLE_PREFIX}${unit}`;
+}
+
+export function cacheKeyBenchmarkComparison(scope: string, benchmarkSlug: string, unit: CacheUnit): string {
+  return `benchmark.comparison|${scope}|${benchmarkSlug}|${unit}`;
+}
+
+export function cacheKeyGroupTabRows(groupSlug: string, tabSubgroup: string | null): string {
+  return `group.tab_rows|${groupSlug}|${tabSubgroup ?? ""}`;
+}
+
+export function cacheKeyDashboardBundlePart(part: "upcoming" | "fx_coverage", unit: CacheUnit, today: string): string {
+  return `${DASHBOARD_PAGE_BUNDLE_PREFIX}part|${part}|${unit}|${today}`;
 }
 
 export function cacheKeyAccountDetailBundle(accountId: number, unit: CacheUnit, granularity: string): string {
