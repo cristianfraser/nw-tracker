@@ -106,31 +106,56 @@ export function computeTooltipPlacement(
 }
 
 /**
- * Measure the rendered dock and compute its placement. The currently applied fit is undone first so the math
- * always runs against the un-nudged below-plot rect (re-measuring an already-moved element would otherwise
- * walk the tooltip out of position again).
+ * The dock's next fit from one measurement of it as rendered with `applied`. `measured` is its client rect
+ * (`getBoundingClientRect`); `layout` its CSS size (`offsetWidth` / `offsetHeight`), which the applied
+ * translate is written in. The two differ by a scale whenever the page is drawn scaled — Firefox's pinch zoom
+ * reports client rects ~3× the CSS pixels — so the applied fit is undone and the new one returned in CSS
+ * pixels through that scale. Undoing it 1:1 overshot every pass by the scale and the dock never settled
+ * (React's maximum update depth).
+ *
+ * The applied fit is undone first so the math always runs against the un-nudged below-plot rect: the result
+ * depends only on where the dock sits without a fit, so re-measuring the moved dock returns the same fit.
  */
+export function dockFitFromMeasurement(
+  measured: TooltipEdgeRect,
+  layout: { width: number; height: number },
+  anchors: { top: number; flipTop: number },
+  applied: TooltipDockFit,
+  panel: TooltipEdgeRect | null,
+  viewport: { width: number; height: number }
+): TooltipDockFit {
+  const measuredWidth = measured.right - measured.left;
+  const scale = layout.width > 0 && measuredWidth > 0 ? measuredWidth / layout.width : 1;
+  const heightCss = layout.height;
+  const renderedTop = (applied.placement === "above" ? anchors.flipTop - heightCss : anchors.top) + applied.y;
+  const dx = -applied.x * scale;
+  const dy = (anchors.top - renderedTop) * scale;
+  const tipBelow = {
+    left: measured.left + dx,
+    right: measured.right + dx,
+    top: measured.top + dy,
+    bottom: measured.bottom + dy,
+  };
+  const flipRise = (anchors.top - anchors.flipTop + heightCss) * scale;
+  const fit = computeTooltipPlacement(tipBelow, flipRise, panel, viewport);
+  return { x: fit.x / scale, y: fit.y / scale, placement: fit.placement };
+}
+
+/** Measure the rendered dock and compute its placement ({@link dockFitFromMeasurement}). */
 function placementToStayInViewport(
   el: HTMLElement,
   anchors: { top: number; flipTop: number },
   applied: TooltipDockFit
 ): TooltipDockFit {
-  const r = el.getBoundingClientRect();
-  const height = r.bottom - r.top;
-  const flipRise = anchors.top - (anchors.flipTop - height);
-  const renderedLocalTop = (applied.placement === "above" ? anchors.flipTop - height : anchors.top) + applied.y;
-  const dy = anchors.top - renderedLocalTop;
-  const tipBelow = {
-    left: r.left - applied.x,
-    right: r.right - applied.x,
-    top: r.top + dy,
-    bottom: r.bottom + dy,
-  };
   const panel = el.closest(".chart-box, .rates-plot")?.getBoundingClientRect() ?? null;
-  return computeTooltipPlacement(tipBelow, flipRise, panel, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
+  return dockFitFromMeasurement(
+    el.getBoundingClientRect(),
+    { width: el.offsetWidth, height: el.offsetHeight },
+    anchors,
+    applied,
+    panel,
+    { width: window.innerWidth, height: window.innerHeight }
+  );
 }
 
 /**

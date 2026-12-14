@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeTooltipPlacement, horizontalGuideRect, TOOLTIP_VIEWPORT_INSET_PX } from "./ChartTooltip";
+import {
+  computeTooltipPlacement,
+  dockFitFromMeasurement,
+  horizontalGuideRect,
+  TOOLTIP_VIEWPORT_INSET_PX,
+  type TooltipDockFit,
+} from "./ChartTooltip";
 
 const VIEWPORT = { width: 1280, height: 800 };
 
@@ -135,5 +141,67 @@ describe("horizontalGuideRect", () => {
   it("defaults missing viewBox fields to 0 (band collapses to y === 0)", () => {
     expect(horizontalGuideRect(0, {})).toEqual({ left: 0, top: 0, width: 0 });
     expect(horizontalGuideRect(1, {})).toBeNull();
+  });
+});
+
+describe("dockFitFromMeasurement", () => {
+  /**
+   * The dock as the browser draws it: CSS box `w × h` whose below-plot top-left (no fit) sits at local
+   * (`left0`, `top`), drawn at `scale` client px per CSS px from `origin`. Mirrors the dock's transform:
+   * below → top at `top` + y; above → bottom at `flipTop` + y; x shifts both.
+   */
+  function drawn(
+    fit: TooltipDockFit,
+    o: { origin: { x: number; y: number }; scale: number; left0: number; top: number; flipTop: number; w: number; h: number }
+  ) {
+    const localLeft = o.left0 + fit.x;
+    const localTop = (fit.placement === "above" ? o.flipTop - o.h : o.top) + fit.y;
+    const left = o.origin.x + localLeft * o.scale;
+    const top = o.origin.y + localTop * o.scale;
+    return { left, right: left + o.w * o.scale, top, bottom: top + o.h * o.scale };
+  }
+
+  /** The dock's layout effect: measure, refit, re-render until the fit moves by ≤ 0.5 px. */
+  function settle(
+    o: Parameters<typeof drawn>[1],
+    panel: ReturnType<typeof rect> | null,
+    viewport: { width: number; height: number }
+  ): { fit: TooltipDockFit; passes: number } {
+    let fit: TooltipDockFit = { x: 0, y: 0, placement: "below" };
+    for (let passes = 1; passes <= 20; passes++) {
+      const next = dockFitFromMeasurement(
+        drawn(fit, o),
+        { width: o.w, height: o.h },
+        { top: o.top, flipTop: o.flipTop },
+        fit,
+        panel,
+        viewport
+      );
+      if (next.placement === fit.placement && Math.abs(next.x - fit.x) <= 0.5 && Math.abs(next.y - fit.y) <= 0.5) {
+        return { fit, passes };
+      }
+      fit = next;
+    }
+    throw new Error(`the dock did not settle: ${JSON.stringify(fit)}`);
+  }
+
+  it("settles when the page is drawn scaled and the dock fits neither below nor above (Firefox pinch zoom)", () => {
+    // Firefox pinch zoom, from a real log: client rects ~2.87× the CSS box (739×155 for a 258×54 dock),
+    // a panel larger than the 696×750 viewport, the dock off-screen below and above.
+    const o = { origin: { x: -636, y: -24 }, scale: 2.866, left0: 220, top: 274, flipTop: 6, w: 258, h: 54 };
+    const panel = { left: -636, right: 1288.7, top: -23.7, bottom: 835.6 };
+    const { fit, passes } = settle(o, panel, { width: 696, height: 750 });
+    expect(passes).toBeLessThanOrEqual(3);
+    // Wider than the viewport here (739 client px), so the left inset holds, in client px.
+    expect(drawn(fit, o).left).toBeCloseTo(TOOLTIP_VIEWPORT_INSET_PX, 0);
+  });
+
+  it("returns the client-px placement unchanged at scale 1", () => {
+    const o = { origin: { x: 100, y: 100 }, scale: 1, left0: -20, top: 300, flipTop: -8, w: 200, h: 100 };
+    const panel = rect(100, 100, 1000, 500);
+    const measured = drawn({ x: 0, y: 0, placement: "below" }, o);
+    expect(
+      dockFitFromMeasurement(measured, { width: 200, height: 100 }, { top: 300, flipTop: -8 }, { x: 0, y: 0, placement: "below" }, panel, VIEWPORT)
+    ).toEqual(computeTooltipPlacement(measured, 300 + 8 + 100, panel, VIEWPORT));
   });
 });
