@@ -51,7 +51,7 @@ import {
   useUnlinkCardRefundMutation,
 } from "../../queries/hooks";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
-import { ROW_ARRIVED_ATTR, useRowArrivalAnimation } from "./useRowArrivalAnimation";
+import { useRowArrivalAnimation } from "./useRowArrivalAnimation";
 import styles from "./CreditCardExpenseLinesTable.module.css";
 
 function lineCategorySlug(line: FlowCcExpenseLineRow): string {
@@ -1353,7 +1353,6 @@ export function CreditCardExpenseLinesTable({
   unit: string | null;
 }) {
   const { t, i18n } = useTranslation();
-  const listRef = useRowArrivalAnimation(animateArrivals && items != null);
   const [arrival, setArrival] = useState<{ keys: string; seen: ReadonlySet<string> | null; arrived: ReadonlySet<string> }>({
     keys: "",
     seen: null,
@@ -1366,6 +1365,7 @@ export function CreditCardExpenseLinesTable({
     setArrival({ keys: keysSignature, seen: next.seen, arrived: next.arrived });
   }
   const arrivedKeys = arrival.arrived;
+  const listRef = useRowArrivalAnimation(animateArrivals && items != null ? arrivedKeys : null);
   const selection = useCreditCardExpenseLinesSelection();
   const [sort, setSort] = useState<SortState>(defaultSort);
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -1457,7 +1457,7 @@ export function CreditCardExpenseLinesTable({
                 <li
                   key={rowKey}
                   className={styles.arrivalRow}
-                  {...(arrivedKeys.has(arrivalKeyOf(item)) ? { [ROW_ARRIVED_ATTR]: "" } : {})}
+                  data-arrival-key={arrivalKeyOf(item)}
                 >
                   <RowWrappedContext value>{node}</RowWrappedContext>
                 </li>

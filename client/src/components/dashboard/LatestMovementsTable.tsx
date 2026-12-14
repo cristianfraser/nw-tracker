@@ -1,4 +1,4 @@
-import { memo, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { memo, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
@@ -184,7 +184,8 @@ function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey:
 /** Memoized: the dashboard page re-renders on every price move, this tile only on its own data. */
 export const LatestMovementsTable = memo(function LatestMovementsTable() {
   const { t } = useTranslation();
-  const { displayUnit } = useDisplayPreferences();
+  const preferences = useDisplayPreferences();
+  const { displayUnit } = preferences;
   const [limit, setLimit] = useState(LATEST_MOVEMENTS_FIRST);
   // The longer window failed to load: back to the first rows, which stay on screen, and no
   // further growing until the panel mounts again (each try would fail the same way).
@@ -192,13 +193,23 @@ export const LatestMovementsTable = memo(function LatestMovementsTable() {
   // Held across a unit switch, in the unit it was requested in (`query.unit`: the payload has none),
   // and across a longer window, which shows the shorter one's rows until it lands.
   const query = useHeldLatestMovements("home.latestMovements", limit, displayUnit);
-  const data = query.data;
+  // Drawn from a deferred copy: the query hands its data over in a synchronous store update, and a
+  // window of 100 rich rows landing that way would be one long render that stops a scroll in the
+  // middle. Deferred, React builds the new rows in slices between frames and keeps the rows on
+  // screen meanwhile; everything below reads one snapshot, so the rows and their unit never part.
+  const shown = useDeferredValue(
+    useMemo(
+      () => ({ data: query.data, unit: query.unit, held: query.held, loading: query.loading }),
+      [query.data, query.unit, query.held, query.loading]
+    )
+  );
+  const data = shown.data;
   const rows = data?.rows ?? [];
   // The payload names no unit: the one it was requested in.
-  const unit = query.unit ?? null;
+  const unit = shown.unit ?? null;
   // Dimmed while nothing is shown or the rows are another unit's; a longer window loading below
   // the rows on screen dims nothing.
-  const loading = data == null || (query.loading && query.unit !== displayUnit);
+  const loading = data == null || (shown.loading && shown.unit !== displayUnit);
   if (query.error != null && limit !== LATEST_MOVEMENTS_FIRST) {
     // Adjusting state while rendering: the first window's cached rows show again at once.
     setLimit(LATEST_MOVEMENTS_FIRST);
@@ -207,11 +218,14 @@ export const LatestMovementsTable = memo(function LatestMovementsTable() {
   const loadError = limit === LATEST_MOVEMENTS_FIRST ? query.error : null;
   // Grows only from the requested window's own rows (never a held one) that say more follow.
   const moreToLoad = data != null && data.has_more && !growFailed;
-  const canGrow = !query.held && moreToLoad;
+  const canGrow = !shown.held && moreToLoad;
   const listRef = useRef<HTMLDivElement>(null);
   useGrowWhenNearEnd(listRef, `${rows.length}:${canGrow}`, canGrow, () => setLimit(LATEST_MOVEMENTS_MAX));
 
-  const items: ExpenseListItem[] = rows.map((r) => {
+  // The rows are built once per shown snapshot (and display preferences, below): the store update that delivers a new window
+  // re-renders this tile before the deferred render does, and that pass must not rebuild the rows
+  // on screen (it is the part of a window landing that a scroll cannot get past).
+  const items = useMemo((): ExpenseListItem[] => (data?.rows ?? []).map((r) => {
     const flow: ExpenseRowFlow = { direction: r.direction, credit_kind: r.credit_kind, pays_debt: r.pays_debt };
     if (r.kind === "expense") return { kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key };
     if (r.kind === "income") {
@@ -232,7 +246,28 @@ export const LatestMovementsTable = memo(function LatestMovementsTable() {
         />
       ),
     };
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- preferences: the income and payment rows built here format at render.
+  }), [data, unit, preferences]);
+  // `preferences` stands for what the rows format with (language, number format, chart style): a
+  // change of any of them is a new context value, so the list is drawn again.
+  const list = useMemo(
+    () => (
+      <CreditCardExpenseLinesTable
+        items={items}
+        categories={data?.categories ?? []}
+        bigGroups={data?.big_groups ?? []}
+        showBigGroupControls
+        enableCheckingNotes
+        hideHeader
+        emptyLabel={t("dashboard.latestMovements.empty")}
+        loading={loading}
+        unit={unit}
+        animateArrivals
+      />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- preferences: the rows format at render (no cached format).
+    [items, data, loading, unit, t, preferences]
+  );
 
   return (
     <PageGridTile id="latest-movements" className="dashboard-rail-fill">
@@ -245,18 +280,7 @@ export const LatestMovementsTable = memo(function LatestMovementsTable() {
         </p>
       ) : (
         <div className="dashboard-rail-fill__scroll" ref={listRef}>
-          <CreditCardExpenseLinesTable
-            items={items}
-            categories={data?.categories ?? []}
-            bigGroups={data?.big_groups ?? []}
-            showBigGroupControls
-            enableCheckingNotes
-            hideHeader
-            emptyLabel={t("dashboard.latestMovements.empty")}
-            loading={loading}
-            unit={unit}
-            animateArrivals
-          />
+          {list}
           {moreToLoad ? (
             // Room for the rows still to come, so a scroll reaching the end of the list keeps
             // going while they load.

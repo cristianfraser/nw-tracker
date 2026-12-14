@@ -1,32 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { arrivalMotion, nextSeenKeys } from "./rowArrivalAnimation";
+import { arrivalShifts, nextSeenKeys } from "./rowArrivalAnimation";
 
-const base = { arrived: true, narrow: false, reducedMotion: false };
-const from = { top: 0, left: 0, width: 100, height: 40 };
-const to = { top: 40, left: 0, width: 100, height: 40 };
+const rows = (...spec: [string, number][]) => spec.map(([key, height]) => ({ key, height }));
 
-describe("arrivalMotion", () => {
-  it("fades a new row in with a tint", () => {
-    const m = arrivalMotion({ ...base, action: "add" });
-    expect(m.duration).toBeGreaterThan(0);
-    expect(m.tint).toBe(true);
-    expect(m.keyframes[0]).toEqual({ opacity: 0 });
+describe("arrivalShifts", () => {
+  it("moves the rows below a new one by its height, and none above it", () => {
+    const shifts = arrivalShifts(rows(["a", 40], ["new", 52], ["b", 40], ["c", 40]), new Set(["new"]));
+    expect([...shifts]).toEqual([
+      ["b", 52],
+      ["c", 52],
+    ]);
   });
-  it("leaves an add of an already shown key alone", () => {
-    expect(arrivalMotion({ ...base, action: "add", arrived: false })).toMatchObject({ duration: 0, tint: false });
+  it("adds up every new row above", () => {
+    const shifts = arrivalShifts(rows(["n1", 40], ["a", 40], ["n2", 60], ["b", 40]), new Set(["n1", "n2"]));
+    expect([...shifts]).toEqual([
+      ["a", 40],
+      ["b", 100],
+    ]);
   });
-  it("slides moved rows on desktop only", () => {
-    expect(arrivalMotion({ ...base, action: "remain", from, to }).duration).toBeGreaterThan(0);
-    expect(arrivalMotion({ ...base, action: "remain", from, to }).keyframes[0]).toEqual({ transform: "translate(0px, -40px)" });
-    expect(arrivalMotion({ ...base, action: "remain", from, to, narrow: true }).duration).toBe(0);
-    expect(arrivalMotion({ ...base, action: "remain", from: to, to }).duration).toBe(0);
-  });
-  it("removes instantly", () => {
-    expect(arrivalMotion({ ...base, action: "remove" }).duration).toBe(0);
-  });
-  it("keeps only the tint under reduced motion", () => {
-    expect(arrivalMotion({ ...base, action: "add", reducedMotion: true })).toMatchObject({ duration: 0, tint: true });
-    expect(arrivalMotion({ ...base, action: "remain", from, to, reducedMotion: true }).duration).toBe(0);
+  it("moves nothing when nothing arrived (the list growing or the page moving)", () => {
+    expect(arrivalShifts(rows(["a", 40], ["b", 40]), new Set()).size).toBe(0);
   });
 });
 
