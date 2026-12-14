@@ -362,8 +362,8 @@ function NoteLine({
 /**
  * «Upcoming» on the home dashboard: what is due, grouped by the month it is due in — the
  * cards' facturaciones, the mortgage cuota, gastos comunes, contribuciones and declared payments —
- * as the server built it (`upcoming_payments` on the page bundle). A card per month, its total
- * beside its name, its payments below with the date and amount on the right. The months the server
+ * as the server built it (`upcoming_payments` on the page bundle). A card per month, its name over
+ * its payments, with the date and amount on the right. The months the server
  * lists under the ruler show (`timeline.list_months`: every month the ruler reaches, at least two),
  * in a list box of fixed height (`.upcoming`) so the panel does not grow when the data lands; busier
  * months scroll inside it; the title links to the calendar, which shows every month. Each month also lists the
@@ -599,11 +599,7 @@ function UpcomingMonthCard({
         {card.kind === "undated" ? (
           <span>{t("dashboard.ccUpcoming.undated")}</span>
         ) : (
-          <>
-            <span>{formatYearMonthLabel(card.month.pay_month)}</span>{" "}
-            {/* The month's bills added up in the display unit (each converted at today's mid). */}
-            <span className="mono">{formatCurrency(card.month.total, unit)}</span>
-          </>
+          <span>{formatYearMonthLabel(card.month.pay_month)}</span>
         )}
       </div>
       <dl className={styles.lines}>{lines}</dl>

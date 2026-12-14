@@ -95,7 +95,7 @@
   padding-inline-end: var(--upcoming-end);
 }
 
-/* «Upcoming»: a pay month and its total, over the payments due in it — what each is on
+/* «Upcoming»: a pay month's name, over the payments due in it — what each is on
    the left, its date and amount on the right. One grid for every month (the months, their lists
    and lines are subgrids of it): the name with its leader, the date, a spacer, the amount — so
    the dates line up in one right-aligned column (their day numbers with them) and so do the

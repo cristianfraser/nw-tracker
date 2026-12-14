@@ -166,7 +166,8 @@
     border-left: 0;
   }
 
-  .page-rail .cards>.card:nth-child(n+3) {
+  /* A list block («Upcoming») keeps no lines between its cards (cards.css). */
+  .page-rail .cards:not(.cards--list)>.card:nth-child(n+3) {
     border-top: 1px solid var(--hairline);
   }
 
