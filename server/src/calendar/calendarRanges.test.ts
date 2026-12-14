@@ -157,10 +157,16 @@ describe("ranges in the calendar payload", () => {
 });
 
 describe("the synthetic person", () => {
-  it("has one ongoing promotion on the calendar (the generator's demo promotion)", () => {
-    const found = promotionEvents(TODAY, { from: `${TODAY.slice(0, 7)}-01`, to: monthEndUtcYmd(TODAY.slice(0, 7)) }).filter((e) => e.route_path === "https://banco.example/promos/todo");
+  it("puts the generator's demo promotion on the calendar as one range", () => {
+    // The generator dates it from the day the test database was built (six days before, to 25
+    // after), and the base is not rebuilt daily: read its days from the stored row, never from today.
+    const url = "https://banco.example/promos/todo";
+    const row = db.prepare(`SELECT valid_from, valid_until FROM card_promotions WHERE source_url = ?`).get(url) as { valid_from: string; valid_until: string } | undefined;
+    if (row == null) throw new Error("the Vitest person has no demo promotion");
+    expect(addDaysIso(row.valid_from, 31)).toBe(row.valid_until);
+    const found = promotionEvents(row.valid_from, { from: row.valid_from, to: row.valid_until }).filter((e) => e.route_path === url);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ date: addDaysIso(TODAY, -6), range_to: addDaysIso(TODAY, 25), name: "3 CUOTAS SIN INTERÉS EN TODO" });
+    expect(found[0]).toMatchObject({ date: row.valid_from, range_to: row.valid_until, name: "3 CUOTAS SIN INTERÉS EN TODO" });
   });
 });
 
