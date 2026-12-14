@@ -11,7 +11,8 @@ import { PackageIcon } from "../icons/PackageIcon";
 import styles from "./UpcomingRuler.module.css";
 
 /** What the pointer is on: the list rows it stands for (by key). */
-export type RulerHover = { keys: readonly string[] } | null;
+/** The rows lit together; `fromList` when a list row lit itself (it is on screen: nothing to scroll to). */
+export type RulerHover = { keys: readonly string[]; fromList?: boolean } | null;
 
 const pct = (fraction: number): string => `${fraction * 100}%`;
 

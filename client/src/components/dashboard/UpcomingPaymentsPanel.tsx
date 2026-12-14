@@ -489,8 +489,9 @@ function UpcomingTile({
   const [hover, setHover] = useState<RulerHover>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // A tick lights rows the list box may have scrolled away: bring the first into the box (the box
-  // only, never the page).
+  // only, never the page). A row hovered in the list is not moved, even when only part of it shows.
   useEffect(() => {
+    if (hover?.fromList) return;
     const list = listRef.current;
     const row = list?.querySelector<HTMLElement>(`.${styles.rowOn}`);
     if (list == null || row == null) return;
@@ -514,7 +515,7 @@ function UpcomingTile({
   };
   const hoverOf = (key: string): RowHover => ({
     on: hover?.keys.includes(key) ?? false,
-    handlers: { onMouseEnter: () => setHover({ keys: [key] }), onMouseLeave: () => setHover(null) },
+    handlers: { onMouseEnter: () => setHover({ keys: [key], fromList: true }), onMouseLeave: () => setHover(null) },
   });
   return (
     <PageGridTile id="cc-upcoming" className={cn(styles.upcomingTile, data != null && allMonths.length === 0 && data.undated.length === 0 && styles.upcomingTileEmpty)}>
