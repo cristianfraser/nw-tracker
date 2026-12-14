@@ -44,9 +44,15 @@
   color: var(--muted);
 }
 
+/* Name | lasts bar | income | how long. A long name wraps; below 22rem of the list «how long» takes a
+   second line under the income, so no row is wider than the rail. */
+.strategiesGroup {
+  container: projection-strategies / inline-size;
+}
+
 .strategies {
   display: grid;
-  grid-template-columns: max-content minmax(1.5rem, 1fr) max-content max-content;
+  grid-template-columns: minmax(0, max-content) minmax(1.5rem, 1fr) max-content minmax(0, max-content);
   column-gap: 10px;
   row-gap: 7px;
   align-items: center;
@@ -63,7 +69,8 @@
 }
 
 .strategyName {
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .swatch {
@@ -94,11 +101,26 @@
 .amount,
 .lasts {
   text-align: right;
+}
+
+.amount {
   white-space: nowrap;
 }
 
+/* Its track gives way first, so the duration wraps between its words when the rail is short of room. */
 .lasts {
   color: var(--muted);
+}
+
+@container projection-strategies (max-width: 22rem) {
+  .strategies {
+    grid-template-columns: minmax(0, max-content) minmax(1.5rem, 1fr) max-content;
+  }
+
+  .lasts {
+    grid-column: 3;
+    grid-row: 2;
+  }
 }
 
 .lasts.lastsDepleted {

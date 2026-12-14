@@ -59,6 +59,9 @@
 
 .head h1 {
   margin: 0 0 4px;
+  min-width: 0;
+  /* A name with no break point (an e-mail-like name) breaks anywhere rather than widen the page. */
+  overflow-wrap: anywhere;
 }
 
 .hero {
@@ -130,6 +133,11 @@
   .strip > div:nth-child(odd) {
     padding-left: 0;
     border-left: 0;
+  }
+
+  /* «exportar» sits in the title's top-right corner: a long title wraps short of it. */
+  .head h1 {
+    max-width: calc(100% - 3.5rem);
   }
 
   .strip > .exp {
@@ -288,9 +296,21 @@
 
 .ownl {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   font-size: 0.74rem;
+}
+
+/* The two figures share the line while both fit whole; otherwise the second takes a line of its own,
+   and a figure wider than the rail (nine digits and more) puts its % under its amount. */
+.ownl > span {
+  flex: 1 1 auto;
+  min-width: min-content;
+}
+
+.ownl > span + span {
+  text-align: right;
 }
 
 .ownl em,
@@ -340,6 +360,11 @@
   border-left: 0;
 }
 
+/* A figure keeps its sign: «-» must never take a line of its own. */
+.yrs span {
+  white-space: nowrap;
+}
+
 .yrs em {
   display: block;
   font-size: 0.68rem;
@@ -349,8 +374,16 @@
 
 /* A narrow rail (the small desktop's 4 columns): the years two to a row. */
 @container depto-rail (max-width: 17rem) {
+  /* Two years a line, as halves; a year whose figure is wider than half the rail (nine digits and
+     more) takes a line of its own instead of running past the rail. */
   .yrs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .yrs > div {
+    flex: 1 0 0;
+    min-width: min-content;
   }
 
   .yrs > div:nth-child(3n + 1) {

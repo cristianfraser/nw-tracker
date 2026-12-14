@@ -160,6 +160,27 @@
   white-space: nowrap;
 }
 
+/* The last label's row: a spacer as wide as the month's start, which gives way when the label
+   would pass the axis end, so the label ends on it instead. */
+.lastSlot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.lastSpacer {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.lastSlot > .axisMonth {
+  position: static;
+  margin-top: 2px;
+  flex: none;
+  pointer-events: auto;
+}
+
 button.axisMonth {
   cursor: pointer;
 }

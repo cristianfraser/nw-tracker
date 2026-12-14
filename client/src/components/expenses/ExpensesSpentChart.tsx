@@ -227,8 +227,11 @@ export function ExpensesSpentChart({
           const pickable = selectableMonths.has(m.ym);
           const on = m.ym === selectedMonth;
           const label = labelStride >= 12 ? m.ym.slice(0, 4) : formatMonthShortLabel(m.ym);
-          const style = { left: pct(geometry.x(m.from)) };
-          return pickable ? (
+          const last = i === geometry.months.length - 1;
+          // The last month is often partial (the month in progress): its label starts at the
+          // month's first day but ends at the axis end when there is not room for it (lastSlot).
+          const style = last ? undefined : { left: pct(geometry.x(m.from)) };
+          const node = pickable ? (
             <button
               key={m.ym}
               type="button"
@@ -242,6 +245,14 @@ export function ExpensesSpentChart({
             <span key={m.ym} className={styles.axisMonth} style={style}>
               {label}
             </span>
+          );
+          return last ? (
+            <div key={m.ym} className={styles.lastSlot}>
+              <span className={styles.lastSpacer} style={{ flexBasis: pct(geometry.x(m.from)) }} />
+              {node}
+            </div>
+          ) : (
+            node
           );
         })}
       </div>

@@ -3,10 +3,13 @@
    One line: the list is the grid and every row (the header too) a subgrid of it, so each field
    lines up down the list — date, type, accounts, amount, note. Every column but the note is as
    wide as its widest value; the note takes the rest and cuts with an ellipsis. Wider than the
-   list (the note under its minimum) = the rows wrap. */
+   list (the note under its minimum) = the rows wrap. The accounts column is the one exception:
+   it grows to its widest value only while the note keeps its minimum, and past that each
+   account name cuts with an ellipsis (a name longer than any breakpoint foresaw must not push
+   the amount and the note off the page). */
 .list {
   display: grid;
-  grid-template-columns: max-content max-content max-content max-content minmax(8rem, 1fr);
+  grid-template-columns: max-content max-content minmax(0, max-content) max-content minmax(8rem, 1fr);
   column-gap: 1.25rem;
   font-size: var(--font-size-prose);
   container-type: inline-size;
@@ -15,7 +18,7 @@
 /* An account page whose account holds units: the units moved are a column of their own, after
    the amount. */
 .listUnits {
-  grid-template-columns: max-content max-content max-content max-content max-content minmax(8rem, 1fr);
+  grid-template-columns: max-content max-content minmax(0, max-content) max-content max-content minmax(8rem, 1fr);
 }
 
 .header,
@@ -65,7 +68,24 @@
   white-space: nowrap;
 }
 
+/* One line: each name keeps its own ellipsis, so the arrow and both sides stay in view. */
+.accounts {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The clip box reaches past the line box, so descenders and brackets are not trimmed. */
+  padding-block: 0.25em;
+  margin-block: -0.25em;
+}
+
 .arrow {
+  flex: none;
   margin: 0 0.4em;
   color: var(--muted);
 }
@@ -169,8 +189,17 @@
 
   .accounts {
     grid-area: accounts;
+    display: block;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
+
+  /* The names are inline text here: no clip box to widen. */
+  .accountName {
+    padding-block: 0;
+    margin-block: 0;
+  }
+
 
   /* No account on either side (money from or to outside the app, on its account's page): no line. */
   .accounts:empty {

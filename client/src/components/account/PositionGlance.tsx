@@ -541,10 +541,12 @@ export function CompositionGroup({
     <Group>
       <div className={styles.bracket}>
         <i style={{ left: 0, width: pctOf(composition.value_share) }} />
-        <span style={{ left: pctOf(composition.value_share / 2) }}>
-          {composition.is_today
-            ? t("accountDetail.positionGlance.valueToday")
-            : t("accountDetail.positionGlance.valueOn", { date: composition.as_of })}
+        <span className={styles.bracketLabel} style={{ width: pctOf(composition.value_share) }}>
+          <span>
+            {composition.is_today
+              ? t("accountDetail.positionGlance.valueToday")
+              : t("accountDetail.positionGlance.valueOn", { date: composition.as_of })}
+          </span>
         </span>
       </div>
       <div className={styles.compBar}>

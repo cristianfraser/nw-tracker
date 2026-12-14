@@ -27,7 +27,10 @@
 
 .ticker {
   margin: 0;
+  min-width: 0;
   letter-spacing: 0.01em;
+  /* A name with no break point (an e-mail-like name) breaks anywhere rather than widen the page. */
+  overflow-wrap: anywhere;
 }
 
 .titleFigures {
@@ -327,10 +330,19 @@
   box-sizing: border-box;
 }
 
-.bracket span {
+/* The label is centred over the bracket, but starts at its left end when it is wider than the
+   bracket (a small value beside large withdrawals), so it never leaves the tile. */
+.bracketLabel {
   position: absolute;
+  left: 0;
   bottom: -1px;
-  transform: translateX(-50%);
+  display: flex;
+}
+
+/* Auto margins centre it, and drop to 0 when it is wider than the bracket (a flex item's auto
+   margins never go negative), so it then starts at the bracket's left end. */
+.bracketLabel > span {
+  margin-inline: auto;
   padding: 0 5px;
   background: var(--bg);
   font-size: var(--font-size-card-meta-sm);

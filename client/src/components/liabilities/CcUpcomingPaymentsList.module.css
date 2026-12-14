@@ -74,11 +74,15 @@
 }
 
 .part {
-  white-space: nowrap;
+  /* A part fits its line whole; only a card name longer than the line wraps, anywhere if it has
+     no break point, rather than widen the page. The amount never splits. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .part .mono {
   color: var(--text);
+  white-space: nowrap;
 }
 
 .swatch {

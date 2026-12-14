@@ -158,6 +158,19 @@
     text-align: left;
   }
 
+  /* Wrapped rows can be narrower than three long figures (a half-width tile, nine-digit sums):
+     a figure keeps its amount on one line and its % goes under it rather than past the row. */
+  .result,
+  .total {
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .pct {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
   .flows {
     grid-area: flows;
     display: flex;

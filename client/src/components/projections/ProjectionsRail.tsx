@@ -38,7 +38,9 @@ function CompositionGroup({ composition, unit, retireAge }: { composition: Compo
     <GlanceGroup>
       <div className={glance.bracket}>
         <i style={{ left: 0, width: pctOf(composition.value_share) }} />
-        <span style={{ left: pctOf(composition.value_share / 2) }}>{t("projections.rail.netWorthAt", { age: retireAge })}</span>
+        <span className={glance.bracketLabel} style={{ width: pctOf(composition.value_share) }}>
+          <span>{t("projections.rail.netWorthAt", { age: retireAge })}</span>
+        </span>
       </div>
       <div className={glance.compBar}>
         {flow.map((s) => (
@@ -129,7 +131,7 @@ export function ProjectionsRail({ glance: g, unit }: { glance: ProjectionsGlance
           ))}
         </dl>
       </GlanceGroup>
-      <GlanceGroup className={glance.groupLast}>
+      <GlanceGroup className={cn(glance.groupLast, styles.strategiesGroup)}>
         <div className={styles.strategiesHead}>
           <span>{g ? t("projections.rail.incomeTitle", { age: g.retire_age }) : BLANK}</span>
           <span>{g ? t("projections.rail.lastsHead") : BLANK}</span>

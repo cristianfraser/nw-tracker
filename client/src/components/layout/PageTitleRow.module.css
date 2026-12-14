@@ -9,4 +9,6 @@
 .title {
   margin: 0;
   min-width: 0;
+  /* A name with no break point (an e-mail-like name) breaks anywhere rather than widen the page. */
+  overflow-wrap: anywhere;
 }

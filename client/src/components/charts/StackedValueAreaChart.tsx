@@ -37,6 +37,28 @@ const MIN_LABELLED_SHARE = 0.04;
 /** The end labels' line height (px): closer labels are pushed apart. */
 const END_LABEL_LINE = 11;
 
+/** An end label's widest text: the margin less the gap before it, at ~6 px a monospace cell. */
+const END_LABEL_CELLS = Math.floor((END_LABEL_MARGIN - 8) / 6);
+
+/** A character's monospace cells: a CJK or emoji character takes two. */
+function cellsOf(ch: string): number {
+  return (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1;
+}
+
+/** A name cut to the end-label margin with «…». */
+function fitEndLabel(name: string): string {
+  const chars = [...name];
+  if (chars.reduce((n, ch) => n + cellsOf(ch), 0) <= END_LABEL_CELLS) return name;
+  let cells = 1; // the ellipsis
+  let out = "";
+  for (const ch of chars) {
+    if (cells + cellsOf(ch) > END_LABEL_CELLS) break;
+    cells += cellsOf(ch);
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -174,7 +196,8 @@ export function StackedValueAreaChart({
       placedLabelYs.set(name, y);
       return (
         <text x={x + 6} y={y} fill={color} fontSize={10} className="mono">
-          {name}
+          <title>{name}</title>
+          {fitEndLabel(name)}
         </text>
       );
     };

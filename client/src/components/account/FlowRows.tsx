@@ -163,13 +163,21 @@ function FlowAccounts({ cell }: { cell: FlowAccountsCell }) {
   if (!cell.left && !cell.right) return null;
   return (
     <>
-      {cell.left ? <span>{cell.left}</span> : null}
+      {cell.left ? (
+        <span className={styles.accountName} title={cell.left}>
+          {cell.left}
+        </span>
+      ) : null}
       {cell.arrow ? (
         <span className={styles.arrow} aria-hidden="true">
           {cell.arrow}
         </span>
       ) : null}
-      {cell.right ? <span>{cell.right}</span> : null}
+      {cell.right ? (
+        <span className={styles.accountName} title={cell.right}>
+          {cell.right}
+        </span>
+      ) : null}
     </>
   );
 }

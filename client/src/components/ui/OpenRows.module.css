@@ -6,7 +6,9 @@
    line a subgrid of it, so the cells line up down the list. The title is as wide as the widest
    title up to 40% of the list (a longer one cuts with an ellipsis while closed and wraps once
    open); the first line takes the rest and cuts with an ellipsis. The toggle button spans the
-   whole line and the action lies over its own track of the same grid row.
+   whole line and the action lies over its own track of the same grid row. The status and the
+   action are as wide as they need up to a share of the list each, then wrap: a long status word
+   or button label (another language) never pushes the line past the frame.
    Narrow: title, status, action and chevron on one line; the lead and the first line under it. */
 .frame {
   container: open-rows / inline-size;
@@ -14,7 +16,7 @@
 
 .list {
   display: grid;
-  grid-template-columns: max-content fit-content(40%) max-content minmax(0, 1fr) max-content max-content;
+  grid-template-columns: max-content fit-content(40%) fit-content(22%) minmax(0, 1fr) fit-content(28%) max-content;
   column-gap: 1rem;
   font-size: var(--font-size-prose);
 }
@@ -85,7 +87,7 @@
 
 .status {
   grid-column: 3;
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .first {
@@ -106,6 +108,12 @@
   gap: 0.4rem;
   /* Over the toggle, which spans the line. */
   z-index: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.action :is(button, a) {
+  white-space: normal;
 }
 
 .chevron {
@@ -130,7 +138,7 @@
 }
 
 .statusWord {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .toneOk {

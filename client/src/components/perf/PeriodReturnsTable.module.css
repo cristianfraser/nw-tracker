@@ -213,6 +213,13 @@
     text-align: right;
   }
 
+  /* A figure may wrap between its words («Δ», the amount, a label) once the period is three
+     lines: an amount or a % has no space in it, so it stays whole, and the columns never grow
+     past a half-width tile. */
+  .num {
+    white-space: normal;
+  }
+
   .yearly {
     display: inline;
     margin-left: 0.35em;

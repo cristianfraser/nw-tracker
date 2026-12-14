@@ -7,6 +7,13 @@
   font-size: var(--font-size-ui);
 }
 
+/* A select is as wide as its longest option; an account or type name longer than the bar must
+   not widen the page, so a select never outgrows the bar (it cuts its shown option instead). */
+.filterBar > select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* Inputs fill their container, so each control is sized by the wrapper it sits in —
    otherwise every filter would claim a whole row. */
 .filterWide {

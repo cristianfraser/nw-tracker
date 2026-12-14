@@ -120,7 +120,7 @@ export function CreditCardConfigSection({ accountId }: Props) {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))",
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 9rem), 1fr))",
           gap: "0.5rem 0.75rem",
           alignItems: "end",
         }}
@@ -156,7 +156,8 @@ export function CreditCardConfigSection({ accountId }: Props) {
             onChange={(e) => onFieldChange(setCycleEnd)(e.target.value)}
           />
         </Field>
-        <div style={{ ...brokerageMovementFieldRowStyle(), display: "flex", alignItems: "flex-end" }}>
+        {/* The action takes a line of its own: a label longer than one field's column must not push it past the tile. */}
+        <div style={{ ...brokerageMovementFieldRowStyle(), gridColumn: "1 / -1", display: "flex" }}>
           <Button disabled={pending || patchMutation.isPending} onClick={onSave}>
             {patchMutation.isPending
               ? t("common.loading")

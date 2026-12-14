@@ -51,6 +51,32 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
     return { s, upper, area: [...upper, ...[...lower].reverse()] };
   });
 
+  // Prepago drops: every drop is drawn; its amount only where the label clears the end value and
+  // every larger drop's label (several loans prepaying in one stretch would stack them unreadably).
+  const endBox = { x0: xs[n - 1]! + 8, x1: xs[n - 1]! + 8 + endText.length * 6.1, y: y(total[n - 1]!) + 3 };
+  const labelBoxes: { x0: number; x1: number; y: number }[] = [endBox];
+  const drops = chart.prepagos
+    .map((p) => {
+      const si = chart.series.findIndex((s) => s.account_id === p.account_id);
+      const i = chart.dates.indexOf(p.date);
+      if (si < 0 || i <= 0) return null;
+      const px = xs[i]!;
+      // The drop is the prepago's own step (its label), ending at the loan's layer that day: the
+      // stacked sum since the previous chart date also holds cuotas and UF drift.
+      const yTo = y(tops[si]![i]!);
+      const yFrom = y(tops[si]![i]! - p.step);
+      const text = signedMoney(p.step, unit);
+      return { key: `${p.account_id}-${p.date}`, step: p.step, px, yFrom, yTo, text, ly: (yFrom + yTo) / 2 + 3 };
+    })
+    .filter((d) => d != null)
+    .sort((a, b) => Math.abs(b.step) - Math.abs(a.step))
+    .map((d) => {
+      const box = { x0: d.px + 5, x1: d.px + 5 + d.text.length * 6.1, y: d.ly };
+      const clear = labelBoxes.every((o) => box.x1 <= o.x0 || box.x0 >= o.x1 || Math.abs(box.y - o.y) >= 12);
+      if (clear) labelBoxes.push(box);
+      return { ...d, labelled: clear };
+    });
+
   return (
     <g>
       {years.map((yl) => (
@@ -95,24 +121,16 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
           {yl.year}
         </text>
       ))}
-      {chart.prepagos.map((p) => {
-        const si = chart.series.findIndex((s) => s.account_id === p.account_id);
-        const i = chart.dates.indexOf(p.date);
-        if (si < 0 || i <= 0) return null;
-        const px = xs[i]!;
-        // The drop is the prepago's own step (its label), ending at the loan's layer that day: the
-        // stacked sum since the previous chart date also holds cuotas and UF drift.
-        const yTo = y(tops[si]![i]!);
-        const yFrom = y(tops[si]![i]! - p.step);
-        return (
-          <g key={`${p.account_id}-${p.date}`}>
-            <line x1={px} x2={px} y1={yFrom} y2={yTo} style={{ stroke: "var(--depto-amber)" }} strokeWidth={2.4} />
-            <text x={px + 5} y={(yFrom + yTo) / 2 + 3} style={{ fill: "var(--depto-amber)" }}>
-              {signedMoney(p.step, unit)}
+      {drops.map((d) => (
+        <g key={d.key}>
+          <line x1={d.px} x2={d.px} y1={d.yFrom} y2={d.yTo} style={{ stroke: "var(--depto-amber)" }} strokeWidth={2.4} />
+          {d.labelled ? (
+            <text x={d.px + 5} y={d.ly} style={{ fill: "var(--depto-amber)" }}>
+              {d.text}
             </text>
-          </g>
-        );
-      })}
+          ) : null}
+        </g>
+      ))}
       <circle cx={xs[n - 1]} cy={y(total[n - 1]!)} r={3} style={{ fill: "var(--text)" }} />
       <text x={xs[n - 1]! + 8} y={y(total[n - 1]!) + 3} style={{ fill: "var(--text)" }}>
         {endText}
