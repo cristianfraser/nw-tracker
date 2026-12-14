@@ -65,7 +65,9 @@ const config: KnipConfig = {
     "qpdf",
     "sips",
     "caffeinate",
-    "sqlite3"
+    "sqlite3",
+    "xz",
+    "openssl"
   ],
   "ignoreDependencies": [
     "tsx",
