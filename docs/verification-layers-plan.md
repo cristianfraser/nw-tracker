@@ -560,7 +560,14 @@ risk than aging out.
    `PARSERS.md` and every top-level `cfraser/*.json` / `*.md` (config, stored cartola readings,
    notes; under 1 MB), with its own restore commands. Still open: (b) the rest of `cfraser/`
    (~400 MB, too big for a mail: Google Drive proposed), (d) the Keychain items in the password
-   manager (the owner's step), (e) the docs' backup path.
+   manager (the owner's step).
+
+   **(e) done 2026-12-14:** the docs no longer name `~/Documents/backups/nw-tracker/` as a backup.
+   `PARSERS.md` and `cfraser/PARSERS-history.md`: the laptop's current versions copied to the
+   server (its untrimmed 2026-10-27 `PARSERS.md` kept as `cfraser/PARSERS.untrimmed-2026-10-27.md`),
+   where the nightly mail keeps them; laptop edits are copied there. The squashed migrations: in git
+   at the squash commit's parent (`f3d0ed070^`); no folder held them. The pre-scrub history bundle
+   the demo notes named was found on neither machine.
 2. **Restore rehearsal.** Rebuild the server on another machine from the backups alone and
    write down what was missing. Done when: it serves the latest snapshot and the list of gaps
    is closed.

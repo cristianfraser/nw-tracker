@@ -12,7 +12,7 @@ rules), AGENTS.md (app-specific conventions; with the topic files under `.claude
 that its index lists, the single source of truth for those — a topic file loads when a
 session reads a file its `paths:` match, so read the topic file of an area before changing
 code in it), and PARSERS.md — the **untracked** current-state personal data-pipeline notes (main checkout only; absent
-on clones/worktrees, restore from `~/Documents/backups/nw-tracker/`); its dated incident history is the
+on clones/worktrees; the home server's checkout is the copy the nightly backup mail keeps (Gmail label `nw-tracker-backups`, the config attachment; restore commands in the mail); copy edits made on the laptop there); its dated incident history is the
 untracked `cfraser/PARSERS-history.md`, read on demand, not imported.
 
 @GUIDELINES.md
