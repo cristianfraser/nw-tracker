@@ -1,5 +1,6 @@
 import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
+import { noteWorkEnded } from "./eventLoopStallLog.js";
 import { ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";
 import { warmSlicer, whenNoApiRequestsInFlight, type WarmSlicer } from "./apiRequestsInFlight.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
@@ -149,6 +150,7 @@ export class WarmSteps {
     this.watchdog = null;
   }
   note(label: string, ms: number): void {
+    noteWorkEnded(`warm ${label}`, performance.now() - ms);
     const h = this.syncMs.get(label);
     if (h) {
       h.maxMs = Math.max(h.maxMs, ms);

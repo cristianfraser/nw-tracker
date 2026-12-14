@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { deleteLines } from "./cards/lineWrites.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -155,6 +156,7 @@ describe("runDemoArrival on the Vitest person", () => {
     restoreDerived();
     resetDemoWritableStateForTest();
     resetDemoArrivalsForTest();
+    registerExpenseLinkSync(() => undefined);
     resetLiveQuotesStampForTest(new Date().toISOString());
     clearAggregationCache();
   });
@@ -184,10 +186,21 @@ describe("runDemoArrival on the Vitest person", () => {
       }[];
     const before = new Set(linesOfCard().map((l) => l.id));
 
+    // The line's write asks for the expense-link sync, which runs after it, in pieces.
+    const syncs: string[] = [];
+    registerExpenseLinkSync(
+      () => syncs.push("now"),
+      async (between) => {
+        syncs.push(demoWrittenSinceReset() ? "pieces after the write" : "pieces before the write");
+        await between();
+      }
+    );
     const r = await runDemoArrival(stream(11, "integration"));
+    registerExpenseLinkSync(() => undefined);
     expect(r.status).toBe("inserted");
     if (r.status !== "inserted") return;
     expect(r.card_id).toBe(loaded!.cardId);
+    expect(syncs).toEqual(["pieces after the write"]);
 
     const added = linesOfCard().filter((l) => !before.has(l.id));
     expect(added).toHaveLength(1);

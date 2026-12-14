@@ -77,6 +77,15 @@ export function markChangeIso(raw: string | null): string {
 
 const maxIdStmt = db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`);
 const minIdStmt = db.prepare(`SELECT MIN(id) AS id FROM mark_input_changes`);
+
+/**
+ * The newest change-log row's id: it moves with every write of a logged table, from any connection
+ * (the ids never go back: AUTOINCREMENT, pruned by age only). A build that spans yields compares it
+ * before and after to tell whether the rows it read may have changed under it.
+ */
+export function changeLogHeadId(): number {
+  return (maxIdStmt.get() as { id: number }).id;
+}
 const pendingStmt = db.prepare(
   `SELECT id, source, account_id, raw_date, kind FROM mark_input_changes WHERE id > ? ORDER BY id`
 );

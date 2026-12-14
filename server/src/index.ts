@@ -22,6 +22,7 @@ import { describeServerConfig, initServerConfig } from "./config.js";
 import { requestContext } from "./requestContext.js";
 import { demoOwnerCookieMiddleware, demoVisitLogMiddleware } from "./demoAnalytics.js";
 import { startDemoArrivals } from "./demoArrivals.js";
+import { startEventLoopStallLog, stallLogRequestMiddleware } from "./eventLoopStallLog.js";
 import { demoWriteQuotaMiddleware, startDemoResetScheduler } from "./demoWritable.js";
 import { pinClientDist, registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
@@ -101,6 +102,7 @@ app.use(cors({ origin: resolveCorsOrigins(), exposedHeaders: [LIVE_INPUTS_HEADER
 app.use(crossSiteWriteGuardMiddleware(config));
 // The cache warmer steps aside while a request is in flight (apiRequestsInFlight.ts).
 app.use(apiInFlightMiddleware());
+app.use(stallLogRequestMiddleware());
 app.use(httpRequestLogMiddleware);
 if (usageLogEnabled()) app.use(usageLogMiddleware());
 // `res.json` on /api: serialized once per cached payload, gzip/brotli above 1 KB (jsonResponse.ts).
@@ -180,6 +182,7 @@ const server = app.listen(PORT, HOST, () => {
   startGlobalSyncScheduler();
   startDemoResetScheduler();
   startDemoArrivals();
+  startEventLoopStallLog();
   startLiveMarketQuotesScheduler();
   startDbBackupScheduler();
   startLateDocumentCheck();

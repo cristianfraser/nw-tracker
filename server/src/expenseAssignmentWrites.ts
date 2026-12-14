@@ -6,7 +6,7 @@
  */
 import { deleteFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { InputError } from "./inputError.js";
-import { db } from "./db.js";
+import { db, dbInTransaction } from "./db.js";
 import {
   ccExpenseLineCategoryTarget,
   ccPlanCategoryTarget,
@@ -29,7 +29,8 @@ import { annulledPurchaseOfLineId, annulledPurchaseRowsForAccount } from "./ccAn
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
 import { planOfConvertedLine } from "./cards/purchases.js";
 import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
-import { expenseLinesForDepositLinkSync } from "./flowsExpenses.js";
+import { expenseLinesForDepositLinkSync, expenseLinesForDepositLinkSyncInPieces } from "./flowsExpenses.js";
+import { changeLogHeadId } from "./markInputChanges.js";
 import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSync.js";
 
 // ---------------------------------------------------------------------------------------------
@@ -40,7 +41,29 @@ import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSy
 export function syncExpenseLinksNow(): void {
   syncExpenseDepositLinksFromGastosLines(expenseLinesForDepositLinkSync());
 }
-registerExpenseLinkSync(syncExpenseLinksNow);
+
+/** How many times {@link syncExpenseLinksInPieces} builds the lines before it syncs in one go. */
+const SYNC_IN_PIECES_ATTEMPTS = 3;
+
+/**
+ * {@link syncExpenseLinksNow} with the lines built in pieces, `between()` awaited after each (the
+ * event loop given back), then the links written in one synchronous step. When a logged table was
+ * written in a gap (the change log moved) the lines may be stale: built again, and after
+ * {@link SYNC_IN_PIECES_ATTEMPTS} tries synced in one go.
+ */
+export async function syncExpenseLinksInPieces(between: () => Promise<void>): Promise<void> {
+  for (let attempt = 0; attempt < SYNC_IN_PIECES_ATTEMPTS; attempt += 1) {
+    if (dbInTransaction()) throw new Error("expense link sync: built in pieces inside a transaction");
+    const head = changeLogHeadId();
+    const lines = await expenseLinesForDepositLinkSyncInPieces(between);
+    if (changeLogHeadId() === head && !dbInTransaction()) {
+      syncExpenseDepositLinksFromGastosLines(lines);
+      return;
+    }
+  }
+  syncExpenseLinksNow();
+}
+registerExpenseLinkSync(syncExpenseLinksNow, syncExpenseLinksInPieces);
 
 // ---------------------------------------------------------------------------------------------
 // Category assignment

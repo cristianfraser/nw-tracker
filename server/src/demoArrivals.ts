@@ -27,7 +27,10 @@ import { demoModeEnabled } from "./demoModeFlag.js";
 import { markDemoWritten } from "./demoWritable.js";
 import { stream, type Rng } from "./demoData/rng.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
+import { WARM_SLICE_MS, warmSlicer, whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
+import { noteWorkEnded } from "./eventLoopStallLog.js";
+import { withExpenseLinkSyncInPieces } from "./expenseLinkSync.js";
+import { getGlobalSyncSchedulerSnapshot } from "./globalSyncScheduler.js";
 import { noteLiveQuotesChanged } from "./liveQuotesStamp.js";
 import { recurringPatternIndex } from "./recurringPaymentMatch.js";
 
@@ -227,46 +230,107 @@ export function loadDemoArrivalCandidates(todayYmd: string): { cardId: number; c
 // --- One arrival ----------------------------------------------------------------------------
 
 export type DemoArrivalResult =
-  | { status: "inserted"; card_id: number; arrival: DemoArrivalDraw; write_ms: number }
+  | {
+      status: "inserted";
+      card_id: number;
+      arrival: DemoArrivalDraw;
+      /** The line's write (synchronous). */
+      write_ms: number;
+      /** The expense-link sync after it, built in pieces (wall time, gaps included). */
+      links_ms: number;
+      /** The longest the arrival held the event loop in one stretch. */
+      longest_hold_ms: number;
+    }
   | { status: "skipped"; reason: "no_card" | "no_candidate" | "duplicate"; card_id: number | null; arrival: DemoArrivalDraw | null };
 
 /**
- * One arrival: waits for the API to go quiet (requests go first), then — synchronously — draws,
- * writes the line into the card's open bucket, marks the database written and publishes the stamp.
+ * One arrival: waits for the wake's market sync to end and the API to go quiet (requests go first),
+ * then draws and writes the line into the card's open bucket — one short synchronous write — and
+ * marks the database written. The expense-link sync the write asks for is built afterwards in
+ * pieces, giving the event loop back every {@link WARM_SLICE_MS} (the demo's health check must keep
+ * answering), and only then is the stamp published, so open tabs refetch the finished state.
  */
 export async function runDemoArrival(rng: Rng): Promise<DemoArrivalResult> {
+  await whenGlobalSyncIdle();
   await whenNoApiRequestsInFlight();
+  // Measures from here: reading the candidates and the write are one synchronous stretch.
+  const between = timedSlicer();
   const todayYmd = chileCalendarTodayYmd();
   const loaded = loadDemoArrivalCandidates(todayYmd);
   if (!loaded) return { status: "skipped", reason: "no_card", card_id: null, arrival: null };
   const arrival = drawDemoArrival(loaded.candidates, rng, todayYmd);
   if (!arrival) return { status: "skipped", reason: "no_candidate", card_id: loaded.cardId, arrival: null };
   const started = performance.now();
-  let inserted = 0;
-  try {
-    inserted = importCcListingLines(
-      loaded.cardId,
-      {
-        lines: [
-          {
-            transaction_date: arrival.date,
-            merchant: arrival.merchant,
-            currency: arrival.currency,
-            amount: arrival.amount,
-            raw_line: `${arrival.date} ${arrival.merchant}`,
-          },
-        ],
-        errors: [],
-      },
-      "cc_web_paste"
-    ).inserted;
-  } finally {
-    // The import writes its batch row even when it skips the line: the restore takes it back.
-    markDemoWritten();
-  }
+  let writeMs = 0;
+  const inserted = await withExpenseLinkSyncInPieces(() => {
+    try {
+      return importCcListingLines(
+        loaded.cardId,
+        {
+          lines: [
+            {
+              transaction_date: arrival.date,
+              merchant: arrival.merchant,
+              currency: arrival.currency,
+              amount: arrival.amount,
+              raw_line: `${arrival.date} ${arrival.merchant}`,
+            },
+          ],
+          errors: [],
+        },
+        "cc_web_paste"
+      ).inserted;
+    } finally {
+      // The import writes its batch row even when it skips the line: the restore takes it back.
+      markDemoWritten();
+      writeMs = performance.now() - started;
+    }
+  }, between);
   if (inserted === 0) return { status: "skipped", reason: "duplicate", card_id: loaded.cardId, arrival };
   noteLiveQuotesChanged(new Date().toISOString(), { all: true });
-  return { status: "inserted", card_id: loaded.cardId, arrival, write_ms: performance.now() - started };
+  return {
+    status: "inserted",
+    card_id: loaded.cardId,
+    arrival,
+    write_ms: writeMs,
+    links_ms: performance.now() - started - writeMs,
+    longest_hold_ms: between.longestHoldMs(),
+  };
+}
+
+/** How often {@link whenGlobalSyncIdle} looks, and how long it waits at most (ms). */
+const GLOBAL_SYNC_IDLE_POLL_MS = 1_000;
+const GLOBAL_SYNC_IDLE_MAX_WAIT_MS = 3 * 60_000;
+
+/**
+ * Resolves once the global sync is not running (a wake's market sync writes rates and closes,
+ * which drop the caches and rebuild under requests: an arrival on top of it stacks two loads), or
+ * after {@link GLOBAL_SYNC_IDLE_MAX_WAIT_MS}.
+ */
+async function whenGlobalSyncIdle(): Promise<void> {
+  const until = performance.now() + GLOBAL_SYNC_IDLE_MAX_WAIT_MS;
+  while (getGlobalSyncSchedulerSnapshot().in_flight && performance.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, GLOBAL_SYNC_IDLE_POLL_MS));
+  }
+}
+
+/** A {@link warmSlicer} that also measures the longest stretch it let the work hold the loop. */
+function timedSlicer(): (() => Promise<void>) & { longestHoldMs(): number } {
+  const slicer = warmSlicer(WARM_SLICE_MS);
+  let since = performance.now();
+  let longest = 0;
+  const between = async () => {
+    const held = performance.now() - since;
+    if (slicer.due()) {
+      longest = Math.max(longest, held);
+      noteWorkEnded("demo arrival", since);
+      await slicer();
+      since = performance.now();
+    }
+  };
+  return Object.assign(between, {
+    longestHoldMs: () => Math.max(longest, performance.now() - since),
+  });
 }
 
 // --- The scheduler --------------------------------------------------------------------------
@@ -288,7 +352,8 @@ async function runAndLog(rng: Rng): Promise<void> {
     const r = await runDemoArrival(rng);
     if (r.status === "inserted") {
       console.log(
-        `demo arrivals: ${r.arrival.merchant} ${r.arrival.amount} ${r.arrival.currency} on card ${r.card_id} (${r.write_ms.toFixed(0)} ms)`
+        `demo arrivals: ${r.arrival.merchant} ${r.arrival.amount} ${r.arrival.currency} on card ${r.card_id} ` +
+          `(write ${r.write_ms.toFixed(0)} ms, links ${r.links_ms.toFixed(0)} ms in pieces, longest hold ${r.longest_hold_ms.toFixed(0)} ms)`
       );
     } else {
       console.log(`demo arrivals: skipped (${r.reason}${r.arrival ? `: ${r.arrival.merchant} ${r.arrival.amount} ${r.arrival.currency}` : ""})`);

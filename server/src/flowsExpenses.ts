@@ -1192,6 +1192,33 @@ export function expenseLinesForDepositLinkSync(): ExpenseLineKeyed[] {
 }
 
 /**
+ * {@link expenseLinesForDepositLinkSync}, the same lines, built source by source and step by step
+ * with `between()` awaited after each. The caller checks nothing was written in the gaps.
+ */
+export function expenseLinesForDepositLinkSyncInPieces(between: () => Promise<void>): Promise<ExpenseLineKeyed[]> {
+  return runExpenseLinePipelineInPieces(listCreditCardMasterAccountIds(), STEPS_THROUGH_PURCHASE_NOTES.steps, between);
+}
+
+/** The drafts source by source, then the steps one by one, awaiting `between()` after each piece. */
+async function runExpenseLinePipelineInPieces<Out>(
+  accountIds: readonly number[],
+  steps: ExpenseLineSteps<FlowCcExpenseLineRowDraft, Out>,
+  between: () => Promise<void>
+): Promise<Out[]> {
+  const drafts: FlowCcExpenseLineRowDraft[] = [];
+  for (const source of expenseLineDraftSources(accountIds)) {
+    drafts.push(...source());
+    await between();
+  }
+  let lines: readonly unknown[] = drafts;
+  for (const step of steps) {
+    lines = runExpenseLineStep(lines, step);
+    await between();
+  }
+  return linesOfLastStage(lines, steps);
+}
+
+/**
  * A specific category rule (vendor + the line's store, app or recipient) places a line whose category
  * only the bank's name decided — the general rule, a subscription document, or nothing; a category
  * set on the line itself stays. Runs once the line's link is known. The marker is dropped.
@@ -1362,21 +1389,11 @@ export function buildFlowsExpenseLines(accountIds: readonly number[] = listCredi
  * {@link buildFlowsExpenseLines}, the same lines, built source by source and step by step with
  * `between()` awaited after each (the cache warmer's yield points, `warmAggregationInPieces`).
  */
-export async function buildFlowsExpenseLinesInPieces(
+export function buildFlowsExpenseLinesInPieces(
   accountIds: readonly number[],
   between: () => Promise<void>
 ): Promise<FlowCcExpenseLineRow[]> {
-  const drafts: FlowCcExpenseLineRowDraft[] = [];
-  for (const source of expenseLineDraftSources(accountIds)) {
-    drafts.push(...source());
-    await between();
-  }
-  let lines: readonly unknown[] = drafts;
-  for (const step of EXPENSE_LINE_STEPS) {
-    lines = runExpenseLineStep(lines, step);
-    await between();
-  }
-  return linesOfLastStage(lines, EXPENSE_LINE_STEPS);
+  return runExpenseLinePipelineInPieces(accountIds, EXPENSE_LINE_STEPS, between);
 }
 
 export function buildFlowsExpensesPayload(unit: string = "clp"): FlowsExpensesPayload {

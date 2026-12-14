@@ -71,15 +71,21 @@ bucket, shows in the expense lines, marks the DB written and publishes the stamp
 - A deploy older than a card's close: an arrival dated after an unstatemented close files into the
   next cycle with a provisional close, as the real app does. Accepted.
 
-## Open: the write blocks the event loop
+## The write no longer blocks the event loop (2026-12-14)
 
-Measured 2026-11-26 on a laptop with the demo person: one arrival's write takes 0,4–0,5 s (one
-outlier of 2,3 s while pages were loading), about 80 % of it the expense-link sync every card write
-runs (`requestExpenseLinkSync` → `syncExpenseLinksNow`, which rebuilds the expense lines). By the
-demo's ~9× factor that is 3–5 s on Render, close to the 5 s health check, up to three times per
-wake. A visitor's card edit costs the same today. Each arrival logs its ms: read them on Render
-after the first release; if they are too long, deliver one arrival per wake or make the sync
-cheaper for a write that cannot change a deposit link.
+Measured 2026-11-26 on a laptop: one arrival's write took 0,4–0,5 s, about 80 % of it the
+expense-link sync every card write runs (`requestExpenseLinkSync` → `syncExpenseLinksNow`, which
+rebuilds the expense lines of every card). On Render (~9× a laptop) one arrival took 4,3 s on
+2026-12-14 during a wake's market sync, the health check timed out at 5 s and Render restarted the
+instance (also 2026-12-08).
+
+Now the arrival writes its line with the sync held (`withExpenseLinkSyncInPieces`), gives the loop
+back, and runs the sync in pieces (`syncExpenseLinksInPieces`, the warm's slicer between the
+sources and steps; built again when a logged write lands in a gap). It also waits for the global
+sync to finish before it starts. Measured on a copy of the demo database: the sync in one go
+0,3–0,6 s, in pieces at most ~150 ms (the card-line source, one cross-card build the warm also runs
+as one piece). The stall log (`eventLoopStallLog.ts`) names what ends inside any hold of 1 s or
+more, so the next one on Render says what it was.
 
 ## Rehearsal
 
