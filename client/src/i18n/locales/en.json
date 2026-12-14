@@ -788,15 +788,35 @@
     "delivery": {
       "was": "was {{date}}",
       "until": "until {{date}}",
-      "inTransit": "on its way",
-      "unconfirmed": "not confirmed",
       "unconfirmedHint": "Past its date with no delivery confirmed",
       "expected": "expected {{date}}",
-      "actions": "Close the delivery from {{name}}",
-      "closeHint": "Closes it for good: it leaves the calendar.",
+      "actions": "Actions for the delivery from {{name}}",
+      "closeHint": "Arrived or won't come closes it for good: it leaves the calendar.",
       "markDelivered": "Arrived today",
       "cancel": "Won't come",
-      "closing": "Saving…"
+      "closing": "Saving…",
+      "setDate": "Set date",
+      "dateLabel": "Expected on",
+      "word": {
+        "ordered": "ordered",
+        "labelCreated": "label",
+        "sent": "shipped",
+        "outForDelivery": "out for delivery",
+        "pickup": "at pickup",
+        "failedAttempt": "missed attempt",
+        "held": "held",
+        "arrived": "arrived?",
+        "delivered": "delivered"
+      },
+      "updated": {
+        "justNow": "upd. just now",
+        "minutes": "upd. {{n}} min ago",
+        "hours": "upd. {{n}} h ago",
+        "days": "upd. {{n}} d ago"
+      },
+      "lastEvent": "Carrier's latest update: {{when}}",
+      "lastEventPlace": "Carrier's latest update: {{when}}, {{place}}",
+      "staleHint": "No news from the carrier for 4 days or more"
     },
     "holidayKinds": {
       "chile": "Holiday",

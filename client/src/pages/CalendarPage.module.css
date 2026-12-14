@@ -546,3 +546,17 @@ button.cell {
   border-radius: 2px;
   background-color: var(--surface);
 }
+
+/* A delivery's actions, open on a line under its row (its ⋯ in the amount column). */
+.actionsLine {
+  grid-column: 1 / -1;
+}
+
+.open {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* No news from the delivery's carrier for days. */
+.stale {
+  color: var(--stale);
+}

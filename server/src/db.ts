@@ -15,6 +15,7 @@ import { runStampTaxLineKinds419 } from "./migrationHooks/stampTaxLineKinds419.j
 import { runCardPromotions415 } from "./migrationHooks/cardPromotions415.js";
 import { runPurchaseStoresCarriers423 } from "./migrationHooks/purchaseStoresCarriers423.js";
 import { runShipmentTrackingStampsUnlogged424 } from "./migrationHooks/shipmentTrackingStampsUnlogged424.js";
+import { runShipmentCarrierStage430 } from "./migrationHooks/shipmentCarrierStage430.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -171,6 +172,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "419_stamp_tax_lines_financing_charge.sql": runStampTaxLineKinds419,
   "423_purchase_stores_carriers.sql": runPurchaseStoresCarriers423,
   "424_shipment_tracking_stamps_unlogged.sql": runShipmentTrackingStampsUnlogged424,
+  "430_shipment_carrier_stage.sql": runShipmentCarrierStage430,
 };
 
 /**

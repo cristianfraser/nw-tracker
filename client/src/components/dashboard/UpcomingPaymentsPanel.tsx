@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type HTMLAttributes, type RefObject } from "react";
+import { memo, useEffect, useId, useRef, useState, type HTMLAttributes, type RefObject } from "react";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
@@ -16,7 +16,10 @@ import type {
 } from "../../types";
 import { calendarEventDetailText } from "../../calendarEventText";
 import { PackageIcon } from "../icons/PackageIcon";
-import { DeliveryActions } from "../deliveries/DeliveryActions";
+import { DeliveryActionsPanel, DeliveryMoreButton } from "../deliveries/DeliveryActions";
+import { deliveryHasActions, pointerHovers } from "../deliveries/deliveryShipment";
+import { useCloseOnOutsidePointer } from "../deliveries/useCloseOnOutsidePointer";
+import { deliveryLastEventHint, deliveryUpdatedAgo, deliveryValueSlot, deliveryValueText } from "../deliveries/deliverySlots";
 import { cn } from "../../cn";
 import { PageGridTile } from "../layout/PageGridTile";
 import { HeadingLink } from "../ui/HeadingLink";
@@ -277,6 +280,43 @@ function requireAmountInUnit(item: UpcomingNoteDto): number {
 }
 
 /**
+ * A delivery nobody dated: the date slot says how long ago the carrier last said anything (amber
+ * once it has gone quiet, `stale`), empty while no carrier said anything.
+ */
+function DeliveryUpdated({ item }: { item: UpcomingNoteDto }) {
+  const { t } = useTranslation();
+  const detail = item.detail?.kind === "delivery" ? item.detail : null;
+  if (detail?.last_event == null) return null;
+  const hint = [deliveryLastEventHint(t, detail.last_event), detail.stale ? t("calendar.delivery.staleHint") : null].filter((s) => s != null).join(" · ");
+  return (
+    <span className={detail.stale ? styles.deliveryStale : "muted"} title={hint}>
+      {deliveryUpdatedAgo(t, detail.last_event.at, new Date())}
+    </span>
+  );
+}
+
+/**
+ * A delivery's value slot: the city of the carrier's latest event, or a word for where it stands;
+ * with actions, the ⋯ shares the cell (shown in the value's place on hover or focus).
+ */
+function DeliveryEnd({ item, open, onToggle, panelId }: { item: UpcomingNoteDto; open: boolean; onToggle: () => void; panelId: string }) {
+  const { t } = useTranslation();
+  if (item.detail?.kind !== "delivery") throw new Error(`upcoming payments: delivery ${item.key} has no delivery detail`);
+  const slot = deliveryValueSlot(item.detail);
+  const hint = item.detail.last_event ? deliveryLastEventHint(t, item.detail.last_event) : undefined;
+  return (
+    <span className={styles.deliveryEnd}>
+      <span className={cn(styles.deliveryValue, "muted")} title={hint}>
+        {deliveryValueText(t, slot)}
+      </span>
+      {deliveryHasActions(item) ? (
+        <DeliveryMoreButton event={item} open={open} onToggle={onToggle} panelId={panelId} compact className={styles.deliveryMore} />
+      ) : null}
+    </span>
+  );
+}
+
+/**
  * What else the calendar has that day (`notes`, calendar events): a card's close, with the bill so
  * far (a later close: the cuotas already scheduled in it), muted and never in the month's total; goods on their way, with a parcel. The name links like
  * a payment's; the detail is on hover.
@@ -298,8 +338,13 @@ function NoteLine({
   leaving: boolean;
 }) {
   const { t } = useTranslation();
+  const panelId = useId();
+  const [open, setOpen] = useState(false);
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date, item.date_to) : null;
+  const delivery = item.kind === "delivery";
+  const actionable = delivery && deliveryHasActions(item);
+  useCloseOnOutsidePointer(open, panelId, () => setOpen(false));
   const hint = [t(`calendar.kinds.${item.kind}`), item.name, detail].filter((s) => s != null).join(" · ");
   // A delivery is its parcel and the store; a close says «Close» before the card (the full kind on hover).
   const label = (
@@ -313,7 +358,22 @@ function NoteLine({
     </span>
   );
   return (
-    <div ref={rowRef} inert={leaving} className={cn(styles.paymentLine, styles.noteLine, rowHover.on && styles.rowOn)} {...rowHover.handlers}>
+    <div
+      ref={rowRef}
+      inert={leaving}
+      data-delivery-row={actionable ? panelId : undefined}
+      className={cn(styles.paymentLine, styles.noteLine, delivery && styles.deliveryLine, actionable && styles.deliveryActionable, open && styles.deliveryOpen, rowHover.on && styles.rowOn)}
+      // On touch the row tap opens its actions (no ⋯ there); a tap on the store's link follows it.
+      onClick={
+        actionable
+          ? (e) => {
+              if (pointerHovers() || (e.target as Element).closest("a")) return;
+              setOpen((o) => !o);
+            }
+          : undefined
+      }
+      {...rowHover.handlers}
+    >
       <dt className="muted">
         {item.route_path ? (
           <Link to={item.route_path} className="text-link">
@@ -324,7 +384,9 @@ function NoteLine({
         )}
       </dt>
       <dd className={styles.due}>
-        {month == null ? null : item.status === "late" && item.date.slice(0, 7) !== month ? (
+        {delivery && item.detail?.kind === "delivery" && !item.detail.dated ? (
+          <DeliveryUpdated item={item} />
+        ) : month == null ? null : item.status === "late" && item.date.slice(0, 7) !== month ? (
           // Late since an earlier month than the one it is listed under: its full date, so «el 28» never reads as this month's.
           <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
             {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
@@ -345,7 +407,7 @@ function NoteLine({
         <DueSoonDot dueSoon={item.status} event />
       ) : null}
       <dd className={styles.amount}>
-        {item.kind === "delivery" ? <DeliveryActions event={item} compact /> : null}
+        {delivery ? <DeliveryEnd item={item} open={open} onToggle={() => setOpen((o) => !o)} panelId={panelId} /> : null}
         {item.amount != null ? (
           <span
             className={`mono muted ${styles.estimate}`}
@@ -355,6 +417,11 @@ function NoteLine({
           </span>
         ) : null}
       </dd>
+      {actionable && open ? (
+        <dd className={styles.deliveryPanel}>
+          <DeliveryActionsPanel event={item} id={panelId} onDone={() => setOpen(false)} />
+        </dd>
+      ) : null}
     </div>
   );
 }

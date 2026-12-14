@@ -302,3 +302,67 @@
   flex: none;
   align-self: center;
 }
+
+/* A delivery (docs/mockups/delivery-row-states.html). Its value slot holds the carrier's latest
+   city or a status word, and the ⋯ in the same cell, one over the other: with a pointer that
+   hovers, the ⋯ takes the value's place on hover, keyboard focus or while open; on touch it never
+   shows (a tap on the row opens the actions on a line under it) but stays for a keyboard. */
+.deliveryEnd {
+  display: inline-grid;
+  justify-items: end;
+  align-items: baseline;
+}
+
+.deliveryEnd > * {
+  grid-area: 1 / 1;
+}
+
+.deliveryValue {
+  white-space: nowrap;
+}
+
+.deliveryMore {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.deliveryActionable:has(.deliveryMore:focus-visible) .deliveryMore {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.deliveryActionable:has(.deliveryMore:focus-visible) .deliveryValue {
+  visibility: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deliveryActionable:is(:hover, .deliveryOpen) .deliveryMore {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .deliveryActionable:is(:hover, .deliveryOpen) .deliveryValue {
+    visibility: hidden;
+  }
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .deliveryActionable {
+    cursor: pointer;
+  }
+}
+
+.deliveryOpen {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* The open actions: a line of their own under the row, across it. */
+.paymentLine dd.deliveryPanel {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+/* No news from the carrier for days. */
+.deliveryStale {
+  color: var(--stale);
+}

@@ -7,7 +7,8 @@
  * guessed — the shipment keeps the one it has) while its estimated arrival is still read, and the
  * step names the code as a notice so it can be mapped.
  *
- * Only what the calendar needs leaves this module: the status (mapped), the carrier's code, the
+ * Only what the calendar needs leaves this module: the status and stage (mapped), the carrier's
+ * code, the instant of the order's current status (its latest event; DHL names no city), the
  * estimated arrival as a Chile day (the instant moved by its own stated offset) and, when
  * delivered, the day it was. Names, the address, the business-partner id and every event's text
  * are dropped here, never sent to the server or written to disk.
@@ -15,6 +16,15 @@
 import type { CarrierRead } from "./carrierRead.js";
 
 const ENDPOINT = "https://mysctrackandtrace.dhl.com/cv/orders/v2/pub";
+
+/** DHL's order status codes → where the goods stand (`SHIPMENT_STAGES`); a code not listed names none. */
+const STAGE: Readonly<Record<string, CarrierRead["stage"]>> = {
+  CREATED: "label_created",
+  PLANNED: "label_created",
+  IN_TRANSIT: "in_transit",
+  DELIVERY_FAILED: "delivery_failed",
+  DELIVERED: "delivered",
+};
 
 /** DHL's order status codes → the app's four states. */
 const STATUS: Readonly<Record<string, CarrierRead["status"]>> = {
@@ -62,6 +72,13 @@ function localDay(trackingRef: string, instant: unknown, offset: unknown, what: 
   return day;
 }
 
+/** An instant without its offset plus DHL's «±HH:MM» → the same instant as ISO UTC. */
+function instantWithOffset(trackingRef: string, instant: unknown, offset: unknown): string {
+  if (typeof instant !== "string" || Number.isNaN(Date.parse(instant))) fail(trackingRef, `order_status_date is not an instant: ${JSON.stringify(instant)}`);
+  if (typeof offset !== "string" || !/^[+-]\d{2}:\d{2}$/.test(offset)) fail(trackingRef, `order_status_date has no «±HH:MM» offset: ${JSON.stringify(offset)}`);
+  return new Date(Date.parse(instant)).toISOString();
+}
+
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** One answer of the endpoint → the read. Throws on any shape it does not know. */
@@ -80,7 +97,14 @@ export function parseDhlSupplyChainClAnswer(trackingRef: string, body: unknown):
       : localDay(trackingRef, order.estimated_time_of_arrival, order.estimated_time_of_arrival_tz, "estimated_time_of_arrival");
   const deliveredOn =
     status === "delivered" ? localDay(trackingRef, order.order_status_date, order.order_status_date_tz, "order_status_date") : null;
-  return { status, status_code: code, eta: eta == null ? null : { from: eta, to: eta }, delivered_on: deliveredOn };
+  return {
+    status,
+    status_code: code,
+    stage: STAGE[code] ?? null,
+    last_event: order.order_status_date == null ? null : { at: instantWithOffset(trackingRef, order.order_status_date, order.order_status_date_tz), place: null },
+    eta: eta == null ? null : { from: eta, to: eta },
+    delivered_on: deliveredOn,
+  };
 }
 
 /** Reads one number from DHL (one request, 30 s at most). */

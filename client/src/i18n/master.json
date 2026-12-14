@@ -2222,14 +2222,6 @@
         "en": "until {{date}}",
         "es": "hasta {{date}}"
       },
-      "inTransit": {
-        "en": "on its way",
-        "es": "en camino"
-      },
-      "unconfirmed": {
-        "en": "not confirmed",
-        "es": "sin confirmar"
-      },
       "unconfirmedHint": {
         "en": "Past its date with no delivery confirmed",
         "es": "Pasó su fecha sin entrega confirmada"
@@ -2238,11 +2230,33 @@
         "en": "expected {{date}}",
         "es": "esperado {{date}}"
       },
-      "actions": { "en": "Close the delivery from {{name}}", "es": "Cerrar el envío de {{name}}" },
-      "closeHint": { "en": "Closes it for good: it leaves the calendar.", "es": "Lo cierra para siempre: sale del calendario." },
+      "actions": { "en": "Actions for the delivery from {{name}}", "es": "Acciones del envío de {{name}}" },
+      "closeHint": { "en": "Arrived or won't come closes it for good: it leaves the calendar.", "es": "Llegó o no llegará lo cierra para siempre: sale del calendario." },
       "markDelivered": { "en": "Arrived today", "es": "Llegó hoy" },
       "cancel": { "en": "Won't come", "es": "No llegará" },
-      "closing": { "en": "Saving…", "es": "Guardando…" }
+      "closing": { "en": "Saving…", "es": "Guardando…" },
+      "setDate": { "en": "Set date", "es": "Fijar fecha" },
+      "dateLabel": { "en": "Expected on", "es": "Llega el" },
+      "word": {
+        "ordered": { "en": "ordered", "es": "pedido" },
+        "labelCreated": { "en": "label", "es": "etiqueta" },
+        "sent": { "en": "shipped", "es": "enviado" },
+        "outForDelivery": { "en": "out for delivery", "es": "en reparto" },
+        "pickup": { "en": "at pickup", "es": "para retiro" },
+        "failedAttempt": { "en": "missed attempt", "es": "intento fallido" },
+        "held": { "en": "held", "es": "retenido" },
+        "arrived": { "en": "arrived?", "es": "¿llegó?" },
+        "delivered": { "en": "delivered", "es": "entregado" }
+      },
+      "updated": {
+        "justNow": { "en": "upd. just now", "es": "act. recién" },
+        "minutes": { "en": "upd. {{n}} min ago", "es": "act. hace {{n}} min" },
+        "hours": { "en": "upd. {{n}} h ago", "es": "act. hace {{n}} h" },
+        "days": { "en": "upd. {{n}} d ago", "es": "act. hace {{n}} d" }
+      },
+      "lastEvent": { "en": "Carrier's latest update: {{when}}", "es": "Última novedad del transportista: {{when}}" },
+      "lastEventPlace": { "en": "Carrier's latest update: {{when}}, {{place}}", "es": "Última novedad del transportista: {{when}}, {{place}}" },
+      "staleHint": { "en": "No news from the carrier for 4 days or more", "es": "Sin novedades del transportista hace 4 días o más" }
     },
     "holidayKinds": {
       "chile": {

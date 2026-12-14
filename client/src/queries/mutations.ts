@@ -813,6 +813,17 @@ export function useUnlinkCardRefundMutation() {
   });
 }
 
+/** The day the person expects a delivery (a hand reading; a later carrier date wins). */
+export function useSetShipmentDateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { id: number; date: string }) => api.setShipmentDate(vars.id, vars.date),
+    onSettled: () => {
+      void invalidateResources(queryClient, resources.shipments());
+    },
+  });
+}
+
 /** Closes a delivery by hand: «delivered» (today) or «cancelled». A closed shipment never reopens. */
 export function useCloseShipmentMutation() {
   const queryClient = useQueryClient();

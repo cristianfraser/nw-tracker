@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { formatDayMonthShortLabel, formatYearMonthLabel } from "./formatDateLabel";
 import type { CalendarEventDetail } from "./types";
+import { deliveryValueSlot, deliveryValueText } from "./components/deliveries/deliverySlots";
 
 /** An event's detail as its line reads it (the facturación month, the cuota, the declared text, a partial salary). */
 export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetail, date: string, dateTo: string): string | null {
@@ -26,7 +27,8 @@ export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetai
     case "promotion":
       return t(`calendar.issuers.${detail.issuer}`);
     case "delivery":
-      // What is in it, then a range's last day, the day it moved from (delivered: the day it was expected) and where it stands.
+      // What is in it, then a range's last day, the day it moved from (delivered: the day it was expected) and where it stands
+      // (the carrier's latest city, else a word: the delivery row's value slot).
       return [
         detail.label,
         dateTo !== date ? t("calendar.delivery.until", { date: formatDayMonthShortLabel(dateTo) }) : null,
@@ -35,7 +37,7 @@ export function calendarEventDetailText(t: TFunction, detail: CalendarEventDetai
               date: formatDayMonthShortLabel(detail.previous_date),
             })
           : null,
-        detail.status === "in_transit" ? t("calendar.delivery.inTransit") : detail.status === "unconfirmed" ? t("calendar.delivery.unconfirmed") : null,
+        deliveryValueText(t, deliveryValueSlot(detail)),
       ]
         .filter((x): x is string => x != null)
         .join(" · ");

@@ -96,6 +96,9 @@ describe("a delivery's range", () => {
     source: "store_mail",
     previous_date: null,
     status: "expected",
+    stage: null,
+    last_event: null,
+    stale: false,
     ...o,
   });
 

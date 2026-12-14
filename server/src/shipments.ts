@@ -38,12 +38,13 @@ import {
   type PurchaseShipmentsApplyDetails,
   type PurchaseShipmentsPayload,
   type PurchaseStore,
+  type ShipmentStage,
   type ShipmentTrackingApplyDetails,
   type ShipmentTrackingPayload,
   type ShipmentsToTrackResult,
 } from "nw-tracker-contracts";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
-import { chileCalendarTodayYmd, chileWallTimeToInstant } from "./chileDate.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt, chileWallTimeToInstant } from "./chileDate.js";
 import { db } from "./db.js";
 import { IngestConflict } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
@@ -66,12 +67,17 @@ type ShipmentRow = {
   delivered_on: string | null;
   tracked_at: string | null;
   carrier_asked_at: string | null;
+  carrier_stage: ShipmentStage | null;
+  last_event_at: string | null;
+  last_event_place: string | null;
 };
 
 type ReadingRow = { source: ReadingSource; read_at: string; date_from: string; date_to: string; precision: Precision };
 
 /** An open shipment two days past its date reads `unconfirmed` (muted) until it is closed. */
 const UNCONFIRMED_AFTER_DAYS = 2;
+/** A carrier whose latest event is this many Chile days old or more has gone quiet (`stale`, amber). */
+const STALE_AFTER_DAYS = 4;
 /**
  * Read at most hourly (a little under, for the :30 slot's drift) while in transit or due soon, daily
  * once it is unconfirmed or not due soon; never stopped while it is open.
@@ -401,6 +407,7 @@ export function applyShipmentTracking(p: ShipmentTrackingPayload): ShipmentTrack
         });
       }
     }
+    recordCarrierState(s.id, r.stage, r.last_event, r.status);
     if (r.status === "in_transit") setInTransit(s.id);
     if (r.status === "delivered") close(s.id, "delivered", "carrier", r.delivered_on);
     if (r.carrier === "track17") {
@@ -420,6 +427,31 @@ export function applyShipmentTracking(p: ShipmentTrackingPayload): ShipmentTrack
     syncCarrierQuestion(s.id, { unidentified: true });
   }
   return { applied, failures: p.failures.length };
+}
+
+/**
+ * What the carrier says now: its stage (an `unknown` read — a code not mapped yet — leaves the stage
+ * as it was), and its latest event, kept only when newer than the one on file (a carrier answering
+ * from a lagging replica never moves it back). Unchanged values write nothing, so the change log
+ * sees only news.
+ */
+function recordCarrierState(
+  id: number,
+  stage: ShipmentTrackingPayload["reads"][number]["stage"],
+  event: ShipmentTrackingPayload["reads"][number]["last_event"],
+  status: ShipmentTrackingPayload["reads"][number]["status"]
+): void {
+  const cur = db.prepare(`SELECT carrier_stage, last_event_at, last_event_place FROM shipments WHERE id = ?`).get(id) as
+    | Pick<ShipmentRow, "carrier_stage" | "last_event_at" | "last_event_place">
+    | undefined;
+  if (!cur) throw new Error(`shipment.tracking: no shipment ${id}`);
+  const nextStage = status === "unknown" ? cur.carrier_stage : stage;
+  const at = event == null ? null : new Date(event.at).toISOString();
+  const newer = at != null && (cur.last_event_at == null || at > cur.last_event_at);
+  const nextAt = newer ? at : cur.last_event_at;
+  const nextPlace = newer ? (event?.place ?? null) : cur.last_event_place;
+  if (nextStage === cur.carrier_stage && nextAt === cur.last_event_at && nextPlace === cur.last_event_place) return;
+  db.prepare(`UPDATE shipments SET carrier_stage = ?, last_event_at = ?, last_event_place = ? WHERE id = ?`).run(nextStage, nextAt, nextPlace, id);
 }
 
 // ─── By hand ─────────────────────────────────────────────────────────────────
@@ -494,6 +526,12 @@ export type OpenShipment = {
   /** The first day of the latest earlier reading with another first day (the date moved), else null. */
   previous_date: string | null;
   status: "expected" | "in_transit" | "unconfirmed";
+  /** Where the carrier says the goods stand; null when no carrier said (or named none). */
+  stage: ShipmentStage | null;
+  /** The carrier's latest event (instant ISO UTC, city or null); null when none was read. */
+  last_event: { at: string; place: string | null } | null;
+  /** The latest event is `STALE_AFTER_DAYS` Chile days old or more: the carrier went quiet. */
+  stale: boolean;
 };
 
 /**
@@ -504,11 +542,15 @@ export type OpenShipment = {
 export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
     .prepare(
-      `SELECT s.id, s.label, s.state, o.store, st.name AS store_name
+      `SELECT s.id, s.label, s.state, s.carrier_stage, s.last_event_at, s.last_event_place, o.store, st.name AS store_name
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
     )
-    .all() as { id: number; label: string; state: ShipmentState; store: PurchaseStore; store_name: string }[];
+    .all() as (Pick<ShipmentRow, "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place"> & {
+    store: PurchaseStore;
+    store_name: string;
+  })[];
+  const staleOnOrBefore = chileCalendarAddDays(today, -STALE_AFTER_DAYS);
   const readingsOf = db.prepare(
     `SELECT source, read_at, date_from, date_to, precision FROM shipment_date_readings
      WHERE shipment_id = ? ORDER BY read_at DESC, id DESC`
@@ -530,6 +572,9 @@ export function listOpenShipments(today: string): OpenShipment[] {
       previous_date: previous?.date_from ?? null,
       status:
         shown && addDaysIso(shown.date_to, UNCONFIRMED_AFTER_DAYS) < today ? "unconfirmed" : r.state === "in_transit" ? "in_transit" : "expected",
+      stage: r.carrier_stage,
+      last_event: r.last_event_at == null ? null : { at: r.last_event_at, place: r.last_event_place },
+      stale: r.last_event_at != null && chileWallClockAt(new Date(r.last_event_at)).ymd <= staleOnOrBefore,
     });
   }
   // Dated by their first day; one with no date yet stands on today.

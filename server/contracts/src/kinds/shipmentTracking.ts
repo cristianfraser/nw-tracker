@@ -5,14 +5,34 @@ import { TRACKING_READERS } from "./purchaseShipments.js";
 const day = z.iso.date();
 
 /**
+ * Where the goods stand, finer than `status`, in the app's terms (each reader maps its carrier's
+ * codes into it; `status_code` stays the carrier's own, as provenance): `label_created` the carrier
+ * knows the parcel, nothing moved; `in_transit` moving; `out_for_delivery` on the van today;
+ * `available_for_pickup` waiting at a pickup point; `delivery_failed` an attempt missed (the carrier
+ * tries again); `held` stopped (customs asking, an exception); `delivered`. Null when the carrier's
+ * code names none of them (not found yet, no news for a long time, a code not mapped).
+ */
+export const SHIPMENT_STAGES = [
+  "label_created",
+  "in_transit",
+  "out_for_delivery",
+  "available_for_pickup",
+  "delivery_failed",
+  "held",
+  "delivered",
+] as const;
+export type ShipmentStage = (typeof SHIPMENT_STAGES)[number];
+
+/**
  * One pass of the carrier readers over the shipments the server listed (`shipments_to_track`,
- * docs/deliveries-plan.md §2.3): what each carrier says now. Only status, estimated arrival and the
- * current event's time leave a reader — names, addresses and partner ids are dropped in the reader.
+  * docs/deliveries-plan.md §2.3): what each carrier says now. Only status, stage, estimated arrival
+ * and the latest event's time and city leave a reader — names, street addresses, event texts and
+ * partner ids are dropped in the reader. v2 added `stage` and `last_event`.
  * A read the server already holds adds nothing; a reader that failed is reported per shipment.
  */
 export const shipmentTrackingKind = defineIngestKind({
   kind: "shipment.tracking",
-  schema_version: 1,
+  schema_version: 2,
   description: "Carrier tracking reads of the shipments the server asked for.",
   ref: "read",
   payload: z
@@ -33,6 +53,16 @@ export const shipmentTrackingKind = defineIngestKind({
             status: z.enum(["expected", "in_transit", "delivered", "exception", "unknown"]),
             /** The carrier's own status code, as read. */
             status_code: z.string().trim().min(1).max(60),
+            /** Where the goods stand in the app's terms (`SHIPMENT_STAGES`); null when the code names none. */
+            stage: z.enum(SHIPMENT_STAGES).nullable(),
+            /**
+             * The carrier's latest event: when (ISO with its offset, or UTC) and the city it names (null
+             * when it names none). Null when the carrier lists no event yet.
+             */
+            last_event: z
+              .object({ at: z.iso.datetime({ offset: true }), place: z.string().trim().min(1).max(80).nullable() })
+              .strict()
+              .nullable(),
             /** The estimated arrival as a Chile day (or days); null when the carrier states none. */
             eta: z.object({ from: day, to: day }).strict().nullable(),
             /** The day it was delivered (Chile), when `status` is delivered. */

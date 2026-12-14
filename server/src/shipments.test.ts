@@ -265,11 +265,34 @@ describe("shipment.tracking: the carrier readers", () => {
     const due = (now: string, today: string) => shipmentsToTrack(new Date(now), today).shipments.some((s) => s.shipment_id === id);
     expect(due("2096-06-02T12:00:00Z", "2096-06-02")).toBe(true);
 
-    const read = (at: string, o: { status: "expected" | "in_transit" | "delivered" | "unknown"; eta: { from: string; to: string } | null; delivered_on?: string }) =>
+    type Stage = "label_created" | "in_transit" | "out_for_delivery" | "delivery_failed" | "delivered" | null;
+    const read = (
+      at: string,
+      o: {
+        status: "expected" | "in_transit" | "delivered" | "unknown";
+        eta: { from: string; to: string } | null;
+        delivered_on?: string;
+        stage?: Stage;
+        last_event?: { at: string; place: string | null } | null;
+      }
+    ) =>
       receiveIngest(
         "shipment.tracking",
         {
-          reads: [{ shipment_id: id, carrier: "dhl_supply_chain_cl", tracking_ref: "VTTRACK0002", read_at: at, status: o.status, status_code: o.status.toUpperCase(), eta: o.eta, delivered_on: o.delivered_on ?? null }],
+          reads: [
+            {
+              shipment_id: id,
+              carrier: "dhl_supply_chain_cl",
+              tracking_ref: "VTTRACK0002",
+              read_at: at,
+              status: o.status,
+              status_code: o.status.toUpperCase(),
+              stage: o.stage ?? null,
+              last_event: o.last_event ?? null,
+              eta: o.eta,
+              delivered_on: o.delivered_on ?? null,
+            },
+          ],
           failures: [],
         },
         { source: { channel: "api", ref: `vitest-track-${at}` } }
@@ -301,6 +324,22 @@ describe("shipment.tracking: the carrier readers", () => {
     read("2096-06-03T16:00:00Z", { status: "unknown", eta: { from: "2096-06-07", to: "2096-06-07" } });
     expect(stateOf(id)).toMatchObject({ state: "in_transit" });
     expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({ date_from: "2096-06-07" });
+    // What the carrier says now: its stage and latest event, shown with the shipment.
+    read("2096-06-03T17:00:00Z", { status: "in_transit", eta: null, stage: "in_transit", last_event: { at: "2096-06-03T10:30:00-04:00", place: "Miami" } });
+    expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({
+      stage: "in_transit",
+      last_event: { at: "2096-06-03T14:30:00.000Z", place: "Miami" },
+      stale: false,
+    });
+    // An older event (a lagging answer) does not move it back; a code not mapped keeps the stage.
+    read("2096-06-03T18:00:00Z", { status: "unknown", eta: null, stage: null, last_event: { at: "2096-06-02T10:00:00Z", place: "Atlanta" } });
+    expect(listOpenShipments("2096-06-03").find((s) => s.id === id)).toMatchObject({
+      stage: "in_transit",
+      last_event: { at: "2096-06-03T14:30:00.000Z", place: "Miami" },
+    });
+    // Four Chile days after its latest event, the carrier has gone quiet.
+    expect(listOpenShipments("2096-06-06").find((s) => s.id === id)).toMatchObject({ stale: false });
+    expect(listOpenShipments("2096-06-07").find((s) => s.id === id)).toMatchObject({ stale: true });
     // Two days past its date with no news: read daily, never dropped (a month and more later too).
     // (the latest date is 06-07: unconfirmed from 06-10, in transit or not)
     expect(due("2096-06-10T15:00:00Z", "2096-06-10")).toBe(true);
@@ -337,7 +376,20 @@ describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
       o.failure
         ? { reads: [], failures: [{ shipment_id: id, carrier: "track17", error: "17TRACK cannot tell the carrier", carrier_unknown: true }] }
         : {
-            reads: [{ shipment_id: id, carrier: "track17", tracking_ref: tracking, read_at: "2096-09-02T12:00:00Z", status: "in_transit", status_code: "InTransit_Other", eta: { from: "2096-09-09", to: "2096-09-10" }, delivered_on: null }],
+            reads: [
+              {
+                shipment_id: id,
+                carrier: "track17",
+                tracking_ref: tracking,
+                read_at: "2096-09-02T12:00:00Z",
+                status: "in_transit",
+                status_code: "InTransit_Other",
+                stage: "in_transit",
+                last_event: null,
+                eta: { from: "2096-09-09", to: "2096-09-10" },
+                delivered_on: null,
+              },
+            ],
             failures: [],
           },
       { source: { channel: "api", ref: mid("track17") } }

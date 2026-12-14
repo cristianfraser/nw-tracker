@@ -13,9 +13,10 @@
  * the number itself and `gettrackinfo` reads cost nothing.
  *
  * The key is the account's «Security Key» in the Keychain (service `nw-tracker-17track`, account
- * `api`). Only the status, the carrier's own estimated arrival («Official»; 17TRACK's modelled
- * estimate is not a date anyone stated, so it is no reading) and the delivered day leave this
- * module: addresses and event texts are dropped here. Any answer of a shape this module does not
+ * `api`). Only the status, the stage (from 17TRACK's sub-status), the carrier's own estimated
+ * arrival («Official»; 17TRACK's modelled estimate is not a date anyone stated, so it is no
+ * reading), the latest event's time and city, and the delivered day leave this module: street
+ * addresses, recipients and event texts are dropped here. Any answer of a shape this module does not
  * know throws, so a change on 17TRACK's side fails the step instead of guessing.
  */
 import { readKeychainSecret } from "../keychain.js";
@@ -45,6 +46,23 @@ const STATUS: Readonly<Record<string, CarrierRead["status"]>> = {
   Exception: "exception",
   // No news from the carrier for a long time: not delivered, not on its way as far as anyone says.
   Expired: "exception",
+};
+
+/**
+ * 17TRACK's sub-statuses → where the goods stand. A sub-status not listed falls back to its main
+ * status (the part before «_»); NotFound and Expired name no stage.
+ */
+const STAGE_OF_SUB_STATUS: Readonly<Record<string, CarrierRead["stage"]>> = {
+  InTransit_CustomsRequiringInformation: "held",
+};
+const STAGE_OF_STATUS: Readonly<Record<string, CarrierRead["stage"]>> = {
+  InfoReceived: "label_created",
+  InTransit: "in_transit",
+  AvailableForPickup: "available_for_pickup",
+  OutForDelivery: "out_for_delivery",
+  DeliveryFailure: "delivery_failed",
+  Delivered: "delivered",
+  Exception: "held",
 };
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -101,6 +119,25 @@ function deliveredDay(trackingRef: string, info: Record<string, unknown>): strin
   return dayOf(trackingRef, times[times.length - 1], "the delivered event's time");
 }
 
+/**
+ * The latest event: its time (`time_iso`, the carrier's local time with its offset; else `time_utc`)
+ * and the city (`address.city`, else the free-text `location` up to its first comma). Absent → null;
+ * present but without a time this module reads → throws.
+ */
+function lastEventOf(trackingRef: string, info: Record<string, unknown>): CarrierRead["last_event"] {
+  const e = info.latest_event;
+  if (e == null) return null;
+  if (!isObject(e)) fail(trackingRef, "latest_event is not an object");
+  const at = [e.time_iso, e.time_utc].find((t): t is string => typeof t === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(t));
+  if (at == null || Number.isNaN(Date.parse(at))) fail(trackingRef, `latest_event has no time with an offset: ${JSON.stringify({ time_iso: e.time_iso, time_utc: e.time_utc })}`);
+  const city = isObject(e.address) && typeof e.address.city === "string" ? e.address.city.trim() : "";
+  const located = typeof e.location === "string" ? (e.location.split(",")[0] ?? "").trim() : "";
+  const place = (city || located).slice(0, 80);
+  // A seconds-less time («…T02:30-03:00») is valid ISO; the contract wants seconds.
+  const normalized = /T\d{2}:\d{2}(Z|[+-])/.test(at) ? at.replace(/(T\d{2}:\d{2})/, "$1:00") : at;
+  return { at: normalized, place: place.length > 0 ? place : null };
+}
+
 /** One `gettrackinfo` entry → the read. Throws on any shape it does not know. */
 export function parseTrack17TrackInfo(trackingRef: string, entry: Record<string, unknown>): Omit<CarrierRead, "read_at"> {
   const info = entry.track_info;
@@ -122,9 +159,12 @@ export function parseTrack17TrackInfo(trackingRef: string, entry: Record<string,
       eta = { from, to };
     }
   }
+  const subStatus = typeof latest.sub_status === "string" ? latest.sub_status : "";
   return {
     status,
     status_code: statusCode.slice(0, 60),
+    stage: STAGE_OF_SUB_STATUS[subStatus] ?? STAGE_OF_STATUS[latest.status] ?? null,
+    last_event: lastEventOf(trackingRef, info),
     eta,
     delivered_on: status === "delivered" ? deliveredDay(trackingRef, info) : null,
   };

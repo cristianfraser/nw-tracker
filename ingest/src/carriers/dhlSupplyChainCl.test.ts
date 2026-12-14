@@ -9,14 +9,14 @@ describe("DHL Supply Chain Chile reader", () => {
   it("keeps the status, its code and the arrival as the local day, and nothing else", () => {
     const read = parseDhlSupplyChainClAnswer("SYNTH0000001", answer());
     // 2096-12-02T02:59Z at -03:00 is the evening of 1 December.
-    expect(read).toEqual({ status: "in_transit", status_code: "IN_TRANSIT", eta: { from: "2096-12-01", to: "2096-12-01" }, delivered_on: null });
+    expect(read).toEqual({ status: "in_transit", status_code: "IN_TRANSIT", stage: "in_transit", last_event: { at: "2096-11-30T18:20:48.000Z", place: null }, eta: { from: "2096-12-01", to: "2096-12-01" }, delivered_on: null });
     expect(JSON.stringify(read)).not.toMatch(/Synthetic|123456|SYNTH-ORDER/);
   });
 
   it("reads a delivered order's day and an answer with no arrival", () => {
     const a = answer();
     a.orders[0] = { ...a.orders[0], status_code: "DELIVERED", order_status_date: "2096-12-02T01:30:00.000Z", order_status_date_tz: "-03:00", estimated_time_of_arrival: null };
-    expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({ status: "delivered", status_code: "DELIVERED", eta: null, delivered_on: "2096-12-01" });
+    expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({ status: "delivered", status_code: "DELIVERED", stage: "delivered", last_event: { at: "2096-12-02T01:30:00.000Z", place: null }, eta: null, delivered_on: "2096-12-01" });
   });
 
   it("reads a failed delivery attempt as still in transit, keeping its code", () => {
@@ -25,6 +25,8 @@ describe("DHL Supply Chain Chile reader", () => {
     expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({
       status: "in_transit",
       status_code: "DELIVERY_FAILED",
+      stage: "delivery_failed",
+      last_event: { at: "2096-11-30T18:20:48.000Z", place: null },
       eta: { from: "2096-12-01", to: "2096-12-01" },
       delivered_on: null,
     });
@@ -36,6 +38,8 @@ describe("DHL Supply Chain Chile reader", () => {
     expect(parseDhlSupplyChainClAnswer("SYNTH0000001", a)).toEqual({
       status: "unknown",
       status_code: "OUT_FOR_DELIVERY",
+      stage: null,
+      last_event: { at: "2096-11-30T18:20:48.000Z", place: null },
       eta: { from: "2096-12-01", to: "2096-12-01" },
       delivered_on: null,
     });
@@ -48,6 +52,9 @@ describe("DHL Supply Chain Chile reader", () => {
     const noOffset = answer();
     noOffset.orders[0] = { ...noOffset.orders[0], estimated_time_of_arrival_tz: "" };
     expect(() => parseDhlSupplyChainClAnswer("SYNTH0000001", noOffset)).toThrow(/offset/);
+    const noStatusOffset = answer();
+    noStatusOffset.orders[0] = { ...noStatusOffset.orders[0], order_status_date_tz: null };
+    expect(() => parseDhlSupplyChainClAnswer("SYNTH0000001", noStatusOffset)).toThrow(/order_status_date has no/);
   });
 
   it("asks the public endpoint with the number only, and refuses an answer that is not JSON", async () => {

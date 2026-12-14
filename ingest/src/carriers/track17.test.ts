@@ -8,14 +8,14 @@ const NUMBER = "SYNTH17T0001";
 const envelope = (accepted: unknown[], rejected: unknown[] = []) => ({ code: 0, data: { accepted, rejected } });
 const rejection = (code: number) => ({ number: NUMBER, error: { code, message: `error ${code}` } });
 
-function trackInfo(o: { status: string; sub_status?: string; estimate?: unknown; events?: unknown[]; milestone?: unknown[] }) {
+function trackInfo(o: { status: string; sub_status?: string; estimate?: unknown; events?: unknown[]; milestone?: unknown[]; latest_event?: unknown }) {
   return {
     number: NUMBER,
     carrier: 100001,
     track_info: {
       shipping_info: { recipient_address: { city: "Somewhere", street: "dropped by the reader" } },
       latest_status: { status: o.status, sub_status: o.sub_status ?? `${o.status}_Other`, sub_status_descr: null },
-      latest_event: null,
+      latest_event: o.latest_event ?? null,
       time_metrics: { days_after_order: 3, estimated_delivery_date: o.estimate ?? { source: null, from: null, to: null } },
       milestone: o.milestone ?? [],
       tracking: { providers: [{ provider: { key: 100001, name: "Synthetic Express" }, events: o.events ?? [] }] },
@@ -93,7 +93,7 @@ describe("17TRACK reader", () => {
         { time_iso: "2096-12-17T14:05:00-03:00", sub_status: "Delivered_Other", description: "dropped" },
       ],
     });
-    expect(parseTrack17TrackInfo(NUMBER, delivered)).toEqual({ status: "delivered", status_code: "Delivered_Other", eta: null, delivered_on: "2096-12-17" });
+    expect(parseTrack17TrackInfo(NUMBER, delivered)).toEqual({ status: "delivered", status_code: "Delivered_Other", stage: "delivered", last_event: null, eta: null, delivered_on: "2096-12-17" });
     const fromMilestone = trackInfo({ status: "Delivered", milestone: [{ key_stage: "Delivered", time_iso: "2096-12-18T10:00:00-03:00" }] });
     expect(parseTrack17TrackInfo(NUMBER, fromMilestone).delivered_on).toBe("2096-12-18");
     expect(() => parseTrack17TrackInfo(NUMBER, trackInfo({ status: "Delivered" }))).toThrow(/no event states when/);
@@ -111,5 +111,30 @@ describe("17TRACK reader", () => {
     await expect(readTrack17(NUMBER, { fetchFn: bad.fn, key: "k" })).rejects.toThrow(/accepted \/ rejected/);
     const refused = fakeFetch({ gettrackinfo: [envelope([], [rejection(-18019910)])] });
     await expect(readTrack17(NUMBER, { fetchFn: refused.fn, key: "k" })).rejects.toThrow(/-18019910/);
+  });
+
+  it("maps the sub-status to a stage, the main status when the sub-status is not listed", () => {
+    const stage = (status: string, sub_status?: string) => parseTrack17TrackInfo(NUMBER, trackInfo({ status, sub_status })).stage;
+    expect(stage("InfoReceived")).toBe("label_created");
+    expect(stage("InTransit", "InTransit_PickedUp")).toBe("in_transit");
+    expect(stage("InTransit", "InTransit_CustomsRequiringInformation")).toBe("held");
+    expect(stage("OutForDelivery")).toBe("out_for_delivery");
+    expect(stage("AvailableForPickup")).toBe("available_for_pickup");
+    expect(stage("DeliveryFailure")).toBe("delivery_failed");
+    expect(stage("Exception", "Exception_Returning")).toBe("held");
+    expect(stage("NotFound")).toBeNull();
+    expect(stage("Expired")).toBeNull();
+  });
+
+  it("keeps the latest event's time and city only, and throws on an event without a time", () => {
+    const read = (latest_event: unknown) => parseTrack17TrackInfo(NUMBER, trackInfo({ status: "InTransit", latest_event })).last_event;
+    expect(read({ time_iso: "2096-12-10T02:30:00-05:00", description: "dropped", location: "MIAMI, FL, US", address: { city: null, street: "dropped" } })).toEqual({
+      at: "2096-12-10T02:30:00-05:00",
+      place: "MIAMI",
+    });
+    expect(read({ time_iso: "2096-12-10T02:30-05:00", address: { city: "Santiago" } })).toEqual({ at: "2096-12-10T02:30:00-05:00", place: "Santiago" });
+    expect(read({ time_iso: null, time_utc: "2096-12-10T07:30:00Z", location: null })).toEqual({ at: "2096-12-10T07:30:00Z", place: null });
+    expect(JSON.stringify(read({ time_iso: "2096-12-10T02:30:00-05:00", description: "Synthetic text", address: { city: "X", street: "Synthetic Street" } }))).not.toMatch(/Synthetic/);
+    expect(() => read({ time_iso: "yesterday", location: "MIAMI" })).toThrow(/latest_event has no time/);
   });
 });

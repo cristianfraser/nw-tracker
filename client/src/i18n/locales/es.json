@@ -788,15 +788,35 @@
     "delivery": {
       "was": "antes {{date}}",
       "until": "hasta {{date}}",
-      "inTransit": "en camino",
-      "unconfirmed": "sin confirmar",
       "unconfirmedHint": "Pasó su fecha sin entrega confirmada",
       "expected": "esperado {{date}}",
-      "actions": "Cerrar el envío de {{name}}",
-      "closeHint": "Lo cierra para siempre: sale del calendario.",
+      "actions": "Acciones del envío de {{name}}",
+      "closeHint": "Llegó o no llegará lo cierra para siempre: sale del calendario.",
       "markDelivered": "Llegó hoy",
       "cancel": "No llegará",
-      "closing": "Guardando…"
+      "closing": "Guardando…",
+      "setDate": "Fijar fecha",
+      "dateLabel": "Llega el",
+      "word": {
+        "ordered": "pedido",
+        "labelCreated": "etiqueta",
+        "sent": "enviado",
+        "outForDelivery": "en reparto",
+        "pickup": "para retiro",
+        "failedAttempt": "intento fallido",
+        "held": "retenido",
+        "arrived": "¿llegó?",
+        "delivered": "entregado"
+      },
+      "updated": {
+        "justNow": "act. recién",
+        "minutes": "act. hace {{n}} min",
+        "hours": "act. hace {{n}} h",
+        "days": "act. hace {{n}} d"
+      },
+      "lastEvent": "Última novedad del transportista: {{when}}",
+      "lastEventPlace": "Última novedad del transportista: {{when}}, {{place}}",
+      "staleHint": "Sin novedades del transportista hace 4 días o más"
     },
     "holidayKinds": {
       "chile": "Feriado",

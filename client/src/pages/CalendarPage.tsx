@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
@@ -16,7 +16,10 @@ import { formatDayMonthShortLabel, formatWeekdayShort, formatYearMonthLabel } fr
 import { useTranslation } from "../i18n";
 import { holidayLayers } from "../holidayStyle";
 import { calendarEventDetailText } from "../calendarEventText";
-import { DeliveryActions } from "../components/deliveries/DeliveryActions";
+import { DeliveryActionsPanel, DeliveryMoreButton } from "../components/deliveries/DeliveryActions";
+import { deliveryHasActions } from "../components/deliveries/deliveryShipment";
+import { deliveryLastEventHint, deliveryUpdatedAgo } from "../components/deliveries/deliverySlots";
+import { useCloseOnOutsidePointer } from "../components/deliveries/useCloseOnOutsidePointer";
 import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeDto } from "../types";
 import styles from "./CalendarPage.module.css";
@@ -163,6 +166,13 @@ function happenedWord(t: TFunction, event: CalendarEventDto): string {
 /** One event: its kind, its name (linked to its page), its detail, and its amount on the right. */
 function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const { t } = useTranslation();
+  const panelId = useId();
+  const [open, setOpen] = useState(false);
+  const actionable = event.kind === "delivery" && deliveryHasActions(event);
+  useCloseOnOutsidePointer(open, panelId, () => setOpen(false));
+  // A delivery nobody dated says how long ago its carrier last said anything (the home tile's date slot).
+  const delivery = event.detail?.kind === "delivery" ? event.detail : null;
+  const updated = delivery && !delivery.dated && delivery.last_event ? delivery.last_event : null;
   const pastDue = event.status === "overdue" || event.status === "late";
   // What happened reads like a payment made: muted, with the kind's word.
   const happened = event.status === "paid" || event.status === "done";
@@ -181,7 +191,8 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
   );
   return (
     <li
-      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed, happened && styles.paid)}
+      data-delivery-row={actionable ? panelId : undefined}
+      className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed, happened && styles.paid, open && styles.open)}
       title={unconfirmed ? `${dateHint} · ${t("calendar.delivery.unconfirmedHint")}` : dateHint}
     >
       <span className={cn(styles.kind, styles[`kind_${event.direction}`])}>
@@ -191,6 +202,15 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
       <span className={styles.name}>
         {name}
         {detail ? <span className="muted"> · {detail}</span> : null}
+        {updated ? (
+          <span
+            className={delivery?.stale ? styles.stale : "muted"}
+            title={[deliveryLastEventHint(t, updated), delivery?.stale ? t("calendar.delivery.staleHint") : null].filter((s) => s != null).join(" · ")}
+          >
+            {" "}
+            · {deliveryUpdatedAgo(t, updated.at, new Date())}
+          </span>
+        ) : null}
         {happened ? <span className="muted"> · {happenedWord(t, event)}</span> : null}
         {pastDue ? (
           <span className={styles.status}>
@@ -200,8 +220,17 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
         ) : null}
       </span>
       <span className={styles.amount}>
-        {event.kind === "delivery" ? <DeliveryActions event={event} /> : <EventAmount event={event} unit={unit} />}
+        {event.kind !== "delivery" ? (
+          <EventAmount event={event} unit={unit} />
+        ) : actionable ? (
+          <DeliveryMoreButton event={event} open={open} onToggle={() => setOpen((o) => !o)} panelId={panelId} />
+        ) : null}
       </span>
+      {actionable && open ? (
+        <div className={styles.actionsLine}>
+          <DeliveryActionsPanel event={event} id={panelId} onDone={() => setOpen(false)} />
+        </div>
+      ) : null}
     </li>
   );
 }

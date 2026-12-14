@@ -441,6 +441,11 @@ export function isUndatedDelivery(e: { detail?: CalendarEventDto["detail"] | nul
   return e.detail?.kind === "delivery" && !e.detail.dated;
 }
 
+/** What the carrier says of an open shipment, as the delivery detail carries it. */
+function carrierDetail(s: OpenShipment): { stage: OpenShipment["stage"]; last_event: OpenShipment["last_event"]; stale: boolean } {
+  return { stage: s.stage, last_event: s.last_event, stale: s.stale };
+}
+
 export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
   const base = {
     key: `delivery|${s.id}`,
@@ -462,7 +467,7 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
       date_kind: "on",
       date_certainty: "estimated",
       status: statusOfDate(today, today),
-      detail: { kind: "delivery", label: s.label, previous_date: null, status: s.status, dated: false },
+      detail: { ...carrierDetail(s), kind: "delivery", label: s.label, previous_date: null, status: s.status, dated: false },
       range_to: today,
     };
   }
@@ -474,7 +479,7 @@ export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
     date_certainty: certainty,
     // Past its last informed day with nothing closing it: late (a range is due through its last day).
     status: s.date_to < today ? "late" : statusOfDate(s.date_from < today ? today : s.date_from, today),
-    detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: s.status, dated: true },
+    detail: { ...carrierDetail(s), kind: "delivery", label: s.label, previous_date: s.previous_date, status: s.status, dated: true },
     range_to: s.date_to,
   };
 }
@@ -724,7 +729,16 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
       amount: null,
       amount_certainty: null,
       name: s.store_name,
-      detail: { kind: "delivery", label: s.label, previous_date: s.previous_date, status: "delivered", dated: true },
+      detail: {
+        kind: "delivery",
+        label: s.label,
+        previous_date: s.previous_date,
+        status: "delivered",
+        dated: true,
+        stage: "delivered",
+        last_event: null,
+        stale: false,
+      },
       route_path: null,
       color_rgb: null,
       source: { type: "shipment", ref: String(s.id) },

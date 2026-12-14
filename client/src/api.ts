@@ -7,6 +7,7 @@ import {
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
+import type { SetShipmentDateInput } from "nw-tracker-contracts/requests/shipments";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
@@ -842,6 +843,8 @@ export const api = {
   /** A shipment closed by hand (`routes/shipments.ts`): it arrived today (Chile) or it will not come. */
   markShipmentDelivered: (id: number) =>
     j<{ id: number; state: string }>(`/api/shipments/${id}/delivered`, { method: "POST", body: JSON.stringify({}) }),
+  setShipmentDate: (id: number, date: string) =>
+    j<{ id: number; state: string }>(`/api/shipments/${id}/date`, { method: "POST", body: JSON.stringify({ date } satisfies SetShipmentDateInput) }),
   cancelShipment: (id: number) => j<{ id: number; state: string }>(`/api/shipments/${id}/cancel`, { method: "POST", body: JSON.stringify({}) }),
   incomeRegimes: () => j<IncomeRegimesResponse>("/api/income/regimes"),
   simulateIncomeRegime: (body: IncomeRegimeSimulateBody) =>

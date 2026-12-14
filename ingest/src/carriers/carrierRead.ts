@@ -4,7 +4,7 @@ import type { ShipmentTrackingRead } from "nw-tracker-contracts";
  * What a carrier reader returns: the contract's read without the server's identifiers, plus an
  * optional notice for the step (never sent: a reader's doubt about its own answer).
  */
-export type CarrierRead = Pick<ShipmentTrackingRead, "read_at" | "status" | "status_code" | "eta" | "delivered_on"> & {
+export type CarrierRead = Pick<ShipmentTrackingRead, "read_at" | "status" | "status_code" | "stage" | "last_event" | "eta" | "delivered_on"> & {
   notice?: string;
 };
 

@@ -2,6 +2,7 @@ import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { DisplayUnitCode } from "./core.js";
 import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { Money } from "./flows.js";
+import type { ShipmentStage } from "../kinds/shipmentTracking.js";
 
 /**
  * What an upcoming payment is beyond its name, as «Upcoming» and the calendar read it (the
@@ -76,6 +77,9 @@ export type CalendarEventDetail =
    * `delivered` on the day it arrived (`previous_date`: the day it was last expected, when another).
    * `dated` false: nobody stated a day yet — the event is listed in the payload's `undated`, on no
    * day (its `date` is the day it was listed, today).
+   * What the carrier says: `stage` where the goods stand (null: no carrier said; `delivered` on a
+   * delivered day), `last_event` its latest event (instant ISO UTC, city or null; the row prints its
+   * age at render), `stale` when that event is 4 Chile days old or more (the carrier went quiet).
    */
   | {
       kind: "delivery";
@@ -83,6 +87,9 @@ export type CalendarEventDetail =
       previous_date: string | null;
       status: "expected" | "in_transit" | "unconfirmed" | "delivered";
       dated: boolean;
+      stage: ShipmentStage | null;
+      last_event: { at: string; place: string | null } | null;
+      stale: boolean;
     }
   /** A promotion: the bank (named by the client's i18n) and the number of cuotas; the event's name is the title as the page printed it. */
   | { kind: "promotion"; issuer: "santander"; installments: number };

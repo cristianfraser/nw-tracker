@@ -146,12 +146,21 @@ CREATE TABLE shipment_date_readings (
 - **A carrier registry** (`server/src/carriers/`): one reader per carrier, `read(trackingRef) →
   {status: expected | in_transit | delivered | exception, eta: {from, to} | null, events[]}` or a
   thrown error naming the carrier. Readers live in **ingest** (they read the outside world;
-  `ingest/src/carriers/`) and send `shipment.tracking` v1 reads to the server, which records
+  `ingest/src/carriers/`) and send `shipment.tracking` reads to the server, which records
   readings. First reader: **`dhl_supply_chain_cl`** over the `cv/orders/v2/pub` endpoint above:
   `estimated_time_of_arrival` with its offset → a Chile day; `status_code` mapped to the four
   states (an unknown code throws, so a change on DHL's side fails the step instead of guessing); the
   current event's time; nothing else kept (names, address and the business-partner id are dropped
   in the reader, never sent).
+- **What the carrier says, on the row** (`shipment.tracking` v2, migration 430): each read also
+  carries a `stage` (`SHIPMENT_STAGES`) and the `last_event` (instant + city, never the event text),
+  stored on the shipment (an `unknown` read keeps the stage; an older event never replaces a newer
+  one). The calendar and «Upcoming» row shows the ETA, else the event's age («upd. 3 h ago», amber
+  once 4 Chile days old: `stale`, from the server); its value slot names a stage that is not plain
+  moving, else the event's city, else «sent» / «ordered». Actions (Arrived today, Set date, Won't
+  come) open on a line under the row: the ⋯ shares the value cell on hover, a tap opens them on
+  touch. Still to build: «Carrier and number» from the row (needs the carrier and number in the
+  calendar payload and a carrier picker).
 - **Which carrier:** the store mail when it names it (Apple prints the carrier and the number;
   Apple's `trackshipment` link redirects to the carrier's page, which confirms it); else none. A
   shipment with a number and no known carrier raises one notification («Which carrier is this?»,
